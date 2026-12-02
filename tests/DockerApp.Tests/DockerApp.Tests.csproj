@@ -17,5 +17,7 @@
     <Compile Include="..\TestDbGuard.cs" Link="TestDbGuard.cs" />
     <!-- the rows of the page budget test: made-up data, 10 000 of them -->
     <None Include="budget-seed.sql" CopyToOutputDirectory="PreserveNewest" />
+    <!-- the first set-up of the shared database server: the rights tests run this very file on a throwaway server (step D2) -->
+    <None Include="..\..\deploy\shared-db\bootstrap.sql" Link="shared-db-bootstrap.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
