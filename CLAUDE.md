@@ -23,6 +23,7 @@ Built on the shared base of the app family. base version: **1.2.0** (the copy in
 | Where | What |
 |---|---|
 | `src/DockerApp/DockerAppHost.cs` | The app's definition (`BaseAppOptions`) and the four calls: `AddBase`, `StartBaseAsync`, `UseBase`, `MapBase`. |
+| `src/DockerApp/Data/Databases/`, `Logic/Databases/`, `Service/Databases/`, `Pages/Databases/` | Step D2: the shared server's users and databases (`DatabaseAdmin` is the SQL, as the installer; `RemoveGuard` the rule that a running app keeps its database). |
 | `src/DockerApp/Data/Machine/` | Records: what the page shows (stacks, containers, the catalog's hint). |
 | `src/DockerApp/Logic/` | `Machine/MachineBuild.cs`: the filter's answers into the page's records (pure). `DockerServices.cs`: what the app registers. |
 | `src/DockerApp/Service/Machine/` | One class per operation (area, operation, permission, tool mark). `ReadMachine` reads the last look from memory. |
@@ -36,4 +37,5 @@ Built on the shared base of the app family. base version: **1.2.0** (the copy in
 | `base/` | The copy of the base: the C# modules (`src/Base.*`), the tools (`tools/check.sh`, `tools/walkthrough.sh`), `RULES.md`, `GUIDE.md`, `LESSONS.md`, `VERSION`, `MANIFEST`. |
 | `scripts/` | `walkthrough-seed.sql` and `walkthrough-pages.txt`: made-up rows and deeper pages for the walkthrough (TEST-04). |
 | `Dockerfile`, `docker-compose.yml` | One container plus PostgreSQL, volumes `data` and `db` (OPS-01), and the filter as the one marked sidecar (`# sidecar:`, its volume `filter_sock`); the Compose file is minimal, the rest is in the images (OPS-02). **No other container or service without the chief's yes.** |
-| `docs/` | `DESIGN.md` (the design), `SCOPE.md` (the steps), `SECURITY-REVIEW-D0.md`, `DECISIONS.md`. |
+| `deploy/shared-db/` | `bootstrap.sql`: the first set-up of the shared PostgreSQL server (run by a person; the tests run it on a throwaway server). |
+| `docs/` | `SHARED-DATABASE.md`, `DESIGN.md` (the design), `SCOPE.md` (the steps), `SECURITY-REVIEW-D0.md`, `DECISIONS.md`. |

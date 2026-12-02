@@ -9,7 +9,8 @@ Docker shows you, on one page, what runs on your machine: every stack and contai
 - **One honest page of what runs.** Every Docker Compose stack and every container of the family, with its state, its health and how long it has been up.
 - **The exact image, not just a name.** Each container shows the fingerprint of its image, so you can tell "the same tag" from "the same image".
 - **What is newer.** When the machine has a catalog of the versions that exist, each container says whether it is the newest, whether a newer one is known and from when it may run, or that it is not in the catalog at all.
-- **Nothing here can change anything.** The app only reads. It never sees a container's environment, its passwords or its mounts, and it has no button that starts, stops or removes.
+- **One shared database server for the apps.** Make an app's own user and database on it with sensible limits (connections, how long a statement may run), see their size and use, and remove them again. Making and removing ask you to confirm it is you, and removing is refused while the app runs.
+- **Nothing here can start or stop a container.** The page of what runs only reads. It never sees a container's environment, its passwords or its mounts, and it has no button that starts, stops or removes.
 - **A small guard in front of Docker.** The app never touches Docker's socket itself: a tiny program with a handful of fixed read commands stands in between, and it answers only this app.
 - **Sign in once for the whole family.** Use the same account as in the other apps of the family; it works on your phone and in any browser, in light or dark, in English and German.
 
@@ -37,6 +38,8 @@ open "Connect to another app" in the person menu.
 The guard reads Docker through its socket, `/var/run/docker.sock`, and needs the number of the group that owns it. The Compose file says `999`, the usual one;
 if `getent group docker` on your machine shows another number, change it in `docker-compose.yml` before you start.
 
+To use a shared database server, set it up once with `deploy/shared-db/bootstrap.sql` and give the app the installer's connection string as `DOCKER_SHARED_DB` (see [docs/SHARED-DATABASE.md](docs/SHARED-DATABASE.md)).
+
 To compare with a catalog, put a file `catalog.json` in the app's data volume (the format is in `docs/catalog.example.json`).
 
 For anything but this machine, put a reverse proxy with HTTPS in front and set its address in the app (Settings, Installation, trusted proxies).
@@ -47,7 +50,7 @@ For anything but this machine, put a reverse proxy with HTTPS in front and set i
 
 ## More
 
-- How the app and its guard are designed: [docs/DESIGN.md](docs/DESIGN.md)
+- How the app and its guard are designed: [docs/DESIGN.md](docs/DESIGN.md); the shared database server: [docs/SHARED-DATABASE.md](docs/SHARED-DATABASE.md)
 - Working on Docker: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
 - What changed in each version: [CHANGELOG.md](CHANGELOG.md)
 - The rules of the app family: [base/RULES.md](base/RULES.md)
