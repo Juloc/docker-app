@@ -37,5 +37,9 @@ jobs:
         run: dotnet build DockerApp.slnx
       - name: Tests (with database; the page budgets are among them)
         run: dotnet test --project tests/DockerApp.Tests/DockerApp.Tests.csproj --no-build
+      - name: Filter tests (Python standard library, a fake Docker)
+        run: python3 -m unittest discover -s filter
       - name: Image
         run: docker build -t docker-app:ci .
+      - name: Image of the filter
+        run: docker build -t docker-app-filter:ci filter

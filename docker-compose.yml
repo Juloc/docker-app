@@ -9,6 +9,8 @@ services:
       - "127.0.0.1:8080:8080"
     volumes:
       - data:/data
+      # the socket of the filter (nothing else of it)
+      - filter_sock:/run/filter
     depends_on:
       - db
 
@@ -20,6 +22,24 @@ services:
     volumes:
       - db:/var/lib/postgresql
 
+  # The only program that holds the Docker socket (docs/DESIGN.md section 4). Reads only in D1. Its own user; the socket sits in a volume that only the app mounts, and the kernel
+  # tells it who calls. Its group is the number of the machine's docker group (a root-owned stack file sets the real one, the first line); 999 is the usual one.
+  filter:                           # sidecar: the Docker socket filter, reads only
+    build: ./filter
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    group_add: ["999"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - filter_sock:/run/filter
+    mem_limit: 128m
+    pids_limit: 64
+
 volumes:
   data:
   db:
+  filter_sock:
