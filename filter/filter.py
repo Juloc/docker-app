@@ -19,6 +19,7 @@ import socketserver
 import struct
 import sys
 import threading
+import time
 import urllib.parse
 
 VERSION = "0.1.0"
@@ -29,6 +30,7 @@ MAX_ANSWER = 8 * 1024 * 1024             # one answer of Docker
 MAX_CONTAINERS = 200
 TIMEOUT = 10                             # seconds, for a caller's line and for one Docker request
 MAX_CONNECTIONS = 8
+LINE_DEADLINE = 2                        # seconds for the whole request line of one connection
 
 # The only labels that make a container visible (DESIGN 4.4): the family's own kind label, and the Compose project label, so the page can show each stack.
 # A root-owned file may widen or narrow this later (D6); D1 has it fixed in the code.
@@ -388,29 +390,44 @@ class Handler(socketserver.StreamRequestHandler):
     timeout = TIMEOUT
 
     def _answer(self, answer):
-        self.wfile.write(json.dumps(answer, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n")
+        try:
+            self.wfile.write(json.dumps(answer, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n")
+            self.wfile.flush()
+        except OSError:
+            pass                                                # the caller went away: nothing to tell
+
+    def _read_line(self):
+        """The request line, with ONE deadline for the whole line (a caller that sends a byte at a time does not hold anything for longer)."""
+        end = time.monotonic() + LINE_DEADLINE
+        data = b""
+        while b"\n" not in data and len(data) <= MAX_LINE:
+            left = end - time.monotonic()
+            if left <= 0:
+                raise socket.timeout()
+            self.request.settimeout(left)
+            chunk = self.request.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+        return data
 
     def handle(self):
         server = self.server
+        # who calls comes first, before anything else is spent on the caller
+        creds = self.request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+        if struct.unpack("3i", creds)[1] != server.allowed_uid:
+            return self._answer({"ok": False, "code": "denied"})
+        try:
+            data = self._read_line()
+        except (socket.timeout, OSError):
+            return self._answer({"ok": False, "code": "bad_request"})
+        line, newline, rest = data.partition(b"\n")
+        if not newline or rest.strip(b"\r\n") or len(line) > MAX_LINE:
+            return self._answer({"ok": False, "code": "too_large" if len(data) > MAX_LINE else "bad_request"})
+        # a slot is taken only for the work itself, so slow readers never use one up
         if not server.slots.acquire(blocking=False):
             return self._answer({"ok": False, "code": "busy"})
         try:
-            creds = self.request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-            uid = struct.unpack("3i", creds)[1]
-            if uid != server.allowed_uid:
-                return self._answer({"ok": False, "code": "denied"})
-            data = b""
-            try:
-                while b"\n" not in data and len(data) <= MAX_LINE:
-                    chunk = self.request.recv(4096)
-                    if not chunk:
-                        break
-                    data += chunk
-            except (socket.timeout, OSError):
-                return self._answer({"ok": False, "code": "bad_request"})
-            line, newline, rest = data.partition(b"\n")
-            if not newline or rest.strip(b"\r\n") or len(line) > MAX_LINE:
-                return self._answer({"ok": False, "code": "too_large" if len(data) > MAX_LINE else "bad_request"})
             answer = handle(line, server.reader)
             log(line_command(line), answer["code"])
             self._answer(answer)

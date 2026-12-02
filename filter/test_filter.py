@@ -7,6 +7,7 @@ import shutil
 import socket
 import tempfile
 import threading
+import time
 import unittest
 
 import fake_docker
@@ -223,6 +224,38 @@ class FilterTest(unittest.TestCase):
             out += chunk
         self.assertEqual(json.loads(out), {"ok": False, "code": "bad_request"})
         self.assertEqual(self.rig.fake.requests, [])
+
+    def test_slow_callers_cannot_block_a_real_request(self):
+        slow = []
+        for _ in range(flt.MAX_CONNECTIONS + 4):
+            s = socket.socket(socket.AF_UNIX)
+            s.connect(self.rig.listen)
+            s.sendall(b'{"cmd"')                      # never finished
+            slow.append(s)
+        self.addCleanup(lambda: [s.close() for s in slow])
+        self.assertEqual(self.ask({"cmd": "ping"})["data"]["docker"], True)
+
+    def test_a_caller_that_drips_bytes_is_cut_off_at_the_deadline(self):
+        old = flt.LINE_DEADLINE
+        flt.LINE_DEADLINE = 0.3
+        self.addCleanup(setattr, flt, "LINE_DEADLINE", old)
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(3)
+        s.connect(self.rig.listen)
+        try:
+            for byte in b'{"cmd":"ping"':
+                s.sendall(bytes([byte]))
+                time.sleep(0.05)
+        except OSError:
+            pass                                        # the filter has already given up on us: that is the point
+        self.assertEqual(json.loads(s.recv(4096)), {"ok": False, "code": "bad_request"})
+        s.close()
+
+    def test_the_wrong_user_is_refused_before_a_slot_is_used(self):
+        rig = Rig(uid=os.getuid() + 1)
+        self.addCleanup(rig.close)
+        for _ in range(flt.MAX_CONNECTIONS + 2):
+            self.assertEqual(rig.send({"cmd": "ping"})["code"], "denied")
 
     def test_the_kernel_says_who_calls(self):
         rig = Rig(uid=os.getuid() + 1)
