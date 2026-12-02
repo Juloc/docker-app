@@ -27,10 +27,10 @@ VERSION = "0.1.0"
 API = "v1.57"                            # the Docker API description this program was written against; always sent in front of the path
 
 MAX_LINE = 16 * 1024                     # one request line
-MAX_ANSWER = 8 * 1024 * 1024             # one answer of Docker
+MAX_ANSWER = 2 * 1024 * 1024             # one answer of Docker; with four commands at once the filter stays far below its 128 MB
 MAX_CONTAINERS = 200
 TIMEOUT = 10                             # seconds, for a caller's line and for one Docker request
-MAX_CONNECTIONS = 8
+MAX_CONNECTIONS = 4                       # commands at once
 COMMAND_DEADLINE = 20                    # seconds for the whole of one command, all its Docker requests together
 ID_CACHE_SECONDS = 3                     # how long the list of visible container ids is kept
 LINE_DEADLINE = 2                        # seconds for the whole request line of one connection
@@ -500,6 +500,7 @@ def log(command, code):
 
 class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     daemon_threads = True
+    request_queue_size = 64                                     # a burst of callers waits in the queue instead of being refused by the kernel
 
     def __init__(self, path, allowed_uid, docker):
         self.allowed_uid = allowed_uid
