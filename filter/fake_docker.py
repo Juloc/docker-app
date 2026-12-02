@@ -2,6 +2,7 @@
 
 It records every request it gets. It answers only GET; any other method is answered 405 and counted in `violations`.
 """
+import hashlib
 import http.server
 import json
 import os
@@ -14,12 +15,16 @@ def cid(n):
     return ("%064x" % n)
 
 
+def _sha(text):
+    return "sha256:" + hashlib.sha256(text.encode()).hexdigest()
+
+
 def iid(n):
-    return "sha256:" + ("%064x" % (0xf0000 + n))
+    return _sha("image-id-%d" % n)
 
 
 def digest(n):
-    return "sha256:" + ("%064x" % (0xd0000 + n))
+    return _sha("image-digest-%d" % n)
 
 
 # (n, name, labels, image reference, image id n, status, health, started)
@@ -28,6 +33,9 @@ CONTAINERS = [
     (2, "/demo-db-1", {"com.docker.compose.project": "demo", "com.docker.compose.service": "db"}, "postgres:18", 2, "running", "healthy"),
     (3, "/app-todo-g1", {"io.julos.kind": "app", "io.julos.app": "todo", "io.julos.gen": "1"}, "registry.example.com/todo@" + digest(3), 3, "running", "unhealthy"),
     (4, "/shop-worker-1", {"com.docker.compose.project": "shop", "com.docker.compose.service": "worker"}, "registry.example.com/shop/worker@" + digest(4), 4, "exited", None),
+    (7, "/shop-web-1", {"com.docker.compose.project": "shop", "com.docker.compose.service": "web"}, "registry.example.com/shop/web@" + digest(7), 7, "running", "healthy"),
+    (8, "/shop-db-1", {"com.docker.compose.project": "shop", "com.docker.compose.service": "db"}, "postgres:18", 2, "running", "healthy"),
+    (9, "/app-notes-g2", {"io.julos.kind": "app", "io.julos.app": "notes", "io.julos.gen": "2"}, "registry.example.com/notes@" + digest(9), 9, "running", "healthy"),
     # not ours to show: no label of the family and no Compose project; it holds a secret in its environment
     (5, "/hand-made", {}, "alpine:3", 5, "running", None),
     # a name that is not a plain name
@@ -97,7 +105,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                             "Mounts": [{"Source": "/etc"}]})
             return self._send(404, {"message": "no such container"})
         if path.startswith("/images/") and path.endswith("/json"):
-            for n in range(1, 8):
+            for n in range(1, 12):
                 if path == "/images/" + iid(n) + "/json":
                     if n == 4:
                         return self._send(404, {"message": "no such image"})

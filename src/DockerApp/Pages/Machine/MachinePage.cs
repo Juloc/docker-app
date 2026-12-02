@@ -20,7 +20,7 @@ public sealed class MachinePage(ReadMachine read) : Page
             new("machine.col.name", static (ref Html h, ContainerRow r) => h.Text(r.Name)) { Wrap = true },
             new("machine.col.state", static (ref Html h, ContainerRow r) => Badge.Write(ref h, StateKey(r.State), StateKind(r))),
             new("machine.col.health", static (ref Html h, ContainerRow r) => Badge.Write(ref h, HealthKey(r.Health), r.Health switch { "healthy" => "ok", "unhealthy" => "danger", "starting" => "warn", _ => "" })),
-            new("machine.col.image", static (ref Html h, ContainerRow r) => { h.Open(Tag.Span); h.Class("mono"u8); h.Text(ShortImage(r.Image)); h.Close(Tag.Span); if (r.Version is { } v) { h.Text(" "); h.Text(v); } }) { From = ColumnFrom.M },
+            new("machine.col.image", static (ref Html h, ContainerRow r) => { h.Open(Tag.Span); h.Class("mono"u8); h.Text(ShortImage(r.Image)); h.Close(Tag.Span); }) { From = ColumnFrom.M },
             new("machine.col.fingerprint", static (ref Html h, ContainerRow r) =>
             {
                 if (r.Fingerprints.Count == 0) { h.T("machine.no_fingerprint"); return; }
@@ -28,7 +28,7 @@ public sealed class MachinePage(ReadMachine read) : Page
             }) { OwnLine = true },
         };
         if (withCatalog) columns.Add(new("machine.col.catalog", static (ref Html h, ContainerRow r) => CatalogCell(ref h, r.Catalog)) { OwnLine = true });
-        columns.Add(new("machine.col.started", static (ref Html h, ContainerRow r) => { if (r.Running && r.StartedAt is { } at) h.Ago(at); else h.Text("–"); }) { From = ColumnFrom.L });
+        columns.Add(new("machine.col.started", static (ref Html h, ContainerRow r) => { if (r.Running && r.StartedAt is { } at) h.Ago(at); else h.Text("–"); }) { From = ColumnFrom.L, PhoneHide = true });
         return [.. columns];
     }
 

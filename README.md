@@ -2,6 +2,8 @@
 
 Docker shows you, on one page, what runs on your machine: every stack and container, whether it is healthy, and exactly which image it was made from.
 
+![What runs on this machine: stacks and containers with state, health, image fingerprint and the catalog's hint](docs/screenshots/machine-wide-light.png)
+
 ## What it does
 
 - **One honest page of what runs.** Every Docker Compose stack and every container of the family, with its state, its health and how long it has been up.
@@ -10,6 +12,11 @@ Docker shows you, on one page, what runs on your machine: every stack and contai
 - **Nothing here can change anything.** The app only reads. It never sees a container's environment, its passwords or its mounts, and it has no button that starts, stops or removes.
 - **A small guard in front of Docker.** The app never touches Docker's socket itself: a tiny program with a handful of fixed read commands stands in between, and it answers only this app.
 - **Sign in once for the whole family.** Use the same account as in the other apps of the family; it works on your phone and in any browser, in light or dark, in English and German.
+
+<p>
+  <img src="docs/screenshots/machine-phone-light.png" alt="The same page on a phone, light" width="280">
+  <img src="docs/screenshots/machine-phone-dark.png" alt="The same page on a phone, dark" width="280">
+</p>
 
 ## Install
 

@@ -16,8 +16,8 @@ public sealed record ContainerRow(
     string Id, string Name, string? Stack, string? Service, string? App, string? Image, string State, bool Running, string Health, int ExitCode, bool OomKilled, int Restarts,
     DateTimeOffset? StartedAt, IReadOnlyList<string> Fingerprints, string? Version, CatalogHint Catalog)
 {
-    /// <summary>Healthy, or has no health check and runs: nothing to look at.</summary>
-    public bool Fine => Running && Health is "healthy" or "none" && !OomKilled;
+    /// <summary>Nothing to look at: it runs and is not unhealthy, or it was stopped on purpose (exit code 0). A crash, an out-of-memory kill, a restart loop, a pause and an unhealthy check are to be looked at.</summary>
+    public bool Fine => !OomKilled && Health != "unhealthy" && (State == "running" || State == "exited" && ExitCode == 0);
 }
 
 public sealed record StackView(string Name, IReadOnlyList<ContainerRow> Containers);

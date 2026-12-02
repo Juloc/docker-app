@@ -74,7 +74,7 @@ class FilterTest(unittest.TestCase):
         answer = self.ask({"cmd": "list"})
         self.assertTrue(answer["ok"])
         rows = {c["name"]: c for c in answer["data"]["containers"]}
-        self.assertEqual(sorted(rows), ["app-todo-g1", "demo-db-1", "demo-web-1", "shop-worker-1"])
+        self.assertEqual(sorted(rows), ["app-notes-g2", "app-todo-g1", "demo-db-1", "demo-web-1", "shop-db-1", "shop-web-1", "shop-worker-1"])
         web = rows["demo-web-1"]
         self.assertEqual((web["stack"], web["service"], web["state"], web["health"], web["running"]), ("demo", "web", "running", "healthy", True))
         self.assertEqual(web["fingerprints"], [fake_docker.digest(1)])

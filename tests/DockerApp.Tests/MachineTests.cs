@@ -34,6 +34,20 @@ public class MachineTests
         Assert.Equal((4, 2, 2), (view.Count, view.Healthy, view.NeedLook));          // an unhealthy one and a stopped one need a look
     }
 
+    [Theory]
+    [InlineData("running", 0, "healthy", false, true)]
+    [InlineData("running", 0, "none", false, true)]
+    [InlineData("running", 0, "starting", false, true)]
+    [InlineData("running", 0, "unhealthy", false, false)]
+    [InlineData("exited", 0, "none", false, true)]              // stopped on purpose
+    [InlineData("exited", 137, "none", false, false)]           // killed
+    [InlineData("exited", 0, "none", true, false)]              // out of memory
+    [InlineData("restarting", 1, "none", false, false)]
+    [InlineData("paused", 0, "none", false, false)]
+    [InlineData("unknown", 0, "none", false, false)]
+    public void Only_what_is_in_order_is_counted_as_in_order(string state, int exit, string health, bool oom, bool fine) =>
+        Assert.Equal(fine, new ContainerRow("a", "x", null, null, null, null, state, state == "running", health, exit, oom, 0, null, [], null, CatalogHint.None).Fine);
+
     [Fact]
     public void A_wrong_kind_of_field_counts_as_missing_and_never_becomes_text()
     {

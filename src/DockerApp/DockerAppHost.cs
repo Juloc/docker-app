@@ -22,7 +22,7 @@ public static class DockerAppHost
     {
         // no tables of its own in step D1: what runs is read from the filter, never stored
         Migrations = [],
-        Description = new Localized("What runs on this machine, and (later) the place where family apps are installed, updated and backed up.", "Was auf dieser Maschine läuft, und (später) der Ort, an dem Apps der Familie installiert, aktualisiert und gesichert werden."),
+        Description = new Localized("What runs on this machine: every stack and container, its health and the fingerprint of its image.", "Was auf dieser Maschine läuft: jeder Stack und jeder Container, seine Gesundheit und der Fingerabdruck seines Images."),
         Icon = "grid",
         AccentHue = 215,                       // the same as --accent-hue in Assets/app.css (CONTRACT-02)
         // this app has no use for the AI of the centre: its pages and cards stay out
