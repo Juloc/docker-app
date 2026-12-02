@@ -92,6 +92,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path.startswith("/containers/") and path.endswith("/json"):
             for n, name, labels, image, image_n, status, health in CONTAINERS:
                 if path == "/containers/" + cid(n) + "/json":
+                    if cid(n) in fake.broken:
+                        return self._send(500, {"message": "odd"})
                     state = {"Status": status, "Running": status == "running", "ExitCode": 0 if status == "running" else 3, "OOMKilled": False,
                              "StartedAt": "2026-12-01T08:00:00.123456789Z", "FinishedAt": "0001-01-01T00:00:00Z"}
                     if health:
@@ -129,6 +131,7 @@ class FakeDocker:
         self.mode = mode
         self.requests = []
         self.violations = []
+        self.broken = set()                  # container ids whose inspect answers 500
         self.server = Server(path, Handler)
         self.server.fake = self
         self.thread = threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True)

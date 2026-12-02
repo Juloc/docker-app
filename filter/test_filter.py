@@ -165,6 +165,49 @@ class FilterTest(unittest.TestCase):
         self.assertEqual(re.findall(r'\.request\(\s*"([A-Z]+)"', source), ["GET"])
         self.assertNotRegex(source, r"\b(subprocess|os\.system|os\.popen|eval|exec)\(")
 
+    def test_inspect_of_a_container_whose_image_was_removed_works_like_list(self):
+        one = self.ask({"cmd": "inspect", "name": "shop-worker-1"})["data"]["container"]
+        self.assertEqual((one["fingerprints"], one["version"]), ([], None))
+
+    def test_one_odd_container_does_not_fail_the_whole_list(self):
+        self.rig.fake.broken.add(fake_docker.cid(1))
+        names = [c["name"] for c in self.ask({"cmd": "list"})["data"]["containers"]]
+        self.assertNotIn("demo-web-1", names)
+        self.assertIn("demo-db-1", names)
+        self.assertEqual(self.ask({"cmd": "inspect", "name": "demo-web-1"}), {"ok": False, "code": "not_found"})
+
+    def test_no_http_method_but_get_is_ever_started_by_any_command(self):
+        import http.client
+        started = []
+        real = http.client.HTTPConnection.putrequest
+        http.client.HTTPConnection.putrequest = lambda self, method, url, *a, **k: (started.append(method), real(self, method, url, *a, **k))[1]
+        self.addCleanup(setattr, http.client.HTTPConnection, "putrequest", real)
+        for r in ({"cmd": "ping"}, {"cmd": "versions"}, {"cmd": "list"}, {"cmd": "inspect", "name": "demo-web-1"}, {"cmd": "images"}):
+            self.ask(r)
+        self.assertTrue(started)
+        self.assertEqual(set(started), {"GET"})
+
+    def test_the_allowed_paths_are_anchored_and_nothing_else_gets_through(self):
+        import random
+        for pattern in flt.ALLOWED_DOCKER:
+            self.assertTrue(pattern.pattern.startswith("/") and pattern.pattern.endswith("\\Z"), pattern.pattern)
+        docker = flt.Docker(self.rig.docker_path)
+        ok_ids = fake_docker.cid(1)
+        good = {"/_ping", "/version", "/containers/json", "/containers/" + ok_ids + "/json", "/images/" + fake_docker.iid(1) + "/json"}
+        rnd = random.Random(7)
+        pieces = ["/", "..", "%2e", "%2f", "?", "#", "\n", "\x00", " ", "containers", "images", "json", "create", "exec", "start", "_ping", "version", ok_ids, fake_docker.iid(1), "\\"]
+        for path in good:
+            for suffix in ("/", "\n", " ", "?x=1", "#", "/../", "%2e", "\x00", "x"):
+                with self.assertRaises(flt.Refused):
+                    docker.get(path + suffix)
+        for _ in range(3000):
+            path = "".join(rnd.choice(pieces) for _ in range(rnd.randint(1, 6)))
+            if path in good:
+                continue
+            with self.assertRaises(flt.Refused):
+                docker.get(path)
+        self.assertEqual(self.rig.fake.requests, [])
+
     # ---- the front door
 
     def test_the_front_door_refuses_broken_lines(self):

@@ -153,8 +153,12 @@ class UnixConnection(http.client.HTTPConnection):
 
     def connect(self):
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        sock.settimeout(TIMEOUT)
-        sock.connect(self._path)
+        try:
+            sock.settimeout(self.timeout)
+            sock.connect(self._path)
+        except OSError:
+            sock.close()
+            raise
         self.sock = sock
 
 
@@ -379,21 +383,27 @@ class Reader:
         for cid in self.visible_ids():
             try:
                 yield self.container(cid)
-            except Refused as gone:
-                if gone.code != "not_found":
-                    raise
+            except Refused as odd:
+                if odd.code not in ("not_found", "docker_refused"):
+                    raise                                       # Docker away, a deadline, a caller gone: the whole command stops
+
+    def image_or_none(self, image_id):
+        """The image of a container, or None when it was removed or Docker's answer for it is odd: the container is still shown, without a fingerprint."""
+        if not image_id:
+            return None
+        try:
+            return self.image(image_id)
+        except Refused as odd:
+            if odd.code not in ("not_found", "docker_refused"):
+                raise
+            return None
 
     def list(self, _args):
         containers, images = [], {}
         for row in self.rows():
-            if row["image_id"] and row["image_id"] not in images:
-                try:
-                    images[row["image_id"]] = self.image(row["image_id"])
-                except Refused as gone:
-                    if gone.code != "not_found":
-                        raise
-                    images[row["image_id"]] = None
-            image = images.get(row["image_id"])
+            if row["image_id"] not in images:
+                images[row["image_id"]] = self.image_or_none(row["image_id"])
+            image = images[row["image_id"]]
             row["fingerprints"] = image["fingerprints"] if image else []
             row["version"] = image["version"] if image else None
             containers.append(row)
@@ -403,7 +413,7 @@ class Reader:
         wanted = args["name"]
         for row in self.rows():
             if row["name"] == wanted:
-                image = self.image(row["image_id"]) if row["image_id"] else None
+                image = self.image_or_none(row["image_id"])
                 row["fingerprints"] = image["fingerprints"] if image else []
                 row["version"] = image["version"] if image else None
                 return {"container": row}
@@ -415,11 +425,8 @@ class Reader:
             image_id = row["image_id"]
             if image_id and image_id not in seen:
                 seen.add(image_id)
-                try:
-                    out.append(self.image(image_id))
-                except Refused as gone:
-                    if gone.code != "not_found":
-                        raise
+                if (image := self.image_or_none(image_id)) is not None:
+                    out.append(image)
         return {"images": out}
 
 
