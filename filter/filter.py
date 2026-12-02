@@ -13,6 +13,7 @@ import http.client
 import json
 import os
 import re
+import select
 import signal
 import socket
 import socketserver
@@ -30,6 +31,8 @@ MAX_ANSWER = 8 * 1024 * 1024             # one answer of Docker
 MAX_CONTAINERS = 200
 TIMEOUT = 10                             # seconds, for a caller's line and for one Docker request
 MAX_CONNECTIONS = 8
+COMMAND_DEADLINE = 20                    # seconds for the whole of one command, all its Docker requests together
+ID_CACHE_SECONDS = 3                     # how long the list of visible container ids is kept
 LINE_DEADLINE = 2                        # seconds for the whole request line of one connection
 
 # The only labels that make a container visible (DESIGN 4.4): the family's own kind label, and the Compose project label, so the page can show each stack.
@@ -155,23 +158,58 @@ class UnixConnection(http.client.HTTPConnection):
         self.sock = sock
 
 
+class Call:
+    """What one command may spend: an overall deadline, and a way to tell that the caller has gone (nobody is left to answer)."""
+
+    def __init__(self, deadline=None, alive=None):
+        self.deadline = time.monotonic() + COMMAND_DEADLINE if deadline is None else deadline
+        self.alive = alive
+
+    def left(self):
+        left = self.deadline - time.monotonic()
+        if left <= 0:
+            raise Refused("timeout")
+        if self.alive is not None and not self.alive():
+            raise Refused("gone")
+        return left
+
+
+def caller_alive(sock):
+    """False when the caller has closed its end (a peek that finds the end of the stream)."""
+    try:
+        readable, _, _ = select.select([sock], [], [], 0)
+        return not (readable and sock.recv(1, socket.MSG_PEEK) == b"")
+    except OSError:
+        return False
+
+
 class Docker:
     def __init__(self, socket_path):
         self.socket_path = socket_path
+        self._ids = (0.0, [])                                   # when, and the visible ids found then
+        self._ids_lock = threading.Lock()
 
-    def get(self, path, query=None):
+    def get(self, path, query=None, call=None):
         """One GET with the pinned version in front; the body of the answer as parsed JSON (limited), or Refused."""
         if not any(p.match(path) for p in ALLOWED_DOCKER):
             raise Refused("internal")
+        call = call or Call()
         target = "/" + API + path
         if query:
             target += "?" + urllib.parse.urlencode(query)
         conn = UnixConnection(self.socket_path)
         try:
+            conn.timeout = min(TIMEOUT, call.left())
             conn.request("GET", target, headers={"Host": "docker", "Connection": "close"})
             resp = conn.getresponse()
-            body = resp.read(MAX_ANSWER + 1)
             status = resp.status
+            body = b""
+            while len(body) <= MAX_ANSWER:
+                call.left()                                     # the whole command has a deadline, and the caller may have gone
+                chunk = resp.read(65536)
+                if not chunk:
+                    break
+                body += chunk
         except (OSError, http.client.HTTPException):
             raise Refused("docker_unavailable") from None
         finally:
@@ -228,24 +266,36 @@ def digests_of(image):
 class Reader:
     """The reading commands. Everything is made new from named, checked fields."""
 
-    def __init__(self, docker):
+    def __init__(self, docker, call=None):
         self.docker = docker
+        self.call = call or Call()
+
+    def get(self, path, query=None):
+        return self.docker.get(path, query, self.call)
 
     def visible_ids(self):
-        """Full ids of the containers the filter may show: its own label filter, one request per label, merged. Docker's answer is checked again."""
+        """Full ids of the containers the filter may show: its own label filter, one request per label, merged. Docker's answer is checked again.
+        The list is kept for a few seconds, so a caller that asks again and again costs Docker nothing."""
+        with self.docker._ids_lock:
+            when, kept = self.docker._ids
+            if time.monotonic() - when < ID_CACHE_SECONDS:
+                return list(kept)
         ids = []
         for label in VISIBLE_LABELS:
             query = {"all": "1", "filters": json.dumps({"label": [label]}, separators=(",", ":"))}
-            for entry in self.docker.get("/containers/json", query) or []:
+            for entry in self.get("/containers/json", query) or []:
                 if not isinstance(entry, dict) or not visible(entry.get("Labels")):
                     continue                                    # Docker was asked for the label; what does not carry it is dropped anyway
                 cid = text(entry.get("Id"), CONTAINER_ID)
                 if cid and cid not in ids:
                     ids.append(cid)
-        return ids[:MAX_CONTAINERS]
+        ids = ids[:MAX_CONTAINERS]
+        with self.docker._ids_lock:
+            self.docker._ids = (time.monotonic(), ids)
+        return list(ids)
 
     def container(self, cid):
-        raw = self.docker.get("/containers/" + cid + "/json")
+        raw = self.get("/containers/" + cid + "/json")
         if not isinstance(raw, dict):
             raise Refused("docker_refused")
         config = raw.get("Config") if isinstance(raw.get("Config"), dict) else {}
@@ -282,7 +332,7 @@ class Reader:
         }
 
     def image(self, image_id):
-        raw = self.docker.get("/images/" + image_id + "/json")
+        raw = self.get("/images/" + image_id + "/json")
         if not isinstance(raw, dict):
             raise Refused("docker_refused")
         config = raw.get("Config") if isinstance(raw.get("Config"), dict) else {}
@@ -303,13 +353,13 @@ class Reader:
 
     def ping(self, _args):
         try:
-            ok = self.docker.get("/_ping")["ok"]
+            ok = self.get("/_ping")["ok"]
         except Refused:
             ok = False
         return {"filter": VERSION, "api": API, "docker": ok}
 
     def versions(self, _args):
-        raw = self.docker.get("/version")
+        raw = self.get("/version")
         if not isinstance(raw, dict):
             raise Refused("docker_refused")
         return {
@@ -373,11 +423,11 @@ class Reader:
         return {"images": out}
 
 
-def handle(line, reader):
+def handle(line, docker, call=None):
     """A request line to the answer dict. Never raises."""
     try:
         cmd, args = validate(parse_line(line))
-        return {"ok": True, "code": "ok", "data": getattr(reader, cmd)(args)}
+        return {"ok": True, "code": "ok", "data": getattr(Reader(docker, call), cmd)(args)}
     except Refused as refused:
         return {"ok": False, "code": refused.code}
     except Exception:                                           # a bug must not become a hole: a fixed code, no text
@@ -428,7 +478,7 @@ class Handler(socketserver.StreamRequestHandler):
         if not server.slots.acquire(blocking=False):
             return self._answer({"ok": False, "code": "busy"})
         try:
-            answer = handle(line, server.reader)
+            answer = handle(line, server.docker, Call(alive=lambda: caller_alive(self.request)))
             log(line_command(line), answer["code"])
             self._answer(answer)
         finally:
@@ -451,9 +501,9 @@ def log(command, code):
 class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     daemon_threads = True
 
-    def __init__(self, path, allowed_uid, reader):
+    def __init__(self, path, allowed_uid, docker):
         self.allowed_uid = allowed_uid
-        self.reader = reader
+        self.docker = docker
         self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
         if os.path.lexists(path):
             os.unlink(path)                                     # a stale socket of a run that died
@@ -468,7 +518,7 @@ def main():
     if not uid.isdigit():
         print("filter: FILTER_ALLOWED_UID is not set", file=sys.stderr)
         return 2
-    server = Server(listen, int(uid), Reader(Docker(docker)))
+    server = Server(listen, int(uid), Docker(docker))
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown, daemon=True).start())
     print("filter " + VERSION + " listening, API " + API, file=sys.stderr, flush=True)
     try:

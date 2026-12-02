@@ -17,6 +17,7 @@ ONLY_READS = [re.compile(r"/v1\.57/_ping\Z"), re.compile(r"/v1\.57/version\Z"), 
               re.compile(r"/v1\.57/containers/[0-9a-f]{64}/json\Z"), re.compile(r"/v1\.57/images/sha256:[0-9a-f]{64}/json\Z")]
 
 
+flt.ID_CACHE_SECONDS = 0           # tests look at every request; the cache has its own test
 flt.log = lambda *_: None          # the filter's log lines would only fill the output
 
 
@@ -28,7 +29,7 @@ class Rig:
         self.docker_path = os.path.join(self.dir, "d.sock")
         self.listen = os.path.join(self.dir, "f.sock")
         self.fake = fake_docker.FakeDocker(self.docker_path, **fake_options).start()
-        self.server = flt.Server(self.listen, os.getuid() if uid is None else uid, flt.Reader(flt.Docker(self.docker_path)))
+        self.server = flt.Server(self.listen, os.getuid() if uid is None else uid, flt.Docker(self.docker_path))
         threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
 
     def send(self, raw):
@@ -256,6 +257,35 @@ class FilterTest(unittest.TestCase):
         self.addCleanup(rig.close)
         for _ in range(flt.MAX_CONNECTIONS + 2):
             self.assertEqual(rig.send({"cmd": "ping"})["code"], "denied")
+
+    def test_the_list_of_ids_is_kept_for_a_few_seconds(self):
+        flt.ID_CACHE_SECONDS = 30
+        self.addCleanup(setattr, flt, "ID_CACHE_SECONDS", 0)
+        self.ask({"cmd": "list"})
+        before = len([r for r in self.rig.fake.requests if "/containers/json" in r])
+        self.ask({"cmd": "list"})
+        self.ask({"cmd": "images"})
+        self.assertEqual(len([r for r in self.rig.fake.requests if "/containers/json" in r]), before)
+
+    def test_a_command_has_an_overall_deadline(self):
+        old = flt.COMMAND_DEADLINE
+        flt.COMMAND_DEADLINE = 0.0
+        self.addCleanup(setattr, flt, "COMMAND_DEADLINE", old)
+        self.assertEqual(self.ask({"cmd": "list"}), {"ok": False, "code": "timeout"})
+
+    def test_a_command_stops_when_the_caller_has_gone(self):
+        call = flt.Call(alive=lambda: False)
+        with self.assertRaises(flt.Refused) as gone:
+            flt.Reader(flt.Docker(self.rig.docker_path), call).list({})
+        self.assertEqual(gone.exception.code, "gone")
+        self.assertEqual(self.rig.fake.requests, [])
+
+    def test_the_caller_alive_check_sees_a_closed_end(self):
+        a, b = socket.socketpair()
+        self.assertTrue(flt.caller_alive(a))
+        b.close()
+        self.assertFalse(flt.caller_alive(a))
+        a.close()
 
     def test_the_kernel_says_who_calls(self):
         rig = Rig(uid=os.getuid() + 1)
