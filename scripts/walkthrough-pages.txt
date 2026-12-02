@@ -27,3 +27,6 @@
 /settings/connect/00000000-0000-7000-8000-0000000000d1/unlink
 /settings/connect/00000000-0000-7000-8000-0000000000d2/forget
 /base/catalog?only=part-that-arrives-later
+# the databases of the apps on the shared server (step D2): the list without a server set up, and the form that makes one
+/databases
+/databases/new

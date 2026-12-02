@@ -31,13 +31,14 @@ public static class DockerAppHost
         Places =
         [
             new("/", "nav.machine", "grid", "docker.read"),
+            new("/databases", "nav.databases", "database", "docker.read"),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],
         // the owner of the family and the administrator; the centre sends one of these two keys as the role (AUTH-13)
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),
-            new("owner", new Localized("Owner", "Eigentümer"), ["docker.read"]),
+            new("owner", new Localized("Owner", "Eigentümer"), ["docker.read", "docker.write"]),
         ],
     };
 
