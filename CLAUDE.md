@@ -23,16 +23,17 @@ Built on the shared base of the app family. base version: **1.2.0** (the copy in
 | Where | What |
 |---|---|
 | `src/DockerApp/DockerAppHost.cs` | The app's definition (`BaseAppOptions`) and the four calls: `AddBase`, `StartBaseAsync`, `UseBase`, `MapBase`. |
-| `src/DockerApp/Data/Items/` | Records: parameters, inputs, rows, one folder per topic. An input checks itself. |
-| `src/DockerApp/Logic/` | Writes and rules of more than one statement; a method takes a transaction (made when the app needs it). |
-| `src/DockerApp/Service/Items/` | One class per operation (area, operation, permission). The example feature's services; replace them by what the app is for and keep the pattern. |
-| `src/DockerApp/Pages/Items/` | One class per page (`ItemsPage.cs`, with `ItemsPage.css` or `.js` beside it when it needs them). |
+| `src/DockerApp/Data/Machine/` | Records: what the page shows (stacks, containers, the catalog's hint). |
+| `src/DockerApp/Logic/` | `Machine/MachineBuild.cs`: the filter's answers into the page's records (pure). `DockerServices.cs`: what the app registers. |
+| `src/DockerApp/Service/Machine/` | One class per operation (area, operation, permission, tool mark). `ReadMachine` reads the last look from memory. |
+| `src/DockerApp/Pages/` | One class per page: `Machine/MachinePage.cs` (what runs), `Settings/SettingsPage.cs`. |
 | `src/DockerApp/Components/` | The app's own parts: stopgaps until the base has them (CODE-07), each with its `.css` and `.js` beside it. |
-| `src/DockerApp/Integrations/`, `Workers/` | Only when needed: code that talks to another system; background and timed jobs. |
+| `src/DockerApp/Integrations/`, `Workers/` | `FilterClient` (the unix socket to the filter), `CatalogFile` (the local catalog), `MachineSnapshot`; `MachineWatcher` looks at the machine every 20 seconds. |
+| `filter/` | The filter in front of the Docker socket (the one marked sidecar): `filter.py` (Python, standard library only), `test_filter.py` and `fake_docker.py` (run `python3 -m unittest discover -s filter`), its `Dockerfile`. Reads only in D1. |
 | `src/DockerApp/Texts/` | `de.txt` and `en.txt`: every text a person reads. |
-| `src/DockerApp/Migrations/` | The app's numbered SQL scripts (`NNN_name.sql`). |
 | `src/DockerApp/Assets/` | `app.css`: the accent and what is special to this app. |
 | `tests/DockerApp.Tests/` | `PageBudgetTests` (calls, trips and size of every page) and the app's own tests. |
 | `base/` | The copy of the base: the C# modules (`src/Base.*`), the tools (`tools/check.sh`, `tools/walkthrough.sh`), `RULES.md`, `GUIDE.md`, `LESSONS.md`, `VERSION`, `MANIFEST`. |
 | `scripts/` | `walkthrough-seed.sql` and `walkthrough-pages.txt`: made-up rows and deeper pages for the walkthrough (TEST-04). |
-| `Dockerfile`, `docker-compose.yml` | One container plus PostgreSQL, volumes `data` and `db` (OPS-01); the Compose file is minimal, the rest is in the image (OPS-02). |
+| `Dockerfile`, `docker-compose.yml` | One container plus PostgreSQL, volumes `data` and `db` (OPS-01), and the filter as the one marked sidecar (`# sidecar:`, its volume `filter_sock`); the Compose file is minimal, the rest is in the images (OPS-02). **No other container or service without the chief's yes.** |
+| `docs/` | `DESIGN.md` (the design), `SCOPE.md` (the steps), `SECURITY-REVIEW-D0.md`, `DECISIONS.md`. |

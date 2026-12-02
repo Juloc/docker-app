@@ -2,6 +2,12 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- The page "What runs on this machine": each stack and container with its state, health and image fingerprint, and (when the machine has a catalog file) what the catalog knows that is newer.
+- The filter in front of the Docker socket, in its own small container: reads only, its own fixed commands, its own label filter, the caller named by the kernel.
+- Roles owner and admin; sign-in through the centre as in every app of the family.
+
 ## 0.1.0
 
 - Made from base 1.2.0 with `new-app.sh`.

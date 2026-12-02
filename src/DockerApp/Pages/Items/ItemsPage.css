@@ -1,3 +1,0 @@
-/* The styles of the list page only (found by the name of the page class, design 5.2): the search and the filter side by side. */
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
-.toolbar form { flex: 1 1 240px; }
