@@ -1,0 +1,304 @@
+using System.Globalization;
+using Base.Service;
+
+namespace Base.Ui;
+
+/// <summary>
+/// A place of the app's menu (SHELL-01): where it leads, the key of its text, its icon, and the permission a person needs to see it (a place the caller may not open is not shown). <paramref name="Also"/> names
+/// more paths that count as this place (the pages of a capsule, a detail page); the address of a place may carry a fragment (<c>/bookings#today</c>), which the match ignores, so the place stays marked on <c>/bookings</c>; the longest matching path decides which place is current. A place with <paramref name="Foot"/> stands in a second group at the bottom of the
+/// side list and in the person menu (the settings). A place with <paramref name="MenuOnly"/> stands only in the person menu (the person's account, the installation): it is not a place to work in, so neither the side list nor the pill of the phone shows it.
+/// </summary>
+public sealed record Place(string Path, string TextKey, string Icon, string Permission, IReadOnlyList<string>? Also = null, bool Foot = false, bool MenuOnly = false);
+
+/// <summary>What the shell knows of the app, made once at start: its name, its mark (the app's icon), the places of its menu and its icon pack.</summary>
+public sealed class ShellInfo
+{
+    /// <summary>
+    /// The app's badges for the places of the menu on EVERY page (<see cref="IMenuBadges"/>), asked of the app's own memory for each place the person may open; a badge a page gives itself wins. Null: only the pages' own.
+    /// </summary>
+    public IMenuBadges? Badges { get; init; }
+
+    public ShellInfo(string appName, Glyph mark, IReadOnlyList<Place> places, bool filledIcons, bool installable = false)
+    {
+        foreach (var p in places)
+        {
+            if (!RequestChecks.IsLocalPath(p.Path)) throw new ArgumentException($"The place '{p.Path}' is not a path of this server.", nameof(places));
+            IconSprite.Require(p.Icon);
+        }
+        AppName = appName;
+        Mark = mark;
+        Places = places;
+        FilledIcons = filledIcons;
+        Installable = installable;
+    }
+
+    public string AppName { get; }
+    public Glyph Mark { get; }
+    public IReadOnlyList<Place> Places { get; }
+    public bool FilledIcons { get; }
+
+    /// <summary>The app can be installed: the pages of a signed-in person link the manifest and register the worker (a small module). The default of an app; one that is not installable says so.</summary>
+    public bool Installable { get; }
+}
+
+/// <summary>
+/// The frame of every page of a signed-in person (SHELL-01), in the markup of <c>shell()</c> of 0.x: on a phone the head and the flat bar at the bottom with every place, on a wide screen the menu on the left.
+/// It reads NOTHING of its own: the name, the language, the theme and the role come with the caller statement, and the permission of a place is looked up in memory. The person menu opens without script
+/// (the popover attribute); light or dark and the language are small forms that post to <c>/preferences</c> and come back to the same page.
+/// </summary>
+internal static class ShellFrame
+{
+    public const string PreferencesPath = "/preferences";
+    private const string MenuId = "person-menu";
+
+    /// <summary>Whether the person may open this place.</summary>
+    private static bool Visible(RequestScope scope, Place p) => scope.Allows(p.Permission);
+
+    /// <summary>A place's address without its fragment: <c>/bookings#today</c> is the place <c>/bookings</c> (the browser never sends a fragment, so a page can only be in the path).</summary>
+    internal static string WithoutFragment(string place)
+    {
+        var hash = place.IndexOf('#');
+        return hash < 0 ? place : place[..hash];
+    }
+
+    /// <summary>Whether the page at <paramref name="path"/> belongs to the place (or the extra path) <paramref name="place"/>; a fragment of the place is ignored.</summary>
+    internal static bool Fits(string path, string place)
+    {
+        place = WithoutFragment(place);
+        return path == place || path.StartsWith(place.TrimEnd('/') + "/", StringComparison.Ordinal) || place == path + "/";
+    }
+
+    /// <summary>The place that holds this page: the longest matching path wins (<c>/</c> holds every page that no other place claims). -1 when none.</summary>
+    internal static int Current(ShellInfo info, RequestScope scope, string path)
+    {
+        var best = -1;
+        var bestLength = -1;
+        for (var i = 0; i < info.Places.Count; i++)
+        {
+            var p = info.Places[i];
+            if (!Visible(scope, p)) continue;
+            var length = WithoutFragment(p.Path).Length;
+            if (Fits(path, p.Path) && length > bestLength) { best = i; bestLength = length; }
+            if (p.Also is null) continue;
+            foreach (var also in p.Also)
+                if (Fits(path, also) && WithoutFragment(also).Length > bestLength) { best = i; bestLength = WithoutFragment(also).Length; }
+        }
+        return best;
+    }
+
+    private static string FirstPath(ShellInfo info, RequestScope scope)
+    {
+        for (var i = 0; i < info.Places.Count; i++)
+            if (Visible(scope, info.Places[i]) && !info.Places[i].Foot && !info.Places[i].MenuOnly) return info.Places[i].Path;
+        return "/";
+    }
+
+    private static void Initial(ref Html h, string name)
+    {
+        h.Open(Tag.Span); h.Class("avatar"u8);
+        var len = name.Length == 0 ? 0 : StringInfo.GetNextTextElementLength(name);
+        h.Text(name.AsSpan(0, len));
+        h.Close(Tag.Span);
+    }
+
+    private static void Brand(ref Html h, ShellInfo info, string home, ReadOnlySpan<byte> cls)
+    {
+        h.Open(Tag.A); h.Class(cls); h.Set(Attr.Href, home);
+        h.Open(Tag.Span); h.Class("brand-mark"u8); info.Mark.Write(ref h); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Text(info.AppName); h.Close(Tag.Span);
+        h.Close(Tag.A);
+    }
+
+    /// <summary>The badge a page gave for a place (the last one given wins), none when it gave none.</summary>
+    private static MenuBadge BadgeOf(List<(string Path, MenuBadge Badge)>? badges, Place p, ShellInfo info, Caller caller)
+    {
+        if (badges is not null)
+            for (var i = badges.Count - 1; i >= 0; i--) if (badges[i].Path == p.Path) return badges[i].Badge;
+        // none from the page: the app's provider answers from memory (it never waits, so every page can ask; a provider that fails shows no badge and never breaks the page)
+        if (info.Badges is { } provider)
+        {
+            try { return provider.For(p, caller); }
+            catch (Exception e) when (e is not OutOfMemoryException) { return MenuBadge.None; }
+        }
+        return MenuBadge.None;
+    }
+
+    private static void NavItem(ref Html h, Place p, bool current, MenuBadge badge)
+    {
+        h.Open(Tag.A); h.Class("nav-item"u8); h.Set(Attr.Href, p.Path); h.Set(Attr.DataNav, p.Path); if (current) h.Set(Attr.AriaCurrent, "page");
+        Icon.Write(ref h, p.Icon);
+        h.Open(Tag.Span); h.T(p.TextKey); h.Close(Tag.Span);
+        badge.Write(ref h);
+        h.Close(Tag.A);
+    }
+
+    /// <summary>Everything before the content of the page: the skip link, the side menu, the head, and the opening of <c>main</c>.</summary>
+    public static void Begin(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, List<(string Path, MenuBadge Badge)>? badges = null)
+    {
+        var current = Current(info, scope, path);
+        var home = FirstPath(info, scope);
+        h.Open(Tag.Div); h.Class("shell"u8);
+        h.Open(Tag.A); h.Class("skip"u8); h.Set(Attr.Href, "#main"); h.T("shell.skip"); h.Close(Tag.A);
+
+        // the menu on the left (wide)
+        h.Open(Tag.Aside); h.Class("shell-side"u8);
+        Brand(ref h, info, home, "brand"u8);
+        h.Open(Tag.Nav); h.Class("nav"u8); h.AttrT(Attr.AriaLabel, "shell.nav");
+        var anyFoot = false;
+        for (var i = 0; i < info.Places.Count; i++)
+        {
+            var p = info.Places[i];
+            if (!Visible(scope, p) || p.MenuOnly) continue;
+            if (p.Foot) { anyFoot = true; continue; }
+            NavItem(ref h, p, i == current, BadgeOf(badges, p, info, caller));
+        }
+        h.Close(Tag.Nav);
+        if (anyFoot)
+        {
+            h.Open(Tag.Nav); h.Class("nav"u8); h.Class("nav-foot"u8); h.AttrT(Attr.AriaLabel, "shell.nav");
+            for (var i = 0; i < info.Places.Count; i++)
+                if (info.Places[i].Foot && !info.Places[i].MenuOnly && Visible(scope, info.Places[i])) NavItem(ref h, info.Places[i], i == current, BadgeOf(badges, info.Places[i], info, caller));
+            h.Close(Tag.Nav);
+        }
+        h.Open(Tag.Button); h.Class("person"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, MenuId); h.Set(Attr.AriaHasPopup, "menu");
+        Initial(ref h, caller.Name);
+        h.Open(Tag.Span); h.Class("person-name"u8); h.Text(caller.Name); h.Close(Tag.Span);
+        Icon.Write(ref h, Ic.More);
+        h.Close(Tag.Button);
+        h.Close(Tag.Aside);
+
+        // the body: the head (phone), then the page
+        h.Open(Tag.Div); h.Class("shell-body"u8);
+        h.Open(Tag.Header); h.Class("shell-head"u8); if (back is not null) h.Class("has-back"u8);
+        if (back is not null) new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true }.Write(ref h);
+        Brand(ref h, info, home, "head-brand"u8);
+        h.Open(Tag.Div); h.Class("shell-title"u8); h.Set(Attr.AriaHidden, "true"); if (titleKey is not null) h.T(titleKey); else if (titleText is not null) h.Text(titleText); h.Close(Tag.Div);
+        h.Open(Tag.Span); h.Class("grow"u8); h.Close(Tag.Span);
+        h.Open(Tag.Button); h.Class("person-button"u8); h.Set(Attr.Type, "button"); h.AttrT(Attr.AriaLabel, "shell.person_menu"); h.Set(Attr.AriaHasPopup, "menu"); h.Set(Attr.PopoverTarget, MenuId);
+        Initial(ref h, caller.Name);
+        h.Close(Tag.Button);
+        h.Close(Tag.Header);
+        h.Open(Tag.Main); h.Class("shell-main"u8); h.Set(Attr.Id, "main"); h.Set(Attr.Tabindex, "-1");
+    }
+
+    /// <summary>Everything after the content: the end of <c>main</c>, the bar of the phone with every place, and the person menu.</summary>
+    public static void End(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string next, List<(string Path, MenuBadge Badge)>? badges = null, IReadOnlyList<ActionBar>? bars = null)
+    {
+        var current = Current(info, scope, path);
+        h.Close(Tag.Main);
+        h.Close(Tag.Div);
+
+        // the pill (phone): ONE floating box with every place, swiped sideways, and at its end the "+" and the "⋯" of the page. On a wide screen the box is only a frame: the places stand in the side list,
+        // and what the page wants to do floats at the bottom as the bar of actions. The places are a plain list of links, the "⋯" a popover: nothing in it needs script (PAGE-01).
+        h.Use("c/Dock.js");
+        h.Open(Tag.Div); h.Class("dock"u8);
+        h.Open(Tag.Nav); h.Class("shell-tabs"u8); h.AttrT(Attr.AriaLabel, "shell.nav");
+        h.Open(Tag.Div); h.Class("tabs-scroll"u8);
+        for (var i = 0; i < info.Places.Count; i++)
+        {
+            var p = info.Places[i];
+            if (!Visible(scope, p) || p.MenuOnly) continue;
+            h.Open(Tag.A); h.Class("tab"u8); h.Set(Attr.Href, p.Path); h.Set(Attr.DataNav, p.Path); if (i == current) h.Set(Attr.AriaCurrent, "page");
+            h.Open(Tag.Span); h.Class("tab-pill"u8); Icon.Write(ref h, p.Icon); BadgeOf(badges, p, info, caller).Write(ref h); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.T(p.TextKey); h.Close(Tag.Span);
+            h.Close(Tag.A);
+        }
+        h.Close(Tag.Div);
+        h.Close(Tag.Nav);
+        if (bars is { Count: > 0 }) Actions(ref h, bars);
+        h.Close(Tag.Div);
+
+        PersonMenu(ref h, info, scope, caller, next, current);
+        ZoneReporter.Write(ref h, caller);
+        h.Close(Tag.Div);
+    }
+
+    private const string MoreId = "dock-more";
+
+    /// <summary>
+    /// The actions of the page's action bars, at the end of the pill: the first primary link is the "+" (its icon, its label for a screen reader; on a wide screen the button with its label), every other action stands in the
+    /// popover of the "⋯" (on a wide screen they stand beside it, in a row).
+    /// </summary>
+    private static void Actions(ref Html h, IReadOnlyList<ActionBar> bars)
+    {
+        LinkButton? add = null;
+        var rest = new List<IComponent>();
+        foreach (var bar in bars)
+            foreach (var a in bar.Actions)
+                if (add is null && a is LinkButton { Kind: ButtonKind.Primary } link) add = link;
+                else rest.Add(a);
+        var first = bars[0];
+        h.Open(Tag.Div); h.Class("dock-act"u8); h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, first.TextKey ?? "bar.actions");
+        if (first.IconName is not null) Icon.Write(ref h, first.IconName);
+        if (first.TextKey is not null) { h.Open(Tag.Span); h.Class("action-bar-text"u8); h.T(first.TextKey); h.Close(Tag.Span); }
+        if (add is not null)
+        {
+            h.Open(Tag.A); h.Class("btn"u8); h.Class("primary"u8); h.Class("dock-add"u8); h.Set(Attr.Href, add.Href);
+            Icon.Write(ref h, add.IconName ?? Ic.Plus);
+            h.Open(Tag.Span); h.T(add.LabelKey); h.Close(Tag.Span);
+            h.Close(Tag.A);
+        }
+        if (rest.Count > 0)
+        {
+            h.Open(Tag.Button); h.Class("btn"u8); h.Class("outline"u8); h.Class("icon-only"u8); h.Class("dock-more-btn"u8); h.Set(Attr.Type, "button");
+            h.Set(Attr.PopoverTarget, MoreId); h.Set(Attr.AriaHasPopup, "menu"); h.AttrT(Attr.AriaLabel, "bar.more"); h.AttrT(Attr.Title, "bar.more");
+            Icon.Write(ref h, Ic.More);
+            h.Close(Tag.Button);
+            h.Open(Tag.Div); h.Class("menu"u8); h.Class("dock-more"u8); h.Set(Attr.Id, MoreId); h.Set(Attr.Popover, "");
+            if (first.TextKey is not null) { h.Open(Tag.Div); h.Class("menu-label"u8); h.Class("dock-label"u8); h.T(first.TextKey); h.Close(Tag.Div); }
+            foreach (var a in rest) a.Write(ref h);
+            h.Close(Tag.Div);
+        }
+        h.Close(Tag.Div);
+    }
+
+    private static void PersonMenu(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string next, int current)
+    {
+        h.Open(Tag.Div); h.Class("menu"u8); h.Set(Attr.Id, MenuId); h.Set(Attr.Popover, ""); h.Set(Attr.Role, "menu");
+        h.Open(Tag.Div); h.Class("menu-label"u8); h.Text(caller.Name); h.Close(Tag.Div);
+        for (var i = 0; i < info.Places.Count; i++)
+        {
+            var p = info.Places[i];
+            if (!(p.Foot || p.MenuOnly) || !Visible(scope, p)) continue;
+            h.Open(Tag.A); h.Class("menu-item"u8); h.Set(Attr.Href, p.Path); h.Set(Attr.Role, "menuitem"); if (i == current) h.Set(Attr.AriaCurrent, "page");
+            Icon.Write(ref h, p.Icon);
+            h.Open(Tag.Span); h.Class("grow"u8); h.T(p.TextKey); h.Close(Tag.Span);
+            h.Close(Tag.A);
+        }
+        Separator(ref h);
+        // the appearance has three steps: the device decides (the default), light, dark
+        Choice(ref h, next, "scheme", "auto", "settings.scheme_auto", Ic.Monitor, caller.Theme == "auto" || (caller.Theme != "light" && caller.Theme != "dark"));
+        Choice(ref h, next, "scheme", "light", "settings.scheme_light", Ic.Sun, caller.Theme == "light");
+        Choice(ref h, next, "scheme", "dark", "settings.scheme_dark", Ic.Moon, caller.Theme == "dark");
+        Separator(ref h);
+        Choice(ref h, next, "lang", "de", "lang.de", Ic.Globe, h.Texts.Language == "de");
+        Choice(ref h, next, "lang", "en", "lang.en", Ic.Globe, h.Texts.Language == "en");
+        Separator(ref h);
+        Form.Begin(ref h, "/sign-out", "");
+        h.Open(Tag.Button); h.Class("menu-item"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.Role, "menuitem");
+        Icon.Write(ref h, Ic.Logout);
+        h.Open(Tag.Span); h.Class("grow"u8); h.T("shell.sign_out"); h.Close(Tag.Span);
+        h.Close(Tag.Button);
+        h.Close(Tag.Form);
+        h.Close(Tag.Div);
+    }
+
+    private static void Separator(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("menu-sep"u8); h.Set(Attr.Role, "separator"); h.Close(Tag.Div);
+    }
+
+    /// <summary>One small form of the menu: it posts the choice and the page it came from, and the answer is that page again, in the new light or language.</summary>
+    private static void Choice(ref Html h, string next, string name, string value, string textKey, string icon, bool on)
+    {
+        Form.Begin(ref h, PreferencesPath, "");
+        h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "next"); h.Set(Attr.Value, next);
+        h.Open(Tag.Button); h.Class("menu-item"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value);
+        h.Set(Attr.Role, "menuitemradio"); h.Set(Attr.AriaChecked, on ? "true" : "false");
+        Icon.Write(ref h, icon);
+        h.Open(Tag.Span); h.Class("grow"u8); h.T(textKey); h.Close(Tag.Span);
+        if (on) Icon.Write(ref h, Ic.Check);
+        h.Close(Tag.Button);
+        h.Close(Tag.Form);
+    }
+}

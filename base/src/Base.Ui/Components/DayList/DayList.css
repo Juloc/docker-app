@@ -1,0 +1,36 @@
+/* The day list drawn by the server (DayList.cs, DayList.js): the look is the 0.x look (base.css .day-*). This file adds what real markup needs: a row that is a link, the plain check boxes of choosing,
+ * the "Earlier" and "Later" links and where the band sticks. What exists only with script shows through (scripting: enabled) from the first paint and holds its room (SHELL-02). */
+b-days { display: block; }
+.day-list { --day-top: calc(var(--head-h) + env(safe-area-inset-top, 0px)); }          /* under the bar of a phone; a wide screen has none */
+@media (min-width: 900px) { .day-list { --day-top: 0px; } }
+.day-fragment { display: contents; }
+
+/* a row that is a link looks like the row that was a button in 0.x */
+a.day-row { text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+@media (hover: hover) { a.day-row:hover { background: color-mix(in oklab, var(--accent) 6%, transparent); } }
+a.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -3px; border-radius: 14px; }
+
+/* the way on: real links; script takes the earlier days in place */
+.day-more { display: flex; justify-content: center; padding: var(--s3) 0; }
+.day-more .btn { max-width: 24rem; }
+
+/* choosing several rows: a plain check box in every row; the actions stand under the list */
+.day-tools { display: none; }
+[data-select-for] { display: none; }                         /* the select button of a page's action bar needs script, as the list's own */
+.day-item.sel { display: flex; align-items: center; }
+.day-item.sel > .day-row { flex: 1 1 auto; width: auto; min-width: 0; }
+.day-check { flex: none; display: grid; place-items: center; padding-left: var(--s2); }
+.day-item.sel:has(.t-check:checked) > .day-row { background: var(--accent-soft); }
+.day-bulk { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); padding-top: var(--s3); }
+@media (scripting: enabled) {
+  .day-tools { display: flex; }
+  [data-select-for] { display: inline-flex; }
+  .day-bulk { display: none; }
+  /* plain rows until "Select" is pressed */
+  b-days.has-select:not(.selecting) .day-check { display: none; }
+  b-days.selecting .day-item.sel > .day-row { cursor: pointer; }
+}
+/* an action bar that holds nothing but the select button is of no use without script */
+@media (scripting: none) { .action-bar:not(:has(> :not([data-select-for]))) { display: none; } .dock-act:not(:has(.dock-add, .dock-more > :not([data-select-for]))) { display: none; } }
+/* rows without a day: the label is a quiet word, there is no date to be "today" */
+.day.undated .day-label { color: var(--text-2); }

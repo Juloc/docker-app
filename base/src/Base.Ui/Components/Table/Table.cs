@@ -1,0 +1,526 @@
+namespace Base.Ui;
+
+/// <summary>The cell of a column: writes the content of one cell straight into the writer. Make it <c>static</c>, so a row costs no object.</summary>
+public delegate void Cell<in TRow>(ref Html h, TRow row);
+
+/// <summary>Sets the address a cell links to (<c>h.SetUrl(Attr.Href, "/items/", row.Id)</c>), straight into the writer. Make it <c>static</c> too.</summary>
+public delegate void RowLink<in TRow>(ref Html h, TRow row);
+
+/// <summary>Sets the <c>value</c> of the check box of a row (<c>h.SetValue(Attr.Value, row.Id)</c>), straight into the writer. Make it <c>static</c> too.</summary>
+public delegate void RowValue<in TRow>(ref Html h, TRow row);
+
+/// <summary>One action on the chosen rows: a submit button of the form that holds the check boxes (it posts <c>do=<paramref name="Value"/></c>). The page answers it like any form: a confirmation page, or a redirect.</summary>
+public readonly record struct BulkAction(string LabelKey, string Value, string Icon, ButtonKind Kind = ButtonKind.Quiet);
+
+/// <summary>
+/// Choosing several rows (<c>selection.mode: 'button'</c> of 0.x) as a plain form. Without script every row has a visible check box and the actions are buttons under the table: it posts the chosen
+/// values as <paramref name="name"/> (one per row) and the pressed action as <c>do</c> to <paramref name="action"/>. With script the check boxes are hidden until "Select" is pressed, a bar shows how many are
+/// chosen and holds the same buttons; Escape or "Done" ends it. The action itself is still a normal form POST (D1).
+/// </summary>
+public sealed class TableSelection<TRow>(string action, string name, RowValue<TRow> value, params BulkAction[] actions)
+{
+    public const string ActionField = "do";
+    public string Action => action;
+    public string Name => name;
+    public RowValue<TRow> Value => value;
+    public IReadOnlyList<BulkAction> Actions => actions;
+
+    /// <summary>Which rows can be chosen (a static lambda); null: every row. A row that cannot be has no check box, only its empty cell, which keeps its room (a row of a plan that is only shown, a built-in entry).</summary>
+    public Func<TRow, bool>? Choosable { get; init; }
+
+    /// <summary>The id of the form the check boxes and the buttons belong to (the form stands beside the table, because a row may hold forms of its own and forms do not nest).</summary>
+    public string FormId => "bulk-" + name;
+}
+
+/// <summary>From which width of its own panel a column shows (a container query, as in 0.x: <c>m</c> 800 px, <c>l</c> 1000 px, <c>xl</c> 1200 px); below 640 px the rows have two lines.</summary>
+public enum ColumnFrom { Always, M, L, Xl }
+
+/// <summary>
+/// A column: the key of its header text, and how a row writes its cell. <see cref="Link"/> turns the cell into a link to the row's page; <see cref="From"/> shows the column only from a width on;
+/// <see cref="End"/> aligns numbers to the right; <see cref="PhoneHide"/> keeps a column out of the second line of a phone row; <see cref="OwnLine"/> gives a column a line of its own there. The first column is the title of a phone row, the others its second line.
+/// </summary>
+public readonly record struct Column<TRow>(string HeaderKey, Cell<TRow> Write)
+{
+    public RowLink<TRow>? Link { get; init; }
+
+    /// <summary>The link of <see cref="Link"/> opens in a new tab (<c>target="_blank"</c> with <c>rel="noopener noreferrer"</c>); a click on the row does the same.</summary>
+    public bool NewTab { get; init; }
+    public ColumnFrom From { get; init; }
+    public bool End { get; init; }
+    public bool PhoneHide { get; init; }
+
+    /// <summary>On a phone row this column stands on a line of its own under the title (the others share one line, side by side with dots): for a cell that is a sentence or a status with its own parts, so each cell of a row has one line.</summary>
+    public bool OwnLine { get; init; }
+
+    /// <summary>
+    /// On a phone row the title (the first column) may break over several lines instead of ending in dots, anywhere in a word: for a first line that is content and cannot be short (an IPv6 address, a path, a host name) and that a cut would make unreadable. Only the
+    /// first column; the default is one line with an ellipsis, so a row keeps two lines.
+    /// </summary>
+    public bool Wrap { get; init; }
+}
+
+/// <summary>Writes a piece of a group's head (the buttons at its right: add, a menu) straight into the writer.</summary>
+public delegate void GroupCell(ref Html h);
+
+/// <summary>
+/// The switch of a group head or a row (<c>active</c> of 0.x): a small form that posts <c>active=1</c> (or <c>0</c>, the opposite of what it shows now) and <c>next</c> to <paramref name="Action"/>, and looks like a switch: a button with
+/// <c>role="switch"</c> and <c>aria-checked</c>, so it works without script and carries the form token. A row or group that is off is greyed.
+/// </summary>
+public readonly record struct TableSwitch(string Action, bool On, string LabelKey, string Next);
+
+/// <summary>
+/// A group of a table (<c>groups</c> of 0.x): a folding block with a head (the title, the count, a switch, and what <see cref="Actions"/> writes) and its rows under it. A group is a <c>&lt;tbody&gt;</c>, and it folds with a check box inside the
+/// fold button (<c>:has()</c> in Table.css), so it needs no script; <see cref="Open"/> is its state when the page comes. A group that is switched off (<see cref="Active"/> with <c>On</c> false) greys its rows.
+/// </summary>
+public sealed class TableGroup<TRow>(string title, IReadOnlyList<TRow> rows)
+{
+    public string Title => title;
+    public IReadOnlyList<TRow> Rows => rows;
+
+    /// <summary>The number shown beside the title, when the page knows it (a count the page already has, for example from one grouped count in its own read; a service call per group would be a trip per group, PERF-02).</summary>
+    public int? Count { get; init; }
+
+    /// <summary>Whether the group is open when the page comes (default: open).</summary>
+    public bool Open { get; init; } = true;
+
+    /// <summary>The group's own switch (its address, its state); null for a group without one.</summary>
+    public TableSwitch? Active { get; init; }
+
+    /// <summary>The buttons at the right of the head (an add link, a menu), written by the page.</summary>
+    public GroupCell? Actions { get; init; }
+
+    public bool Off => Active is { On: false };
+}
+
+/// <summary>The groups of a table, as a type of its own so that a table of groups and a table of rows cannot be mistaken for each other.</summary>
+public readonly record struct TableGroups<TRow>(IReadOnlyList<TableGroup<TRow>> Items);
+
+/// <summary>
+/// The switch column of a table (<c>active</c> of 0.x), always the last: one small form per row (<paramref name="Start"/>, the id, <paramref name="End"/>) that posts <c>active</c> and <c>next</c>, drawn as a switch; a row that is off is greyed,
+/// and so are its children. <paramref name="IsOn"/> and <paramref name="Id"/> should be <c>static</c> lambdas.
+/// </summary>
+public sealed record TableActive<TRow>(string LabelKey, Func<TRow, bool> IsOn, Func<TRow, Guid> Id, string Start, string End, string Next)
+{
+    /// <summary>Which rows have a switch (a static lambda); null: every row. A row without one has an empty cell that keeps its room, and is never greyed by it (<c>IsOn</c> is not asked for it).</summary>
+    public Func<TRow, bool>? Has { get; init; }
+
+    /// <summary>The short text key of a row (<see cref="Html.IsRowKey"/>: letters, digits, dashes; a rule's name) when the row has no id; set by <see cref="ByKey"/>. A key that is not one throws when the row is written.</summary>
+    public Func<TRow, string>? Key { get; init; }
+
+    /// <summary>A switch column over rows that are named, not numbered: the form posts to <c>Start</c> + the key + <c>End</c>.</summary>
+    public static TableActive<TRow> ByKey(string labelKey, Func<TRow, bool> isOn, Func<TRow, string> key, string start, string end, string next) =>
+        new(labelKey, isOn, static _ => Guid.Empty, start, end, next) { Key = key };
+}
+
+/// <summary>
+/// A table over rows, in the markup of the 0.x <c>table()</c> (<c>panel table-panel</c>, <c>table rich</c>), so the same stylesheet draws it. It holds the rows and the columns and writes every row straight
+/// into the writer: no object and no string is made per row or cell, so a list of 200 rows allocates what a list of 2 does. Without rows it writes an empty state instead of a table (LIST-02).
+/// On a narrow panel each row becomes two lines (MOBILE-02): the first cell, and under it the other columns. An action cell holds the row buttons of <see cref="RowAction"/>.
+/// With <see cref="Selection"/> rows can be chosen and acted on together; a click on a row opens its link (script). No sorting.
+/// Step 7d: <b>groups</b> (<see cref="TableGroup{TRow}"/>: folding blocks with a head), <b>tree rows</b> (<see cref="Children"/>: the children of a row in a soft block under it, a second level in a block inside it; the children are always shown),
+/// <b>row detail</b> (<see cref="Detail"/>: a row folds open to a body that is already in the page, by a check box in the fold button, no script) and the <b>switch column</b> (<see cref="Active"/>) with the greyed "off" row (<see cref="Off"/>).
+/// Rows are still written straight into the buffer: the lambdas are <c>static</c>, so a row costs no object.
+/// </summary>
+public sealed class Table<TRow> : IComponent
+{
+    private readonly IReadOnlyList<TRow> _rows;
+    private readonly IReadOnlyList<TableGroup<TRow>>? _groups;
+    private readonly Column<TRow>[] columns;
+    private readonly string emptyKey;
+
+    public Table(IReadOnlyList<TRow> rows, Column<TRow>[] columns, string emptyKey)
+    {
+        _rows = rows;
+        this.columns = columns;
+        this.emptyKey = emptyKey;
+    }
+
+    /// <summary>A table of groups (<c>new Table&lt;R&gt;(new TableGroups&lt;R&gt;(groups), columns, key)</c>): every group is a folding block with its own head. Without a group the empty state shows. A wrapper type, so <c>new Table(<![CDATA[[]]]>, ...)</c> stays unambiguous.</summary>
+    public Table(TableGroups<TRow> groups, Column<TRow>[] columns, string emptyKey)
+    {
+        _rows = [];
+        _groups = groups.Items;
+        this.columns = columns;
+        this.emptyKey = emptyKey;
+    }
+
+    /// <summary>The children of a row (a static lambda that returns the list the row already has, or null): drawn under it as a tree of at most two blocks. A row with children has no <see cref="Detail"/>.</summary>
+    public Func<TRow, IReadOnlyList<TRow>?>? Children { get; init; }
+
+    /// <summary>The body a row folds open to (its fold button is a check box, so it works without script); written into the page with the row, in the first state, hidden until the row is opened.</summary>
+    public Cell<TRow>? Detail { get; init; }
+
+    /// <summary>Which rows are open when the page comes (default: none).</summary>
+    public Func<TRow, bool>? DetailOpen { get; init; }
+
+    /// <summary>The switch column.</summary>
+    public TableActive<TRow>? Active { get; init; }
+
+    /// <summary>A row that is off without a switch (greys it and its children).</summary>
+    public Func<TRow, bool>? Off { get; init; }
+
+    /// <summary>What the table is, for a screen reader (a text key).</summary>
+    public string? LabelKey { get; init; }
+
+    /// <summary>Writes the row buttons of a row (<see cref="RowAction"/>); the column has no header text but "Actions" for a screen reader.</summary>
+    public Cell<TRow>? Actions { get; init; }
+
+    /// <summary>Choosing several rows and acting on them together (see <see cref="TableSelection{TRow}"/>); null for a table whose rows are not chosen.</summary>
+    public TableSelection<TRow>? Selection { get; init; }
+
+    /// <summary>What stands in place of the table when there is no row (an <see cref="EmptyState"/>); the plain text of <c>emptyKey</c> when null.</summary>
+    public IComponent? Empty { get; init; }
+
+    private static ReadOnlySpan<byte> FromClass(ColumnFrom from) => from switch { ColumnFrom.M => "t-from-m"u8, ColumnFrom.L => "t-from-l"u8, ColumnFrom.Xl => "t-from-xl"u8, _ => default };
+
+    public void Write(ref Html h)
+    {
+        if (_groups is null ? _rows.Count == 0 : _groups.Count == 0)
+        {
+            if (Empty is not null) { Empty.Write(ref h); return; }
+            h.Open(Tag.Div); h.Class("empty"u8);
+            h.Open(Tag.P); h.Class("empty-text"u8); h.T(emptyKey); h.Close(Tag.P);
+            h.Close(Tag.Div);
+            return;
+        }
+        var rowLink = Detail is not null;      // a click on a row with a detail opens it (script), as a click on a row with a link opens the link
+        for (var c = 0; c < columns.Length; c++) rowLink |= columns[c].Link is not null;
+        var cells = (Selection is not null ? 1 : 0) + columns.Length + (Actions is not null ? 1 : 0) + (Active is not null ? 1 : 0);
+        if (Selection is { } choose)
+        {
+            // the form of the bulk actions stands beside the table: it holds the session's token; the check boxes and the buttons name it with form="..."
+            Form.Begin(ref h, choose.Action, "", choose.FormId);
+            h.Close(Tag.Form);
+        }
+        // a click on a row opens the row's link, and rows can be chosen, only with script: <b-table> is the panel itself, so nothing is wrapped and nothing moves (Table.js, Table.css)
+        if (rowLink || Selection is not null || _groups is not null || Children is not null || Active is not null) h.Use("c/Table.css");      // the folds, the tree blocks and the switch are drawn by it
+        var root = rowLink || Selection is not null ? Tag.BTable : Tag.Div;
+        if (rowLink || Selection is not null)
+        {
+            h.Use("c/Table.js");
+            h.Open(Tag.BTable); h.Class("panel"u8); h.Class("table-panel"u8);
+            if (rowLink) h.Class("rowlink"u8);
+            if (Detail is not null) h.Class("has-folds"u8);
+            if (Selection is not null) { h.Class("has-select"u8); h.AttrT(DataSelected, "table.selected"); h.AttrT(DataDone, "table.done"); h.AttrT(DataClear, "table.clear"); h.AttrT(DataAll, "table.select_all"); h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled"); }
+        }
+        else { h.Open(Tag.Div); h.Class("panel"u8); h.Class("table-panel"u8); }
+        if (Selection is not null)
+        {
+            // the button that starts choosing exists only with script (Table.css shows it only then), and holds its room from the first paint
+            h.Open(Tag.Div); h.Class("bulk-tools"u8);
+            h.Open(Tag.Button); h.Class("btn"u8); h.Class("mini"u8); h.Set(Attr.Type, "button"); h.Set(Attr.AriaPressed, "false"); h.Flag(DataSelect); h.T("table.select"); h.Close(Tag.Button);
+            h.Close(Tag.Div);
+        }
+        h.Open(Tag.Div); h.Class("table-wrap"u8);
+        h.Open(Tag.Table); h.Class("table"u8); h.Class("rich"u8);
+        if (LabelKey is not null) h.AttrT(Attr.AriaLabel, LabelKey);
+        h.Open(Tag.Thead); h.Open(Tag.Tr);
+        if (Selection is not null)
+        {
+            h.Open(Tag.Th); h.Class("c-sel"u8); h.Set(Attr.Scope, "col");
+            h.Open(Tag.Span); h.Class("sr-only"u8); h.T("table.select_row"); h.Close(Tag.Span);
+            h.Close(Tag.Th);
+        }
+        for (var c = 0; c < columns.Length; c++)
+        {
+            var col = columns[c];
+            h.Open(Tag.Th);
+            if (c == 0) h.Class("c-title"u8);
+            if (col.End) h.Class("r"u8);
+            if (col.PhoneHide) h.Class("m-hide"u8);
+            if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); }
+            h.Set(Attr.Scope, "col"); h.T(col.HeaderKey); h.Close(Tag.Th);
+        }
+        if (Actions is not null)
+        {
+            h.Open(Tag.Th); h.Class("c-act"u8); h.Set(Attr.Scope, "col");
+            h.Open(Tag.Span); h.Class("sr-only"u8); h.T("table.actions"); h.Close(Tag.Span);
+            h.Close(Tag.Th);
+        }
+        if (Active is { } sw)
+        {
+            h.Open(Tag.Th); h.Class("c-active"u8); h.Set(Attr.Scope, "col"); h.T(sw.LabelKey); h.Close(Tag.Th);
+        }
+        h.Close(Tag.Tr); h.Close(Tag.Thead);
+        var previous = 0;
+        if (_groups is null)
+        {
+            h.Open(Tag.Tbody);
+            WriteRows(ref h, _rows, 0, false, false, ref previous, 0, cells);
+            h.Close(Tag.Tbody);
+        }
+        else
+        {
+            foreach (var group in _groups)
+            {
+                h.Open(Tag.Tbody); h.Class("t-grp"u8);
+                WriteGroupHead(ref h, group, cells);
+                previous = 0;
+                WriteRows(ref h, group.Rows, 0, true, group.Off, ref previous, 0, cells);
+                h.Close(Tag.Tbody);
+            }
+        }
+        h.Close(Tag.Table); h.Close(Tag.Div);
+        if (Selection is { } bulk)
+        {
+            // without script these buttons are how the chosen rows are acted on; with script the bar of the page holds copies of them and the stylesheet hides this row
+            h.Open(Tag.Div); h.Class("bulk-actions"u8);
+            foreach (var action in bulk.Actions)
+            {
+                h.Open(Tag.Button); ButtonLook.Classes(ref h, action.Kind, false, false); h.Set(Attr.Type, "submit"); h.Set(Attr.FormId, bulk.FormId); h.Set(Attr.NameOf, TableSelection<TRow>.ActionField); h.Set(Attr.Value, action.Value);
+                ButtonLook.Inside(ref h, action.LabelKey, action.Icon, false);
+                h.Close(Tag.Button);
+            }
+            h.Close(Tag.Div);
+        }
+        h.Close(root);
+    }
+
+    private static readonly Attr DataSelected = Attr.Data("selected"), DataDone = Attr.Data("done"), DataClear = Attr.Data("clear"), DataAll = Attr.Data("all"), DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataSelect = Attr.Data("select");
+
+    private static readonly Attr DataLevel = Attr.Data("level");
+    private static readonly string[] Levels = ["0", "1", "2", "3", "4", "5", "6", "7", "8"];
+
+    /// <summary>
+    /// The head of a group: the fold button (a check box inside a label, so it needs no id and no script), the title, the count, what the page puts at the right, and the switch. A group that is off greys its title.
+    /// </summary>
+    private static void WriteGroupHead(ref Html h, TableGroup<TRow> group, int cells)
+    {
+        h.Open(Tag.Tr); h.Class("t-group"u8); if (group.Off) h.Class("off"u8); if (group.Open && group.Rows.Count > 0) h.Class("t-open"u8);
+        h.Open(Tag.Td); h.Set(Attr.Colspan, cells < Levels.Length ? Levels[cells] : "9");
+        h.Open(Tag.Div); h.Class("t-ghead"u8);
+        FoldButton(ref h, group.Open, group.Title);
+        h.Open(Tag.Span); h.Class("t-gname"u8); h.Text(group.Title); h.Close(Tag.Span);
+        if (group.Count is { } count) { h.Open(Tag.Span); h.Class("t-gcount"u8); h.Number(count); h.Close(Tag.Span); }
+        h.Open(Tag.Span); h.Class("grow"u8); h.Close(Tag.Span);
+        group.Actions?.Invoke(ref h);
+        if (group.Active is { } sw)
+        {
+            Form.Begin(ref h, sw.Action, "");
+            h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "next"); h.Set(Attr.Value, sw.Next);
+            SwitchButton(ref h, sw.On, sw.LabelKey);
+            h.Close(Tag.Form);
+        }
+        h.Close(Tag.Div); h.Close(Tag.Td); h.Close(Tag.Tr);
+    }
+
+    /// <summary>The fold button of a group or a row with a detail: a label around a check box (checked: open) and the chevron. Without script the browser toggles it, and Table.css shows or hides what it governs.</summary>
+    private static void FoldButton(ref Html h, bool open, string? label, string? labelKey = null)
+    {
+        h.Open(Tag.Label); h.Class("t-fold"u8);
+        h.Open(Tag.Input); h.Class("t-fold-in"u8); h.Set(Attr.Type, "checkbox");
+        if (labelKey is not null) h.AttrT(Attr.AriaLabel, labelKey); else h.Set(Attr.AriaLabel, label ?? "");
+        if (open) h.Flag(Attr.Checked);
+        Icon.Write(ref h, Ic.Down);
+        h.Close(Tag.Label);
+    }
+
+    /// <summary>A switch that is a submit button (<c>role="switch"</c>): pressing it posts the opposite state.</summary>
+    private static void SwitchButton(ref Html h, bool on, string labelKey)
+    {
+        h.Open(Tag.Button); h.Class("switch"u8); h.Class("t-switch"u8); h.Class("t-switch-btn"u8);
+        h.Set(Attr.Type, "submit"); h.Set(Attr.NameOf, "active"); h.Set(Attr.Value, on ? "0" : "1"); h.Set(Attr.Role, "switch"); h.Set(Attr.AriaChecked, on ? "true" : "false"); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Open(Tag.Span); h.Class("switch-track"u8); h.Close(Tag.Span);
+        h.Close(Tag.Button);
+    }
+
+    /// <summary>
+    /// A list of rows at one level, each with its detail row or its children below it, in the order the table shows them. <paramref name="previous"/> is the level of the row written before (for the corners of a block), and
+    /// <paramref name="after"/> is the level of the row that follows this whole list (what stands after the last of them), so a row knows where its block ends without a second pass.
+    /// </summary>
+    private void WriteRows(ref Html h, IReadOnlyList<TRow> list, int level, bool grouped, bool off, ref int previous, int after, int cells)
+    {
+        for (var i = 0; i < list.Count; i++)
+        {
+            var row = list[i];
+            var kids = Children?.Invoke(row);
+            var hasKids = kids is { Count: > 0 };
+            var afterSubtree = i == list.Count - 1 ? after : level;
+            var rowOff = off || (Off is { } isOff && isOff(row)) || (Active is { } a && (a.Has is null || a.Has(row)) && !a.IsOn(row));
+            WriteRow(ref h, row, level, grouped, rowOff, hasKids, previous, hasKids ? level + 1 : afterSubtree);
+            previous = level;
+            if (hasKids) WriteRows(ref h, kids!, level + 1, grouped, rowOff, ref previous, afterSubtree, cells);
+            else if (Detail is { } detail)
+            {
+                h.Open(Tag.Tr); h.Class("t-detail"u8);
+                h.Open(Tag.Td); h.Set(Attr.Colspan, cells < Levels.Length ? Levels[cells] : "9");
+                h.Open(Tag.Div); h.Class("t-detail-body"u8);
+                detail(ref h, row);
+                h.Close(Tag.Div); h.Close(Tag.Td); h.Close(Tag.Tr);
+            }
+        }
+    }
+
+    private void WriteRow(ref Html h, TRow row, int level, bool grouped, bool off, bool hasKids, int before, int after)
+    {
+        h.Open(Tag.Tr); h.Class("t-row"u8);
+        if (off) h.Class("off"u8);
+        if (level > 0)
+        {
+            h.Class("t-child"u8);
+            // where the block of this level begins and ends, for its round corners (decision 91): the levels are counted up to two
+            int l = Math.Min(level, 2), b = Math.Min(before, 2), a = Math.Min(after, 2);
+            if (b < l) h.Class("t-top"u8);
+            if (a < l) h.Class("t-bot"u8);
+            if (l > 1 && a < 1) h.Class("t-end1"u8);
+            h.Set(DataLevel, Levels[Math.Min(level, Levels.Length - 1)]);
+        }
+        if (Selection is { } choose)
+        {
+            h.Open(Tag.Td); h.Class("c-sel"u8);
+            if (choose.Choosable is not { } can || can(row))
+            {
+                h.Open(Tag.Input); h.Class("t-check"u8); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, choose.Name); choose.Value(ref h, row); h.Set(Attr.FormId, choose.FormId); h.AttrT(Attr.AriaLabel, "table.select_row");
+            }
+            h.Close(Tag.Td);
+        }
+        for (var c = 0; c < columns.Length; c++)
+        {
+            var col = columns[c];
+            h.Open(Tag.Td);
+            if (c == 0) h.Class("c-title"u8); else h.Class("c-col"u8);
+            if (col.End) h.Class("r"u8);
+            // on a two-line row the other columns stand in the second line of the first cell, so their own cells are hidden there
+            if (c > 0) h.Class("m-hide"u8);
+            if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); }
+            if (c == 0)
+            {
+                h.Open(Tag.Div); h.Class("t-name"u8);
+                var depth = level + (grouped ? 1 : 0);
+                for (var d = 0; d < depth; d++) { h.Open(Tag.Span); h.Class("t-ln"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span); }
+                if (Detail is not null && !hasKids) FoldButton(ref h, DetailOpen is { } open && open(row), null, "table.details");
+                else if (Detail is not null) { h.Open(Tag.Span); h.Class("t-fold-gap"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span); }
+                h.Open(Tag.Span); h.Class("t-text"u8); if (col.Wrap) h.Class("wrap"u8);
+                WriteCell(ref h, col, row, withLink: true);
+                h.Close(Tag.Span);
+                h.Close(Tag.Div);
+                WriteSecondLine(ref h, row);
+            }
+            else WriteCell(ref h, col, row, withLink: true);
+            h.Close(Tag.Td);
+        }
+        if (Actions is not null)
+        {
+            h.Open(Tag.Td); h.Class("c-act"u8);
+            h.Open(Tag.Div); h.Class("t-acts"u8);
+            Actions(ref h, row);
+            h.Close(Tag.Div);
+            h.Close(Tag.Td);
+        }
+        if (Active is { } sw)
+        {
+            h.Open(Tag.Td); h.Class("c-active"u8);
+            if (sw.Has is not { } has || has(row))
+            {
+                if (sw.Key is { } key) Form.Begin(ref h, "", sw.Start, key(row), sw.End); else Form.Begin(ref h, "", sw.Start, sw.Id(row), sw.End);
+                h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "next"); h.Set(Attr.Value, sw.Next);
+                SwitchButton(ref h, sw.IsOn(row), sw.LabelKey);
+                h.Close(Tag.Form);
+            }
+            h.Close(Tag.Td);
+        }
+        h.Close(Tag.Tr);
+    }
+
+    private static void WriteCell(ref Html h, Column<TRow> col, TRow row, bool withLink)
+    {
+        if (withLink && col.Link is { } link) { h.Open(Tag.A); link(ref h, row); if (col.NewTab) h.NewTab(); col.Write(ref h, row); h.Close(Tag.A); }
+        else col.Write(ref h, row);
+    }
+
+    private void WriteSecondLine(ref Html h, TRow row)
+    {
+        // the second line of a phone row: the columns side by side in one block; a column that says OwnLine closes that block and stands in a block of its own (class t-own), the next ones start a new block
+        var opened = false;
+        for (var c = 1; c < columns.Length; c++)
+        {
+            if (columns[c].PhoneHide) continue;
+            if (columns[c].OwnLine)
+            {
+                if (opened) { h.Close(Tag.Div); opened = false; }
+                h.Open(Tag.Div); h.Class("t-sub-m"u8); h.Class("t-own"u8);
+                h.Open(Tag.Span);
+                WriteCell(ref h, columns[c], row, withLink: false);
+                h.Close(Tag.Span);
+                h.Close(Tag.Div);
+                continue;
+            }
+            if (!opened) { h.Open(Tag.Div); h.Class("t-sub-m"u8); opened = true; }
+            h.Open(Tag.Span);
+            WriteCell(ref h, columns[c], row, withLink: false);
+            h.Close(Tag.Span);
+        }
+        if (opened) h.Close(Tag.Div);
+    }
+}
+
+/// <summary>
+/// The kind of a row button: the next step as a tonal text button, or a quiet icon button (danger tints it). <c>Done</c> is the button of a row that is done (it takes the step back): on a phone it
+/// is the filled tick box, where <c>Main</c> is the empty one; on a wide screen it is a quiet icon button. Added in the B2 draft; the other three keep their numbers.
+/// </summary>
+public enum RowKind { Main, Quiet, Danger, Done }
+
+/// <summary>
+/// The small buttons of a row (<c>btn mini</c>), written straight into the action cell: a link to another page, or a small form that posts. The address is made of a fixed start, the id of the row and a
+/// fixed end, so nothing is built per row. On a phone only the main action stays beside the row; the quiet ones are reached on the row's own page.
+/// </summary>
+public static class RowAction
+{
+    private static void Look(ref Html h, RowKind kind, string icon)
+    {
+        h.Class("btn"u8); h.Class("mini"u8);
+        if (kind != RowKind.Main) { h.Class("quiet"u8); h.Class("icon-only"u8); }
+        if (kind == RowKind.Danger) h.Class("danger-ink"u8);
+        if (kind == RowKind.Done) h.Class("done"u8);
+        else if (kind == RowKind.Main && icon == Ic.Check) h.Class("tick"u8);     // a tick as the main action is drawn as a tick box on a phone (base.css)
+    }
+
+    private static void Inside(ref Html h, RowKind kind, string labelKey, string icon)
+    {
+        if (kind != RowKind.Main) { h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey); }
+        else h.AttrT(Attr.Title, labelKey);                    // on a phone the main action is its icon (the text is for a screen reader there): a long press tells what it is
+        Icon.Write(ref h, icon);
+        if (kind == RowKind.Main) { h.Open(Tag.Span); h.Class("btn-text"u8); h.T(labelKey); h.Close(Tag.Span); }
+    }
+
+    /// <summary>A button that leads to another page (a way to the row's edit page); <paramref name="newTab"/> opens it in a new tab.</summary>
+    public static void Link(ref Html h, string start, Guid id, string end, string labelKey, string icon, RowKind kind = RowKind.Quiet, bool newTab = false)
+    {
+        h.Open(Tag.A); Look(ref h, kind, icon); h.SetUrl(Attr.Href, start, id, end); if (newTab) h.NewTab();
+        Inside(ref h, kind, labelKey, icon);
+        h.Close(Tag.A);
+    }
+
+    /// <summary>A button that leads to another page, for a row with a short text key (<see cref="Html.IsRowKey"/>) instead of an id.</summary>
+    public static void Link(ref Html h, string start, string key, string end, string labelKey, string icon, RowKind kind = RowKind.Quiet, bool newTab = false)
+    {
+        h.Open(Tag.A); Look(ref h, kind, icon); h.SetUrl(Attr.Href, start, key, end); if (newTab) h.NewTab();
+        Inside(ref h, kind, labelKey, icon);
+        h.Close(Tag.A);
+    }
+
+    /// <summary>A button that posts a small form, for a row with a short text key (<see cref="Html.IsRowKey"/>) instead of an id.</summary>
+    public static void Post(ref Html h, string start, string key, string end, string labelKey, string icon, RowKind kind, string name, string value, string next)
+    {
+        Form.Begin(ref h, "", start, key, end);
+        h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "next"); h.Set(Attr.Value, next);
+        h.Open(Tag.Button); Look(ref h, kind, icon); h.Set(Attr.Type, "submit"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value);
+        Inside(ref h, kind, labelKey, icon);
+        h.Close(Tag.Button);
+        h.Close(Tag.Form);
+    }
+
+    /// <summary>
+    /// A button that posts a small form (a tick that marks a row done). <paramref name="name"/> and <paramref name="value"/> are posted with it, and <paramref name="next"/> is where the page
+    /// returns to afterwards (the page the person is on, kept as it is, so the list does not jump).
+    /// </summary>
+    public static void Post(ref Html h, string start, Guid id, string end, string labelKey, string icon, RowKind kind, string name, string value, string next)
+    {
+        Form.Begin(ref h, "", start, id, end);
+        h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "next"); h.Set(Attr.Value, next);
+        h.Open(Tag.Button); Look(ref h, kind, icon); h.Set(Attr.Type, "submit"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value);
+        Inside(ref h, kind, labelKey, icon);
+        h.Close(Tag.Button);
+        h.Close(Tag.Form);
+    }
+}

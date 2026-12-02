@@ -1,0 +1,57 @@
+# The texts of the skeleton (the start app on 1.0). The wording is that of the 0.x start app.
+nav.items = Merkliste
+items.title = Merkliste
+items.sub = Eine kleine Liste für alles, was du nicht vergessen willst.
+items.col.title = Titel
+items.col.note = Notiz
+items.col.done = Erledigt
+items.col.state = Zustand
+items.col.created = Angelegt
+items.state.done = Erledigt
+items.state.open = Offen
+items.empty = Noch nichts auf der Liste.
+items.empty.text = Hier steht, was du nicht vergessen willst. Lege den ersten Eintrag an.
+items.empty.read_only = Es wurde noch nichts angelegt.
+items.none.title = Nichts gefunden
+items.none.text = Kein Eintrag passt zur Suche oder zum Filter.
+items.new = Neuer Eintrag
+items.add = Hinzufügen
+items.edit = Eintrag bearbeiten
+items.field.note_hint = Optional. Zeilenumbrüche bleiben erhalten.
+items.search = In der Merkliste suchen
+items.filter = Zeigen
+items.filter.all = Alle
+items.filter.open = Nur offene
+items.tick = Abhaken
+items.mark_done = Als erledigt markieren
+items.mark_open = Wieder öffnen
+items.no_note = Keine Notiz
+items.created = Angelegt
+items.delete_title = Eintrag löschen?
+items.delete_text = „{title}“ wird endgültig gelöscht.
+items.hide_done = Erledigte ausblenden
+settings.list = Merkliste
+settings.hide_done_hint = Gilt auf jedem Gerät, auf dem du angemeldet bist.
+hint.saved = Gespeichert.
+hint.deleted = Eintrag gelöscht.
+about.title = Über diese Seite
+about.text = Diese Seite ist für alle offen, auch ohne Anmeldung.
+items.counts = Zahlen der Liste
+items.bulk_delete_title = Diese Einträge löschen?
+items.bulk_delete_text = {n} Einträge werden endgültig gelöscht.
+hint.deleted_many = Einträge gelöscht.
+
+# die KI-Frage (1.0 Schritt 6b; die Worte der 0.x-Startapp)
+nav.ask = KI fragen
+ask.title = KI fragen
+ask.intro = Ein kleines Beispiel: Deine Frage und die Titel deiner offenen Einträge gehen an die KI der Zentrale.
+ask.question = Frage
+ask.example = z. B. Was sollte ich zuerst tun?
+ask.go = Fragen
+ask.switch_on = Schalte die KI in den Einstellungen ein, um sie zu fragen.
+ask.switch_on_link = Einstellungen öffnen
+ask.comes_back = Sie kommt um {when} wieder.
+
+# step 7d: the purpose of the step-up of the JSON door (a page that leads to the confirm page names it)
+items.purge = Alle erledigten Einträge entfernen
+connect.scope.demo = Die Demo lesen (die Start-App hat nichts dahinter; das zeigt nur, wie eine App ein Recht formuliert)

@@ -1,0 +1,57 @@
+/* A table with script (Table.js): a click anywhere on a row opens its link, and rows can be chosen together. <b-table> is the panel itself (class panel table-panel), so it adds no box.
+ * What exists only with script shows through (scripting: enabled) from the first paint and holds its room (SHELL-02); without script every row has its check box and the actions stand under the table. */
+b-table { display: block; }
+/* defaults first (without script), then what script changes: a later rule of the same weight wins, so the order matters */
+.bulk-tools { display: none; }
+.bulk-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); padding: var(--s3) var(--s4); border-top: 1px solid var(--hair); }
+@media (scripting: enabled) {
+  b-table.rowlink tr.t-row { cursor: pointer; }
+  .bulk-tools { display: flex; justify-content: flex-end; padding: 2px 6px 0; }
+  /* "Select" is a small quiet text button in the head of the list (B2), not a big button alone in a card; its target is still 44 px (the ::after of .btn.mini) */
+  .bulk-tools > .btn.mini { min-height: 34px; padding: 0 var(--s2); background: none; color: var(--accent-ink); font-weight: 600; }
+  .bulk-tools > .btn.mini:hover { background: var(--accent-soft); }
+  .bulk-actions { display: none; }
+  /* plain rows until "Select" is pressed: the check column is not drawn, and (on a table, not on two-line rows) the title stands at the edge, as in 0.x */
+  b-table.has-select:not(.selecting) :is(th, td).c-sel { display: none; }
+  @container t-table (min-width: 640px) { b-table.has-select:not(.selecting) .table.rich :is(th, td).c-title { padding-left: 20px; --t-pad: 20px; } }
+}
+/* a phone row has two lines and shows its check column only while choosing; without script it is always chosen from, so the column is drawn */
+@container t-table (max-width: 639px) {
+  @media (scripting: none) { b-table.has-select .table.rich tr.t-row > td.c-sel { display: block; } }     /* heavier than the 0.x rule that hides the column on two-line rows */
+}
+
+/* Step 7d: groups, tree rows, row detail and the switch column. All of it works without script: a fold is a check box inside its label, and :has() shows or hides what it governs. Only tokens. */
+/* the tree: 0.x gave a row its --depth and --level with a style attribute; here the level is in data-level, and a row inside a group stands one step deeper */
+.table.rich tr.t-row { --depth: 0; --level: 0; }
+.table.rich tbody.t-grp > tr.t-row { --depth: 1; }
+.table.rich tr.t-row[data-level="1"] { --level: 1; --depth: 1; }
+.table.rich tr.t-row[data-level="2"] { --level: 2; --depth: 2; }
+.table.rich tr.t-row[data-level="3"] { --level: 3; --depth: 3; }
+.table.rich tr.t-row[data-level="4"] { --level: 4; --depth: 4; }
+.table.rich tbody.t-grp > tr.t-row[data-level="1"] { --depth: 2; }
+.table.rich tbody.t-grp > tr.t-row[data-level="2"] { --depth: 3; }
+.table.rich tbody.t-grp > tr.t-row[data-level="3"] { --depth: 4; }
+.table.rich tbody.t-grp > tr.t-row[data-level="4"] { --depth: 5; }
+/* the fold button: the label is the button, the check box covers it, and the chevron turns when it is closed */
+.t-fold { position: relative; }
+.t-fold-in { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.t-fold:has(.t-fold-in:focus-visible) { outline: 2px solid var(--accent-ink); }
+.t-fold:has(.t-fold-in:not(:checked)) .icon { transform: rotate(-90deg); }
+/* a group is a tbody: its rows are hidden while its head is closed, and the next group is parted by a band of the page's colour */
+.table.rich tbody.t-grp:has(> tr.t-group .t-fold-in:not(:checked)) > tr:not(.t-group) { display: none; }
+.table.rich tbody.t-grp + tbody.t-grp > tr.t-group > td { border-top: 8px solid var(--surface); }
+/* the detail of a row is in the page and hidden until its fold button is checked */
+.table.rich tr.t-detail { display: none; }
+.table.rich tr.t-row:has(.t-fold-in:checked) + tr.t-detail { display: table-row; }
+.table.rich tr.t-row:has(.t-fold-in:checked) > td { background: var(--surface-1); }
+@container t-table (max-width: 639px) {
+  .table.rich tr.t-row:has(.t-fold-in:checked) + tr.t-detail { display: block; }
+  .table.rich tr.t-row:has(.t-fold-in:checked) { background: var(--surface-1); }
+}
+/* the switch of a row or a group head is a button that posts the opposite state; it is drawn as the switch of a form */
+.t-switch-btn { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.t-switch-btn[aria-checked="true"] .switch-track { background: var(--accent); }
+.t-switch-btn[aria-checked="true"] .switch-track::after { left: 21px; }
+.t-switch-btn:focus-visible .switch-track { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.table.rich td.c-active > form { display: flex; justify-content: flex-end; }
+.t-ghead > form { display: flex; align-items: center; }

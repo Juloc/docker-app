@@ -1,0 +1,80 @@
+namespace Base.Ui;
+
+/// <summary>
+/// A form of one button, for one item of a list (take back, resume, forget): a POST form with the session's token (SEC-04) whose button says what it does. It is the small form every row of a list needs, so a page
+/// does not build a <see cref="Form"/> object with its children for each item. <see cref="Fields"/> travel with the post as hidden fields (which item, where to go back to); <see cref="Name"/> and <see cref="Value"/> are
+/// posted by the button itself. A step that cannot be undone sets <see cref="ConfirmHref"/>: the button is then a link to the page that asks first (a <see cref="Confirm"/> page, DIALOG-01), and the post is that page's. Works
+/// without script. Inside a list or a table, write it straight into the writer with the static <see cref="Write(ref Html, string, string, ButtonKind, string?, bool, ReadOnlySpan{ValueTuple{string, string}})"/> (or the one with a
+/// fixed start, the id of the row and a fixed end for the address): no object and no string is made per item, so the cost does not grow with the list. Not for what <see cref="TickButton"/> or the switch of a table does: those are round
+/// or a switch by their look; this is a text button. (<see cref="RowAction.Post"/> is the same form in the look of a row's action cell, with an address made from the id of the row.)
+/// </summary>
+public sealed class PostButton(string action, string labelKey) : IComponent
+{
+    public ButtonKind Kind { get; init; } = ButtonKind.Quiet;
+
+    /// <summary>The small size of a list (<c>mini</c>); false for a button of full size.</summary>
+    public bool Mini { get; init; } = true;
+
+    public string? IconName { get; init; }
+    public bool IconOnly { get; init; }
+
+    /// <summary>Hidden fields that travel with the post.</summary>
+    public (string Name, string Value)[] Fields { get; init; } = [];
+
+    /// <summary>The button posts this name and value (which of several buttons of one list was pressed).</summary>
+    public string? Name { get; init; }
+    public string? Value { get; init; }
+
+    /// <summary>The address of the page that asks first (a page of this server): the button becomes a link to it and nothing is posted from here.</summary>
+    public string? ConfirmHref { get; init; }
+
+    public void Write(ref Html h)
+    {
+        if (ConfirmHref is not null) { Link(ref h, ConfirmHref, labelKey, Kind, Mini, IconName, IconOnly); return; }
+        Form.Begin(ref h, action, "");
+        foreach (var f in Fields) Hidden(ref h, f.Name, f.Value);
+        Button(ref h, labelKey, Kind, Mini, IconName, IconOnly, Name, Value);
+        h.Close(Tag.Form);
+    }
+
+    /// <summary>Straight into the writer, for an item of a list: the form to <paramref name="action"/>, the hidden <paramref name="fields"/> and the button.</summary>
+    public static void Write(ref Html h, string action, string labelKey, ButtonKind kind = ButtonKind.Quiet, string? icon = null, bool iconOnly = false, params ReadOnlySpan<(string Name, string Value)> fields)
+    {
+        Form.Begin(ref h, action, "");
+        foreach (var f in fields) Hidden(ref h, f.Name, f.Value);
+        Button(ref h, labelKey, kind, true, icon, iconOnly, null, null);
+        h.Close(Tag.Form);
+    }
+
+    /// <summary>The same with an address made of a fixed start, the id of the item and a fixed end (<c>/items/</c>, the id, <c>/take-back</c>), written without building a string.</summary>
+    public static void Write(ref Html h, string start, Guid id, string end, string labelKey, ButtonKind kind = ButtonKind.Quiet, string? icon = null, bool iconOnly = false, params ReadOnlySpan<(string Name, string Value)> fields)
+    {
+        Form.Begin(ref h, "", start, id, end);
+        foreach (var f in fields) Hidden(ref h, f.Name, f.Value);
+        Button(ref h, labelKey, kind, true, icon, iconOnly, null, null);
+        h.Close(Tag.Form);
+    }
+
+    private static void Hidden(ref Html h, string name, string value)
+    {
+        h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value);
+    }
+
+    private static void Button(ref Html h, string labelKey, ButtonKind kind, bool mini, string? icon, bool iconOnly, string? name, string? value)
+    {
+        h.Open(Tag.Button); ButtonLook.Classes(ref h, kind, iconOnly, false); if (mini) h.Class("mini"u8);
+        h.Set(Attr.Type, "submit");
+        if (name is not null) { h.Set(Attr.NameOf, name); h.Set(Attr.Value, value ?? ""); }
+        ButtonLook.Content(ref h, labelKey, icon, iconOnly);
+        ButtonLook.Inside(ref h, labelKey, icon, iconOnly);
+        h.Close(Tag.Button);
+    }
+
+    private static void Link(ref Html h, string href, string labelKey, ButtonKind kind, bool mini, string? icon, bool iconOnly)
+    {
+        h.Open(Tag.A); ButtonLook.Classes(ref h, kind, iconOnly, false); if (mini) h.Class("mini"u8); h.Set(Attr.Href, href);
+        ButtonLook.Content(ref h, labelKey, icon, iconOnly);
+        ButtonLook.Inside(ref h, labelKey, icon, iconOnly);
+        h.Close(Tag.A);
+    }
+}

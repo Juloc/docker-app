@@ -1,0 +1,4 @@
+/* Flow steps (FlowSteps): a done step with an address is a link, which base.css (written for a button) does not style */
+.flow-steps a.step-in { cursor: pointer; text-decoration: none; }
+.flow-steps a.step-in:hover { background: var(--surface-1); }
+.flow-steps a.step-in:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }

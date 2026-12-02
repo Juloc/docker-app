@@ -1,0 +1,8 @@
+/* A split button made of <details> (SplitButton): the arrow is the summary of a details beside the main button. base.css styles the arrow as a direct child of .btn-split; here it is one level down. */
+.btn-split > .split-wrap { display: flex; }
+.btn-split > .split-wrap > summary.split-more { width: 40px; padding: 0; list-style: none; cursor: pointer; border-start-start-radius: 0; border-end-start-radius: 0; box-shadow: inset 1px 0 color-mix(in oklab, currentColor 22%, transparent); }
+.btn-split > .split-wrap > summary.split-more::-webkit-details-marker { display: none; }
+.btn-split > .split-wrap > summary.split-more::marker { content: ""; }
+.btn-split > .split-wrap > summary.split-more .icon { width: 18px; height: 18px; }
+.btn-split > .split-wrap[open] > summary.split-more .icon { transform: rotate(180deg); }
+.dialog-foot .btn-split > .split-wrap > summary.split-more { flex: none; padding: 0; }

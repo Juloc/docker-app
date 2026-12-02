@@ -1,0 +1,185 @@
+/* A chart drawn on the server (Chart.cs): the look is the 0.x look (base.css, .chart and .ch-*); this file adds what the markup needs because a page may not write a style (SEC-02): the colour of a series,
+ * the place of a number on the axis, the room for the y numbers and the height of the plot are classes. Colours are the category tokens. */
+b-chart { display: block; }
+.ch-legend .ch-key { cursor: default; }
+.ch-legend .ch-key:hover { background: none; }
+/* with script a key is a button (Chart.js): it hides or shows its layer; the room it takes is the room of the plain text, so nothing moves */
+.ch-legend button.ch-key { cursor: pointer; }
+@media (hover: hover) { .ch-legend button.ch-key:hover { background: var(--surface-2); } }
+.ch-legend button.ch-key[aria-pressed="false"] .ch-swatch { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ch-c); }
+.ch-layer.ch-off { display: none; }
+.ch-swatch, .ch-layer { --ch-c: var(--accent); }
+.ch-layer { fill: var(--ch-c); fill-opacity: 0.38; stroke: var(--ch-c); }     /* a tint with a crisp line in the series' own colour */
+.ch-swatch { background: var(--ch-c); }
+.ch-sok { --ch-c: var(--ok); } .ch-swarn { --ch-c: var(--warn); } .ch-sdanger { --ch-c: var(--danger); }
+.ch-sneutral { --ch-c: light-dark(var(--line-strong), var(--text-2)); }      /* neither good nor bad: a quiet grey that reads on both screens */     /* a series with a tone (a layer of errors is danger, whatever its place) */
+.ch-s0 { --ch-c: var(--cat-0); }
+.ch-s1 { --ch-c: var(--cat-1); }
+.ch-s2 { --ch-c: var(--cat-2); }
+.ch-s3 { --ch-c: var(--cat-3); }
+.ch-s4 { --ch-c: var(--cat-4); }
+.ch-s5 { --ch-c: var(--cat-5); }
+.ch-s6 { --ch-c: var(--cat-6); }
+.ch-s7 { --ch-c: var(--cat-7); }
+.ch-s8 { --ch-c: var(--cat-8); }
+.ch-s9 { --ch-c: var(--cat-9); }
+
+/* the numbers at the left of the guide lines at 25, 50 and 75 % */
+.ch-y-25 { top: 75%; }
+.ch-y-50 { top: 50%; }
+.ch-y-75 { top: 25%; }
+
+/* the room for the widest y number (11 px digits): 2 to 12 characters */
+.ch-yw-2 { --ch-y-w: 13px; }
+.ch-yw-3 { --ch-y-w: 19px; }
+.ch-yw-4 { --ch-y-w: 26px; }
+.ch-yw-5 { --ch-y-w: 32px; }
+.ch-yw-6 { --ch-y-w: 38px; }
+.ch-yw-7 { --ch-y-w: 45px; }
+.ch-yw-8 { --ch-y-w: 51px; }
+.ch-yw-9 { --ch-y-w: 58px; }
+.ch-yw-10 { --ch-y-w: 64px; }
+.ch-yw-11 { --ch-y-w: 70px; }
+.ch-yw-12 { --ch-y-w: 77px; }
+
+/* the height of the plot (default 190 px, in base.css) */
+.ch-h-100 { --ch-h: 100px; }
+.ch-h-110 { --ch-h: 110px; }
+.ch-h-120 { --ch-h: 120px; }
+.ch-h-130 { --ch-h: 130px; }
+.ch-h-140 { --ch-h: 140px; }
+.ch-h-150 { --ch-h: 150px; }
+.ch-h-160 { --ch-h: 160px; }
+.ch-h-170 { --ch-h: 170px; }
+.ch-h-180 { --ch-h: 180px; }
+.ch-h-190 { --ch-h: 190px; }
+.ch-h-200 { --ch-h: 200px; }
+.ch-h-210 { --ch-h: 210px; }
+.ch-h-220 { --ch-h: 220px; }
+.ch-h-230 { --ch-h: 230px; }
+.ch-h-240 { --ch-h: 240px; }
+.ch-h-250 { --ch-h: 250px; }
+.ch-h-260 { --ch-h: 260px; }
+.ch-h-270 { --ch-h: 270px; }
+.ch-h-280 { --ch-h: 280px; }
+.ch-h-290 { --ch-h: 290px; }
+.ch-h-300 { --ch-h: 300px; }
+.ch-h-310 { --ch-h: 310px; }
+.ch-h-320 { --ch-h: 320px; }
+.ch-h-330 { --ch-h: 330px; }
+.ch-h-340 { --ch-h: 340px; }
+.ch-h-350 { --ch-h: 350px; }
+.ch-h-360 { --ch-h: 360px; }
+.ch-h-370 { --ch-h: 370px; }
+.ch-h-380 { --ch-h: 380px; }
+.ch-h-390 { --ch-h: 390px; }
+.ch-h-400 { --ch-h: 400px; }
+
+/* a label of the axis at its place on the line, in whole percent */
+.ch-x-0 { left: 0%; }
+.ch-x-1 { left: 1%; }
+.ch-x-2 { left: 2%; }
+.ch-x-3 { left: 3%; }
+.ch-x-4 { left: 4%; }
+.ch-x-5 { left: 5%; }
+.ch-x-6 { left: 6%; }
+.ch-x-7 { left: 7%; }
+.ch-x-8 { left: 8%; }
+.ch-x-9 { left: 9%; }
+.ch-x-10 { left: 10%; }
+.ch-x-11 { left: 11%; }
+.ch-x-12 { left: 12%; }
+.ch-x-13 { left: 13%; }
+.ch-x-14 { left: 14%; }
+.ch-x-15 { left: 15%; }
+.ch-x-16 { left: 16%; }
+.ch-x-17 { left: 17%; }
+.ch-x-18 { left: 18%; }
+.ch-x-19 { left: 19%; }
+.ch-x-20 { left: 20%; }
+.ch-x-21 { left: 21%; }
+.ch-x-22 { left: 22%; }
+.ch-x-23 { left: 23%; }
+.ch-x-24 { left: 24%; }
+.ch-x-25 { left: 25%; }
+.ch-x-26 { left: 26%; }
+.ch-x-27 { left: 27%; }
+.ch-x-28 { left: 28%; }
+.ch-x-29 { left: 29%; }
+.ch-x-30 { left: 30%; }
+.ch-x-31 { left: 31%; }
+.ch-x-32 { left: 32%; }
+.ch-x-33 { left: 33%; }
+.ch-x-34 { left: 34%; }
+.ch-x-35 { left: 35%; }
+.ch-x-36 { left: 36%; }
+.ch-x-37 { left: 37%; }
+.ch-x-38 { left: 38%; }
+.ch-x-39 { left: 39%; }
+.ch-x-40 { left: 40%; }
+.ch-x-41 { left: 41%; }
+.ch-x-42 { left: 42%; }
+.ch-x-43 { left: 43%; }
+.ch-x-44 { left: 44%; }
+.ch-x-45 { left: 45%; }
+.ch-x-46 { left: 46%; }
+.ch-x-47 { left: 47%; }
+.ch-x-48 { left: 48%; }
+.ch-x-49 { left: 49%; }
+.ch-x-50 { left: 50%; }
+.ch-x-51 { left: 51%; }
+.ch-x-52 { left: 52%; }
+.ch-x-53 { left: 53%; }
+.ch-x-54 { left: 54%; }
+.ch-x-55 { left: 55%; }
+.ch-x-56 { left: 56%; }
+.ch-x-57 { left: 57%; }
+.ch-x-58 { left: 58%; }
+.ch-x-59 { left: 59%; }
+.ch-x-60 { left: 60%; }
+.ch-x-61 { left: 61%; }
+.ch-x-62 { left: 62%; }
+.ch-x-63 { left: 63%; }
+.ch-x-64 { left: 64%; }
+.ch-x-65 { left: 65%; }
+.ch-x-66 { left: 66%; }
+.ch-x-67 { left: 67%; }
+.ch-x-68 { left: 68%; }
+.ch-x-69 { left: 69%; }
+.ch-x-70 { left: 70%; }
+.ch-x-71 { left: 71%; }
+.ch-x-72 { left: 72%; }
+.ch-x-73 { left: 73%; }
+.ch-x-74 { left: 74%; }
+.ch-x-75 { left: 75%; }
+.ch-x-76 { left: 76%; }
+.ch-x-77 { left: 77%; }
+.ch-x-78 { left: 78%; }
+.ch-x-79 { left: 79%; }
+.ch-x-80 { left: 80%; }
+.ch-x-81 { left: 81%; }
+.ch-x-82 { left: 82%; }
+.ch-x-83 { left: 83%; }
+.ch-x-84 { left: 84%; }
+.ch-x-85 { left: 85%; }
+.ch-x-86 { left: 86%; }
+.ch-x-87 { left: 87%; }
+.ch-x-88 { left: 88%; }
+.ch-x-89 { left: 89%; }
+.ch-x-90 { left: 90%; }
+.ch-x-91 { left: 91%; }
+.ch-x-92 { left: 92%; }
+.ch-x-93 { left: 93%; }
+.ch-x-94 { left: 94%; }
+.ch-x-95 { left: 95%; }
+.ch-x-96 { left: 96%; }
+.ch-x-97 { left: 97%; }
+.ch-x-98 { left: 98%; }
+.ch-x-99 { left: 99%; }
+.ch-x-100 { left: 100%; }
+
+/* on a phone the labels that would run into each other are dropped: the first, the middle and the last stay */
+@media (max-width: 599px) { .ch-axis .ch-opt { display: none; } }
+/* what exists only with script: the dashed cursor and the tip (they are made by Chart.js and sit on the plot, so nothing moves) */
+@media (scripting: none) { .ch-plot { cursor: default; } }
+.ch-tip { transition: none; }

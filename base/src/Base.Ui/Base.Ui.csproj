@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Base.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the look of the base: the tokens, the classes of the components and the stylesheet of the catalogue page (only that page links it) -->
+    <EmbeddedResource Include="Theme\tokens.css" LogicalName="assets/tokens.css" />
+    <EmbeddedResource Include="Theme\base.css" LogicalName="assets/base.css" />
+    <EmbeddedResource Include="Theme\catalog.css" LogicalName="assets/catalog.css" />
+    <!-- the font of the look (Lavender crisp): Inter Tight, variable, woff2, served from the app itself (SIL OFL 1.1, THIRD-PARTY.md) -->
+    <EmbeddedResource Include="Theme\fonts\*.woff2" LogicalName="assets/fonts/%(Filename)%(Extension)" />
+    <!-- the icon sprite (made by Icons/make-icons.sh from ui/icons.js) and the few rules the server's markup needs that 0.x's stylesheets did not -->
+    <EmbeddedResource Include="Icons\icons.svg" LogicalName="assets/icons.svg" />
+    <EmbeddedResource Include="Theme\pages.css" LogicalName="assets/pages.css" />
+    <!-- the one small module that registers the worker of an installable app and offers a new version (1.0 step 6a) -->
+    <EmbeddedResource Include="Theme\pwa.js" LogicalName="assets/pwa.js" />
+    <!-- the files that sit beside a component (Components/<Name>/<Name>.css and .js) and the plain helper every scripted part imports: plain modules and plain CSS, served as written (CODE-06) -->
+    <EmbeddedResource Include="Components\**\*.css;Components\**\*.js" LogicalName="assets/c/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Base.Service\Base.Service.csproj" />
+  </ItemGroup>
+</Project>

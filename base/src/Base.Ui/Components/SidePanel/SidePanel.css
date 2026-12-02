@@ -1,0 +1,9 @@
+/* The side panel as a page (SidePanel.cs, SidePanel.js): the panel itself is the 0.x look (base.css .side-panel: a full sheet on a phone, docked at the right from 900 px). 0.x set a class on the body from
+ * script to narrow the page beside it; here the stylesheet asks for the panel itself with :has(), so the page is narrow from the first paint and nothing moves (SHELL-02). */
+b-panel { display: contents; }
+@media (min-width: 900px) {
+  body:has(.side-panel:not(.held)) .shell-body { margin-right: var(--panel-w); }
+  body:has(.side-panel:not(.held)) :is(.dock-act, .action-bar, .float-bar, .selection-bar) { right: calc(var(--panel-w) + var(--s3)); }
+}
+/* a panel held in its box (the catalogue): where it stands in the page, with its own height */
+.side-panel.held { position: relative; inset: auto; z-index: auto; width: auto; height: 22rem; border: 1px solid var(--hair); border-radius: var(--r-l); box-shadow: none; animation: none; overflow: hidden; }

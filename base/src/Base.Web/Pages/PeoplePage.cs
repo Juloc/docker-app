@@ -1,0 +1,104 @@
+using Base.Accounts;
+using Base.Core;
+using Base.Service;
+using Base.Ui;
+
+namespace Base.Web.Pages;
+
+/// <summary>
+/// The people of the app (administration, 0.x: <c>peopleCard()</c> of <c>ui/people.js</c>): a table with the name (a link to the person's own page, where the actions are), the role, the state and where the person comes from. For
+/// whoever holds <see cref="BasePermissions.People"/> (the role admin always); every other request is a 403 before anything is read. "Add person" is a page of its own.
+/// </summary>
+[Page("/people", BasePermissions.People)]
+internal sealed class PeoplePage(ListPeople list, AppRoles roles) : Page
+{
+    private Page<PersonListed> _people = new([], null);
+
+    private static string StateKind(string state) => state switch { PersonState.Active => "ok", PersonState.Blocked => "danger", _ => "accent" };
+
+    private Column<PersonListed>[] Columns => _columns ??=
+    [
+        new("people.col.name", static (ref Html h, PersonListed p) => h.Text(p.Person.Name)) { Link = static (ref Html h, PersonListed p) => h.SetUrl(Attr.Href, "/people/", p.Person.Id) },
+        new("people.col.role", (ref Html h, PersonListed p) => h.Text(Words.Role(roles, p.Person.Role, h.Texts.Language))),
+        new("people.col.state", static (ref Html h, PersonListed p) => Badge.Write(ref h, "people.state." + p.Person.State, StateKind(p.Person.State))),
+        new("people.col.origin", static (ref Html h, PersonListed p) => h.T(p.Person.ViaHub ? "people.via_hub" : "people.local")) { From = ColumnFrom.M, PhoneHide = true },
+        new("people.col.last", static (ref Html h, PersonListed p) =>
+        {
+            if (p.Person.State == PersonState.Invited) { if (p.InviteUntil is { } until) h.T("people.invite_until", ("date", h.When(until))); else h.T("people.invite_expired"); }
+            else if (p.Person.LastSeen is { } seen) h.T("people.last_seen", ("when", h.When(seen)));
+            else h.T("people.never");
+        }) { From = ColumnFrom.L, PhoneHide = true },
+    ];
+
+    private Column<PersonListed>[]? _columns;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(list, new PeopleQuery(c.Query("after"), PeopleQuery.DefaultLimit));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _people = result.Value;
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("people.title").Action(new LinkButton("/people/new", "people.add", ButtonKind.Primary) { IconName = Ic.Plus });
+        page.Add(new Table<PersonListed>(_people.Items, Columns, "people.empty") { LabelKey = "people.title", Empty = new EmptyState(Ic.User, "people.empty") });
+        page.Add(new Pager(_people.Next is { } next ? "?after=" + next : null));
+    }
+}
+
+/// <summary>
+/// One person, with every action on them as a button that leads to a dialog page: change the role, a new invitation link (while they have not finished the setup), block or unblock, delete, and their history (0.x put these in the menu
+/// of a row; on a phone a row has no room for them). The actions the logic would refuse are not offered: nobody acts on themselves (AUTH-12), and the role of a person of the hub comes from the hub.
+/// </summary>
+[Page("/people/{id:guid}", BasePermissions.People)]
+internal sealed class PersonPage(ReadPerson read, AppRoles roles) : Page
+{
+    private PersonListed _person = new(new PersonRow(Guid.Empty, "", null, PersonState.Active, false, default, null), null);
+    private bool _self;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _person = result.Value;
+        _self = _person.Person.Id == c.Caller!.UserId;
+    }
+
+    private sealed class Facts(PersonListed listed, AppRoles roles) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            var p = listed.Person;
+            h.Open(Tag.Dl); h.Class("facts"u8);
+            h.Open(Tag.Dt); h.T("people.col.role"); h.Close(Tag.Dt);
+            h.Open(Tag.Dd); h.Text(Words.Role(roles, p.Role, h.Texts.Language)); h.Close(Tag.Dd);
+            h.Open(Tag.Dt); h.T("people.col.state"); h.Close(Tag.Dt);
+            h.Open(Tag.Dd); Badge.Write(ref h, "people.state." + p.State, p.State == PersonState.Active ? "ok" : p.State == PersonState.Blocked ? "danger" : "accent"); h.Close(Tag.Dd);
+            h.Open(Tag.Dt); h.T("people.col.origin"); h.Close(Tag.Dt);
+            h.Open(Tag.Dd); h.T(p.ViaHub ? "people.via_hub" : "people.local"); h.Close(Tag.Dd);
+            h.Open(Tag.Dt); h.T("people.col.last"); h.Close(Tag.Dt);
+            h.Open(Tag.Dd);
+            if (p.State == PersonState.Invited) { if (listed.InviteUntil is { } until) h.T("people.invite_until", ("date", h.When(until))); else h.T("people.invite_expired"); }
+            else if (p.LastSeen is { } seen) h.T("people.last_seen", ("when", h.When(seen)));
+            else h.T("people.never");
+            h.Close(Tag.Dd);
+            h.Close(Tag.Dl);
+        }
+    }
+
+    public override void Define(PageBody page)
+    {
+        var p = _person.Person;
+        var id = p.Id;
+        page.TitleOf(p.Name).Back("/people").Layout("narrow stack");
+        var actions = new List<IComponent>();
+        if (!p.ViaHub) actions.Add(new LinkButton($"/people/{id}/role", "people.change_role", ButtonKind.Outline) { IconName = Ic.Edit });
+        if (p.State == PersonState.Invited) actions.Add(new LinkButton($"/people/{id}/invite", "people.reinvite", ButtonKind.Outline) { IconName = Ic.Refresh });
+        if (!_self && p.State == PersonState.Active) actions.Add(new LinkButton($"/people/{id}/block", "people.block", ButtonKind.Outline) { IconName = Ic.Lock });
+        if (!_self && p.State == PersonState.Blocked) actions.Add(new LinkButton($"/people/{id}/unblock", "people.unblock", ButtonKind.Outline) { IconName = Ic.Check });
+        actions.Add(new LinkButton($"/people/{id}/history", "people.history", ButtonKind.Outline) { IconName = Ic.Clock });
+        page.Add(new Card(null, new Facts(_person, roles), new El(Tag.Div, [.. actions]).Class("cluster")));
+        if (!_self) page.Add(new El(Tag.Div, new LinkButton($"/people/{id}/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }).Class("cluster"));
+    }
+}

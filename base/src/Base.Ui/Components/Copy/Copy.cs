@@ -1,0 +1,27 @@
+namespace Base.Ui;
+
+/// <summary>
+/// A text with a button that copies it (<c>copyText()</c> of 0.x): a key, a link, an address. The text is always in the page and selectable with one press (<c>user-select: all</c>), so without script a person selects and copies it by hand; with script
+/// (<c>&lt;b-copy&gt;</c>, Copy.js) a button appears at its right that copies it and says so ("Copied") in place, and when copying is not allowed it selects the text instead. The text is shown as it is, never altered; it is encoded like any text.
+/// </summary>
+/// <param name="text">What is shown and copied.</param>
+/// <param name="labelKey">What the button is called for a screen reader and as its title (a text key).</param>
+public sealed class CopyText(string text, string labelKey = "copy.label") : IComponent
+{
+    private static readonly Attr DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataDone = Attr.Data("done"), DataFailed = Attr.Data("failed");
+
+    public void Write(ref Html h)
+    {
+        h.Use("c/Copy.css"); h.Use("c/Copy.js");
+        h.Open(Tag.BCopy); h.Class("copy"u8); h.Set(DataIcons, h.Icons.File);
+        if (h.Icons.Filled) h.Set(DataPack, "filled");
+        h.AttrT(DataDone, "copy.done"); h.AttrT(DataFailed, "copy.failed");
+        h.Open(Tag.Code); h.Class("secret"u8); h.Class("copy-text"u8); h.Text(text); h.Close(Tag.Code);
+        // the button is made by the script (Copy.js): without script there is nothing that could not work. Its room is held by the stylesheet.
+        h.Open(Tag.Button); h.Class("btn"u8); h.Class("mini"u8); h.Class("quiet"u8); h.Class("icon-only"u8); h.Class("copy-btn"u8);
+        h.Set(Attr.Type, "button"); h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey); h.Flag(Attr.Hidden);
+        Icon.Write(ref h, Ic.Copy);
+        h.Close(Tag.Button);
+        h.Close(Tag.BCopy);
+    }
+}

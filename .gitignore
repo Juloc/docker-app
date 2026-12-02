@@ -1,0 +1,13 @@
+bin/
+obj/
+.env
+*.user
+node_modules/
+__pycache__/
+*.pyc
+.claude/
+TestResults/
+# local data folder of an app started with dotnet run (secret.key lives there)
+data/
+shots/
+core.[0-9]*

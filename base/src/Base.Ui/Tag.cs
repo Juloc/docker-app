@@ -1,0 +1,73 @@
+using System.Text;
+
+namespace Base.Ui;
+
+/// <summary>
+/// An element name from a fixed set. The bytes of the opening and closing tag are made once, when the type loads, so writing a tag costs
+/// no check and no encoding. Nobody can make a tag from just any string (SEC-02): a new element of the base is a new line here, and an app's own custom element comes from <see cref="Custom"/>, which checks the name.
+/// </summary>
+public sealed class Tag
+{
+    internal readonly byte[] Open;
+    internal readonly byte[] Close;
+    internal readonly bool IsVoid;
+
+    private Tag(string name, bool isVoid)
+    {
+        Open = Encoding.ASCII.GetBytes("<" + name);
+        Close = isVoid ? [] : Encoding.ASCII.GetBytes("</" + name + ">");
+        IsVoid = isVoid;
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Tag> Customs = new(StringComparer.Ordinal);
+    private static readonly string[] Reserved = ["annotation-xml", "color-profile", "font-face", "font-face-src", "font-face-uri", "font-face-format", "font-face-name", "missing-glyph"];
+
+    /// <summary>
+    /// The element of an app's own custom element (the script of the app's page defines it): a name that the platform allows for one (lower-case letters and digits in parts joined by dashes, at least one dash, at most 40 characters), that is not one of the
+    /// eight names the platform reserves and does not start with <c>b-</c> (those are the base's: a page cannot write an element of the base by another way). The name is checked HERE, once, with the bytes made once; a bad name throws at that call, so
+    /// make it in a static field (<c>static readonly Tag Tiles = Tag.Custom("app-tiles")</c>) and the start of the app fails, not a request. The same name gives the same tag. Nothing else is opened up: an attribute still goes through the checked <see cref="Attr"/>.
+    /// </summary>
+    public static Tag Custom(string name)
+    {
+        if (name is null || name.Length is < 3 or > 40 || name.StartsWith("b-", StringComparison.Ordinal) || Array.IndexOf(Reserved, name) >= 0 || !IsCustomName(name))
+            throw new ArgumentException($"'{name}' is not a name for an element of an app: lower-case letters and digits in parts joined by dashes (at least one dash), at most 40 characters, not starting with b- and not a reserved name.", nameof(name));
+        return Customs.GetOrAdd(name, static n => new Tag(n, false));
+    }
+
+    private static bool IsCustomName(string name)
+    {
+        if (!char.IsAsciiLetterLower(name[0]) || name[^1] == '-' || !name.Contains('-')) return false;
+        for (var i = 0; i < name.Length; i++)
+        {
+            var c = name[i];
+            if (!(char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')) return false;
+            if (c == '-' && name[i + 1] == '-') return false;
+        }
+        return true;
+    }
+
+    private static Tag E(string name) => new(name, false);
+    private static Tag V(string name) => new(name, true);
+
+    public static readonly Tag Html = E("html"), Head = E("head"), Body = E("body"), Title = E("title"), Main = E("main"), Header = E("header"), Footer = E("footer"),
+        Nav = E("nav"), Section = E("section"), Div = E("div"), Span = E("span"), P = E("p"), H1 = E("h1"), H2 = E("h2"), H3 = E("h3"), A = E("a"),
+        Ul = E("ul"), Ol = E("ol"), Li = E("li"), Table = E("table"), Thead = E("thead"), Tbody = E("tbody"), Tr = E("tr"), Th = E("th"), Td = E("td"),
+        Strong = E("strong"), Em = E("em"), Button = E("button"), Form = E("form"), Label = E("label"), Textarea = E("textarea"),
+        I = E("i"), Code = E("code"), Aside = E("aside"), Dialog = E("dialog"), Select = E("select"), Option = E("option"), Dl = E("dl"), Dt = E("dt"), Dd = E("dd"), Pre = E("pre");
+
+    // the SVG elements a page may write (a drawn icon, a QR code). They close like the others: in HTML a foreign element needs no self-closing tag.
+    public static readonly Tag Svg = E("svg"), Path = E("path"), Circle = E("circle"), Rect = E("rect"), Ellipse = E("ellipse"), Use = E("use");
+
+    // the script of a page (a module file under the build id; never inline, SEC-02) and the custom elements of the parts that need script (CODE-06: the element wraps working markup, no shadow DOM)
+    public static readonly Tag Script = E("script"), BDeferred = E("b-deferred"), Noscript = E("noscript"), BDropdown = E("b-dropdown"), BTable = E("b-table"), BColor = E("b-color");
+
+    // step 7a: the browser's own disclosure (a folding card, a menu, a split button) and the one custom element that closes it on a press outside
+    public static readonly Tag Details = E("details"), Summary = E("summary"), BMenu = E("b-menu");
+    // step 7b: the elements of the chart, the feed, the day list, the picker, the side panel and the file drop (the custom elements wrap working markup, CODE-06)
+    public static readonly Tag Figure = E("figure"), Figcaption = E("figcaption"), BChart = E("b-chart"), BFeed = E("b-feed"), BDays = E("b-days"), BPicker = E("b-picker"), BPanel = E("b-panel"), BDrop = E("b-drop"), BRegion = E("b-region");
+
+    // step 7d: the element of a time (a moment the page names, with its machine-readable form)
+    public static readonly Tag Time = E("time"), BCopy = E("b-copy"), BZone = E("b-zone");
+
+    public static readonly Tag Meta = V("meta"), Link = V("link"), Br = V("br"), Img = V("img"), Input = V("input");
+}

@@ -1,0 +1,208 @@
+using Base.Accounts;
+using Base.Core;
+using Base.Service;
+using Base.Ui;
+
+namespace Base.Web.Pages;
+
+/// <summary>
+/// "Connect to the hub or another app" (CONTRACT-03, the asking half): the administrator types the address of the hub (JulOS) or of another app of the family, says which of the two it is (never guessed from an answer), ticks what to ask for and
+/// presses Connect. A fresh proof of AUTH-15 is asked for and used up by the start: the key, and for the hub its sign-in, will point at another server. The person goes on to the consent page of the granter (<see cref="PageResult.GoOn"/>: a page that
+/// moves on, not a 303, which the content policy refuses for the answer of a form); the key never passes through the browser (the way back, <see cref="ConnectBackPage"/>, exchanges a code server to server). Below the form, what this app is
+/// connected to, each with a link to disconnect. How a connect ended stands in a notice from a fixed list of words (<see cref="ConnectOutcome"/>, in the language of the page), never as a text of the granter. Everything works without script (PAGE-01).
+/// </summary>
+[Page(ConnectAskPage.Address, BasePermissions.Settings, MaxBody = 8192, KeepOnStepUp = ["kind", "granter", "want_ai", "want_signin", "scopes"])]
+internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin, TimeProvider clock, ShellInfo? shell = null) : Page
+{
+    public const string Address = "/settings/connect";
+
+    private AskView _view = new([]);
+    private bool _fresh;
+    private string? _result;
+
+    private static readonly Choice[] Kinds = [new(ConnectionKind.Hub, "linkto.kind_hub"), new(ConnectionKind.App, "linkto.kind_app")];
+
+    private static readonly Column<ConnectionRow>[] Columns =
+    [
+        new("linkto.col.name", static (ref Html h, ConnectionRow r) => h.Text(r.Name)),
+        new("linkto.col.kind", static (ref Html h, ConnectionRow r) => h.T(r.Kind == ConnectionKind.Hub ? "linkto.kind_hub" : "linkto.kind_app")) { PhoneHide = true },
+        new("linkto.col.scopes", static (ref Html h, ConnectionRow r) => h.Text(string.Join(", ", r.Scopes))) { PhoneHide = true },
+        // where the sign-in and the AI really go: named, so the person sees it (the AI may live at an origin of its own)
+        new("linkto.col.uses", static (ref Html h, ConnectionRow r) =>
+        {
+            if (r.SigninIssuer is not null) { h.Open(Tag.Div); h.T("linkto.uses_signin", ("host", AskRules.NameOf(r.SigninIssuer))); h.Close(Tag.Div); }
+            if (r.AiBase is not null) { h.Open(Tag.Div); h.T("linkto.uses_ai", ("host", AskRules.NameOf(r.AiBase))); h.Close(Tag.Div); }
+        }) { PhoneHide = true },
+        new("linkto.col.linked", static (ref Html h, ConnectionRow r) => h.Moment(r.LinkedAt)) { PhoneHide = true },
+        new("linkto.col.action", static (ref Html h, ConnectionRow r) => { h.Open(Tag.A); h.Set(Attr.Href, $"{Address}/{r.Id}/unlink"); h.T("linkto.unlink"); h.Close(Tag.A); }),
+    ];
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _fresh = StepUpRule.IsFresh(c.Caller!.ConfirmedAt, clock.GetUtcNow());
+        var word = c.Query("r");
+        _result = word is not null && ConnectOutcome.All.Contains(word) ? word : null;
+        var view = await c.Run(read, default);
+        if (!view.Ok) { c.Fail(view.Error!); return; }
+        _view = view.Value;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        _fresh = StepUpRule.IsFresh(c.Caller!.ConfirmedAt, clock.GetUtcNow());
+        if (form.Get("do") != "start") return PageResult.Fail(Error.Invalid("invalid", "This page takes no such step."));
+        var kind = form.Get("kind");
+        string[] scopes = kind == ConnectionKind.Hub
+            ? [.. new[] { form.Get("want_ai") == "1" ? "ai" : null, form.Get("want_signin") == "1" ? "signin" : null }.OfType<string>()]
+            : AskRules.Split(form.Get("scopes"));
+        var started = await c.Run(begin, new ConnectStartInput(form.Get("granter").Trim(), kind, scopes, c.Origin));
+        if (!started.Ok)
+        {
+            // the connections are shown under the form again (a post keeps nothing of the visit)
+            var view = await c.Run(read, default);
+            if (view.Ok) _view = view.Value;
+            return PageResult.Again(started.Error!);
+        }
+        return PageResult.GoOn(started.Value.Url);
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("linkto.title").Sub("linkto.intro").Layout("narrow stack");
+        SettingsBack.Apply(page, shell);
+        if (_result is not null)
+        {
+            var kind = _result is ConnectOutcome.Ok or ConnectOutcome.Unlinked or ConnectOutcome.Forgotten ? "ok" : "warn";
+            page.Add(new Notice(kind, new T("linkto.r." + _result)));
+            // the AI may live at another origin than the hub (the system app): say where its traffic goes now
+            if (_result == ConnectOutcome.Ok && _view.Connections.FirstOrDefault(r => r.AiBase is not null) is { } withAi)
+                page.Add(new Notice("", new Say("linkto.r.ok_ai", ("host", AskRules.NameOf(withAi.AiBase!)))));
+        }
+        IComponent confirmFirst = _fresh ? new Nothing() : new Notice("warn", new T("linkto.confirm_first"), new Text(" "), new LinkButtonText(StepUpRule.ConfirmPath + "?purpose=connect.ask&next=" + Uri.EscapeDataString(Address), "stepup.confirm"));
+        page.Add(new Card("linkto.start",
+            new Muted("linkto.start_hint"),
+            new ProblemNotice(Form.Problem),
+            new Form(Address,
+                new FormSegmented("kind", "linkto.kind", Form, Kinds, ConnectionKind.Hub),
+                new FormControl("granter", "linkto.granter", Form, maxLength: 200).Hint("linkto.granter_hint").Hints("off").Raw(),
+                new El(Tag.P, new T("linkto.want_hub")).Class("muted"),
+                new FormCheck("want_signin", "linkto.want_signin", Form, true),
+                new FormCheck("want_ai", "linkto.want_ai", Form, true),
+                new FormControl("scopes", "linkto.scopes", Form, maxLength: 400).Hint("linkto.scopes_hint").Hints("off").Raw(),
+                confirmFirst,
+                new El(Tag.Div, new Button("linkto.connect") { Name = "do", Value = "start" }).Class("form-actions").Class("reverse"))));
+        page.Add(new Card("linkto.list", new Table<ConnectionRow>(_view.Connections, Columns, "linkto.empty") { LabelKey = "linkto.list", Empty = new EmptyState(Ic.Globe, "linkto.empty") }));
+    }
+}
+
+/// <summary>
+/// The way back of a connect (<c>GET /connect/back</c>, CONTRACT-03): the granter sends the person here with <c>code</c>, <c>state</c> and <c>iss</c> (or <c>error=access_denied</c>). A visit from another site arrives without the session cookie
+/// (<c>SameSite=Strict</c>), so it is bounced once to the same address (<see cref="PageAttribute.BounceCrossSite"/>). The page does the work of <see cref="FinishConnectAsk"/> and then goes on to the connect page with the one word that says how it ended
+/// (a reload shows the same word again and never uses a code twice). A value given twice counts as not given.
+/// </summary>
+// Budget: the exchange is a call to another server and the stores own their statements (the ask, the settings, the history), PERF-02.
+[Budget(Calls = 3, Trips = 3)]
+[Page(ConnectBackPage.Address, BasePermissions.Settings, BounceCrossSite = true)]
+internal sealed class ConnectBackPage(FinishConnectAsk finish) : Page
+{
+    public const string Address = "/connect/back";
+
+    public override async ValueTask Load(PageContext c)
+    {
+        string? One(string name) => c.QueryOnce(name);
+        var done = await c.Run(finish, new ConnectBackInput(One("code"), One("state"), One("iss"), One("error"), c.Origin));
+        c.Redirect(ConnectAskPage.Address + "?r=" + (done.Ok ? ConnectOutcome.Ok : ConnectOutcome.Of(done.Error!)));
+    }
+
+    public override void Define(PageBody page) { }
+}
+
+/// <summary>
+/// The question before this app unlinks from a granter: the granter is told (<c>DELETE /api/connect/me</c> with the key) and then the key, and what the connect made at the hub (the sign-in client, the AI connection), is forgotten here. A dangerous step
+/// (AUTH-15): the proof is asked for and used up. When the granter cannot be told, nothing is forgotten and the question offers to forget on purpose (<see cref="ConnectForgetPage"/>).
+/// </summary>
+// Budget: telling the granter is a call to another server and the stores own their statements (PERF-02).
+[Budget(Calls = 4, Trips = 4)]
+[Page(ConnectAskPage.Address + "/{id:guid}/unlink", BasePermissions.Settings, MaxBody = 4096)]
+internal sealed class ConnectUnlinkPage(ReadConnectAsk read, UnlinkConnection unlink) : Page
+{
+    private ConnectionRow? _row;
+    private Error? _problem;
+
+    private static Guid IdOf(PageContext c) => c.RouteGuid("id") ?? Guid.Empty;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var all = await c.Run(read, default);
+        if (!all.Ok) { c.Fail(all.Error!); return; }
+        var id = IdOf(c);
+        if (all.Value.Connections.FirstOrDefault(r => r.Id == id) is not { } found) { c.Fail(Error.NotFound("connect.unknown", "This connection is not there (anymore).")); return; }
+        _row = found;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var id = IdOf(c);
+        var told = await c.Run(unlink, id);
+        if (!told.Ok)
+        {
+            if (told.Error!.Code == "connect.unknown") return PageResult.Redirect(ConnectAskPage.Address);
+            // the granter could not be told: nothing was forgotten; the page shows why and offers to forget on purpose
+            _problem = told.Error;
+            var all = await c.Run(read, default);
+            if (all.Ok) _row = all.Value.Connections.FirstOrDefault(r => r.Id == id);
+            return PageResult.Again(told.Error);
+        }
+        return PageResult.Redirect(ConnectAskPage.Address, "linkto.r.unlinked");
+    }
+
+    public override void Define(PageBody page)
+    {
+        var row = _row;
+        var question = new List<IComponent>();
+        if (row is not null)
+        {
+            question.Add(new Muted(new El(Tag.Strong, new Text(row.Name))));
+            question.Add(new Muted(new Text(row.Origin)));
+        }
+        question.Add(new Muted("linkto.unlink_text"));
+        if (row?.SigninIssuer is not null) question.Add(new Notice("warn", new T("linkto.unlink_signin")));
+        if (_problem is not null && row is not null)
+        {
+            question.Add(new Muted("linkto.unlink_unreachable"));
+            question.Add(new LinkButton($"{ConnectAskPage.Address}/{row.Id}/forget", "linkto.forget", ButtonKind.QuietDanger));
+        }
+        page.Title("linkto.unlink_title").AddDialog(new ConfirmDialog("linkto.unlink_title", [.. question], "linkto.unlink", row is null ? ConnectAskPage.Address : $"{ConnectAskPage.Address}/{row.Id}/unlink", ConnectAskPage.Address, problem: Form.Problem));
+    }
+}
+
+/// <summary>The question before this app forgets a connection WITHOUT telling the granter (it could not be reached, or the person wants it so): the key stops being used here, and the granter keeps its entry until it is taken back there. A dangerous step (AUTH-15), the proof is used up.</summary>
+[Page(ConnectAskPage.Address + "/{id:guid}/forget", BasePermissions.Settings, MaxBody = 4096)]
+internal sealed class ConnectForgetPage(ReadConnectAsk read, ForgetConnection forget) : Page
+{
+    private ConnectionRow? _row;
+
+    private static Guid IdOf(PageContext c) => c.RouteGuid("id") ?? Guid.Empty;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var all = await c.Run(read, default);
+        if (!all.Ok) { c.Fail(all.Error!); return; }
+        var id = IdOf(c);
+        if (all.Value.Connections.FirstOrDefault(r => r.Id == id) is not { } found) { c.Fail(Error.NotFound("connect.unknown", "This connection is not there (anymore).")); return; }
+        _row = found;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var done = await c.Run(forget, IdOf(c));
+        return done.Ok ? PageResult.Redirect(ConnectAskPage.Address, "linkto.r.forgotten") : done.Error!.Code == "connect.unknown" ? PageResult.Redirect(ConnectAskPage.Address) : PageResult.Again(done.Error);
+    }
+
+    public override void Define(PageBody page) =>
+        page.Title("linkto.forget_title").AddDialog(new ConfirmDialog("linkto.forget_title",
+            [new Muted(new El(Tag.Strong, new Text(_row?.Name ?? ""))), new Muted(new Text(_row?.Origin ?? "")), new Muted("linkto.forget_text"), .. (_row?.SigninIssuer is not null ? new IComponent[] { new Notice("warn", new T("linkto.unlink_signin")) } : [])],
+            "linkto.forget", $"{ConnectAskPage.Address}/{IdOf2()}/forget", ConnectAskPage.Address, problem: Form.Problem));
+
+    private Guid IdOf2() => _row?.Id ?? Guid.Empty;
+}

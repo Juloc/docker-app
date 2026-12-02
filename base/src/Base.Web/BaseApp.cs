@@ -1,0 +1,241 @@
+using Base.Core;
+using Base.Accounts;
+using Base.Data;
+using Base.Service;
+using Base.Ui;
+using Base.Web.Auth;
+using Base.Web.Door;
+using Base.Web.Pages;
+using Base.Web.Settings;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Npgsql;
+
+namespace Base.Web;
+
+/// <summary>Reads where a request comes from: the key of the client address and the address itself (the forwarded headers already applied by <see cref="ProxyTrust"/>, only for a trusted proxy) and the user agent.</summary>
+internal sealed class WebClientReader : IClientReader
+{
+    public ClientInfo Read(HttpContext ctx) =>
+        new(ClientAddress.Key(ctx.Connection.RemoteIpAddress), ctx.Request.Headers.UserAgent.ToString() is { Length: > 0 } agent ? agent : null, ClientInfo.Plain(ctx.Connection.RemoteIpAddress));
+}
+
+/// <summary>
+/// The four calls of an app (pages, services, Data/Logic/Service): <see cref="AddBase"/>, <see cref="StartBaseAsync"/>, <see cref="UseBase"/>, <see cref="MapBase"/>.
+/// Only these settings come from outside (OPS-02, OPS-03): <c>BASE_DB</c>, <c>BASE_DB_PASSWORD_FILE</c>, <c>BASE_DATA</c>, and for tests <c>BASE_SECRET_KEY</c> and <c>BASE_SETUP_CODE</c>.
+/// </summary>
+public static class BaseApp
+{
+    /// <summary>The database when <c>BASE_DB</c> is not set: the service <c>db</c> of the app's own stack, with the defaults of the postgres image and the
+    /// password of the minimal Compose file (OPS-02). The database has no port outside the stack (OPS-01), so a fixed password here opens nothing.</summary>
+    public const string DefaultConnection = "Host=db;Username=postgres;Password=app;Database=postgres";
+
+    /// <summary>The numbered SQL scripts of this module (the settings tables, the hub, the AI).</summary>
+    public static MigrationSet Migrations => MigrationSet.FromAssembly(typeof(BaseApp).Assembly, "web");
+
+
+    /// <summary>
+    /// What the app needs to run: the two data sources (one to write with, one for reads that cannot write), the migrations, the accounts (with the secret key and the setup code
+    /// as the accounts make them), the services of the base and of the app, the texts and the files of the look, proxy trust and compression. The app's own pages, services and texts are
+    /// found in <see cref="BaseAppOptions.Assembly"/>.
+    /// </summary>
+    public static AppInfo AddBase(this WebApplicationBuilder builder, BaseAppOptions options)
+    {
+        var cfg = builder.Configuration;
+        var services = builder.Services;
+        builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
+        // not every request in the log (only warnings and errors of the framework); our own lines such as sign-ins stay visible
+        builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
+
+        var connection = cfg["BASE_DB"] is { Length: > 0 } given ? given : BaseApp.DefaultConnection;     // the minimal Compose file sets nothing (OPS-02)
+        var info = AppInfo.From(options);
+        Describe.Check(options);        // the description and the colours the contract and the installed app publish: a wrong one stops the start
+        Pwa.Check(options);
+        ApiDoor.Validate(options.Doors, RawDoors.Reserved);      // an own door (SEC-07) may not lie on what the base serves
+        options.Connect?.Check();           // a scope that cannot be used stops the start (CONTRACT-03)
+        services.AddSingleton(options);
+        services.AddSingleton(info);
+        services.AddSingleton(options.Connect ?? ConnectOptions.Off);     // before the accounts, which only add the "off" value when nobody did
+        services.AddSingleton(new ShownPages(options.BaseApp));
+        services.AddSingleton(_ => Database.CreatePair(connection, cfg["BASE_DB_PASSWORD_FILE"]));
+        // the stores of the accounts take the plain data source: the write one. A page reads through the request's own read connection.
+        services.AddSingleton<NpgsqlDataSource>(sp => sp.GetRequiredService<DataSources>().Write);
+        services.AddSingleton(sp => new Migrator(sp.GetRequiredService<DataSources>().Write, [AccountsModule.Migrations, BaseApp.Migrations, .. options.Migrations], options.MigrationTable));
+        services.TryAddSingleton(TimeProvider.System);   // time from one place (CODE-05); a test registers its own clock before these calls
+        services.AddBaseAccounts(options.Name, SecretBox.ResolveKey(cfg["BASE_SECRET_KEY"], cfg["BASE_DATA"] ?? "data"), cfg["BASE_SETUP_CODE"], options.Roles);
+        services.AddSingleton(new SettingRules([.. SettingRules.OfTheBase, .. options.Settings]));
+        services.AddSingleton<SettingsStore>();
+        services.AddServices<SessionAccess>(options.Id, PermissionTable(options.Roles), typeof(AccountsModule).Assembly, typeof(BaseApp).Assembly, options.Assembly);
+        services.AddSingleton<IClientReader, WebClientReader>();
+        services.AddSingleton<ProxyTrust>();
+        services.AddSingleton<LiveHub>();                // the live channel (step 7d): topics in this process
+        services.AddSingleton<LiveStreams>();
+        services.AddSingleton<HealthState>();
+        services.AddSingleton<RateLimit>();
+        services.AddSingleton<SessionCookie>();          // the hub's flow writes the session cookie by the same rules as the pages (AUTH-02)
+        services.AddBaseAi();                            // the AI through the hub (AI-01): the key store and the one client; no code of it is new in 1.0
+        services.AddBaseHub();                           // sign-in through the hub: the flow, its tokens, its stores (AUTH-13, AUTH-14); no code of it is new in 1.0
+        services.AddSingleton<DoorBrand>();
+        services.AddHostedService<IdleTrim>();   // memory back after work, once the app is quiet: the hash of a sign-in needs 64 MiB (LESSONS, 0.4.7)
+        services.AddUi(typeof(BaseApp).Assembly, options.Assembly);
+        if (options.IconPack is not ("outline" or "filled")) throw new ArgumentException($"The icon pack '{options.IconPack}' is not one of outline and filled.", nameof(options));
+        // the shell: the app's name, its mark (the same drawing as at the door), the places of its menu and its icon pack; a place with an icon the base does not have stops the start
+        services.AddSingleton(sp => new ShellInfo(options.Name, sp.GetRequiredService<DoorBrand>().Mark, WithBasePlaces(options), options.IconPack == "filled", options.Installable) { Badges = sp.GetService<IMenuBadges>() });
+        // The middleware itself believes any address, but only requests from a trusted proxy reach it at all (UseWhen in UseBase, ProxyTrust).
+        services.Configure<ForwardedHeadersOptions>(o =>
+        {
+            o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+            o.ForwardLimit = 1;
+            o.KnownProxies.Clear();
+            o.KnownIPNetworks.Clear();
+            o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("0.0.0.0/0"));
+            o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("::/0"));
+        });
+        return info;
+    }
+
+    /// <summary>
+    /// The places of the menu: the app's own, with "People" after its working places (for whoever holds <see cref="BasePermissions.People"/>, the role admin always), and in the person menu "Account" (every signed-in person) and "Installation"
+    /// (for whoever holds <see cref="BasePermissions.Settings"/>), and "Connections" beside it. Only the groups of the base's pages the app shows (<see cref="BaseAppOptions.BaseApp"/>); a place the app already names with the same path is not added again.
+    /// </summary>
+    internal static IReadOnlyList<Place> WithBasePlaces(BaseAppOptions options)
+    {
+        var own = options.Places;
+        var places = new List<Place>(own.Where(p => !p.Foot));
+        if (options.BaseApp.HasFlag(BasePageSet.People) && own.All(p => p.Path != "/people")) places.Add(new Place("/people", "people.title", Ic.User, BasePermissions.People));
+        places.AddRange(own.Where(p => p.Foot));
+        if (options.BaseApp.HasFlag(BasePageSet.Account) && own.All(p => p.Path != "/account")) places.Add(new Place("/account", "account.title", Ic.Shield, Permissions.Session, MenuOnly: true));
+        if (options.BaseApp.HasFlag(BasePageSet.Settings) && own.All(p => p.Path != "/settings/installation")) places.Add(new Place("/settings/installation", "install.title", Ic.Sliders, BasePermissions.Settings, MenuOnly: true));
+        if (options.BaseApp.HasFlag(BasePageSet.Settings) && own.All(p => p.Path != "/settings/connections")) places.Add(new Place("/settings/connections", "conn.title", Ic.Globe, BasePermissions.Settings, MenuOnly: true));
+        if (options.BaseApp.HasFlag(BasePageSet.Settings) && own.All(p => p.Path != ConnectAskPage.Address)) places.Add(new Place(ConnectAskPage.Address, "linkto.title", Ic.Key, BasePermissions.Settings, MenuOnly: true));
+        if (options.BaseApp.HasFlag(BasePageSet.Settings) && options.Connect is { Enabled: true } && own.All(p => p.Path != "/settings/connected-apps")) places.Add(new Place("/settings/connected-apps", "connect.apps_title", Ic.Key, BasePermissions.Settings, MenuOnly: true));
+        return places;
+    }
+
+    /// <summary>Whether a page of the base belongs to a group the app left out: by the start of its route (the door and the confirm page are in no group).</summary>
+    internal static bool Shown(Type type, BaseAppOptions options)
+    {
+        var shown = options.BaseApp;
+        if (type.Assembly != typeof(BaseApp).Assembly) return true;
+        var route = type.GetCustomAttributes(typeof(PageAttribute), false).Cast<PageAttribute>().FirstOrDefault()?.Route ?? "";
+        if (route == "/connect/back") return shown.HasFlag(BasePageSet.Settings);           // the way back of a connect this app asked for (the asking half) belongs to the settings pages
+        if (route == "/connect" || route.StartsWith("/settings/connected-apps", StringComparison.Ordinal)) return options.Connect is { Enabled: true };       // the consent page and the list of connected apps exist only for an app that offers connect (CONTRACT-03)
+        bool Under(string prefix) => route == prefix || route.StartsWith(prefix + "/", StringComparison.Ordinal);
+        if (Under("/account")) return shown.HasFlag(BasePageSet.Account);
+        if (Under("/people") || Under("/invite")) return shown.HasFlag(BasePageSet.People);
+        if (Under("/settings/ai")) return shown.HasFlag(BasePageSet.Ai);
+        if (Under("/settings")) return shown.HasFlag(BasePageSet.Settings);
+        return true;
+    }
+
+    /// <summary>The one table from role to permissions (SEC-03): what each role of the app names; <c>admin</c> holds every permission and names none.</summary>
+    internal static IReadOnlyDictionary<string, string[]> PermissionTable(IReadOnlyList<AppRole> roles) =>
+        roles.Where(r => r.Permissions is { Count: > 0 }).ToDictionary(r => r.Key, r => r.Permissions!.ToArray(), StringComparer.Ordinal);
+
+    /// <summary>Brings the database up to date and, while there is no account, writes the setup code to the log (AUTH-09): the only place it is ever shown.</summary>
+    public static async Task StartBaseAsync(this WebApplication app)
+    {
+        var log = app.Logger;
+        var info = app.Services.GetRequiredService<AppInfo>();
+        log.LogInformation("{Name} {Version} (base {Base})", info.Name, info.Version, info.BaseVersion);
+        await Database.MigrateWithRetryAsync(app.Services.GetRequiredService<Migrator>(), log);
+
+        // the trusted proxies of the installation (a setting of the app, changed on /settings/installation) take effect from the first request after a restart
+        var proxies = app.Services.GetRequiredService<ProxyTrust>();
+        (await app.Services.GetRequiredService<SettingsStore>().GetInstanceAsync()).TryGetValue(ProxyTrust.SettingKey, out var trusted);
+        proxies.Apply(trusted);
+        var instance = await app.Services.GetRequiredService<SettingsStore>().GetInstanceAsync();
+        app.Services.GetRequiredService<Zones>().Apply(instance.GetValueOrDefault(Zones.Key));       // the installation's time zone, the one people on "as this device" see until their device has told
+        await app.Services.GetRequiredService<HubSettingsStore>().RefreshAsync();      // the origin the security headers name while the hub is connected
+        if (proxies.Unset)
+            log.LogInformation("Trusted proxies are not set: X-Forwarded-* is believed from every private network. Behind a reverse proxy, restrict it in the app (Installation).");
+
+        if (await app.Services.GetRequiredService<AccountService>().SetupNeededAsync())
+            log.LogWarning("FIRST SETUP: there is no account yet. Open the page in a browser and enter this setup code: {Code}", app.Services.GetRequiredService<SetupCode>().Value);
+    }
+
+    /// <summary>The middleware, in the order that matters: proxy headers, the error boundary, the security headers on every answer, compression. The pages guard themselves (SEC-03).</summary>
+    public static void UseBase(this WebApplication app)
+    {
+        var proxies = app.Services.GetRequiredService<ProxyTrust>();
+        app.UseWhen(ctx => proxies.IsTrusted(ctx.Connection.RemoteIpAddress), branch => branch.UseForwardedHeaders());
+        app.UseMiddleware<PagesErrorBoundary>();
+        app.UseMiddleware<UnknownAddress>();
+        // the hub may frame the app only while the app allows it and the hub is connected and switched on (SEC-01); the pages that apply the headers again keep that origin (SecurityHeaders.FrameKey)
+        var embeddable = app.Services.GetRequiredService<BaseAppOptions>().Embeddable;
+        var hub = app.Services.GetRequiredService<HubSettingsStore>();
+        app.Use((ctx, next) => { Base.Service.SecurityHeaders.Apply(ctx, embeddable ? hub.ActiveOrigin : null); return next(ctx); });
+        app.UseMiddleware<DoorGuard>();        // an own door under /api (SEC-07) answers by its own check, before anything else looks at the request
+        app.UseResponseCompression();
+        // the app's own files in its wwwroot (its icon, its worker): the base maps no endpoint for a name the app brings itself (Pwa.MapPwa), so these serve it; the browser asks every time (ETag)
+        if (app.Environment.WebRootPath is { } webRoot && Directory.Exists(webRoot))
+            app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache" });
+    }
+
+    /// <summary>The consent page shows each scope with a text of the app: one that is missing in German or English stops the start, not the first person who connects an app.</summary>
+    private static void CheckConnectTexts(WebApplication app, ConnectOptions connect)
+    {
+        var texts = app.Services.GetRequiredService<TextCatalog>();
+        foreach (var language in new[] { "de", "en" })
+            foreach (var scope in connect.Scopes)
+                if (!texts.For(language).Has(scope.TextKey)) throw new InvalidOperationException($"Connect: the text '{scope.TextKey}' of the scope '{scope.Key}' is missing in '{language}'.");
+    }
+
+    /// <summary>
+    /// Maps the pages of the base (the door, the account, the people, the settings, the confirm page) and of the app, the files under the build id, the contract of the family (<c>/api/health</c> and <c>/api/about</c>, CONTRACT-01, CONTRACT-02) and the installable frame (the manifest, the icons, <c>/sw.js</c>, <c>/offline.html</c>, OPS-04).
+    /// </summary>
+    public static void MapBase(this WebApplication app)
+    {
+        var options = app.Services.GetRequiredService<BaseAppOptions>();
+        var info = app.Services.GetRequiredService<AppInfo>();
+        app.MapPages(t => Shown(t, options), typeof(BaseApp).Assembly, options.Assembly);
+        app.MapHealth(info);
+        app.MapAbout(info, options);
+        app.MapHubDoors();
+        if (options.Connect is { Enabled: true } connect)
+        {
+            CheckConnectTexts(app, connect);
+            app.MapConnectDoors();         // POST /api/connect/token and DELETE /api/connect/me, only for an app that offers connect (RawDoors.Connect)
+        }
+        app.MapServiceEndpoints();      // the JSON door of a service that something other than a page calls ([ServiceEndpoint]); every address is on the list a test compares (RawDoors, ServiceEndpoints.Declared)
+        var assets = app.Services.GetRequiredService<Assets>();
+        var glyph = app.Services.GetRequiredService<DoorBrand>().Markup;
+        app.MapPwa(info, options, new Pwa.PagesParts(() => Pwa.PagesWorker(info, assets.BuildId), () => Pwa.PagesOfflineHtml(options, assets.BuildId, glyph)), glyph);
+    }
+}
+
+/// <summary>
+/// An address that no page and no file answers (404) shows the page of the base for a browser, in the look of the others, instead of an empty answer. A request that is not for HTML, and an answer that
+/// a page or a file made itself (a 404 of its own with an endpoint), stay as they are.
+/// </summary>
+internal sealed class UnknownAddress(RequestDelegate next)
+{
+    public async Task InvokeAsync(HttpContext ctx)
+    {
+        await next(ctx);
+        if (ctx.Response.StatusCode != StatusCodes.Status404NotFound || ctx.Response.HasStarted || ctx.GetEndpoint() is not null || ctx.Response.ContentLength is > 0 || !ErrorPages.Wants(ctx.Request)) return;
+        await ctx.RequestServices.GetRequiredService<ErrorPages>().WriteAsync(ctx, Error.NotFound());
+    }
+}
+
+/// <summary>Catches what nobody expected on a page: logs it (one line with the error) and answers with a page that says only that something went wrong, never with a stack trace or the message of the exception.</summary>
+internal sealed class PagesErrorBoundary(RequestDelegate next, ILogger<PagesErrorBoundary> log)
+{
+    public async Task InvokeAsync(HttpContext ctx)
+    {
+        try { await next(ctx); }
+        catch (BadHttpRequestException e) when (!ctx.Response.HasStarted)
+        {
+            var status = e.StatusCode == StatusCodes.Status413PayloadTooLarge ? StatusCodes.Status413PayloadTooLarge : StatusCodes.Status400BadRequest;
+            await ctx.RequestServices.GetRequiredService<ErrorPages>().WriteAsync(ctx, status, 0, "The request is not valid.");
+        }
+        catch (Exception e) when (e is not OperationCanceledException && !ctx.Response.HasStarted)
+        {
+            // the ROUTE of the page ("/invite/{token}"), never the path: the path of an invitation holds its token, which the base's own log must never hold (AUTH-11, 1.0 step 6a)
+            var route = (ctx.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "(no page)";
+            log.LogError(e, "Unexpected error in {Method} {Route}", ctx.Request.Method, route);
+            await ctx.RequestServices.GetRequiredService<ErrorPages>().WriteAsync(ctx, StatusCodes.Status500InternalServerError, 0, "Something went wrong on the server.");
+        }
+    }
+}

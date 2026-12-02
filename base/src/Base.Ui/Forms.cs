@@ -1,0 +1,230 @@
+using Base.Core;
+using Base.Service;
+using Microsoft.AspNetCore.Http;
+
+namespace Base.Ui;
+
+/// <summary>The fields of a posted form, by name. A name that was not sent is an empty text, so a page never meets a null.</summary>
+public sealed class FormData(IFormCollection form)
+{
+    public static readonly FormData Empty = new(FormCollection.Empty);
+
+    internal IFormCollection Raw => form;
+
+    internal bool Has(string name) => form.ContainsKey(name);
+
+    public string Get(string name) => form.TryGetValue(name, out var v) ? v.ToString() : "";
+
+    /// <summary>Every value sent under this name, in order (the check boxes of a list that share one name). Empty when none was sent.</summary>
+    public IReadOnlyList<string> GetAll(string name) => form.TryGetValue(name, out var v) ? [.. v.Where(x => x is not null).Select(x => x!)] : [];
+}
+
+/// <summary>
+/// What a form shows when the server answers it again (FORM-02): the values the person entered, kept, and for each wrong field a short code, written in
+/// words at the field. Without a failed post it is empty: the fields show their own starting values.
+/// </summary>
+public sealed class FormState
+{
+    public static readonly FormState Empty = new(null, null);
+
+    private readonly FormData? _entered;
+    private readonly IReadOnlyDictionary<string, string>? _errors;
+
+    internal FormState(FormData? entered, IReadOnlyDictionary<string, string>? errors, Error? problem = null)
+    {
+        _entered = entered;
+        _errors = errors;
+        _problem = problem;
+    }
+
+    private readonly Error? _problem;
+
+    /// <summary>The names the page keeps across a step-up (<see cref="PageAttribute.KeepOnStepUp"/>); a control with one of these names must be plain text of the person's own.</summary>
+    internal IReadOnlySet<string>? Keep { get; set; }
+
+    internal bool IsKept(string name) => Keep is not null && Keep.Contains(name);
+    private bool _problemRead, _noticeClaimed;
+
+    /// <summary>
+    /// A state as a failed post leaves it, made by hand: what was entered and the code of each wrong field. For the catalogue and for tests of a component; a page never makes one, it
+    /// gets its state from the pipeline (<see cref="Page.Form"/>).
+    /// </summary>
+    /// <param name="focus">Whether the first wrong control asks for the focus as it does after a real post (FORM-02). The catalogue says false: an example that steals the focus scrolls the whole page to itself.</param>
+    public static FormState Failed(IReadOnlyDictionary<string, string> entered, IReadOnlyDictionary<string, string> errors, bool focus = true) =>
+        new(new FormData(new FormCollection(entered.ToDictionary(e => e.Key, e => new Microsoft.Extensions.Primitives.StringValues(e.Value)))), errors) { _noFocus = !focus };
+
+    private bool _noFocus;
+
+    /// <summary>
+    /// The failure of the whole form when it is not about one field (a sign-in that failed, a lockout, a name that is taken). Null on a first visit and when every problem has a field.
+    /// A page that does not read this still shows it: the first form written on the page puts it at its top as a notice, with the text of its code (<c>err.&lt;code&gt;</c>, else <c>err.failed</c>; FORM-02). A page that reads it
+    /// (to place the notice itself, or to choose the form) says it shows it, and the forms write nothing of their own.
+    /// </summary>
+    public Error? Problem { get { _problemRead = true; return _problem; } }
+
+    /// <summary>The problem for the notice the first form writes by itself; null when the page took it into its own hands, when there is none, and after it was given once.</summary>
+    internal Error? ClaimNotice(string? formId = null)
+    {
+        if (_problem is null || _problemRead || _noticeClaimed) return null;
+        if (PostedId.Length > 0 && formId != PostedId) return null;          // the page has several forms and says which one was sent: the notice stands in that one
+        _noticeClaimed = true;
+        return _problem;
+    }
+
+    /// <summary>Whether the person's own entries are shown (an answer to a failed post).</summary>
+    public bool Entered => _entered is not null;
+
+    /// <summary>The hidden field a <see cref="Form"/> with an id writes: the id of the form, so the answer to a post knows which of the page's forms was sent.</summary>
+    public const string FormField = "_form";
+
+    /// <summary>The id of the form that was posted; empty when the page's forms have no ids or nothing was posted.</summary>
+    internal string PostedId => _entered is { } e ? e.Get(FormField) : "";
+
+    /// <summary>
+    /// The value to show in a field: what was entered, else the starting value. When the posted form said which form it was (a <see cref="Form"/> with an <see cref="Form.Id"/>), a name that form did not send is the starting value,
+    /// so reading a value of another form of the page never gives "empty"; the controls themselves do the same by the form they stand in.
+    /// </summary>
+    public string Value(string name, string start = "") => _entered is { } e ? (PostedId.Length > 0 && !e.Has(name) ? start : e.Get(name)) : start;
+
+    /// <summary>The values entered under a name that was sent several times (the boxes of a <see cref="CheckList"/>) when its form was posted, else <paramref name="start"/>.</summary>
+    public IReadOnlyList<string> Values(string name, IReadOnlyList<string>? start = null) => _entered is { } e ? (PostedId.Length > 0 && !e.Has(name) ? start ?? [] : e.GetAll(name)) : start ?? [];
+
+    internal IReadOnlyList<string> ValuesIn(string? formId, string name, IReadOnlyList<string>? start) => Owns(formId) ? _entered!.GetAll(name) : start ?? [];
+
+    /// <summary>Whether this state is the answer to a post of the form with this id (or to a post of a page whose forms have no ids): only then that form shows what was entered and its failure.</summary>
+    public bool WasPosted(string formId) => Owns(formId);
+
+    /// <summary>Whether the post that is answered was the form with this id (or the page's forms carry no ids, then every form counts as sent): only then its controls show what was entered.</summary>
+    internal bool Owns(string? formId) => _entered is not null && (PostedId.Length == 0 || formId == PostedId);
+
+    /// <summary>The value of a control that stands in the form <paramref name="formId"/>: what was entered when that form was posted, else the starting value (the other forms of a page keep theirs).</summary>
+    internal string ValueIn(string? formId, string name, string start = "") => Owns(formId) ? _entered!.Get(name) : start;
+
+    private bool _focusClaimed;
+
+    /// <summary>
+    /// The first wrong control of a form, in the order the page writes them, asks for the focus (FORM-02) and the others do not: true once. A state without errors never gives it.
+    /// </summary>
+    internal bool ClaimFocus()
+    {
+        if (_errors is null || _focusClaimed || _noFocus) return false;
+        _focusClaimed = true;
+        return true;
+    }
+
+    /// <summary>The code of the problem of a field (<c>required</c>, <c>too_long</c>, ...), or null.</summary>
+    public string? Error(string name) => _errors is not null && _errors.TryGetValue(name, out var code) ? code : null;
+}
+
+/// <summary>What a page answers to a post: go to another page, show the form again with its errors, or fail.</summary>
+public sealed class PageResult
+{
+    internal enum Kind { Redirect, ShowAgain, Show, Fail, Resume }
+
+    internal Kind Which { get; }
+    internal string? To { get; }
+    internal int ShowStatus { get; private init; } = StatusCodes.Status200OK;
+    internal string? Hint { get; }
+    internal (string Name, int Value)[] HintValues { get; private init; } = [];
+    internal HintAction? HintAction { get; private init; }
+    internal Error? Error { get; }
+
+    /// <summary>The value of the session cookie to set with a redirect (a sign-in); never rendered and never logged.</summary>
+    internal string? SessionToken { get; private init; }
+
+    /// <summary>Clear the session cookie with a redirect (a sign-out).</summary>
+    internal bool EndSession { get; private init; }
+
+    private PageResult(Kind which, string? to = null, string? hint = null, Error? error = null)
+    {
+        Which = which;
+        To = to;
+        Hint = hint;
+        Error = error;
+    }
+
+    /// <summary>
+    /// A sign-in succeeded: 303 to a page of this server and the session cookie with it. The pipeline owns the cookie (its name, its rules, AUTH-02); the page
+    /// only hands over the value the service returned.
+    /// </summary>
+    public static PageResult SignedIn(string to, string sessionToken, string? hintKey = null) =>
+        RequestChecks.IsLocalPath(to) && !string.IsNullOrEmpty(sessionToken)
+            ? new(Kind.Redirect, to, hintKey) { SessionToken = sessionToken }
+            : throw new ArgumentException("A sign-in goes to a path of this server and brings a session.", nameof(to));
+
+    /// <summary>The session ended: 303 to a page of this server and the session cookie is cleared.</summary>
+    public static PageResult SignedOut(string to) =>
+        RequestChecks.IsLocalPath(to) ? new(Kind.Redirect, to) { EndSession = true } : throw new ArgumentException("A redirect goes to a path of this server.", nameof(to));
+
+    /// <summary>
+    /// The session ended and the person goes on to another server: the session cookie is cleared and the answer is a page that moves on by itself to the absolute address (<see cref="GoOn"/>; a 303 from a form to another server is refused by the content policy's <c>form-action</c>). Only for an address the server made from its own settings (the sign-out of the hub, which then ends its own session
+    /// and comes back), never from what a request said: it must be <c>https</c>, or <c>http</c> for this machine, and hold no control character.
+    /// </summary>
+    public static PageResult SignedOutAway(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)) && url.All(c => c >= 0x20 && c != 0x7f)
+            ? new(Kind.Redirect, url) { EndSession = true }
+            : throw new ArgumentException("A redirect to another server is an https address (http for this machine only).", nameof(url));
+
+    /// <summary>
+    /// Goes on to ANOTHER origin after a post: a page that moves on by itself (<see cref="Base.Ui.GoOn"/>, status 200, a <c>refresh</c> and a link, no script) and not a 303, which the content policy's <c>form-action 'self'</c> refuses for a form's answer. The policy stays as it is.
+    /// Only for an address that this very request checked as where the person may go: the checked return address of a grant (CONTRACT-03, with the code and the state added by the server), never a value a request said as it stands. It must be absolute, <c>https</c>
+    /// (<c>http</c> for this machine), without user and password, a fragment, a backslash or a control character; anything else is a mistake of the code that throws. The session stays as it is.
+    /// </summary>
+    public static PageResult GoOn(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)) && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0 && url.All(c => c >= 0x20 && c != 0x7f && c != '\\' && c != '#')
+            ? new(Kind.Redirect, url)
+            : throw new ArgumentException("Going on to another origin takes an absolute https address (http for this machine), without user, fragment or backslash.", nameof(url));
+
+    /// <summary>
+    /// The page is rendered now, as the answer to the post, with the state the post left in the page (status 200). Its data is not loaded again: it is what the post
+    /// produced (the second step of a setup, which shows what must be shown once). Nothing is kept for a later request.
+    /// </summary>
+    public static PageResult Render(int status = StatusCodes.Status200OK) => new(Kind.Show) { ShowStatus = status };
+
+    /// <summary>
+    /// The form is shown again with what was entered, and the error as the notice of the form or at its fields (status 422; a lockout is 429). Unlike
+    /// <see cref="ShowAgain"/> the error needs no field: a sign-in that failed names none (AUTH-08).
+    /// </summary>
+    public static PageResult Again(Error error) => new(Kind.ShowAgain, error: error);
+
+    /// <summary>
+    /// 303 to a page of this server, with an optional hint: the key of a text, shown once by the next page ("Saved"). An address that is not a local
+    /// path is a mistake of the code (it would be an open redirect) and throws.
+    /// </summary>
+    public static PageResult Redirect(string to, string? hintKey = null) =>
+        RequestChecks.IsLocalPath(to) ? new(Kind.Redirect, to, hintKey) : throw new ArgumentException("A redirect goes to a path of this server.", nameof(to));
+
+    /// <summary>
+    /// 303 to a page of this server with a hint that has whole numbers in its text (<c>"{changed} changed, {kept} kept"</c>: <paramref name="values"/>) and/or one link of the own server (<paramref name="action"/>: "Done. Undo"; a path of this server,
+    /// else a mistake of the code that throws). Only whole numbers travel, never words or data, so nothing personal enters an address or the cookie (<see cref="HintCookie"/>); the next page reads them back and checks them again.
+    /// </summary>
+    public static PageResult Redirect(string to, string hintKey, (string Name, int Value)[]? values = null, HintAction? action = null)
+    {
+        if (!RequestChecks.IsLocalPath(to)) throw new ArgumentException("A redirect goes to a path of this server.", nameof(to));
+        HintCookie.Encode(hintKey, values ?? [], action);          // refuses a wrong name, number or link now, in the code that made it
+        return new(Kind.Redirect, to, hintKey) { HintValues = values ?? [], HintAction = action };
+    }
+
+    /// <summary>The id of the kept post that <see cref="ResumePost"/> runs again.</summary>
+    internal string? ResumeId { get; private init; }
+
+    /// <summary>
+    /// ONLY for the confirm page (AUTH-15; any other page that answers this is refused): the proof succeeded, so the post that was refused for want of it, kept by <paramref name="resumeId"/>, is run again by the server as the same page for the same session, and
+    /// its answer is the answer. When nothing is kept any more (too old, a restart, another session) the person goes to <paramref name="fallback"/> (a path of this server) with a hint that says to press again.
+    /// </summary>
+    public static PageResult ResumePost(string resumeId, string fallback) =>
+        RequestChecks.IsLocalPath(fallback) ? new(Kind.Resume, fallback) { ResumeId = resumeId } : throw new ArgumentException("A redirect goes to a path of this server.", nameof(fallback));
+
+    /// <summary>The page is rendered again with what was entered and each error at its field; the status is 422. The error must name its fields.</summary>
+    public static PageResult ShowAgain(Error error) =>
+        error.Fields is { Count: > 0 } ? new(Kind.ShowAgain, error: error) : throw new ArgumentException("Showing a form again needs an error with fields.", nameof(error));
+
+    /// <summary>The request ends with this error (a status and a short text).</summary>
+    public static PageResult Fail(Error error) => new(Kind.Fail, error: error);
+
+    /// <summary>The usual answer to the error of a service: wrong fields show the form again, anything else fails.</summary>
+    public static PageResult From(Error error) => error.Fields is { Count: > 0 } ? ShowAgain(error) : Fail(error);
+
+    /// <summary>The status of the shown-again form: 429 for a lockout, else 422.</summary>
+    internal int AgainStatus => Error is { Kind: ErrorKind.TooMany } ? StatusCodes.Status429TooManyRequests : StatusCodes.Status422UnprocessableEntity;
+}

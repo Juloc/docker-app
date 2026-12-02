@@ -1,0 +1,198 @@
+// <b-dropdown>: the dropdown with search of 0.x over a real <select> (CODE-06). The select stays the value of the form and is changed by this script (and fires input and change), so the page
+// works without it. A button in the look of a field covers the select; its list is a sheet from below on a phone and hangs at the button on a wide screen. Keyboard: arrows, Page keys, Home and End,
+// Enter, Escape, type-ahead; the list has the roles listbox and option. The words (search, nothing found) come from data- attributes written by the server.
+import { h, icon, nextId, word } from './dom.js';
+
+const fold = (text) => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const isWide = () => matchMedia('(min-width: 600px)').matches;
+
+class BDropdown extends HTMLElement {
+  #select = null;
+  #button = null;
+  #valueEl = null;
+  #id = '';
+  #ui = null;          // the open list and what belongs to it, or null
+  #items = [];
+  #active = -1;
+  #typed = '';
+  #typedAt = 0;
+
+  connectedCallback() {
+    if (this.#button) return;
+    const select = this.querySelector('select');
+    if (!select) return;
+    this.#select = select;
+    this.#id = select.id || nextId('dd');
+    this.#valueEl = h('span', { class: 'dd-value' });
+    // the button takes over the select's id, so the label of the field names it; the select is hidden from the eye and the keyboard but keeps its room and its value
+    this.#button = h('button', {
+      class: 'dd-button', type: 'button', id: this.#id, role: 'combobox', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-controls': this.#id + '-list',
+      'aria-describedby': select.getAttribute('aria-describedby'), 'aria-invalid': select.getAttribute('aria-invalid'), disabled: select.disabled,
+    }, this.#valueEl, icon(this, 'down'));
+    select.removeAttribute('id');
+    select.tabIndex = -1;
+    select.setAttribute('aria-hidden', 'true');
+    select.classList.add('dd-native');
+    this.append(this.#button);
+    this.#button.addEventListener('keydown', (e) => this.#onKey(e));
+    this.#button.addEventListener('click', () => (this.#ui ? this.#close(true) : this.#show()));
+    select.addEventListener('change', () => this.#paint());
+    this.#paint();
+    if (select.autofocus) this.#button.focus();
+  }
+
+  disconnectedCallback() { this.#close(false); }
+
+  get #useSearch() { return this.hasAttribute('data-search'); }
+
+  #options() { return [...this.#select.options].filter((o) => !o.disabled); }
+
+  #paint() {
+    const chosen = this.#select.selectedOptions[0];
+    this.#valueEl.textContent = chosen ? chosen.textContent : '';
+    this.#valueEl.classList.toggle('none', !chosen);
+  }
+
+  #visible() { return this.#items.filter((i) => !i.el.hidden); }
+
+  #setActive(item, scroll = true) {
+    this.#active = item ? this.#items.indexOf(item) : -1;
+    for (const i of this.#items) i.el.classList.toggle('active', i === item);
+    const focusEl = this.#ui.search || this.#button;
+    if (item) { focusEl.setAttribute('aria-activedescendant', item.el.id); if (scroll) item.el.scrollIntoView({ block: 'nearest' }); }
+    else focusEl.removeAttribute('aria-activedescendant');
+  }
+
+  #filter() {
+    const q = this.#ui.search ? fold(this.#ui.search.value.trim()) : '';
+    for (const i of this.#items) i.el.hidden = !!q && !fold(i.label).includes(q);
+    const shown = this.#visible();
+    this.#ui.none.hidden = shown.length > 0;
+    this.#setActive(shown.find((i) => i.value === this.#select.value && !q) || shown[0] || null);
+  }
+
+  #place() {
+    if (!this.#ui) return;
+    const list = this.#ui.list;
+    if (!isWide()) {                                              // the sheet: the stylesheet places it; keep it above the keyboard
+      const vv = window.visualViewport;
+      list.style.maxHeight = vv ? Math.round(vv.height * 0.72) + 'px' : '';
+      list.style.bottom = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px' : '';
+      return;
+    }
+    const r = this.#button.getBoundingClientRect(), gap = 6, margin = 8;
+    const width = Math.min(Math.max(r.width, this.#useSearch ? 280 : 200), innerWidth - margin * 2);
+    list.style.width = width + 'px';
+    list.style.left = Math.max(margin, Math.min(r.left, innerWidth - width - margin)) + 'px';
+    list.style.maxHeight = ''; list.style.top = '0'; list.style.bottom = '';
+    const natural = Math.min(list.offsetHeight, 360), below = innerHeight - r.bottom - gap - margin, above = r.top - gap - margin;
+    if (natural <= below || below >= above) { list.style.top = r.bottom + gap + 'px'; list.style.maxHeight = Math.max(120, Math.min(360, below)) + 'px'; }
+    else { list.style.top = 'auto'; list.style.bottom = innerHeight - r.top + gap + 'px'; list.style.maxHeight = Math.max(120, Math.min(360, above)) + 'px'; }
+  }
+
+  #choose(item) {
+    if (!item) return;
+    this.#close(true);
+    if (item.value === this.#select.value) return;
+    this.#select.value = item.value;
+    this.#select.dispatchEvent(new Event('input', { bubbles: true }));
+    this.#select.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  #close(refocus) {
+    if (!this.#ui) return;
+    const { list, scrim, off } = this.#ui;
+    this.#ui = null; this.#active = -1; this.#typed = '';
+    list.remove(); if (scrim) scrim.remove(); off();
+    this.classList.remove('open');
+    this.#button.setAttribute('aria-expanded', 'false');
+    this.#button.removeAttribute('aria-activedescendant');
+    if (refocus) this.#button.focus();
+  }
+
+  #move(delta) {
+    const shown = this.#visible();
+    if (!shown.length) return;
+    const at = shown.indexOf(this.#items[this.#active]);
+    this.#setActive(shown[at < 0 ? (delta > 0 ? 0 : shown.length - 1) : Math.min(shown.length - 1, Math.max(0, at + delta))]);
+  }
+
+  #jump(text) {                                                   // type-ahead: the next entry that starts with what was typed
+    const now = Date.now();
+    this.#typed = now - this.#typedAt > 700 ? text : this.#typed + text;
+    this.#typedAt = now;
+    const shown = this.#visible(), from = Math.max(0, shown.indexOf(this.#items[this.#active]));
+    const skip = this.#typed.length === 1 ? 1 : 0;
+    const order = [...shown.slice(from + skip), ...shown.slice(0, from + skip)];
+    this.#setActive(order.find((i) => fold(i.label).startsWith(fold(this.#typed))) || this.#items[this.#active] || null);
+  }
+
+  #onKey(e) {
+    const isOpen = !!this.#ui, printable = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
+    if (!isOpen) {
+      if (['ArrowDown', 'ArrowUp', 'Enter', ' ', 'Home', 'End'].includes(e.key) || printable) { e.preventDefault(); this.#show(printable && e.key !== ' ' ? e.key : ''); }
+      return;
+    }
+    switch (e.key) {
+      case 'ArrowDown': e.preventDefault(); this.#move(1); break;
+      case 'ArrowUp': e.preventDefault(); this.#move(-1); break;
+      case 'PageDown': e.preventDefault(); this.#move(8); break;
+      case 'PageUp': e.preventDefault(); this.#move(-8); break;
+      case 'Home': case 'End':
+        if (this.#ui.search && !e.ctrlKey) break;                  // in the search field they move the caret; with Ctrl they move in the list
+        e.preventDefault();
+        { const shown = this.#visible(); this.#setActive(e.key === 'Home' ? shown[0] : shown[shown.length - 1]); }
+        break;
+      case 'Enter': e.preventDefault(); this.#choose(this.#items[this.#active]); break;
+      case 'Escape': e.preventDefault(); e.stopPropagation(); this.#close(true); break;
+      case 'Tab': this.#close(false); break;
+      case ' ': if (!this.#ui.search) { e.preventDefault(); this.#choose(this.#items[this.#active]); } break;
+      default: if (printable && !this.#ui.search) { e.preventDefault(); this.#jump(e.key); }
+    }
+  }
+
+  #show(first = '') {
+    if (this.#ui || this.#button.disabled) return;
+    const phone = !isWide(), id = this.#id, listId = id + '-list';
+    const label = document.querySelector(`label[for="${CSS.escape(id)}"]`)?.textContent || '';
+    const searchEl = this.#useSearch
+      ? h('input', { type: 'text', role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'true', 'aria-controls': listId, 'aria-label': word(this, 'searchLabel'), placeholder: word(this, 'searchLabel'), autocomplete: 'off', spellcheck: 'false' })
+      : null;
+    this.#items = this.#options().map((option, n) => {
+      const selected = option.value === this.#select.value;
+      const el = h('div', { class: 'dd-option', role: 'option', id: `${id}-o${n}`, 'aria-selected': String(selected) },
+        h('span', { class: 'dd-label', text: option.textContent }), selected ? icon(this, 'check') : null);
+      return { value: option.value, label: option.textContent, el };
+    });
+    const none = h('div', { class: 'dd-none', text: word(this, 'nothing'), hidden: true });
+    const optionsEl = h('div', { class: 'dd-options', role: 'listbox', id: listId, 'aria-label': label }, this.#items.map((i) => i.el), none);
+    const list = h('div', { class: 'dd-list' }, phone ? h('div', { class: 'dd-title', text: label }) : null,
+      searchEl ? h('div', { class: 'dd-search' }, icon(this, 'search'), searchEl) : null, optionsEl);
+    const scrim = phone ? h('div', { class: 'dd-scrim' }) : null;
+    // the focus stays where it is (the button, or the search field); the mouse must not take it away
+    list.addEventListener('mousedown', (e) => { if (!e.target.closest('.dd-search')) e.preventDefault(); });
+    optionsEl.addEventListener('click', (e) => { const el = e.target.closest('.dd-option'); this.#choose(this.#items.find((i) => i.el === el)); });
+    optionsEl.addEventListener('pointermove', (e) => { const el = e.target.closest('.dd-option'), item = this.#items.find((i) => i.el === el); if (item && item !== this.#items[this.#active]) this.#setActive(item, false); });
+    const outside = (e) => { if (!list.contains(e.target) && !this.#button.contains(e.target)) this.#close(false); };
+    const reposition = (e) => { if (!e || !list.contains(e.target)) this.#place(); };
+    document.addEventListener('pointerdown', outside, true);
+    addEventListener('resize', reposition); addEventListener('scroll', reposition, true);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', reposition);
+    const off = () => {
+      document.removeEventListener('pointerdown', outside, true);
+      removeEventListener('resize', reposition); removeEventListener('scroll', reposition, true);
+      if (window.visualViewport) window.visualViewport.removeEventListener('resize', reposition);
+    };
+    this.#ui = { list, scrim, search: searchEl, none, off };
+    if (searchEl) { searchEl.addEventListener('keydown', (e) => this.#onKey(e)); searchEl.addEventListener('input', () => this.#filter()); }
+    document.body.append(...(scrim ? [scrim] : []), list);
+    this.classList.add('open');
+    this.#button.setAttribute('aria-expanded', 'true');
+    this.#place();
+    if (searchEl) { searchEl.focus(); if (first) searchEl.value = first; }
+    this.#filter();
+    if (first && !searchEl) this.#jump(first);
+  }
+}
+
+customElements.define('b-dropdown', BDropdown);

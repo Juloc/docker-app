@@ -1,0 +1,15 @@
+/* The file drop (FileDrop.cs, FileDrop.js): the look is the 0.x look (base.css .drop-*). Without script the real file input shows as the browser draws it; with script the input is only visually hidden (it still
+ * holds the files and is what the form sends) and a label in the look of a button opens it. The choice is made by the stylesheet from the first paint, so nothing moves when the script arrives (SHELL-02). */
+b-drop { position: relative; }
+.drop-form { display: block; }
+.drop-input { max-width: 100%; }
+.drop-pick { display: none; }
+.drop-send { margin-top: var(--s2); }
+.drop-error { margin: var(--s2) 0 0; color: var(--danger); font: 500 var(--text-s)/1.4 var(--font); }
+.drop-error[hidden] { display: none; }
+.drop-files[hidden] { display: none; }
+@media (scripting: enabled) {
+  .drop-pick { display: inline-flex; }
+  .drop-input { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  b-drop:has(.drop-input:focus-visible) .drop-pick { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+}

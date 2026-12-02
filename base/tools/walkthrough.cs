@@ -1,0 +1,1105 @@
+#:project ../src/Base.Accounts
+#:property PublishAot=false
+// The fixed walkthrough of an app (TEST-04): opens the door and every place of the menu at 375, 820 and 1440 px (phone and wide also dark),
+// saves a picture of each and reports what can be measured: a page wider than its window, a table that scrolls the page, layout that jumps
+// while loading, errors in the console, failed requests and the load time. Run by walkthrough.sh against a throwaway instance; never against
+// an installation with real data.
+//
+//   dotnet run walkthrough.cs -- <address> <output folder> [setup code]
+//
+// An app is server pages that work without script. The tool makes its account through the door's own forms (the setup, then a sign-in with a recovery code), walks the door, every place of the menu, the paths of the pages
+// file and one unknown address at 375, 820 and 1440 px, light and dark, once with script and once with script off (PAGE-01), and reads the server time and the counts of every page from its
+// answer headers (PERF-01, PERF-02). A line of the pages file may hold "{{select ...}}": the query runs in the throwaway database (WALK_SQL is the command that runs it) and its answer stands there.
+//
+// Step 5 of 1.0 (script only where a view is live): with script on, a page is at rest only when its deferred parts (<b-deferred>) have arrived, so the layout shift includes their arrival (limit 0.05) and
+// the pictures show them; with script off the plain link of each deferred part must be there; the addresses of the parts are measured like pages (100 ms); and a short list of behaviours that only a
+// browser can show is driven for real (real mouse and key events): the click on a row, choosing rows and the bulk button, the dropdown with search (filter, arrows, Enter, Escape, type-ahead, the same room
+// before and after, the sheet on a phone), a deferred part that fails and is tried again, and the colour that shows at once. They are listed in the summary and a failed one is a fault.
+//
+// No package (CODE-02): the Chromium of the machine is driven over its DevTools protocol, a WebSocket of .NET. WALK_CHROME names the binary,
+// WALK_PAGES a file with more paths (one per line, "#/items/1"; "@start /path" names the page a signed-in person lands on when it is not "/", "@behaviours" asks for the behaviours of the start app's own pages), WALK_AFTER_SETUP a command that runs once the test account exists (seed data).
+// WALK_PICTURES (0.5.1, DOC-04) turns it into the maker of the README pictures: "name=path name=path" are the pages, each taken at 375 px
+// (sharp, twice the pixels) and 1440 px, light and dark, as the window shows it, in English, named <name>-<phone|wide>-<light|dark>.png;
+// the door is not taken. WALK_FULLPAGE=1 makes each picture the whole page (up to 6000 px high), not only the window. The checks still run and are reported.
+// The test account is made here with a random password that is never printed or stored, and only on this machine (localhost).
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Base.Accounts;
+
+// the page list logic alone, for a test: dotnet run walkthrough.cs -- --parse-pages <pages file> [in-base]
+if (args.Length >= 2 && args[0] == "--parse-pages")
+{
+    var parsed = ReadPageList(File.ReadAllLines(args[1]), args.Length > 2 && args[2] == "in-base");
+    Console.WriteLine($"start={parsed.Start}");
+    Console.WriteLine($"behaviours={(parsed.OwnBehaviours ? "yes" : "no")}");
+    foreach (var path in parsed.Paths) { var (status, rest) = SplitStatus(path); Console.WriteLine(status == 200 ? path : $"{rest} expects {status}"); }
+    return 0;
+}
+if (args.Length < 2) { Console.Error.WriteLine("usage: walkthrough.cs <address> <output folder> [setup code]"); return 2; }
+var address = args[0].TrimEnd('/');
+var output = args[1];
+var setupCode = args.Length > 2 ? args[2] : null;
+var chrome = Environment.GetEnvironmentVariable("WALK_CHROME") is { Length: > 0 } c ? c : "chromium";
+// more than this much of the window moving while a page loads is a fault (the layout shift score of the browser; 0 is a page that never jumps)
+const double ShiftLimit = 0.05;
+Directory.CreateDirectory(output);
+// the pages file of the app: its start page and whether the behaviours of the start app's own pages run (only in the base repository, or when the file says "@behaviours")
+var pageList = ReadPageList(Environment.GetEnvironmentVariable("WALK_PAGES") is { Length: > 0 } listFile && File.Exists(listFile) ? File.ReadAllLines(listFile) : [], Environment.GetEnvironmentVariable("WALK_IN_BASE") == "1");
+var startPath = pageList.Start;
+
+var pictures = (Environment.GetEnvironmentVariable("WALK_PICTURES") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    .Select(x => x.Split('=', 2)).Where(x => x.Length == 2 && x[0].Length > 0 && x[1].Length > 0).Select(x => (Name: x[0], Path: x[1])).ToList();
+// the budget of the server time of a warm page (PERF-01), and how often it is asked: some requests to warm it, then the ones whose median counts
+const double ServerMsLimit = 30;
+const int WarmRuns = 3, MeasuredRuns = 10;
+// WALK_FULLPAGE=1 (with WALK_PICTURES): each README picture shows the whole page, not only the window (an example below the fold can be pictured)
+var fullPage = Environment.GetEnvironmentVariable("WALK_FULLPAGE") == "1";
+var views = pictures.Count > 0
+    ? new (string Name, int Width, int Height, bool Dark, int Scale)[] { ("phone-light", 375, 812, false, 2), ("phone-dark", 375, 812, true, 2), ("wide-light", 1440, 900, false, 1), ("wide-dark", 1440, 900, true, 1) }
+    : [("phone", 375, 812, false, 1), ("phone-dark", 375, 812, true, 1), ("tablet", 820, 1180, false, 1), ("tablet-dark", 820, 1180, true, 1), ("wide", 1440, 900, false, 1), ("wide-dark", 1440, 900, true, 1)];
+var timings = new List<Timing>();
+var measuredParts = new HashSet<string>();
+var behaviours = new List<(string Name, string? Fault)>();
+var results = new List<View>();
+View? current = null;
+var scriptOn = true;
+var inflight = new ConcurrentDictionary<string, bool>();
+long lastActivity = Stopwatch.GetTimestamp();
+var failParts = false;        // while true, a request the Fetch domain has paused is failed (the trial of a deferred part that cannot load)
+TaskCompletionSource loaded = new();
+
+var profile = Path.Combine(Path.GetTempPath(), "base-walk-" + Guid.NewGuid().ToString("N"));
+Process? browser = null;
+try
+{
+    string? endpoint = null;
+    foreach (var sandbox in new[] { true, false })
+    {
+        Directory.CreateDirectory(profile);
+        var start = new ProcessStartInfo(chrome) { RedirectStandardError = true, RedirectStandardOutput = true };
+        foreach (var a in new[] { "--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars", "about:blank" })
+            start.ArgumentList.Add(a);
+        // inside a container Chromium cannot build its sandbox; the walkthrough only opens the own app on this machine
+        if (!sandbox) { start.ArgumentList.Add("--no-sandbox"); Console.WriteLine("note: Chromium started without its sandbox (it did not start with it)"); }
+        browser = Process.Start(start) ?? throw new InvalidOperationException("Chromium did not start: " + chrome);
+        browser.ErrorDataReceived += (_, _) => { }; browser.OutputDataReceived += (_, _) => { };
+        browser.BeginErrorReadLine(); browser.BeginOutputReadLine();
+        var port = Path.Combine(profile, "DevToolsActivePort");
+        for (var i = 0; i < 150 && !File.Exists(port) && !browser.HasExited; i++) await Task.Delay(100);
+        if (File.Exists(port))
+        {
+            await Task.Delay(100);
+            var lines = File.ReadAllLines(port);
+            endpoint = $"ws://127.0.0.1:{lines[0]}{lines[1]}";
+            break;
+        }
+        try { browser.Kill(true); } catch (InvalidOperationException) { }
+        try { Directory.Delete(profile, true); } catch (IOException) { }
+    }
+    if (endpoint is null) { Console.Error.WriteLine("Chromium did not open its DevTools port: " + chrome); return 2; }
+
+    using var cdp = new Cdp();
+    await cdp.ConnectAsync(endpoint);
+    var target = (string)(await cdp.Send("Target.createTarget", new JsonObject { ["url"] = "about:blank" }))!["targetId"]!;
+    cdp.Session = (string)(await cdp.Send("Target.attachToTarget", new JsonObject { ["targetId"] = target, ["flatten"] = true }))!["sessionId"]!;
+
+    cdp.Event += (method, p) =>
+    {
+        switch (method)
+        {
+            case "Page.loadEventFired": loaded.TrySetResult(); Touch(); break;
+            case "Network.requestWillBeSent":
+                // a live feed stays open for ever: it is not part of loading
+                if ((string?)p["type"] is not ("EventSource" or "WebSocket")) inflight[(string)p["requestId"]!] = true;
+                Touch(); break;
+            case "Network.loadingFinished": inflight.TryRemove((string)p["requestId"]!, out _); Touch(); break;
+            case "Network.loadingFailed":
+                inflight.TryRemove((string)p["requestId"]!, out _); Touch();
+                if ((bool?)p["canceled"] != true && (string?)p["errorText"] is { } why && !why.Contains("ERR_ABORTED", StringComparison.Ordinal)) current?.Requests.Add(Short(why));
+                break;
+            case "Network.responseReceived":
+                // the page that is asked for may answer with the status it is expected to (the error card of an unknown address is a 404 by design)
+                if ((int?)p["response"]?["status"] is >= 400 and var status && !((string?)p["type"] == "Document" && current is not null && status == current.Expect))
+                    current?.Requests.Add(Short($"{status} {Rel((string?)p["response"]?["url"] ?? "")}"));
+                break;
+            case "Fetch.requestPaused":
+                _ = cdp.Send(failParts ? "Fetch.failRequest" : "Fetch.continueRequest", failParts
+                    ? new JsonObject { ["requestId"] = (string)p["requestId"]!, ["errorReason"] = "Failed" }
+                    : new JsonObject { ["requestId"] = (string)p["requestId"]! });
+                break;
+            case "Runtime.consoleAPICalled":
+                if ((string?)p["type"] == "error")
+                    current?.Console.Add(Short(string.Join(' ', p["args"]!.AsArray().Select(a => (string?)a?["description"] ?? a?["value"]?.ToString() ?? ""))));
+                break;
+            case "Runtime.exceptionThrown":
+                current?.Console.Add(Short("page error: " + ((string?)p["exceptionDetails"]?["exception"]?["description"] ?? (string?)p["exceptionDetails"]?["text"])));
+                break;
+            case "Log.entryAdded":
+                // a failed request is already counted as a request
+                if ((string?)p["entry"]?["level"] == "error" && (string?)p["entry"]?["source"] != "network") current?.Console.Add(Short((string?)p["entry"]?["text"] ?? ""));
+                break;
+        }
+    };
+    foreach (var domain in new[] { "Page", "Runtime", "Network", "Log" }) await cdp.Send(domain + ".enable");
+    // WALK_SLOWNET=<ms>: every request takes that long more and nothing is cached, as on a cold browser on a slow line (to see what moves while files arrive)
+    if (int.TryParse(Environment.GetEnvironmentVariable("WALK_SLOWNET"), out var slowMs) && slowMs > 0)
+    {
+        await cdp.Send("Network.setCacheDisabled", new JsonObject { ["cacheDisabled"] = true });
+        await cdp.Send("Network.emulateNetworkConditions", new JsonObject { ["offline"] = false, ["latency"] = slowMs, ["downloadThroughput"] = -1, ["uploadThroughput"] = -1 });
+    }
+    // counts how much of the window moved by itself while the page loaded (moves right after a tap or a key do not count)
+    await cdp.Send("Page.addScriptToEvaluateOnNewDocument", new JsonObject
+    {
+        ["source"] = "window.__shift = 0; window.__shiftInfo = []; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { window.__shift += e.value; window.__shiftInfo.push(Math.round(e.startTime) + 'ms ' + e.value.toFixed(3) + ' ' + (e.sources || []).map((s) => (s.node && (s.node.nodeName + '.' + (s.node.className || ''))) || '?').join(',')); } }).observe({ type: 'layout-shift', buffered: true }); } catch (e) {}",
+    });
+
+    var note = "";
+var behaviourNote = "";
+var walkedPages = new List<string>();      // the paths the walk visited (the menu's and the app's pages file), so a behaviour can look for its page where the app has it
+var skippedBehaviours = new List<string>();
+    if (await WalkPagesAsync() is { } failure) { Console.Error.WriteLine(failure); return 2; }
+
+    // ---- the summary: one line per view, then the faults, then one table of what the server said ----
+    var text = new StringBuilder();
+    text.AppendLine("| page | view | script | load ms | wider than the window | table scrolls the page | layout shift | console errors | failed requests | note |");
+    text.AppendLine("|---|---|---|---|---|---|---|---|---|---|");
+    foreach (var r in results)
+        text.AppendLine($"| {r.Page} | {r.Name} {r.Width} | {(r.Script ? "on" : "off")} | {r.LoadMs?.ToString() ?? "-"} | {(r.Wide ? $"yes ({r.ScrollWidth} px)" : "no")} | {(r.Tables > 0 ? "yes" : "no")} | {(r.Script ? r.Shift.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) : "-")} | {r.Console.Count} | {r.Requests.Count} | {r.Note} |");
+    var faults = new List<(string Page, string Text)>();
+    foreach (var r in results)
+    {
+        var at = $"{r.Page} @{r.Name}{(r.Script ? "" : " without script")}";
+        void Fault(string what) => faults.Add((r.Page, $"{at}: {what}"));
+        if (r.Failed) Fault($"did not open ({r.Note})");
+        if (r.Wide) Fault($"the page is {r.ScrollWidth} px wide in a window of {r.Width} px (MOBILE-02)");
+        if (r.Tables > 0) Fault("a table is wider than the window and no wrapper of its own holds it (MOBILE-02)");
+        if (r.Script && r.Shift > ShiftLimit) Fault($"the layout jumped while loading (shift {r.Shift:0.000}, limit {ShiftLimit:0.00}; SHELL-02)");
+        if (!r.Script && !r.Failed && !r.HasContent) Fault("the page shows nothing without script (PAGE-01)");
+        if (!r.Script && !r.Failed && !r.HasTitle) Fault("the page has no title and no heading without script (PAGE-01)");
+        if (r.Script && r.DeferredPending > 0) Fault($"{r.DeferredPending} deferred part(s) had not arrived when the page was at rest (PERF-01)");
+        if (r.Script && r.DeferredFailed > 0) Fault($"{r.DeferredFailed} deferred part(s) failed to load");
+        if (!r.Script && r.DeferredNoLink > 0) Fault($"{r.DeferredNoLink} deferred part(s) show no plain link without script (PAGE-01)");
+        foreach (var form in r.FormsWithoutSubmit.Distinct()) Fault($"the form '{form}' has no way to be sent without script (PAGE-01)");
+        foreach (var x in r.Console.Distinct()) Fault("console: " + x);
+        foreach (var x in r.Requests.Distinct()) Fault("request: " + x);
+    }
+    foreach (var t in timings)
+    {
+        if (t.Status != t.Expect) faults.Add((t.Page, $"{t.Page}: asked ten times it answered {t.Status}, not {t.Expect}"));
+        if (t.Median is { } ms && ms > t.Limit) faults.Add((t.Page, $"{t.Page}: the server needs {ms:0.0} ms (median of {MeasuredRuns} warm requests), over {t.Limit:0} ms (PERF-01)"));
+        if (t.Budget is { } b)
+        {
+            if (t.Calls > b.Calls) faults.Add((t.Page, $"{t.Page}: {t.Calls} service calls, budget {b.Calls} (PERF-02)"));
+            if (t.Trips > b.Trips) faults.Add((t.Page, $"{t.Page}: {t.Trips} trips to the database, budget {b.Trips} (PERF-02)"));
+            if (t.Bytes > b.Kb * 1000) faults.Add((t.Page, $"{t.Page}: {t.Bytes / 1000.0:0.0} kB of HTML, budget {b.Kb} kB (PERF-04)"));
+        }
+    }
+    foreach (var (name, fault) in behaviours) if (fault is not null) faults.Add(("behaviour", $"behaviour '{name}': {fault}"));
+    var distinct = faults.Distinct().ToList();
+    text.AppendLine();
+    text.AppendLine($"{results.Count} views, {distinct.Count} fault(s), slowest load {(results.Count == 0 ? 0 : results.Max(r => r.LoadMs ?? 0))} ms.");
+    foreach (var f in distinct) text.AppendLine("- " + f.Text);
+    if (note.Length > 0) text.AppendLine(note);
+    if (behaviourNote.Length > 0) text.AppendLine(behaviourNote);
+    foreach (var skipped in skippedBehaviours) text.AppendLine(skipped);
+    if (behaviours.Count > 0)
+    {
+        // what only a browser can show, driven with real mouse and key events (step 5)
+        text.AppendLine();
+        text.AppendLine("| behaviour (real mouse and keys) | result |");
+        text.AppendLine("|---|---|");
+        foreach (var (name, fault) in behaviours) text.AppendLine($"| {name} | {(fault is null ? "ok" : "FAILED: " + Short(fault))} |");
+    }
+    if (timings.Count > 0)
+    {
+        // what the server says of each page (Server-Timing and X-Base-Counts, the median of the warm requests) against its budgets
+        text.AppendLine();
+        text.AppendLine($"| page | ms (median of {MeasuredRuns}) | calls | trips | kB | faults |");
+        text.AppendLine("|---|---|---|---|---|---|");
+        foreach (var t in timings)
+            text.AppendLine($"| {t.Page} | {t.Median?.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) ?? "-"} | {(t.Median is null ? "-" : t.Calls)} | {(t.Median is null ? "-" : t.Trips)} | {(t.Median is null ? "-" : (t.Bytes / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))} | {distinct.Count(f => f.Page == t.Page)} |");
+        text.AppendLine($"Budgets: {ServerMsLimit:0} ms for a page and {Math.Max(ServerMsLimit, timings.Max(t => t.Limit)):0} ms for a part; calls, trips and kB as each page declares them (X-Base-Budget; default 3, 3, 100).");
+    }
+    text.AppendLine();
+    text.AppendLine("Pictures: " + output + " (look at them: the numbers do not show a page that is merely ugly, TEST-02)");
+    if (pictures.Count == 0) File.WriteAllText(Path.Combine(output, "summary.md"), text.ToString());     // the README's folder gets only its pictures
+    Console.Write(text);
+    return distinct.Count == 0 ? 0 : 1;
+
+    // ---- helpers ----
+    void Touch() => Interlocked.Exchange(ref lastActivity, Stopwatch.GetTimestamp());
+
+    async Task<string> Eval(string expression)
+    {
+        var r = await cdp.Send("Runtime.evaluate", new JsonObject { ["expression"] = expression, ["awaitPromise"] = true, ["returnByValue"] = true });
+        if (r?["exceptionDetails"] is { } bad) throw new InvalidOperationException((string?)bad["exception"]?["description"] ?? bad.ToJsonString());
+        return r?["result"]?["value"]?.ToString() ?? "";
+    }
+
+    // opens an address from an empty page (a place behind # would otherwise not load anew) and waits until the page has come to rest
+    async Task<int> Open(string url)
+    {
+        await cdp.Send("Page.navigate", new JsonObject { ["url"] = "about:blank" });
+        await Task.Delay(100);
+        inflight.Clear();
+        loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var began = Stopwatch.GetTimestamp();
+        Touch();
+        await cdp.Send("Page.navigate", new JsonObject { ["url"] = url });
+        return await Rest(began);
+    }
+
+    // waits for the load event of the navigation that was just started, then until nothing is fetched any more
+    async Task<int> Rest(long began)
+    {
+        await loaded.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        // at rest: nothing is being fetched and nothing was for half a second (10 seconds at most); a page without script has nothing that comes later
+        var quiet = TimeSpan.FromMilliseconds(scriptOn ? 500 : 150);
+        while (Stopwatch.GetElapsedTime(began) < TimeSpan.FromSeconds(10) && !(inflight.IsEmpty && Stopwatch.GetElapsedTime(Interlocked.Read(ref lastActivity)) > quiet))
+            await Task.Delay(50);
+        // a page with deferred parts is at rest only when they have arrived or have failed (the module sets data-state): their arrival is part of what is measured and shown
+        if (scriptOn)
+        {
+            var waited = Stopwatch.GetTimestamp();
+            while (Stopwatch.GetElapsedTime(waited) < TimeSpan.FromSeconds(12) && await Eval("document.querySelectorAll('b-deferred:not([data-state=\"done\"]):not([data-state=\"failed\"])').length") != "0") await Task.Delay(50);
+        }
+        var ms = (int)Stopwatch.GetElapsedTime(began, Interlocked.Read(ref lastActivity)).TotalMilliseconds;
+        await Task.Delay(250);        // the last answer is drawn
+        return ms;
+    }
+
+    // runs something in the page that starts a navigation (a click on a submit button) and waits for the answer to come to rest
+    async Task Navigate(string expression)
+    {
+        inflight.Clear();
+        loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var began = Stopwatch.GetTimestamp();
+        Touch();
+        await Eval(expression);
+        await Rest(began);
+    }
+
+    async Task Visit(string page, string path, (string Name, int Width, int Height, bool Dark, int Scale) view, bool script = true, int expect = 200)
+    {
+        var r = new View(page, view.Name, view.Width) { Script = script, Expect = expect };
+        results.Add(r);
+        // a picture of a page without script only where the look is likely to differ: the phone and the wide window, light
+        var picture = Path.Combine(output, pictures.Count > 0 ? $"{page}-{view.Name}.png" : $"{page}-{view.Name}-{view.Width}{(script ? "" : "-noscript")}.png");
+        var takePicture = script || view.Name is "phone" or "wide";
+        try
+        {
+            // script off: Chromium runs no script of the page (the scripts of the tool itself, sent over the protocol, still run)
+            await cdp.Send("Emulation.setScriptExecutionDisabled", new JsonObject { ["value"] = !script });
+            scriptOn = script;
+            // a narrow window, not the browser's phone mode: in that mode Chromium reports no layout shift at all (tried with a page that jumps on purpose)
+            await cdp.Send("Emulation.setDeviceMetricsOverride", new JsonObject { ["width"] = view.Width, ["height"] = view.Height, ["deviceScaleFactor"] = view.Scale, ["mobile"] = false });
+            await cdp.Send("Emulation.setEmulatedMedia", new JsonObject { ["features"] = new JsonArray(new JsonObject { ["name"] = "prefers-color-scheme", ["value"] = view.Dark ? "dark" : "light" }) });
+            current = r;
+            r.LoadMs = await Open(address + path);
+            var m = JsonNode.Parse(await Eval("""
+                (() => {
+                  const w = window.innerWidth, d = document.documentElement;
+                  let loose = 0;
+                  for (const t of document.querySelectorAll('table')) {
+                    const r = t.getBoundingClientRect();
+                    if (r.width === 0 || (r.right <= w + 1 && r.left >= -1)) continue;
+                    let held = false;
+                    for (let p = t.parentElement; p && p !== document.body; p = p.parentElement) {
+                      if (getComputedStyle(p).overflowX === 'visible') continue;
+                      const b = p.getBoundingClientRect();
+                      held = b.right <= w + 1 && b.left >= -1;
+                      break;
+                    }
+                    if (!held) loose++;
+                  }
+                  // what a page must still show and do without script: some text, a title, and a way to send each form (a button, or a single text field that Enter sends)
+                  const main = document.querySelector('main') || document.body;
+                  const heading = document.querySelector('h1');
+                  const textTypes = ['text', 'search', 'url', 'tel', 'email', 'password', 'date', 'month', 'week', 'time', 'datetime-local', 'number'];
+                  const unsent = [];
+                  for (const f of document.forms) {
+                    const els = [...f.elements];
+                    if (els.some((e) => e.type === 'submit' || e.type === 'image')) continue;
+                    if (els.filter((e) => e.tagName === 'INPUT' && textTypes.includes(e.type)).length === 1) continue;
+                    unsent.push(f.getAttribute('action') || f.id || '?');
+                  }
+                  const parts = [...document.querySelectorAll('b-deferred')];
+                  const deferred = { total: parts.length, srcs: parts.map((e) => e.dataset.src),
+                    pending: parts.filter((e) => e.dataset.state !== 'done' && e.dataset.state !== 'failed').length, failed: parts.filter((e) => e.dataset.state === 'failed').length,
+                    noLink: parts.filter((e) => { const a = e.querySelector('a.deferred-link'); if (!a) return true; const b = a.getBoundingClientRect(); return b.width === 0 || b.height === 0; }).length };
+                  return JSON.stringify({ width: Math.max(d.scrollWidth, document.body ? document.body.scrollWidth : 0), view: w, shift: window.__shift || 0, shiftInfo: (window.__shiftInfo || []).join(' | ') + ' || font: ' + performance.getEntriesByType('resource').filter((e) => e.name.includes('.woff2')).map((e) => Math.round(e.startTime) + '-' + Math.round(e.responseEnd)).join(',') + ' paint: ' + performance.getEntriesByType('paint').map((e) => e.name + '@' + Math.round(e.startTime)).join(','), tables: loose, height: Math.max(d.scrollHeight, window.innerHeight),
+                    content: main.innerText.trim().length, title: document.title.trim().length > 0 && !!heading && heading.innerText.trim().length > 0, unsent, deferred });
+                })()
+                """))!;
+            current = null;
+            r.ScrollWidth = (int)m["width"]!;
+            r.Wide = r.ScrollWidth > (int)m["view"]! + 1;
+            r.Tables = (int)m["tables"]!;
+            r.Shift = (double)m["shift"]!;
+            if ((r.Shift > ShiftLimit && Environment.GetEnvironmentVariable("WALK_SHIFTINFO") == "1") || Environment.GetEnvironmentVariable("WALK_SHIFTINFO") == "all") Console.Error.WriteLine($"shift {page} {view.Name} {r.Shift:0.000}: {(string)m["shiftInfo"]!}");
+            r.HasContent = (int)m["content"]! > 0;
+            r.HasTitle = (bool)m["title"]!;
+            r.FormsWithoutSubmit.AddRange(m["unsent"]!.AsArray().Select(n => (string)n!));
+            r.Deferred = (int)m["deferred"]!["total"]!;
+            r.DeferredPending = (int)m["deferred"]!["pending"]!;
+            r.DeferredFailed = (int)m["deferred"]!["failed"]!;
+            r.DeferredNoLink = (int)m["deferred"]!["noLink"]!;
+            r.DeferredAddresses.AddRange(m["deferred"]!["srcs"]!.AsArray().Select(n => (string)n!));
+            // the picture shows the whole page: the window grows to its height first, so what is fixed to the window (the bar, the pill) stands at the end;
+            // a README picture shows the window as a person sees it
+            if ((pictures.Count == 0 || fullPage) && takePicture)
+            {
+                await cdp.Send("Emulation.setDeviceMetricsOverride", new JsonObject { ["width"] = view.Width, ["height"] = Math.Clamp((int)m["height"]!, view.Height, 6000), ["deviceScaleFactor"] = pictures.Count > 0 ? view.Scale : 1, ["mobile"] = false });
+                await Task.Delay(150);
+            }
+            if (takePicture)
+            {
+                var shot = await cdp.Send("Page.captureScreenshot", new JsonObject { ["format"] = "png" });
+                File.WriteAllBytes(picture, Convert.FromBase64String((string)shot!["data"]!));
+            }
+        }
+        catch (Exception e) when (e is TimeoutException or InvalidOperationException or JsonException or WebSocketException)
+        {
+            current = null;
+            r.Failed = true;
+            r.Note = Short(e.Message.Split('\n')[0]);
+        }
+    }
+
+
+    // ---- the pages of an app of 1.0 ----
+
+    // The whole walk of server pages. Returns null, or what went wrong with the walk itself (not a fault of a page).
+    async Task<string?> WalkPagesAsync()
+    {
+        var localhost = new Uri(address).Host is "localhost" or "127.0.0.1" or "[::1]";
+        var scripts = new[] { true, false };
+
+        // the door before there is an account: the first setup, on an instance that has none (AUTH-09)
+        await Open(address + startPath);
+        var recovery = new List<string>();
+        string? secretOfAccount = null, who = null, pass = null;
+        if (await Eval("location.pathname") == "/setup")
+        {
+            if (!localhost) return "The test account is only made on this machine (localhost).";
+            if (setupCode is null) return "The instance has no account and the walkthrough was given no setup code.";
+            if (pictures.Count == 0) await WalkAsync("setup", "/setup");
+            who = "walker";
+            pass = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+            await Open(address + "/setup");
+            await Fill(("code", setupCode), ("user", who), ("password", pass));
+            await Navigate("document.querySelector('main form button[type=submit]').click()");
+            secretOfAccount = (await Eval("(document.querySelector('code.secret') || { textContent: '' }).textContent")).Replace(" ", "").Trim();
+            if (secretOfAccount.Length == 0) return "The setup was refused: step 2 shows no secret (" + Short(await Eval("document.body.innerText")) + ")";
+            recovery.AddRange(JsonNode.Parse(await Eval("JSON.stringify([...document.querySelectorAll('.codes span')].map((e) => e.textContent.trim()))"))!.AsArray().Select(n => (string)n!));
+            var totp = Totp.Hotp(Base32.Decode(secretOfAccount), TimeProvider.System.GetUtcNow().ToUnixTimeSeconds() / Totp.StepSeconds);
+            await Fill(("totp", totp));
+            await Eval("document.querySelector('main form input[name=saved]').checked = true");
+            await Navigate("document.querySelector('main form button[type=submit]').click()");
+            if (!await Shell()) return "The setup did not sign the test account in.";
+            if (Environment.GetEnvironmentVariable("WALK_AFTER_SETUP") is { Length: > 0 } after)
+            {
+                using var seed = Process.Start(new ProcessStartInfo("bash") { ArgumentList = { "-c", after } })!;
+                await seed.WaitForExitAsync();
+                if (seed.ExitCode != 0) return "The step after the setup failed (WALK_AFTER_SETUP).";
+            }
+
+            // the door with an account: sign out through the person menu's own form, walk it, and sign in again through its form with a recovery code
+            await Navigate("document.querySelector('form[action=\"/sign-out\"] button').click()");
+            if (pictures.Count == 0 && recovery.Count > 0)
+            {
+                await WalkAsync("sign-in", "/sign-in");
+                await WalkAsync("sign-in-recovery", "/sign-in?recovery=1");
+            }
+            if (recovery.Count == 0) return "The setup showed no recovery codes to sign in with.";
+            await Open(address + "/sign-in?recovery=1");
+            await Fill(("user", who), ("password", pass), ("code", recovery[0]));
+            await Navigate("document.querySelector('main form button[type=submit]').click()");
+            if (!await Shell()) return "The sign-in with a recovery code did not work.";
+        }
+        else
+        {
+            await Open(address + startPath);
+            if (!await Shell()) return "Nobody is signed in and the instance is already set up: the pages cannot be walked.";
+        }
+
+        if (pictures.Count > 0)
+        {
+            // the README is in English (DOC-01): the person's language is a setting, posted as the menu's own form posts it
+            await Eval("fetch('/preferences', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Base': '1' }, body: 'lang=en&next=/' }).then((r) => r.status)");
+            foreach (var (name, path) in pictures)
+                foreach (var view in views) await Visit(name, path, view);
+            return null;
+        }
+
+        // the page a person lands on after signing in need not be "/" (an app whose home is elsewhere): the shell is looked for there when the landing page has none
+        async Task<bool> Shell()
+        {
+            if (await Eval("!!document.querySelector('.shell')") == "true") return true;
+            await Open(address + startPath);
+            return await Eval("!!document.querySelector('.shell')") == "true";
+        }
+
+        // every place of the menu, then what the app lists in its pages file
+        await cdp.Send("Emulation.setDeviceMetricsOverride", new JsonObject { ["width"] = 1440, ["height"] = 900, ["deviceScaleFactor"] = 1, ["mobile"] = false });
+        await Open(address + startPath);
+        var pages = JsonNode.Parse(await Eval("JSON.stringify([...new Set([...document.querySelectorAll('a[data-nav]')].map((a) => a.getAttribute('href')))])"))!.AsArray().Select(n => (string)n!).ToList();
+        // a line may carry the status the page answers on purpose ("403 /refused": a public refusal page); without the mark a 4xx is a fault
+        var expected = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var line in pageList.Paths)
+        {
+            var (status, rest) = SplitStatus(await Resolve(line));
+            pages.Add(rest);
+            if (status != 200) expected[rest] = status;
+        }
+        foreach (var path in pages.Where(p => p.StartsWith('/')).Distinct()) await WalkAsync(PageName(path), path, expected.GetValueOrDefault(path, 200), measure: !expected.ContainsKey(path));
+        // an address nobody answers: the card of the 404, in the look of the others
+        await WalkAsync("unknown-address", "/this-address-is-not-a-page", expect: 404, measure: false);
+        walkedPages = pages.Where(p => p.StartsWith('/')).Distinct().ToList();
+        if (Environment.GetEnvironmentVariable("WALK_ONLY") is not { Length: > 0 }) await BehaveAsync();
+        if (!pageList.OwnBehaviours) behaviourNote = "The behaviours of the start app's own pages (rows, the head over a long list, a deferred part) are not run: they belong to the base repository; an app that has such pages says so with @behaviours in scripts/walkthrough-pages.txt.";
+        return null;
+
+        // every view of one page, with script and without, and what the server says of it
+        async Task WalkAsync(string page, string path, int expect = 200, bool measure = true)
+        {
+            // WALK_ONLY=<text>: only the pages whose name holds it are walked (to look at one page again and again)
+            if (Environment.GetEnvironmentVariable("WALK_ONLY") is { Length: > 0 } only && !page.Contains(only, StringComparison.Ordinal)) return;
+            foreach (var script in scripts)
+                foreach (var view in views) await Visit(page, path, view, script, expect);
+            await cdp.Send("Emulation.setScriptExecutionDisabled", new JsonObject { ["value"] = false });
+            scriptOn = true;
+            if (measure)
+            {
+                await Measure(page, path, expect);
+                // the parts the page loads after itself are asked for like pages, as the loader asks (the marker header), against their own 100 ms
+                foreach (var address in results.Where(r => r.Page == page).SelectMany(r => r.DeferredAddresses).Distinct().Where(measuredParts.Add))
+                    await Measure("part " + address, address, 200, part: true);
+            }
+        }
+    }
+
+
+    // ---- the behaviours that only a browser can show (step 5) ----
+
+    async Task SetView(int width, int height, bool dark = false)
+    {
+        await cdp.Send("Emulation.setScriptExecutionDisabled", new JsonObject { ["value"] = false });
+        scriptOn = true;
+        await cdp.Send("Emulation.setDeviceMetricsOverride", new JsonObject { ["width"] = width, ["height"] = height, ["deviceScaleFactor"] = 1, ["mobile"] = false });
+        await cdp.Send("Emulation.setEmulatedMedia", new JsonObject { ["features"] = new JsonArray(new JsonObject { ["name"] = "prefers-color-scheme", ["value"] = dark ? "dark" : "light" }) });
+    }
+
+    async Task<JsonNode?> Q(string expression) => JsonNode.Parse(await Eval($"JSON.stringify({expression})"));
+
+    async Task<(double X, double Y)> Center(string selector, int index = 0)
+    {
+        var r = await Q($"(() => {{ const e = document.querySelectorAll({JsonSerializer.Serialize(selector)})[{index}]; if (!e) return null; e.scrollIntoView({{ block: 'center' }}); const b = e.getBoundingClientRect(); return {{ x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width, h: b.height }}; }})()");
+        if (r is null || (double)r["w"]! == 0 || (double)r["h"]! == 0) throw new InvalidOperationException($"'{selector}' [{index}] is not there or has no size");
+        return ((double)r["x"]!, (double)r["y"]!);
+    }
+
+    // a real click: the mouse moves to the element, presses and releases (so a handler on the row, the button or the box sees what a person's click does)
+    async Task Click(string selector, int index = 0, bool navigates = false)
+    {
+        var (x, y) = await Center(selector, index);
+        long began = 0;
+        if (navigates)
+        {
+            inflight.Clear();
+            loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            began = Stopwatch.GetTimestamp();
+            Touch();
+        }
+        foreach (var type in new[] { "mouseMoved", "mousePressed", "mouseReleased" })
+            await cdp.Send("Input.dispatchMouseEvent", new JsonObject { ["type"] = type, ["x"] = x, ["y"] = y, ["button"] = type == "mouseMoved" ? "none" : "left", ["clickCount"] = type == "mouseMoved" ? 0 : 1 });
+        if (navigates) await Rest(began); else await Task.Delay(150);
+    }
+
+    async Task Press(string key)
+    {
+        var code = key switch { "Enter" => 13, "Escape" => 27, "ArrowDown" => 40, "ArrowUp" => 38, _ => 0 };
+        await cdp.Send("Input.dispatchKeyEvent", new JsonObject { ["type"] = "rawKeyDown", ["key"] = key, ["code"] = key, ["windowsVirtualKeyCode"] = code });
+        await cdp.Send("Input.dispatchKeyEvent", new JsonObject { ["type"] = "keyUp", ["key"] = key, ["code"] = key, ["windowsVirtualKeyCode"] = code });
+        await Task.Delay(100);
+    }
+
+    async Task Type(string text)
+    {
+        foreach (var ch in text)
+        {
+            await cdp.Send("Input.dispatchKeyEvent", new JsonObject { ["type"] = "keyDown", ["key"] = ch.ToString(), ["text"] = ch.ToString(), ["unmodifiedText"] = ch.ToString() });
+            await cdp.Send("Input.dispatchKeyEvent", new JsonObject { ["type"] = "keyUp", ["key"] = ch.ToString() });
+        }
+        await Task.Delay(100);
+    }
+
+    async Task<bool> Until(string condition, int ms = 3000)
+    {
+        var began = Stopwatch.GetTimestamp();
+        while (Stopwatch.GetElapsedTime(began) < TimeSpan.FromMilliseconds(ms))
+        {
+            if (await Eval($"!!({condition})") == "true") return true;
+            await Task.Delay(50);
+        }
+        return false;
+    }
+
+    async Task Shot(string name)
+    {
+        var shot = await cdp.Send("Page.captureScreenshot", new JsonObject { ["format"] = "png" });
+        File.WriteAllBytes(Path.Combine(output, $"behave-{name}.png"), Convert.FromBase64String((string)shot!["data"]!));
+    }
+
+    // runs one behaviour: the steps say what they expect with Expect(); the first thing that is not so is the fault. An exception of the protocol or a missing element is a fault too.
+    async Task Behave(string name, Func<Action<bool, string>, Task> steps)
+    {
+        string? fault = null;
+        void Expect(bool ok, string what) { if (!ok && fault is null) fault = what; }
+        try { await steps(Expect); }
+        catch (Exception e) when (e is TimeoutException or InvalidOperationException or JsonException or WebSocketException) { fault ??= "the step could not be done: " + Short(e.Message.Split('\n')[0]); }
+        behaviours.Add((name, fault));
+    }
+
+    // a behaviour of the start app's own pages (its list of rows): only where those pages are (the base repository, or an app that names them with @behaviours)
+    async Task BehaveOwn(string name, Func<Action<bool, string>, Task> steps) { if (pageList.OwnBehaviours) await Behave(name, steps); }
+
+    async Task BehaveAsync()
+    {
+        // the head of a phone lies over the page's text once the page scrolled (found when looking at step 5: the app name stood on top of a row). It must be a glass surface from the first byte, with no script:
+        // the check reads the colour of the head while the page is scrolled and wants it mostly opaque, and takes one more picture of a long page scrolled down. Tried against the see-through head first.
+        // the pill of a phone holds every place and is swiped sideways: the place you are in must stand inside its visible box on every page (1.0.1, found by an app with eight places: nothing scrolled the
+        // current one into view). CSS does it (scroll-initial-target, Chromium); a browser without it starts at the left, which this check cannot see: it runs in Chromium.
+        await SetView(375, 812);
+        await Behave("the current place stands inside the pill of a phone, whichever place it is", async expect =>
+        {
+            await Open(address + "/");
+            var hrefs = (await Q("[...document.querySelectorAll('.shell-tabs .tab')].map(a => a.getAttribute('href'))")) as JsonArray;
+            expect(hrefs is { Count: > 0 }, "the pill of the phone has no place");
+            if (hrefs is null) return;
+            var worst = "";
+            foreach (var href in hrefs.Select(h => h!.GetValue<string>()))
+            {
+                await Open(address + href);
+                await Task.Delay(150);
+                var box = await Q("""
+                    (() => {
+                      const s = document.querySelector('.shell-tabs .tabs-scroll'), t = s?.querySelector('.tab[aria-current="page"]');
+                      if (!t) return null;
+                      const a = s.getBoundingClientRect(), b = t.getBoundingClientRect();
+                      return { left: b.left - a.left, right: a.right - b.right, places: s.querySelectorAll('.tab').length };
+                    })()
+                    """);
+                if (box is null) continue;       // a page that is not one of the places (no current tab) has nothing to check
+                if ((double)box["left"]! < -1 || (double)box["right"]! < -1) worst = $"{href}: the current place lies outside the pill (left {(double)box["left"]!:0}, right {(double)box["right"]!:0} px; {box["places"]} places)";
+            }
+            expect(worst.Length == 0, worst);
+            await Shot("pill-current-phone");
+        });
+
+        await SetView(375, 812);
+        await BehaveOwn("the head of a phone is a glass surface over scrolled content (a long page, scrolled down)", async expect =>
+        {
+            await Open(address + "/");
+            await Eval("window.scrollTo(0, 600)");
+            await Task.Delay(150);
+            var head = await Q("""
+                (() => {
+                  const h = document.querySelector('.shell-head');
+                  if (!h) return null;
+                  const s = getComputedStyle(h), c = s.backgroundColor;
+                  let a = 1;
+                  if (c === 'transparent') a = 0;
+                  else { const m = c.match(/\/\s*([\d.]+%?)\s*\)/) || c.match(/rgba\([^)]*,\s*([\d.]+)\s*\)/); if (m) a = m[1].endsWith('%') ? parseFloat(m[1]) / 100 : parseFloat(m[1]); }
+                  return { alpha: a, blur: (s.backdropFilter || s.webkitBackdropFilter || 'none') !== 'none', top: h.getBoundingClientRect().top, scrolled: scrollY };
+                })()
+                """);
+            expect(head is not null, "the page has no head on a phone");
+            if (head is null) return;
+            expect((double)head["scrolled"]! >= 300, $"the page did not scroll (only {head["scrolled"]} px): it is not long enough to show the head over its content");
+            expect(Math.Abs((double)head["top"]!) < 1, "the head did not stay at the top of the window while scrolled");
+            expect((double)head["alpha"]! >= 0.8, $"the head is see-through over scrolled content (background alpha {head["alpha"]}), so the app name stands on the page's text");
+            // B2 has no glass: the head is the solid screen colour (alpha 1), so it needs no blur
+            await Shot("head-scrolled-phone");
+        });
+        await SetView(1440, 900);
+
+        await BehaveOwn("a click anywhere on a row opens its link (wide)", async expect =>
+        {
+            await Open(address + "/");
+            var href = (string?)(await Q("document.querySelector('tbody tr.t-row td.c-title a')?.getAttribute('href') ?? null"));
+            expect(href is not null, "the list has no row with a link");
+            await Click("tbody tr.t-row td.c-col.t-from-m", 0, navigates: true);        // the cell of the creation time: not a link, not a button
+            expect(await Eval("location.pathname") == href, $"the click on the row went to {await Eval("location.pathname")}, not to {href}");
+        });
+
+        await BehaveOwn("choosing rows: hidden until Select, a bar with the count, Escape ends it (wide)", async expect =>
+        {
+            await Open(address + "/");
+            expect(await Eval("getComputedStyle(document.querySelector('tbody td.c-sel')).display") == "none", "the check boxes are visible before Select was pressed");
+            expect(await Eval("document.querySelector('[data-select]').getBoundingClientRect().height > 0") == "true", "the Select button is not shown");
+            await Click("[data-select]");
+            expect(await Eval("getComputedStyle(document.querySelector('tbody td.c-sel')).display") != "none", "the check boxes did not appear after Select");
+            await Click("tbody input.t-check", 0);
+            await Click("tbody input.t-check", 1);
+            expect(await Eval("document.querySelectorAll('tbody input.t-check:checked').length") == "2", "two clicks did not check two boxes");
+            expect(await Eval("document.querySelector('.selection-bar')?.textContent.includes('2') ?? false") == "true", "the bar does not show the count 2");
+            expect(await Eval("document.querySelectorAll('tbody tr.selected').length") == "2", "the chosen rows are not marked");
+            expect(await Eval("document.querySelector('[data-select]').textContent") != "", "the button lost its text");
+            await Shot("select-wide");
+            // a click on a chosen row's cell toggles it and does not leave the page
+            await Click("tbody tr.t-row td.c-col.t-from-m", 0);
+            expect(await Eval("location.pathname") == "/" && await Eval("document.querySelectorAll('tbody input.t-check:checked').length") == "1", "a click on a row while choosing did not toggle it");
+            await Press("Escape");
+            expect(await Eval("document.querySelector('.selection-bar') === null") == "true", "Escape did not close the bar");
+            expect(await Eval("getComputedStyle(document.querySelector('tbody td.c-sel')).display") == "none", "Escape did not hide the check boxes");
+            expect(await Eval("document.querySelectorAll('tbody input.t-check:checked').length") == "0", "Escape did not clear the choice");
+        });
+
+        await BehaveOwn("the bar's button sends the chosen rows to the confirmation page", async expect =>
+        {
+            await Open(address + "/");
+            await Click("[data-select]");
+            await Click("tbody input.t-check", 0);
+            await Click("tbody input.t-check", 2);
+            var chosen = JsonNode.Parse(await Eval("JSON.stringify([...document.querySelectorAll('tbody input.t-check:checked')].map((b) => b.value).sort())"))!.AsArray().Select(n => (string)n!).ToArray();
+            await Click(".selection-bar button[name=do]", 0, navigates: true);
+            expect(await Eval("location.pathname") == "/items/bulk", $"the bar's button went to {await Eval("location.pathname")}");
+            var sent = JsonNode.Parse(await Eval("JSON.stringify([...document.querySelectorAll('input[name=id]')].map((b) => b.value).sort())"))!.AsArray().Select(n => (string)n!).ToArray();
+            expect(chosen.Length == 2 && sent.SequenceEqual(chosen), "the confirmation page does not hold exactly the chosen rows");
+            expect(await Eval("document.querySelector('input[name=confirm]') !== null") == "true", "the confirmation page asks nothing (no confirm field)");
+        });
+
+        await SetView(375, 812);
+        await BehaveOwn("choosing rows on a phone: the boxes appear on two-line rows after Select", async expect =>
+        {
+            await Open(address + "/");
+            expect(await Eval("getComputedStyle(document.querySelector('tbody td.c-sel')).display") == "none", "the check boxes are visible on a phone before Select was pressed");
+            await Click("[data-select]");
+            expect(await Eval("getComputedStyle(document.querySelector('tbody td.c-sel')).display") != "none", "the check boxes did not appear on a phone after Select");
+            await Click("tbody input.t-check", 0);
+            await Click("tbody input.t-check", 1);
+            expect(await Eval("document.querySelector('.selection-bar')?.textContent.includes('2') ?? false") == "true", "the bar does not show the count 2 on a phone");
+            expect(await Eval("(() => { const b = document.querySelector('.selection-bar').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth; })()") == "true", "the bar does not fit the phone");
+            await Shot("select-phone");
+            await Press("Escape");
+        });
+
+        await SetView(1440, 900);
+        await Behave("dropdown with search: same room, filter as you type, arrows, Enter, Escape, nothing found (wide)", async expect =>
+        {
+            await Open(address + "/base/catalog");
+            const string dd = "b-dropdown[data-search]";
+            expect(await Eval($"document.querySelector('{dd} .dd-button') !== null") == "true", "no dropdown button was made over the select");
+            var room = await Q($"(() => {{ const a = document.querySelector('{dd} select').getBoundingClientRect(), b = document.querySelector('{dd} .dd-button').getBoundingClientRect(); return [a.width, a.height, b.width, b.height]; }})()");
+            expect(Math.Abs((double)room![0]! - (double)room[2]!) < 1.5 && Math.Abs((double)room[1]! - (double)room[3]!) < 1.5, $"the button is not the size of the select ({room})");
+            expect(await Eval($"document.querySelector('{dd} .dd-value').textContent") == "June", "the button does not show the chosen month");
+            await Click($"{dd} .dd-button");
+            expect(await Eval("document.querySelector('.dd-list [role=listbox]') !== null && document.querySelectorAll('.dd-list [role=option]').length === 12") == "true", "the list does not have 12 options with the roles listbox and option");
+            expect(await Eval("document.activeElement.matches('.dd-search input')") == "true", "the search field has no focus when the list opens");
+            await Shot("dropdown-wide");
+            await Type("ju");
+            expect(await Eval("document.querySelectorAll('.dd-option:not([hidden])').length") == "2", "typing 'ju' does not leave exactly June and July");
+            await Press("ArrowDown");
+            await Press("Enter");
+            expect(await Eval($"document.querySelector('{dd} select').value") == "7" && await Eval($"document.querySelector('{dd} .dd-value').textContent") == "July", "Enter did not choose July (select and button)");
+            expect(await Eval("document.querySelector('.dd-list') === null") == "true" && await Eval("document.activeElement.classList.contains('dd-button')") == "true", "the list did not close and give the focus back to the button");
+            await Click($"{dd} .dd-button");
+            await Type("zzz");
+            expect(await Eval("document.querySelector('.dd-none') !== null && !document.querySelector('.dd-none').hidden") == "true", "no 'nothing found' line for a search without a hit");
+            await Press("Escape");
+            expect(await Eval("document.querySelector('.dd-list') === null") == "true" && await Eval($"document.querySelector('{dd} select').value") == "7", "Escape did not close the list and keep the value");
+            expect(await Eval("document.activeElement.classList.contains('dd-button')") == "true", "Escape did not give the focus back to the button");
+            // the select is still the form's value: it holds the value the script set
+            expect(await Eval($"new FormData(document.querySelector('{dd} select').form).get('month')") == "7", "the form does not post the chosen month");
+        });
+
+        await Behave("dropdown without search: type-ahead opens the list and jumps (wide)", async expect =>
+        {
+            await Open(address + "/base/catalog");
+            const string dd = "b-dropdown:not([data-search])";
+            await Eval($"document.querySelector('{dd} .dd-button').focus()");
+            await Type("t");
+            expect(await Eval("document.querySelector('.dd-list') !== null") == "true", "a letter did not open the list");
+            expect(await Eval("document.querySelector('.dd-option.active .dd-label')?.textContent") == "Tiles", "type-ahead did not move to the entry that starts with the letter");
+            await Press("Enter");
+            expect(await Eval($"document.querySelector('{dd} select').value") == "grid", "Enter did not choose the entry type-ahead found");
+        });
+
+        await SetView(375, 812);
+        await Behave("dropdown on a phone is a sheet from below with a scrim", async expect =>
+        {
+            await Open(address + "/base/catalog");
+            await Click("b-dropdown[data-search] .dd-button");
+            var sheet = await Q("(() => { const l = document.querySelector('.dd-list'); if (!l) return null; const b = l.getBoundingClientRect(); return [getComputedStyle(l).position, b.bottom, innerHeight, b.width, innerWidth, document.querySelector('.dd-scrim') !== null, !!l.querySelector('.dd-title')]; })()");
+            expect(sheet is not null, "the list did not open");
+            expect((string)sheet![0]! == "fixed" && Math.Abs((double)sheet[1]! - (double)sheet[2]!) < 2 && Math.Abs((double)sheet[3]! - (double)sheet[4]!) < 2, $"the list is not a sheet at the bottom of the window ({sheet})");
+            expect((bool)sheet[5]! && (bool)sheet[6]!, "the sheet has no scrim or no title");
+            await Shot("dropdown-phone");
+            await Press("Escape");
+        });
+
+        await SetView(1440, 900);
+        await BehaveOwn("a deferred part that fails keeps its room and shows the failure, and Try again brings it", async expect =>
+        {
+            failParts = true;
+            await cdp.Send("Fetch.enable", new JsonObject { ["patterns"] = new JsonArray(new JsonObject { ["urlPattern"] = "*/items/counts*" }) });
+            try
+            {
+                await Open(address + "/");
+                expect(await Eval("document.querySelector('b-deferred')?.dataset.state") == "failed", "the part did not end in the failed state when its request failed");
+                var box = await Q("(() => { const b = document.querySelector('.deferred-box'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.height, b.classList.contains('failed'), b.querySelector('[role=alert]')?.textContent.length ?? 0, b.querySelector('button')?.textContent.length ?? 0]; })()");
+                expect(box is not null && Math.Abs((double)box[0]! - 40) < 1.5, $"the failed box is not 40 px tall, the height of its skeleton ({box})");
+                expect(box is not null && (bool)box[1]! && (int)box[2]! > 0 && (int)box[3]! > 0, "the failed box shows no failure text or no button");
+                await Shot("deferred-failed");
+            }
+            finally
+            {
+                failParts = false;
+                await cdp.Send("Fetch.disable");
+            }
+            await Click(".deferred-box button");
+            expect(await Until("document.querySelector('b-deferred')?.dataset.state === 'done'", 8000), "Try again did not bring the part");
+            expect(await Eval("document.querySelectorAll('b-deferred .number-box').length") == "3", "the part that came after Try again has not three number boxes");
+        });
+
+        // the card of the person's own colour is where the app has put it: on a settings page of its own, or on the base's page /settings/appearance. It is looked for among the pages this walk visited;
+        // an app whose pages list holds none of them skips the behaviour, and the summary names that (it is no fault of the app)
+        string? appearance = null;
+        foreach (var candidate in walkedPages.Where(p => p == "/settings" || p.StartsWith("/settings/", StringComparison.Ordinal)).Take(6))
+        {
+            await Open(address + candidate);
+            if (await Eval("!!document.querySelector('input[name=accent]')") == "true") { appearance = candidate; break; }
+        }
+        if (appearance is null) skippedBehaviours.Add("Skipped: the behaviour of the colour swatches (no page of the pages walked under /settings holds the appearance card; /settings/appearance is the base's own page: put it in scripts/walkthrough-pages.txt, or the card on a settings page of the menu).");
+        else await Behave("the colour of a swatch shows at once on the page, the app's own colour takes it away, the free colour follows the picker", async expect =>
+        {
+            await Open(address + appearance);
+            string Accent() => "document.documentElement.style.getPropertyValue('--accent-person')";
+            await Click("input[name=accent][value='#2e7d32']");
+            expect(await Eval(Accent()) == "#2e7d32", "choosing a swatch did not set --accent-person");
+            await Click("input[name=accent][value='']");
+            expect(await Eval(Accent()) == "", "choosing the app's colour did not take --accent-person away");
+            // the device's own picker cannot be opened by a script: its answer is what is simulated (the value changes and an input event follows)
+            await Eval("(() => { const c = document.querySelector('input[name=accent_custom]'); c.value = '#aa11bb'; c.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()");
+            expect(await Eval(Accent()) == "#aa11bb" && await Eval("document.querySelectorAll('input[name=accent]:checked').length") == "0", "the free colour did not show at once or left a swatch chosen");
+            await Click("input[name=accent][value='#1e6fd9']");
+            expect(await Eval(Accent()) == "#1e6fd9" && await Eval("document.querySelector('input[name=accent_custom]').value") == await Eval("document.querySelector('input[name=accent_custom_was]').value"), "a swatch chosen after the free colour did not put the free colour back");
+            expect(await Eval("location.pathname") == appearance.Split('?')[0], "choosing a colour left the page (nothing is sent by script)");
+        });
+
+        // ---- step 7b: the chart, the day list, the category picker and the file drop of the catalogue (the live feed needs a stream of an app; its markup is tested, not walked) ----
+        await Behave("chart: the tip with every value follows the pointer and the keys, and goes away (wide)", async expect =>
+        {
+            await Open(address + "/base/catalog");
+            expect(await Eval("document.querySelector('.ch-svg .ch-layer') !== null") == "true", "the server drew no layer");
+            await Eval("document.querySelector('#c-chart').scrollIntoView()");
+            await Eval("(() => { const p = document.querySelector('b-chart .ch-plot'), r = p.getBoundingClientRect(); p.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + 20, pointerType: 'mouse' })); return 1; })()");
+            expect(await Eval("document.querySelector('.ch-tip') && !document.querySelector('.ch-tip').hidden") == "true", "the tip did not show on pointer move");
+            expect(await Eval("document.querySelectorAll('.ch-tip .ch-tip-row').length") == "5", "the tip has not four series and the total");
+            await Shot("chart-tip");
+            await Eval("document.querySelector('b-chart .ch-plot').dispatchEvent(new PointerEvent('pointerleave', { bubbles: true, pointerType: 'mouse' }))");
+            expect(await Eval("document.querySelector('.ch-tip').hidden") == "true", "the tip stayed after the pointer left");
+            await Eval("document.querySelector('b-chart .ch-plot').focus()");
+            await Press("ArrowLeft");
+            expect(await Eval("document.querySelector('.ch-tip').hidden") == "false", "the arrow key did not show the tip");
+        });
+
+        await Behave("chart: the legend keys are buttons that hide and show a layer, the scale and the table stay (wide)", async expect =>
+        {
+            await Open(address + "/base/catalog");
+            expect(await Eval("document.querySelectorAll('#c-chart .ch-legend button.ch-key[aria-pressed=true]').length") == "4", "the four legend keys are not buttons that are pressed");
+            var scale = await Eval("[...document.querySelectorAll('#c-chart .ch-y span')].map((s) => s.textContent).join('|')");
+            var cells = await Eval("document.querySelectorAll('#c-chart table.ch-data td').length.toString()");
+            var plot = await Eval("Math.round(document.querySelector('#c-chart .ch-plot').getBoundingClientRect().height).toString()");
+            await Click("#c-chart .ch-legend button.ch-key", 1);
+            expect(await Eval("document.querySelectorAll('#c-chart .ch-legend button.ch-key')[1].getAttribute('aria-pressed')") == "false", "the key is not unpressed after a click");
+            expect(await Eval("getComputedStyle(document.querySelector('#c-chart .ch-layer[data-k=\"1\"]')).display") == "none", "the layer is still drawn");
+            expect(await Eval("document.querySelectorAll('#c-chart .ch-layer').length - [...document.querySelectorAll('#c-chart .ch-layer')].filter((l) => getComputedStyle(l).display === 'none').length") == "3", "more than one layer is hidden");
+            expect(await Eval("[...document.querySelectorAll('#c-chart .ch-y span')].map((s) => s.textContent).join('|')") == scale, "the scale changed when a layer was hidden");
+            expect(await Eval("document.querySelectorAll('#c-chart table.ch-data td').length.toString()") == cells, "the table lost cells");
+            expect(await Eval("Math.round(document.querySelector('#c-chart .ch-plot').getBoundingClientRect().height).toString()") == plot, "the plot changed its height");
+            await Shot("chart-legend-off");
+            // a second click shows the layer again; a key is a real button, so Enter and Space work as they do on any button
+            await Click("#c-chart .ch-legend button.ch-key", 1);
+            expect(await Eval("getComputedStyle(document.querySelector('#c-chart .ch-layer[data-k=\"1\"]')).display") != "none", "a second click did not show the layer again");
+            expect(await Eval("document.querySelector('#c-chart .ch-legend .ch-key').tagName") == "BUTTON", "a legend key is not a button");
+        });
+
+        await Behave("day list: select lives in the action bar, the group without a date is last (wide)", async expect =>
+        {
+            await Open(address + "/base/catalog");
+            var list = "#c-day-list-without-a-date b-days";
+            expect(await Eval("document.querySelector('" + list + " .day-tools') === null") == "true", "the list kept its own Select button");
+            expect(await Eval("document.querySelector('" + list + " section.day:last-child')?.dataset.day") == "none", "the group without a date is not the last one");
+            expect(await Eval("getComputedStyle(document.querySelector('" + list + " .day-check')).display") == "none", "the check boxes are shown before Select");
+            await Click("[data-select-for]");
+            expect(await Eval("document.querySelector('" + list + "').classList.contains('selecting')") == "true", "the button of the bar did not start choosing");
+            expect(await Eval("getComputedStyle(document.querySelector('" + list + " .day-check')).display") != "none", "the boxes did not appear");
+            expect(await Eval("document.querySelector('[data-select-for]').getAttribute('aria-pressed')") == "true", "the button is not pressed");
+            await Shot("day-list-bar-select");
+            await Click("[data-select-for]");
+            expect(await Eval("document.querySelector('" + list + "').classList.contains('selecting')") == "false", "the second click did not end choosing");
+        });
+
+        await Behave("day list: the earlier days load in place through the part, the address stays, the link goes (wide)", async expect =>
+        {
+            await Open(address + "/base/catalog");
+            var before = int.Parse(await Eval("document.querySelectorAll('#c-day-list section.day').length"));
+            await Eval("document.querySelector('#c-day-list .day-earlier a').scrollIntoView()");
+            expect(await Until("document.querySelectorAll('#c-day-list section.day').length > " + before, 6000), "no earlier days came in place");
+            expect(await Eval("location.pathname") == "/base/catalog", "loading in place left the page");
+            expect(await Eval("document.querySelector('#c-day-list .day-earlier') === null") == "true", "the link stayed although the part had no further page");
+            expect(await Eval("document.querySelectorAll('#c-day-list section.day').length") == (before + 4).ToString(), "the part did not bring its four days");
+        });
+
+        await Behave("category picker: typing narrows the tree, no match says so (wide)", async expect =>
+        {
+            await Open(address + "/base/catalog");
+            await Eval("(() => { const i = document.querySelector('#c-category-picker input[type=search]'); i.value = 'bak'; i.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()");
+            expect(await Eval("[...document.querySelectorAll('#c-category-picker b-picker:first-of-type .cp-row[data-id]')].filter((r) => !r.hidden).map((r) => r.dataset.id).join()") == "food,bakery", "typing 'bak' did not leave Food and Bakery");
+            await Eval("(() => { const i = document.querySelector('#c-category-picker input[type=search]'); i.value = 'zzz'; i.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()");
+            expect(await Eval("document.querySelector('#c-category-picker .cp-nothing').hidden") == "false", "no match did not show its line");
+        });
+
+        // the live region and the shared stream (the start app's list: its numbers are a region that follows /api/live/items). A page is asked once; a write of ANOTHER request (here a post by fetch, as a second tab would make it)
+        // says "counts" on the stream, and the region shows the new state without a reload and without the page moving. Only one event stream is open for the address, though a feed is added to the page (stream.js shares it).
+        await BehaveOwn("live region: a write shows in the numbers without a reload and without a layout shift; a feed and a region share ONE event stream (wide)", async expect =>
+        {
+            await cdp.Send("Page.addScriptToEvaluateOnNewDocument", new JsonObject { ["source"] = "(() => { const E = window.EventSource; window.__streams = []; window.EventSource = class extends E { constructor(u, o) { super(u, o); window.__streams.push(String(u)); } }; })()" });
+            await Open(address + "/");
+            expect(await Until("document.querySelector('b-region[data-region=counts] .number-strip')", 8000), "the numbers did not arrive in the region");
+            var before = int.TryParse(await Eval("document.querySelector('b-region[data-region=counts] .number-value')?.textContent.trim() ?? ''"), out var n) ? n : -1;
+            expect(before >= 0, "the first number of the region is not a number");
+            expect(await Until("window.__streams.length === 1", 3000), $"the page opened {await Eval("window.__streams.length")} event streams, not one");
+            // a feed joins the page (as a page with a feed and a region would have): it follows the same address and must not open a second connection
+            await Eval("(() => { const f = document.createElement('b-feed'); f.dataset.stream = '/api/live/items'; f.dataset.max = '5'; const l = document.createElement('ul'); l.className = 'feed-list'; f.append(l); document.querySelector('main').append(f); return 1; })()");
+            await Task.Delay(300);
+            expect(await Eval("window.__streams.length") == "1", $"a feed and a region opened {await Eval("window.__streams.length")} event streams for one address");
+            await Eval("window.__same = 1; window.__shift = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__shift += e.value; }).observe({ type: 'layout-shift' }); 1");
+            var status = await Eval("fetch('/items/new', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Base': '1' }, body: 'title=Seen+by+the+region&note=', redirect: 'manual' }).then((r) => r.status)");
+            expect(status is "0" or "303" or "200", $"the write answered {status}");
+            expect(await Until($"parseInt(document.querySelector('b-region[data-region=counts] .number-value')?.textContent) === {before + 1}", 6000), $"the region did not show {before + 1} after a write (it shows {await Eval("document.querySelector('b-region[data-region=counts] .number-value')?.textContent")})");
+            expect(await Eval("window.__same") == "1", "the page was reloaded instead of the region asking again");
+            await Task.Delay(300);
+            var shift = double.TryParse(await Eval("window.__shift"), System.Globalization.CultureInfo.InvariantCulture, out var sh) ? sh : 1;
+            expect(shift <= ShiftLimit, $"the page moved by {shift:0.000} while the region changed (limit {ShiftLimit})");
+            await Shot("live-region");
+        });
+
+        await Behave("file drop: a dropped file is listed with its size and can be removed; a file that does not fit is refused", async expect =>
+        {
+            await Open(address + "/base/catalog");
+            expect(await Eval("document.querySelector('#c-file-drop .drop-send').disabled") == "true", "the send button is not disabled without a file");
+            await Eval("(() => { const d = document.querySelector('#c-file-drop b-drop'), t = new DataTransfer(); t.items.add(new File(['a,b'], 'rows.csv', { type: 'text/csv' })); d.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: t })); return 1; })()");
+            expect(await Eval("document.querySelectorAll('#c-file-drop .drop-file').length") == "1", "the dropped file is not in the list");
+            expect(await Eval("document.querySelector('#c-file-drop input[type=file]').files.length") == "1", "the real input does not hold the file");
+            expect(await Eval("document.querySelector('#c-file-drop .drop-send').disabled") == "false", "the send button stays disabled");
+            await Eval("(() => { const d = document.querySelector('#c-file-drop b-drop'), t = new DataTransfer(); t.items.add(new File(['x'], 'pic.png', { type: 'image/png' })); d.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: t })); return 1; })()");
+            expect(await Eval("document.querySelector('#c-file-drop .drop-error').hidden") == "false", "a png was not refused");
+            await Click("#c-file-drop .drop-file button");
+            expect(await Eval("document.querySelectorAll('#c-file-drop .drop-file').length") == "0" && await Eval("document.querySelector('#c-file-drop input[type=file]').files.length") == "0", "removing did not empty the list and the input");
+        });
+        await SetView(1440, 900);
+    }
+
+    // sets the fields of the form of the page by their names, as a person types them
+    async Task Fill(params (string Name, string Value)[] fields)
+    {
+        foreach (var (name, value) in fields)
+            if (await Eval($"(() => {{ const e = document.querySelector('main form [name={JsonSerializer.Serialize(name)}]'); if (!e) return 'no'; e.value = {JsonSerializer.Serialize(value)}; return 'ok'; }})()") != "ok")
+                throw new InvalidOperationException($"The form of the page has no field '{name}'.");
+    }
+
+    // a line of the pages file, with each {{select ...}} replaced by the first value of that query against the throwaway database
+    async Task<string> Resolve(string line)
+    {
+        var sql = Environment.GetEnvironmentVariable("WALK_SQL");
+        while (line.IndexOf("{{", StringComparison.Ordinal) is var open and >= 0 && line.IndexOf("}}", open, StringComparison.Ordinal) is var close and > 0)
+        {
+            if (string.IsNullOrEmpty(sql)) throw new InvalidOperationException("A line of the pages file asks the database ({{...}}) and WALK_SQL is not set.");
+            using var query = Process.Start(new ProcessStartInfo("bash") { ArgumentList = { "-c", sql }, RedirectStandardInput = true, RedirectStandardOutput = true })!;
+            await query.StandardInput.WriteAsync(line[(open + 2)..close]);
+            query.StandardInput.Close();
+            var answer = (await query.StandardOutput.ReadToEndAsync()).Trim().Split('\n')[0].Trim();
+            await query.WaitForExitAsync();
+            if (query.ExitCode != 0 || answer.Length == 0) throw new InvalidOperationException("The query of the pages file gave nothing: " + line[(open + 2)..close]);
+            line = line[..open] + answer + line[(close + 2)..];
+        }
+        return line;
+    }
+
+    // asks a page several times from the page itself (the session cookie is the browser's) and reads what the server says in its answer headers: the median of Server-Timing's total over the warm
+    // requests, the counts of the last answer and the budgets the page declared. An answer without the headers (the error card of an unknown address) is not measured.
+    async Task Measure(string page, string path, int expect, bool part = false)
+    {
+        var raw = await Eval($$"""
+            (async () => {
+              const out = [];
+              for (let i = 0; i < {{WarmRuns + MeasuredRuns}}; i++) {
+                const r = await fetch({{JsonSerializer.Serialize(path)}}, { headers: { Accept: 'text/html'{{(part ? ", 'X-Base-Part': '1'" : "")}} }, redirect: 'manual' });
+                await r.arrayBuffer();
+                if (i >= {{WarmRuns}}) out.push([r.status, r.headers.get('server-timing'), r.headers.get('x-base-counts'), r.headers.get('x-base-budget')]);
+              }
+              return JSON.stringify(out);
+            })()
+            """);
+        var runs = JsonNode.Parse(raw)!.AsArray();
+        var last = runs[^1]!.AsArray();
+        var status = (int)last[0]!;
+        var totals = runs.Select(r => Pick((string?)r![1], @"total;dur=([0-9.]+)")).Where(v => v is not null).Select(v => double.Parse(v!, System.Globalization.CultureInfo.InvariantCulture)).Order().ToList();
+        if (totals.Count == 0) { timings.Add(new Timing(page, null, 0, 0, 0, 0, null, status, expect)); return; }
+        int Count(string name) => int.Parse(Pick((string?)last[2], name + @"=(\d+)") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
+        (int, int, int)? budget = Pick((string?)last[3], @"calls=(\d+), trips=(\d+), kb=(\d+)") is not null
+            ? (int.Parse(Pick((string?)last[3], @"calls=(\d+)")!), int.Parse(Pick((string?)last[3], @"trips=(\d+)")!), int.Parse(Pick((string?)last[3], @"kb=(\d+)")!)) : null;
+        // the median of an even count is its lower middle one: a nearest rank, as scripts/measure.sh counts
+        var limit = Pick((string?)last[3], @"ms=(\d+)") is { } ms ? double.Parse(ms, System.Globalization.CultureInfo.InvariantCulture) : ServerMsLimit;
+        timings.Add(new Timing(page, totals[(totals.Count - 1) / 2], Count("calls"), Count("trips"), Count("statements"), Count("bytes"), budget, status, expect, limit));
+    }
+
+    static string? Pick(string? text, string pattern) => text is null ? null : System.Text.RegularExpressions.Regex.Match(text, pattern) is { Success: true } m ? m.Groups[1].Value : null;
+
+    string Rel(string url) => url.StartsWith(address, StringComparison.Ordinal) ? url[address.Length..] : url;
+}
+catch (Exception e) when (e is not OperationCanceledException)
+{
+    // a fault of the walkthrough itself: say it and end with a code, so that the finally below always runs and the profile never stays behind (an unhandled exception may skip it)
+    Console.Error.WriteLine("walkthrough failed: " + e);
+    return 3;
+}
+finally
+{
+    if (browser is { HasExited: false }) { try { browser.Kill(true); await browser.WaitForExitAsync(); } catch (InvalidOperationException) { } }
+    for (var i = 0; i < 20 && Directory.Exists(profile); i++) { try { Directory.Delete(profile, true); } catch (IOException) { await Task.Delay(100); } catch (UnauthorizedAccessException) { await Task.Delay(100); } }
+}
+
+// The pages file of an app: one path per line ("# " starts a comment; "{{select ...}}" is resolved later), "@start /path" the page a signed-in person lands on (default "/"), "@behaviours" asks for the behaviours of the
+// start app's own pages (they always run in the base repository, where in-base is true). A line "403 /path" walks a page that answers that status on purpose and expects it.
+static PageList ReadPageList(IEnumerable<string> lines, bool inBase)
+{
+    var start = "/"; var own = inBase; var paths = new List<string>();
+    foreach (var raw in lines)
+    {
+        var line = raw.Trim();
+        if (line.Length == 0 || line.StartsWith("# ", StringComparison.Ordinal) || line == "#") continue;
+        if (line.StartsWith("@start ", StringComparison.Ordinal)) { var p = line[7..].Trim(); if (p.StartsWith('/')) start = p; continue; }
+        if (line == "@behaviours") { own = true; continue; }
+        paths.Add(line);
+    }
+    return new PageList(start, own, paths);
+}
+
+// "403 /path" is a page that answers that status on purpose (a 4xx or 5xx from 400 to 599); anything else is the path alone, expected to answer 200
+static (int Status, string Path) SplitStatus(string line)
+{
+    var space = line.IndexOf(' ');
+    if (space == 3 && int.TryParse(line.AsSpan(0, 3), out var status) && status is >= 400 and <= 599 && line[4..].TrimStart().StartsWith('/')) return (status, line[4..].Trim());
+    return (200, line);
+}
+
+static string Short(string s) => (s.Length > 200 ? s[..200] + "..." : s).Replace('\n', ' ').Replace("|", "\\|");
+
+// "#/" is home, "#/days" days, "#/items/1" items-1
+static string PageName(string path)
+{
+    var name = new string([.. path.Trim('#', '/').Select(ch => char.IsAsciiLetterOrDigit(ch) ? char.ToLowerInvariant(ch) : '-')]).Trim('-');
+    return name.Length == 0 ? "home" : name;
+}
+
+sealed record PageList(string Start, bool OwnBehaviours, List<string> Paths);
+
+sealed class View(string page, string name, int width)
+{
+    public string Page { get; } = page;
+    public string Name { get; } = name;
+    public int Width { get; } = width;
+    public int? LoadMs { get; set; }
+    public int ScrollWidth { get; set; }
+    public bool Wide { get; set; }
+    public int Tables { get; set; }
+    public double Shift { get; set; }
+    public bool Failed { get; set; }
+    public string? Note { get; set; }
+    /// <summary>Whether the page's script ran in this view (PAGE-01: every page is also walked without it).</summary>
+    public bool Script { get; set; } = true;
+    /// <summary>The status the page is expected to answer: 200, or 404 for the unknown address.</summary>
+    public int Expect { get; set; } = 200;
+    public bool HasContent { get; set; } = true;
+    public bool HasTitle { get; set; } = true;
+    public List<string> FormsWithoutSubmit { get; } = [];
+    /// <summary>The deferred parts of the page (step 5): how many, how many had not arrived when the page was at rest, how many failed, how many have no plain link, and their addresses.</summary>
+    public int Deferred { get; set; }
+    public int DeferredPending { get; set; }
+    public int DeferredFailed { get; set; }
+    public int DeferredNoLink { get; set; }
+    public List<string> DeferredAddresses { get; } = [];
+    public List<string> Console { get; } = [];
+    public List<string> Requests { get; } = [];
+}
+
+/// <summary>What the server said of a page in its answer headers: the median of its server time over the warm requests, and the counts of the last one, with the budgets the page declared.</summary>
+sealed record Timing(string Page, double? Median, int Calls, int Trips, int Statements, int Bytes, (int Calls, int Trips, int Kb)? Budget, int Status, int Expect, double Limit = 30);
+
+/// <summary>The DevTools protocol over one WebSocket: a call gets its answer by its id, everything else is an event.</summary>
+sealed class Cdp : IDisposable
+{
+    private readonly ClientWebSocket _ws = new();
+    private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonNode?>> _waiting = new();
+    private readonly SemaphoreSlim _write = new(1, 1);
+    private int _next;
+    public string? Session { get; set; }
+    public event Action<string, JsonNode>? Event;
+
+    public async Task ConnectAsync(string endpoint)
+    {
+        await _ws.ConnectAsync(new Uri(endpoint), CancellationToken.None);
+        _ = Task.Run(ReadAsync);
+    }
+
+    public async Task<JsonNode?> Send(string method, JsonObject? parameters = null)
+    {
+        var id = Interlocked.Increment(ref _next);
+        var answer = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _waiting[id] = answer;
+        var message = new JsonObject { ["id"] = id, ["method"] = method, ["params"] = parameters ?? new JsonObject() };
+        if (Session is not null) message["sessionId"] = Session;
+        await _write.WaitAsync();
+        try { await _ws.SendAsync(Encoding.UTF8.GetBytes(message.ToJsonString()), WebSocketMessageType.Text, true, CancellationToken.None); }
+        finally { _write.Release(); }
+        return await answer.Task.WaitAsync(TimeSpan.FromSeconds(60));
+    }
+
+    private async Task ReadAsync()
+    {
+        var buffer = new byte[1 << 16];
+        using var message = new MemoryStream();
+        try
+        {
+            while (_ws.State == WebSocketState.Open)
+            {
+                var part = await _ws.ReceiveAsync(buffer, CancellationToken.None);
+                if (part.MessageType == WebSocketMessageType.Close) break;
+                message.Write(buffer, 0, part.Count);
+                if (!part.EndOfMessage) continue;
+                var node = JsonNode.Parse(message.GetBuffer().AsSpan(0, (int)message.Length))!;
+                message.SetLength(0);
+                if ((int?)node["id"] is { } id && _waiting.TryRemove(id, out var answer))
+                {
+                    if (node["error"] is { } error) answer.TrySetException(new InvalidOperationException((string?)error["message"] ?? "protocol error"));
+                    else answer.TrySetResult(node["result"]);
+                }
+                else if ((string?)node["method"] is { } method) Event?.Invoke(method, node["params"] ?? new JsonObject());
+            }
+        }
+        catch (WebSocketException) { }
+        catch (ObjectDisposedException) { }
+        foreach (var w in _waiting.Values) w.TrySetException(new InvalidOperationException("the browser closed the connection"));
+    }
+
+    public void Dispose() { _ws.Dispose(); _write.Dispose(); }
+}

@@ -1,0 +1,34 @@
+using Base.Accounts;
+using Base.Service;
+using Base.Ui;
+
+namespace Base.Web.Door;
+
+/// <summary>
+/// Ends the session: only a post (a link must never sign anybody out), only with the session and its form token (SEC-04). The row is deleted on the server, the cookie is cleared and
+/// the person is led to the sign-in. A person who came through the hub goes on to the hub's sign-out instead, with the ID token of the session as the hint and this app's own address to come back to (AUTH-14, the same logic as 0.x); the hub ends its
+/// own session and tells the other apps. It has no page of its own, so a get answers 405.
+/// </summary>
+// Budget: ending the session and the audit line are Execute logic on its own connections (4 trips with the caller), PERF-02.
+[Budget(Calls = 3, Trips = 4)]
+[Page("/sign-out", Permissions.Session, PostOnly = true, MaxBody = DoorPage.MaxBody)]
+internal sealed class SignOutPage(SignOut signOut, ReadHubSignOut hubSignOut) : Page
+{
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+
+    public override void Define(PageBody page) { }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        // the hub's address and the hint are asked first: the hint lives on the session, which the sign-out deletes. Only a person of the hub asks at all
+        var away = c.Caller!.ViaHub && await c.Run(hubSignOut, c.Origin) is { Ok: true } found ? found.Value : "";
+        var result = await c.Run(signOut, default);
+        if (!result.Ok) return PageResult.Fail(result.Error!);
+        if (away.Length > 0)
+        {
+            try { return PageResult.SignedOutAway(away); }
+            catch (ArgumentException) { /* an address the hub gave that is not one to follow: the plain sign-out */ }
+        }
+        return PageResult.SignedOut("/sign-in");
+    }
+}

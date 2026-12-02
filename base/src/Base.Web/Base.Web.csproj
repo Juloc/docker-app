@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- what a web project gets by itself; this one is a plain library so that it can be copied and referenced -->
+    <Using Include="Microsoft.AspNetCore.Builder" />
+    <Using Include="Microsoft.AspNetCore.Hosting" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Using Include="Microsoft.AspNetCore.Routing" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Base.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Migrations\*.sql" LogicalName="migrations/web/%(Filename)%(Extension)" />
+    <!-- the texts of the base's own pages (the door, the account, the people, the settings, the connections), read by Base.Ui at start -->
+    <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" />
+    <!-- the version of the base travels inside this library (about and health name it) -->
+    <EmbeddedResource Include="..\..\VERSION" LogicalName="base/VERSION" />
+    <!-- the catalogue shows the C# of its examples, read from the very file that runs them (KIT-02) -->
+    <EmbeddedResource Include="Catalogue\CatalogueExamples*.cs" LogicalName="catalogue/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- checks the signed tokens of the central sign-in (CODE-03: signatures are never checked by our own code) -->
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Base.Accounts\Base.Accounts.csproj" />
+    <!-- the pages of the base on 1.0 (the door) are written with its components -->
+    <ProjectReference Include="..\Base.Ui\Base.Ui.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,91 @@
+using Base.Accounts;
+using Base.Core;
+using Base.Service;
+using Base.Ui;
+
+namespace Base.Web.Pages;
+
+/// <summary>
+/// A new authenticator, step by step (AUTH-07, AUTH-10). Step 1 asks for the current password and makes a new key; its answer is step 2, never a redirect: the key as text and as a QR code drawn by the server, and the form for the first
+/// code. Step 2 sends the code; its answer is the NEW recovery codes, shown once and never after a redirect or a reload (the old codes are dead, the other devices are signed out). A wrong code shows step 2 again without the key (it was shown
+/// once and is not kept; the key the person scanned stays valid for ten minutes). A person of the hub has no authenticator here and goes back to the account.
+/// </summary>
+// Budget: the proof and the new secret with its recovery codes are Execute logic on its own connections (16 trips), PERF-02.
+[Budget(Calls = 3, Trips = 16)]
+[Page("/account/authenticator", Permissions.Session, MaxBody = 4096)]
+internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenticator finish) : Page
+{
+    private TotpStart? _started;
+    private string[]? _codes;
+    private bool _stepTwo;
+
+    public override ValueTask Load(PageContext c)
+    {
+        if (c.Caller!.ViaHub) c.Redirect("/account");
+        return ValueTask.CompletedTask;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        if (form.Get("step") != "2")
+        {
+            var started = await c.Run(begin, new BeginAuthenticatorInput(form.Get("current")));
+            if (!started.Ok) return PageResult.Again(started.Error!);
+            _started = started.Value;
+            _stepTwo = true;
+            return PageResult.Render();
+        }
+        var done = await c.Run(finish, new FinishAuthenticatorInput(form.Get("code")));
+        if (done.Ok)
+        {
+            _codes = done.Value;
+            return PageResult.Render();
+        }
+        var error = done.Error!;
+        // the wrong code stands at the code's own field, as the 0.x dialog showed it
+        if (error.Code == "totp.wrong") error = new Error(error.Kind, error.Code, error.Message, new Dictionary<string, string> { ["code"] = "totp.wrong" }, error.RetryAfter);
+        return PageResult.Again(error);
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("account.totp");
+        const string id = "totp-form";
+        if (_codes is not null)
+        {
+            page.AddDialog(new DialogCard("setup.recovery_title", "/account",
+                [
+                    new Notice("ok", new T("account.totp_done")),
+                    new Muted("setup.recovery_intro"),
+                    new El(Tag.Div, [.. _codes.Select(code => (IComponent)new El(Tag.Span, new Text(code)))]).Class("codes"),
+                ],
+                [], [new LinkButton("/account", "account.codes_saved", ButtonKind.Primary)]));
+            return;
+        }
+        if (!_stepTwo && Form.Value("step") != "2")
+        {
+            page.AddDialog(new DialogCard("account.totp", "/account",
+                [
+                    new ProblemNotice(Form.Problem),
+                    new Form("/account/authenticator",
+                        new Muted("account.totp_intro"),
+                        new FormControl("current", "account.current", Form, ControlKind.Password).Hints("current-password").Required().NoEcho().Autofocus()) { Id = id },
+                ],
+                [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet), new Button("common.next") { FormId = id }]));
+            return;
+        }
+        var parts = new List<IComponent> { new ProblemNotice(Form.Problem), new HiddenField("step", "2") };
+        if (_started is { } s)
+        {
+            parts.Add(new El(Tag.Div,
+                new QrCode(s.Uri, "setup.qr_label"),
+                new El(Tag.P, new T("setup.secret_hint")).Class("field-hint").Class("center"),
+                new El(Tag.Div, new El(Tag.Code, new Text(Web.Door.Groups.OfFour(s.Secret))).Class("secret").Class("grow")).Class("line")).Class("stack").Class("s"));
+        }
+        else parts.Add(new Muted("setup.totp_retry"));
+        parts.Add(new FormControl("code", "setup.totp_code", Form).LabelHidden().InputClass("code").Hints("one-time-code", "numeric").Raw().Required().NoEcho().Autofocus());
+        page.AddDialog(new DialogCard("account.totp", "/account",
+            [new Form("/account/authenticator", [.. parts]) { Id = id }],
+            [], [new LinkButton("/account/authenticator", "common.back", ButtonKind.Quiet), new Button("account.totp_confirm") { FormId = id }]));
+    }
+}

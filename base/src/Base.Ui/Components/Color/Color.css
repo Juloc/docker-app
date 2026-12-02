@@ -1,0 +1,2 @@
+/* <b-color> is the field of the colour choice itself (class field); the swatches are base.css. A custom element is inline by default, so it is made a column like every field. */
+b-color { display: flex; flex-direction: column; gap: 6px; }

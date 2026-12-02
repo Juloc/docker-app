@@ -1,0 +1,191 @@
+using System.Globalization;
+using Base.Ui;
+using Base.Web.Pages;
+
+namespace Base.Web.Catalogue;
+
+/// <summary>
+/// The examples of step 7b of the kit: the chart, the live feed, the day list, the category picker, the side panel and the file drop. Each is a server component with a working first state; the script adds only what
+/// a live view needs. The class is partial so each step's examples stand in a file of their own; the code shown under an example is cut from this file as from the other.
+/// </summary>
+internal static partial class CatalogueExamples
+{
+    // ---- Parts with script (step 7b) ----
+
+    [Example("Parts with script", "Chart", "A stacked area chart drawn on the server: smooth layers in the category colours (or a tone: ok, warn, danger, as the third layer here, and neutral for a series that is neither good nor bad, the last one), three guide lines with their numbers (four round steps, whole numbers for counts), an axis, a legend and a sentence and a hidden table for a screen reader. The title of a tip is a text key with values (ChartPoint.TitleKey and TitleValues), so it follows the person's language. With script a dark tip with every value follows the pointer, a tap and the arrow keys, and the keys of the legend become buttons that hide or show a layer (the scale stays, the table keeps every value). Without script that is the whole chart and the legend is plain text.", typeof(Chart), typeof(ChartSeries), typeof(ChartPoint))]
+    private static IComponent ChartExample()
+    {
+        // show
+        string[] months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        double[][] values =
+        [
+            [820, 340, 120], [820, 310, 160], [820, 360, 90], [830, 420, 210], [830, 390, 140], [830, 450, 80],
+            [830, 480, 260], [830, 430, 190], [840, 400, 150], [840, 460, 120], [840, 520, 310], [840, 610, 380],
+        ];
+        var points = new ChartPoint[months.Length];
+        for (var i = 0; i < months.Length; i++) points[i] = new ChartPoint(months[i], [.. values[i], 60 + i * 8]) { TitleKey = "catalog.live.chart.month", TitleValues = [("month", months[i]), ("year", "2026")] };
+        return new Chart("catalog-chart", [ChartSeries.Keyed("catalog.live.chart.rent"), new("Food"), new("Fun", Tone: "danger"), new("Other", Tone: "neutral")], points) { TitleKey = "catalog.live.chart.title" };
+        // end
+    }
+
+    [Example("Parts with script", "Live feed", "Rows with a colour dot, the newest first. The server writes the first rows, so without script it is a plain list. With a Stream (the address of a server-sent event stream of the app, whose events are one row each, written with LiveFeed.Row) and script the element follows it, a button pauses it and counts the rows that wait. This example has no stream, so it shows the plain state.", typeof(LiveFeed), typeof(FeedItem), typeof(FeedTone))]
+    private static IComponent LiveFeedExample()
+    {
+        // show
+        FeedItem[] items =
+        [
+            new("Backup finished", FeedTone.Ok, Sub: "12 files, 3.4 MB", Time: "10:42", Href: "/base/catalog", MarkKey: "catalog.live.feed.new"),
+            new("Disk almost full", FeedTone.Warn, Sub: "91 % of 40 GB used", Time: "10:31"),
+            new("Sign-in from a new device", FeedTone.Info, Time: "10:12", Meta: "192.0.2.17"),
+            new("Update failed", FeedTone.Danger, Sub: "The package source did not answer", Time: "09:58"),
+            new("Idle", FeedTone.Muted, Time: "09:00"),
+        ];
+        return new LiveFeed("catalog.live.feed.label", items) { TitleKey = "catalog.live.feed.title" };
+        // a feed that follows events: new LiveFeed(label, items) { Stream = "/events" } and, in the stream, data: <the markup of LiveFeed.Row(texts, item)>
+        // end
+    }
+
+    [Example("Parts with script", "Live region", "A piece of the page that is asked for again when the live stream names it. The page writes the piece as it is at load, so without script that is the page. With script the element follows the page's stream (one connection per address, shared with a live feed) and, when the event region names it (LiveHub.PublishRegion), asks the part again, keeps what is equal, replaces what changed and glows; it never empties itself, so nothing moves. This example has no stream, so it shows the plain state.", typeof(LiveRegion))]
+    private static IComponent LiveRegionExample()
+    {
+        // show
+        return new LiveRegion("tiles", "/base/catalog", null,
+            new El(Tag.Div, new NumberBox(Ic.Clock, 12, "catalog.live.region.open"), new NumberBox(Ic.Check, 40, "catalog.live.region.done")).Class("cat-grid"));
+        // a page with a stream: new LiveRegion("tiles", "/parts/tiles", "/api/live/overview", <the part's own components>), and a write publishes hub.PublishRegion(topic, "tiles")
+        // end
+    }
+
+    private sealed record Spend(Guid Id, DateOnly Day, string Name, string Place, decimal Amount);
+
+    // the example's own "today" (made-up data; an app takes it from its TimeProvider in the person's zone)
+    internal static readonly DateOnly Today = new(2026, 11, 30);
+
+    private static Spend[] Spending(int firstDay, int lastDay)
+    {
+        string[] names = ["Groceries", "Train ticket", "Coffee", "Rent", "Book", "Pharmacy", "Cinema", "Fuel", "Bakery", "Gift"];
+        string[] places = ["Corner market", "Rail company", "Station kiosk", "Landlord", "Book shop", "Pharmacy", "Cinema", "Fuel station", "Bakery", "Gift shop"];
+        var rows = new List<Spend>();
+        for (var d = firstDay; d <= lastDay; d++)
+            for (var k = 0; k < 2 + d % 2; k++)
+            {
+                var n = (d * 3 + k) % names.Length;
+                rows.Add(new Spend(new Guid(d, (short)k, 0, 0, 0, 0, 0, 0, 0, 0, 0), Today.AddDays(-d), names[n], places[n], -Math.Round(3.4m + (d * 7 + k * 11) % 58 + n * 1.35m, 2)));
+            }
+        return [.. rows];
+    }
+
+    private static string Money(decimal v) => v.ToString("0.00", CultureInfo.InvariantCulture);
+
+    [Example("Parts with script", "Day list", "Rows grouped by day, written straight into the buffer: every day is a card whose band (the day, its sum) sticks under the top bar. Without script 'Earlier days' is a real link with a cursor in its address; with script the earlier days load in place when the end comes near (through a Part, which answers days as a fragment) and the place is kept. Choosing rows is the plain form of the table: a check box in every row; with script the boxes appear after Select and a bar shows the count.", typeof(DayList<>), typeof(DayMore), typeof(TableSelection<>))]
+    private static IComponent DayListExample()
+    {
+        // show
+        var rows = Spending(0, 3);
+        return new DayList<Spend>(rows, static r => r.Day, "catalog.live.days.label", static (ref Html h, Spend r) => h.Text(r.Name))
+        {
+            Sub = static (ref Html h, Spend r) => h.Text(r.Place),
+            Amount = static (ref Html h, Spend r) => h.Text(Money(r.Amount)),
+            DayValue = static (ref Html h, IReadOnlyList<Spend> all, int from, int count) =>
+            {
+                var sum = 0m;
+                for (var i = from; i < from + count; i++) sum += all[i].Amount;
+                h.Text(Money(sum));
+            },
+            Link = static (ref Html h, Spend r) => h.SetUrl(Attr.Href, "/base/catalog?spend=", r.Id),
+            Today = Today,
+            Earlier = new DayMore("/base/catalog/days", Part: "/base/catalog/days"),
+            Selection = new TableSelection<Spend>("/base/catalog", "spend", static (ref Html h, Spend r) => h.SetValue(Attr.Value, r.Id), new BulkAction("common.delete", "delete", Ic.Trash, ButtonKind.QuietDanger)),
+        };
+        // the part that answers the earlier days: a class with [Part(route, permission)] whose Define returns the same list with Fragment = true (see CatalogueDaysPart)
+        // end
+    }
+
+    [Example("Parts with script", "Day list without a date", "Rows that have no day (Undated) form a last group 'No date' at the end of the list, after the oldest day. The list's own Select button is left out (SelectInBar) and the page puts a DaySelectButton into its action bar; with script it starts choosing as the list's own button does (here the bar is held in its box). Without script the button is not shown and the plain form works as before.", typeof(DaySelectButton))]
+    private static IComponent DayListInBarExample()
+    {
+        // show
+        var rows = new List<Spend>(Spending(0, 1)) { new(new Guid(99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), default, "Insurance (date open)", "Agency", -41.00m) };
+        return new El(Tag.Div,
+            new DayList<Spend>(rows, static r => r.Day, "catalog.live.days.label", static (ref Html h, Spend r) => h.Text(r.Name))
+            {
+                Sub = static (ref Html h, Spend r) => h.Text(r.Place),
+                Amount = static (ref Html h, Spend r) => h.Text(Money(r.Amount)),
+                Today = Today,
+                Id = "days-bar",
+                Undated = static r => r.Day == default,
+                SelectInBar = true,
+                Selection = new TableSelection<Spend>("/base/catalog", "spend-bar", static (ref Html h, Spend r) => h.SetValue(Attr.Value, r.Id), new BulkAction("common.delete", "delete", Ic.Trash, ButtonKind.QuietDanger)),
+            },
+            new ActionBar(null, null, new DaySelectButton("days-bar"), new LinkButton("/base/catalog", "catalog.btn.primary", ButtonKind.Primary)));
+        // end
+    }
+
+    [Example("Parts with script", "Category picker", "A page: a search field, the latest used as chips, then the tree (a root and its children, each with its round mark), 'No category' first, 'New category' last as a link. Every row is a real radio button (one choice) or check box (several) in a plain form, so it works without script; the search is a plain GET, and its answer is the flat list of matches with the parent in grey (the second one). With script the tree narrows as you type, a single choice is finished by choosing, a root ticks its children and can be folded. The latest used come from the app, not from the browser.", typeof(CategoryPicker), typeof(PickerItem))]
+    private static IComponent CategoryPickerExample()
+    {
+        // show
+        PickerItem[] items =
+        [
+            new("food", "Food", Colour: 2, Icon: "cart"),
+            new("groceries", "Groceries", "food", 2, "cart"),
+            new("bakery", "Bakery", "food", 2, "fork"),
+            new("home", "Home", Colour: 0, Icon: "house-loan"),
+            new("rent", "Rent", "home", 0, "house-loan"),
+            new("energy", "Energy", "home", 0, "bolt"),
+            new("transport", "Transport", Colour: 4, Icon: "bus"),
+            new("fuel", "Fuel", "transport", 4, "fuel"),
+            new("fun", "Fun", Colour: 6, Icon: "ticket"),
+        ];
+        return new El(Tag.Div,
+            new CategoryPicker("/base/catalog", "category", items) { SearchAction = "/base/catalog", Fields = [("tx", "42")], Value = "bakery", Recent = ["bakery", "fuel", "rent"], NewHref = "/base/catalog", CancelHref = "/base/catalog" },
+            new CategoryPicker("/base/catalog", "several", items) { SearchAction = "/base/catalog", Query = "ba", Multiple = true, Selected = ["bakery"], AlwaysKey = "catalog.live.picker.always" }).Class("stack");
+        // end
+    }
+
+    [Example("Parts with script", "Side panel", "A page first: the address opens the panel and its close link is the address without it. On a wide screen it is docked at the right and the page narrows beside it; on a phone it is a full sheet over the page with a back arrow. With script it takes the focus and Escape closes it. Here it is held in its box (Held), which a page never sets.", typeof(SidePanel))]
+    private static IComponent SidePanelExample()
+    {
+        // show
+        return new SidePanel("/base/catalog", new El(Tag.P, new T("catalog.live.panel.text")))
+        {
+            TitleKey = "catalog.live.panel.title",
+            Foot = new El(Tag.P, new T("catalog.live.panel.foot")).Class("muted"),
+            Held = true,
+        };
+        // end
+    }
+
+    [Example("Parts with script", "File drop", "A real file input in a real form (multipart, the session's token first), so it works without script. With script the field takes dropped files (it lights up while you drag over it), a button opens the chooser, the chosen files are listed with their sizes and can be removed, and a file that does not fit is refused in words. This form posts to the catalogue, whose body limit is 64 KiB: an upload page needs a larger MaxBody and reads c.Request.Form.Files. Folder chooses a whole folder: each file arrives with its path inside it, and UploadPaths.Read checks them (no .. , no absolute path, no backslash, no control characters, caps on depth, count and bytes).", typeof(FileDrop), typeof(UploadPaths))]
+    private static IComponent FileDropExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new FileDrop("/base/catalog", "file") { HintKey = "catalog.live.drop.hint", Accept = ".csv,.txt", Multiple = true },
+            new FileDrop("/base/catalog", "site") { Folder = true, Id = "drop-folder", HintKey = "catalog.live.drop.folder_hint" }).Class("stack");
+        // end
+    }
+}
+
+/// <summary>The earlier days of the catalogue's day list: a part like any other (its own route and permission, one component), asked for by the list's script and, when somebody opens its address, a small page of its own.</summary>
+[Part("/base/catalog/days", Base.Service.Permissions.Session)]
+internal sealed class CatalogueDaysPart : Part
+{
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+
+    public override string? TitleKey => "catalog.title";
+
+    public override IComponent Define()
+    {
+        // made-up rows again: four older days, the last page (no further link)
+        string[] names = ["Dinner", "Taxi", "Flowers", "Phone", "Lunch", "Tea"];
+        var rows = new List<(DateOnly Day, string Name, decimal Amount)>();
+        for (var d = 4; d <= 7; d++)
+            for (var k = 0; k < 2; k++) rows.Add((CatalogueExamples.Today.AddDays(-d), names[(d + k * 2) % names.Length], -(8.5m + d * 3 + k * 6)));
+        return new DayList<(DateOnly Day, string Name, decimal Amount)>(rows, static r => r.Day, "catalog.live.days.label", static (ref Html h, (DateOnly Day, string Name, decimal Amount) r) => h.Text(r.Name))
+        {
+            Amount = static (ref Html h, (DateOnly Day, string Name, decimal Amount) r) => h.Text(r.Amount.ToString("0.00", CultureInfo.InvariantCulture)),
+            Today = CatalogueExamples.Today,
+            Fragment = true,
+        };
+    }
+}

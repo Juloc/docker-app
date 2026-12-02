@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- the tests are short; a cancellation token on every call adds nothing -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <ProjectReference Include="..\..\src\DockerApp\DockerApp.csproj" />
+    <!-- the guard of the database tests (TEST-01) lies one folder up, as new-app.sh writes it -->
+    <Compile Include="..\TestDbGuard.cs" Link="TestDbGuard.cs" />
+    <!-- the rows of the page budget test: made-up data, 10 000 of them -->
+    <None Include="budget-seed.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

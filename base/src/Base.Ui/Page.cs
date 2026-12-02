@@ -1,0 +1,353 @@
+using Base.Core;
+using Base.Service;
+
+namespace Base.Ui;
+
+/// <summary>
+/// The route and the permission of a page. A page without a permission cannot be made: the guard of every page is in this attribute (SEC-03).
+/// A page that needs no session says so with <see cref="Public"/> in the place of the permission, so it can never be public by forgetting.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = false)]
+public sealed class PageAttribute : Attribute
+{
+    /// <summary>In the place of the permission: this page is open to everybody, signed in or not (the sign-in page, an about page).</summary>
+    public const string Public = "*";
+
+    public string Route { get; }
+    public string Permission { get; }
+    public bool IsPublic => Permission == Public;
+
+    /// <summary>The largest body of a post to this page. A form is small; the door's pages take 4 KiB, as the 0.x door did.</summary>
+    public int MaxBody { get; init; } = DefaultMaxBody;
+
+    public const int DefaultMaxBody = 64 * 1024;
+
+    /// <summary>The page takes a post and shows nothing at a get (a sign-out button has no page of its own): a get answers 405.</summary>
+    public bool PostOnly { get; init; }
+
+    /// <summary>
+    /// A page that another site sends a person to (the consent page of connect, CONTRACT-03). The session cookie is <c>SameSite=Strict</c> (AUTH-02), so a visit that arrives from another site carries none even for a person who is signed in here;
+    /// asking them to sign in again would be wrong. With this, a visit without a session that may be such an arrival (<c>Sec-Fetch-Site</c> says <c>cross-site</c>, or the browser says nothing) is answered ONCE with a page of ours that moves on to
+    /// the same address (<see cref="GoOn"/>): that visit starts on our own site, so the cookie comes with it. The address carries <see cref="BounceMark"/>, so there is at most one bounce; a visit that still has no session goes to the sign-in page as any page does.
+    /// </summary>
+    public bool BounceCrossSite { get; init; }
+
+    /// <summary>
+    /// The page is never shown in a frame, not even by the connected hub of an app that is <c>Embeddable</c> (SEC-01): its answers carry <c>frame-ancestors 'none'</c> and <c>X-Frame-Options: DENY</c> whatever the app allows. For a page with a button that hands
+    /// out something (the consent page of connect, CONTRACT-03), where a frame is a way to click it unseen.
+    /// </summary>
+    public bool NeverFramed { get; init; }
+
+    /// <summary>The query field that marks a visit as already bounced once.</summary>
+    public const string BounceMark = "_bounced";
+
+    /// <summary>
+    /// The fields of this page's form that are kept when a post is answered with "confirm it is you first" and shown again when the person comes back (AUTH-15). Nothing is kept unless it is named here: the page says on purpose which fields are
+    /// plain text of the person's own (a name, a note, a host). A password, a control that shows no value (<c>NoEcho</c>) or a hidden field can never be named: the page fails when it is written.
+    /// </summary>
+    public string[] KeepOnStepUp { get; init; } = [];
+
+    /// <summary>
+    /// When a post of this page is answered with "confirm it is you first" (AUTH-15), the server keeps the whole post (its fields, secrets too, in its memory only, for this session, five minutes, once) and, after the proof, runs the page's <c>Post</c> again itself,
+    /// so one press is enough. On by default; a page whose <c>Post</c> reads from <see cref="PageContext.Request"/> something that only the original request had (a header, an upload) turns it off, and the person presses again as before.
+    /// </summary>
+    public bool ResumeOnStepUp { get; init; } = true;
+
+    public PageAttribute(string route, string permission)
+    {
+        if (string.IsNullOrWhiteSpace(route) || route[0] != '/') throw new ArgumentException("A page route starts with a slash.", nameof(route));
+        if (string.IsNullOrWhiteSpace(permission)) throw new ArgumentException("A page names its permission.", nameof(permission));
+        Route = route;
+        Permission = permission;
+    }
+}
+
+/// <summary>What a page may ask for. A page over a budget logs one warning; the tests fail it. Declare more only with a reason.</summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = false)]
+public sealed class BudgetAttribute : Attribute
+{
+    public int Calls { get; init; } = 3;
+    public int Trips { get; init; } = 3;
+    public int Kb { get; init; } = 100;
+
+    /// <summary>True for the budget a page gets when it declares none (made by the runner, never by an attribute). A page that declares one tells it in <c>X-Base-Budget</c> as <c>declared=1</c>; the page budget test needs it for a page whose Execute service reaches the database (PERF-02).</summary>
+    internal bool IsDefault { get; init; }
+
+    /// <summary>The time the server may take, warm, in ms; 0 is the default of the kind (30 for a page, 100 for a part). Measured and reported by the walkthrough, never a gate in CI (PERF-01).</summary>
+    public int Ms { get; init; }
+}
+
+/// <summary>
+/// A page loads, then renders: <see cref="Load"/> fetches all data (it may await), <see cref="Define"/> builds the frame and awaits nothing and
+/// touches no data. A new instance is made for every request, so a page keeps what it loaded in its fields. Pages call services, never SQL.
+/// </summary>
+public abstract class Page
+{
+    public abstract ValueTask Load(PageContext c);
+
+    public abstract void Define(PageBody page);
+
+    /// <summary>
+    /// What a page does with a form posted to it, after the guard has let it through (a session, the permission, the origin and the form token, SEC-04).
+    /// A page that overrides it takes POST at its route; one that does not answers 405. Call services through <c>c.Run</c>, then answer with
+    /// <see cref="PageResult.Redirect"/> or, when the input was wrong, <see cref="PageResult.From"/> the error.
+    /// </summary>
+    public virtual ValueTask<PageResult> Post(PageContext c, FormData form) => ValueTask.FromResult(PageResult.Fail(Error.Invalid("invalid", "This page takes no form.")));
+
+    /// <summary>The entered values and the errors of a failed post, while <see cref="Define"/> runs (empty on a first visit). Give it to the fields.</summary>
+    protected FormState Form { get; private set; } = FormState.Empty;
+
+    /// <summary>The fields the page's attribute keeps across a step-up; set by the pipeline when the page is made.</summary>
+    internal IReadOnlySet<string>? KeepNames { get; set; }
+
+    internal void SetForm(FormState state) { Form = state; state.Keep = KeepNames; }
+
+    internal void Begin(IReadOnlySet<string>? keep)
+    {
+        KeepNames = keep;
+        if (keep is not null) SetForm(new FormState(null, null));
+    }
+
+    internal FormState PostedForm => Form;
+}
+
+/// <summary>What a page knows of its request.</summary>
+public sealed class PageContext
+{
+    private readonly RequestScope _scope;
+    private readonly Microsoft.AspNetCore.Http.HttpRequest _request;
+
+    private readonly ResumedPost? _resumed;
+    private readonly Dictionary<string, Microsoft.Extensions.Primitives.StringValues>? _resumedQuery;
+    private readonly ResumeMemory? _memory;
+
+    internal PageContext(RequestScope scope, Caller? caller, Microsoft.AspNetCore.Http.HttpRequest request, CancellationToken ct, ResumedPost? resumed = null, ResumeMemory? memory = null)
+    {
+        _scope = scope;
+        Caller = caller;
+        _request = request;
+        Ct = ct;
+        _resumed = resumed;
+        _resumedQuery = resumed is null ? null : Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(resumed.Query);
+        _memory = memory;
+    }
+
+    /// <summary>
+    /// Whether this person's session still keeps the post that the resume id (<c>resume</c> of the confirm page's address) names; false for no id, a wrong one, one of another session, or an old one. Takes nothing and tells nothing else: the kept post is never readable.
+    /// </summary>
+    public bool ResumeKept(string? id) => Caller is { } c && _memory?.Exists(c.SessionId, id) == true;
+
+    /// <summary>Who asks. Null only on a public page that someone opens without a session.</summary>
+    public Caller? Caller { get; }
+
+    public CancellationToken Ct { get; }
+
+    /// <summary>The request itself (its cookies, headers, and for an upload <c>Request.Form.Files</c>; the text fields of a post come as <see cref="FormData"/>). What a page reads from the address goes through <see cref="Query"/> and <see cref="Route"/>, which are the checked ways.</summary>
+    public Microsoft.AspNetCore.Http.HttpRequest Request => _request;
+
+    /// <summary>Whether the caller has this permission (in memory). A page uses it to show or hide what only some people may do; the service still checks.</summary>
+    public bool Allows(string permission) => _scope.Allows(permission);
+
+    /// <summary>Set by <see cref="Fail"/>: the answer is then this error and nothing is rendered.</summary>
+    public Error? Error { get; private set; }
+
+    public string? Query(string name)
+    {
+        // a post that is run again after a proof (AUTH-15) reads the address of the original post
+        if (_resumedQuery is not null) return _resumedQuery.TryGetValue(name, out var kept) ? kept.ToString() : null;
+        return _request.Query.TryGetValue(name, out var v) ? v.ToString() : null;
+    }
+
+    /// <summary>The person cancelled: drops the post this session keeps under the id (the confirm page's Cancel). Another session's id does nothing.</summary>
+    public void ResumeDrop(string? id) { if (Caller is { } c) _memory?.Drop(c.SessionId, id); }
+
+    /// <summary>A value of the query that was given exactly once; null when it is missing or given more than once (nobody may hide a second value behind the first). Reads the address of the original post when a post is run again after a proof (AUTH-15).</summary>
+    public string? QueryOnce(string name)
+    {
+        var values = _resumedQuery is not null ? (_resumedQuery.TryGetValue(name, out var kept) ? kept : default) : (_request.Query.TryGetValue(name, out var v) ? v : default);
+        return values.Count == 1 ? values[0] : null;
+    }
+
+    /// <summary>A value of the page's route (<c>/items/{id:guid}</c>), as text; null when the route has no such value.</summary>
+    public string? Route(string name) =>
+        _resumed is not null ? (_resumed.Route.TryGetValue(name, out var kept) ? kept : null)
+        : _request.RouteValues.TryGetValue(name, out var v) ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : null;
+
+    /// <summary>A route value that is an id; null when it is missing or not an id (a route written with <c>:guid</c> never lets one through).</summary>
+    public Guid? RouteGuid(string name) => Guid.TryParse(Route(name), out var id) ? id : null;
+
+    public Guid? QueryGuid(string name) => Guid.TryParse(Query(name), out var id) ? id : null;
+
+    /// <summary>A whole number of the query, or null when it is missing or not a number.</summary>
+    public int? QueryInt(string name) => int.TryParse(Query(name), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
+
+    /// <summary>A yes or no of the query: <c>1</c> is true, <c>0</c> is false, anything else (or nothing) is null.</summary>
+    public bool? QueryFlag(string name) => Query(name) switch { "1" => true, "0" => false, _ => null };
+
+    /// <summary>The path and the query of this request, where a form of the page returns to (the 0.x person menu came back to the same page too).</summary>
+    public string Here => RequestChecks.LocalOrNull(_resumed is not null ? _resumed.PathAndQuery : _request.Path.ToUriComponent() + _request.QueryString.ToUriComponent()) ?? "/";
+
+    public async ValueTask<Result<TOut>> Run<TIn, TOut>(Service<TIn, TOut> service, TIn input)
+    {
+        var result = await _scope.Run(service, input, Ct);
+        // a service with a step-up that the session has not confirmed: the pipeline, not the page, leads to the confirm page and back (AUTH-15), whatever the page does with the error
+        if (!result.Ok && result.Error!.Code == StepUpRule.NeededCode) StepUp = result.Error;
+        return result;
+    }
+
+    /// <summary>Set when a service refused the call because the session has no fresh proof (see <see cref="StepUpRule"/>); the answer is then a redirect to the confirm page.</summary>
+    internal Error? StepUp { get; private set; }
+
+    /// <summary>The status of the page when it is shown (200 unless the page says otherwise: a link that leads nowhere is 404). Set by <see cref="Respond"/>.</summary>
+    internal int? StatusCode { get; private set; }
+
+    /// <summary>Shows the page with this status instead of 200 (the card of a dead invitation link is a 404, as the page shows it).</summary>
+    public void Respond(int status) => StatusCode = status;
+
+    /// <summary>The address of this server as the client reached it, <c>scheme://host</c>: what a page needs to show a full link (the invitation link of an administrator).</summary>
+    public string Origin => $"{_request.Scheme}://{_request.Host}";
+
+    /// <summary>Gives up: the request ends with this error (a status and a short text).</summary>
+    public void Fail(Error error) => Error = error;
+
+    /// <summary>Set by <see cref="Redirect"/>: the answer is then a 303 to this path and nothing is rendered.</summary>
+    public string? RedirectTo { get; private set; }
+
+    /// <summary>
+    /// Does not show this page: the person goes to another page of this server (a signed-in person at the sign-in page, a setup that is over). Only a path of this server;
+    /// anything else is a mistake of the code, as in <see cref="PageResult.Redirect"/>.
+    /// </summary>
+    public void Redirect(string to) =>
+        RedirectTo = RequestChecks.IsLocalPath(to) ? to : throw new ArgumentException("A redirect goes to a path of this server.", nameof(to));
+}
+
+/// <summary>
+/// The page being built: its heading (a text key, or a text of the page itself such as the title of an entry), the way back, the actions at the right of the heading, and the parts of its body.
+/// A page of a signed-in person gets the shell around it by itself (SHELL-01); <see cref="Door"/> and the error pages do not.
+/// </summary>
+public sealed class PageBody
+{
+    internal readonly List<IComponent> Children = [];
+    internal readonly List<IComponent> ActionList = [];
+    internal string? TitleKey { get; private set; }
+    internal string? TitleText { get; private set; }
+    internal string? SubKey { get; private set; }
+    internal string? SubText { get; private set; }
+    internal string? BackHref { get; private set; }
+    internal string LayoutClasses { get; private set; } = "stack";
+    internal bool IsDialog { get; private set; }
+    internal bool NoHead { get; private set; }
+
+    /// <summary>The frame of the door: the page is one card in the middle of an empty page (<c>main.auth</c>), as sign-in and setup have always looked.</summary>
+    internal bool IsDoor { get; private set; }
+
+    public PageBody Door()
+    {
+        IsDoor = true;
+        return this;
+    }
+
+    /// <summary>The heading and the title of the browser tab, a text key.</summary>
+    public PageBody Title(string key)
+    {
+        TitleKey = key;
+        TitleText = null;
+        return this;
+    }
+
+    /// <summary>The heading and the title of the tab as a text the page has itself (the title of an entry); it is encoded.</summary>
+    public PageBody TitleOf(string text)
+    {
+        TitleText = text;
+        TitleKey = null;
+        return this;
+    }
+
+    /// <summary>The second line under the heading, a text key.</summary>
+    public PageBody Sub(string key)
+    {
+        SubKey = key;
+        SubText = null;
+        return this;
+    }
+
+    public PageBody SubOf(string text)
+    {
+        SubText = text;
+        SubKey = null;
+        return this;
+    }
+
+    /// <summary>A deep page's way back: a path of this server (SHELL-01).</summary>
+    public PageBody Back(string href)
+    {
+        BackHref = href;
+        return this;
+    }
+
+    internal readonly List<(string Path, MenuBadge Badge)> Badges = [];
+
+    /// <summary>
+    /// A dot, a count or a mark on a place of the menu, from what this page has read (<see cref="MenuBadge"/>): <c>page.Badge("/inbox", MenuBadge.Of(unread))</c>. It costs no trip: the frame reads nothing of its own. A place the person may not
+    /// see shows none; a path that is no place shows none. The badge is on the pages that give it: a count on every page is a deferred part or a live channel (design 1.0, section 6).
+    /// </summary>
+    public PageBody Badge(string placePath, MenuBadge badge)
+    {
+        Badges.Add((placePath, badge));
+        return this;
+    }
+
+    /// <summary>The main action of the page, at the right of the heading (the first one is the main one).</summary>
+    public PageBody Action(IComponent action)
+    {
+        ActionList.Add(action);
+        return this;
+    }
+
+    /// <summary>The layout classes of the page: <c>stack</c> (the default), <c>narrow stack</c> (a form, a detail: lines stay readable), <c>columns</c> (cards side by side, the settings).</summary>
+    public PageBody Layout(string classes)
+    {
+        LayoutClasses = classes;
+        return this;
+    }
+
+    /// <summary>The page is a dialog written as a page (DIALOG-01): no page head, the <see cref="DialogCard"/> is the page. Use <see cref="AddDialog"/>.</summary>
+    public PageBody AddDialog(DialogCard dialog)
+    {
+        IsDialog = true;
+        NoHead = true;
+        Children.Add(dialog);
+        return this;
+    }
+
+    /// <summary>The same for a dialog a page makes of its own components (the question with a name in it, the page that shows a link once).</summary>
+    public PageBody AddDialog(IComponent dialog)
+    {
+        IsDialog = true;
+        NoHead = true;
+        Children.Add(dialog);
+        return this;
+    }
+
+    /// <summary>The same for the question before something that cannot be undone.</summary>
+    public PageBody AddDialog(Confirm confirm)
+    {
+        IsDialog = true;
+        NoHead = true;
+        Children.Add(confirm);
+        return this;
+    }
+
+    /// <summary>A page whose body starts at the top, with no page head (0.4.7: a view with no title draws none).</summary>
+    public PageBody WithoutHead()
+    {
+        NoHead = true;
+        return this;
+    }
+
+    public PageBody Add(IComponent component)
+    {
+        Children.Add(component);
+        return this;
+    }
+}

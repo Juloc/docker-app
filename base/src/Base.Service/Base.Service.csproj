@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Base.Ui" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Base.Data\Base.Data.csproj" />
+  </ItemGroup>
+</Project>

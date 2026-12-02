@@ -1,0 +1,266 @@
+using Base.Ui;
+
+namespace Base.Web.Catalogue;
+
+/// <summary>The examples of the small parts that need no script (1.0 step 7a). The same rules as in <c>CatalogueExamples.cs</c>: the C# shown is the text between <c>// show</c> and <c>// end</c> of the method.</summary>
+internal static partial class CatalogueExamples
+{
+    // ---- Lists ----
+
+    [Example("Lists", "Chips", "A row of filter chips. Each chip is a link, so the choice lives in the address and works without script. One choice links each chip to its own value; several choices link each chip to the state with itself switched.", typeof(Chips), typeof(Chip))]
+    private static IComponent ChipsExample()
+    {
+        // show
+        string[] chosen = ["pdf", "csv"];
+        return new El(Tag.Div,
+            new Chips("catalog.p7a.chips.label",
+                new Chip(Chips.Pick("/base/catalog", "kind", null), null, On: false, Text: "All"),
+                new Chip(Chips.Pick("/base/catalog", "kind", "invoice"), null, On: true, Text: "Invoices"),
+                new Chip(Chips.Pick("/base/catalog", "kind", "receipt"), null, Text: "Receipts", IconName: Ic.Bookmark)),
+            new Chips("catalog.p7a.chips.label",
+                new Chip(Chips.Toggle("/base/catalog", "type", chosen, "pdf"), null, On: true, Text: "PDF"),
+                new Chip(Chips.Toggle("/base/catalog", "type", chosen, "csv"), null, On: true, Text: "CSV"),
+                new Chip(Chips.Toggle("/base/catalog", "type", chosen, "xml"), null, Text: "XML"))).Class("stack");
+        // end
+    }
+
+    [Example("Lists", "Timeline", "Day headings and cards on a line, each with a round node that tells the state (also in words for a screen reader). The entries are one array of structs, written straight into the buffer. An entry may have a title or a line under it that is several texts joined by a dot (TitleParts and MetaParts: a key with values, a count, or words of the data), a title that is a link, link buttons and a part that folds open (the browser's own details element, no script); the writer allocates nothing for them, the page allocates the component of an entry that has a fold.", typeof(Timeline), typeof(TimelineEntry), typeof(TimelineAction))]
+    private static IComponent TimelineExample()
+    {
+        // show
+        TimelineEntry[] entries =
+        [
+            new("Today", "ok", "Backup finished", Time: "02:10", Meta: "3 files, 48 MB"),
+            new("Today", "warn", "Certificate runs out soon", Time: "01:00", Meta: "14 days left", Body: "It renews by itself a week before."),
+            new(null, "ok", null) { At = new DateTimeOffset(2026, 11, 29, 8, 15, 0, TimeSpan.Zero), TitleKey = "catalog.p7a.timeline.at", TitleValues = [("host", "a.example.com")], Meta = "Its own moment, in your zone" },
+            new(null, "ok", null)
+            {
+                At = new DateTimeOffset(2026, 11, 28, 9, 30, 0, TimeSpan.Zero),
+                TitleParts = [Words.Key("catalog.p7a.timeline.dns.a", ("name", "www")), Words.Key("catalog.p7a.timeline.dns.b", ("name", "old")), Words.Count("catalog.p7a.timeline.changes", 3)],
+                MetaParts = [Words.Data("maria@example.com"), Words.Key("catalog.p7a.timeline.kind.dns"), Words.Key("catalog.p7a.timeline.result.ok")],
+            },
+            new("Yesterday", "danger", "Sync failed", Time: "23:40", Meta: "The server did not answer")
+            {
+                Href = "/base/catalog",
+                Actions = [new TimelineAction("/base/catalog", "catalog.p7a.timeline.open"), new TimelineAction("/base/catalog", "catalog.p7a.timeline.retry", Ic.Refresh)],
+                Detail = new Text("Tried 3 times; the last answer was a timeout after 30 seconds."),
+            },
+        ];
+        return new Timeline("catalog.p7a.timeline.label", entries);
+        // end
+    }
+
+    [Example("Lists", "Toolbar", "The bar above a list: a search field, filter buttons, a menu and the active filters as chips that can be taken off (a chip says plain data, or a text of the page with values: TextKey and Values). It is a form that only asks (method get), so what is typed lands in the address; the buttons and chips are links.", typeof(Toolbar), typeof(ToolbarFilter), typeof(ToolbarChip))]
+    private static IComponent ToolbarExample()
+    {
+        // show
+        return new Toolbar("catalog.p7a.toolbar.label", "/base/catalog")
+        {
+            SearchPlaceholderKey = "catalog.p7a.toolbar.search",
+            SearchValue = "invoice",
+            Keep = [("sort", "new")],
+            Filters = [new ToolbarFilter("/base/catalog", "catalog.p7a.toolbar.status", Ic.Sliders, Count: 2)],
+            Chips = [new ToolbarChip("Paid", "/base/catalog"), new ToolbarChip("", "/base/catalog", "catalog.p7a.toolbar.from", [("date", "1 Nov <2026>")])],
+            Menu = new Menu("catalog.p7a.toolbar.more", MenuItem.Link("catalog.p7a.menu.sort_new", "/base/catalog", current: true), MenuItem.Link("catalog.p7a.menu.sort_old", "/base/catalog")),
+        };
+        // end
+    }
+
+    [Example("Lists", "Folding card", "A card whose head opens its body. It is the browser's own details element: it opens by mouse, touch and keyboard with no script, and a screen reader hears it as expanded or collapsed. Actions in the head work without opening it.", typeof(FoldCard))]
+    private static IComponent FoldCardExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new FoldCard("catalog.p7a.fold.title", new El(Tag.P, new T("catalog.p7a.fold.text")).Class("muted"))
+            {
+                SubKey = "catalog.p7a.fold.sub",
+                Lead = new Ring(3, 4),
+                Actions = [new LinkButton("/base/catalog", "catalog.p7a.fold.action", ButtonKind.Quiet)],
+            },
+            new FoldCard("catalog.p7a.fold.title", new El(Tag.P, new T("catalog.p7a.fold.text")).Class("muted")) { Open = true }).Class("stack");
+        // end
+    }
+
+    [Example("Lists", "Text steps and flow steps", "Text steps number the sentences of an instruction. Flow steps say where a flow stands: done steps carry a check (and link back), the current one is marked, the rest wait.", typeof(TextSteps), typeof(FlowSteps), typeof(FlowStep))]
+    private static IComponent StepsExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new FlowSteps("catalog.p7a.flow.label", "check",
+                new FlowStep("upload", "catalog.p7a.flow.upload", "/base/catalog"),
+                new FlowStep("check", "catalog.p7a.flow.check"),
+                new FlowStep("import", "catalog.p7a.flow.import"),
+                new FlowStep("done", "catalog.p7a.flow.done")),
+            new TextSteps(new T("catalog.p7a.step.one"), new T("catalog.p7a.step.two"), new T("catalog.p7a.step.three"))).Class("stack");
+        // end
+    }
+
+    // ---- Actions ----
+
+    [Example("Actions", "Period stepper", "A period you step through, with the kind (month, quarter, year) chosen in a small menu on its name. The state is the address: every arrow and kind is a link, and the page reads it back with Period.FromQuery. A period after Max is not offered.", typeof(PeriodStepper), typeof(Period), typeof(PeriodKind))]
+    private static IComponent PeriodStepperExample()
+    {
+        // show
+        var period = Period.FromQuery("month", "2026-11-15", today: new DateOnly(2026, 11, 30));
+        return new PeriodStepper("/base/catalog", period) { Max = new DateOnly(2026, 11, 30), Keep = [("q", "invoice")] };
+        // end
+    }
+
+    [Example("Actions", "Menu", "A small menu at a button. It is the browser's own details element, so the button opens and closes it with no script; entries are links, buttons that post, lines and headings. Script only closes it on a press outside.", typeof(Menu), typeof(MenuItem), typeof(MenuKind))]
+    private static IComponent MenuExample()
+    {
+        // show
+        return new Menu("catalog.p7a.menu.label",
+            MenuItem.Heading("catalog.p7a.menu.actions"),
+            MenuItem.Link("catalog.p7a.menu.rename", "/base/catalog", Ic.Edit),
+            MenuItem.Link("catalog.p7a.menu.share", "/base/catalog", Ic.Copy),
+            MenuItem.Separator(),
+            MenuItem.Post("catalog.p7a.menu.delete", "/base/catalog", Ic.Trash, danger: true)) { AlignStart = true };
+        // end
+    }
+
+    [Example("Actions", "Split button", "The main action and a small arrow with the alternatives, which stand above it in the shape of the whole button. An alternative is a link or a submit button that says which one was pressed.", typeof(SplitButton), typeof(SplitChoice))]
+    private static IComponent SplitButtonExample()
+    {
+        // show
+        return new Form("/base/catalog", new SplitButton(
+            new SplitChoice("catalog.p7a.split.save_apply", Name: "do", Value: "apply", IconName: Ic.Check),
+            new SplitChoice("catalog.p7a.split.save", Name: "do", Value: "save"),
+            new SplitChoice("catalog.p7a.split.discard", Href: "/base/catalog", Danger: true))) { Layout = "" };
+        // end
+    }
+
+    [Example("Actions", "Post button", "A form of one button for one item of a list (take back, resume, forget): the session's token, optional hidden values, and for a step that cannot be undone the address of the page that asks first (the button is then a link to it). In a list or a table call the static Write: it makes no object and no string per item. A table's row cell uses RowAction.Post, the same form in the look of the row.", typeof(PostButton))]
+    private static IComponent PostButtonExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new PostButton("/base/catalog", "catalog.postbutton.resume") { IconName = Ic.Refresh, Kind = ButtonKind.Tonal, Fields = [("id", "42"), ("next", "/base/catalog")] },
+            new PostButton("/base/catalog", "catalog.postbutton.take_back") { Name = "do", Value = "take-back" },
+            new PostButton("/base/catalog", "catalog.postbutton.forget") { Kind = ButtonKind.QuietDanger, IconName = Ic.Trash, ConfirmHref = "/base/catalog" }).Class("cluster");
+        // end
+    }
+
+    [Example("Actions", "Tick button", "A round button that ticks a row off in one tap. It is a small post form: it posts the state it asks for (done true or false), and the page that answers changes the row and goes back. LabelValues put the row's title into the label (\"Tick off Clean the bathroom\"), DoneAction gives a done row an address of its own (a remove), and the static Write puts it into a list without an object per row.", typeof(TickButton))]
+    private static IComponent TickButtonExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new TickButton("/base/catalog", done: false, "catalog.p7a.tick.label"),
+            new TickButton("/base/catalog", done: false, "catalog.p7a.tick.named") { LabelValues = [("title", "Clean the bathroom")] },
+            new TickButton("/base/catalog", done: true, "catalog.p7a.tick.undo") { DoneAction = "/base/catalog", LabelValues = [("title", "Clean the bathroom")] },
+            new TickRowsDemo()).Class("cluster");
+        // end
+    }
+
+    // ---- Forms ----
+
+    [Example("Lists", "Span chooser", "A span counted back from now (24 h, 7 d, 30 d, 90 d, 1 y, all) as links in the address, beside the period stepper which steps through calendar periods. A page may offer a subset (Spans) and the calendar day of the person's zone (Today). BackSpans reads the address back, also against the subset, and says where the span starts.", typeof(SpanChooser), typeof(BackSpans))]
+    private static IComponent SpanChooserExample()
+    {
+        // show
+        BackSpan[] offered = [BackSpan.Today, BackSpan.Week, BackSpan.Month, BackSpan.Quarter];
+        return new El(Tag.Div,
+            new SpanChooser("/base/catalog", BackSpans.FromQuery(null, BackSpan.Month)),
+            new SpanChooser("/base/catalog", BackSpans.FromQuery("today", BackSpan.Week, offered)) { Spans = offered }).Class("stack");
+        // end
+    }
+
+    [Example("Forms", "Check list", "Several rows with a check box each, by one name, inside a form with other fields (the table's selection is for a table; chips are links in the address, not form fields). The post carries every ticked value (FormData.GetAll); after a failed post the boxes show what was ticked and the error stands under the list.", typeof(CheckList), typeof(CheckRow))]
+    private static IComponent CheckListExample()
+    {
+        // show
+        var failed = FormState.Failed(new Dictionary<string, string> { ["_form"] = "days", ["days"] = "" }, new Dictionary<string, string> { ["days"] = "required" }, focus: false);
+        return new Form("/base/catalog", new CheckList("days", "catalog.p7a.checks.label", failed, [new("mon", "catalog.p7a.checks.mon", true), new("tue", "catalog.p7a.checks.tue"), new("wed", "catalog.p7a.checks.wed")]),
+            new Button("catalog.hint.try", ButtonKind.Tonal)) { Id = "days" };
+        // end
+    }
+
+    [Example("Forms", "Choice tiles in error", "The same tiles after a failed post: the error stands under them in words with a mark, like every other control's (FORM-02).", typeof(ChoiceTiles))]
+    private static IComponent ChoiceTilesErrorExample()
+    {
+        // show
+        var failed = FormState.Failed(new Dictionary<string, string> { ["backup"] = "" }, new Dictionary<string, string> { ["backup"] = "required" }, focus: false);
+        return new ChoiceTiles("backup", "catalog.p7a.tiles.label", failed,
+            [
+                new Tile("daily", "catalog.p7a.tiles.daily", "catalog.p7a.tiles.daily_line"),
+                new Tile("weekly", "catalog.p7a.tiles.weekly", "catalog.p7a.tiles.weekly_line"),
+            ]);
+        // end
+    }
+
+    [Example("Forms", "Two forms on a page", "A page of several forms: each Form has an Id and posts it (hidden _form). After a failed post of the second form the first keeps its own values, and the error stands in the form that was sent.", typeof(Form))]
+    private static IComponent TwoFormsExample()
+    {
+        // show
+        var failed = FormState.Failed(new Dictionary<string, string> { ["_form"] = "second", ["amount"] = "500" }, new Dictionary<string, string> { ["amount"] = "out_of_range" }, focus: false);
+        return new El(Tag.Div,
+            new Form("/base/catalog", new FormControl("title", "catalog.field.title", failed, start: "Kept as it was"), new Button("common.save")) { Id = "first" },
+            new Form("/base/catalog", new FormControl("amount", "catalog.field.amount", failed, ControlKind.Number).Range("0", "100"), new Button("common.save")) { Id = "second" }).Class("stack");
+        // end
+    }
+
+    [Example("Forms", "Choice tiles", "Two to four tiles with a title and a line, one chosen: a bigger choice than the segmented one, for options that each need a sentence. Real radio buttons, so the form posts the value with no script.", typeof(ChoiceTiles), typeof(Tile))]
+    private static IComponent ChoiceTilesExample()
+    {
+        // show
+        return new ChoiceTiles("backup", "catalog.p7a.tiles.label", FormState.Empty,
+            [
+                new Tile("daily", "catalog.p7a.tiles.daily", "catalog.p7a.tiles.daily_line"),
+                new Tile("weekly", "catalog.p7a.tiles.weekly", "catalog.p7a.tiles.weekly_line"),
+                new Tile("never", "catalog.p7a.tiles.never", "catalog.p7a.tiles.never_line"),
+            ], start: "weekly");
+        // end
+    }
+
+    // ---- Messages ----
+
+    [Example("Messages", "Flash", "An event in place: the content lights up briefly when the page is shown, then fades. Use it instead of a toast for what just happened on the page, such as the row a person added.", typeof(Flash))]
+    private static IComponent FlashExample()
+    {
+        // show
+        return new Flash(new Notice("ok", new T("catalog.p7a.flash.text")));
+        // end
+    }
+
+    // ---- Icons and marks ----
+
+    [Example("Icons and marks", "Avatar", "A round mark for who or what a row is about: a symbol on the soft colour of a category, or the first letter of a name. A picture is shown as it is; the shape is round or square (one list never mixes them), the size small, row or head.", typeof(Avatar), typeof(AvatarSize))]
+    private static IComponent AvatarExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new Avatar("Maria Example"),
+            new Avatar("Corner Bakery") { Cat = 3 },
+            new Avatar { IconName = Ic.Bookmark, Cat = 6 },
+            new Avatar("Ö Test") { Size = AvatarSize.Small },
+            new Avatar("Head") { Size = AvatarSize.Head, Cat = 1 },
+            new Avatar("Square") { Square = true, Label = "Square mark" }).Class("cluster");
+        // end
+    }
+
+    [Example("Icons and marks", "Ring, meter and spark", "A ring with a number inside (days left, a share; its words may be a text key of the person's language with {value} and {max} in it, as a label or a spark may be a key too), a bar that shows a share of a total, and a small line of values. Sizes are classes, because a page may not write a style; every one has its numbers in words for a screen reader.", typeof(Ring), typeof(Meter), typeof(Spark))]
+    private static IComponent RingMeterSparkExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new El(Tag.Div, new Ring(21, 30), new Ring(7, 30) { State = "warn", LabelKey = "catalog.p7a.ring.left", TextKey = "catalog.p7a.ring.short" }, new Ring(1, 30) { State = "danger", Text = "1d" }, new Ring(30, 30) { State = "ok" }).Class("cluster"),
+            new Meter(3200, 10000) { LabelKey = "catalog.p7a.meter.storage", Text = "3.2 of 10 GB" },
+            new Meter(92, 100) { LabelKey = "catalog.p7a.meter.storage", Tone = "danger" },
+            new Meter(3.2, 10) { LabelKey = "catalog.p7a.meter.storage", Text = "3.2 of 10 GB" },
+            new Meter(1, 1000) { LabelKey = "catalog.p7a.meter.storage", Cat = 4 },
+            new Spark([12, 40, 33, 90, 120, 80, 340, 210]) { Label = "Requests of the last 24 hours: 12 to 340" },
+            new Spark([5, 4, 6, 2, 1]) { Tone = "danger", Min = null }).Class("stack");
+        // end
+    }
+}
+
+/// <summary>What a page does for each row of a list: the static <c>TickButton.Write</c> straight into the writer, no object per row.</summary>
+internal sealed class TickRowsDemo : IComponent
+{
+    public void Write(ref Html h)
+    {
+        foreach (var title in (string[])["Write the report", "Call back"])
+            TickButton.Write(ref h, "/base/catalog", done: false, "catalog.p7a.tick.named", labelValues: [("title", title)]);
+    }
+}

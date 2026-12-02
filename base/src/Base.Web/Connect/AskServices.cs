@@ -1,0 +1,318 @@
+using Base.Accounts;
+using Base.Core;
+using Base.Data;
+using Base.Service;
+
+namespace Base.Web;
+
+/// <summary>What the person typed to start a connect: the granter's address, what kind of granter it is (<see cref="ConnectionKind"/>, the person's choice, never guessed from an answer), the rights asked and this app's own address as the browser reached it.</summary>
+public sealed record ConnectStartInput(string Granter, string Kind, string[] Scopes, string Origin);
+
+/// <summary>Where the person goes on to: the consent page of the granter, with everything the protocol needs in its address.</summary>
+public sealed record ConnectStarted(string Url);
+
+/// <summary>What came back to <c>/connect/back</c>: each field as the address carried it (null: not given or given twice), and this app's address as the browser reached it.</summary>
+public sealed record ConnectBackInput(string? Code, string? State, string? Iss, string? Error, string Origin);
+
+/// <summary>What a connect made, for the page that says so.</summary>
+public sealed record ConnectDone(string Name, string Kind, string[] Scopes, bool SignIn, bool Ai, string? AiHost = null);
+
+/// <summary>What the page of the asking half shows: the connections of this app.</summary>
+public sealed record AskView(IReadOnlyList<ConnectionRow> Connections);
+
+internal static class AskRules
+{
+    /// <summary>The rights the hub (JulOS) knows and a person may ask for from this app.</summary>
+    public static readonly string[] HubScopes = ["ai", "signin"];
+
+    public const int MaxScopes = 10;
+
+    /// <summary>The rights asked of another app: a plain list of names (comma, semicolon or space between), each a scope name (<see cref="ConnectRules.ScopeNameOk"/>), at most ten.</summary>
+    public static string[] Split(string? text) =>
+        [.. (text ?? "").Split([',', ';', ' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// Whether connecting to <paramref name="granter"/> (an origin) would replace ANOTHER hub: the stored hub connection is of another origin, or the hub's address in the settings (pasted by hand, or left by an older connect) is another one. One hub at a time:
+    /// the person unlinks the old one first, so its key is taken back there and nothing of it (the sign-in client, the AI connection) is left pointing at it.
+    /// </summary>
+    public static bool OtherHub(ConnectionRow? previous, HubConnection current, string granter) =>
+        (previous is not null && previous.Origin != granter) || (current.Url is not null && ConnectRules.OriginOf(current.Url) != granter);
+
+    /// <summary>The host of an address, for a name to show (the granter gives none).</summary>
+    public static string NameOf(string origin) => Uri.TryCreate(origin, UriKind.Absolute, out var u) ? u.Authority : origin;
+}
+
+/// <summary>The connections this app has made, never with a key. One read.</summary>
+[NoTool("part of the connect flow of the settings page")]
+public sealed class ReadConnectAsk : Service<None, AskView>
+{
+    public override ServiceInfo Info => new(Op.Read, BasePermissions.Settings, Area.Admin);
+
+    protected override async ValueTask<Result<AskView>> Run(Call<None> c) =>
+        new AskView(await c.Sql.QueryAsync(AppConnectionStore.ListSql, AppConnectionStore.Read, c.Ct));
+}
+
+/// <summary>
+/// Starts a connect (CONTRACT-03, the asking half): makes the state and the code verifier (256 random bits each), keeps them on the server (the state as a hash, the verifier sealed) bound to this session and this person for ten minutes and
+/// once, and answers the address of the granter's consent page to go on to. A dangerous step (AUTH-15): it points the app's key, and for the hub its sign-in, at another server, so a fresh proof is asked for and USED UP by it (a stolen session
+/// cannot start one). The granter's address is checked like the hub's (https, http only for this machine); this app's own address must be https or this machine as well, since the granter sends its code back there.
+/// </summary>
+[NoTool("part of the connect flow, guarded by a step-up")]
+public sealed class BeginConnectAsk(AppConnectionStore store, AppInfo info, AppRoles roles, AuditStore audit, HubKeyStore hubKeys) : Service<ConnectStartInput, ConnectStarted>
+{
+    public override ServiceInfo Info => new(Op.Write, BasePermissions.Settings, Area.Admin) { StepUp = "connect.ask", SpendsProof = true };
+
+    /// <summary>The path the granter sends the person back to: fixed for the app, so a granter that remembers a return address (CONTRACT-03) never sees it change.</summary>
+    public const string ReturnPath = "/connect/back";
+
+    protected override Error? Validate(ConnectStartInput input)
+    {
+        if (!ConnectionKind.Known(input.Kind)) return Error.Invalid("linkto.kind", "Choose the hub or another app.");
+        // the address the person goes on to must be one the page that moves on takes (https, or http to this machine by its name or address): a name that only ends in .localhost is not
+        if (HubUrl.Normalize(input.Granter) is not { } granter || ConnectRules.UriProblem(granter) is not null) return ConnectionRules.Wrong("granter", "linkto.url", "The address must be https (http only for this machine), without path.");
+        if (input.Kind == ConnectionKind.Hub)
+        {
+            if (input.Scopes.Length == 0 || !input.Scopes.All(s => AskRules.HubScopes.Contains(s, StringComparer.Ordinal))) return ConnectionRules.Wrong("want_signin", "linkto.want", "Ask for at least one right: AI or sign-in.");
+        }
+        else if (input.Scopes.Length is 0 or > AskRules.MaxScopes || !input.Scopes.All(ConnectRules.ScopeNameOk)) return ConnectionRules.Wrong("scopes", "linkto.scopes", "Name one to ten rights: letters, digits, dot, dash, underscore.");
+        if (ConnectRules.IssProblem(ConnectRules.OriginOf(input.Origin)) is not null) return Error.Invalid("connect.insecure", "Connect needs this app to be reached over https.");
+        return null;
+    }
+
+    protected override async ValueTask<Result<ConnectStarted>> Run(Call<ConnectStartInput> c)
+    {
+        var own = ConnectRules.OriginOf(c.In.Origin)!;
+        var granter = ConnectRules.OriginOf(HubUrl.Normalize(c.In.Granter))!;
+        if (granter == own) return ConnectionRules.Wrong("granter", "linkto.self", "That is this app itself.");
+        if (c.In.Kind == ConnectionKind.Hub && AskRules.OtherHub(await store.FindHubAsync(c.Ct), await hubKeys.GetAsync(c.Ct), granter))
+            return ConnectionRules.Wrong("granter", "linkto.other_hub", "This app is connected to another hub. Unlink it first.");
+        var ret = ConnectRules.Canonical(own + ReturnPath);
+        if (ret is null || ConnectRules.UriProblem(ret) is not null) return Error.Invalid("connect.insecure", "Connect needs this app to be reached over https.");
+
+        var state = ConnectRules.NewState();
+        var verifier = ConnectRules.NewVerifier();
+        await store.AddAskAsync(c.Tx, c.UserId, c.Caller.SessionId, ConnectRules.Hash(state), verifier, granter, c.In.Kind, c.In.Scopes, ret, c.Ct);
+
+        var fields = new List<(string, string?)>
+        {
+            ("app", ConnectRules.NameProblem(info.Name) is null ? info.Name.Trim() : null), ("return", ret), ("want", string.Join(",", c.In.Scopes)), ("state", state),
+            ("code_challenge", ConnectRules.S256(verifier)), ("code_challenge_method", "S256"),
+        };
+        // the extras of the hub (JulOS): the addresses its sign-in needs, the same this app's sign-in through the hub uses, and the roles of this app; only when the sign-in is asked for
+        if (c.In.Kind == ConnectionKind.Hub && c.In.Scopes.Contains("signin", StringComparer.Ordinal))
+        {
+            fields.Add(("signin_redirect", own + HubPaths.Callback));
+            fields.Add(("signin_post_logout", own + HubPaths.SignedOut));
+            fields.Add(("signin_backchannel_logout", own + HubPaths.BackChannelLogout));
+            fields.Add(("signin_roles", string.Join(",", roles.All.Select(r => r.Key))));
+        }
+        await audit.AddAsync(c.Tx, c.Caller.Name, "connect.link.start", c.Client.Address, $"{c.In.Kind} {granter} want={string.Join(",", c.In.Scopes)}", c.Ct);
+        return new ConnectStarted(ConnectRules.WithQuery(granter + "/connect", [.. fields]));
+    }
+}
+
+/// <summary>
+/// The way back of a connect (<c>GET /connect/back</c>, CONTRACT-03): takes the ask of the state (this session, this person, ten minutes, once; the row is gone after it, whatever follows), compares <c>iss</c> with the exact origin the person was sent to
+/// (RFC 9207: a code is never given to another granter), then exchanges the code server to server and stores what came back. The answer is bound to the granter the person typed: its <c>base</c> and the sign-in client's issuer must be exactly that origin, so
+/// the key, the sign-in and every server call of the hub go where the person saw. Only what was ASKED and GRANTED (the answer's scopes cut to what was asked) is stored: for the hub the key and its address (<c>hub.api_url</c>, <c>hub.app_key</c>), the sign-in
+/// client and the AI's own connection (<c>ai.*</c>; its address may be another origin, the system app <c>ai</c> has its own, so it passes the same address guard, is named in the history and shown to the person); for another app a connection with its key
+/// sealed (<see cref="AppConnections"/>). One hub at a time: a connect to another hub than the stored one is refused. What is stored is written row first (so unlinking can always take it back) and not under the request's cancellation, so a browser that goes
+/// away leaves nothing half done. Every step is a line in the history, never the state, a code, a verifier or a key. Execute: it calls another server and the stores own their statements (a comment for the budget, PERF-02).
+/// </summary>
+[NoTool("part of the connect flow: it stores a key it just received")]
+public sealed class FinishConnectAsk(AppConnectionStore store, ConnectClient client, HubKeyStore hubKeys, HubSettingsStore hubSettings, HubDirectory directory, AuditStore audit) : Service<ConnectBackInput, ConnectDone>
+{
+    public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { Danger = Danger.Dangerous };
+
+    private static Error Fail(string outcome, string message) => new(ErrorKind.Conflict, ConnectOutcome.Prefix + outcome, message);
+
+    protected override async ValueTask<Result<ConnectDone>> Run(Call<ConnectBackInput> c)
+    {
+        var who = c.Caller.Name;
+        var ip = c.Client.Address;
+        var @in = c.In;
+        var ask = ConnectRules.StateShape(@in.State) ? await store.TakeAskAsync(ConnectRules.Hash(@in.State!), c.Caller.SessionId, c.UserId, c.Ct) : null;
+        if (ask is null)
+        {
+            await audit.AddAsync(who, "connect.link.failed", ip, "no open ask (ran out, used or not yours)", c.Ct);
+            return Fail(ConnectOutcome.Expired, "This link has expired. Please connect again.");
+        }
+        async ValueTask<Result<ConnectDone>> Failed(string outcome, string message, string why)
+        {
+            await audit.AddAsync(who, "connect.link.failed", ip, $"{ask.Granter} {why}", CancellationToken.None);
+            return Fail(outcome, message);
+        }
+        // RFC 9207: the issuer must be the exact origin this person was sent to, so a code is never sent to the wrong granter
+        if (!string.Equals(@in.Iss, ask.Granter, StringComparison.Ordinal)) return await Failed(ConnectOutcome.Mixup, "The answer did not come from the app you asked.", "issuer differs");
+        // the answer must arrive where the ask began (the origin of the return address): another address of this app has not got the session of the start
+        if (ConnectRules.OriginOf(@in.Origin) != ConnectRules.OriginOf(ask.ReturnUri)) return await Failed(ConnectOutcome.Origin, "The answer came to another address of this app.", "back at another address");
+        if (@in.Error is not null)
+        {
+            await audit.AddAsync(who, "connect.link.back", ip, $"{ask.Granter} {(@in.Error == "access_denied" ? "denied" : "error")}", c.Ct);
+            return Fail(@in.Error == "access_denied" ? ConnectOutcome.Denied : ConnectOutcome.GranterError, "The other app did not connect.");
+        }
+        if (!ConnectRules.TokenShape(@in.Code)) return await Failed(ConnectOutcome.Invalid, "The answer has no code.", "no code");
+        await audit.AddAsync(who, "connect.link.back", ip, $"{ask.Granter} code", c.Ct);
+
+        var exchanged = await client.ExchangeAsync(ask.Granter, @in.Code!, ask.Verifier, ask.ReturnUri, c.Ct);
+        if (!exchanged.Ok) return await Failed(ConnectOutcome.Of(exchanged.Error!), exchanged.Error!.Message, $"exchange {ConnectOutcome.Of(exchanged.Error)}");
+        var answer = exchanged.Value;
+        // the answer is bound to the granter the person typed: where the key and the sign-in go is where the person saw, not where the granter says
+        if (ConnectRules.OriginOf(answer.Base) != ask.Granter) return await Failed(ConnectOutcome.BadAnswer, "The answer of the other app is not valid.", "base is not the granter");
+        // what is kept is what was asked AND granted: the granter may list more or less, and neither widens what this app uses
+        var granted = answer.Scopes.Intersect(ask.Want, StringComparer.Ordinal).ToArray();
+        if (granted.Length == 0) return await Failed(ConnectOutcome.BadAnswer, "The answer of the other app is not valid.", "none of the asked rights granted");
+        var hub = ask.Kind == ConnectionKind.Hub;
+        var signin = hub && granted.Contains("signin", StringComparer.Ordinal) ? answer.SignIn : null;
+        var ai = hub && granted.Contains("ai", StringComparer.Ordinal) ? answer.Ai : null;
+        if (signin is not null && ConnectRules.OriginOf(signin.Issuer) != ask.Granter) return await Failed(ConnectOutcome.BadAnswer, "The answer of the other app is not valid.", "sign-in issuer is not the granter");
+        if (ai is not null && ConnectRules.UriProblem(ai.Base) is not null) return await Failed(ConnectOutcome.BadAnswer, "The answer of the other app is not valid.", "AI address not allowed");
+
+        // from here the key exists at the granter and was shown to nobody else: what is stored is not cut short by a browser that goes away
+        var done = CancellationToken.None;
+        var name = AskRules.NameOf(answer.Base);
+        string? issuer = null, clientId = null, aiBase = null, aiKeyHash = null, keyHash = null;
+        ConnectionRow? previous = null;
+        if (hub)
+        {
+            previous = await store.FindHubAsync(done);
+            var current = await hubKeys.GetAsync(done);
+            if (AskRules.OtherHub(previous, current, ask.Granter)) return await Failed(ConnectOutcome.OtherHub, "This app is connected to another hub. Unlink it first.", "another hub is connected");
+            keyHash = ConnectRules.Hash(answer.Key);
+            if (signin is not null) { issuer = signin.Issuer; clientId = signin.ClientId; }
+            else if (previous?.SigninIssuer is not null && await hubSettings.GetAsync(done) is { } cfg && cfg.Url == previous.SigninIssuer && cfg.ClientId == previous.SigninClientId)
+            { issuer = previous.SigninIssuer; clientId = previous.SigninClientId; }          // connecting the same hub again keeps what an earlier connect made and is still there
+            if (ai is not null) { aiBase = ai.Base; aiKeyHash = ConnectRules.Hash(ai.Key); }
+        }
+        // the row first: whatever fails after it, unlinking can find and take back what was made
+        await store.SaveAsync(ask.Granter, ask.Kind, name, answer.Base, hub ? null : answer.Key, granted, answer.AppId, issuer, clientId, aiBase, keyHash, aiKeyHash, c.UserId, done);
+        try
+        {
+            if (hub)
+            {
+                var current = await hubKeys.GetAsync(done);
+                await hubKeys.SaveAsync(answer.Base, current.Url == answer.Base ? current.InnerUrl : null, answer.Key, done);
+                if (signin is not null)
+                {
+                    await hubSettings.SaveAsync(signin.Issuer, signin.ClientId, signin.ClientSecret, true, done);
+                    directory.Forget();
+                }
+                if (ai is not null) await hubKeys.SaveAiAsync(ai.Base, null, ai.Key, done);
+                // connecting the same hub again without an AI connection: the one an earlier connect made (still as it made it) goes, so AI traffic does not keep going to a host this answer does not name
+                else if (previous?.AiBase is { } old && hubKeys.OwnFrom(await hubKeys.GetInstanceRowsAsync(done)) is { Key: { } oldKey } own && own.Url == old && ConnectRules.Hash(oldKey) == previous.AiKeyHash)
+                    await hubKeys.ClearAiAsync(done);
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            await audit.AddAsync(who, "connect.link.failed", ip, $"{ask.Granter} storing stopped halfway; disconnect to clean up", done);
+            throw;
+        }
+        var aiHost = ai is null ? null : AskRules.NameOf(ai.Base);
+        await audit.AddAsync(who, "connect.link.done", ip, $"{ask.Kind} {ask.Granter} scopes={string.Join(",", granted)}{(signin is null ? "" : " signin")}{(aiHost is null ? "" : " ai=" + aiHost)}", done);
+        return new ConnectDone(name, ask.Kind, granted, signin is not null, ai is not null, aiHost);
+    }
+}
+
+/// <summary>
+/// Forgets a connection here in ONE transaction that USES UP the proof (AUTH-15): the check that the session still holds, the proof, the settings it made, the row and the history entry commit together or not at all. The hub's key and address, the sign-in
+/// client and the AI connection are removed only while each is still what this connect stored (the key by its SHA-256, the sign-in client by its issuer and id, the AI connection by its address and the SHA-256 of its key), so something the administrator set by
+/// hand since is never taken for it. The settings are read and deleted through the same transaction.
+/// </summary>
+public sealed class ConnectionForgetter(DataSources data, ISessionGate gate, HubKeyStore hubKeys, HubSettingsStore hubSettings, HubDirectory directory, AuditStore audit)
+{
+    public const string Purpose = "connect.unlink";
+
+    public async Task<Result<string>> CompleteAsync(Caller caller, string address, Guid id, string remote, CancellationToken ct)
+    {
+        await using var tx = await SqlTx.BeginAsync(data.Write, ct);
+        try
+        {
+            if (!await gate.HoldsAsync(tx, caller, ct)) { await tx.RollbackAsync(); return Error.Unauthorized(); }
+            if (!await gate.SpendProofAsync(tx, caller, ct)) { await tx.RollbackAsync(); return StepUpRule.Needed(Purpose); }
+            if ((await tx.QueryAsync(AppConnectionStore.ByIdSql, AppConnectionStore.Read, ct, id)).FirstOrDefault() is not { } row) { await tx.RollbackAsync(); return Error.NotFound("connect.unknown", "This connection is not there (anymore)."); }
+            var removed = new List<string>();
+            if (row.Kind == ConnectionKind.Hub)
+            {
+                var rows = (await tx.QueryAsync(Base.Web.Settings.SettingsStore.InstanceSql, r => (Key: r.GetString(0), Json: r.GetString(1)), ct)).ToDictionary(r => r.Key, r => r.Json);
+                var hub = hubKeys.From(rows);
+                if (row.KeyHash is not null && hub.Url == row.BaseUrl && hub.Key is not null && ConnectRules.Hash(hub.Key) == row.KeyHash)
+                { await DeleteAsync(tx, ct, HubKeyStore.UrlKey, HubKeyStore.InnerUrlKey, HubKeyStore.KeyKey); removed.Add("key"); }
+                var cfg = hubSettings.From(rows);
+                if (row.SigninIssuer is not null && cfg.Url == row.SigninIssuer && cfg.ClientId is not null && cfg.ClientId == row.SigninClientId)
+                { await DeleteAsync(tx, ct, HubSettingsStore.UrlKey, HubSettingsStore.ClientKey, HubSettingsStore.SecretKey, HubSettingsStore.EnabledKey, HubSettingsStore.NameKey); removed.Add("signin"); }
+                var own = hubKeys.OwnFrom(rows);
+                if (row.AiBase is not null && own.Url == row.AiBase && own.Key is not null && ConnectRules.Hash(own.Key) == row.AiKeyHash)
+                { await DeleteAsync(tx, ct, HubKeyStore.AiUrlKey, HubKeyStore.AiInnerUrlKey, HubKeyStore.AiKeyKey); removed.Add("ai"); }
+            }
+            await tx.ExecAsync("delete from app_connections where id = $1", ct, row.Id);
+            await audit.AddAsync(tx, caller.Name, "connect.link.unlink", address, $"{row.Kind} {row.Origin} remote={remote}{(removed.Count == 0 ? "" : " forgot=" + string.Join(",", removed))}", ct);
+            await tx.CommitAsync(ct);
+        }
+        catch
+        {
+            await tx.RollbackAsync();
+            throw;
+        }
+        // the sign-in button reads the hub's settings from memory: tell it, after the commit
+        await hubSettings.RefreshAsync(CancellationToken.None);
+        directory.Forget();
+        return remote;
+    }
+
+    private static async Task DeleteAsync(SqlTx tx, CancellationToken ct, params string[] keys)
+    {
+        foreach (var key in keys) await tx.ExecAsync("delete from instance_settings where key = $1", ct, key);
+    }
+}
+
+/// <summary>
+/// Unlinks from the granter: <c>DELETE {base}/api/connect/me</c> with the key as Bearer, so the granter takes the key back (and, at the hub, the sign-in client); only when that worked (or the granter no longer knows the key) is the connection forgotten here,
+/// by <see cref="ConnectionForgetter"/>, in one transaction that uses up the proof. A granter that cannot be told leaves everything as it was, the proof included, so the person can try again or forget on purpose (<see cref="ForgetConnection"/>). The hub's
+/// key is sent only while it is still the one this connect stored (an address or a key set by hand since is not this connect's to revoke). A dangerous step (AUTH-15): the proof is asked for and used up. Execute: it calls another server.
+/// </summary>
+[NoTool("part of the connect flow, guarded by a step-up")]
+public sealed class UnlinkConnection(AppConnectionStore store, ConnectClient client, HubKeyStore hubKeys, ConnectionForgetter forgetter, AuditStore audit) : Service<Guid, string>
+{
+    public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { StepUp = ConnectionForgetter.Purpose };
+
+    protected override async ValueTask<Result<string>> Run(Call<Guid> c)
+    {
+        if (await store.FindAsync(c.In, c.Ct) is not { } row) return Error.NotFound("connect.unknown", "This connection is not there (anymore).");
+        string? key = row.Kind == ConnectionKind.App ? await store.KeyOfAsync(row.Id, c.Ct) : await HubKeyOf(row, c.Ct);
+        var remote = "none";
+        if (key is not null)
+        {
+            var told = await client.UnlinkAsync(row.BaseUrl, key, c.Ct);
+            if (!told.Ok)
+            {
+                await audit.AddAsync(c.Caller.Name, "connect.link.failed", c.Client.Address, $"{row.Origin} unlink {ConnectOutcome.Of(told.Error!)}", c.Ct);
+                return told.Error!;
+            }
+            remote = told.Value ? "revoked" : "gone";
+        }
+        return await forgetter.CompleteAsync(c.Caller, c.Client.Address, row.Id, remote, CancellationToken.None);
+    }
+
+    private async Task<string?> HubKeyOf(ConnectionRow row, CancellationToken ct)
+    {
+        var hub = await hubKeys.GetAsync(ct);
+        return hub.Url == row.BaseUrl && hub.Key is not null && row.KeyHash is not null && ConnectRules.Hash(hub.Key) == row.KeyHash ? hub.Key : null;
+    }
+}
+
+/// <summary>
+/// Forgets the connection here WITHOUT telling the granter (it could not be reached, or the person wants it so): the same one transaction as <see cref="UnlinkConnection"/> ends with, which uses up the proof. The history says <c>remote=skipped</c>.
+/// A dangerous step (AUTH-15). Execute: the transaction is the forgetter's own.
+/// </summary>
+[NoTool("part of the connect flow, guarded by a step-up")]
+public sealed class ForgetConnection(ConnectionForgetter forgetter) : Service<Guid, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { StepUp = ConnectionForgetter.Purpose };
+
+    protected override async ValueTask<Result<None>> Run(Call<Guid> c)
+    {
+        var done = await forgetter.CompleteAsync(c.Caller, c.Client.Address, c.In, "skipped", CancellationToken.None);
+        return done.Ok ? new None() : done.Error!;
+    }
+}

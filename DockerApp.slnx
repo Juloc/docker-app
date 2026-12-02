@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DockerApp/DockerApp.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DockerApp.Tests/DockerApp.Tests.csproj" />
+  </Folder>
+  <Folder Name="/base/">
+    <Project Path="base/src/Base.Accounts/Base.Accounts.csproj" />
+    <Project Path="base/src/Base.Core/Base.Core.csproj" />
+    <Project Path="base/src/Base.Data/Base.Data.csproj" />
+    <Project Path="base/src/Base.Service/Base.Service.csproj" />
+    <Project Path="base/src/Base.Ui/Base.Ui.csproj" />
+    <Project Path="base/src/Base.Web/Base.Web.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,25 @@
+# Docker: the app and its PostgreSQL (OPS-01, OPS-02). Start: docker compose up -d --build; the setup code: docker compose logs app
+name: docker-app
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - data:/data
+    depends_on:
+      - db
+
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: app
+    volumes:
+      - db:/var/lib/postgresql
+
+volumes:
+  data:
+  db:

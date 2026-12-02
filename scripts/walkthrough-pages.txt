@@ -1,0 +1,37 @@
+# More pages for the walkthrough, one path per line (tools/walkthrough.sh). The places of the menu, the door and an unknown address are walked by themselves.
+# "{{select ...}}" is replaced by the first value of that query against the throwaway database, so a page of one entry needs no id written here.
+# "@start /path" names the page a signed-in person lands on when it is not "/" (an app whose home is elsewhere). "@behaviours" runs the behaviours of the start app's own pages (a list of rows with choosing, the head over a long list, a deferred part);
+# they are for the start app's pages, so an app with its own pages leaves it out (the base repository always runs them).
+/items/new
+/items/{{select id from sk_items order by id limit 1}}
+/items/{{select id from sk_items order by id limit 1}}/edit
+/items/{{select id from sk_items order by id limit 1}}/delete
+/about
+/base/catalog
+# the base's own pages (1.0 step 6a). Taken by hand, not here: /confirm (it leads on at once while the proof of the sign-in stands), the pages of an invitation (a link is a secret shown once, and a dead link counts against the address, so twelve visits would lock it).
+/account
+/account/password
+/account/authenticator
+/account/devices/end-others
+/people
+/people/new
+/people/00000000-0000-7000-8000-0000000000a1
+/people/00000000-0000-7000-8000-0000000000a3/invite
+/people/00000000-0000-7000-8000-0000000000a1/role
+/people/00000000-0000-7000-8000-0000000000a1/block
+/people/00000000-0000-7000-8000-0000000000a2/unblock
+/people/00000000-0000-7000-8000-0000000000a1/delete
+/people/00000000-0000-7000-8000-0000000000a1/history
+/settings/appearance
+/settings/installation
+# the connections and the AI (1.0 step 6b), as they look without a hub: the connections page empty, the question with the AI off, the person's card
+/settings/connections
+/ask
+/settings/ai
+# connect, the asking half (CONTRACT-03): the start page with two connections, how a connect ended (the way back lands here), the question before unlinking and the one before forgetting on purpose
+/settings/connect
+/settings/connect?r=expired
+/settings/connect?r=ok
+/settings/connect/00000000-0000-7000-8000-0000000000d1/unlink
+/settings/connect/00000000-0000-7000-8000-0000000000d2/forget
+/base/catalog?only=part-that-arrives-later

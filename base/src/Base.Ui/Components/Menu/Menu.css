@@ -1,0 +1,12 @@
+/* A menu made of <details> (Menu, the kind menu of PeriodStepper): the button is the summary, the panel opens under it. base.css places .menu by script (position: fixed); here it hangs at its button. */
+b-menu { display: contents; }
+.menu-wrap { position: relative; display: inline-block; }
+.menu-wrap > summary { list-style: none; cursor: pointer; }
+.menu-wrap > summary::-webkit-details-marker { display: none; }
+.menu-wrap > summary::marker { content: ""; }
+.menu-wrap > .menu { position: absolute; top: calc(100% + var(--s2)); right: 0; left: auto; }
+.menu-wrap.start > .menu { right: auto; left: 0; }
+.menu-wrap > .menu form { display: block; }
+.menu-item[aria-current="true"] { color: var(--accent-ink); font-weight: 650; }
+.menu-item[aria-current="true"] .icon { color: inherit; }
+.menu-item { cursor: pointer; }

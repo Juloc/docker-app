@@ -1,0 +1,211 @@
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Http;
+using Npgsql;
+
+namespace Base.Accounts;
+
+public enum ConnectRedeem { Ok, Invalid, Reused }
+
+/// <summary>
+/// What redeeming a code came to. <see cref="Known"/>: there was a row for the code (so the failure is worth a line in the history; a code nobody ever issued is not, an attacker would only fill the history). <see cref="Why"/> is a short
+/// word for the history, never a value. <see cref="Revoked"/> is the app a replayed code took back.
+/// </summary>
+public sealed record ConnectRedeemResult(ConnectRedeem Outcome, ConnectRedeemed? Redeemed = null, bool Known = false, string? Why = null, ConnectedApp? Revoked = null);
+
+/// <summary>
+/// The connected apps and their one-time codes (tables <c>connected_apps</c>, <c>connect_codes</c>, CONTRACT-03). A code enters the database only as a hash, lives 60 seconds and works once. The key is made when the code is redeemed and enters the
+/// database only as a hash. What a grant writes runs in the transaction of its write service (a method takes the <see cref="SqlTx"/>, SVC-01); redeeming and revoking are the work of Execute services and open a transaction of their own.
+/// </summary>
+public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditStore audit, Permissions permissions)
+{
+    public const string Columns = "id, origin, name, return_uri, scopes, linked_at, revoked_at";
+
+    public static ConnectedApp Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetFieldValue<string[]>(4), r.GetFieldValue<DateTimeOffset>(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateTimeOffset>(6));
+
+    /// <summary>The statement that finds the connected app of an origin (case does not matter, the origin is lower case anyway).</summary>
+    public const string ByOriginSql = $"select {Columns} from connected_apps where lower(origin) = lower($1)";
+
+    /// <summary>The apps for the administrator's list: the live ones first, then the taken back, newest first; at most 200.</summary>
+    public const string ListSql = $"select {Columns} from connected_apps order by (revoked_at is not null), linked_at desc limit 200";
+
+    // ---- the grant: inside the write's transaction ----
+
+    /// <summary>
+    /// Issues the one-time code of a grant: older codes of this origin go (an old code can never touch what a new grant makes), so do rows long past their end; then the new row is written. Only the hash of the code is stored.
+    /// </summary>
+    public async Task IssueCodeAsync(SqlTx tx, ConnectGrantInput grant, Guid userId, string codeHash, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        await tx.ExecAsync("delete from connect_codes where lower(origin) = lower($1) or expires_at < $2", ct, grant.Request.Origin, now - ConnectRules.CodeRetention);
+        await tx.ExecAsync("insert into connect_codes (hash, origin, name, return_uri, challenge, scopes, user_id, base_url, created_at, expires_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)", ct,
+            codeHash, grant.Request.Origin, grant.Request.Name, grant.Request.Return, grant.Request.Challenge, grant.Scopes, userId, grant.Iss, now, now + ConnectRules.CodeLifetime);
+    }
+
+    /// <summary>The administrator takes a key back (inside the write's transaction): the hash is cleared and the time noted. Null when there is no live app with this id.</summary>
+    public async Task<ConnectedApp?> RevokeByIdAsync(SqlTx tx, Guid id, CancellationToken ct) =>
+        (await tx.QueryAsync($"update connected_apps set key_hash = null, revoked_at = $2 where id = $1 and revoked_at is null returning {Columns}", Read, ct, id, clock.GetUtcNow())).FirstOrDefault();
+
+    // ---- the exchange: a transaction of its own ----
+
+    /// <summary>
+    /// Redeems a code in one transaction: the row is used up by one update (two simultaneous presentations do not both get it). A wrong verifier or return address uses the code up all the same. A code that was redeemed before and is shown again
+    /// with its verifier AND its return address (proof that the presenter is the holder of the exchange, a real replay) takes back what it made, if that key is still the app's current one; anybody who only knows the code takes back nothing.
+    /// The person who allowed it must still be an active person who may connect apps (the permission of the settings): a code of a blocked, deleted or demoted administrator is invalid. The entry of the history commits or fails together with the key.
+    /// </summary>
+    public async Task<ConnectRedeemResult> RedeemAsync(string codeHash, string verifier, string canonicalReturn, string ip, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        await using var conn = await db.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        const string who = "(connect)";
+
+        async Task<ConnectRedeemResult> End(ConnectRedeemResult result)
+        {
+            var entry = result.Outcome switch
+            {
+                ConnectRedeem.Ok => ("connect.exchange", $"{result.Redeemed!.App.Name} ({result.Redeemed.App.Origin}) scopes={string.Join(",", result.Redeemed.App.Scopes)}"),
+                ConnectRedeem.Reused => ("connect.reuse", result.Revoked is { } r ? $"{r.Name} ({r.Origin}) key revoked" : "key was already replaced"),
+                _ when result.Known => ("connect.failed", result.Why),
+                _ => (null, null),
+            };
+            if (entry.Item1 is not null) await audit.AddAsync(conn, tx, who, entry.Item1, ip, entry.Item2, ct);
+            await tx.CommitAsync(ct);
+            return result;
+        }
+
+        string origin, name, ret, challenge, baseUrl; string[] scopes; Guid userId;
+        await using (var cmd = conn.Cmd(tx, "update connect_codes set used = true, used_at = $2 where hash = $1 and not used and expires_at > $2 returning origin, name, return_uri, challenge, scopes, base_url, user_id", codeHash, now))
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        {
+            if (!await r.ReadAsync(ct))
+            {
+                await r.DisposeAsync();
+                await using var find = conn.Cmd(tx, "select used, app_id, key_hash, challenge, return_uri from connect_codes where hash = $1", codeHash);
+                await using var fr = await find.ExecuteReaderAsync(ct);
+                if (!await fr.ReadAsync(ct)) return new ConnectRedeemResult(ConnectRedeem.Invalid);          // nothing was issued: nothing to commit, nothing to write
+                var wasUsed = fr.GetBoolean(0);
+                var appId = fr.IsDBNull(1) ? (Guid?)null : fr.GetGuid(1);
+                var keyHash = fr.TextOrNull(2);
+                var proof = string.Equals(canonicalReturn, fr.GetString(4), StringComparison.Ordinal) && ConnectRules.VerifierMatches(verifier, fr.GetString(3));
+                await fr.DisposeAsync();
+                if (!wasUsed) return await End(new ConnectRedeemResult(ConnectRedeem.Invalid, Known: true, Why: "expired"));
+                if (appId is not { } id || keyHash is null || !proof) return await End(new ConnectRedeemResult(ConnectRedeem.Invalid, Known: true, Why: appId is null ? "failed earlier" : "used"));
+                var revoked = await Revoke(conn, tx, "update connected_apps set key_hash = null, revoked_at = $3 where id = $1 and key_hash = $2 returning " + Columns, ct, id, keyHash, now);
+                return await End(new ConnectRedeemResult(ConnectRedeem.Reused, Known: true, Why: "replayed", Revoked: revoked));
+            }
+            origin = r.GetString(0); name = r.GetString(1); ret = r.GetString(2); challenge = r.GetString(3); scopes = r.GetFieldValue<string[]>(4); baseUrl = r.GetString(5); userId = r.GetGuid(6);
+        }
+        // from here the code is used up, also when it is refused
+        if (!string.Equals(canonicalReturn, ret, StringComparison.Ordinal) || !ConnectRules.VerifierMatches(verifier, challenge))
+            return await End(new ConnectRedeemResult(ConnectRedeem.Invalid, Known: true, Why: "proof"));
+        // the person who allowed it must still be there, active, and allowed to connect apps (the code lives only a minute, but a blocked or demoted administrator's grant is not honoured)
+        string? state = null, role = null;
+        await using (var who1 = conn.Cmd(tx, "select state, coalesce(roles[1], '') from users where id = $1", userId))
+        await using (var wr = await who1.ExecuteReaderAsync(ct))
+            if (await wr.ReadAsync(ct)) { state = wr.GetString(0); role = wr.GetString(1); }
+        if (state != "active" || role is null || !permissions.Has(role, BasePermissions.Settings))
+            return await End(new ConnectRedeemResult(ConnectRedeem.Invalid, Known: true, Why: "grantor"));
+
+        var key = ConnectRules.NewKey();
+        var keyHashNew = ConnectRules.Hash(key);
+        ConnectedApp app;
+        await using (var up = conn.Cmd(tx, $"insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, granted_by, linked_at) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (lower(origin)) do update set name = excluded.name, return_uri = excluded.return_uri, scopes = excluded.scopes, key_hash = excluded.key_hash, granted_by = excluded.granted_by, linked_at = excluded.linked_at, revoked_at = null returning {Columns}",
+            Ids.New(), origin, name, ret, scopes, keyHashNew, userId, now))
+        await using (var ur = await up.ExecuteReaderAsync(ct))
+        {
+            await ur.ReadAsync(ct);
+            app = Read(ur);
+        }
+        await using (var done = conn.Cmd(tx, "update connect_codes set app_id = $2, key_hash = $3 where hash = $1", codeHash, app.Id, keyHashNew)) await done.ExecuteNonQueryAsync(ct);
+        return await End(new ConnectRedeemResult(ConnectRedeem.Ok, new ConnectRedeemed(app.Id, scopes, key, baseUrl, app), Known: true));
+    }
+
+    private static async Task<ConnectedApp?> Revoke(NpgsqlConnection conn, NpgsqlTransaction tx, string sql, CancellationToken ct, params object?[] args)
+    {
+        await using var cmd = conn.Cmd(tx, sql, args);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) ? Read(r) : null;
+    }
+
+    /// <summary>Takes back the key of the app that holds it (the app unlinks itself): the hash is cleared and the time noted, and the history entry commits with it. Null when no live key matches.</summary>
+    public async Task<ConnectedApp?> RevokeByKeyAsync(string key, string ip, CancellationToken ct)
+    {
+        await using var conn = await db.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        var app = await Revoke(conn, tx, "update connected_apps set key_hash = null, revoked_at = $2 where key_hash = $1 and revoked_at is null returning " + Columns, ct, ConnectRules.Hash(key), clock.GetUtcNow());
+        if (app is not null) await audit.AddAsync(conn, tx, "(connect)", "connect.unlink", ip, $"{app.Name} ({app.Origin})", ct);
+        await tx.CommitAsync(ct);
+        return app;
+    }
+}
+
+/// <summary>
+/// What the app's own doors ask of a connected app's key (SEC-07, CONTRACT-03): a key of a connected app that is not revoked and holds a scope. Used inside the check of an <c>ApiDoor</c>
+/// (<c>new ApiDoor("/api/things", ctx => connected.PassAsync(ctx, "things.read"), 4096)</c>): the door stays the app's own, this class only answers whether the bearer key is one this app gave. It reads the database itself (it is the check of a door,
+/// not a service). The limits protect the database and never lock a right key out: a key that is a live key of this app passes whatever other callers from the same address did wrong; only requests that fail are counted (per address, in a bucket
+/// of their own for each scope, apart from the sign-in's and from the unlink's) and a locked address gets its failing requests refused without a count; at most 16 checks of one bucket run at the same moment. A valid key that lacks the scope is a refusal and counts as nothing.
+/// </summary>
+public sealed class ConnectedApps(NpgsqlDataSource db, LoginLimiter limiter)
+{
+    private const string ItemKey = "base.connected-app";
+    private const int MaxRunning = 16;
+
+    /// <summary>The bearer key of a request (<c>Authorization: Bearer …</c>), or null.</summary>
+    public static string? BearerOf(HttpRequest request)
+    {
+        var header = request.Headers.Authorization.ToString();
+        return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) && header.Length > 7 && header.Length <= 200 ? header[7..].Trim() : null;
+    }
+
+    /// <summary>The connected app that holds this key (not revoked), whatever its scopes; null for any other value. No limit here: it is the bare lookup.</summary>
+    public async ValueTask<ConnectedApp?> FindAsync(string? bearer, CancellationToken ct = default)
+    {
+        if (string.IsNullOrEmpty(bearer) || bearer.Length > 200 || !bearer.StartsWith(ConnectRules.KeyPrefix, StringComparison.Ordinal)) return null;
+        return (await db.QueryAsync($"select {ConnectStore.Columns} from connected_apps where key_hash = $1 and revoked_at is null", ConnectStore.Read, ct, ConnectRules.Hash(bearer))).FirstOrDefault();
+    }
+
+    /// <summary>
+    /// The connected app that holds this key and the scope; null otherwise (a wrong key, a revoked one, a scope it does not hold). With <paramref name="client"/> (the address key of the caller) the wrong keys are counted and limited like at a door,
+    /// in the bucket of this scope; without it nothing is counted (the caller has no address to count by).
+    /// </summary>
+    public async ValueTask<ConnectedApp?> CheckAsync(string? bearer, string scope, CancellationToken ct = default, string? client = null) =>
+        client is null ? Scoped(await FindAsync(bearer, ct), scope) : await CheckLimitedAsync(bearer, scope, "ip:connect-door:" + scope + ":" + client, ct);
+
+    private static ConnectedApp? Scoped(ConnectedApp? app, string scope) => app is not null && app.Scopes.Contains(scope, StringComparer.Ordinal) ? app : null;
+
+    private async ValueTask<ConnectedApp?> CheckLimitedAsync(string? bearer, string scope, string bucket, CancellationToken ct)
+    {
+        if (!limiter.TryBegin(bucket, MaxRunning)) return null;
+        try
+        {
+            var app = await FindAsync(bearer, ct);
+            if (app is null)
+            {
+                if (limiter.Wait(bucket) <= TimeSpan.Zero) limiter.Fail(bucket);       // a locked address is not counted again
+                return null;
+            }
+            return Scoped(app, scope);
+        }
+        finally { limiter.End(bucket); }
+    }
+
+    /// <summary>
+    /// The check of a door: true when the request carries the key of a connected app with this scope. The app that passed is available as <see cref="Current"/> for the rest of the request.
+    /// </summary>
+    public async ValueTask<bool> PassAsync(HttpContext ctx, string scope)
+    {
+        var app = await CheckLimitedAsync(BearerOf(ctx.Request), scope, LimitKey(ctx, "door:" + scope), ctx.RequestAborted);
+        if (app is null) return false;
+        ctx.Items[ItemKey] = app;
+        return true;
+    }
+
+    /// <summary>The connected app that passed <see cref="PassAsync"/> in this request, or null.</summary>
+    public static ConnectedApp? Current(HttpContext ctx) => ctx.Items.TryGetValue(ItemKey, out var app) ? app as ConnectedApp : null;
+
+    /// <summary>The key of the limiter for wrong keys of this client in the bucket <paramref name="kind"/> (<c>me</c> for the unlink, <c>door:&lt;scope&gt;</c> for an app's door).</summary>
+    public static string LimitKey(HttpContext ctx, string kind) => "ip:connect-" + kind + ":" + (ctx.RequestServices.GetService<Base.Service.IClientReader>()?.Read(ctx).Address ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "?");
+}

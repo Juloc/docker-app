@@ -1,0 +1,67 @@
+using Base.Data;
+using Base.Service;
+using Npgsql;
+
+namespace Base.Accounts;
+
+/// <summary>
+/// What the page pipeline of 1.0 asks of the accounts. <see cref="ReadAsync"/> is the first trip of every page: ONE statement that finds the session by
+/// the hash of the cookie value (the current one, or the previous one inside its grace time), checks it with the same condition as the 0.x
+/// <see cref="SessionStore"/>, and brings the whole <see cref="Caller"/> with it. <see cref="HoldsAsync"/> is the check inside a write (AUTH-12).
+/// Nothing here decides who may do what: that is the permission table in memory.
+/// </summary>
+/// <remarks>
+/// The settings of a person (<c>lang</c>, <c>scheme</c>, <c>accent</c>, <c>zone</c>, <c>zone_device</c>) lie in <c>user_settings</c>, a table of the web module's migrations; an app on 1.0
+/// always has both sets. They come as scalar subqueries on that table's primary key, so the statement stays one statement and one trip.
+/// </remarks>
+public sealed class SessionAccess(SessionStore sessions) : ICallerReader, ISessionGate
+{
+    private const string Root = "{}";   // the path of a jsonb scalar itself: #>> '{}' gives a stored string as plain text
+
+    private static readonly string CallerSql = $"""
+        select s.id, s.user_id, coalesce(u.roles[1], ''), u.name, s.form_token, s.hub_sid is not null,
+               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'lang'),
+               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'scheme'),
+               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'accent'),
+               s.hash = $1 and s.rotated_at < now() - interval '{SessionStore.RotateHours} hours',
+               s.hash = $1 and s.last_seen < now() - interval '{SessionStore.TouchMinutes} minutes',
+               s.confirmed_at,
+               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone'),
+               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone_device')
+        from sessions s join users u on u.id = s.user_id
+        where (s.hash = $1 or (s.prev_hash = $1 and s.prev_until > now())) and {SessionStore.Valid}
+        """;
+
+    // for share of u: a person who is blocked, changed or deleted at the same moment waits for this transaction (or we see the change), so the check cannot go stale before the commit
+    private static readonly string HoldsSql = $"""
+        select 1 from sessions s join users u on u.id = s.user_id
+        where s.id = $1 and coalesce(u.roles[1], '') = $2 and {SessionStore.Valid}
+        for share of u
+        """;
+
+    private static (Caller Caller, bool Due, bool Stale) Read(NpgsqlDataReader r) =>
+        (new Caller(r.GetGuid(1), r.GetString(2), r.GetString(3), r.TextOrNull(6) ?? Caller.DefaultLanguage, r.TextOrNull(7) ?? Caller.DefaultTheme, r.TextOrNull(8),
+            r.GetGuid(0), r.GetString(4), r.GetBoolean(5), r.IsDBNull(11) ? null : r.Time(11), r.TextOrNull(12) ?? Zones.Device, r.TextOrNull(13)),
+         r.GetBoolean(9), r.GetBoolean(10));
+
+    public async ValueTask<CallerRead> ReadAsync(SqlScope sql, string sessionToken, CancellationToken ct)
+    {
+        if (sessionToken.Length > 100) return default;                       // as SessionStore.ResolveAsync: no cookie of ours is longer
+        var rows = await sql.QueryAsync(CallerSql, Read, ct, SessionTokens.Hash(sessionToken));
+        if (rows.Count != 1) return default;
+        var (caller, due, stale) = rows[0];
+        if (!due && !stale) return new CallerRead(caller, null);
+
+        // rare: the cookie is due for renewal, or last_seen is old. The existing code does that on the write source (and sends the new value back);
+        // the statement above already said who it is, so only the side effect and the new cookie value are taken from it
+        var renewed = await sessions.ResolveAsync(sessionToken, rotate: true, ct);
+        return renewed is null ? default : new CallerRead(caller, renewed.NewToken);
+    }
+
+    /// <summary>One statement: clears the proof of the session if there is one. The row lock makes the first of two simultaneous calls the one that gets it.</summary>
+    public async ValueTask<bool> SpendProofAsync(SqlTx tx, Caller caller, CancellationToken ct) =>
+        await tx.ExecAsync("update sessions set confirmed_at = null where id = $1 and confirmed_at is not null", ct, caller.SessionId) == 1;
+
+    public async ValueTask<bool> HoldsAsync(SqlTx tx, Caller caller, CancellationToken ct) =>
+        (await tx.QueryAsync(HoldsSql, static r => r.GetInt32(0), ct, caller.SessionId, caller.Role)).Count == 1;
+}

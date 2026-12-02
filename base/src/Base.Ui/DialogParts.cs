@@ -1,0 +1,48 @@
+using Base.Core;
+
+namespace Base.Ui;
+
+/// <summary>The words for an error that belongs to no field, as a notice at the top of a form or a dialog; nothing when the form has no such problem.</summary>
+public sealed class ProblemNotice(Error? problem) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        if (problem is null) return;
+        new Notice("danger", new ProblemText(problem)).Write(ref h);
+    }
+}
+
+
+/// <summary>
+/// The question before a step that cannot be undone, as a small dialog page (DIALOG-01), like <see cref="Confirm"/> but with a question made of components (a device's name is a text of the page's language, a person's name is data).
+/// The button names the action; "Cancel" leads back; the button posts to <paramref name="action"/>.
+/// </summary>
+public sealed class ConfirmDialog(string titleKey, IComponent[] question, string confirmKey, string action, string cancelHref, bool danger = true, string icon = Ic.Trash, Error? problem = null) : IComponent
+{
+    /// <summary>The id of the form the button names (<c>form="..."</c>); two questions on one page (a catalogue) need two ids.</summary>
+    public string Id { get; init; } = "confirm-form";
+
+    public void Write(ref Html h)
+    {
+        var id = Id;
+        // what the logic refused (the last administrator, a person who acts on themselves) stands at the top, in words
+        var body = new IComponent[question.Length + 2];
+        body[0] = new ProblemNotice(problem);
+        for (var i = 0; i < question.Length; i++) body[i + 1] = question[i];
+        body[^1] = new Form(action) { Id = id, Layout = "" };
+        new DialogCard(titleKey, cancelHref, body, [],
+            [new LinkButton(cancelHref, "common.cancel", ButtonKind.Quiet), new Button(confirmKey, danger ? ButtonKind.Danger : ButtonKind.Primary) { FormId = id, IconName = icon }],
+            size: 's').Write(ref h);
+    }
+}
+
+/// <summary>A line of quiet text in a dialog, by key.</summary>
+public sealed class Muted(IComponent content) : IComponent
+{
+    public Muted(string key) : this(new T(key)) { }
+
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.P); h.Class("muted"u8); content.Write(ref h); h.Close(Tag.P);
+    }
+}
