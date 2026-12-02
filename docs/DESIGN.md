@@ -470,6 +470,7 @@ Not run: anything that needs a started container (how names resolve on a network
 | A11 | The core way back restores a core app's database, not its `data` folder | a folder changes rarely | such a release must be marked "cannot go back", and then it waits for the owner |
 | A12 | The messages "seen, runs on" pass through the docker app and JulOS; a hole there can hide them | nothing watches the watcher yet (decision 9) | the wait still holds; later the phone's own program |
 | A13 | Each app is stopped for some seconds every night for its bundle | the base has no "prepare for a backup" yet | inside the night window; it ends when the base gives F9 |
+| A14 | In step D1 the filter shows the names, states, health and image references of every stack that carries a Compose project label, not only of the family's own | the page "what runs on this machine" has to show the core's stacks, which carry no seal (decision 10 of `DECISIONS.md`, confirmed by the chief on 2026-12-02) | reads only; fixed fields, never environment, mounts, ports or command lines; the filter has no network; writes in D3 touch sealed things only; a root-owned list of what may be read comes with D6 |
 
 ## 11. Open
 
