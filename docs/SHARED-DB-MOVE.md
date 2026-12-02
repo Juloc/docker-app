@@ -1,6 +1,68 @@
 # Plan: JulOS's Postgres becomes the shared PostgreSQL of the home server
 
-> **Draft, 2026-12-02.** Waits for the owner's decision. Nothing here has been run.
+> **Draft, 2026-12-02.** Waits for the owner's decision. Rehearsed once on a throwaway server (see the next section); nothing has been run on the real server.
+
+## Rehearsal result (2026-12-02)
+
+Run on the dev machine only, in throwaway containers (`postgres:18.6`, `ghcr.io/juloc/julos:0.37.0`, throwaway passwords, two private test subnets; everything removed afterwards). Test data: one user, 25 `security_audit` rows. Phases 0.5 to 5.3 were run as written, with the corrections below.
+
+| Point | Result |
+|---|---|
+| (a) The bootstrap role can be renamed | **Passed.** `alter role julos rename to postgres` through `tmp_rename` works on 18.6; OID 10 stays a superuser. Q1's fallback is not needed. |
+| (b) `pg_restore --role=julos` gives everything to `julos` | **Passed.** All 79 indexes, 39 tables and 7 sequences and the one function are owned by `julos`; 0 objects owned by `postgres`. The restore ran with `--exit-on-error --single-transaction` without error. |
+| (c) Npgsql reads `Passfile=` | **Passed.** JulOS 0.37.0 started with `Passfile=/data/pgpass` (mode 0600, uid 1654, line `*:*:julos:julos:<pw>`), no `Password=` anywhere, and connected as `julos` from the fixed address. A wrong password in the file gave `28P01 password authentication failed`, so the file is really the source. `backup create` also works as the ordinary `julos`. |
+| (d) `pg_hba.conf` | **Passed.** 8 rules, `error` empty everywhere, reload clean. Allowed and refused connections tested from containers on the right and wrong networks and addresses (list below). |
+| (e) `peer` and the health check | **Passed.** `gosu postgres psql -U postgres` works through the socket; as root, as another OS user, or as `installer`/`julos` over the socket it is refused. The new health check `gosu postgres pg_isready -U postgres -d postgres` turns the container healthy after the recreate; the old one still reports "accepting" while the log gets a refusal line per call (4.5 confirmed). |
+
+Also checked:
+- Row counts of all 39 tables before (step 0.6) and after (3.6) are identical.
+- Sequences after the move: `security_audit_id_seq` is 25 (`is_called` true); the first insert as `julos` got id 26. The six other sequences belong to empty tables.
+- `bootstrap.sql` (sha256 matched `5bed19e6...`) ran in a real TTY, and all four `\password` prompts (twice each) took the typed values. All four roles have a SCRAM password afterwards.
+- A fresh JulOS 0.37.0 on an empty database owned by an ordinary role (no superuser) applied all 39 migrations. The claim in section 4 holds.
+
+Connection tests (all as in 2.3; `x` means the refusal comes before any password):
+
+| From | As, to | Result |
+|---|---|---|
+| `<DOCKER_APP_IP>` on `db-admin` | `installer` to `postgres` / `docker` to `docker` | allowed |
+| `<DOCKER_APP_IP>` | `installer` to `julos` or `docker`; `docker` to `julos`; `julos`, `proxy`, `postgres` anywhere | refused |
+| another address on `db-admin` | `installer`, `docker` | refused |
+| `db-apps`, automatic address | `installer`, `postgres`, `julos`, `docker`, `proxy` | refused |
+| `<JULOS_DB_IP>` | `julos` to `julos` | allowed; wrong password refused by the password check |
+| `<JULOS_DB_IP>` | `julos` to `postgres`, `docker`, `julos_old`; `installer` to `postgres` | refused |
+| `db-apps` | `app_t1` to `app_t1_g1` | allowed |
+| `db-apps` | `app_t1` to `julos`, `docker`, `postgres`, `template1` | refused by `pg_hba.conf` |
+| `db-apps` | `app_t1` to `app_t2_g1` | refused by the database (`revoke connect`, "permission denied for database") |
+| `db-admin` | `app_t1` to its own database | refused |
+| container only on the old `default` network | anything | host `shared-db` does not resolve |
+
+The installer made `app_t1` and `app_t2` as in SHARED-DATABASE.md (`create role`, `grant ... with inherit false, set true`, `create database`, `set role`, `revoke`) without a problem.
+
+Corrections to the plan (made in the text above and below):
+1. 3.6 check 3: the single-sequence spot check is replaced by a `pg_sequences` listing and an insert test.
+2. 5.3 and the "JulOS cannot sign in" box: the refusal text is `pg_hba.conf rejects connection`, not "no pg_hba.conf entry" (line 8 matches everything).
+3. 5.2: the recreated `db` has an empty `/tmp`.
+
+Things that differ from the real run, and were not checked:
+- No Dockhand: its terminal and TTY behaviour (Q9) are untested. Here `script -qec "docker exec -it ..."` gave a working TTY for `\password`; with `docker exec -i` without a TTY `\password` was not tried.
+- Commands ran as `docker exec` and `docker run`, not through a Git-synced Compose file; the recreate of `db` and `julos` used the same settings by hand. `db` got the networks one by one, not from Compose. The Compose file itself (5.1) was not run.
+- JulOS's sign-in, desktop and stored passwords were not exercised (no signed-in user); only start-up, the schema, `backup create` and the SQL path as `julos`. `secret.key` was kept in the same volume, so it is untouched by construction.
+- Phases 6 and 7 and the ways back R1 to R4 were not run (R4's sequence bug was not reproduced either).
+- The real server's disk, size, the Dockhand deploy and Docker's "Pool overlaps" check against the real networks are unknown.
+
+Time (machine time on 9.6 MB of data; the owner's typing and clicking in Dockhand come on top):
+
+| Phase | Time |
+|---|---|
+| 0.5, 0.6, 1 (read, row counts, two dumps) | 1 s |
+| 2 (stop, cold copy of a 50 MB volume, start) | 5 s |
+| 3 (rename, move aside, `bootstrap.sql` with 8 passwords, dump and restore, checks) | about 30 s |
+| 4 (new `pg_hba.conf`, check, reload) | 2 s |
+| 5 (networks, recreate `db`, JulOS start with `Passfile`, `Migration(en) angewendet`) | about 25 s, of which about 12 s is JulOS's start |
+
+So the machine part of the window is about 1 to 2 minutes; the estimate of 20 to 30 minutes for the real window stays, because the typing, the Dockhand terminal and the checks dominate. The cold copy of the real volume grows with its size.
+
+---
 
 Read-only draft. Nothing was changed. Host names, IPs, subnets and domains are placeholders.
 
@@ -286,8 +348,9 @@ gosu postgres psql -U postgres -d julos -At -c "select count(*) from pg_class wh
 ```
 
 - Check 2, rows: run the query of 0.6 against `-d julos`. Every number must match the note.
-- Check 3, sequences: `pg_dump` writes `setval`. Spot-check one:
-  `select last_value from security_audit_id_seq;` (use the sequence name `\ds` shows) must be at least the table's highest id.
+- Check 3, sequences: `pg_dump` writes `setval`. List them all and compare with the tables' highest ids (an empty table's sequence shows `last_value` empty, which is right):
+  `gosu postgres psql -U postgres -d julos -c "select sequencename, last_value from pg_sequences where schemaname='public' order by 1;"`
+  For example `security_audit_id_seq` must be at least `select max(id) from security_audit;`. A test insert as `julos` (`set role julos; insert ... returning id;`) must give max + 1; delete the test row afterwards.
 - Way back: `drop database julos;` then repeat 3.5's `create database julos owner julos; revoke all on database julos from public;`, or the full way back of 3.5.
 
 **3.7 Remove the old superuser password.** It is in Git and survived the rename.
@@ -391,7 +454,7 @@ networks:
           ip_range: <DB_ADMIN_AUTO_RANGE>    # excludes <DOCKER_APP_IP>
 ```
 
-**5.2 Deploy.** The owner merges the pull request. Dockhand's Git sync creates both networks and recreates `db` and `julos`. The restart of `db` takes seconds.
+**5.2 Deploy.** The owner merges the pull request. Dockhand's Git sync creates both networks and recreates `db` and `julos`. The restart of `db` takes seconds. The recreated container starts with an empty `/tmp` (the move dump and `bootstrap.sql` are gone, which is wanted); the `pre-shared-*` files in the volume stay.
 
 **5.3 Checks.**
 - `db` is healthy, and the log has no new "pg_hba.conf rejects" lines.
@@ -403,12 +466,12 @@ gosu postgres psql -U postgres -d postgres -c "select usename, datname, client_a
 ```
 
   Expected: `julos | julos | <JULOS_DB_IP>`.
-- Negative test, no password needed. A one-off `postgres:18.6` container on `db-apps` runs `psql -h shared-db -U installer -d postgres` and `psql -h shared-db -U postgres -d postgres`. Both must say "no pg_hba.conf entry" or "rejects connection".
+- Negative test, no password needed. A one-off `postgres:18.6` container on `db-apps` runs `psql -h shared-db -U installer -d postgres` and `psql -h shared-db -U postgres -d postgres`. Both must say `pg_hba.conf rejects connection for host ...` (the rehearsal showed this wording; "no pg_hba.conf entry" appears only when no line matches, and line 8 matches everything). No password is needed, the refusal comes before the password is asked.
 - `docker network inspect db-apps` shows `"Internal": true`. `docker port` on `db` shows nothing.
 - In the `julos` terminal, `dotnet JulOS.dll backup create` writes a new dump. The backup works under the new user.
 
 What can go wrong:
-- **JulOS cannot sign in.** Reasons: pgpass wrong, Passfile not read, or wrong IP. The log says "password authentication failed" or "no pg_hba.conf entry".
+- **JulOS cannot sign in.** Reasons: pgpass wrong, Passfile not read, or wrong IP. The log says "password authentication failed" or "pg_hba.conf rejects connection".
   - Fix the file, the address or the hba line.
   - Short-term way back: put `Password=` directly in `JULOS_DB` through Dockhand's stack environment (not Git), never in the repo.
 - **Networks overlap.** Dockhand reports "Pool overlaps". Pick other subnets (0.2) and deploy again.
