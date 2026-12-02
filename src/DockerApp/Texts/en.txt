@@ -96,3 +96,5 @@ err.db_not_ours = This database was not made by this app, so it is not removed h
 err.db_in_use = Someone is still connected to this database.
 err.db_running = A container of this app still runs. Stop it first.
 err.db_cannot_tell = What runs on this machine is not known right now, so nothing is removed.
+err.db_blocked = The user holds a right on something the installer cannot take away, so nothing was removed. If another app granted it, remove that app first.
+err.db_left = The server refused a step and a part is left. It stays in the list: remove it there.

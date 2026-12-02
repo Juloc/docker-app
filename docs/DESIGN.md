@@ -236,7 +236,7 @@ The docker app does it itself as the installer, over `db-admin`, with no contain
 3. take every right on that database away from everybody else;
 4. set the user's defaults: the longest time of one statement, of an idle transaction, and of a wait for a lock.
 
-The password is made by the docker app, given once to `task.secret`, and then forgotten. The docker app keeps no app's password.
+The password is made by the docker app, given once to `task.secret`, and then forgotten. The docker app keeps no app's password. (In D2 there is no install task yet, so the page shows the password once instead: [DECISIONS](DECISIONS.md) 29.)
 
 **The order of an install,** in the filter's commands: `image.fetch`; `volume.create` for `secret` and for `data` of generation 1; `task.prepare` for both; `task.secret`; `task.link`; `app.create`; `app.start`.
 

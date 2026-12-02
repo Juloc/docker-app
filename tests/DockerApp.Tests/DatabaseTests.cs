@@ -24,7 +24,9 @@ public sealed class SharedServer : IAsyncLifetime
         _super = new NpgsqlConnectionStringBuilder(TestDbGuard.Require("BASE_TEST_DB"));
         var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "shared-db-bootstrap.sql"));
         sql = Regex.Replace(sql, @"\b(installer|julos|docker|proxy)\b", "$1_" + Suffix);
-        foreach (var name in new[] { "installer", "julos", "docker", "proxy" }) sql = sql.Replace(":'" + name + "_password'", "'pw-" + (name == "installer" ? InstallerPassword[3..] : Guid.NewGuid().ToString("N")) + "'");
+        // psql asks for each password with \password; here it is a statement (the throwaway values are made up here, nobody keeps them), and the other psql lines (\set) are left out
+        sql = Regex.Replace(sql, @"^\\password (\w+)$", m => $"alter role {m.Groups[1].Value} password 'pw-" + (m.Groups[1].Value.StartsWith("installer") ? InstallerPassword[3..] : Guid.NewGuid().ToString("N")) + "';", RegexOptions.Multiline);
+        sql = Regex.Replace(sql, @"^\\.*$", "", RegexOptions.Multiline);
         foreach (var statement in sql.Split(";\n").Select(s => string.Join('\n', s.Split('\n').Where(l => !l.TrimStart().StartsWith("--")))).Where(s => s.Trim().Length > 0))
             await SuperAsync(statement);
         InstallerConnection = new NpgsqlConnectionStringBuilder(_super.ConnectionString) { Database = "postgres", Username = Installer, Password = "pw-" + InstallerPassword[3..], MaxPoolSize = 4 }.ConnectionString;
@@ -45,6 +47,14 @@ public sealed class SharedServer : IAsyncLifetime
         foreach (var d in new[] { "julos", "docker", "proxy" })
             await SuperAsync($"drop database if exists {d}_{Suffix} with (force)");
         foreach (var r in new[] { "julos", "docker", "proxy" }) await SuperAsync($"drop role if exists {r}_{Suffix}");
+    }
+
+    /// <summary>The installer's own session, for the statements a test wants to make as it.</summary>
+    public async Task<T?> InstallerScalarAsync<T>(string sql)
+    {
+        await using var conn = await InstallerSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        return await cmd.ExecuteScalarAsync() is T v ? v : default;
     }
 
     public async Task SuperAsync(string sql)
@@ -280,34 +290,161 @@ public class DatabaseTests(SharedServer server) : IClassFixture<SharedServer>
         Assert.All(rows, r => Assert.StartsWith("app_", r.Database));
         Assert.DoesNotContain(rows, r => r.Database.Contains(server.Suffix + "x"));
     }
+
+    [Fact]
+    public async Task A_cancelled_request_after_the_user_was_made_still_ends_whole()
+    {
+        var app = server.NewApp();
+        using var cancel = new CancellationTokenSource();
+        var made = await DatabaseAdmin.MakeAsync(server.InstallerSource, app, DbLimits.Default, DatabaseAdmin.NewPassword(), cancel.Token, null, step => { if (step == "role") cancel.Cancel(); });
+        Assert.True(made.Ok, made.Error?.Code);                              // the later steps did not take the request's token
+        await using var c = server.AsApp(made.Value); await c.OpenAsync();
+        Assert.Equal("30s", await ShowAsync(c, "statement_timeout"));        // even the last step ran
+    }
+
+    [Fact]
+    public async Task Any_failure_after_the_user_was_made_takes_back_everything()
+    {
+        foreach (var failAfter in new[] { "role", "grant", "database", "revoke" })
+        {
+            var app = server.NewApp();
+            var made = await DatabaseAdmin.MakeAsync(server.InstallerSource, app, DbLimits.Default, "x", default, null, step => { if (step == failAfter) throw new TimeoutException("simulated: not a server error"); });
+            Assert.Equal("db_failed", made.Error?.Code);
+            Assert.False(await server.SuperScalarAsync<bool>($"select exists (select 1 from pg_roles where rolname = 'app_{app}') or exists (select 1 from pg_database where datname = 'app_{app}_g1')"), failAfter);
+        }
+    }
+
+    [Fact]
+    public async Task A_user_left_without_a_database_is_listed_and_can_be_removed()
+    {
+        // what a make leaves when even the rollback failed: a user the installer made (so it holds a membership in it), nothing else
+        var app = server.NewApp("o");
+        await using (var conn = await server.InstallerSource.OpenConnectionAsync())
+        {
+            await using var create = new NpgsqlCommand($"create role app_{app} login nosuperuser", conn); await create.ExecuteNonQueryAsync();
+            await using var comment = new NpgsqlCommand($"comment on role app_{app} is 'app:{app}'", conn); await comment.ExecuteNonQueryAsync();
+        }
+        var (_, rows) = await DatabaseAdmin.ListAsync(server.InstallerSource, default);
+        var row = Assert.Single(rows, r => r.Role == "app_" + app);
+        Assert.Equal((app, ""), (row.App, row.Database));
+        Assert.True((await DatabaseAdmin.RemoveAsync(server.InstallerSource, app, default)).Ok);
+        Assert.False(await server.SuperScalarAsync<bool>($"select exists (select 1 from pg_roles where rolname = 'app_{app}')"));
+        // and a user of the same look that the first user made is neither listed nor removable
+        var foreign = server.NewApp("f");
+        await server.SuperAsync($"create role app_{foreign} login");
+        Assert.DoesNotContain((await DatabaseAdmin.ListAsync(server.InstallerSource, default)).Rows, r => r.Role == "app_" + foreign);
+        Assert.Equal("db_not_ours", (await DatabaseAdmin.RemoveAsync(server.InstallerSource, foreign, default)).Error?.Code);
+        await server.SuperAsync($"drop role app_{foreign}");
+    }
+
+    [Fact]
+    public async Task One_app_cannot_make_another_apps_removal_fail_halfway()
+    {
+        var a = await MakeAsync(server.NewApp());
+        var b = await MakeAsync(server.NewApp());
+        // a grants connect on its own database to b's user: dropping b's user would fail on it after b's database was dropped
+        await using (var c = server.AsApp(a)) { await c.OpenAsync(); await using var grant = new NpgsqlCommand($"grant connect on database {a.Database} to {b.Role}", c); await grant.ExecuteNonQueryAsync(); }
+        // b makes its own database a template: a template cannot be dropped
+        await using (var c = server.AsApp(b)) { await c.OpenAsync(); await using var t = new NpgsqlCommand($"alter database {b.Database} is_template true", c); await t.ExecuteNonQueryAsync(); }
+        var removed = await DatabaseAdmin.RemoveAsync(server.InstallerSource, b.App, default);
+        Assert.True(removed.Ok, removed.Error?.Code);
+        Assert.False(await server.SuperScalarAsync<bool>($"select exists (select 1 from pg_roles where rolname = '{b.Role}') or exists (select 1 from pg_database where datname = '{b.Database}')"));
+        Assert.True(await server.SuperScalarAsync<bool>($"select exists (select 1 from pg_database where datname = '{a.Database}')"));     // a is untouched
+        await using var again = server.AsApp(a); await again.OpenAsync();
+    }
+
+    [Fact]
+    public async Task A_right_the_installer_cannot_take_away_refuses_the_removal_before_anything_is_dropped()
+    {
+        var app = server.NewApp();
+        var made = await MakeAsync(app);
+        // the first user (or a core user) gives the app's user a right on a core database: the installer cannot act as that database's owner
+        await server.SuperAsync($"grant connect on database julos_{server.Suffix} to {made.Role}");
+        Assert.Equal("db_blocked", (await DatabaseAdmin.RemoveAsync(server.InstallerSource, app, default)).Error?.Code);
+        Assert.True(await server.SuperScalarAsync<bool>($"select exists (select 1 from pg_roles where rolname = '{made.Role}') and exists (select 1 from pg_database where datname = '{made.Database}')"));
+        await server.SuperAsync($"revoke connect on database julos_{server.Suffix} from {made.Role}");
+        Assert.True((await DatabaseAdmin.RemoveAsync(server.InstallerSource, app, default)).Ok);
+
+        // a right inside another app's database cannot be cleared from outside it either: refused, nothing dropped; removing the granting app first frees it
+        var granter = server.NewApp(); var holder = server.NewApp();
+        var g = await MakeAsync(granter); var h = await MakeAsync(holder);
+        await using (var c = server.AsApp(g))
+        {
+            await c.OpenAsync();
+            await using var t = new NpgsqlCommand($"create table t (a int); grant select on t to {h.Role}", c); await t.ExecuteNonQueryAsync();
+        }
+        Assert.Equal("db_blocked", (await DatabaseAdmin.RemoveAsync(server.InstallerSource, holder, default)).Error?.Code);
+        Assert.True(await server.SuperScalarAsync<bool>($"select exists (select 1 from pg_database where datname = '{h.Database}')"));
+        Assert.True((await DatabaseAdmin.RemoveAsync(server.InstallerSource, granter, default)).Ok);
+        Assert.True((await DatabaseAdmin.RemoveAsync(server.InstallerSource, holder, default)).Ok);
+    }
+
+    [Fact]
+    public async Task The_installer_sees_no_query_text_of_another_user_and_no_wide_statistics_right()
+    {
+        var made = await MakeAsync(server.NewApp());
+        Assert.False(await server.InstallerScalarAsync<bool>("select pg_has_role(current_user, 'pg_read_all_stats', 'MEMBER') or pg_has_role(current_user, 'pg_monitor', 'MEMBER')"));
+        await using var c = server.AsApp(made); await c.OpenAsync();
+        await using var slow = new NpgsqlCommand("select pg_sleep(6)", c);
+        var running = slow.ExecuteNonQueryAsync();
+        try
+        {
+            await Task.Delay(800);
+            var query = await server.InstallerScalarAsync<string>($"select query from pg_stat_activity where usename = '{made.Role}' limit 1");
+            Assert.DoesNotContain("pg_sleep", query);                         // the text is "<insufficient privilege>"
+            Assert.Equal(made.Database, await server.InstallerScalarAsync<string>($"select datname from pg_stat_activity where usename = '{made.Role}' limit 1"));   // name and database are what the count needs
+        }
+        finally { await running; }
+    }
 }
 
 public class RemoveGuardTests
 {
+    private static readonly DateTimeOffset Now = new(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
+
     private static ContainerRow C(string name, string? app, string? stack, string state) =>
         new("id", name, stack, null, app, null, state, state == "running", "none", 0, false, 0, null, [], null, CatalogHint.None);
 
-    private static MachineView View(params ContainerRow[] rows) => new(null, DateTimeOffset.UnixEpoch, null, [new StackView("s", rows)], CatalogState.Missing);
+    private static MachineView View(params ContainerRow[] rows) => new(null, Now.AddSeconds(-5), null, [new StackView("s", rows)], CatalogState.Missing);
 
     [Fact]
     public void A_running_container_of_the_app_blocks_the_removal_however_it_is_named()
     {
-        Assert.False(RemoveGuard.MayRemove(View(C("x-1", "todo", null, "running")), "todo", out var r1)); Assert.Equal("running", r1);
-        Assert.False(RemoveGuard.MayRemove(View(C("app-todo-g2", null, null, "restarting")), "todo", out _));
-        Assert.False(RemoveGuard.MayRemove(View(C("todo-web-1", null, "todo", "running")), "todo", out _));
-        Assert.False(RemoveGuard.MayRemove(View(C("app-todo-g1", null, null, "paused")), "todo", out _));
+        Assert.False(RemoveGuard.MayRemove(View(C("x-1", "todo", null, "running")), "todo", Now, out var r1)); Assert.Equal("running", r1);
+        Assert.False(RemoveGuard.MayRemove(View(C("app-todo-g2", null, null, "restarting")), "todo", Now, out _));
+        Assert.False(RemoveGuard.MayRemove(View(C("todo-web-1", null, "todo", "running")), "todo", Now, out _));
+        Assert.False(RemoveGuard.MayRemove(View(C("app-todo-g1", null, null, "paused")), "todo", Now, out _));
+        Assert.False(RemoveGuard.MayRemove(View(C("app-todo-g1-web-1", null, null, "running")), "todo", Now, out _));   // a Compose name of a generation
+        Assert.False(RemoveGuard.MayRemove(View(C("/app-todo-g1-1", null, null, "running")), "todo", Now, out _));
     }
 
     [Fact]
     public void A_stopped_container_or_another_app_does_not_block()
     {
-        Assert.True(RemoveGuard.MayRemove(View(C("app-todo-g1", "todo", null, "exited"), C("app-todo2-g1", "todo2", null, "running"), C("app-notes-g1", "notes", null, "running")), "todo", out _));
+        Assert.True(RemoveGuard.MayRemove(View(C("app-todo-g1", "todo", null, "exited"), C("app-todo2-g1", "todo2", null, "running"), C("app-notes-g1", "notes", null, "running")), "todo", Now, out _));
     }
 
     [Fact]
-    public void When_the_machine_is_not_known_nothing_is_removed()
+    public void An_app_whose_id_starts_like_another_is_not_blocked_by_it()
     {
-        Assert.False(RemoveGuard.MayRemove(MachineView.NotRead, "todo", out var reason));
+        // todo-x's containers are named app-todo-x-g1...: they are todo-x's, not todo's (and todo's are not todo-x's)
+        var machine = View(C("app-todo-x-g1", null, null, "running"), C("app-todo-x-g1-web-1", null, null, "running"), C("app-todo-g2-g1", null, null, "running"));
+        Assert.True(RemoveGuard.MayRemove(machine, "todo", Now, out _));                 // app-todo-g2-g1 is generation 1 of the app todo-g2, not generation "g2-g1" of todo
+        Assert.False(RemoveGuard.MayRemove(machine, "todo-g2", Now, out _));
+        Assert.True(RemoveGuard.MayRemove(View(C("app-todo-x-g1", null, null, "running")), "todo", Now, out _));
+        Assert.False(RemoveGuard.MayRemove(View(C("app-todo-x-g1", null, null, "running")), "todo-x", Now, out _));
+    }
+
+    [Fact]
+    public void When_the_machine_is_not_known_or_not_fresh_nothing_is_removed()
+    {
+        Assert.False(RemoveGuard.MayRemove(MachineView.NotRead, "todo", Now, out var reason));
         Assert.Equal("unknown", reason);
+        // a failed look keeps the old stacks and their time: that is no knowledge
+        Assert.False(RemoveGuard.MayRemove(View(C("app-notes-g1", "notes", null, "running")) with { Error = "unreachable" }, "todo", Now, out reason));
+        Assert.Equal("unknown", reason);
+        Assert.False(RemoveGuard.MayRemove(View() with { At = null }, "todo", Now, out _));
+        Assert.False(RemoveGuard.MayRemove(View() with { At = Now.AddSeconds(-61) }, "todo", Now, out _));
+        Assert.True(RemoveGuard.MayRemove(View() with { At = Now.AddSeconds(-59) }, "todo", Now, out _));
     }
 }

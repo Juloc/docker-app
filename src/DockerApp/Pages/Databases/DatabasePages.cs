@@ -19,7 +19,7 @@ public sealed class DatabasesPage(ReadDatabases read) : Page
         var columns = new List<Column<DatabaseRow>>
         {
             new("db.col.app", static (ref Html h, DatabaseRow r) => h.Text(r.App)),
-            new("db.col.database", static (ref Html h, DatabaseRow r) => { h.Open(Tag.Span); h.Class("mono"u8); h.Text(r.Database); h.Close(Tag.Span); }) { From = ColumnFrom.M },
+            new("db.col.database", static (ref Html h, DatabaseRow r) => { h.Open(Tag.Span); h.Class("mono"u8); h.Text(r.Database.Length == 0 ? "–" : r.Database); h.Close(Tag.Span); }) { From = ColumnFrom.M },
             new("db.col.size", static (ref Html h, DatabaseRow r) => h.Bytes(r.SizeBytes)) { End = true },
             new("db.col.connections", static (ref Html h, DatabaseRow r) =>
             {
@@ -130,7 +130,7 @@ public sealed class DatabaseRemovePage(ReadDatabases read, RemoveDatabase remove
         page.Title("db.remove_title").Back("/databases").Layout("narrow stack");
         page.Add(new Card("db.remove_title",
             new ProblemNotice(Form.Problem),
-            new Notice("danger", new TWith("db.remove_text", "database", _row?.Database ?? _app)),
+            new Notice("danger", new TWith("db.remove_text", "database", _row is { Database.Length: > 0 } ? _row.Database : _row?.Role ?? _app)),
             new Form("/databases/" + _app + "/remove",
                 new FormControl("typed", "db.typed", Form, maxLength: 32, start: "").Required().Hint("db.typed_hint").Hints("off").Raw(),
                 new El(Tag.Div, new LinkButton("/databases", "common.cancel", ButtonKind.Tonal), new Button("db.remove", ButtonKind.Danger)).Class("form-actions"))));

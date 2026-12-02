@@ -38,7 +38,7 @@ open "Connect to another app" in the person menu.
 The guard reads Docker through its socket, `/var/run/docker.sock`, and needs the number of the group that owns it. The Compose file says `999`, the usual one;
 if `getent group docker` on your machine shows another number, change it in `docker-compose.yml` before you start.
 
-To use a shared database server, set it up once with `deploy/shared-db/bootstrap.sql` and give the app the installer's connection string as `DOCKER_SHARED_DB` (see [docs/SHARED-DATABASE.md](docs/SHARED-DATABASE.md)).
+To use a shared database server, set it up once with `deploy/shared-db/bootstrap.sql` and put the installer's connection string into the file `shared-db.conf` of the app's data volume (see [docs/SHARED-DATABASE.md](docs/SHARED-DATABASE.md)).
 
 To compare with a catalog, put a file `catalog.json` in the app's data volume (the format is in `docs/catalog.example.json`).
 

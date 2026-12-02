@@ -21,7 +21,7 @@ public sealed record MakeDatabaseInput(string App, int? Connections, int? Statem
 /// Permission <c>docker.write</c>; the event goes to the security history without the password.
 /// </summary>
 [NoTool("it hands out a database password (step-up)")]
-public sealed class MakeDatabase(SharedDb shared, DatabaseSnapshot snapshot, AuditStore audit) : Service<MakeDatabaseInput, MadeDatabase>
+public sealed class MakeDatabase(SharedDb shared, DatabaseSnapshot snapshot, AuditStore audit, ILogger<MakeDatabase> log) : Service<MakeDatabaseInput, MadeDatabase>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { StepUp = "docker.db.make", Secret = true };
 
@@ -38,12 +38,9 @@ public sealed class MakeDatabase(SharedDb shared, DatabaseSnapshot snapshot, Aud
         if (shared.Source is not { } source) return Error.Conflict("db_not_configured", "This machine has no shared database server set up.");
         var v = new Validator();
         var limits = DbLimits.Check(v, c.In.Connections, c.In.StatementSeconds);
-        var made = await DatabaseAdmin.MakeAsync(source, c.In.App, limits, DatabaseAdmin.NewPassword(), c.Ct);
-        if (made.Ok)
-        {
-            await audit.AddAsync(c.Caller.Name, "docker.db.make", c.Client.Address, c.In.App + " connections=" + limits.Connections, c.Ct);
-            await snapshot.RefreshAsync(c.Ct);
-        }
+        var made = await DatabaseAdmin.MakeAsync(source, c.In.App, limits, DatabaseAdmin.NewPassword(), c.Ct, log);
+        // the database exists and its password is shown once: nothing after this point may take the answer away (a failed note or look is logged; the watcher looks again)
+        if (made.Ok) await After.RunAsync(audit, snapshot, log, c.Caller.Name, c.Client.Address, "docker.db.make", c.In.App + " connections=" + limits.Connections, c.Ct);
         return made;
     }
 }
@@ -55,7 +52,7 @@ public sealed record RemoveDatabaseInput(string App, string Typed);
 /// A step with a step-up. Permission <c>docker.write</c>.
 /// </summary>
 [NoTool("it removes a database for good (step-up)")]
-public sealed class RemoveDatabase(SharedDb shared, DatabaseSnapshot snapshot, MachineSnapshot machine, AuditStore audit) : Service<RemoveDatabaseInput, None>
+public sealed class RemoveDatabase(SharedDb shared, DatabaseSnapshot snapshot, MachineSnapshot machine, AuditStore audit, TimeProvider time, ILogger<RemoveDatabase> log) : Service<RemoveDatabaseInput, None>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { StepUp = "docker.db.remove" };
 
@@ -70,14 +67,26 @@ public sealed class RemoveDatabase(SharedDb shared, DatabaseSnapshot snapshot, M
     protected override async ValueTask<Result<None>> Run(Call<RemoveDatabaseInput> c)
     {
         if (shared.Source is not { } source) return Error.Conflict("db_not_configured", "This machine has no shared database server set up.");
-        if (!RemoveGuard.MayRemove(machine.Current, c.In.App, out var reason))
+        // a fresh look right before the check: the one in memory may be old, and a failed look keeps the old stacks
+        try { await machine.RefreshAsync(c.Ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "Looking at the machine before a removal failed"); }
+        if (!RemoveGuard.MayRemove(machine.Current, c.In.App, time.GetUtcNow(), out var reason))
             return reason == "unknown" ? Error.Conflict("db_cannot_tell", "What runs is not known right now.") : Error.Conflict("db_running", "A container of this app still runs.");
-        var removed = await DatabaseAdmin.RemoveAsync(source, c.In.App, c.Ct);
-        if (removed.Ok)
-        {
-            await audit.AddAsync(c.Caller.Name, "docker.db.remove", c.Client.Address, c.In.App, c.Ct);
-            await snapshot.RefreshAsync(c.Ct);
-        }
+        var removed = await DatabaseAdmin.RemoveAsync(source, c.In.App, c.Ct, log);
+        if (removed.Ok) await After.RunAsync(audit, snapshot, log, c.Caller.Name, c.Client.Address, "docker.db.remove", c.In.App, c.Ct);
         return removed;
+    }
+}
+
+/// <summary>What follows a change that has happened on the server: the note in the security history and a new look at the list. The change cannot be taken back, so neither may fail the answer (the password of a made database is shown once): a failure is logged.</summary>
+internal static class After
+{
+    public static async Task RunAsync(AuditStore audit, DatabaseSnapshot snapshot, ILogger log, string caller, string? address, string action, string detail, CancellationToken ct)
+    {
+        // the note is written even if the request has been cancelled meanwhile
+        try { await audit.AddAsync(caller, action, address, detail, CancellationToken.None); }
+        catch (Exception e) { log.LogError(e, "The note of {Action} for {Detail} could not be written", action, detail); }
+        try { await snapshot.RefreshAsync(ct); }
+        catch (Exception e) { log.LogWarning(e, "Looking at the shared databases after {Action} failed", action); }
     }
 }
