@@ -9,43 +9,37 @@ using Base.Web.Settings;
 namespace DockerApp;
 
 /// <summary>
-/// The start app's own part of an app on 1.0: its definition (id, name, roles with their permissions, migrations) and the four calls of the base. Everything else (the data sources,
+/// The app's definition (id, name, roles with their permissions) and the four calls of the base. Everything else (the data sources,
 /// the accounts, the door, the guard, the headers, the texts and files) is the base's.
 /// </summary>
 public static class DockerAppHost
 {
-    public const string AppIdValue = "docker-app";
-
-    public static MigrationSet Migrations => MigrationSet.FromAssembly(typeof(DockerAppHost).Assembly, "docker-app");
+    // the app's id is "docker" (DESIGN section 4.3 reserves it); the repository is called docker-app
+    public const string AppIdValue = "docker";
 
     /// <summary>The app's definition. The roles and their permissions are the one table of SEC-03; the role "admin" holds every permission and names none.</summary>
     public static BaseAppOptions Options => new(AppIdValue, "Docker", typeof(DockerAppHost).Assembly)
     {
-        Migrations = [Migrations],
-        Description = new Localized("A small list of things to remember.", "Eine kleine Liste von Dingen, die man nicht vergessen will."),
-        Icon = "bookmark",
-        // the one setting of the list: the person's own filter, which is also the default of the "open only" choice
-        Settings = [SettingRule.Bool("items.hideDone", SettingScope.Person)],
-        // the menu: the list, and the settings at the foot (and in the person menu)
+        // no tables of its own in step D1: what runs is read from the filter, never stored
+        Migrations = [],
+        Description = new Localized("What runs on this machine, and (later) the place where family apps are installed, updated and backed up.", "Was auf dieser Maschine läuft, und (später) der Ort, an dem Apps der Familie installiert, aktualisiert und gesichert werden."),
+        Icon = "grid",
+        AccentHue = 215,                       // the same as --accent-hue in Assets/app.css (CONTRACT-02)
+        // this app has no use for the AI of the centre: its pages and cards stay out
+        BaseApp = BasePageSet.All & ~BasePageSet.Ai,
+        // the menu: what runs, and the settings at the foot (and in the person menu). Signing in goes through the centre (JulOS): /settings/connect, as in every app of the family.
         Places =
         [
-            new("/", "nav.items", "list", "items.read"),
-            new("/ask", "nav.ask", "spark", "items.read"),
+            new("/", "nav.machine", "grid", "docker.read"),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],
+        // the owner of the family and the administrator; the centre sends one of these two keys as the role (AUTH-13)
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),
-            new("member", new Localized("Member", "Mitglied"), ["items.read", "items.write"]),
-            new("viewer", new Localized("Viewer", "Leser"), ["items.read"]),
+            new("owner", new Localized("Owner", "Eigentümer"), ["docker.read"]),
         ],
     };
-
-    /// <summary>The one demo right the start app may grant to a connected app (CONTRACT-03), behind the flag <see cref="ConnectDemoFlag"/>: it shows how an app declares its scopes; nothing in the start app reads what it allows.</summary>
-    public static ConnectOptions ConnectDemo => new() { Scopes = [new("demo.read", "connect.scope.demo")] };
-
-    /// <summary>The command-line flag that makes the start app offer connect with <see cref="ConnectDemo"/>. Off by default: without it <c>/connect</c> and <c>/api/connect/…</c> are not there.</summary>
-    public const string ConnectDemoFlag = "--connect-demo";
 
     /// <summary>
     /// Makes the app. The connection string comes from the setting BASE_DB. <paramref name="configure"/> lets a test change the host (for example the test server); <paramref name="options"/> lets it
@@ -55,23 +49,11 @@ public static class DockerAppHost
     {
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
-        var definition = options is null ? Options : options(Options);
-        if (args.Contains(ConnectDemoFlag)) definition = definition with { Connect = ConnectDemo };
-        builder.AddBase(definition);
+        builder.Services.AddDockerApp();
+        builder.AddBase(options is null ? Options : options(Options));
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
-        // the live channel as an app uses it: a stream of "the list changed" for the person who asks, and a write that publishes it (the notification after a committed write, in this process)
-        app.MapLiveStream("/api/live/items", "items.read", caller => "items:" + caller.UserId);
-        var live = app.Services.GetRequiredService<LiveHub>();
-        app.Services.GetRequiredService<WriteNotifier>().Subscribe(done =>
-        {
-            if (done.UserId is { } user && done.Service.Namespace == typeof(DockerAppHost).Namespace + ".Items" && done.Service.Name is "CreateItem" or "UpdateItem" or "DeleteItem" or "SetItemDone" or "DeleteItems" or "ApiCreateItem")
-            {
-                live.Publish("items:" + user, "changed");
-                live.PublishRegion("items:" + user, "counts");
-            }
-        });
         return app;
     }
 
