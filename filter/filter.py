@@ -519,6 +519,12 @@ def main():
     if not uid.isdigit():
         print("filter: FILTER_ALLOWED_UID is not set", file=sys.stderr)
         return 2
+    folder = os.path.dirname(listen)
+    os.makedirs(folder, mode=0o755, exist_ok=True)               # the folder of the socket is made here too, so the start order of the two containers does not matter
+    try:
+        os.chmod(folder, 0o755)
+    except OSError:
+        pass                                                    # a volume of another owner: the image's own setting stands
     server = Server(listen, int(uid), Docker(docker))
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown, daemon=True).start())
     print("filter " + VERSION + " listening, API " + API, file=sys.stderr, flush=True)

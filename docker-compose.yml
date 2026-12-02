@@ -13,6 +13,7 @@ services:
       - filter_sock:/run/filter
     depends_on:
       - db
+      - filter
 
   db:
     image: postgres:18
@@ -27,12 +28,17 @@ services:
   filter:                           # sidecar: the Docker socket filter, reads only
     build: ./filter
     restart: unless-stopped
+    # no network at all: it talks over two unix sockets only (DESIGN 4.1)
+    network_mode: none
     read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
     group_add: ["999"]
+    # the user id of the docker app's image; the kernel's peer user id is the check, so it stands here as well as in the image
+    environment:
+      FILTER_ALLOWED_UID: "10020"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - filter_sock:/run/filter
