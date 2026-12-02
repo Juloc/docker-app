@@ -44,6 +44,8 @@ To compare with a catalog, put a file `catalog.json` in the app's data volume (t
 
 For anything but this machine, put a reverse proxy with HTTPS in front and set its address in the app (Settings, Installation, trusted proxies).
 
+**On a server, from released images:** `deploy/server-compose.example.yml` is the shape of a stack that pulls the two images (`ghcr.io/OWNER/REPO` and `ghcr.io/OWNER/REPO-filter`, for linux/amd64 and linux/arm64) by version instead of building them. The database password sits in a secret file, the port is bound to the host's loopback only, and the filter's group number must be the host's docker group id.
+
 **Update:** get the new version of the repository and run `docker compose up -d --build` again.
 
 **Backup:** everything worth keeping is in two volumes, `db` (the database) and `data` (the server's key file). Back up both.
