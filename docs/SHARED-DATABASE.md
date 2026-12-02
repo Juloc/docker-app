@@ -13,23 +13,23 @@ What the docker app does with the shared PostgreSQL server, and what the machine
 
 ## Set-up on the server (once)
 
-Run `psql -U <first user> -f deploy/shared-db/bootstrap.sql` as the first user, on PostgreSQL 16 or newer (an older server is refused, and the script stops at the first error). It asks for a password four times (the installer and the three core users) with psql's `\password`: typed at the terminal and hashed by psql, so no password stands on a command line, in the shell history or in the process list. Keep them in your password manager, not in a file of a repository. Then give the docker app the installer's connection string as the one line of the file `shared-db.conf` in the app's data folder (`/data` in the container; the Compose file may hold no variable, base rule OPS-02, and the file is read without a restart). For a start with `dotnet run`, the variable `DOCKER_SHARED_DB` works too and wins:
+Run `psql -U <first user> -f deploy/shared-db/bootstrap.sql` as the first user, on PostgreSQL 16 or newer (an older server is refused, and the script stops at the first error). At its end it asks for a password four times (the installer and the three core users) with psql's `\password`: typed at the terminal and hashed by psql, so no password stands on a command line, in the shell history or in the process list. If a typo stops it there, everything is already made and only passwords are missing: do not run the script again (it would stop at the first `create role`); start `psql -U <first user>` and run `\password installer`, `\password julos`, `\password docker`, `\password proxy` for the ones not yet set. Keep them in your password manager, not in a file of a repository. Then give the docker app the installer's connection string as the one line of the file `shared-db.conf` in the app's data folder (`/data` in the container; the Compose file may hold no variable, base rule OPS-02, and the file is read without a restart). For a start with `dotnet run`, the variable `DOCKER_SHARED_DB` works too and wins:
 
 ```
 Host=<server>;Database=postgres;Username=installer;Password=<installer password>
 ```
 
-Without the file (and without the variable) the page says there is no shared server and nothing else of the app is affected. The server's sign-in file (`pg_hba.conf`, DESIGN 5.1) is part of the machine's first line, not of this script.
+A file the app cannot read (an unknown keyword, a URL form, the old `DOCKER_SHARED_DB=...` line, a file over 4 KiB) shows "the setting cannot be read" on the page and in make and remove; the string is never repeated. A changed file takes effect at the next look: the data source is made again and the old one closed after a minute. Without the file (and without the variable) the page says there is no shared server and nothing else of the app is affected. The server's sign-in file (`pg_hba.conf`, DESIGN 5.1) is part of the machine's first line, not of this script.
 
 ## What "make" does (one statement per step, as the installer)
 
 1. `create role app_<id> login ... connection limit <n> password <random>` (no superuser, no create-database, no create-role).
-2. `grant app_<id> to installer with inherit false, set true`: PostgreSQL 16 and later give the maker of a role no way to act as it, and a database can be owned by another user only by a user that can SET ROLE to it.
+2. `comment on role` with the app's id comes first of all (so a leftover can always be named), then `grant app_<id> to installer with inherit false, set true`: PostgreSQL 16 and later give the maker of a role no way to act as it, and a database can be owned by another user only by a user that can SET ROLE to it.
 3. `create database app_<id>_g1 owner app_<id>`.
 4. As the app's user: `revoke all on database ... from public`, so nobody else may connect.
 5. `alter role ... in database ... set statement_timeout / idle_in_transaction_session_timeout / lock_timeout`: defaults (the user could lift them itself, DESIGN A6).
 
-Every name goes through the server's `format()` with `%I`, every value with `%L`; an id must match `[a-z][a-z0-9-]{0,31}` and not be a reserved word first. The password is made with the system's random generator, shown once on the page and kept nowhere. The role's comment holds the app's id (`app:<id>`), so the page can name it and remove it by that id.
+Every name goes through the server's `format()` with `%I`, every value with `%L`; an id must match `[a-z][a-z0-9-]{0,31}` and not be a reserved word first. The password is made with the system's random generator, shown once on the page and kept nowhere. The role's comment holds the app's id (`app:<id>`; set right after the user is made, so even a leftover can be named; a user without it is named back by turning its underscores into dashes), so the page can name it and remove it by that id.
 
 ## What "make" guarantees on a cancel or a failure
 
