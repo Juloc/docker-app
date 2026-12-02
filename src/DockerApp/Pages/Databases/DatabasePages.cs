@@ -31,7 +31,7 @@ public sealed class DatabasesPage(ReadDatabases read) : Page
         return [.. columns];
     }
 
-    private static string ErrorKey(string code) => code switch { "unreachable" => "db.err.unreachable", "refused" => "db.err.refused", _ => "db.err.not_read" };
+    private static string ErrorKey(string code) => code switch { "unreachable" => "db.err.unreachable", "refused" => "db.err.refused", "setting" => "db.err.setting", _ => "db.err.not_read" };
 
     public override async ValueTask Load(PageContext c)
     {

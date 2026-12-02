@@ -39,11 +39,12 @@ public static class DatabaseAdmin
             roleMade = true;
             go = CancellationToken.None;
             afterStep?.Invoke("role");
+            // the app's own id (a dash is an underscore in the user's name), so the page can name it and remove it by its id
+            await RunAsync(conn, "comment on role %I is %L", go, role, "app:" + app);
+            afterStep?.Invoke("comment");
             // the installer may act as it for the next steps only (PostgreSQL 16 and later: a user that makes users is not a member of them, and an owner of another user's database must be able to SET ROLE)
             await RunAsync(conn, "grant %I to %I with inherit false, set true", go, role, me);
             afterStep?.Invoke("grant");
-            // the app's own id (a dash is an underscore in the user's name), so the page can name it and remove it by its id
-            await RunAsync(conn, "comment on role %I is %L", go, role, "app:" + app);
             // 2. the database, owned by that user
             await RunAsync(conn, "create database %I owner %I", go, database, role);
             afterStep?.Invoke("database");
@@ -89,7 +90,7 @@ public static class DatabaseAdmin
     /// installer cannot take away again. All of that is refused BEFORE a database is dropped. What an app's owner can do to make a removal fail is cleared first: its database may be made a template, and another app's database
     /// may have granted it connect (an app owner may grant on its own database).
     /// </summary>
-    public static async Task<Result<None>> RemoveAsync(NpgsqlDataSource server, string app, CancellationToken ct, ILogger? log = null)
+    public static async Task<Result<None>> RemoveAsync(NpgsqlDataSource server, string app, CancellationToken ct, ILogger? log = null, List<string>? dropped = null)
     {
         if (!DbNames.ValidId(app)) return Error.Invalid("invalid", "Not a valid app id.");
         var role = DbNames.Role(app);
@@ -119,7 +120,7 @@ public static class DatabaseAdmin
         catch (PostgresException e) { log?.LogWarning(e, "Looking at the removal of {App} failed", app); return Error.Conflict("db_failed", "The server refused a step; nothing was removed."); }
 
         // 3. drop: the databases, then the user
-        try { await DropAsync(conn, role, ct); }
+        try { await DropAsync(conn, role, ct, dropped); }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.ObjectInUse) { return Error.Conflict("db_in_use", "Someone is still connected to this database."); }
         catch (PostgresException e)
         {
@@ -179,14 +180,16 @@ public static class DatabaseAdmin
     }
 
     /// <summary>Drops the user's databases (each made no template first: an owner may set that on its own database) and then the user.</summary>
-    private static async Task DropAsync(NpgsqlConnection conn, string role, CancellationToken ct)
+    private static async Task DropAsync(NpgsqlConnection conn, string role, CancellationToken ct, List<string>? dropped = null)
     {
         foreach (var name in await OwnedAsync(conn, role, ct))
         {
             await AsAsync(conn, role, "alter database %I is_template false", ct, name);
             await AsAsync(conn, role, "drop database %I", ct, name);
+            dropped?.Add(name);
         }
         await RunAsync(conn, "drop role %I", ct, role);
+        dropped?.Add(role);
     }
 
     /// <summary>
@@ -199,7 +202,7 @@ public static class DatabaseAdmin
         var version = await ScalarAsync<string>(conn, "select current_setting('server_version')", ct) ?? "?";
         var rows = new List<(DatabaseRow Row, bool CanSet)>();
         await using (var cmd = new NpgsqlCommand("""
-            select coalesce(substring(shobj_description(r.oid, 'pg_authid') from '^app:([a-z][a-z0-9-]*)$'), substr(r.rolname, 5)), coalesce(d.datname, ''), r.rolname,
+            select coalesce(substring(shobj_description(r.oid, 'pg_authid') from '^app:([a-z][a-z0-9-]*)$'), replace(substr(r.rolname, 5), '_', '-')), coalesce(d.datname, ''), r.rolname,
                    (select count(*) from pg_stat_activity a where a.datid = d.oid)::int, r.rolconnlimit,
                    (select setconfig from pg_db_role_setting s where s.setdatabase = d.oid and s.setrole = r.oid),
                    pg_has_role(current_user, r.oid, 'SET')

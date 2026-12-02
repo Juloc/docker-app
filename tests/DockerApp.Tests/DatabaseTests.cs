@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using System.Text.RegularExpressions;
 using DockerApp.Databases;
 using DockerApp.Machine;
@@ -88,7 +89,8 @@ public sealed class SharedServer : IAsyncLifetime
     public NpgsqlConnection AsApp(MadeDatabase made, string? database = null) =>
         new(new NpgsqlConnectionStringBuilder(_super.ConnectionString) { Database = database ?? made.Database, Username = made.Role, Password = made.Password, Pooling = false, Timeout = 5 }.ConnectionString);
 
-    public string NewApp(string prefix = "t") => prefix + Suffix[..5] + Random.Shared.Next(100, 999);
+    public string NewApp(string prefix = "t") => prefix + Suffix[..5] + Interlocked.Increment(ref _n);
+    private static int _n = 100;
 }
 
 public class DatabaseTests(SharedServer server) : IClassFixture<SharedServer>
@@ -329,6 +331,12 @@ public class DatabaseTests(SharedServer server) : IClassFixture<SharedServer>
         Assert.Equal((app, ""), (row.App, row.Database));
         Assert.True((await DatabaseAdmin.RemoveAsync(server.InstallerSource, app, default)).Ok);
         Assert.False(await server.SuperScalarAsync<bool>($"select exists (select 1 from pg_roles where rolname = 'app_{app}')"));
+        // a user without its comment, for an id with a dash: named back by turning the underscores into dashes, so the remove can take it
+        var dashed = server.NewApp("d-x");
+        await using (var conn = await server.InstallerSource.OpenConnectionAsync())
+        { await using var create = new NpgsqlCommand($"create role app_{dashed.Replace('-', '_')} login nosuperuser", conn); await create.ExecuteNonQueryAsync(); }
+        Assert.Contains((await DatabaseAdmin.ListAsync(server.InstallerSource, default)).Rows, r => r.App == dashed);
+        Assert.True((await DatabaseAdmin.RemoveAsync(server.InstallerSource, dashed, default)).Ok);
         // and a user of the same look that the first user made is neither listed nor removable
         var foreign = server.NewApp("f");
         await server.SuperAsync($"create role app_{foreign} login");
@@ -416,6 +424,8 @@ public class RemoveGuardTests
         Assert.False(RemoveGuard.MayRemove(View(C("app-todo-g1", null, null, "paused")), "todo", Now, out _));
         Assert.False(RemoveGuard.MayRemove(View(C("app-todo-g1-web-1", null, null, "running")), "todo", Now, out _));   // a Compose name of a generation
         Assert.False(RemoveGuard.MayRemove(View(C("/app-todo-g1-1", null, null, "running")), "todo", Now, out _));
+        Assert.False(RemoveGuard.MayRemove(View(C("app-todo-g1-web-api-1", null, null, "running")), "todo", Now, out _));    // a service with a dash
+        Assert.False(RemoveGuard.MayRemove(View(C("app-todo-g1-web.v2-1", null, null, "running")), "todo", Now, out _));     // and with a dot
     }
 
     [Fact]
@@ -446,5 +456,47 @@ public class RemoveGuardTests
         Assert.False(RemoveGuard.MayRemove(View() with { At = null }, "todo", Now, out _));
         Assert.False(RemoveGuard.MayRemove(View() with { At = Now.AddSeconds(-61) }, "todo", Now, out _));
         Assert.True(RemoveGuard.MayRemove(View() with { At = Now.AddSeconds(-59) }, "todo", Now, out _));
+    }
+}
+
+public sealed class SharedDbTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("shared-db-").FullName;
+    private SharedDb Make(TimeSpan? grace = null) => new(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["BASE_DATA"] = _dir }).Build()) { Grace = grace ?? TimeSpan.FromMilliseconds(50) };
+    private void Write(string text) => File.WriteAllText(Path.Combine(_dir, "shared-db.conf"), text);
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    [Fact]
+    public void A_changed_connection_string_makes_a_new_data_source_and_the_old_one_is_let_go()
+    {
+        using var shared = Make();
+        Assert.False(shared.Configured);
+        Write("Host=192.0.2.1;Database=postgres;Username=installer;Password=one");
+        var first = shared.Source;
+        Assert.NotNull(first);
+        Assert.Same(first, shared.Source);                                   // unchanged: the same one
+        Write("Host=192.0.2.2;Database=postgres;Username=installer;Password=two");
+        var second = shared.Source;
+        Assert.NotNull(second);
+        Assert.NotSame(first, second);
+        Assert.Contains("192.0.2.2", second.ConnectionString);                  // the new string is the one in use (the driver hides the password in it)
+        Thread.Sleep(300);
+        Assert.Throws<ObjectDisposedException>(() => first.OpenConnection());   // the old one was disposed after the grace time
+    }
+
+    [Theory]
+    [InlineData("DOCKER_SHARED_DB=Host=192.0.2.1;Username=installer;Password=pw")]
+    [InlineData("postgresql://installer:pw@192.0.2.1/postgres")]
+    [InlineData("Hots=192.0.2.1;Password=pw")]
+    public void A_setting_that_cannot_be_read_is_a_state_not_a_crash(string text)
+    {
+        using var shared = Make();
+        Write(text);
+        Assert.Null(shared.Source);
+        Assert.True(shared.Configured);
+        Assert.True(shared.Unreadable);
+        Write("Host=192.0.2.1;Database=postgres;Username=installer;Password=pw");   // corrected: works without a restart
+        Assert.NotNull(shared.Source);
+        Assert.False(shared.Unreadable);
     }
 }

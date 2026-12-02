@@ -35,7 +35,7 @@ public sealed class MakeDatabase(SharedDb shared, DatabaseSnapshot snapshot, Aud
 
     protected override async ValueTask<Result<MadeDatabase>> Run(Call<MakeDatabaseInput> c)
     {
-        if (shared.Source is not { } source) return Error.Conflict("db_not_configured", "This machine has no shared database server set up.");
+        if (shared.Source is not { } source) return shared.Unreadable ? Error.Conflict("db_setting", "The setting of the shared database server cannot be read.") : Error.Conflict("db_not_configured", "This machine has no shared database server set up.");
         var v = new Validator();
         var limits = DbLimits.Check(v, c.In.Connections, c.In.StatementSeconds);
         var made = await DatabaseAdmin.MakeAsync(source, c.In.App, limits, DatabaseAdmin.NewPassword(), c.Ct, log);
@@ -66,14 +66,17 @@ public sealed class RemoveDatabase(SharedDb shared, DatabaseSnapshot snapshot, M
 
     protected override async ValueTask<Result<None>> Run(Call<RemoveDatabaseInput> c)
     {
-        if (shared.Source is not { } source) return Error.Conflict("db_not_configured", "This machine has no shared database server set up.");
+        if (shared.Source is not { } source) return shared.Unreadable ? Error.Conflict("db_setting", "The setting of the shared database server cannot be read.") : Error.Conflict("db_not_configured", "This machine has no shared database server set up.");
         // a fresh look right before the check: the one in memory may be old, and a failed look keeps the old stacks
         try { await machine.RefreshAsync(c.Ct); }
         catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "Looking at the machine before a removal failed"); }
         if (!RemoveGuard.MayRemove(machine.Current, c.In.App, time.GetUtcNow(), out var reason))
             return reason == "unknown" ? Error.Conflict("db_cannot_tell", "What runs is not known right now.") : Error.Conflict("db_running", "A container of this app still runs.");
-        var removed = await DatabaseAdmin.RemoveAsync(source, c.In.App, c.Ct, log);
-        if (removed.Ok) await After.RunAsync(audit, snapshot, log, c.Caller.Name, c.Client.Address, "docker.db.remove", c.In.App, c.Ct);
+        var dropped = new List<string>();
+        var removed = await DatabaseAdmin.RemoveAsync(source, c.In.App, c.Ct, log, dropped);
+        // a removal that stopped halfway (a database dropped, the user left) has changed the server too: it is noted, with what is gone
+        if (removed.Ok || dropped.Count > 0)
+            await After.RunAsync(audit, snapshot, log, c.Caller.Name, c.Client.Address, "docker.db.remove", removed.Ok ? c.In.App : c.In.App + " incomplete (" + removed.Error?.Code + "), dropped: " + string.Join(", ", dropped), c.Ct);
         return removed;
     }
 }

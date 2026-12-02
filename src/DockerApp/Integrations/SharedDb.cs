@@ -11,35 +11,70 @@ namespace DockerApp;
 public sealed class SharedDb(IConfiguration configuration) : IDisposable
 {
     private NpgsqlDataSource? _source;
+    private string? _built;
     private readonly object _lock = new();
 
     public string FilePath => Path.Combine(configuration["BASE_DATA"] is { Length: > 0 } d ? d : "data", "shared-db.conf");
 
-    /// <summary>The connection string, or null when there is none. The file is small and read at each look, so a string put there takes effect without a restart.</summary>
-    private string? ConnectionString()
+    /// <summary>How long a replaced data source lives on, for the users that still hold one of its connections.</summary>
+    public TimeSpan Grace { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>The connection string, or null when there is none; <paramref name="unreadable"/> when the file is there but cannot be read. The file is small and read at each look, so a string put there takes effect without a restart.</summary>
+    private string? ConnectionString(out bool unreadable)
     {
+        unreadable = false;
         if (configuration["DOCKER_SHARED_DB"] is { } env && !string.IsNullOrWhiteSpace(env)) return env;
         try
         {
             var info = new FileInfo(FilePath);
-            return info.Exists && info.Length <= 4096 && File.ReadAllText(FilePath).Trim() is { Length: > 0 } text ? text : null;
+            if (!info.Exists) return null;
+            if (info.Length > 4096) { unreadable = true; return null; }
+            return File.ReadAllText(FilePath).Trim() is { Length: > 0 } text ? text : null;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { unreadable = true; return null; }
     }
 
-    public bool Configured => ConnectionString() is not null;
+    /// <summary>There is a setting (readable or not).</summary>
+    public bool Configured => ConnectionString(out var bad) is not null || bad;
 
+    /// <summary>The setting is there but cannot be read (a file that is too big or unreadable, or a string the driver does not understand). The string is never named in a message.</summary>
+    public bool Unreadable
+    {
+        get
+        {
+            if (ConnectionString(out var bad) is null) return bad;
+            return Source is null;
+        }
+    }
+
+    /// <summary>The data source for the current setting: made again when the string has changed (the old one is closed after a grace time), null when there is none or it cannot be read.</summary>
     public NpgsqlDataSource? Source
     {
         get
         {
-            if (ConnectionString() is not { } connection) return null;
+            if (ConnectionString(out _) is not { } connection) return null;
             lock (_lock)
-                return _source ??= NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(connection) { MaxPoolSize = 4, Timeout = 5, CommandTimeout = 20, ApplicationName = "docker-app" }.ConnectionString);
+            {
+                if (_source is not null && _built == connection) return _source;
+                NpgsqlDataSource made;
+                try { made = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(connection) { MaxPoolSize = 4, Timeout = 5, CommandTimeout = 20, ApplicationName = "docker-app" }.ConnectionString); }
+                catch (Exception) { Retire(); return null; }    // whatever the driver says about the string, it is never repeated
+                Retire();
+                _source = made; _built = connection;
+                return made;
+            }
         }
     }
 
-    public void Dispose() => _source?.Dispose();
+    /// <summary>Lets go of the current data source: its idle connections close when it is disposed, the ones in use are closed when their user gives them back; the wait keeps a running statement alive.</summary>
+    private void Retire()
+    {
+        var old = _source; _source = null; _built = null;
+        if (old is null) return;
+        _ = Task.Delay(Grace).ContinueWith(_ => old.Dispose(), TaskScheduler.Default);
+    }
+
+    public void Dispose() { lock (_lock) { _source?.Dispose(); _source = null; } }
 }
 
 /// <summary>The last look at the shared server's app databases, kept fresh by <see cref="DatabaseWatcher"/> and after every change, so a page never waits for the server.</summary>
@@ -55,7 +90,11 @@ public sealed class DatabaseSnapshot(SharedDb shared, TimeProvider time)
         await _one.WaitAsync(ct);
         try
         {
-            if (shared.Source is not { } source) { _current = new DatabasesView(null, time.GetUtcNow(), false, null, []); return; }
+            if (shared.Source is not { } source)
+            {
+                _current = shared.Unreadable ? new DatabasesView("setting", time.GetUtcNow(), true, null, []) : new DatabasesView(null, time.GetUtcNow(), false, null, []);
+                return;
+            }
             try
             {
                 var (server, rows) = await DatabaseAdmin.ListAsync(source, ct);
