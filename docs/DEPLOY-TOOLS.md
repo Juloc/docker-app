@@ -143,4 +143,32 @@ The base writes one line per call (TOOL-05). The docker app adds `deploy.start` 
 7. **Is "Routine" right for the update (so you can free it), and must a stack with a health row use the guarded one?** Recommend **yes to both**. Alternative: mark it dangerous, and every update asks you.
 8. **Stop Dockhand after 5 real deploys and the proofs of section 8, keep it 14 days, then remove it?** Recommend **yes**. Alternative: a longer shadow time.
 
+## 10. What is built (V1, on the branch) and where it differs from the design
+
+Built: `deployer/` (the program, its image, `test_deployer.py`), and in the app `DeployClient` (signing), `HealthFile`, `DeployDesk` (limits, history, restore of the job's story), the ten tool services in `Service/Deploy/`, their texts, and `DeployTests`. **No page, no change of the Compose file, no deploy, the stack repo untouched.**
+
+Differences, each small:
+
+- **The restore record is in the deployer's volume** (`state/<stack>/current|previous|candidate`), not in the app's database (DECISIONS 45). A guarded update writes a `candidate`; its guard's exit code decides when the next job of that stack runs (`reconcile`): good, it becomes `current`; rolled back, it is dropped.
+- **A baseline comes first:** the deployer has a stack's `current` only after it has deployed it once. `update_stack_guarded` and `rollback_stack` refuse with `no_baseline` before that. During the move: deploy the version that runs now once (a plain `update_stack` of the unchanged commit changes nothing), then guarded updates work.
+- **Dump:** the `dump` template of `oneoff.run` is **not built**. A guarded update of a stack with a database image (postgres, mariadb, mysql, mongo, redis) needs `dump_taken: true` in the call, and the chief takes the dump the way it did for Caddy 0.4.0. How a dump is taken without Dockhand (the database's credentials) is a question for the spike.
+- **No undo wiring** for start and stop yet (TOOL-03 `Undo`); the update's undo is `rollback_stack`.
+- **The health rows are in `health.json`** of the data folder until the settings page exists (no page this round).
+- **Closing lines of a guarded update** are written when `deploy_status` first sees the end of a job, not by a worker that adopts jobs after a restart (that stays open).
+- **A guard does not support one-shot services** (a container that is meant to exit): the guard sees `exited` and takes the update back. Such a stack uses the plain update.
+- **Finished guard containers are not removed yet** (they stay for `deploy_status`); a cleanup after 7 days is open.
+- **The deployer refuses to start** without its own project (`self_unknown` for every job), without a readable signing key, or with a repository address that is not a GitHub SSH address.
+
+### Open list for the chief (the spike, step 0; none of this could be seen from the branch)
+
+1. What environment variables, secrets and registry logins Dockhand holds **per stack** (each must move into a file or a volume before the stack moves, OPS-02), and which stacks have any.
+2. Where Dockhand keeps each stack's compose file and its git folder, which commit each stack runs, and whether the stack names in the repo equal the Compose project names on the machine (the deployer uses the folder name as the project name).
+3. Whether `docker compose -p <project>` from the deployer **adopts** the containers Dockhand started without recreating them, and what "remove stack" in Dockhand does to its containers.
+4. Which stacks use bind mounts, the socket, host networking or capabilities (each needs a line in the deployer's allow file, or a change of the stack).
+5. Which images are private (ghcr): the registry token of the deployer's Docker config.
+6. How a database dump is taken for each database stack without Dockhand.
+7. The health URL of each stack (host, path, expected status) for `health.json`, and which stacks have no route.
+8. The machine's docker group number and the root-owned files of the first line: `config.json` (repository, protected, core, guarded_only, allow), the signing key (readable by the app and the deployer only), `known_hosts` for GitHub, and the Compose file entries of the deployer next to the filter.
+9. That the Debian packages `docker-cli` and `docker-compose` of the image give `docker compose` with the plugin (the image was not built).
+
 Not checked: every Dockhand detail of step 0, the Compose adoption, the behaviour of `docker:cli` and the Compose plugin on this machine, the adoption after a real restart.

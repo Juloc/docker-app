@@ -2,7 +2,7 @@
 # Built with this folder as the context (the Compose file does that). The tests are not part of the image. The versions of the tools are looked up live when the image is built (C-17).
 FROM python:3.15-slim
 # 10030: its own user. DEPLOYER_ALLOWED_UID is the docker app's own user (its image makes it); the kernel tells the deployer who calls.
-RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates docker.io docker-compose \
+RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates docker-cli docker-compose \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 10030 --no-create-home --shell /usr/sbin/nologin deployer \
  && mkdir -p /run/deployer /data && chown 10030 /run/deployer /data

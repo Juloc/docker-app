@@ -241,3 +241,38 @@ err.db_cannot_tell = Was auf dieser Maschine läuft, ist gerade nicht bekannt; d
 err.db_blocked = Der Benutzer hält ein Recht an etwas, das der Installer nicht wegnehmen kann; darum wurde nichts entfernt. Hat es eine andere App gegeben, entferne zuerst diese App.
 err.db_left = Der Server hat einen Schritt verweigert und ein Rest ist übrig. Er bleibt in der Liste: entferne ihn dort.
 err.db_setting = Die Einstellung des geteilten Datenbankservers ist nicht lesbar. Prüfe shared-db.conf.
+
+# deploy tools
+err.deploy_unreachable = Der Deployer ist nicht erreichbar.
+err.deploy_busy = Es läuft schon ein anderes Deploy. Bitte warte, bis es fertig ist.
+err.deploy_audit = Der Eintrag im Sicherheitsverlauf konnte nicht geschrieben werden, darum wurde nichts gestartet.
+err.deploy_failed = Der Deployer konnte es nicht ausführen.
+err.protected = Das ist geschützt: kein Werkzeug ändert es.
+err.not_core = Das Kern-Zeichen gilt nur für Kern-Stacks.
+err.use_guarded = Dieser Stack hat eine Gesundheitsprüfung oder darf nur mit Wächter geändert werden: nimm das geschützte Update.
+err.no_baseline = Der Deployer hat diesen Stack noch nicht eingespielt. Spiele die laufende Version einmal ein, dann versuche es wieder.
+err.needs_dump = Dieser Stack hat eine Datenbank: mache zuerst einen Dump und sage es an.
+err.unpinned = Ein Image hat keine feste Version (kein Tag oder latest).
+err.has_secret_env = Eine Einstellung dieses Stacks sieht wie ein Geheimnis im Klartext aus.
+err.not_healthy = Der Stack ist jetzt nicht gesund, darum wird er nicht blind aktualisiert.
+err.no_space = Es ist nicht genug Speicherplatz frei.
+err.nothing_to_do = Nichts ändert sich: die Images sind gleich.
+err.unsafe_compose = Die Compose-Datei dieses Stacks bricht eine Regel.
+err.no_health = Dieser Stack hat keine Gesundheitsprüfung, darum geht kein Update mit Wächter.
+err.tool_failed = Ein Schritt des Deploys ist fehlgeschlagen.
+err.not_running = Die Container liefen nicht rechtzeitig.
+err.self_unknown = Der Deployer findet seinen eigenen Stack nicht und lehnt darum alles ab.
+
+# the page of the AI tools (TOOL-03)
+aitool.update_stack.title = Einen Stack aktualisieren
+aitool.update_stack.text = Holt die Images und startet, was sich geändert hat, aus dem Stack-Repository.
+aitool.update_stack_guarded.title = Einen Stack mit Wächter aktualisieren
+aitool.update_stack_guarded.text = Aktualisiert einen Stack und stellt die alte Version von selbst wieder her, wenn die neue nicht gesund ist.
+aitool.rollback_stack.title = Die vorige Version eines Stacks zurückspielen
+aitool.rollback_stack.text = Spielt die vorige Version eines Stacks wieder ein, mit Wächter.
+aitool.start_container.title = Einen Container starten
+aitool.start_container.text = Startet einen Container, der nicht geschützt ist.
+aitool.stop_container.title = Einen Container stoppen
+aitool.stop_container.text = Stoppt einen Container, der nicht geschützt ist.
+aitool.restart_container.title = Einen Container neu starten
+aitool.restart_container.text = Stoppt und startet einen Container, der nicht geschützt ist.

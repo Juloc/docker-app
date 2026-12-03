@@ -520,6 +520,7 @@ class Deployer:
         commit, path, config = self._prepare(stack, args.get("commit"), emit)
         if self.engine.free_gib() < 2:
             raise Refused("no_space")
+        old = self._images_now(stack)
         emit({"progress": {"step": "pull"}})
         self.engine.compose(stack, path, "pull", timeout=900)
         emit({"progress": {"step": "up"}})
@@ -532,7 +533,7 @@ class Deployer:
             self.clock.sleep(3)
         meta = {"commit": commit, "images": images_of(config)}
         self._keep(stack, path, meta)
-        return {"commit": commit}
+        return {"commit": commit, "changes": [{"service": sv, "old": old.get(sv, ""), "new": ref} for sv, ref in sorted(expected.items()) if old.get(sv) != ref]}
 
     def _keep(self, stack, path, meta):
         """A plain deploy: what ran before goes to `previous` (only when the deployer put it there: `current` exists); the new file becomes `current`."""
@@ -602,7 +603,7 @@ class Deployer:
         self.engine.compose(stack, path, "pull", timeout=900)
         emit({"progress": {"step": "up"}})
         self.engine.compose(stack, path, "up", "-d")
-        return {"job": job_id, "commit": commit}
+        return {"job": job_id, "commit": commit, "changes": [{"service": sv, "old": base["images"].get(sv, ""), "new": ref} for sv, ref in sorted(changes.items())]}
 
     def rollback(self, job_id, args, emit):
         stack = args["stack"]
@@ -624,7 +625,7 @@ class Deployer:
         self.engine.start_guard(job_id, self._write_spec(job_id, spec), self.own_id)
         emit({"progress": {"step": "up"}})
         self.engine.compose(stack, target, "up", "-d", "--force-recreate")
-        return {"job": job_id, "commit": prev["commit"]}
+        return {"job": job_id, "commit": prev["commit"], "changes": [{"service": sv, "old": cur["images"].get(sv, ""), "new": ref} for sv, ref in sorted(prev["images"].items()) if cur["images"].get(sv) != ref]}
 
     def status(self, args):
         name = "guard-" + args["job"]

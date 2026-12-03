@@ -241,3 +241,38 @@ err.db_cannot_tell = What runs on this machine is not known right now, so nothin
 err.db_blocked = The user holds a right on something the installer cannot take away, so nothing was removed. If another app granted it, remove that app first.
 err.db_left = The server refused a step and a part is left. It stays in the list: remove it there.
 err.db_setting = The setting of the shared database server cannot be read. Check shared-db.conf.
+
+# deploy tools
+err.deploy_unreachable = The deployer cannot be reached.
+err.deploy_busy = Another deploy is running. Please wait until it is done.
+err.deploy_audit = The note in the security history could not be written, so nothing was started.
+err.deploy_failed = The deployer could not do it.
+err.protected = This is protected: no tool changes it.
+err.not_core = The core flag is only for core stacks.
+err.use_guarded = This stack has a health check or may only be changed with a guard: use the guarded update.
+err.no_baseline = The deployer has not put this stack there yet. Deploy the version that runs now once, then try again.
+err.needs_dump = This stack has a database: take a dump first and say so.
+err.unpinned = An image has no fixed version (no tag, or latest).
+err.has_secret_env = A setting of this stack looks like a secret in plain text.
+err.not_healthy = The stack is not healthy now, so it is not updated blind.
+err.no_space = There is not enough free disk space.
+err.nothing_to_do = Nothing changes: the images are the same.
+err.unsafe_compose = The compose file of this stack breaks a rule.
+err.no_health = This stack has no health check, so it cannot be updated with a guard.
+err.tool_failed = A step of the deploy failed.
+err.not_running = The containers did not run in time.
+err.self_unknown = The deployer cannot find its own stack, so it refuses everything.
+
+# the page of the AI tools (TOOL-03)
+aitool.update_stack.title = Update a stack
+aitool.update_stack.text = Pulls the images and starts what changed, from the stack repository.
+aitool.update_stack_guarded.title = Update a stack with a guard
+aitool.update_stack_guarded.text = Updates a stack and puts the old version back by itself if the new one is not healthy.
+aitool.rollback_stack.title = Put the previous version of a stack back
+aitool.rollback_stack.text = Runs the previous version of a stack again, under a guard.
+aitool.start_container.title = Start a container
+aitool.start_container.text = Starts one container that is not protected.
+aitool.stop_container.title = Stop a container
+aitool.stop_container.text = Stops one container that is not protected.
+aitool.restart_container.title = Restart a container
+aitool.restart_container.text = Stops and starts one container that is not protected.

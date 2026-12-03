@@ -4,3 +4,13 @@
 read_machine = Reads what runs on this machine: every stack and container with its state, health, image and image fingerprint, and what the catalog says about a newer version. Read only; it never shows environment, mounts or passwords.
 read_databases = Reads the databases of the apps on the shared database server: each app, its database, its size, its connections against the limit and its statement time limit. Read only; no password is ever in the answer.
 read_updates = Reads which images of this machine have a newer version in its catalog. Read only; it changes nothing (updating comes in version 2).
+list_stacks = Lists the stacks of the stack repository: whether each is protected, whether it has a health check (then only the guarded update changes it), and how many containers run. Read only.
+plan_stack_update = Shows what updating one stack would change: the services whose image reference differs, old and new, nothing else. Read only; it changes nothing. Use it before an update. Input: the stack name, and optionally a commit.
+update_stack = Updates one stack from the stack repository (pull the images, start what changed) and waits until the containers run. Refuses a stack that has a health check (use the guarded update), a protected stack, and the docker app itself. Never touches volumes or networks.
+update_stack_guarded = Updates one stack from the stack repository under a guard that watches the new version for several minutes and puts the old one back by itself if it is not healthy. Answers at once with a job id; ask deploy_status. For a stack with a database take a dump first and pass dump_taken true. Refuses unpinned images, a stack without a health check, and a protected stack.
+rollback_stack = Puts the previous version of a stack back, under the same guard. The repository still names the newer version afterwards: revert that commit yourself.
+deploy_status = Shows how a guarded update stands: running, ok, rolled_back, rollback_failed, and the last lines of the guard. Without a job id it asks about the last job started here.
+start_container = Starts one container that is not protected. Answers with an action id.
+stop_container = Stops one container that is not protected. Answers with an action id.
+restart_container = Restarts one container that is not protected: stops what runs, then starts it. Answers with an action id.
+container_logs = Reads the last lines (1 to 200) of one container's log. The logs of protected containers are never given to a tool. Read only.
