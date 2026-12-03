@@ -71,7 +71,26 @@ public sealed class ActionRunner(FilterClient filter, MachineSnapshot machine, A
         }
         Forget();
         _ = Task.Run(() => RunAsync(job, address));
+        _ = Task.Run(() => HeartbeatAsync(job));
         return (job.Id, null);
+    }
+
+    /// <summary>
+    /// A page that has just been opened has not joined the live stream yet, and a quick step may be over before it has: so the page of a job is told again every second while the job runs, and four times after it has ended. A page that
+    /// missed a step catches up at the next beat; nothing is kept for it.
+    /// </summary>
+    private async Task HeartbeatAsync(Job job)
+    {
+        try
+        {
+            for (int beat = 0, after = 0; beat < 400 && after < 4; beat++)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), lifetime.ApplicationStopping);
+                Tell(job);
+                if (job.View().Done) after++;
+            }
+        }
+        catch (OperationCanceledException) { }
     }
 
     private static string Detail(Job job, string? outcome) =>
@@ -128,7 +147,7 @@ public sealed class ActionRunner(FilterClient filter, MachineSnapshot machine, A
             var now = time.GetUtcNow();
             var rows = machine.Current.Stacks.SelectMany(s => s.Containers).Where(c => job.Names.Contains(c.Name)).ToList();
             var health = rows.Count == job.Names.Count ? ActionPlan.Health(rows, now) : ContainerHealth.Pending;
-            if (health == ContainerHealth.Ok) { SetStep(job, "health", StepState.Done, ""); return true; }
+            if (health == ContainerHealth.Ok) { SetStep(job, "health", StepState.Done, string.Join(", ", job.Names)); return true; }
             if (health == ContainerHealth.Failed || now >= until)
             {
                 SetStep(job, "health", StepState.Failed, "");

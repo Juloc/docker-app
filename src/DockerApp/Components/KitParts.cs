@@ -139,3 +139,19 @@ public sealed class Bars(IReadOnlyList<double> values, string labelKey) : ICompo
         h.Close(Tag.Div);
     }
 }
+
+/// <summary>
+/// Several components one after the other with nothing around them. The body of a live region is a sequence, so the browser compares and replaces its children one by one (the base's <c>LiveRegion</c>): a number that changed glows, the rest of the
+/// page stays as it is; the element of the region takes no room of its own, so the children lie in the page's own column.
+/// </summary>
+public sealed class Sequence : IComponent
+{
+    private readonly List<IComponent> _items = [];
+
+    public Sequence Add(IComponent item) { _items.Add(item); return this; }
+
+    public void Write(ref Html h)
+    {
+        foreach (var item in _items) item.Write(ref h);
+    }
+}

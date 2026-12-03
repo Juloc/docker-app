@@ -26,7 +26,7 @@ public static class MachineBodies
     /// <summary>The whole body of the first page: the trio of numbers, the chips, the stacks with their load, the load of the machine and what needs a look.</summary>
     public static IComponent Overview(MachineView view, LoadView load, Show show)
     {
-        var body = new El(Tag.Div).Class("stack");
+        var body = new Sequence();
         foreach (var p in Problems(view)) body.Add(p);
         if (view.Stacks.Count == 0)
         {
@@ -94,7 +94,7 @@ public static class MachineBodies
     /// <summary>The body of the page of a stack: the chips, its containers, what the stack takes and its images.</summary>
     public static IComponent Stack(StackView stack, LoadView load, MachineView view, Show show)
     {
-        var body = new El(Tag.Div).Class("stack");
+        var body = new Sequence();
         foreach (var p in Problems(view)) body.Add(p);
         body.Add(Chips("/stacks/" + stack.Name, StackMath.Counts(stack.Containers), show));
         var shown = stack.Containers.Where(c => StackMath.Matches(c, show)).ToList();
@@ -139,7 +139,7 @@ public static class MachineBodies
     /// <summary>The live load of one container (four bars and the last ten minutes of its CPU) and its details.</summary>
     public static IComponent Container(ContainerRow c, LoadView load, MachineView view)
     {
-        var body = new El(Tag.Div).Class("stack");
+        var body = new Sequence();
         foreach (var p in Problems(view)) body.Add(p);
         var mine = load.Of(c.Name);
         var card = new List<IComponent> { KitParts.Title(Words("container.load")) };

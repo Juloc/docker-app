@@ -50,7 +50,7 @@ public static class ActionBody
 {
     public static IComponent Write(ActionView job)
     {
-        var body = new El(Tag.Div).Class("stack");
+        var body = new Sequence();
         if (!job.Done)
         {
             body.Add(Heading(new Say("act.title.running." + job.Verb, ("target", job.Target))));

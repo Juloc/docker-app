@@ -84,6 +84,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if n is None:
             return self._send(404, {"message": "no such container"})
         fake.posts.append((m.group(2), n, url.query))
+        if fake.post_delay:
+            time.sleep(fake.post_delay)          # a real stop takes seconds; the pictures of an action that runs need it
         if fake.fail_posts:
             return self._send(500, {"message": "boom"})
         running = fake.status_of(n) == "running"
@@ -208,6 +210,7 @@ class FakeDocker:
         self.states = {}                     # container number -> status after a start or stop
         self.posts = []                      # (start or stop, container number, query) of every POST that was allowed
         self.fail_posts = False              # start and stop answer 500
+        self.post_delay = float(os.environ.get("FAKE_DOCKER_POST_DELAY", "0"))      # seconds every start and stop takes
         self.log_lines = 5                   # lines of stdout in a log (one line of stderr comes on top)
         self.follow_lines = 3                # new lines a follow sends after the old ones
         self.follow_hold = 0                 # seconds a follow stays open after its last line
