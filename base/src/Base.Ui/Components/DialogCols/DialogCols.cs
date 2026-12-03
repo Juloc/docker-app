@@ -8,7 +8,7 @@ public sealed class DialogCols(IComponent[] first, IComponent[] second) : ICompo
 {
     public void Write(ref Html h)
     {
-        h.Open(Tag.Div); h.Class("dialog-cols"u8);
+        h.Open(Tag.Div); h.Class("sheet-cols"u8);
         Column(ref h, first);
         Column(ref h, second);
         h.Close(Tag.Div);
@@ -16,7 +16,7 @@ public sealed class DialogCols(IComponent[] first, IComponent[] second) : ICompo
 
     private static void Column(ref Html h, IComponent[] column)
     {
-        h.Open(Tag.Div); h.Class("dialog-col"u8);
+        h.Open(Tag.Div); h.Class("sheet-col"u8);
         foreach (var c in column) c.Write(ref h);
         h.Close(Tag.Div);
     }

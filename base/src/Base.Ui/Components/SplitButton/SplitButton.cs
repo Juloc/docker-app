@@ -19,7 +19,7 @@ public sealed class SplitButton(SplitChoice main, params SplitChoice[] more) : I
 
     public void Write(ref Html h)
     {
-        h.Use("c/SplitButton.css"); h.Use("c/Menu.js");
+        h.Use("c/Menu.js");
         h.Open(Tag.BMenu);
         h.Open(Tag.Div); h.Class("btn-split"u8); if (Below) h.Class("below"u8);
         Choice(ref h, main, Kind);

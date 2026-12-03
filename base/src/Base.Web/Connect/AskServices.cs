@@ -97,6 +97,7 @@ public sealed class BeginConnectAsk(AppConnectionStore store, AppInfo info, AppR
         {
             ("app", ConnectRules.NameProblem(info.Name) is null ? info.Name.Trim() : null), ("return", ret), ("want", string.Join(",", c.In.Scopes)), ("state", state),
             ("code_challenge", ConnectRules.S256(verifier)), ("code_challenge_method", "S256"),
+            ("client_id", ConnectRules.ClientIdOk(info.Id) ? info.Id : null),          // the id this app has at the hub: the granter keeps it, and the hub's statements for tool calls name it (azp)
         };
         // the extras of the hub (JulOS): the addresses its sign-in needs, the same this app's sign-in through the hub uses, and the roles of this app; only when the sign-in is asked for
         if (c.In.Kind == ConnectionKind.Hub && c.In.Scopes.Contains("signin", StringComparer.Ordinal))

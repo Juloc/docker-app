@@ -20,7 +20,8 @@ internal static partial class CatalogueExamples
             new Chips("catalog.p7a.chips.label",
                 new Chip(Chips.Toggle("/base/catalog", "type", chosen, "pdf"), null, On: true, Text: "PDF"),
                 new Chip(Chips.Toggle("/base/catalog", "type", chosen, "csv"), null, On: true, Text: "CSV"),
-                new Chip(Chips.Toggle("/base/catalog", "type", chosen, "xml"), null, Text: "XML"))).Class("stack");
+                new Chip(Chips.Toggle("/base/catalog", "type", chosen, "xml"), null, Text: "XML"),
+                new Chip("/base/catalog", null, Text: "+ Model", Add: true))).Class("stack");
         // end
     }
 

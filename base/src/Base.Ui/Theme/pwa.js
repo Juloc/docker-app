@@ -30,7 +30,7 @@ if ('serviceWorker' in navigator) {
     text.textContent = message;
     const go = document.createElement('button');
     go.type = 'button';
-    go.className = 'btn mini';
+    go.className = 'btn sm';
     go.textContent = button;
     go.addEventListener('click', () => worker.postMessage('skip-waiting'));
     toast.append(text, go);

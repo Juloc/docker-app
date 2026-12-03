@@ -33,7 +33,7 @@ internal static partial class CatalogueExamples
                 Count = 2,
                 Actions = static (ref Html h) =>
                 {
-                    h.Open(Tag.A); h.Class("btn"u8); h.Class("mini"u8); h.Class("quiet"u8); h.Class("icon-only"u8); h.Set(Attr.Href, "/base/catalog"); h.AttrT(Attr.AriaLabel, "table.add"); h.AttrT(Attr.Title, "table.add");
+                    h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("quiet"u8); h.Class("icon-only"u8); h.Set(Attr.Href, "/base/catalog"); h.AttrT(Attr.AriaLabel, "table.add"); h.AttrT(Attr.Title, "table.add");
                     Icon.Write(ref h, Ic.Plus);
                     h.Close(Tag.A);
                 },

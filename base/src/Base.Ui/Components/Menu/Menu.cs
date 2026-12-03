@@ -32,7 +32,7 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
 
     public void Write(ref Html h)
     {
-        h.Use("c/Menu.css"); h.Use("c/Menu.js");
+        h.Use("c/Menu.js");
         h.Open(Tag.BMenu);
         Begin(ref h, AlignStart);
         h.Open(Tag.Summary); ButtonLook.Classes(ref h, Kind, iconOnly: true, wide: false);

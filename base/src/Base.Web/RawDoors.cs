@@ -23,6 +23,9 @@ public enum DoorProof
 
     /// <summary>The key of a connected app as a Bearer token: the app unlinks itself. Wrong keys are counted per address before the key is compared (CONTRACT-03).</summary>
     Key,
+
+    /// <summary>An access token of a person as a Bearer token: the tool door. The session cookie is never read; wrong tokens are counted per address before anything else (TOOL-02, SEC-07).</summary>
+    Bearer,
 }
 
 /// <summary>One endpoint of the 1.0 host that is not a page.</summary>
@@ -45,6 +48,7 @@ public static class RawDoors
         new("GET", HubPaths.Callback, DoorProof.State),
         new("POST", HubPaths.BackChannelLogout, DoorProof.Signature),
         new("POST", HubPaths.Confirm, DoorProof.Session),
+        new("POST", ToolPaths.Mcp, DoorProof.Bearer),
     ];
 
     /// <summary>The two endpoints of the connect protocol, mapped only while the app offers connect (<c>BaseAppOptions.Connect</c>, CONTRACT-03); without it they are not there. Their paths are reserved either way (no own door may lie on them).</summary>

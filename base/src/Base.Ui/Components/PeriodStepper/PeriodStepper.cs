@@ -110,8 +110,8 @@ public sealed class PeriodStepper(string path, Period current) : IComponent
 
     public void Write(ref Html h)
     {
-        h.Use("c/PeriodStepper.css"); h.Use("c/Menu.css"); h.Use("c/Menu.js");
-        h.Open(Tag.Div); h.Class("period"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, LabelKey ?? "period.label");
+        h.Use("c/Menu.js");
+        h.Open(Tag.Div); h.Class("step"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, LabelKey ?? "period.label");
         Arrow(ref h, current.TryStep(-1), "period.previous", Ic.Left);
         if (Kinds.Count > 1)
         {

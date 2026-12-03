@@ -54,8 +54,8 @@ public sealed class Meter : IComponent
             h.Open(Tag.Span); h.Class("meter-text"u8); if (TextKey is not null) h.T(TextKey, ("value", now), ("max", top)); else if (Text is not null) h.Text(Text); else h.Text(PartWords.PercentText[share]); h.Close(Tag.Span);
             h.Close(Tag.Div);
         }
-        h.Open(Tag.Span); h.Class("meter-bar"u8);
-        h.Open(Tag.I); h.Class("meter-fill"u8); h.Class(Width[fill]); h.Close(Tag.I);
+        h.Open(Tag.Span); h.Class("meter"u8);
+        h.Open(Tag.I); h.Class("mfill"u8); h.Class(Width[fill]); h.Close(Tag.I);
         h.Close(Tag.Span);
         h.Close(Tag.Div);
     }
@@ -63,8 +63,8 @@ public sealed class Meter : IComponent
     private void Open(ref Html h)
     {
         if (Tone is not ("" or "ok" or "warn" or "danger")) throw new ArgumentException("A meter has no tone '" + Tone + "' (empty, ok, warn or danger).", nameof(Tone));
-        h.Use("c/Meter.css");
-        h.Open(Tag.Div); h.Class("meter"u8); if (Bare) h.Class("bare"u8); if (Tone.Length > 0) h.Class(Tone); if (Cat is { } cat) h.Class(PartWords.Category(cat));
+        
+        h.Open(Tag.Div); h.Class("meter-row"u8); if (Bare) h.Class("bare"u8); if (Tone.Length > 0) h.Class(Tone); if (Cat is { } cat) h.Class(PartWords.Category(cat));
         h.Set(Attr.Role, "meter"); PartWords.Attribute(ref h, Attr.AriaLabel, LabelKey, LabelText);
     }
 
@@ -85,8 +85,8 @@ public sealed class Meter : IComponent
             h.Open(Tag.Span); h.Class("meter-text"u8); if (TextKey is not null) h.T(TextKey, ("value", shown), ("max", total)); else if (Text is not null) h.Text(Text); else h.Text(PartWords.PercentText[share]); h.Close(Tag.Span);
             h.Close(Tag.Div);
         }
-        h.Open(Tag.Span); h.Class("meter-bar"u8);
-        h.Open(Tag.I); h.Class("meter-fill"u8); h.Class(Width[fill]); h.Close(Tag.I);
+        h.Open(Tag.Span); h.Class("meter"u8);
+        h.Open(Tag.I); h.Class("mfill"u8); h.Class(Width[fill]); h.Close(Tag.I);
         h.Close(Tag.Span);
         h.Close(Tag.Div);
     }

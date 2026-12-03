@@ -1,4 +1,0 @@
-/* The name of the period is the summary of a <details> (the kind menu): base.css styles .period-name for a button */
-.period > b-menu > .menu-wrap > summary.period-name { display: inline-flex; list-style: none; }
-.period span.period-name { cursor: default; }
-.period .btn[disabled] { opacity: 0.35; pointer-events: none; }

@@ -126,7 +126,7 @@ public sealed class CreateItem : Service<NewItem, Guid>
 
 The order of a call: the caller, the permission, then the input check (`Validate`), then the step-up proof if the service declares one, then the work: a wrong input never asks for a proof. `c.Client` has the address key (`Address`, an IPv6 as its /64, for limits) and the real address (`Ip`, as `ProxyTrust` resolved it: the forwarded address only from a trusted proxy; for "this would block you out"). A write service is told to the live listeners by the framework after its commit; an `Op.Execute` service that wrote through its own transaction calls `c.Wrote()` after the commit. `PersonRequestNotifier.Subscribe(async r => ...)` is the one hook after the request of a signed-in person (`r.UserId`, `r.Client`): it runs after the answer from a queue of the host, with its own time limit and try, with no scope of the request, so it adds no trip and can never fail or slow the request (a full queue drops the news and counts it in `Dropped`).
 
-**Danger and tools (SVC-02, TOOL-01).** A service has a danger, one property, `Info.Danger`: a read is `None`, a write or execute is `Routine` unless it says `{ Danger = Danger.Dangerous }` (a delete, a block, a change of rights or of where traffic goes), and a service with a step-up is `Critical` by itself (declaring less stops the start). A service whose answer or work shows a secret says `Secret = true`. Every service of the areas User and Admin also carries one mark: `[Tool]` lets the owner's AI call it later, as the person it works for, with the same checks as a page (`[Tool(Main = true)]` for the about ten main ones, at most 15); `[NoTool("why")]` says it never will. `check-app.sh` warns for a service with neither. A service of the area Public, Door or System, one with a step-up, one marked secret and every service of the accounts can never be a tool: `[Tool]` on one stops the start. The tool's name is the class name in snake case (`SaveItem` is `save_item`, at most 48 characters, unique in the app).
+**Danger and tools (SVC-02, TOOL-01).** A service has a danger, one property, `Info.Danger`: a read is `None`, a write or execute is `Routine` unless it says `{ Danger = Danger.Dangerous }` (a delete, a block, a change of rights or of where traffic goes), and a service with a step-up is `Critical` by itself (declaring less stops the start). A service whose answer or work shows a secret says `Secret = true`. Every service of the areas User and Admin also carries one mark: `[Tool]` lets the owner's AI call it through the tool door, as the person it works for, with the same checks as a page (`[Tool(Main = true)]` for the about ten main ones, at most 15; every tool needs a line in `Texts/tools.en.txt`, see "The tool door" below); `[NoTool("why")]` says it never will. `check-app.sh` warns for a service with neither. A service of the area Public, Door or System, one with a step-up, one marked secret and every service of the accounts can never be a tool: `[Tool]` on one stops the start. The tool's name is the class name in snake case (`SaveItem` is `save_item`, at most 48 characters, unique in the app).
 
 ```csharp
 [Tool(Main = true)]
@@ -268,6 +268,95 @@ The guard, the input check and `Run` come before the first byte, so a refusal is
 A page that takes a large body (a form with a file) declares it on the class: `[Page("/files", "files.write", MaxBody = 5 << 20)]` (SEC-04; the default is 64 KiB, the door's pages 4 KiB). The 0.x endpoint attribute `WithMaxBody` and `LargeBodyPaths` are gone with the JSON endpoints.
 
 An app that already owns a table called `schema_migrations` sets `MigrationTable` to another name (DATA-04).
+
+## Access tokens for the tool door (1.3)
+
+A person's key to the tool door (see the next section) is an access token. Nothing to wire: every app that shows the settings pages (`BasePageSet.Settings`) has `/settings/access-tokens` in the person menu of every signed-in person, who sees their own tokens there and can take them back (also without `base.settings`); making a token needs `base.settings`, and an administrator may make one for another person, anyone else only for themself. The token is shown once and only its SHA-256 is stored.
+
+What a service or an app author needs to know:
+
+- **`Caller.Via`** says how a caller came: `Browser` (every session, the default), `Token`, `Hub`, `Rule`. **A service never asks** (`if (c.Caller.Via == ...)` is the wrong place): the framework decides from the way in, the service's danger (`ServiceInfo.Danger`) and the approval. A token caller is exactly one person with that person's role, and every statement of a service names the owner (`where user_id = $1` with `c.UserId`, DATA-03), so one person's token never reaches another's rows.
+- **A step-up never passes a token** (`Caller.ConfirmedAt` is empty): a service with `StepUp` can never be run with a token, and is never a tool (TOOL-04).
+- **To use the reader yourself** (an own door; the tool door already uses it): `TokenCallerReader` is registered as itself. `ReadBearerAsync(sql, header, ClientAddress.Key(ip), ct)` gives `Accepted` (with the caller), `Refused` (401), `Locked` (429, `WaitSeconds`) or `NoCredentials`. It is NOT the app's `ICallerReader`: a page never reads a bearer header, and the session cookie is never read on a door (SEC-07).
+- **A token of a person who is blocked, deleted, or not set up yet is refused**; a changed role applies at once; a token past its date or taken back is refused.
+
+## The tool door: a model uses your app as one person (1.3)
+
+Every app has `POST /api/mcp/v1`. A model (Claude Code, any client that speaks MCP over HTTP) calls the services you marked `[Tool]`, as exactly one person, with that person's rights: the person makes an access token on `/settings/access-tokens` and gives it to the client as `Authorization: Bearer <token>`. Nothing to wire. The door never reads the session cookie, a token never opens a page, and a person's token never reaches another person's rows as long as every statement of your services names the owner (DATA-03).
+
+**What you write for each tool:**
+
+1. Mark the service (TOOL-01): `[Tool(Main = true)]` for the about ten tools a model should see first (at most 15), `[Tool]` for the rest, `[NoTool("why")]` for what must never be one.
+2. Describe it in `Texts/tools.en.txt` of your project: one line `key = text` per tool, where the key is the name of the tool (the class name in snake case: `SaveItem` is `save_item`). English only, written for a model: what the tool does and when to use it, in one or two sentences. One line `tool.argument = text` per argument says what it means (`read_items.after = The "next" of the previous page`); the argument is a member of the input record in the spelling of the JSON (`openOnly`). The start stops when a `[Tool]` has no line, when a line names a tool or an argument that does not exist, and when a text is empty or longer than 1000 characters.
+3. Make sure the file is embedded with `WithCulture="false"` (the start app's `.csproj` has it; without it MSBuild takes `.en` for a language and leaves the file out, and the start says so): `<EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" WithCulture="false" />`.
+
+```text
+# Texts/tools.en.txt
+create_item = Adds a new entry to the person's list and returns its id. This changes data.
+create_item.title = The title of the entry, required.
+read_items = Lists the person's entries, newest first, one page at a time.
+read_items.after = The "next" value of the previous page. Leave it out for the first page.
+```
+
+**What the model sees** is made once at start from your input record: the JSON schema (the names the JSON door reads; a constructor parameter of a record that has no default and is not nullable is required; `Guid`, dates, numbers, lists, nested records and dictionaries are mapped; an enum is a number unless its type carries `JsonStringEnumConverter`, because that is how the JSON door reads it). A service whose input is a single value takes it as one named field (`id` for a `Guid`, `values` for a list, else `value`); a service that takes `None` takes no field. So write inputs a model can fill in: optional members with defaults (`int Limit = 50`, `string? After = null`), not a required cursor that only a page knows how to make. A list that pages should answer with `Page<T>` (its `next` is what the model passes back).
+
+**Which tools a person sees:** `tools/list` shows the main tools the person's role holds the permission for; `{"all": true}` shows every tool they may use (in pages of 50 by name, `nextCursor`). A token that only reads sees only reads.
+
+**What runs:** a read runs through the same path as a page (the caller, the permission, the check of the input, the service), as the person of the token. A write goes first through the gate of TOOL-03 (below): it runs only when the person freed that tool, or (later, with the hub's statement) approved this call with these values; otherwise it is refused with `approval_needed` (nothing is written, not even a transaction opened), and a token that only reads always says `read_only`. A wrong shape of arguments is a tool error `invalid_arguments` (with the missing names), never a 500.
+
+## Tools for a model that works through the hub: the connect key and the statement (1.3, SEC-07)
+
+An app that is run together with the hub (JulOS) can be used by the hub's `ai` app: the person asks a model, the model calls your tools, and each call runs as that one person. Two things prove it: the **connect key** (the `ai` app connected to your app with the scope `tools`, visible and revocable on `/settings/connected-apps`) proves WHICH app asks, and a short **statement the hub signed** (a JWT of the type `tool+jwt`, valid for a minute, sent in the header `X-Hub-Statement`) names the person, the tool, the fingerprint of the arguments and how the call claims its right (`read`, `approved` or `freed`). Your app checks both; you write nothing for it.
+
+**What you do:** list the scope in the options, once: `Connect = new ConnectOptions { Scopes = [ConnectScope.Tools] }` (it also switches on `/connect` and the list of connected apps). The person (an administrator) then connects the `ai` app on its page, and the consent page shows its id at the hub (the `client_id` it gave). The hub must be connected and switched on (Settings, Connections): its keys and its address are what the statement is checked against. Behind a proxy the public address of your app must be the one the hub knows it by (the statement's `aud`).
+
+**What is checked, in this order:** the key (scope `tools`); the type and the signature against the hub's keys (a new key of the hub is found by its `kid`, read again at most once a minute); `iss` (the hub), `aud` (your app's own origin exactly as it was when the app connected, which the app kept, never the `Host` of the request; an app connected before 1.3 must connect again), `exp` and `iat` (a minute, 30 seconds of skew); `azp` (the id the connected app gave at connect, so a statement made for another caller is no use with this key); then, with the request, the tool and the arguments (`base64url(SHA-256(RFC 8785 JCS))`, so a model cannot change a value after the person approved it), the `jti` (a statement is used once: in memory until it cannot pass, and for a write also in the database, in the write's own transaction, so a restart cannot make it write twice), the person (the hub's `sub`; no account is `not_found`), and the mode at the gate of TOOL-03: `approved` runs a routine write for exactly the approved values, and a dangerous one too when the statement also says `stp: true` (a fresh second factor; else `step_up_needed`, decision 353), `freed` only what the person freed in your app, `read` only a read, a critical tool never. Anything wrong is 401 `invalid_statement` with the word of the check in `data.reason`. A connect key without the statement is refused, and an access token with the header is refused.
+
+**What is written down:** the same line as for a token, with `via=hub`, the client's name and id (`client=`, `cli=`) and the `mode`; never a value.
+
+**For a person without the hub:** nothing changes, an access token still works (the section above).
+
+## Writes through the tool door: freed tools, undo and preview (1.3, TOOL-03)
+
+**By default every write asks first.** A person decides, tool by tool, on `/settings/ai-tools` (in the person menu of every signed-in person, nothing to wire): the tool stays "ask first", is **free** (it runs when an AI calls it) or "**do it, tell me, let me undo**". Freeing asks the person to confirm who they are; going back to asking does not. A dangerous tool shows as "always asks" and can never be freed; a critical one never runs through the door (and `[Tool]` on one stops the start). What an AI did is on `/settings/ai-activity` ("what my AI did"), with an Undo button for a call that ran in the mode "do it and tell".
+
+**What you write for each write tool:**
+
+1. **Its words for the person:** `aitool.<tool>.title` and `aitool.<tool>.text` in `Texts/de.txt` and `Texts/en.txt` of your project (a short name and one sentence, `aitool.create_item.title = Add an entry`). The page "AI tools" shows them; the start stops for a write tool that lacks one, in either language. (Reads, critical tools and the undo of another tool are not on that page.)
+2. **Which tools you offer as freeable:** the routine ones whose result a person can see and take back easily (add an entry, tick one off, rename one). Leave `Danger.Dangerous` on what deletes, hands out rights, sends something outside or cannot be taken back; such a tool always asks.
+3. **An undo, for the tools where one is simple** (`Undo = typeof(UndoItemDone)` in the `ServiceInfo`): this is what makes "do it and tell me" possible. The contract, checked at start: the undo is a service marked `[Tool]` that changes something and takes ONE `Guid`. That id is what the history keeps for the call (TOOL-05): the `Id` the tool's answer names (a tool that answers with a `Guid`, or a record with a `Guid` `Id`), else the `Id` it was given. The undo works from that id alone, as the person, and must be safe: a tool that would change nothing says so with an error (`item.unchanged`), never "ok", so the undo can never flip something the tool left as it was. A tool that names an undo is routine.
+4. **A preview, for a tool that is dangerous or hard to judge from its arguments** (`Preview = typeof(PreviewDeleteItem)`): a read with the SAME input type as the tool that says what it would do with exactly these arguments (the title of the entry that would go). When the door refuses the write for lack of an approval, the refusal carries the preview's answer, so a client can show it before the person approves. The preview is a read of the person's own rows like any other service (DATA-03); mark it `[NoTool("...")]`.
+
+```csharp
+[Tool(Main = true)]
+public sealed class SetItemDone : Service<DoneChange, None>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(UndoItemDone) };
+    // ...
+}
+
+[Tool]                                                         // the undo is a tool too; it takes the id of the entry
+public sealed class UndoItemDone : Service<Guid, None> { /* ... */ }
+
+[Tool(Main = true)]
+public sealed class DeleteItem : Service<Guid, None>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous, Preview = typeof(PreviewDeleteItem) };
+    // ...
+}
+```
+
+**Why the history may hold an id:** TOOL-05 says no value and no answer. An id the app made (the id of an entry it created) or an id the call was given (a `Guid`, written in one form, never any other text) is neither: it says WHICH thing, not what it holds. It lets the person find it again and lets the undo work without storing what was changed (decision 350).
+
+**The fingerprint of the approved values (for the hub's statement, see the section above):** `base64url(SHA-256(JCS(arguments)))`, JCS being the canonical JSON of RFC 8785 (`ToolArgs.Fingerprint`). A write with the mode "approved" runs only when the statement's fingerprint equals the one of the arguments the door was given.
+
+**What leaves the app:** the service's answer as JSON text, cut at 32000 characters and cleaned: anything shaped like a key, a token or a password is replaced by `[removed]` (a member named `password`, `secret`, `credential`, `authorization`, or ending in `token`, `key` or `cookie`; a text that looks like a random secret; the cursor under `next` or `cursor` stays), and a second line of the answer says what was removed or cut. This is a net: a service that shows a secret is marked `Secret = true` and is never a tool (TOOL-04). Name your own members so that a name that holds a secret says so, and a cursor `next`.
+
+**What is written down:** one line per call in the history of the person (`tool.call` for a call that ran, `tool.call.refused` for one that did not: the way in, the name of the token, the tool, the result code and, for a write that ran, how it ran and the id of what it made or changed; never a value or an answer, TOOL-05; a write's line is written in the write's own transaction), at most the newest 500 and 200 such lines of each person. **The arguments are checked first:** a name used twice in one object (also in another case), a name the tool does not take, and a number a double does not hold exactly (an integer above 2^53, a decimal of more than 15 digits: send it as a text) are refused with `invalid_arguments` before anything runs. **Limits:** 60 requests a minute per token (`BaseAppOptions.Tools = new ToolDoorOptions(CallsPerMinute: 120)` changes it, as do `MaxAnswerChars`, `MaxBodyBytes` and `ListPage`), ten wrong tokens from one address and the address waits (a right token never does).
+
+**What breaks:** an app that already maps `/api/mcp/v1` itself (the `ai` app does) must move its own door; the path is the base's now and the start stops when an own door or an endpoint of the app lies on it.
+
+Protocol: JSON-RPC 2.0 over HTTP, stateless, no stream, written by hand: `initialize` (answers the version the client asks for out of `2025-06-18`, `2025-03-26`, `2024-11-05`, else the newest), `notifications/initialized` (202), `ping`, `tools/list`, `tools/call`. A batch is refused with 400, any other method is the JSON-RPC error `-32601` on a 200, a failed tool call is a result with `isError`. The tool's own `readOnlyHint` and `destructiveHint` come from its operation and its danger.
 
 ## The AI through the hub
 

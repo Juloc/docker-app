@@ -104,8 +104,8 @@ internal static class ShellFrame
     private static void Brand(ref Html h, ShellInfo info, string home, ReadOnlySpan<byte> cls)
     {
         h.Open(Tag.A); h.Class(cls); h.Set(Attr.Href, home);
-        h.Open(Tag.Span); h.Class("brand-mark"u8); info.Mark.Write(ref h); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Text(info.AppName); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("btile"u8); info.Mark.Write(ref h); h.Close(Tag.Span);
+        h.Open(Tag.B); h.Text(info.AppName); h.Close(Tag.B);
         h.Close(Tag.A);
     }
 
@@ -141,7 +141,7 @@ internal static class ShellFrame
         h.Open(Tag.A); h.Class("skip"u8); h.Set(Attr.Href, "#main"); h.T("shell.skip"); h.Close(Tag.A);
 
         // the menu on the left (wide)
-        h.Open(Tag.Aside); h.Class("shell-side"u8);
+        h.Open(Tag.Aside); h.Class("side"u8);
         Brand(ref h, info, home, "brand"u8);
         h.Open(Tag.Nav); h.Class("nav"u8); h.AttrT(Attr.AriaLabel, "shell.nav");
         var anyFoot = false;
@@ -191,7 +191,7 @@ internal static class ShellFrame
         // the pill (phone): ONE floating box with every place, swiped sideways, and at its end the "+" and the "⋯" of the page. On a wide screen the box is only a frame: the places stand in the side list,
         // and what the page wants to do floats at the bottom as the bar of actions. The places are a plain list of links, the "⋯" a popover: nothing in it needs script (PAGE-01).
         h.Use("c/Dock.js");
-        h.Open(Tag.Div); h.Class("dock"u8);
+        h.Open(Tag.Div); h.Class("pill"u8);
         h.Open(Tag.Nav); h.Class("shell-tabs"u8); h.AttrT(Attr.AriaLabel, "shell.nav");
         h.Open(Tag.Div); h.Class("tabs-scroll"u8);
         for (var i = 0; i < info.Places.Count; i++)
@@ -213,7 +213,7 @@ internal static class ShellFrame
         h.Close(Tag.Div);
     }
 
-    private const string MoreId = "dock-more";
+    private const string MoreId = "pill-more";
 
     /// <summary>
     /// The actions of the page's action bars, at the end of the pill: the first primary link is the "+" (its icon, its label for a screen reader; on a wide screen the button with its label), every other action stands in the
@@ -228,24 +228,24 @@ internal static class ShellFrame
                 if (add is null && a is LinkButton { Kind: ButtonKind.Primary } link) add = link;
                 else rest.Add(a);
         var first = bars[0];
-        h.Open(Tag.Div); h.Class("dock-act"u8); h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, first.TextKey ?? "bar.actions");
+        h.Open(Tag.Div); h.Class("pill-act"u8); h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, first.TextKey ?? "bar.actions");
         if (first.IconName is not null) Icon.Write(ref h, first.IconName);
         if (first.TextKey is not null) { h.Open(Tag.Span); h.Class("action-bar-text"u8); h.T(first.TextKey); h.Close(Tag.Span); }
         if (add is not null)
         {
-            h.Open(Tag.A); h.Class("btn"u8); h.Class("primary"u8); h.Class("dock-add"u8); h.Set(Attr.Href, add.Href);
+            h.Open(Tag.A); h.Class("btn"u8); h.Class("go"u8); h.Class("pill-add"u8); h.Set(Attr.Href, add.Href);
             Icon.Write(ref h, add.IconName ?? Ic.Plus);
             h.Open(Tag.Span); h.T(add.LabelKey); h.Close(Tag.Span);
             h.Close(Tag.A);
         }
         if (rest.Count > 0)
         {
-            h.Open(Tag.Button); h.Class("btn"u8); h.Class("outline"u8); h.Class("icon-only"u8); h.Class("dock-more-btn"u8); h.Set(Attr.Type, "button");
+            h.Open(Tag.Button); h.Class("btn"u8); h.Class("outline"u8); h.Class("icon-only"u8); h.Class("pill-more-btn"u8); h.Set(Attr.Type, "button");
             h.Set(Attr.PopoverTarget, MoreId); h.Set(Attr.AriaHasPopup, "menu"); h.AttrT(Attr.AriaLabel, "bar.more"); h.AttrT(Attr.Title, "bar.more");
             Icon.Write(ref h, Ic.More);
             h.Close(Tag.Button);
-            h.Open(Tag.Div); h.Class("menu"u8); h.Class("dock-more"u8); h.Set(Attr.Id, MoreId); h.Set(Attr.Popover, "");
-            if (first.TextKey is not null) { h.Open(Tag.Div); h.Class("menu-label"u8); h.Class("dock-label"u8); h.T(first.TextKey); h.Close(Tag.Div); }
+            h.Open(Tag.Div); h.Class("menu"u8); h.Class("pill-more"u8); h.Set(Attr.Id, MoreId); h.Set(Attr.Popover, "");
+            if (first.TextKey is not null) { h.Open(Tag.Div); h.Class("menu-label"u8); h.Class("pill-label"u8); h.T(first.TextKey); h.Close(Tag.Div); }
             foreach (var a in rest) a.Write(ref h);
             h.Close(Tag.Div);
         }

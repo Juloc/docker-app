@@ -18,7 +18,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Migrations\*.sql" LogicalName="migrations/web/%(Filename)%(Extension)" />
     <!-- the texts of the base's own pages (the door, the account, the people, the settings, the connections), read by Base.Ui at start -->
-    <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" WithCulture="false" />
     <!-- the version of the base travels inside this library (about and health name it) -->
     <EmbeddedResource Include="..\..\VERSION" LogicalName="base/VERSION" />
     <!-- the catalogue shows the C# of its examples, read from the very file that runs them (KIT-02) -->

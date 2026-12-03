@@ -1,5 +1,0 @@
-/* The dropdown with search (the 0.x dropdown()): a <b-dropdown> around a real <select>. The select stays the form's value and works alone. With script a button in the look of a field
- * lies exactly over it, so the room is the same before and after (SHELL-02); the list itself is the classes .dd-list, .dd-option ... of base.css. */
-b-dropdown { display: block; position: relative; }
-b-dropdown > .dd-native { visibility: hidden; }
-b-dropdown > .dd-button { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; }

@@ -8,7 +8,7 @@ internal static class PageDocument
 {
     /// <summary>The always loaded files of the look, in this order: the tokens, the classes of 0.x, the few rules the server's markup needs, and the app's own stylesheet when it has one (COLOR-01: one variable in it).</summary>
     private const string FontFile = "fonts/InterTightVariable.woff2";
-    private static readonly string[] Always = ["tokens.css", "base.css", "pages.css"];
+    private static readonly string[] Always = ["tokens.css", "kit.css"];
 
     /// <summary>
     /// The person's colour as the file name of a stylesheet: six hex digits in lower case, or null (no colour of their own, or a value that is none). Only these six characters ever reach the address.

@@ -23,7 +23,7 @@ public sealed class Deferred(string address, int height, int? phoneHeight = null
     public void Write(ref Html h)
     {
         if (!IsHeight(height) || (phoneHeight is { } p && !IsHeight(p))) throw new ArgumentOutOfRangeException(nameof(height), "A skeleton is a multiple of 40 px from 40 to 3200.");
-        h.Use("c/Deferred.css"); h.Use("c/Deferred.js");
+        h.Use("c/Deferred.js");
         foreach (var file in Uses) h.Use(file);
         h.Open(Tag.BDeferred); h.Set(Src, address); h.AttrT(Failed, "deferred.failed"); h.AttrT(Retry, "deferred.retry");
         h.Open(Tag.Div); h.Class("deferred-box"u8); h.Class("dh-" + height);

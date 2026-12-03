@@ -53,7 +53,7 @@ class BDeferred extends HTMLElement {
     box.classList.add('failed');
     box.replaceChildren(
       h('p', { class: 'deferred-failed', role: 'alert', text: word(this, 'failed') }),
-      h('button', { class: 'btn mini', type: 'button', text: word(this, 'retry') }));
+      h('button', { class: 'btn sm', type: 'button', text: word(this, 'retry') }));
     box.querySelector('button').addEventListener('click', () => {
       // the room is kept while it tries again: the lines of the skeleton come back, the box stays as tall as it was
       box.classList.remove('failed');

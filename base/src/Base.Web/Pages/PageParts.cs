@@ -13,12 +13,12 @@ internal static class Words
         roles.All.FirstOrDefault(r => r.Key == key) is { } r ? r.Name.For(language) : key ?? "";
 }
 
-/// <summary>The round mark at the start of a row: an icon (<c>row-lead</c>).</summary>
-internal sealed class Lead(string icon) : IComponent
+/// <summary>The round mark at the start of a row: an icon (<c>dot</c>).</summary>
+internal sealed class Lead(string icon, string? variant = null) : IComponent
 {
     public void Write(ref Html h)
     {
-        h.Open(Tag.Span); h.Class("row-lead"u8); Icon.Write(ref h, icon); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("dot"u8); if (variant is not null) h.Class(variant); Icon.Write(ref h, icon); h.Close(Tag.Span);
     }
 }
 
@@ -30,9 +30,9 @@ internal sealed class ListRow(IComponent lead, IComponent title, IComponent? sub
         h.Open(Tag.Li);
         h.Open(Tag.Div); h.Class("row"u8); h.Class("wrap"u8);
         lead.Write(ref h);
-        h.Open(Tag.Div); h.Class("row-main"u8);
-        h.Open(Tag.Span); h.Class("row-title"u8); title.Write(ref h); h.Close(Tag.Span);
-        if (sub is not null) { h.Open(Tag.Span); h.Class("row-sub"u8); sub.Write(ref h); h.Close(Tag.Span); }
+        h.Open(Tag.Div); h.Class("g"u8);
+        h.Open(Tag.Span); h.Class("rn"u8); title.Write(ref h); h.Close(Tag.Span);
+        if (sub is not null) { h.Open(Tag.Span); h.Class("rm"u8); sub.Write(ref h); h.Close(Tag.Span); }
         h.Close(Tag.Div);
         foreach (var e in end) e.Write(ref h);
         h.Close(Tag.Div);
@@ -58,7 +58,7 @@ internal sealed class HeadedCard(string titleKey, IComponent? action, params ICo
     {
         h.Open(Tag.Section); h.Class("card"u8); h.Class("flush"u8);
         h.Open(Tag.Div); h.Class("card-head"u8);
-        h.Open(Tag.H2); h.Class("card-title"u8); h.T(titleKey); h.Close(Tag.H2);
+        h.Open(Tag.H2); h.Class("ct"u8); h.T(titleKey); h.Close(Tag.H2);
         action?.Write(ref h);
         h.Close(Tag.Div);
         foreach (var b in body) b.Write(ref h);

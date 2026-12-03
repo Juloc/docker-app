@@ -51,7 +51,7 @@ public static class ServiceEndpoints
         return Check(found, doors);
     }
 
-    private static (Type In, Type Out)? ServiceTypes(Type t)
+    internal static (Type In, Type Out)? ServiceTypes(Type t)
     {
         for (var b = t.BaseType; b is not null; b = b.BaseType)
             if (b.IsGenericType && b.GetGenericTypeDefinition() == typeof(Service<,>)) return (b.GenericTypeArguments[0], b.GenericTypeArguments[1]);

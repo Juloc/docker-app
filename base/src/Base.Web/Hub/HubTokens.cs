@@ -9,6 +9,13 @@ namespace Base.Web;
 /// <summary>The checked statements of an ID token.</summary>
 public sealed record HubIdToken(string Sub, string Sid, string? Name, string? Role, DateTimeOffset? AuthTime = null);
 
+/// <summary>
+/// The checked claims of the hub's statement for a tool call (SEC-07, TOOL-03): <see cref="Sub"/> the person's hub <c>sub</c>, <see cref="Azp"/> the hub's id of the connected caller (the <c>ai</c> app), <see cref="ClientId"/> and <see cref="ClientName"/> the client
+/// (<c>cli</c>, for the history only), <see cref="Tool"/> and <see cref="Args"/> what the call is for (the unprefixed tool name, and <c>base64url(SHA-256(JCS(arguments)))</c>, see <see cref="ToolArgs"/>), <see cref="Mode"/> how the call claims its right, <see cref="Jti"/> its
+/// one use. For a request that is not a tool call the door reads the method name as <see cref="Tool"/> and <c>params</c> as the arguments.
+/// </summary>
+internal sealed record HubStatement(string Sub, string Azp, string ClientId, string ClientName, string Tool, string Args, ToolMode Mode, string Jti, DateTimeOffset IssuedAt, DateTimeOffset ExpiresAt, bool StepUp = false);
+
 /// <summary>The checked statements of a logout token.</summary>
 public sealed record HubLogoutToken(string? Sub, string? Sid, string Jti, DateTimeOffset ExpiresAt);
 
@@ -24,6 +31,19 @@ public sealed class HubTokens(HubDirectory directory, TimeProvider clock)
     private static readonly TimeSpan LogoutMaxAge = TimeSpan.FromMinutes(5);
     private static readonly Error Invalid = Error.Conflict("hub.token", "The token of the hub is not valid.");
     private static readonly JsonWebTokenHandler Handler = new() { MapInboundClaims = false };
+
+    /// <summary>The header <c>typ</c> of the hub's statement for a tool call (<see cref="ValidateStatementAsync"/>). The ID token and the logout token checks refuse it, and the statement check refuses anything else.</summary>
+    public const string ToolType = "tool+jwt";
+
+    /// <summary>The longest statement read (a statement holds a few short claims; the ID token's limit is twice this).</summary>
+    public const int MaxStatementChars = 4096;
+
+    /// <summary>The tolerance for clocks that differ a little, and how long a statement may live (<c>exp</c> minus <c>iat</c>): the agreed shape of the statement.</summary>
+    internal static readonly TimeSpan StatementSkew = TimeSpan.FromSeconds(30), StatementLife = TimeSpan.FromSeconds(60);
+
+    /// <summary>Whether a header <c>typ</c> says tool statement (any case, with or without the <c>application/</c> prefix): such a token is never an ID token or a logout token.</summary>
+    internal static bool IsToolType(string? typ) =>
+        typ is not null && (typ.Equals(ToolType, StringComparison.OrdinalIgnoreCase) || typ.Equals("application/" + ToolType, StringComparison.OrdinalIgnoreCase));
 
     private async Task<Result<JsonWebToken>> ValidateAsync(string jwt, HubMetadata meta, string clientId, CancellationToken ct)
     {
@@ -44,7 +64,8 @@ public sealed class HubTokens(HubDirectory directory, TimeProvider clock)
                 // the time comes from the app's clock (CODE-05), with a minute of tolerance for clocks that differ a little
                 LifetimeValidator = (notBefore, expires, _, _) => expires is { } end && end.ToUniversalTime() > clock.GetUtcNow().UtcDateTime - Skew && (notBefore is null || notBefore.Value.ToUniversalTime() < clock.GetUtcNow().UtcDateTime + Skew),
             });
-            if (result.IsValid && result.SecurityToken is JsonWebToken valid) return valid;
+            // a statement for a tool call (typ tool+jwt) is signed with the same keys but is no ID token and no logout token: a token of the hub counts for exactly what its type says (SEC-07, TOOL-03)
+            if (result.IsValid && result.SecurityToken is JsonWebToken valid) return IsToolType(valid.Typ) ? Invalid : valid;
             // an unknown key: the hub may have rotated, read its keys once more (the directory allows this once a minute)
             if (attempt == 0 && result.Exception is SecurityTokenSignatureKeyNotFoundException or SecurityTokenInvalidSignatureException) continue;
             return Invalid;
@@ -58,6 +79,7 @@ public sealed class HubTokens(HubDirectory directory, TimeProvider clock)
         public string? Text(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 and <= 256 } s ? s : null;
         public bool Has(string name) => root.TryGetProperty(name, out _);
         public JsonElement? Object(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Object ? v : null;
+        public JsonElement? Raw(string name) => root.TryGetProperty(name, out var v) ? v : null;
         public long? Number(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? n : null;
     }
 
@@ -104,6 +126,81 @@ public sealed class HubTokens(HubDirectory directory, TimeProvider clock)
             return new HubLogoutToken(sub, sid, jti, new DateTimeOffset(t.ValidTo, TimeSpan.Zero));
         }
     }
+
+    /// <summary>What reading a statement came to: the checked claims, or a short word for what was wrong (never a value), for the history and the answer.</summary>
+    internal readonly record struct StatementRead(HubStatement? Statement, string? Reason);
+
+    /// <summary>
+    /// Checks the hub's statement for a tool call (SEC-07, TOOL-03), in this order: the header <c>typ</c> is exactly <c>tool+jwt</c> (<c>typ</c>), the signature is the hub's, by Microsoft's token library against the keys the hub publishes and with ES256 fixed, and the keys are read
+    /// again once when the <c>kid</c> is not known (<c>signature</c>), <c>iss</c> is the hub this app is configured with (<c>issuer</c>), <c>aud</c> is exactly one string and the address of this app the grant named when the connected app connected (<c>audience</c>, decision 352), <c>exp</c> has not passed and <c>iat</c> is not in the future, each
+    /// with 30 seconds of skew, and <c>exp</c> is at most 60 seconds after <c>iat</c> (<c>expired</c>, <c>not_yet</c>, <c>lifetime</c>), then the claims the door needs are all there in their shape (<c>claims</c>). Whether this call is the one the statement is for, and that it is used once, are the door's
+    /// (<see cref="HubStatement.Tool"/>, <see cref="HubStatement.Args"/>, <see cref="StatementReplays"/>): they need the request.
+    /// </summary>
+    /// <param name="audience">The address of this app the grant named when the key's app connected (<see cref="Base.Accounts.ConnectedApp.BaseUrl"/>), in the one form of <see cref="Base.Accounts.ConnectRules.OriginOf"/>: never taken from the request.</param>
+    internal async Task<StatementRead> ValidateStatementAsync(string jwt, HubMetadata meta, string audience, CancellationToken ct)
+    {
+        static StatementRead No(string reason) => new(null, reason);
+        if (string.IsNullOrEmpty(jwt) || jwt.Length > MaxStatementChars) return No("malformed");
+        JsonWebToken parsed;
+        try { parsed = new JsonWebToken(jwt); }
+        catch (Exception) { return No("malformed"); }          // untrusted text: whatever the parser says, it is not a token
+        if (!string.Equals(parsed.Typ, ToolType, StringComparison.Ordinal)) return No("typ");
+
+        JsonWebToken? signed = null;
+        for (var attempt = 0; attempt < 2 && signed is null; attempt++)
+        {
+            var keys = await directory.KeysAsync(meta, refresh: attempt > 0, ct);
+            if (!keys.Ok) return No("keys");
+            // only the signature here: the claims are read below, one by one, so every defect has its own word
+            var result = await Handler.ValidateTokenAsync(jwt, new TokenValidationParameters
+            {
+                IssuerSigningKeys = keys.Value,
+                ValidAlgorithms = [SecurityAlgorithms.EcdsaSha256],
+                ValidateIssuer = false, ValidateAudience = false, ValidateLifetime = false, ValidateIssuerSigningKey = true,
+                RequireSignedTokens = true, RequireExpirationTime = false,
+            });
+            if (result.IsValid && result.SecurityToken is JsonWebToken valid) { signed = valid; break; }
+            // an unknown key: the hub may have rotated, read its keys once more (the directory allows this once a minute)
+            if (attempt == 0 && result.Exception is SecurityTokenSignatureKeyNotFoundException or SecurityTokenInvalidSignatureException) continue;
+            return No("signature");
+        }
+        if (signed is null) return No("signature");
+
+        var p = Read(signed, out var doc);
+        using (doc)
+        {
+            if (p.Text("iss") is not { } iss || !string.Equals(iss, meta.Issuer, StringComparison.Ordinal)) return No("issuer");
+            if (p.Raw("aud") is not { ValueKind: JsonValueKind.String } aud || !string.Equals(aud.GetString(), audience, StringComparison.Ordinal)) return No("audience");
+            if (p.Number("exp") is not { } exp || p.Number("iat") is not { } iat || exp is <= 0 or >= 253402300799 || iat is <= 0 or >= 253402300799) return No("claims");
+            var now = clock.GetUtcNow();
+            var expires = DateTimeOffset.FromUnixTimeSeconds(exp);
+            var issued = DateTimeOffset.FromUnixTimeSeconds(iat);
+            if (expires + StatementSkew < now) return No("expired");
+            if (issued - StatementSkew > now) return No("not_yet");
+            if (expires <= issued || expires - issued > StatementLife) return No("lifetime");
+
+            var cli = p.Object("cli");
+            var cliId = cli is { } c1 && c1.TryGetProperty("id", out var ci) && ci.ValueKind == JsonValueKind.String && ci.GetString() is { Length: > 0 and <= 64 } id ? id : null;
+            var cliName = cli is { } c2 && c2.TryGetProperty("name", out var cn) && cn.ValueKind == JsonValueKind.String && cn.GetString() is { Length: > 0 and <= 100 } name ? name : null;
+            var mode = p.Text("mode") switch { "read" => ToolMode.Read, "approved" => ToolMode.Approved, "freed" => ToolMode.Freed, _ => (ToolMode?)null };
+            if (p.Text("sub") is not { } sub || p.Text("azp") is not { } azp || cliId is null || cliName is null || mode is null
+                || p.Text("tool") is not { Length: <= 64 } tool || p.Text("args") is not { } args || !ArgsShape(args) || p.Text("jti") is not { Length: >= 22 } jti || !jti.All(JtiChar))
+                return No("claims");
+            // stp (optional): the hub says that the person's "Allow" used a fresh second factor; present, it must be a JSON boolean. It counts for the mode approved only (TOOL-03)
+            var stepUp = false;
+            if (p.Raw("stp") is { } stp)
+            {
+                if (stp.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return No("claims");
+                stepUp = stp.ValueKind == JsonValueKind.True && mode == ToolMode.Approved;
+            }
+            return new StatementRead(new HubStatement(sub, azp, cliId, cliName, tool, args, mode.Value, jti, issued, expires, stepUp), null);
+        }
+    }
+
+    /// <summary><c>base64url</c> of a SHA-256 value without padding: 43 characters.</summary>
+    private static bool ArgsShape(string s) => s.Length == 43 && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    private static bool JtiChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '~';
 
     private static bool FixedEquals(string a, string b) =>
         a.Length == b.Length && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(a), System.Text.Encoding.UTF8.GetBytes(b));

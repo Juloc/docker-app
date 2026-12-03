@@ -1,7 +1,0 @@
-/* A folding card made of <details> (FoldCard): the summary is the head. base.css styles .fold-toggle for a button with aria-expanded; here the open state is the details' own. */
-.fold-card > summary.fold-toggle { list-style: none; width: 100%; padding-right: var(--s3); box-sizing: border-box; }
-.fold-card > summary.fold-toggle::-webkit-details-marker { display: none; }
-.fold-card > summary.fold-toggle::marker { content: ""; }
-.fold-card[open] > summary.fold-toggle > .fold-chevron { transform: none; }
-.fold-card .fold-text strong { font: 700 var(--text-m)/1.3 var(--font); }
-.fold-card > summary .fold-extra { margin-left: auto; }

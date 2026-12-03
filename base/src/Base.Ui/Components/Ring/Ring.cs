@@ -8,7 +8,7 @@ namespace Base.Ui;
 /// </summary>
 public sealed class Ring(int value, int max) : IComponent
 {
-    private static readonly string[] Share = PartWords.Steps("ring-p");
+    private static readonly string[] Share = PartWords.Steps("dial-p");
 
     public string State { get; init; } = "";
     public string? Text { get; init; }
@@ -23,12 +23,12 @@ public sealed class Ring(int value, int max) : IComponent
     public void Write(ref Html h)
     {
         if (State is not ("" or "ok" or "warn" or "danger")) throw new ArgumentException("A ring has no state '" + State + "' (empty, ok, warn or danger).", nameof(State));
-        h.Use("c/Ring.css");
-        h.Open(Tag.Span); h.Class("ring"u8); if (State.Length > 0) h.Class(State); h.Class(Share[PartWords.Percent(value, max)]);
+        
+        h.Open(Tag.Span); h.Class("dial"u8); if (State.Length > 0) h.Class(State); h.Class(Share[PartWords.Percent(value, max)]);
         h.Set(Attr.Role, "img");
         if (LabelKey is not null) h.AttrT(Attr.AriaLabel, LabelKey, ("value", value), ("max", max));
         else if (Label is not null) h.Set(Attr.AriaLabel, Label); else h.AttrT(Attr.AriaLabel, "ring.of", ("value", value), ("max", max));
-        h.Open(Tag.Span); h.Class("ring-text"u8); h.Set(Attr.AriaHidden, "true");
+        h.Open(Tag.Span); h.Class("dial-text"u8); h.Set(Attr.AriaHidden, "true");
         if (TextKey is not null) h.T(TextKey, ("value", value), ("max", max));
         else if (Text is not null) h.Text(Text); else h.Number(value);
         h.Close(Tag.Span);

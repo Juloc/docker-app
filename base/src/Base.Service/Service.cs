@@ -64,6 +64,20 @@ public readonly record struct ServiceInfo
     /// <summary>The danger as the service wrote it, null when it says nothing (<see cref="Danger"/> then follows from the rest). Only the start's check reads it.</summary>
     internal Danger? Declared => _danger;
 
+    /// <summary>
+    /// The service that undoes this one (F4, TOOL-03), by its type: <c>Undo = typeof(UndoItemDone)</c>. A routine tool that names its undo may be run in the mode "do it, tell the person, let them undo": the history says what was done and the person undoes it with one
+    /// button on the page "what my AI did", which runs the undo service as the person in the browser. The contract, checked at start: the undo is a service marked <c>[Tool]</c> that changes something and takes ONE <see cref="Guid"/>, the id the tool's call is
+    /// recorded with, which is the <c>Id</c> its answer names, or else the <c>Id</c> it was given (a tool that answers with a <see cref="Guid"/>, or has a <see cref="Guid"/> or an <c>Id</c> as input). The undo works from that id alone and is safe to run when
+    /// the tool changed nothing (a tool that changed nothing says so with an error instead of ok). Only a service that is itself a routine tool names an undo.
+    /// </summary>
+    public Type? Undo { get; init; }
+
+    /// <summary>
+    /// A read that says what this service would do with exactly these arguments (F4, TOOL-03), by its type: <c>Preview = typeof(PreviewDeleteItem)</c>. The tool door runs it, as the person, when it refuses a write for lack of an approval and puts its answer into the
+    /// refusal, so whoever must approve can see what would be done. The contract, checked at start: a read (it changes nothing) whose input is the SAME type as this service's input.
+    /// </summary>
+    public Type? Preview { get; init; }
+
     /// <summary>The service shows or handles a secret (a key, a password of a connection). It is never a tool (TOOL-04), whatever mark it carries.</summary>
     public bool Secret { get; init; }
 
