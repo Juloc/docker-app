@@ -12,7 +12,7 @@ How it differed from the steps below (the owner's choice that evening):
 - **Phase 1.1 (JulOS's own backup) was skipped.** The `pg_dump` and roles copy of 1.2 and the cold volume copy of 2.2 (`julos_pgdata_pre_shared`) are the way back.
 - Subnets and fixed addresses (0.2): chosen in the stack repository (its pull request for this move), not repeated here.
 
-Still open: phase 6 (the docker-app stack: release 0.1.0 exists; its images, `<DOCKER_GID>`, and the two files from `move-secrets/installer` and `move-secrets/docker`), and phase 7 (after 14 days: drop `julos_old`, delete the `pre-shared-*` files, `/tmp` dumps and the volume `julos_pgdata_pre_shared`).
+Phase 6 ran the same evening: a one-off container wrote `db-password` and `shared-db.conf` into `docker-app_data` from `move-secrets/` (owner 10020, mode 0600), the stack `docker-app` (0.1.0, public images, the host's docker group id) was deployed from the stack repo, the app applied its 16 migrations on the shared server and is healthy. Not yet checked: 6.4 (a probe database on the page; needs the owner's first account). Still open: phase 7 (after 14 days: drop `julos_old`, delete the `pre-shared-*` files, `/tmp` dumps and the volume `julos_pgdata_pre_shared`).
 
 ## Rehearsal result (2026-12-02)
 
