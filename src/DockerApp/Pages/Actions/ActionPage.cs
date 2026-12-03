@@ -1,0 +1,85 @@
+using Base.Core;
+using Base.Ui;
+using DockerApp.Machine;
+
+namespace DockerApp.Actions;
+
+/// <summary>
+/// The page of one action (the two sheets of the design: "an action is running" and "the action is done"): its steps with their state, how far it has come, what the filter has reported, and at the end the result. The job lives in
+/// memory for an hour; a live region redraws the body at every step (DECISIONS 36, 37). Without script the page shows the state at load and a reload shows the next.
+/// </summary>
+[Page("/actions/{id}", "docker.read")]
+public sealed class ActionPage(ReadAction read) : Page
+{
+    private ActionView _job = null!;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, new ActionId(c.Route("id") ?? ""));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _job = result.Value;
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.WithoutHead().Layout("narrow stack");
+        page.Add(new LiveRegion(LiveNames.RegionAction, ActionPart.Address(_job.Id), LiveNames.ActionStream(_job.Id), ActionBody.Write(_job)));
+    }
+}
+
+/// <summary>The body of the page of an action on its own address.</summary>
+[Part("/parts/actions/{id}", "docker.read")]
+public sealed class ActionPart(ReadAction read) : Part
+{
+    private ActionView _job = null!;
+
+    public static string Address(string id) => "/parts/actions/" + id;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, new ActionId(c.Route("id") ?? ""));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _job = result.Value;
+    }
+
+    public override IComponent Define() => ActionBody.Write(_job);
+}
+
+/// <summary>What the page of an action shows: a running action (steps, a bar, the log, a button that leaves it running) or a finished one (the result, the steps, who confirmed it).</summary>
+public static class ActionBody
+{
+    public static IComponent Write(ActionView job)
+    {
+        var body = new El(Tag.Div).Class("stack");
+        if (!job.Done)
+        {
+            body.Add(Heading(new Say("act.title.running." + job.Verb, ("target", job.Target))));
+            body.Add(new El(Tag.P, new T("act.running_note")).Class("page-sub"));
+            body.Add(new Card(null, KitParts.List(job.Steps.Select(Step))));
+            body.Add(new Meter(job.Percent, 100) { LabelKey = "act.progress" });
+            if (job.Log.Count > 0) body.Add(KitParts.Values([.. job.Log.TakeLast(8).Select(l => KitParts.Kv(new ClockText(l.At), new Say("act.log." + Word(l.Phase) + "." + Word(l.State), ("name", l.Name))))]));
+            body.Add(new LinkButton("/", "act.background", ButtonKind.Tonal) { Wide = true });
+            return body;
+        }
+        var ok = job.Succeeded;
+        body.Add(KitParts.Result(ok ? "check" : "alert", ok,
+            new Say(ok ? "act.title.done." + job.Verb : "act.title.failed", ("target", job.Target)),
+            ok ? new Say("act.done_text", ("seconds", job.Seconds.ToString(System.Globalization.CultureInfo.InvariantCulture))) : new T("act.err." + ActionPlan.Word(job.Outcome!))));
+        body.Add(new Card(null, KitParts.List(job.Steps.Where(s => s.State != StepState.Wait).Select(Step))));
+        body.Add(KitParts.Quiet(Ic.Lock, new SayAt("act.audited", "when", job.Started, ("person", job.Person))));
+        body.Add(new LinkButton(job.Scope == "project" ? "/stacks/" + job.Target : "/containers/" + job.Target, "act.done_button", ButtonKind.Primary) { Wide = true });
+        return body;
+    }
+
+    private static string Word(string s) => s is "stop" or "start" or "begin" or "done" or "unchanged" or "failed" ? s : "other";
+
+    private static IComponent Heading(IComponent words) => new El(Tag.H1, words).Class("page-title");
+
+    private static El Step(StepView s)
+    {
+        var (icon, key) = s.Key switch { "stop" => ("power", "act.step.stop"), "start" => ("bolt", "act.step.start"), _ => ("check-circle", "act.step.health") };
+        var (badge, kind) = s.State switch { StepState.Done => ("act.state.done", "ok"), StepState.Run => ("act.state.run", "wait"), StepState.Failed => ("act.state.failed", "danger"), _ => ("act.state.wait", "no") };
+        IComponent sub = s.Detail.Length > 0 ? new Text(s.Detail) : new T(s.State == StepState.Wait ? "act.waiting_for_start" : "act.step.no_names");
+        return KitParts.Row(icon, s.State == StepState.Failed ? "d" : "", new T(key), sub, null, false, null, [new Badge(badge, kind)]);
+    }
+}

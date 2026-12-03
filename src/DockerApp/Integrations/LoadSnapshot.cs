@@ -1,0 +1,63 @@
+using Base.Web;
+using DockerApp.Machine;
+
+namespace DockerApp;
+
+/// <summary>
+/// The last look at the load, and the ten minutes before it (DECISIONS 35). The filter gives counters; two looks make rates, and one average per minute of the CPU is kept for the small chart. Everything is in memory: a restart of the app
+/// empties the history. A page <see cref="Touch"/>es it, and the worker (<see cref="LoadWatcher"/>) looks every 5 seconds while somebody has looked in the last ten minutes, every minute otherwise.
+/// </summary>
+public sealed class LoadSnapshot(FilterClient filter, TimeProvider time, LiveHub hub)
+{
+    private static readonly TimeSpan Window = TimeSpan.FromMinutes(LoadMath.Minutes + 1);
+
+    private volatile LoadView _current = LoadView.NotRead;
+    private readonly SemaphoreSlim _one = new(1, 1);
+    private readonly Dictionary<string, List<(DateTimeOffset At, double Cpu)>> _history = [];
+    private RawLook? _before;
+    private long _touched;                                  // ticks of the last page that asked (0: never)
+
+    public LoadView Current => _current;
+
+    /// <summary>A page that shows the load says so: the worker then looks every 5 seconds.</summary>
+    public void Touch() => Interlocked.Exchange(ref _touched, time.GetUtcNow().UtcTicks);
+
+    /// <summary>Whether a page asked within the last ten minutes.</summary>
+    public bool Watched => Interlocked.Read(ref _touched) is var t and > 0 && time.GetUtcNow().UtcTicks - t < TimeSpan.FromMinutes(10).Ticks;
+
+    public async Task RefreshAsync(CancellationToken ct)
+    {
+        await _one.WaitAsync(ct);
+        try
+        {
+            var answer = await filter.AskAsync(FilterCommand.Stats, ct);
+            var now = time.GetUtcNow();
+            var look = LoadMath.Parse(answer, now);
+            if (look is null) { _current = _current with { Error = answer.Code }; return; }
+            _current = Make(look);
+            _before = look;
+        }
+        finally
+        {
+            _one.Release();
+            LiveNames.MachineChanged(hub);
+        }
+    }
+
+    /// <summary>The view after a look: the history gets the new CPU values and loses what is older than the window and what no longer runs.</summary>
+    private LoadView Make(RawLook look)
+    {
+        var seconds = _before is null ? 0 : (look.At - _before.At).TotalSeconds;
+        var before = _before?.Containers.ToDictionary(c => c.Name) ?? [];
+        var containers = new Dictionary<string, ContainerLoad>();
+        foreach (var gone in _history.Keys.Where(k => look.Containers.All(c => c.Name != k)).ToList()) _history.Remove(gone);
+        foreach (var raw in look.Containers)
+        {
+            if (!_history.TryGetValue(raw.Name, out var samples)) _history[raw.Name] = samples = [];
+            samples.Add((look.At, raw.CpuTenths / 10.0));
+            samples.RemoveAll(s => look.At - s.At > Window);
+            containers[raw.Name] = LoadMath.Make(raw, before.GetValueOrDefault(raw.Name), seconds, LoadMath.AverageMinutes(samples, look.At));
+        }
+        return new LoadView(null, look.At, look.Host, containers);
+    }
+}
