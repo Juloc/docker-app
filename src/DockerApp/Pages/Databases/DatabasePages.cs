@@ -5,31 +5,12 @@ using static DockerApp.Databases.Answers;
 
 namespace DockerApp.Databases;
 
-/// <summary>The databases of the apps on the shared server: size, connections against the limit, the time limit of a statement. Reads one service, from memory. Whoever may write sees the links to make and to remove.</summary>
+/// <summary>The databases of the apps on the shared server: size, connections against the limit, the time limit of a statement. Reads one service, from memory. Whoever may write sees the row to make one and opens the question to remove one from its row.</summary>
 [Page("/databases", "docker.read")]
 public sealed class DatabasesPage(ReadDatabases read) : Page
 {
     private DatabasesView _view = DatabasesView.NotRead;
     private bool _canWrite;
-
-    private static readonly Column<DatabaseRow>[] Columns = Make(false), ColumnsWrite = Make(true);
-
-    private static Column<DatabaseRow>[] Make(bool write)
-    {
-        var columns = new List<Column<DatabaseRow>>
-        {
-            new("db.col.app", static (ref Html h, DatabaseRow r) => h.Text(r.App)),
-            new("db.col.database", static (ref Html h, DatabaseRow r) => { h.Open(Tag.Span); h.Class("mono"u8); h.Text(r.Database.Length == 0 ? "–" : r.Database); h.Close(Tag.Span); }) { From = ColumnFrom.M },
-            new("db.col.size", static (ref Html h, DatabaseRow r) => h.Bytes(r.SizeBytes)) { End = true },
-            new("db.col.connections", static (ref Html h, DatabaseRow r) =>
-            {
-                h.Num(r.Connections); h.Text(" / "); if (r.ConnectionLimit < 0) h.Text("∞"); else h.Num(r.ConnectionLimit);
-            }) { End = true },
-            new("db.col.statement", static (ref Html h, DatabaseRow r) => h.Text(r.Statement ?? "–")) { From = ColumnFrom.L, End = true },
-        };
-        if (write) columns.Add(new("db.col.remove", static (ref Html h, DatabaseRow r) => h.T("db.remove")) { Link = static (ref Html h, DatabaseRow r) => h.SetUrl(Attr.Href, "/databases/", r.App, "/remove"), PhoneHide = true });
-        return [.. columns];
-    }
 
     private static string ErrorKey(string code) => code switch { "unreachable" => "db.err.unreachable", "refused" => "db.err.refused", "setting" => "db.err.setting", _ => "db.err.not_read" };
 
@@ -44,15 +25,47 @@ public sealed class DatabasesPage(ReadDatabases read) : Page
     public override void Define(PageBody page)
     {
         page.Title("db.title").Sub("db.sub");
-        if (_canWrite && _view.Configured) page.Add(new ActionBar(null, null, new LinkButton("/databases/new", "db.new", ButtonKind.Primary)));
         if (_view.Error is { } error) page.Add(new Notice(_view.Databases.Count == 0 ? "danger" : "warn", new T(ErrorKey(error))));
         if (!_view.Configured && _view.Error is null)
         {
             page.Add(new EmptyState(Ic.Monitor, "db.none", "db.none.text"));
             return;
         }
-        page.Add(new Card(null, new Table<DatabaseRow>(_view.Databases, _canWrite ? ColumnsWrite : Columns, "db.empty")) { Flush = true });
-        if (_view.Server is { } server) page.Add(new El(Tag.P, new TWith("db.server", "server", server)).Class("muted"));
+        var rows = new List<IComponent>();
+        foreach (var r in _view.Databases) rows.Add(new DatabaseRowPart(r, _canWrite));
+        if (_canWrite && _view.Configured) rows.Add(new AddRow("/databases/new", "db.new"));
+        if (rows.Count == 0) page.Add(new EmptyState(Ic.Monitor, "db.empty"));
+        else page.Add(new Card(null, new RowList(rows)) { Flush = true });
+        if (_view.Server is { } server) page.Add(new QuietLine("database", new TWith("db.server", "server", server)));
+    }
+
+    private sealed class DatabaseRowPart(DatabaseRow r, bool canWrite) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            IComponent limit = r.Statement is null ? new Badge("db.limit_none", "no") : new LimitBadge(r.Statement);
+            new AppRow(new RowLead("database"), new Text(r.App), new Sub(r), canWrite ? "/databases/" + Uri.EscapeDataString(r.App) + "/remove" : null, limit).Write(ref h);
+        }
+
+        /// <summary>"app_notes_g1 · 148 MB · 4 / 6 connections": the second line of a row.</summary>
+        private sealed class Sub(DatabaseRow r) : IComponent
+        {
+            public void Write(ref Html h)
+            {
+                h.Text(r.Database.Length == 0 ? "–" : r.Database);
+                h.Text(" · "); h.Bytes(r.SizeBytes); h.Text(" · ");
+                if (r.ConnectionLimit < 0) h.T("db.connections_free", ("n", r.Connections));
+                else h.T("db.connections_of", ("n", r.Connections), ("limit", r.ConnectionLimit));
+            }
+        }
+
+        private sealed class LimitBadge(string statement) : IComponent
+        {
+            public void Write(ref Html h)
+            {
+                h.Open(Tag.Span); h.Class("badge"u8); h.Class("ok"u8); h.T("db.limit", "time", statement); h.Close(Tag.Span);
+            }
+        }
     }
 }
 
@@ -82,28 +95,34 @@ public sealed class DatabaseNewPage(MakeDatabase make) : Page
 
     public override void Define(PageBody page)
     {
-        page.Title("db.new").Back("/databases").Layout("narrow stack");
+        page.Title("db.new");
         if (_made is { } made)
         {
-            page.Add(new Card("db.made_title",
-                new El(Tag.P, new TWith("db.made_text", "database", made.Database)).Class("muted"),
-                new El(Tag.P, new TWith("db.user_is", "user", made.Role)).Class("muted"),
-                new CopyText(made.Password, "db.password_copy"),
-                new El(Tag.P, new T("db.password_once")).Class("muted"),
-                new El(Tag.Div, new LinkButton("/databases", "db.done", ButtonKind.Primary)).Class("form-actions")));
+            // the result sheet: the password is in the box of values, with its copy button, and nowhere else
+            page.AddDialog(new DialogCard("db.made_title", "/databases",
+                [
+                    new ResultBox(Ic.Check, new T("db.made_title"), new TWith("db.made_text", "database", made.Database)),
+                    new Muted(new TWith("db.user_is", "user", made.Role)),
+                    new ValuesBox(("db.password", new CopyText(made.Password, "db.password_copy"))),
+                    new QuietLine(Ic.Alert, new T("db.password_once")),
+                ],
+                [], [new LinkButton("/databases", "db.done", ButtonKind.Primary)]));
             return;
         }
-        page.Add(new Card("db.new",
+        page.Back("/databases").Layout("narrow stack");
+        const string id = "new-db-form";
+        page.Add(new Card(null,
             new ProblemNotice(Form.Problem),
             new Form("/databases/new",
                 new FormControl("app", "db.app", Form, maxLength: 32, start: "").Required().Hint("db.app_hint").Hints("off").Raw(),
                 new FormControl("connections", "db.connections", Form, ControlKind.Number, start: DbLimits.Default.Connections.ToString()).Range("2", "100").Hint("db.connections_hint"),
-                new FormControl("statement", "db.statement", Form, ControlKind.Number, start: DbLimits.Default.StatementSeconds.ToString()).Range("1", "3600").Hint("db.statement_hint"),
-                new El(Tag.Div, new Button("db.make")).Class("form-actions"))));
+                new FormControl("statement", "db.statement", Form, ControlKind.Number, start: DbLimits.Default.StatementSeconds.ToString()).Range("1", "3600").Hint("db.statement_hint")) { Id = id },
+            new QuietLine(Ic.Shield, new T("db.confirm_note"))));
+        page.Add(new Button("db.make") { FormId = id, Wide = true });
     }
 }
 
-/// <summary>Removes an app's databases and user: the app's id typed again, a step with a step-up, refused while a container of the app still runs.</summary>
+/// <summary>Removes an app's databases and user: the app's id typed again, a step with a step-up, refused while a container of the app still runs. A question in a sheet (DIALOG-01).</summary>
 [Page("/databases/{app}/remove", "docker.write", MaxBody = 4096, KeepOnStepUp = ["typed"])]
 public sealed class DatabaseRemovePage(ReadDatabases read, RemoveDatabase remove) : Page
 {
@@ -127,12 +146,14 @@ public sealed class DatabaseRemovePage(ReadDatabases read, RemoveDatabase remove
 
     public override void Define(PageBody page)
     {
-        page.Title("db.remove_title").Back("/databases").Layout("narrow stack");
-        page.Add(new Card("db.remove_title",
-            new ProblemNotice(Form.Problem),
-            new Notice("danger", new TWith("db.remove_text", "database", _row is { Database.Length: > 0 } ? _row.Database : _row?.Role ?? _app)),
-            new Form("/databases/" + _app + "/remove",
-                new FormControl("typed", "db.typed", Form, maxLength: 32, start: "").Required().Hint("db.typed_hint").Hints("off").Raw(),
-                new El(Tag.Div, new LinkButton("/databases", "common.cancel", ButtonKind.Tonal), new Button("db.remove", ButtonKind.Danger)).Class("form-actions"))));
+        const string id = "remove-db-form";
+        page.Title("db.remove_title").AddDialog(new DialogCard("db.remove_title", "/databases",
+            [
+                new ProblemNotice(Form.Problem),
+                new Muted(new TWith("db.remove_text", "database", _row is { Database.Length: > 0 } ? _row.Database : _row?.Role ?? _app)),
+                new Form("/databases/" + _app + "/remove",
+                    new FormControl("typed", "db.typed", Form, maxLength: 32, start: "").Required().Hint("db.typed_hint").Hints("off").Raw()) { Id = id },
+            ],
+            [], [new LinkButton("/databases", "common.cancel", ButtonKind.Quiet), new Button("db.remove", ButtonKind.Danger) { FormId = id, IconName = Ic.Trash }], size: 's'));
     }
 }
