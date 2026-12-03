@@ -29,6 +29,9 @@ setup.totp_code = Code from the app
 setup.recovery_title = Recovery codes
 setup.recovery_intro = Each code replaces the code from the app once, when the phone is missing. They are shown only now: keep them safe, and not on this device alone.
 setup.recovery_saved = I have saved the codes
+recovery.copy = Copy
+recovery.copied = Copied
+recovery.download = Download
 setup.finish = Done
 
 err.auth.failed = Sign-in failed. Check user name, password and code.

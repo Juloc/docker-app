@@ -2,6 +2,7 @@ using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Base.Web.Pages;
 
 namespace Base.Web.Door;
 
@@ -14,7 +15,7 @@ namespace Base.Web.Door;
 // Budget: the first account (hash of the password, the person, the codes, the session, the audit line) is Execute logic on its own connections (14 trips, once per installation), PERF-02.
 [Budget(Calls = 3, Trips = 14)]
 [Page("/setup", PageAttribute.Public, MaxBody = DoorPage.MaxBody)]
-internal sealed class SetupPage(ReadSetupState setupState, BeginSetup begin, FinishSetup finish, DoorBrand brand) : Page
+internal sealed class SetupPage(ReadSetupState setupState, BeginSetup begin, FinishSetup finish, DoorBrand brand, TimeProvider clock) : Page
 {
     private SetupStart? _started;
     private string _code = "", _user = "";
@@ -68,7 +69,7 @@ internal sealed class SetupPage(ReadSetupState setupState, BeginSetup begin, Fin
                 new Form("/setup",
                     new FormControl("code", "setup.code", Form, maxLength: 64).LabelHidden("setup.code_placeholder").Hints("off").Raw("characters").Required().Autofocus(),
                     new FormControl("user", "auth.user", Form, maxLength: 100).LabelHidden("setup.user_placeholder").Hints("username").Raw().Required(),
-                    new FormControl("password", "auth.password", Form, ControlKind.Password).LabelHidden("setup.password_placeholder").Hints("new-password").Required().NoEcho(),
+                    new FormControl("password", "auth.password", Form, ControlKind.Password).LabelHidden("setup.password_placeholder").Hints("new-password").Reveal().Required().NoEcho(),
                     new Button("setup.next") { Wide = true }) { Layout = "auth-form" }));
             return;
         }
@@ -84,10 +85,10 @@ internal sealed class SetupPage(ReadSetupState setupState, BeginSetup begin, Fin
             parts.Add(new El(Tag.Div,
                 new El(Tag.H2, new T("setup.recovery_title")).Class("section-title"),
                 new El(Tag.P, new T("setup.recovery_intro")).Class("field-hint"),
-                new El(Tag.Div, [.. s.Recovery.Select(code => (IComponent)new El(Tag.Span, new Text(code)))]).Class("codes")).Class("stack").Class("s"));
+                new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), s.Recovery)).Class("stack").Class("s"));
         }
         else parts.Add(new El(Tag.P, new T("setup.totp_retry")).Class("field-hint"));
-        parts.Add(new FormControl("totp", "setup.totp_code", Form).LabelHidden().InputClass("code").Hints("one-time-code", "numeric").Raw().Required().NoEcho().Autofocus());
+        parts.Add(new FormControl("totp", "setup.totp_code", Form).LabelHidden().Code().Required().NoEcho().Autofocus());
         if (_started is not null || !saved) parts.Add(new SavedBox(Form.Error("saved") is not null));
         else parts.Add(new HiddenField("saved", "1"));
         parts.Add(new El(Tag.Div, new LinkButton("/setup", "common.back"), new Button("setup.finish")).Class("form-actions"));

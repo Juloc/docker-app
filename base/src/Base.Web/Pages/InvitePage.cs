@@ -15,7 +15,7 @@ namespace Base.Web.Pages;
 // Budget: the check of the link is an Execute service whose logic owns its connections (2 trips to look, 14 to take the password, create the person, the session and the audit line), PERF-02.
 [Budget(Calls = 3, Trips = 14)]
 [Page("/invite/{token}", PageAttribute.Public, MaxBody = DoorPage.MaxBody)]
-internal sealed class InvitePage(CheckInvite check, BeginInvite begin, FinishInvite finish, DoorBrand brand, AppInfo app, AppRoles roles) : Page
+internal sealed class InvitePage(CheckInvite check, BeginInvite begin, FinishInvite finish, DoorBrand brand, AppInfo app, AppRoles roles, TimeProvider clock) : Page
 {
     private InviteInfo? _info;
     private SetupStart? _started;
@@ -83,7 +83,7 @@ internal sealed class InvitePage(CheckInvite check, BeginInvite begin, FinishInv
         if (_started is null && !_retry)
         {
             page.Add(new AuthCard(brand.Mark, "invite.title", new Intro(_info?.User ?? "", app.Name, roles, _info?.Role), Form.Problem, 1, 2,
-                new Form(Address, new FormControl("password", "auth.password", Form, ControlKind.Password).LabelHidden("invite.password_placeholder").Hints("new-password").Required().NoEcho().Autofocus(),
+                new Form(Address, new FormControl("password", "auth.password", Form, ControlKind.Password).LabelHidden("invite.password_placeholder").Hints("new-password").Reveal().Required().NoEcho().Autofocus(),
                     new Button("common.next") { Wide = true }) { Layout = "auth-form" }));
             return;
         }
@@ -98,10 +98,10 @@ internal sealed class InvitePage(CheckInvite check, BeginInvite begin, FinishInv
             parts.Add(new El(Tag.Div,
                 new El(Tag.H2, new T("setup.recovery_title")).Class("section-title"),
                 new El(Tag.P, new T("setup.recovery_intro")).Class("field-hint"),
-                new El(Tag.Div, [.. s.Recovery.Select(code => (IComponent)new El(Tag.Span, new Text(code)))]).Class("codes")).Class("stack").Class("s"));
+                new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), s.Recovery)).Class("stack").Class("s"));
         }
         else parts.Add(new El(Tag.P, new T("setup.totp_retry")).Class("field-hint"));
-        parts.Add(new FormControl("totp", "setup.totp_code", Form).LabelHidden().InputClass("code").Hints("one-time-code", "numeric").Raw().Required().NoEcho().Autofocus());
+        parts.Add(new FormControl("totp", "setup.totp_code", Form).LabelHidden().Code().Required().NoEcho().Autofocus());
         if (_started is not null || !saved) parts.Add(new SavedBox(Form.Error("saved") is not null));
         else parts.Add(new HiddenField("saved", "1"));
         parts.Add(new Button("setup.finish") { Wide = true });

@@ -108,8 +108,8 @@ internal sealed class ConfirmPage(ReadStepUp read, ConfirmIdentity confirm, Read
         }
         var totp = _way == StepUpWays.Totp;
         var field = totp
-            ? new FormControl("proof", "stepup.code", Form).InputClass("code").Hints("one-time-code", "numeric").Raw().Required().NoEcho().Autofocus()
-            : new FormControl("proof", "account.current", Form, ControlKind.Password).Hints("current-password").Required().NoEcho().Autofocus();
+            ? new FormControl("proof", "stepup.code", Form).Code().Required().NoEcho().Autofocus()
+            : new FormControl("proof", "account.current", Form, ControlKind.Password).Hints("current-password").Reveal().Required().NoEcho().Autofocus();
         page.AddDialog(new DialogCard("stepup.title", next,
             [
                 new ProblemNotice(Form.Problem),

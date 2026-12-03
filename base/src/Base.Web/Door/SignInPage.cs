@@ -54,12 +54,12 @@ internal sealed class SignInPage(ReadSetupState setupState, SignIn signIn, ReadH
         var other = "/sign-in?" + string.Join('&', new[] { recovery ? null : "recovery=1", next is null ? null : "next=" + Uri.EscapeDataString(next) }.Where(p => p is not null));
         var code = recovery
             ? new FormControl("code", "auth.recovery_code", Form, maxLength: 40).LabelHidden("auth.recovery_placeholder").InputClass("code").Hints("one-time-code").Raw().Required().NoEcho()
-            : new FormControl("code", "auth.code", Form, maxLength: 40).LabelHidden("auth.code_placeholder").InputClass("code").Hints("one-time-code", "numeric").Raw().Required().NoEcho();
+            : new FormControl("code", "auth.code", Form).LabelHidden("auth.code_placeholder").Code().Required().NoEcho();
 
         var fields = new List<IComponent>
         {
             new FormControl("user", "auth.user", Form, maxLength: 100).LabelHidden().Hints("username").Raw().Required().Autofocus(),
-            new FormControl("password", "auth.password", Form, ControlKind.Password).LabelHidden().Hints("current-password").Required().NoEcho(),
+            new FormControl("password", "auth.password", Form, ControlKind.Password).LabelHidden().Hints("current-password").Reveal().Required().NoEcho(),
             code,
             new El(Tag.Div, new QuietLink(other.TrimEnd('?'), recovery ? "auth.use_app" : "auth.use_recovery")).Class("auth-aside"),
         };

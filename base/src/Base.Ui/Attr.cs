@@ -56,7 +56,7 @@ public sealed class Attr
     // popover (the person's menu opens without script), the states a screen reader hears, and the few more a form control needs
     public static readonly Attr Popover = Of("popover"), PopoverTarget = Of("popovertarget"), Open = Of("open"), Selected = Of("selected"), Min = Of("min"), Max = Of("max"), Step = Of("step"),
         FormId = Of("form"), Tabindex = Of("tabindex"), Hidden = Of("hidden"), Colspan = Of("colspan"), AriaLive = Of("aria-live"), AriaModal = Of("aria-modal"),
-        AriaLabelledBy = Of("aria-labelledby"), AriaChecked = Of("aria-checked"), AriaHasPopup = Of("aria-haspopup"), AriaPressed = Of("aria-pressed"), Pattern = Of("pattern"),
+        AriaLabelledBy = Of("aria-labelledby"), AriaChecked = Of("aria-checked"), AriaHasPopup = Of("aria-haspopup"), AriaPressed = Of("aria-pressed"), Pattern = Of("pattern"), Download = Of("download"),
         DataField = Data("field"), DataNav = Data("nav"), DataScheme = Data("scheme");
 
     public static readonly Attr Disabled = Of("disabled"), Checked = Of("checked"), Required = Of("required"), Autofocus = Of("autofocus");

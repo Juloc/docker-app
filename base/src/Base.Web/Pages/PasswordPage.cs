@@ -31,8 +31,8 @@ internal sealed class PasswordPage(ChangePassword change) : Page
             [
                 new ProblemNotice(Form.Problem),
                 new Form("/account/password",
-                    new FormControl("current", "account.current", Form, ControlKind.Password).Hints("current-password").Required().NoEcho().Autofocus(),
-                    new FormControl("next", "account.next", Form, ControlKind.Password).Hint("setup.password_hint").Hints("new-password").Required().NoEcho(),
+                    new FormControl("current", "account.current", Form, ControlKind.Password).Hints("current-password").Reveal().Required().NoEcho().Autofocus(),
+                    new FormControl("next", "account.next", Form, ControlKind.Password).Hint("setup.password_hint").Hints("new-password").Reveal().Required().NoEcho(),
                     new Notice("", new T("account.password_note"))) { Id = id },
             ],
             [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet), new Button("account.password_save") { FormId = id }]));

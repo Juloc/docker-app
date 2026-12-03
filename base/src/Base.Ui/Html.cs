@@ -129,6 +129,20 @@ public ref struct Html
         Put("\""u8);
     }
 
+    /// <summary>
+    /// The address of a small text file made by the server: <c>data:text/plain;charset=utf-8,</c> and the text, every byte that is not an unreserved character written as <c>%XX</c>, so the text cannot leave the attribute or change the scheme. For a link with
+    /// <c>download</c> only (the recovery codes); the scheme is fixed here, never taken from a caller, so SEC-02 still refuses every other <c>data:</c> address.
+    /// </summary>
+    public void SetTextFile(Attr attr, string text)
+    {
+        if (!attr.IsUrl) throw new ArgumentException($"'{attr.Name}' is not an address attribute.", nameof(attr));
+        BeforeAttr();
+        Put(attr.Prefix);
+        Put("data:text/plain;charset=utf-8,"u8);
+        Put(Encoding.ASCII.GetBytes(Uri.EscapeDataString(text)));
+        Put("\""u8);
+    }
+
     /// <summary>The same for a value that is a span of characters (a time written into a stack buffer): encoded, never an address.</summary>
     public void Set(Attr attr, scoped ReadOnlySpan<char> value)
     {

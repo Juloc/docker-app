@@ -6,6 +6,7 @@ form.error.too_short = Zu kurz.
 form.error.invalid = Das ist nicht gültig.
 form.error.out_of_range = Außerhalb des erlaubten Bereichs.
 steps.label = Schritt {n} von {of}
+form.password.show = Passwort anzeigen
 
 # the shell (SHELL-01), the same words as the 0.x shell
 shell.nav = Bereiche

@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.1.1 (2026-12-03)
+
+- Base 1.3.1, with the password eye, Copy and Download of the recovery codes, and the big code field back.
+
 ## 0.1.0 (2026-12-03)
 
 - V1 of the app, the pages of the UI Designer's design: **What runs** (the number of containers, filter chips, every stack with its state and load, the load of the machine, what needs a look), **a stack** (its containers, what it takes, its images, and restart, start and stop for the whole stack), **a container** (live load with the last ten minutes of its processor, details, its log followed live, and its own actions), **the two sheets of an action** (steps with their state, a bar, the result, who confirmed it) and **Updates & Backups** (the newer images of the catalog; backups come in version 2). The numbers, the stacks and the log follow the machine live. Every action asks for a fresh proof, writes a line to the security history when it starts and one when it ends, and refuses the core of the machine and this app itself (`FILTER_PROTECTED`).

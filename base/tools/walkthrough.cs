@@ -65,6 +65,7 @@ var views = pictures.Count > 0
 var timings = new List<Timing>();
 var measuredParts = new HashSet<string>();
 var behaviours = new List<(string Name, string? Fault)>();
+string? walkPass = null;       // the password of the test account the walk made (the door behaviours of the account pages need it)
 var results = new List<View>();
 View? current = null;
 var scriptOn = true;
@@ -392,12 +393,21 @@ var skippedBehaviours = new List<string>();
             if (pictures.Count == 0) await WalkAsync("setup", "/setup");
             who = "walker";
             pass = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+            walkPass = pass;
+            await Open(address + "/setup");
+            await Behave("the setup, step 1: the password has an eye that shows it and hides it again", expect => DoorFields(expect, "the setup, step 1", password: true, code: false, codes: false));
+            await Behave("the setup without script: the password field is the plain password field", expect => DoorNoScript(expect, "/setup"));
+            await Open(address + "/setup");
+            await DoorPicture("setup-1-password", "main form", "f-password", "correct horse battery");
             await Open(address + "/setup");
             await Fill(("code", setupCode), ("user", who), ("password", pass));
             await Navigate("document.querySelector('main form button[type=submit]').click()");
             secretOfAccount = (await Eval("(document.querySelector('code.secret') || { textContent: '' }).textContent")).Replace(" ", "").Trim();
             if (secretOfAccount.Length == 0) return "The setup was refused: step 2 shows no secret (" + Short(await Eval("document.body.innerText")) + ")";
             recovery.AddRange(JsonNode.Parse(await Eval("JSON.stringify([...document.querySelectorAll('.codes span')].map((e) => e.textContent.trim()))"))!.AsArray().Select(n => (string)n!));
+            await Behave("the setup, step 2: one code input with the one-time-code attributes, big and in the middle; the recovery codes with Copy and a download whose file holds them all", expect => DoorFields(expect, "the setup, step 2", password: false, code: true, codes: true));
+            await DoorPicture("setup-2-code", "#f-totp", "f-totp", "482913");
+            await DoorPicture("setup-3-recovery", ".rc");
             var totp = Totp.Hotp(Base32.Decode(secretOfAccount), TimeProvider.System.GetUtcNow().ToUnixTimeSeconds() / Totp.StepSeconds);
             await Fill(("totp", totp));
             await Eval("document.querySelector('main form input[name=saved]').checked = true");
@@ -417,6 +427,12 @@ var skippedBehaviours = new List<string>();
                 await WalkAsync("sign-in", "/sign-in");
                 await WalkAsync("sign-in-recovery", "/sign-in?recovery=1");
             }
+            await Open(address + "/sign-in");
+            await DoorPicture("sign-in-code", "#f-code", "f-code", "482913");
+            await Behave("the sign-in: the password has an eye, the code is one input that is big and in the middle", expect => DoorFields(expect, "the sign-in", password: true, code: true, codes: false));
+            await Behave("the sign-in without script: the password field is the plain password field", expect => DoorNoScript(expect, "/sign-in"));
+            await Open(address + "/sign-in?recovery=1");
+            await Behave("the sign-in with a recovery code: the password has an eye", expect => DoorFields(expect, "the sign-in with a recovery code", password: true, code: false, codes: false));
             if (recovery.Count == 0) return "The setup showed no recovery codes to sign in with.";
             await Open(address + "/sign-in?recovery=1");
             await Fill(("user", who), ("password", pass), ("code", recovery[0]));
@@ -465,7 +481,7 @@ var skippedBehaviours = new List<string>();
         // an address nobody answers: the card of the 404, in the look of the others
         await WalkAsync("unknown-address", "/this-address-is-not-a-page", expect: 404, measure: false);
         walkedPages = pages.Where(p => p.StartsWith('/')).Distinct().ToList();
-        if (Environment.GetEnvironmentVariable("WALK_ONLY") is not { Length: > 0 }) await BehaveAsync();
+        if (Environment.GetEnvironmentVariable("WALK_ONLY") is not { Length: > 0 }) { await BehaveAsync(); await BehaveDoorAsync(); }
         if (!pageList.OwnBehaviours) behaviourNote = "The behaviours of the start app's own pages (rows, the head over a long list, a deferred part) are not run: they belong to the base repository; an app that has such pages says so with @behaviours in scripts/walkthrough-pages.txt.";
         return null;
 
@@ -572,6 +588,138 @@ var skippedBehaviours = new List<string>();
 
     // a behaviour of the start app's own pages (its list of rows): only where those pages are (the base repository, or an app that names them with @behaviours)
     async Task BehaveOwn(string name, Func<Action<bool, string>, Task> steps) { if (pageList.OwnBehaviours) await Behave(name, steps); }
+
+    // the pages of the account and an invitation, where the same three things must be: the eye, the code input, the download (1.3.1). Needs the test account the walkthrough made (its password); an instance that was set up before has none.
+    async Task BehaveDoorAsync()
+    {
+        if (walkPass is null) { skippedBehaviours.Add("Skipped: the fields of the account pages and the invitation (the instance was set up before this walk, so the password of the test account is not known)."); return; }
+        await Behave("the account: change password has an eye on both password fields", async expect =>
+        {
+            await Open(address + "/account/password");
+            await DoorFields(expect, "change password", password: true, code: false, codes: false);
+        });
+        await Behave("the account: a new authenticator has an eye, a code input, and its new recovery codes a Copy button and a download with every code", async expect =>
+        {
+            await Open(address + "/account/authenticator");
+            await DoorFields(expect, "new authenticator, step 1", password: true, code: false, codes: false);
+            await Fill(("current", walkPass));
+            await Navigate("document.querySelector('[name=current]').form.requestSubmit()");
+            var secret = (await Eval("(document.querySelector('code.secret') || { textContent: '' }).textContent")).Replace(" ", "").Trim();
+            expect(secret.Length > 0, "new authenticator: step 2 shows no key");
+            if (secret.Length == 0) return;
+            await DoorFields(expect, "new authenticator, step 2", password: false, code: true, codes: false);
+            await Fill(("code", Totp.Hotp(Base32.Decode(secret), TimeProvider.System.GetUtcNow().ToUnixTimeSeconds() / Totp.StepSeconds)));
+            await Navigate("document.querySelector('[name=code]').form.requestSubmit()");
+            await DoorFields(expect, "the new recovery codes", password: false, code: false, codes: true);
+        });
+        await Behave("an invitation: the password has an eye, then a code input and recovery codes with a download that holds them all", async expect =>
+        {
+            await Open(address + "/people/new");
+            await Fill(("name", "invited"));
+            await Navigate("document.querySelector('[name=name]').form.requestSubmit()");
+            var token = (await Eval("(document.body.innerText.match(/\\/invite\\/([A-Za-z0-9_-]+)/) || [])[1] || ''"));
+            expect(token.Length > 0, "an invitation: the people page showed no invitation link");
+            if (token.Length == 0) return;
+            await Open(address + "/invite/" + token);
+            await DoorFields(expect, "the invitation, step 1", password: true, code: false, codes: false);
+            await Fill(("password", walkPass + "x"));
+            await Navigate("document.querySelector('[name=password]').form.requestSubmit()");
+            await DoorFields(expect, "the invitation, step 2", password: false, code: true, codes: true);
+        });
+    }
+
+    // ---- the fields of the door and the account pages (1.3.1): none of the eye, the code input and the download may disappear without a word ----
+
+    // Every password field on the page has a visible eye beside it that turns it to text and back (a real click); the browser still knows what the field is (autocomplete). With code=true every code field of the page is one input with the
+    // attributes of a one-time code, and a typed code is big, in the middle and in the mono font (the 0.x look of a code in the door). With codes=true the recovery codes are shown: the page has a download link whose file holds every one of
+    // them, and the Copy button is there (script is on).
+    async Task DoorFields(Action<bool, string> expect, string where, bool password, bool code, bool codes)
+    {
+        await SetView(375, 812);
+        var ids = (await Q("[...document.querySelectorAll('input[type=password]')].map((i) => i.id)")) as JsonArray;
+        if (password) expect(ids is { Count: > 0 }, $"{where}: there is no password field");
+        foreach (var id in (ids ?? []).Select(n => n!.GetValue<string>()))
+        {
+            var eye = $".pw-eye[aria-controls=\"{id}\"]";
+            var seen = await Q($"(() => {{ const e = document.querySelector({JsonSerializer.Serialize(eye)}), f = document.getElementById({JsonSerializer.Serialize(id)}); return e ? {{ w: e.getBoundingClientRect().width, tag: e.tagName, type: e.type, name: e.getAttribute('aria-label') || '', ac: f.autocomplete, beside: e.parentElement === f.parentElement }} : null; }})()");
+            expect(seen is not null && (double)seen["w"]! > 0, $"{where}: the password field '{id}' has no visible eye");
+            if (seen is null || (double)seen["w"]! == 0) continue;
+            expect((string)seen["tag"]! == "BUTTON" && (string)seen["type"]! == "button" && ((string)seen["name"]!).Length > 0 && (bool)seen["beside"]!, $"{where}: the eye of '{id}' is not a button with a name beside its field");
+            expect((string)seen["ac"]! is "current-password" or "new-password", $"{where}: the password field '{id}' has no autocomplete for the password manager ('{seen["ac"]}')");
+            await Click(eye);
+            expect(await Eval($"document.getElementById({JsonSerializer.Serialize(id)}).type") == "text", $"{where}: a click on the eye of '{id}' does not show the password");
+            await Click(eye);
+            expect(await Eval($"document.getElementById({JsonSerializer.Serialize(id)}).type") == "password", $"{where}: a second click on the eye of '{id}' does not hide the password again");
+        }
+        if (code)
+        {
+            var fields = (await Q("[...document.querySelectorAll('input.code')].map((i) => ({ id: i.id, ac: i.autocomplete, mode: i.inputMode, max: i.maxLength, pattern: i.getAttribute('pattern') }))")) as JsonArray;
+            expect(fields is { Count: > 0 }, $"{where}: there is no code field");
+            foreach (var f in fields ?? [])
+            {
+                var id = (string)f!["id"]!;
+                expect((string)f["ac"]! == "one-time-code" && (string)f["mode"]! == "numeric" && (int)f["max"]! == 6 && (string)f["pattern"]! == "[0-9]{6}", $"{where}: the code field '{id}' is not one numeric one-time code of six digits");
+                await Click("#" + id);
+                await Type("123456");
+                var style = await Q($"(() => {{ const i = document.getElementById({JsonSerializer.Serialize(id)}), s = getComputedStyle(i); const p = document.createElement('input'); p.className = 'input'; i.form.append(p); const n = parseFloat(getComputedStyle(p).fontSize); p.remove(); return {{ value: i.value, family: s.fontFamily, align: s.textAlign, size: parseFloat(s.fontSize), normal: n, spacing: s.letterSpacing }}; }})()");
+                expect(style is not null && (string)style["value"]! == "123456", $"{where}: typing in the code field '{id}' does not give the digits");
+                if (style is null) continue;
+                expect(((string)style["family"]!).Contains("monospace", StringComparison.OrdinalIgnoreCase), $"{where}: a typed code is not in the mono font ({style["family"]})");
+                expect((string)style["align"]! == "center", $"{where}: a typed code is not in the middle ({style["align"]})");
+                expect((double)style["size"]! > (double)style["normal"]!, $"{where}: a typed code is not larger than a normal field ({style["size"]} px against {style["normal"]} px)");
+                expect((string)style["spacing"]! != "normal", $"{where}: a typed code has no letter spacing");
+                await Eval($"document.getElementById({JsonSerializer.Serialize(id)}).value = ''");
+            }
+        }
+        if (codes)
+        {
+            var shown = (await Q("[...document.querySelectorAll('.codes span')].map((e) => e.textContent.trim())")) as JsonArray;
+            expect(shown is { Count: > 0 }, $"{where}: the page shows no recovery codes");
+            var file = await Q("(() => { const a = document.querySelector('a[download][href^=\"data:text/plain\"]'); return a ? { name: a.getAttribute('download'), text: decodeURIComponent(a.getAttribute('href').slice(a.getAttribute('href').indexOf(',') + 1)), w: a.getBoundingClientRect().width } : null; })()");
+            expect(file is not null, $"{where}: the recovery codes have no download link");
+            if (file is not null && shown is not null)
+            {
+                expect((double)file["w"]! > 0, $"{where}: the download link of the recovery codes is not visible");
+                var lines = ((string)file["text"]!).Split('\n');
+                foreach (var shownCode in shown.Select(n => n!.GetValue<string>())) expect(lines.Contains(shownCode), $"{where}: the downloaded file lacks the code {shownCode[..Math.Min(4, shownCode.Length)]}...");
+            }
+            var copy = await Q("(() => { const b = document.querySelector('.rc-copy'); return b ? b.getBoundingClientRect().width : -1; })()");
+            expect(copy is not null && (double)copy > 0, $"{where}: the Copy button of the recovery codes is missing (with script it must be there)");
+        }
+    }
+
+    // a picture of what the person sees at the door (for the owner to look at; the checks above are the numbers): the element in the middle of a phone, light and dark; a field is filled with the text first
+    async Task DoorPicture(string name, string selector, string? field = null, string? text = null)
+    {
+        foreach (var dark in new[] { false, true })
+        {
+            await SetView(375, 812, dark);
+            if (field is not null) { await Click("#" + field); await Eval($"document.getElementById({JsonSerializer.Serialize(field)}).value = {JsonSerializer.Serialize(text)}"); }
+            await Center(selector);
+            await Task.Delay(200);
+            var shot = await cdp.Send("Page.captureScreenshot", new JsonObject { ["format"] = "png" });
+            File.WriteAllBytes(Path.Combine(output, $"door-{name}-{(dark ? "dark" : "light")}.png"), Convert.FromBase64String((string)shot!["data"]!));
+        }
+        await SetView(375, 812);
+        if (field is not null) await Eval($"document.getElementById({JsonSerializer.Serialize(field)}).value = ''");
+    }
+
+    // Without script the password field is the plain field (PAGE-01): it is there, it takes the typed text, and the eye (which needs the script) is not drawn.
+    async Task DoorNoScript(Action<bool, string> expect, string path)
+    {
+        await cdp.Send("Emulation.setScriptExecutionDisabled", new JsonObject { ["value"] = true });
+        scriptOn = false;
+        try
+        {
+            await Open(address + path);
+            var seen = await Q("(() => { const f = document.querySelector('input[type=password]'); if (!f) return null; const e = document.querySelector('.pw-eye'); return { w: f.getBoundingClientRect().width, type: f.type, ac: f.autocomplete, eye: e ? e.getBoundingClientRect().width : 0 }; })()");
+            expect(seen is not null, $"{path} without script: no password field");
+            if (seen is null) return;
+            expect((double)seen["w"]! > 100 && (string)seen["type"]! == "password" && (string)seen["ac"]! is "current-password" or "new-password", $"{path} without script: the password field is not the plain password field");
+            expect((double)seen["eye"]! == 0, $"{path} without script: the eye is drawn but cannot work");
+        }
+        finally { await cdp.Send("Emulation.setScriptExecutionDisabled", new JsonObject { ["value"] = false }); scriptOn = true; }
+    }
 
     async Task BehaveAsync()
     {
@@ -918,7 +1066,7 @@ var skippedBehaviours = new List<string>();
     async Task Fill(params (string Name, string Value)[] fields)
     {
         foreach (var (name, value) in fields)
-            if (await Eval($"(() => {{ const e = document.querySelector('main form [name={JsonSerializer.Serialize(name)}]'); if (!e) return 'no'; e.value = {JsonSerializer.Serialize(value)}; return 'ok'; }})()") != "ok")
+            if (await Eval($"(() => {{ const e = document.querySelector('main form [name={JsonSerializer.Serialize(name)}]') || document.querySelector('form [name={JsonSerializer.Serialize(name)}]'); if (!e) return 'no'; e.value = {JsonSerializer.Serialize(value)}; return 'ok'; }})()") != "ok")
                 throw new InvalidOperationException($"The form of the page has no field '{name}'.");
     }
 

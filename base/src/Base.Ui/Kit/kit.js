@@ -37,3 +37,28 @@ document.addEventListener('click', (e) => {
   const st = t?.closest('.step > button');
   if (st) { const s = st.parentElement, n = s.querySelector('b'), bs = s.querySelectorAll(':scope > button'); if (!n) return; const v = Math.max(5, (parseInt(n.textContent) || 0) + (st === bs[0] ? -5 : 5)); n.replaceChildren(); const sp = document.createElement('span'); sp.textContent = String(v); n.append(sp); }
 });
+
+// The eye of a password field (.pw, FormControl.Reveal): a plain button that turns the field to text and back. The button stays hidden until this script has marked its field, so without script the field is the plain password field.
+for (const pw of document.querySelectorAll('.pw')) pw.setAttribute('data-live', '');
+document.addEventListener('click', (e) => {
+  const eye = e.target instanceof Element ? e.target.closest('.pw-eye') : null;
+  const input = eye ? document.getElementById(eye.getAttribute('aria-controls') || '') : null;
+  if (!(input instanceof HTMLInputElement)) return;
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  eye.setAttribute('aria-pressed', String(show));
+});
+
+// The recovery codes (.rc, shown once): the Copy button puts the codes on the clipboard, one per line. It stays hidden until this script has marked the box; the Download link is a plain link and needs no script.
+// When the browser refuses the clipboard the codes are selected, so the person can copy them by hand.
+for (const rc of document.querySelectorAll('.rc')) rc.setAttribute('data-live', '');
+document.addEventListener('click', async (e) => {
+  const button = e.target instanceof Element ? e.target.closest('.rc-copy') : null;
+  const list = button?.closest('.rc')?.querySelector('.codes');
+  if (!button || !list) return;
+  const text = [...list.children].map((c) => c.textContent).join('\n');
+  try { await navigator.clipboard.writeText(text); }
+  catch { const r = document.createRange(); r.selectNodeContents(list); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return; }
+  button.setAttribute('data-done', '');
+  setTimeout(() => button.removeAttribute('data-done'), 2500);
+});

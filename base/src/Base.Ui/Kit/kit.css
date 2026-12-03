@@ -636,8 +636,8 @@ body:has(.action-bar, .float-bar, .selection-bar) .toasts { bottom: calc(var(--p
 .steps { display: flex; gap: 6px; }
 .steps i { width: 28px; height: 4px; border-radius: 2px; background: var(--hair); }
 .steps i.on { background: var(--accent-ink); }
-.auth-form .input.code:not(:placeholder-shown) { text-align: center; font-size: 1.2rem; }      /* the typed code is big and in the middle; the placeholder stays plain text */
-.auth-form .input.code:placeholder-shown { font-family: var(--font); letter-spacing: normal; }
+.input.code:not(:placeholder-shown) { text-align: center; font-size: 1.2rem; }      /* the typed code is big and in the middle; the placeholder stays plain text */
+.input.code:placeholder-shown { font-family: var(--font); letter-spacing: normal; }
 .state { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 .state-mark { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--accent-soft); color: var(--on-accent-soft); }
 .state-mark .icon { width: 30px; height: 30px; }
@@ -2845,3 +2845,11 @@ html body .pillbox > nav.pill { display: flex !important; }
 :root[data-scheme="dark"] .switch input:checked + .sw, :root[data-scheme="dark"] .switch[aria-checked="true"] > .sw, :root[data-scheme="dark"] button.sw[aria-checked="true"] { box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.18), 0 4px 12px -8px oklch(0 0 0 / 0.20); }
 :root[data-scheme="dark"] .sheet, :root[data-scheme="dark"] .sheet.as-page, :root[data-scheme="dark"] .phone div.sheet { box-shadow: 0 -16px 50px -30px oklch(0 0 0 / 0.25); }
 @media (min-width: 600px) { :root[data-scheme="dark"] :is(.sheet, .sheet.as-page) { box-shadow: 0 24px 70px -34px oklch(0 0 0 / 0.25); } }
+
+/* ---------- 1.3.1: the eye of a password field (FormControl.Reveal, as 0.x: a ghost icon button in the input group) and the buttons of the recovery codes ---------- */
+.pw:not([data-live]) > .pw-eye { display: none; }                     /* without script the field is the plain password field */
+.pw-eye .pw-off, .pw-eye[aria-pressed="true"] .pw-on { display: none; }
+.pw-eye[aria-pressed="true"] .pw-off { display: block; }
+.rc:not([data-live]) .rc-copy { display: none; }                      /* the copy button needs the script; the download link does not */
+.rc-copy .rc-done, .rc-copy[data-done] .rc-label { display: none; }
+.rc-copy[data-done] .rc-done { display: inline; }

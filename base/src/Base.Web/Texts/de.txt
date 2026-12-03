@@ -29,6 +29,9 @@ setup.totp_code = Code aus der App
 setup.recovery_title = Wiederherstellungscodes
 setup.recovery_intro = Jeder Code ersetzt einmal den Code aus der App, wenn das Handy fehlt. Sie werden nur jetzt gezeigt: sicher aufbewahren, nicht auf diesem Gerät allein.
 setup.recovery_saved = Ich habe die Codes gesichert
+recovery.copy = Kopieren
+recovery.copied = Kopiert
+recovery.download = Herunterladen
 setup.finish = Fertig
 
 err.auth.failed = Anmeldung fehlgeschlagen. Benutzername, Passwort und Code prüfen.
