@@ -63,6 +63,10 @@ class FakeEngine:
         self.guard_state["guard-" + job_id] = ("running", 0)
         return "guard-" + job_id
 
+    def rm_guard(self, name):
+        self.calls.append(("rm", name))
+        self.guard_state.pop(name, None)
+
     def guards(self): return [{"name": n, "state": s} for n, (s, _) in self.guard_state.items()]
     def guard_exit(self, name): return self.guard_state[name]
     def guard_log(self, name, lines=20): return []
@@ -179,6 +183,23 @@ class ProtectedList(unittest.TestCase):
         self.assertEqual(rig.send("stack.deploy", stack="web")["code"], "self_unknown")
         rig.close()
 
+    def test_a_configuration_with_a_key_that_is_not_known_stops_the_start_and_the_defaults_are_the_proxy_network_and_the_reserved_ports(self):
+        path = os.path.join(self.rig.dir, "c2.json")
+        with open(path, "w") as f:
+            json.dump({"protcted": ["julos"]}, f)
+        with self.assertRaises(SystemExit):
+            d.Policy.read(path, "x")
+        for body in [{"external_allowed": ["bad name"]}, {"external_allowed": "proxy"}, {"reserved_ports": ["80"]}, {"reserved_ports": [0]}, {"reserved_ports": [True]}]:
+            with open(path, "w") as f:
+                json.dump(body, f)
+            with self.assertRaises(SystemExit, msg=body):
+                d.Policy.read(path, "x")
+        with open(path, "w") as f:
+            json.dump({"repo": "git@github.com:o/r.git", "branch": "main"}, f)
+        policy = d.Policy.read(path, "x")
+        self.assertEqual(sorted(policy.external_allowed), ["proxy"])
+        self.assertEqual(sorted(policy.reserved_ports), [22, 80, 443, 2375, 2376, 3000, 5432, 8104])
+
     def test_a_configuration_with_a_bad_name_in_a_list_stops_the_start(self):
         path = os.path.join(self.rig.dir, "c.json")
         for body in [{"protected": ["julos", "bad name;x"]}, {"core": [5]}, {"guarded_only": "shop"}, {"allow": {"Bad Name": []}}, {"allow": {"shop": "x"}}]:
@@ -231,16 +252,70 @@ class ComposeLint(unittest.TestCase):
     def test_volumes_and_networks_of_a_protected_stack_cannot_be_named_and_odd_drivers_are_refused(self):
         reserved = frozenset({"julos", "caddy"})
         every = frozenset({"volume_of_reserved", "network_of_reserved", "volume_driver", "network_driver"})
-        for config, rule in [({"volumes": {"julos_data": {"name": "julos_data", "external": True}}}, "julos_data:volume_of_reserved"),
+        for config, rule in [({"volumes": {"julos_data": {"name": "julos_data"}}}, "julos_data:volume_of_reserved"),
                              ({"volumes": {"mine": {"name": "caddy-data"}}}, "mine:volume_of_reserved"),
-                             ({"networks": {"x": {"name": "julos_default", "external": True}}}, "x:network_of_reserved"),
+                             ({"networks": {"x": {"name": "julos_default"}}}, "x:network_of_reserved"),
                              ({"volumes": {"v": {"driver": "local", "driver_opts": {"type": "none", "device": "/", "o": "bind"}}}}, "v:volume_driver_opts"),
                              ({"volumes": {"v": {"driver": "nfs"}}}, "v:volume_driver"), ({"networks": {"n": {"driver": "macvlan"}}}, "n:network_driver")]:
             self.assertEqual(d.lint(dict(config, services={}), every, reserved), [rule], config)
-        self.assertEqual(d.lint({"services": {}, "volumes": {"data": {"name": "web_data"}}, "networks": {"proxy": {"name": "proxy", "external": True}}}, frozenset(), reserved), [])
+        self.assertEqual(d.lint({"services": {}, "volumes": {"data": {"name": "web_data"}}, "networks": {"proxy": {"name": "proxy", "external": True}}}, frozenset(), reserved, frozenset({"proxy"})), [])
         self.assertEqual(d.lint({"services": {"a": {"image": "x:1", "container_name": "julos"}}}, frozenset({"container_name"}), reserved), ["a:container_name"])      # a reserved name: no exception
         self.assertEqual(d.lint({"services": {"a": {"image": "x:1", "container_name": "mine"}}}, frozenset(), reserved), ["a:container_name"])
         self.assertEqual(d.lint({"services": {"a": {"image": "x:1", "container_name": "mine"}}}, frozenset({"container_name"}), reserved), [])
+
+    def test_an_external_network_or_volume_needs_a_place_in_the_configuration_and_the_special_networks_are_never_ours(self):
+        every = frozenset({"external_not_allowed", "network_name"})
+        ext = lambda **kw: {"services": {}, "networks": {"n": dict({"name": "n", "external": True}, **kw)}}
+        self.assertEqual(d.lint(ext(), every), ["n:external_not_allowed"])
+        self.assertEqual(d.lint(ext(), frozenset(), frozenset(), frozenset({"n"})), [])
+        self.assertEqual(d.lint({"services": {}, "volumes": {"v": {"name": "v", "external": True}}}, every), ["v:external_not_allowed"])
+        for name in ("host", "none", "bridge", "default"):
+            self.assertEqual(d.lint({"services": {}, "networks": {"n": {"name": name}}}, every, frozenset(), frozenset({name})), ["n:network_name"], name)
+            self.assertEqual(d.lint({"services": {}, "networks": {name: {"name": "mine"}}}, every), [name + ":network_name"], name)
+        base = {"services": {"web": {"image": "x:1", "networks": {"n": {"aliases": ["julos"]}}}}, "networks": {"n": {"name": "n", "external": True}}}
+        for field, value in (("aliases", ["julos"]), ("ipv4_address", "10.0.0.5"), ("ipv6_address", "fd00::5"), ("link_local_ips", ["169.254.0.1"])):
+            cfg = dict(base, services={"web": {"image": "x:1", "networks": {"n": {field: value}}}})
+            self.assertEqual(d.lint(cfg, frozenset({"external_network_attach"}), frozenset(), frozenset({"n"})), ["web:external_network_attach"], field)
+        plain = dict(base, services={"web": {"image": "x:1", "networks": {"n": None}}})
+        self.assertEqual(d.lint(plain, frozenset(), frozenset(), frozenset({"n"})), [])
+        own = {"services": {"web": {"image": "x:1", "networks": {"own": {"aliases": ["web"]}}}}, "networks": {"own": {}}}
+        self.assertEqual(d.lint(own), [])                       # an alias on a network of the stack itself is fine
+
+    def test_published_ports_below_1024_and_the_reserved_ones_need_the_owners_named_exception_and_so_does_any_host_address(self):
+        port = lambda published, **kw: self.svc(ports=[dict({"mode": "ingress", "target": 8080, "published": str(published), "protocol": "tcp"}, **kw)])
+        self.assertEqual(d.lint(port(8080)), [])
+        self.assertEqual(d.lint(port(8080, host_ip="127.0.0.1")), [])
+        self.assertEqual(d.lint(port(80)), ["web:port_reserved"])
+        self.assertEqual(d.lint(port(81)), ["web:port_low"])
+        self.assertEqual(d.lint(port(5432)), ["web:port_reserved"])
+        self.assertEqual(d.lint(port("8100-8110")), ["web:port_reserved"])                     # 8104 lies inside the range
+        self.assertEqual(d.lint(port(81), frozenset({"port:81"})), [])
+        self.assertEqual(d.lint(port(80), frozenset({"port:81"})), ["web:port_reserved"])      # an exception is for that port only
+        self.assertEqual(d.lint(port(80), frozenset({"port_low", "port_reserved"})), ["web:port_reserved"])
+        self.assertEqual(d.lint(port(9000, host_ip="0.0.0.0")), ["web:host_ip"])
+        self.assertEqual(d.lint(port(9000, host_ip="10.0.0.5"), frozenset({"host_ip:10.0.0.5"})), [])
+        self.assertEqual(d.lint(port(9000), reserved_ports=frozenset({9000})), ["web:port_reserved"])
+        self.assertEqual(d.lint(self.svc(ports=[{"target": 80, "protocol": "tcp"}])), [])       # no published port: nothing on the host
+
+    def test_labels_cannot_spoof_compose_or_the_guard_and_the_file_level_labels_too(self):
+        for key in ("com.docker.compose.project", "io.julos.kind", "com.docker.x"):
+            self.assertEqual(d.lint(self.svc(labels={key: "x"}), frozenset({"label_reserved"})), ["web:label_reserved"], key)
+        self.assertEqual(d.lint({"services": {}, "volumes": {"v": {"labels": {"io.julos.kind": "x"}}}}), ["v:label_reserved"])
+        self.assertEqual(d.lint(self.svc(labels={"traefik.enable": "true"})), [])
+
+    def test_deploy_may_hold_cpu_and_memory_and_a_restart_policy_and_nothing_else_and_odd_numbers_are_refused(self):
+        ok = {"resources": {"limits": {"cpus": "1", "memory": 1000}, "reservations": {"cpus": "0.5", "memory": 500}}, "restart_policy": {"condition": "any"}}
+        self.assertEqual(d.lint(self.svc(deploy=ok)), [])
+        self.assertEqual(d.lint(self.svc(deploy={"resources": {"reservations": {"devices": [{"driver": "nvidia"}]}}})), ["web:key_deploy_reservations_devices"])
+        self.assertEqual(d.lint(self.svc(deploy={"resources": {"limits": {"pids": 5}}})), ["web:key_deploy_limits_pids"])
+        self.assertEqual(d.lint(self.svc(deploy={"resources": {"other": {}}})), ["web:key_deploy_resources_other"])
+        self.assertEqual(d.lint(self.svc(deploy={"replicas": 50})), ["web:key_deploy_replicas"])
+        self.assertEqual(d.lint(self.svc(deploy={"placement": {}})), ["web:key_deploy_placement"])
+        self.assertEqual(d.lint(self.svc(oom_score_adj=-500)), ["web:oom_score_adj"])
+        self.assertEqual(d.lint(self.svc(oom_score_adj=500)), [])
+        for bad in (0, -1):
+            self.assertEqual(d.lint(self.svc(pids_limit=bad)), ["web:pids_limit"], bad)
+        self.assertEqual(d.lint(self.svc(pids_limit=100)), [])
 
     def test_the_reserved_names_leave_out_the_stack_itself(self):
         policy = d.Policy(protected=["julos"], core=["proxy"], own_project="docker-app")
@@ -249,11 +324,14 @@ class ComposeLint(unittest.TestCase):
 
     def test_source_problems_find_what_the_rendering_could_hide(self):
         import tempfile
-        text = "services:\n  web:\n    image: x:1\n    env_file:\n      - a.env\n    build: .\n    labels: [\"a=${X}\"]\n  # build: commented\n"
-        with tempfile.NamedTemporaryFile("w", suffix=".yml", delete=False) as f:
-            f.write(text)
-        self.assertEqual(d.Engine.source_problems(None, f.name), ["variables", "source:build", "source:env_file"])
-        os.unlink(f.name)
+        for text, expected in [("services:\n  web:\n    image: x:1\n    env_file:\n      - a.env\n    build: .\n    labels: [\"a=${X}\"]\n", ["variables", "source:build", "source:env_file"]),
+                               ("services: {web: {image: x:1, labels: {a: b}}}  # extends: later\n", ["source:extends"]),                 # in a comment, or anywhere in a line
+                               ("services: {web: {image: x:1, command: [\"sh\", \"-c\", \"include volumes_from\"]}}\n", ["source:include", "source:volumes_from"]),
+                               ("services: {web: {image: x:1, environment: {BUILD_ID: 1, rebuild: 2}}}\n", [])]:       # a longer word is not the word
+            with tempfile.NamedTemporaryFile("w", suffix=".yml", delete=False) as f:
+                f.write(text)
+            self.assertEqual(d.Engine.source_problems(None, f.name), expected, text)
+            os.unlink(f.name)
 
     def test_secrets_and_configs_from_a_file_of_the_host_are_refused(self):
         self.assertEqual(d.lint({"services": {}, "secrets": {"k": {"file": "/etc/shadow"}}}), ["k:secrets_from_host"])
@@ -338,6 +416,27 @@ class GuardedUpdate(unittest.TestCase):
         self.assertEqual(self.rig.dep._meta("web", "current")["images"], {"web": "ghcr.io/o/web:2"})
         self.assertEqual(self.rig.dep._meta("web", "previous")["images"], {"web": "ghcr.io/o/web:1"})
 
+    def test_a_finished_guard_is_removed_once_its_result_is_read_and_the_status_still_answers_from_a_file(self):
+        job = self.guarded()["data"]["job"]
+        self.rig.engine.guard_state["guard-" + job] = ("exited", d.EXIT_ROLLED_BACK)
+        self.assertEqual(self.rig.send("job.status", job=job)["data"]["state"], "rolled_back")
+        self.assertNotIn(("rm", "guard-" + job), self.rig.engine.calls)             # asking does not remove it
+        self.rig.dep.reconcile("web")
+        self.assertIn(("rm", "guard-" + job), self.rig.engine.calls)
+        self.assertEqual(self.rig.send("job.status", job=job)["data"]["state"], "rolled_back")      # the container is gone, the result stays
+        self.assertEqual(self.rig.send("job.status", job="f" * 32)["code"], "not_found")
+        self.assertEqual(d.Engine.rm_guard.__name__, "rm_guard")
+
+    def test_a_running_guard_is_never_removed_and_only_a_guard_name_can_be_removed(self):
+        engine = d.Engine("/nonexistent")
+        ran = []
+        engine.run = lambda args, *a, **k: ran.append(args)
+        for name in ("guard-" + "a" * 32, ):
+            engine.rm_guard(name)
+        for name in ("julos", "guard-x", "guard-" + "a" * 32 + " -f", "../guard-" + "a" * 32):
+            engine.rm_guard(name)
+        self.assertEqual(ran, [["docker", "rm", "guard-" + "a" * 32]])               # no -f: docker itself refuses a running container
+
     def test_a_stack_whose_guard_still_runs_is_busy_for_every_job(self):
         self.guarded()
         self.assertEqual(self.rig.send("stack.deploy", stack="web")["code"], "busy")
@@ -373,6 +472,39 @@ class PlainDeploy(unittest.TestCase):
         self.rig.dep._cleanup("web")
         self.assertEqual(sorted(os.listdir(work)), ["c3", "c4", "c5"])
         self.assertEqual(sorted(os.listdir(guards)), ["g3.json", "g4.json", "g5.json"])
+
+    def test_a_stack_folder_with_any_other_file_a_link_or_a_folder_is_refused_and_the_refused_folder_is_removed_at_once(self):
+        self.rig.engine.config_by_stack["web"] = web("x:1")
+        original = self.rig.engine.export
+
+        def export_with(extra, link=False):
+            def export(stack, commit, dest):
+                path = original(stack, commit, dest)
+                if link:
+                    os.symlink("/etc/passwd", os.path.join(dest, stack, extra))
+                elif extra.endswith("/"):
+                    os.makedirs(os.path.join(dest, stack, extra))
+                else:
+                    with open(os.path.join(dest, stack, extra), "w") as f:
+                        f.write("x")
+                return path
+            return export
+        for extra, link in [(".env", False), ("seccomp.json", False), ("image/", False), ("README.md", True)]:
+            self.rig.engine.export = export_with(extra, link)
+            answer = self.rig.send("stack.deploy", stack="web")
+            self.assertEqual((answer["code"], answer["data"]), ("unsafe_compose", ["stack:extra_file"]), extra)
+            self.assertFalse(os.path.exists(os.path.join(self.rig.dir, "work", "web", "a" * 40)), extra)
+        self.rig.engine.export = export_with("README.md")
+        self.rig.engine.rows["web"] = [good_row("x:1")]
+        self.assertTrue(self.rig.send("stack.deploy", stack="web")["ok"])          # a README and the compose file are what a stack folder holds
+
+    def test_a_compose_file_that_breaks_a_rule_leaves_no_folder_behind(self):
+        self.rig.engine.config_by_stack["web"] = {"services": {"web": {"image": "x:1", "privileged": True}}}
+        self.assertEqual(self.rig.send("stack.deploy", stack="web")["code"], "unsafe_compose")
+        self.assertFalse(os.path.exists(os.path.join(self.rig.dir, "work", "web", "a" * 40)))
+        self.rig.engine.problems = ["source:build"]
+        self.assertEqual(self.rig.send("stack.deploy", stack="web")["code"], "unsafe_compose")
+        self.assertFalse(os.path.exists(os.path.join(self.rig.dir, "work", "web", "a" * 40)))
 
     def test_the_room_is_checked_before_the_export_and_in_a_rollback_too(self):
         self.rig.baseline("web", "ghcr.io/o/web:1")

@@ -42,7 +42,13 @@ VARIABLE = re.compile(r"(?<!\$)\$(\{|[A-Za-z_])")
 DB_IMAGE = re.compile(r"(^|/)(postgres|mariadb|mysql|mongo|redis)\b", re.I)
 GUARD_LABEL = "io.julos.kind=deploy-guard"
 MAX_THREADS = 8                       # jobs at once on the socket; the next gets `busy` (a caller cannot make the deployer start more threads)
-SOURCE_KEYS = re.compile(r"(?m)^\s*-?\s*(env_file|build|include|extends|volumes_from)\s*:")
+SOURCE_WORDS = re.compile(r"\b(env_file|build|include|extends|volumes_from)\b")      # anywhere in the text, a comment or a value too: better a refusal than a hiding place
+STACK_FILES = frozenset({"docker-compose.yml", "health.json", "README.md", "Readme.md", "README"})
+NET_NAME = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z")
+DEFAULT_RESERVED_PORTS = (22, 80, 443, 2375, 2376, 3000, 5432, 8104)
+DEFAULT_EXTERNAL = ("proxy",)          # the network the proxy shares with the app stacks; nothing else is external by default
+CONFIG_KEYS = frozenset({"repo", "branch", "protected", "core", "guarded_only", "allow", "external_allowed", "reserved_ports"})
+GUARD_NAME = re.compile(r"\Aguard-[0-9a-f]{32}\Z")
 EXIT_OK, EXIT_ROLLED_BACK, EXIT_ROLLBACK_FAILED, EXIT_ERROR = 0, 2, 3, 4
 
 
@@ -197,7 +203,9 @@ def open_job(key, envelope_line, now, nonces):
 class Policy:
     """What the root-owned configuration says: the protected names and projects, the core stacks (page button only), the stacks that only a guarded update may touch, the exceptions of the lint."""
 
-    def __init__(self, protected=(), core=(), guarded_only=(), allow=None, own_project=None):
+    def __init__(self, protected=(), core=(), guarded_only=(), allow=None, own_project=None, external_allowed=DEFAULT_EXTERNAL, reserved_ports=DEFAULT_RESERVED_PORTS):
+        self.external_allowed = frozenset(external_allowed)
+        self.reserved_ports = frozenset(reserved_ports)
         self.protected = frozenset(protected)
         self.core = frozenset(core)
         self.guarded_only = frozenset(guarded_only)
@@ -212,6 +220,14 @@ class Policy:
                 raw = strict_json(f.read())
         except (OSError, Refused):
             raise SystemExit("deployer: the configuration cannot be read")
+        if set(raw) - CONFIG_KEYS:
+            raise SystemExit("deployer: the configuration has a key that is not known (a typo would unprotect something)")
+        external = raw.get("external_allowed", list(DEFAULT_EXTERNAL))
+        ports = raw.get("reserved_ports", list(DEFAULT_RESERVED_PORTS))
+        if not isinstance(external, list) or not all(isinstance(n, str) and NET_NAME.match(n) for n in external):
+            raise SystemExit("deployer: external_allowed is not a list of network and volume names")
+        if not isinstance(ports, list) or not all(type(n) is int and 1 <= n <= 65535 for n in ports):
+            raise SystemExit("deployer: reserved_ports is not a list of ports")
         lists = {}
         for key in ("protected", "core", "guarded_only"):
             value = raw.get(key, [])
@@ -221,7 +237,7 @@ class Policy:
         allow = raw.get("allow", {})
         if not isinstance(allow, dict) or not all(NAME.match(k) and isinstance(v, list) and all(isinstance(t, str) for t in v) for k, v in allow.items()):
             raise SystemExit("deployer: the entry allow of the configuration is not a list of exceptions per stack")
-        return cls(lists["protected"], lists["core"], lists["guarded_only"], allow, own_project)
+        return cls(lists["protected"], lists["core"], lists["guarded_only"], allow, own_project, external, ports)
 
     def reserved_for(self, stack):
         """The names a stack's volumes, networks and containers may not take: everything protected, core or the own project, except the stack itself."""
@@ -249,10 +265,15 @@ SERVICE_KEYS = frozenset({
 # keys that are allowed with a value check below (so they are not in the list above)
 CHECKED_KEYS = frozenset({"network_mode", "container_name", "security_opt", "privileged", "pid", "ipc", "uts", "userns_mode", "cgroup", "cap_add", "devices", "device_cgroup_rules", "sysctls", "cgroup_parent"})
 HARD_KEYS = frozenset({"build", "volumes_from", "env_file"})     # no exception of the owner can allow these
-DEPLOY_KEYS = frozenset({"resources", "replicas", "restart_policy"})
+DEPLOY_KEYS = frozenset({"resources", "restart_policy"})
+RESOURCE_KEYS = frozenset({"limits", "reservations"})
+RESOURCE_VALUES = frozenset({"cpus", "memory"})
 NO_NEW_PRIVS = frozenset({"no-new-privileges", "no-new-privileges:true", "no-new-privileges=true"})
 NETWORK_KEYS = frozenset({"name", "driver", "internal", "ipam", "labels", "external", "attachable", "enable_ipv6"})
 VOLUME_KEYS = frozenset({"name", "driver", "labels", "external"})
+NEVER_NAMES = frozenset({"host", "none", "bridge", "default"})            # networks that are not ours to name, external or not
+EXTERNAL_ATTACH = frozenset({"aliases", "ipv4_address", "ipv6_address", "link_local_ips"})
+LABEL_PREFIXES = ("com.docker.", "io.julos.")                              # the marks of Compose and of the guard: no label may spoof them
 
 
 def reserved_name(name, reserved):
@@ -260,26 +281,43 @@ def reserved_name(name, reserved):
     return any(name == r or name.startswith(r + "_") or name.startswith(r + "-") for r in reserved)
 
 
-def lint(config, allow=frozenset(), reserved=frozenset()):
+def port_range(value):
+    """A published port or a range as (low, high); None when there is none or it is no number."""
+    text = str(value or "")
+    try:
+        low, _, high = text.partition("-")
+        return (int(low), int(high or low)) if low else None
+    except ValueError:
+        return (0, 0)
+
+
+def lint(config, allow=frozenset(), reserved=frozenset(), external_allowed=frozenset(), reserved_ports=frozenset(DEFAULT_RESERVED_PORTS)):
     """The rules a compose file keeps (DEPLOY-TOOLS 3.4), as an ALLOW list on the file as Compose renders it (`config --no-env-resolution`, so `env_file` is still there to be seen): a service may use the
-    keys named above, with the values checked here, and nothing else. Returns the sorted list of `service:rule` that broke a rule, minus the exceptions the owner named for this stack (`rule` or `rule:value`).
-    `build`, `volumes_from`, `env_file`, a name of a reserved stack, and joining another container's network, pid or ipc cannot be excepted."""
+    keys named above, with the values checked here, and nothing else. Returns the sorted list of `service:rule` that broke a rule, minus the exceptions the owner named for this stack (`rule` or `rule:value`;
+    a port by `port:<number>`). **No exception can allow:** `build`, `volumes_from`, `env_file`, joining another container's network, pid or ipc, a name of a reserved stack, an external network or volume that the
+    configuration does not list (`external_allowed`), the networks host, none, bridge and default by name, an alias or address on an external network, and a label of Compose or of the guard."""
     broken = []
 
     def bad(where, rule, detail="", hard=False):
         if hard or (rule + detail) not in allow and rule not in allow:
             broken.append(where + ":" + rule)
 
+    def labels(where, item):
+        if any(str(k).startswith(LABEL_PREFIXES) for k in (item.get("labels") or {})):
+            bad(where, "label_reserved", hard=True)
+
     for key in config:
         if key not in ("name", "services", "networks", "volumes", "secrets", "configs") and not key.startswith("x-"):
             bad("file", "top_" + key, hard=True)
     networks = config.get("networks") or {}
+    external_nets = {k for k, v in networks.items() if (v or {}).get("external")}
     for name, svc in (config.get("services") or {}).items():
         for key in svc:
             if key in HARD_KEYS:
                 bad(name, key, hard=True)
             elif key not in SERVICE_KEYS and key not in CHECKED_KEYS and not key.startswith("x-"):
                 bad(name, "key_" + key)
+        labels(name, svc)
         if svc.get("privileged"):
             bad(name, "privileged")
         for field in ("pid", "ipc", "uts", "userns_mode", "cgroup"):
@@ -294,17 +332,41 @@ def lint(config, allow=frozenset(), reserved=frozenset()):
             elif mode not in ("bridge", "none") and mode not in networks:
                 bad(name, "network_mode_other")
         if svc.get("container_name"):
-            cname = str(svc["container_name"])
-            bad(name, "container_name", hard=reserved_name(cname, reserved))
+            bad(name, "container_name", hard=reserved_name(str(svc["container_name"]), reserved))
         for field in ("cap_add", "devices", "device_cgroup_rules", "sysctls", "cgroup_parent"):
             if svc.get(field):
                 bad(name, field)
         if any(o not in NO_NEW_PRIVS for o in svc.get("security_opt") or []):
             bad(name, "security_opt")
+        if type(svc.get("oom_score_adj")) is int and svc["oom_score_adj"] < 0:
+            bad(name, "oom_score_adj")
+        if "pids_limit" in svc and not (type(svc["pids_limit"]) is int and svc["pids_limit"] > 0):
+            bad(name, "pids_limit")
         deploy = svc.get("deploy") or {}
-        for key in deploy:
+        for key, value in deploy.items():
             if key not in DEPLOY_KEYS:
                 bad(name, "key_deploy_" + key)
+        for kind, block in (deploy.get("resources") or {}).items():
+            if kind not in RESOURCE_KEYS:
+                bad(name, "key_deploy_resources_" + kind)
+                continue
+            for key in block or {}:
+                if key not in RESOURCE_VALUES:
+                    bad(name, "key_deploy_" + kind + "_" + key)
+        for net, entry in (svc.get("networks") or {}).items() if isinstance(svc.get("networks"), dict) else []:
+            if net in external_nets and any(k in EXTERNAL_ATTACH for k in (entry or {})):
+                bad(name, "external_network_attach", hard=True)
+        for port in svc.get("ports") or []:
+            if not isinstance(port, dict):
+                bad(name, "port_form")
+                continue
+            if port.get("host_ip") not in (None, "", "127.0.0.1"):
+                bad(name, "host_ip", ":" + str(port["host_ip"]))
+            span = port_range(port.get("published"))
+            if span is not None:
+                for n in sorted({span[0], span[1]} | {r for r in reserved_ports if span[0] <= r <= span[1]}):
+                    if (n < 1024 or n in reserved_ports) and ("port:%d" % n) not in allow:
+                        broken.append(name + ":port_" + ("reserved" if n in reserved_ports else "low"))
         has_bind = False
         for vol in svc.get("volumes") or []:
             if not isinstance(vol, dict) or vol.get("type") not in ("bind", "volume", "tmpfs"):
@@ -325,8 +387,12 @@ def lint(config, allow=frozenset(), reserved=frozenset()):
                 bad(key, "volume_" + field, hard=True)
         if item.get("driver") not in (None, "", "local"):
             bad(key, "volume_driver", hard=True)
-        if reserved_name(str(item.get("name") or key), reserved):
+        vname = str(item.get("name") or key)
+        if reserved_name(vname, reserved):
             bad(key, "volume_of_reserved", hard=True)
+        if item.get("external") and vname not in external_allowed:
+            bad(key, "external_not_allowed", hard=True)
+        labels(key, item)
     for key, item in networks.items():
         item = item or {}
         for field in item:
@@ -334,8 +400,14 @@ def lint(config, allow=frozenset(), reserved=frozenset()):
                 bad(key, "network_" + field, hard=True)
         if item.get("driver") not in (None, "", "bridge"):
             bad(key, "network_driver", hard=True)
-        if reserved_name(str(item.get("name") or key), reserved):
+        nname = str(item.get("name") or key)
+        if nname in NEVER_NAMES or key in NEVER_NAMES:
+            bad(key, "network_name", hard=True)
+        if reserved_name(nname, reserved):
             bad(key, "network_of_reserved", hard=True)
+        if item.get("external") and nname not in external_allowed:
+            bad(key, "external_not_allowed", hard=True)
+        labels(key, item)
     for section in ("secrets", "configs"):
         for key, item in (config.get(section) or {}).items():
             if isinstance(item, dict) and (item.get("file") or item.get("environment")):
@@ -423,7 +495,7 @@ class Engine:
         with open(path, encoding="utf-8") as f:
             text = f.read()
         found = ["variables"] if VARIABLE.search(text) else []
-        return found + sorted({"source:" + m.group(1) for m in SOURCE_KEYS.finditer(text)})
+        return found + sorted({"source:" + m.group(1) for m in SOURCE_WORDS.finditer(text)})
 
     def config(self, project, path):
         return json.loads(self.run(["docker", "compose", "-p", project, "-f", path, "config", "--format", "json", "--no-env-resolution"], 60)[1])
@@ -464,6 +536,11 @@ class Engine:
     def guard_exit(self, name):
         row = json.loads(self.run(["docker", "inspect", name])[1])[0]
         return row["State"]["Status"], row["State"]["ExitCode"]
+
+    def rm_guard(self, name):
+        """Removes a stopped guard (by its fixed name); a running one is never touched."""
+        if GUARD_NAME.match(name):
+            self.run(["docker", "rm", name], 30, check=False)
 
     def guard_log(self, name, lines=20):
         text = self.run(["docker", "logs", "--tail", str(lines), name], 30, check=False)[1].decode("utf-8", "replace")
@@ -600,15 +677,27 @@ class Deployer:
             raise Refused("not_found")
         dest = os.path.join(self.data, "work", stack, commit)
         shutil.rmtree(dest, ignore_errors=True)
-        path = self.engine.export(stack, commit, dest)
-        reasons = self.engine.source_problems(path)
-        if reasons:
-            raise Refused("unsafe_compose", reasons)
-        config = self.engine.config(stack, path)
-        reasons = lint(config, self.policy.allow.get(stack, frozenset()), self.policy.reserved_for(stack))
-        if reasons:
-            raise Refused("unsafe_compose", reasons)
+        try:
+            path = self.engine.export(stack, commit, dest)
+            reasons = self._extra_files(dest, stack) or self.engine.source_problems(path)
+            if reasons:
+                raise Refused("unsafe_compose", reasons)
+            config = self.engine.config(stack, path)
+            reasons = lint(config, self.policy.allow.get(stack, frozenset()), self.policy.reserved_for(stack), self.policy.external_allowed, self.policy.reserved_ports)
+            if reasons:
+                raise Refused("unsafe_compose", reasons)
+        except Refused:
+            shutil.rmtree(dest, ignore_errors=True)               # a refused file is not kept
+            raise
         return commit, path, config
+
+    @staticmethod
+    def _extra_files(dest, stack):
+        """Nothing but docker-compose.yml, health.json and a README in the stack's folder, and no link: a `.env` or any other file is a way to bring something in. Empty when it is as it should be."""
+        for folder, dirs, files in os.walk(os.path.join(dest, stack)):
+            if dirs or folder != os.path.join(dest, stack) or any(f not in STACK_FILES or os.path.islink(os.path.join(folder, f)) for f in files):
+                return ["stack:extra_file"]
+        return []
 
     def _images_now(self, project):
         return {r["service"]: r["image"] for r in self.engine.containers(project)}
@@ -660,7 +749,8 @@ class Deployer:
         self._save(stack, "current", path, meta)
 
     def reconcile(self, stack):
-        """A guarded update leaves a `candidate`. Its guard decides: good, it becomes `current` (the old one `previous`); rolled back, it is dropped; still running, the stack is busy."""
+        """A guarded update leaves a `candidate`. Its guard decides: good, it becomes `current` (the old one `previous`); rolled back, it is dropped; still running, the stack is busy.
+        Once the result is read it is written to a small file of its own and the stopped guard container is removed (`deploy_status` reads the file from then on)."""
         meta = self._meta(stack, "candidate")
         if meta is None:
             return
@@ -669,6 +759,8 @@ class Deployer:
             state, code = self.engine.guard_exit(name)
             if state == "running":
                 raise Refused("busy")
+            self._write_result(meta["job"], code, self.engine.guard_log(name))
+            self.engine.rm_guard(name)
             if code == EXIT_OK:
                 if os.path.isdir(self._state_dir(stack, "current")):
                     shutil.rmtree(self._state_dir(stack, "previous"), ignore_errors=True)
@@ -676,6 +768,16 @@ class Deployer:
                 os.replace(self._state_dir(stack, "candidate"), self._state_dir(stack, "current"))
                 return
         shutil.rmtree(self._state_dir(stack, "candidate"), ignore_errors=True)       # rolled back, failed, or the guard is gone: what ran before stands
+
+    WORDS = {EXIT_OK: "ok", EXIT_ROLLED_BACK: "rolled_back", EXIT_ROLLBACK_FAILED: "rollback_failed"}
+
+    def _result_path(self, job):
+        return os.path.join(self.data, "guards", job + ".result.json")
+
+    def _write_result(self, job, code, lines):
+        os.makedirs(os.path.join(self.data, "guards"), exist_ok=True)
+        with open(self._result_path(job), "w", encoding="utf-8") as f:
+            json.dump({"state": self.WORDS.get(code, "guard_error"), "log": lines[-20:]}, f)
 
     def _write_spec(self, job_id, spec):
         spec_path = os.path.join(self.data, "guards", job_id + ".json")
@@ -749,10 +851,14 @@ class Deployer:
     def status(self, args):
         name = "guard-" + args["job"]
         if name not in [g["name"] for g in self.engine.guards()]:
-            raise Refused("not_found")
+            try:                                            # a guard whose result was read: the file keeps it
+                with open(self._result_path(args["job"]), encoding="utf-8") as f:
+                    saved = json.load(f)
+                return {"state": saved["state"], "log": saved["log"]}
+            except (OSError, ValueError, KeyError):
+                raise Refused("not_found") from None
         state, code = self.engine.guard_exit(name)
-        words = {EXIT_OK: "ok", EXIT_ROLLED_BACK: "rolled_back", EXIT_ROLLBACK_FAILED: "rollback_failed"}
-        return {"state": "running" if state == "running" else words.get(code, "guard_error"), "log": self.engine.guard_log(name)}
+        return {"state": "running" if state == "running" else self.WORDS.get(code, "guard_error"), "log": self.engine.guard_log(name)}
 
     def dispatch(self, cmd, args, job_id, emit):
         if cmd == "ping":
