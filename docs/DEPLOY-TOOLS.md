@@ -1,6 +1,6 @@
 # Deploy tools of the docker app: design
 
-Status: design only, nothing built (2026-12-03, second version). Owner's decisions: the docker app gets deploy tools on its tool door for the JulOS chief, freed for the chief's key, and **"our Docker app is meant to replace Dockhand"**. So the app deploys stacks itself, and Dockhand can be switched off later. The protected core can never be stopped or updated through the tools.
+Status: design, V1 built on the branch `claude/deploy-tools` (services and the deployer, no pages; nothing deployed, the stack repo untouched). Second version, 2026-12-03. Owner's decisions: the docker app gets deploy tools on its tool door for the JulOS chief, freed for the chief's key, and **"our Docker app is meant to replace Dockhand"**. So the app deploys stacks itself, and Dockhand can be switched off later. The protected core can never be stopped or updated through the tools.
 
 Read with [DESIGN.md](DESIGN.md) (4 the filter, 7 the core program), [DECISIONS.md](DECISIONS.md) 33 to 39 and `base/RULES.md` TOOL-01 to TOOL-05.
 
@@ -94,7 +94,7 @@ New services without a step-up, next to `read_machine`. Names are the class name
 
 The way back must not need the app, the deployer or the proxy to be healthy: the owner reaches the chief only through JulOS and the proxy.
 
-1. **Restore record** (the app's database, no secrets): the old compose file **as it last ran** (kept by the deployer from the last deploy), per service the image reference and image **id** (through the filter), the old and new commit.
+1. **Restore record** (kept in the **deployer's volume**, DECISIONS 45; the app keeps only the audit lines): the old compose file **as it last ran** (kept by the deployer from the last deploy), per service the image reference and image **id** (through the filter), the old and new commit.
 2. **Refuse** if: protected; another job runs; the stack is not healthy now; less than 2 GiB free; no health row; a service has a moved or `latest` tag (`unpinned`); an `environment` key named like a secret.
 3. **Dump,** for a stack with a database: `oneoff.run dump` into a root-only folder, or the job is refused without it (question 3).
 4. **The guard is started before the deploy:** a one-off container made by the deployer from **its own image in `guard` mode** (no extra image), host network, the socket, label `io.julos.kind=deploy-guard`, a hard stop after 15 minutes, holding the old compose file and the health rule. It lives on its own, so the deployer or the app can be replaced under it.
@@ -102,7 +102,7 @@ The way back must not need the app, the deployer or the proxy to be healthy: the
 6. **Bad:** the guard runs `compose -p <project> -f <old file> up -d --force-recreate`, waits 5 minutes for the same rule, and ends `rolled_back` or `rollback_failed` (nothing more is tried; a person is needed). It does not touch the database (question 3).
 7. **After a way back the repo still names the new version** and the next deploy would take it. The result names the commit to revert; no tool writes to the repo (question 5).
 
-**The health row is kept in the app** (one row per stack, set by an `admin` on a settings page, mockup first). Reason: the deployer's repo access stays read-only and the person who pushes cannot widen the check in the same push.
+**The health row is kept in the app** (one row per stack, in `health.json` of the data folder until a settings page exists, DECISIONS 45; the page needs its mockup first). Reason: the deployer's repo access stays read-only and the person who pushes cannot widen the check in the same push.
 
 ### 5.1 When the docker app, the deployer or the proxy is updated
 
@@ -118,7 +118,7 @@ A compromised app holds the signing key, so it can send any **valid** job. What 
 
 ## 7. What the history holds
 
-The base writes one line per call (TOOL-05). The docker app adds `deploy.start` and `deploy.ok`, `deploy.rolled_back` or `deploy.failed` with: job id, stack, person, client; per changed service the old and new **image reference** and the two commits; result code; the guard's container id; seconds. **Never** an env value, a volume path, a compose file, a log line, a key, a token, or a header. The restore record stays in the database for 7 days, not in the history. Container calls hold the full name and phase as the filter's line does.
+The base writes one line per call (TOOL-05). The docker app adds `deploy.start` and `deploy.ok`, `deploy.rolled_back` or `deploy.failed` with: job id, stack, person, client; per changed service the old and new **image reference** and the two commits; result code; the guard's container id; seconds. **Never** an env value, a volume path, a compose file, a log line, a key, a token, or a header. The restore record stays in the deployer's volume for 7 days, not in the history. Container calls hold the full name and phase as the filter's line does.
 
 ## 8. The move: what must be true before Dockhand is stopped
 
