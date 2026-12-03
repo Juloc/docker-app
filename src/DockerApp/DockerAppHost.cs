@@ -31,6 +31,7 @@ public static class DockerAppHost
         Places =
         [
             new("/", "nav.machine", "grid", "docker.read"),
+            new("/updates", "nav.updates", "upload", "docker.read"),
             new("/databases", "nav.databases", "database", "docker.read"),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],
@@ -55,6 +56,10 @@ public static class DockerAppHost
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
+        // the live pages (DECISIONS 36): the machine, the log of one container, one action; each stream is guarded like a page
+        app.MapLiveStream(LiveNames.StreamMachine, "docker.read", _ => LiveNames.Machine);
+        app.MapLiveStream(LiveNames.StreamLogs, "docker.read", c => LiveNames.LogsTopic(c["name"]), [LiveValue.Check("name", FilterClient.NamePattern().IsMatch, optional: false)]);
+        app.MapLiveStream(LiveNames.StreamAction, "docker.read", c => LiveNames.ActionTopic(c["id"]), [LiveValue.Check("id", id => id.Length == 32 && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f'), optional: false)]);
         return app;
     }
 

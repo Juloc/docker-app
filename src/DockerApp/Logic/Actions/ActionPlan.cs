@@ -1,0 +1,104 @@
+using System.Text.Json;
+using DockerApp.Machine;
+
+namespace DockerApp.Actions;
+
+/// <summary>What waiting for health says.</summary>
+public enum ContainerHealth { Pending, Ok, Failed }
+
+/// <summary>
+/// The rules of an action, as pure functions: which steps a verb has, how far along it is, how the filter's progress lines and result move the steps, and when a container counts as healthy again. No socket, no clock of its own.
+/// </summary>
+public static class ActionPlan
+{
+    public static readonly string[] Verbs = ["start", "stop", "restart"];
+    public static readonly string[] Scopes = ["container", "project"];
+
+    /// <summary>How long a container may take to become healthy after it was started.</summary>
+    public static readonly TimeSpan HealthWait = TimeSpan.FromSeconds(60);
+
+    /// <summary>A container without a health check counts as healthy once it has been up for this long.</summary>
+    public static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(3);
+
+    public static IReadOnlyList<string> StepKeys(string verb) => verb switch
+    {
+        "stop" => ["stop"],
+        "start" => ["start", "health"],
+        _ => ["stop", "start", "health"],
+    };
+
+    public static IReadOnlyList<StepView> NewSteps(string verb) => [.. StepKeys(verb).Select(k => new StepView(k, StepState.Wait, ""))];
+
+    /// <summary>Per cent done: every finished step is a whole share, the one that runs counts half.</summary>
+    public static int Percent(IReadOnlyList<StepView> steps, bool done)
+    {
+        if (steps.Count == 0) return done ? 100 : 0;
+        if (done && steps.All(s => s.State == StepState.Done)) return 100;
+        var score = steps.Sum(s => s.State switch { StepState.Done => 1.0, StepState.Failed => 1.0, StepState.Run => 0.5, _ => 0.0 });
+        return (int)Math.Clamp(Math.Round(100 * score / steps.Count), 0, done ? 100 : 99);
+    }
+
+    /// <summary>
+    /// The steps after one progress line of the filter ({phase, name, state}). A line for a later phase finishes the earlier ones. A name is added to the step's detail once. "failed" marks the step; the rest of its names go on.
+    /// </summary>
+    public static IReadOnlyList<StepView> Progress(IReadOnlyList<StepView> steps, string phase, string name, string state)
+    {
+        var at = steps.ToList().FindIndex(s => s.Key == phase);
+        if (at < 0 || state is not ("begin" or "done" or "unchanged" or "failed")) return steps;
+        var next = steps.ToList();
+        for (var i = 0; i < at; i++)
+            if (next[i].State is StepState.Wait or StepState.Run) next[i] = next[i] with { State = StepState.Done };
+        var step = next[at];
+        var names = step.Detail.Length == 0 ? [] : step.Detail.Split(", ").ToList();
+        if (!names.Contains(name)) names.Add(name);
+        next[at] = step with { Detail = string.Join(", ", names), State = state == "failed" ? StepState.Failed : step.State == StepState.Failed ? StepState.Failed : StepState.Run };
+        return next;
+    }
+
+    /// <summary>The steps after the filter's last line: the stop and start steps are done (or failed, for a container that could not be stopped or started); a step that was never reached because nothing happened is done too.</summary>
+    public static IReadOnlyList<StepView> Finish(IReadOnlyList<StepView> steps, IReadOnlyCollection<string> failed, IReadOnlyList<string> names)
+    {
+        var next = steps.ToList();
+        for (var i = 0; i < next.Count; i++)
+        {
+            if (next[i].Key == "health") continue;
+            var bad = next[i].State == StepState.Failed || failed.Count > 0 && next[i].Detail.Split(", ").Any(failed.Contains);
+            next[i] = next[i] with { State = bad ? StepState.Failed : StepState.Done, Detail = next[i].Detail.Length == 0 ? string.Join(", ", names) : next[i].Detail };
+        }
+        return next;
+    }
+
+    /// <summary>The names the filter reports as failed in its last line.</summary>
+    public static IReadOnlyList<string> FailedOf(JsonElement data) =>
+        data.ValueKind == JsonValueKind.Object && data.TryGetProperty("failed", out var f) && f.ValueKind == JsonValueKind.Array ? [.. f.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!)] : [];
+
+    /// <summary>
+    /// Whether the containers of an action are healthy again. One that does not run is a failure (unless it is on its way: "restarting" or "created" wait); one that is unhealthy is a failure; one that is still "starting" or has a health check
+    /// that has not answered waits; one without a check is healthy once it has been up for <see cref="SettleTime"/>.
+    /// </summary>
+    public static ContainerHealth Health(IEnumerable<ContainerRow> rows, DateTimeOffset now)
+    {
+        var any = false;
+        var pending = false;
+        foreach (var r in rows)
+        {
+            any = true;
+            if (!r.Running)
+            {
+                if (r.State is "restarting" or "created") { pending = true; continue; }
+                return ContainerHealth.Failed;
+            }
+            switch (r.Health)
+            {
+                case "unhealthy": return ContainerHealth.Failed;
+                case "starting": pending = true; break;
+                case "healthy": break;
+                default: if (r.StartedAt is not { } at || now - at < SettleTime) pending = true; break;
+            }
+        }
+        return !any || pending ? ContainerHealth.Pending : ContainerHealth.Ok;
+    }
+
+    /// <summary>A word for the outcome of the filter's own refusal or failure, from a closed set (the page chooses its text from it).</summary>
+    public static string Word(string code) => code is "protected" or "not_found" or "busy" or "unreachable" or "timeout" or "denied" or "docker_unavailable" or "docker_refused" or "unhealthy" or "failed" or "self_unknown" or "ok" ? code : "other";
+}

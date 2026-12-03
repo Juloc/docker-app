@@ -15,7 +15,7 @@ root="$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/.." &&
 cd "$root"
 
 # ---- the pages: "name=address" (a path of the app) ----
-PAGES="${SHOTS_PAGES:-machine=/ settings=/settings}"
+PAGES="${SHOTS_PAGES:-machine=/ stack=/stacks/demo container=/containers/demo-web-1 updates=/updates settings=/settings}"
 
 walk="base/tools/walkthrough.sh"
 [ -x "$walk" ] || walk="tools/walkthrough.sh"          # in the base repository itself

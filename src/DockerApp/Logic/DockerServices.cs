@@ -9,6 +9,10 @@ public static class DockerServices
         services.AddSingleton<CatalogFile>();
         services.AddSingleton<MachineSnapshot>();
         services.AddHostedService<MachineWatcher>();
+        services.AddSingleton<LoadSnapshot>();
+        services.AddHostedService<LoadWatcher>();
+        services.AddSingleton<LogFeed>();
+        services.AddSingleton<ActionRunner>();
         services.AddSingleton<SharedDb>();
         services.AddSingleton<DatabaseSnapshot>();
         services.AddHostedService<DatabaseWatcher>();

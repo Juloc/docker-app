@@ -38,7 +38,7 @@ internal sealed class AppKit : IAsyncDisposable
     public WebApplication App { get; private set; } = null!;
     public HttpClient Client { get; private set; } = null!;
 
-    public static async Task<AppKit> StartAsync(bool background = true)
+    public static async Task<AppKit> StartAsync(bool background = true, Action<WebApplicationBuilder>? more = null)
     {
         var admin = Database();
         var kit = new AppKit();
@@ -51,6 +51,7 @@ internal sealed class AppKit : IAsyncDisposable
             b.Configuration["BASE_SECRET_KEY"] = Key;
             b.Configuration["BASE_SETUP_CODE"] = "TEST-CODE-0000";
             b.WebHost.UseTestServer();
+            more?.Invoke(b);
             // the test server knows no client address: every request comes from the same made-up one, as it would from one browser
             b.Services.AddTransient<IStartupFilter, ClientFilter>();
             if (!background && BackgroundWork.Length > 0) b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(BackgroundWork));
@@ -100,6 +101,25 @@ internal sealed class AppKit : IAsyncDisposable
         await using var cmd = _data.CreateCommand(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, file)));
         cmd.Parameters.Add(new NpgsqlParameter { Value = person });
         await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>The person's session counts as confirmed just now (what a sign-in or the confirm page does: the proof of AUTH-15).</summary>
+    public async Task ConfirmAsync(Guid person)
+    {
+        await using var cmd = _data.CreateCommand("update sessions set confirmed_at = now() where user_id = $1");
+        cmd.Parameters.Add(new NpgsqlParameter { Value = person });
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>The lines of the security history whose event starts with a prefix: (event, detail), oldest first.</summary>
+    public async Task<List<(string Event, string Detail)>> AuditAsync(string prefix)
+    {
+        await using var cmd = _data.CreateCommand("select event, coalesce(detail, '') from account_audit where event like $1 order by at");
+        cmd.Parameters.Add(new NpgsqlParameter { Value = prefix + "%" });
+        await using var reader = await cmd.ExecuteReaderAsync();
+        var rows = new List<(string, string)>();
+        while (await reader.ReadAsync()) rows.Add((reader.GetString(0), reader.GetString(1)));
+        return rows;
     }
 
     public HttpRequestMessage Get(string url, string token)

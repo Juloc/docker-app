@@ -26,11 +26,11 @@ Built on the shared base of the app family. base version: **1.3.0** (the copy in
 | `src/DockerApp/Data/Databases/`, `Logic/Databases/`, `Service/Databases/`, `Pages/Databases/` | Step D2: the shared server's users and databases (`DatabaseAdmin` is the SQL, as the installer; `RemoveGuard` the rule that a running app keeps its database). |
 | `src/DockerApp/Data/Machine/` | Records: what the page shows (stacks, containers, the catalog's hint). |
 | `src/DockerApp/Logic/` | `Machine/MachineBuild.cs`: the filter's answers into the page's records (pure). `DockerServices.cs`: what the app registers. |
-| `src/DockerApp/Service/Machine/` | One class per operation (area, operation, permission, tool mark). `ReadMachine` reads the last look from memory. |
-| `src/DockerApp/Pages/` | One class per page: `Machine/MachinePage.cs` (what runs), `Settings/SettingsPage.cs`. |
-| `src/DockerApp/Components/` | The app's own parts: stopgaps until the base has them (CODE-07), each with its `.css` and `.js` beside it. |
-| `src/DockerApp/Integrations/`, `Workers/` | `FilterClient` (the unix socket to the filter), `CatalogFile` (the local catalog), `MachineSnapshot`; `MachineWatcher` looks at the machine every 20 seconds. |
-| `filter/` | The filter in front of the Docker socket (the one marked sidecar): `filter.py` (Python, standard library only), `test_filter.py` and `fake_docker.py` (run `python3 -m unittest discover -s filter`), its `Dockerfile`. Reads only in D1. |
+| `src/DockerApp/Service/Machine/`, `Service/Actions/`, `Service/Updates/` | One class per operation (area, operation, permission, tool mark). `ReadMachine`, `ReadLoad`, `ReadLogs`, `ReadUpdates` read from memory; `StartAction` (step-up) starts a job of `ActionRunner`. |
+| `src/DockerApp/Pages/` | One class per page and one `Part` per live region: `Machine/` (what runs, a stack, a container), `Actions/ActionPage.cs`, `Updates/UpdatesPage.cs`, `Settings/SettingsPage.cs`. |
+| `src/DockerApp/Components/` | The app's own parts: stopgaps until the base has them (CODE-07). `KitParts` (rows, values box, result box, number card, chips with counts, bars) writes kit classes only; `LoadMeter` is the base's `Meter` with the words of a load. |
+| `src/DockerApp/Integrations/`, `Workers/` | `FilterClient` (the unix socket to the filter), `CatalogFile` (the local catalog), `MachineSnapshot`, `LoadSnapshot`, `LogFeed`, `ActionRunner`; `MachineWatcher` looks at the machine every 20 seconds, `LoadWatcher` at the load every 5 seconds while somebody looks. |
+| `filter/` | The filter in front of the Docker socket (the one marked sidecar): `filter.py` (Python, standard library only), `test_filter.py` and `fake_docker.py` (run `python3 -m unittest discover -s filter`), its `Dockerfile`. Reads, the load, the logs, and start and stop of what it may show (DESIGN 4.10). |
 | `src/DockerApp/Texts/` | `de.txt` and `en.txt`: every text a person reads. |
 | `src/DockerApp/Assets/` | `app.css`: the accent and what is special to this app. |
 | `tests/DockerApp.Tests/` | `PageBudgetTests` (calls, trips and size of every page) and the app's own tests. |

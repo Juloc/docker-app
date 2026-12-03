@@ -1,0 +1,232 @@
+using System.Net;
+using Base.Core;
+using Base.Service;
+using DockerApp.Actions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DockerApp.Tests;
+
+/// <summary>
+/// The actions on a started app with a stand-in filter (DESIGN 4.10): the step-up is asked before anything else is done, the security history gets its lines, a refusal of the filter is the outcome, one action runs at a time, and every
+/// page of V1 is written without an error. Needs the test database (BASE_TEST_DB).
+/// </summary>
+public class ActionTests
+{
+    private static async Task<AppKit> StartAsync(FakeFilter filter) =>
+        await AppKit.StartAsync(more: b => b.Configuration["DOCKER_FILTER_SOCKET"] = filter.Path);
+
+    /// <summary>Runs a service the way a request does: the person's session, then the order of a call (permission, input, proof, work).</summary>
+    private static async Task<Result<ActionId>> StartAsOwner(AppKit kit, string token, StartActionInput input)
+    {
+        await using var scope = kit.App.Services.CreateAsyncScope();
+        var request = scope.ServiceProvider.GetRequiredService<RequestScope>();
+        request.Enter();
+        await request.ResolveCallerAsync(token, TestContext.Current.CancellationToken);
+        return await request.Run(scope.ServiceProvider.GetRequiredService<StartAction>(), input, TestContext.Current.CancellationToken);
+    }
+
+    private static async Task<ActionView> WaitDoneAsync(AppKit kit, string id)
+    {
+        var runner = kit.App.Services.GetRequiredService<ActionRunner>();
+        for (var i = 0; i < 200; i++)
+        {
+            if (runner.Find(id) is { Done: true } view) return view;
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+        throw new TimeoutException("The action did not end.");
+    }
+
+    /// <summary>The lines of the filter that start, stop or restart something (the watchers read from the start of the app; those are no writes).</summary>
+    private static string[] Writes(FakeFilter filter) => [.. filter.SeenCommands().Where(l => l.Contains("\"cmd\":\"container.") || l.Contains("\"cmd\":\"project."))];
+
+    private static async Task LookAsync(AppKit kit)
+    {
+        await kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
+        await kit.App.Services.GetRequiredService<LoadSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task An_action_asks_for_a_fresh_proof_first_and_does_nothing_without_it()
+    {
+        await using var filter = new FakeFilter();
+        await using var kit = await StartAsync(filter);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+        filter.Seen.Clear();
+
+        var refused = await StartAsOwner(kit, owner.Token, new StartActionInput("project", "restart", "demo"));
+        Assert.Equal(StepUpRule.NeededCode, refused.Error!.Code);
+        Assert.Empty(Writes(filter));                                                           // not a line to the filter that changes anything
+        Assert.Empty(await kit.AuditAsync("docker.action"));                                    // and not a line in the history
+        Assert.Null(kit.App.Services.GetRequiredService<ActionRunner>().Running);
+
+        await kit.ConfirmAsync(owner.Id);
+        var started = await StartAsOwner(kit, owner.Token, new StartActionInput("project", "restart", "demo"));
+        Assert.True(started.Ok, started.Error?.Code);
+        await WaitDoneAsync(kit, started.Value.Id);
+        Assert.Contains("{\"cmd\":\"project.restart\",\"project\":\"demo\"}", filter.SeenCommands());
+    }
+
+    [Fact]
+    public async Task A_wrong_input_is_refused_before_the_proof_is_asked_for_and_a_person_without_the_right_is_refused_first()
+    {
+        await using var filter = new FakeFilter();
+        await using var kit = await StartAsync(filter);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        foreach (var bad in new[] { new StartActionInput("project", "kill", "demo"), new StartActionInput("pod", "stop", "demo"), new StartActionInput("project", "stop", "../etc"), new StartActionInput("project", "stop", ""), new StartActionInput("project", "stop", "a b") })
+            Assert.Equal("invalid", (await StartAsOwner(kit, owner.Token, bad)).Error!.Code);       // an invalid input says so: no proof is asked for it
+        var nobody = await kit.AddPersonAsync("Test Nobody", "member");
+        Assert.Equal(ErrorKind.Forbidden, (await StartAsOwner(kit, nobody.Token, new StartActionInput("project", "stop", "demo"))).Error!.Kind);
+        Assert.Empty(Writes(filter));
+    }
+
+    [Fact]
+    public async Task A_confirmed_action_runs_the_steps_and_leaves_a_line_when_it_starts_and_when_it_ends()
+    {
+        await using var filter = new FakeFilter();
+        await using var kit = await StartAsync(filter);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await kit.ConfirmAsync(owner.Id);
+        await LookAsync(kit);
+
+        var id = (await StartAsOwner(kit, owner.Token, new StartActionInput("project", "restart", "demo"))).Value.Id;
+        var job = await WaitDoneAsync(kit, id);
+        Assert.Equal("ok", job.Outcome);
+        Assert.All(job.Steps, s => Assert.Equal(StepState.Done, s.State));
+        Assert.Equal(["stop", "start", "health"], job.Steps.Select(s => s.Key));
+        Assert.Equal("demo-web-1, demo-db-1", job.Steps[0].Detail);
+        Assert.Equal(100, job.Percent);
+
+        var lines = await kit.AuditAsync("docker.action");
+        Assert.Equal(["docker.action.start", "docker.action.done"], lines.Select(l => l.Event));
+        Assert.Equal("restart project demo", lines[0].Detail);
+        Assert.StartsWith("restart project demo: ok (", lines[1].Detail);
+        Assert.DoesNotContain("Test Owner", string.Join(" ", lines.Select(l => l.Detail)));       // the person is the line's own field, never part of the words
+    }
+
+    [Fact]
+    public async Task A_refusal_of_the_filter_is_the_outcome_and_the_history_says_so()
+    {
+        await using var filter = new FakeFilter { RefuseWrites = "protected" };
+        await using var kit = await StartAsync(filter);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await kit.ConfirmAsync(owner.Id);
+        await LookAsync(kit);
+
+        var job = await WaitDoneAsync(kit, (await StartAsOwner(kit, owner.Token, new StartActionInput("container", "stop", "demo-db-1"))).Value.Id);
+        Assert.Equal("protected", job.Outcome);
+        Assert.Equal(StepState.Failed, job.Steps[0].State);
+        var lines = await kit.AuditAsync("docker.action");
+        Assert.Equal(["docker.action.start", "docker.action.failed"], lines.Select(l => l.Event));
+        Assert.StartsWith("stop container demo-db-1: protected", lines[1].Detail);
+    }
+
+    [Fact]
+    public async Task An_action_for_something_that_is_not_on_the_machine_does_not_start_and_leaves_no_line()
+    {
+        await using var filter = new FakeFilter();
+        await using var kit = await StartAsync(filter);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await kit.ConfirmAsync(owner.Id);
+        await LookAsync(kit);
+        filter.Seen.Clear();
+        Assert.Equal(ErrorKind.NotFound, (await StartAsOwner(kit, owner.Token, new StartActionInput("project", "stop", "nope"))).Error!.Kind);
+        Assert.Equal(ErrorKind.NotFound, (await StartAsOwner(kit, owner.Token, new StartActionInput("container", "stop", "nope-1"))).Error!.Kind);
+        Assert.Equal(ErrorKind.NotFound, (await StartAsOwner(kit, owner.Token, new StartActionInput("project", "stop", "apps"))).Error!.Kind);       // the stack of the family's own things is no Compose project
+        Assert.Empty(Writes(filter));
+        Assert.Empty(await kit.AuditAsync("docker.action"));
+    }
+
+    [Fact]
+    public async Task Only_one_action_runs_at_a_time()
+    {
+        await using var filter = new FakeFilter { WriteDelay = TimeSpan.FromMilliseconds(700) };
+        await using var kit = await StartAsync(filter);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await kit.ConfirmAsync(owner.Id);
+        await LookAsync(kit);
+
+        var first = await StartAsOwner(kit, owner.Token, new StartActionInput("project", "stop", "demo"));
+        Assert.True(first.Ok);
+        var second = await StartAsOwner(kit, owner.Token, new StartActionInput("container", "stop", "demo-web-1"));
+        Assert.Equal("action_busy", second.Error!.Code);
+        await WaitDoneAsync(kit, first.Value.Id);
+        Assert.Single(await kit.AuditAsync("docker.action.start"));
+    }
+
+    [Fact]
+    public async Task An_unhealthy_container_after_a_start_is_a_failed_action()
+    {
+        await using var filter = new FakeFilter { Health = "unhealthy" };
+        await using var kit = await StartAsync(filter);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await kit.ConfirmAsync(owner.Id);
+        await LookAsync(kit);
+        var job = await WaitDoneAsync(kit, (await StartAsOwner(kit, owner.Token, new StartActionInput("container", "restart", "demo-web-1"))).Value.Id);
+        Assert.Equal("unhealthy", job.Outcome);
+        Assert.Equal(StepState.Failed, job.Steps.Single(s => s.Key == "health").State);
+        Assert.Equal("docker.action.failed", (await kit.AuditAsync("docker.action")).Last().Event);
+    }
+
+    [Fact]
+    public async Task Every_page_of_V1_is_written_with_its_numbers_and_no_text_of_docker_is_markup()
+    {
+        await using var filter = new FakeFilter();
+        await using var kit = await StartAsync(filter);
+        var admin = await kit.AddPersonAsync("Test Admin", "admin");
+        await kit.ConfirmAsync(admin.Id);
+        await LookAsync(kit);
+        var id = (await StartAsOwner(kit, admin.Token, new StartActionInput("project", "restart", "demo"))).Value.Id;
+        await WaitDoneAsync(kit, id);
+
+        async Task<string> Page(string url, HttpStatusCode status = HttpStatusCode.OK)
+        {
+            var response = await kit.Client.SendAsync(kit.Get(url, admin.Token), TestContext.Current.CancellationToken);
+            var html = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+            Assert.True(status == response.StatusCode, $"{url}: {(int)response.StatusCode}");
+            return html;
+        }
+
+        var machine = await Page("/");
+        Assert.Contains("demo", machine);
+        Assert.Contains("shop", machine);
+        Assert.Contains("href=\"/stacks/demo\"", machine);
+        Assert.Contains("data-region=\"machine\"", machine);
+        Assert.Contains("class=\"trio\"", machine);
+        Assert.Contains("href=\"/?f=look\"", machine);
+        Assert.Contains("href=\"/stacks/demo\"", await Page("/?f=running"));
+        Assert.DoesNotContain("href=\"/stacks/shop\"", await Page("/?f=running"));                 // every container of "shop" is stopped
+        Assert.Contains("href=\"/stacks/shop\"", await Page("/?f=stopped"));
+        Assert.Contains("href=\"/containers/shop-api-1\"", await Page("/stacks/shop"));
+        var stack = await Page("/stacks/demo");
+        Assert.Contains("href=\"/containers/demo-db-1\"", stack);
+        Assert.Contains("name=\"do\" value=\"restart\"", stack);
+        var container = await Page("/containers/demo-web-1");
+        Assert.Contains("name=\"do\" value=\"stop\"", container);
+        Assert.Contains("class=\"bars\"", container);
+        Assert.Contains("ready &lt;b&gt;now&lt;/b&gt;", container);                             // a log line is text, never markup
+        Assert.DoesNotContain("ready <b>now</b>", container);
+        Assert.Contains("class=\"resbox\"", await Page("/actions/" + id));
+        Assert.Contains("Version 2", await Page("/updates"));                                      // backups come in version 2
+        await Page("/stacks/nope", HttpStatusCode.NotFound);
+        await Page("/containers/nope", HttpStatusCode.NotFound);
+        await Page("/actions/" + new string('0', 32), HttpStatusCode.NotFound);
+        await Page("/actions/not-an-id", HttpStatusCode.NotFound);
+        Assert.Contains("data-region=\"clogs\"", container);
+        // the parts the live regions ask for answer on their own
+        foreach (var part in new[] { "/parts/machine", "/parts/stacks/demo", "/parts/containers/demo-web-1/load", "/parts/containers/demo-web-1/logs", "/parts/actions/" + id })
+            Assert.Contains("class=\"", await Page(part));
+    }
+
+    [Fact]
+    public async Task A_person_who_may_not_read_the_app_gets_none_of_its_pages()
+    {
+        await using var filter = new FakeFilter();
+        await using var kit = await StartAsync(filter);
+        var nobody = await kit.AddPersonAsync("Test Nobody", "member");
+        foreach (var url in new[] { "/", "/stacks/demo", "/containers/demo-web-1", "/updates", "/parts/machine", "/parts/containers/demo-web-1/logs", "/actions/" + new string('0', 32) })
+            Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Get(url, nobody.Token), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.DoesNotContain(filter.SeenCommands(), l => l.Contains("\"cmd\":\"logs"));          // nothing of a log is read for a person who may not read
+    }
+}
