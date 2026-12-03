@@ -144,25 +144,7 @@ No command has a field for an image, a fingerprint, a name, a path, a network, a
 - **Creating a volume:** the name must not exist before; after creating, the labels in the answer must be the ones sent. (Docker answers "created" for a volume that already exists and keeps the old labels: probe P7.)
 - **No volume without a name.** Before creating a container the filter reads the image's own list of volume paths. Each must be covered by a mount the filter makes itself, or the create is refused. After creating, the container's mounts must be exactly the ones the filter sent, or the container is removed at once with its nameless volumes (probe P11).
 
-### 4.10 V1: the load, the logs, start and stop of what runs
-
-V1 of the docker app is the "what runs" part (no installs, no updates, no backups: those are V2). It needs the filter to read the load and the logs and to start and stop. These commands exist in the filter today; the table of 4.3 stays the design of the later steps.
-
-| Command | Fields | What the filter does |
-|---|---|---|
-| `stats` | none | the load of every running container it may show, from `GET /containers/{id}/stats` (a look of about a second each, eight at once): CPU in tenths of a per cent of one core, memory without the cache, and the counters of network and disk, which only grow (the app makes rates from two looks); and the machine's cores, memory and the disk Docker lives on |
-| `logs` | name, lines (1 to 200) | the last lines of one container it may show: at most 256 KiB read and 10 seconds. Each line is cut to 500 characters and loses colour codes and control characters |
-| `logs.follow` | name, lines (0 to 200) | the same lines, then the new ones as they come, one JSON line each, for at most two minutes; two at once; the caller asks again. It ends at once when the caller has gone |
-| `container.start`, `container.stop`, `container.restart` | name | one container it may show; progress lines (`begin`, `done`, `unchanged`, `failed` for the phase `stop` or `start`), then one result |
-| `project.start`, `project.stop`, `project.restart` | project | every container of one Compose project, in the order of the Compose label `depends_on` (a container after what it depends on; a stop in the reverse order) |
-
-- **Writing is narrow.** The only POSTs the filter ever sends are `start` and `stop (t=10)` of one container by its full id (`ALLOWED_POST`); a restart is a stop of what runs, then a start of all, in the order above, so the app sees both steps. No field carries an option of Docker, a signal, an image or a command.
-- **Only what the filter may show** can be started or stopped (the same label filter as a read, 4.4 and DECISIONS 10): a container with no family label and no Compose project is `not_found`.
-- **Protected things are refused** with the code `protected`, before Docker is asked for anything: the names and projects of `FILTER_PROTECTED` (comma separated; the root-owned stack file of the machine lists the core's: JulOS, the proxy, the shared database server), and **the filter's own Compose project**, found by its own container id (`HOSTNAME`). So the docker app can never stop itself, its database or the filter. A stack that holds only apps of this machine is free to stop.
-- **One writing command at a time** (`busy` otherwise); a command has 150 seconds in all; a container that does not stop in 10 seconds is killed by Docker.
-- **Audited twice.** The filter logs every command with the checked name and its result code (`filter: container.stop todo-app-1 ok`); the docker app writes its own audit line before it starts and when it ends (section 4.10 of the app: `docker.action`).
-- **Logs are as secret as the program that wrote them.** A log may hold a token that a program printed. The filter cannot tell, so the page of a container's logs needs `docker.read`, which only the owner and the administrator have, and the filter shows the logs of the containers it may show only.
-- **Not here:** `exec`, attach, kill, remove, create, pull. Nothing in V1 builds a container or fetches an image.
+### 4.5 The two kinds of container
 
 | | An app's container | A task container |
 |---|---|---|
@@ -214,6 +196,52 @@ At its start the filter asks Docker whether it enforces memory and process limit
 2. **Fuzzing the front door** with broken lines: keys twice, wrong case, escapes, `null`, long input, bytes that are not UTF-8.
 3. **Against a real Docker:** every command, and every refusal of 4.4 to 4.7.
 4. **A security review** of the file, as for the helper.
+
+### 4.10 V1: the load, the logs, start and stop of what runs
+
+V1 of the docker app is the "what runs" part (no installs, no updates, no backups: those are V2). It needs the filter to read the load and the logs and to start and stop. These commands exist in the filter today; the table of 4.3 stays the design of the later steps.
+
+| Command | Fields | What the filter does |
+|---|---|---|
+| `stats` | none | the load of every running container it may show, from `GET /containers/{id}/stats` (a look of about a second each, eight at once): CPU in tenths of a per cent of one core, memory without the cache, and the counters of network and disk, which only grow (the app makes rates from two looks); and the machine's cores, memory and the disk Docker lives on |
+| `logs` | name, lines (1 to 200) | the last lines of one container it may show: at most 256 KiB read and 10 seconds. Each line is cut to 500 characters and loses colour codes and control characters |
+| `logs.follow` | name, lines (0 to 200) | the same lines, then the new ones as they come, one JSON line each, for at most two minutes; two at once; the caller asks again. It ends at once when the caller has gone |
+| `container.start`, `container.stop`, `container.restart` | name | one container it may show; progress lines (`begin`, `done`, `unchanged`, `failed` for the phase `stop` or `start`), then one result |
+| `project.start`, `project.stop`, `project.restart` | project | every container of one Compose project, in the order of the Compose label `depends_on` (a container after what it depends on; a stop in the reverse order) |
+
+- **Writing is narrow.** The only POSTs the filter ever sends are `start` and `stop (t=10)` of one container by its full id (`ALLOWED_POST`); a restart is a stop of what runs, then a start of all, in the order above, so the app sees both steps. No field carries an option of Docker, a signal, an image or a command.
+- **Only what the filter may show** can be started or stopped (the same label filter as a read, 4.4 and DECISIONS 10): a container with no family label and no Compose project is `not_found`.
+- **Protected things are refused** with the code `protected`, before Docker is asked for anything: the names and projects of `FILTER_PROTECTED` (comma separated; the root-owned stack file of the machine lists the core's: JulOS, the proxy, the shared database server), and **the filter's own Compose project**, found by its own container id (`HOSTNAME`). So the docker app can never stop itself, its database or the filter. A stack that holds only apps of this machine is free to stop.
+- **One writing command at a time** (`busy` otherwise); a command has 150 seconds in all; a container that does not stop in 10 seconds is killed by Docker.
+- **Audited twice.** The filter logs every command with the checked name and its result code (`filter: container.stop todo-app-1 ok`); the docker app writes its own audit line before it starts and when it ends (4.11: `docker.action.start` and the end line).
+- **Logs are as secret as the program that wrote them.** A log may hold a token that a program printed. The filter cannot tell, so the page of a container's logs needs `docker.read`, which only the owner and the administrator have, and the filter shows the logs of the containers it may show only.
+- **Not here:** `exec`, attach, kill, remove, create, pull. Nothing in V1 builds a container or fetches an image.
+
+### 4.11 V1 in the app: the pages, the services, what is live
+
+The pages are those the owner approved in the UI Designer (the app `docker-app`): **What runs** (`/`), **a stack** (`/stacks/{name}`), **a container** (`/containers/{name}`), **an action** (`/actions/{id}`, the two sheets "running" and "done"), **Updates & Backups** (`/updates`, shows only) and the pages of the databases, unchanged. Made from the base's parts and the kit's classes (`NumberStrip`, `Card`, `Meter`, `Badge`, `LiveRegion`, `PostButton`); the few parts the catalogue lacks are stopgaps in `Components/` that write kit classes only (DECISIONS 38).
+
+| Layer | What |
+|---|---|
+| `Integrations/` | `FilterClient` (one line in, progress lines, one result; a name is checked before it is sent), `MachineSnapshot` (every 20 s), `LoadSnapshot` (every 5 s while somebody has looked in the last ten minutes, every minute otherwise; rates from two looks; one average per minute for ten minutes, in memory), `LogFeed` (one follower of `logs.follow` per container that is open, at most two), `ActionRunner` (the jobs) |
+| `Service/` | `ReadMachine`, `ReadLoad`, `ReadLogs` (shows secrets: never a tool), `ReadUpdates`, `ReadAction`, and **`StartAction`**: `docker.write`, `StepUp = docker.action`, never a tool |
+| `Logic/` | pure: `LoadMath` (filter answer to raw numbers, rates, minutes), `StackMath` (chips, the state of a stack, what needs a look), `ActionPlan` (steps, progress, health), `Display` |
+| `Pages/` | one class per page and one `Part` per live region |
+
+**An action, step by step.** The person presses a button on the page of a stack or a container (a `PostButton` posting `do=restart|start|stop` to that same page). The service checks the input, then asks for the fresh proof (AUTH-15: the base leads to the confirm page and back; one press is enough), then `ActionRunner` writes a line to the security history (`docker.action.start`: who, the verb, the scope, the name; **if that line cannot be written, nothing starts**), makes a job and answers its id. The page leads to `/actions/{id}`. The job sends one command to the filter and turns its progress lines into the steps *stop*, *start*, *check health* (a restart has all three, a start has the last two, a stop the first). After the filter's last line the app looks at the machine every two seconds, for at most a minute, until every container of the action runs and is not unhealthy (a container without a check counts as healthy after three seconds). The job ends as `ok`, `failed` (a container could not be started or stopped), `unhealthy`, or the filter's own code (`protected`, `busy`, `unreachable`, ...); a second line (`docker.action.done` or `docker.action.failed`, with the outcome and the seconds) closes it. One action runs at a time. A job lives in memory for an hour, at most twenty.
+
+**What is live, and how.** Four pieces of the pages are `LiveRegion`s of a `Part` (the base's one fragment function; without script a page is its state at load): the body of "what runs" and of a stack, the load and details of a container, its log, and the body of an action. The worker (or the job, or the log follower) says `PublishRegion`; the browser asks the part again and replaces what changed. Streams: `/api/live/machine`, `/api/live/logs/{name}`, `/api/live/action/{id}`, each guarded like a page.
+
+**Where V1 differs from the design pages (and why)**
+
+- The action sheet has no step "get a new image": nothing is fetched in V1 (updates are V2). It has *stop*, *start* and *check health*.
+- On "Updates & Backups" the three numbers are *newer images*, *up to date* and *not in the catalog*; "backed up" and "without a fresh backup" need backups (V2). The list of the last backup of each app is a line that says backups come in version 2.
+- The sub line of a container has no badge in its head; the state and the health are the first lines of "Details" and badges in the stack's list.
+- The CPU of a stack or a container is shown as its share of the whole machine's processor, so that the bars of the stacks, the containers and the machine mean the same.
+- The memory bar of a stack is its share of the machine's memory; the bar of a container is its share of its own limit (or of the machine's memory when it has none).
+- The network and disk bars are drawn against 10 MB/s (a rate has no natural top); the words say the real number.
+
+**Not checked on a real machine (for this slice):** a restart of a real Compose stack with health checks of its own through the whole chain (the filter was run against a real rootless Docker 29 with a throwaway project of two containers: stats, logs, follow, start, stop and restart worked); the load numbers on a host with correct cgroup accounting (the development machine's Docker reports the same memory for every container); the pages with script in a real browser beyond the walkthrough.
 
 ## 5. Databases
 

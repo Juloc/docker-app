@@ -1,6 +1,6 @@
 # The docker app: scope and plan
 
-Status: **reviewed with the design (`DESIGN.md`); step D1 is built, later steps are not.** Written on 2026-12-01 by the Jularr coordinator chat at the JulOS chief's request.
+Status: **reviewed with the design (`DESIGN.md`); step D1 is built, and so is V1 (the pages of the UI Designer, `DESIGN.md` 4.10 and 4.11); later steps are not.** Written on 2026-12-01 by the Jularr coordinator chat at the JulOS chief's request.
 
 It stands on: JulOS `docs/SYSTEM-PLAN.md` (branch `dev`, commit `5274249b`), sections 5.14 to 5.17, 7.2 to 7.4, 7.8, 12 and appendices B and C; the base's `docs/PROPOSAL-SYSTEM-RULES.md` part A (base decision 330); JulOS `docs/HOST-AGENT.md`, `tools/julos-agent-helper.py`, `docs/SELF-UPDATE.md` and `docs/BACKUP.md`. A section number without a file means the system plan. The design points 7.8.1 and 7.8.2 are worked out in sections 6 and 7.
 
