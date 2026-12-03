@@ -161,6 +161,18 @@ public class DeployTests
     }
 
     [Fact]
+    public async Task The_list_of_stacks_is_limited_to_six_a_minute()
+    {
+        await using var deployer = new FakeDeployer();
+        deployer.Answer = (_, _) => "{\"ok\":true,\"code\":\"ok\",\"data\":{\"commit\":\"" + Commit + "\",\"stacks\":[\"web\"]}}";
+        await using var kit = await StartAsync(deployer);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        for (var i = 0; i < 6; i++) Assert.Null((await CallAsync<ListStacks, None, StackList>(kit, owner.Token, new None())).Error);
+        Assert.Equal(ErrorKind.TooMany, (await CallAsync<ListStacks, None, StackList>(kit, owner.Token, new None())).Error!.Kind);
+        Assert.Equal(6, deployer.Cmds().Length);
+    }
+
+    [Fact]
     public async Task Only_one_deploy_runs_at_a_time()
     {
         await using var deployer = new FakeDeployer { Delay = TimeSpan.FromMilliseconds(600) };

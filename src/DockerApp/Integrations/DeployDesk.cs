@@ -11,14 +11,14 @@ namespace DockerApp;
 /// <summary>
 /// What the deploy tools do (DEPLOY-TOOLS 4 to 7): checks what the tool may touch, keeps the limits, signs the job and sends it to the deployer, and writes the lines of the security history. The deployer decides
 /// again by itself (the protected list, the compose lint, the guard); this side is the first belt and the one that knows the person. Limits: one deploy job at a time, a stack's guarded update once in 20 minutes
-/// (60 after a way back), 10 deploys and 30 container calls an hour, 20 log reads a minute. A line that goes to the history holds a stack, a job, a commit and image references: never an environment value, a compose
+/// (60 after a way back), 10 deploys and 30 container calls an hour, 20 log reads and 6 stack lists a minute. A line that goes to the history holds a stack, a job, a commit and image references: never an environment value, a compose
 /// file, a log line, a key or a token. The jobs of this process are kept in memory (the guard itself runs on, whatever happens to this app).
 /// </summary>
 public sealed partial class DeployDesk(DeployClient deployer, HealthFile healthFile, FilterClient filter, ActionRunner actions, MachineSnapshot machine, AuditStore audit, TimeProvider time, IConfiguration configuration, ILogger<DeployDesk> log)
 {
     public const string StartEvent = "deploy.start", AcceptedEvent = "deploy.accepted", OkEvent = "deploy.ok", FailedEvent = "deploy.failed", RolledBackEvent = "deploy.rolled_back", RollbackFailedEvent = "deploy.rollback_failed";
     public static readonly TimeSpan GuardedGap = TimeSpan.FromMinutes(20), AfterWayBack = TimeSpan.FromMinutes(60);
-    public const int DeploysPerHour = 10, ContainerCallsPerHour = 30, LogReadsPerMinute = 20;
+    public const int DeploysPerHour = 10, ContainerCallsPerHour = 30, LogReadsPerMinute = 20, ListsPerMinute = 6;
 
     [GeneratedRegex(@"^[a-z0-9][a-z0-9_-]{0,62}\z")] private static partial Regex StackPattern();
     [GeneratedRegex(@"^[0-9a-f]{40}\z")] private static partial Regex CommitPattern();
@@ -27,7 +27,7 @@ public sealed partial class DeployDesk(DeployClient deployer, HealthFile healthF
     [GeneratedRegex(@"^[a-z0-9_-]{1,63}:[a-z_]{1,40}\z")] private static partial Regex ReasonPattern();
 
     /// <summary>The codes a person or a model may be shown; any other code of the deployer is "deploy_failed".</summary>
-    private static readonly HashSet<string> Known = ["protected", "not_core", "use_guarded", "no_baseline", "needs_dump", "unpinned", "has_secret_env", "not_healthy", "no_space", "nothing_to_do", "unsafe_compose", "busy", "not_found", "tool_failed", "not_running", "self_unknown"];
+    private static readonly HashSet<string> Known = ["protected", "not_core", "use_guarded", "no_baseline", "needs_dump", "unpinned", "has_secret_env", "not_healthy", "no_space", "nothing_to_do", "unsafe_compose", "busy", "not_found", "tool_failed", "not_running", "self_unknown", "starting"];
 
     private readonly SemaphoreSlim _one = new(1, 1);
     private readonly ConcurrentDictionary<string, (string Stack, bool Closed)> _jobs = new();
@@ -75,6 +75,7 @@ public sealed partial class DeployDesk(DeployClient deployer, HealthFile healthF
 
     public async Task<Result<StackList>> ListAsync(string person, CancellationToken ct)
     {
+        if (_limits.TryTake("list", ListsPerMinute, TimeSpan.FromMinutes(1)) is { } wait) return Error.TooMany(wait);
         var a = await deployer.AskAsync("stack.list", person, "list_stacks", ct);
         if (!a.Ok) return Fail(a);
         var rows = health().Keys.ToHashSet();

@@ -6,6 +6,7 @@ import shutil
 import socket
 import tempfile
 import threading
+import time
 import unittest
 
 import deployer as d
@@ -32,6 +33,7 @@ class FakeEngine:
         self.files = {}
         self.config_by_stack = {}
         self.rows = {}
+        self.problems = []
 
     def fetch(self): self.calls.append("fetch")
     def head(self): return "a" * 40
@@ -46,7 +48,7 @@ class FakeEngine:
             f.write("services: {}\n")
         return path
 
-    def compose_text_has_variable(self, path): return False
+    def source_problems(self, path): return self.problems
     def config(self, project, path): return self.config_by_stack[project]
     def containers(self, project): return self.rows.get(project, [])
 
@@ -80,7 +82,7 @@ class Rig:
         self.engine = FakeEngine()
         self.policy = policy or d.Policy(protected=["julos", "dockhand"], core=["proxy"], guarded_only=["shop"], own_project="docker-app")
         self.dep = d.Deployer(self.engine, self.policy, "own", self.dir, "ssh-ed25519 AAAA", clock=FakeClock())
-        self.nonces = d.Nonces()
+        self.nonces = d.Nonces(started=0)
         self.out = []
 
     def send(self, cmd, now=NOW, **fields):
@@ -129,6 +131,13 @@ class SignedJobs(unittest.TestCase):
         self.assertEqual(d.handle(line, KEY, self.rig.dep, self.rig.nonces, None, now=NOW)["code"], "ok")
         self.assertEqual(d.handle(line, KEY, self.rig.dep, self.rig.nonces, None, now=NOW)["code"], "replay")
 
+    def test_a_job_is_refused_for_the_first_minute_after_the_start_and_a_job_valid_for_longer_than_the_app_signs_for_is_refused(self):
+        fresh = d.Nonces(started=NOW)
+        self.assertEqual(d.handle(envelope("ping"), KEY, self.rig.dep, fresh, None, now=NOW)["code"], "starting")
+        self.assertEqual(d.handle(envelope("ping", now=NOW + 4), KEY, self.rig.dep, fresh, None, now=NOW + 4)["code"], "starting")
+        self.assertEqual(d.handle(envelope("ping", now=NOW + d.MAX_LIFETIME + d.SKEW + 1), KEY, self.rig.dep, fresh, None, now=NOW + d.MAX_LIFETIME + d.SKEW + 1)["code"], "ok")
+        self.assertEqual(d.MAX_LIFETIME, 60)
+
     def test_a_bad_signature_does_not_use_up_a_nonce_and_a_refused_job_never_reaches_the_work(self):
         self.rig.send("stack.deploy", stack="julos")
         self.assertEqual(self.rig.engine.calls, [])
@@ -170,10 +179,15 @@ class ProtectedList(unittest.TestCase):
         self.assertEqual(rig.send("stack.deploy", stack="web")["code"], "self_unknown")
         rig.close()
 
-    def test_a_list_in_the_configuration_that_holds_a_bad_name_leaves_the_name_out_but_not_the_rest(self):
+    def test_a_configuration_with_a_bad_name_in_a_list_stops_the_start(self):
         path = os.path.join(self.rig.dir, "c.json")
+        for body in [{"protected": ["julos", "bad name;x"]}, {"core": [5]}, {"guarded_only": "shop"}, {"allow": {"Bad Name": []}}, {"allow": {"shop": "x"}}]:
+            with open(path, "w") as f:
+                json.dump(body, f)
+            with self.assertRaises(SystemExit, msg=body):
+                d.Policy.read(path, "x")
         with open(path, "w") as f:
-            json.dump({"protected": ["julos", "bad name;x", 5, "caddy"]}, f)
+            json.dump({"protected": ["julos", "caddy"], "allow": {"shop": ["bind_mount"]}}, f)
         self.assertEqual(sorted(d.Policy.read(path, "x").protected), ["caddy", "julos"])
 
 
@@ -189,6 +203,57 @@ class ComposeLint(unittest.TestCase):
                              ({"env_file": ["x.env"]}, "env_file"), ({"volumes": [{"type": "bind", "source": "/", "target": "/h"}]}, "bind_mount"),
                              ({"volumes": [{"type": "bind", "source": "/var/run/docker.sock", "target": "/s"}]}, "docker_socket")]:
             self.assertEqual(d.lint(self.svc(**fields)), ["web:" + rule], fields)
+
+    def test_build_volumes_from_and_env_file_are_refused_and_no_exception_allows_them(self):
+        every = frozenset({"build", "volumes_from", "env_file", "key_build"})
+        for fields, rule in [({"build": {"context": "."}}, "build"), ({"build": {"context": ".", "additional_contexts": {"x": "/etc"}, "secrets": ["s"]}}, "build"),
+                             ({"volumes_from": ["db"]}, "volumes_from"), ({"env_file": ["x.env"]}, "env_file")]:
+            self.assertEqual(d.lint(self.svc(**fields), every), ["web:" + rule], fields)
+
+    def test_every_key_that_is_not_known_is_refused_and_an_exception_names_it(self):
+        self.assertEqual(d.lint(self.svc(runtime="nvidia", gpus="all")), ["web:key_gpus", "web:key_runtime"])
+        self.assertEqual(d.lint(self.svc(runtime="nvidia"), frozenset({"key_runtime"})), [])
+        self.assertEqual(d.lint({"services": {}, "include": ["/etc/x.yml"]}), ["file:top_include"])
+        self.assertEqual(d.lint(self.svc(deploy={"resources": {"limits": {"cpus": "1"}}, "placement": {}})), ["web:key_deploy_placement"])
+
+    def test_a_service_may_not_join_another_ones_network_pid_or_ipc_nor_use_any_mode_but_a_plain_one(self):
+        every = frozenset({"network_mode_container", "network_mode_host", "network_mode_other", "pid_host", "ipc_host"})
+        for fields, rule in [({"network_mode": "container:julos"}, "network_mode_container"), ({"network_mode": "service:db"}, "network_mode_container"),
+                             ({"pid": "container:julos"}, "pid_host"), ({"pid": "service:db"}, "pid_host"), ({"ipc": "container:x"}, "ipc_host"), ({"ipc": "shareable"}, "ipc_host"),
+                             ({"network_mode": "host"}, "network_mode_host"), ({"network_mode": "somewhere"}, "network_mode_other")]:
+            self.assertEqual(d.lint(self.svc(**fields)), ["web:" + rule], fields)
+        self.assertEqual(d.lint(self.svc(network_mode="container:julos"), every), ["web:network_mode_container"])      # no exception for this one
+        self.assertEqual(d.lint(self.svc(pid="container:julos"), every), ["web:pid_host"])
+        self.assertEqual(d.lint(self.svc(network_mode="none")), [])
+        self.assertEqual(d.lint(self.svc(network_mode="bridge")), [])
+        self.assertEqual(d.lint({"services": {"web": {"image": "x:1", "network_mode": "backend"}}, "networks": {"backend": {}}}), [])
+
+    def test_volumes_and_networks_of_a_protected_stack_cannot_be_named_and_odd_drivers_are_refused(self):
+        reserved = frozenset({"julos", "caddy"})
+        every = frozenset({"volume_of_reserved", "network_of_reserved", "volume_driver", "network_driver"})
+        for config, rule in [({"volumes": {"julos_data": {"name": "julos_data", "external": True}}}, "julos_data:volume_of_reserved"),
+                             ({"volumes": {"mine": {"name": "caddy-data"}}}, "mine:volume_of_reserved"),
+                             ({"networks": {"x": {"name": "julos_default", "external": True}}}, "x:network_of_reserved"),
+                             ({"volumes": {"v": {"driver": "local", "driver_opts": {"type": "none", "device": "/", "o": "bind"}}}}, "v:volume_driver_opts"),
+                             ({"volumes": {"v": {"driver": "nfs"}}}, "v:volume_driver"), ({"networks": {"n": {"driver": "macvlan"}}}, "n:network_driver")]:
+            self.assertEqual(d.lint(dict(config, services={}), every, reserved), [rule], config)
+        self.assertEqual(d.lint({"services": {}, "volumes": {"data": {"name": "web_data"}}, "networks": {"proxy": {"name": "proxy", "external": True}}}, frozenset(), reserved), [])
+        self.assertEqual(d.lint({"services": {"a": {"image": "x:1", "container_name": "julos"}}}, frozenset({"container_name"}), reserved), ["a:container_name"])      # a reserved name: no exception
+        self.assertEqual(d.lint({"services": {"a": {"image": "x:1", "container_name": "mine"}}}, frozenset(), reserved), ["a:container_name"])
+        self.assertEqual(d.lint({"services": {"a": {"image": "x:1", "container_name": "mine"}}}, frozenset({"container_name"}), reserved), [])
+
+    def test_the_reserved_names_leave_out_the_stack_itself(self):
+        policy = d.Policy(protected=["julos"], core=["proxy"], own_project="docker-app")
+        self.assertEqual(sorted(policy.reserved_for("web")), ["docker-app", "julos", "proxy"])
+        self.assertEqual(sorted(policy.reserved_for("proxy")), ["docker-app", "julos"])
+
+    def test_source_problems_find_what_the_rendering_could_hide(self):
+        import tempfile
+        text = "services:\n  web:\n    image: x:1\n    env_file:\n      - a.env\n    build: .\n    labels: [\"a=${X}\"]\n  # build: commented\n"
+        with tempfile.NamedTemporaryFile("w", suffix=".yml", delete=False) as f:
+            f.write(text)
+        self.assertEqual(d.Engine.source_problems(None, f.name), ["variables", "source:build", "source:env_file"])
+        os.unlink(f.name)
 
     def test_secrets_and_configs_from_a_file_of_the_host_are_refused(self):
         self.assertEqual(d.lint({"services": {}, "secrets": {"k": {"file": "/etc/shadow"}}}), ["k:secrets_from_host"])
@@ -278,6 +343,68 @@ class GuardedUpdate(unittest.TestCase):
         self.assertEqual(self.rig.send("stack.deploy", stack="web")["code"], "busy")
 
 
+class PlainDeploy(unittest.TestCase):
+    def setUp(self): self.rig = Rig()
+    def tearDown(self): self.rig.close()
+
+    def test_a_one_shot_container_that_exited_with_zero_is_fine_one_that_failed_is_not(self):
+        self.assertTrue(d.fine(good_row("x:1")))
+        self.assertTrue(d.fine(good_row("x:1", state="exited", health="", exit_code=0)))
+        self.assertFalse(d.fine(good_row("x:1", state="exited", health="", exit_code=1)))
+        self.assertFalse(d.fine(good_row("x:1", state="running", health="unhealthy")))
+        self.assertFalse(d.broken_for_good([good_row("x:1", state="exited", exit_code=0)]))
+        self.assertTrue(d.broken_for_good([good_row("x:1", state="exited", exit_code=2)]))
+
+    def test_the_baseline_is_kept_when_up_worked_even_if_the_wait_for_the_containers_fails(self):
+        self.rig.engine.config_by_stack["web"] = web("ghcr.io/o/web:1")
+        self.rig.engine.rows["web"] = [good_row("ghcr.io/o/web:1", health="unhealthy")]
+        self.assertEqual(self.rig.send("stack.deploy", stack="web")["code"], "not_running")
+        self.assertEqual(self.rig.dep._meta("web", "current")["images"], {"web": "ghcr.io/o/web:1"})
+
+    def test_old_work_folders_and_guard_files_are_cleaned_but_the_newest_three_stay(self):
+        work, guards = os.path.join(self.rig.dir, "work", "web"), os.path.join(self.rig.dir, "guards")
+        os.makedirs(guards)
+        for i in range(6):
+            os.makedirs(os.path.join(work, "c%d" % i))
+            with open(os.path.join(guards, "g%d.json" % i), "w") as f:
+                f.write("{}")
+            for path in (os.path.join(work, "c%d" % i), os.path.join(guards, "g%d.json" % i)):
+                os.utime(path, (1000 + i, 1000 + i))
+        self.rig.dep._cleanup("web")
+        self.assertEqual(sorted(os.listdir(work)), ["c3", "c4", "c5"])
+        self.assertEqual(sorted(os.listdir(guards)), ["g3.json", "g4.json", "g5.json"])
+
+    def test_the_room_is_checked_before_the_export_and_in_a_rollback_too(self):
+        self.rig.baseline("web", "ghcr.io/o/web:1")
+        self.rig.engine.config_by_stack["web"] = web("ghcr.io/o/web:2")
+        self.rig.assertOk(self.rig.send("stack.deploy", stack="web"))                  # now there is a `previous`
+        self.rig.engine.free, self.rig.engine.calls[:] = 1, []
+        self.assertEqual(self.rig.send("stack.deploy", stack="web")["code"], "no_space")
+        self.assertEqual(self.rig.send("stack.rollback", stack="web", health=HEALTH)["code"], "no_space")
+        self.assertEqual(self.rig.engine.calls, [])                                    # not even a fetch
+
+    def test_a_list_does_not_fetch_again_within_thirty_seconds_and_a_fetch_is_never_run_twice_at_once(self):
+        self.rig.engine.config_by_stack["web"] = web("x:1")
+        self.rig.send("stack.list")
+        self.rig.send("stack.list")
+        self.assertEqual(self.rig.engine.calls.count("fetch"), 1)
+        running, worst = [0], [0]
+        lock = threading.Lock()
+
+        def slow_fetch():
+            with lock:
+                running[0] += 1
+                worst[0] = max(worst[0], running[0])
+            time.sleep(0.05)
+            with lock:
+                running[0] -= 1
+        self.rig.engine.fetch = slow_fetch
+        threads = [threading.Thread(target=self.rig.dep._fetch) for _ in range(5)]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        self.assertEqual(worst[0], 1)
+
+
 class TheGuard(unittest.TestCase):
     """The way back is the guard's own work (it needs nothing from the app, the deployer or the proxy)."""
 
@@ -338,7 +465,7 @@ class TheDoor(unittest.TestCase):
         rig = Rig()
         path = os.path.join(rig.dir, "d.sock")
         for uid, code in [(os.getuid() + 1, "denied"), (os.getuid(), "ok")]:
-            server = d.Server(path, uid, KEY, rig.dep)
+            server = d.Server(path, uid, KEY, rig.dep, started=0)
             threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
             s = socket.socket(socket.AF_UNIX)
             s.settimeout(5)
@@ -348,6 +475,24 @@ class TheDoor(unittest.TestCase):
             s.close()
             server.shutdown()
             server.server_close()
+        rig.close()
+
+
+class ThreadCap(unittest.TestCase):
+    def test_connections_beyond_the_cap_are_told_busy_and_closed(self):
+        rig = Rig()
+        path = os.path.join(rig.dir, "t.sock")
+        server = d.Server(path, os.getuid(), KEY, rig.dep, started=0)
+        for _ in range(d.MAX_THREADS):
+            self.assertTrue(server.threads.acquire(blocking=False))
+        threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(5)
+        s.connect(path)
+        self.assertEqual(json.loads(s.makefile().readline())["code"], "busy")
+        s.close()
+        server.shutdown()
+        server.server_close()
         rig.close()
 
 

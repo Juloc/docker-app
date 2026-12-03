@@ -276,3 +276,4 @@ aitool.stop_container.title = Stop a container
 aitool.stop_container.text = Stops one container that is not protected.
 aitool.restart_container.title = Restart a container
 aitool.restart_container.text = Stops and starts one container that is not protected.
+err.starting = The deployer has just started and takes no jobs for a minute.

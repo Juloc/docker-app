@@ -65,9 +65,11 @@ Today the filter has **no network, no shell, no git, no compose**, and its only 
 - **A registry token** for private images (`read:packages` only) goes into the deployer's Docker config file, laid down by the first line, root-owned, not in the app's database. The app never holds it.
 - **The app holds one secret only: the signing key**, a file, not in SecretBox, because the deployer must read it too.
 
-### 3.4 What the deployer refuses in a compose file
+### 3.4 What the deployer allows in a compose file
 
-The stack repo is private and only the chief pushes to it, but the deployer does not trust the text. Before every `up` it **lints** the file and refuses (`unsafe_compose`) a service with: `privileged`, `pid`, `ipc` or `network_mode: host`, `cap_add`, `devices`, `security_opt`, a **bind mount** outside the stack's own data path, the Docker socket as a mount, or `user: 0` with a bind mount. A stack that needs one of these (the docker-app stack's filter mounts the socket) is named in a root-owned **allow file** with the exact exception; the file is changed only by the owner on the machine. Variables in the file are refused (OPS-02).
+The stack repo is private and only the chief pushes to it, but the deployer does not trust the text. The lint is an **allow list**: a service may use only the keys `image`, `command`, `entrypoint`, `environment`, `ports`, `expose`, `networks`, `volumes`, `restart`, `healthcheck`, `depends_on`, `labels`, `user`, `working_dir`, `logging`, the memory and cpu limits, `deploy` (resources, replicas, restart policy), `read_only`, `tmpfs`, `stop_grace_period`, `stop_signal`, `init`, `extra_hosts`, `group_add`, `pull_policy`, `pids_limit`, `shm_size`, `oom_score_adj`, `hostname`, `tty`, `stdin_open`, `profiles`, `cap_drop`, and `x-` keys. Checked values: `security_opt` only `no-new-privileges`; `network_mode` only absent, `bridge`, `none` or a network of the file; `pid`, `ipc`, `uts`, `userns_mode` and `cgroup` only absent; only named volumes (no bind mount, no socket), top-level volumes without `driver_opts` or a driver but `local`, top-level networks with the `bridge` driver only.
+
+Everything else is refused (`unsafe_compose`, with the list of `service:rule`) unless the owner named it as an **exception for that stack** in the root-owned allow file (`key_<name>`, `cap_add`, `container_name`, `bind_mount:<path>`, `docker_socket:<path>`). **No exception can allow:** `build` (stacks deploy images only), `volumes_from`, `env_file`, joining another container's network, pid or ipc (`container:`, `service:`), and a volume, network or container name that is, or starts like, a protected, core or own stack (`<name>_`, `<name>-`). The file is rendered by `docker compose config --no-env-resolution`, so `env_file` stays visible, and the text as written is searched too for `env_file`, `build`, `include`, `extends`, `volumes_from` and variables (OPS-02).
 
 ## 4. Tools
 
@@ -155,8 +157,9 @@ Differences, each small:
 - **No undo wiring** for start and stop yet (TOOL-03 `Undo`); the update's undo is `rollback_stack`.
 - **The health rows are in `health.json`** of the data folder until the settings page exists (no page this round).
 - **Closing lines of a guarded update** are written when `deploy_status` first sees the end of a job, not by a worker that adopts jobs after a restart (that stays open).
-- **A guard does not support one-shot services** (a container that is meant to exit): the guard sees `exited` and takes the update back. Such a stack uses the plain update.
+- **One-shot services** (an init or a migration that exits with code 0) count as fine, for the plain update and for the guard; one that exits with another code is a failed update.
 - **Finished guard containers are not removed yet** (they stay for `deploy_status`); a cleanup after 7 days is open.
+- **Fixed after the light review:** a plain deploy keeps the baseline as soon as `up -d` worked; `stack.list` fetches at most every 30 s and one fetch runs at a time; at most 8 connections are served at once (`busy` beyond), and the app lists at most 6 times a minute; the nonces are in memory, so every job is refused (`starting`) for 65 s after the start, and a job may be valid for 60 s (the app's own); old work folders and guard files are cleaned (the newest 3 stay); the room is checked before the export and in a rollback; the configuration stops the start when a list holds something that is no plain name.
 - **The deployer refuses to start** without its own project (`self_unknown` for every job), without a readable signing key, or with a repository address that is not a GitHub SSH address.
 
 ### Open list for the chief (the spike, step 0; none of this could be seen from the branch)

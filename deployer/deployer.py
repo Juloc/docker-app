@@ -29,7 +29,8 @@ import time
 VERSION = "0.1.0"
 MAX_LINE = 16 * 1024
 LINE_DEADLINE = 2.0
-MAX_LIFETIME = 120                    # a job may be valid for two minutes at most, whatever its expiry says
+MAX_LIFETIME = 60                     # the app signs every job for 60 seconds; a job valid for longer is refused
+SKEW = 5                              # the clocks of the two containers are one clock, but a second or two may lie between them
 JOB_DEADLINE = 15 * 60
 NAME = re.compile(r"\A[a-z0-9][a-z0-9_-]{0,62}\Z")
 HEX32 = re.compile(r"\A[0-9a-f]{32}\Z")
@@ -40,6 +41,8 @@ SECRETISH = re.compile(r"(PASSWORD|SECRET|TOKEN|KEY)", re.I)
 VARIABLE = re.compile(r"(?<!\$)\$(\{|[A-Za-z_])")
 DB_IMAGE = re.compile(r"(^|/)(postgres|mariadb|mysql|mongo|redis)\b", re.I)
 GUARD_LABEL = "io.julos.kind=deploy-guard"
+MAX_THREADS = 8                       # jobs at once on the socket; the next gets `busy` (a caller cannot make the deployer start more threads)
+SOURCE_KEYS = re.compile(r"(?m)^\s*-?\s*(env_file|build|include|extends|volumes_from)\s*:")
 EXIT_OK, EXIT_ROLLED_BACK, EXIT_ROLLBACK_FAILED, EXIT_ERROR = 0, 2, 3, 4
 
 
@@ -86,13 +89,17 @@ def sign(key, job_text):
 
 
 class Nonces:
-    """The nonces seen while a job could still be valid. A job whose nonce was seen is a replay."""
+    """The nonces seen while a job could still be valid. A job whose nonce was seen is a replay. The nonces are in memory, so for the first MAX_LIFETIME (+ skew) after the start every job is
+    refused (`starting`): a job that was signed before the start has run out by then, and one that was seen before a restart cannot be replayed."""
 
-    def __init__(self):
+    def __init__(self, started=None):
         self._seen = {}
         self._lock = threading.Lock()
+        self.quiet_until = (time.time() if started is None else started) + MAX_LIFETIME + SKEW
 
     def take(self, nonce, exp, now):
+        if exp <= self.quiet_until:
+            raise Refused("starting")
         with self._lock:
             for n in [n for n, e in self._seen.items() if e < now]:
                 del self._seen[n]
@@ -167,7 +174,7 @@ def open_job(key, envelope_line, now, nonces):
         raise Refused("bad_request")
     if exp < now:
         raise Refused("expired")
-    if exp > now + MAX_LIFETIME:
+    if exp > now + MAX_LIFETIME + SKEW:
         raise Refused("bad_request")
     _hex32(job.get("id"))
     _hex32(job.get("nonce"))
@@ -199,14 +206,26 @@ class Policy:
 
     @classmethod
     def read(cls, path, own_project):
+        """The root-owned configuration. Fails closed: a protected, core or guarded-only entry that is no plain name stops the start, because a typo must not silently unprotect a stack."""
         try:
             with open(path, encoding="utf-8") as f:
                 raw = strict_json(f.read())
         except (OSError, Refused):
             raise SystemExit("deployer: the configuration cannot be read")
-        names = lambda key: [n for n in raw.get(key, []) if isinstance(n, str) and NAME.match(n)]
-        allow = {k: [t for t in v if isinstance(t, str)] for k, v in raw.get("allow", {}).items() if isinstance(k, str) and isinstance(v, list)}
-        return cls(names("protected"), names("core"), names("guarded_only"), allow, own_project)
+        lists = {}
+        for key in ("protected", "core", "guarded_only"):
+            value = raw.get(key, [])
+            if not isinstance(value, list) or not all(isinstance(n, str) and NAME.match(n) for n in value):
+                raise SystemExit("deployer: the entry %s of the configuration holds something that is no plain name" % key)
+            lists[key] = value
+        allow = raw.get("allow", {})
+        if not isinstance(allow, dict) or not all(NAME.match(k) and isinstance(v, list) and all(isinstance(t, str) for t in v) for k, v in allow.items()):
+            raise SystemExit("deployer: the entry allow of the configuration is not a list of exceptions per stack")
+        return cls(lists["protected"], lists["core"], lists["guarded_only"], allow, own_project)
+
+    def reserved_for(self, stack):
+        """The names a stack's volumes, networks and containers may not take: everything protected, core or the own project, except the stack itself."""
+        return (self.protected | self.core | ({self.own_project} if self.own_project else set())) - {stack}
 
     def check(self, stack, core, guarded):
         """Which jobs may touch this stack. Fails closed: with no own project known the deployer works for nothing (self_unknown)."""
@@ -223,36 +242,104 @@ class Policy:
             raise Refused("use_guarded")
 
 
-def lint(config, allow=frozenset()):
-    """The rules a compose file keeps (DEPLOY-TOOLS 3.4), on the file as Compose renders it. Returns the list of `service:rule` that broke one, minus the exceptions the owner named for this stack."""
+SERVICE_KEYS = frozenset({
+    "image", "command", "entrypoint", "environment", "ports", "expose", "networks", "volumes", "restart", "healthcheck", "depends_on", "labels", "user", "working_dir", "logging", "mem_limit",
+    "mem_reservation", "memswap_limit", "cpus", "deploy", "read_only", "tmpfs", "stop_grace_period", "stop_signal", "init", "extra_hosts", "group_add", "pull_policy", "pids_limit", "shm_size",
+    "oom_score_adj", "hostname", "tty", "stdin_open", "profiles", "cap_drop"})
+# keys that are allowed with a value check below (so they are not in the list above)
+CHECKED_KEYS = frozenset({"network_mode", "container_name", "security_opt", "privileged", "pid", "ipc", "uts", "userns_mode", "cgroup", "cap_add", "devices", "device_cgroup_rules", "sysctls", "cgroup_parent"})
+HARD_KEYS = frozenset({"build", "volumes_from", "env_file"})     # no exception of the owner can allow these
+DEPLOY_KEYS = frozenset({"resources", "replicas", "restart_policy"})
+NO_NEW_PRIVS = frozenset({"no-new-privileges", "no-new-privileges:true", "no-new-privileges=true"})
+NETWORK_KEYS = frozenset({"name", "driver", "internal", "ipam", "labels", "external", "attachable", "enable_ipv6"})
+VOLUME_KEYS = frozenset({"name", "driver", "labels", "external"})
+
+
+def reserved_name(name, reserved):
+    """A volume, network or container name that is, or starts like, a protected, core or own stack."""
+    return any(name == r or name.startswith(r + "_") or name.startswith(r + "-") for r in reserved)
+
+
+def lint(config, allow=frozenset(), reserved=frozenset()):
+    """The rules a compose file keeps (DEPLOY-TOOLS 3.4), as an ALLOW list on the file as Compose renders it (`config --no-env-resolution`, so `env_file` is still there to be seen): a service may use the
+    keys named above, with the values checked here, and nothing else. Returns the sorted list of `service:rule` that broke a rule, minus the exceptions the owner named for this stack (`rule` or `rule:value`).
+    `build`, `volumes_from`, `env_file`, a name of a reserved stack, and joining another container's network, pid or ipc cannot be excepted."""
     broken = []
+
+    def bad(where, rule, detail="", hard=False):
+        if hard or (rule + detail) not in allow and rule not in allow:
+            broken.append(where + ":" + rule)
+
+    for key in config:
+        if key not in ("name", "services", "networks", "volumes", "secrets", "configs") and not key.startswith("x-"):
+            bad("file", "top_" + key, hard=True)
+    networks = config.get("networks") or {}
     for name, svc in (config.get("services") or {}).items():
-        def bad(rule, detail=""):
-            if (rule + detail) not in allow and rule not in allow:
-                broken.append(name + ":" + rule)
+        for key in svc:
+            if key in HARD_KEYS:
+                bad(name, key, hard=True)
+            elif key not in SERVICE_KEYS and key not in CHECKED_KEYS and not key.startswith("x-"):
+                bad(name, "key_" + key)
         if svc.get("privileged"):
-            bad("privileged")
-        for field in ("pid", "ipc", "uts", "network_mode", "userns_mode", "cgroup"):
-            if svc.get(field) == "host" or (field == "userns_mode" and svc.get(field)):
-                bad(field + "_host")
-        for field in ("cap_add", "devices", "security_opt", "device_cgroup_rules", "env_file", "sysctls", "cgroup_parent"):
+            bad(name, "privileged")
+        for field in ("pid", "ipc", "uts", "userns_mode", "cgroup"):
+            if svc.get(field):                                  # every value but "absent": host, a container, a service, even "private"
+                bad(name, field + "_host", hard=str(svc[field]).startswith(("container:", "service:")))
+        mode = svc.get("network_mode")
+        if mode:
+            if str(mode).startswith(("container:", "service:")):
+                bad(name, "network_mode_container", hard=True)
+            elif mode == "host":
+                bad(name, "network_mode_host")
+            elif mode not in ("bridge", "none") and mode not in networks:
+                bad(name, "network_mode_other")
+        if svc.get("container_name"):
+            cname = str(svc["container_name"])
+            bad(name, "container_name", hard=reserved_name(cname, reserved))
+        for field in ("cap_add", "devices", "device_cgroup_rules", "sysctls", "cgroup_parent"):
             if svc.get(field):
-                bad(field)
+                bad(name, field)
+        if any(o not in NO_NEW_PRIVS for o in svc.get("security_opt") or []):
+            bad(name, "security_opt")
+        deploy = svc.get("deploy") or {}
+        for key in deploy:
+            if key not in DEPLOY_KEYS:
+                bad(name, "key_deploy_" + key)
+        has_bind = False
         for vol in svc.get("volumes") or []:
-            if not isinstance(vol, dict) or vol.get("type") != "bind":
-                continue
-            src = str(vol.get("source", ""))
-            if src.rstrip("/").endswith("docker.sock"):
-                bad("docker_socket", ":" + src)
-            else:
-                bad("bind_mount", ":" + src)
-        if str(svc.get("user", "")).split(":")[0] in ("0", "root") and any(isinstance(v, dict) and v.get("type") == "bind" for v in svc.get("volumes") or []):
-            bad("root_with_bind")
+            if not isinstance(vol, dict) or vol.get("type") not in ("bind", "volume", "tmpfs"):
+                bad(name, "volume_type")
+            elif vol["type"] == "bind":
+                has_bind = True
+                src = str(vol.get("source", ""))
+                if src.rstrip("/").endswith("docker.sock"):
+                    bad(name, "docker_socket", ":" + src)
+                else:
+                    bad(name, "bind_mount", ":" + src)
+        if has_bind and str(svc.get("user", "")).split(":")[0] in ("0", "root"):
+            bad(name, "root_with_bind")
+    for key, item in (config.get("volumes") or {}).items():
+        item = item or {}
+        for field in item:
+            if field not in VOLUME_KEYS:
+                bad(key, "volume_" + field, hard=True)
+        if item.get("driver") not in (None, "", "local"):
+            bad(key, "volume_driver", hard=True)
+        if reserved_name(str(item.get("name") or key), reserved):
+            bad(key, "volume_of_reserved", hard=True)
+    for key, item in networks.items():
+        item = item or {}
+        for field in item:
+            if field not in NETWORK_KEYS:
+                bad(key, "network_" + field, hard=True)
+        if item.get("driver") not in (None, "", "bridge"):
+            bad(key, "network_driver", hard=True)
+        if reserved_name(str(item.get("name") or key), reserved):
+            bad(key, "network_of_reserved", hard=True)
     for section in ("secrets", "configs"):
         for key, item in (config.get(section) or {}).items():
             if isinstance(item, dict) and (item.get("file") or item.get("environment")):
-                if section + ":" + key not in allow and section not in allow:
-                    broken.append(key + ":" + section + "_from_host")
+                bad(key, section + "_from_host")
     return sorted(set(broken))
 
 
@@ -331,12 +418,15 @@ class Engine:
             tar.wait()
         return os.path.join(dest, stack, "docker-compose.yml")
 
-    def compose_text_has_variable(self, path):
+    def source_problems(self, path):
+        """The file as written: variables, and the keys that must not hide in it (env_file, build, include, extends, volumes_from). The rendered file is linted too; this is the second look."""
         with open(path, encoding="utf-8") as f:
-            return bool(VARIABLE.search(f.read()))
+            text = f.read()
+        found = ["variables"] if VARIABLE.search(text) else []
+        return found + sorted({"source:" + m.group(1) for m in SOURCE_KEYS.finditer(text)})
 
     def config(self, project, path):
-        return json.loads(self.run(["docker", "compose", "-p", project, "-f", path, "config", "--format", "json"], 60)[1])
+        return json.loads(self.run(["docker", "compose", "-p", project, "-f", path, "config", "--format", "json", "--no-env-resolution"], 60)[1])
 
     def compose(self, project, path, *args, timeout=600):
         return self.run(["docker", "compose", "-p", project, "-f", path, *args], timeout)
@@ -348,7 +438,7 @@ class Engine:
             return []
         rows = json.loads(self.run(["docker", "inspect", *ids])[1])
         return [{"service": r["Config"]["Labels"].get("com.docker.compose.service", ""), "image": r["Config"]["Image"], "state": r["State"]["Status"],
-                 "health": (r["State"].get("Health") or {}).get("Status", ""), "restarts": r.get("RestartCount", 0)} for r in rows]
+                 "health": (r["State"].get("Health") or {}).get("Status", ""), "restarts": r.get("RestartCount", 0), "exit_code": r["State"].get("ExitCode")} for r in rows]
 
     def free_gib(self):
         st = os.statvfs(self.data)
@@ -397,9 +487,14 @@ def http_ok(health):
         return False
 
 
+def fine(r):
+    """A container is fine when it runs and, where it has a health check, is healthy; or when it is a one-shot (an init or a migration) that ended with exit code 0."""
+    return (r["state"] == "running" and r["health"] in ("", "healthy")) or (r["state"] == "exited" and r.get("exit_code") == 0)
+
+
 def is_good(rows, expected, health, check=http_ok):
-    """Good: every container of the project runs and, where it has a health check, is healthy; the changed services run exactly the reference they should; and the HTTP check answers."""
-    if not rows or any(r["state"] != "running" or r["health"] not in ("", "healthy") for r in rows):
+    """Good: every container of the project is fine; the changed services run exactly the reference they should; and the HTTP check answers."""
+    if not rows or not all(fine(r) for r in rows):
         return False
     by_service = {r["service"]: r["image"] for r in rows}
     if any(by_service.get(service) != ref for service, ref in expected.items()):
@@ -408,8 +503,8 @@ def is_good(rows, expected, health, check=http_ok):
 
 
 def broken_for_good(rows):
-    """A container that has exited or restarts again and again will not become good."""
-    return any(r["state"] in ("exited", "dead") or r["restarts"] > 3 for r in rows)
+    """A container that has failed (dead, or exited with a code but 0) or restarts again and again will not become good."""
+    return any(r["state"] == "dead" or (r["state"] == "exited" and r.get("exit_code") != 0) or r["restarts"] > 3 for r in rows)
 
 
 # ---------------------------------------------------------------- the guard (its own container; this file, `guard <spec>`)
@@ -421,7 +516,7 @@ class Clock:
 
 def watch(engine, project, expected, health, first_good, need, every, clock, check=http_ok):
     """True when the project becomes good within `first_good` seconds and then stays good for `need` checks in a row; a bad check starts the count again.
-    False when the time is up, or a container has exited or restarts again and again (a one-shot service is not supported by the guard in V1: it never runs)."""
+    False when the time is up, or a container has failed or restarts again and again."""
     end, streak = clock.now() + first_good, 0
     while True:
         rows = engine.containers(project)
@@ -465,6 +560,8 @@ class Deployer:
     def __init__(self, engine, policy, own_id="", data="/data", key_public="", clock=None):
         self.engine, self.policy, self.own_id, self.data, self.key_public = engine, policy, own_id, data, key_public
         self.busy = threading.Lock()
+        self.fetch_lock = threading.Lock()              # one git fetch at a time: a list must not break the fetch of a deploy
+        self._fetched = None
         self.clock = clock or Clock()
 
     def _state_dir(self, stack, which):
@@ -485,19 +582,30 @@ class Deployer:
         with open(os.path.join(dest, "meta.json"), "w", encoding="utf-8") as f:
             json.dump(meta, f)
 
+    def _fetch(self, max_age=0):
+        """Fetch the repository, under the lock; with `max_age`, a fetch that is newer than that many seconds is enough (a list asks every few seconds at most)."""
+        with self.fetch_lock:
+            now = time.monotonic()
+            if self._fetched is None or now - self._fetched >= max_age:
+                self.engine.fetch()
+                self._fetched = time.monotonic()
+
     def _prepare(self, stack, commit, emit):
-        """Fetch, find the commit, export the folder, read and check the file. Returns (commit, path, config)."""
-        self.engine.fetch()
+        """Check the room, fetch, find the commit, export the folder, read and check the file (as written and as rendered). Returns (commit, path, config)."""
+        if self.engine.free_gib() < 2:
+            raise Refused("no_space")
+        self._fetch()
         commit = commit or self.engine.head()
         if stack not in self.engine.stacks(commit) or not self.engine.has_commit(commit):
             raise Refused("not_found")
         dest = os.path.join(self.data, "work", stack, commit)
         shutil.rmtree(dest, ignore_errors=True)
         path = self.engine.export(stack, commit, dest)
-        if self.engine.compose_text_has_variable(path):
-            raise Refused("unsafe_compose", ["variables"])
+        reasons = self.engine.source_problems(path)
+        if reasons:
+            raise Refused("unsafe_compose", reasons)
         config = self.engine.config(stack, path)
-        reasons = lint(config, self.policy.allow.get(stack, frozenset()))
+        reasons = lint(config, self.policy.allow.get(stack, frozenset()), self.policy.reserved_for(stack))
         if reasons:
             raise Refused("unsafe_compose", reasons)
         return commit, path, config
@@ -518,22 +626,31 @@ class Deployer:
         self.policy.check(stack, args.get("core", False), False)
         self.reconcile(stack)
         commit, path, config = self._prepare(stack, args.get("commit"), emit)
-        if self.engine.free_gib() < 2:
-            raise Refused("no_space")
         old = self._images_now(stack)
         emit({"progress": {"step": "pull"}})
         self.engine.compose(stack, path, "pull", timeout=900)
         emit({"progress": {"step": "up"}})
         self.engine.compose(stack, path, "up", "-d")
         expected = images_of(config)
+        # `up` worked, so this is what runs now, whatever the wait says: the baseline is kept first
+        self._keep(stack, path, {"commit": commit, "images": expected})
+        self._cleanup(stack)
         end = self.clock.now() + 180
-        while not all(self._images_now(stack).get(s) == r for s, r in expected.items()) or any(r["state"] != "running" for r in self.engine.containers(stack)):
+        while not all(self._images_now(stack).get(sv) == ref for sv, ref in expected.items()) or not all(fine(r) for r in self.engine.containers(stack)):
             if self.clock.now() > end:
                 raise Refused("not_running")
             self.clock.sleep(3)
-        meta = {"commit": commit, "images": images_of(config)}
-        self._keep(stack, path, meta)
         return {"commit": commit, "changes": [{"service": sv, "old": old.get(sv, ""), "new": ref} for sv, ref in sorted(expected.items()) if old.get(sv) != ref]}
+
+    def _cleanup(self, stack, keep=3):
+        """The folders of old commits of this stack and the spec files of old guards: the newest `keep` stay."""
+        for folder in (os.path.join(self.data, "work", stack), os.path.join(self.data, "guards")):
+            try:
+                entries = sorted((os.path.join(folder, n) for n in os.listdir(folder)), key=os.path.getmtime, reverse=True)
+            except OSError:
+                continue
+            for old in entries[keep:]:
+                shutil.rmtree(old, ignore_errors=True) if os.path.isdir(old) else os.path.exists(old) and os.unlink(old)
 
     def _keep(self, stack, path, meta):
         """A plain deploy: what ran before goes to `previous` (only when the deployer put it there: `current` exists); the new file becomes `current`."""
@@ -569,7 +686,7 @@ class Deployer:
 
     def _healthy_now(self, stack):
         rows = self.engine.containers(stack)
-        if not rows or any(r["state"] != "running" or r["health"] not in ("", "healthy") for r in rows):
+        if not rows or not all(fine(r) for r in rows):
             raise Refused("not_healthy")
 
     def guarded(self, job_id, args, emit):
@@ -592,8 +709,6 @@ class Deployer:
             raise Refused("has_secret_env")
         if has_database(config) and not args.get("dump_taken", False):
             raise Refused("needs_dump")
-        if self.engine.free_gib() < 2:
-            raise Refused("no_space")
         spec = {"project": stack, "health": args["health"], "old_compose": os.path.join(self._state_dir(stack, "current"), "docker-compose.yml"),
                 "old_images": base["images"], "new_images": changes, "first_good": 420, "every": 10, "need": 6, "back_wait": 300}
         self._save(stack, "candidate", path, {"commit": commit, "images": images_of(config), "job": job_id})
@@ -603,6 +718,7 @@ class Deployer:
         self.engine.compose(stack, path, "pull", timeout=900)
         emit({"progress": {"step": "up"}})
         self.engine.compose(stack, path, "up", "-d")
+        self._cleanup(stack)
         return {"job": job_id, "commit": commit, "changes": [{"service": sv, "old": base["images"].get(sv, ""), "new": ref} for sv, ref in sorted(changes.items())]}
 
     def rollback(self, job_id, args, emit):
@@ -612,6 +728,8 @@ class Deployer:
         prev, cur = self._meta(stack, "previous"), self._meta(stack, "current")
         if prev is None or cur is None:
             raise Refused("no_baseline")
+        if self.engine.free_gib() < 2:
+            raise Refused("no_space")
         if [g for g in self.engine.guards() if g["state"] == "running"]:
             raise Refused("busy")
         old = os.path.join(self._state_dir(stack, "current"), "docker-compose.yml")
@@ -625,6 +743,7 @@ class Deployer:
         self.engine.start_guard(job_id, self._write_spec(job_id, spec), self.own_id)
         emit({"progress": {"step": "up"}})
         self.engine.compose(stack, target, "up", "-d", "--force-recreate")
+        self._cleanup(stack)
         return {"job": job_id, "commit": prev["commit"], "changes": [{"service": sv, "old": cur["images"].get(sv, ""), "new": ref} for sv, ref in sorted(prev["images"].items()) if cur["images"].get(sv) != ref]}
 
     def status(self, args):
@@ -641,8 +760,9 @@ class Deployer:
         if cmd == "key.public":
             return {"key": self.key_public}
         if cmd == "stack.list":
-            self.engine.fetch()
-            return {"commit": self.engine.head(), "stacks": [s for s in self.engine.stacks(self.engine.head())]}
+            self._fetch(30)
+            head = self.engine.head()
+            return {"commit": head, "stacks": self.engine.stacks(head)}
         if cmd == "job.status":
             return self.status(args)
         if not self.busy.acquire(blocking=False):
@@ -724,12 +844,31 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     daemon_threads = True
     request_queue_size = 16
 
-    def __init__(self, path, allowed_uid, key, deployer):
-        self.allowed_uid, self.key, self.deployer, self.nonces = allowed_uid, key, deployer, Nonces()
+    def __init__(self, path, allowed_uid, key, deployer, started=None):
+        self.allowed_uid, self.key, self.deployer, self.nonces = allowed_uid, key, deployer, Nonces(started)
+        self.threads = threading.BoundedSemaphore(MAX_THREADS)
+        self.handled = 0
         if os.path.lexists(path):
             os.unlink(path)
         super().__init__(path, Handler)
         os.chmod(path, 0o666)                    # the volume is mounted by the docker app only; the kernel's peer user id is the check
+
+    def process_request(self, request, client_address):
+        """At most MAX_THREADS connections are served at once; the next one is told `busy` and closed, so no caller can make this program start threads without end."""
+        if not self.threads.acquire(blocking=False):
+            try:
+                request.sendall(b'{"ok":false,"code":"busy"}\n')
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        super().process_request(request, client_address)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.threads.release()
 
 
 def read_key(path):
