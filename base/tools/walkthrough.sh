@@ -8,6 +8,7 @@
 #   base/tools/walkthrough.sh --pictures <folder> "name=path ..." [--full-page]   (--full-page: the whole page, not only the window)
 #                                      the README pictures (0.5.1, DOC-04): the named pages at 375 and 1440 px, light and dark, in English, with the
 #                                      made-up rows of walkthrough-seed.sql, into <folder> (docs/screenshots); dev/screenshots.sh calls it
+#                                      (a picture whose name ends with "menu" shows the person menu open)
 #
 # WALK_APP_ARGS gives the app command-line flags of its own (the start app's --connect-demo, for the pictures of the consent page).
 # Pictures and summary.md go outside the repository, to ~/.local/share/base-walkthrough/<app>/<time>/; the last 3 runs are kept.

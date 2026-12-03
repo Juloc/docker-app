@@ -99,7 +99,7 @@ public static class BaseApp
 
     /// <summary>
     /// The places of the menu: the app's own, with "People" after its working places (for whoever holds <see cref="BasePermissions.People"/>, the role admin always), and in the person menu "Account" (every signed-in person) and "Installation"
-    /// (for whoever holds <see cref="BasePermissions.Settings"/>), "Connections" and "Access tokens" beside it. Only the groups of the base's pages the app shows (<see cref="BaseAppOptions.BaseApp"/>); a place the app already names with the same path is not added again.
+    /// (for whoever holds <see cref="BasePermissions.Settings"/>) and "Connections" beside it, and for everyone "AI" (the tools, what the AI did, the access tokens: its tabs). Only the groups of the base's pages the app shows (<see cref="BaseAppOptions.BaseApp"/>); a place the app already names with the same path is not added again.
     /// </summary>
     internal static IReadOnlyList<Place> WithBasePlaces(BaseAppOptions options)
     {
@@ -109,11 +109,10 @@ public static class BaseApp
         places.AddRange(own.Where(p => p.Foot));
         if (options.BaseApp.HasFlag(BasePageSet.Account) && own.All(p => p.Path != "/account")) places.Add(new Place("/account", "account.title", Ic.Shield, Permissions.Session, MenuOnly: true));
         // the tool door is in every app (1.3), so its two pages of the person are too, whatever pages of the base the app shows (TOOL-03)
-        if (own.All(p => p.Path != AiToolsPage.Address)) places.Add(new Place(AiToolsPage.Address, "aitools.title", Ic.Key, Permissions.Session, MenuOnly: true));
-        if (own.All(p => p.Path != AiActivityPage.Address)) places.Add(new Place(AiActivityPage.Address, "aiact.title", Ic.Clock, Permissions.Session, MenuOnly: true));
+        // one entry "AI" for the three pages of a person about their AI (tools, what it did, access tokens): they are its tabs, so a member's menu has two entries of the base, not five
+        if (own.All(p => p.Path != AiToolsPage.Address)) places.Add(new Place(AiToolsPage.Address, "aimenu.title", Ic.Bolt, Permissions.Session, Also: [AiActivityPage.Address, AccessTokensPage.Address], MenuOnly: true));
         if (options.BaseApp.HasFlag(BasePageSet.Settings) && own.All(p => p.Path != "/settings/installation")) places.Add(new Place("/settings/installation", "install.title", Ic.Sliders, BasePermissions.Settings, MenuOnly: true));
         if (options.BaseApp.HasFlag(BasePageSet.Settings) && own.All(p => p.Path != "/settings/connections")) places.Add(new Place("/settings/connections", "conn.title", Ic.Globe, BasePermissions.Settings, MenuOnly: true));
-        if (options.BaseApp.HasFlag(BasePageSet.Settings) && own.All(p => p.Path != AccessTokensPage.Address)) places.Add(new Place(AccessTokensPage.Address, "tokens.title", Ic.Key, Permissions.Session, MenuOnly: true));
         if (options.BaseApp.HasFlag(BasePageSet.Settings) && own.All(p => p.Path != ConnectAskPage.Address)) places.Add(new Place(ConnectAskPage.Address, "linkto.title", Ic.Key, BasePermissions.Settings, MenuOnly: true));
         if (options.BaseApp.HasFlag(BasePageSet.Settings) && options.Connect is { Enabled: true } && own.All(p => p.Path != "/settings/connected-apps")) places.Add(new Place("/settings/connected-apps", "connect.apps_title", Ic.Key, BasePermissions.Settings, MenuOnly: true));
         return places;

@@ -8,6 +8,8 @@
  * Since decision 356 every part in kit.css is the owner's Family Design page reproduced value by value (52 px buttons, radius 14 fields, a sliding segmented choice, the pill, the sheet); the tokens give its
  * colours for lavender and follow any other colour. New here: --shc (the colour of the shadows), --hair-2, --danger-tint, --amber, --amber-soft; --sh is chosen per scheme like the reference does.
  *
+ * Dark (decision 361, 2026-12-03; 357 gave the shadows the accent, 360 left them open): the black whisper, black shadows at a low alpha with a trace of the accent (0.06) on cards only, no coloured halo; the dangerous button is red glass; light is unchanged.
+ *
  * ONE variable gives an app its own colour (COLOR-01), in its own app.css, nothing else (a person may choose their own on the settings page, --accent-person, 0.5.1):
  *   :root { --accent-color: #00e5ff; }     any CSS colour: the accent itself (since 0.4.0)
  *   :root { --accent-hue: 152; }           or only an angle on the colour wheel (0 to 360): the look of 0.3
@@ -59,7 +61,7 @@
   --edge: transparent;
   --glass-edge: transparent;
   --track: light-dark(oklch(from var(--accent-base) 0.55 min(c, 0.15) h / 0.13), oklch(from var(--accent-base) 0.8 min(c, 0.12) h / 0.16));     /* the empty part of a bar, the rest of a ring, a dot not yet reached */
-  --glow: light-dark(oklch(from var(--accent-base) 0.55 min(c, 0.18) h / 0.34), oklch(from var(--accent-base) 0.7 min(c, 0.18) h / 0.5));     /* the soft light round what is active */
+  --glow: light-dark(oklch(from var(--accent-base) 0.55 min(c, 0.18) h / 0.34), oklch(from var(--accent-base) 0.7 min(c, 0.18) h / 0.25));     /* the soft light round what is active */
   --seg-track: var(--accent-soft);    /* the track of a segmented choice */
   --field: light-dark(var(--accent-soft), oklch(1 0 0 / 0.05));     /* the fill of an input: the same at rest and in use, only the ring shows the focus */
   --knob: oklch(1 0 0);                                          /* the knob of a switch is white in both schemes */
@@ -78,7 +80,7 @@
   --tertiary-soft: light-dark(oklch(from var(--accent-base) 0.93 min(c, 0.055) calc(h - 55)), oklch(from var(--accent-base) 0.35 min(c, 0.06) calc(h - 55)));
   --on-tertiary-soft: light-dark(oklch(from var(--accent-base) 0.28 min(c, 0.07) calc(h - 55)), oklch(from var(--accent-base) 0.93 min(c, 0.055) calc(h - 55)));
   /* the shadows come from the colour too: --sh is the soft layered shadow of a card, a button or an icon tile (in dark a light top edge and a coloured glow) */
-  --sh-1: light-dark(oklch(from var(--accent-base) 0.42 min(c, 0.14) h / 0.38), oklch(0 0 0 / 0.8));
+  --sh-1: light-dark(oklch(from var(--accent-base) 0.42 min(c, 0.14) h / 0.38), oklch(0 0 0 / 0.22));
   --sh-3: light-dark(oklch(from var(--accent-base) 0.42 min(c, 0.14) h / 0.14), transparent);
 
   /* ---- states: the same in every app (the values of base 0.5.1). Faults are red, warnings amber; the strong amber is for dots, bars and icons next to a text, never for text itself.
@@ -124,7 +126,7 @@
   --blur: blur(20px) saturate(140%);
   --blur-bar: blur(22px) saturate(150%);
   --scrim: light-dark(oklch(from var(--accent-base) 0.2 min(c, 0.03) h / 0.26), oklch(0 0 0 / 0.55));
-  --scrim-block: light-dark(oklch(from var(--accent-base) 0.2 min(c, 0.03) h / 0.42), oklch(0 0 0 / 0.7));       /* behind a blocking dialog (0.5.1): the page is locked, so it is dimmed more */
+  --scrim-block: light-dark(oklch(from var(--accent-base) 0.2 min(c, 0.03) h / 0.42), oklch(from var(--accent-base) calc(l * 0.55) c h / 0.6));       /* behind a blocking dialog (0.5.1): the page is locked, so it is dimmed more */
   --page-bg: radial-gradient(60vmax 40vmax at 10% -5%, var(--blob-1), transparent 70%), radial-gradient(50vmax 40vmax at 100% 100%, var(--blob-2), transparent 70%), linear-gradient(160deg, var(--bg), var(--bg-2));
 
   /* ---- type: Inter Tight, bundled (no other server); the sizes of the Material 3 scale ---- */
@@ -172,7 +174,7 @@
   --shadow-1: none;
   --shadow-2: 0 4px 14px -4px var(--sh-1);
   --shadow-field: none;
-  --shadow-float: var(--sh), 0 24px 50px -22px light-dark(oklch(from var(--accent-base) 0.42 min(c, 0.14) h / 0.45), oklch(0 0 0 / 0.7));     /* what floats */
+  --shadow-float: var(--sh), 0 24px 50px -22px light-dark(oklch(from var(--accent-base) 0.42 min(c, 0.14) h / 0.45), oklch(from var(--accent-base) calc(l * 0.55) c h / 0.6));     /* what floats */
   --shadow-card: var(--sh);     /* a panel: table, chart, folding card */
   --ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent-ink);     /* the focus: a clear ring, only where the focus is (:focus-visible) */
   --shadow-btn: 0 1px 2px var(--sh-3), 0 8px 22px -14px var(--sh-1);                                   /* a button at rest */
@@ -203,10 +205,25 @@
   --hair-2: light-dark(oklch(from var(--accent-base) 0.55 min(c, 0.12) h / 0.13), oklch(from var(--accent-base) 0.8 min(c, 0.1) h / 0.13));
   --sh: 0 14px 34px -20px oklch(from var(--shc) l c h / 0.38), 0 2px 8px -4px oklch(from var(--shc) l c h / 0.14);
 }
+/* dark (the owner, 2026-12-03, decision 361, after 357 and 360): the black whisper. Every shadow is black at a low alpha (the card: top edge, one black drop at 0.30 and only a trace of the accent at 0.06), no coloured halo; light is unchanged; the dangerous button stays red glass (decision 357). The parts are in kit.css */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-scheme="light"]) { --sh: inset 0 1px 0 oklch(1 0 0 / 0.05), 0 18px 40px -20px oklch(0 0 0 / 0.8), 0 10px 34px -18px oklch(from var(--shc) l c h / 0.55); }
+  :root:not([data-scheme="light"]) {
+    --sh: inset 0 1px 0 oklch(1 0 0 / 0.05), 0 12px 30px -22px oklch(0 0 0 / 0.30), 0 10px 30px -22px oklch(from var(--accent-base) l c h / 0.06);
+    --shadow-float: var(--sh);
+    --shadow-btn: 0 4px 12px -8px oklch(0 0 0 / 0.22);
+    --shadow-btn-up: 0 4px 12px -8px oklch(0 0 0 / 0.22);
+    --shadow-fill: inset 0 1px 0 oklch(1 0 0 / 0.22), 0 10px 22px -16px oklch(0 0 0 / 0.20);
+    --shadow-3: 0 24px 70px -34px oklch(0 0 0 / 0.25);
+  }
 }
-:root[data-scheme="dark"] { --sh: inset 0 1px 0 oklch(1 0 0 / 0.05), 0 18px 40px -20px oklch(0 0 0 / 0.8), 0 10px 34px -18px oklch(from var(--shc) l c h / 0.55); }
+:root[data-scheme="dark"] {
+  --sh: inset 0 1px 0 oklch(1 0 0 / 0.05), 0 12px 30px -22px oklch(0 0 0 / 0.30), 0 10px 30px -22px oklch(from var(--accent-base) l c h / 0.06);
+  --shadow-float: var(--sh);
+  --shadow-btn: 0 4px 12px -8px oklch(0 0 0 / 0.22);
+  --shadow-btn-up: 0 4px 12px -8px oklch(0 0 0 / 0.22);
+  --shadow-fill: inset 0 1px 0 oklch(1 0 0 / 0.22), 0 10px 22px -16px oklch(0 0 0 / 0.20);
+  --shadow-3: 0 24px 70px -34px oklch(0 0 0 / 0.25);
+}
 
 @supports (transition-timing-function: linear(0, 1)) {
   :root { --spring: linear(0, 0.2 7%, 0.55 15%, 0.84 25%, 1.03 38%, 1.045 47%, 1.02 60%, 0.997 76%, 1); }

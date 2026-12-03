@@ -357,6 +357,7 @@ var skippedBehaviours = new List<string>();
                 await cdp.Send("Emulation.setDeviceMetricsOverride", new JsonObject { ["width"] = view.Width, ["height"] = Math.Clamp((int)m["height"]!, view.Height, pictures.Count > 0 ? 8000 : 6000), ["deviceScaleFactor"] = pictures.Count > 0 ? view.Scale : 1, ["mobile"] = false });
                 await Task.Delay(150);
             }
+            if (pictures.Count > 0 && page.EndsWith("menu")) { await Eval("document.getElementById('person-menu')?.showPopover()"); await Task.Delay(400); }
             if (takePicture)
             {
                 var shot = await cdp.Send("Page.captureScreenshot", new JsonObject { ["format"] = "png" });
@@ -739,6 +740,8 @@ var skippedBehaviours = new List<string>();
         {
             await Open(address + "/base/catalog");
             await Click("b-dropdown[data-search] .dd-button");
+            // the sheet slides up 24 px (sheet-in); under load it was measured mid-slide, 2 px below the edge, so wait for it to rest
+            await Eval("Promise.all((document.querySelector('.dd-list')?.getAnimations() ?? []).map(a => a.finished)).then(() => 1)");
             var sheet = await Q("(() => { const l = document.querySelector('.dd-list'); if (!l) return null; const b = l.getBoundingClientRect(); return [getComputedStyle(l).position, b.bottom, innerHeight, b.width, innerWidth, document.querySelector('.dd-scrim') !== null, !!l.querySelector('.dd-title')]; })()");
             expect(sheet is not null, "the list did not open");
             expect((string)sheet![0]! == "fixed" && Math.Abs((double)sheet[1]! - (double)sheet[2]!) < 2 && Math.Abs((double)sheet[3]! - (double)sheet[4]!) < 2, $"the list is not a sheet at the bottom of the window ({sheet})");

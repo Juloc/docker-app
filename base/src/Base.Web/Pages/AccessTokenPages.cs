@@ -10,29 +10,37 @@ namespace Base.Web.Pages;
 /// name, the person, what the token may (read only or read and write), when it ends, when it was last used and its state, with a link to take it back. An administrator sees everybody's tokens, anyone else only their own. Never a token, not even its hash.
 /// </summary>
 [Page(AccessTokensPage.Address, Permissions.Session)]
-internal sealed class AccessTokensPage(ListAccessTokens list) : Page
+internal sealed class AccessTokensPage(ListAccessTokens list, BaseAppOptions options) : Page
 {
     public const string Address = "/settings/access-tokens";
 
     private AccessTokenList _tokens = new([], [], false);
     private bool _mayMake;
 
-    private static string StateKind(string state) => state switch { AccessTokenState.Active => "ok", AccessTokenState.Revoked => "danger", _ => "accent" };
+    private static string StateKind(string state) => state switch { AccessTokenState.Active => "ok", AccessTokenState.Revoked => "no", _ => "gone" };
 
-    private static readonly Column<AccessTokenRow>[] Columns =
-    [
-        new("tokens.col.name", static (ref Html h, AccessTokenRow t) => h.Text(t.Name)),
-        new("tokens.col.person", static (ref Html h, AccessTokenRow t) => h.Text(t.PersonName)) { PhoneHide = true },
-        new("tokens.col.access", static (ref Html h, AccessTokenRow t) => { if (t.ReadOnly) Badge.Write(ref h, "tokens.read_only", "accent"); else h.T("tokens.read_write"); }) { PhoneHide = true },
-        new("tokens.col.expires", static (ref Html h, AccessTokenRow t) => h.Moment(t.ExpiresAt)) { PhoneHide = true },
-        new("tokens.col.used", static (ref Html h, AccessTokenRow t) => { if (t.LastUsedAt is { } at) h.Moment(at); else h.T("tokens.never"); }) { From = ColumnFrom.M, PhoneHide = true },
-        new("tokens.col.state", static (ref Html h, AccessTokenRow t) => Badge.Write(ref h, "tokens.state." + t.State, StateKind(t.State))),
-        new("tokens.col.action", static (ref Html h, AccessTokenRow t) =>
+    /// <summary>One token: a key tile (red when it was taken back, amber when it ended), the name, the second line (the person, what it may, when it ends and was last used), its state as a tag and, while it is valid, the way to take it back.</summary>
+    private sealed class TokenRow(AccessTokenRow t) : IComponent
+    {
+        private sealed class Sub(AccessTokenRow t) : IComponent
         {
-            if (t.State != AccessTokenState.Active) return;
-            h.Open(Tag.A); h.SetUrl(Attr.Href, AccessTokensPage.Address + "/", t.Id, "/revoke"); h.T("tokens.revoke"); h.Close(Tag.A);
-        }),
-    ];
+            public void Write(ref Html h)
+            {
+                h.Text(t.PersonName); h.Text(" · ");
+                h.T(t.ReadOnly ? "tokens.read_only" : "tokens.read_write"); h.Text(" · ");
+                h.T("tokens.row_ends", ("date", h.When(t.ExpiresAt))); h.Text(" · ");
+                if (t.LastUsedAt is { } at) h.T("tokens.row_used", ("date", h.When(at))); else h.T("tokens.row_never");
+            }
+        }
+
+        public void Write(ref Html h)
+        {
+            var lead = new Lead(Ic.Key, t.State == AccessTokenState.Revoked ? "d" : t.State == AccessTokenState.Active ? null : "f");
+            // a valid token shows the way to take it back at the right (that says it is valid); one that ended or was taken back shows its tag
+            IComponent end = t.State == AccessTokenState.Active ? new ChipLink(AccessTokensPage.Address + "/" + t.Id.ToString() + "/revoke", "tokens.revoke") : new Badge("tokens.state." + t.State, StateKind(t.State));
+            new FlatRow(null, lead, new Text(t.Name), new Sub(t), end).Write(ref h);
+        }
+    }
 
     public override async ValueTask Load(PageContext c)
     {
@@ -46,8 +54,12 @@ internal sealed class AccessTokensPage(ListAccessTokens list) : Page
     {
         // anyone signed in sees their own tokens and may take them back; making one needs the permission of the settings (decision 352)
         page.Title("tokens.title").Sub("tokens.intro");
-        if (_mayMake) page.Action(new LinkButton(AccessTokensPage.Address + "/new", "tokens.new", ButtonKind.Primary) { IconName = Ic.Plus });
-        page.Add(new Table<AccessTokenRow>(_tokens.Tokens, Columns, "tokens.empty") { LabelKey = "tokens.title", Empty = new EmptyState(Ic.Key, "tokens.empty") });
+        page.Add(AiTabs.Bar(options, Address));
+        if (_tokens.Tokens.Count == 0) { page.Add(new Card(null, _mayMake ? new EmptyState(Ic.Key, "tokens.empty", null, AccessTokensPage.Address + "/new", "tokens.new") : new EmptyState(Ic.Key, "tokens.empty")) { Flush = true }); return; }
+        // making a token is the row at the end of the list, as the reference adds an entry (addrow)
+        var rows = _tokens.Tokens.Select(t => (IComponent)new TokenRow(t)).ToList();
+        if (_mayMake) rows.Add(new El(Tag.Li, new El(Tag.A, new El(Tag.Span, new Icon(Ic.Plus)).Class("dot"), new T("tokens.new")).Class("addrow").Set(Attr.Href, AccessTokensPage.Address + "/new")));
+        page.Add(new Card(null, new RowList([.. rows])) { Flush = true });
     }
 }
 
@@ -90,7 +102,7 @@ internal sealed class AccessTokenNewPage(ListAccessTokens list, CreateAccessToke
             page.AddDialog(new DialogCard("tokens.made_title", AccessTokensPage.Address,
                 [
                     new Notice("warn", new T("tokens.once")),
-                    new Muted(new SayAt("tokens.made_text", "date", made.ExpiresAt, ("name", made.Name), ("person", made.PersonName))),
+                    new Values(("tokens.col.name", new Text(made.Name)), ("tokens.col.person", new Text(made.PersonName)), ("tokens.fact.ends", new Inline<DateTimeOffset>(static (ref Html h, DateTimeOffset at) => h.Moment(at), made.ExpiresAt))),
                     new El(Tag.Div, new CopyText(made.Token, "tokens.copy")).Class("line"),
                 ],
                 [], [new LinkButton(AccessTokensPage.Address, "tokens.done", ButtonKind.Primary)]));
@@ -141,7 +153,24 @@ internal sealed class AccessTokenRevokePage(ListAccessTokens list, RevokeAccessT
     {
         var t = _token;
         page.Title("tokens.revoke_title").AddDialog(new ConfirmDialog("tokens.revoke_title",
-            [new Muted(new El(Tag.Strong, new Text(t?.Name ?? ""))), new Muted(new Text(t?.PersonName ?? "")), new Muted("tokens.revoke_text")],
+            [new Values(("tokens.col.name", new Text(t?.Name ?? "")), ("tokens.col.person", new Text(t?.PersonName ?? "")), ("tokens.fact.ends", new Inline<DateTimeOffset>(static (ref Html h, DateTimeOffset at) => h.Moment(at), t?.ExpiresAt ?? default))), new Muted("tokens.revoke_text")],
             "tokens.revoke", $"{AccessTokensPage.Address}/{t?.Id}/revoke", AccessTokensPage.Address, problem: Form.Problem));
+    }
+}
+
+/// <summary>A box of values to check (the name at the left, the value at the right), as the reference shows what an AI asks for: names and values in a tinted block.</summary>
+internal sealed class Values(params (string KeyText, IComponent Value)[] facts) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("block"u8); h.Class("vals"u8);
+        foreach (var (k, v) in facts)
+        {
+            h.Open(Tag.Div); h.Class("kv"u8);
+            h.Open(Tag.Span); h.Class("k"u8); h.T(k); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("v"u8); v.Write(ref h); h.Close(Tag.Span);
+            h.Close(Tag.Div);
+        }
+        h.Close(Tag.Div);
     }
 }
