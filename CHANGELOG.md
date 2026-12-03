@@ -2,7 +2,7 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## Unreleased
+## 0.1.0 (2026-12-03)
 
 - V1 of the app, the pages of the UI Designer's design: **What runs** (the number of containers, filter chips, every stack with its state and load, the load of the machine, what needs a look), **a stack** (its containers, what it takes, its images, and restart, start and stop for the whole stack), **a container** (live load with the last ten minutes of its processor, details, its log followed live, and its own actions), **the two sheets of an action** (steps with their state, a bar, the result, who confirmed it) and **Updates & Backups** (the newer images of the catalog; backups come in version 2). The numbers, the stacks and the log follow the machine live. Every action asks for a fresh proof, writes a line to the security history when it starts and one when it ends, and refuses the core of the machine and this app itself (`FILTER_PROTECTED`).
 - Review fixes: a restart always starts what it stopped; the filter refuses to write when it cannot find its own container; the logs of the core are for people who may write; logs are cached and rate limited and writes keep a slot.
@@ -14,7 +14,5 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - The page "Databases": the apps' databases on the shared PostgreSQL server with size, connections and limits; make a database and its user (the password is shown once) and remove one (typed confirmation, refused while the app runs), both with a fresh proof. Needs the installer's connection string in `shared-db.conf` in the data folder (or `DOCKER_SHARED_DB`); see `docs/SHARED-DATABASE.md`. A removal clears what another app could do against it or refuses before dropping anything; the installer has no statistics right; `bootstrap.sql` asks for passwords with `\password`.
 - Roles owner and admin; sign-in through the centre as in every app of the family.
 - Base 1.3.0 (the airy look and the Kit, the tool door): the pages keep their layout and take the new look from the base; `Texts/tools.en.txt` describes the two read tools.
-
-## 0.1.0
 
 - Made from base 1.2.0 with `new-app.sh`.

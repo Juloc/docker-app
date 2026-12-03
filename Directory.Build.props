@@ -1,7 +1,7 @@
 <Project>
   <!-- The version of the app, in exactly this one place. /api/health and "About" show it. -->
   <PropertyGroup>
-    <Version>0.1.0-dev.1</Version>
+    <Version>0.1.0</Version>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
