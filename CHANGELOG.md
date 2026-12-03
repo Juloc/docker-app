@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The filter (0.2.0) reads the load of the running containers (`stats`), the last lines of a log (`logs`) and its live follow (`logs.follow`), and starts, stops and restarts one container or one Compose project (`container.*`, `project.*`). Writing is narrow: the only POSTs are start and stop by full id, only for what the filter may show, never for the names and projects of `FILTER_PROTECTED` or the filter's own project, one command at a time, with progress lines and a log line with the checked name. See `docs/DESIGN.md` 4.10.
+
 - Version 0.1.0-dev.1 (first dev pre-release). A workflow builds the app image and the filter image (amd64 and arm64) on a tag; a pre-release tag gets no `latest`. `deploy/server-compose.example.yml` is the shape of a server stack that pulls them.
 - The page "What runs on this machine": each stack and container with its state, health and image fingerprint, and (when the machine has a catalog file) what the catalog knows that is newer.
 - The filter in front of the Docker socket, in its own small container: reads only, its own fixed commands, its own label filter, the caller named by the kernel.

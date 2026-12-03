@@ -1,18 +1,22 @@
 """A fake Docker API on a unix socket, for the filter's tests and for a look at the app without a real Docker (dev/demo.sh). Made-up data only.
 
-It records every request it gets. It answers only GET; any other method is answered 405 and counted in `violations`.
+It records every request it gets. It answers GET, and POST only for the start and stop of a container (recorded in `posts`, and the container's state changes);
+any other method, or a POST to another path, is answered 405 and counted in `violations`.
 """
 import hashlib
 import http.server
 import json
 import os
+import re
 import socketserver
+import struct
 import threading
+import time
 import urllib.parse
 
 
 def cid(n):
-    return ("%064x" % n)
+    return hashlib.sha256(("container-%d" % n).encode()).hexdigest()       # full ids differ from the first characters on, as Docker's do (a short id names one container)
 
 
 def _sha(text):
@@ -29,7 +33,7 @@ def digest(n):
 
 # (n, name, labels, image reference, image id n, status, health, started)
 CONTAINERS = [
-    (1, "/demo-web-1", {"com.docker.compose.project": "demo", "com.docker.compose.service": "web"}, "registry.example.com/demo/web@" + digest(1), 1, "running", "healthy"),
+    (1, "/demo-web-1", {"com.docker.compose.project": "demo", "com.docker.compose.service": "web", "com.docker.compose.depends_on": "db:service_started:false"}, "registry.example.com/demo/web@" + digest(1), 1, "running", "healthy"),
     (2, "/demo-db-1", {"com.docker.compose.project": "demo", "com.docker.compose.service": "db"}, "postgres:18", 2, "running", "healthy"),
     (3, "/app-todo-g1", {"io.julos.kind": "app", "io.julos.app": "todo", "io.julos.gen": "1"}, "registry.example.com/todo@" + digest(3), 3, "running", "unhealthy"),
     (4, "/shop-worker-1", {"com.docker.compose.project": "shop", "com.docker.compose.service": "worker"}, "registry.example.com/shop/worker@" + digest(4), 4, "exited", None),
@@ -50,6 +54,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
+    def handle(self):
+        try:
+            super().handle()
+        except (BrokenPipeError, ConnectionResetError):
+            pass                                 # the filter went away while Docker was still writing: that is what a follow that ends does
+
     def _send(self, status, body, ctype="application/json"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(status)
@@ -58,11 +68,62 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _not_a_read(self):
+    def _not_allowed(self):
         self.server.fake.violations.append((self.command, self.path))
-        self._send(405, {"message": "not a read"})
+        self._send(405, {"message": "not allowed"})
 
-    do_POST = do_PUT = do_DELETE = do_PATCH = do_HEAD = do_OPTIONS = _not_a_read
+    do_PUT = do_DELETE = do_PATCH = do_HEAD = do_OPTIONS = _not_allowed
+
+    def do_POST(self):
+        fake = self.server.fake
+        url = urllib.parse.urlsplit(self.path)
+        m = re.fullmatch(r"/v1\.57/containers/([0-9a-f]{64})/(start|stop)", url.path)
+        if not m:
+            return self._not_allowed()
+        n = next((c[0] for c in CONTAINERS if cid(c[0]) == m.group(1)), None)
+        if n is None:
+            return self._send(404, {"message": "no such container"})
+        fake.posts.append((m.group(2), n, url.query))
+        if fake.fail_posts:
+            return self._send(500, {"message": "boom"})
+        running = fake.status_of(n) == "running"
+        if (m.group(2) == "start") == running:
+            return self._send(304, b"", "text/plain")
+        fake.set_status(n, "running" if m.group(2) == "start" else "exited")
+        self._send(204, b"", "text/plain")
+
+    def _frame(self, stream, text):
+        data = text.encode()
+        return struct.pack(">BxxxI", stream, len(data)) + data
+
+    def _logs(self, n, query):
+        fake = self.server.fake
+        tail = int(query.get("tail", ["100"])[0])
+        lines = [(1, "2026-12-03T10:00:%02d.000000000Z line %d of container %d\n" % (i, i, n)) for i in range(1, fake.log_lines + 1)]
+        lines.append((2, "2026-12-03T10:01:00.000000000Z \x1b[31mred\x1b[0m error\x07 with a bell\n"))
+        lines = lines[-tail:] if tail else []
+        body = b"".join(self._frame(s, t) for s, t in lines)
+        if query.get("follow", ["0"])[0] != "1":
+            return self._send(200, body, "application/vnd.docker.raw-stream")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/vnd.docker.raw-stream")
+        self.end_headers()
+        self.wfile.write(body)
+        self.wfile.flush()
+        for i in range(fake.follow_lines):
+            time.sleep(0.05)
+            self.wfile.write(self._frame(1, "2026-12-03T10:02:%02d.000000000Z new line %d\n" % (i, i)))
+            self.wfile.flush()
+        if fake.follow_hold:
+            time.sleep(fake.follow_hold)
+
+    def _stats(self, n):
+        return {"read": "2026-12-03T10:00:00Z", "secret": SECRET,
+                "cpu_stats": {"cpu_usage": {"total_usage": 1050000}, "system_cpu_usage": 11000000, "online_cpus": 2},
+                "precpu_stats": {"cpu_usage": {"total_usage": 1000000}, "system_cpu_usage": 10000000, "online_cpus": 2},
+                "memory_stats": {"usage": 300 * 2 ** 20, "limit": 2 ** 30, "stats": {"inactive_file": 100 * 2 ** 20}},
+                "networks": {"eth0": {"rx_bytes": 1000 * n, "tx_bytes": 500 * n}, "eth1": {"rx_bytes": 1, "tx_bytes": 2}},
+                "blkio_stats": {"io_service_bytes_recursive": [{"major": 8, "minor": 0, "op": "read", "value": 4096 * n}, {"major": 8, "minor": 0, "op": "Write", "value": 1024 * n}, {"op": "Total", "value": 5}]}}
 
     def do_GET(self):
         fake = self.server.fake
@@ -79,6 +140,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(200, b"OK", "text/plain")
         if path == "/version":
             return self._send(200, {"Version": "29.10.1", "ApiVersion": "1.57", "MinAPIVersion": "1.40", "Os": "linux", "Arch": "amd64", "Components": [{"Name": "x", "Details": {"Secret": SECRET}}]})
+        if path == "/info":
+            return self._send(200, {"NCPU": 4, "MemTotal": 8 * 2 ** 30, "Name": "fake-host", "Secret": SECRET})
         if path == "/containers/json":
             wanted = None
             if "filters" in query and not fake.ignore_filters:
@@ -87,10 +150,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
             for n, name, labels, image, image_n, status, health in CONTAINERS:
                 if wanted is not None and not any(w in labels for w in wanted):
                     continue
+                status = fake.status_of(n)
+                if "all" not in query and status != "running":
+                    continue                     # Docker lists only the running ones unless asked for all
                 rows.append({"Id": cid(n), "Names": [name], "Image": image, "ImageID": iid(image_n), "Labels": labels, "State": status})
             return self._send(200, rows)
+        m = re.fullmatch(r"/containers/([0-9a-f]{64})/(stats|logs)", path)
+        if m:
+            n = next((c[0] for c in CONTAINERS if cid(c[0]) == m.group(1)), None)
+            if n is None:
+                return self._send(404, {"message": "no such container"})
+            return self._send(200, self._stats(n)) if m.group(2) == "stats" else self._logs(n, query)
         if path.startswith("/containers/") and path.endswith("/json"):
             for n, name, labels, image, image_n, status, health in CONTAINERS:
+                status = fake.status_of(n)
                 if path == "/containers/" + cid(n) + "/json":
                     if cid(n) in fake.broken:
                         return self._send(500, {"message": "odd"})
@@ -132,9 +205,21 @@ class FakeDocker:
         self.requests = []
         self.violations = []
         self.broken = set()                  # container ids whose inspect answers 500
+        self.states = {}                     # container number -> status after a start or stop
+        self.posts = []                      # (start or stop, container number, query) of every POST that was allowed
+        self.fail_posts = False              # start and stop answer 500
+        self.log_lines = 5                   # lines of stdout in a log (one line of stderr comes on top)
+        self.follow_lines = 3                # new lines a follow sends after the old ones
+        self.follow_hold = 0                 # seconds a follow stays open after its last line
         self.server = Server(path, Handler)
         self.server.fake = self
         self.thread = threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True)
+
+    def status_of(self, n):
+        return self.states.get(n) or next(c[5] for c in CONTAINERS if c[0] == n)
+
+    def set_status(self, n, status):
+        self.states[n] = status
 
     def start(self):
         self.thread.start()

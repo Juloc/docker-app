@@ -1,6 +1,6 @@
 # The docker app: design
 
-Status: **the design of step D0, reviewed; the owner's answers of 2026-12-02 are in.** Step D1 is built (see `SCOPE.md`); the rest is not. Written on 2026-12-02 by the Jularr coordinator chat for the JulOS chief; the paper review it answers is `SECURITY-REVIEW-D0.md`, the scope beside it is `SCOPE.md`. Where a section says "the first draft" or "the JulOS chief settles", the chief's decisions of 2026-12-02 are in `DECISIONS.md`.
+Status: **the design of step D0, reviewed; the owner's answers of 2026-12-02 are in.** Step D1 is built (see `SCOPE.md`), and so is **V1** (section 4.10: the load, the logs, start and stop, and the pages of the UI Designer); the rest is not. Written on 2026-12-02 by the Jularr coordinator chat for the JulOS chief; the paper review it answers is `SECURITY-REVIEW-D0.md`, the scope beside it is `SCOPE.md`. Where a section says "the first draft" or "the JulOS chief settles", the chief's decisions of 2026-12-02 are in `DECISIONS.md`.
 
 It answers three things:
 
@@ -144,7 +144,25 @@ No command has a field for an image, a fingerprint, a name, a path, a network, a
 - **Creating a volume:** the name must not exist before; after creating, the labels in the answer must be the ones sent. (Docker answers "created" for a volume that already exists and keeps the old labels: probe P7.)
 - **No volume without a name.** Before creating a container the filter reads the image's own list of volume paths. Each must be covered by a mount the filter makes itself, or the create is refused. After creating, the container's mounts must be exactly the ones the filter sent, or the container is removed at once with its nameless volumes (probe P11).
 
-### 4.5 The two kinds of container
+### 4.10 V1: the load, the logs, start and stop of what runs
+
+V1 of the docker app is the "what runs" part (no installs, no updates, no backups: those are V2). It needs the filter to read the load and the logs and to start and stop. These commands exist in the filter today; the table of 4.3 stays the design of the later steps.
+
+| Command | Fields | What the filter does |
+|---|---|---|
+| `stats` | none | the load of every running container it may show, from `GET /containers/{id}/stats` (a look of about a second each, eight at once): CPU in tenths of a per cent of one core, memory without the cache, and the counters of network and disk, which only grow (the app makes rates from two looks); and the machine's cores, memory and the disk Docker lives on |
+| `logs` | name, lines (1 to 200) | the last lines of one container it may show: at most 256 KiB read and 10 seconds. Each line is cut to 500 characters and loses colour codes and control characters |
+| `logs.follow` | name, lines (0 to 200) | the same lines, then the new ones as they come, one JSON line each, for at most two minutes; two at once; the caller asks again. It ends at once when the caller has gone |
+| `container.start`, `container.stop`, `container.restart` | name | one container it may show; progress lines (`begin`, `done`, `unchanged`, `failed` for the phase `stop` or `start`), then one result |
+| `project.start`, `project.stop`, `project.restart` | project | every container of one Compose project, in the order of the Compose label `depends_on` (a container after what it depends on; a stop in the reverse order) |
+
+- **Writing is narrow.** The only POSTs the filter ever sends are `start` and `stop (t=10)` of one container by its full id (`ALLOWED_POST`); a restart is a stop of what runs, then a start of all, in the order above, so the app sees both steps. No field carries an option of Docker, a signal, an image or a command.
+- **Only what the filter may show** can be started or stopped (the same label filter as a read, 4.4 and DECISIONS 10): a container with no family label and no Compose project is `not_found`.
+- **Protected things are refused** with the code `protected`, before Docker is asked for anything: the names and projects of `FILTER_PROTECTED` (comma separated; the root-owned stack file of the machine lists the core's: JulOS, the proxy, the shared database server), and **the filter's own Compose project**, found by its own container id (`HOSTNAME`). So the docker app can never stop itself, its database or the filter. A stack that holds only apps of this machine is free to stop.
+- **One writing command at a time** (`busy` otherwise); a command has 150 seconds in all; a container that does not stop in 10 seconds is killed by Docker.
+- **Audited twice.** The filter logs every command with the checked name and its result code (`filter: container.stop todo-app-1 ok`); the docker app writes its own audit line before it starts and when it ends (section 4.10 of the app: `docker.action`).
+- **Logs are as secret as the program that wrote them.** A log may hold a token that a program printed. The filter cannot tell, so the page of a container's logs needs `docker.read`, which only the owner and the administrator have, and the filter shows the logs of the containers it may show only.
+- **Not here:** `exec`, attach, kill, remove, create, pull. Nothing in V1 builds a container or fetches an image.
 
 | | An app's container | A task container |
 |---|---|---|
@@ -570,7 +588,7 @@ Made from the API description: 168 fields with their nested ones. **33 are sent,
 
 ## Appendix B. The calls of the Docker API (version 1.57)
 
-The API description names 108 calls. **The filter makes 20 of them; the other 88 are never made.**
+The API description names 108 calls. **The filter makes 21 of them (stats came with V1, 4.10); the other 87 are never made.**
 
 | Call | What the filter sends with it |
 |---|---|
@@ -581,7 +599,8 @@ The API description names 108 calls. **The filter makes 20 of them; the other 88
 | `GET /containers/json` | `all`, and `filters` written by the filter: the family's label |
 | `POST /containers/create` | `name`, made by the filter; the body of appendix A |
 | `GET /containers/{id}/json` | nothing |
-| `GET /containers/{id}/logs` | `stdout`, `stderr`, `tail`; never `follow` |
+| `GET /containers/{id}/logs` | `stdout`, `stderr`, `tail`, `timestamps`; `follow` only for `logs.follow` (V1, 4.10) |
+| `GET /containers/{id}/stats` | `stream=false`, `one-shot=false` (V1, 4.10) |
 | `POST /containers/{id}/start` | nothing |
 | `POST /containers/{id}/stop` | `t`, at most 60 |
 | `POST /containers/{id}/kill` | nothing; only for a task past its deadline |
@@ -595,14 +614,14 @@ The API description names 108 calls. **The filter makes 20 of them; the other 88
 | `DELETE /volumes/{name}` | nothing |
 | `GET /networks/{id}` | nothing; only at the filter's start, for `web` and `db` |
 
-**Never made** (88), by area:
+**Never made** (87), by area:
 
 - _ping (1): `HEAD /_ping`
 - auth (1): `POST /auth`
 - build (2): `POST /build`, `POST /build/prune`
 - commit (1): `POST /commit`
 - configs (5): `GET /configs`, `POST /configs/create`, `DELETE /configs/{id}`, `GET /configs/{id}`, `POST /configs/{id}/update`
-- containers (17): `POST /containers/prune`, `GET /containers/{id}/archive`, `HEAD /containers/{id}/archive`, `PUT /containers/{id}/archive`, `POST /containers/{id}/attach`, `GET /containers/{id}/attach/ws`, `GET /containers/{id}/changes`, `POST /containers/{id}/exec`, `GET /containers/{id}/export`, `POST /containers/{id}/pause`, `POST /containers/{id}/rename`, `POST /containers/{id}/resize`, `POST /containers/{id}/restart`, `GET /containers/{id}/stats`, `GET /containers/{id}/top`, `POST /containers/{id}/unpause`, `POST /containers/{id}/update`
+- containers (16): `POST /containers/prune`, `GET /containers/{id}/archive`, `HEAD /containers/{id}/archive`, `PUT /containers/{id}/archive`, `POST /containers/{id}/attach`, `GET /containers/{id}/attach/ws`, `GET /containers/{id}/changes`, `POST /containers/{id}/exec`, `GET /containers/{id}/export`, `POST /containers/{id}/pause`, `POST /containers/{id}/rename`, `POST /containers/{id}/resize`, `POST /containers/{id}/restart` (V1 restarts as a stop and a start), `GET /containers/{id}/top`, `POST /containers/{id}/unpause`, `POST /containers/{id}/update`
 - distribution (1): `GET /distribution/{name}/json`
 - exec (3): `GET /exec/{id}/json`, `POST /exec/{id}/resize`, `POST /exec/{id}/start`
 - images (10): `GET /images/get`, `GET /images/json`, `POST /images/load`, `POST /images/prune`, `GET /images/search`, `GET /images/{name}/attestations`, `GET /images/{name}/get`, `GET /images/{name}/history`, `POST /images/{name}/push`, `POST /images/{name}/tag`

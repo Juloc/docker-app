@@ -30,7 +30,7 @@ Built on the shared base of the app family. base version: **1.3.0** (the copy in
 | `src/DockerApp/Pages/` | One class per page: `Machine/MachinePage.cs` (what runs), `Settings/SettingsPage.cs`. |
 | `src/DockerApp/Components/` | The app's own parts: stopgaps until the base has them (CODE-07), each with its `.css` and `.js` beside it. |
 | `src/DockerApp/Integrations/`, `Workers/` | `FilterClient` (the unix socket to the filter), `CatalogFile` (the local catalog), `MachineSnapshot`; `MachineWatcher` looks at the machine every 20 seconds. |
-| `filter/` | The filter in front of the Docker socket (the one marked sidecar): `filter.py` (Python, standard library only), `test_filter.py` and `fake_docker.py` (run `python3 -m unittest discover -s filter`), its `Dockerfile`. Reads only in D1. |
+| `filter/` | The filter in front of the Docker socket (the one marked sidecar): `filter.py` (Python, standard library only), `test_filter.py` and `fake_docker.py` (run `python3 -m unittest discover -s filter`), its `Dockerfile`. Reads, the load, the logs, and start and stop of what it may show (DESIGN 4.10). |
 | `src/DockerApp/Texts/` | `de.txt` and `en.txt`: every text a person reads. |
 | `src/DockerApp/Assets/` | `app.css`: the accent and what is special to this app. |
 | `tests/DockerApp.Tests/` | `PageBudgetTests` (calls, trips and size of every page) and the app's own tests. |

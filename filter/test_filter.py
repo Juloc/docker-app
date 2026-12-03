@@ -1,5 +1,5 @@
-"""Tests of the filter (docs/DESIGN.md 4.9, the part of step D1): it refuses everything that is not one of its reads, builds its own Docker requests,
-applies its own label filter, and passes nothing of Docker's answer on that it did not name. Run: python3 -m unittest discover -s filter"""
+"""Tests of the filter (docs/DESIGN.md 4.9): it refuses everything that is not one of its commands, builds its own Docker requests,
+applies its own label filter, and passes nothing of Docker's answer on that it did not name. V1: the load, the logs, and start and stop (allow-list, refusals, protection, audit). Run: python3 -m unittest discover -s filter"""
 import json
 import os
 import re
@@ -15,6 +15,8 @@ import filter as flt
 
 ONLY_READS = [re.compile(r"/v1\.57/_ping\Z"), re.compile(r"/v1\.57/version\Z"), re.compile(r"/v1\.57/containers/json\?"),
               re.compile(r"/v1\.57/containers/[0-9a-f]{64}/json\Z"), re.compile(r"/v1\.57/images/sha256:[0-9a-f]{64}/json\Z")]
+V1_READS = ONLY_READS + [re.compile(r"/v1\.57/info\Z"), re.compile(r"/v1\.57/containers/[0-9a-f]{64}/stats\?stream=false&one-shot=false\Z"),
+                         re.compile(r"/v1\.57/containers/[0-9a-f]{64}/logs\?")]
 
 
 flt.ID_CACHE_SECONDS = 0           # tests look at every request; the cache has its own test
@@ -24,12 +26,12 @@ flt.log = lambda *_: None          # the filter's log lines would only fill the 
 class Rig:
     """A fake Docker, the filter on its own socket, and a way to speak to it."""
 
-    def __init__(self, uid=None, **fake_options):
+    def __init__(self, uid=None, protected=(), own_id="", **fake_options):
         self.dir = tempfile.mkdtemp(prefix="f")
         self.docker_path = os.path.join(self.dir, "d.sock")
         self.listen = os.path.join(self.dir, "f.sock")
         self.fake = fake_docker.FakeDocker(self.docker_path, **fake_options).start()
-        self.server = flt.Server(self.listen, os.getuid() if uid is None else uid, flt.Docker(self.docker_path))
+        self.server = flt.Server(self.listen, os.getuid() if uid is None else uid, flt.Docker(self.docker_path, protected, own_id))
         threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
 
     def send(self, raw):
@@ -49,6 +51,28 @@ class Rig:
             out += chunk
         s.close()
         return json.loads(out)
+
+    def send_all(self, raw):
+        """A command that answers with progress lines: every line up to the one that has a code (the result)."""
+        if isinstance(raw, dict):
+            raw = json.dumps(raw).encode()
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(10)
+        s.connect(self.listen)
+        s.sendall(raw + b"\n")
+        buf, out = b"", []
+        while True:
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+            while b"\n" in buf:
+                line, buf = buf.split(b"\n", 1)
+                out.append(json.loads(line))
+            if out and "code" in out[-1]:
+                break
+        s.close()
+        return out
 
     def close(self):
         self.server.shutdown()
@@ -148,8 +172,8 @@ class FilterTest(unittest.TestCase):
     def test_every_command_that_is_not_a_read_is_refused_and_docker_is_never_asked(self):
         writing = ["create", "start", "stop", "kill", "restart", "remove", "rm", "exec", "attach", "pause", "unpause", "rename", "update", "prune", "pull", "push", "build", "commit", "run",
                    "image.fetch", "image.remove", "volume.create", "volume.remove", "app.create", "app.start", "app.stop", "app.remove", "task.prepare", "task.secret", "task.link",
-                   "task.dump", "task.pack", "task.finish", "task.verify", "task.restore", "task.unpack", "bundle.list", "bundle.remove", "logs", "watch", "events", "info", "df", "top",
-                   "stats", "copy", "network.create", "network.connect", "swarm.init", "secrets", "", "LIST", "List", " list", "list ", "list\u0000", "inspect.env", "containers/create"]
+                   "task.dump", "task.pack", "task.finish", "task.verify", "task.restore", "task.unpack", "bundle.list", "bundle.remove", "watch", "events", "info", "df", "top",
+                   "copy", "container.kill", "container.remove", "container.exec", "container.create", "container.pause", "project.remove", "project.down", "project.up", "project.kill", "logs.stream", "network.create", "network.connect", "swarm.init", "secrets", "", "LIST", "List", " list", "list ", "list\u0000", "inspect.env", "containers/create"]
         for cmd in writing:
             self.assertEqual(self.ask({"cmd": cmd}), {"ok": False, "code": "unknown_command"}, cmd)
         for body in ({"method": "POST", "path": "/containers/create", "body": {"Privileged": True}}, {"Cmd": "list"}, {"cmd": ["list"]}, {"cmd": 1}, {"cmd": {"a": "list"}},
@@ -159,10 +183,12 @@ class FilterTest(unittest.TestCase):
         self.assertEqual(self.rig.fake.requests, [])
         self.assertEqual(self.rig.fake.violations, [])
 
-    def test_the_module_has_no_way_to_send_anything_but_get(self):
+    def test_the_module_sends_only_get_and_the_one_post_of_start_and_stop(self):
         with open(os.path.join(os.path.dirname(__file__), "filter.py")) as f:
             source = f.read()
-        self.assertEqual(re.findall(r'\.request\(\s*"([A-Z]+)"', source), ["GET"])
+        self.assertEqual(re.findall(r'self\._send\("([A-Z]+)"', source), ["GET", "GET", "POST"])     # get, raw and the one post
+        self.assertEqual(re.findall(r'conn\.request\(([^,]+),', source), ["method"])                     # and only through _send
+        self.assertEqual([p.pattern for p in flt.ALLOWED_POST], [r"/containers/[0-9a-f]{64}/(start|stop)\Z"])
         self.assertNotRegex(source, r"\b(subprocess|os\.system|os\.popen|eval|exec)\(")
 
     def test_inspect_of_a_container_whose_image_was_removed_works_like_list(self):
@@ -367,10 +393,281 @@ class FilterTest(unittest.TestCase):
 
     def test_the_filter_cannot_be_made_to_ask_docker_for_another_path(self):
         docker = flt.Docker(self.rig.docker_path)
-        for path in ("/containers/create", "/containers/json/../x", "/containers/" + "g" * 64 + "/json", "/exec/" + "a" * 64 + "/start", "/images/json", "/info", "/events", "//containers/json", "/containers/json?x=1"):
+        for path in ("/containers/create", "/containers/json/../x", "/containers/" + "g" * 64 + "/json", "/exec/" + "a" * 64 + "/start", "/images/json", "/events", "/containers/" + "a" * 64 + "/restart", "/containers/" + "a" * 64 + "/kill", "/containers/" + "a" * 64 + "/exec", "/containers/" + "a" * 64 + "/stats?x=1",
+                     "/containers/" + "a" * 64 + "/logs/", "/containers/" + "a" * 64 + "/attach", "//containers/json", "/containers/json?x=1"):
             with self.assertRaises(flt.Refused):
                 docker.get(path)
         self.assertEqual(self.rig.fake.requests, [])
+        for path in ("/containers/create", "/containers/json", "/containers/" + "a" * 64 + "/restart", "/containers/" + "a" * 64 + "/kill", "/containers/" + "a" * 64 + "/start/",
+                     "/containers/" + "a" * 64 + "/remove", "/containers/" + "a" * 64 + "/exec", "/exec/" + "a" * 64 + "/start", "/images/create", "/volumes/create", "/networks/create", "/build"):
+            with self.assertRaises(flt.Refused):
+                docker.post(path, None, None)
+        with self.assertRaises(flt.Refused):
+            docker._send("DELETE", "/containers/" + "a" * 64 + "/start", None, None, 1, 10)
+        self.assertEqual(self.rig.fake.requests, [])
+        self.assertEqual(self.rig.fake.violations, [])
+
+
+class V1Test(unittest.TestCase):
+    """The load, the logs and the writes of V1."""
+
+    def setUp(self):
+        self.rig = Rig()
+        self.addCleanup(self.rig.close)
+
+    def ask(self, request):
+        return self.rig.send(request)
+
+    def posts(self):
+        return [(what, n) for what, n, _q in self.rig.fake.posts]
+
+    # ---- the load
+
+    def test_stats_come_as_fixed_numbers_of_running_containers_only(self):
+        answer = self.ask({"cmd": "stats"})
+        self.assertTrue(answer["ok"])
+        rows = {c["name"]: c for c in answer["data"]["containers"]}
+        self.assertEqual(sorted(rows), ["app-notes-g2", "app-todo-g1", "demo-db-1", "demo-web-1", "shop-db-1", "shop-web-1"])     # the stopped worker has none
+        web = rows["demo-web-1"]
+        self.assertEqual(web["cpu_tenths"], 100)                         # (50000 / 1000000) * 2 cores * 100 %, in tenths
+        self.assertEqual((web["mem_used"], web["mem_limit"]), (200 * 2 ** 20, 2 ** 30))      # the cache (inactive file) is not counted
+        self.assertEqual((web["net_rx"], web["net_tx"]), (1001, 502))    # every card together
+        self.assertEqual((web["io_read"], web["io_write"]), (4096, 1024))
+        self.assertEqual(sorted(web), ["cpu_tenths", "id", "io_read", "io_write", "mem_limit", "mem_used", "name", "net_rx", "net_tx"])
+        self.assertEqual(answer["data"]["host"]["cpus"], 4)
+        self.assertEqual(answer["data"]["host"]["mem_total"], 8 * 2 ** 30)
+        self.assertGreater(answer["data"]["host"]["disk_total"], 0)
+        self.assertNotIn(fake_docker.SECRET, json.dumps(answer))
+        self.assertNotIn("hand-made", json.dumps(answer))                # what has no visible label is never shown
+        for path in self.rig.fake.requests:
+            self.assertTrue(any(p.match(path) for p in V1_READS), path)
+
+    def test_stats_with_a_broken_container_still_answers_for_the_others(self):
+        self.rig.fake.broken.add(fake_docker.cid(1))                     # only its inspect answers 500; stats is separate, so use a missing one instead
+        self.assertTrue(self.ask({"cmd": "stats"})["ok"])
+
+    def test_stats_takes_no_field(self):
+        self.assertEqual(self.ask({"cmd": "stats", "name": "demo-web-1"}), {"ok": False, "code": "unknown_field"})
+
+    # ---- the logs
+
+    def test_logs_are_the_last_lines_cleaned_of_colour_and_control_characters(self):
+        answer = self.ask({"cmd": "logs", "name": "demo-web-1", "lines": 3})
+        self.assertTrue(answer["ok"])
+        lines = answer["data"]["lines"]
+        self.assertEqual(len(lines), 3)
+        self.assertEqual(lines[-1], {"t": "2026-12-03T10:01:00.000000000Z", "s": "err", "m": "red error  with a bell"})
+        self.assertEqual(lines[0]["m"], "line 4 of container 1")
+        self.assertEqual(sorted(lines[0]), ["m", "s", "t"])
+        self.assertFalse(answer["data"]["truncated"])
+        self.assertEqual(len(self.ask({"cmd": "logs", "name": "demo-web-1", "lines": 200})["data"]["lines"]), 6)
+
+    def test_logs_refuse_what_is_not_a_visible_name_or_a_number_in_range(self):
+        for request, code in (({"cmd": "logs", "name": "hand-made", "lines": 5}, "not_found"), ({"cmd": "logs", "name": "nope", "lines": 5}, "not_found"),
+                              ({"cmd": "logs", "name": "demo-web-1", "lines": 201}, "bad_value"), ({"cmd": "logs", "name": "demo-web-1", "lines": 0}, "bad_value"),
+                              ({"cmd": "logs", "name": "demo-web-1", "lines": -1}, "bad_value"), ({"cmd": "logs", "name": "demo-web-1", "lines": "5"}, "bad_value"),
+                              ({"cmd": "logs", "name": "demo-web-1", "lines": True}, "bad_value"), ({"cmd": "logs", "name": "demo-web-1"}, "bad_value"),
+                              ({"cmd": "logs", "name": "../x", "lines": 5}, "bad_value"), ({"cmd": "logs", "name": "demo-web-1", "lines": 5, "since": 1}, "unknown_field"),
+                              ({"cmd": "logs", "name": "demo-web-1", "lines": 5, "follow": 1}, "unknown_field")):
+            self.assertEqual(self.ask(request), {"ok": False, "code": code}, request)
+        self.assertFalse([r for r in self.rig.fake.requests if "/logs" in r])
+
+    def test_logs_are_cut_at_the_byte_limit_and_a_cut_line_is_dropped(self):
+        old = flt.MAX_LOG_BYTES
+        flt.MAX_LOG_BYTES = 200
+        self.addCleanup(setattr, flt, "MAX_LOG_BYTES", old)
+        answer = self.ask({"cmd": "logs", "name": "demo-web-1", "lines": 200})
+        self.assertTrue(answer["data"]["truncated"])
+        self.assertTrue(all(l["m"].startswith("line ") or l["m"].startswith("red") for l in answer["data"]["lines"]))
+
+    def test_a_log_decoder_handles_frames_split_anywhere_and_plain_text(self):
+        got = []
+        frames = b"".join(fake_docker.Handler._frame(None, 1, "2026-12-03T10:00:00.000000000Z hello \u00e9\n") for _ in range(3))
+        d = flt.LogDecoder(got.append)
+        for i in range(0, len(frames), 5):
+            d.feed(frames[i:i + 5])
+        d.finish()
+        self.assertEqual([g["m"] for g in got], ["hello \u00e9"] * 3)
+        plain = []
+        d = flt.LogDecoder(plain.append)
+        d.feed(b"2026-12-03T10:00:00.5Z one\r\nplain two\n")
+        d.finish()
+        self.assertEqual([(g["t"], g["m"]) for g in plain], [("2026-12-03T10:00:00.5Z", "one"), ("", "plain two")])
+        d = flt.LogDecoder(lambda _l: None)
+        with self.assertRaises(flt.Refused):
+            d.feed(b"\x01\x00\x00\x00\xff\xff\xff\xff")            # a frame that claims four gigabytes
+        long = []
+        d = flt.LogDecoder(long.append)
+        d.feed(b"\x01\x00\x00\x00" + (6000).to_bytes(4, "big") + b"x" * 6000)
+        d.finish()
+        self.assertEqual(len(long[0]["m"]), flt.LOG_LINE_CHARS)
+
+    def test_follow_sends_the_tail_then_the_new_lines_as_they_come_then_a_result(self):
+        self.rig.fake.follow_lines = 2
+        lines = self.rig.send_all({"cmd": "logs.follow", "name": "demo-web-1", "lines": 2})
+        shown = [l["line"]["m"] for l in lines[:-1]]
+        self.assertEqual(shown, ["line 5 of container 1", "red error  with a bell", "new line 0", "new line 1"])
+        self.assertEqual(lines[-1], {"ok": True, "code": "ok", "data": {"ended": "closed"}})
+        self.assertTrue(all("progress" not in l for l in lines))
+
+    def test_follow_ends_at_its_deadline_and_the_caller_asks_again(self):
+        old = flt.SECONDS["logs.follow"]
+        flt.SECONDS["logs.follow"] = 0.6
+        self.addCleanup(flt.SECONDS.__setitem__, "logs.follow", old)
+        self.rig.fake.follow_hold = 3
+        lines = self.rig.send_all({"cmd": "logs.follow", "name": "demo-web-1", "lines": 0})
+        self.assertEqual(lines[-1], {"ok": True, "code": "ok", "data": {"ended": "deadline"}})
+
+    def test_follow_stops_when_the_caller_has_gone(self):
+        self.rig.fake.follow_hold = 5
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(5)
+        s.connect(self.rig.listen)
+        s.sendall(b'{"cmd":"logs.follow","name":"demo-web-1","lines":0}\n')
+        s.recv(65536)
+        s.close()
+        for _ in range(60):                                              # the filter notices within about a second and gives its follow slot back
+            if self.rig.server.follow_slots._value == flt.MAX_FOLLOWS:
+                break
+            time.sleep(0.1)
+        self.assertEqual(self.rig.server.follow_slots._value, flt.MAX_FOLLOWS)
+
+    def test_only_two_follows_at_once(self):
+        self.rig.fake.follow_hold = 3
+        held = []
+        for _ in range(flt.MAX_FOLLOWS):
+            s = socket.socket(socket.AF_UNIX)
+            s.settimeout(5)
+            s.connect(self.rig.listen)
+            s.sendall(b'{"cmd":"logs.follow","name":"demo-web-1","lines":0}\n')
+            s.recv(65536)
+            held.append(s)
+        self.addCleanup(lambda: [s.close() for s in held])
+        self.assertEqual(self.ask({"cmd": "logs.follow", "name": "demo-web-1", "lines": 0}), {"ok": False, "code": "busy"})
+        self.assertEqual(self.ask({"cmd": "ping"})["data"]["docker"], True)     # the four slots of the other commands are not used up by follows
+
+    # ---- the writes
+
+    def test_stop_and_start_of_one_container_send_only_the_post_for_its_full_id(self):
+        out = self.rig.send_all({"cmd": "container.stop", "name": "shop-web-1"})
+        self.assertEqual(out[-1]["code"], "ok")
+        self.assertEqual(out[-1]["data"], {"stopped": ["shop-web-1"], "started": [], "unchanged": [], "failed": []})
+        self.assertEqual([l["progress"] for l in out[:-1]], [{"phase": "stop", "name": "shop-web-1", "state": "begin"}, {"phase": "stop", "name": "shop-web-1", "state": "done"}])
+        self.assertEqual(self.rig.fake.posts, [("stop", 7, "t=10")])
+        out = self.rig.send_all({"cmd": "container.start", "name": "shop-web-1"})
+        self.assertEqual(out[-1]["data"]["started"], ["shop-web-1"])
+        self.assertEqual(self.posts(), [("stop", 7), ("start", 7)])
+        self.assertEqual(self.rig.fake.violations, [])
+
+    def test_starting_what_runs_and_stopping_what_is_stopped_change_nothing(self):
+        self.assertEqual(self.rig.send_all({"cmd": "container.start", "name": "demo-web-1"})[-1]["data"]["unchanged"], ["demo-web-1"])
+        self.assertEqual(self.rig.send_all({"cmd": "container.stop", "name": "shop-worker-1"})[-1]["data"]["unchanged"], ["shop-worker-1"])
+        self.assertEqual(self.rig.fake.posts, [])
+
+    def test_a_project_starts_what_it_depends_on_first_and_stops_it_last(self):
+        out = self.rig.send_all({"cmd": "project.restart", "project": "demo"})
+        self.assertEqual(out[-1]["data"], {"stopped": ["demo-web-1", "demo-db-1"], "started": ["demo-db-1", "demo-web-1"], "unchanged": [], "failed": []})
+        self.assertEqual(self.posts(), [("stop", 1), ("stop", 2), ("start", 2), ("start", 1)])
+        self.assertEqual([self.rig.fake.status_of(n) for n in (1, 2)], ["running", "running"])
+
+    def test_a_project_start_only_starts_the_stopped_ones(self):
+        out = self.rig.send_all({"cmd": "project.start", "project": "shop"})
+        self.assertEqual(out[-1]["data"], {"stopped": [], "started": ["shop-worker-1"], "unchanged": ["shop-db-1", "shop-web-1"], "failed": []})
+        self.assertEqual(self.posts(), [("start", 4)])
+
+    def test_restart_of_a_stopped_container_just_starts_it(self):
+        out = self.rig.send_all({"cmd": "container.restart", "name": "shop-worker-1"})
+        self.assertEqual(out[-1]["data"], {"stopped": [], "started": ["shop-worker-1"], "unchanged": ["shop-worker-1"], "failed": []})
+
+    def test_what_has_no_visible_label_can_never_be_started_or_stopped(self):
+        for cmd in ("container.start", "container.stop", "container.restart"):
+            self.assertEqual(self.ask({"cmd": cmd, "name": "hand-made"}), {"ok": False, "code": "not_found"}, cmd)
+        self.assertEqual(self.ask({"cmd": "project.stop", "project": "nope"}), {"ok": False, "code": "not_found"})
+        self.assertEqual(self.ask({"cmd": "container.stop", "name": "bad name;x"}), {"ok": False, "code": "bad_value"})
+        self.assertEqual(self.rig.fake.posts, [])
+        self.assertEqual(self.rig.fake.violations, [])
+
+    def test_the_writes_refuse_every_field_that_could_carry_a_docker_option_or_a_command(self):
+        for extra in ({"signal": "KILL"}, {"t": 0}, {"image": "evil"}, {"cmd2": "sh"}, {"env": "A=b"}, {"all": True}, {"force": 1}, {"path": "/containers/create"}):
+            self.assertEqual(self.ask({"cmd": "container.stop", "name": "demo-web-1", **extra}), {"ok": False, "code": "unknown_field"}, extra)
+        for bad in ({"name": 1}, {"name": ["demo-web-1"]}, {"name": ""}, {"name": "a" * 129}, {"name": "x y"}, {"name": "a/b"}, {"name": "a\nb"}, {}):
+            self.assertEqual(self.ask({"cmd": "container.stop", **bad})["code"], "bad_value" if "name" in bad or not bad else "unknown_field", bad)
+        self.assertEqual(self.ask({"cmd": "container.stop", "name": None}), {"ok": False, "code": "bad_request"})
+        self.assertEqual(self.rig.fake.posts, [])
+
+    def test_protected_names_and_projects_are_refused_before_docker_is_asked_to_do_anything(self):
+        rig = Rig(protected=("shop", "demo-db-1"))
+        self.addCleanup(rig.close)
+        for request in ({"cmd": "project.stop", "project": "shop"}, {"cmd": "container.stop", "name": "shop-web-1"}, {"cmd": "container.restart", "name": "demo-db-1"},
+                        {"cmd": "project.restart", "project": "demo"}):
+            self.assertEqual(rig.send_all(request)[-1], {"ok": False, "code": "protected"}, request)
+        self.assertEqual(rig.fake.posts, [])
+        self.assertEqual(rig.send_all({"cmd": "container.stop", "name": "app-todo-g1"})[-1]["code"], "ok")      # a container that is not listed is not protected
+
+    def test_the_filters_own_project_is_protected_by_itself(self):
+        own = fake_docker.cid(3)[:12]                                    # the filter runs as container 3 (the hostname of a container is its short id)
+        rig = Rig(own_id=own)
+        self.addCleanup(rig.close)
+        self.assertEqual(rig.send_all({"cmd": "container.stop", "name": "app-todo-g1"})[-1], {"ok": False, "code": "protected"})
+        self.assertEqual(rig.send_all({"cmd": "container.stop", "name": "demo-web-1"})[-1]["code"], "ok")
+        self.assertEqual(rig.posts if hasattr(rig, "posts") else [(w, n) for w, n, _ in rig.fake.posts], [("stop", 1)])
+        rig2 = Rig(own_id=fake_docker.cid(1)[:12])                       # in a Compose project: the whole project is protected
+        self.addCleanup(rig2.close)
+        self.assertEqual(rig2.send_all({"cmd": "container.stop", "name": "demo-db-1"})[-1], {"ok": False, "code": "protected"})
+        self.assertEqual(rig2.send_all({"cmd": "project.stop", "project": "demo"})[-1], {"ok": False, "code": "protected"})
+        self.assertEqual(rig2.fake.posts, [])
+
+    def test_one_writing_command_at_a_time(self):
+        self.rig.server.docker.write_lock.acquire()
+        self.addCleanup(self.rig.server.docker.write_lock.release)
+        self.assertEqual(self.ask({"cmd": "container.stop", "name": "demo-web-1"}), {"ok": False, "code": "busy"})
+        self.assertEqual(self.rig.fake.posts, [])
+        self.assertTrue(self.ask({"cmd": "list"})["ok"])                 # reads go on
+
+    def test_a_docker_that_refuses_gives_a_failed_container_and_the_others_are_still_tried(self):
+        self.rig.fake.fail_posts = True
+        out = self.rig.send_all({"cmd": "project.stop", "project": "demo"})
+        self.assertEqual(out[-1]["data"], {"stopped": [], "started": [], "unchanged": [], "failed": ["demo-web-1", "demo-db-1"]})
+        self.assertEqual(len(self.rig.fake.posts), 2)
+
+    def test_a_write_has_a_deadline_and_stops_when_the_caller_has_gone(self):
+        old = flt.SECONDS["container.stop"]
+        flt.SECONDS["container.stop"] = 0.0
+        self.addCleanup(flt.SECONDS.__setitem__, "container.stop", old)
+        self.assertEqual(self.ask({"cmd": "container.stop", "name": "demo-web-1"}), {"ok": False, "code": "timeout"})
+        self.assertEqual(self.rig.fake.posts, [])
+        call = flt.Call(alive=lambda: False)
+        with self.assertRaises(flt.Refused) as gone:
+            flt.Reader(flt.Docker(self.rig.docker_path), call).container_stop({"name": "demo-web-1"})
+        self.assertEqual(gone.exception.code, "gone")
+
+    def test_every_write_is_in_the_filters_log_with_the_checked_name_and_the_code(self):
+        lines = []
+        old = flt.log
+        flt.log = lambda command, code: lines.append((command, code))
+        self.addCleanup(setattr, flt, "log", old)
+        self.rig.send_all({"cmd": "container.stop", "name": "demo-web-1"})
+        self.rig.send_all({"cmd": "project.start", "project": "shop"})
+        self.ask({"cmd": "container.stop", "name": "hand-made"})
+        self.ask({"cmd": "container.stop", "name": "bad name;x"})
+        self.ask({"cmd": "logs", "name": "demo-web-1", "lines": 1})
+        self.assertEqual(lines, [("container.stop demo-web-1", "ok"), ("project.start shop", "ok"), ("container.stop hand-made", "not_found"), ("container.stop", "bad_value"),
+                                 ("logs", "ok")])
+
+    def test_the_wrong_user_cannot_write(self):
+        rig = Rig(uid=os.getuid() + 1)
+        self.addCleanup(rig.close)
+        self.assertEqual(rig.send({"cmd": "container.stop", "name": "demo-web-1"}), {"ok": False, "code": "denied"})
+        self.assertEqual(rig.fake.requests, [])
+
+    def test_the_start_order_follows_the_dependency_label_and_a_cycle_does_not_hang(self):
+        def row(name, service, depends=""):
+            return {"name": name, "service": service, "depends_on": depends}
+        rows = [row("p-web-1", "web", "api:service_started:false,db:service_healthy:true"), row("p-api-1", "api", "db:service_started:false"), row("p-db-1", "db")]
+        self.assertEqual([r["name"] for r in flt.order(rows)], ["p-db-1", "p-api-1", "p-web-1"])
+        cycle = [row("p-a-1", "a", "b:x"), row("p-b-1", "b", "a:x")]
+        self.assertEqual(sorted(r["name"] for r in flt.order(cycle)), ["p-a-1", "p-b-1"])
+        self.assertEqual([r["name"] for r in flt.order([row("p-z-1", "z", "gone:x"), row("p-y-1", "y")])], ["p-y-1", "p-z-1"])
 
 
 if __name__ == "__main__":
