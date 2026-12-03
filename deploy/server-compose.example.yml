@@ -55,6 +55,9 @@ services:
     # the user id of the docker app's image (10020); the kernel's peer user id is the check
     environment:
       FILTER_ALLOWED_UID: "10020"
+      # Names of containers and Compose projects that no start or stop may touch, and whose logs only a person who may write can read: the core of this machine.
+      # Example names; list your own. The filter's own project is protected by itself, and without it the filter must find its own container (its hostname is the short id).
+      FILTER_PROTECTED: "julos,caddy,proxy"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - filter_sock:/run/filter

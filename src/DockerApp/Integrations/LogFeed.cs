@@ -23,9 +23,10 @@ public sealed class LogFeed(FilterClient filter, LiveHub hub, TimeProvider time,
     public const int Keep = 200, First = 100, MaxFollowers = 2;
     private static readonly TimeSpan Idle = TimeSpan.FromSeconds(60), Beat = TimeSpan.FromMilliseconds(500);
 
-    private sealed class Feed(string name)
+    private sealed class Feed(string name, bool trusted)
     {
         public readonly string Name = name;
+        public readonly bool Trusted = trusted;
         public readonly object Gate = new();
         public readonly List<LogLine> Lines = [];
         public readonly CancellationTokenSource Stop = new();
@@ -38,14 +39,15 @@ public sealed class LogFeed(FilterClient filter, LiveHub hub, TimeProvider time,
     private readonly CancellationTokenSource _all = new();
 
     /// <summary>The last lines of a container's log. The first page asks the filter at once (so it is not empty); the follower that keeps it up to date is started when there is room.</summary>
-    public async Task<LogsView> OpenAsync(string name, CancellationToken ct)
+    public async Task<LogsView> OpenAsync(string name, bool trusted, CancellationToken ct)
     {
-        if (!_feeds.TryGetValue(name, out var feed))
+        var key = Key(name, trusted);
+        if (!_feeds.TryGetValue(key, out var feed))
         {
-            var answer = await filter.LogsAsync(name, First, ct);
+            var answer = await filter.LogsAsync(name, First, trusted, ct);
             if (!answer.Ok) return new LogsView(answer.Code, [], false);
             var first = ParseLines(answer.Data);
-            feed = Start(name);
+            feed = Start(name, trusted);
             if (feed is null) return new LogsView(null, first, false);
             lock (feed.Gate) if (feed.Lines.Count == 0) feed.Lines.AddRange(first);       // until the follower's own first lines come
         }
@@ -53,11 +55,21 @@ public sealed class LogFeed(FilterClient filter, LiveHub hub, TimeProvider time,
         lock (feed.Gate) return new LogsView(feed.Error, [.. feed.Lines], true);
     }
 
-    private Feed? Start(string name)
+    /// <summary>A feed of a person who may read protected logs is a feed of its own: what the filter gave to them is never shown to another.</summary>
+    private static string Key(string name, bool trusted) => trusted ? name + "+" : name;
+
+    private readonly object _cap = new();
+
+    private Feed? Start(string name, bool trusted)
     {
-        if (_feeds.Count >= MaxFollowers && !_feeds.ContainsKey(name)) return null;
-        var feed = new Feed(name) { Touched = time.GetUtcNow().UtcTicks };
-        if (!_feeds.TryAdd(name, feed)) return _feeds.TryGetValue(name, out var other) ? other : null;
+        var feed = new Feed(name, trusted) { Touched = time.GetUtcNow().UtcTicks };
+        lock (_cap)                                         // the count and the add are one step: two pages at once cannot both take the last place
+        {
+            var key = Key(name, trusted);
+            if (_feeds.TryGetValue(key, out var other)) return other;
+            if (_feeds.Count >= MaxFollowers) return null;
+            _feeds[key] = feed;
+        }
         _ = Task.Run(() => FollowAsync(feed));
         _ = Task.Run(() => WatchAsync(feed));
         return feed;
@@ -73,7 +85,7 @@ public sealed class LogFeed(FilterClient filter, LiveHub hub, TimeProvider time,
             {
                 lock (feed.Gate) feed.Fresh = true;
                 var began = time.GetTimestamp();
-                var answer = await filter.FollowAsync(feed.Name, First, line => Add(feed, line), linked.Token);
+                var answer = await filter.FollowAsync(feed.Name, First, feed.Trusted, line => Add(feed, line), linked.Token);
                 lock (feed.Gate) { feed.Error = answer.Ok ? null : answer.Code; feed.Dirty = true; }
                 // a follow that ends at once (the container is stopped, the filter is away) is not asked for again in a tight loop
                 if (!answer.Ok) await Task.Delay(TimeSpan.FromSeconds(10), linked.Token);
@@ -82,7 +94,7 @@ public sealed class LogFeed(FilterClient filter, LiveHub hub, TimeProvider time,
         }
         catch (OperationCanceledException) { }
         catch (Exception e) { log.LogWarning(e, "Following the log of a container failed"); }
-        finally { _feeds.TryRemove(new KeyValuePair<string, Feed>(feed.Name, feed)); feed.Stop.Cancel(); }
+        finally { _feeds.TryRemove(new KeyValuePair<string, Feed>(Key(feed.Name, feed.Trusted), feed)); feed.Stop.Cancel(); }
     }
 
     private static void Add(Feed feed, JsonElement line)

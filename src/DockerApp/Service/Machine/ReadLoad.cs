@@ -18,7 +18,8 @@ public sealed class ReadLoad(LoadSnapshot snapshot) : Service<None, LoadView>
     }
 }
 
-public sealed record LogsIn(string Name);
+/// <summary>The container, and whether the person may also read the logs of protected ones (they may write: the owner and the administrator).</summary>
+public sealed record LogsIn(string Name, bool Trusted = false);
 
 /// <summary>
 /// The last lines of a container's log, followed live while the page is open. A log may hold what a program printed (a token, an address), so this is a read that shows secrets: it needs <c>docker.read</c> like every page here, and it is
@@ -32,5 +33,5 @@ public sealed class ReadLogs(LogFeed feed) : Service<LogsIn, LogsView>
 
     protected override Error? Validate(LogsIn input) => FilterClient.NamePattern().IsMatch(input.Name ?? "") ? null : Error.Invalid("invalid", "That is not the name of a container.");
 
-    protected override async ValueTask<Result<LogsView>> Run(Call<LogsIn> c) => await feed.OpenAsync(c.In.Name, c.Ct);
+    protected override async ValueTask<Result<LogsView>> Run(Call<LogsIn> c) => await feed.OpenAsync(c.In.Name, c.In.Trusted, c.Ct);
 }

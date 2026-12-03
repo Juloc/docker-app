@@ -9,7 +9,7 @@ namespace DockerApp.Machine;
 /// One container: what it takes right now (processor, memory, network, disk) and the last ten minutes of its processor, its details, and its log followed live. The three actions are for this container only, each confirmed with a fresh
 /// proof. The load and the log are live regions on their own streams (DECISIONS 36); the log may hold what a program printed, so the page is for those who may read this app at all.
 /// </summary>
-[Page("/containers/{name}", "docker.read", MaxBody = 4096)]
+[Page("/containers/{name}", "docker.read", MaxBody = 4096, KeepOnStepUp = ["do"])]
 public sealed class ContainerPage(ReadMachine read, ReadLoad readLoad, ReadLogs readLogs, StartAction start) : Page
 {
     private MachineView _view = MachineView.NotRead;
@@ -31,7 +31,7 @@ public sealed class ContainerPage(ReadMachine read, ReadLoad readLoad, ReadLogs 
         (_stack, _row) = found;
         var load = await c.Run(readLoad, default);
         if (load.Ok) _load = load.Value;
-        var logs = await c.Run(readLogs, new LogsIn(_name));
+        var logs = await c.Run(readLogs, new LogsIn(_name, _canWrite));
         if (logs.Ok) _logs = logs.Value;
     }
 
@@ -86,7 +86,7 @@ public sealed class ContainerLogsPart(ReadLogs readLogs) : Part
 
     public override async ValueTask Load(PageContext c)
     {
-        var logs = await c.Run(readLogs, new LogsIn(c.Route("name") ?? ""));
+        var logs = await c.Run(readLogs, new LogsIn(c.Route("name") ?? "", c.Allows("docker.write")));
         if (!logs.Ok) { c.Fail(logs.Error!); return; }
         _logs = logs.Value;
     }

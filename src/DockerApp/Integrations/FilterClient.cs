@@ -21,7 +21,7 @@ public sealed partial class FilterClient(IConfiguration configuration)
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(20), ReadLimit = TimeSpan.FromSeconds(15), WriteLimit = TimeSpan.FromSeconds(170), FollowLimit = TimeSpan.FromSeconds(130);
 
     /// <summary>The filter's own pattern for a name (a container or a Compose project).</summary>
-    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")]
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z")]
     public static partial Regex NamePattern();
 
     public string SocketPath => configuration["DOCKER_FILTER_SOCKET"] is { Length: > 0 } p ? p : "/run/filter/filter.sock";
@@ -45,7 +45,7 @@ public sealed partial class FilterClient(IConfiguration configuration)
             w.WriteStartObject();
             w.WriteString("cmd", cmd);
             foreach (var (name, value) in fields)
-                if (value is int n) w.WriteNumber(name, n); else w.WriteString(name, (string)value);
+                if (value is int n) w.WriteNumber(name, n); else if (value is bool b) w.WriteBoolean(name, b); else w.WriteString(name, (string)value);
             w.WriteEndObject();
         }
         stream.WriteByte((byte)'\n');
@@ -55,15 +55,18 @@ public sealed partial class FilterClient(IConfiguration configuration)
     public Task<FilterAnswer> AskAsync(FilterCommand command, CancellationToken ct) => RoundTripAsync(Line(command), Limit, null, ct);
 
     /// <summary>The last lines of a container's log (1 to 200).</summary>
-    public Task<FilterAnswer> LogsAsync(string name, int lines, CancellationToken ct) =>
-        NamePattern().IsMatch(name) && lines is >= 1 and <= 200 ? RoundTripAsync(Line("logs", ("name", name), ("lines", lines)), ReadLimit, null, ct) : Task.FromResult(Failed("bad_value"));
+    public Task<FilterAnswer> LogsAsync(string name, int lines, bool protectedOk, CancellationToken ct) =>
+        NamePattern().IsMatch(name) && lines is >= 1 and <= 200 ? RoundTripAsync(Line("logs", [("name", name), ("lines", lines), .. Trusted(protectedOk)]), ReadLimit, null, ct) : Task.FromResult(Failed("bad_value"));
+
+    /// <summary>The log of a protected container (the core's) may hold setup codes: only a caller who may write says <c>protected_ok</c>; for everybody else the field is left out.</summary>
+    private static (string, object)[] Trusted(bool protectedOk) => protectedOk ? [("protected_ok", true)] : [];
 
     /// <summary>
     /// A log as it grows: <paramref name="onLine"/> gets each line ({t, s, m}) until the filter ends the follow (about two minutes) or the token is cancelled; the answer is the filter's last line.
     /// </summary>
-    public Task<FilterAnswer> FollowAsync(string name, int lines, Action<JsonElement> onLine, CancellationToken ct) =>
+    public Task<FilterAnswer> FollowAsync(string name, int lines, bool protectedOk, Action<JsonElement> onLine, CancellationToken ct) =>
         NamePattern().IsMatch(name) && lines is >= 0 and <= 200
-            ? RoundTripAsync(Line("logs.follow", ("name", name), ("lines", lines)), FollowLimit, p => { if (p.TryGetProperty("line", out var l) && l.ValueKind == JsonValueKind.Object) onLine(l); }, ct)
+            ? RoundTripAsync(Line("logs.follow", [("name", name), ("lines", lines), .. Trusted(protectedOk)]), FollowLimit, p => { if (p.TryGetProperty("line", out var l) && l.ValueKind == JsonValueKind.Object) onLine(l); }, ct)
             : Task.FromResult(Failed("bad_value"));
 
     /// <summary>

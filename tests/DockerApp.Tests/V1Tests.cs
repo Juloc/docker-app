@@ -213,17 +213,17 @@ public class V1Tests
     {
         await using var filter = new FakeFilter();
         var client = Client(filter.Path);
-        foreach (var bad in new[] { "", "a b", "../x", "x;y", "a\"b", "a\nb", "-x", new string('a', 129), "ä" })
+        foreach (var bad in new[] { "", "a b", "../x", "x;y", "a\"b", "a\nb", "ok\n", "-x", new string('a', 129), "ä" })
         {
             Assert.Equal("bad_value", (await client.ActAsync("container", "stop", bad, _ => { }, default)).Code);
-            Assert.Equal("bad_value", (await client.LogsAsync(bad, 10, default)).Code);
-            Assert.Equal("bad_value", (await client.FollowAsync(bad, 10, _ => { }, default)).Code);
+            Assert.Equal("bad_value", (await client.LogsAsync(bad, 10, false, default)).Code);
+            Assert.Equal("bad_value", (await client.FollowAsync(bad, 10, false, _ => { }, default)).Code);
         }
         foreach (var (scope, verb) in new[] { ("pod", "stop"), ("container", "kill"), ("container", "remove"), ("project", "exec"), ("", "") })
             Assert.Equal("bad_value", (await client.ActAsync(scope, verb, "ok", _ => { }, default)).Code);
-        Assert.Equal("bad_value", (await client.LogsAsync("ok", 0, default)).Code);
-        Assert.Equal("bad_value", (await client.LogsAsync("ok", 201, default)).Code);
-        Assert.Equal("bad_value", (await client.FollowAsync("ok", 201, _ => { }, default)).Code);
+        Assert.Equal("bad_value", (await client.LogsAsync("ok", 0, false, default)).Code);
+        Assert.Equal("bad_value", (await client.LogsAsync("ok", 201, false, default)).Code);
+        Assert.Equal("bad_value", (await client.FollowAsync("ok", 201, false, _ => { }, default)).Code);
         Assert.Empty(filter.SeenCommands());
     }
 
@@ -237,13 +237,25 @@ public class V1Tests
         Assert.True(done.Ok);
         Assert.Equal(["stop:demo-web-1:begin", "stop:demo-web-1:done", "stop:demo-db-1:begin", "stop:demo-db-1:done", "start:demo-db-1:begin", "start:demo-db-1:done", "start:demo-web-1:begin", "start:demo-web-1:done"], progress);
         Assert.True((await client.ActAsync("container", "stop", "demo-web-1", _ => { }, default)).Ok);
-        Assert.True((await client.LogsAsync("demo-web-1", 100, default)).Ok);
+        Assert.True((await client.LogsAsync("demo-web-1", 100, false, default)).Ok);
         var lines = new List<string>();
-        Assert.True((await client.FollowAsync("demo-web-1", 100, l => lines.Add(l.GetProperty("m").GetString()!), default)).Ok);
+        Assert.True((await client.FollowAsync("demo-web-1", 100, false, l => lines.Add(l.GetProperty("m").GetString()!), default)).Ok);
         Assert.Equal(["live line"], lines);
         Assert.True((await client.AskAsync(FilterCommand.Stats, default)).Ok);
         Assert.Equal(["{\"cmd\":\"project.restart\",\"project\":\"demo\"}", "{\"cmd\":\"container.stop\",\"name\":\"demo-web-1\"}", "{\"cmd\":\"logs\",\"name\":\"demo-web-1\",\"lines\":100}",
             "{\"cmd\":\"logs.follow\",\"name\":\"demo-web-1\",\"lines\":100}", "{\"cmd\":\"stats\"}"], filter.SeenCommands());
+    }
+
+    [Fact]
+    public async Task Only_a_caller_who_may_write_asks_for_the_logs_of_protected_containers()
+    {
+        await using var filter = new FakeFilter();
+        var client = Client(filter.Path);
+        Assert.True((await client.LogsAsync("demo-web-1", 5, true, default)).Ok);
+        Assert.True((await client.FollowAsync("demo-web-1", 5, true, _ => { }, default)).Ok);
+        Assert.True((await client.LogsAsync("demo-web-1", 5, false, default)).Ok);
+        Assert.Equal(["{\"cmd\":\"logs\",\"name\":\"demo-web-1\",\"lines\":5,\"protected_ok\":true}", "{\"cmd\":\"logs.follow\",\"name\":\"demo-web-1\",\"lines\":5,\"protected_ok\":true}",
+            "{\"cmd\":\"logs\",\"name\":\"demo-web-1\",\"lines\":5}"], filter.SeenCommands());
     }
 
     [Fact]

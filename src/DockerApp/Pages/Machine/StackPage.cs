@@ -9,7 +9,7 @@ namespace DockerApp.Machine;
 /// One stack: its containers with their state and load, what it takes together, its images, and the three actions for the whole stack (restart, start, stop), each confirmed with a fresh proof (the step-up of the service). The chips and the
 /// numbers follow the machine live. A post starts the action as a background job and leads to its page.
 /// </summary>
-[Page("/stacks/{name}", "docker.read", MaxBody = 4096)]
+[Page("/stacks/{name}", "docker.read", MaxBody = 4096, KeepOnStepUp = ["do"])]
 public sealed class StackPage(ReadMachine read, ReadLoad readLoad, StartAction start) : Page
 {
     private MachineView _view = MachineView.NotRead;

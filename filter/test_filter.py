@@ -26,7 +26,9 @@ flt.log = lambda *_: None          # the filter's log lines would only fill the 
 class Rig:
     """A fake Docker, the filter on its own socket, and a way to speak to it."""
 
-    def __init__(self, uid=None, protected=(), own_id="", **fake_options):
+    def __init__(self, uid=None, protected=(), own_id=None, **fake_options):
+        if own_id is None:
+            own_id = fake_docker.cid(11)[:12]          # the filter of these tests is the container "filter-1"
         self.dir = tempfile.mkdtemp(prefix="f")
         self.docker_path = os.path.join(self.dir, "d.sock")
         self.listen = os.path.join(self.dir, "f.sock")
@@ -100,7 +102,7 @@ class FilterTest(unittest.TestCase):
         answer = self.ask({"cmd": "list"})
         self.assertTrue(answer["ok"])
         rows = {c["name"]: c for c in answer["data"]["containers"]}
-        self.assertEqual(sorted(rows), ["app-notes-g2", "app-todo-g1", "demo-db-1", "demo-web-1", "shop-db-1", "shop-web-1", "shop-worker-1"])
+        self.assertEqual(sorted(rows), ["app-notes-g2", "app-todo-g1", "demo-db-1", "demo-web-1", "filter-1", "shop-db-1", "shop-web-1", "shop-worker-1"])
         web = rows["demo-web-1"]
         self.assertEqual((web["stack"], web["service"], web["state"], web["health"], web["running"]), ("demo", "web", "running", "healthy", True))
         self.assertEqual(web["fingerprints"], [fake_docker.digest(1)])
@@ -427,7 +429,7 @@ class V1Test(unittest.TestCase):
         answer = self.ask({"cmd": "stats"})
         self.assertTrue(answer["ok"])
         rows = {c["name"]: c for c in answer["data"]["containers"]}
-        self.assertEqual(sorted(rows), ["app-notes-g2", "app-todo-g1", "demo-db-1", "demo-web-1", "shop-db-1", "shop-web-1"])     # the stopped worker has none
+        self.assertEqual(sorted(rows), ["app-notes-g2", "app-todo-g1", "demo-db-1", "demo-web-1", "filter-1", "shop-db-1", "shop-web-1"])     # the stopped worker has none
         web = rows["demo-web-1"]
         self.assertEqual(web["cpu_tenths"], 100)                         # (50000 / 1000000) * 2 cores * 100 %, in tenths
         self.assertEqual((web["mem_used"], web["mem_limit"]), (200 * 2 ** 20, 2 ** 30))      # the cache (inactive file) is not counted
@@ -668,6 +670,94 @@ class V1Test(unittest.TestCase):
         cycle = [row("p-a-1", "a", "b:x"), row("p-b-1", "b", "a:x")]
         self.assertEqual(sorted(r["name"] for r in flt.order(cycle)), ["p-a-1", "p-b-1"])
         self.assertEqual([r["name"] for r in flt.order([row("p-z-1", "z", "gone:x"), row("p-y-1", "y")])], ["p-y-1", "p-z-1"])
+
+    # ---- review round: a restart finishes, protection fails closed, reads do not starve writes
+
+    def reader(self, call, emit=None, **kw):
+        return flt.Reader(flt.Docker(self.rig.docker_path, kw.get("protected", ()), fake_docker.cid(11)[:12]), call, emit)
+
+    def test_a_restart_whose_caller_leaves_after_the_stop_still_starts_what_it_stopped(self):
+        fake = self.rig.fake
+        call = flt.Call(alive=lambda: not fake.posts)               # the caller is gone as soon as the first stop was sent
+        with self.assertRaises(flt.Refused) as odd:
+            self.reader(call).project_restart({"project": "demo"})
+        self.assertEqual(odd.exception.code, "gone")
+        self.assertEqual(sorted(w for w, n in self.posts()), ["start", "start", "stop"])
+        self.assertIn(("start", 1), self.posts())
+        self.assertIn(("start", 2), self.posts())
+
+    def test_a_restart_that_runs_out_of_time_in_the_stop_phase_still_starts_what_it_stopped(self):
+        self.rig.fake.post_delay = 0.4
+        call = flt.Call(deadline=time.monotonic() + 0.3)
+        with self.assertRaises(flt.Refused) as odd:
+            self.reader(call).project_restart({"project": "demo"})
+        self.assertIn(odd.exception.code, ("timeout", "docker_unavailable"))       # a socket that times out is Docker away
+        self.assertIn(("start", 1), self.posts())
+        self.assertIn(("start", 2), self.posts())
+        self.assertEqual(self.rig.fake.violations, [])
+
+    def test_a_restart_that_never_began_to_stop_changes_nothing_when_the_caller_is_gone(self):
+        with self.assertRaises(flt.Refused):
+            self.reader(flt.Call(alive=lambda: False)).project_restart({"project": "demo"})
+        self.assertEqual(self.rig.fake.posts, [])
+
+    def test_a_filter_that_does_not_know_its_own_container_writes_nothing(self):
+        lines = []
+        old = flt.log
+        flt.log = lambda command, code: lines.append((command, code))
+        self.addCleanup(setattr, flt, "log", old)
+        for own in ("", fake_docker.cid(5)[:12], "0" * 12):          # empty, an unlabelled (so invisible) container, nothing at all
+            rig = Rig(own_id=own)
+            self.addCleanup(rig.close)
+            self.assertEqual(rig.send_all({"cmd": "container.stop", "name": "demo-web-1"})[-1], {"ok": False, "code": "self_unknown"}, own)
+            self.assertEqual(rig.send_all({"cmd": "project.restart", "project": "shop"})[-1], {"ok": False, "code": "self_unknown"}, own)
+            self.assertEqual(rig.fake.posts, [])
+            self.assertEqual(rig.send({"cmd": "logs", "name": "demo-web-1", "lines": 1}), {"ok": False, "code": "self_unknown"})
+            self.assertTrue(rig.send({"cmd": "logs", "name": "demo-web-1", "lines": 1, "protected_ok": True})["ok"])      # the caller that may write is not asked to prove it
+        self.assertTrue(any(c == "self" and "own container not found" in m for c, m in [(a, b) for a, b in lines]))
+
+    def test_a_protected_name_that_is_no_plain_name_is_said_and_dropped(self):
+        import contextlib
+        import io
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            names = flt.parse_protected("julos, caddy,,bad name;x, proxy ")
+        self.assertEqual(names, ["julos", "caddy", "proxy"])
+        self.assertIn("is not a plain name and is ignored", err.getvalue())
+        self.assertNotIn("julos", err.getvalue())
+
+    def test_the_log_of_a_protected_container_or_of_the_filters_own_project_needs_the_right_to_write(self):
+        rig = Rig(protected=("shop",))
+        self.addCleanup(rig.close)
+        for name in ("shop-web-1", "filter-1"):
+            self.assertEqual(rig.send({"cmd": "logs", "name": name, "lines": 2}), {"ok": False, "code": "protected"}, name)
+            self.assertEqual(rig.send({"cmd": "logs", "name": name, "lines": 2, "protected_ok": False}), {"ok": False, "code": "protected"}, name)
+            self.assertEqual(rig.send_all({"cmd": "logs.follow", "name": name, "lines": 0})[-1], {"ok": False, "code": "protected"}, name)
+            self.assertTrue(rig.send({"cmd": "logs", "name": name, "lines": 2, "protected_ok": True})["ok"])
+        self.assertEqual(rig.send({"cmd": "logs", "name": "demo-web-1", "lines": 2})["ok"], True)           # what is not protected is open to every reader
+        self.assertEqual(rig.send({"cmd": "logs", "name": "demo-web-1", "lines": 2, "protected_ok": "yes"})["code"], "bad_value")
+        self.assertTrue(rig.send_all({"cmd": "logs.follow", "name": "shop-web-1", "lines": 0, "protected_ok": True})[-1]["ok"])
+
+    def test_the_last_lines_of_one_container_are_kept_for_a_few_seconds_and_the_rate_is_limited(self):
+        before = len([r for r in self.rig.fake.requests if "/logs" in r])
+        for _ in range(5):
+            self.assertTrue(self.ask({"cmd": "logs", "name": "demo-web-1", "lines": 3})["ok"])
+        self.assertEqual(len([r for r in self.rig.fake.requests if "/logs" in r]) - before, 1)
+        old = flt.LOG_RATE
+        flt.LOG_RATE = (3, 60)
+        self.addCleanup(setattr, flt, "LOG_RATE", old)
+        answers = [self.ask({"cmd": "logs", "name": "demo-web-1", "lines": n})["ok"] for n in range(10, 16)]
+        self.assertEqual(answers, [True, True, False, False, False, False])         # the first read above already counted
+        self.assertEqual(self.ask({"cmd": "logs", "name": "demo-web-1", "lines": 12}), self.ask({"cmd": "logs", "name": "demo-web-1", "lines": 12}))      # a kept answer costs no slot of the rate
+
+    def test_readers_cannot_use_up_the_slot_of_the_writes(self):
+        taken = 0
+        while self.rig.server.slots.acquire(blocking=False):
+            taken += 1
+        self.addCleanup(lambda: [self.rig.server.slots.release() for _ in range(taken)])
+        self.assertEqual(taken, flt.MAX_CONNECTIONS - 1)
+        self.assertEqual(self.ask({"cmd": "list"}), {"ok": False, "code": "busy"})
+        self.assertEqual(self.rig.send_all({"cmd": "container.stop", "name": "demo-web-1"})[-1]["code"], "ok")
 
 
 if __name__ == "__main__":

@@ -39,6 +39,8 @@ CONTAINERS = [
     (4, "/shop-worker-1", {"com.docker.compose.project": "shop", "com.docker.compose.service": "worker"}, "registry.example.com/shop/worker@" + digest(4), 4, "exited", None),
     (7, "/shop-web-1", {"com.docker.compose.project": "shop", "com.docker.compose.service": "web"}, "registry.example.com/shop/web@" + digest(7), 7, "running", "healthy"),
     (8, "/shop-db-1", {"com.docker.compose.project": "shop", "com.docker.compose.service": "db"}, "postgres:18", 2, "running", "healthy"),
+    # the filter's own container (its hostname is the short id): the tests give that id to the filter, which protects this whole project
+    (11, "/filter-1", {"com.docker.compose.project": "filterstack", "com.docker.compose.service": "filter"}, "registry.example.com/filter@" + digest(11), 11, "running", "healthy"),
     (9, "/app-notes-g2", {"io.julos.kind": "app", "io.julos.app": "notes", "io.julos.gen": "2"}, "registry.example.com/notes@" + digest(9), 9, "running", "healthy"),
     # not ours to show: no label of the family and no Compose project; it holds a secret in its environment
     (5, "/hand-made", {}, "alpine:3", 5, "running", None),

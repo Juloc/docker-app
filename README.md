@@ -44,7 +44,7 @@ open "Connect to another app" in the person menu.
 The guard reads Docker through its socket, `/var/run/docker.sock`, and needs the number of the group that owns it. The Compose file says `999`, the usual one;
 if `getent group docker` on your machine shows another number, change it in `docker-compose.yml` before you start.
 
-The guard never starts or stops the stack it belongs to. To protect more (the reverse proxy, a database that everything depends on), list their container names or Compose projects, separated by commas, in its `FILTER_PROTECTED` setting.
+The guard never starts or stops the stack it belongs to. To protect more (the reverse proxy, a database that everything depends on), list their container names or Compose projects, separated by commas, in its `FILTER_PROTECTED` setting (their logs are then only for people who may write).
 
 To use a shared database server, set it up once with `deploy/shared-db/bootstrap.sql` and put the installer's connection string into the file `shared-db.conf` of the app's data volume (see [docs/SHARED-DATABASE.md](docs/SHARED-DATABASE.md)).
 

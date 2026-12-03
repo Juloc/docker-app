@@ -100,5 +100,5 @@ public static class ActionPlan
     }
 
     /// <summary>A word for the outcome of the filter's own refusal or failure, from a closed set (the page chooses its text from it).</summary>
-    public static string Word(string code) => code is "protected" or "not_found" or "busy" or "unreachable" or "timeout" or "denied" or "docker_unavailable" or "docker_refused" or "unhealthy" or "failed" or "ok" ? code : "other";
+    public static string Word(string code) => code is "protected" or "not_found" or "busy" or "unreachable" or "timeout" or "denied" or "docker_unavailable" or "docker_refused" or "unhealthy" or "failed" or "self_unknown" or "ok" ? code : "other";
 }

@@ -46,6 +46,9 @@ MAX_FOLLOWS = 2                          # follow streams at once, on top of the
 WRITE_DEADLINE = 150                     # seconds for one writing command (stop waits at most STOP_GRACE for each container, then Docker kills it)
 STOP_GRACE = 10                          # seconds Docker waits before it kills a container that was asked to stop
 WRITE_TIMEOUT = 40                       # seconds for one start or stop request to Docker
+START_DEADLINE = 60                      # seconds for each start of a restart's second half; it has its own call, so a caller that leaves cannot leave a stack stopped
+LOG_CACHE_SECONDS = 3                    # the last lines of one container are kept this long
+LOG_RATE = (20, 10)                      # at most this many uncached "logs" reads in this many seconds, all containers together
 STATS_THREADS = 8                        # containers asked for their load at once
 MAX_STATS = 100
 
@@ -141,6 +144,13 @@ def parse_line(raw):
     return value
 
 
+class Bool:
+    """A JSON true or false."""
+
+    def match(self, value):
+        return isinstance(value, bool)
+
+
 class Int:
     """A whole number between two bounds (a JSON number, never a string, never a boolean)."""
 
@@ -159,8 +169,8 @@ COMMANDS = {
     "inspect": {"name": NAME},
     "images": {},
     "stats": {},
-    "logs": {"name": NAME, "lines": Int(1, MAX_LOG_LINES)},
-    "logs.follow": {"name": NAME, "lines": Int(0, MAX_LOG_LINES)},
+    "logs": {"name": NAME, "lines": Int(1, MAX_LOG_LINES), "protected_ok": Bool()},
+    "logs.follow": {"name": NAME, "lines": Int(0, MAX_LOG_LINES), "protected_ok": Bool()},
     "container.start": {"name": NAME},
     "container.stop": {"name": NAME},
     "container.restart": {"name": NAME},
@@ -168,6 +178,7 @@ COMMANDS = {
     "project.stop": {"project": NAME},
     "project.restart": {"project": NAME},
 }
+OPTIONAL = {"protected_ok"}              # a field that may be left out (it is then false)
 WRITES = tuple(c for c in COMMANDS if c.startswith(("container.", "project.")))
 # what one command may spend in total; every other command has COMMAND_DEADLINE
 SECONDS = {"logs": LOG_DEADLINE, "logs.follow": FOLLOW_SECONDS, **{c: WRITE_DEADLINE for c in WRITES}}
@@ -183,8 +194,11 @@ def validate(request):
             raise Refused("unknown_field")
     args = {}
     for key, pattern in fields.items():
+        if key in OPTIONAL and key not in request:
+            args[key] = False
+            continue
         value = request.get(key)
-        if isinstance(pattern, Int):
+        if isinstance(pattern, (Int, Bool)):
             ok = pattern.match(value)
         else:
             ok = isinstance(value, str) and pattern.match(value)
@@ -245,6 +259,10 @@ class Docker:
         self.protected = frozenset(protected)                   # names and Compose projects no writing command may touch (the root-owned stack file sets them)
         self.own_id = own_id                                    # the short id of this filter's own container (HOSTNAME): its whole project is protected too
         self.write_lock = threading.Lock()                      # one writing command at a time
+        self.own_names = None                                   # names of this filter's own container and project, once found
+        self.log_cache = {}                                     # (name, lines) -> (when, answer)
+        self.log_reads = []                                     # when the uncached log reads were made
+        self.log_lock = threading.Lock()
 
     def _send(self, method, path, query, call, timeout, limit):
         """One request with the pinned version in front: (status, body, cut). The method and the path must be on the lists, or it is a bug and nothing leaves."""
@@ -738,6 +756,17 @@ class Reader:
     def logs(self, args):
         """The last lines of one visible container: at most 200 lines, 256 KiB read and 10 seconds. Never a live stream (that is logs.follow)."""
         cid = self.find_id(args["name"])
+        self.check_log_allowed(cid, args)
+        key = (args["name"], args["lines"])
+        with self.docker.log_lock:
+            when, kept = self.docker.log_cache.get(key, (0.0, None))
+            if kept is not None and time.monotonic() - when < LOG_CACHE_SECONDS:
+                return kept
+            now = time.monotonic()
+            self.docker.log_reads[:] = [t for t in self.docker.log_reads if now - t < LOG_RATE[1]]
+            if len(self.docker.log_reads) >= LOG_RATE[0]:
+                raise Refused("busy")
+            self.docker.log_reads.append(now)
         query = {"stdout": "1", "stderr": "1", "tail": str(args["lines"]), "timestamps": "1"}
         body, cut = self.docker.raw("/containers/" + cid + "/logs", query, self.call, MAX_LOG_BYTES)
         lines = []
@@ -745,11 +774,26 @@ class Reader:
         decoder.feed(body)
         if not cut:
             decoder.finish()                                    # a cut stream ends in the middle of a line: that line is left out
-        return {"lines": lines[-args["lines"]:], "truncated": cut}
+        answer = {"lines": lines[-args["lines"]:], "truncated": cut}
+        with self.docker.log_lock:
+            self.docker.log_cache[key] = (time.monotonic(), answer)
+            if len(self.docker.log_cache) > 64:
+                self.docker.log_cache.clear()
+        return answer
+
+    def check_log_allowed(self, cid, args):
+        """The log of a protected container (the core's, this filter's own project) may hold setup codes: only a caller that says it may write (protected_ok) gets it."""
+        if args["protected_ok"]:
+            return
+        row = self.container(cid[:64])
+        protected = self.protected_names()                      # fails closed when the filter does not know its own project
+        if row["name"] in protected or (row["stack"] or "") in protected:
+            raise Refused("protected")
 
     def logs_follow(self, args):
         """The last lines, then the new ones as they come, each as one progress line, until the deadline (the caller asks again) or until the caller has gone."""
         cid = self.find_id(args["name"])
+        self.check_log_allowed(cid, args)
         decoder = LogDecoder(lambda line: self.emit({"line": line}))
         try:
             self.docker.follow(cid, args["lines"], self.call, decoder.feed)
@@ -765,11 +809,18 @@ class Reader:
     def protected_names(self):
         """Names and projects that no writing command may touch: the root-owned list, and the filter's own project (found by its own container id)."""
         names = set(self.docker.protected)
-        if self.docker.own_id:
-            for row in self.rows():
-                if row["id"] == self.docker.own_id[:12]:
-                    names.update(x for x in (row["name"], row["stack"]) if x)
-        return names
+        if self.docker.own_names is None:
+            found = set()
+            if self.docker.own_id:
+                for row in self.rows():
+                    if row["id"] == self.docker.own_id[:12]:
+                        found.update(x for x in (row["name"], row["stack"]) if x)
+            if not found:
+                # fail closed: a filter that cannot tell which project is its own could stop itself and the app, so it writes nothing
+                log("self", "own container not found (HOSTNAME is not the short id of a visible container): no start or stop is allowed")
+                raise Refused("self_unknown")
+            self.docker.own_names = frozenset(found)
+        return names | self.docker.own_names
 
     def targets(self, args):
         """The containers a writing command is about, in the order they start (dependencies first); Refused when there are none, or one is protected."""
@@ -787,19 +838,19 @@ class Reader:
             raise Refused("protected")
         return order(chosen)
 
-    def act(self, phase, row):
-        """One start or one stop, with its progress lines; 'done', 'unchanged' or 'failed'. Only the exact ids of a checked, visible row are ever sent."""
+    def act(self, phase, row, cid, call=None, everything_fails_softly=False):
+        """One start or one stop, with its progress lines; 'done', 'unchanged' or 'failed'. Only the exact ids of a checked, visible row are ever sent. The second half of a restart passes its own call and
+        everything_fails_softly, so that nothing stops it from starting what it has stopped."""
         want_running = phase == "start"
         if row["running"] == want_running:
             self.emit({"progress": {"phase": phase, "name": row["name"], "state": "unchanged"}})
             return "unchanged"
         self.emit({"progress": {"phase": phase, "name": row["name"], "state": "begin"}})
-        cid = self.full_id(row["id"])
         query = {"t": str(STOP_GRACE)} if phase == "stop" else None
         try:
-            changed = self.docker.post("/containers/" + cid + "/" + phase, query, self.call)
+            changed = self.docker.post("/containers/" + cid + "/" + phase, query, call or self.call)
         except Refused as odd:
-            if odd.code in ("not_found", "docker_refused"):
+            if odd.code in ("not_found", "docker_refused") or everything_fails_softly:
                 self.emit({"progress": {"phase": phase, "name": row["name"], "state": "failed"}})
                 return "failed"
             raise
@@ -812,15 +863,26 @@ class Reader:
             raise Refused("busy")                               # one writing command at a time
         try:
             rows = self.targets(args)
+            ids = {row["name"]: self.full_id(row["id"]) for row in rows}        # found before anything is stopped
             result = {"stopped": [], "started": [], "unchanged": [], "failed": []}
+            pending = None
             if "stop" in phases:
-                for row in reversed(rows):
-                    state = self.act("stop", row)
-                    result["stopped" if state == "done" else state].append(row["name"])
+                try:
+                    for row in reversed(rows):
+                        state = self.act("stop", row, ids[row["name"]])
+                        result["stopped" if state == "done" else state].append(row["name"])
+                except Refused as odd:
+                    if "start" not in phases:
+                        raise
+                    pending = odd                               # a deadline, a caller that left, Docker away: what was stopped is still started
             if "start" in phases:
                 for row in rows:
-                    state = self.act("start", dict(row, running=row["running"] and "stop" not in phases))
+                    # the second half of a restart has a call of its own: no deadline of the command, no look at the caller
+                    call = Call(deadline=time.monotonic() + START_DEADLINE, alive=None) if "stop" in phases else None
+                    state = self.act("start", dict(row, running=row["running"] and "stop" not in phases), ids[row["name"]], call, "stop" in phases)
                     result["started" if state == "done" else state].append(row["name"])
+            if pending is not None:
+                raise pending
             return result
         finally:
             self.docker.write_lock.release()
@@ -891,7 +953,7 @@ class Handler(socketserver.StreamRequestHandler):
             return self._answer({"ok": False, "code": "too_large" if len(data) > MAX_LINE else "bad_request"})
         # a slot is taken only for the work itself, so slow readers never use one up; a follow has slots of its own, for it can last two minutes
         command = line_command(line)
-        slots = server.follow_slots if command == "logs.follow" else server.slots
+        slots = server.follow_slots if command == "logs.follow" else server.write_slots if command in WRITES else server.slots
         if not slots.acquire(blocking=False):
             return self._answer({"ok": False, "code": "busy"})
         try:
@@ -924,12 +986,27 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     def __init__(self, path, allowed_uid, docker):
         self.allowed_uid = allowed_uid
         self.docker = docker
-        self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS - 1)      # the readers: one of the slots is kept for a write, so reads cannot starve it
+        self.write_slots = threading.BoundedSemaphore(1)
         self.follow_slots = threading.BoundedSemaphore(MAX_FOLLOWS)
         if os.path.lexists(path):
             os.unlink(path)                                     # a stale socket of a run that died
         super().__init__(path, Handler)
         os.chmod(path, 0o666)                                   # the volume is mounted by the docker app only; the kernel's peer user id is the check
+
+
+def parse_protected(text):
+    """The names of FILTER_PROTECTED (comma separated). A name that is no plain name is left out, and said so: a typo must not silently unprotect a stack."""
+    names = []
+    for name in text.split(","):
+        name = name.strip()
+        if not name:
+            continue
+        if NAME.match(name):
+            names.append(name)
+        else:
+            print("filter: FILTER_PROTECTED: the name " + repr(name[:40]) + " is not a plain name and is ignored", file=sys.stderr, flush=True)
+    return names
 
 
 def main():
@@ -946,7 +1023,7 @@ def main():
     except OSError:
         pass                                                    # a volume of another owner: the image's own setting stands
     # FILTER_PROTECTED: names and Compose projects (comma separated) that no start or stop may touch; the stack file of the machine lists the core's. The filter's own project is protected by itself.
-    protected = [n for n in os.environ.get("FILTER_PROTECTED", "").split(",") if NAME.match(n)]
+    protected = parse_protected(os.environ.get("FILTER_PROTECTED", ""))
     server = Server(listen, int(uid), Docker(docker, protected, os.environ.get("HOSTNAME", "")))
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown, daemon=True).start())
     print("filter " + VERSION + " listening, API " + API, file=sys.stderr, flush=True)
