@@ -1,0 +1,4 @@
+# What a model reads about the tools the base itself brings (TOOL-01). English only, written for a model.
+# One line per tool, the key is the name of the tool (the class name in snake case); "tool.argument = text" describes one argument.
+
+read_person_settings = Reads the person's own settings (language, light or dark, colour, and the settings of the app that belong to a person) as key and value. Use it to see how the person has set the app up.

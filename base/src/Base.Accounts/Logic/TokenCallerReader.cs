@@ -1,0 +1,101 @@
+using Base.Data;
+using Base.Service;
+using Npgsql;
+
+namespace Base.Accounts;
+
+/// <summary>What the reader of a bearer token found (<see cref="TokenCallerReader.ReadBearerAsync"/>).</summary>
+public enum BearerOutcome
+{
+    /// <summary>The request carries no bearer token at all (no header, or another scheme): nothing was tried and nothing is counted.</summary>
+    NoCredentials,
+
+    /// <summary>A right token of a person who may use it: <see cref="BearerRead.Caller"/> is set.</summary>
+    Accepted,
+
+    /// <summary>A token that is wrong, unknown, revoked, past its end date, or of a person who is blocked or gone: 401, and counted against the address.</summary>
+    Refused,
+
+    /// <summary>Like <see cref="Refused"/>, and this address has failed so often that it is told to wait (429 with <see cref="BearerRead.WaitSeconds"/>); a RIGHT token is never answered this way.</summary>
+    Locked,
+}
+
+/// <param name="Caller">The caller when the token is right, else null.</param>
+/// <param name="Outcome">What happened.</param>
+/// <param name="WaitSeconds">With <see cref="BearerOutcome.Locked"/>: how long the address waits.</param>
+public readonly record struct BearerRead(Caller? Caller, BearerOutcome Outcome, int WaitSeconds = 0);
+
+/// <summary>
+/// The second reader beside the session reader (1.3, SEC-07, TOOL-02): makes a <see cref="Caller"/> from an access token, for the tool door that comes in the next slice. It is NOT the registered <see cref="ICallerReader"/> (that is the session's);
+/// no page and no service endpoint uses it, so a bearer token never opens a page and a cookie never opens the tool door.
+/// <para>
+/// The token is found by its hash. It counts only while it is not revoked and not past its end date and its person is active and set up (the condition of a session); the caller is that one person with their role, <see cref="Via.Token"/>, the token's name as the
+/// client, and <see cref="Caller.ReadOnly"/> as the token says. It is never confirmed (<see cref="Caller.ConfirmedAt"/> stays null), so a service with a step-up refuses it. <c>last_used_at</c> is written at most once a minute.
+/// </para>
+/// <para>
+/// Wrong tokens are counted per address like a failed sign-in (<see cref="LoginLimiter"/>, the "ip:" policy, its own key), and only failures are ever locked: a right token is looked up and accepted whatever the address has failed before. With 256 random bits
+/// a wrong token is never a guess that could succeed; the count keeps one address from filling the history and the database with them, and tells the door to answer 429.
+/// </para>
+/// </summary>
+public sealed class TokenCallerReader(NpgsqlDataSource write, LoginLimiter limiter) : ICallerReader
+{
+    private const string Root = "{}";   // the path of a jsonb scalar itself: #>> '{}' gives a stored string as plain text
+
+    private static readonly string CallerSql = $"""
+        select t.id, u.id, coalesce(u.roles[1], ''), u.name, t.name, t.read_only,
+               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'lang'),
+               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone'),
+               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone_device'),
+               t.last_used_at is null or t.last_used_at < now() - interval '{AccessTokenStore.TouchMinutes} minutes'
+        from access_tokens t join users u on u.id = t.user_id
+        where t.hash = $1 and t.revoked_at is null and t.expires_at > now() and {AccessTokenStore.PersonUsable}
+        """;
+
+    // for share: a person who is blocked, changed or deleted at the same moment, or a token that is revoked at the same moment, waits for this transaction (or we see the change), so the check cannot go stale before the commit (AUTH-12)
+    private static readonly string HoldsSql = $"""
+        select 1 from access_tokens t join users u on u.id = t.user_id
+        where t.id = $1 and t.user_id = $3 and coalesce(u.roles[1], '') = $2 and t.revoked_at is null and t.expires_at > now() and {AccessTokenStore.PersonUsable}
+        for share of t, u
+        """;
+
+    /// <summary>The key of the wrong-token count of an address: it begins with <c>ip:</c> (the generous policy) and has its own name, so it never shares a count with a sign-in.</summary>
+    public static string LimitKey(string clientKey) => "ip:token:" + clientKey;
+
+    /// <summary>The check inside a write's transaction (AUTH-12) for a caller that came with a token: it still holds and the person still has the role the call started with. Used by the session gate for <see cref="Via.Token"/>.</summary>
+    internal static async ValueTask<bool> HoldsAsync(SqlTx tx, Caller caller, CancellationToken ct) =>
+        (await tx.QueryAsync(HoldsSql, static r => r.GetInt32(0), ct, caller.SessionId, caller.Role, caller.UserId)).Count == 1;
+
+    /// <summary>
+    /// The caller of a token. <paramref name="token"/> is the token itself (without <c>Bearer </c>). A string that cannot be a token of ours is answered without asking the database. This does not count failures: <see cref="ReadBearerAsync"/> does.
+    /// </summary>
+    public async ValueTask<CallerRead> ReadAsync(SqlScope sql, string token, CancellationToken ct)
+    {
+        if (!AccessTokenStore.LooksLikeToken(token)) return default;
+        var rows = await sql.QueryAsync(CallerSql, Read, ct, AccessTokenStore.Hash(token));
+        if (rows.Count != 1) return default;
+        var (caller, touch) = rows[0];
+        if (touch) await write.ExecAsync($"update access_tokens set last_used_at = now() where id = $1 and (last_used_at is null or last_used_at < now() - interval '{AccessTokenStore.TouchMinutes} minutes')", ct, caller.SessionId);
+        return new CallerRead(caller, null);
+    }
+
+    private static (Caller Caller, bool Touch) Read(NpgsqlDataReader r) =>
+        (new Caller(UserId: r.GetGuid(1), Role: r.GetString(2), Name: r.GetString(3), Language: r.TextOrNull(6) ?? Caller.DefaultLanguage, Theme: Caller.DefaultTheme, Accent: null,
+            SessionId: r.GetGuid(0), FormToken: "", ViaHub: false, ConfirmedAt: null, Zone: r.TextOrNull(7) ?? Zones.Device, DeviceZone: r.TextOrNull(8),
+            Via: Via.Token, Client: r.GetString(4), Approved: false, ReadOnly: r.GetBoolean(5)),
+         r.GetBoolean(9));
+
+    /// <summary>
+    /// The caller of an <c>Authorization</c> header, with the count of wrong tokens per address (<paramref name="clientKey"/> is <see cref="ClientAddress.Key"/> of the request's address). Only the scheme <c>Bearer</c> is ours; anything else is
+    /// <see cref="BearerOutcome.NoCredentials"/>. A wrong token is counted and then, once the address has failed too often, answered <see cref="BearerOutcome.Locked"/> instead of <see cref="BearerOutcome.Refused"/>; a right token is accepted always.
+    /// </summary>
+    public async ValueTask<BearerRead> ReadBearerAsync(SqlScope sql, string? authorization, string clientKey, CancellationToken ct)
+    {
+        if (authorization is null || !authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return new BearerRead(null, BearerOutcome.NoCredentials);
+        var token = authorization["Bearer ".Length..].Trim();
+        var key = LimitKey(clientKey);
+        if (token.Length > 0 && (await ReadAsync(sql, token, ct)).Caller is { } caller) return new BearerRead(caller, BearerOutcome.Accepted);
+        limiter.Fail(key);
+        var wait = limiter.WaitSeconds(key);
+        return wait > 0 ? new BearerRead(null, BearerOutcome.Locked, wait) : new BearerRead(null, BearerOutcome.Refused);
+    }
+}

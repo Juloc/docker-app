@@ -62,7 +62,7 @@ public sealed class PostButton(string action, string labelKey) : IComponent
 
     private static void Button(ref Html h, string labelKey, ButtonKind kind, bool mini, string? icon, bool iconOnly, string? name, string? value)
     {
-        h.Open(Tag.Button); ButtonLook.Classes(ref h, kind, iconOnly, false); if (mini) h.Class("mini"u8);
+        h.Open(Tag.Button); ButtonLook.Classes(ref h, kind, iconOnly, false); if (mini) h.Class("sm"u8);
         h.Set(Attr.Type, "submit");
         if (name is not null) { h.Set(Attr.NameOf, name); h.Set(Attr.Value, value ?? ""); }
         ButtonLook.Content(ref h, labelKey, icon, iconOnly);
@@ -72,7 +72,7 @@ public sealed class PostButton(string action, string labelKey) : IComponent
 
     private static void Link(ref Html h, string href, string labelKey, ButtonKind kind, bool mini, string? icon, bool iconOnly)
     {
-        h.Open(Tag.A); ButtonLook.Classes(ref h, kind, iconOnly, false); if (mini) h.Class("mini"u8); h.Set(Attr.Href, href);
+        h.Open(Tag.A); ButtonLook.Classes(ref h, kind, iconOnly, false); if (mini) h.Class("sm"u8); h.Set(Attr.Href, href);
         ButtonLook.Content(ref h, labelKey, icon, iconOnly);
         ButtonLook.Inside(ref h, labelKey, icon, iconOnly);
         h.Close(Tag.A);

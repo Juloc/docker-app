@@ -21,9 +21,9 @@ public sealed record ConnectRedeemResult(ConnectRedeem Outcome, ConnectRedeemed?
 /// </summary>
 public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditStore audit, Permissions permissions)
 {
-    public const string Columns = "id, origin, name, return_uri, scopes, linked_at, revoked_at";
+    public const string Columns = "id, origin, name, return_uri, scopes, linked_at, revoked_at, client_id, base_url";
 
-    public static ConnectedApp Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetFieldValue<string[]>(4), r.GetFieldValue<DateTimeOffset>(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateTimeOffset>(6));
+    public static ConnectedApp Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetFieldValue<string[]>(4), r.GetFieldValue<DateTimeOffset>(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateTimeOffset>(6), r.TextOrNull(7), r.TextOrNull(8));
 
     /// <summary>The statement that finds the connected app of an origin (case does not matter, the origin is lower case anyway).</summary>
     public const string ByOriginSql = $"select {Columns} from connected_apps where lower(origin) = lower($1)";
@@ -40,8 +40,8 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
     {
         var now = clock.GetUtcNow();
         await tx.ExecAsync("delete from connect_codes where lower(origin) = lower($1) or expires_at < $2", ct, grant.Request.Origin, now - ConnectRules.CodeRetention);
-        await tx.ExecAsync("insert into connect_codes (hash, origin, name, return_uri, challenge, scopes, user_id, base_url, created_at, expires_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)", ct,
-            codeHash, grant.Request.Origin, grant.Request.Name, grant.Request.Return, grant.Request.Challenge, grant.Scopes, userId, grant.Iss, now, now + ConnectRules.CodeLifetime);
+        await tx.ExecAsync("insert into connect_codes (hash, origin, name, return_uri, challenge, scopes, user_id, base_url, created_at, expires_at, client_id) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)", ct,
+            codeHash, grant.Request.Origin, grant.Request.Name, grant.Request.Return, grant.Request.Challenge, grant.Scopes, userId, grant.Iss, now, now + ConnectRules.CodeLifetime, grant.Request.ClientId);
     }
 
     /// <summary>The administrator takes a key back (inside the write's transaction): the hash is cleared and the time noted. Null when there is no live app with this id.</summary>
@@ -76,8 +76,8 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
             return result;
         }
 
-        string origin, name, ret, challenge, baseUrl; string[] scopes; Guid userId;
-        await using (var cmd = conn.Cmd(tx, "update connect_codes set used = true, used_at = $2 where hash = $1 and not used and expires_at > $2 returning origin, name, return_uri, challenge, scopes, base_url, user_id", codeHash, now))
+        string origin, name, ret, challenge, baseUrl; string[] scopes; Guid userId; string? clientId;
+        await using (var cmd = conn.Cmd(tx, "update connect_codes set used = true, used_at = $2 where hash = $1 and not used and expires_at > $2 returning origin, name, return_uri, challenge, scopes, base_url, user_id, client_id", codeHash, now))
         await using (var r = await cmd.ExecuteReaderAsync(ct))
         {
             if (!await r.ReadAsync(ct))
@@ -96,7 +96,7 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
                 var revoked = await Revoke(conn, tx, "update connected_apps set key_hash = null, revoked_at = $3 where id = $1 and key_hash = $2 returning " + Columns, ct, id, keyHash, now);
                 return await End(new ConnectRedeemResult(ConnectRedeem.Reused, Known: true, Why: "replayed", Revoked: revoked));
             }
-            origin = r.GetString(0); name = r.GetString(1); ret = r.GetString(2); challenge = r.GetString(3); scopes = r.GetFieldValue<string[]>(4); baseUrl = r.GetString(5); userId = r.GetGuid(6);
+            origin = r.GetString(0); name = r.GetString(1); ret = r.GetString(2); challenge = r.GetString(3); scopes = r.GetFieldValue<string[]>(4); baseUrl = r.GetString(5); userId = r.GetGuid(6); clientId = r.TextOrNull(7);
         }
         // from here the code is used up, also when it is refused
         if (!string.Equals(canonicalReturn, ret, StringComparison.Ordinal) || !ConnectRules.VerifierMatches(verifier, challenge))
@@ -112,8 +112,8 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
         var key = ConnectRules.NewKey();
         var keyHashNew = ConnectRules.Hash(key);
         ConnectedApp app;
-        await using (var up = conn.Cmd(tx, $"insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, granted_by, linked_at) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (lower(origin)) do update set name = excluded.name, return_uri = excluded.return_uri, scopes = excluded.scopes, key_hash = excluded.key_hash, granted_by = excluded.granted_by, linked_at = excluded.linked_at, revoked_at = null returning {Columns}",
-            Ids.New(), origin, name, ret, scopes, keyHashNew, userId, now))
+        await using (var up = conn.Cmd(tx, $"insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, granted_by, linked_at, client_id, base_url) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) on conflict (lower(origin)) do update set name = excluded.name, return_uri = excluded.return_uri, scopes = excluded.scopes, key_hash = excluded.key_hash, granted_by = excluded.granted_by, linked_at = excluded.linked_at, client_id = excluded.client_id, base_url = excluded.base_url, revoked_at = null returning {Columns}",
+            Ids.New(), origin, name, ret, scopes, keyHashNew, userId, now, clientId, baseUrl))
         await using (var ur = await up.ExecuteReaderAsync(ct))
         {
             await ur.ReadAsync(ct);

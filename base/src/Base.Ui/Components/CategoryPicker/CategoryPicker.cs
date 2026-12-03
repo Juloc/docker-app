@@ -78,7 +78,7 @@ public sealed class CategoryPicker(string action, string name, IReadOnlyList<Pic
     public void Write(ref Html h)
     {
         var query = Query?.Trim() ?? "";
-        h.Use("c/CategoryPicker.css"); h.Use("c/CategoryPicker.js");
+        h.Use("c/CategoryPicker.js");
         h.Open(Tag.BPicker); h.Class("cp"u8); if (Multiple) h.Flag(DataMultiple);
         h.AttrT(DataFold, "picker.fold"); h.AttrT(DataUnfold, "picker.unfold"); h.AttrT(DataDoneCount, "picker.done_count"); h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled");
 
@@ -152,7 +152,7 @@ public sealed class CategoryPicker(string action, string name, IReadOnlyList<Pic
 
         h.Open(Tag.Div); h.Class("cp-foot"u8);
         if (CancelHref is not null) { h.Open(Tag.A); h.Class("btn"u8); h.Class("ghost"u8); h.Set(Attr.Href, CancelHref); h.T("common.cancel"); h.Close(Tag.A); }
-        h.Open(Tag.Button); h.Class("btn"u8); h.Class("primary"u8); h.Class("cp-submit"u8); h.Set(Attr.Type, "submit");
+        h.Open(Tag.Button); h.Class("btn"u8); h.Class("go"u8); h.Class("cp-submit"u8); h.Set(Attr.Type, "submit");
         if (Multiple) h.T("picker.done_count", ("n", Selected.Count)); else h.T("picker.choose");
         h.Close(Tag.Button);
         h.Close(Tag.Div);

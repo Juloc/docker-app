@@ -13,7 +13,7 @@ public sealed class AuthCard(Glyph mark, string titleKey, IComponent? line, Erro
     {
         h.Open(Tag.Div); h.Class("auth-card"u8);
         h.Open(Tag.Div); h.Class("auth-head"u8);
-        h.Open(Tag.Span); h.Class("brand-mark"u8); mark.Write(ref h); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("btile"u8); mark.Write(ref h); h.Close(Tag.Span);
         h.Open(Tag.Div);
         h.Open(Tag.H1); h.Class("auth-title"u8); h.T(titleKey); h.Close(Tag.H1);
         if (line is not null) { h.Open(Tag.P); h.Class("auth-line"u8); line.Write(ref h); h.Close(Tag.P); }

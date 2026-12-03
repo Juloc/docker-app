@@ -22,7 +22,7 @@ public sealed class LiveRegion(string name, string address, string? stream, para
     public void Write(ref Html h)
     {
         if (!IsName(name)) throw new ArgumentException("A region name is 1 to 40 characters of a-z, 0-9, dot, dash, underscore.", nameof(name));
-        if (stream is not null) { h.Use("c/LiveRegion.css"); h.Use("c/LiveRegion.js"); }
+        if (stream is not null) { h.Use("c/LiveRegion.js"); }
         h.Open(Tag.BRegion); h.Class("live-region"u8);
         if (stream is not null) { h.Set(DataRegion, name); h.Set(DataSrc, address); h.Set(DataStream, stream); }
         foreach (var part in inner) part.Write(ref h);

@@ -1,8 +1,0 @@
-/* A live feed that follows a stream (LiveFeed.cs, LiveFeed.js): the look is the 0.x look (base.css .feed-*). <b-feed> is the panel itself, so it adds no box. What exists only with script (the pause button, the pulsing dot)
- * shows through (scripting: enabled) from the first paint and holds its room (SHELL-02); without script a feed is the plain list. */
-b-feed { display: block; }
-@media (scripting: none) { b-feed .live-dot, b-feed .feed-toggle { display: none; } }
-b-feed .feed-toggle { flex: none; }
-.feed-toggle .icon { width: 16px; height: 16px; }
-.feed-title-line .badge { margin-left: var(--s2); vertical-align: middle; }
-.feed-title-line a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

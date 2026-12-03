@@ -36,7 +36,7 @@ public sealed class LiveFeed(string labelKey, IReadOnlyList<FeedItem> rows) : IC
         if (Max < 1) throw new ArgumentOutOfRangeException(nameof(Max), "A feed keeps at least one row.");
         var live = Stream is not null;
         var tag = live ? Tag.BFeed : Tag.Section;
-        if (live) { h.Use("c/LiveFeed.css"); h.Use("c/LiveFeed.js"); }
+        if (live) { h.Use("c/LiveFeed.js"); }
         h.Open(tag); h.Class("panel"u8); h.Class("feed"u8); if (!live) h.Class("static"u8);
         if (live)
         {
@@ -53,7 +53,7 @@ public sealed class LiveFeed(string labelKey, IReadOnlyList<FeedItem> rows) : IC
         {
             h.Open(Tag.Span); h.Class("feed-waiting"u8); h.Set(Attr.AriaLive, "polite"); h.Close(Tag.Span);
             // the button exists only with script (LiveFeed.css), and holds its room from the first paint
-            h.Open(Tag.Button); h.Class("btn"u8); h.Class("mini"u8); h.Class("quiet"u8); h.Class("feed-toggle"u8); h.Set(Attr.Type, "button"); h.Set(Attr.AriaPressed, "false");
+            h.Open(Tag.Button); h.Class("btn"u8); h.Class("sm"u8); h.Class("quiet"u8); h.Class("feed-toggle"u8); h.Set(Attr.Type, "button"); h.Set(Attr.AriaPressed, "false");
             Icon.Write(ref h, "pause"); h.Open(Tag.Span); h.T("feed.pause"); h.Close(Tag.Span);
             h.Close(Tag.Button);
         }
@@ -73,7 +73,7 @@ public sealed class LiveFeed(string labelKey, IReadOnlyList<FeedItem> rows) : IC
         h.Open(Tag.Span); h.Class("sr-only"u8); h.T(item.Tone switch { FeedTone.Ok => "feed.tone.ok", FeedTone.Warn => "feed.tone.warn", FeedTone.Danger => "feed.tone.danger", FeedTone.Muted => "feed.tone.muted", _ => "feed.tone.info" }); h.Close(Tag.Span);
         h.Close(Tag.Span);
         h.Open(Tag.Div); h.Class("feed-title-line"u8); if (item.Href is not null) { h.Open(Tag.A); h.Set(Attr.Href, item.Href); h.Text(item.Title); h.Close(Tag.A); } else h.Text(item.Title);
-        if (item.MarkKey is not null) { h.Open(Tag.Span); h.Class("badge"u8); h.T(item.MarkKey); h.Close(Tag.Span); }
+        if (item.MarkKey is not null) { h.Open(Tag.Span); h.Class("badge"u8); h.Class("no"u8); h.T(item.MarkKey); h.Close(Tag.Span); }
         h.Close(Tag.Div);
         if (item.Time is not null) { h.Open(Tag.Span); h.Class("feed-time"u8); h.Text(item.Time); h.Close(Tag.Span); }
         if (item.Sub is not null) { h.Open(Tag.Div); h.Class("feed-sub"u8); h.Text(item.Sub); h.Close(Tag.Div); }

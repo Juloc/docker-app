@@ -16,7 +16,7 @@ public sealed class FoldCard(string titleKey, params IComponent[] body) : ICompo
 
     public void Write(ref Html h)
     {
-        h.Use("c/FoldCard.css");
+        
         h.Open(Tag.Details); h.Class("panel"u8); h.Class("fold-card"u8); if (Open) h.Flag(Attr.Open);
         h.Open(Tag.Summary); h.Class("fold-toggle"u8);
         Icon.Write(ref h, Ic.Down, "fold-chevron");

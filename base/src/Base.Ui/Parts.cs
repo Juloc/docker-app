@@ -18,15 +18,21 @@ public sealed class Notice(string kind, params IComponent[] content) : IComponen
     }
 }
 
-/// <summary>A small label with a state (<c>badge</c> of 0.x): <paramref name="kind"/> is <c>ok</c>, <c>warn</c>, <c>danger</c>, <c>accent</c> or empty.</summary>
+/// <summary>
+/// A small label with a state (<c>badge</c> of 0.x), a tag with a coloured dot: <paramref name="kind"/> is <c>ok</c>, <c>warn</c>, <c>danger</c>, <c>accent</c> or empty (the kinds of 0.x), or a name of the Family Design:
+/// <c>wait</c> (the colour), <c>ok</c>, <c>danger</c>, <c>gone</c> (amber), <c>no</c> (quiet) or <c>fail</c>.
+/// </summary>
 public sealed class Badge(string textKey, string kind = "") : IComponent
 {
     public void Write(ref Html h) => Write(ref h, textKey, kind);
 
+    /// <summary>The class of a kind: the names of 0.x become those of the Family Design (accent is wait, warn is gone, none and tertiary are no).</summary>
+    public static string ClassOf(string kind) => kind switch { "" or "tertiary" => "no", "accent" => "wait", "warn" => "gone", _ => kind };
+
     /// <summary>Straight into the writer, for a cell of a row.</summary>
     public static void Write(ref Html h, string textKey, string kind)
     {
-        h.Open(Tag.Span); h.Class("badge"u8); if (kind.Length > 0) h.Class(kind);
+        h.Open(Tag.Span); h.Class("badge"u8); h.Class(ClassOf(kind));
         h.T(textKey);
         h.Close(Tag.Span);
     }
@@ -46,7 +52,7 @@ public sealed class EmptyState(string icon, string titleKey, string? textKey = n
         if (textKey is not null) { h.Open(Tag.P); h.Class("empty-text"u8); h.T(textKey); h.Close(Tag.P); }
         if (actionHref is not null && actionKey is not null)
         {
-            h.Open(Tag.A); h.Class("btn"u8); h.Class("primary"u8); h.Set(Attr.Href, actionHref);
+            h.Open(Tag.A); h.Class("btn"u8); h.Class("go"u8); h.Set(Attr.Href, actionHref);
             Icon.Write(ref h, actionIcon); h.T(actionKey);
             h.Close(Tag.A);
         }
@@ -61,8 +67,8 @@ public sealed class Card(string? titleKey, params IComponent[] children) : IComp
 
     public void Write(ref Html h)
     {
-        h.Open(Tag.Section); h.Class("card"u8); h.Class(Flush ? "flush"u8 : "stack"u8);
-        if (titleKey is not null) { h.Open(Tag.H2); h.Class("card-title"u8); h.T(titleKey); h.Close(Tag.H2); }
+        h.Open(Tag.Section); h.Class("card"u8); if (!Flush) h.Class("pad"u8); h.Class(Flush ? "flush"u8 : "stack"u8);
+        if (titleKey is not null) { h.Open(Tag.H2); h.Class("ct"u8); h.T(titleKey); h.Close(Tag.H2); }
         foreach (var c in children) c.Write(ref h);
         h.Close(Tag.Section);
     }
@@ -208,19 +214,19 @@ public sealed class DialogCard(string titleKey, string closeHref, IComponent[] b
 {
     public void Write(ref Html h)
     {
-        h.Open(Tag.Dialog); h.Class("dialog"u8); h.Class("as-page"u8);
+        h.Open(Tag.Dialog); h.Class("sheet"u8); h.Class("as-page"u8);
         if (size == 's') h.Class("size-s"u8); else if (size == 'l') h.Class("size-l"u8);
-        h.Set(Attr.AriaLabelledBy, "dialog-title"); h.Flag(Attr.Open);
-        h.Open(Tag.Div); h.Class("dialog-head"u8);
-        h.Open(Tag.H1); h.Class("dialog-title"u8); h.Set(Attr.Id, "dialog-title"); h.T(titleKey); h.Close(Tag.H1);
+        h.Set(Attr.AriaLabelledBy, "sheet-title"); h.Flag(Attr.Open);
+        h.Open(Tag.Div); h.Class("sheet-head"u8);
+        h.Open(Tag.H1); h.Class("sheet-title"u8); h.Set(Attr.Id, "sheet-title"); h.T(titleKey); h.Close(Tag.H1);
         new LinkButton(closeHref, "common.close", ButtonKind.Quiet) { IconName = Ic.X, IconOnly = true }.Write(ref h);
         h.Close(Tag.Div);
-        h.Open(Tag.Div); h.Class("dialog-body"u8);
+        h.Open(Tag.Div); h.Class("sheet-body"u8);
         foreach (var b in body) b.Write(ref h);
         h.Close(Tag.Div);
-        h.Open(Tag.Div); h.Class("dialog-foot"u8);
-        if (start.Length > 0) { h.Open(Tag.Div); h.Class("dialog-foot-start"u8); foreach (var s in start) s.Write(ref h); h.Close(Tag.Div); }
-        h.Open(Tag.Div); h.Class("dialog-foot-end"u8); foreach (var e in end) e.Write(ref h); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("sheet-foot"u8);
+        if (start.Length > 0) { h.Open(Tag.Div); h.Class("sheet-foot-start"u8); foreach (var s in start) s.Write(ref h); h.Close(Tag.Div); }
+        h.Open(Tag.Div); h.Class("sheet-foot-end"u8); foreach (var e in end) e.Write(ref h); h.Close(Tag.Div);
         h.Close(Tag.Div);
         h.Close(Tag.Dialog);
     }
@@ -296,7 +302,7 @@ public sealed class ColorChoice(string labelKey, string hintKey, FormState state
 
     public void Write(ref Html h)
     {
-        h.Use(AccentPresets.SwatchFile); h.Use("c/Color.css"); h.Use("c/Color.js");
+        h.Use(AccentPresets.SwatchFile); h.Use("c/Color.js");
         // after a failed post: what was entered; else the colour the person has now
         var shown = state.Owns(h.FormId) ? (Decide(state.ValueIn(h.FormId, Custom), state.ValueIn(h.FormId, CustomWas), state.ValueIn(h.FormId, Name)) ?? "") : current;
         var preset = shown.Length == 0 || Array.IndexOf(AccentPresets.All, shown) >= 0;

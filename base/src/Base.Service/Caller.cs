@@ -3,14 +3,27 @@ using Base.Data;
 namespace Base.Service;
 
 /// <summary>
+/// Through what a caller came (SEC-07, TOOL-02). <see cref="Browser"/>: the session cookie of a page. <see cref="Token"/>: an access token a person was given (the tool door's own token). <see cref="Hub"/>: the hub's signed statement, through the <c>ai</c> app.
+/// <see cref="Rule"/>: a rule of the hub. In every case the caller is exactly one person with that person's role.
+/// </summary>
+public enum Via { Browser, Token, Hub, Rule }
+
+/// <summary>
 /// Who asks: the person behind the session, with what the page frame and the guard need. A person has exactly one role (SEC-03). Language, theme and
 /// colour are the person's own settings (<c>lang</c>, <c>scheme</c>, <c>accent</c>), with their defaults when none is stored. <see cref="FormToken"/> is the
 /// session's token for plain forms (SEC-04); it is a secret of the session and is never written anywhere but into the hidden field of a form.
 /// <see cref="Zone"/> is the person's choice of time zone (an IANA name, or <c>device</c>, the default) and <see cref="DeviceZone"/> the zone their device told the server; <see cref="Zones"/> makes the zone of them.
 /// <see cref="ConfirmedAt"/> is when the person last proved who they are in this session (AUTH-15), the one fact a service with a step-up asks of the caller.
+/// <para>
+/// <see cref="Via"/>, <see cref="Client"/>, <see cref="Approved"/> and <see cref="ReadOnly"/> say HOW the caller came (1.3, F1 of the system plan). A session caller is always <see cref="Via.Browser"/> with no client, not approved and not read only
+/// (the defaults); only the tool door makes another. No service asks "is this an AI": the framework decides from these, the danger of the service and the approval (the tool door, the next slice).
+/// For a caller that came with an access token <see cref="SessionId"/> is the id of the TOKEN (the gate checks it in its own table, never in the sessions), <see cref="FormToken"/> is empty (there is no form) and <see cref="ConfirmedAt"/> is always null (a token never confirms who a person is).
+/// <see cref="ViaHub"/> is something else: the person's session was made by signing in through the hub.
+/// </para>
 /// </summary>
 public sealed record Caller(
-    Guid UserId, string Role, string Name, string Language, string Theme, string? Accent, Guid SessionId, string FormToken, bool ViaHub, DateTimeOffset? ConfirmedAt = null, string Zone = Zones.Device, string? DeviceZone = null)
+    Guid UserId, string Role, string Name, string Language, string Theme, string? Accent, Guid SessionId, string FormToken, bool ViaHub, DateTimeOffset? ConfirmedAt = null, string Zone = Zones.Device, string? DeviceZone = null,
+    Via Via = Via.Browser, string? Client = null, bool Approved = false, bool ReadOnly = false)
 {
     public const string DefaultLanguage = "system", DefaultTheme = "auto";
 }

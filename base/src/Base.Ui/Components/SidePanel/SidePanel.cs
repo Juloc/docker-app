@@ -26,7 +26,7 @@ public sealed class SidePanel(string closeHref, params IComponent[] body) : ICom
     public void Write(ref Html h)
     {
         if (TitleKey is null && Title is null && LabelKey is null) throw new InvalidOperationException("A panel has a title or a label, or a screen reader cannot name it.");
-        h.Use("c/SidePanel.css"); h.Use("c/SidePanel.js");
+        h.Use("c/SidePanel.js");
         h.Open(Tag.BPanel);
         h.Open(Tag.Aside); h.Class("side-panel"u8); if (Held) h.Class("held"u8); h.Set(Attr.Role, "complementary"); h.Set(Attr.Tabindex, "-1");
         if (TitleKey is not null || Title is not null) h.Set(Attr.AriaLabelledBy, "side-panel-title"); else h.AttrT(Attr.AriaLabel, LabelKey!);

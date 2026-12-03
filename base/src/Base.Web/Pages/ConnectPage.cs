@@ -30,7 +30,7 @@ internal sealed class ConnectPage(ReadConnectedApp readApp, GrantConnect grant, 
     private (ConnectRequest? Request, string? Error) Read(PageContext c)
     {
         string? One(string name) => c.QueryOnce(name);
-        return ConnectRules.Check(One("app"), One("return"), One("want"), One("state"), One("code_challenge"), One("code_challenge_method"), options.Scopes);
+        return ConnectRules.Check(One("app"), One("return"), One("want"), One("state"), One("code_challenge"), One("code_challenge_method"), options.Scopes, One("client_id"));
     }
 
     public override async ValueTask Load(PageContext c)
@@ -87,6 +87,7 @@ internal sealed class ConnectPage(ReadConnectedApp readApp, GrantConnect grant, 
             new Muted(_request.GivenName is null ? "connect.no_name" : "connect.given_name"),
         };
         if (_request.GivenName is not null) items.Add(new El(Tag.P, new Text(_request.GivenName)).Class("muted"));
+        if (_request.ClientId is not null) items.Add(new El(Tag.P, new T("connect.client_id"), new Text(" "), new El(Tag.Code, new Text(_request.ClientId))).Class("muted"));
         if (_existing is not null)
         {
             var known = _existing.RevokedAt is null ? "connect.known" : "connect.known_revoked";

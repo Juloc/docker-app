@@ -45,6 +45,9 @@ public static partial class ConnectRules
 
     public static bool ChallengeOk(string? challenge) => challenge is not null && ChallengeShape().IsMatch(challenge);
 
+    /// <summary>The id an asking app says the hub knows it by (<c>client_id</c> of the connect request): the plain id of an app (kebab-case, C-18), at most 64 characters. A claim only, see <see cref="ConnectedApp.ClientId"/>.</summary>
+    public static bool ClientIdOk(string? id) => id is { Length: >= 1 and <= 64 } && id[0] != '-' && id[^1] != '-' && !id.Contains("--", StringComparison.Ordinal) && id.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
+
     public static bool ScopeNameOk(string? name) => name is { Length: >= 1 and <= 40 } && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-');
 
     public static bool TokenShape(string? s) => s is { Length: >= 22 and <= 128 } && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '~' or '-');
@@ -115,8 +118,8 @@ public static partial class ConnectRules
 
     /// <summary>Whether a request that came back from a form or a service is exactly what <see cref="Check"/> makes of its own fields (origin and return belong together, the return is canonical, the want is known).</summary>
     public static bool IsConsistent(ConnectRequest r, IReadOnlyList<ConnectScope> declared) =>
-        Check(r.GivenName, r.Return, string.Join(",", r.Want), r.State, r.Challenge, "S256", declared).Request is { } rebuilt
-        && rebuilt.GivenName == r.GivenName && rebuilt.Return == r.Return && rebuilt.Origin == r.Origin && rebuilt.State == r.State && rebuilt.Challenge == r.Challenge && rebuilt.Want.SequenceEqual(r.Want);
+        Check(r.GivenName, r.Return, string.Join(",", r.Want), r.State, r.Challenge, "S256", declared, r.ClientId).Request is { } rebuilt
+        && rebuilt.GivenName == r.GivenName && rebuilt.ClientId == r.ClientId && rebuilt.Return == r.Return && rebuilt.Origin == r.Origin && rebuilt.State == r.State && rebuilt.Challenge == r.Challenge && rebuilt.Want.SequenceEqual(r.Want);
 
     /// <summary>Appends fields to an address (an existing query stays); the values are encoded and a missing value is left out.</summary>
     public static string WithQuery(string uri, params (string Key, string? Value)[] fields)
@@ -138,8 +141,9 @@ public static partial class ConnectRules
     /// Checks what the app proposes; the request, or a short text (English, for the error page of the granter, never a redirect). Nothing is fetched. <c>want</c>: at least one scope the app declared; unknown ones are passed over, so a granter and an asker
     /// may know different scopes.
     /// </summary>
-    public static (ConnectRequest? Request, string? Error) Check(string? app, string? ret, string? want, string? state, string? challenge, string? challengeMethod, IReadOnlyList<ConnectScope> declared)
+    public static (ConnectRequest? Request, string? Error) Check(string? app, string? ret, string? want, string? state, string? challenge, string? challengeMethod, IReadOnlyList<ConnectScope> declared, string? clientId = null)
     {
+        if (clientId is not null && !ClientIdOk(clientId)) return (null, "client_id: kebab-case, 1 to 64 characters: lower case letters, digits and single dashes, not at the start or the end (C-18).");
         var name = string.IsNullOrWhiteSpace(app) ? null : app.Trim();
         if (name is not null && NameProblem(name) is { } np) return (null, np);
         if (ret is null) return (null, "return is missing.");
@@ -152,6 +156,6 @@ public static partial class ConnectRules
         if (wanted.Length == 0) return (null, "want: at least one of " + string.Join(", ", known) + " is required.");
         var canonical = Canonical(ret)!;
         if (canonical.Length > MaxReturn) return (null, "return: the address is too long.");       // the canonical form is what is stored and checked again at Allow
-        return (new ConnectRequest(name, canonical, OriginOf(ret)!, state!, challenge!, wanted), null);
+        return (new ConnectRequest(name, canonical, OriginOf(ret)!, state!, challenge!, wanted, clientId), null);
     }
 }

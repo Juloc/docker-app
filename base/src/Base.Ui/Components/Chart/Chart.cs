@@ -164,7 +164,7 @@ public sealed class Chart(string id, IReadOnlyList<ChartSeries> series, IReadOnl
         for (var i = 0; i < n; i++) { var sum = 0.0; foreach (var v in points[i].Values) sum += v; if (sum > topSum) topSum = sum; }
         var top = ChartMath.NiceMax(topSum, whole);
 
-        h.Use("c/Chart.css"); h.Use("c/Chart.js");
+        h.Use("c/Chart.js");
         h.Open(Tag.Figure); h.Class("panel"u8); h.Class("chart"u8);
         if (TitleKey is not null || Actions is not null)
         {

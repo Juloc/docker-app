@@ -1,2 +1,0 @@
-/* <b-region>: the element itself takes no room of its own, so the piece inside lays out as if the element were not there */
-b-region { display: contents; }

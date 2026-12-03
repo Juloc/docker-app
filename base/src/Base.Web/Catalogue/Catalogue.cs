@@ -100,7 +100,6 @@ internal sealed class CatalogueView(string? only = null) : IComponent
 {
     public void Write(ref Html h)
     {
-        h.Use(CatalogueFiles.Style);
         // ?only=<slug>: one example alone (to look at it, to picture it); a slug that is none shows the whole page
         if (only is not null && Catalogue.Entries.FirstOrDefault(e => e.Id == only) is { } single)
         {

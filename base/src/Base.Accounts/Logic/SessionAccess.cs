@@ -60,8 +60,12 @@ public sealed class SessionAccess(SessionStore sessions) : ICallerReader, ISessi
 
     /// <summary>One statement: clears the proof of the session if there is one. The row lock makes the first of two simultaneous calls the one that gets it.</summary>
     public async ValueTask<bool> SpendProofAsync(SqlTx tx, Caller caller, CancellationToken ct) =>
+        caller.Via == Via.Browser &&         // a token never confirms who a person is: it has no proof to spend
         await tx.ExecAsync("update sessions set confirmed_at = null where id = $1 and confirmed_at is not null", ct, caller.SessionId) == 1;
 
+    /// <remarks>A caller that came with a token (1.3) is checked in the token's own table, a caller of the hub's statement in the table of the connected app's key (and the person), never in the sessions; a way in that is not built yet (<c>Rule</c>) holds for nothing.</remarks>
     public async ValueTask<bool> HoldsAsync(SqlTx tx, Caller caller, CancellationToken ct) =>
-        (await tx.QueryAsync(HoldsSql, static r => r.GetInt32(0), ct, caller.SessionId, caller.Role)).Count == 1;
+        caller.Via == Via.Token ? await TokenCallerReader.HoldsAsync(tx, caller, ct)
+        : caller.Via == Via.Hub ? await HubCallerReader.HoldsAsync(tx, caller, ct)
+        : caller.Via == Via.Browser && (await tx.QueryAsync(HoldsSql, static r => r.GetInt32(0), ct, caller.SessionId, caller.Role)).Count == 1;
 }

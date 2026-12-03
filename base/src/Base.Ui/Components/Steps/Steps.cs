@@ -35,7 +35,7 @@ public sealed class FlowSteps(string labelKey, string current, params FlowStep[]
     {
         var at = 0;
         for (var i = 0; i < items.Length; i++) if (items[i].Key == current) { at = i; break; }
-        h.Use("c/Steps.css");
+        
         h.Open(Tag.Ol); h.Class("flow-steps"u8); h.AttrT(Attr.AriaLabel, labelKey);
         for (var i = 0; i < items.Length; i++)
         {

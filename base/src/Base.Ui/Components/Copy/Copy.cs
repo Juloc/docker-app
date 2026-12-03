@@ -12,13 +12,13 @@ public sealed class CopyText(string text, string labelKey = "copy.label") : ICom
 
     public void Write(ref Html h)
     {
-        h.Use("c/Copy.css"); h.Use("c/Copy.js");
+        h.Use("c/Copy.js");
         h.Open(Tag.BCopy); h.Class("copy"u8); h.Set(DataIcons, h.Icons.File);
         if (h.Icons.Filled) h.Set(DataPack, "filled");
         h.AttrT(DataDone, "copy.done"); h.AttrT(DataFailed, "copy.failed");
         h.Open(Tag.Code); h.Class("secret"u8); h.Class("copy-text"u8); h.Text(text); h.Close(Tag.Code);
         // the button is made by the script (Copy.js): without script there is nothing that could not work. Its room is held by the stylesheet.
-        h.Open(Tag.Button); h.Class("btn"u8); h.Class("mini"u8); h.Class("quiet"u8); h.Class("icon-only"u8); h.Class("copy-btn"u8);
+        h.Open(Tag.Button); h.Class("btn"u8); h.Class("sm"u8); h.Class("quiet"u8); h.Class("icon-only"u8); h.Class("copy-btn"u8);
         h.Set(Attr.Type, "button"); h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey); h.Flag(Attr.Hidden);
         Icon.Write(ref h, Ic.Copy);
         h.Close(Tag.Button);

@@ -10,7 +10,7 @@ public enum ChangeDirection { Up, Down, Flat }
 public readonly record struct NumberChange(string Text, ChangeDirection Direction, string Tone = "");
 
 /// <summary>
-/// A number box (<c>numberBox()</c> of 0.x): a tonal icon square, a big number and a small label; with <paramref name="href"/> the box is a link (the list that the number counts). The value is a whole
+/// A number box (<c>numberBox()</c> of 0.x), one third of the number trio (<c>.trio</c>): a big number and a small label under it (the icon is not drawn); with <paramref name="href"/> the box is a link (the list that the number counts). The value is a whole
 /// number the page has already, or a text of the app's own (<c>new NumberBox(icon, "1.3 GB", label)</c>: bytes, a per cent); <see cref="Change"/> adds the change against before. A count a list must not make itself comes in a <see cref="Part"/> (see <see cref="Deferred"/>).
 /// </summary>
 public sealed class NumberBox : IComponent
@@ -30,11 +30,9 @@ public sealed class NumberBox : IComponent
     public void Write(ref Html h)
     {
         var tag = _href is null ? Tag.Div : Tag.A;
-        h.Open(tag); h.Class("number-box"u8);
+        h.Open(tag);
         if (_href is not null) h.Set(Attr.Href, _href);
-        h.Open(Tag.Span); h.Class("number-icon"u8); Icon.Write(ref h, _icon); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("number-text"u8);
-        h.Open(Tag.Strong); h.Class("number-value"u8);
+        h.Open(Tag.B);
         if (_text is not null) h.Text(_text); else h.Number(_value);
         if (Change is { } c)
         {
@@ -45,9 +43,8 @@ public sealed class NumberBox : IComponent
             h.Text(c.Text);
             h.Close(Tag.Span);
         }
-        h.Close(Tag.Strong);
-        h.Open(Tag.Span); h.Class("number-label"u8); h.T(_labelKey); h.Close(Tag.Span);
-        h.Close(Tag.Span);
+        h.Close(Tag.B);
+        h.Open(Tag.Span); h.T(_labelKey); h.Close(Tag.Span);
         h.Close(tag);
     }
 }
@@ -60,7 +57,7 @@ public sealed class NumberStrip(string labelKey, params NumberBox[] boxes) : ICo
     public void Write(ref Html h)
     {
         if (boxes.Length is 0 or > 4) throw new ArgumentException("A strip holds one to four boxes.", nameof(boxes));
-        h.Open(Tag.Div); h.Class("number-strip"u8); h.Class("grid"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Open(Tag.Div); h.Class("trio"u8); if (boxes.Length != 3) h.Class(boxes.Length switch { 1 => "n1"u8, 2 => "n2"u8, _ => "n4"u8 }); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var box in boxes) box.Write(ref h);
         h.Close(Tag.Div);
     }

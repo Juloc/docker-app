@@ -12,6 +12,8 @@ internal static class HubModule
         services.AddSingleton<HubSettingsStore>();
         services.AddSingleton(sp => new HubDirectory(sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<HubTokens>();
+        services.AddSingleton<StatementReplays>();          // the tool door's statements of the hub, used once (SEC-07, TOOL-03)
+        services.AddSingleton<HubStatementReader>();
         services.AddSingleton<HubFlowStore>();
         services.AddSingleton<HubSignIn>();
         services.TryAddSingleton<ConnectClient>(_ => new ConnectClient());      // the asking half of connect (CONTRACT-03); a test registers one with a handler before this

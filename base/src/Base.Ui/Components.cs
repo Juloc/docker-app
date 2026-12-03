@@ -172,6 +172,6 @@ public sealed class QuietLink(string href, string labelKey) : IComponent
 {
     public void Write(ref Html h)
     {
-        h.Open(Tag.A); h.Class("quiet"u8); h.Set(Attr.Href, href); h.T(labelKey); h.Close(Tag.A);
+        h.Open(Tag.A); h.Class("quiet-link"u8); h.Set(Attr.Href, href); h.T(labelKey); h.Close(Tag.A);
     }
 }

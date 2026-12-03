@@ -59,7 +59,7 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// <summary>What the app is, in a sentence people read (English required, German expected). The app's name when not given.</summary>
     public Localized? Description { get; init; }
 
-    /// <summary>The icon of the app: a name from the icon file of the base (<c>Base.Ui/Icons/icons.svg</c>).</summary>
+    /// <summary>The icon of the app: a name from the icon file of the base (<c>Base.Ui/Kit/icons.svg</c>).</summary>
     public string Icon { get; init; } = "grid";
 
     /// <summary>
@@ -109,6 +109,11 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// The key an app gets is checked by the app's own doors with <see cref="ConnectedApps"/> (SEC-07).
     /// </summary>
     public ConnectOptions? Connect { get; init; }
+
+    /// <summary>
+    /// The limits of the tool door <c>POST /api/mcp/v1</c> that every app has (TOOL-02, TOOL-05): the requests of a token a minute, the size of an answer and of a request, the tools of a page of the list. The defaults suit an app; a value out of range stops the start.
+    /// </summary>
+    public ToolDoorOptions Tools { get; init; } = new();
 }
 
 /// <summary>

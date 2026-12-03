@@ -4,6 +4,12 @@ using Base.Data;
 namespace Base.Service;
 
 /// <summary>
+/// Work done inside the transaction of ONE write service of a request, set through <see cref="RequestScope.NextWrite"/> (decision 352). <see cref="Before"/> runs after the check that the session or token still holds (AUTH-12) and before the service: an <see cref="Error"/> it returns
+/// is the result of the call, the service does not run and the transaction is rolled back. <see cref="After"/> runs when the service succeeded and before the commit, with the caller and the service's output; when it throws, the whole write is rolled back.
+/// </summary>
+public sealed record WriteHooks(Func<SqlTx, Caller, object?, CancellationToken, ValueTask>? After = null, Func<SqlTx, Caller, CancellationToken, ValueTask<Error?>>? Before = null);
+
+/// <summary>
 /// One per request, made by the framework (scoped in DI). It resolves the caller once, owns the request's read scope and counts what the request
 /// asked for. Pages and the JSON door both call services through it, so both are checked and counted the same way.
 /// The order of a call: the caller, the permission (in memory), the input, the step-up proof, then a read on the one read connection or a write in its own transaction.
@@ -76,6 +82,17 @@ public sealed class RequestScope(DataSources data, ICallerReader callers, ISessi
     }
 
     /// <summary>
+    /// Gives this request the caller a way in other than the session cookie made: the tool door's access token (1.3, SEC-07, TOOL-02). Only the tool door calls it, once, before anything else asked for the caller; a request whose caller was already looked at
+    /// (<see cref="ResolveCallerAsync"/>) refuses it, so a request is never two people. A caller that did not come in a browser (<see cref="Via"/> is not <see cref="Via.Browser"/>) is no visit of the person: <see cref="PersonRequestNotifier"/> is not told.
+    /// </summary>
+    public void UseCaller(Caller caller)
+    {
+        if (_resolved) throw new InvalidOperationException("The caller of this request was already read.");
+        _resolved = true;
+        Caller = caller;
+    }
+
+    /// <summary>
     /// The page pipeline calls this, and only for the confirm page after its proof succeeded (AUTH-15): the caller of this request was read before the proof, so it still says "not confirmed", and the post that is run again after the proof must see the proof it just got.
     /// It changes this one request's view of the caller in memory; a step that spends the proof still finds it in the database.
     /// </summary>
@@ -98,11 +115,19 @@ public sealed class RequestScope(DataSources data, ICallerReader callers, ISessi
         finally { await tx.RollbackAsync(); }
     }
 
+    /// <summary>
+    /// What the NEXT <see cref="Run{TIn, TOut}"/> of this request does inside the transaction of a write service (1.3, decision 352): the tool door sets it just before it runs a tool, so the history line of the call commits or rolls back WITH the change
+    /// (a change whose line failed is never half done). Taken by the next call to <see cref="Run{TIn, TOut}"/> whatever that is and then cleared; a service that is no <see cref="Op.Write"/> does not use it. Never set by a page.
+    /// </summary>
+    public WriteHooks? NextWrite { get; set; }
+
     public bool Allows(string permission) => Caller is { } c && permissions.Has(c.Role, permission);
 
     public ValueTask<Result<TOut>> Run<TIn, TOut>(Service<TIn, TOut> service, TIn input, CancellationToken ct)
     {
         var info = service.Info;
+        var hooks = NextWrite;                          // for this call only
+        NextWrite = null;
         // a public service needs no session and gets no caller, whoever happens to be signed in; a door service runs only behind the check of its door; any other one needs the caller and the permission (in memory)
         Caller? caller = null;
         if (info.Area == Area.Door && !DoorPassed) return ValueTask.FromResult<Result<TOut>>(Error.Unauthorized());
@@ -125,7 +150,7 @@ public sealed class RequestScope(DataSources data, ICallerReader callers, ISessi
         {
             return info.Op switch
             {
-                Op.Write => RunWrite(service, input, caller, ct),
+                Op.Write => RunWrite(service, input, caller, hooks, ct),
                 Op.Execute => service.Execute(new Call<TIn>(input, caller, ct, Client).WithWrote(() => PublishWrite(service.GetType(), caller))),
                 _ => service.Execute(new Call<TIn>(input, caller, Sql, ct, Client)),
             };
@@ -140,7 +165,7 @@ public sealed class RequestScope(DataSources data, ICallerReader callers, ISessi
     /// One call, one transaction: begin, check that the session and the role still hold (AUTH-12; a public service has no session to check), run the service,
     /// then commit on a success and roll back on an error result or an exception.
     /// </summary>
-    private async ValueTask<Result<TOut>> RunWrite<TIn, TOut>(Service<TIn, TOut> service, TIn input, Caller? caller, CancellationToken ct)
+    private async ValueTask<Result<TOut>> RunWrite<TIn, TOut>(Service<TIn, TOut> service, TIn input, Caller? caller, WriteHooks? hooks, CancellationToken ct)
     {
         await using var tx = await SqlTx.BeginAsync(data.Write, ct);
         WriteTransactions++;
@@ -150,7 +175,13 @@ public sealed class RequestScope(DataSources data, ICallerReader callers, ISessi
             if (caller is not null && !await gate.HoldsAsync(tx, caller, ct)) result = Error.Unauthorized();
             // the proof of a step that spends it is used up here, in this transaction and before the service runs: an error of the service rolls it back, and a second call with the same proof finds none
             else if (caller is not null && service.Info is { SpendsProof: true, StepUp: { } purpose } && !await gate.SpendProofAsync(tx, caller, ct)) result = StepUpRule.Needed(purpose);
-            else result = await service.Execute(new Call<TIn>(input, caller, tx, ct, Client));
+            else if (caller is not null && hooks?.Before is { } before && await before(tx, caller, ct) is { } refused) result = refused;
+            else
+            {
+                result = await service.Execute(new Call<TIn>(input, caller, tx, ct, Client));
+                // what the caller of this call wants written with the change, in the same transaction (an exception here rolls the change back too)
+                if (result.Ok && caller is not null && hooks?.After is { } after) await after(tx, caller, result.Value, ct);
+            }
             if (result.Ok) { await tx.CommitAsync(ct); PublishWrite(service.GetType(), caller); }
             else await tx.RollbackAsync();
             return result;
@@ -173,7 +204,7 @@ public sealed class RequestScope(DataSources data, ICallerReader callers, ISessi
     /// </summary>
     public ValueTask DisposeAsync()
     {
-        if (Caller is { } person && personRequests is not null)
+        if (Caller is { Via: Via.Browser } person && personRequests is not null)
         {
             try { personRequests.Publish(new PersonRequest(person.UserId, Client)); }
             catch { /* the hook must never fail the request */ }

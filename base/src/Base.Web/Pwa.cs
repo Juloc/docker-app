@@ -162,7 +162,7 @@ internal static class Pwa
     // ---------- the worker and the page without a network ----------
 
     /// <summary>The files the page without a network needs (all under the build id, so they are kept for good): the look of the base.</summary>
-    public static string[] PagesOfflineFiles(string buildId) => [$"/a/{buildId}/tokens.css", $"/a/{buildId}/base.css", $"/a/{buildId}/pages.css"];
+    public static string[] PagesOfflineFiles(string buildId) => [$"/a/{buildId}/tokens.css", $"/a/{buildId}/kit.css"];
 
     /// <summary>
     /// The worker of an app of pages (SEC-08 in the words of 1.0): it keeps ONLY the files under the build id (they never change, so the copy is as good as the file and is answered without the network) and the page without a network,
@@ -222,18 +222,17 @@ internal static class Pwa
               <meta name="color-scheme" content="light dark">
               <title>{{name}}</title>
               <link rel="stylesheet" href="/a/{{buildId}}/tokens.css">
-              <link rel="stylesheet" href="/a/{{buildId}}/base.css">
-              <link rel="stylesheet" href="/a/{{buildId}}/pages.css">
+              <link rel="stylesheet" href="/a/{{buildId}}/kit.css">
             </head>
             <body>
               <main class="auth">
                 <div class="auth-card">
                   <div class="state" role="status">
-                    <span class="brand-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">{{glyph}}</svg></span>
+                    <span class="btile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">{{glyph}}</svg></span>
                     <h1 class="auth-title">Keine Verbindung <span class="muted">/ No connection</span></h1>
                     <p class="auth-line">Die App braucht eine Verbindung zum Server. Sobald sie wieder da ist, geht es hier weiter.</p>
                     <p class="auth-line">The app needs a connection to its server. As soon as it is back, it goes on here.</p>
-                    <div class="state-actions"><a class="btn primary" href="/">Erneut versuchen / Try again</a></div>
+                    <div class="state-actions"><a class="btn go" href="/">Erneut versuchen / Try again</a></div>
                   </div>
                 </div>
               </main>

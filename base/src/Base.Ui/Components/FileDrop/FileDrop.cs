@@ -42,7 +42,7 @@ public sealed class FileDrop(string action, string name) : IComponent
 
     public void Write(ref Html h)
     {
-        h.Use("c/FileDrop.css"); h.Use("c/FileDrop.js");
+        h.Use("c/FileDrop.js");
         var multiple = Multiple || Folder;
         var titleKey = Folder && TitleKey == "drop.title" ? "drop.title_folder" : TitleKey;
         h.Open(Tag.Form); h.Class("drop-form"u8); h.Set(Attr.Method, "post"); h.Set(Attr.Action, action); h.Set(Enctype, "multipart/form-data");
@@ -58,7 +58,7 @@ public sealed class FileDrop(string action, string name) : IComponent
         h.Open(Tag.P); h.Class("drop-title"u8); h.T(titleKey); h.Close(Tag.P);
         if (HintKey is not null) { h.Open(Tag.P); h.Class("drop-hint"u8); h.T(HintKey); h.Close(Tag.P); }
         // with script the label is the button (it opens the chooser by itself); without script the input shows as the browser draws it (FileDrop.css)
-        h.Open(Tag.Label); h.Class("btn"u8); h.Class("primary"u8); h.Class("drop-pick"u8); h.Set(Attr.For, Id);
+        h.Open(Tag.Label); h.Class("btn"u8); h.Class("go"u8); h.Class("drop-pick"u8); h.Set(Attr.For, Id);
         Icon.Write(ref h, "upload"); h.Open(Tag.Span); h.T(Folder ? "drop.choose_folder" : multiple ? "drop.choose_many" : "drop.choose"); h.Close(Tag.Span);
         h.Close(Tag.Label);
         h.Open(Tag.Input); h.Class("drop-input"u8); h.Set(Attr.Id, Id); h.Set(Attr.Type, "file"); h.Set(Attr.NameOf, name);
@@ -67,7 +67,7 @@ public sealed class FileDrop(string action, string name) : IComponent
         if (Folder) h.Flag(DirectoryAttr);
         h.Open(Tag.Ul); h.Class("drop-files"u8); h.Flag(Attr.Hidden); h.Close(Tag.Ul);
         h.Open(Tag.P); h.Class("drop-error"u8); h.Set(Attr.Role, "alert"); h.Flag(Attr.Hidden); h.Close(Tag.P);
-        h.Open(Tag.Button); h.Class("btn"u8); h.Class("primary"u8); h.Class("drop-send"u8); h.Set(Attr.Type, "submit"); h.T(SubmitKey); h.Close(Tag.Button);
+        h.Open(Tag.Button); h.Class("btn"u8); h.Class("go"u8); h.Class("drop-send"u8); h.Set(Attr.Type, "submit"); h.T(SubmitKey); h.Close(Tag.Button);
         h.Close(Tag.BDrop);
         h.Close(Tag.Form);
     }
