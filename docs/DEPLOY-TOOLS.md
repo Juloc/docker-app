@@ -1,159 +1,146 @@
 # Deploy tools of the docker app: design
 
-Status: design only, nothing built (2026-12-03). Owner's decision of the same day: the docker app gets tools on its tool door so the JulOS chief can deploy through MCP instead of clicking in Dockhand. The owner frees them for the chief's agent key, and the protected core can never be stopped or updated through them.
+Status: design only, nothing built (2026-12-03, second version). Owner's decisions: the docker app gets deploy tools on its tool door for the JulOS chief, freed for the chief's key, and **"our Docker app is meant to replace Dockhand"**. So the app deploys stacks itself, and Dockhand can be switched off later. The protected core can never be stopped or updated through the tools.
 
-Read with [DESIGN.md](DESIGN.md) (4.10 for the filter's start and stop, 7 for the core program), [DECISIONS.md](DECISIONS.md) 33 to 39 and `base/RULES.md` TOOL-01 to TOOL-05.
+Read with [DESIGN.md](DESIGN.md) (4 the filter, 7 the core program), [DECISIONS.md](DECISIONS.md) 33 to 39 and `base/RULES.md` TOOL-01 to TOOL-05.
 
-## 1. What the owner asked for, and two rules that shape it
+## 1. Rules that shape it
 
-- **Tools:** update a stack from the stack repo (a private GitHub repo, one folder per stack, one `docker-compose.yml` each), restart, start and stop a container, read logs, and a guarded update with an automatic way back.
-- **TOOL-03: a dangerous tool cannot be freed.** The owner wants these freed, so every tool below is `Danger.None` (reads) or `Danger.Routine` (writes). The safety is in the guards of this page, not in the danger mark.
-- **TOOL-04: a service with a step-up is never a tool.** The existing `docker.action` has one (AUTH-15), so it stays a page service. The tools are **new services without a step-up**, next to it. They share the job runner and the filter calls of V1 (DECISIONS 37), not the service.
-- **Memory "ask before architecture":** this page adds **no container, no service and no repository**. Where a choice would need one, it is a question in section 8.
+- **TOOL-03:** a dangerous tool cannot be freed; so the tools are `None` (reads) or `Routine` (writes), and the safety lives in the guards below.
+- **TOOL-04:** a service with a step-up is never a tool. `docker.action` has one, so the tools are **new services without a step-up**.
+- **No new container, service, image or repo without the owner's yes** (lesson 2026-12-03). Section 3 names the one this design adds, and section 9 asks.
 
-## 2. How a stack update runs: the two ways
+## 2. What Dockhand does today, and what we must cover
 
-Today: Dockhand holds the stack repo's address and credentials, the chief pushes a new tag into the stack's compose file, then clicks "Sync from Git" and "Deploy". The filter (`docker-app-filter`) has no network, no shell, no `git`, no Docker CLI, and sends only `start` and `stop` to Docker (`ALLOWED_POST`). That fixes what each way costs.
+| Dockhand job we use | Today in the app | Plan |
+|---|---|---|
+| **Stack from git: sync, then deploy** (compose up of a folder of the stack repo) | nothing | **V1, the new part** (section 3) |
+| Container start, stop, restart | filter, DESIGN 4.10 | done |
+| Logs, inspect, list, load | filter | done |
+| **One-off containers** for maintenance (a `pg_dump` into a throwaway container, a trial run on a sealed network with `network_mode: none`) | nothing | **V1 for the dump** (a guarded update of a database stack needs it); the trial run waits |
+| **Pull images**, also from a private registry (ghcr) | nothing | **V1**, inside the deploy; the registry token lives with the deployer (3.3) |
+| Networks and volumes: read | filter shows neither | can wait (a page, V2) |
+| Environment variables and secrets of a stack | held by Dockhand | **a blocker to check first:** the base's OPS-02 says a compose file has none. Step 0 of section 8 lists what Dockhand holds per stack; each item moves into a file or a volume before the stack moves |
+| Scheduled updates, update checks, vulnerability scan, git webhooks, other hosts | not used | can wait; the catalog and the core program of DESIGN 7 are the later way |
 
-### (a) The filter runs `docker compose` from a read-only clone
+## 3. Where the power lives
 
-| Needs | Honest cost |
-|---|---|
-| A clone of the stack repo with a **read-only GitHub deploy key** (SSH, one repo, no write) or a fine-grained token (contents read, one repo, expiry). Stored with the base's SecretBox in the app's database, entered by the owner on a settings page (C-07). | The filter has no database and no network, and the key has to reach whoever runs `git`. |
-| `git` and the Compose CLI somewhere. | **Not in the filter** (standard library, one file, read-only file system, `network_mode: none`). So either a new container (a "deployer") or the filter gains network and tools. |
-| `compose up` creates containers from text in a file. | The filter creates nothing today and its Appendix A forbids most fields (privileged, host mounts, socket). A deployer must have the **raw Docker socket**, which is root on the machine and bypasses every limit of the filter. |
+Today the filter has **no network, no shell, no git, no compose**, and its only writes are `start` and `stop` of one container. `compose up` creates containers from a file and needs a network to reach GitHub and the registries. Two ways to give the app that power:
 
-(a) is the clean end state, but it is the **core program of DESIGN 7** (root-owned stack files, pin files, a work unit), not a feature to add in a day. It also keeps working when Dockhand retires.
+| | **(X) extend the filter** | **(Y) a separate deployer container** |
+|---|---|---|
+| New containers | none | **one permanent: `docker-app-deployer`** |
+| The filter | gains a network, git, ssh, the compose CLI and the raw socket; its stdlib-only, no-network, read-only, narrow shape is gone | **unchanged**: still no network, still the small reader |
+| One breach gives | reads and start/stop **plus** the internet and root | the reader alone cannot deploy; the deployer alone has no way in from outside |
+| Review | the reviewed 4.x of the filter is void | the filter's review stands; the deployer is one new, small program |
+| Size | smaller | one more image to build and pin |
 
-### (b) Calling Dockhand's own API
+**Recommendation: (Y).** The filter's value is that it is small and cut off; adding git, ssh and a network to it removes exactly that. The cost is one container, which is why this is a question (section 9).
 
-| Needs | Honest cost |
-|---|---|
-| One **Dockhand API token**, stored with SecretBox, entered by the owner himself. The app's client calls a **fixed list of paths**, never a path or a header from a caller. | The token has **full access** (SELF-UPDATE.md found no scopes). Whoever breaks the docker app controls every stack. That is the same power the chief's signed-in browser session has today, and it sits in one place. |
-| Dockhand pulls the repo itself (it already holds the repo credential), so **no deploy key and no clone** in this app. | Dockhand stays in the path, and its API paths are not verified (below). |
-| A one-off container (the guard, section 3) through Dockhand's container API, as the Caddy 0.4.0 update did by hand. | Dockhand must be up. It is protected core, so it is never updated through these tools. |
+### 3.1 What the deployer is
 
-**Unverified:** every Dockhand path (sync from Git, deploy, read the stack file, create a one-off container, logs) is known only from the chief's browser use and from notes. **Step 0 of the build is a spike on a test stack** that writes the real calls and the answers into this page. If a call is missing, the design returns to the owner.
+- A container of **the docker-app stack** (same repository, a `deployer/` folder, a second image `docker-app-deployer` built by the same workflow). The program is **Python, standard library only, one file**, like the filter. The *image* also holds `git`, `ssh`, the Docker CLI and the Compose plugin (versions looked up live when built, C-17). User 10030 in the docker group; read-only root file system, a data volume for clones and the key; no capabilities beyond what the CLI needs; it **publishes no port and listens on no network**.
+- **The only way in is a unix socket** in a small volume that only the deployer and the docker app mount, with the kernel's peer user id checked on every connection (as the filter, DESIGN 4.1). **The only way out is egress** to GitHub and the registries.
+- **One connection is one job:** a line of JSON in, progress lines out, one result with a fixed code (as DESIGN 4.2).
 
-### Recommendation: (b) now, behind one small interface
+### 3.2 The fixed jobs, and how they are signed
 
-Reason: (b) needs **no new container, service or repository and no change of the filter**, uses the one secret the chief already uses, and ships in days. (a) needs a new part with the raw socket, which is the very thing the filter exists to prevent. Keep the app's side as an interface (`IStackDeployer`: `Plan`, `Apply`, `ReadCurrent`, `RunGuard`) so the core program of DESIGN 7 can replace Dockhand later without changing the tools. The token is a deliberate, named risk; section 6 says what limits it.
+| Job | Fields | What it does |
+|---|---|---|
+| `stack.list` | none | the stacks of the repo at the last fetch, with the commit and the images each names |
+| `stack.plan` | stack | fetch, then the services whose **image reference** differs from what runs; no change |
+| `stack.deploy` | stack, commit | check out that commit, lint (3.4), pull, `compose up -d` of that one stack, wait until the containers run |
+| `stack.guarded` | stack, commit, health | the guarded update of section 5: restore record, guard, deploy |
+| `stack.rollback` | stack | the guard with the last restore record |
+| `oneoff.run` | template, stack | a **fixed template** (`dump`, later `restore-trial`), never a command; made and removed by the deployer |
+| `job.status` | job | state and the last lines of the guard |
 
-## 3. The guarded update
+- **Signed:** every job is canonical JSON with a job id, a nonce, an expiry of 60 s, the person and the tool, signed by the app with HMAC-SHA-256 under a key in a root-owned file that only the app and the deployer read (laid down by the first line, like the filter's seal key). The deployer checks the signature, the expiry and a nonce it has not seen. **This stops anyone else on the channel and any replay. It does not stop a compromised app,** which holds the key; section 6 says what then limits it.
+- **The deployer enforces the protected list itself,** from a root-owned file (the same names as `FILTER_PROTECTED`, plus JulOS, the proxy, the shared database server, the dev machine). The app is not asked. It **fails closed** (`self_unknown`) when it cannot find its own container.
+- **One job at a time** (`busy`), a deadline for each job, and every job logged with the checked names and the result code.
 
-The proven way (Caddy 0.4.0, 2026-12-03) turned into a job of the app. The way back must **not** need the app, Dockhand or the proxy to be healthy, because the owner reaches the chief only through JulOS and the proxy.
+### 3.3 The secrets, and where they live
 
-### 3.1 What is kept before anything changes
+- **The repo key is made by the deployer** (`ssh-keygen`, on first start) and its private half **never leaves the deployer's volume**. The app shows the public half once; the owner pastes it into GitHub as a **read-only deploy key** of the stack repo (one repo, no write). Nobody types or sees a secret (C-07). `known_hosts` for GitHub is a pinned file (fingerprints looked up live).
+- **A registry token** for private images (`read:packages` only) goes into the deployer's Docker config file, laid down by the first line, root-owned, not in the app's database. The app never holds it.
+- **The app holds one secret only: the signing key**, a file, not in SecretBox, because the deployer must read it too.
 
-The app writes a **restore record** (its database, one row per job, no secrets):
+### 3.4 What the deployer refuses in a compose file
 
-- the stack's name, the Compose project and the job id;
-- the **old compose file, exactly as Dockhand holds it** (read through Dockhand, not from the repo, so it is what runs);
-- per service the **image reference and the image id** read through the filter (`inspect`, `images`), so a moved tag cannot change the way back;
-- the stack repo's commit that was deployed (from Dockhand's sync answer) and the one about to be.
+The stack repo is private and only the chief pushes to it, but the deployer does not trust the text. Before every `up` it **lints** the file and refuses (`unsafe_compose`) a service with: `privileged`, `pid`, `ipc` or `network_mode: host`, `cap_add`, `devices`, `security_opt`, a **bind mount** outside the stack's own data path, the Docker socket as a mount, or `user: 0` with a bind mount. A stack that needs one of these (the docker-app stack's filter mounts the socket) is named in a root-owned **allow file** with the exact exception; the file is changed only by the owner on the machine. Variables in the file are refused (OPS-02).
 
-The compose file holds no secret by the base's OPS-02 (no variables, secrets are files or volumes). A stack whose file has an `environment` key with a name that looks like a secret (`PASSWORD`, `SECRET`, `TOKEN`, `KEY`) is refused for the guarded update with `has_secret_env`: it goes through the plain update, with the chief's own care.
+## 4. Tools
 
-**Pinned images only.** A service with the tag `latest`, no tag, or a tag the filter shows as moved since the last look is refused (`unpinned`). The old images stay on the machine: no tool prunes (section 7), and the guard never removes an image.
-
-**Data is not restored.** Rolling back an image does not roll back a database a new version has migrated. Section 8, question 3.
-
-### 3.2 The steps
-
-1. **Plan** (a read, no change): Dockhand's current file against the repo's, as a list of services with old and new **image references only**. Nothing is shown of env or volumes.
-2. **Refuse** if: a protected name (section 7); another deploy job runs; the stack is not healthy now (a stack that was broken before never counts against the update, and is not updated blind); the disk has less than 2 GiB free; no health check is set (3.3).
-3. **Restore record** (3.1), then the audit line `deploy.start`.
-4. **Start the guard first**, then deploy. The guard is a one-off container made through Dockhand: image pinned by digest (`docker:cli`; the tag is looked up live when this is built, C-17), host network, the Docker socket, label `io.julos.kind=deploy-guard`, a hard stop after 15 minutes. It gets the old compose file (base64 in its start arguments; no secret by 3.1), the project name, the health URL, the job's deadline.
-5. **Deploy** through Dockhand: sync from Git, then deploy (one call each, fixed paths).
-6. **Watch**, by the guard and not by the app (3.3).
-7. **Good:** the guard ends with code 0, the app (or its successor, 3.5) records `deploy.ok` and keeps the restore record 7 days. **Bad:** the guard has already run the way back (3.4); the record says `rolled_back` and why.
-
-### 3.3 The health check and the time limit
-
-- **Where it is kept: in the app, one row per stack** (`docker.health`: URL path, optional host, expected status), set by an `admin` on a settings page and shown on the stack's page. Reason: the app does not read the stack repo in (b), a file in the repo would need a second credential and a second reader, and the person who deploys must not be able to widen the check in the same push. A stack with no row cannot use the guarded update.
-- **What counts as healthy, both:** every container of the project is `running` and, where it has a Docker health check, `healthy` (read through the filter or `docker inspect` by the guard), **and** the HTTP check returns the expected status. The HTTP check is made by the guard with `curl --resolve <host>:443:127.0.0.1` against the proxy, as Caddy 0.4.0 did, because that is the way a person comes in. For a stack with no route, the container state alone counts, and the page says so.
-- **Time:** the guard waits up to **7 minutes** for the first good check, then needs **6 good checks 10 seconds apart in a row**. A bad check after the first good one starts the count again. The numbers are first proposals, per stack changeable in the row (3 to 15 minutes).
-
-### 3.4 The automatic way back
-
-If the 7 minutes pass, a container is `exited` or restarting more than 3 times, or the HTTP check fails after it had been good: the guard runs `docker compose -p <project> -f <old file> up -d --force-recreate` with the kept file, waits again for the same health rule (5 minutes), and ends with code 2 (`rolled_back`, healthy) or code 3 (`rollback_failed`: needs a person, nothing more is tried). The guard needs nothing from the app, Dockhand or the proxy for this, only the Docker socket and the loopback.
-
-After a way back **the repo still names the new version and Dockhand will deploy it again on the next sync.** The result says so and names the commit to revert. No tool writes to the repo (section 8, question 5).
-
-### 3.5 When the docker app itself or the proxy is the thing being updated
-
-- **The proxy, JulOS, Dockhand and the dev machine:** refused by every tool (section 7). The proxy has its own deploy tools and its own check (Caddy's page); the way back there is the guard of Caddy 0.4.0.
-- **The docker app, guarded update only.** The filter protects the app's own Compose project (DECISIONS 34), so the **plain** update and every restart of it are refused. The guarded update is allowed (question 1), because the guard is an independent container:
-  1. The tool answers `accepted` with the job id **before** the deploy starts; the update is always asynchronous, so a dying app cuts no answer.
-  2. The guard is started first (3.2 step 4) and does not depend on the app, so the app can be replaced and even broken, and the way back still runs.
-  3. The job lives in the app's memory (DECISIONS 37), so the new app **adopts** it: on start it looks for guard containers with the label, reads each one's state and last log lines through the filter, and writes the closing audit line (`deploy.ok` or `deploy.rolled_back`, `adopted`). If the app never comes back, the guard rolls back by itself.
-  4. The tool door is down while the app restarts; the chief polls `deploy_status` until it answers again. A chief that gets no answer for 15 minutes reads the guard's logs in the Dockhand page.
-- **The filter is part of the docker app's project** and is never updated by a tool at all; it is a hand step of the first line (DESIGN 7.2).
-
-## 4. The tools
-
-Names follow the base (class name in snake case); each needs a line in `Texts/tools.en.txt`, written for a model. All are new services **without** step-up (section 1). The current `read_machine` stays as it is.
+New services without a step-up, next to `read_machine`. Names are the class names in snake case; each has a line in `Texts/tools.en.txt`.
 
 | Tool | Input | Danger | Write | What it does |
 |---|---|---|---|---|
-| `list_stacks` | none | None | no | stacks of Dockhand with state, the version each runs, whether it is protected, whether a health check is set |
-| `plan_stack_update` | `stack` | None | no | 3.2 step 1: the services whose image changes (old and new reference only), and why a real update would be refused |
-| `update_stack` | `stack` | Routine | yes | the **plain** update: sync from Git, deploy, wait for the containers to run; refuses a stack that has a health row (`use_guarded`) and the docker app itself |
-| `update_stack_guarded` | `stack` | Routine | yes | section 3; answers `accepted` with a job id |
-| `rollback_stack` | `stack` | Routine | yes | the same guard with the **last restore record** (7 days); refuses if none exists |
-| `deploy_status` | `job` (or none: the last 10) | None | no | steps, state, result code, and the last 20 log lines of the guard (cut to 200 characters, colour codes and control characters removed, like the filter's logs) |
-| `start_container` | `name` | Routine | yes | `container.start` of the filter, V1 (DESIGN 4.10) |
-| `stop_container` | `name` | Routine | yes | `container.stop`; its own tool so the owner can free the restart and keep the stop on "ask first" |
-| `restart_container` | `name` | Routine | yes | `container.restart` |
-| `container_logs` | `name`, `lines` (1 to 200) | None | no | the filter's `logs`; **never sends `protected_ok`**, so the logs of protected things stay closed to the tool door (a log may hold a setup code) |
+| `list_stacks` | none | None | no | `stack.list` joined with what runs: state, version, protected, health row |
+| `plan_stack_update` | `stack` | None | no | `stack.plan`, and why a real update would be refused |
+| `update_stack` | `stack` | Routine | yes | `stack.deploy`; refuses a stack with a health row (`use_guarded`) and the docker app and deployer themselves |
+| `update_stack_guarded` | `stack` | Routine | yes | `stack.guarded`; answers `accepted` with a job id |
+| `rollback_stack` | `stack` | Routine | yes | `stack.rollback` |
+| `deploy_status` | `job` or none | None | no | steps, state, result code, the last 20 guard log lines (cut to 200 characters, controls removed) |
+| `start_container`, `stop_container`, `restart_container` | `name` | Routine | yes | the filter's V1 commands; separate so the owner can free restart and keep stop on "ask first" |
+| `container_logs` | `name`, `lines` 1 to 200 | None | no | the filter's `logs`; **never sends `protected_ok`** |
 
-- **No project-wide tool** (`project.*`) and no `update` that takes a free path, image or command. The inputs are a stack's name, a container's full name, a number, a job id. Every name is checked by a pattern (`\A[a-z0-9][a-z0-9_-]{0,62}\z`) and **looked up in the list Dockhand and the filter return**; a name that is not in it is `not_found`.
-- **Who may call:** `docker.write` for the writes, `docker.read` for the reads, as the person behind the token (TOOL-02). The owner frees the writes for the chief's key on `/settings/ai-tools`. A freed call asks nothing but is in the history.
-- **Limits:** **one deploy job at a time** on the machine (`busy`); a stack's guarded update at most **once in 20 minutes** (after a way back, 60 minutes: a loop is the thing to stop); at most **10 deploy starts and 30 start/stop/restart calls per hour**, 20 log reads per minute (the filter's cap, DECISIONS 39). Beyond a limit: `rate_limited`, with the seconds to wait. The base's own tool-door limits stay on top.
-- **Undo:** `start_container` and `stop_container` undo each other (TOOL-03 `Undo`); the update has no undo tool, its undo is `rollback_stack`.
+- Inputs are only a stack name, a container name, a number or a job id, checked by `\A[a-z0-9][a-z0-9_-]{0,62}\z` and **looked up in a list the deployer or filter returns** (`not_found` otherwise). No path, image, command, variable or port from a caller.
+- **Who:** `docker.write` for writes, `docker.read` for reads, as the person behind the token (TOOL-02). The owner frees the writes for the chief's key; a freed call asks nothing and is in the history.
+- **Limits:** one deploy job on the machine; a stack's guarded update once in 20 minutes (60 after a way back); 10 deploy starts and 30 start/stop/restart calls per hour; 20 log reads per minute (the filter's cap). Beyond: `rate_limited` with the seconds to wait.
+- **Undo:** start and stop undo each other (TOOL-03); the update's undo is `rollback_stack`.
+- **The core is not in these tools.** Core stacks (JulOS, proxy) are updated by a **page button with a fresh passkey** (a step-up service, so never a tool): job `stack.guarded` with `core: true`, accepted by the deployer only for the stacks in its root-owned core list. The deployer trusts the app's flag here, as the filter trusts `protected_ok` (DECISIONS 39); a compromised app could abuse it. Section 9, question 4.
 
-## 5. What the history holds
+## 5. The guarded update, and the way back
 
-The base writes one line per call (TOOL-05): person, way in, client, tool, result code. The docker app adds its own audit line in the security history, as it does for every action (DECISIONS 37): `deploy.start` and `deploy.ok` / `deploy.rolled_back` / `deploy.failed` with
+The way back must not need the app, the deployer or the proxy to be healthy: the owner reaches the chief only through JulOS and the proxy.
 
-- the job id, the stack's name, the person and the client;
-- per changed service: old and new **image reference** (name and tag or digest, as in the compose file) and the two commit hashes;
-- the result code, the guard's container id, the seconds it took.
+1. **Restore record** (the app's database, no secrets): the old compose file **as it last ran** (kept by the deployer from the last deploy), per service the image reference and image **id** (through the filter), the old and new commit.
+2. **Refuse** if: protected; another job runs; the stack is not healthy now; less than 2 GiB free; no health row; a service has a moved or `latest` tag (`unpinned`); an `environment` key named like a secret.
+3. **Dump,** for a stack with a database: `oneoff.run dump` into a root-only folder, or the job is refused without it (question 3).
+4. **The guard is started before the deploy:** a one-off container made by the deployer from **its own image in `guard` mode** (no extra image), host network, the socket, label `io.julos.kind=deploy-guard`, a hard stop after 15 minutes, holding the old compose file and the health rule. It lives on its own, so the deployer or the app can be replaced under it.
+5. **Deploy** (`stack.deploy` steps), then the guard **watches**: every container `running` and, where there is a Docker health check, `healthy`, **and** the HTTP check from the stack's health row through the proxy (`curl --resolve <host>:443:127.0.0.1`, as Caddy 0.4.0 did). Up to **7 minutes** for the first good check, then **6 good checks 10 s apart**; a bad check restarts the count. First proposals; the row may change them (3 to 15 minutes).
+6. **Bad:** the guard runs `compose -p <project> -f <old file> up -d --force-recreate`, waits 5 minutes for the same rule, and ends `rolled_back` or `rollback_failed` (nothing more is tried; a person is needed). It does not touch the database (question 3).
+7. **After a way back the repo still names the new version** and the next deploy would take it. The result names the commit to revert; no tool writes to the repo (question 5).
 
-It **never** holds an env value, a volume path, a compose file, a log line, the Dockhand token, a health URL's query or a header. The restore record is in the database, not in the history, and is deleted after 7 days. Container calls hold the full name and the phase (`begin`, `done`, `unchanged`, `failed`) as the filter's own line does.
+**The health row is kept in the app** (one row per stack, set by an `admin` on a settings page, mockup first). Reason: the deployer's repo access stays read-only and the person who pushes cannot widen the check in the same push.
 
-## 6. The Dockhand token, and what limits it
+### 5.1 When the docker app, the deployer or the proxy is updated
 
-- **Entered by the owner on a settings page** of the docker app, never by a chat (C-07, never a real secret in a chat). Stored with SecretBox, shown once as the last four characters; replaced by pasting a new one; removed with one button. A page for this is a new page: **a mockup goes to the owner before any code** (memory "UI before build").
-- **Used only by the one client class,** which has a fixed list of calls. No caller text becomes a path, a header or a body field other than the checked names. The token never reaches the filter, the guard, a log or an error message.
-- **Reached only on the internal network.** The Dockhand address is a setting of the app, not in the repository (C-06).
-- **Limits are in the app, not in Dockhand,** so they do not hold against a compromised app. That is stated plainly: **the app holding this token is as powerful as Dockhand**. The second belt is the filter, which still protects its own project and `FILTER_PROTECTED` for every container call, but cannot see what Dockhand deploys.
+- **The proxy, JulOS, Dockhand, the dev machine, the shared database server:** refused by every tool. The proxy has its own deploy tools and check (Caddy's page).
+- **The docker app:** guarded only, by the tool or the page. The filter protects the app's own project (DECISIONS 34), so the plain update and every restart of it stay refused. The call answers `accepted` **before** the deploy starts; the guard does not depend on the app; the new app **adopts** the job on start (finds guard containers by label, reads their state, writes the closing audit line `adopted`). If the app never returns, the guard rolls back alone. The chief polls `deploy_status` until the door answers.
+- **The deployer:** guarded only, by the same guard. The guard started by the old deployer outlives it and may be the only thing that restores it. If a broken deployer is deployed and the guard cannot restore it, the app has no way to deploy and the owner's hand step on the machine (`compose up`) is the last resort. The filter is never updated by a tool; it is a hand step.
 
-## 7. What stays forbidden
+## 6. What stays forbidden, and what limits a compromised app
 
-No tool, no service of this feature and no input can do any of these:
+Forbidden for every tool, service and input: protected names (checked by the app, again by the deployer, again by the filter for container calls); **prune** of any kind; **volumes** (create, remove, read, mount by a caller); **networks** (create, connect, remove); **exec**, attach, kill, build, copy files in or out; a compose file, command, variable, port, mount or image from a caller; writing to the stack repo; reading the key, the registry token or any env value; changing the protected list.
 
-- **Protected names:** the stacks, projects and containers of JulOS, the proxy, Dockhand, the shared database server, the dev machine, and the docker app's own project and filter. The list is the filter's `FILTER_PROTECTED` plus the filter's own project (found by its container id, as today); the app gets the same list from the same root-owned stack file and **fails closed** (`self_unknown`, as the filter does) when it has none. Checked in the app before Dockhand is asked, and again by the filter for every container call. The one exception is the guarded update of the docker app (3.5).
-- **`prune`** of any kind (images, containers, volumes, networks, build cache): lessons of the base (a prune emptied the shared cache) and 3.1 needs the old images.
-- **Volumes:** no create, no remove, no read of contents, no mounting by a tool.
-- **Networks:** no create, connect, disconnect or remove.
-- **`exec`, attach, kill, create a container from a caller's text, pull an image on its own, build, copy a file in or out, a Compose file from a caller, a command, an environment variable, a port, a mount.** The only text that becomes a container is the stack repo's compose file, which a person pushes into a private repo.
-- **Writing to the stack repo,** and reading the Dockhand token or the stack's env back out.
-- **Updating the proxy, JulOS, Dockhand or the dev machine,** and any change of `FILTER_PROTECTED` (it is root-owned).
-- **The tools are not a way round a step-up:** account, key and bundle services, `app.create` and `db.remove` stay outside the tool door (TOOL-04).
+A compromised app holds the signing key, so it can send any **valid** job. What it still cannot do: touch a protected name, make a privileged or host-mounted container (the lint), deploy anything the repo does not hold at a commit, run a command, read the key, or run two jobs at once. It **can** deploy any unprotected stack at any commit of the repo. That is stated plainly: the repo and the app's signing key are the trust.
 
-## 8. Open questions for the owner
+## 7. What the history holds
 
-1. **May the docker app update itself through the guarded update (never plain)?** Recommend **yes**: docker-app 0.1.1 is waiting, and the guard of 3.5 does not need the app to come back. Alternative: no, by hand through Dockhand every time.
-2. **Is a Dockhand token in the docker app, entered by you, acceptable for the bridge?** Recommend **yes**, as the one secret, with the limits of section 6 and the interface of section 2 so the core program can replace it. Alternative: (a), which needs a new "deployer" container with the raw Docker socket (a new part: only with your yes) and a longer build.
-3. **A database stack: restore data on a way back?** Recommend **v1: image only**, and the chief takes a dump before a guarded update of a stack with a database, as for Caddy 0.4.0. The guarded update would refuse a stack with a database unless the call says `dump_taken: true`. Alternative: wait for the bundles of V2 and let the guard restore them.
-4. **Where is the health check kept?** Recommend **in the app** (3.3), set by an admin on a settings page (a mockup first). Alternative: a `deploy.json` in each stack folder, which needs a way to read the repo.
-5. **After a way back, who reverts the repo's commit?** Recommend **the chief, by hand**, told in the result (no write access to the stack repo, no new secret). Alternative: a write token for the repo (a fine-grained token cannot be limited to one folder).
-6. **Is `Routine` right for the update?** TOOL-03 says a dangerous tool cannot be freed, so freeing the update means it is not marked dangerous. Recommend **yes**: the guard and the limits are the safety. Alternative: mark the update dangerous, and every update asks you.
-7. **Which stacks must use the guarded update?** Recommend **every stack with a health row** (plain update refuses it); the plain update is for stacks that have none (a throwaway, a test stack).
+The base writes one line per call (TOOL-05). The docker app adds `deploy.start` and `deploy.ok`, `deploy.rolled_back` or `deploy.failed` with: job id, stack, person, client; per changed service the old and new **image reference** and the two commits; result code; the guard's container id; seconds. **Never** an env value, a volume path, a compose file, a log line, a key, a token, or a header. The restore record stays in the database for 7 days, not in the history. Container calls hold the full name and phase as the filter's line does.
 
-## 9. Not checked, and the order of building
+## 8. The move: what must be true before Dockhand is stopped
 
-Not checked: every Dockhand call, `docker:cli` and Compose behaviour on this machine, that a guard started through Dockhand outlives its stack's deploy, the adoption in 3.5 on a real restart.
+**Dockhand stays up and untouched until the end.** It is the chief's way back during the whole move.
 
-Order, each step small and run on a test stack first: **0** the spike on Dockhand's API (a page, no code to ship); **1** the settings page for the token and health rows (mockup first); **2** reads (`list_stacks`, `plan_stack_update`, `container_logs`) and the container tools on the existing filter calls; **3** the plain update; **4** the guard and the guarded update with a test stack that breaks on purpose (the way back must end healthy, as in DESIGN 7.6); **5** the adoption test: update a test copy of the docker app itself; **6** free the tools for the chief's key.
+0. **Spike (no code to ship):** list what Dockhand holds per stack (env, registry logins, networks, schedules); find out whether `compose -p <same project>` from the deployer **adopts** containers Dockhand started without recreating them (the compose labels and config hash decide), and what "remove stack from Dockhand" does to its containers.
+1. Build the deployer, its lint, the signing and the reads (`list_stacks`, `plan_stack_update`) on a **test stack**; the filter stays as it is.
+2. **Shadow:** `plan` against every real stack must match Dockhand's state for a week; no writes.
+3. **Real deploys, one stack at a time, simplest first** (UI Designer, Todo, the AI app); after each, that stack leaves Dockhand's git sync (detached, not removed, as step 0 found). **N = 5 real deploys** with no help from Dockhand.
+4. **Proofs before Dockhand stops:** a guarded update that **breaks on purpose and ends healthy** by the way back (like DESIGN 7.6); a guarded update of a **database stack** with a dump; an update of a **test copy of the docker app itself** with adoption; a deploy of the **deployer's own test copy**; the core's step-up update on a test stack; the pull of a private image.
+5. **Stop, do not remove,** the Dockhand container for 14 days (its stack file stays). The chief can start it again by hand on the machine. Then remove it, and take it out of the protected list and the notes.
+6. **Until step 5, any failure goes back to Dockhand;** a list says which tool is in charge of which stack.
+
+## 9. Open questions for the owner
+
+1. **May I add one permanent container, `docker-app-deployer` (and its image), in the docker-app stack?** Recommend **yes**: it keeps the filter small and cut off. Alternative: put git, network and compose into the filter (no new container, but the filter's whole review is void).
+2. **Does the deployer make the deploy key, and you paste its public half into GitHub as a read-only deploy key?** Recommend **yes**: no secret passes through a chat. Alternative: a fine-grained token you paste, stored with SecretBox.
+3. **A database stack: image-only way back, with a dump taken first?** Recommend **yes**: the guard never restores data; the deployer dumps first and refuses without it. Alternative: wait for the bundles of V2 and let the guard restore them.
+4. **How are core stacks (JulOS, proxy) updated after Dockhand is off?** Recommend **a page button with your fresh passkey**, same guard, never a tool. Alternative: wait for the core program of DESIGN 7 and keep Dockhand for the core until then.
+5. **After a way back, does the chief revert the repo commit by hand?** Recommend **yes**: no write access to the repo. Alternative: a write token for the repo.
+6. **May the docker app and the deployer update themselves, guarded only?** Recommend **yes**: the guard is independent. Alternative: by hand on the machine.
+7. **Is "Routine" right for the update (so you can free it), and must a stack with a health row use the guarded one?** Recommend **yes to both**. Alternative: mark it dangerous, and every update asks you.
+8. **Stop Dockhand after 5 real deploys and the proofs of section 8, keep it 14 days, then remove it?** Recommend **yes**. Alternative: a longer shadow time.
+
+Not checked: every Dockhand detail of step 0, the Compose adoption, the behaviour of `docker:cli` and the Compose plugin on this machine, the adoption after a real restart.
