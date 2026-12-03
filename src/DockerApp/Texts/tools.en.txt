@@ -1,0 +1,5 @@
+# What a model reads about the tools of this app (TOOL-01). English only, written for a model.
+# One line per tool, the key is the name of the tool (the class name in snake case).
+
+read_machine = Reads what runs on this machine: every stack and container with its state, health, image and image fingerprint, and what the catalog says about a newer version. Read only; it never shows environment, mounts or passwords.
+read_databases = Reads the databases of the apps on the shared database server: each app, its database, its size, its connections against the limit and its statement time limit. Read only; no password is ever in the answer.

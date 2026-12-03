@@ -7,7 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Migrations\*.sql" LogicalName="migrations/docker-app/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" WithCulture="false" />
     <!-- the app's own stylesheet: the base links it after its own files when it exists (COLOR-01: the app's colour is one variable in it) -->
     <EmbeddedResource Include="Assets\app.css" LogicalName="assets/app.css" />
     <!-- the files beside a page or a part of the app (Pages/Items/ItemsPage.css, ItemsPage.js): found by the name of the class and linked exactly when that page is shown (design 5.2) -->
