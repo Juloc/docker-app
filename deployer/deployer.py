@@ -306,6 +306,8 @@ NETWORK_KEYS = frozenset({"name", "driver", "internal", "ipam", "labels", "exter
 VOLUME_KEYS = frozenset({"name", "driver", "labels", "external"})
 NEVER_NAMES = frozenset({"host", "none", "bridge", "default"})            # networks that are not ours to name, external or not
 EXTERNAL_ATTACH = frozenset({"aliases", "ipv4_address", "ipv6_address", "link_local_ips"})
+SIDECARS = frozenset({"filter", "deployer"})                    # the services of the docker-app stack that may hold the Docker socket
+SECRET_DIR = "/etc/deployer"
 LABEL_PREFIXES = ("com.docker.", "io.julos.")                              # the marks of Compose and of the guard: no label may spoof them
 
 
@@ -407,8 +409,16 @@ def lint(config, allow=frozenset(), reserved=frozenset(), external_allowed=froze
             elif vol["type"] == "bind":
                 has_bind = True
                 src = str(vol.get("source", ""))
+                reads_only = vol.get("read_only") is True
                 if src.rstrip("/").endswith("docker.sock"):
-                    bad(name, "docker_socket", ":" + src)
+                    # the socket: the exception counts for the two sidecars only, never for an app service
+                    bad(name, "docker_socket", ":" + src, hard=name not in SIDECARS)
+                elif src.rstrip("/") == SECRET_DIR:
+                    # the deployer's folder (key, config, registry token): the exception counts for the deployer alone, and only read-only
+                    bad(name, "bind_mount", ":" + src, hard=name != "deployer" or not reads_only)
+                elif src.startswith(SECRET_DIR + "/"):
+                    # a single file of it (the app's signing key): read-only, and only for the service that needs it
+                    bad(name, "bind_mount", ":" + src, hard=name not in ("app", "deployer") or not reads_only or src != SECRET_DIR + "/signing.key" and name == "app")
                 else:
                     bad(name, "bind_mount", ":" + src)
         if has_bind and str(svc.get("user", "")).split(":")[0] in ("0", "root"):

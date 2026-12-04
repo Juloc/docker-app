@@ -1,13 +1,14 @@
 # The production stack of the docker app: the app, its PostgreSQL, the filter (reads, start and stop) and the deployer (compose up for the stacks of the stack repository, DEPLOY-TOOLS).
 # It is copied into the stack repository as the stack `docker-app`; the image tags are raised with <Version> in Directory.Build.props (scripts/check-stack.sh says when they differ).
-# The packages are private: the server is logged in to ghcr.io (a token that may read packages).
+# The packages are private: the pull token (read:packages) lives in /etc/deployer/docker/config.json for the deployer, which pulls every image; the app never sees it.
 # Files of the first line, on the host, root-owned, NEVER in a repository (docs/DEPLOY-TOOLS.md 3.6):
 #   /etc/deployer/config.json    repo, branch, protected, core, guarded_only, allow  (the example: deploy/stack/deployer-config.example.json)
 #   /etc/deployer/signing.key    one random line (`openssl rand -base64 48 | tr -d '\n'`), group 10031, mode 0440: the app and the deployer read it, nobody else
+#   /etc/deployer/docker/        the deployer's Docker client config with the pull token; owner 10030, dir 0700, files 0600; mounted into the deployer ONLY
 #   /etc/deployer/known_hosts    the pinned host key of github.com (fingerprints looked up live)
 # Numbers to check on the host: 999 is the group of the docker group (`getent group docker | cut -d: -f3`); 10031 is the group of the signing key (both services join it).
 # The deployer refuses to deploy THIS stack except through the owner's page button with a fresh passkey (the stack is in `core`); its lint needs the exceptions
-# `bind_mount:/etc/deployer` and `docker_socket:/var/run/docker.sock` for the stack `docker-app` in the `allow` entry of config.json.
+# `bind_mount:/etc/deployer`, `bind_mount:/etc/deployer/signing.key` and `docker_socket:/var/run/docker.sock` for the stack `docker-app` (they count only for the services deployer, app and filter, read-only) in the `allow` entry of config.json.
 name: docker-app
 
 services:
@@ -30,9 +31,9 @@ services:
       - data:/data
       # the socket of the filter (nothing else of it)
       - filter_sock:/run/filter
-      # the socket of the deployer (nothing else of it), and the signing key (a read-only folder of the host)
+      # the socket of the deployer (nothing else of it), and the signing key (one read-only file of the host; the folder with the registry token stays with the deployer)
       - deployer_sock:/run/deployer
-      - /etc/deployer:/etc/deployer:ro
+      - /etc/deployer/signing.key:/etc/deployer/signing.key:ro
 
   db:
     image: postgres:18

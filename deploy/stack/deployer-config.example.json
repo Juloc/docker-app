@@ -5,7 +5,7 @@
   "core": ["caddy", "julos", "docker-app", "arr"],
   "guarded_only": [],
   "allow": {
-    "docker-app": ["bind_mount:/etc/deployer", "docker_socket:/var/run/docker.sock"]
+    "docker-app": ["bind_mount:/etc/deployer", "bind_mount:/etc/deployer/signing.key", "docker_socket:/var/run/docker.sock"]
   },
   "external_allowed": ["proxy"]
 }

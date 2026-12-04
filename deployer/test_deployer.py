@@ -424,10 +424,32 @@ class ComposeLint(unittest.TestCase):
         self.assertEqual(d.lint({"services": {}, "secrets": {"k": {"file": "/etc/shadow"}}}), ["k:secrets_from_host"])
 
     def test_an_exception_the_owner_named_for_this_stack_holds_for_that_exact_thing_only(self):
-        sock = self.svc(volumes=[{"type": "bind", "source": "/var/run/docker.sock", "target": "/s"}])
+        sock = {"services": {"filter": {"image": "x:1", "volumes": [{"type": "bind", "source": "/var/run/docker.sock", "target": "/s"}]}}}
         self.assertEqual(d.lint(sock, frozenset({"docker_socket:/var/run/docker.sock"})), [])
         other = self.svc(volumes=[{"type": "bind", "source": "/etc", "target": "/s"}])
         self.assertEqual(d.lint(other, frozenset({"docker_socket:/var/run/docker.sock"})), ["web:bind_mount"])
+
+    def test_the_socket_and_secret_folder_exceptions_belong_to_named_services_and_the_folder_binds_read_only(self):
+        sock = {"type": "bind", "source": "/var/run/docker.sock", "target": "/s"}
+        allow = frozenset({"docker_socket:/var/run/docker.sock", "bind_mount:/etc/deployer", "bind_mount:/etc/deployer/signing.key"})
+        mk = lambda name, vol: {"services": {name: {"image": "x:1", "volumes": [vol]}}}
+        folder = {"type": "bind", "source": "/etc/deployer", "target": "/etc/deployer", "read_only": True}
+        key = {"type": "bind", "source": "/etc/deployer/signing.key", "target": "/etc/deployer/signing.key", "read_only": True}
+        for name in ("filter", "deployer"):
+            self.assertEqual(d.lint(mk(name, sock), allow), [], name)
+        for name in ("app", "db", "web"):
+            self.assertEqual(d.lint(mk(name, sock), allow), [name + ":docker_socket"], name)          # refused even with the entry
+        self.assertEqual(d.lint(mk("deployer", folder), allow), [])
+        self.assertEqual(d.lint(mk("app", folder), allow), ["app:bind_mount"])                         # the folder holds the registry token
+        self.assertEqual(d.lint(mk("web", folder), allow), ["web:bind_mount"])
+        self.assertEqual(d.lint(mk("deployer", dict(folder, read_only=False)), allow), ["deployer:bind_mount"])   # a writable bind is refused
+        rw = {k: v for k, v in folder.items() if k != "read_only"}
+        self.assertEqual(d.lint(mk("deployer", rw), allow), ["deployer:bind_mount"])
+        self.assertEqual(d.lint(mk("app", key), allow), [])
+        self.assertEqual(d.lint(mk("app", dict(key, read_only=False)), allow), ["app:bind_mount"])
+        self.assertEqual(d.lint(mk("web", key), allow), ["web:bind_mount"])
+        other = {"type": "bind", "source": "/etc/deployer/docker/config.json", "target": "/c", "read_only": True}
+        self.assertEqual(d.lint(mk("app", other), allow), ["app:bind_mount"])
 
     def test_variables_in_the_text_are_found_but_a_doubled_dollar_is_not(self):
         self.assertTrue(d.VARIABLE.search("image: x:${TAG}"))
