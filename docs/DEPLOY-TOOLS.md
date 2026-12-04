@@ -71,6 +71,23 @@ The stack repo is private and only the chief pushes to it, but the deployer does
 
 Everything else is refused (`unsafe_compose`, with the list of `service:rule`) unless the owner named it as an **exception for that stack** in the root-owned allow file (`key_<name>`, `cap_add`, `container_name`, `bind_mount:<path>`, `docker_socket:<path>`). **No exception can allow:** `build` (stacks deploy images only), `volumes_from`, `env_file`, joining another container's network, pid or ipc (`container:`, `service:`), a volume, network or container name that is, or starts like, a protected, core or own stack (`<name>_`, `<name>-`), an external network or volume that the policy file does not list (`external_allowed`, default only `proxy`), the network names `host`, `none`, `bridge` and `default`, an alias or address on an external network, and a label starting with `com.docker.` or `io.julos.`. Published host ports below 1024 or in `reserved_ports` (default 22, 80, 443, 2375, 2376, 3000, 5432, 8104) need an exception for that port (`port:<n>`), and a `host_ip` other than absent or 127.0.0.1 needs `host_ip`. `deploy` holds only `resources` (limits and reservations of cpus and memory) and `restart_policy`; `oom_score_adj` below 0 and `pids_limit` of 0 or less are refused. The stack folder holds `docker-compose.yml`, `health.json` and a README, nothing else (no `.env`, no link, no folder), and the source text is searched for the words `extends`, `include`, `env_file`, `build` and `volumes_from` anywhere. A folder that is refused is removed at once. The policy file refuses unknown keys, so a typo cannot unprotect a stack. The file is rendered by `docker compose config --no-env-resolution`, so `env_file` stays visible, and the text as written is searched too for `env_file`, `build`, `include`, `extends`, `volumes_from` and variables (OPS-02).
 
+### 3.5 The rule for core stacks (built, tested)
+
+Core stacks are the names in `core` of the root-owned configuration (planned: `caddy`, `julos`, `docker-app`, `arr`). The exact rule, enforced in the deployer and covered by `CoreStacks` in `test_deployer.py`:
+
+1. A job on a core stack **without** `core: true` is refused `protected`. A job with `core: true` on a stack that is **not** core is refused `not_core`.
+2. A job with `core: true` must carry `stepup` = `{person, at}` (the owner's name and the second the passkey was used) **and** the tool mark `page.core_update`. Without either: `stepup_required`. `at` older than 60 seconds or more than 5 seconds ahead of the deployer's clock: `stepup_required`. A malformed proof, or a proof on a job without `core`: `bad_request`.
+3. Only `stack.guarded` and `stack.rollback` change a core stack. A plain `stack.deploy` of one is refused `use_guarded`, proof or not: a core change always has the guard that takes a bad update back.
+4. `stack.plan` may look at a core stack without a proof (it changes nothing). The protected stacks outside `core` (`protected` list) are refused for every job, plan included.
+5. The proof is **covered by the signature and the expiry** of the job, so a replay or a changed flag is refused (`replay`, `bad_signature`).
+6. The tool door has **no way** to send `core` or `stepup`: no service in `Service/Deploy/` has such an input (TOOL-04), and a test reads the C# files for it.
+
+What this is not: the deployer **cannot check a passkey** (WebAuthn is never written here, C-13), so the proof is the app's attestation, like `protected_ok` of the filter (DECISIONS 39). It stops every tool call, every other process on the socket and every replay; it does not stop a **compromised app** that holds the signing key. That limit is stated in section 6 and stays. The page button that makes the proof (a step-up service, so never a tool) is built with the page, after its mockup.
+
+### 3.6 The files of the first line, and the compose entry
+
+Root-owned, on the host, never in a repository: `/etc/deployer/config.json` (`repo`, `branch`, `protected`, `core`, `guarded_only`, `allow`, `external_allowed`, `reserved_ports`; the example is `deploy/stack/deployer-config.example.json`), `/etc/deployer/signing.key` (one random line, group 10031, mode 0440, so the app and the deployer read it), `/etc/deployer/known_hosts` (the pinned host key of GitHub). The folder is mounted read-only into the app and the deployer. The deployer service in `deploy/stack/docker-compose.yml`: no port, its own network `egress` (the way out to GitHub and the registries, not the stack's network with the database), the Docker socket only here and in the filter, the socket volume `deployer_sock` shared with the app only, read-only root, `cap_drop: ALL`, `no-new-privileges`, 256 MiB, 128 processes. `scripts/check-stack.sh` says so (CI runs it). Because the stack `docker-app` is core, its own lint needs the two exceptions in `allow` (`bind_mount:/etc/deployer`, `docker_socket:/var/run/docker.sock`); that was checked by rendering the stack file with Compose 5.8 and running `lint` on it: four findings without the exceptions, none with them.
+
 ## 4. Tools
 
 New services without a step-up, next to `read_machine`. Names are the class names in snake case; each has a line in `Texts/tools.en.txt`.
@@ -90,7 +107,7 @@ New services without a step-up, next to `read_machine`. Names are the class name
 - **Who:** `docker.write` for writes, `docker.read` for reads, as the person behind the token (TOOL-02). The owner frees the writes for the chief's key; a freed call asks nothing and is in the history.
 - **Limits:** one deploy job on the machine; a stack's guarded update once in 20 minutes (60 after a way back); 10 deploy starts and 30 start/stop/restart calls per hour; 20 log reads per minute (the filter's cap). Beyond: `rate_limited` with the seconds to wait.
 - **Undo:** start and stop undo each other (TOOL-03); the update's undo is `rollback_stack`.
-- **The core is not in these tools.** Core stacks (JulOS, proxy) are updated by a **page button with a fresh passkey** (a step-up service, so never a tool): job `stack.guarded` with `core: true`, accepted by the deployer only for the stacks in its root-owned core list. The deployer trusts the app's flag here, as the filter trusts `protected_ok` (DECISIONS 39); a compromised app could abuse it. Section 9, question 4.
+- **The core is not in these tools.** Core stacks (JulOS, the proxy, the docker app itself, arr) are updated by a **page button with a fresh passkey** (a step-up service, so never a tool): job `stack.guarded` with `core: true` and the proof of 3.5, accepted by the deployer only for the stacks in its root-owned core list. The deployer trusts the app's attestation here, as the filter trusts `protected_ok` (DECISIONS 39); a compromised app could abuse it. Decision 47 puts the docker app itself into `core` (it was "guarded by a tool" in decision 44).
 
 ## 5. The guarded update, and the way back
 
@@ -109,7 +126,7 @@ The way back must not need the app, the deployer or the proxy to be healthy: the
 ### 5.1 When the docker app, the deployer or the proxy is updated
 
 - **The proxy, JulOS, Dockhand, the dev machine, the shared database server:** refused by every tool. The proxy has its own deploy tools and check (Caddy's page).
-- **The docker app:** guarded only, by the tool or the page. The filter protects the app's own project (DECISIONS 34), so the plain update and every restart of it stay refused. The call answers `accepted` **before** the deploy starts; the guard does not depend on the app; the new app **adopts** the job on start (finds guard containers by label, reads their state, writes the closing audit line `adopted`). If the app never returns, the guard rolls back alone. The chief polls `deploy_status` until the door answers.
+- **The docker app:** guarded only. Since decision 47 it is a core stack: by the page button with the owner's proof (3.5), no longer by a tool. The filter protects the app's own project (DECISIONS 34), so the plain update and every restart of it stay refused. The call answers `accepted` **before** the deploy starts; the guard does not depend on the app; the new app **adopts** the job on start (finds guard containers by label, reads their state, writes the closing audit line `adopted`). If the app never returns, the guard rolls back alone. The chief polls `deploy_status` until the door answers.
 - **The deployer:** guarded only, by the same guard. The guard started by the old deployer outlives it and may be the only thing that restores it. If a broken deployer is deployed and the guard cannot restore it, the app has no way to deploy and the owner's hand step on the machine (`compose up`) is the last resort. The filter is never updated by a tool; it is a hand step.
 
 ## 6. What stays forbidden, and what limits a compromised app
@@ -164,16 +181,20 @@ Differences, each small:
 - **Stacks that bring other files** (a seccomp profile, a `.env.example`, an `image/` folder, a backup folder) are refused until the files move out of the stack folder.
 - **The deployer refuses to start** without its own project (`self_unknown` for every job), without a readable signing key, or with a repository address that is not a GitHub SSH address.
 
-### Open list for the chief (the spike, step 0; none of this could be seen from the branch)
+### The spike (step 0): the nine items, with what was done (2026-12-04, branch `claude/deployer-live`)
 
-1. What environment variables, secrets and registry logins Dockhand holds **per stack** (each must move into a file or a volume before the stack moves, OPS-02), and which stacks have any.
-2. Where Dockhand keeps each stack's compose file and its git folder, which commit each stack runs, and whether the stack names in the repo equal the Compose project names on the machine (the deployer uses the folder name as the project name).
-3. Whether `docker compose -p <project>` from the deployer **adopts** the containers Dockhand started without recreating them, and what "remove stack" in Dockhand does to its containers.
-4. Which stacks use bind mounts, the socket, host networking or capabilities (each needs a line in the deployer's allow file, or a change of the stack).
-5. Which images are private (ghcr): the registry token of the deployer's Docker config.
-6. How a database dump is taken for each database stack without Dockhand.
-7. The health URL of each stack (host, path, expected status) for `health.json`, and which stacks have no route.
-8. The machine's docker group number and the root-owned files of the first line: `config.json` (repository, protected, core, guarded_only, allow), the signing key (readable by the app and the deployer only), `known_hosts` for GitHub, and the Compose file entries of the deployer next to the filter.
-9. That the Debian packages `docker-cli` and `docker-compose` of the image give `docker compose` with the plugin (the image was not built).
+Items 1 to 7 need a look at Dockhand, the stack repository or the live machine, and this branch may touch none of them; they stay with the chief and are **not done**. 8 and 9 were done as far as a dev machine allows.
 
-Not checked: every Dockhand detail of step 0, the Compose adoption, the behaviour of `docker:cli` and the Compose plugin on this machine, the adoption after a real restart.
+1. **Environment, secrets and registry logins per stack: not done** (needs Dockhand's database). Until it is listed, no stack moves.
+2. **Where Dockhand keeps each stack's file and which commit runs; are stack names equal to project names: not done** (needs the live machine). The deployer uses the folder name as the project name, so any difference needs a rename before the first deploy.
+3. **Adoption of Dockhand's containers by `compose -p <project>` without recreating them: not done** (needs a live stack). It cannot be proven on a test stack alone, because the hash depends on how Dockhand wrote the labels. Ask for it in the shadow phase: `stack.plan` shows an image difference only, so a recreate by config hash is not visible there; the first plain deploy of an unchanged commit is the test, on the simplest stack.
+4. **Bind mounts, socket, host network, capabilities per stack: not done** (needs the stack repository). The lint names each as `service:rule`; the `plan` against every stack in the shadow phase prints them, and each needs a line in `allow` or a change.
+5. **Private images: not done** (needs the registry accounts). The token goes into the deployer's Docker config (`/data/docker`), laid down by the first line.
+6. **Database dumps per database stack: not done** (needs the databases' credentials); until then `dump_taken` is true only after the chief took one.
+7. **Health URLs: not done** (needs the proxy's routes). They go into `health.json`.
+8. **Group number and the root-owned files: done in the stack file, not on the server.** The files and their modes are written down (3.6) and put in `deploy/stack/docker-compose.yml`; the machine's docker group is a number to read on the server (999 is a placeholder; on this dev machine it is 991, which proves it differs). New: the signing key's group (10031, the app and the deployer join it).
+9. **Docker CLI and Compose in the image: done, and it found a defect.** The Debian packages give Compose 2.26.1, which has **no `--no-env-resolution`**; the deployer's `config` call would have failed on every stack. The image now copies the static Docker CLI (29.10.1) and Compose 5.8.1 from the official images (looked up live, C-17) and stops the build when the flag is missing. Built here (422 MB), started with a probe config: it makes its key, listens, answers a signed `ping` and `key.public` from the app's user id, refuses everything else, and with no Compose project of its own refuses every job (`self_unknown`).
+
+Found on the way: Compose 5.8 renders every stack's own network as `networks.default.name = <project>_default`, and the lint refused the word `default` (so it refused every stack). The lint now accepts that one entry (not external, no other name), and refuses every other use of the words (decision 48).
+
+Not checked: a real deploy, the guard in a real container, the adoption after a restart, the `arm64` image (CI builds it), the stack file on the server, the page for core updates (not built).

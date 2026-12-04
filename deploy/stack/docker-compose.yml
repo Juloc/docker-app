@@ -19,6 +19,9 @@ services:
       - proxy
     # the owner's reverse proxy reaches the app on the network proxy; no port is published
     group_add: ["10031"]
+    environment:
+      # the core stacks as the tools show them (the deployer and the filter enforce their own lists; this one only makes the answers plain)
+      DOCKER_PROTECTED: "julos,caddy,arr,docker-app"
     depends_on:
       - db
       - filter
