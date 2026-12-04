@@ -154,14 +154,26 @@ def _hex32(v):
 
 
 # command -> field -> (checker, required). Every other field is refused.
+def check_stepup(value):
+    """The owner's step-up proof of a core job: who, and when the passkey was used (seconds). Nothing else."""
+    if not isinstance(value, dict) or set(value) != {"person", "at"}:
+        raise Refused("bad_request")
+    if not (isinstance(value["person"], str) and 0 < len(value["person"]) <= 64 and type(value["at"]) is int):
+        raise Refused("bad_request")
+    return {"person": value["person"], "at": value["at"]}
+
+
+CORE_TOOL = "page.core_update"          # the one `tool` mark of a core job: the page button, never a tool of the tool door
+STEPUP_MAX_AGE = 60                      # the passkey must have been used in the last minute (the owner's fresh passkey, DECISIONS 42)
+
 COMMANDS = {
     "ping": {},
     "key.public": {},
     "stack.list": {},
     "stack.plan": {"stack": (_name, True), "commit": (_commit, False)},
-    "stack.deploy": {"stack": (_name, True), "commit": (_commit, False), "core": (_flag, False)},
-    "stack.guarded": {"stack": (_name, True), "commit": (_commit, False), "health": (check_health, True), "dump_taken": (_flag, False), "core": (_flag, False)},
-    "stack.rollback": {"stack": (_name, True), "health": (check_health, True), "core": (_flag, False)},
+    "stack.deploy": {"stack": (_name, True), "commit": (_commit, False), "core": (_flag, False), "stepup": (check_stepup, False)},
+    "stack.guarded": {"stack": (_name, True), "commit": (_commit, False), "health": (check_health, True), "dump_taken": (_flag, False), "core": (_flag, False), "stepup": (check_stepup, False)},
+    "stack.rollback": {"stack": (_name, True), "health": (check_health, True), "core": (_flag, False), "stepup": (check_stepup, False)},
     "job.status": {"job": (_hex32, True)},
 }
 COMMON = {"cmd", "id", "nonce", "exp", "person", "tool"}
@@ -195,7 +207,24 @@ def open_job(key, envelope_line, now, nonces):
     for field in ("person", "tool"):
         if field in job and not (isinstance(job[field], str) and len(job[field]) <= 64):
             raise Refused("bad_request")
-    return cmd, {field: check(job[field]) for field, (check, _) in spec.items() if field in job}, job["id"]
+    fields = {field: check(job[field]) for field, (check, _) in spec.items() if field in job}
+    check_core_proof(fields, job.get("tool"), now)
+    return cmd, fields, job["id"]
+
+
+def check_core_proof(fields, tool, now):
+    """The rule for core stacks (DEPLOY-TOOLS 3.5): a job with `core` carries the owner's step-up proof, made by the page button (tool `page.core_update`), a passkey use of the last minute, and
+    a proof without `core` is a malformed job. Whether the stack is core at all is the policy's rule; this is the proof's. The proof is attested by the app (the deployer cannot check a passkey and never
+    writes its own cryptography), covered by the signature and the expiry, so it cannot be replayed or made by anybody but the app."""
+    core, proof = fields.get("core", False), fields.get("stepup")
+    if not core:
+        if proof is not None:
+            raise Refused("bad_request")
+        return
+    if proof is None or tool != CORE_TOOL:
+        raise Refused("stepup_required")
+    if proof["at"] > now + SKEW or proof["at"] < now - STEPUP_MAX_AGE:
+        raise Refused("stepup_required")
 
 
 # ---------------------------------------------------------------- the rules: protected names, the compose file
@@ -243,13 +272,17 @@ class Policy:
         """The names a stack's volumes, networks and containers may not take: everything protected, core or the own project, except the stack itself."""
         return (self.protected | self.core | ({self.own_project} if self.own_project else set())) - {stack}
 
-    def check(self, stack, core, guarded):
-        """Which jobs may touch this stack. Fails closed: with no own project known the deployer works for nothing (self_unknown)."""
+    def check(self, stack, core, guarded, plan=False):
+        """Which jobs may touch this stack. Fails closed: with no own project known the deployer works for nothing (self_unknown). A plan changes nothing, so it may look at a core stack."""
         if self.own_project is None:
             raise Refused("self_unknown")
         if stack in self.core:
+            if plan:
+                return
             if not core:
                 raise Refused("protected")
+            if not guarded:
+                raise Refused("use_guarded")           # a core stack is changed only with the guard that takes a bad update back
         elif core:
             raise Refused("not_core")
         elif stack in self.protected or stack == self.own_project and not guarded:
@@ -704,7 +737,7 @@ class Deployer:
 
     def plan(self, args):
         stack = args["stack"]
-        self.policy.check(stack, False, True)         # a plan changes nothing: it may look at the stack that only a guarded update may change
+        self.policy.check(stack, False, True, plan=True)    # a plan changes nothing: it may look at the stack that only a guarded update may change, and at a core stack
         commit, path, config = self._prepare(stack, args.get("commit"), None)
         old = self._images_now(stack)
         changes = [{"service": s, "old": old.get(s, ""), "new": ref} for s, ref in sorted(images_of(config).items()) if old.get(s) != ref]

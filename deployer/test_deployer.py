@@ -92,6 +92,10 @@ class Rig:
     def send(self, cmd, now=NOW, **fields):
         return d.handle(envelope(cmd, now, **fields), KEY, self.dep, self.nonces, self.out.append, now=now)
 
+    def core(self, at=NOW):
+        """The fields of a job from the page button of a core stack: the flag, the page's tool mark and the owner's step-up proof."""
+        return {"core": True, "tool": d.CORE_TOOL, "stepup": {"person": "owner", "at": at}}
+
     def close(self):
         shutil.rmtree(self.dir, ignore_errors=True)
 
@@ -170,7 +174,80 @@ class ProtectedList(unittest.TestCase):
 
     def test_a_core_stack_needs_the_core_flag_and_the_flag_is_for_core_stacks_only(self):
         self.assertEqual(self.rig.send("stack.deploy", stack="proxy")["code"], "protected")
-        self.assertEqual(self.rig.send("stack.deploy", stack="web", core=True)["code"], "not_core")
+        self.assertEqual(self.rig.send("stack.guarded", stack="proxy", health=HEALTH)["code"], "protected")
+        self.assertEqual(self.rig.send("stack.deploy", stack="web", **self.rig.core())["code"], "not_core")
+
+
+class CoreStacks(unittest.TestCase):
+    """The rule for core stacks (DEPLOY-TOOLS 3.5): only a job with the owner's step-up proof, from the page, fresh, guarded; never a plain deploy, never a tool."""
+
+    def setUp(self):
+        self.rig = Rig()
+        self.rig.engine.config_by_stack["proxy"] = web("img:2")
+        self.rig.engine.rows["proxy"] = [good_row("img:1")]
+        self.rig.dep._save("proxy", "current", self.rig.engine.export("proxy", "a" * 40, os.path.join(self.rig.dir, "x")), {"commit": "b" * 40, "images": {"web": "img:1"}})
+
+    def tearDown(self): self.rig.close()
+
+    def test_every_change_of_a_core_stack_without_the_proof_is_refused_and_nothing_runs(self):
+        for cmd, extra in [("stack.deploy", {}), ("stack.guarded", {"health": HEALTH}), ("stack.rollback", {"health": HEALTH})]:
+            self.assertEqual(self.rig.send(cmd, stack="proxy", **extra)["code"], "protected", cmd)
+            self.assertEqual(self.rig.send(cmd, stack="proxy", core=True, **extra)["code"], "stepup_required", cmd)
+            self.assertEqual(self.rig.send(cmd, stack="proxy", core=True, tool="update_stack_guarded", stepup={"person": "owner", "at": NOW}, **extra)["code"], "stepup_required", cmd)
+        self.assertEqual([c for c in self.rig.engine.calls if c[0] in ("compose", "guard")], [])
+
+    def test_the_proof_must_be_fresh_not_from_the_future_and_well_formed(self):
+        for at in (NOW - 61, NOW - 3600, NOW + 6, NOW + 3600):
+            self.assertEqual(self.rig.send("stack.guarded", stack="proxy", health=HEALTH, **self.rig.core(at=at))["code"], "stepup_required", at)
+        for bad in ({"person": "owner"}, {"at": NOW}, {"person": "", "at": NOW}, {"person": "o" * 65, "at": NOW}, {"person": "owner", "at": float(NOW)},
+                    {"person": "owner", "at": True}, {"person": "owner", "at": NOW, "extra": 1}, "owner", 5, None):
+            self.assertEqual(self.rig.send("stack.guarded", stack="proxy", health=HEALTH, core=True, tool=d.CORE_TOOL, stepup=bad)["code"], "bad_request", repr(bad))
+        self.assertEqual([c for c in self.rig.engine.calls if c[0] in ("compose", "guard")], [])
+
+    def test_a_proof_on_a_job_that_is_not_core_is_malformed(self):
+        for kw in ({}, {"core": False}):
+            self.assertEqual(self.rig.send("stack.guarded", stack="web", health=HEALTH, tool=d.CORE_TOOL, stepup={"person": "owner", "at": NOW}, **kw)["code"], "bad_request")
+
+    def test_the_proof_is_covered_by_the_signature_and_replay_is_refused(self):
+        job = {"cmd": "stack.guarded", "id": os.urandom(16).hex(), "nonce": os.urandom(16).hex(), "exp": NOW + 60, "stack": "proxy", "health": HEALTH, "core": True, "tool": d.CORE_TOOL,
+               "stepup": {"person": "owner", "at": NOW}}
+        text = json.dumps(job, sort_keys=True, separators=(",", ":"))
+        forged = json.dumps({"job": text.replace('"core":true', '"core":false'), "sig": d.sign(KEY, text)})
+        self.assertEqual(d.handle(forged, KEY, self.rig.dep, self.rig.nonces, self.rig.out.append, now=NOW)["code"], "bad_signature")
+        other = json.dumps({"job": text, "sig": d.sign(b"x" * 40, text)})
+        self.assertEqual(d.handle(other, KEY, self.rig.dep, self.rig.nonces, self.rig.out.append, now=NOW)["code"], "bad_signature")
+        good = json.dumps({"job": text, "sig": d.sign(KEY, text)})
+        first = d.handle(good, KEY, self.rig.dep, self.rig.nonces, self.rig.out.append, now=NOW)
+        self.assertEqual(d.handle(good, KEY, self.rig.dep, self.rig.nonces, self.rig.out.append, now=NOW)["code"], "replay")
+        self.assertNotIn(first["code"], ("stepup_required", "protected", "bad_signature"))
+
+    def test_a_plain_deploy_of_a_core_stack_is_refused_even_with_the_proof(self):
+        self.assertEqual(self.rig.send("stack.deploy", stack="proxy", **self.rig.core())["code"], "use_guarded")
+        self.assertEqual([c for c in self.rig.engine.calls if c[0] in ("compose", "guard")], [])
+
+    def test_with_the_proof_a_core_stack_gets_the_guarded_update_and_the_way_back(self):
+        self.assertTrue(self.rig.send("stack.guarded", stack="proxy", health=HEALTH, **self.rig.core())["ok"])
+        self.assertIn(("guard", [c for c in self.rig.engine.calls if c[0] == "guard"][0][1]), self.rig.engine.calls)
+
+    def test_a_plan_may_look_at_a_core_stack_without_the_proof_and_changes_nothing(self):
+        self.assertTrue(self.rig.send("stack.plan", stack="proxy")["ok"])
+        self.assertEqual(self.rig.send("stack.plan", stack="julos")["code"], "protected")
+        self.assertEqual([c for c in self.rig.engine.calls if c[0] in ("compose", "guard")], [])
+
+    def test_the_tool_door_has_no_core_field(self):
+        """The tools never send `core`: the services in Service/Deploy carry no such input (TOOL-04, DECISIONS 42)."""
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "DockerApp")
+        for folder, _, files in os.walk(root):
+            for name in files:
+                if name.endswith(".cs") and "Deploy" in name:
+                    with open(os.path.join(folder, name), encoding="utf-8") as f:
+                        text = f.read()
+                    self.assertNotIn('"core"', text.replace('"core", false', ''), name)
+
+
+class PolicyAndConfig(unittest.TestCase):
+    def setUp(self): self.rig = Rig()
+    def tearDown(self): self.rig.close()
 
     def test_the_own_stack_takes_a_guarded_update_only(self):
         self.assertEqual(self.rig.send("stack.deploy", stack="docker-app")["code"], "protected")
