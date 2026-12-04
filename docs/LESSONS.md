@@ -1,3 +1,6 @@
 # Lessons
 
 What went wrong in this app, so it happens once (DOC-06). Three lines each: what happened, why, what prevents it now. Read this and `base/LESSONS.md` before work. Nothing private (SEC-06).
+
+1. **A tool of the image was assumed from a package note, not run (2026-12-04):** the Dockerfile said Debian's Compose has `--no-env-resolution` (it came with 2.24 in the notes; the package is 2.26.1 and does not). Why: the version was read, the flag was not asked for. Now the Dockerfile asks for the flag and stops the build without it.
+2. **A lint written against hand-made JSON refused every real file (2026-12-04):** Compose renders the default network as `default` with a name, and the lint refused the word. Why: the tests used dictionaries nobody had rendered. Now a test holds the rendered shape (and the stack file was rendered and linted once for real); render a sample with the real tool before trusting a parser of its output.

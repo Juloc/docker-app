@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- Deploy tools (services only, no page yet): the deployer (second image, `deployer/`) and ten tools for the chief: list, plan, update, guarded update with its own guard, roll back, status, start, stop, restart, logs. Design in `docs/DEPLOY-TOOLS.md`.
+
 ## 0.1.1 (2026-12-03)
 
 - Base 1.3.1, with the password eye, Copy and Download of the recovery codes, and the big code field back.

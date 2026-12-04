@@ -13,6 +13,9 @@ public static class DockerServices
         services.AddHostedService<LoadWatcher>();
         services.AddSingleton<LogFeed>();
         services.AddSingleton<ActionRunner>();
+        services.AddSingleton<DeployClient>();
+        services.AddSingleton<HealthFile>();
+        services.AddSingleton<DeployDesk>();
         services.AddSingleton<SharedDb>();
         services.AddSingleton<DatabaseSnapshot>();
         services.AddHostedService<DatabaseWatcher>();
