@@ -434,7 +434,9 @@ def lint(config, allow=frozenset(), reserved=frozenset(), external_allowed=froze
         if item.get("driver") not in (None, "", "bridge"):
             bad(key, "network_driver", hard=True)
         nname = str(item.get("name") or key)
-        if nname in NEVER_NAMES or key in NEVER_NAMES:
+        # Compose renders the stack's own default network as `default` with the name `<project>_default` (seen with Compose 5.8): that one is the stack's, any other use of the words is refused
+        own_default = key == "default" and not item.get("external") and nname in ("default", str(config.get("name", "")) + "_default")
+        if (nname in NEVER_NAMES or key in NEVER_NAMES) and not own_default:
             bad(key, "network_name", hard=True)
         if reserved_name(nname, reserved):
             bad(key, "network_of_reserved", hard=True)

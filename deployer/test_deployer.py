@@ -340,6 +340,16 @@ class ComposeLint(unittest.TestCase):
         self.assertEqual(d.lint({"services": {"a": {"image": "x:1", "container_name": "mine"}}}, frozenset(), reserved), ["a:container_name"])
         self.assertEqual(d.lint({"services": {"a": {"image": "x:1", "container_name": "mine"}}}, frozenset({"container_name"}), reserved), [])
 
+    def test_the_default_network_as_compose_renders_it_is_the_stacks_own_and_every_other_use_of_the_word_is_refused(self):
+        """Seen with Compose 5.8 (`config --format json --no-env-resolution`): every stack has `networks.default.name = <project>_default`. A lint that refused it refused every stack."""
+        rendered = {"name": "web", "services": {"app": {"image": "x:1", "networks": {"default": None, "proxy": None}}},
+                    "networks": {"default": {"name": "web_default", "ipam": {}}, "proxy": {"name": "proxy", "external": True}}}
+        self.assertEqual(d.lint(rendered, frozenset(), frozenset(), frozenset({"proxy"})), [])
+        for item in ({"name": "web_default", "external": True}, {"name": "host"}, {"name": "other_default"}, {"name": "web_default", "driver": "host"}):
+            cfg = dict(rendered, networks=dict(rendered["networks"], default=item))
+            self.assertTrue(d.lint(cfg, frozenset(), frozenset(), frozenset({"proxy", "web_default"})), item)
+        self.assertTrue(d.lint(dict(rendered, name="other"), frozenset(), frozenset(), frozenset({"proxy"})))
+
     def test_an_external_network_or_volume_needs_a_place_in_the_configuration_and_the_special_networks_are_never_ours(self):
         every = frozenset({"external_not_allowed", "network_name"})
         ext = lambda **kw: {"services": {}, "networks": {"n": dict({"name": "n", "external": True}, **kw)}}
