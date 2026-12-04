@@ -39,7 +39,13 @@ jobs:
         run: dotnet test --project tests/DockerApp.Tests/DockerApp.Tests.csproj --no-build
       - name: Filter tests (Python standard library, a fake Docker)
         run: python3 -m unittest discover -s filter
+      - name: Deployer tests (Python standard library, a fake engine: signature, lint, core rule)
+        run: python3 -m unittest discover -s deployer
+      - name: Stack file
+        run: scripts/check-stack.sh
       - name: Image
         run: docker build -t docker-app:ci .
       - name: Image of the filter
         run: docker build -t docker-app-filter:ci filter
+      - name: Image of the deployer
+        run: docker build -t docker-app-deployer:ci deployer

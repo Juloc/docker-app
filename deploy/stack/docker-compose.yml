@@ -1,0 +1,96 @@
+# The production stack of the docker app: the app, its PostgreSQL, the filter (reads, start and stop) and the deployer (compose up for the stacks of the stack repository, DEPLOY-TOOLS).
+# It is copied into the stack repository as the stack `docker-app`; the image tags are raised with <Version> in Directory.Build.props (scripts/check-stack.sh says when they differ).
+# The packages are private: the server is logged in to ghcr.io (a token that may read packages).
+# Files of the first line, on the host, root-owned, NEVER in a repository (docs/DEPLOY-TOOLS.md 3.6):
+#   /etc/deployer/config.json    repo, branch, protected, core, guarded_only, allow  (the example: deploy/stack/deployer-config.example.json)
+#   /etc/deployer/signing.key    one random line (`openssl rand -base64 48 | tr -d '\n'`), group 10031, mode 0440: the app and the deployer read it, nobody else
+#   /etc/deployer/known_hosts    the pinned host key of github.com (fingerprints looked up live)
+# Numbers to check on the host: 999 is the group of the docker group (`getent group docker | cut -d: -f3`); 10031 is the group of the signing key (both services join it).
+# The deployer refuses to deploy THIS stack except through the owner's page button with a fresh passkey (the stack is in `core`); its lint needs the exceptions
+# `bind_mount:/etc/deployer` and `docker_socket:/var/run/docker.sock` for the stack `docker-app` in the `allow` entry of config.json.
+name: docker-app
+
+services:
+  app:
+    image: ghcr.io/juloc/docker-app:0.1.1
+    restart: unless-stopped
+    networks:
+      - default
+      - proxy
+    # the owner's reverse proxy reaches the app on the network proxy; no port is published
+    group_add: ["10031"]
+    depends_on:
+      - db
+      - filter
+      - deployer
+    volumes:
+      - data:/data
+      # the socket of the filter (nothing else of it)
+      - filter_sock:/run/filter
+      # the socket of the deployer (nothing else of it), and the signing key (a read-only folder of the host)
+      - deployer_sock:/run/deployer
+      - /etc/deployer:/etc/deployer:ro
+
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: app
+    volumes:
+      - db:/var/lib/postgresql
+
+  # The only program that reads the Docker socket for the app (docs/DESIGN.md section 4): reads, start and stop of what it may show; no network at all.
+  filter:                           # sidecar: the Docker socket filter (reads, and start and stop of what it may show)
+    image: ghcr.io/juloc/docker-app-filter:0.1.1
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    group_add: ["999"]
+    environment:
+      FILTER_ALLOWED_UID: "10020"
+      # what no start or stop may touch, and whose logs only a person who may write can read (the filter's own project protects itself)
+      FILTER_PROTECTED: "julos,caddy,arr"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - filter_sock:/run/filter
+    mem_limit: 128m
+    pids_limit: 64
+
+  # The one program that runs `docker compose` for the stack repository (docs/DEPLOY-TOOLS.md). It publishes no port and listens on a unix socket only (the volume deployer_sock, mounted by the app
+  # and by this service); the kernel's peer user id and the signed job are its checks. It has the way out to GitHub and the registries (the network egress, not the stack's own network) and no other.
+  deployer:                         # sidecar: the deployer (signed jobs, compose lint, guard; holds the Docker socket)
+    image: ghcr.io/juloc/docker-app-deployer:0.1.1
+    restart: unless-stopped
+    networks:
+      - egress
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    group_add: ["999", "10031"]
+    environment:
+      DEPLOYER_ALLOWED_UID: "10020"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - deployer_sock:/run/deployer
+      - deployer_data:/data
+      - /etc/deployer:/etc/deployer:ro
+    mem_limit: 256m
+    pids_limit: 128
+
+networks:
+  proxy:
+    external: true
+  egress:
+
+volumes:
+  data:
+  db:
+  filter_sock:
+  deployer_sock:
+  deployer_data:

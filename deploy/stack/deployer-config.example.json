@@ -1,0 +1,11 @@
+{
+  "repo": "git@github.com:OWNER/STACK-REPO.git",
+  "branch": "main",
+  "protected": ["dockhand", "shared-db"],
+  "core": ["caddy", "julos", "docker-app", "arr"],
+  "guarded_only": [],
+  "allow": {
+    "docker-app": ["bind_mount:/etc/deployer", "docker_socket:/var/run/docker.sock"]
+  },
+  "external_allowed": ["proxy"]
+}
