@@ -1,0 +1,139 @@
+# Concept: the docker app does everything Dockhand and Portainer do, and apps are made inside JulOS
+
+Status: **proposal, 2026-12-06.** Written in a planning chat at the owner's request, for the JulOS chief (who leads this app) and the owner.
+Nothing here is decided until the owner says yes to each feature and its priority (section A.4). It builds on [SCOPE.md](SCOPE.md),
+[DESIGN.md](DESIGN.md), [DEPLOY-TOOLS.md](DEPLOY-TOOLS.md) and JulOS `docs/SYSTEM-PLAN.md` 5.14 to 5.20.
+
+## The owner's words (2026-12-06)
+
+1. The docker app replaces Dockhand completely and can do **everything**: containers, stacks and volumes, and everything else Portainer or
+   Dockhand can do. **Every feature is agreed with him first**: whether he really wants it, and how fast (priority).
+2. A concept is needed, or a check of what exists, for his own base apps and for simple base apps that anyone makes **inside JulOS with AI**.
+
+Asked in a form, he also chose, each only with his passkey and never by an AI: volumes (look, delete), clean-up (prune), a terminal inside a
+container, and building images. Today's design forbids all four on purpose (DEPLOY-TOOLS 6, DESIGN 4).
+
+## A. Full control of Docker
+
+### A.1 What changes in the design, and what stays
+
+**Stays:** the filter is the only reader and stays small; AI tools stay `None` or `Routine` (TOOL-03, TOOL-04), so no AI can ever run a
+dangerous action; protected and core names stay refused; every action writes a history line.
+
+**Changes:** a third level of actions, **admin actions**, for everything the design forbids today. Three levels:
+
+| Level | What | Who may start it | Where it runs |
+|---|---|---|---|
+| L0 read | load, logs, lists, inspect | a person with `docker.read`, AI tools | the filter (as today) |
+| L1 routine | start, stop, restart, deploy from the stack repo, guarded update | a person with `docker.write`, tools freed by the owner | filter and deployer (as today) |
+| **L2 admin** | everything else in the table of A.3 | **only the owner, with a fresh passkey, on the page; never a tool** | the deployer, new fixed jobs |
+
+### A.2 How L2 stays safe
+
+- **Two keys.** The deployer runs an L2 job only with the app's signature **and** an approval from JulOS: after the owner's passkey,
+  JulOS signs the hash of exactly this job (HMAC with a key only JulOS and the deployer hold, valid 60 seconds, used once). A
+  compromised docker app alone can send L1 jobs, never L2. (Standard library HMAC, no own cryptography, C-13.)
+- **Fixed jobs, no free text.** Each L2 action is one job type with checked fields (a container name, a volume name, a build recipe
+  from the stack repo), never a Docker API call or a shell line from the page. The terminal is the one exception and is a live session
+  (A.3, row "terminal"), marked on screen and recorded like the shared terminal (JulOS `docs/MCP-TERMINAL.md`).
+- **Before anything is lost, a copy.** Deleting a volume first writes it as a compressed file into the backup folder, kept 7 days,
+  unless the owner ticks "without copy" (shown with the size).
+- **Shown before done.** Every L2 page says what will change, in plain words, with the size and what is lost (as Dockhand's prune and
+  delete dialogs do).
+- **Protected stays protected.** The core stacks (JulOS, the proxy, the shared database, the docker app itself) are refused by L2 too;
+  they are changed only by the core program (DESIGN 7).
+
+Decision **Q-A1**: L2 jobs in the existing deployer (recommended: it already holds the socket and the Docker CLI; no new container) or in
+a separate admin container (a new container needs the owner's yes).
+
+### A.3 The features, one by one
+
+D = Dockhand, P = Portainer CE (looked up 2026-12-06 on dockhand.pro and docs.portainer.io). "Today" is this app's plan. "Prio" is the
+recommendation: **1** next, **2** after the move from Dockhand, **3** later, **no** not recommended.
+
+| Area | Feature | D/P | Today | Proposal | Prio |
+|---|---|---|---|---|---|
+| Containers | list, start, stop, restart, logs, stats | DP | built (L0/L1) | keep | done |
+| Containers | inspect (all settings of one container) | DP | partly | L0, secrets masked | 1 |
+| Containers | remove a container | DP | forbidden | L2 | 1 |
+| Containers | create or edit a single container (recreate) | DP | forbidden | L2, only from a form that writes a stack file; no hand-made containers outside stacks | 3 |
+| Containers | **terminal inside a container** (exec) | DP | forbidden | L2, a terminal tile in JulOS, live, marked, recorded, ends with the tile | 1 |
+| Containers | file browser in a container (look, download, upload) | D | forbidden | L2, read first; upload later | 2 |
+| Stacks | deploy from git, guarded update, way back | DP | built V1 | keep, finish the move (DEPLOY-TOOLS 8) | 1 |
+| Stacks | edit the compose file in the page | DP | forbidden (only the repo) | L2: the page writes a commit to the stack repo, then deploys it; never a file only on the machine | 2 |
+| Stacks | adopt a stack that runs already | D | planned (spike) | L1 | 1 |
+| Stacks | exceptions per stack (folder of the machine, capabilities, devices, security options) | — | allow file by hand | L2 page that writes the root-owned allow file, owner only; needed by the dev container | 2 |
+| Images | list, pull, remove | DP | pull inside deploy | L2 remove, L1 pull | 1 |
+| Images | **build an image** | P | forbidden | L2 build job from a recipe in the stack repo, low priority, one at a time; for the dev container and for apps made here (B.2) | 2 |
+| Images | "update available" with release notes | D | planned (catalog, 5.19 advisor) | keep the plan | 2 |
+| Images | scan for known holes (Trivy or Grype) | D | not planned | a new tool, so the owner's yes (C-13); read only | 3 |
+| Registries | private registry logins | DP | the deployer's token | keep | done |
+| **Volumes** | list with size and which stack uses it | DP | forbidden | L0 | 1 |
+| **Volumes** | delete (with the copy of A.2) | DP | forbidden | L2 | 1 |
+| Volumes | look inside (read only) | DP | forbidden | L2, through a throw-away container that mounts it read only | 2 |
+| Volumes | backup and restore | D | planned per app (bundles) | keep the bundles; a single volume by hand as L2 | 2 |
+| **Clean-up** | prune images, stopped containers, build cache | DP | forbidden | L2, shows the size first; never volumes in bulk | 1 |
+| Clean-up | on a schedule | D | not planned | a worker in the update window, only images and build cache | 3 |
+| Networks | list, create, remove | DP | forbidden | L0 list; create and remove only through stack files | 3 |
+| Monitoring | events and an activity history | DP | the history of jobs | add Docker events (crash, out of memory, health) to the history and the push messages | 2 |
+| Monitoring | Prometheus endpoint, reports | D | not planned | no (nobody reads them here) | no |
+| Updates | automatic updates in a window, cooldown | D | decided (decision 3, 5.19) | keep the plan | 2 |
+| Users | users, roles | DP | JulOS sign-in, `docker.read`/`write` | keep; L2 is owner only | done |
+| Other | templates (one-click apps) | DP | the catalog | keep the catalog | done |
+| Other | several machines | DP | one app per machine | keep (each machine its own docker app) | done |
+| Other | notifications | D | JulOS push | keep | done |
+
+### A.4 How the owner decides
+
+Each row with prio 1 to 3 is asked as a form (four at a time): yes or no, and the priority. A row is built only after his yes; his
+answer is written into this table and into [DECISIONS.md](DECISIONS.md) with the date.
+
+## B. Apps
+
+### B.1 The owner's own base apps (made by chief chats)
+
+| Step | Exists | Missing |
+|---|---|---|
+| Make the app | base `scripts/new-app.sh`, the chief chats in the dev container | — |
+| Check | base `scripts/check-app.sh` | — |
+| Build the image | each repository's GitHub workflow, public images | — |
+| Tell the machine | — | **the release writes the catalog entry** (version, fingerprint), SCOPE says so, not built |
+| Install and update | deployer V1 for stacks of the stack repo | **installs from the catalog** with a shared database (V2), the move off Dockhand |
+| Backup, way back | planned (bundles, guarded update) | the bundles (V2) |
+
+Nothing new is needed in the concept: finishing V2 and the move is the path. Decision **Q-B1**: should the stack repo stay the source for
+the family's apps (as now) or should every app move to the catalog (the plan)? Recommended: the catalog for apps, the stack repo only for
+stacks that are not apps (the dev container, guest programs).
+
+### B.2 Simple apps made inside JulOS with AI (SYSTEM-PLAN 5.20, made concrete)
+
+| Step | How | Exists |
+|---|---|---|
+| 1. "New app" | a page of the `ai` app: name, one sentence, who may use it | no |
+| 2. The build place | **the dev container**: hard limits, its own Docker, no access to live data or the machine's socket, exactly what 5.20 asks for | yes |
+| 3. Start the project | `ai` asks JulOS to open a program session (JulOS `docs/CLI-SESSIONS.md`) on the dev container, in a new folder, that runs `new-app.sh` and starts Claude Code with the brief of SYSTEM-PLAN appendix D | sessions yes, the call from `ai` no |
+| 4. The chat that stays | that session is the project's window in JulOS; the project page lists its chats and state | partly |
+| 5. Try it | the app's development stack runs in the dev container's own Docker; JulOS reaches it over the internal network and shows a **trial tile**, only for its maker | no |
+| 6. The gate | `check-app.sh` green, the walkthrough pictures shown in JulOS for the owner's look | the check yes, the page no |
+| 7. Publish | a private GitHub repository and its workflow build the image (as B.1); the image stays private, the deployer's registry token pulls it; a catalog entry of kind "made here" | the kind "made here" no |
+| 8. Install, update | the normal catalog install through this app, with its rights question | V2 |
+| 9. Limits | no internet, no other apps' data, a small AI budget, unless the owner allows more | planned |
+
+Decisions for the owner: **Q-B2** publish through GitHub (recommended: one path for all apps, fingerprints, no new container) or build in
+the dev container and push to a private registry on the machine (a new container); **Q-B3** may people other than the owner make apps,
+or only he (recommended: only he at first); **Q-B4** where the first version lives: as a page of the `ai` app (recommended, 5.20 says so)
+or of JulOS.
+
+## C. The dev container
+
+It needs L2 "build" and the exceptions page of A.3. Until then the stopgap in the dev-container repository builds and tests the image at
+night and switches only on the owner's tap (owner 2026-12-06: Claude chats work at night). With L2 it becomes an ordinary stack of the
+deployer with approved exceptions, and the stopgap goes.
+
+## D. Order (recommended)
+
+1. The move off Dockhand as planned (DEPLOY-TOOLS 8), because L2 sits in the deployer.
+2. L2 base: two keys, the job types, the history; then the prio-1 rows (volumes, clean-up, remove, terminal).
+3. V2 installs from the catalog (B.1).
+4. Build and exceptions (dev container, C).
+5. Apps made inside JulOS (B.2).
