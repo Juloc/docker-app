@@ -30,9 +30,9 @@ of its own. This replaces decision 40 and the filter's place in DESIGN 4; the Ju
 - **Before anything is lost, a copy.** Deleting a volume first writes it as a compressed file into the backup folder, kept 7 days,
   unless the owner ticks "without copy" (shown with the size).
 - **Shown before done.** Every L2 dialog says what will change, with the size and what is lost.
-- **Core stays guarded.** JulOS, the proxy, the shared database and the docker app itself are changed only with the passkey and the
-  guarded update with its way back (decision 47); the docker app cannot replace its own container in the middle of its own call, so
-  that one step stays with the core program on the machine (DESIGN 7).
+- **Core stays guarded, by a click too (owner, 2026-12-06).** JulOS, the proxy, the shared database and the docker app itself are
+  changed with a click (no passkey any more, decision 53) and always by the guarded update with its way back (decision 47); the docker
+  app cannot replace its own container in the middle of its own call, so that one step stays with the core program on the machine (DESIGN 7).
 - **A history line** for every action (TOOL-05).
 
 **What is given up, plainly:** a hole in the docker app (in its code or a library) is root on the machine, as it is for Portainer and
