@@ -15,36 +15,32 @@ container, and building images. Today's design forbids all four on purpose (DEPL
 
 ## A. Full control of Docker
 
-### A.1 What changes in the design, and what stays
+### A.1 One container (owner, 2026-12-06)
 
-**Stays:** the filter is the only reader and stays small; AI tools stay `None` or `Routine` (TOOL-03, TOOL-04), so no AI can ever run a
-dangerous action; protected and core names stay refused; every action writes a history line.
+The owner: **"one container, nothing unnecessary"**, the way Portainer and Dockhand work. So the docker app becomes **one container**
+that talks to Docker itself (the socket mounted, as Portainer and Dockhand do). The filter and the deployer as separate containers go;
+what of their code is worth keeping moves into the app. Its database is the machine's shared PostgreSQL (decision 2), not a container
+of its own. This replaces decision 40 and the filter's place in DESIGN 4; the JulOS chief re-plans the parts (what of V1 is kept).
 
-**Changes:** a third level of actions, **admin actions**, for everything the design forbids today. Three levels:
+**What stays from the safety of the old design, inside the one container:**
 
-| Level | What | Who may start it | Where it runs |
-|---|---|---|---|
-| L0 read | load, logs, lists, inspect | a person with `docker.read`, AI tools | the filter (as today) |
-| L1 routine | start, stop, restart, deploy from the stack repo, guarded update | a person with `docker.write`, tools freed by the owner | filter and deployer (as today) |
-| **L2 admin** | everything else in the table of A.3 | **only the owner, with a fresh passkey, on the page; never a tool** | the deployer, new fixed jobs |
-
-### A.2 How L2 stays safe
-
-- **Two keys.** The deployer runs an L2 job only with the app's signature **and** an approval from JulOS: after the owner's passkey,
-  JulOS signs the hash of exactly this job (HMAC with a key only JulOS and the deployer hold, valid 60 seconds, used once). A
-  compromised docker app alone can send L1 jobs, never L2. (Standard library HMAC, no own cryptography, C-13.)
-- **Fixed jobs, no free text.** Each L2 action is one job type with checked fields (a container name, a volume name, a build recipe
-  from the stack repo), never a Docker API call or a shell line from the page. The terminal is the one exception and is a live session
-  (A.3, row "terminal"), marked on screen and recorded like the shared terminal (JulOS `docs/MCP-TERMINAL.md`).
+- **Levels.** Read (L0) for a person with `docker.read` and for AI tools; routine (L1: start, stop, restart, deploy, guarded update) for
+  `docker.write` and for tools the owner frees; **admin (L2, everything else in A.3) only for the owner, with a fresh passkey
+  (`StepUp`, AUTH-15), never a tool** (TOOL-03, TOOL-04). No AI can ever run an L2 action.
+- **Fixed actions, no free text.** Each action is a service with checked fields (a container name, a volume name), never a Docker call
+  or a shell line typed into the page. The terminal is the one live session: marked on screen and recorded like JulOS's shared terminal.
 - **Before anything is lost, a copy.** Deleting a volume first writes it as a compressed file into the backup folder, kept 7 days,
   unless the owner ticks "without copy" (shown with the size).
-- **Shown before done.** Every L2 page says what will change, in plain words, with the size and what is lost (as Dockhand's prune and
-  delete dialogs do).
-- **Protected stays protected.** The core stacks (JulOS, the proxy, the shared database, the docker app itself) are refused by L2 too;
-  they are changed only by the core program (DESIGN 7).
+- **Shown before done.** Every L2 dialog says what will change, with the size and what is lost.
+- **Core stays guarded.** JulOS, the proxy, the shared database and the docker app itself are changed only with the passkey and the
+  guarded update with its way back (decision 47); the docker app cannot replace its own container in the middle of its own call, so
+  that one step stays with the core program on the machine (DESIGN 7).
+- **A history line** for every action (TOOL-05).
 
-Decision **Q-A1**: L2 jobs in the existing deployer (recommended: it already holds the socket and the Docker CLI; no new container) or in
-a separate admin container (a new container needs the owner's yes).
+**What is given up, plainly:** a hole in the docker app (in its code or a library) is root on the machine, as it is for Portainer and
+Dockhand. The old design (filter and deployer apart) was there to stop exactly that. The passkey protects against a stolen sign-in and
+against an AI, not against a hole in the app's own code. Keeping the app small, behind the proxy and the JulOS sign-in, without
+outbound internet except the registries and GitHub, is what is left.
 
 ### A.3 The features, one by one
 
@@ -70,7 +66,7 @@ Open from his answer: does "deploy" also mean editing a stack's settings in the 
 | Images | **build an image** | P | forbidden | L2 build job from a recipe in the stack repo, low priority, one at a time; for the dev container and for apps made here (B.2) | 2 |
 | Images | "update available" with release notes | D | planned (catalog, 5.19 advisor) | keep the plan | 2 |
 | Images | scan for known holes (Trivy or Grype) | D | not planned | a new tool, so the owner's yes (C-13); read only | 3 |
-| Registries | private registry logins | DP | the deployer's token | keep | done |
+| Registries | private registry logins | DP | the deployer's token | the app's token | done |
 | **Volumes** | list with size and which stack uses it | DP | forbidden | L0 | **1 (owner)** |
 | **Volumes** | delete (with the copy of A.2) | DP | forbidden | L2 | **1 (owner)** |
 | Volumes | look inside (read only) | DP | forbidden | L2, through a throw-away container that mounts it read only | 2 |
@@ -118,7 +114,7 @@ stacks that are not apps (the dev container, guest programs).
 | 4. The chat that stays | that session is the project's window in JulOS; the project page lists its chats and state | partly |
 | 5. Try it | the app's development stack runs in the dev container's own Docker; JulOS reaches it over the internal network and shows a **trial tile**, only for its maker | no |
 | 6. The gate | `check-app.sh` green, the walkthrough pictures shown in JulOS for the owner's look | the check yes, the page no |
-| 7. Publish | a private GitHub repository and its workflow build the image (as B.1); the image stays private, the deployer's registry token pulls it; a catalog entry of kind "made here" | the kind "made here" no |
+| 7. Publish | a private GitHub repository and its workflow build the image (as B.1); the image stays private, the app's registry token pulls it; a catalog entry of kind "made here" | the kind "made here" no |
 | 8. Install, update | the normal catalog install through this app, with its rights question | V2 |
 | 9. Limits | no internet, no other apps' data, a small AI budget, unless the owner allows more | planned |
 
@@ -131,12 +127,12 @@ or of JulOS.
 
 It needs L2 "build" and the exceptions page of A.3. Until then the stopgap in the dev-container repository builds and tests the image at
 night and switches only on the owner's tap (owner 2026-12-06: Claude chats work at night). With L2 it becomes an ordinary stack of the
-deployer with approved exceptions, and the stopgap goes.
+docker app with approved exceptions, and the stopgap goes.
 
 ## D. Order (recommended)
 
-1. The move off Dockhand as planned (DEPLOY-TOOLS 8), because L2 sits in the deployer.
-2. L2 base: two keys, the job types, the history; then the prio-1 rows (volumes, clean-up, remove, terminal).
+1. One container: the chief re-plans filter and deployer into the app (A.1), then the move off Dockhand (DEPLOY-TOOLS 8 in the new shape).
+2. The prio-1 rows (stacks, volumes, clean-up, remove, terminal), each with the passkey and its history line.
 3. V2 installs from the catalog (B.1).
 4. Build and exceptions (dev container, C).
 5. Apps made inside JulOS (B.2).
