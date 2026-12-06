@@ -65,7 +65,6 @@ click is enough."
 
 D = Dockhand, P = Portainer CE (looked up 2026-12-06 on dockhand.pro and docs.portainer.io). "Today" is this app's plan. "Prio" is the
 recommendation: **1** next, **2** after the move from Dockhand, **3** later, **no** not recommended. **1 (owner)**: the owner chose it as next (2026-12-06). Every L2 row uses the approvals of A.2.
-Open from his answer: does "deploy" also mean editing a stack's settings in the page (row "edit the compose file")?
 
 | Area | Feature | D/P | Today | Proposal | Prio |
 |---|---|---|---|---|---|
@@ -78,7 +77,7 @@ Open from his answer: does "deploy" also mean editing a stack's settings in the 
 | Containers | file browser in a container (look, download, upload) | D | forbidden | L2, read first; upload later | 2 |
 | Stacks | deploy from git, guarded update, way back | DP | built V1 | keep, finish the move (DEPLOY-TOOLS 8) | **1 (owner)** |
 | Stacks | fetch the newest image of the tag and deploy again ("pull latest") | DP | the deploy pulls what the file names | L1 button, guarded update with the way back | **1 (owner)** |
-| Stacks | edit the compose file in the page | DP | forbidden (only the repo) | L2: the page writes a commit to the stack repo, then deploys it; never a file only on the machine | 2 |
+| Stacks | edit the compose file in the page | DP | forbidden (only the repo) | L2: the page writes a commit to the stack repo, then deploys it; never a file only on the machine | **1 (owner)** |
 | Stacks | adopt a stack that runs already | D | planned (spike) | L1 | 1 |
 | Stacks | exceptions per stack (folder of the machine, capabilities, devices, security options) | — | allow file by hand | L2 page that writes the root-owned allow file, owner only; needed by the dev container | 2 |
 | Images | list, pull, remove | DP | pull inside deploy | L2 remove, L1 pull | **1 (owner)** |
