@@ -10,7 +10,7 @@ Nothing here is decided until the owner says yes to each feature and its priorit
    Dockhand can do. **Every feature is agreed with him first**: whether he really wants it, and how fast (priority).
 2. A concept is needed, or a check of what exists, for his own base apps and for simple base apps that anyone makes **inside JulOS with AI**.
 
-Asked in a form, he also chose, each only with his passkey and never by an AI: volumes (look, delete), clean-up (prune), a terminal inside a
+Asked in a form, he also chose (first with his passkey and never by an AI; changed the same day, see A.2): volumes (look, delete), clean-up (prune), a terminal inside a
 container, and building images. Today's design forbids all four on purpose (DEPLOY-TOOLS 6, DESIGN 4).
 
 ## A. Full control of Docker
@@ -24,9 +24,7 @@ of its own. This replaces decision 40 and the filter's place in DESIGN 4; the Ju
 
 **What stays from the safety of the old design, inside the one container:**
 
-- **Levels.** Read (L0) for a person with `docker.read` and for AI tools; routine (L1: start, stop, restart, deploy, guarded update) for
-  `docker.write` and for tools the owner frees; **admin (L2, everything else in A.3) only for the owner, with a fresh passkey
-  (`StepUp`, AUTH-15), never a tool** (TOOL-03, TOOL-04). No AI can ever run an L2 action.
+- **Approvals (owner, 2026-12-06): a click, no passkey; AI may act too.** See A.2.
 - **Fixed actions, no free text.** Each action is a service with checked fields (a container name, a volume name), never a Docker call
   or a shell line typed into the page. The terminal is the one live session: marked on screen and recorded like JulOS's shared terminal.
 - **Before anything is lost, a copy.** Deleting a volume first writes it as a compressed file into the backup folder, kept 7 days,
@@ -38,14 +36,35 @@ of its own. This replaces decision 40 and the filter's place in DESIGN 4; the Ju
 - **A history line** for every action (TOOL-05).
 
 **What is given up, plainly:** a hole in the docker app (in its code or a library) is root on the machine, as it is for Portainer and
-Dockhand. The old design (filter and deployer apart) was there to stop exactly that. The passkey protects against a stolen sign-in and
-against an AI, not against a hole in the app's own code. Keeping the app small, behind the proxy and the JulOS sign-in, without
+Dockhand. The old design (filter and deployer apart) was there to stop exactly that. Without a passkey, a stolen sign-in can also run
+admin actions; the copy before every destructive action is what limits the damage. Keeping the app small, behind the proxy and the JulOS sign-in, without
 outbound internet except the registries and GitHub, is what is left.
+
+### A.2 Approvals: a click, the copy first, and AI in three modes (owner, 2026-12-06)
+
+The owner: "auto mode yes, but the AI's default: always a backup, or confirm once for the chat or for this action; no passkey, a simple
+click is enough."
+
+- **A person:** every admin action is one click in a confirm dialog that says what happens. No passkey (no `StepUp`).
+- **The copy first, always:** before every action that loses something (delete a volume, remove a container or image, clean up,
+  change a stack), the app makes the way back first: a volume becomes a compressed file in the backup folder (7 days); a stack's
+  compose file and image fingerprint are kept; images come back by a pull. Only a person on the page may tick "without copy", never an AI.
+- **Because every action has its copy, it counts as routine with an undo** (TOOL-03: "do it, tell the person, let them undo"). So the
+  base's rules allow an AI to run it, approved or freed. Only actions without a way back stay "dangerous" (per action only).
+- **AI, three modes, a setting per AI client** (default: ask):
+  1. **Ask per action:** JulOS shows the action with its values; the owner clicks **"Nur diesmal"** or **"Für diesen Chat"**.
+  2. **For this chat:** after "Für diesen Chat", the same kind of action in the same chat runs without asking until the chat ends
+     (at most 8 hours, like the shared terminal); each run still makes its copy and is told in the history and a message.
+  3. **Auto:** the AI runs every routine action at once, with its copy, and tells the owner ("do it, tell, undo").
+- **Base wish:** "Für diesen Chat" does not exist in the base yet (TOOL-03 knows one approved call or a freed tool). It goes to the
+  base chief as a wish (C-14); until the base has it, the docker app offers "Nur diesmal" and "Auto" only.
+- **Terminal for an AI:** the AI gets a container terminal only the way JulOS shares a terminal today: the owner shares that one tile
+  (JulOS `docs/MCP-TERMINAL.md`).
 
 ### A.3 The features, one by one
 
 D = Dockhand, P = Portainer CE (looked up 2026-12-06 on dockhand.pro and docs.portainer.io). "Today" is this app's plan. "Prio" is the
-recommendation: **1** next, **2** after the move from Dockhand, **3** later, **no** not recommended. **1 (owner)**: the owner chose it as next (2026-12-06).
+recommendation: **1** next, **2** after the move from Dockhand, **3** later, **no** not recommended. **1 (owner)**: the owner chose it as next (2026-12-06). Every L2 row uses the approvals of A.2.
 Open from his answer: does "deploy" also mean editing a stack's settings in the page (row "edit the compose file")?
 
 | Area | Feature | D/P | Today | Proposal | Prio |
@@ -132,7 +151,7 @@ docker app with approved exceptions, and the stopgap goes.
 ## D. Order (recommended)
 
 1. One container: the chief re-plans filter and deployer into the app (A.1), then the move off Dockhand (DEPLOY-TOOLS 8 in the new shape).
-2. The prio-1 rows (stacks, volumes, clean-up, remove, terminal), each with the passkey and its history line.
+2. The prio-1 rows (stacks, volumes, clean-up, remove, terminal), each with its copy, the click and its history line; the AI modes of A.2.
 3. V2 installs from the catalog (B.1).
 4. Build and exceptions (dev container, C).
 5. Apps made inside JulOS (B.2).
