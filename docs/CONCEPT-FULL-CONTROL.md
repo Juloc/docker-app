@@ -61,6 +61,22 @@ click is enough."
 - **Terminal for an AI:** the AI gets a container terminal only the way JulOS shares a terminal today: the owner shares that one tile
   (JulOS `docs/MCP-TERMINAL.md`).
 
+### A.5 The app manages stacks and versions itself (owner, 2026-12-06)
+
+The owner: the docker app does everything itself and manages versions itself; the stack files live **only in the app**, no GitHub
+stack repo.
+
+- **What a stack is:** a group of containers that belong together (an app and its database), described by one Compose file.
+- **Where it lives:** every stack's Compose file and its other files are kept by the docker app in its own data, with **every
+  version** (who, when, what changed, a short note). "Save" in the page makes a new version, then deploys it; "back" deploys an older one.
+- **Versions of images:** the app checks the registries for new versions, shows them with their notes, and updates in the update
+  window or on a click (decision 3, A.2); every version it ran is listed with its fingerprint, so going back is one click.
+- **Safety copy:** the app's nightly backup holds all stack versions (no GitHub copy, the owner's choice).
+- **Taken over from today:** a first step reads every stack that runs (from Dockhand and the stack repo) once into the app; then the
+  stack repo and Dockhand are not needed any more.
+- **What changes in V1:** the deployer deploys from a git repo today; in the one container (A.1) it deploys from the app's own stack
+  versions instead.
+
 ### A.3 The features, one by one
 
 D = Dockhand, P = Portainer CE (looked up 2026-12-06 on dockhand.pro and docs.portainer.io). "Today" is this app's plan. "Prio" is the
@@ -75,13 +91,13 @@ recommendation: **1** next, **2** after the move from Dockhand, **3** later, **n
 | Containers | create or edit a single container (recreate) | DP | forbidden | L2, only from a form that writes a stack file; no hand-made containers outside stacks | 3 |
 | Containers | **terminal inside a container** (exec) | DP | forbidden | L2, a terminal tile in JulOS, live, marked, recorded, ends with the tile | **1 (owner)** |
 | Containers | file browser in a container (look, download, upload) | D | forbidden | L2, read first; upload later | 2 |
-| Stacks | deploy from git, guarded update, way back | DP | built V1 | keep, finish the move (DEPLOY-TOOLS 8) | **1 (owner)** |
+| Stacks | deploy, guarded update, way back | DP | built V1 (from git) | from the app's own stack files (A.5); the move off Dockhand | **1 (owner)** |
 | Stacks | fetch the newest image of the tag and deploy again ("pull latest") | DP | the deploy pulls what the file names | L1 button, guarded update with the way back | **1 (owner)** |
-| Stacks | edit the compose file in the page | DP | forbidden (only the repo) | L2: the page writes a commit to the stack repo, then deploys it; never a file only on the machine | **1 (owner)** |
+| Stacks | edit the compose file in the page | DP | forbidden (only the repo) | L2: the page saves a new version of the stack in the app (A.5), then deploys it | **1 (owner)** |
 | Stacks | adopt a stack that runs already | D | planned (spike) | L1 | 1 |
 | Stacks | exceptions per stack (folder of the machine, capabilities, devices, security options) | — | allow file by hand | L2 page that writes the root-owned allow file, owner only; needed by the dev container | 2 |
 | Images | list, pull, remove | DP | pull inside deploy | L2 remove, L1 pull | **1 (owner)** |
-| Images | **build an image** | P | forbidden | L2 build job from a recipe in the stack repo, low priority, one at a time; for the dev container and for apps made here (B.2) | 2 |
+| Images | **build an image** | P | forbidden | L2 build job from a recipe kept in the app, low priority, one at a time; for the dev container and for apps made here (B.2) | 2 |
 | Images | "update available" with release notes | D | planned (catalog, 5.19 advisor) | keep the plan | 2 |
 | Images | scan for known holes (Trivy or Grype) | D | not planned | a new tool, so the owner's yes (C-13); read only | 3 |
 | Registries | private registry logins | DP | the deployer's token | the app's token | done |
@@ -115,12 +131,11 @@ answer is written into this table and into [DECISIONS.md](DECISIONS.md) with the
 | Check | base `scripts/check-app.sh` | — |
 | Build the image | each repository's GitHub workflow, public images | — |
 | Tell the machine | — | **the release writes the catalog entry** (version, fingerprint), SCOPE says so, not built |
-| Install and update | deployer V1 for stacks of the stack repo | **installs from the catalog** with a shared database (V2), the move off Dockhand |
+| Install and update | deployer V1 (from a git repo, to be replaced, A.5) | **installs from the catalog** with a shared database (V2), the move off Dockhand |
 | Backup, way back | planned (bundles, guarded update) | the bundles (V2) |
 
-Nothing new is needed in the concept: finishing V2 and the move is the path. Decision **Q-B1**: should the stack repo stay the source for
-the family's apps (as now) or should every app move to the catalog (the plan)? Recommended: the catalog for apps, the stack repo only for
-stacks that are not apps (the dev container, guest programs).
+Nothing new is needed beyond A.5: the docker app holds the catalog of apps and every other stack itself (owner, 2026-12-06), so the
+stack repo on GitHub goes once everything has moved.
 
 ### B.2 Simple apps made inside JulOS with AI (SYSTEM-PLAN 5.20, made concrete)
 
