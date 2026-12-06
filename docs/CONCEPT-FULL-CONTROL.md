@@ -49,30 +49,33 @@ a separate admin container (a new container needs the owner's yes).
 ### A.3 The features, one by one
 
 D = Dockhand, P = Portainer CE (looked up 2026-12-06 on dockhand.pro and docs.portainer.io). "Today" is this app's plan. "Prio" is the
-recommendation: **1** next, **2** after the move from Dockhand, **3** later, **no** not recommended.
+recommendation: **1** next, **2** after the move from Dockhand, **3** later, **no** not recommended. **1 (owner)**: the owner chose it as next (2026-12-06).
+Open from his answer: does "deploy" also mean editing a stack's settings in the page (row "edit the compose file")?
 
 | Area | Feature | D/P | Today | Proposal | Prio |
 |---|---|---|---|---|---|
 | Containers | list, start, stop, restart, logs, stats | DP | built (L0/L1) | keep | done |
+| Stacks | load per stack, restart, stop | DP | built (filter V1) | show on the page of each stack | **1 (owner)** |
 | Containers | inspect (all settings of one container) | DP | partly | L0, secrets masked | 1 |
-| Containers | remove a container | DP | forbidden | L2 | 1 |
+| Containers | remove a container | DP | forbidden | L2 | **1 (owner)** |
 | Containers | create or edit a single container (recreate) | DP | forbidden | L2, only from a form that writes a stack file; no hand-made containers outside stacks | 3 |
-| Containers | **terminal inside a container** (exec) | DP | forbidden | L2, a terminal tile in JulOS, live, marked, recorded, ends with the tile | 1 |
+| Containers | **terminal inside a container** (exec) | DP | forbidden | L2, a terminal tile in JulOS, live, marked, recorded, ends with the tile | **1 (owner)** |
 | Containers | file browser in a container (look, download, upload) | D | forbidden | L2, read first; upload later | 2 |
-| Stacks | deploy from git, guarded update, way back | DP | built V1 | keep, finish the move (DEPLOY-TOOLS 8) | 1 |
+| Stacks | deploy from git, guarded update, way back | DP | built V1 | keep, finish the move (DEPLOY-TOOLS 8) | **1 (owner)** |
+| Stacks | fetch the newest image of the tag and deploy again ("pull latest") | DP | the deploy pulls what the file names | L1 button, guarded update with the way back | **1 (owner)** |
 | Stacks | edit the compose file in the page | DP | forbidden (only the repo) | L2: the page writes a commit to the stack repo, then deploys it; never a file only on the machine | 2 |
 | Stacks | adopt a stack that runs already | D | planned (spike) | L1 | 1 |
 | Stacks | exceptions per stack (folder of the machine, capabilities, devices, security options) | — | allow file by hand | L2 page that writes the root-owned allow file, owner only; needed by the dev container | 2 |
-| Images | list, pull, remove | DP | pull inside deploy | L2 remove, L1 pull | 1 |
+| Images | list, pull, remove | DP | pull inside deploy | L2 remove, L1 pull | **1 (owner)** |
 | Images | **build an image** | P | forbidden | L2 build job from a recipe in the stack repo, low priority, one at a time; for the dev container and for apps made here (B.2) | 2 |
 | Images | "update available" with release notes | D | planned (catalog, 5.19 advisor) | keep the plan | 2 |
 | Images | scan for known holes (Trivy or Grype) | D | not planned | a new tool, so the owner's yes (C-13); read only | 3 |
 | Registries | private registry logins | DP | the deployer's token | keep | done |
-| **Volumes** | list with size and which stack uses it | DP | forbidden | L0 | 1 |
-| **Volumes** | delete (with the copy of A.2) | DP | forbidden | L2 | 1 |
+| **Volumes** | list with size and which stack uses it | DP | forbidden | L0 | **1 (owner)** |
+| **Volumes** | delete (with the copy of A.2) | DP | forbidden | L2 | **1 (owner)** |
 | Volumes | look inside (read only) | DP | forbidden | L2, through a throw-away container that mounts it read only | 2 |
 | Volumes | backup and restore | D | planned per app (bundles) | keep the bundles; a single volume by hand as L2 | 2 |
-| **Clean-up** | prune images, stopped containers, build cache | DP | forbidden | L2, shows the size first; never volumes in bulk | 1 |
+| **Clean-up** | prune images, stopped containers, build cache | DP | forbidden | L2, shows the size first; never volumes in bulk | **1 (owner)** |
 | Clean-up | on a schedule | D | not planned | a worker in the update window, only images and build cache | 3 |
 | Networks | list, create, remove | DP | forbidden | L0 list; create and remove only through stack files | 3 |
 | Monitoring | events and an activity history | DP | the history of jobs | add Docker events (crash, out of memory, health) to the history and the push messages | 2 |
@@ -119,9 +122,9 @@ stacks that are not apps (the dev container, guest programs).
 | 8. Install, update | the normal catalog install through this app, with its rights question | V2 |
 | 9. Limits | no internet, no other apps' data, a small AI budget, unless the owner allows more | planned |
 
-Decisions for the owner: **Q-B2** publish through GitHub (recommended: one path for all apps, fingerprints, no new container) or build in
-the dev container and push to a private registry on the machine (a new container); **Q-B3** may people other than the owner make apps,
-or only he (recommended: only he at first); **Q-B4** where the first version lives: as a page of the `ai` app (recommended, 5.20 says so)
+Owner's answers (2026-12-06): **Q-B2** the way an image is built is **a setting**: through GitHub (default) or built in the dev container
+and pushed to a private registry on the machine (that registry is a new container and waits for his yes when he first picks it).
+**Q-B3** only the owner makes apps at first. Open: **Q-B4** where the first version lives: as a page of the `ai` app (recommended, 5.20 says so)
 or of JulOS.
 
 ## C. The dev container
