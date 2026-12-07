@@ -4,6 +4,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+## 0.2.0-dev.3
+
+- 0.2.0-dev.3: phone leftovers. The bottom bar marks "More" on the pages reached through it (adopt and the settings pages of the app) and shows short labels under its icons; More says "Further places" (Weitere Bereiche) on every screen; "Remove the app" stands in the row of the stack's other buttons.
+
 ## 0.2.0-dev.2
 
 - 0.2.0-dev.2: phone fixes. Both lines of a list row show whole; a row opens as a whole with a chevron; the versions list no longer doubles its number; the bottom bar is a fixed set of five (Overview, Stacks, Containers, Updates, More) on every page and the rest is on the new page More; the take-over detail shows its button first on a phone; filter chips wrap; the search fills the width; the load panels of the overview say "no history yet"; Cancel has its cross; plural-free wording for counts; the volumes list is cut into pages of 80 and rows are lighter.

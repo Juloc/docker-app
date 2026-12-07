@@ -67,8 +67,7 @@ public sealed class StackPage(ReadStackDetail read, ReadHistory readHistory, Rea
         if (apps) page.Title("stack.apps"); else page.TitleOf(_name);
         page.Sub(apps ? "stack.sub_apps" : "stack.sub").Back("/stacks");
         page.Add(new ProblemNotice(Form.Problem));
-        if (_canWrite && _detail!.Line.CanAct) page.Add(ActionButtons.Write("/stacks/" + _name, "stack.actions_note"));
-        if (_canWrite && _detail!.Line.CanAct && _detail.Row is { Kind: "family" or "foreign" }) page.Add(new El(Tag.Div, new LinkButton("/stacks/" + _name + "/uninstall", "install.uninstall", ButtonKind.Quiet) { IconName = "trash" }).Class("form-actions"));
+        if (_canWrite && _detail!.Line.CanAct) page.Add(ActionButtons.Write("/stacks/" + _name, "stack.actions_note", _detail.Row is { Kind: "family" or "foreign" }));
         var tabs = new List<NavLink> { new("/stacks/" + _name, "stack.tab_overview", Current: _tab == "overview") };
         if (_canWrite) tabs.Add(new("/stacks/" + _name + "/edit", "stack.tab_edit"));
         tabs.Add(new("/stacks/" + _name + "?tab=versions", "stack.tab_versions", Current: _tab == "versions"));
@@ -91,13 +90,17 @@ public sealed class StackPage(ReadStackDetail read, ReadHistory readHistory, Rea
 /// <summary>The three actions of a stack as one row of buttons, and the line that says what they do. Start posts to the page it stands on; restart and stop lead to the page that asks first.</summary>
 public static class ActionButtons
 {
-    public static IComponent Write(string action, string noteKey) =>
-        new El(Tag.Div,
-            new El(Tag.Div,
-                new LinkButton(action + "/confirm/restart", "act.restart", ButtonKind.Primary) { IconName = "refresh" },
-                new PostButton(action, "act.start") { Kind = ButtonKind.Tonal, Mini = false, IconName = "bolt", Fields = [("do", "start")] },
-                new LinkButton(action + "/confirm/stop", "act.stop", ButtonKind.Danger) { IconName = "power" }).Class("chips"),
-            KitParts.Quiet(Ic.Check, new T(noteKey))).Class("stack");
+    public static IComponent Write(string action, string noteKey, bool uninstall = false)
+    {
+        List<IComponent> row =
+        [
+            new LinkButton(action + "/confirm/restart", "act.restart", ButtonKind.Primary) { IconName = "refresh" },
+            new PostButton(action, "act.start") { Kind = ButtonKind.Tonal, Mini = false, IconName = "bolt", Fields = [("do", "start")] },
+            new LinkButton(action + "/confirm/stop", "act.stop", ButtonKind.Danger) { IconName = "power" },
+        ];
+        if (uninstall) row.Add(new LinkButton(action + "/uninstall", "install.uninstall", ButtonKind.Quiet) { IconName = "trash" });
+        return new El(Tag.Div, new El(Tag.Div, [.. row]).Class("chips"), KitParts.Quiet(Ic.Check, new T(noteKey))).Class("stack");
+    }
 }
 
 /// <summary>The page that asks before a stack is stopped or restarted (DECISIONS 52, 53, 67: one click and one question, no step-up). The question and the post are this address; the answer starts the job and leads to its page.</summary>
