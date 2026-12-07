@@ -18,6 +18,7 @@ services:
       - default
       - proxy
     # the owner's reverse proxy reaches the app on the network proxy; no port is published
+    # docker: the app speaks to Docker itself (decision 65); the number is the machine's docker gid
     group_add: ["999"]
     environment:
       # the core stacks: no start or stop of the app touches them, and their logs are for people who may write (the app's own project protects itself)
