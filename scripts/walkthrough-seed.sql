@@ -40,3 +40,6 @@ insert into stack_versions (id, stack_id, version, compose, note, author_kind, a
   ('00000000-0000-7000-8000-0000000000e3', '00000000-0000-7000-8000-0000000000e1', 2, E'services:\n  web:\n    image: registry.example.com/demo/web:1.1\n    ports:\n      - "8080:8080"\n', 'update', 'window', '', now() - interval '3 days'),
   ('00000000-0000-7000-8000-0000000000e4', '00000000-0000-7000-8000-0000000000e1', 3, E'services:\n  web:\n    image: registry.example.com/demo/web:1.1\n    restart: unless-stopped\n    ports:\n      - "127.0.0.1:8080:8080"\n    environment:\n      MODE: fast\n      DB_PASSWORD: "made-up"\n    healthcheck:\n      interval: 30s\n  db:\n    image: postgres:18\n    environment:\n      - POSTGRES_USER=demo\n', 'port only inside', 'person', 'ines', now() - interval '1 day');
 update stacks set current_version = 3 where id = '00000000-0000-7000-8000-0000000000e1';
+
+-- updates (slice 6): a failed update of the stack demo, held for three days by the window, so the page's failure marks have a row
+insert into update_failures (stack, target, result, failed_at) values ('demo', 'registry.example.com/demo/web:1.2', 'rolled_back', now() - interval '1 day');

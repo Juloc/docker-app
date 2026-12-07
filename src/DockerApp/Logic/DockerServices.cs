@@ -3,7 +3,9 @@ using DockerApp.Copies;
 using DockerApp.Docker;
 using DockerApp.History;
 using DockerApp.Install;
+using DockerApp.Registry;
 using DockerApp.Stacks;
+using DockerApp.Updates;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace DockerApp;
@@ -43,6 +45,14 @@ public static class DockerServices
         services.AddSingleton<CaddyClient>();
         services.TryAddSingleton(InstallTiming.Default);
         services.AddSingleton<InstallDesk>();
+        services.TryAddSingleton(RegistryRoutes.Default);
+        services.AddSingleton<RegistryClient>();
+        services.AddSingleton<CoreRequests>();
+        services.AddSingleton<UpdateStore>();
+        services.AddSingleton<UpdateScanner>();
+        services.AddSingleton<UpdateDesk>();
+        services.AddSingleton<UpdateRunner>();
+        services.AddHostedService<UpdateWindow>();
         services.AddSingleton<ImportFiles>();
         services.AddSingleton<AdoptDesk>();
         services.AddSingleton<SharedDb>();

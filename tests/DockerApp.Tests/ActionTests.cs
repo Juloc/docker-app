@@ -215,7 +215,7 @@ public class ActionTests
         Assert.Contains("ready &lt;b&gt;now&lt;/b&gt;", container);                             // a log line is text, never markup
         Assert.DoesNotContain("ready <b>now</b>", container);
         Assert.Contains("class=\"resbox\"", await Page("/actions/" + id));
-        Assert.Contains("Version 2", await Page("/updates"));                                      // backups come in version 2
+        Assert.Contains("Noch nicht geprüft", await Page("/updates"));                                // no check has been made yet                                 // no check has been made yet
         await Page("/stacks/nope", HttpStatusCode.NotFound);
         await Page("/containers/nope", HttpStatusCode.NotFound);
         await Page("/actions/" + new string('0', 32), HttpStatusCode.NotFound);

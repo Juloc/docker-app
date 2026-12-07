@@ -10,6 +10,7 @@
         {
           "version": "1.4.2",
           "fingerprint": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+          "notes": "Fixes the list of finished items; no change to the data.",
           "may_run_from": "2026-12-05T00:00:00Z"
         },
         {

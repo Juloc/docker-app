@@ -183,19 +183,6 @@ public class V1Tests
         Assert.Empty(OverviewBuild.VolumesOf("apps", view.Storage));
     }
 
-    [Fact]
-    public void The_updates_page_lists_newer_images_and_what_is_on_the_newest()
-    {
-        var newer = new CatalogHint(CatalogKind.Newer, "caddy", "2.8", "2.9", null, true);
-        var current = new CatalogHint(CatalogKind.Current, "todo", "1", "1", null, false);
-        var view = new MachineView(null, Now, null, [new StackView("s", [Row("caddy-1", catalog: newer), Row("todo-1", catalog: current), Row("x-1", catalog: new CatalogHint(CatalogKind.Unknown, null, null, null, null, false))])], CatalogState.Ok);
-        var updates = UpdatesBuild.Build(view);
-        var row = Assert.Single(updates.Newer);
-        Assert.Equal(("caddy-1", "caddy", "2.8", "2.9", true), (row.Container, row.App, row.From, row.To, row.MayRun));
-        Assert.Equal(["todo"], updates.Newest);
-        Assert.Equal((1, 3), (updates.Unknown, updates.Total));
-    }
-
     // ---- the steps of an action
 
     [Fact]

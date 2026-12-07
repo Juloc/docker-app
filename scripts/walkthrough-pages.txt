@@ -77,3 +77,8 @@
 /installs/0000000000000000000000000000000a
 /installs/0000000000000000000000000000000a/answer
 /stacks/demo/uninstall
+# updates (slice 6): the list (the check is kept in memory, so it shows "not checked yet" here), the question without a choice, a run that is not there, the window's settings
+/updates
+/updates/run
+/updates/runs/0000000000000000000000000000000a
+/settings/updates

@@ -24,6 +24,9 @@ internal sealed class FakeCompose : IDisposable
     /// <summary>What <c>config</c> prints, for every project or for one.</summary>
     public void Config(string json, string? project = null) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, project is null ? "config.json" : $"config-{project}.json"), json);
 
+    /// <summary>What `config` prints once <paramref name="ups"/> calls of `up` have been made.</summary>
+    public void ConfigAfterUp(int ups, string json) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, $"config-after-up-{ups}.json"), json);
+
     public void Fail(string command) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, "fail-" + command), "");
 
     public void Sleep(string command, int seconds) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, "sleep-" + command), seconds.ToString());

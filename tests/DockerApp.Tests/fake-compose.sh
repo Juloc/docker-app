@@ -4,6 +4,7 @@
 #   seen/<n>.compose|env what the -f and --env-file files held at the n-th call
 #   env.last             the environment of the last call
 #   config.json          what `config` prints (config-<project>.json wins for that project)
+#   config-after-up-<k>.json   what `config` prints once k `up` calls have been made (it wins over the two above)
 #   ps.json              what `ps` prints
 #   fail-<cmd>           exists: that command prints "boom" to standard error and exits 1
 #   sleep-<cmd>          holds the seconds that command waits before it answers
@@ -31,7 +32,7 @@ mkdir -p "$dir/seen"
 if [ -f "$dir/fail-$cmd" ]; then echo "boom" >&2; exit 1; fi
 k=$(( $(cat "$dir/k-$cmd" 2>/dev/null || echo 0) + 1 )); echo "$k" > "$dir/k-$cmd"
 case "$cmd" in
-  config) if [ -f "$dir/config-$project.json" ]; then cat "$dir/config-$project.json"; else cat "$dir/config.json"; fi;;
+  config) u=$(cat "$dir/k-up" 2>/dev/null || echo 0); if [ -f "$dir/config-after-up-$u.json" ]; then cat "$dir/config-after-up-$u.json"; elif [ -f "$dir/config-$project.json" ]; then cat "$dir/config-$project.json"; else cat "$dir/config.json"; fi;;
   ps) cat "$dir/ps.json" 2>/dev/null;;
   pull) echo "Pulling $project";;
   up) echo "Container $project started";;

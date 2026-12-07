@@ -1,0 +1,180 @@
+using Base.Core;
+using DockerApp.Actions;
+using DockerApp.Docker;
+using DockerApp.Machine;
+using DockerApp.Stacks;
+using Base.Data;
+using Npgsql;
+
+namespace DockerApp.Updates;
+
+/// <summary>How one stack's update ended: <c>ok</c>, or a fixed code. <c>Transient</c> says nothing was done and nothing is wrong with the new version (the window tries again at its next look); <c>From</c> and <c>To</c> are the words of the change.</summary>
+public sealed record UpdateOutcome(string Code, string From = "", string To = "", bool Transient = false)
+{
+    public bool Ok => Code == "ok";
+}
+
+/// <summary>
+/// One stack's update, from the copy to the way back (slice 6, decision 74; decisions 52, 60, 66): the images of the candidates that may run are written into the stack's Compose file as the next version (the text is changed only where an image is written,
+/// <see cref="ComposeModel"/>), then <list type="number">
+/// <item>a copy of every named volume of the stack, in the backup folder, for the days the setting says (<see cref="StorageDesk"/>); a stack with a database image is stopped for it and started again (a copy of a running database is not a consistent copy,
+/// and the app has no dump of its own, so the copy of the stopped volume is the dump: <c>needs_dump</c> is answered with it); no copy, no update;</item>
+/// <item>the guarded update of <see cref="DeployDesk"/> (check the file, pull, up, watch the health through the proxy, take the old version back by itself when it is not good) for a stack with a health row, else the plain one that waits until the containers run and, when
+/// they do not, puts the old version back as a new version;</item>
+/// <item>the lines of the history (a line for each copy, the lines of the deploy, one line for the whole: <c>update.run</c>) and, on a failure that is not transient, a mark that the window does not try the same target again for three days.</item></list>
+/// Core stacks are never updated here: <see cref="UpdateRunner"/> asks the core program for them. Steps are told to the caller (the page of the run).
+/// </summary>
+public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk storage, DockerAccess docker, JobHistory jobHistory, UpdateStore store, UpdateScanner scanner, NpgsqlDataSource db, GuardTiming timing, TimeProvider time, ILogger<UpdateDesk> log)
+{
+    public static readonly Actor Window = new("window", "update window", null);
+
+    /// <summary>The candidates of a stack that this kind of run may apply (a person may also take a major version, the window never does; nobody takes one that still has days to wait).</summary>
+    public static IReadOnlyList<UpdateCandidate> Applicable(IEnumerable<UpdateCandidate> all, string stack, bool window) =>
+        [.. all.Where(c => c.Stack == stack && c.Rewritable && !c.Core && c.MayRunFrom is null && (!window || c is { Major: false, AutoUpdate: true }))];
+
+    private async Task InTxAsync(Func<SqlTx, ValueTask> work)
+    {
+        await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);
+        await work(tx);
+        await tx.CommitAsync(CancellationToken.None);
+    }
+
+    private static string Words(IReadOnlyList<UpdateCandidate> c, Func<UpdateCandidate, string> pick) => string.Join(", ", c.Select(pick));
+
+    public async Task<UpdateOutcome> UpdateStackAsync(Actor actor, string? address, string stack, bool window, Action<string, StepState, string> step, CancellationToken ct)
+    {
+        var chosen = Applicable(scanner.Current.Candidates, stack, window);
+        if (chosen.Count == 0) return new UpdateOutcome("nothing_to_do", Transient: true);
+        var from = Words(chosen, c => c.From);
+        var to = Words(chosen, c => c.To);
+        var target = string.Join(";", chosen.Select(c => c.NewRef).Order(StringComparer.Ordinal));
+        if (target.Length > 400) target = target[..400];
+
+        StackRow row; StackVersion current;
+        try
+        {
+            await using var tx = await SqlTx.BeginAsync(db, ct);
+            if (await stacks.FindAsync(tx, stack, ct) is not { } found || found.CurrentVersion is not { } v || await stacks.VersionAsync(tx, found.Id, v, ct) is not { } version) return new UpdateOutcome("not_found", from, to);
+            (row, current) = (found, version);
+        }
+        catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { log.LogError(e, "A stack cannot be read for its update"); return new UpdateOutcome("failed", from, to, Transient: true); }
+        if (ComposeModel.Parse(current.Compose).Model is not { } model) return new UpdateOutcome("text_only", from, to);
+        var text = model.Apply([.. chosen.GroupBy(c => c.Service).Select(g => new ServiceEdit(g.Key, Image: g.First().NewRef))]).Text;
+        if (text is null) return new UpdateOutcome("text_only", from, to);
+
+        var words = from + " -> " + to;
+        var line = await jobHistory.BeginAsync(actor, UpdateStore.RunAction, stack, words.Length > 200 ? words[..200] : words);
+        var outcome = await RunAsync(actor, address, row, current, model, chosen, text, step, ct);
+        outcome = outcome with { From = from, To = to };
+        var failed = !outcome.Ok;
+        await jobHistory.EndAsync(line, outcome.Ok || DockerApp.History.HistoryRules.Failures.Contains(outcome.Code) ? outcome.Code : "failed");
+        try
+        {
+            await InTxAsync(async tx =>
+            {
+                if (outcome.Ok) await store.ClearAsync(tx, stack, CancellationToken.None);
+                else if (!outcome.Transient) await store.MarkAsync(tx, stack, target, outcome.Code.Length > 100 ? outcome.Code[..100] : outcome.Code, time.GetUtcNow(), CancellationToken.None);
+                scanner.SetFailures(await store.FailuresAsync(tx, CancellationToken.None));
+            });
+        }
+        catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { log.LogError(e, "The mark of an update could not be written"); }
+        if (!failed) _ = scanner.ScanAsync(false, CancellationToken.None);
+        return outcome;
+    }
+
+    private async Task<UpdateOutcome> RunAsync(Actor actor, string? address, StackRow row, StackVersion current, ComposeModel model, IReadOnlyList<UpdateCandidate> chosen, string text, Action<string, StepState, string> step, CancellationToken ct)
+    {
+        var stack = row.Name;
+        // ---- the copy
+        step("copy", StepState.Run, "");
+        var containers = await docker.ContainersAsync(ct);
+        if (!containers.Ok) { step("copy", StepState.Failed, ""); return new UpdateOutcome("failed", Transient: true); }
+        var mine = containers.Value!.Where(c => c.Stack == stack).ToList();
+        var volumes = mine.SelectMany(c => c.VolumeNames ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var database = ComposeCheck.HasDatabase(model.Services.Select(s => s.Image.Value)) || ComposeCheck.HasDatabase(mine.Select(c => c.Image ?? ""));
+        var stopped = false;
+        if (database && volumes.Count > 0 && mine.Any(c => c.Running))
+        {
+            var stop = await docker.ActAsync("project", "stop", stack, _ => { }, ct);
+            if (stop.Code != "ok") { step("copy", StepState.Failed, ""); return new UpdateOutcome(stop.Code is "busy" ? "busy" : "stop_failed", Transient: stop.Code == "busy"); }
+            stopped = true;
+        }
+        string? copyFailure = null;
+        foreach (var volume in volumes)
+        {
+            var id = Guid.NewGuid();
+            var copyLine = await jobHistory.BeginAsync(actor, "update.copy", stack, volume);
+            var made = await storage.CopyVolumeAsync(volume, id, _ => { }, ct);
+            await jobHistory.EndAsync(copyLine, made.Ok ? "ok" : made.Code, made.Ok ? made.CopyId : null);
+            if (!made.Ok) { copyFailure = made.Code; break; }
+        }
+        if (stopped)
+        {
+            var start = await docker.ActAsync("project", "start", stack, _ => { }, CancellationToken.None);
+            if (start.Code != "ok" || !await WaitFineAsync(stack, ct)) { step("copy", StepState.Failed, ""); return new UpdateOutcome("not_running"); }
+        }
+        if (copyFailure is not null) { step("copy", StepState.Failed, ""); return new UpdateOutcome(copyFailure == "ok" ? "copy_failed" : copyFailure); }
+        step("copy", StepState.Done, volumes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        // ---- the update with its check
+        step("update", StepState.Run, "");
+        var note = "update: " + Words(chosen, c => c.Service + " " + c.From + " -> " + c.To);
+        if (note.Length > 500) note = note[..500];
+        var saved = await deploy.SaveAsync(actor, address, stack, text, null, note, current.Version, database && volumes.Count > 0, false, "update.version", ct);
+        if (!saved.Ok) { step("update", StepState.Failed, ""); return new UpdateOutcome(saved.Error!.Code, Transient: saved.Error.Kind == ErrorKind.TooMany || UpdateRules.IsTransient(saved.Error.Code)); }
+        if (saved.Value!.DeployError is { } code)
+        {
+            step("update", StepState.Failed, "");
+            if (code == "not_running") return await TakeBackAsync(actor, address, stack, current.Version, step, ct);
+            // the version is saved and not rolled out; if Compose had begun, the old one is made again (best effort: a stack with a guard cannot be re-upped plainly, and its guard has not started)
+            if (!deploy.HasHealthRow(stack) && code is "tool_failed") await deploy.UpdateAsync(actor, address, stack, null, false, ct);
+            return new UpdateOutcome(code, Transient: UpdateRules.IsTransient(code));
+        }
+        var started = saved.Value.Deploy!;
+        if (!started.Guarded) { step("update", StepState.Done, ""); step("check", StepState.Done, ""); return new UpdateOutcome("ok"); }
+        step("update", StepState.Done, "");
+
+        // ---- the guard's watch
+        step("check", StepState.Run, "");
+        var end = time.GetUtcNow() + timing.FirstGood + timing.BackWait + timing.RollbackFirstGood + TimeSpan.FromMinutes(2);
+        while (true)
+        {
+            var status = deploy.Status(started.Job);
+            if (status.Ok && status.Value!.State != "running")
+            {
+                switch (status.Value.State)
+                {
+                    case "ok": step("check", StepState.Done, ""); return new UpdateOutcome("ok");
+                    case "rolled_back": step("check", StepState.Failed, ""); step("back", StepState.Done, ""); return new UpdateOutcome("rolled_back");
+                    case "rollback_failed": step("check", StepState.Failed, ""); step("back", StepState.Failed, ""); return new UpdateOutcome("rollback_failed");
+                    default: step("check", StepState.Failed, ""); return new UpdateOutcome("guard_error");
+                }
+            }
+            if (!status.Ok || time.GetUtcNow() > end) { step("check", StepState.Failed, ""); return new UpdateOutcome("guard_error"); }
+            await Task.Delay(timing.PlainEvery, time, ct);
+        }
+    }
+
+    /// <summary>A plain update whose containers did not run: the old version is put back as a new version (nothing is deleted), which is the same roll-out again.</summary>
+    private async Task<UpdateOutcome> TakeBackAsync(Actor actor, string? address, string stack, int oldVersion, Action<string, StepState, string> step, CancellationToken ct)
+    {
+        step("check", StepState.Failed, "");
+        step("back", StepState.Run, "");
+        var back = await deploy.RestoreAsync(actor, address, stack, oldVersion, false, false, ct);
+        var good = back.Ok && back.Value!.DeployError is null;
+        step("back", good ? StepState.Done : StepState.Failed, "");
+        return new UpdateOutcome(good ? "rolled_back" : "rollback_failed");
+    }
+
+    private async Task<bool> WaitFineAsync(string stack, CancellationToken ct)
+    {
+        var end = time.GetUtcNow() + timing.PlainWait;
+        while (true)
+        {
+            var all = await docker.ContainersAsync(ct);
+            if (all.Ok && all.Value!.Where(c => c.Stack == stack).ToList() is { Count: > 0 } rows && rows.All(GuardWatch.Fine)) return true;
+            if (time.GetUtcNow() > end) return false;
+            await Task.Delay(timing.PlainEvery, time, ct);
+        }
+    }
+}

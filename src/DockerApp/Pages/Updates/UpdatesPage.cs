@@ -1,44 +1,139 @@
+using System.Globalization;
 using Base.Ui;
+using DockerApp.Actions;
 using DockerApp.Machine;
 
 namespace DockerApp.Updates;
 
 /// <summary>
-/// Updates and backups (V1 only shows): which images have a newer version in the catalog of this machine, and a word that backups come in version 2. It changes nothing and offers no button that does; updating and backing up are V2 (DESIGN 6, 7).
+/// Updates (slice 6, decision 74): what has a newer image, from where to where, with the notes, in which state; the button "Update now" of a row and the ticks for several (they lead to a question that names the copies); "Fetch the newest" asks the registries now; the update
+/// window with its next start; and what was done lately. The look of the agreed mockup: a dense table, no dividing lines, the state as the base's tag. The check itself runs by itself (<see cref="UpdateRunner.TickAsync"/>); this page changes nothing but a check.
 /// </summary>
-[Page("/updates", "docker.read")]
-public sealed class UpdatesPage(ReadUpdates read) : Page
+[Page("/updates", "docker.read", MaxBody = 4096)]
+public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check) : Page
 {
     private UpdatesView _view = UpdatesView.NotRead;
+    private bool _canWrite;
 
     public override async ValueTask Load(PageContext c)
     {
+        _canWrite = c.Allows("docker.write");
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
     }
 
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var result = await c.Run(check, default);
+        return result.Ok ? PageResult.Redirect("/updates", "upd.checked") : PageResult.Again(result.Error!);
+    }
+
+    private static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
+
     public override void Define(PageBody page)
     {
         page.Title("upd.title").Sub("upd.sub");
-        if (_view.Error is { } error) page.Add(new Notice(_view.Total == 0 ? "danger" : "warn", new T(Display.ErrorKey(error))));
-        if (_view.Catalog != CatalogState.Ok)
-            page.Add(new Notice(_view.Catalog == CatalogState.Refused ? "warn" : "info", new T(_view.Catalog == CatalogState.Refused ? "machine.catalog_refused" : "machine.catalog_missing")));
-        page.Add(KitParts.Hero(new T("upd.stand"), new NumberStrip("upd.numbers", new NumberBox("refresh", _view.Newer.Count, "upd.n.newer"), new NumberBox(Ic.CheckCircle, _view.Total - _view.Newer.Count - _view.Unknown, "upd.n.newest"), new NumberBox(Ic.Alert, _view.Unknown, "upd.n.unknown"))));
-        var rows = _view.Newer.Select(Row).ToList();
-        if (_view.Newest.Count > 0)
-            rows.Add(KitParts.Row(Ic.CheckCircle, "c", new Text(string.Join(", ", _view.Newest)), new T("upd.all_newest"), null, false, null, [new Badge("catalog.newest", "ok")]));
-        page.Add(new Card(null, KitParts.Title(new T("upd.newer")),
-            rows.Count > 0 ? KitParts.List(rows) : new El(Tag.P, new T(_view.Catalog == CatalogState.Ok ? "upd.none" : "upd.no_catalog")).Class("muted")));
-        page.Add(new Card(null, KitParts.Title(new T("upd.backups")), new El(Tag.P, new T("upd.backups_v2")).Class("muted")));
-        page.Add(KitParts.Quiet(Ic.Info, new T("upd.v2_note")));
+        if (_view.Running is { } run) page.Add(new El(Tag.Div, new Icon("refresh"), new El(Tag.Div, new T(run.Window ? "upd.running_window" : "upd.running")).Class("notice-text"), new LinkButton("/updates/runs/" + run.Id, "upd.see_run", ButtonKind.Tonal)).Class("notice").Class("info").Class("slim").Set(Attr.Role, "note"));
+        foreach (var p in _view.Problems.Take(5)) page.Add(new Notice("warn", new El(Tag.Span, new T("upd.problem"), new Text(" " + p.Stack + " (" + p.Image + "): "), new T("upd.err." + p.Code))));
+        var table = new El(Tag.Section,
+            new El(Tag.Div, new El(Tag.Span, new Say("upd.count", ("n", N(_view.Rows.Count)))), new El(Tag.Span).Class("grow"), _canWrite ? new PostButton("/updates", "upd.fetch") { IconName = "refresh", Mini = true, Kind = ButtonKind.Tonal } : new Text("")).Class("dk-dpanel-h"),
+            _canWrite && _view.Rows.Count > 0 ? BulkBar.For("updates") : new Text(""),
+            UpdatesBodies.Table(_view, _canWrite)).Class("panel").Class("table-panel").Class("dk-bulk");
+        var left = new El(Tag.Div, table, UpdatesBodies.Done(_view)).Class("stack");
+        page.Add(new El(Tag.Div, left, UpdatesBodies.Side(_view)).Class("dk-grid"));
+    }
+}
+
+/// <summary>The question before a run (works without script): every stack with what changes, what is copied first and how big, and why a stack is left out; its answer starts the run and leads to its page.</summary>
+[Page("/updates/run", "docker.write", MaxBody = 16384)]
+public sealed class UpdateAskPage(ReadUpdateAsk read, StartUpdates start) : Page
+{
+    private UpdateAsk _ask = null!;
+
+    private static List<string> Names(PageContext c) => [.. c.Request.Query["t"].Where(t => t is not null).Select(t => t!).Distinct()];
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var names = Names(c);
+        if (names.Count == 0 && c.Request.HasFormContentType) names = [.. (await c.Request.ReadFormAsync(c.Ct))["t"].Where(t => t is not null).Select(t => t!).Distinct()];
+        var result = await c.Run(read, new UpdateNow(names));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _ask = result.Value;
     }
 
-    private static El Row(UpdateRow u)
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        IComponent sub = new Say("upd.from_to", ("from", u.From ?? "?"), ("to", u.To ?? "?"));
-        if (!u.MayRun && u.MayRunFrom is { } from) sub = new El(Tag.Span, sub, new Text(" · "), new SayAt("upd.from_date", "when", from));
-        return KitParts.Row("refresh", u.MayRun ? "" : "f", new Text(u.Container), sub, "/containers/" + u.Container, false, null,
-            [new Badge(u.MayRun ? "upd.may_run" : "catalog.newer_tag", u.MayRun ? "ok" : "wait")]);
+        var result = await c.Run(start, new UpdateNow([.. form.GetAll("t").Distinct()]));
+        return result.Ok ? PageResult.Redirect("/updates/runs/" + result.Value.Id) : PageResult.Again(result.Error!);
     }
+
+    public override void Define(PageBody page)
+    {
+        var a = _ask;
+        var rows = a.Items.Select(i => KitParts.Row(i.Refusal is null ? "upload" : "alert", i.Refusal is null ? "" : "d", new Text(i.Stack),
+            i.Refusal is null ? new Text(string.Join(" · ", i.Candidates.Select(x => x.Service + " " + x.From + " → " + x.To)) + (i.Volumes.Count > 0 ? "" : "")) : new T("upd.refused." + i.Refusal), null, i.Refusal is not null,
+            i.Refusal is null && i.Volumes.Count > 0 ? [new El(Tag.Span, new Say("upd.ask.volumes", ("n", N(i.Volumes.Count)), ("names", string.Join(", ", i.Volumes)))).Class("rm")] : null)).ToList();
+        var question = new List<IComponent>
+        {
+            new Muted(new Say("upd.ask.text", ("n", N(a.Allowed.Count)), ("days", N(a.KeepDays)))),
+            new Card(null, KitParts.List(rows)),
+        };
+        if (a.Items.Count - a.Allowed.Count > 0) question.Add(new Notice("warn", new Say("bulk.left_out", ("n", N(a.Items.Count - a.Allowed.Count)))));
+        if (a.Stopped) question.Add(new Notice("info", new T("upd.ask.stopped")));
+        var fits = a.AllowedBytes <= 0 || a.Space.Configured && DockerApp.Copies.CopyRules.Fits(a.AllowedBytes, a.Space.Free);
+        var needsCopy = a.Allowed.Any(i => i.Volumes.Count > 0);
+        if (needsCopy && !a.Space.Configured) question.Add(new Notice("danger", new T("copies.no_dir")));
+        else if (!fits) question.Add(new Notice("danger", new SayBytes("confirm.delete.too_big", [("size", a.AllowedBytes), ("free", a.Space.Free)])));
+        else if (a.Space.Warn) question.Add(new Notice("warn", new Say("copies.warn", ("percent", N(a.Space.UsedPercent)))));
+        var blocked = a.Allowed.Count == 0 || needsCopy && (!a.Space.Configured || !fits);
+        const string back = "/updates";
+        if (blocked)
+        {
+            page.Title("upd.ask.title").AddDialog(new DialogCard("upd.ask.title", back, [.. question], [], [new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left }], size: 's'));
+            return;
+        }
+        question.Add(new DockerApp.Batches.BulkFields("update", a.Allowed.Select(i => i.Stack)));
+        page.Title("upd.ask.title").AddDialog(new ConfirmDialog("upd.ask.title", [.. question], "upd.ask.go", "/updates/run", back, danger: false, icon: "upload"));
+    }
+
+    private static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
+}
+
+/// <summary>The page of one run: each stack with its steps (copy, update, check, way back) and where it stands. A live region redraws it after every step; without script it shows the state at load.</summary>
+[Page("/updates/runs/{id}", "docker.read")]
+public sealed class UpdateRunPage(ReadUpdateRun read) : Page
+{
+    private UpdateRunView _run = null!;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, new ActionId(c.Route("id") ?? ""));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _run = result.Value;
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.WithoutHead().Layout("narrow stack");
+        page.Add(new LiveRegion(LiveNames.RegionUpdate, UpdateRunPart.Address(_run.Id), LiveNames.UpdateStream(_run.Id), UpdatesBodies.Run(_run)));
+    }
+}
+
+/// <summary>The body of the page of a run on its own address.</summary>
+[Part("/parts/updates/runs/{id}", "docker.read")]
+public sealed class UpdateRunPart(ReadUpdateRun read) : Part
+{
+    private UpdateRunView _run = null!;
+
+    public static string Address(string id) => "/parts/updates/runs/" + id;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, new ActionId(c.Route("id") ?? ""));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _run = result.Value;
+    }
+
+    public override IComponent Define() => UpdatesBodies.Run(_run);
 }

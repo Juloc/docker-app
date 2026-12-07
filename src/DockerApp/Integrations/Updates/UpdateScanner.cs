@@ -1,0 +1,188 @@
+using System.Collections.Concurrent;
+using Base.Data;
+using DockerApp.Docker;
+using DockerApp.Machine;
+using DockerApp.Registry;
+using DockerApp.Stacks;
+using Npgsql;
+
+namespace DockerApp.Updates;
+
+/// <summary>
+/// The check for newer images (slice 6, decision 74): for every stack the app keeps, each image of its current Compose file. A family app (its running fingerprint is one the catalog knows) is compared with the catalog: the newest version that is not vetoed,
+/// with the catalog's notes. Anything else is asked of its registry: a newer tag of the same shape (the highest of the same major version, else a higher major, which the window leaves to a person), and for a tag that is not a version (<c>latest</c>, <c>1.2</c>)
+/// whether the fingerprint behind the tag moved. A registry is asked once for each repository and tag and the answer is kept for ten minutes (two for "fetch the newest"), the check as a whole at most as often as the setting says
+/// (<see cref="UpdateRules.CheckHoursKey"/>, the worker keeps it), a registry that says "wait" is left alone for the rest of the check, and nothing here uses the network in a test (the registry stand-in is put in <see cref="RegistryRoutes"/>).
+/// The result is the last check, kept in memory (<see cref="Current"/>); a page only reads it.
+/// </summary>
+public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAccess docker, CatalogFile catalogFile, RegistryClient registry, NpgsqlDataSource db, TimeProvider time, ILogger<UpdateScanner> log)
+{
+    public const int MaxRegistryCalls = 200;
+    public static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(10), CacheForced = TimeSpan.FromMinutes(2);
+
+    private volatile UpdateScan _scan = UpdateScan.Never;
+    private readonly SemaphoreSlim _one = new(1, 1);
+    private readonly ConcurrentDictionary<string, (DateTimeOffset At, IReadOnlyList<string>? Tags, string? Digest, string? Code)> _cache = new();
+
+    /// <summary>The last check (never: no candidates, <see cref="UpdateScan.Made"/> false).</summary>
+    public UpdateScan Current => _scan;
+
+    private volatile IReadOnlyList<UpdateFailure> _failures = [];
+
+    /// <summary>The marks of failed updates, kept in memory so that a page needs no read of them (the table is the truth: every check and every mark and clear writes this again).</summary>
+    public IReadOnlyList<UpdateFailure> Failures => _failures;
+
+    public void SetFailures(IReadOnlyList<UpdateFailure> failures) => _failures = failures;
+
+    /// <summary>The check is due when it was never made or the setting's hours are over.</summary>
+    public bool Due(int hours) => !_scan.Made || time.GetUtcNow() - _scan.At >= TimeSpan.FromHours(hours);
+
+    /// <summary>
+    /// Makes a check. <paramref name="forced"/> is "fetch the newest" (a short cache). Null when another check is running. A check that cannot read the stacks or ask Docker keeps the last one.
+    /// </summary>
+    public async Task<UpdateScan?> ScanAsync(bool forced, CancellationToken ct)
+    {
+        if (!await _one.WaitAsync(0, CancellationToken.None)) return null;
+        try
+        {
+            var shown = await docker.ContainersAsync(ct);
+            var facts = shown.Ok ? shown.Value! : [];
+            var catalog = catalogFile.Read();
+            List<(StackRow Row, StackVersion Version)> kept = [];
+            try
+            {
+                await using var tx = await SqlTx.BeginAsync(db, ct);
+                foreach (var row in await tx.QueryAsync("select id, name, kind, adopted_at, current_version, auto_update, address, database from stacks where current_version is not null order by name",
+                    r => new StackRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetFieldValue<DateTimeOffset>(3), r.GetInt32(4), r.GetBoolean(5), r.IsDBNull(6) ? null : r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7)), ct))
+                    if (await stacks.VersionAsync(tx, row.Id, row.CurrentVersion!.Value, ct) is { } version) kept.Add((row, version));
+                _failures = await store.FailuresAsync(tx, ct);
+            }
+            catch (Exception e) when (e is NpgsqlException or InvalidOperationException)
+            {
+                log.LogError(e, "The stacks cannot be read for the update check");
+                return null;
+            }
+
+            var now = time.GetUtcNow();
+            var ttl = forced ? CacheForced : CacheFor;
+            var found = new List<UpdateCandidate>();
+            var problems = new List<UpdateProblem>();
+            var images = 0;
+            var calls = 0;
+            var blocked = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (row, version) in kept)
+            {
+                var mine = facts.Where(f => f.Stack == row.Name).ToList();
+                var core = row.Kind == "core" || Core.Names.Contains(row.Name) || docker.Protected.Contains(row.Name) || row.Name == ComposeContext.SelfStack;
+                var model = ComposeModel.Parse(version.Compose).Model;
+                foreach (var (service, image, editable) in ServiceImages(model, mine))
+                {
+                    if (ImageRef.Parse(image) is not { } parsed) continue;
+                    images++;
+                    var running = RunningDigests(parsed, mine.Where(f => f.Service == service));
+                    UpdateCandidate? candidate = FromCatalog(catalog, row, core, service, image, parsed, running, editable, now, out var inCatalog);
+                    if (!inCatalog && candidate is null)
+                    {
+                        var (made, problem) = await FromRegistryAsync(row, core, service, image, parsed, running, editable, ttl, blocked, () => calls++ < MaxRegistryCalls, now, ct);
+                        candidate = made;
+                        if (problem is not null) problems.Add(new UpdateProblem(row.Name, parsed.Name, problem));
+                    }
+                    if (candidate is not null) found.Add(candidate);
+                }
+            }
+            var scan = new UpdateScan(now, found, problems, images);
+            _scan = scan;
+            return scan;
+        }
+        finally { _one.Release(); }
+    }
+
+    /// <summary>The services of a stack with the image written for each: the file's own, or (a file the form cannot hold) what the containers run, which cannot be changed by a rewrite.</summary>
+    private static IEnumerable<(string Service, string Image, bool Editable)> ServiceImages(ComposeModel? model, IReadOnlyList<ContainerFacts> containers)
+    {
+        if (model is not null) return model.Services.Where(s => s.Image.Value.Length > 0).Select(s => (s.Name, s.Image.Value, s.Image.Editable));
+        return containers.Where(c => c.Service is not null && c.Image is not null).GroupBy(c => c.Service!).Select(g => (g.Key, g.First().Image!, false));
+    }
+
+    private static HashSet<string> RunningDigests(ImageRef parsed, IEnumerable<ContainerFacts> containers)
+    {
+        var all = new HashSet<string>(StringComparer.Ordinal);
+        if (parsed.Digest is not null) all.Add(parsed.Digest);
+        foreach (var f in containers) foreach (var d in f.Fingerprints) all.Add(d);
+        return all;
+    }
+
+    private UpdateCandidate? FromCatalog(CatalogData catalog, StackRow row, bool core, string service, string image, ImageRef parsed, HashSet<string> running, bool editable, DateTimeOffset now, out bool known)
+    {
+        known = false;
+        if (catalog.State != CatalogState.Ok) return null;
+        var mine = catalog.Versions.FirstOrDefault(v => running.Contains(v.Fingerprint));
+        if (mine is null) return null;
+        known = true;
+        var newest = catalog.Versions.Where(v => v.AppId == mine.AppId && !v.Vetoed).OrderByDescending(v => CatalogFile.Order(v.Version)).FirstOrDefault();
+        if (newest is null || CatalogFile.Order(newest.Version) <= CatalogFile.Order(mine.Version)) return null;
+        var waiting = !newest.AllowedNow && newest.MayRunFrom is { } from && from > now ? from : (DateTimeOffset?)null;
+        return new UpdateCandidate(row.Name, row.Kind, service, image, parsed.Pinned(newest.Fingerprint), mine.Version, newest.Version, "catalog", UpdateRules.Change(mine.Version, newest.Version), newest.Notes, null, waiting,
+            UpdateRules.Change(mine.Version, newest.Version) == "major", editable, core, row.AutoUpdate);
+    }
+
+    private async Task<(UpdateCandidate? Candidate, string? Problem)> FromRegistryAsync(StackRow row, bool core, string service, string image, ImageRef parsed, HashSet<string> running, bool editable, TimeSpan ttl, HashSet<string> blocked, Func<bool> mayCall, DateTimeOffset now, CancellationToken ct)
+    {
+        if (parsed.Tag is null || blocked.Contains(parsed.ApiHost)) return (null, null);
+        var link = parsed.ReleasePage();
+        if (UpdateRules.ParseTag(parsed.Tag) is not null)
+        {
+            var tags = await TagsOfAsync(parsed, ttl, mayCall, now, ct);
+            if (tags.Code is not null) { Note(blocked, parsed, tags.Code); return (null, tags.Code); }
+            if (UpdateRules.Newest(parsed.Tag, tags.Tags!) is { } newer)
+            {
+                // an image that is pinned by a fingerprint keeps being pinned: the new tag comes with its own
+                string? digest = null;
+                if (parsed.Digest is not null)
+                {
+                    var d = await DigestOfAsync(parsed, newer.Tag, ttl, mayCall, now, ct);
+                    if (d.Code is not null) { Note(blocked, parsed, d.Code); return (null, d.Code); }
+                    digest = d.Digest;
+                }
+                return (new UpdateCandidate(row.Name, row.Kind, service, image, parsed.With(newer.Tag, digest), parsed.Tag, newer.Tag, "registry", newer.Major ? "major" : UpdateRules.Change(parsed.Tag, newer.Tag), null, link, null, newer.Major, editable, core, row.AutoUpdate), null);
+            }
+        }
+        // a tag that is no version, or has nothing newer: has the tag itself moved?
+        if (running.Count == 0) return (null, null);
+        var moved = await DigestOfAsync(parsed, parsed.Tag, ttl, mayCall, now, ct);
+        if (moved.Code is not null) { Note(blocked, parsed, moved.Code); return (null, moved.Code); }
+        if (running.Contains(moved.Digest!)) return (null, null);
+        var from = parsed.Digest ?? running.First();
+        var newRef = parsed.Digest is not null ? parsed.With(parsed.Tag, moved.Digest) : parsed.ToString();
+        return (new UpdateCandidate(row.Name, row.Kind, service, image, newRef, parsed.Tag + " " + Short(from), parsed.Tag + " " + Short(moved.Digest!), "moved", "moved", null, link, null, false, editable, core, row.AutoUpdate), null);
+    }
+
+    private static string Short(string digest) => digest.Replace("sha256:", "")[..12];
+
+    private static void Note(HashSet<string> blocked, ImageRef parsed, string code)
+    {
+        if (code == "registry_rate_limited") blocked.Add(parsed.ApiHost);
+    }
+
+    private async Task<(IReadOnlyList<string>? Tags, string? Code)> TagsOfAsync(ImageRef image, TimeSpan ttl, Func<bool> mayCall, DateTimeOffset now, CancellationToken ct)
+    {
+        var key = "tags " + image.ApiHost + "/" + image.Repository;
+        if (_cache.TryGetValue(key, out var hit) && now - hit.At < ttl) return (hit.Tags, hit.Code);
+        if (!mayCall()) return (null, "registry_rate_limited");
+        var reply = await registry.TagsAsync(image, ct);
+        var entry = (now, reply.Ok ? reply.Value : null, (string?)null, reply.Ok ? null : reply.Error!.Code);
+        _cache[key] = entry;
+        return (entry.Item2, entry.Item4);
+    }
+
+    private async Task<(string? Digest, string? Code)> DigestOfAsync(ImageRef image, string tag, TimeSpan ttl, Func<bool> mayCall, DateTimeOffset now, CancellationToken ct)
+    {
+        var key = "digest " + image.ApiHost + "/" + image.Repository + ":" + tag;
+        if (_cache.TryGetValue(key, out var hit) && now - hit.At < ttl) return (hit.Digest, hit.Code);
+        if (!mayCall()) return (null, "registry_rate_limited");
+        var reply = await registry.DigestAsync(image, tag, ct);
+        var entry = (now, (IReadOnlyList<string>?)null, reply.Ok ? reply.Value : null, reply.Ok ? null : reply.Error!.Code);
+        _cache[key] = entry;
+        return (entry.Item3, entry.Item4);
+    }
+}
