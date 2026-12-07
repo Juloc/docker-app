@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Base.Accounts;
 using Base.Core;
 using DockerApp.Deploy;
+using DockerApp.Docker;
 using DockerApp.Machine;
 
 namespace DockerApp;
@@ -14,7 +15,7 @@ namespace DockerApp;
 /// (60 after a way back), 10 deploys and 30 container calls an hour, 20 log reads and 6 stack lists a minute. A line that goes to the history holds a stack, a job, a commit and image references: never an environment value, a compose
 /// file, a log line, a key or a token. The jobs of this process are kept in memory (the guard itself runs on, whatever happens to this app).
 /// </summary>
-public sealed partial class DeployDesk(DeployClient deployer, HealthFile healthFile, FilterClient filter, ActionRunner actions, MachineSnapshot machine, AuditStore audit, TimeProvider time, IConfiguration configuration, ILogger<DeployDesk> log)
+public sealed partial class DeployDesk(DeployClient deployer, HealthFile healthFile, DockerAccess docker, ActionRunner actions, MachineSnapshot machine, AuditStore audit, TimeProvider time, ILogger<DeployDesk> log)
 {
     public const string StartEvent = "deploy.start", AcceptedEvent = "deploy.accepted", OkEvent = "deploy.ok", FailedEvent = "deploy.failed", RolledBackEvent = "deploy.rolled_back", RollbackFailedEvent = "deploy.rollback_failed";
     public static readonly TimeSpan GuardedGap = TimeSpan.FromMinutes(20), AfterWayBack = TimeSpan.FromMinutes(60);
@@ -35,8 +36,8 @@ public sealed partial class DeployDesk(DeployClient deployer, HealthFile healthF
     private readonly Limiter _limits = new(time);
     private string? _last;
 
-    /// <summary>The names no tool may change: <c>DOCKER_PROTECTED</c> (comma separated; the root-owned stack file of the machine sets it, as it sets the filter's list). Names that are no plain name are left out.</summary>
-    public IReadOnlySet<string> Protected => (configuration["DOCKER_PROTECTED"] ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Where(n => FilterClient.NamePattern().IsMatch(n)).ToHashSet();
+    /// <summary>The names no tool may change: <c>DOCKER_PROTECTED</c> (comma separated; the root-owned stack file of the machine sets it; the same list as the access layer's). Names that are no plain name are left out.</summary>
+    public IReadOnlySet<string> Protected => docker.Protected;
 
     private static Error Fail(DeployAnswer a)
     {
@@ -178,11 +179,11 @@ public sealed partial class DeployDesk(DeployClient deployer, HealthFile healthF
         return new DeployState(job, stack, state, lines);
     }
 
-    // ---- containers (the filter does the work and keeps its own protection)
+    // ---- containers (the access layer to Docker does the work and keeps its own protection)
 
     public async Task<(string? Id, Error? Error)> ContainerAsync(string person, string? address, string verb, string name, CancellationToken ct)
     {
-        if (!FilterClient.NamePattern().IsMatch(name)) return (null, Error.Invalid("invalid", "That is not a container name."));
+        if (!EngineNames.IsPlain(name)) return (null, Error.Invalid("invalid", "That is not a container name."));
         if (Protected.Contains(name)) return (null, Error.Conflict("protected", "This container is protected: no tool changes it."));
         if (_limits.TryTake("container", ContainerCallsPerHour, TimeSpan.FromHours(1)) is { } wait) return (null, Error.TooMany(wait));
         var (id, code) = await actions.StartAsync(person, address, "container", verb, name, ct);
@@ -198,14 +199,14 @@ public sealed partial class DeployDesk(DeployClient deployer, HealthFile healthF
     /// <summary>The last lines of a log. Never sends <c>protected_ok</c>: the logs of protected things stay closed to the tool door.</summary>
     public async Task<Result<LogLines>> LogsAsync(string name, int lines, CancellationToken ct)
     {
-        if (!FilterClient.NamePattern().IsMatch(name) || lines is < 1 or > 200) return Error.Invalid("invalid", "That is not a container name, or the number of lines is not 1 to 200.");
+        if (!EngineNames.IsPlain(name) || lines is < 1 or > 200) return Error.Invalid("invalid", "That is not a container name, or the number of lines is not 1 to 200.");
         if (_limits.TryTake("logs", LogReadsPerMinute, TimeSpan.FromMinutes(1)) is { } wait) return Error.TooMany(wait);
-        var a = await filter.LogsAsync(name, lines, false, ct);
-        return a.Ok ? new LogLines([.. LogFeed.ParseLines(a.Data).Select(l => l.Text)]) : a.Code switch
+        var a = await docker.LogsAsync(name, lines, false, ct);
+        return a.Ok ? new LogLines([.. a.Value!.Lines.Select(l => l.Text)]) : a.Code switch
         {
             "not_found" => Error.NotFound(),
             "protected" => Error.Conflict("protected", "The log of a protected container is closed to tools."),
-            "busy" => Error.Conflict("action_busy", "The filter is busy. Try again."),
+            "busy" => Error.Conflict("action_busy", "Docker is busy. Try again."),
             _ => Error.Conflict("deploy_failed", "The log cannot be read now."),
         };
     }

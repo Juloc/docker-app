@@ -1,18 +1,21 @@
-using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using DockerApp.Docker;
 using DockerApp.Machine;
 using Microsoft.Extensions.Configuration;
 
 namespace DockerApp.Tests;
 
-/// <summary>The pure logic of step D1: how the filter's answers become the page, how the catalog file is read, and that the client speaks only its four fixed lines. No Docker, no database.</summary>
+/// <summary>The pure logic of step D1: how Docker's answers become records and the page, and how the catalog file is read. No Docker, no database.</summary>
 public class MachineTests
 {
     private static readonly string Fp1 = "sha256:" + new string('1', 64), Fp2 = "sha256:" + new string('2', 64), Fp3 = "sha256:" + new string('3', 64);
     private static readonly DateTimeOffset Now = new(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
 
-    private static FilterAnswer Answer(string json) => new(true, "ok", JsonDocument.Parse(json).RootElement.Clone());
+    private static ContainerFacts Facts(string name, string? stack = null, string? service = null, string? app = null, string state = "running", string health = "none", int exit = 0) =>
+        new(name.PadRight(64, '0'), name, stack, service, null, app, "x", null, state, state == "running", health, exit, false, 0, null, [], null);
+
+    private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
 
     private static string CatalogJson(string versions) => "{\"apps\":[{\"id\":\"todo\",\"versions\":[" + versions + "]}]}";
 
@@ -21,13 +24,7 @@ public class MachineTests
     [Fact]
     public void Containers_are_grouped_by_stack_and_the_family_goes_last()
     {
-        var list = Answer("""
-            {"containers":[
-              {"id":"a","name":"web-1","stack":"demo","service":"web","state":"running","running":true,"health":"healthy","exit_code":0,"oom_killed":false,"restarts":0,"fingerprints":[],"image":"x"},
-              {"id":"b","name":"app-todo-g1","app":"todo","state":"exited","running":false,"health":"none","exit_code":3,"fingerprints":[]},
-              {"id":"c","name":"db-1","stack":"demo","service":"db","state":"running","running":true,"health":"unhealthy","fingerprints":[]},
-              {"id":"d","name":"other-1","stack":"abc","state":"running","running":true,"health":"none","fingerprints":[]}]}
-            """);
+        var list = new[] { Facts("web-1", "demo", "web", health: "healthy"), Facts("app-todo-g1", app: "todo", state: "exited", exit: 3), Facts("db-1", "demo", "db", health: "unhealthy"), Facts("other-1", "abc") };
         var view = MachineBuild.Build(list, null, CatalogData.Missing, Now);
         Assert.Equal(["abc", "demo", "apps"], view.Stacks.Select(s => s.Name));
         Assert.Equal(["db-1", "web-1"], view.Stacks[1].Containers.Select(c => c.Name));
@@ -51,12 +48,27 @@ public class MachineTests
     [Fact]
     public void A_wrong_kind_of_field_counts_as_missing_and_never_becomes_text()
     {
-        var list = Answer("""{"containers":[{"id":"a","name":"x","state":5,"running":"yes","health":{"a":1},"exit_code":"3","fingerprints":[1,null,"sha256:ok"]},{"id":3,"name":"y"},"junk"]}""");
-        var view = MachineBuild.Build(list, null, CatalogData.Missing, Now);
-        var row = Assert.Single(view.Stacks.Single().Containers);
+        var id = new string('a', 64);
+        var row = EngineParse.Container(Json("{\"Id\":\"" + id + "\",\"Name\":\"/x\",\"State\":{\"Status\":5,\"Running\":\"yes\",\"Health\":{\"Status\":{\"a\":1}},\"ExitCode\":\"3\"},\"Config\":{\"Image\":\"bad image\",\"Labels\":{\"com.docker.compose.project\":\"has space\",\"com.docker.compose.service\":7}}}"))!;
         Assert.Equal(("unknown", false, "none", 0), (row.State, row.Running, row.Health, row.ExitCode));
-        Assert.Equal(["sha256:ok"], row.Fingerprints);
-        Assert.Empty(MachineBuild.Build(Answer("""{"containers":"no"}"""), null, CatalogData.Missing, Now).Stacks);
+        Assert.Equal((null, null, null), (row.Image, row.Stack, row.Service));
+        Assert.Null(EngineParse.Container(Json("{\"Id\":3,\"Name\":\"/y\"}")));                                        // no full id
+        Assert.Null(EngineParse.Container(Json("{\"Id\":\"" + id + "\",\"Name\":\"/bad name;x\"}")));                  // no plain name
+        Assert.Null(EngineParse.Container(Json("\"junk\"")));
+        var list = EngineParse.Summaries(Json("[{\"Id\":\"" + id + "\",\"Names\":[\"/a\"],\"State\":\"running\",\"Labels\":{\"io.julos.kind\":\"app\",\"secret.label\":\"x\",\"com.docker.compose.project\":3}},{\"Id\":\"short\",\"Names\":[\"/b\"]},\"junk\",{\"Id\":\"" + id + "\",\"Names\":[]}]"));
+        var one = Assert.Single(list);
+        Assert.Equal(["io.julos.kind"], one.Labels.Keys);                                                                    // a label the app does not read is dropped, a label of the wrong kind too
+        Assert.Empty(EngineParse.Summaries(Json("{\"containers\":\"no\"}")));
+        Assert.Equal(["sha256:" + new string('1', 64)], EngineParse.Digests(Json("{\"RepoDigests\":[\"x@sha256:" + new string('1', 64) + "\",3,\"y@sha256:abc\",\"x@sha256:" + new string('1', 64) + "\"]}")));
+    }
+
+    [Fact]
+    public void Only_the_shown_kind_of_container_has_a_label_that_makes_it_visible()
+    {
+        Assert.True(Protection.IsVisible(new Dictionary<string, string> { ["io.julos.kind"] = "app" }));
+        Assert.True(Protection.IsVisible(new Dictionary<string, string> { ["com.docker.compose.project"] = "demo" }));
+        Assert.False(Protection.IsVisible(new Dictionary<string, string> { ["com.docker.compose.service"] = "web" }));
+        Assert.False(Protection.IsVisible(new Dictionary<string, string>()));
     }
 
     [Fact]
@@ -116,42 +128,6 @@ public class MachineTests
             var ok = Path.Combine(dir.FullName, "ok.json");
             File.WriteAllText(ok, CatalogJson(V("1.0.0", Fp1)));
             Assert.Equal("Ok", Read(ok));
-        }
-        finally { dir.Delete(true); }
-    }
-
-    [Fact]
-    public async Task The_client_speaks_only_its_four_fixed_lines_and_never_throws()
-    {
-        var dir = Directory.CreateTempSubdirectory("filter");
-        var path = Path.Combine(dir.FullName, "f.sock");
-        try
-        {
-            var client = new FilterClient(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["DOCKER_FILTER_SOCKET"] = path }).Build());
-            Assert.Equal("unreachable", (await client.AskAsync(FilterCommand.List, default)).Code);                  // no socket at all
-
-            using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-            listener.Bind(new UnixDomainSocketEndPoint(path));
-            listener.Listen(4);
-            var seen = new List<string>();
-            var reply = "{\"ok\":true,\"code\":\"ok\",\"data\":{\"containers\":[]}}\n";
-            var server = Task.Run(async () =>
-            {
-                for (var i = 0; i < 6; i++)
-                {
-                    using var peer = await listener.AcceptAsync();
-                    var buffer = new byte[256];
-                    var n = await peer.ReceiveAsync(buffer);
-                    seen.Add(Encoding.ASCII.GetString(buffer, 0, n));
-                    await peer.SendAsync(Encoding.ASCII.GetBytes(i == 4 ? "this is not json\n" : i == 5 ? "{\"ok\":false,\"code\":\"denied\"}\n" : reply));
-                }
-            });
-            foreach (var c in new[] { FilterCommand.Ping, FilterCommand.Versions, FilterCommand.List, FilterCommand.Images })
-                Assert.True((await client.AskAsync(c, default)).Ok);
-            Assert.Equal("bad_answer", (await client.AskAsync(FilterCommand.List, default)).Code);
-            Assert.Equal("denied", (await client.AskAsync(FilterCommand.List, default)).Code);
-            await server;
-            Assert.Equal(["{\"cmd\":\"ping\"}\n", "{\"cmd\":\"versions\"}\n", "{\"cmd\":\"list\"}\n", "{\"cmd\":\"images\"}\n", "{\"cmd\":\"list\"}\n", "{\"cmd\":\"list\"}\n"], seen);
         }
         finally { dir.Delete(true); }
     }

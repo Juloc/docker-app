@@ -10,8 +10,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DockerApp.Tests;
 
 /// <summary>
-/// The deploy tools on a started app with a stand-in deployer and filter (docs/DEPLOY-TOOLS.md): the job is signed, the protected names and the stacks that need a guard are refused before the deployer is asked, the limits hold,
-/// the lines of the history carry image references and nothing else, and the log tool never asks for a protected log. Needs the test database (BASE_TEST_DB).
+/// The deploy tools on a started app with a stand-in deployer and Docker engine (docs/DEPLOY-TOOLS.md): the job is signed, the protected names and the stacks that need a guard are refused before the deployer is asked, the limits hold,
+/// the lines of the history carry image references and nothing else, and the log tool never reads a protected log. Needs the test database (BASE_TEST_DB).
 /// </summary>
 public class DeployTests
 {
@@ -19,13 +19,17 @@ public class DeployTests
     private const string Job = "0123456789abcdef0123456789abcdef";
     private const string Health = "{\"web\":{\"host\":\"app.example.com\",\"path\":\"/health\"}}";
 
-    private static async Task<AppKit> StartAsync(FakeDeployer deployer, FakeFilter? filter = null, string? protectedNames = "julos,caddy") =>
+    private static async Task<AppKit> StartAsync(FakeDeployer deployer, FakeEngine? engine = null, string? protectedNames = "julos,caddy") =>
         await AppKit.StartAsync(more: b =>
         {
             b.Configuration["DOCKER_DEPLOYER_SOCKET"] = deployer.Path;
             b.Configuration["DOCKER_DEPLOYER_KEY"] = deployer.KeyPath;
             b.Configuration["DOCKER_HEALTH"] = deployer.HealthPath;
-            if (filter is not null) b.Configuration["DOCKER_FILTER_SOCKET"] = filter.Path;
+            if (engine is not null)
+            {
+                b.Configuration["DOCKER_SOCKET"] = engine.Path;
+                b.Configuration["DOCKER_SELF_ID"] = FakeEngine.SelfId;
+            }
             if (protectedNames is not null) b.Configuration["DOCKER_PROTECTED"] = protectedNames;
         });
 
@@ -65,20 +69,20 @@ public class DeployTests
     }
 
     [Fact]
-    public async Task A_protected_stack_or_container_is_refused_before_the_deployer_or_the_filter_is_asked()
+    public async Task A_protected_stack_or_container_is_refused_before_the_deployer_or_docker_is_asked()
     {
         await using var deployer = new FakeDeployer();
-        await using var filter = new FakeFilter();
-        await using var kit = await StartAsync(deployer, filter);
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(deployer, engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
-        filter.Seen.Clear();
+        engine.Clear();
         Assert.Equal("protected", (await CallAsync<UpdateStack, UpdateInput, DeployStarted>(kit, owner.Token, new("julos"))).Error!.Code);
         Assert.Equal("protected", (await CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(kit, owner.Token, new("caddy"))).Error!.Code);
         Assert.Equal("protected", (await CallAsync<RollbackStack, StackInput, DeployStarted>(kit, owner.Token, new("julos"))).Error!.Code);
         Assert.Equal("protected", (await CallAsync<PlanStackUpdate, StackInput, StackPlan>(kit, owner.Token, new("julos"))).Error!.Code);
         Assert.Equal("protected", (await CallAsync<StopContainer, ContainerInput, ActionId>(kit, owner.Token, new("julos"))).Error!.Code);
         Assert.Empty(deployer.Cmds());
-        Assert.DoesNotContain(filter.SeenCommands(), l => l.Contains("container."));
+        Assert.Empty(engine.Writes());
         Assert.Empty(await kit.AuditAsync("deploy."));
     }
 
@@ -204,16 +208,18 @@ public class DeployTests
     }
 
     [Fact]
-    public async Task The_log_tool_never_asks_for_a_protected_log_and_thirty_container_calls_an_hour_are_the_limit()
+    public async Task The_log_tool_never_reads_a_protected_log_and_thirty_container_calls_an_hour_are_the_limit()
     {
         await using var deployer = new FakeDeployer();
-        await using var filter = new FakeFilter();
-        await using var kit = await StartAsync(deployer, filter);
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(deployer, engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
-        filter.Seen.Clear();
+        engine.Clear();
         var logs = await CallAsync<ContainerLogs, LogsInput, LogLines>(kit, owner.Token, new("demo-web-1", 5));
         Assert.True(logs.Error is null, logs.Error?.Code);
-        Assert.All(filter.SeenCommands().Where(l => l.Contains("\"cmd\":\"logs\"")), l => Assert.DoesNotContain("protected_ok", l));
+        Assert.Equal("protected", (await CallAsync<ContainerLogs, LogsInput, LogLines>(kit, owner.Token, new("caddy-caddy-1", 5))).Error!.Code);       // "caddy" is on the list of DOCKER_PROTECTED
+        Assert.Equal("protected", (await CallAsync<ContainerLogs, LogsInput, LogLines>(kit, owner.Token, new("docker-app-app-1", 5))).Error!.Code);   // and the app's own project protects itself
+        Assert.Single(engine.Requests(), r => r.Contains("/logs"));                                                                                  // only the log of "demo-web-1" was read
         Assert.Equal("invalid", (await CallAsync<ContainerLogs, LogsInput, LogLines>(kit, owner.Token, new("demo-web-1", 201))).Error!.Code);
         for (var i = 0; i < 30; i++) await CallAsync<RestartContainer, ContainerInput, ActionId>(kit, owner.Token, new("no-such-container"));      // counted whether or not the container exists
         Assert.Equal(ErrorKind.TooMany, (await CallAsync<RestartContainer, ContainerInput, ActionId>(kit, owner.Token, new("no-such-container"))).Error!.Kind);

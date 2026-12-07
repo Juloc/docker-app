@@ -6,7 +6,7 @@ namespace DockerApp.Machine;
 /// </summary>
 public sealed record ContainerLoad(string Name, double Cpu, long MemUsed, long MemLimit, double NetIn, double NetOut, double DiskRead, double DiskWrite, IReadOnlyList<double> CpuMinutes);
 
-/// <summary>The machine's own numbers, from the filter: its cores, its memory and the disk Docker lives on.</summary>
+/// <summary>The machine's own numbers, from Docker: its cores, its memory and the disk Docker lives on.</summary>
 public sealed record HostLoad(int Cpus, long MemTotal, long DiskTotal, long DiskFree)
 {
     public double DiskPercent => DiskTotal > 0 ? 100.0 * (DiskTotal - DiskFree) / DiskTotal : 0;

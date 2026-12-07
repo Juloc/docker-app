@@ -5,7 +5,7 @@ using DockerApp.Machine;
 namespace DockerApp.Actions;
 
 /// <summary>
-/// The page of one action (the two sheets of the design: "an action is running" and "the action is done"): its steps with their state, how far it has come, what the filter has reported, and at the end the result. The job lives in
+/// The page of one action (the two sheets of the design: "an action is running" and "the action is done"): its steps with their state, how far it has come, what Docker has reported, and at the end the result. The job lives in
 /// memory for an hour; a live region redraws the body at every step (DECISIONS 36, 37). Without script the page shows the state at load and a reload shows the next.
 /// </summary>
 [Page("/actions/{id}", "docker.read")]

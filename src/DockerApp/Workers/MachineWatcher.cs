@@ -1,6 +1,6 @@
 namespace DockerApp;
 
-/// <summary>Looks at the machine every 20 seconds through the filter and keeps <see cref="MachineSnapshot"/> fresh (so a page never waits for Docker). Nothing is written anywhere.</summary>
+/// <summary>Looks at the machine every 20 seconds and keeps <see cref="MachineSnapshot"/> fresh (so a page never waits for Docker). Nothing is written anywhere.</summary>
 public sealed class MachineWatcher(MachineSnapshot snapshot, ILogger<MachineWatcher> log) : BackgroundService
 {
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(20);

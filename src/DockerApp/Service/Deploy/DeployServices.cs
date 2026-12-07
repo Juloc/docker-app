@@ -1,11 +1,12 @@
 using Base.Core;
 using Base.Service;
+using DockerApp.Machine;
 using DockerApp.Actions;
 
 namespace DockerApp.Deploy;
 
 // The deploy tools (docs/DEPLOY-TOOLS.md 4). Every one is a tool for a model (TOOL-01) and none has a step-up (TOOL-04): they are Routine or read, so the owner can free the writes for the chief's key (TOOL-03), and the guards
-// are in the deployer, in the limits of DeployDesk and in the filter. The page action (StartAction) keeps its step-up. The person is the one the key belongs to (TOOL-02).
+// are in the deployer, in the limits of DeployDesk and in the access layer to Docker. The page action (StartAction) keeps its step-up. The person is the one the key belongs to (TOOL-02).
 
 /// <summary>The stacks of the stack repository.</summary>
 [Tool]
@@ -109,5 +110,5 @@ internal static class Checks
 {
     public static Error? Stack(string? s) => s is { Length: > 0 and <= 63 } && s[0] is >= 'a' and <= 'z' or >= '0' and <= '9' && s.All(ch => ch is >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '-') ? null : Error.Invalid("invalid", "That is not a stack name.");
     public static Error? Commit(string? s) => s is null || s.Length == 40 && s.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f') ? null : Error.Invalid("invalid", "That is not a commit.");
-    public static Error? Container(string? s) => FilterClient.NamePattern().IsMatch(s ?? "") ? null : Error.Invalid("invalid", "That is not a container name.");
+    public static Error? Container(string? s) => EngineNames.IsPlain(s) ? null : Error.Invalid("invalid", "That is not a container name.");
 }

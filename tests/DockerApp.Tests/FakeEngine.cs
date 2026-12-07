@@ -1,0 +1,237 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace DockerApp.Tests;
+
+/// <summary>
+/// A stand-in for the Docker Engine on a unix socket (Kestrel, HTTP/1.1): it answers the calls the app makes from made-up containers in memory and records every request line. The machine it pretends to be: a stack "demo" of
+/// two containers, a stack "shop" that is stopped, the core's "caddy", the app's own project "docker-app" (its short id is <see cref="SelfId"/>, which a test hands to the app as <c>DOCKER_SELF_ID</c>), a container that is not
+/// shown (no label) and one whose name is no plain name. A start or a stop changes the state it reports. Made-up data only; what a test wants to change is a property.
+/// </summary>
+internal sealed class FakeEngine : IAsyncDisposable
+{
+    private sealed record Box(int N, string Name, Dictionary<string, string> Labels, string Image, int ImageN, string State, string? Health);
+
+    private readonly WebApplication _app;
+    private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("fakeengine");
+    private readonly Dictionary<int, string> _state = [];
+    private readonly Dictionary<int, Box> _boxes;
+
+    public string Path { get; }
+
+    /// <summary>Every request, as "METHOD /path?query", in order.</summary>
+    public List<string> Seen { get; } = [];
+
+    /// <summary>When set, a start or a stop is answered with a failure (500).</summary>
+    public bool RefuseWrites { get; set; }
+
+    /// <summary>The health of the demo stack's web container ("healthy", "unhealthy").</summary>
+    public string Health { get; set; } = "healthy";
+
+    /// <summary>A pause before a start or a stop is answered, so a test can look at the job while it runs.</summary>
+    public TimeSpan WriteDelay { get; set; }
+
+    /// <summary>The API version the engine says it speaks.</summary>
+    public string ApiVersion { get; set; } = "1.52";
+
+    /// <summary>What /info answers: a size over the app's cap, or something that is no JSON.</summary>
+    public bool Oversize { get; set; }
+    public bool Garbage { get; set; }
+
+    /// <summary>The number of lines of a log (the error line comes after them).</summary>
+    public int LogLines { get; set; } = 1;
+
+    /// <summary>A container with a terminal sends plain text instead of frames.</summary>
+    public bool PlainLogs { get; set; }
+
+    public static string ContainerId(int n) => Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes("container-" + n))).ToLowerInvariant();
+    public static string ImageId(int n) => "sha256:" + Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes("image-" + n))).ToLowerInvariant();
+    public static string Digest(int n) => "sha256:" + Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes("digest-" + n))).ToLowerInvariant();
+
+    /// <summary>The short id of the app's own container in this machine.</summary>
+    public static string SelfId => ContainerId(4)[..12];
+
+    private static Dictionary<string, string> Compose(string project, string service, string? depends = null)
+    {
+        var labels = new Dictionary<string, string> { ["com.docker.compose.project"] = project, ["com.docker.compose.service"] = service, ["secret.label"] = "left-out" };      // a label the app does not read
+        if (depends is not null) labels["com.docker.compose.depends_on"] = depends;
+        return labels;
+    }
+
+    public FakeEngine()
+    {
+        _boxes = new[]
+        {
+            new Box(1, "demo-web-1", Compose("demo", "web", "db:service_started:false"), "registry.example.com/demo/web:1.0", 1, "running", "web"),
+            new Box(2, "demo-db-1", Compose("demo", "db"), "postgres:18", 2, "running", "healthy"),
+            new Box(3, "shop-api-1", Compose("shop", "api"), "registry.example.com/shop/api:2.0", 3, "exited", null),
+            new Box(4, "docker-app-app-1", Compose("docker-app", "app"), "registry.example.com/docker-app:1", 4, "running", "healthy"),
+            new Box(5, "caddy-caddy-1", Compose("caddy", "caddy"), "caddy:2", 5, "running", null),
+            new Box(6, "hand-made", [], "alpine:3", 6, "running", null),
+            new Box(7, "bad name;x", Compose("demo", "x"), "alpine:3", 6, "running", null),
+        }.ToDictionary(b => b.N);
+        foreach (var b in _boxes.Values) _state[b.N] = b.State;
+        Path = System.IO.Path.Combine(_dir.FullName, "docker.sock");
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(o => o.ListenUnixSocket(Path));
+        _app = builder.Build();
+        _app.Run(Handle);
+        _app.Start();
+    }
+
+    public string[] Requests() { lock (Seen) return [.. Seen]; }
+
+    /// <summary>The requests that change something (the POSTs).</summary>
+    public string[] Writes() => [.. Requests().Where(r => r.StartsWith("POST"))];
+
+    public void Clear() { lock (Seen) Seen.Clear(); }
+
+    public string StateOf(string name) { lock (_state) return _state[_boxes.Values.First(b => b.Name == name).N]; }
+
+    // ---- the answers
+
+    private string StateNow(Box b) { lock (_state) return _state[b.N]; }
+
+    private string? HealthOf(Box b) => b.Health == "web" ? Health : b.Health;
+
+    private object Summary(Box b) => new { Id = ContainerId(b.N), Names = new[] { "/" + b.Name }, Labels = b.Labels, State = StateNow(b), Image = b.Image, ImageID = ImageId(b.ImageN) };
+
+    private object Inspect(Box b)
+    {
+        var state = StateNow(b);
+        return new
+        {
+            Id = ContainerId(b.N), Name = "/" + b.Name, Image = ImageId(b.ImageN), RestartCount = 0, Created = "2026-12-01T10:00:00Z",
+            Config = new { Image = b.Image, Labels = b.Labels, Env = new[] { "SECRET=hunter2-not-a-real-secret" } },
+            State = new { Status = state, Running = state == "running", ExitCode = 0, OOMKilled = false, StartedAt = state == "running" ? DateTimeOffset.UtcNow.AddMinutes(-5).ToString("o") : "0001-01-01T00:00:00Z", Health = HealthOf(b) is { } h ? new { Status = h } : null },
+            HostConfig = new { RestartPolicy = new { Name = "always" } },
+        };
+    }
+
+    private object Stats(Box b) => new
+    {
+        cpu_stats = new { cpu_usage = new { total_usage = 1_100_000L }, system_cpu_usage = 11_000_000L, online_cpus = 4 },
+        precpu_stats = new { cpu_usage = new { total_usage = b.N == 1 ? 1_000_000L : 1_090_000L }, system_cpu_usage = 10_000_000L, online_cpus = 4 },
+        memory_stats = new { usage = 300L << 20, limit = 1L << 30, stats = new { inactive_file = 100L << 20 } },
+        networks = new { eth0 = new { rx_bytes = 1000 * b.N, tx_bytes = 500 * b.N } },
+        blkio_stats = new { io_service_bytes_recursive = new object[] { new { op = "read", value = 4096 * b.N }, new { op = "Write", value = 1024 * b.N } } },
+    };
+
+    private static byte[] Frame(int stream, string text)
+    {
+        var data = Encoding.UTF8.GetBytes(text);
+        var frame = new byte[8 + data.Length];
+        frame[0] = (byte)stream;
+        BinaryPrimitives.WriteUInt32BigEndian(frame.AsSpan(4), (uint)data.Length);
+        data.CopyTo(frame, 8);
+        return frame;
+    }
+
+    private byte[] Log(IEnumerable<(int Stream, string Text)> lines) => PlainLogs ? Encoding.UTF8.GetBytes(string.Concat(lines.Select(l => l.Text))) : [.. lines.SelectMany(l => Frame(l.Stream, l.Text))];
+
+    private Box? Find(string idOrName) => _boxes.Values.FirstOrDefault(b => b.Name == idOrName || ContainerId(b.N) == idOrName || ContainerId(b.N).StartsWith(idOrName) && idOrName.Length >= 12);
+
+    private static Task Json(HttpContext c, object body, int status = 200)
+    {
+        c.Response.StatusCode = status;
+        c.Response.ContentType = "application/json";
+        return c.Response.WriteAsync(JsonSerializer.Serialize(body));
+    }
+
+    private async Task Handle(HttpContext c)
+    {
+        var line = c.Request.Method + " " + c.Request.Path + c.Request.QueryString;
+        lock (Seen) Seen.Add(line);
+        var path = c.Request.Path.Value!;
+        // only the version and the ping are asked without the pinned prefix; anything else without it is refused, as an engine refuses a client of another version
+        if (path.StartsWith("/v1.47/", StringComparison.Ordinal)) path = path["/v1.47".Length..];
+        else if (path is not ("/version" or "/_ping")) { await Json(c, new { message = "client version is not the pinned one" }, 400); return; }
+        var parts = path.Trim('/').Split('/');
+        var query = c.Request.Query;
+
+        if (c.Request.Method == "GET")
+        {
+            switch (path)
+            {
+                case "/_ping": c.Response.ContentType = "text/plain"; await c.Response.WriteAsync("OK"); return;
+                case "/version": await Json(c, new { Version = "29.1.0", ApiVersion, MinAPIVersion = "1.44", Os = "linux", Arch = "amd64" }); return;
+                case "/info":
+                    if (Oversize) { c.Response.ContentType = "application/json"; await c.Response.WriteAsync("{\"NCPU\":4,\"pad\":\"" + new string('x', 5 * 1024 * 1024) + "\"}"); return; }
+                    if (Garbage) { await c.Response.WriteAsync("this is not json"); return; }
+                    await Json(c, new { NCPU = 4, MemTotal = 8L << 30 });
+                    return;
+                case "/containers/json":
+                    await Json(c, _boxes.Values.Where(b => query["all"] == "1" || StateNow(b) == "running").Select(Summary));
+                    return;
+                case "/images/json": await Json(c, _boxes.Values.Select(b => b.ImageN).Distinct().Select(n => new { Id = ImageId(n), RepoTags = new[] { "x/y:" + n }, Size = 1000 * n, Created = 1_700_000_000 })); return;
+                case "/system/df": await Json(c, new { Volumes = new object[] { new { Name = "demo_data", Driver = "local", UsageData = new { Size = 4096, RefCount = 1 } }, new { Name = "orphan", Driver = "local", UsageData = new { Size = -1, RefCount = 0 } } } }); return;
+                case "/events":
+                    c.Response.ContentType = "application/json";
+                    await c.Response.WriteAsync("{\"Type\":\"container\",\"Action\":\"die\",\"Actor\":{\"ID\":\"" + ContainerId(1) + "\",\"Attributes\":{\"name\":\"demo-web-1\"}},\"time\":1780000000}\n");
+                    await c.Response.WriteAsync("not json at all\n");
+                    return;
+            }
+            if (parts is ["images", var image, "json"] && _boxes.Values.FirstOrDefault(b => ImageId(b.ImageN) == Uri.UnescapeDataString(image)) is { } owner)
+            {
+                await Json(c, new { Id = ImageId(owner.ImageN), RepoTags = new[] { owner.Image }, RepoDigests = new[] { "registry.example.com/x@" + Digest(owner.ImageN) }, Config = new { Labels = new Dictionary<string, string> { ["org.opencontainers.image.version"] = owner.ImageN + ".0" } }, Size = 1000, Os = "linux", Architecture = "amd64" });
+                return;
+            }
+            if (parts is ["containers", var id, var what] && Find(Uri.UnescapeDataString(id)) is { } box)
+            {
+                switch (what)
+                {
+                    case "json": await Json(c, Inspect(box)); return;
+                    case "stats": await Json(c, Stats(box)); return;
+                    case "logs":
+                        var tail = int.TryParse(query["tail"], out var t) ? t : 100;
+                        var lines = Enumerable.Range(1, LogLines).Select(i => (1, $"2026-12-03T10:00:{i % 60:00}.000000000Z ready <b>now</b> {i}\n")).Append((2, "2026-12-03T10:01:00.000000000Z \u001b[31ma warning\u001b[0m\u0007\n")).ToList();
+                        lines = tail == 0 ? [] : [.. lines.TakeLast(tail)];
+                        c.Response.ContentType = "application/vnd.docker.multiplexed-stream";
+                        await c.Response.Body.WriteAsync(Log(lines));
+                        if (query["follow"] == "1")
+                        {
+                            await c.Response.Body.FlushAsync();
+                            await Task.Delay(50);
+                            await c.Response.Body.WriteAsync(Log([(1, "2026-12-03T10:02:00.000000000Z live line\n")]));
+                        }
+                        return;
+                }
+            }
+            await Json(c, new { message = "no such thing" }, 404);
+            return;
+        }
+
+        if (c.Request.Method == "POST" && parts is ["containers", var cid, var verb and ("start" or "stop" or "restart")])
+        {
+            if (Find(Uri.UnescapeDataString(cid)) is not { } target) { await Json(c, new { message = "no such container" }, 404); return; }
+            if (WriteDelay > TimeSpan.Zero) await Task.Delay(WriteDelay);
+            if (RefuseWrites) { await Json(c, new { message = "boom" }, 500); return; }
+            lock (_state)
+            {
+                var running = _state[target.N] == "running";
+                if (verb == "start" && running || verb == "stop" && !running) { c.Response.StatusCode = 304; return; }
+                _state[target.N] = verb == "stop" ? "exited" : "running";
+            }
+            c.Response.StatusCode = 204;
+            return;
+        }
+        await Json(c, new { message = "not allowed" }, 405);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _app.StopAsync();
+        await _app.DisposeAsync();
+        _dir.Delete(true);
+    }
+}

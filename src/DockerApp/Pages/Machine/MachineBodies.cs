@@ -17,7 +17,7 @@ public static class MachineBodies
     private static IEnumerable<IComponent> Problems(MachineView view)
     {
         if (view.Error is { } error)
-            yield return new Notice(view.Stacks.Count == 0 ? "danger" : "warn", new T(Display.ErrorKey(error)), new Text(" "), new T(view.Stacks.Count == 0 ? "filter.err.none_yet" : "filter.err.stale"));
+            yield return new Notice(view.Stacks.Count == 0 ? "danger" : "warn", new T(Display.ErrorKey(error)), new Text(" "), new T(view.Stacks.Count == 0 ? "engine.err.none_yet" : "engine.err.stale"));
         if (view.Catalog == CatalogState.Refused) yield return new Notice("warn", new T("machine.catalog_refused"));
     }
 

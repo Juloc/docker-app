@@ -1,13 +1,14 @@
 using Base.Web;
+using DockerApp.Docker;
 using DockerApp.Machine;
 
 namespace DockerApp;
 
 /// <summary>
-/// The last look at the load, and the ten minutes before it (DECISIONS 35). The filter gives counters; two looks make rates, and one average per minute of the CPU is kept for the small chart. Everything is in memory: a restart of the app
+/// The last look at the load, and the ten minutes before it (DECISIONS 35). Docker gives counters; two looks make rates, and one average per minute of the CPU is kept for the small chart. Everything is in memory: a restart of the app
 /// empties the history. A page <see cref="Touch"/>es it, and the worker (<see cref="LoadWatcher"/>) looks every 5 seconds while somebody has looked in the last ten minutes, every minute otherwise.
 /// </summary>
-public sealed class LoadSnapshot(FilterClient filter, TimeProvider time, LiveHub hub)
+public sealed class LoadSnapshot(DockerAccess docker, TimeProvider time, LiveHub hub)
 {
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(LoadMath.Minutes + 1);
 
@@ -30,10 +31,10 @@ public sealed class LoadSnapshot(FilterClient filter, TimeProvider time, LiveHub
         await _one.WaitAsync(ct);
         try
         {
-            var answer = await filter.AskAsync(FilterCommand.Stats, ct);
+            var answer = await docker.LoadAsync(ct);
             var now = time.GetUtcNow();
-            var look = LoadMath.Parse(answer, now);
-            if (look is null) { _current = _current with { Error = answer.Code }; return; }
+            if (!answer.Ok) { _current = _current with { Error = answer.Code }; return; }
+            var look = new RawLook(now, answer.Value!.Host, answer.Value.Containers);
             _current = Make(look);
             _before = look;
         }

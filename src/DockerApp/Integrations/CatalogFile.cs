@@ -77,7 +77,7 @@ public sealed partial class CatalogFile(IConfiguration configuration)
         catch (JsonException) { return CatalogData.Refused; }
     }
 
-    /// <summary>A key twice in one object is refused (the same strictness as the filter's front door): the parser would silently take one of them.</summary>
+    /// <summary>A key twice in one object is refused (a strict reader): the parser would silently take one of them.</summary>
     private static bool HasKeyTwice(byte[] bytes)
     {
         var reader = new Utf8JsonReader(bytes, new JsonReaderOptions { MaxDepth = 8 });
