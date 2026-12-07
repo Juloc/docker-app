@@ -25,8 +25,8 @@ public sealed class ReadStackVersions(StackStore stacks, DeployDesk desk) : Serv
 
     protected override async ValueTask<Result<VersionList>> Run(Call<StackName> c)
     {
-        if (await stacks.FindAsync(c.Sql, c.In.Name, c.Ct) is not { } row) return Error.NotFound();
-        var all = await stacks.ListVersionsAsync(c.Sql, row.Id, c.Ct);
+        var (found, all) = await stacks.WithVersionsAsync(c.Sql, c.In.Name, c.Ct);
+        if ((found ?? await stacks.FindAsync(c.Sql, c.In.Name, c.Ct)) is not { } row) return Error.NotFound();
         return new VersionList(row.Name, row.CurrentVersion, row.Kind, [.. all.Select(v => VersionBuild.Row(v, row.CurrentVersion))], desk.HasHealthRow(row.Name));
     }
 }
@@ -40,9 +40,10 @@ public sealed class ReadStackVersion(StackStore stacks, DeployDesk desk) : Servi
 
     protected override async ValueTask<Result<VersionView>> Run(Call<StackVersionIn> c)
     {
-        if (await stacks.FindAsync(c.Sql, c.In.Stack, c.Ct) is not { } row) return Error.NotFound();
-        if (c.In.Version is not { } n || await stacks.VersionAsync(c.Sql, row.Id, n, c.Ct) is not { } version) return Error.NotFound();
-        var running = row.CurrentVersion is { } cv ? await stacks.VersionAsync(c.Sql, row.Id, cv, c.Ct) : null;
+        if (c.In.Version is not { } n) return Error.NotFound();
+        var (row, both) = await stacks.WithVersionsAsync(c.Sql, c.In.Stack, c.Ct, n);              // that version and the one that runs, in one trip
+        if (row is null || both.FirstOrDefault(v => v.Version == n) is not { } version) return Error.NotFound();
+        var running = both.FirstOrDefault(v => v.Version == row.CurrentVersion);
         var all = LineDiff.Compute(running?.Compose ?? "", version.Compose);
         var (added, removed) = LineDiff.Counts(all);
         return new VersionView(row.Name, VersionBuild.Row(version, row.CurrentVersion), version.Compose, row.CurrentVersion, LineDiff.Hunks(all), added, removed, desk.HasHealthRow(row.Name));

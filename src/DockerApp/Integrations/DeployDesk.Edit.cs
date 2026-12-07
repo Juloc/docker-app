@@ -21,6 +21,7 @@ public sealed partial class DeployDesk
         await using (var tx = await SqlTx.BeginAsync(db, ct))
         {
             if (await stacks.FindAsync(tx, stack, ct) is not { } row) return Error.NotFound();
+            if (Refuse(stack, byClick, kind: row.Kind) is { } core) return core;                  // a stack of the kind core, by its row
             var wanted = baseVersion ?? row.CurrentVersion;
             basis = wanted is { } n ? await stacks.VersionAsync(tx, row.Id, n, ct) : null;
         }
@@ -49,6 +50,7 @@ public sealed partial class DeployDesk
         {
             if (await stacks.FindAsync(tx, stack, ct) is not { } found) return Error.NotFound();
             row = found;
+            if (Refuse(stack, byClick, Health().ContainsKey(stack), row.Kind) is { } core) return core;
             if (row.CurrentVersion is not { } current) return Error.Conflict("no_baseline", "This stack has no version that runs yet.");
             if (baseVersion is { } b && b != current) return Error.Conflict("stale_base", "The stack has changed since this edit started.");
             basisEnv = env ?? (await stacks.VersionAsync(tx, row.Id, current, ct))?.Env ?? "";
@@ -75,6 +77,7 @@ public sealed partial class DeployDesk
         await using (var tx = await SqlTx.BeginAsync(db, ct))
         {
             if (await stacks.FindAsync(tx, stack, ct) is not { } row) return Error.NotFound();
+            if (Refuse(stack, byClick, Health().ContainsKey(stack), row.Kind) is { } core) return core;
             if (row.CurrentVersion == version) return Error.Conflict("already_current", "This version runs now.");
             old = await stacks.VersionAsync(tx, row.Id, version, ct);
         }

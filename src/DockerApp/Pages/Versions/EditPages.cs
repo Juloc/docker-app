@@ -24,6 +24,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
     private string _name = "", _tab = "form";
     private EditPreview? _preview;
     private SaveResult? _saved;
+    private bool _forceText;
     private string? _draft;         // the text the person was working on, when a step leads back to the editor
 
     public override async ValueTask Load(PageContext c)
@@ -32,7 +33,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
         var result = await c.Run(read, new StackName(_name));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _file = result.Value;
-        _tab = c.Query("tab") == "text" || _file.Why is not null ? "text" : "form";
+        _tab = _forceText || c.Query("tab") == "text" || _file.Why is not null ? "text" : "form";
     }
 
     private static List<string> Lines(string text) => [.. text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0)];
@@ -60,6 +61,8 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
+        await Load(c);                                     // a post is answered without a load: the file the form was made from is read again
+        if (_file is null) return Failed(Error.NotFound());
         int? basis = int.TryParse(form.Get("base"), out var b) ? b : null;
         switch (form.Get("do"))
         {
@@ -84,7 +87,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
             case "save":
             {
                 var r = await c.Run(save, new StackSaveInput(_name, form.Get("compose"), form.Get("note").Trim(), basis, form.Get("dump") == "1"));
-                if (!r.Ok) { _draft = form.Get("compose"); _tab = "text"; return Failed(r.Error!); }
+                if (!r.Ok) { _draft = form.Get("compose"); _forceText = true; return Failed(r.Error!); }
                 if (r.Value.DeployError is null) return PageResult.Redirect("/stacks/" + _name + "?tab=versions", r.Value.Deploy!.Guarded ? "edit.saved_guarded" : "edit.saved");
                 _saved = r.Value;
                 return PageResult.Render();
