@@ -1,6 +1,8 @@
+using DockerApp.Caddy;
 using DockerApp.Copies;
 using DockerApp.Docker;
 using DockerApp.History;
+using DockerApp.Install;
 using DockerApp.Stacks;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -37,6 +39,10 @@ public static class DockerServices
         services.TryAddSingleton<HealthProbe>();
         services.AddSingleton<HealthFile>();
         services.AddSingleton<DeployDesk>();
+        services.AddSingleton<CaddyKeyStore>();
+        services.AddSingleton<CaddyClient>();
+        services.TryAddSingleton(InstallTiming.Default);
+        services.AddSingleton<InstallDesk>();
         services.AddSingleton<ImportFiles>();
         services.AddSingleton<AdoptDesk>();
         services.AddSingleton<SharedDb>();

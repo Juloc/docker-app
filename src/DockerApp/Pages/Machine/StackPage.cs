@@ -68,6 +68,7 @@ public sealed class StackPage(ReadStackDetail read, ReadHistory readHistory, Rea
         page.Sub(apps ? "stack.sub_apps" : "stack.sub").Back("/stacks");
         page.Add(new ProblemNotice(Form.Problem));
         if (_canWrite && _detail!.Line.CanAct) page.Add(ActionButtons.Write("/stacks/" + _name, "stack.actions_note"));
+        if (_canWrite && _detail!.Line.CanAct && _detail.Row is { Kind: "family" or "foreign" }) page.Add(new El(Tag.Div, new LinkButton("/stacks/" + _name + "/uninstall", "install.uninstall", ButtonKind.Quiet) { IconName = "trash" }).Class("form-actions"));
         var tabs = new List<NavLink> { new("/stacks/" + _name, "stack.tab_overview", Current: _tab == "overview") };
         if (_canWrite) tabs.Add(new("/stacks/" + _name + "/edit", "stack.tab_edit"));
         tabs.Add(new("/stacks/" + _name + "?tab=versions", "stack.tab_versions", Current: _tab == "versions"));

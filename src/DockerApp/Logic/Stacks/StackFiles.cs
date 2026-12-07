@@ -40,6 +40,13 @@ public sealed class StackFiles(IConfiguration configuration)
         return paths;
     }
 
+    /// <summary>The stack's folder with its files goes (an install that is taken back, an uninstall). A folder that is not there is fine.</summary>
+    public void Remove(string stack)
+    {
+        try { Directory.Delete(FolderOf(stack), recursive: true); }
+        catch (DirectoryNotFoundException) { }
+    }
+
     /// <summary>A copy to look at (render, check) that is not the stack's own files: in a folder of its own inside the stack's, removed when disposed.</summary>
     public ScratchFiles Scratch(string stack, string compose, string env)
     {

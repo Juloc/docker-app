@@ -5,7 +5,9 @@ using Base.Service;
 using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
+using DockerApp.Caddy;
 using DockerApp.Copies;
+using DockerApp.Install;
 using DockerApp.Machine;
 
 namespace DockerApp;
@@ -48,9 +50,16 @@ public static class DockerAppHost
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
             // how long the copies are kept (decision 62); in the person menu only, like the base's own settings pages
             new("/settings/copies", "copies.settings.title", "disk", BasePermissions.Settings, MenuOnly: true),
+            // the connection to Caddy for the addresses of installed apps (decision 73)
+            new("/settings/caddy", "install.caddy_title", "globe", BasePermissions.Settings, MenuOnly: true),
         ],
         // the one setting of slice 3a: for how many days a copy of a volume is kept (decision 62, OPS-03)
-        Settings = [SettingRule.Int(CopyRules.KeepDaysKey, SettingScope.Instance, CopyRules.MinKeepDays, CopyRules.MaxKeepDays)],
+        Settings = [SettingRule.Int(CopyRules.KeepDaysKey, SettingScope.Instance, CopyRules.MinKeepDays, CopyRules.MaxKeepDays),
+            // slice 5 (decision 73): where Caddy's door for installed apps is (the key is sealed apart, not a setting)
+            new(CaddyClient.AddressKey, SettingScope.Instance, CaddyClient.NormalizeAddress)],
+        // JulOS's store connects with the scope "install" and calls the door /api/install/v1 (docs/INSTALL-CONTRACT.md, SEC-07, CONTRACT-03)
+        Connect = new ConnectOptions { Scopes = [new(StoreDoor.Scope, "connect.scope.install")] },
+        Doors = [new ApiDoor(StoreDoor.Prefix, ctx => ctx.RequestServices.GetRequiredService<ConnectedApps>().PassAsync(ctx, StoreDoor.Scope), 4096)],
         // the owner of the family and the administrator; the centre sends one of these two keys as the role (AUTH-13)
         Roles =
         [
@@ -77,6 +86,7 @@ public static class DockerAppHost
         app.MapLiveStream(LiveNames.StreamLogs, "docker.read", c => LiveNames.LogsTopic(c["name"]), [LiveValue.Check("name", EngineNames.IsPlain, optional: false)]);
         app.MapLiveStream(LiveNames.StreamAction, "docker.read", c => LiveNames.ActionTopic(c["id"]), [LiveValue.Check("id", id => id.Length == 32 && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f'), optional: false)]);
         app.MapLiveStream(LiveNames.StreamBatch, "docker.read", c => LiveNames.BatchTopic(c["id"]), [LiveValue.Check("id", id => id.Length == 32 && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f'), optional: false)]);
+        app.MapLiveStream(LiveNames.StreamInstall, "docker.read", c => LiveNames.InstallTopic(c["id"]), [LiveValue.Check("id", id => id.Length == 32 && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f'), optional: false)]);
         return app;
     }
 

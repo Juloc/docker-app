@@ -27,6 +27,7 @@ public sealed class StacksPage(ReadOverview read) : Page
     public override void Define(PageBody page)
     {
         page.Title("stacks.title").Sub("stacks.sub");
+        if (_canWrite) page.Add(new El(Tag.Div, new LinkButton("/install", "stacks.install", ButtonKind.Primary) { IconName = "download" }, new LinkButton("/foreign/add", "install.foreign", ButtonKind.Tonal) { IconName = "plus" }).Class("form-actions"));
         var region = new LiveRegion(LiveNames.RegionStacks, StacksPart.Address(_kind, _query), LiveNames.StreamMachine, OverviewBodies.StackList(_view, _canWrite));
         page.Add(new El(Tag.Section, new ListBar("/stacks", _query, "stacks.search", _kind is null ? [] : [("f", _kind)], OverviewBodies.KindChips(_all, _view.Stacks, _kind, _query)), _canWrite ? BulkBar.For("stacks") : new Text(""), region).Class("panel").Class("table-panel").Class("dk-bulk"));
         page.Add(new EngineLine(_view.At, _view.Catalog));

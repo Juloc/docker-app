@@ -90,6 +90,23 @@ public static class DatabaseAdmin
     /// installer cannot take away again. All of that is refused BEFORE a database is dropped. What an app's owner can do to make a removal fail is cleared first: its database may be made a template, and another app's database
     /// may have granted it connect (an app owner may grant on its own database).
     /// </summary>
+    /// <summary>
+    /// How many relations (tables, views, sequences, indexes ...) an app's database holds, looked at as the app's own user: zero means nothing was ever made in it (an install that failed before the app ran). Null when it cannot be told (the
+    /// connection fails, the user cannot read): unsure is never zero (decision 73, nothing deletes data on a guess). The password is the one the install generated; it is not kept anywhere else.
+    /// </summary>
+    public static async Task<long?> CountRelationsAsync(string host, int port, string app, string password, CancellationToken ct)
+    {
+        try
+        {
+            var text = new NpgsqlConnectionStringBuilder { Host = host, Port = port, Database = DbNames.Database(app), Username = DbNames.Role(app), Password = password, Pooling = false, Timeout = 5, CommandTimeout = 10 }.ConnectionString;
+            await using var conn = new NpgsqlConnection(text);
+            await conn.OpenAsync(ct);
+            await using var cmd = new NpgsqlCommand("select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname not in ('pg_catalog', 'information_schema', 'pg_toast') and n.nspname not like 'pg_temp%'", conn);
+            return (long?)await cmd.ExecuteScalarAsync(ct);
+        }
+        catch (Exception e) when (e is NpgsqlException or InvalidOperationException or TimeoutException or IOException) { return null; }
+    }
+
     public static async Task<Result<None>> RemoveAsync(NpgsqlDataSource server, string app, CancellationToken ct, ILogger? log = null, List<string>? dropped = null)
     {
         if (!DbNames.ValidId(app)) return Error.Invalid("invalid", "Not a valid app id.");

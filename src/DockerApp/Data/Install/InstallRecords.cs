@@ -1,0 +1,62 @@
+using DockerApp.Actions;
+using DockerApp.Stacks;
+
+namespace DockerApp.Install;
+
+/// <summary>
+/// What an app's catalog entry says about installing it (decision 73): the image's NAME (the version and its fingerprint come from the entry's versions), the Compose file with the word <c>{{image}}</c> where the image stands, the service and port the
+/// proxy points at, whether it needs a database on the shared server, the defaults of its address, and the exceptions it needs (applied only when a person says yes). Read strictly by <see cref="CatalogFile"/>.
+/// </summary>
+public sealed record CatalogInstall(string AppId, string Label, string Image, string Compose, string Service, int Port, bool Database, string Reach, bool Protected, IReadOnlyList<StackException> Exceptions);
+
+/// <summary>Where an install comes from: the catalog (<c>catalog</c>) or a person's file (<c>foreign</c>).</summary>
+public sealed record ForeignSpec(string Compose, string Env);
+
+/// <summary>What one install or uninstall is asked to do. <see cref="Host"/> is the full name of the address (null: the person is asked, or the proposal is used), <see cref="Reach"/> and <see cref="Protected"/> null take the entry's defaults; <see cref="AllowExceptions"/> is a person's yes and is honoured only from a browser.</summary>
+public sealed record InstallRequest(string App, string? Host, string? Reach, bool? Protected, bool AllowExceptions, ForeignSpec? Foreign = null);
+
+/// <summary>The question an install waits for: what the person has to confirm (<c>exceptions</c>: the entry's exceptions; <c>address</c>: the proposal of the address).</summary>
+public sealed record InstallQuestion(string Key, string? Host, string? Label, IReadOnlyList<StackException> Exceptions);
+
+/// <summary>An install or an uninstall as the page and the door show it. Nothing in it is a secret: the database's password is never here.</summary>
+public sealed record InstallView(string Id, string Kind, string App, string Person, IReadOnlyList<StepView> Steps, DateTimeOffset Started, DateTimeOffset? Finished, string? Outcome,
+    string? Address, string? AddressState, IReadOnlyList<string> Kept, IReadOnlyList<string> Warnings, InstallQuestion? Question, bool Foreign)
+{
+    public bool Done => Outcome is not null;
+    public bool Succeeded => Outcome is "ok" or "ok_no_address" or "ok_address_pending" or "address_failed";
+    public int Percent => ActionPlan.Percent(Steps, Done);
+}
+
+/// <summary>An app of the catalog that can be installed, as the list shows it.</summary>
+public sealed record CatalogApp(string Id, string Label, string? Version, bool Installed, bool Database, string Reach, bool Protected, int ExceptionCount, string? Blocked);
+
+public sealed record CatalogList(IReadOnlyList<CatalogApp> Apps, string State, bool CaddyConnected, bool DatabaseConfigured);
+
+/// <summary>What the confirm page shows before an install: the entry, the proposal of an address (null when Caddy is not connected or does not answer) and where things stand.</summary>
+public sealed record InstallPlan(CatalogApp App, IReadOnlyList<StackException> Exceptions, string? ProposedHost, string? ProposedLabel, string? Domain, bool CaddyConnected, string? CaddyCode, bool DatabaseConfigured);
+
+public sealed record AppName(string App);
+public sealed record InstallId(string Id);
+
+/// <summary>A person's start of an install (the confirm page) or the store's (the door, where <c>AllowExceptions</c> is never read).</summary>
+public sealed record InstallInput(string App, string? Host, string? Reach, bool? Protected, bool AllowExceptions);
+
+/// <summary>The answer to a question an install waits for (a person, in the browser).</summary>
+public sealed record InstallAnswer(string Id, string? Host, string? Reach, bool? Protected, bool AllowExceptions);
+
+public sealed record InstallStarted(string Id);
+
+/// <summary>The sanitised words of a foreign program's file for the AI: the names of the settings, never their values.</summary>
+public sealed record ForeignInput(string Name, string Compose, string Env, bool WithAi = true);
+
+/// <summary>What the check of a foreign program's file said and, when it was asked, what the AI thought: <see cref="Ai"/> is the text or null, <see cref="AiCode"/> says why there is none (<c>ai_off</c>, <c>ai_limit</c>, ...).</summary>
+public sealed record ForeignReview(string Name, string Compose, IReadOnlyList<Finding> Refusals, IReadOnlyList<Finding> Warnings, IReadOnlyList<string> Images, IReadOnlyList<string> Services, string? Ai, string? AiCode, bool AiAsked);
+
+/// <summary>What the settings page of the connection to Caddy shows: whether a key is set (never the key) and the address in use.</summary>
+public sealed record CaddyConnection(bool KeySet, string Address, IReadOnlyDictionary<string, string> Stored);
+
+/// <summary>The key of the connection to Caddy: a new one (<c>cdy_...</c>), nothing (keep what is there) or <see cref="Remove"/>.</summary>
+public sealed record CaddyKeyInput(string? Key, bool Remove);
+
+/// <summary>The store's start of an install through the door (decision 73): the app, an address if it chose one, how it is reached. There is no field for the exceptions: only a person says yes to them.</summary>
+public sealed record DoorStartInput(string App, string? Host, string? Reach, bool? Protected);
