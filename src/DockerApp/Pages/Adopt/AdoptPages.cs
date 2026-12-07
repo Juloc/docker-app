@@ -77,9 +77,11 @@ internal static class AdoptBodies
 public sealed class AdoptPage(ListAdoptable read) : Page
 {
     private AdoptList _list = new(null, []);
+    private bool _canWrite;
 
     public override async ValueTask Load(PageContext c)
     {
+        _canWrite = c.Allows("docker.write");
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _list = result.Value;
@@ -89,6 +91,7 @@ public sealed class AdoptPage(ListAdoptable read) : Page
     {
         page.Title("adopt.title").Sub("adopt.sub").Back("/stacks");
         page.Add(new Notice("info", new T("adopt.intro")));
+        if (_canWrite && _list.Rows.Count > 0) page.Add(new El(Tag.Div, new LinkButton("/adopt/all", "adopt.all", ButtonKind.Primary) { IconName = "check" }).Class("dk-top"));
         page.Add(AdoptBodies.List(_list));
     }
 }
@@ -153,4 +156,77 @@ public sealed class AdoptOnePage(ReadAdoptable read, AdoptStack adopt) : Page
         else if (d.Row.Blocked) side.Add(new Notice("danger", new T("adopt.cannot")));
         page.Add(new El(Tag.Div, main, side).Class("dk-grid"));
     }
+}
+
+/// <summary>
+/// "Take over all" (decision 81): the confirm page lists every stack that would be taken over with the exceptions it would be granted, and separately the ones left out with the reason. One button takes them over one by one through the one-click
+/// take-over of decision 80 (each its own transaction, one failing does not stop the others, each with the fingerprint shown here) and the answer is the result list. Works without script; a person in the browser only.
+/// </summary>
+[Page("/adopt/all", "docker.write", MaxBody = 16384)]
+public sealed class AdoptAllPage(ReadAdoptAll read, AdoptStack adopt) : Page
+{
+    private AdoptAllPlan _plan = new(null, [], []);
+    private IReadOnlyList<AdoptAllOutcome>? _done;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, default);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _plan = result.Value;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var plan = await c.Run(read, default);
+        if (!plan.Ok) return Failed(plan.Error!);
+        var outcomes = new List<AdoptAllOutcome>();
+        foreach (var item in plan.Value.Items)
+        {
+            // only what the owner was shown (a stack that came later waits for the next look), and only with the fingerprint that was shown
+            if (form.Get("seen_" + item.Name) is not { Length: 32 } seen) continue;
+            var one = await c.Run(adopt, new AdoptInput(item.Name, item.Kind, "", seen, true));
+            outcomes.Add(new AdoptAllOutcome(item.Name, one.Ok ? null : one.Error!.Code));
+        }
+        _done = outcomes;
+        return PageResult.Render();
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("adopt.all").Sub("adopt.all.sub").Back("/adopt");
+        page.Add(new ProblemNotice(Form.Problem));
+        if (_done is { } done)
+        {
+            var ok = done.Count(o => o.Code is null);
+            page.Add(new Notice(ok == done.Count ? "ok" : "warn", new Say("adopt.all.result", ("ok", Num(ok)), ("n", Num(done.Count)))));
+            page.Add(Panel("adopt.all.results", [.. done.Select(o => (IComponent)new El(Tag.Li, new Icon(o.Code is null ? "check-circle" : "alert"),
+                new El(Tag.Div, new El(Tag.B, new Text(o.Name)), new Text(" "), o.Code is null ? new T("adopt.all.taken") : new T("err." + o.Code)).Class("t")).Class(o.Code is null ? "a" : "d"))]));
+            page.Add(new El(Tag.Div, new LinkButton("/stacks", "adopt.all.to_stacks", ButtonKind.Primary)).Class("dk-top"));
+            return;
+        }
+        if (_plan.Error is { } e) page.Add(new Notice("danger", new T(Display.ErrorKey(e))));
+        if (_plan.Items.Count == 0)
+            page.Add(new EmptyState(Ic.Check, "adopt.all.none", "adopt.all.none.text"));
+        else
+        {
+            page.Add(new Notice("info", new T("adopt.all.intro")));
+            page.Add(Panel(null, [.. _plan.Items.Select(i => (IComponent)new El(Tag.Li, new Icon("check-circle"),
+                new El(Tag.Div, new El(Tag.B, new Text(i.Name)), new Text(" "), new T(AdoptBodies.KindKey(i.Kind)),
+                    i.Grants.Count == 0 ? new El(Tag.Div, new T("adopt.all.no_grants")).Class("quiet") : new El(Tag.Div, new Text(string.Join(", ", i.Grants))).Class("mono").Class("quiet")).Class("t")).Class("a"))],
+                new Say("adopt.all.will", ("n", Num(_plan.Items.Count)))));
+            page.Add(new Form("/adopt/all", [
+                .. _plan.Items.Select(i => (IComponent)new HiddenField("seen_" + i.Name, i.Seen)),
+                new El(Tag.P, new T("adopt.all.confirm_text")),
+                new El(Tag.Div, new Button("adopt.all.go", ButtonKind.Primary) { IconName = "check" }).Class("form-actions")]));
+        }
+        if (_plan.Left.Count > 0)
+            page.Add(Panel(null, [.. _plan.Left.Select(l => (IComponent)new El(Tag.Li, new Icon("info"),
+                new El(Tag.Div, new El(Tag.B, new Text(l.Name)), new Text(" "), new T("adopt.all.left." + l.Reason), new Text(" "), new LinkButton("/adopt/" + l.Name, "adopt.see", ButtonKind.Tonal)).Class("t")).Class("w"))],
+                new Say("adopt.all.left_head", ("n", Num(_plan.Left.Count)))));
+    }
+
+    private static string Num(int n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static IComponent Panel(string? headKey, IComponent[] rows, IComponent? head = null) =>
+        new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, head ?? (headKey is null ? new Text("") : new T(headKey)))).Class("dk-dpanel-h"), new El(Tag.Ul, rows).Class("mini-list").Class("ml-find")).Class("panel");
 }

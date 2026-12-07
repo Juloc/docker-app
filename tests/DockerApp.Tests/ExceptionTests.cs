@@ -441,6 +441,53 @@ public partial class ExceptionTests
         Assert.Equal("", seen);                                                                                   // no form at all
     }
 
+    private const string PlainConfig = "{\"name\":\"plain\",\"services\":{\"web\":{\"image\":\"registry.example.com/plain/web:1.0\"}}}";
+
+    [Fact]
+    public async Task Take_over_all_lists_what_it_takes_and_what_it_leaves_out_and_takes_exactly_those_one_by_one()
+    {
+        await using var rig = await StartAsync(("arr", ArrConfig), ("plain", PlainConfig), ("caddy", PlainConfig.Replace("\"plain\"", "\"caddy\"")), ("hard", HardConfig), ("secretive", PlainConfig.Replace("\"plain\"", "\"secretive\"")));
+        // the settings beside the file of "secretive" cannot be read (a folder where the file should be)
+        Directory.CreateDirectory(Path.Combine(rig.Root.FullName, "secretive", ".env"));
+
+        var (list, _) = await rig.GetAsync("/adopt");
+        Assert.Contains("href=\"/adopt/all\"", list);
+
+        var (page, response) = await rig.GetAsync("/adopt/all");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        KeepsItsBudget("/adopt/all", response);
+        var take = page[..page.IndexOf("Left out:", StringComparison.Ordinal)];
+        var out_ = page[page.IndexOf("Left out:", StringComparison.Ordinal)..];
+        foreach (var name in new[] { "demo", "plain", "edge", "edge2" }) Assert.Contains("<b>" + name + "</b>", take);
+        Assert.Contains("cap_add NET_ADMIN", take);
+        foreach (var name in new[] { "arr", "caddy", "docker-app", "hard", "secretive", "shop" }) { Assert.Contains("<b>" + name + "</b>", out_); Assert.DoesNotContain("<b>" + name + "</b>", take); }
+        Assert.Contains("A core or protected stack", out_);
+        Assert.Contains("no exception can allow", out_);
+        Assert.Contains("settings file could not be read", out_);
+        Assert.Contains("To be taken over: 4", take);
+
+        // neither the plan nor the take-over is a tool, and a key cannot take a stack over with its exceptions
+        foreach (var type in new[] { typeof(ReadAdoptAll), typeof(AdoptStack) })
+            Assert.NotNull(type.GetCustomAttributes(typeof(NoToolAttribute), false).SingleOrDefault());
+        var edgeSeen = SeenField().Match((await rig.GetAsync("/adopt/edge")).Html).Groups[1].Value;
+        Assert.Contains((await rig.RunAsync(rig.Service<AdoptStack>(), new AdoptInput("edge", "foreign", "", edgeSeen, true), Via.Token)).Error!.Code, new[] { "person_only", "auth.none" });
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from stacks", default));
+
+        var fields = new List<(string, string)>();
+        foreach (Match m in Regex.Matches(page, @"name=""(seen_[a-z0-9]+)"" value=""([0-9a-f]{32})""")) fields.Add((m.Groups[1].Value, m.Groups[2].Value));
+        Assert.Equal(4, fields.Count);
+        Assert.DoesNotContain(fields, f => f.Item1 is "seen_arr" or "seen_caddy" or "seen_hard" or "seen_secretive");
+        // a stack whose fingerprint is wrong fails alone, the others go through
+        fields[fields.FindIndex(f => f.Item1 == "seen_plain")] = ("seen_plain", "0".PadLeft(32, '0'));
+                var (result, post) = await rig.PostAsync("/adopt/all", [.. fields]);
+        Assert.Equal(HttpStatusCode.OK, post.StatusCode);
+        Assert.Contains("Taken over: 3 of 4", result);
+        Assert.Contains("The file changed after it was shown", result);
+        var names = await rig.Db.QueryAsync("select name from stacks order by name", r => r.GetString(0), default);
+        Assert.Equal(["demo", "edge", "edge2"], names);
+        Assert.Equal(3, (await rig.Db.QueryAsync("select action from history", r => r.GetString(0), default)).Count(a => a == "stack.adopt"));
+    }
+
     [Fact]
     public async Task Taking_an_exception_back_makes_the_next_look_refuse_it_again()
     {
