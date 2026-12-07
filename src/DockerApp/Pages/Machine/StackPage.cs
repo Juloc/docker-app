@@ -7,10 +7,10 @@ namespace DockerApp.Machine;
 
 /// <summary>
 /// One stack: its state, its containers with their load and their buttons, its volumes, and at the side its address, its database and its version; the last lines of a log arrive after the page as a deferred part. The three actions for the
-/// whole stack (restart, start, stop) are each confirmed with a fresh proof (the step-up of the service); a post starts the action as a background job and leads to its page. Only the tab "Overview" exists yet (the others come with editing and
-/// versions, docs/V1-BUILD.md), so it is the only one shown.
+/// whole stack (restart, start, stop): start is one click, a stop and a restart are asked once on a page of their own (<see cref="StackConfirmPage"/>, DECISIONS 52, 53, 67; no step-up). A post starts the action as a background job and leads
+/// to its page. Only the tab "Overview" exists yet (the others come with editing and versions, docs/V1-BUILD.md), so it is the only one shown.
 /// </summary>
-[Page("/stacks/{name}", "docker.read", MaxBody = 4096, KeepOnStepUp = ["do"])]
+[Page("/stacks/{name}", "docker.read", MaxBody = 4096)]
 public sealed class StackPage(ReadStackDetail read, StartAction start) : Page
 {
     private StackDetail? _detail;
@@ -28,7 +28,9 @@ public sealed class StackPage(ReadStackDetail read, StartAction start) : Page
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(start, new StartActionInput("project", form.Get("do"), c.Route("name") ?? ""));
+        var name = c.Route("name") ?? "";
+        if (form.Get("do") is "stop" or "restart") return PageResult.Redirect("/stacks/" + name + "/confirm/" + form.Get("do"));
+        var result = await c.Run(start, new StartActionInput("project", form.Get("do"), name));
         return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
     }
 
@@ -45,16 +47,44 @@ public sealed class StackPage(ReadStackDetail read, StartAction start) : Page
     }
 }
 
-/// <summary>The three actions of a stack or a container as one row of buttons, and the line that says what they do and that each is confirmed. Every button posts to the page it stands on.</summary>
+/// <summary>The three actions of a stack as one row of buttons, and the line that says what they do. Start posts to the page it stands on; restart and stop lead to the page that asks first.</summary>
 public static class ActionButtons
 {
     public static IComponent Write(string action, string noteKey) =>
         new El(Tag.Div,
             new El(Tag.Div,
-                new PostButton(action, "act.restart") { Kind = ButtonKind.Primary, Mini = false, IconName = "refresh", Fields = [("do", "restart")] },
+                new LinkButton(action + "/confirm/restart", "act.restart", ButtonKind.Primary) { IconName = "refresh" },
                 new PostButton(action, "act.start") { Kind = ButtonKind.Tonal, Mini = false, IconName = "bolt", Fields = [("do", "start")] },
-                new PostButton(action, "act.stop") { Kind = ButtonKind.Danger, Mini = false, IconName = "power", Fields = [("do", "stop")] }).Class("chips"),
-            KitParts.Quiet(Ic.Lock, new T(noteKey))).Class("stack");
+                new LinkButton(action + "/confirm/stop", "act.stop", ButtonKind.Danger) { IconName = "power" }).Class("chips"),
+            KitParts.Quiet(Ic.Check, new T(noteKey))).Class("stack");
+}
+
+/// <summary>The page that asks before a stack is stopped or restarted (DECISIONS 52, 53, 67: one click and one question, no step-up). The question and the post are this address; the answer starts the job and leads to its page.</summary>
+[Page("/stacks/{name}/confirm/{verb}", "docker.write", MaxBody = 4096)]
+public sealed class StackConfirmPage(ReadStackDetail read, StartAction start) : Page
+{
+    private string _name = "", _verb = "";
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _name = c.Route("name") ?? "";
+        _verb = c.Route("verb") ?? "";
+        if (_verb is not ("stop" or "restart")) { c.Fail(Error.NotFound()); return; }
+        var result = await c.Run(read, new StackName(_name));
+        if (!result.Ok) c.Fail(result.Error!);
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var verb = c.Route("verb");
+        if (verb is not ("stop" or "restart")) return Answers.Failed(Error.NotFound());
+        var result = await c.Run(start, new StartActionInput("project", verb, c.Route("name") ?? ""));
+        return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
+    }
+
+    public override void Define(PageBody page) =>
+        page.Title("confirm." + _verb + ".title").AddDialog(new ConfirmDialog("confirm." + _verb + ".title", [new Muted(new TWith("confirm." + _verb + ".stack", "name", _name))], "act." + _verb,
+            "/stacks/" + _name + "/confirm/" + _verb, "/stacks/" + _name, danger: _verb == "stop", icon: _verb == "stop" ? "power" : Ic.Refresh));
 }
 
 /// <summary>The body of a stack's page on its own address.</summary>

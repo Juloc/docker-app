@@ -28,7 +28,7 @@ public sealed class StacksPage(ReadOverview read) : Page
     {
         page.Title("stacks.title").Sub("stacks.sub");
         var region = new LiveRegion(LiveNames.RegionStacks, StacksPart.Address(_kind, _query), LiveNames.StreamMachine, OverviewBodies.StackList(_view, _canWrite));
-        page.Add(new El(Tag.Section, new StackBar(_query, _kind, OverviewBodies.KindChips(_all, _view.Stacks, _kind, _query)), region).Class("panel").Class("table-panel"));
+        page.Add(new El(Tag.Section, new ListBar("/stacks", _query, "stacks.search", _kind is null ? [] : [("f", _kind)], OverviewBodies.KindChips(_all, _view.Stacks, _kind, _query)), region).Class("panel").Class("table-panel"));
         page.Add(new EngineLine(_view.At, _view.Catalog));
     }
 }

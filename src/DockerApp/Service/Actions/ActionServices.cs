@@ -12,17 +12,17 @@ public sealed record StartActionInput(string Scope, string Verb, string Target);
 public sealed record ActionId(string Id);
 
 /// <summary>
-/// Starts, stops or restarts one container or a whole Compose project. It changes what runs on the machine, so it asks for a fresh proof of the person (AUTH-15, <c>docker.action</c>): the input is checked first, the proof second, the work
-/// last. The security history gets a line before anything is sent (who, what) and one when it ends. The work is a background job (<see cref="ActionRunner"/>); the answer is its id, and the page of the job shows the steps. Permission
+/// Starts, stops or restarts one container or a whole Compose project. One click, no step-up (DECISIONS 52, 53, 67): the person's own session is the proof, and a stop or a restart is asked once on a page of its own before it is posted. The
+/// input is checked first, the work last. The security history gets a line before anything is sent (who, what) and one when it ends (TOOL-05). The work is a background job (<see cref="ActionRunner"/>); the answer is its id, and the page of the job shows the steps. Permission
 /// <c>docker.write</c>. Never a tool for a model (TOOL-03, TOOL-04).
 /// </summary>
-[NoTool("it changes what runs on the machine (step-up)")]
+[NoTool("it changes what runs on the machine; a tool for it comes with slice 8")]
 public sealed class StartAction(ActionRunner runner) : Service<StartActionInput, ActionId>
 {
-    /// <summary>The purpose of the proof, and the event words of the security history (so a test and the page speak of the same things).</summary>
+    /// <summary>The event words of the security history (so a test and the page speak of the same things).</summary>
     public const string Purpose = "docker.action";
 
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { StepUp = Purpose };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
     protected override Error? Validate(StartActionInput input)
     {
