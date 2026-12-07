@@ -12,6 +12,17 @@ public sealed partial class DeployDesk
     /// <summary>The note of a version that put an old one back: <c>rollback:N</c> (the page says it in words).</summary>
     public static string RollbackNote(int version) => "rollback:" + version.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// Checks a file as a stack of this name would be checked (its exceptions included), before the stack exists or is rolled out: the install and the page of a foreign program use it (slice 5, decision 73). An error only when Compose cannot read the
+    /// file at all; refusals are in the result. The images and the service names come back for the page.
+    /// </summary>
+    public async Task<Result<(CheckResult Check, IReadOnlyDictionary<string, string> Images)>> CheckTextAsync(string stack, string composeText, string env, CancellationToken ct)
+    {
+        if (!StackNames.IsValid(stack)) return Error.Invalid("invalid", "That is not a stack name.");
+        var (check, images, error) = await CheckFileAsync(stack, composeText, env, ct);
+        return error is not null ? error : (check!, images!);
+    }
+
     /// <summary>What a new text would come to, without changing anything: the check, the images that would change, the difference to the version it starts from.</summary>
     public async Task<Result<EditPreview>> PreviewAsync(string stack, string composeText, int? baseVersion, bool byClick, CancellationToken ct)
     {

@@ -70,3 +70,10 @@
 /stacks/demo/versions/1
 /stacks/demo/versions/3
 /stacks/demo/versions/1/restore
+# install (slice 5): the list of the catalog, the foreign program's form, the Caddy connection, an install's page and its answer page and the uninstall question; without Docker, a catalog or Caddy they show their empty states and "not found" (the jobs themselves are walked by InstallTests)
+/install
+/foreign/add
+/settings/caddy
+/installs/0000000000000000000000000000000a
+/installs/0000000000000000000000000000000a/answer
+/stacks/demo/uninstall

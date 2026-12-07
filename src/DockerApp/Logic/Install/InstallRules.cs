@@ -1,0 +1,82 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using DockerApp.Actions;
+
+namespace DockerApp.Install;
+
+/// <summary>
+/// The rules of an install, pure (decision 73): what text a catalog entry becomes, which settings the app gets, which address words are allowed, which steps there are and in which order a rollback undoes what the job made. Nothing here
+/// touches the machine, the database or the network.
+/// </summary>
+public static partial class InstallRules
+{
+    public static readonly string[] CatalogSteps = ["catalog", "database", "stack", "check", "start", "address"];
+    public static readonly string[] ForeignSteps = ["stack", "check", "start"];
+    public static readonly string[] UninstallSteps = ["address", "stop", "forget"];
+
+    /// <summary>The codes a page of an install may show as a reason: each has a text <c>err.&lt;code&gt;</c>. Any other word (a refusal of Caddy in its own words) is shown as <c>install_failed</c>: a text key that does not exist would stop the page.</summary>
+    public static readonly string[] KnownCodes =
+    [
+        "exists", "no_version", "not_confirmed", "catalog_unavailable", "install_busy", "install_audit", "no_question", "not_found", "failed", "unreachable", "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited",
+        "caddy_bad_answer", "caddy_failed", "caddy_refused", "install_failed", "compose_unavailable", "compose_unreadable", "deploy_busy", "deploy_audit", "deploy_failed", "protected", "use_guarded", "no_baseline", "needs_dump", "unpinned", "not_healthy",
+        "no_space", "nothing_to_do", "unsafe_compose", "no_health", "tool_failed", "not_running", "self_update_by_core_program", "db_exists", "db_failed", "db_not_configured", "db_setting", "person_only", "invalid", "too_many", "ai_off", "ai_unavailable",
+        "ai_limit", "ai_used_up", "ai_failed", "timeout",
+    ];
+
+    public static string ErrKey(string? code) => "err." + (code is not null && KnownCodes.Contains(code) ? code : "install_failed");
+
+    /// <summary>The place the image's name stands in the entry's Compose text.</summary>
+    public const string ImageWord = "{{image}}";
+
+    [GeneratedRegex(@"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?){1,6}\z")] private static partial Regex HostPattern();
+
+    /// <summary>A full host name in lower case, with at least one dot, no port, no wildcard, at most 253 characters (what Caddy takes as a name).</summary>
+    public static bool IsHost(string? host) => host is { Length: <= 253 } && HostPattern().IsMatch(host);
+
+    public static string Reach(string? asked, CatalogInstall entry) => asked is "home" or "internet" ? asked : entry.Reach;
+
+    /// <summary>Protection by the proxy's sign-in is for an address on the internet only; a home address is never protected.</summary>
+    public static bool IsProtected(bool? asked, string reach, CatalogInstall entry) => reach == "internet" && (asked ?? entry.Protected);
+
+    /// <summary>The Compose text of an install: the entry's text with the image written as its name and the fingerprint of the version (an image is only ever run by its fingerprint, DESIGN T4).</summary>
+    public static string Render(CatalogInstall entry, string fingerprint) => entry.Compose.Replace(ImageWord, entry.Image + "@" + fingerprint);
+
+    /// <summary>What the proxy is told: the service name and port inside the stack's network.</summary>
+    public static string Upstream(CatalogInstall entry) => entry.Service + ":" + entry.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The settings an app gets for its database, the .env text of version 1 (sealed by the store). The Compose text of the entry refers to them as <c>${DB_CONNECTION}</c> and the like. Values are plain words (a generated password is hexadecimal), so no
+    /// quoting is needed.
+    /// </summary>
+    public static string EnvText(string host, int port, string database, string user, string password) =>
+        new StringBuilder()
+            .Append("DB_HOST=").Append(host).Append('\n')
+            .Append("DB_PORT=").Append(port.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\n')
+            .Append("DB_NAME=").Append(database).Append('\n')
+            .Append("DB_USER=").Append(user).Append('\n')
+            .Append("DB_PASSWORD=").Append(password).Append('\n')
+            .Append("DB_CONNECTION=Host=").Append(host).Append(";Port=").Append(port.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(";Database=").Append(database).Append(";Username=").Append(user).Append(";Password=").Append(password).Append('\n')
+            .ToString();
+
+    /// <summary>The list of an app's blockers for the catalog page: what stops an install now (the first one), null when nothing does.</summary>
+    public static string? Blocker(CatalogData catalog, CatalogInstall entry, bool installed, bool databaseConfigured, DateTimeOffset now) =>
+        installed ? "installed"
+        : catalog.InstallVersion(entry.AppId, now) is null ? "no_version"
+        : entry.Database && !databaseConfigured ? "no_database"
+        : null;
+
+    /// <summary>The steps of a job, all waiting.</summary>
+    public static IReadOnlyList<StepView> NewSteps(string kind, bool foreign) =>
+        [.. (kind == "uninstall" ? UninstallSteps : foreign ? ForeignSteps : CatalogSteps).Select(k => new StepView(k, StepState.Wait, ""))];
+
+    /// <summary>
+    /// What a failed install takes back, in the order it does (the last made goes first): the containers if the roll-out started, the database if this job made it and it holds no table (the rest of the plan decides that by looking, see
+    /// <see cref="MayDropDatabase"/>), then the stack's row, its settings and its files. A database that may not be dropped stays, and the page says so: nothing deletes data on a guess.
+    /// </summary>
+    public sealed record Rollback(bool Down, bool RemoveDatabase, bool Forget);
+
+    public static Rollback Undo(bool started, bool stackMade, bool databaseMade) => new(started, databaseMade, stackMade);
+
+    /// <summary>Whether a database that this job made may be removed again: it holds no table, sequence, view or other relation of its own (the count is zero). A count that could not be taken (null) is "unsure", and unsure keeps it.</summary>
+    public static bool MayDropDatabase(long? relations) => relations == 0;
+}

@@ -86,6 +86,14 @@ public sealed class StackStore(SecretBox secrets)
     public async ValueTask SetCurrentAsync(SqlTx tx, Guid stackId, int version, CancellationToken ct) =>
         await tx.ExecAsync("update stacks set current_version = $2 where id = $1", ct, stackId, version);
 
+    /// <summary>The address a stack has (the host name the proxy serves it under); null takes it away.</summary>
+    public async ValueTask SetAddressAsync(SqlTx tx, Guid stackId, string? address, CancellationToken ct) =>
+        await tx.ExecAsync("update stacks set address = $2 where id = $1", ct, stackId, address);
+
+    /// <summary>Forgets a stack: its row and, by cascade, its versions. History lines stay (they carry the name). Only for a stack that an install made and takes back, or that an uninstall removes (decision 73).</summary>
+    public async ValueTask DeleteAsync(SqlTx tx, Guid stackId, CancellationToken ct) =>
+        await tx.ExecAsync("delete from stacks where id = $1", ct, stackId);
+
     /// <summary>The image fingerprints (service to repo digest) a version ran with, written before the version was left.</summary>
     public async ValueTask SetDigestsAsync(SqlTx tx, Guid stackId, int version, IReadOnlyDictionary<string, string> digests, CancellationToken ct) =>
         await tx.ExecAsync("update stack_versions set digests = $3::text::jsonb where stack_id = $1 and version = $2", ct, stackId, version, JsonSerializer.Serialize(digests));

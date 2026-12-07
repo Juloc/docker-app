@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using DockerApp.Install;
 using DockerApp.Machine;
+using DockerApp.Stacks;
 
 namespace DockerApp;
 
@@ -9,10 +11,21 @@ namespace DockerApp;
 public sealed record CatalogVersion(string AppId, string Version, string Fingerprint, DateTimeOffset? MayRunFrom, bool Vetoed, bool AllowedNow);
 
 /// <summary>The catalog as read: its state and all its versions.</summary>
-public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersion> Versions)
+public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersion> Versions, IReadOnlyList<CatalogInstall>? InstallList = null)
 {
     public static readonly CatalogData Missing = new(CatalogState.Missing, []);
     public static readonly CatalogData Refused = new(CatalogState.Refused, []);
+
+    /// <summary>What the entries say about installing (slice 5, decision 73); an app without an <c>install</c> block is not here.</summary>
+    public IReadOnlyList<CatalogInstall> Installs { get; } = InstallList ?? [];
+
+    public CatalogInstall? InstallOf(string app) => Installs.FirstOrDefault(i => i.AppId == app);
+
+    /// <summary>
+    /// The version an install takes: the newest that is not vetoed and may run now (the machine's view says <c>allowed_now</c>; a plain catalog says <c>may_run_from</c>; a version with neither is taken as old enough, the first line and the catalog come from the same place, DESIGN 3).
+    /// </summary>
+    public CatalogVersion? InstallVersion(string app, DateTimeOffset now) =>
+        Versions.Where(v => v.AppId == app && !v.Vetoed && (v.AllowedNow || v.MayRunFrom is null || v.MayRunFrom <= now)).OrderByDescending(v => CatalogFile.Order(v.Version)).FirstOrDefault();
 }
 
 /// <summary>
@@ -53,9 +66,15 @@ public sealed partial class CatalogFile(IConfiguration configuration)
             if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("apps", out var apps) || apps.ValueKind != JsonValueKind.Array) return CatalogData.Refused;
             var found = new List<CatalogVersion>();
             var seen = new HashSet<string>();
+            var installs = new List<CatalogInstall>();
             foreach (var app in apps.EnumerateArray())
             {
                 if (app.ValueKind != JsonValueKind.Object || Text(app, "id") is not { } id || !AppPattern().IsMatch(id) || !app.TryGetProperty("versions", out var versions) || versions.ValueKind != JsonValueKind.Array) return CatalogData.Refused;
+                if (app.TryGetProperty("install", out var install))
+                {
+                    if (ParseInstall(id, install) is not { } made) return CatalogData.Refused;
+                    installs.Add(made);
+                }
                 foreach (var v in versions.EnumerateArray())
                 {
                     if (v.ValueKind != JsonValueKind.Object) return CatalogData.Refused;
@@ -72,9 +91,45 @@ public sealed partial class CatalogFile(IConfiguration configuration)
                     found.Add(new CatalogVersion(id, version, fingerprint, from, Flag(v, "vetoed"), Flag(v, "allowed_now")));
                 }
             }
-            return new CatalogData(CatalogState.Ok, found);
+            return new CatalogData(CatalogState.Ok, found, installs);
         }
         catch (JsonException) { return CatalogData.Refused; }
+    }
+
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9._/-]{0,127}$")] private static partial Regex ImagePattern();
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9_-]{0,62}$")] private static partial Regex ServicePattern();
+
+    public const int MaxCompose = 16 * 1024;
+
+    /// <summary>
+    /// The <c>install</c> block of an entry, strictly (null: the whole catalog is refused). The image is a name without tag or fingerprint; the Compose text names the image only as <c>{{image}}</c> and holds no other double brace; reach is <c>home</c> or
+    /// <c>internet</c> and a protected address needs the internet; an exception is checked as a person's grant is (<see cref="NewException"/>). A key it does not know is a refusal: a typo must not pass for a setting.
+    /// </summary>
+    private static CatalogInstall? ParseInstall(string id, JsonElement e)
+    {
+        string[] known = ["label", "image", "compose", "service", "port", "database", "reach", "protected", "exceptions"];
+        if (e.ValueKind != JsonValueKind.Object || e.EnumerateObject().Any(p => !known.Contains(p.Name))) return null;
+        var label = Text(e, "label") ?? id; var image = Text(e, "image"); var compose = Text(e, "compose"); var service = Text(e, "service");
+        if (label.Length is 0 or > 60 || label.Any(char.IsControl) || image is null || !ImagePattern().IsMatch(image) || image.Contains('@') || compose is null || compose.Length is 0 or > MaxCompose || compose.Contains('\0')) return null;
+        if (service is null || !ServicePattern().IsMatch(service) || !e.TryGetProperty("port", out var p) || !p.TryGetInt32(out var port) || port is < 1 or > 65535) return null;
+        var reach = Text(e, "reach") ?? "home";
+        var isProtected = Flag(e, "protected");
+        if (reach is not ("home" or "internet") || isProtected && reach != "internet") return null;
+        var rest = compose.Replace("{{image}}", "");
+        if (rest.Length == compose.Length || rest.Contains("{{", StringComparison.Ordinal)) return null;
+        var exceptions = new List<StackException>();
+        if (e.TryGetProperty("exceptions", out var list))
+        {
+            if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() > 20) return null;
+            foreach (var x in list.EnumerateArray())
+            {
+                if (x.ValueKind != JsonValueKind.Object || x.EnumerateObject().Any(q => q.Name is not ("kind" or "value" or "target" or "read_only" or "below"))) return null;
+                var n = new NewException("x", Text(x, "kind") ?? "", Text(x, "value") ?? "", Text(x, "target") ?? "", Flag(x, "read_only"), Flag(x, "below"), "");
+                if (n.Check() is not null) return null;
+                exceptions.Add(n.Grant());
+            }
+        }
+        return new CatalogInstall(id, label, image, compose, service, port, Flag(e, "database"), reach, isProtected, exceptions);
     }
 
     /// <summary>A key twice in one object is refused (a strict reader): the parser would silently take one of them.</summary>

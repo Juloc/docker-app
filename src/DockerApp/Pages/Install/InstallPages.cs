@@ -1,0 +1,213 @@
+using System.Text.RegularExpressions;
+using Base.Core;
+using Base.Service;
+using Base.Ui;
+using DockerApp.Machine;
+using DockerApp.Stacks;
+using static DockerApp.Databases.Answers;
+
+namespace DockerApp.Install;
+
+/// <summary>
+/// The apps of the catalog that can be installed (slice 5, decision 73): which version an install would take, what it needs, and what stops it now. A click goes on to the confirm page. The store in JulOS starts the same install through the door; the person's
+/// way and the store's way are the same job.
+/// </summary>
+[Page("/install", "docker.read")]
+public sealed class InstallListPage(ReadCatalogApps read) : Page
+{
+    private CatalogList _list = new([], "ok", false, false);
+    private bool _canWrite;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, default);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _list = result.Value;
+        _canWrite = c.Allows("docker.write");
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("install.heading").Sub("install.sub").Back("/stacks");
+        page.Add(InstallBodies.Catalog(_list, _canWrite));
+        if (_canWrite) page.Add(new El(Tag.Div, new LinkButton("/foreign/add", "install.foreign", ButtonKind.Tonal) { IconName = "plus" }).Class("form-actions"));
+    }
+}
+
+/// <summary>
+/// The confirm page of one app: what it needs, the name of its address (Caddy's proposal; the label may be changed), whether it is reached from the home network or the internet, Caddy's sign-in (for the internet only: the server ignores it for the home network)
+/// and the yes to the exceptions the entry names. Without a connection to Caddy there is no address and the page says so. The post starts the job and leads to its page. Works without script.
+/// </summary>
+[Page("/install/{app}", "docker.write", MaxBody = 4096)]
+public sealed partial class InstallConfirmPage(ReadInstallPlan read, StartInstall start) : Page
+{
+    [GeneratedRegex(@"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\z")] private static partial Regex Label();
+
+    private InstallPlan? _plan;
+    private string _app = "";
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _app = c.Route("app") ?? "";
+        var result = await c.Run(read, new AppName(_app));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _plan = result.Value;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        await Load(c);                                      // a post is answered without a load: the plan the form was made from is read again
+        if (_plan is null) return Failed(Error.NotFound());
+        string? host = null;
+        if (_plan.Domain is { } domain)
+        {
+            var label = form.Get("label").Trim().ToLowerInvariant();
+            if (!Label().IsMatch(label)) { var v = new Validator(); v.Fail("label", Validator.NotValid); return Failed(v.Error!); }
+            host = label + "." + domain;
+        }
+        var result = await c.Run(start, new InstallInput(_app, host, form.Get("reach"), form.Get("guard") == "1", form.Get("allow") == "1"));
+        return result.Ok ? PageResult.Redirect("/installs/" + result.Value.Id, "install.started") : Failed(result.Error!);
+    }
+
+    public override void Define(PageBody page)
+    {
+        var p = _plan!;
+        page.TitleOf(p.App.Label).Sub("install.confirm_sub").Back("/install");
+        page.Add(new ProblemNotice(Form.Problem));
+        var facts = KitParts.Values(
+            KitParts.Kv(new T("install.col.version"), new Text(p.App.Version ?? "–")),
+            KitParts.Kv(new T("install.col.needs"), new T(p.App.Database ? "install.needs.db" : "install.needs.none")),
+            KitParts.Kv(new T("install.col.reach"), new T("install.reach." + p.App.Reach)));
+        var fields = new List<IComponent>();
+        if (p.Domain is not null)
+        {
+            fields.Add(new FormControl("label", "install.label_field", Form, maxLength: 63, start: p.ProposedLabel ?? _app).Required().Hint("install.label_hint").Hints("off").Raw());
+            fields.Add(new El(Tag.P, new TWith("install.under", "domain", p.Domain)).Class("quiet"));
+            fields.Add(new FormSegmented("reach", "install.reach", Form, [new("home", "install.reach.home"), new("internet", "install.reach.internet")], p.App.Reach));
+            fields.Add(new FormCheck("guard", "install.guard", Form, p.App.Protected));
+            fields.Add(new El(Tag.P, new T("install.guard_hint")).Class("quiet"));
+        }
+        else fields.Add(new Notice("info", new T(p.CaddyCode is null or "caddy_not_connected" ? "install.no_address" : "install.no_proposal"), new Text(" "), p.CaddyCode is { } code && code != "caddy_not_connected" ? new T(InstallRules.ErrKey(code)) : new Text("")));
+        if (p.Exceptions.Count > 0)
+        {
+            fields.Add(new Notice("warn", new T("install.exceptions")));
+            fields.Add(new El(Tag.Ul, [.. p.Exceptions.Select(x => (IComponent)new El(Tag.Li, new Text(x.Short)).Class("mono"))]).Class("mini-list"));
+            fields.Add(new FormCheck("allow", "install.allow", Form));
+        }
+        fields.Add(new El(Tag.Div, new Button("install.start", ButtonKind.Primary) { IconName = "download" }, new LinkButton("/install", "common.cancel", ButtonKind.Quiet)).Class("form-actions"));
+        page.Add(new El(Tag.Div,
+            new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("install.what"))).Class("dk-dpanel-h"), new El(Tag.Div, facts).Class("dk-pad")).Class("panel"),
+            new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("install.decide"))).Class("dk-dpanel-h"), new El(Tag.Div, new Form("/install/" + _app, [.. fields])).Class("dk-pad")).Class("panel")).Class("dk-grid"));
+    }
+}
+
+/// <summary>The page of a job: its steps, the question it waits for, its result. A live region redraws it at every step (the way of the page of an action); without script a reload shows the next one.</summary>
+[Page("/installs/{id}", "docker.read")]
+public sealed class InstallPage(ReadInstall read) : Page
+{
+    private InstallView _job = null!;
+    private bool _canWrite;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, new InstallId(c.Route("id") ?? ""));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _job = result.Value;
+        _canWrite = c.Allows("docker.write");
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.WithoutHead().Layout("narrow stack");
+        page.Add(new LiveRegion(LiveNames.RegionInstall, InstallPart.Address(_job.Id), LiveNames.InstallStream(_job.Id), InstallBodies.Job(_job, _canWrite)));
+    }
+}
+
+[Part("/parts/installs/{id}", "docker.read")]
+public sealed class InstallPart(ReadInstall read) : Part
+{
+    private InstallView _job = null!;
+    private bool _canWrite;
+
+    public static string Address(string id) => "/parts/installs/" + id;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, new InstallId(c.Route("id") ?? ""));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _job = result.Value;
+        _canWrite = c.Allows("docker.write");
+    }
+
+    public override IComponent Define() => InstallBodies.Job(_job, _canWrite);
+}
+
+/// <summary>
+/// What an install asks and waits for, on a page of its own (a live region would wipe what is typed): the exceptions the entry names (a yes or a no) or the name of the address (Caddy's proposal, the way it is reached, Caddy's sign-in, or no address). Only a person
+/// in the browser answers (the service says so). Works without script.
+/// </summary>
+[Page("/installs/{id}/answer", "docker.write", MaxBody = 4096)]
+public sealed class InstallAnswerPage(ReadInstall read, AnswerInstall answer) : Page
+{
+    private InstallView _job = null!;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, new InstallId(c.Route("id") ?? ""));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _job = result.Value;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var id = c.Route("id") ?? "";
+        var no = form.Get("do") is "no" or "none";
+        var result = await c.Run(answer, new InstallAnswer(id, no ? null : form.Get("host").Trim().ToLowerInvariant(), form.Get("do") == "none" ? "none" : form.Get("reach"), form.Get("guard") == "1", form.Get("do") == "yes"));
+        return result.Ok ? PageResult.Redirect("/installs/" + id, "install.answered") : Failed(result.Error!);
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("install.answer_title").Back("/installs/" + _job.Id).Layout("narrow stack");
+        page.Add(new ProblemNotice(Form.Problem));
+        if (_job.Question is not { } q) { page.Add(new Notice("info", new T("install.no_question"))); return; }
+        var back = new LinkButton("/installs/" + _job.Id, "common.cancel", ButtonKind.Quiet);
+        if (q.Key == "exceptions")
+        {
+            page.Add(new Card("install.exceptions_title",
+                new Notice("warn", new TWith("install.exceptions_text", "app", _job.App)),
+                new El(Tag.Ul, [.. q.Exceptions.Select(x => (IComponent)new El(Tag.Li, new Text(x.Short)).Class("mono"))]).Class("mini-list"),
+                new Form("/installs/" + _job.Id + "/answer", new El(Tag.Div, new Button("install.allow_go", ButtonKind.Primary) { IconName = "check", Name = "do", Value = "yes" }, new Button("install.deny", ButtonKind.Danger) { Name = "do", Value = "no" }, back).Class("form-actions"))));
+            return;
+        }
+        page.Add(new Card("install.address_title",
+            new TWith("install.address_text", "app", _job.App),
+            new Form("/installs/" + _job.Id + "/answer",
+                new FormControl("host", "install.host_field", Form, maxLength: 253, start: q.Host ?? "").Required().Hints("off").Raw(),
+                new FormSegmented("reach", "install.reach", Form, [new("home", "install.reach.home"), new("internet", "install.reach.internet")], "home"),
+                new FormCheck("guard", "install.guard", Form),
+                new El(Tag.Div, new Button("install.fits", ButtonKind.Primary) { IconName = "check", Name = "do", Value = "address" }, new Button("install.no_address_button", ButtonKind.Tonal) { Name = "do", Value = "none" }, back).Class("form-actions"))));
+    }
+}
+
+/// <summary>The question before an installed app is taken away (works without script): its address and containers go, its data stays. The post starts the job and leads to its page.</summary>
+[Page("/stacks/{name}/uninstall", "docker.write", MaxBody = 4096)]
+public sealed class UninstallPage(UninstallApp uninstall) : Page
+{
+    private string _name = "";
+
+    public override ValueTask Load(PageContext c) { _name = c.Route("name") ?? ""; return ValueTask.CompletedTask; }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var result = await c.Run(uninstall, new AppName(c.Route("name") ?? ""));
+        return result.Ok ? PageResult.Redirect("/installs/" + result.Value.Id, "install.started") : Failed(result.Error!);
+    }
+
+    public override void Define(PageBody page)
+    {
+        var name = _name;
+        page.Title("install.uninstall_title").AddDialog(new ConfirmDialog("install.uninstall_title", [new Muted(new TWith("install.uninstall_text", "name", name)), new Muted("install.uninstall_keeps")], "install.uninstall",
+            "/stacks/" + name + "/uninstall", "/stacks/" + name, danger: true, icon: Ic.Trash));
+    }
+}

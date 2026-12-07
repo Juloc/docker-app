@@ -1,0 +1,503 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using Base.Accounts;
+using Base.Core;
+using Base.Data;
+using Base.Web;
+using DockerApp.Actions;
+using DockerApp.Caddy;
+using DockerApp.Databases;
+using DockerApp.Docker;
+using DockerApp.Install;
+using DockerApp.Machine;
+using DockerApp.Stacks;
+using Npgsql;
+
+namespace DockerApp;
+
+/// <summary>
+/// The install job (slice 5, decision 73): installs an app of the catalog or a foreign program, or takes one away again. One job at a time, kept in memory for an hour for its page (like <see cref="ActionRunner"/>); every step of it is a line of the history
+/// and the end of it a line of the security history. The steps of a catalog app: read the entry, make the user and database on the shared server, write the stack as version 1 (the settings sealed, the generated password in no log and on no page), check the
+/// file (<see cref="ComposeCheck"/>, with the exceptions of the entry only when a person said yes), roll it out with <see cref="DeployDesk"/> (it waits until the containers run), and ask Caddy for the address. A job that fails before the app runs takes back
+/// what it made: the containers, the database when it holds no table (otherwise it stays and the page says so), the stack's row and files. What an install finds out about a question (the exceptions, the address) it asks on its page and waits for a person.
+/// Nothing here is a tool: the person or the store starts it, never a model (decision 73).
+/// </summary>
+public sealed class InstallDesk(CatalogFile catalog, SharedDb shared, DatabaseSnapshot databases, DeployDesk deploy, ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions,
+    JobHistory jobHistory, NpgsqlDataSource db, CaddyClient caddy, InstallTiming timing, MachineSnapshot machine, AuditStore audit, LiveHub hub, TimeProvider time, ILogger<InstallDesk> log, IHostApplicationLifetime lifetime)
+{
+    public const int KeepJobs = 20;
+    private static readonly TimeSpan KeepFor = TimeSpan.FromHours(1);
+    public const string StartEvent = "docker.install.start", DoneEvent = "docker.install.done", FailedEvent = "docker.install.failed";
+
+    /// <summary>A step went wrong: the code is the fixed word of the reason; the step that was running is marked failed.</summary>
+    private sealed class InstallFailure(string code) : Exception(code) { public string Code { get; } = code; }
+
+    private sealed class Job
+    {
+        public required string Id, Kind, App, Person;
+        public required Actor Actor;
+        public string? Client;
+        public required InstallRequest Request;
+        public required DateTimeOffset Started;
+        public readonly object Gate = new();
+        public IReadOnlyList<StepView> Steps = [];
+        public DateTimeOffset? Finished;
+        public string? Outcome, Host, AddressState, Reach, AddressOutcome;
+        public bool? Protected;
+        public bool AllowExceptions;
+        public readonly List<string> Kept = [], Warnings = [];
+        public InstallQuestion? Question;
+        public TaskCompletionSource<bool>? Answer;
+        public AddressProposal? Proposal;
+        public Task<bool>? AddressAnswer;
+        public string? CurrentStep;
+
+        public InstallView View() { lock (Gate) return new InstallView(Id, Kind, App, Person, Steps, Started, Finished, Outcome, Host, AddressState, [.. Kept], [.. Warnings], Question, Request.Foreign is not null); }
+    }
+
+    private readonly ConcurrentDictionary<string, Job> _jobs = new();
+    private readonly object _start = new();
+
+    public InstallView? Find(string id) => _jobs.TryGetValue(id, out var job) ? job.View() : null;
+
+    public InstallView? Running => _jobs.Values.Select(j => j.View()).FirstOrDefault(v => !v.Done);
+
+    // ---- what the pages and the door read
+
+    /// <summary>The apps of the catalog that have an install block, with the version an install would take and what stops one now.</summary>
+    public CatalogList List(IReadOnlySet<string> installed, bool caddyConnected)
+    {
+        var data = catalog.Read();
+        var now = time.GetUtcNow();
+        var dbOk = shared.Source is not null;
+        return new CatalogList([.. data.Installs.Select(i => new CatalogApp(i.AppId, i.Label, data.InstallVersion(i.AppId, now)?.Version, installed.Contains(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
+            InstallRules.Blocker(data, i, installed.Contains(i.AppId), dbOk, now))).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
+    }
+
+    // ---- starting
+
+    /// <summary>
+    /// Starts an install. Everything that can be refused before anything is made is refused here, with a fixed code: no such app, no version that may run, the stack exists, no shared database server, a name that is not allowed, another job running. The id of
+    /// the job comes back; the work goes on in the background. <paramref name="fromBrowser"/> says whether a person's click started it: only then does <c>AllowExceptions</c> count.
+    /// </summary>
+    public async Task<(string? Id, Error? Error)> StartAsync(Actor actor, string? client, InstallRequest request, bool fromBrowser, CancellationToken ct)
+    {
+        var foreign = request.Foreign;
+        if (deploy.Refuse(request.App) is { } refused) return (null, refused);
+        if (request.Host is not null && !InstallRules.IsHost(request.Host)) return (null, Error.Invalid("invalid", "That is not a host name."));
+        if (request.Reach is not null and not ("home" or "internet")) return (null, Error.Invalid("invalid", "That is not a way to be reached."));
+        if (foreign is null)
+        {
+            var data = catalog.Read();
+            if (data.State != CatalogState.Ok) return (null, Error.Conflict("catalog_unavailable", "The catalog cannot be read."));
+            if (data.InstallOf(request.App) is not { } entry) return (null, Error.NotFound());
+            if (data.InstallVersion(request.App, time.GetUtcNow()) is null) return (null, Error.Conflict("no_version", "No version of this app may run yet."));
+            if (entry.Database && shared.Source is null) return (null, Error.Conflict("db_not_configured", "This machine has no shared database server set up."));
+        }
+        else if (new NewVersion(foreign.Compose, foreign.Env, "", "person", "x").Check() is { } invalid) return (null, invalid);
+        await using (var tx = await SqlTx.BeginAsync(db, ct))
+            if (await stacks.FindAsync(tx, request.App, ct) is not null) return (null, Error.Conflict("exists", "A stack of this name exists already."));
+        var job = New(actor, client, "install", request.App, request with { AllowExceptions = request.AllowExceptions && fromBrowser });
+        return await RegisterAsync(job, RunInstallAsync);
+    }
+
+    /// <summary>Starts taking an installed app away: the address, the containers, then the stack's row and files. Its data stays (the database, the volumes).</summary>
+    public async Task<(string? Id, Error? Error)> UninstallAsync(Actor actor, string? client, string stack, CancellationToken ct)
+    {
+        if (deploy.Refuse(stack) is { } refused) return (null, refused);
+        await using (var tx = await SqlTx.BeginAsync(db, ct))
+        {
+            if (await stacks.FindAsync(tx, stack, ct) is not { } row) return (null, Error.NotFound());
+            if (row.Kind == "core") return (null, Error.Conflict("protected", "This stack is protected: no tool changes it."));
+        }
+        var job = New(actor, client, "uninstall", stack, new InstallRequest(stack, null, null, null, false));
+        return await RegisterAsync(job, RunUninstallAsync);
+    }
+
+    private Job New(Actor actor, string? client, string kind, string app, InstallRequest request) => new()
+    {
+        Id = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(), Kind = kind, App = app, Person = actor.Id, Actor = actor, Client = client, Request = request, Started = time.GetUtcNow(),
+        Steps = InstallRules.NewSteps(kind, request.Foreign is not null), Host = request.Host, Reach = request.Reach, Protected = request.Protected, AllowExceptions = request.AllowExceptions,
+    };
+
+    private async Task<(string? Id, Error? Error)> RegisterAsync(Job job, Func<Job, Task> run)
+    {
+        lock (_start)
+        {
+            if (Running is not null) return (null, Error.Conflict("install_busy", "Another install is running."));
+            _jobs[job.Id] = job;                         // taken before the line is written, so a second press finds it busy
+        }
+        try { await audit.AddAsync(job.Person, StartEvent, job.Client, job.Kind + " " + job.App, CancellationToken.None); }
+        catch (Exception e)
+        {
+            log.LogError(e, "The line of the security history for an install could not be written, so it did not start");
+            _jobs.TryRemove(job.Id, out _);
+            return (null, Error.Conflict("install_audit", "The note of this install could not be written, so it did not start."));
+        }
+        Forget();
+        _ = Task.Run(() => run(job));
+        _ = Task.Run(() => HeartbeatAsync(job));
+        return (job.Id, null);
+    }
+
+    // ---- the person's answers
+
+    /// <summary>
+    /// A person answers the question the install waits for. <c>exceptions</c>: yes allows what the entry lists (no ends the install, nothing is made yet); <c>address</c>: the host (the proposal when left out), how it is reached and whether Caddy's sign-in guards it;
+    /// <c>Reach = "none"</c> says no address. Only a person in the browser may call this (the service says so), never the door.
+    /// </summary>
+    public Error? Answer(string id, InstallAnswer a)
+    {
+        if (!_jobs.TryGetValue(id, out var job)) return Error.NotFound();
+        lock (job.Gate)
+        {
+            if (job.Question is not { } q || job.Answer is not { } waiting) return Error.Conflict("no_question", "The install asks nothing now.");
+            var goOn = true;
+            if (q.Key == "exceptions") { job.AllowExceptions = a.AllowExceptions; goOn = a.AllowExceptions; }
+            else if (a.Reach == "none") { job.Reach = "none"; }
+            else
+            {
+                var host = string.IsNullOrEmpty(a.Host) ? q.Host : a.Host;
+                if (!InstallRules.IsHost(host)) return Error.Invalid("invalid", "That is not a host name.");
+                if (a.Reach is not null and not ("home" or "internet")) return Error.Invalid("invalid", "That is not a way to be reached.");
+                (job.Host, job.Reach, job.Protected) = (host, a.Reach, a.Protected);
+            }
+            job.Question = null;
+            waiting.TrySetResult(goOn);
+        }
+        Tell(job);
+        return null;
+    }
+
+    /// <summary>Puts a question on the job's page; the answer completes the task. The job goes on and waits for it where it needs it (<see cref="WaitAsync"/>).</summary>
+    private Task<bool> Open(Job job, InstallQuestion q)
+    {
+        var waiting = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (job.Gate) { job.Question = q; job.Answer = waiting; }
+        Tell(job);
+        return waiting.Task;
+    }
+
+    private async Task<bool> WaitAsync(Job job, Task<bool> answer, CancellationToken stop)
+    {
+        try { return await answer.WaitAsync(timing.QuestionWait, time, stop); }
+        catch (TimeoutException) { return false; }
+        finally { Close(job); }
+    }
+
+    private void Close(Job job)
+    {
+        lock (job.Gate) { job.Question = null; job.Answer = null; }
+        Tell(job);
+    }
+
+    // ---- an install
+
+    private async Task RunInstallAsync(Job job)
+    {
+        var stop = lifetime.ApplicationStopping;
+        var (app, actor, foreign) = (job.App, job.Actor, job.Request.Foreign);
+        var undo = new Undo();
+        long? whole = await jobHistory.BeginAsync(actor, "app.install", app, null);
+        try
+        {
+            string composeText, env;
+            CatalogInstall? entry = null;
+            string version = "";
+            if (foreign is null)
+            {
+                await BeginAsync(job, "catalog");
+                var data = catalog.Read();
+                entry = data.InstallOf(app) ?? throw new InstallFailure("not_found");
+                var chosen = data.InstallVersion(app, time.GetUtcNow()) ?? throw new InstallFailure("no_version");
+                version = chosen.Version;
+                if (entry.Database && shared.Source is null) throw new InstallFailure("db_not_configured");
+                if (await caddy.ConnectedAsync(stop) && job.Host is null)
+                {
+                    var proposal = await caddy.ProposalAsync(app, stop);
+                    if (proposal.Ok) job.Proposal = proposal.Value;
+                    else lock (job.Gate) job.Warnings.Add(proposal.Error!.Code);
+                }
+                await EndAsync(job, "catalog", entry.Label + " " + version);
+                if (entry.Exceptions.Count > 0 && !job.AllowExceptions && !await WaitAsync(job, Open(job, new InstallQuestion("exceptions", null, null, entry.Exceptions)), stop)) throw new InstallFailure("not_confirmed");
+                if (job.Proposal is { } open && job.Host is null) job.AddressAnswer = Open(job, new InstallQuestion("address", open.Host, open.Label, []));
+
+                await BeginAsync(job, "database");
+                string password = "";
+                (string Host, int Port)? server = null;
+                if (entry.Database)
+                {
+                    server = shared.Server() ?? throw new InstallFailure("db_not_configured");
+                    password = DatabaseAdmin.NewPassword();
+                    undo.Password = password; undo.Server = server;
+                    // MakeAsync takes back what it made when it fails (and "exists" made nothing), so only a success is something this job made
+                    var made = await DatabaseAdmin.MakeAsync(shared.Source!, app, DbLimits.Default, password, stop, log);
+                    if (!made.Ok) throw new InstallFailure(made.Error!.Code);
+                    undo.DatabaseMade = true;
+                    _ = databases.RefreshAsync(CancellationToken.None);
+                    await EndAsync(job, "database", DbNames.Database(app));
+                }
+                else await EndAsync(job, "database", "");
+                composeText = InstallRules.Render(entry, chosen.Fingerprint);
+                env = entry.Database ? InstallRules.EnvText(server!.Value.Host, server.Value.Port, DbNames.Database(app), DbNames.Role(app), password) : "";
+            }
+            else (composeText, env) = (foreign.Compose, foreign.Env);
+
+            await BeginAsync(job, "stack");
+            await WriteStackAsync(job, entry, composeText, env, version, undo);
+            await EndAsync(job, "stack", "v1");
+
+            await BeginAsync(job, "check");
+            var check = await deploy.CheckTextAsync(app, composeText, env, stop);
+            if (!check.Ok) throw new InstallFailure(check.Error!.Code);
+            var (result, _) = check.Value;
+            lock (job.Gate) job.Warnings.AddRange(result.Warnings.Take(10).Select(w => w.Code));
+            if (!result.Ok) throw new InstallFailure("unsafe_compose");
+            await EndAsync(job, "check", result.Warnings.Count == 0 ? "" : result.Warnings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+            await BeginAsync(job, "start");
+            undo.Started = true;
+            var rolled = await deploy.UpdateAsync(actor, job.Client, app, 1, false, stop);
+            if (!rolled.Ok) throw new InstallFailure(rolled.Error!.Code);
+            await EndAsync(job, "start", "");
+
+            if (entry is not null) await AddressStepAsync(job, entry, stop);
+            Finish(job, job.AddressOutcome ?? "ok");
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { await FailAsync(job, "unreachable", undo); }
+        catch (InstallFailure f) { await FailAsync(job, f.Code, undo); }
+        catch (Exception e)
+        {
+            log.LogWarning(e, "An install failed");
+            await FailAsync(job, "failed", undo);
+        }
+        finally { await Closing(job, whole); }
+    }
+
+    /// <summary>What an install has made so far, so a failure takes back exactly that (<see cref="InstallRules.Undo"/>).</summary>
+    private sealed class Undo { public bool Started, StackMade, DatabaseMade; public string Password = ""; public (string Host, int Port)? Server; }
+
+    private async Task WriteStackAsync(Job job, CatalogInstall? entry, string composeText, string env, string version, Undo undo)
+    {
+        var actor = job.Actor;
+        try
+        {
+            await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);
+            var id = await stacks.CreateAsync(tx, new NewStack(job.App, job.Request.Foreign is null ? "family" : "foreign", null, entry is { Database: true } ? DbNames.Database(job.App) : null), CancellationToken.None);
+            await stacks.AddVersionAsync(tx, id, new NewVersion(composeText, env, job.Request.Foreign is null ? "install " + version : "foreign program", "person", actor.Id.Length > 64 ? actor.Id[..64] : actor.Id, actor.Chat), CancellationToken.None);
+            if (entry is not null && job.AllowExceptions)
+                foreach (var x in entry.Exceptions) await exceptions.AddAsync(tx, Ids.New(), job.App, x, actor.Id.Length > 64 ? actor.Id[..64] : actor.Id, time.GetUtcNow(), "install", CancellationToken.None);
+            await tx.CommitAsync(CancellationToken.None);
+            undo.StackMade = true;
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation) { throw new InstallFailure("exists"); }
+    }
+
+    /// <summary>
+    /// The address step: Caddy is asked for the route and looked at until it is live. It is the last step and the app already runs, so no failure here takes the app back: the outcome says what happened (<c>ok_no_address</c> without a connection to Caddy or a
+    /// choice, <c>ok_address_pending</c> while the certificate is not ready, <c>address_failed</c> when Caddy refuses or cannot be reached).
+    /// </summary>
+    private async Task AddressStepAsync(Job job, CatalogInstall entry, CancellationToken stop)
+    {
+        await BeginAsync(job, "address");
+        if (!await caddy.ConnectedAsync(stop)) { job.AddressOutcome = "ok_no_address"; await EndAsync(job, "address", ""); return; }
+        if (job.Host is null)
+        {
+            if (job.AddressAnswer is not { } answer) { job.AddressOutcome = "address_failed"; await FailStepAsync(job, "address", "caddy_unreachable"); return; }
+            await WaitAsync(job, answer, stop);
+        }
+        if (job.Reach == "none" || job.Host is null) { job.AddressOutcome = "ok_no_address"; await EndAsync(job, "address", ""); return; }
+        var reach = InstallRules.Reach(job.Reach, entry);
+        var guarded = InstallRules.IsProtected(job.Protected, reach, entry);
+        var put = await caddy.PutRouteAsync(job.Host, InstallRules.Upstream(entry), reach, guarded, stop);
+        if (!put.Ok) { job.AddressOutcome = "address_failed"; await FailStepAsync(job, "address", put.Error!.Code); return; }
+        var state = put.Value;
+        var end = time.GetUtcNow() + timing.AddressWait;
+        while (state.State is "asked" or "cert_pending" && time.GetUtcNow() < end)
+        {
+            await Task.Delay(timing.AddressPoll, time, stop);
+            var look = await caddy.GetRouteAsync(job.Host, stop);
+            if (look.Ok) state = look.Value;
+            else if (look.Error!.Kind != ErrorKind.NotFound) { job.AddressOutcome = "address_failed"; await FailStepAsync(job, "address", look.Error.Code); return; }
+        }
+        lock (job.Gate) job.AddressState = state.State == "refused" ? "refused:" + state.Reason : state.State;
+        if (state.State == "refused")
+        {
+            lock (job.Gate) job.Warnings.Add("caddy:" + (state.Reason ?? "refused"));        // Caddy's code, shown as data
+            job.AddressOutcome = "address_failed"; await FailStepAsync(job, "address", "caddy_refused"); return;
+        }
+        try
+        {
+            await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);
+            if (await stacks.FindAsync(tx, job.App, CancellationToken.None) is { } row) await stacks.SetAddressAsync(tx, row.Id, job.Host, CancellationToken.None);
+            await tx.CommitAsync(CancellationToken.None);
+        }
+        catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { log.LogWarning(e, "The address of an installed stack could not be written"); }
+        job.AddressOutcome = state.State == "active" ? "ok" : "ok_address_pending";
+        await EndAsync(job, "address", job.Host);
+    }
+
+    // ---- taking back what a failed install made
+
+    private async Task FailAsync(Job job, string code, Undo undo)
+    {
+        await FailStepAsync(job, job.CurrentStep, code);
+        var plan = InstallRules.Undo(undo.Started, undo.StackMade, undo.DatabaseMade);
+        try
+        {
+            if (plan.Down)
+            {
+                var folder = files.FolderOf(job.App);
+                var down = await compose.DownAsync(job.App, Path.Combine(folder, "compose.yml"), Path.Combine(folder, ".env"), null, CancellationToken.None);
+                if (!down.Ok) lock (job.Gate) job.Kept.Add("containers");
+            }
+            if (plan.RemoveDatabase)
+            {
+                var removed = false;
+                if (undo.Server is { } server && shared.Source is { } source && InstallRules.MayDropDatabase(await DatabaseAdmin.CountRelationsAsync(server.Host, server.Port, job.App, undo.Password, CancellationToken.None)))
+                    removed = (await DatabaseAdmin.RemoveAsync(source, job.App, CancellationToken.None, log)).Ok;
+                if (!removed) lock (job.Gate) job.Kept.Add("database");
+                _ = databases.RefreshAsync(CancellationToken.None);
+            }
+            if (plan.Forget) await ForgetStackAsync(job.App);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogError(e, "Taking back a failed install did not go through");
+            lock (job.Gate) { if (!job.Kept.Contains("stack")) job.Kept.Add("stack"); }
+        }
+        Finish(job, code);
+    }
+
+    private async Task ForgetStackAsync(string app)
+    {
+        await using (var tx = await SqlTx.BeginAsync(db, CancellationToken.None))
+        {
+            if (await stacks.FindAsync(tx, app, CancellationToken.None) is { } row) await stacks.DeleteAsync(tx, row.Id, CancellationToken.None);
+            await exceptions.RemoveOfStackAsync(tx, app, CancellationToken.None);
+            await tx.CommitAsync(CancellationToken.None);
+        }
+        files.Remove(app);
+    }
+
+    // ---- an uninstall
+
+    private async Task RunUninstallAsync(Job job)
+    {
+        var stop = lifetime.ApplicationStopping;
+        var app = job.App;
+        long? whole = await jobHistory.BeginAsync(job.Actor, "app.uninstall", app, null);
+        try
+        {
+            StackRow row;
+            await using (var tx = await SqlTx.BeginAsync(db, stop)) row = await stacks.FindAsync(tx, app, stop) ?? throw new InstallFailure("not_found");
+
+            await BeginAsync(job, "address");
+            if (row.Address is { } host && await caddy.ConnectedAsync(stop))
+            {
+                var gone = await caddy.DeleteRouteAsync(host, stop);
+                if (gone.Ok) await EndAsync(job, "address", host);
+                else { lock (job.Gate) job.Warnings.Add("address_kept"); await FailStepAsync(job, "address", gone.Error!.Code); }
+            }
+            else await EndAsync(job, "address", row.Address is null ? "" : "caddy_not_connected");
+
+            await BeginAsync(job, "stop");
+            var folder = files.FolderOf(app);
+            if (row.CurrentVersion is { } current)
+            {
+                StackVersion? v;
+                await using (var tx = await SqlTx.BeginAsync(db, stop)) v = await stacks.VersionAsync(tx, row.Id, current, stop);
+                var paths = v is null ? null : files.Write(app, v.Compose, v.Env);
+                var down = await compose.DownAsync(app, paths?.Compose ?? Path.Combine(folder, "compose.yml"), paths?.Env ?? Path.Combine(folder, ".env"), null, stop);
+                if (!down.Ok) throw new InstallFailure(down.Code == "unavailable" ? "compose_unavailable" : "tool_failed");
+            }
+            await EndAsync(job, "stop", "");
+
+            await BeginAsync(job, "forget");
+            await ForgetStackAsync(app);
+            lock (job.Gate) { job.Kept.Add("volumes"); if (row.Database is not null) job.Kept.Add("database"); }
+            await EndAsync(job, "forget", "");
+            Finish(job, "ok");
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { await FailStepAsync(job, job.CurrentStep, "unreachable"); Finish(job, "unreachable"); }
+        catch (InstallFailure f) { await FailStepAsync(job, job.CurrentStep, f.Code); Finish(job, f.Code); }
+        catch (Exception e)
+        {
+            log.LogWarning(e, "An uninstall failed");
+            await FailStepAsync(job, job.CurrentStep, "failed"); Finish(job, "failed");
+        }
+        finally { await Closing(job, whole); }
+    }
+
+    // ---- steps, history, the end
+
+    private readonly ConcurrentDictionary<string, long?> _lines = new();
+
+    private async Task BeginAsync(Job job, string key)
+    {
+        lock (job.Gate) { job.CurrentStep = key; job.Steps = [.. job.Steps.Select(s => s.Key == key ? s with { State = StepState.Run } : s)]; }
+        _lines[job.Id + ":" + key] = await jobHistory.BeginAsync(job.Actor, "install.step." + key, job.App, null);
+        Tell(job);
+    }
+
+    private async Task EndAsync(Job job, string key, string detail)
+    {
+        lock (job.Gate) { job.CurrentStep = null; job.Steps = [.. job.Steps.Select(s => s.Key == key ? s with { State = StepState.Done, Detail = detail } : s)]; }
+        if (_lines.TryRemove(job.Id + ":" + key, out var line)) await jobHistory.EndAsync(line, "ok");
+        Tell(job);
+    }
+
+    private async Task FailStepAsync(Job job, string? key, string code)
+    {
+        if (key is null) return;
+        lock (job.Gate) job.Steps = [.. job.Steps.Select(s => s.Key == key && s.State == StepState.Run ? s with { State = StepState.Failed, Detail = code } : s)];
+        if (_lines.TryRemove(job.Id + ":" + key, out var line)) await jobHistory.EndAsync(line, HistoryWord(code));
+        Tell(job);
+    }
+
+    /// <summary>The words of a failure that the history page knows; the rest is "failed" (the step's detail on the job's page has the exact code).</summary>
+    private static string HistoryWord(string code) => DockerApp.History.HistoryRules.Failures.Contains(code) ? code : "failed";
+
+    private void Finish(Job job, string outcome)
+    {
+        lock (job.Gate) { if (job.Outcome is not null && outcome == job.Outcome && job.Finished is not null) return; job.Finished ??= time.GetUtcNow(); job.Outcome = outcome; }
+        Tell(job);
+    }
+
+    private async Task Closing(Job job, long? whole)
+    {
+        Close(job);
+        Finish(job, job.Outcome ?? "failed");
+        var outcome = job.Outcome!;
+        var ok = outcome is "ok" or "ok_no_address" or "ok_address_pending" or "address_failed";
+        try { await audit.AddAsync(job.Person, ok ? DoneEvent : FailedEvent, job.Client, job.Kind + " " + job.App + ": " + outcome + (job.Kept.Count > 0 ? " (kept " + string.Join(", ", job.Kept) + ")" : ""), CancellationToken.None); }
+        catch (Exception e) { log.LogError(e, "The line of the security history for the end of an install could not be written"); }
+        await jobHistory.EndAsync(whole, HistoryWord(outcome == "address_failed" || outcome.StartsWith("ok", StringComparison.Ordinal) ? "ok" : outcome));
+        try { await machine.RefreshAsync(CancellationToken.None); }
+        catch (Exception e) { log.LogWarning(e, "Looking at the machine after an install failed"); }
+    }
+
+    private void Tell(Job job) => hub.PublishRegion(LiveNames.InstallTopic(job.Id), LiveNames.RegionInstall);
+
+    /// <summary>A page that has just been opened has not joined the live stream yet: it is told again every second while the job runs and four times after (as the action runner does).</summary>
+    private async Task HeartbeatAsync(Job job)
+    {
+        try
+        {
+            for (int beat = 0, after = 0; beat < 2000 && after < 4; beat++)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), lifetime.ApplicationStopping);
+                Tell(job);
+                if (job.View().Done) after++;
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private void Forget()
+    {
+        var old = _jobs.Values.Where(j => j.Outcome is not null && time.GetUtcNow() - j.Started > KeepFor).Select(j => j.Id).ToList();
+        foreach (var id in old) _jobs.TryRemove(id, out _);
+        foreach (var id in _jobs.Values.Where(j => j.Outcome is not null).OrderByDescending(j => j.Started).Skip(KeepJobs).Select(j => j.Id).ToList()) _jobs.TryRemove(id, out _);
+    }
+}

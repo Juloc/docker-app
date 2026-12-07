@@ -37,5 +37,8 @@ public sealed class ExceptionStore
         (await tx.QueryAsync("insert into stack_exceptions (id, stack, kind, value, target, read_only, below, granted_by, granted_at, note) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) on conflict do nothing returning id", r => r.GetGuid(0), ct,
             id, stack, g.Kind, g.Value, g.Target, g.ReadOnly, g.Below, grantedBy, at, note)).Count == 1;
 
+    /// <summary>Every exception of a stack that is forgotten (an install that is taken back, an uninstall).</summary>
+    public async ValueTask RemoveOfStackAsync(SqlTx tx, string stack, CancellationToken ct) => await tx.ExecAsync("delete from stack_exceptions where stack = $1", ct, stack);
+
     public async ValueTask RemoveAsync(SqlTx tx, Guid id, CancellationToken ct) => await tx.ExecAsync("delete from stack_exceptions where id = $1", ct, id);
 }

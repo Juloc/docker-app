@@ -16,7 +16,7 @@ public static class HistoryRules
     public static readonly string[] Failures =
     [
         "failed", "unhealthy", "protected", "not_found", "busy", "unreachable", "timeout", "cancelled", "refused", "bad_answer", "api_too_old", "self_unknown", "audit", "conflict",
-        "in_use", "container_running", "disk_full", "no_backup_dir", "copy_failed", "restore_failed", "exists", "expired", "no_tag", "interrupted", "other",
+        "in_use", "unsafe_compose", "not_confirmed", "db_exists", "db_not_configured", "not_running", "no_version", "install_busy", "container_running", "disk_full", "no_backup_dir", "copy_failed", "restore_failed", "exists", "expired", "no_tag", "interrupted", "other",
     ];
 
     public static string ParseFilter(string? text) => text is "actions" or "errors" ? text : "all";
@@ -37,6 +37,7 @@ public static class HistoryRules
     [
         "container.start", "container.stop", "container.restart", "container.remove", "stack.start", "stack.stop", "stack.restart", "stack.adopt", "volume.delete", "volume.restore", "volume.copy", "image.pull", "image.remove", "cleanup.run",
         "stack.update", "stack.rollback", "stack.exception_grant", "stack.exception_remove",
+        "app.install", "app.uninstall", "install.step.catalog", "install.step.database", "install.step.stack", "install.step.check", "install.step.start", "install.step.address", "install.step.stop", "install.step.forget",
     ];
 
     public static bool HasText(string action) => KnownActions.Contains(action);

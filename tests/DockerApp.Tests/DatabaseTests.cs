@@ -77,6 +77,15 @@ public sealed class SharedServer : IAsyncLifetime
         return names;
     }
 
+    /// <summary>A statement as the test's superuser inside one app database (to put a table where an install left one).</summary>
+    public async Task SuperInAsync(string database, string sql)
+    {
+        await using var conn = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(_super.ConnectionString) { Database = database, Pooling = false }.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     public async Task<T?> SuperScalarAsync<T>(string sql)
     {
         await using var conn = new NpgsqlConnection(_super.ConnectionString);

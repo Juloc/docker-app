@@ -34,6 +34,14 @@ public sealed class SharedDb(IConfiguration configuration) : IDisposable
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { unreadable = true; return null; }
     }
 
+    /// <summary>The host and port of the shared server as the installer reaches them (an app's settings name the same server); null when there is none. Never the user or the password.</summary>
+    public (string Host, int Port)? Server()
+    {
+        if (ConnectionString(out _) is not { } text) return null;
+        try { var b = new NpgsqlConnectionStringBuilder(text); return b.Host is { Length: > 0 } h ? (h.Split(',')[0], b.Port) : null; }
+        catch (Exception e) when (e is ArgumentException or FormatException) { return null; }
+    }
+
     /// <summary>There is a setting (readable or not).</summary>
     public bool Configured => ConnectionString(out var bad) is not null || bad;
 
