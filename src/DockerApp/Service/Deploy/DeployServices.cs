@@ -11,21 +11,21 @@ namespace DockerApp.Deploy;
 // (docs/V1-BUILD.md "Tables"): the permission of the service is the owner check, and no tool ever sees the settings of a version.
 
 /// <summary>The stacks the app keeps.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class ListStacks(DeployDesk desk, StackStore stacks) : Service<None, StackList>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
     protected override async ValueTask<Result<StackList>> Run(Call<None> c) => desk.List(await stacks.ListAsync(c.Sql, c.Ct));
 }
 
-/// <summary>What deploying a version of one stack would change (image references only) and why a real update might be refused.</summary>
+/// <summary>What deploying a version of one stack would change (image references only) and why a real update might be refused. It takes the input of the updates (the dump flag is ignored) so it is their preview: a refusal for lack of an approval carries this answer (TOOL-03).</summary>
 [Tool(Main = true)]
-public sealed class PlanStackUpdate(DeployDesk desk, StackStore stacks) : Service<PlanInput, StackPlan>
+public sealed class PlanStackUpdate(DeployDesk desk, StackStore stacks) : Service<UpdateInput, StackPlan>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
-    protected override Error? Validate(PlanInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
+    protected override Error? Validate(UpdateInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
 
-    protected override async ValueTask<Result<StackPlan>> Run(Call<PlanInput> c)
+    protected override async ValueTask<Result<StackPlan>> Run(Call<UpdateInput> c)
     {
         if (desk.Refuse(c.In.Stack) is { } refused) return refused;
         if (await stacks.FindAsync(c.Sql, c.In.Stack, c.Ct) is not { } row) return Error.NotFound();
@@ -38,7 +38,7 @@ public sealed class PlanStackUpdate(DeployDesk desk, StackStore stacks) : Servic
 [Tool(Main = true)]
 public sealed class UpdateStack(DeployDesk desk) : Service<UpdateInput, DeployStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Preview = typeof(PlanStackUpdate) };
     protected override Error? Validate(UpdateInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
     protected override async ValueTask<Result<DeployStarted>> Run(Call<UpdateInput> c) => await desk.UpdateAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, false, c.Ct);
 }
@@ -47,7 +47,7 @@ public sealed class UpdateStack(DeployDesk desk) : Service<UpdateInput, DeploySt
 [Tool(Main = true)]
 public sealed class UpdateStackGuarded(DeployDesk desk) : Service<UpdateInput, DeployStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Preview = typeof(PlanStackUpdate) };
     protected override Error? Validate(UpdateInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
     protected override async ValueTask<Result<DeployStarted>> Run(Call<UpdateInput> c) => await desk.GuardedAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, c.In.DumpTaken, false, c.Ct);
 }

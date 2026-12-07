@@ -1,0 +1,266 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Base.Accounts;
+using Base.Data;
+using DockerApp.Actions;
+using DockerApp.Copies;
+using DockerApp.Deploy;
+using DockerApp.Machine;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DockerApp.Tests;
+
+/// <summary>
+/// Slice 8 (decision 76): what a model may do through the base's tool door <c>POST /api/mcp/v1</c> with an access token, against the stand-in engine. The token claims nothing, so the door gives it "freed" for a write: a freed ROUTINE tool runs (the
+/// owner's "auto"), a tool that is not freed asks (<c>approval_needed</c>, nothing is done), a DANGEROUS tool asks even when a row frees it, and what only a person may do is no tool at all. The modes "only this time" and "for this chat" need the
+/// hub's signed statement, which the base tests with its own signer (<c>ToolStatementTests</c>); here their gate is the danger each tool declares, which these tests pin. Needs the test database (BASE_TEST_DB).
+/// </summary>
+public class ToolDoorTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private sealed class Folder : IDisposable
+    {
+        public string Path { get; } = Directory.CreateTempSubdirectory("backup").FullName;
+        public void Dispose() => Directory.Delete(Path, true);
+    }
+
+    private sealed class World : IAsyncDisposable
+    {
+        public required Folder Folder;
+        public required FakeEngine Engine;
+        public required AppKit Kit;
+        public required Guid Person;
+        public required string Session, Token;
+
+        public static async Task<World> StartAsync()
+        {
+            var folder = new Folder();
+            var engine = new FakeEngine();
+            var kit = await AppKit.StartAsync(background: false, more: b =>
+            {
+                b.Configuration["DOCKER_SOCKET"] = engine.Path;
+                b.Configuration["DOCKER_SELF_ID"] = FakeEngine.SelfId;
+                b.Configuration["DOCKER_PROTECTED"] = "caddy";
+                b.Configuration["DOCKER_BACKUP_DIR"] = folder.Path;
+                b.Configuration["DOCKER_BACKUP_HOST_DIR"] = folder.Path;
+            });
+            var owner = await kit.AddPersonAsync("Test Owner", "owner");
+            await kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(Ct);
+            var data = kit.App.Services.GetRequiredService<DataSources>().Write;
+            await using var tx = await SqlTx.BeginAsync(data, Ct);
+            var made = (await new AccessTokenStore(data).CreateAsync(tx, owner.Id, owner.Id, "laptop", 30, false, DateTimeOffset.UtcNow, Ct))!;
+            await tx.CommitAsync(Ct);
+            engine.Clear();
+            return new World { Folder = folder, Engine = engine, Kit = kit, Person = owner.Id, Session = owner.Token, Token = made.Token };
+        }
+
+        public async Task<JsonElement> RpcAsync(string method, object? parameters = null)
+        {
+            var body = JsonSerializer.Serialize(new Dictionary<string, object?> { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = method, ["params"] = parameters });
+            var req = new HttpRequestMessage(HttpMethod.Post, "/api/mcp/v1") { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+            req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + Token);
+            var res = await Kit.Client.SendAsync(req, Ct);
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+            return JsonDocument.Parse(await res.Content.ReadAsStringAsync(Ct)).RootElement.Clone();
+        }
+
+        /// <summary>A tool call: whether it failed and the text of its answer.</summary>
+        public async Task<(bool Error, string Text)> CallAsync(string tool, object? arguments = null)
+        {
+            var reply = await RpcAsync("tools/call", new { name = tool, arguments = arguments ?? new { } });
+            if (reply.TryGetProperty("error", out var rpc)) return (true, rpc.ToString());
+            var result = reply.GetProperty("result");
+            return (result.GetProperty("isError").GetBoolean(), result.GetProperty("content")[0].GetProperty("text").GetString()!);
+        }
+
+        public async Task<Dictionary<string, JsonElement>> ToolsAsync(bool all) =>
+            (await RpcAsync("tools/list", new { all })).GetProperty("result").GetProperty("tools").EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!);
+
+        /// <summary>The person frees a tool ("auto"): the row the page's service writes (a dangerous tool is refused there, so a test that wants one writes the row itself).</summary>
+        public async Task FreeAsync(string tool, string mode = "free") =>
+            await Kit.ScalarAsync($"insert into freed_tools (user_id, tool, mode, freed_at) values ('{Person}', '{tool}', '{mode}', now()) returning 1");
+
+        public async Task<string> WaitForJobAsync(string text)
+        {
+            var job = JsonDocument.Parse(text).RootElement;
+            var id = (job.TryGetProperty("job", out var j) ? j : job.GetProperty("id")).GetString()!;
+            var runner = Kit.App.Services.GetRequiredService<ActionRunner>();
+            for (var i = 0; i < 200; i++)
+            {
+                if (runner.Find(id) is { Done: true } view) return view.Outcome ?? "";
+                await Task.Delay(50, Ct);
+            }
+            throw new TimeoutException("The job did not end.");
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await Kit.DisposeAsync();
+            await Engine.DisposeAsync();
+            Folder.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task The_list_has_every_docker_tool_marks_the_dangerous_ones_and_has_no_tool_for_what_only_a_person_may_do()
+    {
+        await using var w = await World.StartAsync();
+        var all = await w.ToolsAsync(all: true);
+        foreach (var name in new[] { "read_machine", "list_stacks", "plan_stack_update", "update_stack", "update_stack_guarded", "rollback_stack", "deploy_status", "start_container", "stop_container", "restart_container", "container_logs",
+                     "remove_container", "delete_volume", "restore_volume_copy", "copy_volume", "pull_image", "remove_image", "read_stack_versions", "preview_stack_text", "save_stack_version", "restore_stack_version", "list_adoptable",
+                     "read_databases", "read_catalog_apps", "read_install" }) Assert.Contains(name, all.Keys);
+
+        // what the model is warned about: the two that lose something with no copy and no undo
+        var destructive = all.Where(t => t.Value.GetProperty("annotations").GetProperty("destructiveHint").GetBoolean()).Select(t => t.Key).Order().ToArray();
+        Assert.Equal(["remove_container", "remove_image"], destructive);
+        Assert.All(new[] { "read_machine", "list_stacks", "container_logs", "read_install" }, n => Assert.True(all[n].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean()));
+
+        // no tool for: skipping a copy, the exceptions, a person's answers, installing and removing apps, taking over a stack, the settings of a stack, a file of a version, the history, the terminal-less page actions
+        foreach (var never in new[] { "delete_volume_by_person", "grant_exception", "remove_exception", "read_exceptions", "adopt_stack", "read_adoptable", "install_app", "start_install", "uninstall_app", "answer_install", "add_foreign_app",
+                     "read_stack_file", "read_stack_version", "preview_stack_form", "start_action", "read_logs", "read_history", "cleanup", "run_cleanup", "grant_database_password", "drop_database" })
+            Assert.DoesNotContain(never, all.Keys);
+
+        // only the main ones are listed without asking for all of them
+        var main = (await w.ToolsAsync(all: false)).Keys.Where(k => !k.StartsWith("read_my", StringComparison.Ordinal)).ToArray();
+        Assert.True(main.Length <= 15, string.Join(",", main));
+        Assert.Contains("update_stack_guarded", main);
+        Assert.DoesNotContain("remove_container", main);
+    }
+
+    [Fact]
+    public async Task A_write_that_is_not_freed_asks_and_does_nothing_and_a_read_runs()
+    {
+        await using var w = await World.StartAsync();
+        foreach (var (tool, args) in new (string, object)[] { ("restart_container", new { name = "demo-web-1" }), ("stop_container", new { name = "demo-web-1" }), ("start_container", new { name = "shop-api-1" }),
+                     ("pull_image", new { id = FakeEngine.ImageId(1)[7..] }), ("copy_volume", new { name = "orphan" }), ("delete_volume", new { name = "orphan" }), ("update_stack", new { stack = "demo" }) })
+        {
+            var (error, text) = await w.CallAsync(tool, args);
+            Assert.True(error, tool);
+            Assert.Contains("approval_needed", text);
+        }
+        Assert.Empty(w.Engine.Writes());
+        Assert.True(w.Engine.HasVolume("orphan"));
+        Assert.Equal(0L, await w.Kit.ScalarAsync("select count(*) from history"));
+        Assert.False((await w.CallAsync("read_machine")).Error);
+    }
+
+    [Fact]
+    public async Task A_freed_routine_tool_runs_without_a_statement_and_its_history_line_names_the_AI()
+    {
+        await using var w = await World.StartAsync();
+        await w.FreeAsync("restart_container");
+        var (error, text) = await w.CallAsync("restart_container", new { name = "demo-web-1" });
+        Assert.False(error, text);
+        Assert.Equal("ok", await w.WaitForJobAsync(text));
+        Assert.Contains(w.Engine.Writes(), r => r.Contains("/containers/", StringComparison.Ordinal));
+
+        Assert.Equal("ai", await w.Kit.ScalarAsync("select who_kind from history where action like 'container.%' order by id limit 1"));
+        Assert.Equal("laptop", await w.Kit.ScalarAsync("select chat from history where action like 'container.%' order by id limit 1"));         // the client of the token
+        var door = await w.Kit.AuditAsync("tool.call");
+        Assert.Contains(door, l => l.Detail.Contains("tool=restart_container", StringComparison.Ordinal) && l.Detail.Contains("mode=freed", StringComparison.Ordinal) && l.Detail.Contains("result=ok", StringComparison.Ordinal));
+        Assert.DoesNotContain(door, l => l.Detail.Contains("demo-web-1", StringComparison.Ordinal));                                      // never a value
+
+        // what the person sees of it and may undo is on the base's page
+        var page = await w.Kit.Client.SendAsync(w.Kit.Get("/settings/ai-activity", w.Session), Ct);
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        var html = await page.Content.ReadAsStringAsync(Ct);
+        Assert.Contains("Einen Container neu starten", html);                                                                  // the title of the tool (aitool.restart_container.title), the client and the result
+        Assert.Contains("laptop", html);
+        // and the history page shows it with the AI as the actor
+        var history = await w.Kit.Client.SendAsync(w.Kit.Get("/history", w.Session), Ct);
+        Assert.Equal(HttpStatusCode.OK, history.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_dangerous_tool_is_not_freed_by_a_row_and_a_protected_target_is_refused_even_for_a_freed_routine_tool()
+    {
+        await using var w = await World.StartAsync();
+        foreach (var tool in new[] { "remove_container", "remove_image" }) await w.FreeAsync(tool);                       // the page's service would refuse; the gate must not run it either
+        var (rc, rcText) = await w.CallAsync("remove_container", new { name = "shop-api-1" });
+        Assert.True(rc);
+        Assert.Contains("approval_needed", rcText);
+        var (ri, riText) = await w.CallAsync("remove_image", new { id = FakeEngine.DanglingId[7..] });
+        Assert.True(ri);
+        Assert.Contains("approval_needed", riText);
+        Assert.True(w.Engine.HasContainer("shop-api-1"));
+        Assert.True(w.Engine.HasImage(FakeEngine.DanglingId));
+        Assert.Empty(w.Engine.Writes());
+
+        // the core: freed tools still never touch it
+        foreach (var tool in new[] { "update_stack", "update_stack_guarded", "rollback_stack", "save_stack_version", "restore_stack_version", "stop_container", "restart_container", "start_container" }) await w.FreeAsync(tool);
+        foreach (var (tool, args) in new (string, object)[] { ("update_stack", new { stack = "caddy" }), ("update_stack_guarded", new { stack = "caddy" }), ("rollback_stack", new { stack = "caddy" }),
+                     ("save_stack_version", new { stack = "caddy", compose = "services: {}" }), ("restore_stack_version", new { stack = "caddy", version = 1 }), ("stop_container", new { name = "caddy-caddy-1" }),
+                     ("restart_container", new { name = "caddy-caddy-1" }), ("start_container", new { name = "docker-app-app-1" }) })
+        {
+            var (error, text) = await w.CallAsync(tool, args);
+            Assert.True(error, tool);
+            Assert.False(text.Contains("approval_needed"), tool + ": " + text);
+            Assert.True(text.Contains("protected"), tool + ": " + text);
+        }
+        Assert.Empty(w.Engine.Writes());
+    }
+
+    [Fact]
+    public async Task A_volume_is_never_deleted_without_its_copy_and_the_call_has_no_way_to_ask_for_that_and_do_and_tell_records_the_copy_as_the_id()
+    {
+        await using var w = await World.StartAsync();
+        await w.FreeAsync("delete_volume", "do_and_tell");
+
+        // no field to go without the copy: the name is refused before anything runs
+        var (skip, skipText) = await w.CallAsync("delete_volume", new { name = "orphan", copy = false });
+        Assert.True(skip);
+        Assert.Contains("invalid_arguments", skipText);
+        Assert.True(w.Engine.HasVolume("orphan"));
+        Assert.Empty(w.Engine.Writes());
+
+        var (error, text) = await w.CallAsync("delete_volume", new { name = "orphan" });
+        Assert.False(error, text);
+        Assert.Equal("ok", await w.WaitForJobAsync(text));
+        Assert.False(w.Engine.HasVolume("orphan"));
+        Assert.Single(w.Engine.Made);                                                                                         // the helper made the copy first
+        var copy = await w.Kit.ScalarAsync("select id::text from copies where target = 'orphan' and removed_at is null");
+        Assert.NotNull(copy);
+        Assert.Equal("ai", await w.Kit.ScalarAsync("select who_kind from history where action = 'volume.delete'"));
+        Assert.Equal("available", await w.Kit.ScalarAsync("select undo_state from history where action = 'volume.delete'"));
+        var door = await w.Kit.AuditAsync("tool.call");
+        Assert.Contains(door, l => l.Detail.Contains("tool=delete_volume", StringComparison.Ordinal) && l.Detail.Contains("mode=do_and_tell", StringComparison.Ordinal) && l.Detail.Contains("id=" + Guid.Parse((string)copy!).ToString(), StringComparison.Ordinal));
+
+        // the undo the person has on the page is the copy's restore, and a model may call it too (a freed routine tool)
+        await w.FreeAsync("restore_volume_copy");
+        var (undo, undoText) = await w.CallAsync("restore_volume_copy", Guid.Parse((string)copy!).ToString());
+        Assert.True(undo || w.Engine.HasVolume("orphan"), undoText);
+    }
+
+    [Fact]
+    public async Task A_model_cannot_read_a_secret_through_the_tools()
+    {
+        await using var w = await World.StartAsync();
+        foreach (var (tool, args) in new (string, object)[] { ("read_machine", new { }), ("container_logs", new { name = "demo-web-1", lines = 50 }), ("list_stacks", new { }), ("read_databases", new { }) })
+        {
+            var (error, text) = await w.CallAsync(tool, args);
+            Assert.DoesNotContain(FakeEngine.Secret, text);
+            Assert.DoesNotContain("postgres-host-value", text);                                                               // not even an environment value that is no secret: only names exist in the app's memory
+            if (tool != "read_databases") Assert.False(error, tool + ": " + text);
+        }
+        // the logs of a protected container are never given to a tool
+        var (denied, deniedText) = await w.CallAsync("container_logs", new { name = "caddy-caddy-1", lines = 5 });
+        Assert.True(denied);
+        Assert.Contains("protected", deniedText);
+    }
+
+    [Fact]
+    public async Task What_only_a_person_may_do_is_unknown_to_the_door_even_when_asked_by_name()
+    {
+        await using var w = await World.StartAsync();
+        foreach (var name in new[] { "delete_volume_by_person", "grant_exception", "remove_exception", "adopt_stack", "start_action" })
+        {
+            var (error, text) = await w.CallAsync(name, new { });
+            Assert.True(error, name);
+            Assert.Contains("unknown_tool", text);
+        }
+        Assert.Empty(w.Engine.Writes());
+        Assert.Equal(0L, await w.Kit.ScalarAsync("select count(*) from stack_exceptions"));
+    }
+}

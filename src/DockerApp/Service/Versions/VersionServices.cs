@@ -32,7 +32,7 @@ public sealed class ReadStackVersions(StackStore stacks, DeployDesk desk) : Serv
 }
 
 /// <summary>One version's file, with the difference to the one that runs. A file can hold a secret that somebody wrote into it, so it is for the page, not a tool.</summary>
-[NoTool("the file of a version can hold a secret that was written into it; a model reads a stack through its tools of slice 8")]
+[NoTool("the file of a version can hold a secret that was written into it; a model reads a stack through list_stacks, read_stack_versions and preview_stack_text")]
 public sealed class ReadStackVersion(StackStore stacks, DeployDesk desk) : Service<StackVersionIn, VersionView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
@@ -51,7 +51,7 @@ public sealed class ReadStackVersion(StackStore stacks, DeployDesk desk) : Servi
 }
 
 /// <summary>The file a stack is edited from (the version that runs) and the form of it. For the page: a file is shown whole.</summary>
-[NoTool("the file of a version can hold a secret that was written into it; a model reads a stack through its tools of slice 8")]
+[NoTool("the file of a version can hold a secret that was written into it; a model reads a stack through list_stacks, read_stack_versions and preview_stack_text")]
 public sealed class ReadStackFile(StackStore stacks, DeployDesk desk) : Service<StackName, StackFile>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");

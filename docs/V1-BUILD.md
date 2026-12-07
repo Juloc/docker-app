@@ -55,7 +55,7 @@ Every statement names the stack or the person as DATA-03 asks; the app is a sing
 | 5 | **5 done (2026-12-07, [DECISIONS 73](DECISIONS.md), [INSTALL-CONTRACT](INSTALL-CONTRACT.md)):** Install: the call from the JulOS store, database on the shared server, progress, address proposal to Caddy; add a foreign program with check and AI review | a family app and a foreign program installed against the fakes |
 | 6 | **6 done (2026-12-07, [DECISIONS 74](DECISIONS.md), [UPDATES-CONTRACT](UPDATES-CONTRACT.md)):** Updates: registry check with notes, "fetch newest", the update window for everything with copy, health check and way back; the core through the machine's core program; waits a night while JulOS is in use (decision 63) | an update and a failed update taken back, against the fakes |
 | 7 | **7 done (2026-12-07, [DECISIONS 75](DECISIONS.md)):** Events and messages: Docker events (crash, out of memory, unhealthy, restart loop) into history and "needs a look"; the messages wait in an outbox behind one seam until the base has a client for JulOS | a crash, an out-of-memory kill, an own stop that is no alarm, a restart loop, a lost stream, against the fakes |
-| 8 | AI access: the tools with "only this time" and "auto"; "for this chat" when the base has it | the tool door answers, refusals tested |
+| 8 | **8 done (2026-12-07, [DECISIONS 76](DECISIONS.md)):** AI access: every tool through the base's tool door with the three levels ("only this time" = the hub's approved statement, "for this chat" = mode `chat`, "auto" = the person's freed tool); two tools are dangerous; the table of every tool and every `[NoTool]` is in the "Slice 8" section | the tool door answers, refusals tested (`ToolDoorTests`) |
 | 9 | Terminal: a live exec session as a JulOS tile, recorded; in "auto" an AI may open one itself, recorded and told (decision 64) | |
 | 10 | The move: every running stack adopted, five real deploys, Dockhand stopped 14 days, then removed with the owner's yes | on the machine, with the owner |
 
@@ -139,3 +139,40 @@ Built: `/containers` (all shown containers; chips All, Running, Stopped, Needs a
 - **Left:** a sender (above); no message when an event is resolved ("back to normal"); an event has no detail (exit code, the last log lines): the container's page has them; the settings are one set for all containers (no per-stack mute); events are not kept apart from the history (their lines stay as long as the history does).
 - **Not tried:** a real Docker (the stream, the order of `kill`, `die` and `stop` that the classifier relies on, and `health_status: unhealthy` are as Docker documents them and as the stand-in sends them, never seen from a real engine), a real JulOS, the pages in a browser at 375 px and wide, light and dark (no Docker here for the walkthrough, which did not run); a reconnect after a real engine restart.
 
+## Slice 8: what was built, and what is left
+
+**The three levels are the base's, nothing of the app's own** (RULES TOOL-03, decision 76). A tool call comes in one of four ways and the base's `ToolGate` decides before the service runs:
+
+| The owner's word (decision 52) | The base's mode | Who says it | Runs |
+|---|---|---|---|
+| "Nur diesmal" (this call, these values) | `approved` | the hub's signed statement, with a fingerprint of the arguments | a routine tool; a DANGEROUS tool only with `stp: true` (a fresh second factor of the person) |
+| "Für diesen Chat" | `chat` (decision 394, dev.12 on; the app is on dev.15) | the hub's statement with the chat, this app's id and the end of the yes (24 hours at most) | every ROUTINE write; never a dangerous one |
+| "Auto" | `freed` | the app's own list `freed_tools` (page `/settings/ai-tools`); a token with no statement is always this mode | a routine tool the person freed (`free`), or `do_and_tell` for a tool that names its undo; never a dangerous one |
+
+Everything else asks (`approval_needed`, with the preview of the tool where it names one: the three update tools show `plan_stack_update`). The app has no list of its own, no default of freed tools (the person frees them, with a fresh confirmation, AUTH-15) and no switch per AI client (that is JulOS's: its trust switch, TOOL-STATEMENTS.md).
+
+**Every service of the app, by mark** (the audit; `Main` marks the tools listed without asking for all of them):
+
+| Tool | Op, permission | Danger | Main | Why |
+|---|---|---|---|---|
+| `read_machine`, `read_databases`, `list_stacks`, `plan_stack_update`, `deploy_status`, `container_logs`, `read_stack_versions`, `list_adoptable`, `read_catalog_apps`, `read_install` | Read, `docker.read` | none | `read_machine`, `read_databases`, `list_stacks`, `plan_stack_update`, `deploy_status` (nine Main tools in all with the four marked below) | reads: no approval; no environment value, no `.env`, no file of a version; the logs of a protected container are closed; `ToolAnswer` takes anything shaped like a secret out |
+| `start_container`, `stop_container`, `restart_container` | Execute, `docker.write` | routine | no | nothing is lost; a protected container or one of a protected project is refused at once (`protected`, new in slice 8: before it was a job that refused) |
+| `pull_image`, `copy_volume` | Execute, `docker.write` | routine | no | they only add |
+| `delete_volume` | Execute, `docker.write` | routine, `Undo = restore_volume_copy` | no | the copy is made first and cannot be skipped (no field for it; an unknown field is `invalid_arguments`); the person's own `do_and_tell` entry works, the undo is the copy's restore (decision 52 says: copy first, so routine) |
+| `restore_volume_copy` | Execute, `docker.write` | routine | no | the undo of `delete_volume` (the base needs it to be a tool) |
+| `update_stack`, `update_stack_guarded`, `rollback_stack` | Execute, `docker.write` | routine | the first two | the old version stays in the history; a protected or core stack is refused (`protected`); a stack with a health check takes only the guarded one |
+| `save_stack_version`, `restore_stack_version` | Execute, `docker.write` | routine | the first | a new version, rolled out like an update; the check refuses what a model may not do; a core stack is refused |
+| `preview_stack_text` | Execute, `docker.write` | routine | yes | it runs Compose on text a model wrote, so it is not a plain read; it changes nothing |
+| **`remove_container`** | Execute, `docker.write` | **dangerous** | no | a loose container is lost, there is no copy and no undo |
+| **`remove_image`** | Execute, `docker.write` | **dangerous** | no | comes back only while the registry still has the tag; nothing to copy |
+
+**Not tools** (`[NoTool]`, with its reason in the code): `DeleteVolumeByPerson` (only a person may skip the copy), `ReadExceptions`, `GrantException`, `RemoveException` (only a person widens a stack), `AdoptStack`, `ReadAdoptable` (the person's look first), `ReadStackFile`, `ReadStackVersion`, `PreviewStackForm` (a file can hold a secret; the form is the page's), the install and uninstall services, the foreign program and the answer of a question (the person's or the store's act), `StartAction`, `StartBatch` and the clean-up (page forms; a model has the single tools), the database services that hand out or drop (secret, step-up), `ReadLogs` of the page, `ReadHistory`, the events and the settings and every `Read*` that only feeds a page. A core stack is never changed by a tool, whatever the mode: the deploy rules refuse it (`DeployDesk.Refuse`), and `ToolDoorTests` proves it with every write tool freed.
+
+**Every write is seen.** The history line of a tool's action has `who_kind = ai` (`Actor.Of`: anything but the browser), the client of the token or the hub as the chat column, and the line of the door (`tool.call`, with `mode=` and the id, never a value) is on the base's `/settings/ai-activity` ("Was meine KI getan hat"), where a `do_and_tell` call has its Undo.
+
+**Left / open points for the base** (told to the base chief, nothing built around them):
+- **The hub's signer is not in the app's tests.** `ToolStatementTests` and `TestHub` live in the base's repository, not in the `base/` copy, so `approved` and `chat` are tested here only by the danger each tool declares and by the gate's table in the base; a template for the app tests (`TestHub` with a `Statement(sub, tool, args, mode)` helper) would let every app test a chat statement against a dangerous tool.
+- **A delete of something that is not a row.** TOOL-06's archive and restore (`c.Archive`, `ServiceInfo.Restore`) are for rows of the app's database; a volume's copy is a file, so `delete_volume` uses the copy (a table of this app, 7 days) and `Undo`, and the change is recorded by the base as a plain row. A hook for "the archive is outside the database" would let the page `/settings/ai-activity` show the copy as the archived thing.
+- **`do_and_tell` and the undo's input.** The undo takes the copy's id, which `delete_volume` answers as `Id`; this works, and is the one use of the contract here.
+- **`remove_container` of a protected container** is refused by the job, not at once (the tools of start, stop and restart refuse at once; `remove_container` has only the runner): a small follow-up.
+- **Not tried:** a real hub statement (`approved`, `chat`) against these tools; a real JulOS with its trust switch; the pages `/settings/ai-tools` and `/settings/ai-activity` in a browser at 375 px and wide (the base's own pages, no change here); a real Docker.

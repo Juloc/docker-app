@@ -652,7 +652,7 @@ copies.settings.card = Kopien von Volumes
 copies.keep_days = Kopien aufbewahren (Tage)
 copies.keep_days_hint = Eine Kopie, die vor dem Löschen eines Volumes gemacht wurde, wird nach so vielen Tagen gelöscht (1 bis 90).
 aitool.remove_container.title = Einen Container entfernen
-aitool.remove_container.text = Entfernt einen gestoppten Container, der nicht geschützt ist.
+aitool.remove_container.text = Entfernt einen gestoppten Container, der nicht geschützt ist. Ein einzelner geht für immer verloren: fragt immer.
 aitool.delete_volume.title = Ein Volume löschen
 aitool.delete_volume.text = Löscht ein Volume, das kein Container nutzt, nach einer Kopie, die einige Tage bleibt.
 aitool.restore_volume_copy.title = Ein Volume aus einer Kopie zurückholen
@@ -768,9 +768,9 @@ history.action.cleanup.run = Aufgeräumt
 aitool.pull_image.title = Ein Image laden
 aitool.pull_image.text = Lädt ein Image anhand seines Namens aus der Registry; nichts wird entfernt.
 aitool.remove_image.title = Ein Image entfernen
-aitool.remove_image.text = Entfernt ein Image, das kein Container nutzt; es lässt sich wieder laden.
+aitool.remove_image.text = Entfernt ein Image, das kein Container nutzt; es lässt sich nur wieder laden, solange die Registry es noch hat: fragt immer.
 aitool.copy_volume.title = Ein Volume kopieren
-aitool.copy_volume.text = Kopiert die Dateien eines Volumes in ein neues Volume; das Original bleibt.
+aitool.copy_volume.text = Kopiert den Inhalt eines Volumes in eine Datei im Sicherungsordner, die einige Tage bleibt; das Volume bleibt.
 
 # Ausnahmen je Stack (Slice 3c, DECISIONS 71)
 stack.tab_exceptions = Ausnahmen

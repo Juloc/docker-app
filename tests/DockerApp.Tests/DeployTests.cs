@@ -135,7 +135,7 @@ public class DeployTests
         Assert.Equal("protected", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("julos"))).Error!.Code);
         Assert.Equal("protected", (await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("caddy"))).Error!.Code);
         Assert.Equal("protected", (await rig.CallAsync<RollbackStack, StackInput, DeployStarted>(new("julos"))).Error!.Code);
-        Assert.Equal("protected", (await rig.CallAsync<PlanStackUpdate, PlanInput, StackPlan>(new("julos"))).Error!.Code);
+        Assert.Equal("protected", (await rig.CallAsync<PlanStackUpdate, UpdateInput, StackPlan>(new("julos"))).Error!.Code);
         Assert.Equal("protected", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("docker-app"))).Error!.Code);        // a core stack is never a tool's
         Assert.Equal("protected", (await rig.CallAsync<StopContainer, ContainerInput, ActionId>(new("julos"))).Error!.Code);
         Assert.Empty(rig.Compose.Commands());
@@ -285,7 +285,7 @@ public class DeployTests
         await using var rig = await StartAsync();
         await rig.SeedAsync();
         rig.Compose.Config(Rendered(New));
-        var plan = await rig.CallAsync<PlanStackUpdate, PlanInput, StackPlan>(new("demo", 2));
+        var plan = await rig.CallAsync<PlanStackUpdate, UpdateInput, StackPlan>(new("demo", 2));
         Assert.True(plan.Error is null, plan.Error?.Code);
         Assert.Equal(2, plan.Value!.Version);
         Assert.True(plan.Value.Baseline);

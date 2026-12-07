@@ -30,13 +30,13 @@ internal static class Jobs
 }
 
 /// <summary>
-/// Removes one stopped container (never a running one, never a protected one). Nothing is copied: a container of a stack is made again from the stack's file; a loose one is lost, and the question says so. It carries no undo; the owner may free it
-/// for the chief's key like the other routine tools (TOOL-03).
+/// Removes one stopped container (never a running one, never a protected one). Nothing is copied: a container of a stack is made again from the stack's file; a loose one is lost, and the question says so. It has no copy and no undo, so
+/// it is DANGEROUS (SVC-02, TOOL-03, slice 8, decision 76): it is never freed and never covered by a chat's yes; it runs only when the person approves this very call (the hub's statement with the fresh second factor).
 /// </summary>
 [Tool]
 public sealed class RemoveContainer(ActionRunner runner) : Service<ContainerInput, ActionId>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
 
     protected override Error? Validate(ContainerInput input) => EngineNames.IsPlain(input.Name) ? null : Error.Invalid("invalid", "That is not a container name.");
 
