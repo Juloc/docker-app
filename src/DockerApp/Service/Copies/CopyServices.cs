@@ -79,6 +79,19 @@ public sealed class DeleteVolumeByPerson(ActionRunner runner) : Service<DeleteVo
     }
 }
 
+/// <summary>
+/// Makes a copy of one volume that stays (slice 3b): nothing is deleted. The file is kept for the days of the setting (decision 62) and the answer names the copy. Refused when the backup folder is not set or has no room. Routine: it only adds a file.
+/// </summary>
+[Tool]
+public sealed class CopyVolume(ActionRunner runner) : Service<VolumeName, VolumeJob>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override Error? Validate(VolumeName input) => input.Check();
+
+    protected override ValueTask<Result<VolumeJob>> Run(Call<VolumeName> c) => Jobs.Start(runner, c, Ids.New(), "copy", c.In.Name, copy: true);
+}
+
 /// <summary>Puts a copy back as the volume it was (the undo of <see cref="DeleteVolume"/>): the copy must still be kept and the name free. The id is the copy's.</summary>
 [Tool]
 public sealed class RestoreVolumeCopy(ActionRunner runner) : Service<Guid, VolumeJob>

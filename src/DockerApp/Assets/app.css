@@ -243,3 +243,26 @@
 /* the tick box of a question that stands beside its form (the copy before a deletion) */
 .check.dk-copy { align-items: flex-start; }
 .check.dk-copy .field-hint { white-space: normal; overflow: visible; text-overflow: clip; }
+
+/* the several-at-once bar (slice 3b, decision 70): the boxes of a list's rows and the bar of the ticked rows, on a wide screen only. STOPGAP for the base (CODE-07). The bar shows once a box is ticked and counts them with a CSS counter (a page may not write script
+   for it); the bar comes after the table in the markup so the counter has counted when it is drawn, and the flex order puts it on top. */
+.dk-xi, .dk-sel { display: none; }
+.dk-chk { -webkit-appearance: none; appearance: none; position: relative; width: 16px; height: 16px; margin: 0; border-radius: 4px; background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line-strong); cursor: pointer; vertical-align: middle; }
+.dk-chk:hover { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.dk-chk:checked, .dk-chk:indeterminate { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.dk-chk:checked::after { content: ""; position: absolute; left: 5px; top: 1px; width: 4px; height: 9px; border: solid var(--accent-ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.dk-chk:focus-visible { outline: none; box-shadow: var(--ring); }
+.dk-chk[hidden] { display: none; }
+.table.dense .c-sel { width: 1%; padding-right: 0; }
+.dk-bulk { counter-reset: picked; display: flex; flex-direction: column; }
+.dk-bulk > .dk-dpanel-h { order: -3; }
+.dk-bulk > .dk-bar { order: -2; }
+.dk-bulk > .dk-sel { order: -1; }
+.dk-bulk .dk-chk:checked { counter-increment: picked; }
+.dk-sel-n b::before { content: counter(picked); }
+@media (min-width: 1024px) {
+  .shell .dk-bulk:has(.dk-chk[name="t"]:checked) > .dk-sel { display: flex; align-items: center; gap: 6px; padding: 4px 10px; min-height: 36px; background: color-mix(in oklab, var(--accent) 6%, transparent); }
+  .shell .dk-sel .btn { margin: 0; align-self: center; }
+  .shell .dk-sel-n { margin-right: 4px; white-space: nowrap; }
+  .shell .table.dense tbody tr:has(.dk-chk:checked) > td { background: color-mix(in oklab, var(--accent) 9%, transparent); }
+}

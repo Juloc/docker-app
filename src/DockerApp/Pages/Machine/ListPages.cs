@@ -27,7 +27,7 @@ public sealed class ContainersPage(ReadContainers read) : Page
     {
         page.Title("containers.title").Sub("containers.sub");
         var region = new LiveRegion(LiveNames.RegionContainers, ContainersPart.Address(_state, _query), LiveNames.StreamMachine, ContainerBodies.List(_view, _canWrite));
-        page.Add(new El(Tag.Section, new ListBar("/containers", _query, "containers.search", _state is null ? [] : [("f", _state)], ContainerBodies.StateChips(_view, _state, _query)), region).Class("panel").Class("table-panel"));
+        page.Add(new El(Tag.Section, new ListBar("/containers", _query, "containers.search", _state is null ? [] : [("f", _state)], ContainerBodies.StateChips(_view, _state, _query)), _canWrite ? BulkBar.For("containers") : new Text(""), region).Class("panel").Class("table-panel").Class("dk-bulk"));
         page.Add(new EngineLine(_view.At, _view.Catalog));
     }
 }
@@ -58,15 +58,17 @@ public sealed class ContainersPart(ReadContainers read) : Part
     public override IComponent Define() => ContainerBodies.List(_view, _canWrite);
 }
 
-/// <summary>The list of the images (read only): a search and the dense table. The images are counted every five minutes, and the page says when.</summary>
+/// <summary>The list of the images: a search and the dense table, with a button to fetch an image again, one to remove it and a link to the clean-up (slice 3b). The images are counted every five minutes, and the page says when.</summary>
 [Page("/images", "docker.read")]
 public sealed class ImagesPage(ReadImages read) : Page
 {
     private ImagesView _view = ImagesView.NotRead;
     private string? _query;
+    private bool _canWrite;
 
     public override async ValueTask Load(PageContext c)
     {
+        _canWrite = c.Allows("docker.write");
         _query = c.Query("q") is { Length: > 0 and <= 80 } q ? q : null;
         var result = await c.Run(read, new ImageFilter(_query));
         if (!result.Ok) { c.Fail(result.Error!); return; }
@@ -76,7 +78,8 @@ public sealed class ImagesPage(ReadImages read) : Page
     public override void Define(PageBody page)
     {
         page.Title("images.title").Sub("images.sub");
-        page.Add(new El(Tag.Section, new ListBar("/images", _query, "images.search", [], null), StoreBodies.Images(_view)).Class("panel").Class("table-panel"));
+        if (_canWrite) page.Action(new LinkButton("/cleanup", "cleanup.link", ButtonKind.Tonal) { IconName = "trash" });
+        page.Add(new El(Tag.Section, new ListBar("/images", _query, "images.search", [], null), _canWrite ? BulkBar.For("images") : new Text(""), StoreBodies.Images(_view, _canWrite)).Class("panel").Class("table-panel").Class("dk-bulk"));
     }
 }
 
@@ -100,6 +103,6 @@ public sealed class VolumesPage(ReadVolumes read) : Page
     public override void Define(PageBody page)
     {
         page.Title("volumes.title").Sub("volumes.sub");
-        page.Add(new El(Tag.Section, new ListBar("/volumes", _query, "volumes.search", [], null), StoreBodies.Volumes(_view, _canWrite)).Class("panel").Class("table-panel"));
+        page.Add(new El(Tag.Section, new ListBar("/volumes", _query, "volumes.search", [], null), _canWrite ? BulkBar.For("volumes") : new Text(""), StoreBodies.Volumes(_view, _canWrite)).Class("panel").Class("table-panel").Class("dk-bulk"));
     }
 }

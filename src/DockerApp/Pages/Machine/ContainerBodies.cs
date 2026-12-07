@@ -47,7 +47,7 @@ public static class ContainerBodies
             new("col.stack", PhoneHide: true), new("col.image", PhoneHide: true, Wide: true), new("col.state"), new("col.health", PhoneHide: true), new("col.cpu", Num: true, PhoneHide: true), new("col.ram", Num: true, PhoneHide: true),
             new("col.ports", PhoneHide: true, Wide: true), new("col.uptime", PhoneHide: true, Wide: true),
         ];
-        return new DenseTable<ContainerLine>("containers.label", "col.name", columns, lines, l => Row(l, host, canWrite), actions: canWrite);
+        return new DenseTable<ContainerLine>("containers.label", "col.name", columns, lines, l => Row(l, host, canWrite), actions: canWrite, tickForm: canWrite ? BulkBar.FormId("containers") : null);
     }
 
     private static IComponent StackLink(string stack) =>
@@ -62,7 +62,7 @@ public static class ContainerBodies
         return new DenseRow("/containers/" + c.Name, new Text(c.Name),
             [StackLink(l.Stack), Mono(ImageText(c)), new StateTag(l.Tag), new T(Display.HealthKey(c.Health)), cpu, mem, ports.Length > 0 ? Mono(ports) : new Text("–"), c.Running ? new AgoText(c.StartedAt) : new Text("–")],
             l.CanAct && canWrite ? new RowActions("/containers/" + c.Name, c.Running, removable: true) : null, new StateTag(l.Tag),
-            new El(Tag.Span, new Text(l.Stack == StackMath.Apps ? "" : l.Stack + " · "), new Text(Display.ShortImage(c.Image))));
+            new El(Tag.Span, new Text(l.Stack == StackMath.Apps ? "" : l.Stack + " · "), new Text(Display.ShortImage(c.Image))), Tick: l.CanAct && canWrite ? c.Name : null);
     }
 
     /// <summary>The body of the list under its bar: the notices and the table, or the words that nothing fits.</summary>

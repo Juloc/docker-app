@@ -41,7 +41,7 @@ public static class OverviewBodies
             new("col.kind"), new("col.state"), new("col.containers", Num: true), new("col.cpu", Num: true, PhoneHide: true), new("col.ram", Num: true, PhoneHide: true),
             new("col.update", PhoneHide: true), new("col.address", PhoneHide: true, Wide: true),
         ];
-        return new DenseTable<StackLine>("stacks.label", "col.name", columns, stacks, l => Row(l, canWrite), actions: canWrite);
+        return new DenseTable<StackLine>("stacks.label", "col.name", columns, stacks, l => Row(l, canWrite), actions: canWrite, tickForm: canWrite ? BulkBar.FormId("stacks") : null);
     }
 
     private static DenseRow Row(StackLine l, bool canWrite)
@@ -53,7 +53,7 @@ public static class OverviewBodies
         return new DenseRow("/stacks/" + l.Name, Name(l),
             [new El(Tag.Span, new T(KindKey(l.Kind))).Class("dk-kind"), new StateTag(l.Tag), count, new Written((ref Html h) => Fmt.Percent(ref h, l.Cpu)), mem, new UpdateHint(l.Update), address],
             l.CanAct && canWrite ? new RowActions("/stacks/" + l.Name, l.Running > 0) : null, phoneTag,
-            Dots(new T(KindKey(l.Kind)), new Counted("machine.n_containers", l.Total), new Written((ref Html h) => h.Plain("col.ram") + " " + Fmt.Bytes(ref h, l.Mem))));
+            Dots(new T(KindKey(l.Kind)), new Counted("machine.n_containers", l.Total), new Written((ref Html h) => h.Plain("col.ram") + " " + Fmt.Bytes(ref h, l.Mem))), Tick: l.CanAct && canWrite ? l.Name : null);
     }
 
     // ------------------------------------------------------------------ the first page
@@ -72,7 +72,8 @@ public static class OverviewBodies
         dash.Add(new StatusStrip(view.Strip));
         var table = new El(Tag.Section,
             new El(Tag.Div, new El(Tag.Span, new Say("overview.stacks", ("n", view.Stacks.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)))), new El(Tag.Span).Class("grow"), new El(Tag.A, new T("overview.all_stacks")).Set(Attr.Href, "/stacks")).Class("dk-dpanel-h"),
-            StackTable(view.Stacks, canWrite)).Class("panel").Class("table-panel").Class("ov-list");
+            canWrite ? BulkBar.For("stacks") : new Text(""),
+            StackTable(view.Stacks, canWrite)).Class("panel").Class("table-panel").Class("ov-list").Class("dk-bulk");
         dash.Add(new El(Tag.Div, table, new El(Tag.Div, new LookList(view.Look)).Class("col")).Class("dash-main"));
         dash.Add(new El(Tag.Div,
             new LoadPanel("load.cpu", LoadUnit.Percent, view.History.GetValueOrDefault(LoadSeries.Cpu)),
