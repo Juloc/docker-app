@@ -56,7 +56,7 @@ Every statement names the stack or the person as DATA-03 asks; the app is a sing
 | 6 | **6 done (2026-12-07, [DECISIONS 74](DECISIONS.md), [UPDATES-CONTRACT](UPDATES-CONTRACT.md)):** Updates: registry check with notes, "fetch newest", the update window for everything with copy, health check and way back; the core through the machine's core program; waits a night while JulOS is in use (decision 63) | an update and a failed update taken back, against the fakes |
 | 7 | **7 done (2026-12-07, [DECISIONS 75](DECISIONS.md)):** Events and messages: Docker events (crash, out of memory, unhealthy, restart loop) into history and "needs a look"; the messages wait in an outbox behind one seam until the base has a client for JulOS | a crash, an out-of-memory kill, an own stop that is no alarm, a restart loop, a lost stream, against the fakes |
 | 8 | **8 done (2026-12-07, [DECISIONS 76](DECISIONS.md)):** AI access: every tool through the base's tool door with the three levels ("only this time" = the hub's approved statement, "for this chat" = mode `chat`, "auto" = the person's freed tool); two tools are dangerous; the table of every tool and every `[NoTool]` is in the "Slice 8" section | the tool door answers, refusals tested (`ToolDoorTests`) |
-| 9 | Terminal: a live exec session as a JulOS tile, recorded; in "auto" an AI may open one itself, recorded and told (decision 64) | |
+| 9 | **9 done (2026-12-07, [DECISIONS 77](DECISIONS.md)):** Terminal: a live exec session in a container's tab "Terminal" (a base Workspace page; output by the live stream, input by POST), recorded for 7 days with a read-only page; an AI may open one itself (routine, recorded, the owner told) | `TerminalTests` against the fake engine's echo shell |
 | 10 | The move: every running stack adopted, five real deploys, Dockhand stopped 14 days, then removed with the owner's yes | on the machine, with the owner |
 
 Parts the base lacks (dense table mode, code editor, difference view, log view, sparkline, state tag): built in `Components/` as stopgaps marked for the base
@@ -163,6 +163,8 @@ Everything else asks (`approval_needed`, with the preview of the tool where it n
 | `update_stack`, `update_stack_guarded`, `rollback_stack` | Execute, `docker.write` | routine | the first two | the old version stays in the history; a protected or core stack is refused (`protected`); a stack with a health check takes only the guarded one |
 | `save_stack_version`, `restore_stack_version` | Execute, `docker.write` | routine | the first | a new version, rolled out like an update; the check refuses what a model may not do; a core stack is refused |
 | `preview_stack_text` | Execute, `docker.write` | routine | yes | it runs Compose on text a model wrote, so it is not a plain read; it changes nothing |
+| `open_terminal`, `terminal_send`, `close_terminal` | Execute, `docker.write` | routine | no | decision 64: an AI may work in a container on its own; every session is recorded, the owner gets a message and a history line, a protected container is never reachable, the number of sessions and their time are limited |
+| `terminal_read` | Read, `docker.write` | none | no | it only reads the output of the AI's own session (reading is a sign of life for the idle time) |
 | **`remove_container`** | Execute, `docker.write` | **dangerous** | no | a loose container is lost, there is no copy and no undo |
 | **`remove_image`** | Execute, `docker.write` | **dangerous** | no | comes back only while the registry still has the tag; nothing to copy |
 
@@ -176,3 +178,13 @@ Everything else asks (`approval_needed`, with the preview of the tool where it n
 - **`do_and_tell` and the undo's input.** The undo takes the copy's id, which `delete_volume` answers as `Id`; this works, and is the one use of the contract here.
 - **`remove_container` of a protected container** is refused by the job, not at once (the tools of start, stop and restart refuse at once; `remove_container` has only the runner): a small follow-up.
 - **Not tried:** a real hub statement (`approved`, `chat`) against these tools; a real JulOS with its trust switch; the pages `/settings/ai-tools` and `/settings/ai-activity` in a browser at 375 px and wide (the base's own pages, no change here); a real Docker.
+
+## Slice 9: what was built, and what is left
+
+**Transport (DECISIONS 77):** the base has no WebSocket; output is the live stream `LiveNames.StreamTerminal` (SSE, `out` as `offset:base64`, `end` with the reason) with a GET to catch up, input and size are `[ServiceEndpoint]` POSTs. **Engine:** `DockerEngine.Exec.cs` (create with Tty, hand-written hijacked start, resize, inspect), `DockerAccess.Terminal.cs` (checks in this order: plain name, shown, own id known, protected, running). **One hub:** `Integrations/Terminal/TerminalHub` with `TerminalSession`; `Workers/TerminalWatcher` sweeps every 5 s (idle, longest life, expiry of recordings), marks sessions left open by a crash as lost at start and ends all on shutdown. **Store:** migration 007 (`terminal_sessions`, `terminal_frames`, `history.terminal_id`). **Browser:** `Pages/Terminal/TerminalPage` (`/containers/{name}/terminal`, `Workspace.Terminal`) with the element `dk-terminal` (`TerminalPage.js`: a small VT screen, scrollback 2000, alternate screen, keyboard, paste, resize; text only through `textContent`; no package, no build); without script the page says the terminal needs script. `RecordingPage` (`/terminals/{id}`), `TerminalSettingsPage` (`/settings/terminal`: `terminal.maxSessions` 4, `idleMinutes` 15, `maxMinutes` 120, `keepDays` 7). **Tools:** the table of slice 8 has the four rows.
+
+**Left / open points for the base:**
+- **No WebSocket in the base.** The SSE plus POST pair works but adds a round trip per key batch; a duplex door would be better for a terminal.
+- **`Components/TerminalScreen` and the CodeBox of the recording are stopgaps** for the base (CODE-07).
+- **No notify client:** the AI's message waits in the outbox behind `NoSender` (slice 7).
+- **Not tried:** a real Docker (the hijack was run only against the fake's connection-level start, because Kestrel refuses an upgrade that has a body); the script in a browser; the pictures at 375 px and wide, light and dark; the walkthrough; `vim`/`top` against the screen emulator.
