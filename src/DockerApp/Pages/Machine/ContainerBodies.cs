@@ -60,8 +60,8 @@ public static class ContainerBodies
         IComponent mem = l.Load is null ? new Text("–") : new Written((ref Html h) => Fmt.Bytes(ref h, l.Load.MemUsed));
         var ports = PortsText(c.Ports);
         return new DenseRow("/containers/" + c.Name, new Text(c.Name),
-            [StackLink(l.Stack), Mono(ImageText(c)), new StateTag(l.Tag), new T(Display.HealthKey(c.Health)), cpu, mem, ports.Length > 0 ? Mono(ports) : new Text("–"), c.Running ? new AgoText(c.StartedAt) : new Text("–")],
-            l.CanAct && canWrite ? new RowActions("/containers/" + c.Name, c.Running, removable: true) : null, new StateTag(l.Tag),
+            [StackLink(l.Stack), Mono(ImageText(c)), StackTags.Of(l.Tag), new T(Display.HealthKey(c.Health)), cpu, mem, ports.Length > 0 ? Mono(ports) : new Text("–"), c.Running ? new AgoText(c.StartedAt) : new Text("–")],
+            l.CanAct && canWrite ? new RowActions("/containers/" + c.Name, c.Running, removable: true) : null, StackTags.Of(l.Tag),
             new El(Tag.Span, new Text(l.Stack == StackMath.Apps ? "" : l.Stack + " · "), new Text(Display.ShortImage(c.Image))), Tick: l.CanAct && canWrite ? c.Name : null);
     }
 
@@ -94,8 +94,8 @@ public static class ContainerBodies
         var c = p.Row;
         var lines = new List<El>
         {
-            Kv("container.state", new StateTag(p.Tag)),
-            Kv("container.health", c.Health == "none" ? new T("health.none") : new StateTag(c.Health == "healthy" ? new StackTag("ok", "health.healthy", "check-circle") : c.Health == "unhealthy" ? new StackTag("danger", "health.unhealthy", "alert") : new StackTag("warn", "health.starting", "refresh"))),
+            Kv("container.state", StackTags.Of(p.Tag)),
+            Kv("container.health", c.Health == "none" ? new T("health.none") : StackTags.Of(c.Health == "healthy" ? new StackTag("ok", "health.healthy", "check-circle") : c.Health == "unhealthy" ? new StackTag("danger", "health.unhealthy", "alert") : new StackTag("warn", "health.starting", "refresh"))),
             Kv("container.stack", StackLink(p.Stack)),
             Kv("container.image", Mono(Display.ShortImage(c.Image))),
             Kv("container.fingerprint", c.Fingerprints.Count > 0 ? Mono(Display.ShortFingerprint(c.Fingerprints[0])) : new T("machine.no_fingerprint")),

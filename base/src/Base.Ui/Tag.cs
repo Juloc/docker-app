@@ -81,5 +81,8 @@ public sealed class Tag
     // decision 392: the app grid with folders the person arranges by drag and drop (Grid.js); the grid works without it
     public static readonly Tag BGrid = E("b-grid");
 
+    // decision 398: the search panel of the desk types live (Search.js); the panel works without it
+    public static readonly Tag BSearch = E("b-search");
+
     public static readonly Tag Meta = V("meta"), Link = V("link"), Br = V("br"), Img = V("img"), Input = V("input");
 }

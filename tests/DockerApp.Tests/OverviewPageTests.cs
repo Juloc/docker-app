@@ -60,7 +60,7 @@ public partial class OverviewPageTests
         Assert.Equal(HttpStatusCode.OK, homeResponse.StatusCode);
         KeepsItsBudget("/", homeResponse);
         Assert.Contains(">demo<", home);                                        // a stack of the machine, as a row
-        Assert.Contains("dk-state ok", home);                                   // its state as a tag
+        Assert.Contains("badge ok", home);                                   // its state as a tag
         Assert.Contains("dk-strip", home);                                      // the strip of numbers
         Assert.Contains("dk-sp", home);                                         // the day of the load
         Assert.Contains("ml-need", home);                                       // the demo web container is unhealthy: it needs a look
