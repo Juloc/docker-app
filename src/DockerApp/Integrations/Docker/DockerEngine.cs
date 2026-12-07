@@ -22,7 +22,7 @@ public sealed class DockerEngine : IDisposable
 {
     /// <summary>The pinned API version, without the <c>v</c>.</summary>
     public const string Api = "1.47";
-    public const int MaxAnswer = 4 * 1024 * 1024, MaxLogLines = 200, MaxLogBytes = 256 * 1024, StopGraceSeconds = 10;
+    public const int MaxEventLine = 64 * 1024, MaxAnswer = 4 * 1024 * 1024, MaxLogLines = 200, MaxLogBytes = 256 * 1024, StopGraceSeconds = 10;
     public static readonly TimeSpan ReadLimit = TimeSpan.FromSeconds(15), WriteLimit = TimeSpan.FromSeconds(40), LogLimit = TimeSpan.FromSeconds(10), FollowLimit = TimeSpan.FromSeconds(120);
     private static readonly TimeSpan LogCache = TimeSpan.FromSeconds(3), LogRateWindow = TimeSpan.FromSeconds(10);
     private const int LogRate = 20, LogCacheEntries = 64;
@@ -505,10 +505,10 @@ public sealed class DockerEngine : IDisposable
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             if (Judge((int)response.StatusCode) is not "ok" and var code) return EngineReply<bool>.Failed(code);
             await using var body = await response.Content.ReadAsStreamAsync(ct);
-            using var reader = new StreamReader(body, Encoding.UTF8);
-            while (await reader.ReadLineAsync(ct) is { } line)
+            var lines = new BoundedLines(body, MaxEventLine);
+            while (await lines.ReadAsync(ct) is { } line)
             {
-                if (line.Length > 64 * 1024) return EngineReply<bool>.Failed("bad_answer");
+                if (line.Length == 0) continue;
                 try
                 {
                     using var doc = JsonDocument.Parse(line);
@@ -516,6 +516,7 @@ public sealed class DockerEngine : IDisposable
                 }
                 catch (JsonException) { return EngineReply<bool>.Failed("bad_answer"); }
             }
+            if (lines.TooLong) return EngineReply<bool>.Failed("bad_answer");
             return EngineReply<bool>.Done(true);
         }
         catch (OperationCanceledException) { return EngineReply<bool>.Failed("cancelled"); }

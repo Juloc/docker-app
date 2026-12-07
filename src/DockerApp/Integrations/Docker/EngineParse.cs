@@ -17,6 +17,7 @@ public static partial class EngineParse
     [GeneratedRegex(@"@(sha256:[0-9a-f]{64})\z")] private static partial Regex DigestInReference();
     [GeneratedRegex(@"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]{8,30}(Z|[+-][0-9]{2}:[0-9]{2})\z")] private static partial Regex Stamp();
     [GeneratedRegex(@"^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}\z")] private static partial Regex VersionText();
+    [GeneratedRegex(@"^[a-z][a-z_]{0,29}(: [A-Za-z_]{1,30})?\z")] private static partial Regex EventAction();
     [GeneratedRegex(@"^[A-Za-z0-9._-]{1,64}\z")] private static partial Regex Word();
     [GeneratedRegex(@"^[A-Za-z0-9_.:,-]{0,600}\z")] private static partial Regex DependsOnText();
 
@@ -368,10 +369,13 @@ public static partial class EngineParse
     /// <summary>One line of the events stream; null for a line that is not one.</summary>
     public static EngineEvent? Event(JsonElement raw)
     {
-        if (raw.ValueKind != JsonValueKind.Object || Text(Str(raw, "Type"), Word()) is not { } type || Text(Str(raw, "Action") ?? Str(raw, "status"), Reference()) is not { } action) return null;
+        if (raw.ValueKind != JsonValueKind.Object || Text(Str(raw, "Type"), Word()) is not { } type || Text(Str(raw, "Action") ?? Str(raw, "status"), EventAction()) is not { } action) return null;
         var actor = Obj(raw, "Actor");
         var attributes = Obj(actor, "Attributes");
         var seconds = Num(raw, "time", 0, 4_000_000_000L);
-        return new EngineEvent(type, action, Text(Str(actor, "ID"), ContainerId()), Text(Str(attributes, "name"), EngineNames.Pattern()), DateTimeOffset.FromUnixTimeSeconds(seconds));
+        // the attributes of an event are strings; the exit code and the signal are numbers in text
+        int? Number(string name) => Str(attributes, name) is { Length: <= 6 } t && int.TryParse(t, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
+        return new EngineEvent(type, action, Text(Str(actor, "ID"), ContainerId()), Text(Str(attributes, "name"), EngineNames.Pattern()), DateTimeOffset.FromUnixTimeSeconds(seconds),
+            Text(Str(attributes, "com.docker.compose.project"), EngineNames.Pattern()), Text(Str(attributes, "io.julos.app"), EngineNames.Pattern()), Number("exitCode"));
     }
 }

@@ -65,8 +65,11 @@ public sealed record ContainerDetails(string? CreatedAt, string? RestartPolicy, 
 /// <summary>The last lines of a log, and whether Docker had more than the app was willing to read.</summary>
 public sealed record LogTail(IReadOnlyList<LogLine> Lines, bool Truncated);
 
-/// <summary>One event of the engine (container start, die, oom, health ...): what kind of thing, what happened, which container.</summary>
-public sealed record EngineEvent(string Type, string Action, string? Id, string? Name, DateTimeOffset At);
+/// <summary>
+/// One event of the engine (container start, die, oom, health ...): what kind of thing, what happened (for a health change the action reads <c>health_status: unhealthy</c>), which container, the Compose project and the family label it carries (the
+/// two things that make a container one the app shows), and the exit code of a <c>die</c>.
+/// </summary>
+public sealed record EngineEvent(string Type, string Action, string? Id, string? Name, DateTimeOffset At, string? Project = null, string? App = null, int? ExitCode = null);
 
 /// <summary>One step of an action told to its job: the phase (<c>stop</c> or <c>start</c>), the container, and <c>begin</c>, <c>done</c>, <c>unchanged</c> or <c>failed</c>.</summary>
 public sealed record ActionProgress(string Phase, string Name, string State);
