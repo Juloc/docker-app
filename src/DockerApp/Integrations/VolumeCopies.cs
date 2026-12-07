@@ -102,6 +102,55 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
         return code == "failed" ? "restore_failed" : code;
     }
 
+    /// <summary>
+    /// Puts one small file into a volume that a new app will mount (decision 79: the app's <c>install.json</c>): the volume is made first when it does not exist (with the labels Compose gives its own, so Compose takes it as its own at the first start), the
+    /// text goes into a file of mode 0600 in the backup folder, and the helper copies it into the volume, gives it to <paramref name="owner"/> (a user id) and mode 0600. The text is never a command argument or an environment value (a container's
+    /// settings can be read from Docker); the temporary file is deleted whatever happened. An existing file of that name is replaced.
+    /// </summary>
+    public async Task<string> PutFileAsync(string project, string volumeKey, string fileName, string text, int owner, CancellationToken ct)
+    {
+        if (Dir is not { } dir || await HostDirAsync(ct) is not { } host) return "no_backup_dir";
+        var volume = project + "_" + volumeKey;
+        var exists = await docker.VolumeExistsAsync(volume, ct);
+        if (!exists.Ok) return exists.Code;
+        if (!exists.Value)
+        {
+            var made = await docker.CreateVolumeAsync(volume, ct, new Dictionary<string, string> { ["com.docker.compose.project"] = project, ["com.docker.compose.volume"] = volumeKey });
+            if (!made.Ok) return made.Code;
+        }
+        var temp = ".put-" + Guid.NewGuid().ToString("N") + ".tmp";
+        var path = dir + "/" + temp;
+        try
+        {
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+            if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;       // 0600 from the first byte
+            await using (var stream = new FileStream(path, options))
+                await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(text), ct);
+            HelperSpec spec = new(ImageRef, ["sh", "-c", "set -e; umask 077; cp \"/put/$0\" \"/vol/$1\"; chown \"$2\" \"/vol/$1\"; chmod 600 \"/vol/$1\"", temp, fileName, owner.ToString(System.Globalization.CultureInfo.InvariantCulture)],
+                [new HelperMount("volume", volume, "/vol", false), new HelperMount("bind", host, "/put", true)]);
+            var code = Code(await docker.RunHelperAsync(HelperName(), ImageName, ImageTag, spec, ct));
+            return code == "failed" ? "copy_failed" : code;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            log.LogWarning("A file for a new volume could not be written: {Reason}", e.GetType().Name);
+            return "copy_failed";
+        }
+        finally { Discard(path); }
+    }
+
+    /// <summary>Takes one file out of a volume again (a failed install must not leave its code behind); a file that is not there is fine.</summary>
+    public async Task<string> DeleteFileAsync(string project, string volumeKey, string fileName, CancellationToken ct)
+    {
+        var volume = project + "_" + volumeKey;
+        var exists = await docker.VolumeExistsAsync(volume, ct);
+        if (!exists.Ok) return exists.Code;
+        if (!exists.Value) return "ok";
+        HelperSpec spec = new(ImageRef, ["sh", "-c", "rm -f \"/vol/$0\"", fileName], [new HelperMount("volume", volume, "/vol", false)]);
+        var code = Code(await docker.RunHelperAsync(HelperName(), ImageName, ImageTag, spec, ct));
+        return code == "failed" ? "copy_failed" : code;
+    }
+
     /// <summary>Removes the file of a copy and its fingerprint file; false when one could not be removed (a file that is not there is removed).</summary>
     public bool Remove(string path)
     {

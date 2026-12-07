@@ -42,9 +42,20 @@ public sealed class DoorStartInstall(InstallDesk desk) : Service<DoorStartInput,
     protected override async ValueTask<Result<InstallStarted>> Run(Call<DoorStartInput> c)
     {
         var host = string.IsNullOrEmpty(c.In.Host) ? null : c.In.Host;
-        var (id, error) = await desk.StartAsync(StoreDoor.Actor, c.Client.Address, new InstallRequest(c.In.App, host, c.In.Reach, c.In.Protected, false), fromBrowser: false, c.Ct);
+        var (id, error) = await desk.StartAsync(StoreDoor.Actor, c.Client.Address, new InstallRequest(c.In.App, host, c.In.Reach, c.In.Protected, false, null, c.In.HubLink, c.In.Replace), fromBrowser: false, c.Ct);
         return id is not null ? new InstallStarted(id) : error!;
     }
+}
+
+[NoTool("the store's door")]
+[ServiceEndpoint("GET", "/api/install/v1/proposal/{app}")]
+public sealed class DoorReadProposal(InstallDesk desk) : Service<AppName, AddressChoice>
+{
+    public override ServiceInfo Info => ServiceInfo.Door(Op.Execute);
+
+    protected override Error? Validate(AppName input) => InstallChecks.App(input.App);
+
+    protected override async ValueTask<Result<AddressChoice>> Run(Call<AppName> c) => await desk.ProposalAsync(c.In.App, c.Ct);
 }
 
 [NoTool("the store's door")]

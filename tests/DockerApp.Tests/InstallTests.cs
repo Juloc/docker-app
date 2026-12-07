@@ -93,12 +93,19 @@ public class InstallTests(SharedServer server) : IClassFixture<SharedServer>
             try { Directory.Delete(Data, true); } catch (IOException) { }
         }
 
-        public async Task<Result<TOut>> CallAsync<TService, TIn, TOut>(TIn input) where TService : Service<TIn, TOut>
+        public async Task<Result<TOut>> CallAsync<TService, TIn, TOut>(TIn input, Via via = Via.Browser) where TService : Service<TIn, TOut>
         {
+            Caller? person;
+            await using (var first = Kit.App.Services.CreateAsyncScope())
+            {
+                var reader = first.ServiceProvider.GetRequiredService<RequestScope>();
+                reader.Enter();
+                person = await reader.ResolveCallerAsync(Owner, TestContext.Current.CancellationToken);
+            }
             await using var scope = Kit.App.Services.CreateAsyncScope();
             var request = scope.ServiceProvider.GetRequiredService<RequestScope>();
             request.Enter();
-            await request.ResolveCallerAsync(Owner, TestContext.Current.CancellationToken);
+            request.UseCaller(person! with { Via = via });
             return await request.Run(scope.ServiceProvider.GetRequiredService<TService>(), input, TestContext.Current.CancellationToken);
         }
 
@@ -141,6 +148,9 @@ public class InstallTests(SharedServer server) : IClassFixture<SharedServer>
             b.Configuration["DOCKER_CATALOG"] = file;
             b.Configuration["DOCKER_SHARED_DB"] = server.InstallerConnection;
             b.Configuration["BASE_DATA"] = data;
+            Directory.CreateDirectory(Path.Combine(data, "backups"));
+            b.Configuration["DOCKER_BACKUP_DIR"] = Path.Combine(data, "backups");
+            b.Configuration["DOCKER_BACKUP_HOST_DIR"] = Path.Combine(data, "backups");
             b.Configuration["DOCKER_PROTECTED"] = "julos,caddy";
             b.Services.AddSingleton(new GuardTiming(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(20), 2, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(20), 0));
             b.Services.AddSingleton(new InstallTiming(TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(20), TimeSpan.FromSeconds(1)));
@@ -343,14 +353,161 @@ public class InstallTests(SharedServer server) : IClassFixture<SharedServer>
         await rig.DoneAsync(first!);
     }
 
+    private const string HubCode = "jos_inst_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789";
+    private static HubLink Link(string hub = "https://hub.example.com", string code = HubCode) => new(hub, code);
+
+    [Fact]
+    public async Task The_proposal_of_an_address_comes_from_caddy_with_the_defaults_of_the_entry_and_without_a_key_it_is_not_guessed()
+    {
+        await using (var none = await StartAsync(Catalog()))
+        {
+            var refused = await none.Desk.ProposalAsync(App, default);
+            Assert.Equal("caddy_not_connected", refused.Error!.Code);
+            Assert.Equal(ErrorKind.NotFound, (await none.Desk.ProposalAsync("nothing-here", default)).Error!.Kind);
+        }
+        await using var rig = await StartAsync(Catalog(), caddy: true);
+        var choice = await rig.Desk.ProposalAsync(App, default);
+        Assert.True(choice.Ok, choice.Error?.Code);
+        Assert.Equal(new AddressChoice(App + ".home.example.com", App, "home.example.com", "home", false), choice.Value);
+        Assert.Equal("GET /proposal/" + App, rig.Caddy!.Calls.Single());
+        rig.Caddy.Status = 500;
+        Assert.Equal("caddy_failed", (await rig.Desk.ProposalAsync(App, default)).Error!.Code);
+    }
+
+    [Fact]
+    public async Task A_link_to_the_hub_is_written_as_install_json_before_the_first_start_and_its_code_is_nowhere_else()
+    {
+        await using var rig = await StartAsync(Catalog());
+        Runs(rig, App, ImageRef);
+        var host = App + ".home.example.com";
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, host, "home", false, false, null, Link()), true, default);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("ok_no_address", view.Outcome);
+        Assert.Equal(["catalog", "database", "stack", "check", "link", "start", "address"], view.Steps.Select(s => s.Key));
+        Assert.All(view.Steps, s => Assert.Equal(StepState.Done, s.State));
+        // exactly what the base reads, in the data volume of the stack, for the user the app runs as
+        var (text, owner) = rig.Engine.Files[App + "_data/install.json"];
+        Assert.Equal("{\"hub\":\"https://hub.example.com\",\"origin\":\"https://" + host + "\",\"code\":\"" + HubCode + "\"}", text);
+        Assert.Equal("10020", owner);
+        Assert.Equal(App, rig.Engine.VolumeLabels(App + "_data")["com.docker.compose.project"]);
+        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(rig.Data, "backups")));                        // the temporary file is gone
+        // the code is in no helper's command, no line of history, no audit line, no answer, no compose file or setting
+        Assert.DoesNotContain(rig.Engine.Made, h => h.Cmd.Any(a => a.Contains(HubCode)));
+        var everything = await rig.ScalarAsync("select coalesce(string_agg(coalesce(target, '') || result || coalesce(action, ''), ' '), '') from history") + string.Join(" ", (await rig.Kit.AuditAsync("")).Select(a => a.Detail)) + JsonSerializer.Serialize(view)
+            + (rig.Compose.SeenCompose(1) ?? "") + (rig.Compose.SeenEnv(rig.Compose.Calls().Count) ?? "") + new HubLink("https://hub.example.com", HubCode);
+        Assert.DoesNotContain(HubCode, everything);
+        Assert.Contains("install.step.link", everything);
+    }
+
+    [Fact]
+    public async Task A_link_that_is_not_what_the_base_reads_is_refused_before_anything_is_made()
+    {
+        await using var rig = await StartAsync(Catalog());
+        var host = App + ".home.example.com";
+        (string? Host, HubLink Link)[] bad =
+        [
+            (host, Link("http://hub.example.com")), (host, Link("https://hub.example.com/path")), (host, Link("https://user@hub.example.com")), (host, Link("https://Hub.example.com")), (host, Link("https://hub.example.com/")),
+            (host, Link("hub.example.com")), (host, Link("https://" + host)), (host, Link(code: "jos_inst_short")), (host, Link(code: "other_" + new string('a', 40))), (host, Link(code: "jos_inst_" + new string('a', 30) + " x")),
+            (null, Link()),
+        ];
+        foreach (var (h, link) in bad)
+            Assert.Equal("invalid_link", (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, h, null, null, false, null, link), true, default)).Error?.Code ?? "none");
+        Assert.Empty(rig.Compose.Commands());
+        Assert.Empty(rig.Engine.Files);
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+        // no link goes with a foreign program or a reinstall
+        Assert.Equal("invalid_link", (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, host, null, null, false, null, Link(), Replace: true), true, default)).Error!.Code);
+    }
+
+    [Fact]
+    public async Task A_link_that_cannot_be_handed_over_stops_the_install_and_one_that_was_handed_over_is_taken_out_again_when_the_start_fails()
+    {
+        await using var rig = await StartAsync(Catalog());
+        var host = App + ".home.example.com";
+        rig.Engine.HelperFails = true;
+        rig.Compose.Config(Rendered(App, ImageRef), App);
+        var (id, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, host, null, null, false, null, Link()), true, default);
+        var failed = await rig.DoneAsync(id!);
+        Assert.Equal("link_failed", failed.Outcome);
+        Assert.DoesNotContain("up", rig.Compose.Commands());
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+        Assert.Empty(rig.Engine.Files);
+        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(rig.Data, "backups")));
+        // handed over, but the app never runs: the file with the code is taken out of the volume
+        rig.Engine.HelperFails = false;
+        var (second, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, host, null, null, false, null, Link()), true, default);
+        var view = await rig.DoneAsync(second!);
+        Assert.Equal("not_running", view.Outcome);
+        Assert.Empty(rig.Engine.Files);
+        Assert.Empty(view.Kept);
+        Assert.DoesNotContain(HubCode, JsonSerializer.Serialize(view));
+    }
+
+    [Fact]
+    public async Task The_open_question_and_the_exceptions_it_waits_for_are_in_the_job_with_the_link_to_the_page_where_a_person_answers()
+    {
+        const string extra = ",\"exceptions\":[{\"kind\":\"port\",\"value\":\"8080\"}]";
+        await using var rig = await StartAsync(Catalog(extra));
+        Runs(rig, App, ImageRef);
+        var (id, _) = await rig.Desk.StartAsync(new Actor("person", "julos-store", null), null, new InstallRequest(App, null, null, null, false), false, default);
+        var asked = await rig.QuestionAsync(id!);
+        Assert.Equal("/installs/" + id + "/answer", asked.AnswerHref);
+        Assert.Equal("exceptions", asked.Question!.Key);
+        Assert.Equal("port 8080", asked.Question.Exceptions.Single().Short);
+        // only a person's answer in the browser goes on
+        Assert.Equal("person_only", (await rig.CallAsync<AnswerInstall, InstallAnswer, None>(new(id!, null, null, null, true), Via.Token)).Error!.Code);
+        Assert.Null(rig.Desk.Answer(id!, new InstallAnswer(id!, null, null, null, true)));
+        var done = await rig.DoneAsync(id!);
+        Assert.Null(done.AnswerHref);
+    }
+
+    [Fact]
+    public async Task A_reinstall_keeps_the_database_and_the_volumes_adds_a_version_from_the_current_entry_and_needs_a_stack_that_exists()
+    {
+        await using var rig = await StartAsync(Catalog());
+        Runs(rig, App, ImageRef);
+        Assert.Equal("not_installed", (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, null, null, true), true, default)).Error!.Code);
+        Assert.Empty(rig.Compose.Commands());
+        var (first, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        Assert.Equal("ok_no_address", (await rig.DoneAsync(first!)).Outcome);
+        Assert.Equal("exists", (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default)).Error!.Code);
+        // the app has made data: a table in its database and a volume
+        await server.SuperInAsync(DockerApp.Databases.DbNames.Database(App), "create table made_by_the_app (id int)");
+        rig.Engine.AddVolume(App + "_data");
+        var env1 = rig.Compose.SeenEnv(rig.Compose.Calls().Count);
+        var calls = rig.Compose.Calls().Count;
+        // the catalog's entry has changed since (a new line in its file)
+        File.WriteAllText(Path.Combine(rig.Data, "catalog.json"), Catalog().Replace("DB=${DB_CONNECTION}", "DB=${DB_CONNECTION}\\n      - NEW=1"));
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, null, null, true), true, default);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("ok_no_address", view.Outcome);
+        Assert.Equal(["catalog", "stack", "start", "address"], view.Steps.Select(s => s.Key));
+        Assert.All(view.Steps, s => Assert.Equal(StepState.Done, s.State));
+        Assert.Equal("2", await rig.ScalarAsync($"select current_version from stacks where name = '{App}'"));
+        Assert.Equal("2", await rig.ScalarAsync($"select count(*) from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}'"));
+        Assert.Contains("NEW=1", await rig.ScalarAsync($"select compose from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}' and v.version = 2"));
+        Assert.DoesNotContain("NEW=1", await rig.ScalarAsync($"select compose from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}' and v.version = 1"));
+        // the database (with its table) and the volume are untouched, the settings of the new version are the old ones
+        Assert.Equal("1", (await server.SuperScalarAsync<long>($"select count(*) from pg_database where datname = '{DockerApp.Databases.DbNames.Database(App)}'")).ToString());
+        Assert.Equal("1", (await server.SuperScalarAsync<long>(DockerApp.Databases.DbNames.Database(App), "select count(*) from pg_class where relname = 'made_by_the_app'")).ToString());
+        Assert.True(rig.Engine.HasVolume(App + "_data"));
+        Assert.Equal(env1, rig.Compose.SeenEnv(rig.Compose.Calls().Count));
+        Assert.DoesNotContain("down", rig.Compose.Commands().Skip(calls));
+        Assert.Equal("0", (await server.SuperScalarAsync<long>($"select count(*) from pg_database where datname = '{DockerApp.Databases.DbNames.Database(App)}_2'")).ToString());
+        Assert.Contains("app.install", (await rig.ScalarAsync("select string_agg(action, ',') from history")).Split(','));
+    }
+
     [Fact]
     public void The_catalog_install_block_is_read_strictly_and_a_foreign_file_is_shown_to_an_ai_without_its_values()
     {
         string Json(string block) => "{\"apps\":[{\"id\":\"todo\",\"versions\":[],\"install\":" + block + "}]}";
         const string good = "{\"image\":\"a/b\",\"compose\":\"services:\\n  w:\\n    image: {{image}}\\n\",\"service\":\"w\",\"port\":80}";
         Assert.Equal(CatalogState.Ok, CatalogFile.Parse(System.Text.Encoding.UTF8.GetBytes(Json(good))).State);
-        foreach (var bad in new[] { good.Replace("\"port\":80", "\"port\":80,\"typo\":1"), good.Replace("{{image}}", "a/b:1"), good.Replace("a/b\"", "a/b@sha256:1\""), good.Replace("\"port\":80", "\"port\":80,\"protected\":true"), good.Replace("\"port\":80", "\"port\":0") })
+        foreach (var bad in new[] { good.Replace("\"port\":80", "\"port\":80,\"typo\":1"), good.Replace("{{image}}", "a/b:1"), good.Replace("a/b\"", "a/b@sha256:1\""), good.Replace("\"port\":80", "\"port\":80,\"protected\":true"), good.Replace("\"port\":80", "\"port\":0"), good.Replace("\"port\":80", "\"port\":80,\"data_user\":0"), good.Replace("\"port\":80", "\"port\":80,\"data_volume\":\"A b\"") })
             Assert.Equal(CatalogState.Refused, CatalogFile.Parse(System.Text.Encoding.UTF8.GetBytes(Json(bad))).State);
+        Assert.Equal(CatalogState.Ok, CatalogFile.Parse(System.Text.Encoding.UTF8.GetBytes(Json(good.Replace("\"port\":80", "\"port\":80,\"data_volume\":\"state\",\"data_user\":1000")))).State);
         var stripped = ForeignRules.StripValues("services:\n  web:\n    image: x:1\n    environment:\n      - TOKEN=abc123\n      PASS: hunter2\n    ports:\n      - 80:80\n");
         Assert.DoesNotContain("abc123", stripped);
         Assert.DoesNotContain("hunter2", stripped);

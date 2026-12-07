@@ -346,12 +346,12 @@ public sealed partial class DockerEngine : IDisposable
     public Task<EngineReply<bool>> RemoveVolumeAsync(string name, CancellationToken ct) =>
         EngineNames.IsPlain(name) ? DeleteAsync("/volumes/" + Uri.EscapeDataString(name), "", ct) : Task.FromResult(EngineReply<bool>.Failed("bad_value"));
 
-    /// <summary>Makes a volume of the default driver.</summary>
-    public async Task<EngineReply<bool>> CreateVolumeAsync(string name, CancellationToken ct)
+    /// <summary>Makes a volume of the default driver; <paramref name="labels"/> are the labels Compose puts on its own volumes, so a volume made ahead of the first start is one Compose takes as its own.</summary>
+    public async Task<EngineReply<bool>> CreateVolumeAsync(string name, CancellationToken ct, IReadOnlyDictionary<string, string>? labels = null)
     {
         if (!EngineNames.IsPlain(name)) return EngineReply<bool>.Failed("bad_value");
         if (await GateAsync(ct) is { } gate) return EngineReply<bool>.Failed(gate);
-        var raw = await SendAsync(HttpMethod.Post, "/volumes/create", "", WriteLimit, 64 * 1024, ct, json: JsonSerializer.Serialize(new { Name = name }));
+        var raw = await SendAsync(HttpMethod.Post, "/volumes/create", "", WriteLimit, 64 * 1024, ct, json: JsonSerializer.Serialize(new { Name = name, Labels = labels ?? new Dictionary<string, string>() }));
         if (raw.Code != "ok") return EngineReply<bool>.Failed(raw.Code);
         return raw.Status is 200 or 201 ? EngineReply<bool>.Done(true) : EngineReply<bool>.Failed("refused");
     }

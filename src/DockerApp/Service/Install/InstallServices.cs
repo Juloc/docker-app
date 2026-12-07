@@ -82,7 +82,7 @@ public sealed class StartInstall(InstallDesk desk) : Service<InstallInput, Insta
     protected override async ValueTask<Result<InstallStarted>> Run(Call<InstallInput> c)
     {
         var host = string.IsNullOrEmpty(c.In.Host) ? null : c.In.Host;
-        var (id, error) = await desk.StartAsync(Actor.Of(c.Caller), c.Client.Address, new InstallRequest(c.In.App, host, c.In.Reach, c.In.Protected, c.In.AllowExceptions), c.Caller.Via == Via.Browser, c.Ct);
+        var (id, error) = await desk.StartAsync(Actor.Of(c.Caller), c.Client.Address, new InstallRequest(c.In.App, host, c.In.Reach, c.In.Protected, c.In.AllowExceptions, null, null, c.In.Replace), c.Caller.Via == Via.Browser, c.Ct);
         return id is not null ? new InstallStarted(id) : error!;
     }
 }

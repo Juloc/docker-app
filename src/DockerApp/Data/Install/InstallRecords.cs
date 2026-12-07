@@ -7,21 +7,34 @@ namespace DockerApp.Install;
 /// What an app's catalog entry says about installing it (decision 73): the image's NAME (the version and its fingerprint come from the entry's versions), the Compose file with the word <c>{{image}}</c> where the image stands, the service and port the
 /// proxy points at, whether it needs a database on the shared server, the defaults of its address, and the exceptions it needs (applied only when a person says yes). Read strictly by <see cref="CatalogFile"/>.
 /// </summary>
-public sealed record CatalogInstall(string AppId, string Label, string Image, string Compose, string Service, int Port, bool Database, string Reach, bool Protected, IReadOnlyList<StackException> Exceptions);
+public sealed record CatalogInstall(string AppId, string Label, string Image, string Compose, string Service, int Port, bool Database, string Reach, bool Protected, IReadOnlyList<StackException> Exceptions,
+    string DataVolume = "data", int DataUser = 10020);
+
+/// <summary>
+/// The link of a new app to the hub, as JulOS's store hands it over (decision 79): the hub's origin and the one-time code the hub made for this app's address. The code is a secret: it is written once into the app's <c>install.json</c> and nowhere else,
+/// and this record never prints it (a log of the record, an exception, a history line).
+/// </summary>
+public sealed record HubLink(string Hub, string Code)
+{
+    private bool PrintMembers(System.Text.StringBuilder builder) { builder.Append("Hub = ").Append(Hub).Append(", Code = ***"); return true; }
+}
 
 /// <summary>Where an install comes from: the catalog (<c>catalog</c>) or a person's file (<c>foreign</c>).</summary>
 public sealed record ForeignSpec(string Compose, string Env);
 
 /// <summary>What one install or uninstall is asked to do. <see cref="Host"/> is the full name of the address (null: the person is asked, or the proposal is used), <see cref="Reach"/> and <see cref="Protected"/> null take the entry's defaults; <see cref="AllowExceptions"/> is a person's yes and is honoured only from a browser.</summary>
-public sealed record InstallRequest(string App, string? Host, string? Reach, bool? Protected, bool AllowExceptions, ForeignSpec? Foreign = null);
+public sealed record InstallRequest(string App, string? Host, string? Reach, bool? Protected, bool AllowExceptions, ForeignSpec? Foreign = null, HubLink? Link = null, bool Replace = false);
 
 /// <summary>The question an install waits for: what the person has to confirm (<c>exceptions</c>: the entry's exceptions; <c>address</c>: the proposal of the address).</summary>
 public sealed record InstallQuestion(string Key, string? Host, string? Label, IReadOnlyList<StackException> Exceptions);
 
 /// <summary>An install or an uninstall as the page and the door show it. Nothing in it is a secret: the database's password is never here.</summary>
 public sealed record InstallView(string Id, string Kind, string App, string Person, IReadOnlyList<StepView> Steps, DateTimeOffset Started, DateTimeOffset? Finished, string? Outcome,
-    string? Address, string? AddressState, IReadOnlyList<string> Kept, IReadOnlyList<string> Warnings, InstallQuestion? Question, bool Foreign)
+    string? Address, string? AddressState, IReadOnlyList<string> Kept, IReadOnlyList<string> Warnings, InstallQuestion? Question, bool Foreign, bool Replace = false)
 {
+    /// <summary>Where a person answers the open question (a relative address of this app), null when nothing is asked: the store shows it as a link, it never answers itself (decision 73).</summary>
+    public string? AnswerHref => Question is null ? null : "/installs/" + Id + "/answer";
+
     public bool Done => Outcome is not null;
     public bool Succeeded => Outcome is "ok" or "ok_no_address" or "ok_address_pending" or "address_failed";
     public int Percent => ActionPlan.Percent(Steps, Done);
@@ -39,7 +52,7 @@ public sealed record AppName(string App);
 public sealed record InstallId(string Id);
 
 /// <summary>A person's start of an install (the confirm page) or the store's (the door, where <c>AllowExceptions</c> is never read).</summary>
-public sealed record InstallInput(string App, string? Host, string? Reach, bool? Protected, bool AllowExceptions);
+public sealed record InstallInput(string App, string? Host, string? Reach, bool? Protected, bool AllowExceptions, bool Replace = false);
 
 /// <summary>The answer to a question an install waits for (a person, in the browser).</summary>
 public sealed record InstallAnswer(string Id, string? Host, string? Reach, bool? Protected, bool AllowExceptions);
@@ -59,4 +72,7 @@ public sealed record CaddyConnection(bool KeySet, string Address, IReadOnlyDicti
 public sealed record CaddyKeyInput(string? Key, bool Remove);
 
 /// <summary>The store's start of an install through the door (decision 73): the app, an address if it chose one, how it is reached. There is no field for the exceptions: only a person says yes to them.</summary>
-public sealed record DoorStartInput(string App, string? Host, string? Reach, bool? Protected);
+public sealed record DoorStartInput(string App, string? Host, string? Reach, bool? Protected, HubLink? HubLink = null, bool Replace = false);
+
+/// <summary>Caddy's proposal for an app's address and the catalog's defaults for it, before an install (the door's <c>GET /proposal/{app}</c>).</summary>
+public sealed record AddressChoice(string Host, string Label, string Domain, string Reach, bool Protected);

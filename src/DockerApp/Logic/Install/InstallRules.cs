@@ -11,13 +11,14 @@ namespace DockerApp.Install;
 public static partial class InstallRules
 {
     public static readonly string[] CatalogSteps = ["catalog", "database", "stack", "check", "start", "address"];
+    public static readonly string[] ReinstallSteps = ["catalog", "stack", "start", "address"];
     public static readonly string[] ForeignSteps = ["stack", "check", "start"];
     public static readonly string[] UninstallSteps = ["address", "stop", "forget"];
 
     /// <summary>The codes a page of an install may show as a reason: each has a text <c>err.&lt;code&gt;</c>. Any other word (a refusal of Caddy in its own words) is shown as <c>install_failed</c>: a text key that does not exist would stop the page.</summary>
     public static readonly string[] KnownCodes =
     [
-        "exists", "no_version", "not_confirmed", "catalog_unavailable", "install_busy", "install_audit", "no_question", "not_found", "failed", "unreachable", "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited",
+        "exists", "no_version", "not_confirmed", "catalog_unavailable", "install_busy", "install_audit", "no_question", "not_found", "not_installed", "no_backup_dir", "link_failed", "failed", "unreachable", "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited",
         "caddy_bad_answer", "caddy_failed", "caddy_refused", "install_failed", "compose_unavailable", "compose_unreadable", "deploy_busy", "deploy_audit", "deploy_failed", "protected", "use_guarded", "no_baseline", "needs_dump", "unpinned", "not_healthy",
         "no_space", "nothing_to_do", "unsafe_compose", "no_health", "tool_failed", "not_running", "self_update_by_core_program", "db_exists", "db_failed", "db_not_configured", "db_setting", "person_only", "invalid", "too_many", "ai_off", "ai_unavailable",
         "ai_limit", "ai_used_up", "ai_failed", "timeout",
@@ -65,9 +66,38 @@ public static partial class InstallRules
         : entry.Database && !databaseConfigured ? "no_database"
         : null;
 
-    /// <summary>The steps of a job, all waiting.</summary>
-    public static IReadOnlyList<StepView> NewSteps(string kind, bool foreign) =>
-        [.. (kind == "uninstall" ? UninstallSteps : foreign ? ForeignSteps : CatalogSteps).Select(k => new StepView(k, StepState.Wait, ""))];
+    /// <summary>The steps of a job, all waiting. An install that carries a link to the hub has one more, <c>link</c>, before the start; a reinstall has its own short list.</summary>
+    public static IReadOnlyList<StepView> NewSteps(string kind, bool foreign, bool link = false, bool replace = false)
+    {
+        var keys = kind == "uninstall" ? UninstallSteps : foreign ? ForeignSteps : replace ? ReinstallSteps : CatalogSteps;
+        if (link) keys = [.. keys.TakeWhile(k => k != "start"), LinkStep, .. keys.SkipWhile(k => k != "start")];
+        return [.. keys.Select(k => new StepView(k, StepState.Wait, ""))];
+    }
+
+    public const string LinkStep = "link", LinkFile = "install.json", LinkPrefix = "jos_inst_";
+
+    /// <summary>
+    /// What is wrong with a link to the hub, as a fixed word (never a value): the forms the BASE reads (<c>install.json</c> of the base, decision 370): the hub and the origin are lowercase https origins (scheme and host, no path, query, user or fragment) that
+    /// differ, the code is <c>jos_inst_</c> and a plain alphabet of 20 to 200 characters. The origin is the address the app will have, so the link needs a host.
+    /// </summary>
+    public static string? LinkProblem(HubLink? link, string? host)
+    {
+        if (link is null) return null;
+        if (host is null || !IsHost(host)) return "needs_host";
+        if (!PlainOrigin(link.Hub)) return "hub";
+        if (link.Hub == OriginOf(host)) return "hub";
+        var code = link.Code;
+        return code is { Length: >= 20 and <= 200 } && code.StartsWith(LinkPrefix, StringComparison.Ordinal) && code.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-') ? null : "code";
+    }
+
+    public static string OriginOf(string host) => "https://" + host;
+
+    private static bool PlainOrigin(string? s) =>
+        s is { Length: > 8 and <= 200 } && s.All(c => c is > ' ' and < '\u007f') && s == s.ToLowerInvariant() && s.StartsWith("https://", StringComparison.Ordinal)
+        && Uri.TryCreate(s, UriKind.Absolute, out var u) && u.Scheme == "https" && u.UserInfo.Length == 0 && u.Query.Length == 0 && u.Fragment.Length == 0 && s == u.GetLeftPart(UriPartial.Authority) && IsHost(u.Host);
+
+    /// <summary>The text of <c>install.json</c>: exactly <c>{hub, origin, code}</c>.</summary>
+    public static string LinkText(HubLink link, string host) => System.Text.Json.JsonSerializer.Serialize(new { hub = link.Hub, origin = OriginOf(host), code = link.Code });
 
     /// <summary>
     /// What a failed install takes back, in the order it does (the last made goes first): the containers if the roll-out started, the database if this job made it and it holds no table (the rest of the plan decides that by looking, see

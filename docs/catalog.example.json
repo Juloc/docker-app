@@ -28,7 +28,9 @@
         "database": true,
         "reach": "home",
         "protected": false,
-        "exceptions": []
+        "exceptions": [],
+        "data_volume": "data",
+        "data_user": 10020
       }
     }
   ]

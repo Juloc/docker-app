@@ -115,7 +115,7 @@ public sealed partial class CatalogFile(IConfiguration configuration)
     /// </summary>
     private static CatalogInstall? ParseInstall(string id, JsonElement e)
     {
-        string[] known = ["label", "image", "compose", "service", "port", "database", "reach", "protected", "exceptions"];
+        string[] known = ["label", "image", "compose", "service", "port", "database", "reach", "protected", "exceptions", "data_volume", "data_user"];
         if (e.ValueKind != JsonValueKind.Object || e.EnumerateObject().Any(p => !known.Contains(p.Name))) return null;
         var label = Text(e, "label") ?? id; var image = Text(e, "image"); var compose = Text(e, "compose"); var service = Text(e, "service");
         if (label.Length is 0 or > 60 || label.Any(char.IsControl) || image is null || !ImagePattern().IsMatch(image) || image.Contains('@') || compose is null || compose.Length is 0 or > MaxCompose || compose.Contains('\0')) return null;
@@ -137,7 +137,11 @@ public sealed partial class CatalogFile(IConfiguration configuration)
                 exceptions.Add(n.Grant());
             }
         }
-        return new CatalogInstall(id, label, image, compose, service, port, Flag(e, "database"), reach, isProtected, exceptions);
+        var dataVolume = Text(e, "data_volume") ?? "data";
+        if (!ServicePattern().IsMatch(dataVolume)) return null;
+        var dataUser = 10020;
+        if (e.TryGetProperty("data_user", out var u) && (!u.TryGetInt32(out dataUser) || dataUser is < 1 or > 65535)) return null;
+        return new CatalogInstall(id, label, image, compose, service, port, Flag(e, "database"), reach, isProtected, exceptions, dataVolume, dataUser);
     }
 
     /// <summary>A key twice in one object is refused (a strict reader): the parser would silently take one of them.</summary>

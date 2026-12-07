@@ -66,7 +66,7 @@ public sealed partial class DockerAccess
         return reply.Ok ? EngineReply<bool>.Done(true) : reply.Code == "not_found" ? EngineReply<bool>.Done(false) : reply.Carry<bool>();
     }
 
-    public Task<EngineReply<bool>> CreateVolumeAsync(string name, CancellationToken ct) => _engine.CreateVolumeAsync(name, ct);
+    public Task<EngineReply<bool>> CreateVolumeAsync(string name, CancellationToken ct, IReadOnlyDictionary<string, string>? labels = null) => _engine.CreateVolumeAsync(name, ct, labels);
 
     /// <summary>
     /// Runs the throw-away helper container of a copy to its end: the image is pulled when this machine has none, the container is made from <paramref name="spec"/>, started, waited for, and removed again whatever happens. The answer is the
