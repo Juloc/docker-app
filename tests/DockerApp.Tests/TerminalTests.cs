@@ -218,7 +218,7 @@ public class TerminalTests
         Assert.Equal(0L, await w.Kit.ScalarAsync($"select count(*) from terminal_frames where dir = 'i' and data is not null"));
         Assert.Equal(["person|Test Owner|terminal.open|demo-web-1", "person|Test Owner|terminal.close|demo-web-1"], (await w.HistoryAsync("terminal.")).Select(h => $"{h.Kind}|{h.Who}|{h.Action}|{h.Target}"));
         Assert.Equal(2L, await w.Kit.ScalarAsync($"select count(*) from history where terminal_id = '{guid}'"));
-        Assert.Equal(0L, await w.Kit.ScalarAsync("select count(*) from outbox"));                    // a person's own terminal tells nobody
+        Assert.Equal(0L, await w.Kit.ScalarAsync("select count(*) from hub_messages"));              // a person's own terminal tells nobody
     }
 
     [Fact]
@@ -280,10 +280,11 @@ public class TerminalTests
         Assert.False(error, text);
         var id = JsonDocument.Parse(text).RootElement.GetProperty("id").GetString()!;
 
-        // told: a line of the history by an AI, and a message in the outbox that links to the recording
+        // told: a line of the history by an AI, and a message through the hub that links to the recording
         var open = Assert.Single(await w.HistoryAsync("terminal.open"));
         Assert.Equal(("ai", "Test Owner", "demo-web-1"), (open.Kind, open.Who, open.Target));
-        Assert.Equal("terminal.ai_open|warn|/terminals/" + id + "|demo-web-1", await w.Kit.ScalarAsync("select what || '|' || severity || '|' || link || '|' || subject from outbox"));
+        Assert.Equal("terminal.ai_open|admin|/terminals/" + id + "|terminal.ai_open:" + id, await w.Kit.ScalarAsync("select kind || '|' || audience_role || '|' || href || '|' || dedupe from hub_messages"));
+        Assert.Contains("demo-web-1", (string)(await w.Kit.ScalarAsync("select body from hub_messages"))!);
 
         // the AI types and reads: plain text, no escape sequences, from an offset, with a wait
         var read = await ReadToolAsync(w, id, 0, "demo$");
@@ -305,7 +306,7 @@ public class TerminalTests
         Assert.Equal(HttpStatusCode.NoContent, (await w.BrowserAsync(HttpMethod.Post, $"/api/terminal/{id}/close")).Status);
         var close = (await w.HistoryAsync("terminal.close")).Single();
         Assert.Equal(("ai", "demo-web-1"), (close.Kind, close.Target));
-        Assert.Equal(1L, await w.Kit.ScalarAsync("select count(*) from outbox"));                    // one message for the opening, none for the end
+        Assert.Equal(1L, await w.Kit.ScalarAsync("select count(*) from hub_messages"));              // one message for the opening, none for the end
     }
 
     private static async Task<(string Text, long Next)> ReadToolAsync(World w, string id, long from, string word)

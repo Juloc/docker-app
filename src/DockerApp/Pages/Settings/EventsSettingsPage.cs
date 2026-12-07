@@ -12,7 +12,7 @@ namespace DockerApp.Settings;
 /// counts as one line (and sends no second message), and what a restart loop is (so many endings that nobody asked for within so many minutes). It also says plainly how many messages wait because JulOS has no door for them yet.
 /// </summary>
 [Page("/settings/events", BasePermissions.Settings, MaxBody = 4096)]
-public sealed class EventsSettingsPage(ReadInstallationSettings read, ReadOutbox readOutbox, SaveInstallationSettings save, SettingRules rules) : Page
+public sealed class EventsSettingsPage(ReadInstallationSettings read, Base.Web.ReadHubMessages readMessages, SaveInstallationSettings save, SettingRules rules) : Page
 {
     private static readonly SettingField[] Fields =
     [
@@ -25,16 +25,16 @@ public sealed class EventsSettingsPage(ReadInstallationSettings read, ReadOutbox
         SettingField.Number(EventRules.LoopMinutesKey, "ev.set.loop_m", 1, EventRules.MaxLoopMinutes, EventRules.DefaultLoopMinutes),
     ];
     private IReadOnlyDictionary<string, string> _stored = new Dictionary<string, string>();
-    private OutboxState _outbox = new(0, null, false);
+    private Base.Web.HubMessagesState _messages = new(false, 0, null);
 
     public override async ValueTask Load(PageContext c)
     {
         var settings = await c.Run(read, default);
         if (!settings.Ok) { c.Fail(settings.Error!); return; }
         _stored = settings.Value;
-        var waiting = await c.Run(readOutbox, default);
-        if (!waiting.Ok) { c.Fail(waiting.Error!); return; }
-        _outbox = waiting.Value;
+        var messages = await c.Run(readMessages, default);
+        if (!messages.Ok) { c.Fail(messages.Error!); return; }
+        _messages = messages.Value;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -50,7 +50,10 @@ public sealed class EventsSettingsPage(ReadInstallationSettings read, ReadOutbox
         page.Title("ev.settings.title").Layout("narrow stack");
         page.Back("/settings");
         page.Add(new SettingsGroup("ev.settings.card", Fields, _stored, Form, "/settings/events"));
-        page.Add(new Notice(_outbox.SenderConnected ? "info" : "warn", _outbox.SenderConnected ? new Say("ev.outbox.connected", ("n", _outbox.Waiting.ToString(System.Globalization.CultureInfo.InvariantCulture))) : new Say("ev.outbox.waiting", ("n", _outbox.Waiting.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
+        var waiting = _messages.Waiting.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        page.Add(new Notice(_messages.Connected && _messages.LastCode is null ? "info" : "warn",
+            new Say(_messages.Connected ? "ev.hub.connected" : "ev.hub.off", ("n", waiting))));
+        if (_messages.LastCode is { } code) page.Add(new El(Tag.P, new Say("ev.hub.last", ("code", code))).Class("muted"));
         page.Add(new El(Tag.P, new T("ev.settings.note")).Class("muted"));
     }
 }

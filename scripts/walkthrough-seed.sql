@@ -44,11 +44,8 @@ update stacks set current_version = 3 where id = '00000000-0000-7000-8000-000000
 -- updates (slice 6): a failed update of the stack demo, held for three days by the window, so the page's failure marks have a row
 insert into update_failures (stack, target, result, failed_at) values ('demo', 'registry.example.com/demo/web:1.2', 'rolled_back', now() - interval '1 day');
 
--- events (slice 7): two open events of Docker (a crash that came three times, an out-of-memory kill), one that was marked as seen, and two messages that wait for JulOS (no sender is connected), so "needs a look", the history and the settings page have rows
+-- events (slice 7): two open events of Docker (a crash that came three times, an out-of-memory kill), one that was marked as seen, so "needs a look", the history and the settings page have rows
 insert into history (at, who_kind, who_id, action, stack, target, result, times, seen_at, seen_by) values
   (now() - interval '20 minutes', 'docker', '', 'event.crash', 'demo', 'demo-web-1', 'crashed', 3, null, null),
   (now() - interval '2 hours', 'docker', '', 'event.oom', 'demo', 'demo-db-1', 'oom', 1, null, null),
   (now() - interval '1 day', 'docker', '', 'event.unhealthy', 'demo', 'demo-web-1', 'unhealthy', 1, now() - interval '20 hours', 'ines');
-insert into outbox (at, what, subject, stack, severity, link) values
-  (now() - interval '20 minutes', 'event.crash', 'demo-web-1', 'demo', 'danger', '/containers/demo-web-1'),
-  (now() - interval '2 hours', 'event.oom', 'demo-db-1', 'demo', 'warn', '/containers/demo-db-1');

@@ -5,9 +5,9 @@ using DockerApp.Machine;
 namespace DockerApp.Events;
 
 /// <summary>The pauses of the follower: the first wait after a lost stream, the longest, and how long a stream must have lasted to count as healthy (then the wait starts again at the first). Tests make them short.</summary>
-public sealed record EventTiming(TimeSpan First, TimeSpan Longest, TimeSpan Healthy, TimeSpan FlushEvery)
+public sealed record EventTiming(TimeSpan First, TimeSpan Longest, TimeSpan Healthy)
 {
-    public static readonly EventTiming Default = new(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(30));
+    public static readonly EventTiming Default = new(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));
 }
 
 /// <summary>

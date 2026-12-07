@@ -1,4 +1,5 @@
 using Base.Data;
+using Base.Web;
 using DockerApp.Events;
 using DockerApp.Stacks;
 using Npgsql;
@@ -9,18 +10,18 @@ namespace DockerApp.Terminal;
 /// The terminal's rows (slice 9, decision 77): the session and its frames, and the history's two lines (<c>terminal.open</c>, <c>terminal.close</c>). Plain SQL; every method takes the transaction or the scope of the caller and never opens one
 /// (SVC-01). A line of the history holds the container, who and the recording's id, never what was typed or shown. The rows are the machine's, not a person's: the permission of the service is the owner check (DATA-03).
 /// </summary>
-public sealed class TerminalStore(HistoryLog history, OutboxStore outbox)
+public sealed class TerminalStore(HistoryLog history, HubMessages messages, EventMessages texts)
 {
     private static string Cut(string? text, int max) => text is null ? "" : text.Length > max ? text[..max] : text;
 
-    /// <summary>A session opens: its row, and the history line that names it. An AI's session also queues the message that tells the owner (decision 64).</summary>
+    /// <summary>A session opens: its row, and the history line that names it. An AI's session also queues the message that tells the administrators (through the hub, in this transaction) (decision 64).</summary>
     public async ValueTask OpenAsync(SqlTx tx, Guid id, string container, string? stack, Actor who, DateTimeOffset now, DateTimeOffset expires, CancellationToken ct)
     {
         await tx.ExecAsync("insert into terminal_sessions (id, container, stack, who_kind, who_id, chat, started_at, expires_at) values ($1, $2, $3, $4, $5, $6, $7, $8)", ct,
             id, container, stack, who.Kind, Cut(who.Id, 64), who.Chat is null ? null : Cut(who.Chat, 100), now, expires);
         var line = await history.AddAsync(tx, new HistoryEntry(who.Kind, Cut(who.Id, 64), who.Chat is null ? null : Cut(who.Chat, 100), "terminal.open", stack, container, "ok"), ct);
         await tx.ExecAsync("update history set terminal_id = $2 where id = $1", ct, line, id);
-        if (who.Kind == "ai") await outbox.AddAsync(tx, TerminalRules.AiOpenedMessage, container, stack, "warn", "/terminals/" + id.ToString("N"), line, now, ct);
+        if (who.Kind == "ai") await messages.QueueAsync(tx, texts.AiOpenedTerminal(container, id), ct);
     }
 
     /// <summary>Frames, in order, from the number <paramref name="first"/> on.</summary>

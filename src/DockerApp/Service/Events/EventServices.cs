@@ -20,16 +20,3 @@ public sealed class MarkEventSeen(EventStore store, TimeProvider time) : Service
         return await store.MarkSeenAsync(c.Tx, c.In.Id, c.Caller.Name, time.GetUtcNow(), c.Ct) ? c.In : Error.NotFound();
     }
 }
-
-/// <summary>The messages that wait for JulOS and whether a sender is connected, for the settings page of the events.</summary>
-[NoTool("it only feeds the settings page")]
-public sealed class ReadOutbox(OutboxStore outbox, IMessageSender sender) : Service<None, OutboxState>
-{
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
-
-    protected override async ValueTask<Result<OutboxState>> Run(Call<None> c)
-    {
-        var (waiting, oldest) = await outbox.StateAsync(c.Sql, c.Ct);
-        return new OutboxState(waiting, oldest, sender.Connected);
-    }
-}
