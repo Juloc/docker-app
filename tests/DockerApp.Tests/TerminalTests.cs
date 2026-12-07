@@ -453,4 +453,38 @@ public class TerminalTests
         Assert.True((long)(await w.Kit.ScalarAsync($"select output_bytes from terminal_sessions where id = '{guid}'"))! > TerminalRules.MaxRecording);
         Assert.True((long)(await w.Kit.ScalarAsync($"select sum(bytes) from terminal_frames where session_id = '{guid}' and dir = 'o'"))! <= TerminalRules.MaxRecording);
     }
+
+    [Fact]
+    public async Task The_pages_of_the_terminal_the_tab_the_recording_and_the_history_link()
+    {
+        await using var w = await World.StartAsync();
+        string Html(HttpResponseMessage r) => r.Content.ReadAsStringAsync(Ct).Result;
+        async Task<HttpResponseMessage> Get(string url) => await w.Kit.Client.SendAsync(w.Kit.Get(url, w.Session), Ct);
+
+        var page = await Get("/containers/demo-web-1/terminal");
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Equal("terminal", page.Headers.GetValues("X-Base-Workspace").Single());
+        Assert.Contains("<dk-terminal", Html(page));
+
+        Assert.DoesNotContain("<dk-terminal", Html(await Get("/containers/caddy-caddy-1/terminal")));   // refused: a notice, no screen
+        Assert.Equal(HttpStatusCode.NotFound, (await Get("/containers/no-such-1/terminal")).StatusCode);
+
+        Assert.Contains("/containers/demo-web-1/terminal", Html(await Get("/containers/demo-web-1")));   // the tab
+        Assert.DoesNotContain("/containers/shop-api-1/terminal", Html(await Get("/containers/shop-api-1")));
+
+        var id = await w.OpenAsync("demo-web-1");
+        await w.UntilAsync(id, "demo$");
+        Assert.Equal(HttpStatusCode.NoContent, (await w.BrowserAsync(HttpMethod.Post, $"/api/terminal/{id}/input", new { data = "hello\r" })).Status);
+        await w.UntilAsync(id, "got: hello");
+        Assert.Equal(HttpStatusCode.NoContent, (await w.BrowserAsync(HttpMethod.Post, $"/api/terminal/{id}/close")).Status);
+
+        var recording = Html(await Get("/terminals/" + id));
+        Assert.Contains("got: hello", recording);
+        Assert.Contains("Test Owner", recording);
+        Assert.Contains("/terminals/" + id, Html(await Get("/history")));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get("/settings/terminal")).StatusCode);            // the settings are the administrator's
+        var admin = await w.Kit.AddPersonAsync("Test Admin", "admin");
+        Assert.Equal(HttpStatusCode.OK, (await w.Kit.Client.SendAsync(w.Kit.Get("/settings/terminal", admin.Token), Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Get("/terminals/" + new string('0', 32))).StatusCode);
+    }
 }
