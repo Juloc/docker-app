@@ -96,3 +96,9 @@ Built: `/containers` (all shown containers; chips All, Running, Stopped, Needs a
 - **Left for slice 3b:** pull and remove an image, the clean-up with its preview, a copy of a database stack (`copies.kind` allows `stack` and `database`; only `volume` is written), the "only this time" and "auto" modes of the tools (slice 8).
 - **Not tried:** the helper against a real Docker (the tests run a stand-in engine; the busybox image was never pulled by this code on a machine), the write rights of the app's user on the host's backup folder (the helper writes as root; the app deletes the files after the days are over), the disk numbers on a real host.
 
+
+## Slice 3b: what was built, and what is left
+
+- **Done (2026-12-07):** pull an image and remove an unused one (page, question, tools `PullImage`, `RemoveImage`), the clean-up page `/cleanup` with its preview and one job (decision 70), choosing several on five lists with a bar and a question that works without script (`Ticks.js` keeps ticks through live redraws), the copy of a volume without deleting it (`CopyVolume`), the texts, the tool texts and the tests (`ImageCleanupTests`).
+- **Left:** a copy of a database stack, the "only this time" and "auto" modes of the tools (slice 8), "select all" without script (the header box shows only with script).
+- **Not tried:** a real Docker (a real pull, a real prune, a real copy; the tests run a stand-in engine), the ticks script in a real browser, the pictures at 375 px and wide (no Docker here for the walkthrough); a GET form with 50 names is about 7 KB of address.
