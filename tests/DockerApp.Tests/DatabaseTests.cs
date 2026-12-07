@@ -471,17 +471,24 @@ public sealed class SharedDbTests : IDisposable
     {
         using var shared = Make();
         Assert.False(shared.Configured);
-        Write("Host=192.0.2.1;Database=postgres;Username=installer;Password=one");
+        Write("Host=192.0.2.1;Database=postgres;Username=installer;Password=one;Timeout=1");
         var first = shared.Source;
         Assert.NotNull(first);
         Assert.Same(first, shared.Source);                                   // unchanged: the same one
-        Write("Host=192.0.2.2;Database=postgres;Username=installer;Password=two");
+        Write("Host=192.0.2.2;Database=postgres;Username=installer;Password=two;Timeout=1");
         var second = shared.Source;
         Assert.NotNull(second);
         Assert.NotSame(first, second);
         Assert.Contains("192.0.2.2", second.ConnectionString);                  // the new string is the one in use (the driver hides the password in it)
-        Thread.Sleep(300);
-        Assert.Throws<ObjectDisposedException>(() => first.OpenConnection());   // the old one was disposed after the grace time
+        // the old one is disposed after the grace time by a timer: wait for it instead of a fixed sleep, which a busy CI runner overran (dev went red, 2026-12-07)
+        var until = DateTime.UtcNow.AddSeconds(15);
+        Exception? last = null;
+        while (DateTime.UtcNow < until)
+        {
+            try { first.OpenConnection().Dispose(); } catch (ObjectDisposedException) { return; } catch (Exception e) { last = e; }
+            Thread.Sleep(100);
+        }
+        Assert.Fail("the old data source was not disposed: " + last?.GetType().Name);
     }
 
     [Theory]
