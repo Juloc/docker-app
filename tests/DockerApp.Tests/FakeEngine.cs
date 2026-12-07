@@ -1,8 +1,10 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -154,10 +156,136 @@ internal sealed class FakeEngine : IAsyncDisposable
         Path = System.IO.Path.Combine(_dir.FullName, "docker.sock");
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
-        builder.WebHost.ConfigureKestrel(o => o.ListenUnixSocket(Path));
+        builder.WebHost.ConfigureKestrel(o => o.ListenUnixSocket(Path, listen => listen.Use(TakeExecStarts)));
         _app = builder.Build();
         _app.Run(Handle);
         _app.Start();
+    }
+
+
+    // ---- the terminal of slice 9: an exec in a running container whose shell echoes what it gets
+
+    /// <summary>An exec the app made: its container, the command and whether it asked for a terminal.</summary>
+    public sealed record Exec(string Id, string Container, string[] Cmd, bool Tty);
+
+    private readonly Dictionary<string, Exec> _execs = [];
+    private readonly Dictionary<string, (bool Running, int Exit)> _execState = [];
+    private readonly List<(string Id, int Rows, int Cols)> _resizes = [];
+    private readonly System.Text.StringBuilder _execInput = new();
+    private int _execStarts;
+
+    /// <summary>What the shell of an exec says first (a prompt), and after each line.</summary>
+    public string Prompt { get; set; } = "demo$ ";
+
+    /// <summary>The execs made so far, in order.</summary>
+    public Exec[] Execs() { lock (_execs) return [.. _execs.Values]; }
+
+    /// <summary>How many times an exec was started (attached).</summary>
+    public int ExecStarts => Volatile.Read(ref _execStarts);
+
+    /// <summary>What the shells got, as text, in order (every exec together).</summary>
+    public string ExecInput() { lock (_execInput) return _execInput.ToString(); }
+
+    public (string Id, int Rows, int Cols)[] Resizes() { lock (_resizes) return [.. _resizes]; }
+
+    /// <summary>Whether the shells of the execs still run (a test waits for the end that its close made).</summary>
+    public bool AnyShellRuns() { lock (_execState) return _execState.Values.Any(s => s.Running); }
+
+    /// <summary>When set, starting an exec is answered with a failure (500).</summary>
+    public bool ExecStartFails { get; set; }
+
+    /// <summary>
+    /// An exec's start is a hijacked connection: the client sends a request WITH a body (Docker's client does, and its daemon allows it) and a <c>Connection: Upgrade</c>, which Kestrel does not upgrade. So this stand-in takes the connection
+    /// before Kestrel's HTTP: a first line that is the start of an exec is answered here, with <c>101</c>, and then the shell runs on the raw pipes; every other request is handed on untouched.
+    /// </summary>
+    private ConnectionDelegate TakeExecStarts(ConnectionDelegate next) => async ctx =>
+    {
+        var reader = ctx.Transport.Input;
+        string? line = null;
+        while (true)
+        {
+            var read = await reader.ReadAsync();
+            var buffer = read.Buffer;
+            var text = Encoding.ASCII.GetString(buffer.Slice(0, Math.Min(buffer.Length, 256)).ToArray());
+            var end = text.IndexOf("\r\n", StringComparison.Ordinal);
+            if (end >= 0 || read.IsCompleted || buffer.Length >= 256)
+            {
+                if (end >= 0) line = text[..end];
+                reader.AdvanceTo(buffer.Start);                      // nothing consumed or examined: whoever reads next gets the same bytes
+                break;
+            }
+            reader.AdvanceTo(buffer.Start, buffer.End);              // not a whole line yet: wait for more
+        }
+        var m = line is null ? null : System.Text.RegularExpressions.Regex.Match(line, @"^POST /v1\.47/exec/([0-9a-f]{64})/start HTTP/1\.1$");
+        if (m is not { Success: true }) { await next(ctx); return; }
+        // consume the head and the body that follows it
+        var head = new StringBuilder();
+        while (!head.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal))
+        {
+            var read = await reader.ReadAsync();
+            var one = read.Buffer.Slice(0, 1).ToArray();
+            head.Append((char)one[0]);
+            reader.AdvanceTo(read.Buffer.GetPosition(1));
+        }
+        var length = int.Parse(System.Text.RegularExpressions.Regex.Match(head.ToString(), @"Content-Length: (\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Groups[1].Value);
+        while (length > 0)
+        {
+            var read = await reader.ReadAsync();
+            var take = (int)Math.Min(length, read.Buffer.Length);
+            reader.AdvanceTo(read.Buffer.GetPosition(take));
+            length -= take;
+        }
+        var id = m.Groups[1].Value;
+        lock (Seen) Seen.Add("POST /v1.47/exec/" + id + "/start");
+        bool known;
+        lock (_execs) known = _execs.ContainsKey(id);
+        var output = ctx.Transport.Output;
+        if (!known || ExecStartFails)
+        {
+            await output.WriteAsync(Encoding.ASCII.GetBytes(known ? "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n" : "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"));
+            return;
+        }
+        await output.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 101 UPGRADED\r\nContent-Type: application/vnd.docker.raw-stream\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n"));
+        await ShellAsync(ctx, id);
+    };
+
+    private async Task ShellAsync(ConnectionContext ctx, string id)
+    {
+        lock (_execState) _execState[id] = (true, 0);
+        Interlocked.Increment(ref _execStarts);
+        var reader = ctx.Transport.Input;
+        var output = ctx.Transport.Output;
+        var line = new StringBuilder();
+        var exit = 0;
+        try
+        {
+            await output.WriteAsync(Encoding.UTF8.GetBytes(Prompt));
+            while (true)
+            {
+                var read = await reader.ReadAsync();
+                var text = Encoding.UTF8.GetString(read.Buffer.ToArray());
+                reader.AdvanceTo(read.Buffer.End);
+                if (text.Length == 0 && read.IsCompleted) break;
+                lock (_execInput) _execInput.Append(text);
+                var reply = new StringBuilder();
+                foreach (var ch in text)
+                {
+                    if (ch == '\u0003') { line.Clear(); reply.Append("^C\r\n").Append(Prompt); continue; }
+                    if (ch != '\r') { line.Append(ch); reply.Append(ch); continue; }
+                    var typed = line.ToString();
+                    line.Clear();
+                    reply.Append("\r\n");
+                    if (typed == "exit") { exit = 3; await output.WriteAsync(Encoding.UTF8.GetBytes(reply.ToString())); return; }
+                    if (typed == "big") reply.Append(string.Concat(Enumerable.Range(0, 40_000).Select(i => "line " + i + " xxxxxxxxxx\r\n")));
+                    else if (typed == "colors") reply.Append("\u001b[31mred\u001b[0m and \u001b[1;32mgreen\u001b[0m\r\n");
+                    else if (typed.Length > 0) reply.Append("got: ").Append(typed).Append("\r\n");
+                    reply.Append(Prompt);
+                }
+                await output.WriteAsync(Encoding.UTF8.GetBytes(reply.ToString()));
+            }
+        }
+        catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException or InvalidOperationException) { }
+        finally { lock (_execState) _execState[id] = (false, exit); }
     }
 
     public string[] Requests() { lock (Seen) return [.. Seen]; }
@@ -384,10 +512,41 @@ internal sealed class FakeEngine : IAsyncDisposable
                         return;
                 }
             }
+            if (parts is ["exec", var jid, "json"])
+            {
+                (bool Running, int Exit) st;
+                lock (_execState) { if (!_execState.TryGetValue(jid, out st)) st = (false, 0); }
+                await Json(c, new { Running = st.Running, ExitCode = st.Running ? (int?)null : st.Exit });
+                return;
+            }
             await Json(c, new { message = "no such thing" }, 404);
             return;
         }
 
+        if (c.Request.Method == "POST" && parts is ["containers", var xid, "exec"])
+        {
+            if (Find(Uri.UnescapeDataString(xid)) is not { } xbox) { await Json(c, new { message = "no such container" }, 404); return; }
+            if (StateNow(xbox) != "running") { await Json(c, new { message = "container is not running" }, 409); return; }
+            using var xdoc = await JsonDocument.ParseAsync(c.Request.Body);
+            var xroot = xdoc.RootElement;
+            string eid;
+            lock (_execs)
+            {
+                eid = Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes("exec-" + _execs.Count))).ToLowerInvariant();
+                _execs[eid] = new Exec(eid, xbox.Name, [.. xroot.GetProperty("Cmd").EnumerateArray().Select(x => x.GetString()!)], xroot.TryGetProperty("Tty", out var tty) && tty.GetBoolean());
+            }
+            await Json(c, new { Id = eid }, 201);
+            return;
+        }
+        if (c.Request.Method == "POST" && parts is ["exec", var zid, "resize"])
+        {
+            bool known;
+            lock (_execs) known = _execs.ContainsKey(zid);
+            if (!known) { c.Response.StatusCode = 404; return; }
+            lock (_resizes) _resizes.Add((zid, int.Parse(query["h"]!), int.Parse(query["w"]!)));
+            c.Response.StatusCode = 200;
+            return;
+        }
         if (c.Request.Method == "POST" && parts is ["containers", var cid, var verb and ("start" or "stop" or "restart")] && HelperOf(cid) is null)
         {
             if (Find(Uri.UnescapeDataString(cid)) is not { } target) { await Json(c, new { message = "no such container" }, 404); return; }

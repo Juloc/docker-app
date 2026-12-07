@@ -6,6 +6,7 @@ using DockerApp.History;
 using DockerApp.Install;
 using DockerApp.Registry;
 using DockerApp.Stacks;
+using DockerApp.Terminal;
 using DockerApp.Updates;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -69,6 +70,10 @@ public static class DockerServices
         services.AddSingleton<SharedDb>();
         services.AddSingleton<DatabaseSnapshot>();
         services.AddHostedService<DatabaseWatcher>();
+        // slice 9 (decision 77): the terminal of a container, recorded
+        services.AddSingleton<TerminalStore>();
+        services.AddSingleton<TerminalHub>();
+        services.AddHostedService<TerminalWatcher>();
         return services;
     }
 }

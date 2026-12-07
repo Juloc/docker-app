@@ -60,11 +60,16 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
                 page.Action(new LinkButton("/containers/" + _name + "/confirm/remove", "act.remove", ButtonKind.Tonal) { IconName = "trash" });
             }
         }
-        page.Add(new Tabs("container.tabs",
-            new NavLink(TabHref(_name, "overview"), "container.tab_overview", Current: _tab == "overview"),
-            new NavLink(TabHref(_name, "logs"), "container.tab_logs", Current: _tab == "logs"),
-            new NavLink(TabHref(_name, "settings"), "container.tab_settings", Current: _tab == "settings"),
-            new NavLink(TabHref(_name, "load"), "container.tab_load", Current: _tab == "load")) { Small = true });
+        var tabs = new List<NavLink>
+        {
+            new(TabHref(_name, "overview"), "container.tab_overview", Current: _tab == "overview"),
+            new(TabHref(_name, "logs"), "container.tab_logs", Current: _tab == "logs"),
+            new(TabHref(_name, "settings"), "container.tab_settings", Current: _tab == "settings"),
+            new(TabHref(_name, "load"), "container.tab_load", Current: _tab == "load"),
+        };
+        // the terminal is a workspace page of its own (decision 77): the tab leads there; it is offered for a running container that may be acted on, to a person who may write
+        if (_canWrite && v.CanAct && v.Row.Running) tabs.Add(new("/containers/" + _name + "/terminal", "container.tab_terminal"));
+        page.Add(new Tabs("container.tabs", [.. tabs]) { Small = true });
         var facts = new LiveRegion(LiveNames.RegionContainer, ContainerFactsPart.Address(_name), LiveNames.StreamMachine, ContainerBodies.Facts(v));
         IComponent main = _tab switch
         {

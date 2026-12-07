@@ -18,7 +18,7 @@ namespace DockerApp.Docker;
 /// The filter that stood between the app and the socket is gone: this class has no policy of its own (what is shown and what is protected is in <see cref="DockerAccess"/> and <see cref="Protection"/>), only the safety of the
 /// call itself, the log limits (1 to 200 lines, a cache of 3 seconds, 20 uncached reads in 10 seconds) and the wire.
 /// </summary>
-public sealed class DockerEngine : IDisposable
+public sealed partial class DockerEngine : IDisposable
 {
     /// <summary>The pinned API version, without the <c>v</c>.</summary>
     public const string Api = "1.47";

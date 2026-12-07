@@ -18,10 +18,13 @@ public sealed class OutboxStore
     private const string Columns = "id, at, what, subject, stack, severity, link, attempts";
 
     /// <summary>Queues a message and drops what is too old or too many (the newest 100 stay).</summary>
-    public async ValueTask AddAsync(SqlTx tx, FoundEvent found, long historyId, DateTimeOffset now, CancellationToken ct)
+    public ValueTask AddAsync(SqlTx tx, FoundEvent found, long historyId, DateTimeOffset now, CancellationToken ct) =>
+        AddAsync(tx, EventRules.Action(found.Kind), found.Container, found.Stack, EventRules.Severity(found.Kind), "/containers/" + found.Container, historyId, now, ct);
+
+    /// <summary>The same for any kind of message the app tells the owner of (slice 9: an AI opened a terminal): a code, the subject, a path of this app, how bad it is (<c>danger</c> or <c>warn</c>).</summary>
+    public async ValueTask AddAsync(SqlTx tx, string what, string subject, string? stack, string severity, string link, long historyId, DateTimeOffset now, CancellationToken ct)
     {
-        await tx.ExecAsync("insert into outbox (at, what, subject, stack, severity, link, history_id) values ($1, $2, $3, $4, $5, $6, $7)", ct,
-            now, EventRules.Action(found.Kind), found.Container, found.Stack, EventRules.Severity(found.Kind), "/containers/" + found.Container, historyId);
+        await tx.ExecAsync("insert into outbox (at, what, subject, stack, severity, link, history_id) values ($1, $2, $3, $4, $5, $6, $7)", ct, now, what, subject, stack, severity, link, historyId);
         await TrimAsync(tx, now, ct);
     }
 

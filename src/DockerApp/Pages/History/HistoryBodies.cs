@@ -62,6 +62,7 @@ public static class HistoryBodies
 
     private static IComponent Copy(HistoryLine l, bool canWrite)
     {
+        if (l.Action is "terminal.open" or "terminal.close") return l.TerminalId is { } id && canWrite ? new LinkButton("/terminals/" + id.ToString("N"), "history.recording", ButtonKind.Tonal) { IconName = "play" } : new El(Tag.Span, new T("history.recording_gone")).Class("rm");
         if (l.CopyId is null) return new Text("–");
         if (l.CanUndo && canWrite) return new LinkButton("/copies/" + l.CopyId.Value.ToString("N") + "/restore", "history.undo", ButtonKind.Tonal) { IconName = "left" };
         return new El(Tag.Span, new T(l.UndoState switch { "done" => "history.copy.done", "expired" => "history.copy.expired", _ => l.CopyUsable ? "history.copy.kept" : "history.copy.gone" })).Class("rm");

@@ -10,6 +10,7 @@ using DockerApp.Copies;
 using DockerApp.Events;
 using DockerApp.Install;
 using DockerApp.Machine;
+using DockerApp.Terminal;
 using DockerApp.Updates;
 
 namespace DockerApp;
@@ -56,6 +57,8 @@ public static class DockerAppHost
             new("/settings/updates", "upd.settings.title", "upload", BasePermissions.Settings, MenuOnly: true),
             // the events of Docker and their messages (decision 75)
             new("/settings/events", "ev.settings.title", "alert", BasePermissions.Settings, MenuOnly: true),
+            // the terminals: limits and the days a recording is kept (decision 77)
+            new("/settings/terminal", "term.settings.title", "monitor", BasePermissions.Settings, MenuOnly: true),
             // the connection to Caddy for the addresses of installed apps (decision 73)
             new("/settings/caddy", "install.caddy_title", "globe", BasePermissions.Settings, MenuOnly: true),
         ],
@@ -74,7 +77,12 @@ public static class DockerAppHost
             SettingRule.Bool(EventRules.PushUnhealthyKey, SettingScope.Instance), SettingRule.Bool(EventRules.PushLoopKey, SettingScope.Instance),
             SettingRule.Int(EventRules.RepeatMinutesKey, SettingScope.Instance, 1, EventRules.MaxRepeat),
             SettingRule.Int(EventRules.LoopRestartsKey, SettingScope.Instance, EventRules.MinLoopRestarts, EventRules.MaxLoopRestarts),
-            SettingRule.Int(EventRules.LoopMinutesKey, SettingScope.Instance, 1, EventRules.MaxLoopMinutes)],
+            SettingRule.Int(EventRules.LoopMinutesKey, SettingScope.Instance, 1, EventRules.MaxLoopMinutes),
+            // slice 9 (decision 77): how many terminals, how long idle, how long at most, how long a recording is kept
+            SettingRule.Int(TerminalRules.MaxSessionsKey, SettingScope.Instance, TerminalRules.MinMaxSessions, TerminalRules.MaxMaxSessions),
+            SettingRule.Int(TerminalRules.IdleMinutesKey, SettingScope.Instance, TerminalRules.MinIdleMinutes, TerminalRules.MaxIdleMinutes),
+            SettingRule.Int(TerminalRules.MaxMinutesKey, SettingScope.Instance, TerminalRules.MinMaxMinutes, TerminalRules.MaxMaxMinutes),
+            SettingRule.Int(TerminalRules.KeepDaysKey, SettingScope.Instance, TerminalRules.MinKeepDays, TerminalRules.MaxKeepDays)],
         // JulOS's store connects with the scope "install" and calls the door /api/install/v1 (docs/INSTALL-CONTRACT.md, SEC-07, CONTRACT-03)
         Connect = new ConnectOptions { Scopes = [new(StoreDoor.Scope, "connect.scope.install")] },
         Doors = [new ApiDoor(StoreDoor.Prefix, ctx => ctx.RequestServices.GetRequiredService<ConnectedApps>().PassAsync(ctx, StoreDoor.Scope), 4096)],
@@ -106,6 +114,8 @@ public static class DockerAppHost
         app.MapLiveStream(LiveNames.StreamBatch, "docker.read", c => LiveNames.BatchTopic(c["id"]), [LiveValue.Check("id", id => id.Length == 32 && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f'), optional: false)]);
         app.MapLiveStream(LiveNames.StreamUpdate, "docker.read", c => LiveNames.UpdateTopic(c["id"]), [LiveValue.Check("id", id => id.Length == 32 && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f'), optional: false)]);
         app.MapLiveStream(LiveNames.StreamInstall, "docker.read", c => LiveNames.InstallTopic(c["id"]), [LiveValue.Check("id", id => id.Length == 32 && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f'), optional: false)]);
+        // the terminal of a container (decision 77): its output follows this stream; keys and sizes go through the services of /api/terminal
+        app.MapLiveStream(LiveNames.StreamTerminal, "docker.write", c => LiveNames.TerminalTopic(c["id"]), [LiveValue.Check("id", DockerApp.Terminal.TerminalRules.IsId, optional: false)]);
         return app;
     }
 
