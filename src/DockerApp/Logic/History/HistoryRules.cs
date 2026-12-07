@@ -17,7 +17,7 @@ public static class HistoryRules
     [
         "failed", "unhealthy", "protected", "not_found", "busy", "unreachable", "timeout", "cancelled", "refused", "bad_answer", "api_too_old", "self_unknown", "audit", "conflict",
         "in_use", "unsafe_compose", "not_confirmed", "db_exists", "db_not_configured", "not_running", "no_version", "install_busy", "container_running", "disk_full", "no_backup_dir", "copy_failed", "restore_failed", "exists", "expired", "no_tag", "interrupted", "other",
-        "rolled_back", "rollback_failed", "guard_error", "stop_failed", "text_only", "needs_dump", "not_healthy", "julos_in_use", "no_request_folder",
+        "crashed", "oom", "restart_loop", "rolled_back", "rollback_failed", "guard_error", "stop_failed", "text_only", "needs_dump", "not_healthy", "julos_in_use", "no_request_folder",
     ];
 
     public static string ParseFilter(string? text) => text is "actions" or "errors" ? text : "all";
@@ -41,7 +41,7 @@ public static class HistoryRules
     [
         "container.start", "container.stop", "container.restart", "container.remove", "stack.start", "stack.stop", "stack.restart", "stack.adopt", "volume.delete", "volume.restore", "volume.copy", "image.pull", "image.remove", "cleanup.run",
         "stack.update", "stack.rollback", "stack.exception_grant", "stack.exception_remove", "update.run", "update.copy", "update.version", "update.core_request",
-        "app.install", "app.uninstall", "install.step.catalog", "install.step.database", "install.step.stack", "install.step.check", "install.step.start", "install.step.address", "install.step.stop", "install.step.forget",
+        "event.crash", "event.oom", "event.unhealthy", "event.restart_loop", "app.install", "app.uninstall", "install.step.catalog", "install.step.database", "install.step.stack", "install.step.check", "install.step.start", "install.step.address", "install.step.stop", "install.step.forget",
     ];
 
     public static bool HasText(string action) => KnownActions.Contains(action);

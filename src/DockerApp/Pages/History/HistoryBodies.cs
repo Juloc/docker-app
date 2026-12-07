@@ -46,6 +46,8 @@ public static class HistoryBodies
     private static IComponent What(HistoryLine l)
     {
         IComponent action = HistoryRules.HasText(l.Action) ? new T("history.action." + l.Action) : new El(Tag.Span, new Text(l.Action)).Class("mono");
+        // an event of Docker that came again inside the repeat window is one line that counts (slice 7)
+        if (l.Times > 1) action = new Sequence().Add(action).Add(new Text(" ×" + l.Times.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         return l.Target is { Length: > 0 } target && target != l.Stack
             ? new Sequence().Add(action).Add(new Text(" ")).Add(new El(Tag.Span, new Text(target)).Class("mono"))
             : action;

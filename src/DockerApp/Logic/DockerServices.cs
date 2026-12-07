@@ -1,6 +1,7 @@
 using DockerApp.Caddy;
 using DockerApp.Copies;
 using DockerApp.Docker;
+using DockerApp.Events;
 using DockerApp.History;
 using DockerApp.Install;
 using DockerApp.Registry;
@@ -37,6 +38,16 @@ public static class DockerServices
         services.AddSingleton<BatchRunner>();
         services.AddSingleton<JobHistory>();
         services.AddHostedService<CopyExpiry>();
+        // slice 7 (decision 75): Docker's events into the history, and the messages that wait for JulOS behind one seam
+        services.AddSingleton<OwnWork>();
+        services.AddSingleton<EventStore>();
+        services.AddSingleton<OutboxStore>();
+        services.TryAddSingleton(EventTiming.Default);
+        services.TryAddSingleton<IMessageSender, NoSender>();
+        services.AddSingleton<OutboxFlusher>();
+        services.AddSingleton<EventProcessor>();
+        services.AddSingleton<EventFollower>();
+        services.AddHostedService<EventWatcher>();
         services.TryAddSingleton(GuardTiming.Default);
         services.TryAddSingleton<HealthProbe>();
         services.AddSingleton<HealthFile>();
