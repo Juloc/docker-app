@@ -15,9 +15,6 @@ public sealed record StackPlan(int Version, IReadOnlyList<ImageChange> Changes, 
 /// <summary>The input of the tools that take one stack (the way back).</summary>
 public sealed record StackInput(string Stack);
 
-/// <summary>The input of the plan: the stack, optionally a version (the one that runs when left out).</summary>
-public sealed record PlanInput(string Stack, int? Version = null);
-
 /// <summary>The input of an update: the stack, optionally a version of it (the one that runs when left out), and for a stack with a database that a dump has been taken.</summary>
 public sealed record UpdateInput(string Stack, int? Version = null, bool DumpTaken = false);
 

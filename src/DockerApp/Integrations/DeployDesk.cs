@@ -386,7 +386,10 @@ public sealed partial class DeployDesk(
     public async Task<(string? Id, Error? Error)> ContainerAsync(Actor actor, string? address, string verb, string name, CancellationToken ct)
     {
         if (!EngineNames.IsPlain(name)) return (null, Error.Invalid("invalid", "That is not a container name."));
-        if (Protected.Contains(name)) return (null, Error.Conflict("protected", "This container is protected: no tool changes it."));
+        // by name, and by the Compose project of the last look (the core's project, the app's own): the tool refuses at once with the code, instead of starting a job that refuses later
+        var view = machine.Current;
+        var stack = view.Stacks.SelectMany(x => x.Containers).FirstOrDefault(x => x.Name == name)?.Stack;
+        if (Protected.Contains(name) || Protection.Covers(docker.Shielded(view), name, stack)) return (null, Error.Conflict("protected", "This container is protected: no tool changes it."));
         if (_limits.TryTake("container", ContainerCallsPerHour, TimeSpan.FromHours(1)) is { } wait) return (null, Error.TooMany(wait));
         var (id, code) = await actions.StartAsync(actor, address, new JobSpec("container", verb, name), ct);
         return id is not null ? (id, null) : (null, code switch

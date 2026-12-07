@@ -369,9 +369,9 @@ public partial class ExceptionTests
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from stacks where name = 'edge'", default));
 
         // a deploy looks at the same grants: the plan passes now, and fails its check once one is taken back
-        Assert.True((await rig.RunAsync(rig.Service<PlanStackUpdate>(), new PlanInput("edge"))).Ok);
+        Assert.True((await rig.RunAsync(rig.Service<PlanStackUpdate>(), new UpdateInput("edge"))).Ok);
         Assert.True((await rig.RunAsync(rig.Service<RemoveException>(), new ExceptionId(ids[0]))).Ok);
-        var plan = await rig.RunAsync(rig.Service<PlanStackUpdate>(), new PlanInput("edge"));
+        var plan = await rig.RunAsync(rig.Service<PlanStackUpdate>(), new UpdateInput("edge"));
         Assert.Equal("unsafe_compose", plan.Error!.Code);
         Assert.Contains("web:bind_mount", plan.Error.Message);
     }

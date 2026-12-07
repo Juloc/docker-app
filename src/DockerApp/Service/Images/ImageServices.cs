@@ -29,12 +29,12 @@ public sealed class PullImage(ActionRunner runner) : Service<ImageIdInput, Actio
 
 /// <summary>
 /// Removes an image (slice 3b). Refused while a container (a stopped one too) was made from it. Nothing is copied: an image comes back by a pull (the question says so). There is no undo to call; pulling the same tag again is the way back, and that
-/// only works while the registry still has it.
+/// only works while the registry still has it, so it is DANGEROUS (SVC-02, TOOL-03, slice 8, decision 76): never freed, never covered by a chat's yes, run only when the person approves this very call.
 /// </summary>
 [Tool]
 public sealed class RemoveImage(ActionRunner runner) : Service<ImageIdInput, ActionId>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
 
     protected override Error? Validate(ImageIdInput input) => input.Check();
 

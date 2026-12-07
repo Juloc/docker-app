@@ -652,7 +652,7 @@ copies.settings.card = Copies of volumes
 copies.keep_days = Keep copies for (days)
 copies.keep_days_hint = A copy made before a volume is deleted is removed after this many days (1 to 90).
 aitool.remove_container.title = Remove a container
-aitool.remove_container.text = Removes one stopped container that is not protected.
+aitool.remove_container.text = Removes one stopped container that is not protected. A loose one is lost for good: always asks.
 aitool.delete_volume.title = Delete a volume
 aitool.delete_volume.text = Deletes a volume that no container uses, after a copy that is kept for some days.
 aitool.restore_volume_copy.title = Bring a volume back from a copy
@@ -768,9 +768,9 @@ history.action.cleanup.run = Cleaned up
 aitool.pull_image.title = Pull an image
 aitool.pull_image.text = Pulls one image from its registry by name; nothing is removed.
 aitool.remove_image.title = Remove an image
-aitool.remove_image.text = Removes one image that no container uses; it can be pulled again.
+aitool.remove_image.text = Removes one image that no container uses; it can be pulled again only while the registry still has it: always asks.
 aitool.copy_volume.title = Copy a volume
-aitool.copy_volume.text = Copies the files of a volume into a new volume; the original stays.
+aitool.copy_volume.text = Copies the content of a volume into a file in the backup folder, kept for some days; the volume stays.
 
 # exceptions per stack (slice 3c, DECISIONS 71)
 stack.tab_exceptions = Exceptions
