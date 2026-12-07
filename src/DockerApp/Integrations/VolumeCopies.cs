@@ -1,0 +1,127 @@
+using System.Text.RegularExpressions;
+using DockerApp.Copies;
+using DockerApp.Docker;
+using DockerApp.Machine;
+
+namespace DockerApp;
+
+/// <summary>What a backup of a volume gave: <c>ok</c> or a fixed code, and the file, its size and its fingerprint.</summary>
+public sealed record BackupResult(string Code, string? Path = null, long Size = 0, string? Sha256 = null)
+{
+    public bool Ok => Code == "ok";
+}
+
+/// <summary>
+/// How a copy of a volume is made and put back (decision 69): a throw-away helper container from a small pinned image mounts the volume read only and the machine's backup folder, writes <c>tar.gz</c> and a <c>sha256</c> file beside it, and goes
+/// away; a restore makes the volume again and unpacks the file into it after the fingerprint has been checked. The backup folder is <c>DOCKER_BACKUP_DIR</c> inside the app (the stack file mounts the machine's folder there); the helper needs the HOST's
+/// path of it, which <c>DOCKER_BACKUP_HOST_DIR</c> says or, when it is not set, Docker says about the app's own mount. No name ever stands in a shell line: the file name is an argument of the command (<c>$0</c>), the volume is a mount.
+/// </summary>
+public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration configuration, TimeProvider time, ILogger<VolumeCopies> log)
+{
+    /// <summary>The helper's image: busybox 1.38.0 by the fingerprint Docker Hub gave for that tag on 2026-12-07 (the fingerprint decides what runs, the tag only says what it was).</summary>
+    public const string ImageName = "busybox", ImageTag = "sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4", ImageVersion = "1.38.0";
+    public const string ImageRef = ImageName + "@" + ImageTag;
+
+    [GeneratedRegex(@"^[0-9a-f]{64}\b")] private static partial Regex Fingerprint();
+
+    private string? _hostDir;
+
+    /// <summary>The backup folder inside the app, when one is set and exists.</summary>
+    public string? Dir => configuration["DOCKER_BACKUP_DIR"] is { Length: > 0 } d && Path.IsPathRooted(d) && Directory.Exists(d) ? d.TrimEnd('/') : null;
+
+    /// <summary>The disk the backup folder lives on: its size and the free room.</summary>
+    public BackupSpace Space()
+    {
+        if (Dir is not { } dir) return BackupSpace.None;
+        try
+        {
+            var disk = new DriveInfo(dir);
+            return new BackupSpace(dir, disk.TotalSize, disk.AvailableFreeSpace);
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { return BackupSpace.None; }
+    }
+
+    private async Task<string?> HostDirAsync(CancellationToken ct)
+    {
+        if (_hostDir is not null) return _hostDir;
+        if (Dir is not { } dir) return null;
+        var host = configuration["DOCKER_BACKUP_HOST_DIR"] is { Length: > 0 } set ? set : await docker.OwnMountSourceAsync(dir, ct);
+        return _hostDir = host is { Length: > 0 } && Path.IsPathRooted(host) ? host.TrimEnd('/') : null;
+    }
+
+    private static string HelperName() => "dockerapp-helper-" + Guid.NewGuid().ToString("N")[..12];
+
+    private static string Code(EngineReply<int> reply) => reply.Ok ? (reply.Value == 0 ? "ok" : "failed") : reply.Code;
+
+    /// <summary>Makes the copy of a volume as <c>vol-name-date-id.tar.gz</c> with its <c>.sha256</c>. The file is checked (it exists, it has a size, its fingerprint file holds a fingerprint); a failed copy leaves no file behind.</summary>
+    public async Task<BackupResult> BackupAsync(string volume, Guid id, CancellationToken ct)
+    {
+        if (Dir is not { } dir) return new BackupResult("no_backup_dir");
+        if (await HostDirAsync(ct) is not { } host) return new BackupResult("no_backup_dir");
+        var file = CopyRules.FileName(volume, time.GetUtcNow(), id);
+        var path = dir + "/" + file;
+        HelperSpec spec = new(ImageRef, ["sh", "-c", "set -e; tar czf \"/backup/$0\" -C /vol .; cd /backup; sha256sum \"$0\" > \"$0.sha256\"", file],
+            [new HelperMount("volume", volume, "/vol", true), new HelperMount("bind", host, "/backup", false)]);
+        var run = await docker.RunHelperAsync(HelperName(), ImageName, ImageTag, spec, ct);
+        var code = Code(run);
+        if (code != "ok") { Discard(path); return new BackupResult(code == "failed" ? "copy_failed" : code); }
+        try
+        {
+            var size = new FileInfo(path) is { Exists: true } info ? info.Length : -1;
+            var sha = Fingerprint().Match(File.ReadAllText(path + ".sha256")) is { Success: true } m ? m.Value : null;
+            if (size < 0 || sha is null) { Discard(path); return new BackupResult("copy_failed"); }
+            return new BackupResult("ok", path, size, sha);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            log.LogWarning("The file of a copy could not be read back: {Reason}", e.GetType().Name);
+            Discard(path);
+            return new BackupResult("copy_failed");
+        }
+    }
+
+    /// <summary>
+    /// Puts a copy back: the volume is made again (one that exists is <c>exists</c>, nothing is touched), the helper checks the fingerprint and unpacks the archive into it. A restore that fails removes the volume it made, so nothing half is left.
+    /// </summary>
+    public async Task<string> RestoreAsync(CopyRow copy, CancellationToken ct)
+    {
+        if (Dir is not { } dir || await HostDirAsync(ct) is not { } host) return "no_backup_dir";
+        var file = System.IO.Path.GetFileName(copy.Path);
+        if (!CopyRules.IsCopyFile(file) || System.IO.Path.GetDirectoryName(copy.Path) != dir || !File.Exists(copy.Path) || !File.Exists(copy.Path + ".sha256")) return "restore_failed";
+        var exists = await docker.VolumeExistsAsync(copy.Target, ct);
+        if (!exists.Ok) return exists.Code;
+        if (exists.Value) return "exists";
+        var made = await docker.CreateVolumeAsync(copy.Target, ct);
+        if (!made.Ok) return made.Code;
+        HelperSpec spec = new(ImageRef, ["sh", "-c", "set -e; cd /backup; sha256sum -c \"$0.sha256\"; tar xzf \"/backup/$0\" -C /vol", file],
+            [new HelperMount("volume", copy.Target, "/vol", false), new HelperMount("bind", host, "/backup", true)]);
+        var code = Code(await docker.RunHelperAsync(HelperName(), ImageName, ImageTag, spec, ct));
+        if (code == "ok") return "ok";
+        var gone = await docker.RemoveVolumeAsync(copy.Target, CancellationToken.None);
+        if (!gone.Ok) log.LogWarning("The volume of a failed restore could not be removed ({Code})", gone.Code);
+        return code == "failed" ? "restore_failed" : code;
+    }
+
+    /// <summary>Removes the file of a copy and its fingerprint file; false when one could not be removed (a file that is not there is removed).</summary>
+    public bool Remove(string path)
+    {
+        if (Dir is not { } dir || System.IO.Path.GetDirectoryName(path) != dir || !CopyRules.IsCopyFile(System.IO.Path.GetFileName(path))) return false;
+        try
+        {
+            File.Delete(path);
+            File.Delete(path + ".sha256");
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            log.LogWarning("A copy could not be removed: {Reason}", e.GetType().Name);
+            return false;
+        }
+    }
+
+    private void Discard(string path)
+    {
+        try { File.Delete(path); File.Delete(path + ".sha256"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+}

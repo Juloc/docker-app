@@ -13,7 +13,7 @@ public static partial class EngineParse
 {
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,299}\z")] private static partial Regex Reference();
     [GeneratedRegex(@"^sha256:[0-9a-f]{64}\z")] public static partial Regex ImageId();
-    [GeneratedRegex(@"^[0-9a-f]{64}\z")] private static partial Regex ContainerId();
+    [GeneratedRegex(@"^[0-9a-f]{64}\z")] public static partial Regex ContainerId();
     [GeneratedRegex(@"@(sha256:[0-9a-f]{64})\z")] private static partial Regex DigestInReference();
     [GeneratedRegex(@"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]{8,30}(Z|[+-][0-9]{2}:[0-9]{2})\z")] private static partial Regex Stamp();
     [GeneratedRegex(@"^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}\z")] private static partial Regex VersionText();
@@ -289,6 +289,10 @@ public static partial class EngineParse
         }
         return rows;
     }
+
+    /// <summary>One volume from <c>GET /volumes/{name}</c>: its name and the Compose project recorded on it.</summary>
+    public static VolumeFacts? Volume(JsonElement raw) =>
+        raw.ValueKind == JsonValueKind.Object && Text(Str(raw, "Name"), EngineNames.Pattern()) is { } name ? new VolumeFacts(name, Text(Str(Obj(raw, "Labels"), "com.docker.compose.project"), EngineNames.Pattern())) : null;
 
     /// <summary>
     /// The load of one container from a stats answer: CPU in tenths of a per cent of one core (the change since the engine's own previous sample), memory without the cache, and the counters of network and disk, which only grow.

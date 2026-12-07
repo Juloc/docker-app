@@ -79,3 +79,12 @@ public sealed record ActResult(string Code, IReadOnlyList<string> Failed)
 
 /// <summary>The machine's numbers of one look at the load: its cores, memory and the disk Docker lives on, and every running container's counters.</summary>
 public sealed record LoadReading(HostLoad Host, IReadOnlyList<RawLoad> Containers);
+
+/// <summary>A volume as <c>docker volume inspect</c> says it: its name and the Compose project Docker recorded on it.</summary>
+public sealed record VolumeFacts(string Name, string? Stack);
+
+/// <summary>A mount of the helper container of a copy: <c>volume</c> (the source is its name) or <c>bind</c> (the source is a path of the host), where it is in the helper and whether it can be written.</summary>
+public sealed record HelperMount(string Type, string Source, string Target, bool ReadOnly);
+
+/// <summary>What a helper container runs: the image (name with a fingerprint), the command as a list (never a shell line with a name in it) and its mounts.</summary>
+public sealed record HelperSpec(string Image, IReadOnlyList<string> Cmd, IReadOnlyList<HelperMount> Mounts);

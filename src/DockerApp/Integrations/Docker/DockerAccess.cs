@@ -9,7 +9,7 @@ namespace DockerApp.Docker;
 /// app says so only for a person with <c>docker.write</c>, and keeps their feed apart, DECISIONS 39). One writing action runs at a time (<c>busy</c>). The pages, the watchers and the tools use this class; only it uses
 /// <see cref="DockerEngine"/> for them.
 /// </summary>
-public sealed class DockerAccess
+public sealed partial class DockerAccess
 {
     public const int MaxContainers = 200, MaxStats = 100, StatsAtOnce = 8;
     public static readonly TimeSpan WriteDeadline = TimeSpan.FromSeconds(150), StartDeadline = TimeSpan.FromSeconds(60);
