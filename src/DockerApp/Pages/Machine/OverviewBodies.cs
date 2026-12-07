@@ -170,7 +170,7 @@ public static class OverviewBodies
         IComponent cpu = load is null ? new Text("–") : new Written((ref Html h) => Fmt.Percent(ref h, StackMath.CpuShare(load, d.Host)));
         IComponent mem = load is null ? new Text("–") : new Written((ref Html h) => Fmt.Bytes(ref h, load.MemUsed));
         return new DenseRow("/containers/" + c.Name, new Text(c.Name), [image, new StateTag(tag), new T(Display.HealthKey(c.Health)), cpu, mem],
-            canWrite && !d.Line.Protected && d.Stack.Name != StackMath.Apps ? new RowActions("/containers/" + c.Name, c.Running) : null, new StateTag(tag), new Text(Display.ShortImage(c.Image)));
+            canWrite && !d.Line.Protected && d.Stack.Name != StackMath.Apps ? new RowActions("/containers/" + c.Name, c.Running, removable: true) : null, new StateTag(tag), new Text(Display.ShortImage(c.Image)));
     }
 
     /// <summary>The last lines of one container's log, as the part of the page that arrives after it.</summary>

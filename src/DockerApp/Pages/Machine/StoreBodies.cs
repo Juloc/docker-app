@@ -3,7 +3,7 @@ using Base.Ui;
 
 namespace DockerApp.Machine;
 
-/// <summary>The bodies of the lists of the images and of the volumes: dense on a wide screen, the kit's two-line rows on a phone. Read only (pull and remove come with slice 3). Words from the texts, values encoded.</summary>
+/// <summary>The bodies of the lists of the images and of the volumes: dense on a wide screen, the kit's two-line rows on a phone. The images are read only (pull and remove come later); a volume that nothing uses has a button to delete it, which leads to the question (slice 3a). Words from the texts, values encoded.</summary>
 public static class StoreBodies
 {
     private static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
@@ -77,10 +77,11 @@ public static class StoreBodies
 
     // ------------------------------------------------------------------ volumes
 
-    public static IComponent Volumes(VolumesView v)
+    public static IComponent Volumes(VolumesView v, bool canWrite)
     {
         var body = new Sequence();
         foreach (var p in OverviewBodies.Problems(v.Error, v.Lines.Count > 0, CatalogState.Ok)) body.Add(p);
+        if (v.Space is { Warn: true } space) body.Add(new Notice("warn", new Say("copies.warn", ("percent", N(space.UsedPercent)))));
         if (v.Lines.Count == 0)
         {
             if (v.Error is null) body.Add(new EmptyState(Ic.Search, "volumes.none", "volumes.none.text"));
@@ -88,21 +89,23 @@ public static class StoreBodies
         }
         DenseCol[] columns =
         [
-            new("col.size", Num: true), new("col.stack", PhoneHide: true), new("col.used_by", PhoneHide: true), new("col.driver", PhoneHide: true, Wide: true), new("col.mountpoint", PhoneHide: true, Wide: true),
+            new("col.size", Num: true), new("col.stack", PhoneHide: true), new("col.used_by", PhoneHide: true), new("col.last_copy", PhoneHide: true), new("col.driver", PhoneHide: true, Wide: true), new("col.mountpoint", PhoneHide: true, Wide: true),
         ];
-        body.Add(new DenseTable<VolumeLine>("volumes.label", "col.name", columns, v.Lines, VolumeRow, actions: false));
+        body.Add(new DenseTable<VolumeLine>("volumes.label", "col.name", columns, v.Lines, l => VolumeRow(l, canWrite), actions: canWrite));
         body.Add(Counted(v.CountedAt));
+        if (canWrite && v.Space is { Configured: false }) body.Add(new El(Tag.P, new T("copies.no_dir")).Class("muted"));
         return body;
     }
 
-    private static DenseRow VolumeRow(VolumeLine l)
+    private static DenseRow VolumeRow(VolumeLine l, bool canWrite)
     {
         var vol = l.Volume;
         var unused = l.UsedBy.Count == 0;
         var phoneTag = unused ? new StateTag(new StackTag("off", "store.unused", "pause")) : (IComponent)new StateTag(new StackTag("ok", "store.in_use", "check-circle"));
         IComponent stack = l.Stack is { } s ? StackLinks([s]) : new Text("–");
         return new DenseRow(null, new Text(vol.Name),
-            [SizeOf(vol.Size), stack, Users(l.UsedBy), vol.Driver is { } d ? new Text(d) : new Text("–"), vol.Mountpoint is { } m ? Mono(m) : new Text("–")], null, phoneTag,
+            [SizeOf(vol.Size), stack, Users(l.UsedBy), new AgoText(l.LastCopy), vol.Driver is { } d ? new Text(d) : new Text("–"), vol.Mountpoint is { } m ? Mono(m) : new Text("–")],
+            canWrite && l.CanDelete ? new El(Tag.Span, new LinkButton("/volumes/" + vol.Name + "/confirm/delete", "act.delete", ButtonKind.Quiet) { IconName = "trash", IconOnly = true }).Class("dk-acts") : null, phoneTag,
             new Written((ref Html h) => (vol.Size >= 0 ? Fmt.Bytes(ref h, vol.Size) : "–") + (l.Stack is { } st ? " · " + st : "")));
     }
 }

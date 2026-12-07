@@ -1,6 +1,7 @@
 using Base.Core;
 using Base.Ui;
 using DockerApp.Actions;
+using DockerApp.Copies;
 using DockerApp.Databases;
 
 namespace DockerApp.Machine;
@@ -53,7 +54,11 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
                 page.Action(new LinkButton("/containers/" + _name + "/confirm/restart", "act.restart", ButtonKind.Tonal) { IconName = "refresh" });
                 page.Action(new LinkButton("/containers/" + _name + "/confirm/stop", "act.stop", ButtonKind.Tonal) { IconName = "power" });
             }
-            else page.Action(new PostButton("/containers/" + _name, "act.start") { Kind = ButtonKind.Primary, Mini = false, IconName = "bolt", Fields = [("do", "start")] });
+            else
+            {
+                page.Action(new PostButton("/containers/" + _name, "act.start") { Kind = ButtonKind.Primary, Mini = false, IconName = "bolt", Fields = [("do", "start")] });
+                page.Action(new LinkButton("/containers/" + _name + "/confirm/remove", "act.remove", ButtonKind.Tonal) { IconName = "trash" });
+            }
         }
         page.Add(new Tabs("container.tabs",
             new NavLink(TabHref(_name, "overview"), "container.tab_overview", Current: _tab == "overview"),
@@ -116,32 +121,57 @@ public sealed class ContainerLogsPart(ReadLogs readLogs) : Part
     public override IComponent Define() => ContainerBodies.Log(_name, _logs, _query);
 }
 
-/// <summary>The page that asks before a container is stopped or restarted (DECISIONS 52, 67: one click and one question, no step-up). The question and the post are this address; the answer starts the job and leads to its page.</summary>
+/// <summary>
+/// The page that asks before a container is stopped, restarted or removed (DECISIONS 52, 67, 69: one click and one question, no step-up). The question and the post are this address; the answer starts the job and leads to its page. Removing says what is lost:
+/// a container of a stack is made again from the stack's file, a loose one is gone for good; a container that runs is not removed (the page says to stop it first and has no button).
+/// </summary>
 [Page("/containers/{name}/confirm/{verb}", "docker.write", MaxBody = 4096)]
-public sealed class ContainerConfirmPage(ReadContainer read, StartAction start) : Page
+public sealed class ContainerConfirmPage(ReadContainer read, StartAction start, RemoveContainer remove) : Page
 {
     private string _name = "", _verb = "";
+    private ContainerPageView? _view;
 
     public override async ValueTask Load(PageContext c)
     {
         _name = c.Route("name") ?? "";
         _verb = c.Route("verb") ?? "";
-        if (_verb is not ("stop" or "restart")) { c.Fail(Error.NotFound()); return; }
+        if (_verb is not ("stop" or "restart" or "remove")) { c.Fail(Error.NotFound()); return; }
         var result = await c.Run(read, new ContainerIn(_name, "load", null, false));
-        if (!result.Ok) c.Fail(result.Error!);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _view = result.Value;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var verb = c.Route("verb");
-        if (verb is not ("stop" or "restart")) return Answers.Failed(Error.NotFound());
-        var result = await c.Run(start, new StartActionInput("container", verb, c.Route("name") ?? ""));
+        if (verb is not ("stop" or "restart" or "remove")) return Answers.Failed(Error.NotFound());
+        var name = c.Route("name") ?? "";
+        var result = verb == "remove" ? await c.Run(remove, new DockerApp.Deploy.ContainerInput(name)) : await c.Run(start, new StartActionInput("container", verb, name));
         return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
     }
 
-    public override void Define(PageBody page) =>
+    public override void Define(PageBody page)
+    {
+        var action = "/containers/" + _name + "/confirm/" + _verb;
+        var back = "/containers/" + _name;
+        if (_verb == "remove")
+        {
+            var v = _view!;
+            var loose = v.Stack == StackMath.Apps;
+            if (v.Row.Running)
+            {
+                page.Title("confirm.remove.title").AddDialog(new DialogCard("confirm.remove.title", back, [new Muted(new TWith("confirm.remove.container", "name", _name)), new Notice("warn", new T("confirm.remove.running"))], [],
+                    [new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left }], size: 's'));
+                return;
+            }
+            page.Title("confirm.remove.title").AddDialog(new ConfirmDialog("confirm.remove.title",
+                [new Muted(new TWith("confirm.remove.container", "name", _name)), loose ? new Notice("danger", new T("confirm.remove.loose")) : new Muted(new TWith("confirm.remove.stack", "stack", v.Stack)), new Muted("confirm.remove.volumes")],
+                "act.remove", action, back, danger: true, icon: Ic.Trash));
+            return;
+        }
         page.Title("confirm." + _verb + ".title").AddDialog(new ConfirmDialog("confirm." + _verb + ".title", [new Muted(new TWith("confirm." + _verb + ".container", "name", _name))], "act." + _verb,
-            "/containers/" + _name + "/confirm/" + _verb, "/containers/" + _name, danger: _verb == "stop", icon: _verb == "stop" ? "power" : Ic.Refresh));
+            action, back, danger: _verb == "stop", icon: _verb == "stop" ? "power" : Ic.Refresh));
+    }
 }
 
 /// <summary>The old address of a container's page, kept so a link or a bookmark of V0 still lands on the page.</summary>

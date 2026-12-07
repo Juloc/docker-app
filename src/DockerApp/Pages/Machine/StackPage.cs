@@ -2,18 +2,21 @@ using Base.Core;
 using Base.Ui;
 using DockerApp.Actions;
 using DockerApp.Databases;
+using DockerApp.History;
 
 namespace DockerApp.Machine;
 
 /// <summary>
 /// One stack: its state, its containers with their load and their buttons, its volumes, and at the side its address, its database and its version; the last lines of a log arrive after the page as a deferred part. The three actions for the
 /// whole stack (restart, start, stop): start is one click, a stop and a restart are asked once on a page of their own (<see cref="StackConfirmPage"/>, DECISIONS 52, 53, 67; no step-up). A post starts the action as a background job and leads
-/// to its page. Only the tab "Overview" exists yet (the others come with editing and versions, docs/V1-BUILD.md), so it is the only one shown.
+/// to its page. The tab "History" (slice 3a, <c>?tab=history</c>) lists what was done to the stack; the tabs Edit and Versions come with slice 4.
 /// </summary>
 [Page("/stacks/{name}", "docker.read", MaxBody = 4096)]
-public sealed class StackPage(ReadStackDetail read, StartAction start) : Page
+public sealed class StackPage(ReadStackDetail read, ReadHistory readHistory, StartAction start, TimeProvider time) : Page
 {
     private StackDetail? _detail;
+    private HistoryPageView? _history;
+    private string _tab = "overview";
     private bool _canWrite;
     private string _name = "";
 
@@ -24,6 +27,11 @@ public sealed class StackPage(ReadStackDetail read, StartAction start) : Page
         var result = await c.Run(read, new StackName(_name));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _detail = result.Value;
+        _tab = c.Query("tab") == "history" ? "history" : "overview";
+        if (_tab != "history") return;
+        var lines = await c.Run(readHistory, new HistoryIn(null, _name, c.Query("c"), 20));
+        if (!lines.Ok) { c.Fail(lines.Error!); return; }
+        _history = lines.Value;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -41,7 +49,13 @@ public sealed class StackPage(ReadStackDetail read, StartAction start) : Page
         page.Sub(apps ? "stack.sub_apps" : "stack.sub").Back("/stacks");
         page.Add(new ProblemNotice(Form.Problem));
         if (_canWrite && _detail!.Line.CanAct) page.Add(ActionButtons.Write("/stacks/" + _name, "stack.actions_note"));
-        page.Add(new Tabs("stack.tabs", new NavLink("/stacks/" + _name, "stack.tab_overview", Current: true)) { Small = true });
+        page.Add(new Tabs("stack.tabs", new NavLink("/stacks/" + _name, "stack.tab_overview", Current: _tab == "overview"), new NavLink("/stacks/" + _name + "?tab=history", "stack.tab_history", Current: _tab == "history")) { Small = true });
+        if (_tab == "history")
+        {
+            var head = new El(Tag.Div, new El(Tag.Span, new T("stack.tab_history")), new El(Tag.A, new T("history.all")).Set(Attr.Href, HistoryBodies.Address(null, _name))).Class("dk-dpanel-h");
+            page.Add(new El(Tag.Section, head, HistoryBodies.Body(_history!, time.GetUtcNow(), _canWrite, cursor => "/stacks/" + _name + "?tab=history&c=" + Uri.EscapeDataString(cursor))).Class("panel").Class("table-panel"));
+            return;
+        }
         page.Add(new LiveRegion(LiveNames.RegionStack, StackPart.Address(_name), LiveNames.StreamMachine, OverviewBodies.StackBody(_detail!, _canWrite)));
         if (_detail!.Stack.Containers.Count > 0) page.Add(new Deferred(StackLogsPart.Address(_name), 320));
     }

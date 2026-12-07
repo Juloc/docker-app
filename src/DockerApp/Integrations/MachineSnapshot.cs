@@ -44,6 +44,11 @@ public sealed class MachineSnapshot(DockerAccess docker, CatalogFile catalog, Ti
 
     public MachineView Current => _current;
 
+    private volatile bool _recount;
+
+    /// <summary>The next look counts the images and the volumes again (after something that changes them: a volume deleted or restored), not in five minutes.</summary>
+    public void RecountStorage() => _recount = true;
+
     public async Task RefreshAsync(CancellationToken ct)
     {
         await _one.WaitAsync(ct);
@@ -54,8 +59,9 @@ public sealed class MachineSnapshot(DockerAccess docker, CatalogFile catalog, Ti
             var version = await docker.VersionAsync(ct);
             _current = MachineBuild.Build(list.Value!, version.Value, catalog.Read(), time.GetUtcNow()) with { Storage = _storage };
             LiveNames.MachineChanged(hub);
-            if (time.GetUtcNow() - _storageAt >= StorageEvery)
+            if (_recount || time.GetUtcNow() - _storageAt >= StorageEvery)
             {
+                _recount = false;
                 _storageAt = time.GetUtcNow();                  // also after a failure: it is tried again in five minutes, not at every look
                 var storage = await docker.StorageAsync(ct);
                 if (storage.Ok) { _storage = storage.Value! with { At = time.GetUtcNow() }; _current = _current with { Storage = _storage }; }

@@ -103,6 +103,13 @@ internal sealed class AppKit : IAsyncDisposable
         await cmd.ExecuteNonQueryAsync();
     }
 
+    /// <summary>Runs one statement of a test against the test schema (set up or look at a row that no service of the app gives).</summary>
+    public async Task<object?> ScalarAsync(string sql)
+    {
+        await using var cmd = _data.CreateCommand(sql);
+        return await cmd.ExecuteScalarAsync();
+    }
+
     /// <summary>The person's session counts as confirmed just now (what a sign-in or the confirm page does: the proof of AUTH-15).</summary>
     public async Task ConfirmAsync(Guid person)
     {

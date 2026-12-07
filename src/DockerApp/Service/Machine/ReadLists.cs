@@ -1,5 +1,6 @@
 using Base.Core;
 using Base.Service;
+using DockerApp.Copies;
 using DockerApp.Docker;
 
 namespace DockerApp.Machine;
@@ -65,13 +66,25 @@ public sealed class ReadImages(MachineSnapshot machine) : Service<ImageFilter, I
     protected override ValueTask<Result<ImagesView>> Run(Call<ImageFilter> c) => ValueTask.FromResult<Result<ImagesView>>(ListBuild.Images(machine.Current, c.In.Query));
 }
 
-/// <summary>The list of the volumes with their sizes, from the last count (every five minutes), the stack of each and the containers that use it, cut by a word.</summary>
+/// <summary>The list of the volumes with their sizes, from the last count (every five minutes), the stack of each, the containers that use it and the moment of its newest copy (one statement), and the room in the backup folder, cut by a word.</summary>
 [NoTool("it only feeds the pages")]
-public sealed class ReadVolumes(MachineSnapshot machine) : Service<VolumeFilter, VolumesView>
+public sealed class ReadVolumes(MachineSnapshot machine, DockerAccess docker, CopyStore copies, VolumeCopies space) : Service<VolumeFilter, VolumesView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
 
     protected override Error? Validate(VolumeFilter input) => input.Query is { Length: > 80 } ? Error.Invalid("invalid", "That search is too long.") : null;
 
-    protected override ValueTask<Result<VolumesView>> Run(Call<VolumeFilter> c) => ValueTask.FromResult<Result<VolumesView>>(ListBuild.Volumes(machine.Current, c.In.Query));
+    protected override async ValueTask<Result<VolumesView>> Run(Call<VolumeFilter> c)
+    {
+        var view = machine.Current;
+        var list = ListBuild.Volumes(view, c.In.Query);
+        if (list.Lines.Count == 0) return list with { Space = space.Space() };
+        var last = await copies.LastOfVolumesAsync(c.Sql, c.Ct);
+        var shielded = docker.Shielded(view);
+        return list with
+        {
+            Space = space.Space(),
+            Lines = [.. list.Lines.Select(l => l with { LastCopy = last.TryGetValue(l.Volume.Name, out var at) ? at : null, CanDelete = l.UsedBy.Count == 0 && !Protection.Covers(shielded, l.Volume.Name, l.Stack) })],
+        };
+    }
 }

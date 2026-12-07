@@ -61,7 +61,7 @@ public static class ContainerBodies
         var ports = PortsText(c.Ports);
         return new DenseRow("/containers/" + c.Name, new Text(c.Name),
             [StackLink(l.Stack), Mono(ImageText(c)), new StateTag(l.Tag), new T(Display.HealthKey(c.Health)), cpu, mem, ports.Length > 0 ? Mono(ports) : new Text("–"), c.Running ? new AgoText(c.StartedAt) : new Text("–")],
-            l.CanAct && canWrite ? new RowActions("/containers/" + c.Name, c.Running) : null, new StateTag(l.Tag),
+            l.CanAct && canWrite ? new RowActions("/containers/" + c.Name, c.Running, removable: true) : null, new StateTag(l.Tag),
             new El(Tag.Span, new Text(l.Stack == StackMath.Apps ? "" : l.Stack + " · "), new Text(Display.ShortImage(c.Image))));
     }
 

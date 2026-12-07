@@ -9,7 +9,19 @@ public sealed class HistoryLog(TimeProvider time)
         (await tx.QueryAsync("insert into history (at, who_kind, who_id, chat, action, stack, target, result, copy_id, undo_state) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id", r => r.GetInt64(0), ct,
             time.GetUtcNow(), e.WhoKind, e.WhoId ?? "", e.Chat, e.Action, e.Stack, e.Target, e.Result ?? "", e.CopyId, e.UndoState)).Single();
 
-    /// <summary>A job that ran on: its line said "started", now it says how it ended.</summary>
+    /// <summary>A job that ran on: its line said "running", now it says how it ended.</summary>
     public async ValueTask SetResultAsync(SqlTx tx, long id, string result, CancellationToken ct) =>
         await tx.ExecAsync("update history set result = $2 where id = $1", ct, id, result);
+
+    /// <summary>The end of a job that made a copy: the result, the copy it made and whether it can be undone with it (<c>available</c>).</summary>
+    public async ValueTask SetOutcomeAsync(SqlTx tx, long id, string result, Guid? copyId, string? undoState, CancellationToken ct) =>
+        await tx.ExecAsync("update history set result = $2, copy_id = $3, undo_state = $4 where id = $1", ct, id, result, copyId, undoState);
+
+    /// <summary>The lines whose copy was used to undo them: nothing is left to undo.</summary>
+    public async ValueTask UndoDoneAsync(SqlTx tx, Guid copyId, CancellationToken ct) =>
+        await tx.ExecAsync("update history set undo_state = 'done' where copy_id = $1 and undo_state = 'available'", ct, copyId);
+
+    /// <summary>The lines whose copy is gone (its time was over): they can no longer be undone.</summary>
+    public async ValueTask UndoExpiredAsync(SqlTx tx, Guid copyId, CancellationToken ct) =>
+        await tx.ExecAsync("update history set undo_state = 'expired' where copy_id = $1 and undo_state = 'available'", ct, copyId);
 }

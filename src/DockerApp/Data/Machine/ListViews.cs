@@ -46,11 +46,11 @@ public sealed record ImagesView(string? Error, DateTimeOffset? CountedAt, IReadO
 
 public sealed record VolumeFilter(string? Query = null);
 
-/// <summary>One volume as a row: the volume, the stack it belongs to (what Compose recorded on it, else the name's start) and the containers that use it.</summary>
-public sealed record VolumeLine(VolumeSummary Volume, string? Stack, IReadOnlyList<UserOf> UsedBy);
+/// <summary>One volume as a row: the volume, the stack it belongs to (what Compose recorded on it, else the name's start), the containers that use it, the moment of its newest copy and whether a person may delete it (no container uses it and it is not protected).</summary>
+public sealed record VolumeLine(VolumeSummary Volume, string? Stack, IReadOnlyList<UserOf> UsedBy, DateTimeOffset? LastCopy = null, bool CanDelete = false);
 
 /// <summary>What the list of the volumes shows. The volumes are counted every five minutes (<see cref="CountedAt"/>).</summary>
-public sealed record VolumesView(string? Error, DateTimeOffset? CountedAt, IReadOnlyList<VolumeLine> Lines, int Total, long TotalBytes)
+public sealed record VolumesView(string? Error, DateTimeOffset? CountedAt, IReadOnlyList<VolumeLine> Lines, int Total, long TotalBytes, DockerApp.Copies.BackupSpace? Space = null)
 {
     public static readonly VolumesView NotRead = new("not_read", null, [], 0, 0);
 }

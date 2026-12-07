@@ -231,3 +231,15 @@
 }
 /* the kit draws the empty frame of the phone's pill as a bubble on a wide screen; there it is only a frame */
 @media (min-width: 900px) { .pill:not(:has(.pill-act)) { display: none; } }
+
+/* the history (slice 3a): who did it, with the icon of the kind of doer; a time that says what it is on a phone */
+.dk-who { display: inline-flex; align-items: center; gap: 6px; }
+.dk-who .icon { width: 14px; height: 14px; color: var(--text-2); }
+.m2-t { display: none; }
+@media (max-width: 599px) {
+  .table.dense.m2t.cards td.c-name > .m-orig { display: none; }
+  .m2-t { display: block; grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; max-width: 100%; }
+}
+/* the tick box of a question that stands beside its form (the copy before a deletion) */
+.check.dk-copy { align-items: flex-start; }
+.check.dk-copy .field-hint { white-space: normal; overflow: visible; text-overflow: clip; }

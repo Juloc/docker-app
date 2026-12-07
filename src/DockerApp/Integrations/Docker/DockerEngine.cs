@@ -76,13 +76,14 @@ public sealed class DockerEngine : IDisposable
     /// One request: the status and the body up to <paramref name="cap"/>, or a code for a socket that does not answer. A body that is longer is <c>bad_answer</c>, except where <paramref name="cutIsOk"/> says a log may be longer
     /// than is read: then the first part comes back and <see cref="Raw.Cut"/> is set.
     /// </summary>
-    private async Task<Raw> SendAsync(HttpMethod method, string path, string query, TimeSpan limit, int cap, CancellationToken ct, bool cutIsOk = false)
+    private async Task<Raw> SendAsync(HttpMethod method, string path, string query, TimeSpan limit, int cap, CancellationToken ct, bool cutIsOk = false, string? json = null)
     {
         using var timer = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timer.CancelAfter(limit);
         try
         {
             using var request = new HttpRequestMessage(method, Target(path, query));
+            if (json is not null) request.Content = new StringContent(json, Encoding.UTF8, "application/json");
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timer.Token);
             await using var body = await response.Content.ReadAsStreamAsync(timer.Token);
             using var memory = new MemoryStream();
@@ -318,6 +319,106 @@ public sealed class DockerEngine : IDisposable
         var raw = await SendAsync(HttpMethod.Post, "/containers/" + Uri.EscapeDataString(nameOrId) + "/" + verb, query, WriteLimit, 64 * 1024, ct);
         if (raw.Code != "ok") return EngineReply<bool>.Failed(raw.Code);
         return raw.Status switch { 204 or 200 => EngineReply<bool>.Done(true), 304 => EngineReply<bool>.Done(false), 404 => EngineReply<bool>.Failed("not_found"), _ => EngineReply<bool>.Failed("refused") };
+    }
+
+    // ---- writes: remove a container or a volume, and the helper container of a copy (decision 69)
+
+    /// <summary>The longest a helper container may take (a copy of a big volume), and the time to pull its image.</summary>
+    public static readonly TimeSpan HelperLimit = TimeSpan.FromHours(6), PullLimit = TimeSpan.FromMinutes(10);
+
+    /// <summary>One volume by its name: the Compose project Docker recorded on it. A volume that is gone is <c>not_found</c>.</summary>
+    public Task<EngineReply<VolumeFacts>> InspectVolumeAsync(string name, CancellationToken ct) =>
+        EngineNames.IsPlain(name) ? GetAsync("/volumes/" + Uri.EscapeDataString(name), "", ReadLimit, EngineParse.Volume, ct) : Task.FromResult(EngineReply<VolumeFacts>.Failed("bad_value"));
+
+    private async Task<EngineReply<bool>> DeleteAsync(string path, string query, CancellationToken ct)
+    {
+        if (await GateAsync(ct) is { } gate) return EngineReply<bool>.Failed(gate);
+        var raw = await SendAsync(HttpMethod.Delete, path, query, WriteLimit, 64 * 1024, ct);
+        if (raw.Code != "ok") return EngineReply<bool>.Failed(raw.Code);
+        return raw.Status switch { 204 or 200 => EngineReply<bool>.Done(true), 404 => EngineReply<bool>.Failed("not_found"), 409 => EngineReply<bool>.Failed("conflict"), _ => EngineReply<bool>.Failed("refused") };
+    }
+
+    /// <summary>Removes a container that is not running (Docker says <c>conflict</c> for one that is, unless <paramref name="force"/>), without its anonymous volumes: what is kept in a volume is not lost with the container.</summary>
+    public Task<EngineReply<bool>> RemoveContainerAsync(string nameOrId, bool force, CancellationToken ct) =>
+        EngineNames.IsPlain(nameOrId) ? DeleteAsync("/containers/" + Uri.EscapeDataString(nameOrId), Query(("v", "0"), ("force", force ? "1" : "0")), ct) : Task.FromResult(EngineReply<bool>.Failed("bad_value"));
+
+    /// <summary>Removes a volume. Docker answers <c>conflict</c> for one that a container uses (a stopped one too).</summary>
+    public Task<EngineReply<bool>> RemoveVolumeAsync(string name, CancellationToken ct) =>
+        EngineNames.IsPlain(name) ? DeleteAsync("/volumes/" + Uri.EscapeDataString(name), "", ct) : Task.FromResult(EngineReply<bool>.Failed("bad_value"));
+
+    /// <summary>Makes a volume of the default driver.</summary>
+    public async Task<EngineReply<bool>> CreateVolumeAsync(string name, CancellationToken ct)
+    {
+        if (!EngineNames.IsPlain(name)) return EngineReply<bool>.Failed("bad_value");
+        if (await GateAsync(ct) is { } gate) return EngineReply<bool>.Failed(gate);
+        var raw = await SendAsync(HttpMethod.Post, "/volumes/create", "", WriteLimit, 64 * 1024, ct, json: JsonSerializer.Serialize(new { Name = name }));
+        if (raw.Code != "ok") return EngineReply<bool>.Failed(raw.Code);
+        return raw.Status is 200 or 201 ? EngineReply<bool>.Done(true) : EngineReply<bool>.Failed("refused");
+    }
+
+    /// <summary>Whether an image reference (a name with a tag or a fingerprint) is on this machine.</summary>
+    public async Task<EngineReply<bool>> HasImageAsync(string reference, CancellationToken ct)
+    {
+        if (await GateAsync(ct) is { } gate) return EngineReply<bool>.Failed(gate);
+        var raw = await SendAsync(HttpMethod.Get, "/images/" + Uri.EscapeDataString(reference) + "/json", "", ReadLimit, MaxAnswer, ct);
+        return raw.Code != "ok" ? EngineReply<bool>.Failed(raw.Code) : raw.Status switch { 200 => EngineReply<bool>.Done(true), 404 => EngineReply<bool>.Done(false), _ => EngineReply<bool>.Failed("refused") };
+    }
+
+    /// <summary>Pulls an image (<paramref name="reference"/> is the name, <paramref name="tag"/> a tag or a <c>sha256:</c> fingerprint). The progress Docker streams is read and dropped; an error in it is <c>refused</c>.</summary>
+    public async Task<EngineReply<bool>> PullImageAsync(string reference, string tag, CancellationToken ct)
+    {
+        if (await GateAsync(ct) is { } gate) return EngineReply<bool>.Failed(gate);
+        var raw = await SendAsync(HttpMethod.Post, "/images/create", Query(("fromImage", reference), ("tag", tag)), PullLimit, 2 * 1024 * 1024, ct, cutIsOk: true);
+        if (raw.Code != "ok") return EngineReply<bool>.Failed(raw.Code);
+        if (raw.Status != 200 || Encoding.UTF8.GetString(raw.Body).Contains("\"errorDetail\"", StringComparison.Ordinal)) return EngineReply<bool>.Failed("refused");
+        return EngineReply<bool>.Done(true);
+    }
+
+    /// <summary>Makes (does not start) the helper container of a copy: no network, a root file system that cannot be written, no new rights, and only the mounts of <paramref name="spec"/>. Returns its id.</summary>
+    public async Task<EngineReply<string>> CreateHelperAsync(string name, HelperSpec spec, CancellationToken ct)
+    {
+        if (!EngineNames.IsPlain(name)) return EngineReply<string>.Failed("bad_value");
+        if (await GateAsync(ct) is { } gate) return EngineReply<string>.Failed(gate);
+        var body = new
+        {
+            Image = spec.Image,
+            Cmd = spec.Cmd,
+            NetworkDisabled = true,
+            HostConfig = new
+            {
+                NetworkMode = "none",
+                ReadonlyRootfs = true,
+                SecurityOpt = new[] { "no-new-privileges" },
+                Mounts = spec.Mounts.Select(m => m.Type == "volume"
+                    ? (object)new { Type = m.Type, Source = m.Source, Target = m.Target, ReadOnly = m.ReadOnly, VolumeOptions = new { NoCopy = true } }
+                    : new { Type = m.Type, Source = m.Source, Target = m.Target, ReadOnly = m.ReadOnly }).ToArray(),
+            },
+        };
+        var raw = await SendAsync(HttpMethod.Post, "/containers/create", Query(("name", name)), WriteLimit, 64 * 1024, ct, json: JsonSerializer.Serialize(body));
+        if (raw.Code != "ok") return EngineReply<string>.Failed(raw.Code);
+        if (raw.Status != 201) return EngineReply<string>.Failed(raw.Status == 404 ? "not_found" : "refused");
+        try
+        {
+            using var doc = JsonDocument.Parse(raw.Body);
+            return doc.RootElement.TryGetProperty("Id", out var id) && id.GetString() is { } text && EngineParse.ContainerId().IsMatch(text) ? EngineReply<string>.Done(text) : EngineReply<string>.Failed("bad_answer");
+        }
+        catch (JsonException) { return EngineReply<string>.Failed("bad_answer"); }
+    }
+
+    /// <summary>Waits until a container has ended and gives its exit code. The wait has the limit <see cref="HelperLimit"/>.</summary>
+    public async Task<EngineReply<int>> WaitAsync(string id, CancellationToken ct)
+    {
+        if (!EngineParse.ContainerId().IsMatch(id)) return EngineReply<int>.Failed("bad_value");
+        if (await GateAsync(ct) is { } gate) return EngineReply<int>.Failed(gate);
+        var raw = await SendAsync(HttpMethod.Post, "/containers/" + id + "/wait", Query(("condition", "not-running")), HelperLimit, 64 * 1024, ct);
+        if (raw.Code != "ok") return EngineReply<int>.Failed(raw.Code);
+        if (raw.Status != 200) return EngineReply<int>.Failed(raw.Status == 404 ? "not_found" : "refused");
+        try
+        {
+            using var doc = JsonDocument.Parse(raw.Body);
+            return doc.RootElement.TryGetProperty("StatusCode", out var code) && code.TryGetInt32(out var n) ? EngineReply<int>.Done(n) : EngineReply<int>.Failed("bad_answer");
+        }
+        catch (JsonException) { return EngineReply<int>.Failed("bad_answer"); }
     }
 
     // ---- events

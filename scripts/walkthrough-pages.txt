@@ -42,3 +42,13 @@
 /container/demo-web-1
 # taking over what runs (slice 2): the list as it looks when Docker does not answer; with projects in them the pages are walked by the tests (AdoptTests) against the stand-in engine, and the one project's page is a 404 here
 /adopt
+# the history and the copies (slice 3a): the list, its filters, a stack's tab, the questions before a deletion, a removal and a restore, and the setting of how long a copy is kept. Without Docker the questions say so.
+/history
+/history?f=actions
+/history?f=errors
+/stacks/demo?tab=history
+/volumes/orphan/confirm/delete
+/containers/shop-api-1/confirm/remove
+/copies/00000000-0000-7000-8000-0000000000e1/restore
+/copies/00000000-0000-7000-8000-0000000000e2/restore
+/settings/copies

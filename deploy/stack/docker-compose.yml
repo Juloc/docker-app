@@ -6,6 +6,8 @@
 # that may mount the Docker socket (the check of a Compose file refuses the socket in every other stack).
 # To take over the stacks that already run (decision 68) the app must read their Compose files: the host's stack folder is mounted READ ONLY at /import/1 (a second folder would be /import/2) and named in DOCKER_IMPORT_ROOTS
 # as host=container pairs. /opt/stacks is a placeholder: use the folder the old manager keeps its stacks in. Without it the app rebuilds a file from what runs and says so.
+# Copies (decision 69): the machine's backup folder is mounted at /backup (writable: the app removes the copies whose days are over; the helper container of a copy gets the same host folder). /srv/backup/docker is a placeholder:
+# use the folder the machine keeps its backups in. The app finds the host path of it by itself (it asks Docker about its own mount); without the mount a deletion with a copy is refused and says so.
 name: docker-app
 
 services:
@@ -21,12 +23,14 @@ services:
       # the core stacks: no start or stop of the app touches them, and their logs are for people who may write (the app's own project protects itself)
       DOCKER_PROTECTED: "julos,caddy,arr,docker-app"
       DOCKER_IMPORT_ROOTS: "/opt/stacks=/import/1"
+      DOCKER_BACKUP_DIR: "/backup"
     depends_on:
       - db
     volumes:
       - data:/data
       - /var/run/docker.sock:/var/run/docker.sock
       - /opt/stacks:/import/1:ro
+      - /srv/backup/docker:/backup
 
   db:
     image: postgres:18
