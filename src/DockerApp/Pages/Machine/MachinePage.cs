@@ -3,53 +3,47 @@ using Base.Ui;
 namespace DockerApp.Machine;
 
 /// <summary>
-/// What runs on this machine (the first page of the UI Designer's design): the number of containers and how many need a look, the chips, every stack with its state and load, the load of the machine, and what needs a look. Reads two services
-/// from memory; the live region redraws the body when the numbers or states change (DECISIONS 36). Nothing on the page changes anything; a stack's page does.
+/// The first page (the overview of the agreed look): the strip of the machine's numbers, the stacks with their state and load, what needs a look and the day of the load. One service reads all of it from memory and from the app's own table of
+/// stacks; the live region redraws the body when the numbers or states change (DECISIONS 36). The buttons of a row start the actions that exist (restart, start, stop), each confirmed with a fresh proof on the page it leads to.
 /// </summary>
 [Page("/", "docker.read")]
-public sealed class MachinePage(ReadMachine read, ReadLoad readLoad) : Page
+public sealed class MachinePage(ReadOverview read) : Page
 {
-    private MachineView _view = MachineView.NotRead;
-    private LoadView _load = LoadView.NotRead;
-    private Show _show;
+    private OverviewView _view = OverviewView.NotRead;
+    private bool _canWrite;
 
     public override async ValueTask Load(PageContext c)
     {
-        _show = StackMath.ParseShow(c.Query("f"));
-        var machine = await c.Run(read, default);
-        if (!machine.Ok) { c.Fail(machine.Error!); return; }
-        _view = machine.Value;
-        var load = await c.Run(readLoad, default);
-        if (load.Ok) _load = load.Value;
+        _canWrite = c.Allows("docker.write");
+        var result = await c.Run(read, new StackFilter());
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _view = result.Value;
     }
 
     public override void Define(PageBody page)
     {
-        page.Title("machine.title").Sub("machine.sub");
-        page.Add(new LiveRegion(LiveNames.RegionMachine, MachinePart.Address(_show), LiveNames.StreamMachine, MachineBodies.Overview(_view, _load, _show)));
-        page.Add(new EngineLine(_view));
+        page.Title("overview.title").Sub("overview.sub");
+        page.Add(new LiveRegion(LiveNames.RegionMachine, MachinePart.Address, LiveNames.StreamMachine, OverviewBodies.Overview(_view, _canWrite)));
+        page.Add(new EngineLine(_view.At, _view.Catalog));
     }
 }
 
 /// <summary>The body of the first page on its own address: what the live region asks for again, and what a person without script opens.</summary>
 [Part("/parts/machine", "docker.read")]
-public sealed class MachinePart(ReadMachine read, ReadLoad readLoad) : Part
+public sealed class MachinePart(ReadOverview read) : Part
 {
-    private MachineView _view = MachineView.NotRead;
-    private LoadView _load = LoadView.NotRead;
-    private Show _show;
+    private OverviewView _view = OverviewView.NotRead;
+    private bool _canWrite;
 
-    public static string Address(Show show) => show == Show.All ? "/parts/machine" : "/parts/machine?f=" + StackMath.Word(show);
+    public const string Address = "/parts/machine";
 
     public override async ValueTask Load(PageContext c)
     {
-        _show = StackMath.ParseShow(c.Query("f"));
-        var machine = await c.Run(read, default);
-        if (!machine.Ok) { c.Fail(machine.Error!); return; }
-        _view = machine.Value;
-        var load = await c.Run(readLoad, default);
-        if (load.Ok) _load = load.Value;
+        _canWrite = c.Allows("docker.write");
+        var result = await c.Run(read, new StackFilter());
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _view = result.Value;
     }
 
-    public override IComponent Define() => MachineBodies.Overview(_view, _load, _show);
+    public override IComponent Define() => OverviewBodies.Overview(_view, _canWrite);
 }

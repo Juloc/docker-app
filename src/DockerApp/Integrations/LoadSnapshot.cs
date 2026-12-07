@@ -5,7 +5,7 @@ using DockerApp.Machine;
 namespace DockerApp;
 
 /// <summary>
-/// The last look at the load, and the ten minutes before it (DECISIONS 35). Docker gives counters; two looks make rates, and one average per minute of the CPU is kept for the small chart. Everything is in memory: a restart of the app
+/// The last look at the load, the ten minutes before it (DECISIONS 35) and the day before it (one value per minute, <see cref="LoadHistory"/>). Docker gives counters; two looks make rates, and one average per minute of the CPU is kept for the small chart. Everything is in memory: a restart of the app
 /// empties the history. A page <see cref="Touch"/>es it, and the worker (<see cref="LoadWatcher"/>) looks every 5 seconds while somebody has looked in the last ten minutes, every minute otherwise.
 /// </summary>
 public sealed class LoadSnapshot(DockerAccess docker, TimeProvider time, LiveHub hub)
@@ -15,6 +15,7 @@ public sealed class LoadSnapshot(DockerAccess docker, TimeProvider time, LiveHub
     private volatile LoadView _current = LoadView.NotRead;
     private readonly SemaphoreSlim _one = new(1, 1);
     private readonly Dictionary<string, List<(DateTimeOffset At, double Cpu)>> _history = [];
+    private readonly LoadHistory _day = new();               // the last 24 hours, one value per minute; in memory only: a restart of the app empties it (docs/V1-BUILD.md)
     private RawLook? _before;
     private long _touched;                                  // ticks of the last page that asked (0: never)
 
@@ -59,6 +60,8 @@ public sealed class LoadSnapshot(DockerAccess docker, TimeProvider time, LiveHub
             samples.RemoveAll(s => look.At - s.At > Window);
             containers[raw.Name] = LoadMath.Make(raw, before.GetValueOrDefault(raw.Name), seconds, LoadMath.AverageMinutes(samples, look.At));
         }
-        return new LoadView(null, look.At, look.Host, containers);
+        var view = new LoadView(null, look.At, look.Host, containers);
+        _day.Add(look.At, view.MachineCpu, containers.Values.Sum(c => c.MemUsed), containers.Values.Sum(c => c.DiskRead + c.DiskWrite), containers.Values.Sum(c => c.NetIn + c.NetOut));
+        return view with { History = _day.Views(look.At) };
     }
 }

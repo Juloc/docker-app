@@ -1,3 +1,198 @@
 /* The app's own styles. The look comes from the base (tokens.css, kit.css); here stands only what is special to this app.
- * The colour of the app is ONE variable (COLOR-01): --accent-hue (an angle on the colour wheel, 0 to 360) or --accent-color (any colour, e.g. #00e5ff). */
-:root { --accent-hue: 215; }
+ * The colour of the app is ONE variable (COLOR-01): --accent-color, the same as AccentColor in DockerAppHost.cs (black: the surfaces turn neutral grey). No other colour value stands here: only tokens of the kit. */
+:root { --accent-color: #141414; }
+
+/* ============================================================================================
+ * STOPGAPS for the base (CODE-07): a dense admin layer (the agreed look of the UI Designer's third round, docs/V1-BUILD.md).
+ * A wide screen (1024 px and more) is dense like an admin app; a phone and a tablet keep the kit's own look. No dividing line anywhere: rows are told apart by a tint on every second row, panels by their own surface.
+ * ============================================================================================ */
+
+/* the dense table: small rows, many columns */
+.table.dense { font-size: var(--text-s); }
+.table.dense th { padding: 7px 8px; font-size: var(--text-xs); }
+.table.dense td { padding: 0 8px; height: 32px; white-space: nowrap; }
+.table.dense :is(th, td):first-child { padding-left: 14px; }
+.table.dense :is(th, td):last-child { padding-right: 10px; }
+.table.dense .c-act { width: 1%; text-align: right; white-space: nowrap; }
+.table.dense .c-name a { color: inherit; text-decoration: none; }
+.table.dense .c-name a:hover { text-decoration: underline; }
+.table.dense th.num, .table.dense td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.table.dense tbody tr:nth-child(even) > td { background: color-mix(in oklab, var(--text) 6%, transparent); }
+.table.dense tbody tr:hover > td { background: color-mix(in oklab, var(--text) 9%, transparent); }
+.table.dense .btn.sm { min-height: 26px; padding: 0 10px; }
+.table.dense .btn.sm.icon-only { width: 28px; min-width: 28px; padding: 0; }
+.table.dense .dk-x { display: none; }
+.dk-kind { color: var(--text-2); }
+.mono { font-family: var(--font-mono); font-size: 12px; }
+.rm { color: var(--text-2); }
+
+/* the state is a soft tag with its icon, never colour alone */
+.dk-state { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px 0 5px; border-radius: 4px; white-space: nowrap; font-size: 12px; font-weight: 550;
+  background: color-mix(in oklab, var(--c, var(--text-3)) 14%, transparent); color: color-mix(in oklab, var(--c, var(--text-3)) 70%, var(--text)); }
+.dk-state .icon { width: 13px; height: 13px; flex: none; }
+.dk-state.ok { --c: var(--ok); }
+.dk-state.warn { --c: var(--warn); }
+.dk-state.danger { --c: var(--danger); }
+.dk-state.off { --c: var(--text-3); }
+.dk-up { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; color: var(--accent-ink); font-weight: 600; }
+.dk-up .icon { width: 14px; height: 14px; }
+
+/* the buttons of a row: small icon buttons, each a form of its own; a phone reaches the actions through the page of the row */
+.dk-acts { display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; }
+.dk-acts form { display: inline-flex; margin: 0; }
+
+/* the bar over a table: the search and the chips in one row */
+.dk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: 8px 14px; }
+.dk-search { flex: 0 1 260px; min-width: 160px; }
+.dk-search .input { min-height: 32px; width: 100%; }
+.dk-bar .chips { margin: 0; }
+
+/* two columns on a wide screen (main and side), one on a phone */
+.dk-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
+.dk-grid > .stack { min-width: 0; gap: var(--s3); }
+.dk-sum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+@media (min-width: 900px) { .dk-grid { grid-template-columns: minmax(0, 1fr) 320px; } }
+
+/* a phone: the table row is the kit's two-line row, the name with its tag and one muted line under it */
+.m2, .m2-b, .m2-x { display: none; }
+@media (max-width: 599px) {
+  .table.dense.cards td.m-hide, .table.dense.cards th.m-hide { display: none; }
+  .table.dense.m2t.cards td:not(.c-name) { display: none; }
+  .table.dense.m2t.cards thead { display: none; }
+  .table.dense.m2t.cards tr { padding: 9px var(--s3); border-top: 0; }
+  .table.dense.m2t.cards tbody tr:nth-child(even) { background: color-mix(in oklab, var(--text) 6%, transparent); }
+  .table.dense.m2t.cards tbody tr:nth-child(even) > td { background: none; }
+  .table.dense.m2t.cards td.c-name { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--s2); row-gap: 1px; padding: 0; font-size: var(--text-m); text-align: left; justify-items: start; white-space: normal; }
+  .table.dense.m2t.cards td.c-name::before { content: none; }
+  .table.dense.m2t.cards td.c-name > a, .m2 { display: contents; }
+  .table.dense.m2t.cards td.c-name > a > b { display: block; grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; max-width: 100%; }
+  .m2-b { display: block; grid-column: 2; grid-row: 1; justify-self: end; }
+  .m2-x { display: block; grid-column: 1 / -1; margin: 0; line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: var(--text-xs); }
+}
+
+/* the dashboard */
+.dash { display: flex; flex-direction: column; gap: var(--s3); }
+.dk-strip { display: flex; flex-wrap: wrap; gap: 2px; }
+.dk-strip > div { flex: 1 1 auto; display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; min-width: 0; border-radius: 4px; background: var(--glass); }
+.dk-strip .k { font-size: 11px; color: var(--text-2); white-space: nowrap; }
+.dk-strip .v { font: 600 13px/1.25 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dk-strip .v.d { color: var(--danger); }
+.dk-strip .v .u { font-weight: 400; color: var(--text-2); font-size: 11px; }
+.dash-main { display: flex; flex-direction: column; gap: var(--s3); align-items: stretch; }
+.dash-main > .col { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; order: -1; }
+.dash-low { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+@media (max-width: 599px) {
+  .dk-strip > div.dk-d { display: none; }
+  .dk-strip > div { flex: 1 1 40%; }
+  .dash-low { grid-template-columns: 1fr 1fr; gap: var(--s2); }
+  .dk-chart .dk-mm:last-child, .dk-chart .dk-mm:nth-last-child(2) { display: none; }
+  .dk-chart .big .now { font-size: 14px; }
+  .dk-sp { height: 28px; }
+  .dash .table-panel .dk-dpanel-h { padding-inline: var(--s3); }
+}
+.dk-dpanel-h { display: flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: 12px; font-weight: 700; }
+.dk-dpanel-h .grow { flex: 1; }
+.dk-dpanel-h a { font-weight: 400; color: var(--text-2); text-decoration: none; }
+.dk-dpanel-h a:hover { color: var(--text); text-decoration: underline; }
+.panel > .quiet { padding: 0 14px 12px; }
+
+/* what needs a look: a list of small rows, every second tinted */
+.mini-list { list-style: none; margin: 0; padding: 0; }
+.mini-list li { display: grid; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; font-size: 12.5px; }
+.mini-list li:nth-child(even) { background: color-mix(in oklab, var(--text) 6%, transparent); }
+.mini-list a { color: inherit; text-decoration: none; }
+.mini-list a:hover { text-decoration: underline; }
+.mini-list .icon { width: 14px; height: 14px; color: var(--text-2); }
+.mini-list .d .icon { color: var(--danger); }
+.mini-list .w .icon { color: var(--warn); }
+.ml-need li { grid-template-columns: 14px minmax(0, 1fr) auto; }
+.ml-need .t { display: flex; flex-direction: column; min-width: 0; }
+.ml-need .t span { color: var(--text-2); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* the load of the last day: thin bars (a class sN is N twentieths of the height, a page may not write a style), the lowest, the average, the highest */
+.dk-chart { padding: 8px 12px; }
+.dk-chart .big { display: flex; align-items: baseline; justify-content: space-between; }
+.dk-chart .big b { font: 700 12px/1.3 var(--font); }
+.dk-chart .big .now { font: 600 16px/1.2 var(--font); font-variant-numeric: tabular-nums; }
+.dk-sp { display: flex; align-items: flex-end; gap: 1px; height: 44px; margin: 6px 0; }
+.dk-sp i { flex: 1 1 0; background: var(--accent); opacity: 0.8; border-radius: 1px 1px 0 0; }
+.dk-mm { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.dk-mm b { color: var(--text); font-weight: 600; }
+.dk-sp .s0 { height: 0; } .dk-sp .s1 { height: 5%; } .dk-sp .s2 { height: 10%; } .dk-sp .s3 { height: 15%; } .dk-sp .s4 { height: 20%; } .dk-sp .s5 { height: 25%; }
+.dk-sp .s6 { height: 30%; } .dk-sp .s7 { height: 35%; } .dk-sp .s8 { height: 40%; } .dk-sp .s9 { height: 45%; } .dk-sp .s10 { height: 50%; } .dk-sp .s11 { height: 55%; }
+.dk-sp .s12 { height: 60%; } .dk-sp .s13 { height: 65%; } .dk-sp .s14 { height: 70%; } .dk-sp .s15 { height: 75%; } .dk-sp .s16 { height: 80%; } .dk-sp .s17 { height: 85%; }
+.dk-sp .s18 { height: 90%; } .dk-sp .s19 { height: 95%; } .dk-sp .s20 { height: 100%; }
+
+/* the last lines of a log */
+.dk-log { font: 12px/1.55 var(--font-mono); max-height: 280px; overflow: auto; padding: 4px 0 8px; }
+.dk-ll { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; padding: 0 14px; }
+.dk-ll:hover { background: var(--surface-2); }
+.dk-lt { color: var(--text-2); }
+.dk-lm { overflow-wrap: anywhere; }
+.dk-ll.e { background: var(--danger-soft); }
+.dk-ll.e .dk-lm { color: var(--danger); }
+
+/* ---- a wide screen: dense like an admin app (small type, flat panels) ---- */
+@media (min-width: 1024px) {
+  .shell { font-size: 13px; line-height: 1.35; --side-w: 200px; }
+  .shell .side { padding: 10px 8px; gap: 8px; }
+  .shell .side .brand { min-height: 0; padding: 2px 6px 8px; gap: 8px; font-size: 14px; }
+  .shell .side .brand .btile { width: 26px; height: 26px; border-radius: 6px; }
+  .shell .side .brand .btile .icon { width: 15px; height: 15px; }
+  .shell .nav { gap: 1px; }
+  .shell .nav-item { height: 30px; min-height: 30px; padding: 0 8px; gap: 8px; border-radius: 5px; font-size: 13px; }
+  .shell .nav-item .icon { width: 15px; height: 15px; }
+  .shell .person { min-height: 32px; padding: 2px 6px; }
+  .shell .person .avatar { width: 22px; height: 22px; font-size: 11px; }
+  .shell-main { padding: 12px 16px 24px; }
+  .shell .page-head { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px 12px; margin: 0 0 10px; }
+  .shell .page-head-text { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; }
+  .shell .page-title { font: 700 20px/1.25 var(--font); letter-spacing: -0.01em; }
+  .shell .page-sub { margin: 0; font-size: 12px; color: var(--text-2); }
+  .shell .page.stack { gap: 8px; }
+  .shell :is(.card, .panel) { border-radius: 6px; box-shadow: none; border: 0; background: var(--glass); backdrop-filter: none; -webkit-backdrop-filter: none; transition: none; }
+  .shell :is(.card, .panel):hover { transform: none; box-shadow: none; }
+  .shell .card, .shell .card.pad { padding: 8px 12px 10px; }
+  .shell .ct { padding: 0; font: 700 12px/1.4 var(--font); letter-spacing: 0; text-transform: none; color: var(--text); }
+  .shell .dk-grid { grid-template-columns: minmax(0, 1fr) 320px; gap: 8px; }
+  .shell .dk-grid > .stack { gap: 8px; }
+  .shell .dk-bar { padding: 6px 10px; gap: 6px 8px; min-height: 40px; font-size: 12px; }
+  .shell .dk-search { flex: 0 1 220px; }
+  .shell .dk-search .input { min-height: 28px; height: 28px; font-size: 12.5px; padding-block: 0; border-radius: 5px; }
+  .shell .search .icon { width: 14px; height: 14px; }
+  .shell .notice { padding: 6px 10px; min-height: 0; border-radius: 6px; font-size: 12.5px; gap: 8px; }
+  .shell .notice .icon { width: 15px; height: 15px; }
+  .shell .table-wrap { overflow: auto; }
+  .shell .table.dense { font-size: 12.5px; border-collapse: separate; border-spacing: 0; }
+  .shell .table.dense th { position: sticky; top: 0; z-index: 1; padding: 0 8px; height: 26px; font: 600 11.5px/1 var(--font); letter-spacing: 0; text-transform: none; color: var(--text-2); background: var(--surface-1); text-align: left; white-space: nowrap; }
+  .shell .table.dense th.num { text-align: right; }
+  .shell .table.dense td { height: 28px; padding: 0 8px; line-height: 1.2; }
+  .shell .table.dense :is(th, td):first-child { padding-left: 10px; }
+  .shell .table.dense :is(th, td):last-child { padding-right: 6px; }
+  .shell .table.dense th.dk-x, .shell .table.dense td.dk-x { display: table-cell; }
+  .shell .table.dense .btn.sm.icon-only { width: 24px; min-width: 24px; padding: 0; }
+  .shell .table.dense .btn.sm.icon-only .icon { width: 16px; height: 16px; }
+  .shell .btn { min-height: 28px; height: 28px; padding: 0 10px; border-radius: 5px; font-size: 12.5px; gap: 5px; letter-spacing: 0; }
+  .shell .btn .icon { width: 15px; height: 15px; }
+  .shell .btn.icon-only { width: 28px; min-width: 28px; padding: 0; }
+  .shell .btn.icon-only .icon { width: 16px; height: 16px; }
+  .shell .chip { min-height: 24px; height: 24px; padding: 0 9px; font-size: 12px; border-radius: 4px; }
+  .shell .chips { gap: 4px; }
+  .shell .input, .shell .select { min-height: 28px; height: 28px; padding-block: 0; font-size: 12.5px; border-radius: 5px; }
+  .shell .kv { display: flex; justify-content: space-between; gap: 8px; padding: 3px 6px; border-radius: 3px; font-size: 12.5px; min-height: 0; }
+  .shell .kv:nth-of-type(even) { background: color-mix(in oklab, var(--text) 6%, transparent); }
+  .shell .kv .k { color: var(--text-2); }
+  .shell .meter { height: 4px; }
+  .shell .mini-list li { min-height: 34px; }
+  .shell .tabbar { display: flex; gap: 0; padding: 0; margin: 0; background: none; border: 0; border-radius: 0; box-shadow: none; height: 30px; min-height: 0; width: auto; align-self: stretch; }
+  .shell .tabbar-item { height: 30px; min-height: 0; padding: 0 12px; border-radius: 0; background: none; box-shadow: none; border-bottom: 2px solid transparent; font-size: 12.5px; color: var(--text-2); }
+  .shell .tabbar-item[aria-current="page"] { background: none; color: var(--text); font-weight: 600; border-bottom-color: var(--accent-ink); }
+  .shell .tabbar-item:hover { color: var(--text); background: none; }
+  .shell .dash { gap: 8px; }
+  .shell .dash-main { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: 8px; align-items: start; }
+  .shell .dash-main > .col { order: 0; gap: 8px; }
+  .shell .dash-low { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .shell .dk-log { font-size: 12px; }
+}
+/* the kit draws the empty frame of the phone's pill as a bubble on a wide screen; there it is only a frame */
+@media (min-width: 900px) { .pill:not(:has(.pill-act)) { display: none; } }

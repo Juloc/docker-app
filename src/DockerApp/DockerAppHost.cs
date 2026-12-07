@@ -28,13 +28,16 @@ public static class DockerAppHost
         Migrations = [Migrations],
         Description = new Localized("What runs on this machine: every stack and container, its health and the fingerprint of its image.", "Was auf dieser Maschine läuft: jeder Stack und jeder Container, seine Gesundheit und der Fingerabdruck seines Images."),
         Icon = "grid",
-        AccentHue = 215,                       // the same as --accent-hue in Assets/app.css (CONTRACT-02)
+        AccentHue = 0,                         // black has no hue: the colour is --accent-color in Assets/app.css (COLOR-01), the same as AccentColor (CONTRACT-02)
+        AccentColor = "#141414",
         // this app has no use for the AI of the centre: its pages and cards stay out
         BaseApp = BasePageSet.All & ~BasePageSet.Ai,
         // the menu: what runs, and the settings at the foot (and in the person menu). Signing in goes through the centre (JulOS): /settings/connect, as in every app of the family.
         Places =
         [
-            new("/", "nav.machine", "grid", "docker.read"),
+            // the menu after the owner's choice "by things" (docs/V1-BUILD.md): Containers, Images, Volumes and History follow with the slices that make their pages
+            new("/", "nav.overview", "home", "docker.read"),
+            new("/stacks", "nav.stacks", "list", "docker.read"),
             new("/updates", "nav.updates", "upload", "docker.read"),
             new("/databases", "nav.databases", "database", "docker.read"),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),

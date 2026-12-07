@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The new look (slice 1a of V1): the menu is now by things (Overview, Stacks, Updates; Containers, Images, Volumes and History follow), the colour is black. **Overview**: a strip of the machine's numbers, the stacks as a dense table with their state as a tag with its icon, what needs a look, and the last 24 hours of CPU, memory, disk and network (kept in memory: a restart of the app starts the day again). **Stacks**: a search and the kinds Family, Foreign and Core, in the address, so it works without script. **A stack**: its containers with load and buttons, its volumes, its address, database and version, and the last lines of a log. Restart, start and stop are buttons in every row. A phone keeps the kit's two-line rows.
+
 - Deploy tools (services only, no page yet): ten tools for the chief: list, plan, update, guarded update with its own guard, roll back, status, start, stop, restart, logs. The app runs `docker compose` itself (the image carries the Docker CLI and Compose), checks every Compose file against the rules of what a stack may do, keeps stacks and their versions in its own tables (`stacks`, `stack_versions`, `history`, `copies`) and watches a guarded update itself; there is no deployer container any more (`docs/DECISIONS.md` 66).
 
 ## 0.1.1 (2026-12-03)

@@ -6,31 +6,24 @@ using DockerApp.Databases;
 namespace DockerApp.Machine;
 
 /// <summary>
-/// One stack: its containers with their state and load, what it takes together, its images, and the three actions for the whole stack (restart, start, stop), each confirmed with a fresh proof (the step-up of the service). The chips and the
-/// numbers follow the machine live. A post starts the action as a background job and leads to its page.
+/// One stack: its state, its containers with their load and their buttons, its volumes, and at the side its address, its database and its version; the last lines of a log arrive after the page as a deferred part. The three actions for the
+/// whole stack (restart, start, stop) are each confirmed with a fresh proof (the step-up of the service); a post starts the action as a background job and leads to its page. Only the tab "Overview" exists yet (the others come with editing and
+/// versions, docs/V1-BUILD.md), so it is the only one shown.
 /// </summary>
 [Page("/stacks/{name}", "docker.read", MaxBody = 4096, KeepOnStepUp = ["do"])]
-public sealed class StackPage(ReadMachine read, ReadLoad readLoad, StartAction start) : Page
+public sealed class StackPage(ReadStackDetail read, StartAction start) : Page
 {
-    private MachineView _view = MachineView.NotRead;
-    private LoadView _load = LoadView.NotRead;
-    private StackView? _stack;
-    private Show _show;
+    private StackDetail? _detail;
     private bool _canWrite;
     private string _name = "";
 
     public override async ValueTask Load(PageContext c)
     {
         _name = c.Route("name") ?? "";
-        _show = StackMath.ParseShow(c.Query("f"));
         _canWrite = c.Allows("docker.write");
-        var machine = await c.Run(read, default);
-        if (!machine.Ok) { c.Fail(machine.Error!); return; }
-        _view = machine.Value;
-        _stack = StackMath.Find(_view, _name);
-        if (_stack is null) { c.Fail(Error.NotFound()); return; }
-        var load = await c.Run(readLoad, default);
-        if (load.Ok) _load = load.Value;
+        var result = await c.Run(read, new StackName(_name));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _detail = result.Value;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -43,10 +36,12 @@ public sealed class StackPage(ReadMachine read, ReadLoad readLoad, StartAction s
     {
         var apps = _name == StackMath.Apps;
         if (apps) page.Title("stack.apps"); else page.TitleOf(_name);
-        page.Sub(apps ? "stack.sub_apps" : "stack.sub").Back("/");
+        page.Sub(apps ? "stack.sub_apps" : "stack.sub").Back("/stacks");
         page.Add(new ProblemNotice(Form.Problem));
-        if (_canWrite && !apps) page.Add(ActionButtons.Write("/stacks/" + _name, "stack.actions_note"));
-        page.Add(new LiveRegion(LiveNames.RegionStack, StackPart.Address(_name, _show), LiveNames.StreamMachine, MachineBodies.Stack(_stack!, _load, _view, _show)));
+        if (_canWrite && _detail!.Line.CanAct) page.Add(ActionButtons.Write("/stacks/" + _name, "stack.actions_note"));
+        page.Add(new Tabs("stack.tabs", new NavLink("/stacks/" + _name, "stack.tab_overview", Current: true)) { Small = true });
+        page.Add(new LiveRegion(LiveNames.RegionStack, StackPart.Address(_name), LiveNames.StreamMachine, OverviewBodies.StackBody(_detail!, _canWrite)));
+        if (_detail!.Stack.Containers.Count > 0) page.Add(new Deferred(StackLogsPart.Address(_name), 320));
     }
 }
 
@@ -64,26 +59,46 @@ public static class ActionButtons
 
 /// <summary>The body of a stack's page on its own address.</summary>
 [Part("/parts/stacks/{name}", "docker.read")]
-public sealed class StackPart(ReadMachine read, ReadLoad readLoad) : Part
+public sealed class StackPart(ReadStackDetail read) : Part
 {
-    private MachineView _view = MachineView.NotRead;
-    private LoadView _load = LoadView.NotRead;
-    private StackView? _stack;
-    private Show _show;
+    private StackDetail? _detail;
+    private bool _canWrite;
 
-    public static string Address(string name, Show show) => "/parts/stacks/" + name + (show == Show.All ? "" : "?f=" + StackMath.Word(show));
+    public static string Address(string name) => "/parts/stacks/" + name;
 
     public override async ValueTask Load(PageContext c)
     {
-        _show = StackMath.ParseShow(c.Query("f"));
-        var machine = await c.Run(read, default);
-        if (!machine.Ok) { c.Fail(machine.Error!); return; }
-        _view = machine.Value;
-        _stack = StackMath.Find(_view, c.Route("name") ?? "");
-        if (_stack is null) { c.Fail(Error.NotFound()); return; }
-        var load = await c.Run(readLoad, default);
-        if (load.Ok) _load = load.Value;
+        _canWrite = c.Allows("docker.write");
+        var result = await c.Run(read, new StackName(c.Route("name") ?? ""));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _detail = result.Value;
     }
 
-    public override IComponent Define() => MachineBodies.Stack(_stack!, _load, _view, _show);
+    public override IComponent Define() => OverviewBodies.StackBody(_detail!, _canWrite);
+}
+
+/// <summary>
+/// The last lines of the log of the stack's container that most needs a look (else its first): a part that arrives after the page, in a box of a fixed height (SHELL-02). A protected stack's log is for those who may write, as everywhere.
+/// </summary>
+[Part("/parts/stacks/{name}/logs", "docker.read")]
+public sealed class StackLogsPart(ReadStackDetail read, ReadLogs readLogs) : Part
+{
+    private string _container = "";
+    private LogsView _logs = LogsView.None;
+
+    public static string Address(string name) => "/parts/stacks/" + name + "/logs";
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, new StackName(c.Route("name") ?? ""));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        var containers = result.Value.Stack.Containers;
+        var worst = containers.Where(x => !x.Fine).OrderBy(x => x.Name, StringComparer.Ordinal).FirstOrDefault() ?? containers.FirstOrDefault(x => x.Running) ?? containers.FirstOrDefault();
+        if (worst is null) { c.Fail(Error.NotFound()); return; }
+        _container = worst.Name;
+        var logs = await c.Run(readLogs, new LogsIn(_container, c.Allows("docker.write")));
+        if (logs.Ok) _logs = logs.Value;
+    }
+
+    public override IComponent Define() => OverviewBodies.LogBox(_container, _logs);
 }

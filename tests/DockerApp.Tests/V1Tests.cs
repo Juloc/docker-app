@@ -79,41 +79,108 @@ public class V1Tests
     // ---- the rules for stacks
 
     [Fact]
-    public void A_stack_is_summed_up_by_its_worst_container()
+    public void A_stack_is_told_by_its_worst_container_and_a_newer_image_is_no_reason_to_look()
     {
         var newer = new CatalogHint(CatalogKind.Newer, "a", "1", "2", null, false);
-        StackState S(params ContainerRow[] rows) => StackMath.StateOf(new StackView("s", rows));
-        Assert.Equal(StackState.Fine, S(Row("a"), Row("b")));
-        Assert.Equal(StackState.Look, S(Row("a"), Row("b", health: "unhealthy"), Row("c", catalog: newer)));
-        Assert.Equal(StackState.Newer, S(Row("a", catalog: newer)));
-        Assert.Equal(StackState.Stopped, S(Row("a", "exited"), Row("b", "exited")));
-        Assert.Equal(StackState.Look, S(Row("a", "exited", exit: 3)));
-        Assert.Equal(CatalogKind.Newer, StackMath.CatalogOf([Row("a", catalog: newer), Row("b")]));
-        Assert.Equal(CatalogKind.None, StackMath.CatalogOf([Row("a")]));
+        StackTag T(params ContainerRow[] rows) => Attention.TagOf(new StackView("s", rows));
+        Assert.Equal(("ok", "state.tag.running"), (T(Row("a"), Row("b")).Kind, T(Row("a"), Row("b")).TextKey));
+        Assert.Equal("state.tag.running", T(Row("a", catalog: newer)).TextKey);
+        Assert.Equal(("danger", "state.tag.unhealthy"), (T(Row("a"), Row("b", health: "unhealthy"), Row("c", catalog: newer)).Kind, T(Row("a"), Row("b", health: "unhealthy")).TextKey));
+        Assert.Equal("state.tag.stopped", T(Row("a", "exited"), Row("b", "exited")).TextKey);
+        Assert.Equal("off", T(Row("a", "exited"), Row("b", "exited")).Kind);
+        Assert.Equal("state.tag.partly", T(Row("a"), Row("b", "exited")).TextKey);
+        Assert.Equal("state.tag.crashed", T(Row("a", "exited", exit: 3)).TextKey);
+        Assert.Equal("state.tag.paused", T(Row("a", "paused")).TextKey);
+        Assert.Equal("state.tag.stopped", Attention.TagOf(new StackView("s", [])).TextKey);
+        var restarting = Attention.TagOf(new StackView("s", [Row("a", "restarting") with { Restarts = 3 }, Row("b") with { Restarts = 1 }]));
+        Assert.Equal(("warn", "state.tag.restarting", 4), (restarting.Kind, restarting.TextKey, restarting.Count));
+        Assert.Equal("state.tag.oom", Attention.TagOf(Row("a") with { OomKilled = true }).TextKey);
+        Assert.Equal("state.tag.running", Attention.TagOf(Row("a")).TextKey);
     }
 
     [Fact]
-    public void The_chips_count_and_filter_the_same_way()
-    {
-        var rows = new[] { Row("a"), Row("b", "exited"), Row("c", health: "unhealthy"), Row("d", "exited", exit: 1) };
-        Assert.Equal((4, 2, 2, 2), StackMath.Counts(rows));
-        Assert.Equal(["a", "c"], rows.Where(r => StackMath.Matches(r, Show.Running)).Select(r => r.Name));
-        Assert.Equal(["b", "d"], rows.Where(r => StackMath.Matches(r, Show.Stopped)).Select(r => r.Name));
-        Assert.Equal(["c", "d"], rows.Where(r => StackMath.Matches(r, Show.Look)).Select(r => r.Name));
-        Assert.Equal((Show.All, Show.Look, Show.All), (StackMath.ParseShow(null), StackMath.ParseShow("look"), StackMath.ParseShow("<script>")));
-        Assert.Equal("database", StackMath.IconOf(Row("a", image: "docker.io/library/postgres:18")));
-        Assert.Equal("bolt", StackMath.IconOf(Row("a", image: "x/web:1")));
-    }
-
-    [Fact]
-    public void What_needs_a_look_comes_first_and_a_newer_image_comes_after()
+    public void What_needs_a_look_is_what_is_not_in_order_the_worst_first_and_a_newer_image_is_left_out()
     {
         var newer = new CatalogHint(CatalogKind.Newer, "a", "1", "2", null, false);
-        var view = new MachineView(null, Now, null, [new StackView("s", [Row("z-newer", catalog: newer), Row("a-sick", health: "unhealthy"), Row("fine")])], CatalogState.Ok);
-        Assert.Equal(["a-sick", "z-newer"], StackMath.NeedAttention(view).Select(c => c.Name));
+        var view = new MachineView(null, Now, null, [new StackView("s", [Row("z-newer", catalog: newer), Row("m-crash", "exited", exit: 1), Row("a-sick", health: "unhealthy"), Row("fine"), Row("b-stopped", "exited"), Row("c-loop", "restarting")]), new StackView("t", [Row("oom") with { OomKilled = true }])], CatalogState.Ok);
+        var items = Attention.Of(view);
+        Assert.Equal(["a-sick", "m-crash", "oom", "c-loop"], items.Select(i => i.Container.Name));
+        Assert.Equal([LookReason.Unhealthy, LookReason.Crashed, LookReason.OutOfMemory, LookReason.Restarting], items.Select(i => i.Reason));
+        Assert.Equal("t", items[2].Stack);
+        Assert.Null(Attention.ReasonOf(Row("fine")));
         Assert.Equal("s", StackMath.FindContainer(view, "fine")!.Value.Stack.Name);
         Assert.Null(StackMath.FindContainer(view, "nope"));
         Assert.Null(StackMath.Find(view, "nope"));
+    }
+
+    // ---- the day of the load
+
+    private static readonly DateTimeOffset Noon = new(2026, 12, 7, 12, 0, 30, TimeSpan.Zero);
+
+    [Fact]
+    public void The_day_keeps_one_value_per_minute_and_averages_a_minute_that_is_looked_at_twice()
+    {
+        var day = new LoadHistory();
+        Assert.Null(day.View(LoadSeries.Cpu, Noon));
+        day.Add(Noon, 10, 100, 1, 2);
+        day.Add(Noon.AddSeconds(20), 30, 300, 3, 4);                // the same minute: averaged
+        day.Add(Noon.AddMinutes(1), 50, 500, 5, 6);
+        var cpu = day.View(LoadSeries.Cpu, Noon.AddMinutes(1))!;
+        Assert.Equal((2, 20, 50, 50), (cpu.Samples, cpu.Min, cpu.Max, cpu.Last));
+        Assert.Equal(35, cpu.Avg);
+        Assert.Equal((200, 3), (day.View(LoadSeries.Memory, Noon.AddMinutes(1))!.Min, day.View(LoadSeries.Network, Noon.AddMinutes(1))!.Min));
+        Assert.Equal(LoadHistory.BarCount, cpu.Bars.Count);
+        Assert.Equal(4, day.Views(Noon.AddMinutes(1)).Count);
+        day.Add(Noon.AddMinutes(-5), 99, 0, 0, 0);                  // a clock that went back adds nothing
+        Assert.Equal(2, day.View(LoadSeries.Cpu, Noon.AddMinutes(1))!.Samples);
+    }
+
+    [Fact]
+    public void The_day_holds_1440_minutes_forgets_the_older_and_leaves_gaps_empty()
+    {
+        var day = new LoadHistory();
+        for (var m = 0; m < LoadHistory.Capacity + 100; m++) day.Add(Noon.AddMinutes(m), m, 0, 0, 0);
+        var end = Noon.AddMinutes(LoadHistory.Capacity + 99);
+        var cpu = day.View(LoadSeries.Cpu, end)!;
+        Assert.Equal(LoadHistory.Capacity, cpu.Samples);
+        Assert.Equal(100, cpu.Min);                                  // the first hundred minutes are gone
+        Assert.Equal(LoadHistory.Capacity + 99, cpu.Max);
+        Assert.All(cpu.Bars, b => Assert.True(b >= 100));
+        // what is older than a day at "now" is not in the view, and a day with a gap shows the gap as -1
+        var later = new LoadHistory();
+        later.Add(Noon, 5, 0, 0, 0);
+        later.Add(Noon.AddHours(23), 7, 0, 0, 0);
+        var bars = later.View(LoadSeries.Cpu, Noon.AddHours(23))!.Bars;
+        Assert.Contains(-1.0, bars);
+        Assert.Equal(7, bars[^1]);
+        Assert.Null(later.View(LoadSeries.Cpu, Noon.AddHours(48)));
+    }
+
+    // ---- the overview from the last look
+
+    [Fact]
+    public void The_kind_of_a_stack_is_what_its_row_says_else_family_core_or_foreign_and_the_filters_cut_the_list()
+    {
+        var view = new MachineView(null, Now, new EngineInfo("27.4.1", "1.47"), [new StackView("apps", [Row("todo-1")]), new StackView("caddy", [Row("caddy-1")]), new StackView("paperless", [Row("p-1", health: "unhealthy"), Row("p-2")]), new StackView("mine", [Row("m-1")])], CatalogState.Ok,
+            new StorageView("box", 3, 3000, [new VolumeSummary("mine_data", "local", 100, 1), new VolumeSummary("other", "local", -1, 0)]));
+        var rows = new List<DockerApp.Stacks.StackRow> { new(Guid.NewGuid(), "mine", "family", Now, 2, true, "mine.example.com", "minedb") };
+        var protectedNames = new HashSet<string> { "caddy" };
+        var load = LoadView.NotRead;
+        var all = OverviewBuild.Overview(view, load, rows, protectedNames);
+        Assert.Equal([("apps", "family"), ("caddy", "core"), ("paperless", "foreign"), ("mine", "family")], all.Stacks.Select(s => (s.Name, s.Kind)));
+        Assert.Equal([false, true, false, false], all.Stacks.Select(s => s.Protected));
+        Assert.Equal([false, false, true, true], all.Stacks.Select(s => s.CanAct));          // not the family's loose containers, not a protected stack
+        Assert.Equal(("mine.example.com", true, false), (all.Stacks[3].Address, all.Stacks[3].Adopted, all.Stacks[2].Adopted));
+        Assert.Equal(("paperless", 1), (all.Look[0].Stack, all.Look.Count));
+        Assert.Equal((1, 2), (all.Stacks[2].Running - 1, all.Stacks[2].Total));
+        Assert.Equal(["paperless"], OverviewBuild.Lines(view, load, rows, protectedNames, "foreign").Select(s => s.Name));
+        Assert.Equal(["apps", "mine"], OverviewBuild.Lines(view, load, rows, protectedNames, "family").Select(s => s.Name));
+        Assert.Equal(["paperless"], OverviewBuild.Lines(view, load, rows, protectedNames, null, " PAPER ").Select(s => s.Name));
+        Assert.Equal(("foreign", null, null), (OverviewBuild.ParseKind("foreign"), OverviewBuild.ParseKind("<script>"), OverviewBuild.ParseKind(null)));
+        // the strip knows what it knows: no load yet leaves the load numbers out, the stores come from the last count
+        Assert.Equal(("box", "27.4.1", null, 5, 1, 3, 2), (all.Strip.Machine, all.Strip.DockerVersion, all.Strip.CpuPercent, all.Strip.Total, all.Strip.Unhealthy, all.Strip.Images, all.Strip.Volumes));
+        Assert.Equal([new VolumeSummary("mine_data", "local", 100, 1)], OverviewBuild.VolumesOf("mine", view.Storage));
+        Assert.Empty(OverviewBuild.VolumesOf("apps", view.Storage));
     }
 
     [Fact]

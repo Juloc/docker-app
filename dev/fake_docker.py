@@ -161,9 +161,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     continue                     # Docker lists only the running ones unless asked for all
                 rows.append({"Id": cid(n), "Names": [name], "Image": image, "ImageID": iid(image_n), "Labels": labels, "State": status})
             return self._send(200, rows)
-        m = re.fullmatch(r"/containers/([0-9a-f]{64})/(stats|logs)", path)
+        m = re.fullmatch(r"/containers/([^/]+)/(stats|logs)", path)
         if m:
-            n = next((c[0] for c in CONTAINERS if cid(c[0]) == m.group(1)), None)
+            n = next((c[0] for c in CONTAINERS if m.group(1) in (cid(c[0]), c[1].lstrip("/"))), None)         # by id or by name, as the app asks
             if n is None:
                 return self._send(404, {"message": "no such container"})
             return self._send(200, self._stats(n)) if m.group(2) == "stats" else self._logs(n, query)
@@ -185,6 +185,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                             "HostConfig": {"RestartPolicy": {"Name": "unless-stopped"}, "Binds": ["/etc:/host-etc"], "Privileged": True},
                                             "Mounts": [{"Source": "/etc"}]})
             return self._send(404, {"message": "no such container"})
+        if path == "/images/json":
+            return self._send(200, [{"Id": iid(n), "RepoTags": ["demo:%d" % n], "Size": 1000 * 2 ** 20 * n, "Created": 1_700_000_000} for n in range(1, 12)])
+        if path == "/system/df":
+            return self._send(200, {"Volumes": [{"Name": "demo_data", "Driver": "local", "UsageData": {"Size": 5 * 2 ** 20, "RefCount": 1}}, {"Name": "shop_db", "Driver": "local", "UsageData": {"Size": 2 * 2 ** 30, "RefCount": 1}},
+                                                {"Name": "orphan", "Driver": "local", "UsageData": {"Size": -1, "RefCount": 0}}]})
         if path.startswith("/images/") and path.endswith("/json"):
             for n in range(1, 12):
                 if path == "/images/" + iid(n) + "/json":
@@ -201,6 +206,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     daemon_threads = True
+    request_queue_size = 64                  # the app asks for the load of eight containers at once
 
 
 class FakeDocker:

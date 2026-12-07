@@ -1,5 +1,5 @@
 -- Rows for the walkthrough (tools/walkthrough.sh): run once in its throwaway database, after the test account exists.
--- Made-up data only (SEC-06). The docker app has no table of its own: what runs comes from Docker, which the walkthrough does not start (dev/demo.sh does, with a fake one), so the page is walked in its "Docker does not answer" state.
+-- Made-up data only (SEC-06). What runs comes from Docker (the stacks table holds only what was taken over, nothing yet), which the walkthrough does not start (dev/demo.sh does, with a fake one), so the pages are walked in its "Docker does not answer" state.
 -- Three more people for the people pages: one active, one blocked, one invited who has no link any more (a link is a secret nobody can write into a file). Made-up names, no password and no key that anybody could use.
 insert into users (id, name, password_hash, totp_secret, totp_confirmed, roles, state) values
   ('00000000-0000-7000-8000-0000000000a1', 'ines', '', '', true, array['member'], 'active'),

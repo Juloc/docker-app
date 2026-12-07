@@ -1,22 +1,16 @@
 using Base.Ui;
-using System.Globalization;
 using DockerApp.Machine;
 
 namespace DockerApp;
 
-/// <summary>The quiet line under the stacks: the version of Docker and its API, when the last look was, and what is known of the catalog. Words from the texts, values encoded.</summary>
-public sealed class EngineLine(MachineView view) : IComponent
+/// <summary>The quiet line under the pages: when the last look at Docker was, and what is known of the catalog. Words from the texts, values encoded.</summary>
+public sealed class EngineLine(DateTimeOffset? at, CatalogState catalog) : IComponent
 {
     public void Write(ref Html h)
     {
         h.Open(Tag.P); h.Class("muted"u8);
-        if (view.Engine is { } e)
-        {
-            h.T("machine.engine", ("docker", e.DockerVersion ?? "?"), ("api", e.DockerApi ?? "?"));
-            h.Text(" ");
-        }
-        if (view.At is { } at) { h.T("machine.looked"); h.Text(" "); h.Ago(at); h.Text(". "); }
-        h.T(view.Catalog switch { CatalogState.Ok => "machine.catalog_ok", CatalogState.Refused => "machine.catalog_refused", _ => "machine.catalog_missing" });
+        if (at is { } when) { h.T("machine.looked"); h.Text(" "); h.Ago(when); h.Text(". "); }
+        h.T(catalog switch { CatalogState.Ok => "machine.catalog_ok", CatalogState.Refused => "machine.catalog_refused", _ => "machine.catalog_missing" });
         h.Close(Tag.P);
     }
 }
