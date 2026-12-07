@@ -32,8 +32,10 @@ for s in $(awk '/^  [a-z0-9_-]+:/ { n = $1; sub(/:.*/, "", n); print n }' "$f" |
 done
 service app | grep -qE '^\s+- /var/run/docker.sock:/var/run/docker.sock$' || bad SEC-01 "the app does not mount the Docker socket"
 service app | grep -qE '^\s+group_add: \["999"\]$' || bad SEC-01 "the app's group is not the docker group's"
-# nothing else of the host is mounted into the app (the stacks' files and the registry login live in the data volume), except the stack folders to be taken over (decision 68): each READ ONLY at /import/<n>
-[ "$(service app | grep -E '^\s+- /' | grep -cvE '^\s+- /var/run/docker.sock:/var/run/docker.sock$|^\s+- /[A-Za-z0-9_./-]+:/import/[0-9]+:ro$')" -eq 0 ] || bad SEC-01 "the app mounts a path of the host besides the Docker socket and read only stack folders at /import/<n>"
+# nothing else of the host is mounted into the app (the stacks' files and the registry login live in the data volume), except the stack folders to be taken over (decision 68): each READ ONLY at /import/<n>, and the backup folder (decision 69) at /backup, once
+[ "$(service app | grep -E '^\s+- /' | grep -cvE '^\s+- /var/run/docker.sock:/var/run/docker.sock$|^\s+- /[A-Za-z0-9_./-]+:/import/[0-9]+:ro$|^\s+- /[A-Za-z0-9_./-]+:/backup$')" -eq 0 ] || bad SEC-01 "the app mounts a path of the host besides the Docker socket, read only stack folders at /import/<n> and the backup folder at /backup"
+[ "$(service app | grep -cE '^\s+- /[A-Za-z0-9_./-]+:/backup$')" -le 1 ] || bad SEC-01 "the backup folder is mounted more than once"
+service app | grep -qE ':/backup$' && ! service app | grep -qE 'DOCKER_BACKUP_DIR: "/backup"' && bad OPS-02 "the backup folder is mounted but DOCKER_BACKUP_DIR does not name it"
 ! service app | grep -E '^\s+- /' | grep -E ':/import/' | grep -qvE ':ro$' || bad SEC-01 "a stack folder is not mounted read only"
 [ "$(service app | grep -cE '^\s+- /var/run/docker.sock:')" -eq 1 ] || bad SEC-01 "the app does not mount the Docker socket once"
 roots="$(service app | sed -n 's|^\s*DOCKER_IMPORT_ROOTS: "\(.*\)"$|\1|p')"
