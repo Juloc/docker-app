@@ -217,7 +217,13 @@ public static partial class ComposeCheck
                 else if (mode == "host") Bad(name, "network_mode_host", new StackException("network_mode", "host"));
                 else if (mode is not ("bridge" or "none") && !Props(networks).Any(n => n.Name == mode)) Bad(name, "network_mode_other");
             }
-            if (Truthy(Get(svc, "container_name"))) Bad(name, "container_name", hard: ReservedName(Text(Get(svc, "container_name")), ctx.Reserved));
+            if (Truthy(Get(svc, "container_name")))
+            {
+                // grantable (decision 80) unless the name belongs to a protected or core stack or to the app itself: then no exception can allow it
+                var fixedName = Text(Get(svc, "container_name"));
+                var reserved = ReservedName(fixedName, ctx.Reserved);
+                Bad(name, "container_name", reserved ? null : new StackException("container_name", fixedName), hard: reserved);
+            }
             foreach (var field in new[] { "device_cgroup_rules", "sysctls", "cgroup_parent" })
                 if (Truthy(Get(svc, field))) Bad(name, field);
             if (Truthy(Get(svc, "devices")))
@@ -310,7 +316,9 @@ public static partial class ComposeCheck
             // Compose renders the stack's own default network as `default` with the name `<project>_default` (seen with Compose 5.8): that one is the stack's, any other use of the words is refused
             var ownDefault = key == "default" && !Truthy(Get(item, "external")) && (nname == "default" || nname == Text(Get(config, "name")) + "_default");
             if ((NeverNames.Contains(nname) || NeverNames.Contains(key)) && !ownDefault) Bad(key, "network_name", hard: true);
-            if (ReservedName(nname, ctx.Reserved)) Bad(key, "network_of_reserved", hard: true);
+            // an external network that is on the list (the shared `proxy`) is joined, not made: it is no way into a protected stack's own network (decision 80)
+            var joined = Truthy(Get(item, "external")) && external.Contains(nname);
+            if (!joined && ReservedName(nname, ctx.Reserved)) Bad(key, "network_of_reserved", hard: true);
             if (Truthy(Get(item, "external")) && !external.Contains(nname)) Bad(key, "external_not_allowed", hard: true);
             Labels(key, item);
         }

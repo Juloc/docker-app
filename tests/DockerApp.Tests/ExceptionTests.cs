@@ -269,16 +269,18 @@ public partial class ExceptionTests
     }
 
     /// <summary>The machine: two projects with a caddy-like file ("edge" and "edge2": a folder of the host, a capability, port 80) and the stand-in's own.</summary>
-    private static async Task<Rig> StartAsync()
+    private static async Task<Rig> StartAsync(params (string Project, string Config)[] more)
     {
         var engine = new FakeEngine();
-        foreach (var project in new[] { "edge", "edge2" })
+        string[] projects = ["edge", "edge2", .. more.Select(m => m.Project)];
+        foreach (var project in projects)
             engine.AddProject(project, "web", "running", new() { ["com.docker.compose.project.working_dir"] = "/opt/stacks/" + project, ["com.docker.compose.project.config_files"] = "/opt/stacks/" + project + "/compose.yml" });
         var compose = new FakeCompose(engine);
         compose.Config(EdgeConfig, "edge");
         compose.Config(EdgeConfig.Replace("\"edge\"", "\"edge2\""), "edge2");
+        foreach (var (project, config) in more) compose.Config(config, project);
         var root = Directory.CreateTempSubdirectory("import");
-        foreach (var project in new[] { "edge", "edge2" })
+        foreach (var project in projects)
         {
             Directory.CreateDirectory(Path.Combine(root.FullName, project));
             File.WriteAllText(Path.Combine(root.FullName, project, "compose.yml"), EdgeCompose);
@@ -297,6 +299,22 @@ public partial class ExceptionTests
         await kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
         return new Rig { Kit = kit, Engine = engine, Compose = compose, Data = data, Root = root, Owner = owner.Token };
     }
+
+    /// <summary>A stack like the owner's `arr` (decision 80): the shared proxy network, three bind mounts, three fixed container names, published ports (a warning only).</summary>
+    private static readonly string ArrConfig = JsonSerializer.Serialize(new Dictionary<string, object?>
+    {
+        ["name"] = "arr",
+        ["services"] = new[] { ("radarr", 7878), ("sonarr", 8989), ("sabnzbd", 8080) }.ToDictionary(x => x.Item1, x => (object?)new Dictionary<string, object?>
+        {
+            ["image"] = "registry.example.com/arr/" + x.Item1 + ":1.0", ["container_name"] = x.Item1, ["networks"] = new Dictionary<string, object?> { ["proxy"] = null },
+            ["ports"] = new[] { new Dictionary<string, object?> { ["mode"] = "ingress", ["target"] = x.Item2, ["published"] = x.Item2.ToString(), ["protocol"] = "tcp" } },
+            ["volumes"] = new[] { new Dictionary<string, object?> { ["type"] = "bind", ["source"] = "/srv/arr/" + x.Item1, ["target"] = "/config" } },
+        }),
+        ["networks"] = new Dictionary<string, object?> { ["proxy"] = new Dictionary<string, object?> { ["name"] = "proxy", ["external"] = true } },
+    });
+
+    /// <summary>The same with one thing no exception can allow: the network of another container.</summary>
+    private static readonly string HardConfig = ArrConfig.Replace("\"name\":\"arr\"", "\"name\":\"hard\"").Replace("\"container_name\":\"radarr\"", "\"container_name\":\"radarr\",\"network_mode\":\"container:other\"");
 
     private static readonly NewException[] EdgeGrants =
     [
@@ -350,7 +368,7 @@ public partial class ExceptionTests
         var (before, _) = await rig.GetAsync("/adopt/edge");
         Assert.Contains("Allow as an exception", before);                                                           // a button on each refusal
         Assert.Contains("/stacks/edge/exceptions/new?kind=bind_mount&amp;value=%2Fsrv%2Fedge%2Fdata&amp;target=%2Fdata&amp;from=adopt", before);
-        Assert.DoesNotContain("name=\"seen\"", before);                                                             // and no way to take it over
+        Assert.Contains("Allow these exceptions and take over", before);                                           // everything is grantable: one click for all (decision 80)
         var seen = "0".PadLeft(32, '0');
         Assert.NotEqual(HttpStatusCode.SeeOther, (await rig.PostAsync("/adopt/edge", ("kind", "core"), ("note", ""), ("seen", seen))).Response.StatusCode);
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from stacks", default));
@@ -374,6 +392,53 @@ public partial class ExceptionTests
         var plan = await rig.RunAsync(rig.Service<PlanStackUpdate>(), new UpdateInput("edge"));
         Assert.Equal("unsafe_compose", plan.Error!.Code);
         Assert.Contains("web:bind_mount", plan.Error.Message);
+    }
+
+    [Fact]
+    public async Task A_running_stack_with_many_refusals_is_taken_over_in_one_click_and_every_grant_is_recorded()
+    {
+        await using var rig = await StartAsync(("arr", ArrConfig));
+        var (page, _) = await rig.GetAsync("/adopt/arr");
+        Assert.Contains("Allow these exceptions and take over", page);
+        Assert.Contains("The stack may read and write the folder /srv/arr/radarr", page);
+        Assert.Contains("The stack may name a container sabnzbd", page);
+        Assert.DoesNotContain("network proxy", page);                                                            // the shared network is no refusal
+        Assert.DoesNotContain("A network named like a protected stack", page);
+        var seen = SeenField().Match(page).Groups[1].Value;
+
+        // without the click on the new button nothing is granted and nothing is taken over
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await rig.PostAsync("/adopt/arr", ("kind", "core"), ("note", ""), ("seen", seen))).Response.StatusCode);
+        // an AI or a key cannot use it, the grants stay out
+        var kind = new AdoptInput("arr", "core", "", seen, true);
+        Assert.Contains((await rig.RunAsync(rig.Service<AdoptStack>(), kind, Via.Token)).Error!.Code, new[] { "person_only", "auth.none" });
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from stack_exceptions", default));
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from stacks", default));
+        Assert.Equal("changed", (await rig.RunAsync(rig.Service<AdoptStack>(), kind with { Seen = "0".PadLeft(32, '0') })).Error!.Code);
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from stack_exceptions", default));       // a refused take-over takes its grants back
+
+        var (_, response) = await rig.PostAsync("/adopt/arr", ("kind", "core"), ("note", "the media stack"), ("seen", seen), ("with", "1"));
+        Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from stacks where name = 'arr'", default));
+        var grants = await rig.Db.QueryAsync("select kind, value from stack_exceptions where stack = 'arr' order by kind, value", r => r.GetString(0) + " " + r.GetString(1), default);
+        Assert.Equal(["bind_mount /srv/arr/radarr", "bind_mount /srv/arr/sabnzbd", "bind_mount /srv/arr/sonarr", "container_name radarr", "container_name sabnzbd", "container_name sonarr"], grants);
+        var lines = await rig.Db.QueryAsync("select action from history order by id", r => r.GetString(0), default);
+        Assert.Equal(6, lines.Count(a => a == "stack.exception_grant"));
+        Assert.Single(lines, "stack.adopt");
+    }
+
+    [Fact]
+    public async Task A_refusal_no_exception_can_allow_still_blocks_the_one_click()
+    {
+        await using var rig = await StartAsync(("hard", HardConfig));
+        var (page, _) = await rig.GetAsync("/adopt/hard");
+        Assert.DoesNotContain("Allow these exceptions and take over", page);
+        Assert.Contains("This stack cannot be taken over as it is.", page);
+        var (_, response) = await rig.PostAsync("/adopt/hard", ("kind", "foreign"), ("note", ""), ("seen", "0".PadLeft(32, '0')), ("with", "1"));
+        Assert.NotEqual(HttpStatusCode.SeeOther, response.StatusCode);
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from stacks", default));
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from stack_exceptions", default));
+        var seen = SeenField().Match((await rig.GetAsync("/adopt/hard")).Html).Groups[1].Value;
+        Assert.Equal("", seen);                                                                                   // no form at all
     }
 
     [Fact]

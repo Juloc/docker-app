@@ -63,7 +63,7 @@ public sealed class ReadAdoptable(AdoptDesk desk, StackStore stacks, ExceptionSt
 /// stopped or redeployed: the containers stay as they are, and from now on the app's copy is the source. Not a tool for a model: it changes nothing on the machine, but it is the owner's look-first decision.
 /// </summary>
 [NoTool("taking over is the owner's look-first decision (DECISIONS 59)")]
-public sealed class AdoptStack(AdoptDesk desk, StackStore stacks, ExceptionStore exceptions, HistoryLog history, StackFiles files, MachineSnapshot machine, ILogger<AdoptStack> log) : Service<AdoptInput, Adopted>
+public sealed class AdoptStack(AdoptDesk desk, StackStore stacks, ExceptionStore exceptions, HistoryLog history, StackFiles files, MachineSnapshot machine, TimeProvider time, ILogger<AdoptStack> log) : Service<AdoptInput, Adopted>
 {
     public override ServiceInfo Info => new(Op.Write, "docker.write");
 
@@ -81,9 +81,24 @@ public sealed class AdoptStack(AdoptDesk desk, StackStore stacks, ExceptionStore
         if (look is null) return Error.NotFound();
         if (look.Seen != c.In.Seen) return Error.Conflict("changed", "The file changed since it was shown.");
         if (look.Blockers.Count > 0) return Error.Conflict("adopt_blocked", "This stack cannot be taken over now: " + string.Join(", ", look.Blockers) + ".");
+        var actor = Actor.Of(c.Caller);
+        if (c.In.WithExceptions && look.Check is { Ok: false } refused)
+        {
+            // decision 80: one click grants what the owner saw and takes the stack over, in this one transaction (a failure below rolls the grants back too); a refusal no exception can allow still stops it
+            if (c.Caller.Via != Via.Browser) return Error.Forbidden("person_only", "Only a person can allow an exception.");
+            if (refused.Refusals.Any(f => f.Needs is null)) return Error.Conflict("unsafe_compose", "The compose file of this stack breaks a rule: " + string.Join(", ", refused.Refusals.Where(f => f.Needs is null).Take(10).Select(f => f.Code)) + ".");
+            var at = time.GetUtcNow();
+            foreach (var need in refused.Refusals.Select(f => f.Needs!).DistinctBy(n => n.Short))
+            {
+                if (!await exceptions.AddAsync(c.Tx, Ids.New(), name, need, c.Caller.Name, at, c.In.Note.Trim(), c.Ct)) continue;
+                await history.AddAsync(c.Tx, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack.exception_grant", name, need.Short, "ok"), c.Ct);
+            }
+            (look, error) = await desk.OneAsync(name, await exceptions.GrantsAsync(c.Tx, name, c.Ct), c.Ct);
+            if (error is not null) return Error.Conflict("docker_unavailable", "Docker cannot be asked now.");
+            if (look is null) return Error.NotFound();
+        }
         if (look.Check is not { Ok: true } check) return Error.Conflict("unsafe_compose", "The compose file of this stack breaks a rule: " + string.Join(", ", look.Check!.Refusals.Take(10).Select(f => f.Code)) + ".");
 
-        var actor = Actor.Of(c.Caller);
         try
         {
             var id = await stacks.CreateAsync(c.Tx, new NewStack(name, c.In.Kind), c.Ct);
