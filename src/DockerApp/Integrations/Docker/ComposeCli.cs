@@ -1,0 +1,125 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Text;
+
+namespace DockerApp.Docker;
+
+/// <summary>What a <c>docker compose</c> call did: <see cref="Code"/> is <c>ok</c>, <c>failed</c> (the exit code is not 0), <c>timeout</c> (stopped at the time limit) or <c>unavailable</c> (the program cannot be started), and the output (<see cref="Output"/> is the whole standard output, up to a cap; <see cref="Tail"/> the last lines of both streams, for a person's look).</summary>
+public sealed record ComposeResult(string Code, int ExitCode, string Output, IReadOnlyList<string> Tail)
+{
+    public bool Ok => Code == "ok";
+
+    public static ComposeResult Failed(string code) => new(code, -1, "", []);
+}
+
+/// <summary>
+/// <c>docker compose</c> as a child process (decision 66): an argument list, never a shell line, so no text of a person becomes a command; <c>-p &lt;project&gt; -f &lt;file&gt;</c> and, where the stack has settings, <c>--env-file &lt;file&gt;</c>.
+/// The program is <c>DOCKER_CLI</c> (default <c>docker</c>). The child gets a small environment of its own (not the app's: the connection string of the database stays here): <c>PATH</c>, <c>HOME</c> and <c>DOCKER_CONFIG</c> in the data folder
+/// (where the owner puts the registry login), and <c>DOCKER_HOST</c> when <c>DOCKER_SOCKET</c> says another socket. Every command has a time limit; its output goes line by line to a callback (the job page shows it); nothing throws outward.
+/// The names are the caller's to check: a project is a stack name (<c>^[a-z0-9][a-z0-9_-]{0,62}</c>), a file is a path this app made.
+/// </summary>
+public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli> log)
+{
+    public const int MaxOutput = 2 * 1024 * 1024, TailLines = 40;
+    public static readonly TimeSpan ConfigLimit = TimeSpan.FromSeconds(60), PullLimit = TimeSpan.FromMinutes(15), UpLimit = TimeSpan.FromMinutes(10), DownLimit = TimeSpan.FromMinutes(5), PsLimit = TimeSpan.FromSeconds(30);
+
+    private string Program => configuration["DOCKER_CLI"] is { Length: > 0 } p ? p : "docker";
+    private string Data => configuration["BASE_DATA"] is { Length: > 0 } d ? d : "data";
+
+    /// <summary>The rendered file: <c>config --format json --no-env-resolution</c>, so <c>env_file</c> and the variables are still there to be seen by the check. The JSON is in <see cref="ComposeResult.Output"/>.</summary>
+    public Task<ComposeResult> ConfigAsync(string project, string file, CancellationToken ct) =>
+        RunAsync(project, file, null, ["config", "--format", "json", "--no-env-resolution"], ConfigLimit, null, ct);
+
+    public Task<ComposeResult> PullAsync(string project, string file, string? envFile, Action<string>? line, CancellationToken ct) =>
+        RunAsync(project, file, envFile, ["pull"], PullLimit, line, ct);
+
+    /// <summary><c>up -d</c>; with <paramref name="forceRecreate"/> every container is made again (the way back). Never <c>--remove-orphans</c>: what the file does not name is not ours to remove.</summary>
+    public Task<ComposeResult> UpAsync(string project, string file, string? envFile, bool forceRecreate, Action<string>? line, CancellationToken ct) =>
+        RunAsync(project, file, envFile, forceRecreate ? ["up", "-d", "--force-recreate"] : ["up", "-d"], UpLimit, line, ct);
+
+    public Task<ComposeResult> DownAsync(string project, string file, string? envFile, Action<string>? line, CancellationToken ct) =>
+        RunAsync(project, file, envFile, ["down"], DownLimit, line, ct);
+
+    /// <summary><c>ps --all --format json</c>: one JSON object per line in <see cref="ComposeResult.Output"/>.</summary>
+    public Task<ComposeResult> PsAsync(string project, string file, string? envFile, CancellationToken ct) =>
+        RunAsync(project, file, envFile, ["ps", "--all", "--format", "json"], PsLimit, null, ct);
+
+    private async Task<ComposeResult> RunAsync(string project, string file, string? envFile, string[] command, TimeSpan limit, Action<string>? line, CancellationToken ct)
+    {
+        var start = new ProcessStartInfo(Program) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
+        start.ArgumentList.Add("compose");
+        start.ArgumentList.Add("-p"); start.ArgumentList.Add(project);
+        start.ArgumentList.Add("-f"); start.ArgumentList.Add(file);
+        if (envFile is not null) { start.ArgumentList.Add("--env-file"); start.ArgumentList.Add(envFile); }
+        foreach (var word in command) start.ArgumentList.Add(word);
+        Environment(start);
+
+        var output = new StringBuilder();
+        var tail = new Queue<string>();
+        void Keep(string text)
+        {
+            lock (tail)
+            {
+                tail.Enqueue(text.Length > 300 ? text[..300] : text);
+                while (tail.Count > TailLines) tail.Dequeue();
+            }
+            try { line?.Invoke(text); }
+            catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "A callback for a line of docker compose failed"); }
+        }
+
+        Process process;
+        try { process = Process.Start(start) ?? throw new InvalidOperationException("no process"); }
+        catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException)
+        {
+            log.LogWarning("docker compose cannot be started: {Reason}", e.Message);
+            return ComposeResult.Failed("unavailable");
+        }
+        using (process)
+        {
+            process.StandardInput.Close();
+            using var timer = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timer.CancelAfter(limit);
+            // standard output is the answer (the rendered file, the list); both streams are lines for the person
+            var stdout = Task.Run(async () =>
+            {
+                string? text;
+                while ((text = await process.StandardOutput.ReadLineAsync(timer.Token)) is not null)
+                {
+                    if (output.Length < MaxOutput) output.Append(text).Append('\n');
+                    Keep(text);
+                }
+            }, CancellationToken.None);
+            var stderr = Task.Run(async () =>
+            {
+                string? text;
+                while ((text = await process.StandardError.ReadLineAsync(timer.Token)) is not null) Keep(text);
+            }, CancellationToken.None);
+            try
+            {
+                await process.WaitForExitAsync(timer.Token);
+                await Task.WhenAll(stdout, stderr);
+            }
+            catch (OperationCanceledException)
+            {
+                try { process.Kill(entireProcessTree: true); } catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
+                try { await Task.WhenAll(stdout, stderr); } catch (OperationCanceledException) { }
+                if (ct.IsCancellationRequested) throw;
+                return new ComposeResult("timeout", -1, "", Snapshot(tail));
+            }
+            return new ComposeResult(process.ExitCode == 0 ? "ok" : "failed", process.ExitCode, output.ToString(), Snapshot(tail));
+        }
+    }
+
+    private static List<string> Snapshot(Queue<string> tail) { lock (tail) return [.. tail]; }
+
+    private void Environment(ProcessStartInfo start)
+    {
+        start.Environment.Clear();
+        start.Environment["PATH"] = System.Environment.GetEnvironmentVariable("PATH") ?? "/usr/local/bin:/usr/bin:/bin";
+        start.Environment["HOME"] = Path.Combine(Data, "home");
+        start.Environment["DOCKER_CONFIG"] = configuration["DOCKER_CONFIG_DIR"] is { Length: > 0 } c ? c : Path.Combine(Data, "docker");
+        if (configuration["DOCKER_SOCKET"] is { Length: > 0 } socket) start.Environment["DOCKER_HOST"] = "unix://" + socket;
+        // a working folder the child may write to (the CLI keeps small files there)
+        try { Directory.CreateDirectory(start.Environment["HOME"]!); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+}

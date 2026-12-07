@@ -1,0 +1,66 @@
+using System.Diagnostics;
+
+namespace DockerApp.Tests;
+
+/// <summary>
+/// A stand-in for <c>docker compose</c>: a folder with a copy of <c>fake-compose.sh</c> named <c>docker</c> (the app's <c>DOCKER_CLI</c> points at it), the fixtures it prints and the record of what it was asked.
+/// Every test has its own folder. An <c>up</c> can tell the stand-in engine (<see cref="FakeEngine"/>) that a container now runs another image, as a real one would.
+/// </summary>
+internal sealed class FakeCompose : IDisposable
+{
+    private const char Sep = '\u001f';
+    private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("fakecompose");
+
+    public FakeCompose(FakeEngine? engine = null)
+    {
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "fake-compose.sh"), Cli, overwrite: true);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(Cli, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        if (engine is not null) File.WriteAllText(System.IO.Path.Combine(_dir.FullName, "engine.sock"), engine.Path);
+    }
+
+    /// <summary>The program the app is told to run (<c>DOCKER_CLI</c>).</summary>
+    public string Cli => System.IO.Path.Combine(_dir.FullName, "docker");
+
+    /// <summary>What <c>config</c> prints, for every project or for one.</summary>
+    public void Config(string json, string? project = null) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, project is null ? "config.json" : $"config-{project}.json"), json);
+
+    public void Fail(string command) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, "fail-" + command), "");
+
+    public void Sleep(string command, int seconds) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, "sleep-" + command), seconds.ToString());
+
+    /// <summary>After the k-th successful call of a command, the containers run these images.</summary>
+    public void Effect(string command, int k, params (string Container, string Image)[] images) =>
+        File.WriteAllLines(System.IO.Path.Combine(_dir.FullName, $"effects-{command}-{k}"), images.Select(i => i.Container + " " + i.Image));
+
+    /// <summary>Every call, in order, as its arguments.</summary>
+    public List<string[]> Calls()
+    {
+        var log = System.IO.Path.Combine(_dir.FullName, "calls.log");
+        return File.Exists(log) ? [.. File.ReadAllLines(log).Select(l => l.Split(Sep, StringSplitOptions.RemoveEmptyEntries))] : [];
+    }
+
+    /// <summary>The compose command of each call (<c>config</c>, <c>pull</c>, <c>up</c>, ...), in order.</summary>
+    public string[] Commands() => [.. Calls().Select(CommandOf)];
+
+    private static string CommandOf(string[] a)
+    {
+        var i = 1;
+        while (i < a.Length && a[i] is "-p" or "-f" or "--env-file") i += 2;
+        return i < a.Length ? a[i] : "";
+    }
+
+    /// <summary>The arguments of the call after the options (<c>up -d --force-recreate</c>).</summary>
+    public string Rest(int call) { var a = Calls()[call]; var i = 1; while (a[i] is "-p" or "-f" or "--env-file") i += 2; return string.Join(' ', a[i..]); }
+
+    /// <summary>What the file of the n-th call (1-based) held while it ran, or null.</summary>
+    public string? SeenCompose(int n) => Seen(n, "compose");
+
+    public string? SeenEnv(int n) => Seen(n, "env");
+
+    private string? Seen(int n, string kind) => System.IO.Path.Combine(_dir.FullName, "seen", $"{n}.{kind}") is var p && File.Exists(p) ? File.ReadAllText(p) : null;
+
+    /// <summary>The environment the last call ran with.</summary>
+    public string[] LastEnvironment() => File.ReadAllLines(System.IO.Path.Combine(_dir.FullName, "env.last"));
+
+    public void Dispose() => _dir.Delete(true);
+}

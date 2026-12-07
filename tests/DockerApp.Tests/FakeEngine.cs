@@ -104,7 +104,15 @@ internal sealed class FakeEngine : IAsyncDisposable
 
     private string? HealthOf(Box b) => b.Health == "web" ? Health : b.Health;
 
-    private object Summary(Box b) => new { Id = ContainerId(b.N), Names = new[] { "/" + b.Name }, Labels = b.Labels, State = StateNow(b), Image = b.Image, ImageID = ImageId(b.ImageN) };
+    private readonly Dictionary<string, string> _images = [];
+
+    /// <summary>What a container runs now: the image its box was made with, or the one a stand-in <c>docker compose up</c> put there (POST /_fake/image, not counted as a request).</summary>
+    private string ImageOf(Box b) { lock (_images) return _images.GetValueOrDefault(b.Name, b.Image); }
+
+    /// <summary>The same, from a test.</summary>
+    public void SetImage(string container, string image) { lock (_images) _images[container] = image; }
+
+    private object Summary(Box b) => new { Id = ContainerId(b.N), Names = new[] { "/" + b.Name }, Labels = b.Labels, State = StateNow(b), Image = ImageOf(b), ImageID = ImageId(b.ImageN) };
 
     private object Inspect(Box b)
     {
@@ -112,7 +120,7 @@ internal sealed class FakeEngine : IAsyncDisposable
         return new
         {
             Id = ContainerId(b.N), Name = "/" + b.Name, Image = ImageId(b.ImageN), RestartCount = 0, Created = "2026-12-01T10:00:00Z",
-            Config = new { Image = b.Image, Labels = b.Labels, Env = new[] { "SECRET=hunter2-not-a-real-secret" } },
+            Config = new { Image = ImageOf(b), Labels = b.Labels, Env = new[] { "SECRET=hunter2-not-a-real-secret" } },
             State = new { Status = state, Running = state == "running", ExitCode = 0, OOMKilled = false, StartedAt = state == "running" ? DateTimeOffset.UtcNow.AddMinutes(-5).ToString("o") : "0001-01-01T00:00:00Z", Health = HealthOf(b) is { } h ? new { Status = h } : null },
             HostConfig = new { RestartPolicy = new { Name = "always" } },
         };
@@ -150,6 +158,7 @@ internal sealed class FakeEngine : IAsyncDisposable
 
     private async Task Handle(HttpContext c)
     {
+        if (c.Request.Method == "POST" && c.Request.Path == "/_fake/image") { SetImage(c.Request.Query["name"]!, c.Request.Query["image"]!); c.Response.StatusCode = 204; return; }
         var line = c.Request.Method + " " + c.Request.Path + c.Request.QueryString;
         lock (Seen) Seen.Add(line);
         var path = c.Request.Path.Value!;
