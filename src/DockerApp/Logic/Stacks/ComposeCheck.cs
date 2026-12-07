@@ -1,0 +1,304 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace DockerApp.Stacks;
+
+/// <summary>One thing the check found: where (a service, a network, a volume, or "file") and which rule. <see cref="Family"/> is the rule without its variable part, the key of its text (<c>compose.&lt;family&gt;</c>, I18N-02).</summary>
+public sealed record Finding(string Where, string Rule)
+{
+    public string Code => Where + ":" + Rule;
+
+    public string Family => ComposeCheck.FamilyOf(Rule);
+}
+
+/// <summary>The result of a check: what refuses the file and what only deserves a look.</summary>
+public sealed record CheckResult(IReadOnlyList<Finding> Refusals, IReadOnlyList<Finding> Warnings)
+{
+    public bool Ok => Refusals.Count == 0;
+}
+
+/// <summary>
+/// What the check needs to know about the stack it looks at. <see cref="Reserved"/> are the names (stacks and projects) that a volume, a network or a container of this stack may not take; <see cref="Allow"/> the exceptions the
+/// owner named for this stack (<c>rule</c> or <c>rule:value</c>, a port as <c>port:81</c>; none until the exception file of priority 2 exists); <see cref="ExternalAllowed"/> the networks and volumes that may be external.
+/// </summary>
+public sealed record ComposeContext(
+    string Stack,
+    IReadOnlySet<string> Reserved,
+    IReadOnlySet<string>? Allow = null,
+    IReadOnlySet<string>? ExternalAllowed = null,
+    IReadOnlySet<int>? ReservedPorts = null)
+{
+    /// <summary>The stack that is the docker app itself: the only one that may mount the Docker socket (decision 66).</summary>
+    public const string SelfStack = "docker-app";
+
+    public static readonly IReadOnlySet<int> DefaultReservedPorts = new HashSet<int> { 22, 80, 443, 2375, 2376, 3000, 5432, 8104 };
+    public static readonly IReadOnlySet<string> DefaultExternal = new HashSet<string> { "proxy" };
+
+    /// <summary>The context of a stack: every protected and core stack and the app's own project are reserved, except the stack itself.</summary>
+    public static ComposeContext For(string stack, IEnumerable<string> protectedNames) =>
+        new(stack, new HashSet<string>(protectedNames.Concat(Core.Names).Append(SelfStack)).Where(n => n != stack).ToHashSet());
+}
+
+/// <summary>The core stacks of the machine (decisions 47 and 53): they are changed by a click, always guarded.</summary>
+public static class Core
+{
+    public static readonly IReadOnlySet<string> Names = new HashSet<string> { "caddy", "julos", "docker-app", "arr" };
+}
+
+/// <summary>
+/// What a Compose file may do (the lint of the deployer, DEPLOY-TOOLS 3.4, and the refusals of the filter, moved to C#; decision 66). Pure: it reads the file as Compose renders it
+/// (<c>docker compose config --format json --no-env-resolution</c>, so <c>env_file</c> and the variables are still there to be seen) and says <c>service:rule</c> for each rule it breaks. An ALLOW list: a service may use the keys named
+/// here, with the values checked here, and nothing else. **No exception can allow:** <c>build</c>, <c>volumes_from</c>, <c>env_file</c>, joining another container's network, pid or ipc, a name of a reserved stack, an external network or volume that is
+/// not listed, the networks host, none, bridge and default by name, an alias or address on an external network, a label of Compose or of the app, the Docker socket in any stack but the docker app's own. Warnings (the file may still be deployed): a
+/// port on every interface, an image without a fixed tag, a secret written into <c>environment</c>.
+/// </summary>
+public static partial class ComposeCheck
+{
+    private static readonly HashSet<string> ServiceKeys =
+    [
+        "image", "command", "entrypoint", "environment", "ports", "expose", "networks", "volumes", "restart", "healthcheck", "depends_on", "labels", "user", "working_dir", "logging", "mem_limit",
+        "mem_reservation", "memswap_limit", "cpus", "deploy", "read_only", "tmpfs", "stop_grace_period", "stop_signal", "init", "extra_hosts", "group_add", "pull_policy", "pids_limit", "shm_size",
+        "oom_score_adj", "hostname", "tty", "stdin_open", "profiles", "cap_drop",
+    ];
+
+    // keys that are allowed with a value check below
+    private static readonly HashSet<string> CheckedKeys = ["network_mode", "container_name", "security_opt", "privileged", "pid", "ipc", "uts", "userns_mode", "cgroup", "cap_add", "devices", "device_cgroup_rules", "sysctls", "cgroup_parent"];
+    private static readonly HashSet<string> HardKeys = ["build", "volumes_from", "env_file"];
+    private static readonly HashSet<string> DeployKeys = ["resources", "restart_policy"], ResourceKeys = ["limits", "reservations"], ResourceValues = ["cpus", "memory"];
+    private static readonly HashSet<string> NoNewPrivs = ["no-new-privileges", "no-new-privileges:true", "no-new-privileges=true"];
+    private static readonly HashSet<string> NetworkKeys = ["name", "driver", "internal", "ipam", "labels", "external", "attachable", "enable_ipv6"];
+    private static readonly HashSet<string> VolumeKeys = ["name", "driver", "labels", "external"];
+    private static readonly HashSet<string> NeverNames = ["host", "none", "bridge", "default"];
+    private static readonly HashSet<string> ExternalAttach = ["aliases", "ipv4_address", "ipv6_address", "link_local_ips"];
+    private static readonly string[] LabelPrefixes = ["com.docker.", "io.julos."];
+
+    /// <summary>The capabilities a container has anyway (Docker's default set): adding one of them changes nothing, adding any other is refused.</summary>
+    private static readonly HashSet<string> DefaultCaps = ["CHOWN", "DAC_OVERRIDE", "FSETID", "FOWNER", "MKNOD", "NET_RAW", "SETGID", "SETUID", "SETFCAP", "SETPCAP", "NET_BIND_SERVICE", "SYS_CHROOT", "KILL", "AUDIT_WRITE"];
+
+    [GeneratedRegex(@"(PASSWORD|SECRET|TOKEN|KEY)", RegexOptions.IgnoreCase)] private static partial Regex SecretName();
+    [GeneratedRegex(@"(^|/)(postgres|mariadb|mysql|mongo|redis)\b", RegexOptions.IgnoreCase)] private static partial Regex DatabaseImage();
+    [GeneratedRegex(@"\b(env_file|build|include|extends|volumes_from)\b")] private static partial Regex SourceWords();
+
+    /// <summary>The rules that have a text of their own; any other rule is a variable one (<c>key_gpus</c>, <c>top_include</c>, <c>volume_labelz</c>) and has the text of its prefix.</summary>
+    private static readonly HashSet<string> Known =
+    [
+        "label_reserved", "privileged", "pid_host", "ipc_host", "uts_host", "userns_mode_host", "cgroup_host", "network_mode_container", "network_mode_host", "network_mode_other", "container_name", "cap_add", "devices",
+        "device_cgroup_rules", "sysctls", "cgroup_parent", "security_opt", "oom_score_adj", "pids_limit", "external_network_attach", "port_form", "host_ip", "port_low", "port_reserved", "port_unreadable", "volume_type", "docker_socket",
+        "bind_mount", "root_with_bind", "volume_driver", "volume_of_reserved", "external_not_allowed", "network_driver", "network_name", "network_of_reserved", "secrets_from_host", "configs_from_host",
+        "build", "volumes_from", "env_file", "port_all_interfaces", "image_unpinned", "secret_env",
+        "source:build", "source:env_file", "source:include", "source:extends", "source:volumes_from",
+    ];
+
+    /// <summary>The key of the text of a rule: the rule itself, or its prefix for the rules that carry a name (<c>key_deploy</c>, <c>key</c>, <c>top</c>, <c>volume_field</c>, <c>network_field</c>).</summary>
+    public static string FamilyOf(string rule) =>
+        Known.Contains(rule) ? rule.Replace(':', '_')
+        : rule.StartsWith("key_deploy_", StringComparison.Ordinal) ? "key_deploy"
+        : rule.StartsWith("key_", StringComparison.Ordinal) ? "key"
+        : rule.StartsWith("top_", StringComparison.Ordinal) ? "top"
+        : rule.StartsWith("volume_", StringComparison.Ordinal) ? "volume_field"
+        : rule.StartsWith("network_", StringComparison.Ordinal) ? "network_field"
+        : "other";
+
+    // ---- the reading of the JSON the way the rules see it (a missing, null, false, 0, empty value is "nothing")
+
+    private static JsonElement? Get(JsonElement o, string name) => o.ValueKind == JsonValueKind.Object && o.TryGetProperty(name, out var v) ? v : null;
+
+    private static bool Truthy(JsonElement? e) => e is { } v && v.ValueKind switch
+    {
+        JsonValueKind.True => true,
+        JsonValueKind.String => v.GetString()!.Length > 0,
+        JsonValueKind.Number => v.GetDouble() != 0,
+        JsonValueKind.Array => v.GetArrayLength() > 0,
+        JsonValueKind.Object => v.EnumerateObject().Any(),
+        _ => false,
+    };
+
+    private static string Text(JsonElement? e) => e is not { } v ? "" : v.ValueKind switch { JsonValueKind.String => v.GetString()!, JsonValueKind.Null or JsonValueKind.Undefined => "", _ => v.GetRawText() };
+
+    private static IEnumerable<JsonProperty> Props(JsonElement? e) => e is { ValueKind: JsonValueKind.Object } o ? o.EnumerateObject() : [];
+
+    private static IEnumerable<JsonElement> Items(JsonElement? e) => e is { ValueKind: JsonValueKind.Array } a ? a.EnumerateArray() : [];
+
+    private static bool ReservedName(string name, IReadOnlySet<string> reserved) => reserved.Any(r => name == r || name.StartsWith(r + "_", StringComparison.Ordinal) || name.StartsWith(r + "-", StringComparison.Ordinal));
+
+    /// <summary>A published port or a range as (low, high); null when there is none or the value is no number (then <paramref name="unreadable"/> is set).</summary>
+    private static (int Low, int High)? PortRange(JsonElement? value, out bool unreadable)
+    {
+        unreadable = false;
+        var text = Truthy(value) ? Text(value) : "";
+        if (text.Length == 0) return null;
+        var parts = text.Split('-', 2);
+        var high = 0;
+        if (int.TryParse(parts[0], out var low) && (parts.Length == 1 ? (high = low) == low : int.TryParse(parts[1], out high))) return (low, high);
+        unreadable = true;
+        return null;
+    }
+
+    /// <summary>The words of the file as written that must not hide in it: a comment or a value too (better a refusal than a hiding place). The rendered file is checked as well; this is the second look.</summary>
+    public static IReadOnlyList<Finding> Source(string composeText) =>
+        [.. SourceWords().Matches(composeText).Select(m => m.Groups[1].Value).Distinct().Order(StringComparer.Ordinal).Select(w => new Finding("file", "source:" + w))];
+
+    /// <summary>An image reference is pinned when it has a digest, or a tag that is not <c>latest</c>.</summary>
+    public static bool Pinned(string reference)
+    {
+        if (reference.Contains("@sha256:", StringComparison.Ordinal)) return true;
+        var last = reference[(reference.LastIndexOf('/') + 1)..];
+        return last.Contains(':') && !last.EndsWith(":latest", StringComparison.Ordinal);
+    }
+
+    /// <summary>The image of every service that has one, as written.</summary>
+    public static IReadOnlyDictionary<string, string> Images(string configJson)
+    {
+        using var doc = JsonDocument.Parse(configJson);
+        return Props(Get(doc.RootElement, "services")).Where(s => Truthy(Get(s.Value, "image"))).ToDictionary(s => s.Name, s => Text(Get(s.Value, "image")));
+    }
+
+    public static bool HasDatabase(IEnumerable<string> images) => images.Any(i => DatabaseImage().IsMatch(i));
+
+    /// <summary>
+    /// Checks the rendered file. Throws <see cref="JsonException"/> for a text that is no JSON (the caller says <c>compose_unreadable</c>).
+    /// </summary>
+    public static CheckResult Run(string configJson, ComposeContext ctx)
+    {
+        using var doc = JsonDocument.Parse(configJson);
+        var config = doc.RootElement;
+        var allow = ctx.Allow ?? new HashSet<string>();
+        var external = ctx.ExternalAllowed ?? ComposeContext.DefaultExternal;
+        var reservedPorts = ctx.ReservedPorts ?? ComposeContext.DefaultReservedPorts;
+        var broken = new HashSet<Finding>();
+        var warnings = new HashSet<Finding>();
+
+        void Bad(string where, string rule, string detail = "", bool hard = false)
+        {
+            if (hard || (!allow.Contains(rule + detail) && !allow.Contains(rule))) broken.Add(new Finding(where, rule));
+        }
+
+        void Labels(string where, JsonElement? item)
+        {
+            if (Props(Get(item ?? default, "labels")).Any(l => LabelPrefixes.Any(p => l.Name.StartsWith(p, StringComparison.Ordinal)))) Bad(where, "label_reserved", hard: true);
+        }
+
+        if (config.ValueKind != JsonValueKind.Object) { broken.Add(new Finding("file", "top_not_an_object")); return Done(broken, warnings); }
+        foreach (var key in Props(config))
+            if (key.Name is not ("name" or "services" or "networks" or "volumes" or "secrets" or "configs") && !key.Name.StartsWith("x-", StringComparison.Ordinal)) Bad("file", "top_" + key.Name, hard: true);
+        var networks = Get(config, "networks");
+        var externalNets = Props(networks).Where(n => Truthy(Get(n.Value, "external"))).Select(n => n.Name).ToHashSet();
+
+        foreach (var service in Props(Get(config, "services")))
+        {
+            var (name, svc) = (service.Name, service.Value);
+            foreach (var key in Props(svc))
+            {
+                if (HardKeys.Contains(key.Name)) Bad(name, key.Name, hard: true);
+                else if (!ServiceKeys.Contains(key.Name) && !CheckedKeys.Contains(key.Name) && !key.Name.StartsWith("x-", StringComparison.Ordinal)) Bad(name, "key_" + key.Name);
+            }
+            Labels(name, svc);
+            if (Truthy(Get(svc, "privileged"))) Bad(name, "privileged");
+            foreach (var field in new[] { "pid", "ipc", "uts", "userns_mode", "cgroup" })
+                if (Truthy(Get(svc, field))) Bad(name, field + "_host", hard: Text(Get(svc, field)).StartsWith("container:", StringComparison.Ordinal) || Text(Get(svc, field)).StartsWith("service:", StringComparison.Ordinal));   // every value but "absent": host, a container, a service, even "private"
+            if (Truthy(Get(svc, "network_mode")))
+            {
+                var mode = Text(Get(svc, "network_mode"));
+                if (mode.StartsWith("container:", StringComparison.Ordinal) || mode.StartsWith("service:", StringComparison.Ordinal)) Bad(name, "network_mode_container", hard: true);
+                else if (mode == "host") Bad(name, "network_mode_host");
+                else if (mode is not ("bridge" or "none") && !Props(networks).Any(n => n.Name == mode)) Bad(name, "network_mode_other");
+            }
+            if (Truthy(Get(svc, "container_name"))) Bad(name, "container_name", hard: ReservedName(Text(Get(svc, "container_name")), ctx.Reserved));
+            foreach (var field in new[] { "devices", "device_cgroup_rules", "sysctls", "cgroup_parent" })
+                if (Truthy(Get(svc, field))) Bad(name, field);
+            // cap_add outside the capabilities a container has anyway
+            if (Items(Get(svc, "cap_add")).Any(c => !DefaultCaps.Contains(Text(c).ToUpperInvariant().Replace("CAP_", "", StringComparison.Ordinal)))) Bad(name, "cap_add");
+            if (Items(Get(svc, "security_opt")).Any(o => !NoNewPrivs.Contains(Text(o)))) Bad(name, "security_opt");
+            if (Get(svc, "oom_score_adj") is { ValueKind: JsonValueKind.Number } oom && oom.TryGetInt64(out var adj) && adj < 0) Bad(name, "oom_score_adj");
+            if (Get(svc, "pids_limit") is { } pids && !(pids.ValueKind == JsonValueKind.Number && pids.TryGetInt64(out var pl) && pl > 0)) Bad(name, "pids_limit");
+            var deploy = Get(svc, "deploy");
+            foreach (var key in Props(deploy))
+                if (!DeployKeys.Contains(key.Name)) Bad(name, "key_deploy_" + key.Name);
+            foreach (var kind in Props(Get(deploy ?? default, "resources")))
+            {
+                if (!ResourceKeys.Contains(kind.Name)) { Bad(name, "key_deploy_resources_" + kind.Name); continue; }
+                foreach (var key in Props(kind.Value))
+                    if (!ResourceValues.Contains(key.Name)) Bad(name, "key_deploy_" + kind.Name + "_" + key.Name);
+            }
+            foreach (var net in Props(Get(svc, "networks")))
+                if (externalNets.Contains(net.Name) && Props(net.Value).Any(k => ExternalAttach.Contains(k.Name))) Bad(name, "external_network_attach", hard: true);
+
+            foreach (var port in Items(Get(svc, "ports")))
+            {
+                if (port.ValueKind != JsonValueKind.Object) { Bad(name, "port_form"); continue; }
+                var hostIp = Get(port, "host_ip") is { ValueKind: JsonValueKind.String } h ? h.GetString()! : "";
+                var published = Get(port, "published");
+                var span = PortRange(published, out var unreadable);
+                if (unreadable) Bad(name, "port_unreadable");
+                if (hostIp is "" or "0.0.0.0" or "::") { if (span is not null) warnings.Add(new Finding(name, "port_all_interfaces")); }
+                else if (hostIp != "127.0.0.1") Bad(name, "host_ip", ":" + hostIp);
+                if (span is { } s)
+                    foreach (var n in new SortedSet<int>(new[] { s.Low, s.High }.Concat(reservedPorts.Where(r => s.Low <= r && r <= s.High))))
+                        if ((n < 1024 || reservedPorts.Contains(n)) && !allow.Contains("port:" + n)) broken.Add(new Finding(name, reservedPorts.Contains(n) ? "port_reserved" : "port_low"));
+            }
+
+            var hasBind = false;
+            foreach (var vol in Items(Get(svc, "volumes")))
+            {
+                var type = vol.ValueKind == JsonValueKind.Object ? Text(Get(vol, "type")) : "";
+                if (type is not ("bind" or "volume" or "tmpfs")) { Bad(name, "volume_type"); continue; }
+                if (type != "bind") continue;
+                hasBind = true;
+                var src = Text(Get(vol, "source"));
+                // the socket: only the docker app's own stack may hold it; any other host path is refused until the exceptions of priority 2 exist
+                if (src.TrimEnd('/').EndsWith("docker.sock", StringComparison.Ordinal)) { if (ctx.Stack != ComposeContext.SelfStack) Bad(name, "docker_socket", ":" + src, hard: true); }
+                else Bad(name, "bind_mount", ":" + src);
+            }
+            if (hasBind && Text(Get(svc, "user")).Split(':')[0] is "0" or "root") Bad(name, "root_with_bind");
+
+            // warnings: the file may still be deployed
+            if (Truthy(Get(svc, "image")) && !Pinned(Text(Get(svc, "image")))) warnings.Add(new Finding(name, "image_unpinned"));
+            foreach (var key in InlineSecrets(Get(svc, "environment"))) warnings.Add(new Finding(name + ":" + key, "secret_env"));
+        }
+
+        foreach (var volume in Props(Get(config, "volumes")))
+        {
+            var (key, item) = (volume.Name, volume.Value);
+            foreach (var field in Props(item))
+                if (!VolumeKeys.Contains(field.Name)) Bad(key, "volume_" + field.Name, hard: true);
+            if (Truthy(Get(item, "driver")) && Text(Get(item, "driver")) != "local") Bad(key, "volume_driver", hard: true);
+            var vname = Truthy(Get(item, "name")) ? Text(Get(item, "name")) : key;
+            if (ReservedName(vname, ctx.Reserved)) Bad(key, "volume_of_reserved", hard: true);
+            if (Truthy(Get(item, "external")) && !external.Contains(vname)) Bad(key, "external_not_allowed", hard: true);
+            Labels(key, item);
+        }
+
+        foreach (var network in Props(networks))
+        {
+            var (key, item) = (network.Name, network.Value);
+            foreach (var field in Props(item))
+                if (!NetworkKeys.Contains(field.Name)) Bad(key, "network_" + field.Name, hard: true);
+            if (Truthy(Get(item, "driver")) && Text(Get(item, "driver")) != "bridge") Bad(key, "network_driver", hard: true);
+            var nname = Truthy(Get(item, "name")) ? Text(Get(item, "name")) : key;
+            // Compose renders the stack's own default network as `default` with the name `<project>_default` (seen with Compose 5.8): that one is the stack's, any other use of the words is refused
+            var ownDefault = key == "default" && !Truthy(Get(item, "external")) && (nname == "default" || nname == Text(Get(config, "name")) + "_default");
+            if ((NeverNames.Contains(nname) || NeverNames.Contains(key)) && !ownDefault) Bad(key, "network_name", hard: true);
+            if (ReservedName(nname, ctx.Reserved)) Bad(key, "network_of_reserved", hard: true);
+            if (Truthy(Get(item, "external")) && !external.Contains(nname)) Bad(key, "external_not_allowed", hard: true);
+            Labels(key, item);
+        }
+
+        foreach (var section in new[] { "secrets", "configs" })
+            foreach (var item in Props(Get(config, section)))
+                if (item.Value.ValueKind == JsonValueKind.Object && (Truthy(Get(item.Value, "file")) || Truthy(Get(item.Value, "environment")))) Bad(item.Name, section + "_from_host");
+
+        return Done(broken, warnings);
+    }
+
+    private static CheckResult Done(HashSet<Finding> broken, HashSet<Finding> warnings) =>
+        new([.. broken.OrderBy(f => f.Code, StringComparer.Ordinal)], [.. warnings.OrderBy(f => f.Code, StringComparer.Ordinal)]);
+
+    /// <summary>The names in <c>environment</c> that look like a secret and carry a value written into the file (not a reference like <c>${NAME}</c> to the .env file, not a name ending <c>_FILE</c>).</summary>
+    private static IEnumerable<string> InlineSecrets(JsonElement? env)
+    {
+        IEnumerable<(string Key, string? Value)> pairs = env is { ValueKind: JsonValueKind.Object } o
+            ? o.EnumerateObject().Select(p => (p.Name, p.Value.ValueKind == JsonValueKind.Null ? null : Text(p.Value)))
+            : Items(env).Select(e => Text(e)).Select(t => t.Split('=', 2)).Select(p => (p[0], p.Length > 1 ? p[1] : null));
+        return pairs.Where(p => SecretName().IsMatch(p.Key) && !p.Key.EndsWith("_FILE", StringComparison.Ordinal) && p.Value is { Length: > 0 } v && !v.StartsWith('$')).Select(p => p.Key).Distinct();
+    }
+}
