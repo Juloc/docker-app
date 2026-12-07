@@ -109,6 +109,9 @@ internal sealed class FakeEngine : IAsyncDisposable
     /// <summary>What a container runs now: the image its box was made with, or the one a stand-in <c>docker compose up</c> put there (POST /_fake/image, not counted as a request).</summary>
     private string ImageOf(Box b) { lock (_images) return _images.GetValueOrDefault(b.Name, b.Image); }
 
+    /// <summary>The image a container runs now, from a test.</summary>
+    public string ImageNow(string container) => ImageOf(_boxes.Values.First(b => b.Name == container));
+
     /// <summary>The same, from a test.</summary>
     public void SetImage(string container, string image) { lock (_images) _images[container] = image; }
 

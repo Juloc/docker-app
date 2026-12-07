@@ -1,67 +1,62 @@
 using System.Collections.Concurrent;
-using System.Text.Json;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Base.Accounts;
 using Base.Core;
+using Base.Data;
 using DockerApp.Deploy;
 using DockerApp.Docker;
 using DockerApp.Machine;
+using DockerApp.Stacks;
+using Npgsql;
 
 namespace DockerApp;
 
 /// <summary>
-/// What the deploy tools do (DEPLOY-TOOLS 4 to 7): checks what the tool may touch, keeps the limits, signs the job and sends it to the deployer, and writes the lines of the security history. The deployer decides
-/// again by itself (the protected list, the compose lint, the guard); this side is the first belt and the one that knows the person. Limits: one deploy job at a time, a stack's guarded update once in 20 minutes
-/// (60 after a way back), 10 deploys and 30 container calls an hour, 20 log reads and 6 stack lists a minute. A line that goes to the history holds a stack, a job, a commit and image references: never an environment value, a compose
-/// file, a log line, a key or a token. The jobs of this process are kept in memory (the guard itself runs on, whatever happens to this app).
+/// What the deploy tools do (decision 66; the deployer's work, moved into the app): keeps the rules of what a tool may touch, takes a stack's version from the tables, checks its Compose file (<see cref="ComposeCheck"/>), writes its files, runs <c>docker compose</c>
+/// (<see cref="ComposeCli"/>) and, for a guarded update or a way back, watches the new version in a task of its own and puts the old one back by itself when it is not good (the deployer's guard mode). The history lines (<see cref="HistoryLog"/>) and the lines of the
+/// security history say who, what and how it ended: a stack, a job, a version and image references, never an environment value, a compose file, a log line, a key or a token. Limits: one deploy at a time, a stack's guarded update once in 20 minutes
+/// (60 after a way back), 10 deploys and 30 container calls an hour, 20 log reads and 6 stack lists a minute. The jobs of this process are kept in memory; a guard that is running when the app stops is not continued (the app cannot replace itself while
+/// it runs: its own stack is the core program's, <c>self_update_by_core_program</c>).
 /// </summary>
-public sealed partial class DeployDesk(DeployClient deployer, HealthFile healthFile, DockerAccess docker, ActionRunner actions, MachineSnapshot machine, AuditStore audit, TimeProvider time, ILogger<DeployDesk> log)
+public sealed partial class DeployDesk(
+    ComposeCli compose, StackFiles files, StackStore stacks, HistoryLog history, NpgsqlDataSource db, HealthFile healthFile, HealthProbe probe, GuardTiming timing,
+    DockerAccess docker, ActionRunner actions, MachineSnapshot machine, AuditStore audit, IHostApplicationLifetime lifetime, TimeProvider time, ILogger<DeployDesk> log)
 {
     public const string StartEvent = "deploy.start", AcceptedEvent = "deploy.accepted", OkEvent = "deploy.ok", FailedEvent = "deploy.failed", RolledBackEvent = "deploy.rolled_back", RollbackFailedEvent = "deploy.rollback_failed";
     public static readonly TimeSpan GuardedGap = TimeSpan.FromMinutes(20), AfterWayBack = TimeSpan.FromMinutes(60);
     public const int DeploysPerHour = 10, ContainerCallsPerHour = 30, LogReadsPerMinute = 20, ListsPerMinute = 6;
 
-    [GeneratedRegex(@"^[a-z0-9][a-z0-9_-]{0,62}\z")] private static partial Regex StackPattern();
-    [GeneratedRegex(@"^[0-9a-f]{40}\z")] private static partial Regex CommitPattern();
     [GeneratedRegex(@"^[0-9a-f]{32}\z")] private static partial Regex JobPattern();
     [GeneratedRegex(@"[^A-Za-z0-9._:/@+-]")] private static partial Regex Unsafe();
-    [GeneratedRegex(@"^[a-z0-9_-]{1,63}:[a-z_]{1,40}\z")] private static partial Regex ReasonPattern();
 
-    /// <summary>The codes a person or a model may be shown; any other code of the deployer is "deploy_failed".</summary>
-    private static readonly HashSet<string> Known = ["protected", "not_core", "use_guarded", "no_baseline", "needs_dump", "unpinned", "has_secret_env", "not_healthy", "no_space", "nothing_to_do", "unsafe_compose", "busy", "not_found", "tool_failed", "not_running", "self_unknown", "starting"];
+    private enum Mode { Plain, Guarded, Rollback }
+
+    /// <summary>The state of a guard's job, written by its task and read by <see cref="Status"/>.</summary>
+    private sealed class Job(string stack)
+    {
+        public string Stack { get; } = stack;
+        public volatile string State = "running";
+        public readonly List<string> Log = [];
+    }
 
     private readonly SemaphoreSlim _one = new(1, 1);
-    private readonly ConcurrentDictionary<string, (string Stack, bool Closed)> _jobs = new();
+    private readonly ConcurrentDictionary<string, Job> _jobs = new();
     private readonly ConcurrentDictionary<string, DateTimeOffset> _nextGuarded = new();
     private readonly Limiter _limits = new(time);
+    private volatile string? _guard;                      // the job of the guard that is watching now (one at a time)
     private string? _last;
 
     /// <summary>The names no tool may change: <c>DOCKER_PROTECTED</c> (comma separated; the root-owned stack file of the machine sets it; the same list as the access layer's). Names that are no plain name are left out.</summary>
     public IReadOnlySet<string> Protected => docker.Protected;
 
-    private static Error Fail(DeployAnswer a)
-    {
-        if (a.Code is "unreachable" or "no_key" or "bad_answer" or "denied") return Error.Conflict("deploy_unreachable", "The deployer cannot be reached.");
-        if (a.Code == "not_found") return Error.NotFound();
-        if (a.Code == "unsafe_compose")
-        {
-            var reasons = a.Data.ValueKind == JsonValueKind.Array ? a.Data.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).Where(r => ReasonPattern().IsMatch(r)).Take(10) : [];
-            return Error.Conflict("unsafe_compose", "The compose file of this stack breaks a rule: " + (reasons.Any() ? string.Join(", ", reasons) : "variables") + ".");
-        }
-        return Known.Contains(a.Code) ? Error.Conflict(a.Code == "busy" ? "deploy_busy" : a.Code, "The deployer refused: " + a.Code + ".") : Error.Conflict("deploy_failed", "The deployer could not do it.");
-    }
+    private static Error ComposeFailure(ComposeResult r) =>
+        r.Code == "unavailable" ? Error.Conflict("compose_unavailable", "Docker Compose cannot be run.") : Error.Conflict("tool_failed", "A step of the deploy failed.");
 
-    private static string Safe(string? text, int max = 120) => Unsafe().Replace(text ?? "", "") is var s && s.Length > max ? s[..max] : Unsafe().Replace(text ?? "", "");
+    private static string Safe(string? text, int max = 120) => Unsafe().Replace(text ?? "", "") is var s && s.Length > max ? s[..max] : s;
 
-    private static IReadOnlyList<ImageChange> Changes(JsonElement data) =>
-        data.ValueKind == JsonValueKind.Object && data.TryGetProperty("changes", out var list) && list.ValueKind == JsonValueKind.Array
-            ? [.. list.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.Object).Take(50).Select(c => new ImageChange(Safe(Text(c, "service"), 63), Safe(Text(c, "old")), Safe(Text(c, "new"))))]
-            : [];
-
-    private static string? Text(JsonElement o, string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-
-    private static string Detail(string stack, string? job, string? commit, IReadOnlyList<ImageChange>? changes, string? result) =>
-        stack + (job is null ? "" : " job " + job[..8]) + (commit is null ? "" : " @" + commit[..7]) + (changes is { Count: > 0 } ? ": " + string.Join(", ", changes.Select(c => c.Service + " " + c.Old + " -> " + c.New)) : "") + (result is null ? "" : " = " + result);
+    private static string Detail(string stack, string? job, int? version, IReadOnlyList<ImageChange>? changes, string? result) =>
+        stack + (job is null ? "" : " job " + job[..8]) + (version is null ? "" : " v" + version) + (changes is { Count: > 0 } ? ": " + string.Join(", ", changes.Select(c => c.Service + " " + c.Old + " -> " + c.New)) : "") + (result is null ? "" : " = " + result);
 
     private async Task<bool> NoteAsync(string person, string? address, string ev, string detail)
     {
@@ -69,114 +64,296 @@ public sealed partial class DeployDesk(DeployClient deployer, HealthFile healthF
         catch (Exception e) { log.LogError(e, "A line of the security history for a deploy could not be written"); return false; }
     }
 
-    private Error? Refuse(string stack) =>
-        !StackPattern().IsMatch(stack) ? Error.Invalid("invalid", "That is not a stack name.") : Protected.Contains(stack) ? Error.Conflict("protected", "This stack is protected: no tool changes it.") : null;
+    /// <summary>One short transaction of this app's own (an execute step holds none of the framework's, SVC-01); what the step tells of is recorded whatever happens to the caller, so it never takes the caller's token.</summary>
+    private async Task InTxAsync(Func<SqlTx, ValueTask> work)
+    {
+        await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);
+        await work(tx);
+        await tx.CommitAsync(CancellationToken.None);
+    }
+
+    private IReadOnlyDictionary<string, DeployHealth> Health() => healthFile.Read();
+
+    /// <summary>
+    /// What a tool or a click may not touch (before any read of the tables): a name that is no stack name; a protected or core stack unless the owner clicked (<paramref name="byClick"/>); the docker app itself, always (it cannot replace its own container
+    /// while it runs: the core program does that); a protected or core stack by a plain update, which must be guarded. <paramref name="kind"/> is the kind in the table, once it is known.
+    /// </summary>
+    public Error? Refuse(string stack, bool byClick = false, bool guarded = true, string? kind = null)
+    {
+        if (!StackNames.IsValid(stack)) return Error.Invalid("invalid", "That is not a stack name.");
+        var core = Protected.Contains(stack) || Core.Names.Contains(stack) || kind == "core";
+        if (core && !byClick) return Error.Conflict("protected", "This stack is protected: no tool changes it.");
+        if (stack == ComposeContext.SelfStack) return Error.Conflict("self_update_by_core_program", "The docker app cannot replace itself while it runs.");
+        if (core && !guarded) return Error.Conflict("use_guarded", "A core stack is changed only with a guard.");
+        return null;
+    }
 
     // ---- reads
 
-    public async Task<Result<StackList>> ListAsync(string person, CancellationToken ct)
+    public Result<StackList> List(IReadOnlyList<StackRow> rows)
     {
         if (_limits.TryTake("list", ListsPerMinute, TimeSpan.FromMinutes(1)) is { } wait) return Error.TooMany(wait);
-        var a = await deployer.AskAsync("stack.list", person, "list_stacks", ct);
-        if (!a.Ok) return Fail(a);
-        var rows = health().Keys.ToHashSet();
+        var withHealth = Health().Keys.ToHashSet();
         var view = machine.Current;
-        var list = a.Data.TryGetProperty("stacks", out var s) && s.ValueKind == JsonValueKind.Array ? s.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).Where(n => StackPattern().IsMatch(n)).ToList() : [];
-        var commit = Text(a.Data, "commit") is { } c && CommitPattern().IsMatch(c) ? c : "";
-        return new StackList(commit, [.. list.Select(n => new StackRow(n, Protected.Contains(n), rows.Contains(n), StackMath.Find(view, n)?.Containers.Count ?? 0, StackMath.Find(view, n)?.Containers.All(x => x.Fine) ?? false))]);
+        return new StackList([.. rows.Select(r => new StackSummary(r.Name, r.Kind, Protected.Contains(r.Name) || r.Kind == "core", withHealth.Contains(r.Name), r.CurrentVersion, StackMath.Find(view, r.Name)?.Containers.Count ?? 0, StackMath.Find(view, r.Name)?.Containers.All(x => x.Fine) ?? false))]);
     }
 
-    private IReadOnlyDictionary<string, DeployHealth> health() => healthFile.Read();
-
-    public async Task<Result<StackPlan>> PlanAsync(string person, string stack, CancellationToken ct)
+    /// <summary>What deploying <paramref name="target"/> would change: the image of each service as the file says, against what runs now. Changes nothing.</summary>
+    public async Task<Result<StackPlan>> PlanAsync(StackRow row, StackVersion target, CancellationToken ct)
     {
-        if (Refuse(stack) is { } e) return e;
-        var a = await deployer.AskAsync("stack.plan", person, "plan_stack_update", ct, ("stack", stack));
-        if (!a.Ok) return Fail(a);
-        return new StackPlan(Text(a.Data, "commit") is { } c && CommitPattern().IsMatch(c) ? c : "", Changes(a.Data), a.Data.TryGetProperty("baseline", out var b) && b.ValueKind == JsonValueKind.True);
+        var rendered = await RenderAsync(row.Name, target, ct);
+        if (rendered.Error is { } e) return e;
+        var running = await RunningAsync(row.Name, ct);
+        if (running.Error is { } docked) return docked;
+        return new StackPlan(target.Version, Differences(rendered.Images!, running.Images!), row.CurrentVersion is not null);
     }
 
     // ---- updates
 
-    /// <summary>The plain update. A stack with a health row takes the guarded one only (<c>use_guarded</c>).</summary>
-    public async Task<Result<DeployStarted>> UpdateAsync(string person, string? address, string stack, string? commit, CancellationToken ct)
+    /// <summary>The plain update: deploys a version of the stack (the one that runs, when none is named: "fetch the images again") and waits until the containers run. A stack with a health row takes the guarded update only (<c>use_guarded</c>).</summary>
+    public async Task<Result<DeployStarted>> UpdateAsync(Actor actor, string? address, string stack, int? version, bool byClick, CancellationToken ct) =>
+        await RunAsync(actor, address, stack, "update_stack", Mode.Plain, version, false, byClick, ct);
+
+    public async Task<Result<DeployStarted>> GuardedAsync(Actor actor, string? address, string stack, int? version, bool dumpTaken, bool byClick, CancellationToken ct) =>
+        await RunAsync(actor, address, stack, "update_stack_guarded", Mode.Guarded, version, dumpTaken, byClick, ct);
+
+    /// <summary>Puts the version before the one that runs back, under a guard (the restore record of the deployer is the previous row of <c>stack_versions</c>).</summary>
+    public async Task<Result<DeployStarted>> RollbackAsync(Actor actor, string? address, string stack, bool byClick, CancellationToken ct) =>
+        await RunAsync(actor, address, stack, "rollback_stack", Mode.Rollback, null, false, byClick, ct);
+
+    private sealed record Loaded(StackRow Stack, StackVersion Target, StackVersion? Current);
+
+    private async Task<(Loaded? Loaded, Error? Error)> LoadAsync(string stack, Mode mode, int? version, bool byClick, CancellationToken ct)
     {
-        if (Refuse(stack) is { } e) return e;
-        if (commit is not null && !CommitPattern().IsMatch(commit)) return Error.Invalid("invalid", "That is not a commit.");
-        if (health().ContainsKey(stack)) return Error.Conflict("use_guarded", "This stack has a health check: use the guarded update.");
-        return await RunAsync(person, address, stack, "update_stack", guarded: false, null, commit, false, ct);
+        await using var tx = await SqlTx.BeginAsync(db, ct);
+        if (await stacks.FindAsync(tx, stack, ct) is not { } row) return (null, Error.NotFound());
+        if (Refuse(stack, byClick, mode != Mode.Plain, row.Kind) is { } refused) return (null, refused);
+        var current = row.CurrentVersion is { } cv ? await stacks.VersionAsync(tx, row.Id, cv, ct) : null;
+        if (mode != Mode.Plain && current is null) return (null, Error.Conflict("no_baseline", "This stack has no version that runs yet."));
+        int? wanted = mode == Mode.Rollback ? await stacks.PreviousVersionAsync(tx, row.Id, current!.Version, ct) : version ?? row.CurrentVersion;
+        if (wanted is null) return (null, mode == Mode.Rollback ? Error.Conflict("no_previous", "This stack has no earlier version.") : Error.Conflict("no_baseline", "This stack has no version that runs yet."));
+        return await stacks.VersionAsync(tx, row.Id, wanted.Value, ct) is { } target ? (new Loaded(row, target, current), null) : (null, Error.NotFound());
     }
 
-    public async Task<Result<DeployStarted>> GuardedAsync(string person, string? address, string stack, string? commit, bool dumpTaken, CancellationToken ct)
+    /// <summary>The refusal of a file that breaks a rule: the rules by their codes, from the file's own words only after they are made safe.</summary>
+    private static Error Unsafe(IEnumerable<Finding> refusals) =>
+        Error.Conflict("unsafe_compose", "The compose file of this stack breaks a rule: " + string.Join(", ", refusals.Take(10).Select(f => Safe(f.Where, 63) + ":" + Safe(f.Rule, 40))) + ".");
+
+    /// <summary>Looks at a version without deploying it: the words of the file as written, then the file as Compose renders it, checked by <see cref="ComposeCheck"/>. The images of the services come back.</summary>
+    private async Task<(IReadOnlyDictionary<string, string>? Images, Error? Error)> RenderAsync(string stack, StackVersion v, CancellationToken ct)
     {
-        if (Refuse(stack) is { } e) return e;
-        if (commit is not null && !CommitPattern().IsMatch(commit)) return Error.Invalid("invalid", "That is not a commit.");
-        if (!health().TryGetValue(stack, out var row)) return Error.Conflict("no_health", "This stack has no health check, so it cannot be updated with a guard.");
-        return await RunAsync(person, address, stack, "update_stack_guarded", guarded: true, row, commit, dumpTaken, ct);
+        if (ComposeCheck.Source(v.Compose) is { Count: > 0 } words) return (null, Unsafe(words));
+        using var scratch = files.Scratch(stack, v.Compose, v.Env);
+        var config = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct);
+        if (config.Code is "unavailable" or "timeout") return (null, ComposeFailure(config));
+        if (!config.Ok) return (null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file."));
+        CheckResult check;
+        try { check = ComposeCheck.Run(config.Output, ComposeContext.For(stack, Protected)); }
+        catch (System.Text.Json.JsonException) { return (null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file.")); }
+        return check.Ok ? (ComposeCheck.Images(config.Output), null) : (null, Unsafe(check.Refusals));
     }
 
-    public async Task<Result<DeployStarted>> RollbackAsync(string person, string? address, string stack, CancellationToken ct)
+    private static IReadOnlyList<ImageChange> Differences(IReadOnlyDictionary<string, string> wanted, IReadOnlyDictionary<string, string> running) =>
+        [.. wanted.OrderBy(w => w.Key, StringComparer.Ordinal).Where(w => running.GetValueOrDefault(w.Key) != w.Value).Select(w => new ImageChange(Safe(w.Key, 63), Safe(running.GetValueOrDefault(w.Key)), Safe(w.Value)))];
+
+    /// <summary>The containers of a stack as Docker shows them now.</summary>
+    private async Task<(IReadOnlyList<ContainerFacts> Rows, IReadOnlyDictionary<string, string>? Images, Error? Error)> RunningAsync(string stack, CancellationToken ct)
     {
-        if (Refuse(stack) is { } e) return e;
-        if (!health().TryGetValue(stack, out var row)) return Error.Conflict("no_health", "This stack has no health check, so it cannot be put back with a guard.");
-        return await RunAsync(person, address, stack, "rollback_stack", guarded: true, row, null, false, ct, rollback: true);
+        var all = await docker.ContainersAsync(ct);
+        if (!all.Ok) return ([], null, Error.Conflict("deploy_failed", "Docker cannot be asked now."));
+        var rows = all.Value!.Where(c => c.Stack == stack).ToList();
+        return (rows, rows.Where(r => r.Service is not null && r.Image is not null).GroupBy(r => r.Service!).ToDictionary(g => g.Key, g => g.First().Image!), null);
     }
 
-    private async Task<Result<DeployStarted>> RunAsync(string person, string? address, string stack, string tool, bool guarded, DeployHealth? row, string? commit, bool dumpTaken, CancellationToken ct, bool rollback = false)
+    private static string NewJob() => Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+
+    private async Task<Result<DeployStarted>> RunAsync(Actor actor, string? address, string stack, string tool, Mode mode, int? version, bool dumpTaken, bool byClick, CancellationToken ct)
     {
+        var guarded = mode != Mode.Plain;
+        if (Refuse(stack, byClick, guarded) is { } refused) return refused;
+        DeployHealth? row = null;
+        if (guarded && !Health().TryGetValue(stack, out row)) return Error.Conflict("no_health", "This stack has no health check, so it cannot be updated with a guard.");
+        if (!guarded && Health().ContainsKey(stack)) return Error.Conflict("use_guarded", "This stack has a health check: use the guarded update.");
         if (_limits.TryTake("deploy", DeploysPerHour, TimeSpan.FromHours(1)) is { } wait) return Error.TooMany(wait);
         if (guarded && _nextGuarded.TryGetValue(stack, out var next) && next > time.GetUtcNow()) return Error.TooMany((int)Math.Ceiling((next - time.GetUtcNow()).TotalSeconds));
         if (!await _one.WaitAsync(0, CancellationToken.None)) return Error.Conflict("deploy_busy", "Another deploy is running.");
         try
         {
-            if (!await NoteAsync(person, address, StartEvent, tool + " " + stack)) return Error.Conflict("deploy_audit", "The note of this deploy could not be written, so it did not start.");
-            var fields = new List<(string, object)> { ("stack", stack) };
-            if (commit is not null) fields.Add(("commit", commit));
-            if (guarded) fields.Add(("health", row!));
-            if (guarded && !rollback) fields.Add(("dump_taken", dumpTaken));
-            var a = await deployer.AskAsync(rollback ? "stack.rollback" : guarded ? "stack.guarded" : "stack.deploy", person, tool, ct, [.. fields]);
-            if (!a.Ok)
+            if (_guard is not null && (guarded || _jobs.TryGetValue(_guard, out var watching) && watching.Stack == stack)) return Error.Conflict("deploy_busy", "A guard is watching a deploy.");
+            var (loaded, error) = await LoadAsync(stack, mode, version, byClick, ct);
+            if (error is not null) return error;
+            var (row0, target, current) = (loaded!.Stack, loaded.Target, loaded.Current);
+            if (!await NoteAsync(actor.Id, address, StartEvent, tool + " " + stack)) return Error.Conflict("deploy_audit", "The note of this deploy could not be written, so it did not start.");
+
+            async Task<Result<DeployStarted>> Failed(Error e, long? line = null)
             {
-                await NoteAsync(person, address, FailedEvent, Detail(stack, null, null, null, a.Code));
-                return Fail(a);
+                await NoteAsync(actor.Id, address, FailedEvent, Detail(stack, null, target.Version, null, e.Code));
+                if (line is { } id) await InTxAsync(async tx => await history.SetResultAsync(tx, id, "failed:" + e.Code, CancellationToken.None));
+                return e;
             }
-            var job = Text(a.Data, "job") is { } j && JobPattern().IsMatch(j) ? j : null;
-            var got = Text(a.Data, "commit") is { } c && CommitPattern().IsMatch(c) ? c : "";
-            var changes = Changes(a.Data);
-            if (guarded && job is null) { await NoteAsync(person, address, FailedEvent, Detail(stack, null, null, null, "bad_answer")); return Error.Conflict("deploy_unreachable", "The deployer cannot be reached."); }
+
+            var rendered = await RenderAsync(stack, target, ct);
+            if (rendered.Error is { } bad) return await Failed(bad);
+            var running = await RunningAsync(stack, ct);
+            if (running.Error is { } docked) return await Failed(docked);
+            var changes = Differences(rendered.Images!, running.Images!);
             if (guarded)
             {
-                _jobs[job!] = (stack, false);
-                _last = job;
-                _nextGuarded[stack] = time.GetUtcNow() + GuardedGap;
+                if (running.Rows.Count == 0 || !running.Rows.All(GuardWatch.Fine)) return await Failed(Error.Conflict("not_healthy", "The stack is not healthy now."));
+                if (mode == Mode.Guarded)
+                {
+                    if (changes.Count == 0) return await Failed(Error.Conflict("nothing_to_do", "Nothing changes."));
+                    if (rendered.Images!.Values.Any(r => !ComposeCheck.Pinned(r))) return await Failed(Error.Conflict("unpinned", "An image has no fixed version."));
+                    if (ComposeCheck.HasDatabase(rendered.Images.Values) && !dumpTaken) return await Failed(Error.Conflict("needs_dump", "This stack has a database: take a dump first."));
+                }
             }
-            await NoteAsync(person, address, guarded ? AcceptedEvent : OkEvent, Detail(stack, job, got.Length == 40 ? got : null, changes, null));
+            if (HasNoRoom()) return await Failed(Error.Conflict("no_space", "There is not enough free disk space."));
+
+            var who = new HistoryEntry(actor.Kind, actor.Id, actor.Chat, mode switch { Mode.Plain => "stack.update", Mode.Guarded => "stack.update_guarded", _ => "stack.rollback" }, stack, "version " + target.Version, "started");
+            long line = 0;
+            await InTxAsync(async tx => line = await history.AddAsync(tx, who, CancellationToken.None));
+
+            // the files of the version, written before every call (0600), then pull and up
+            var paths = files.Write(stack, target.Compose, target.Env);
+            var pulled = await compose.PullAsync(stack, paths.Compose, paths.Env, null, ct);
+            if (!pulled.Ok) return await Failed(ComposeFailure(pulled), line);
+            var up = await compose.UpAsync(stack, paths.Compose, paths.Env, mode == Mode.Rollback, null, ct);
+            if (!up.Ok) return await Failed(ComposeFailure(up), line);
+            var digests = running.Rows.Where(r => r.Service is not null && r.Fingerprints.Count > 0).GroupBy(r => r.Service!).ToDictionary(g => g.Key, g => g.First().Fingerprints[0]);
+
+            if (!guarded)
+            {
+                // `up` worked, so this is what runs now, whatever the wait says: the version is kept first
+                await InTxAsync(async tx => await Keep(tx, row0, target, current, digests));
+                var seen = await WaitUntilAsync(stack, rendered.Images!, ct);
+                await InTxAsync(async tx => await history.SetResultAsync(tx, line, seen ? "ok" : "failed:not_running", CancellationToken.None));
+                if (!seen) { await NoteAsync(actor.Id, address, FailedEvent, Detail(stack, null, target.Version, null, "not_running")); return Error.Conflict("not_running", "The containers did not run in time."); }
+                await NoteAsync(actor.Id, address, OkEvent, Detail(stack, null, target.Version, changes, null));
+                _ = machine.RefreshAsync(CancellationToken.None);
+                return new DeployStarted("", stack, target.Version, false, changes);
+            }
+
+            var jobId = NewJob();
+            var state = _jobs[jobId] = new Job(stack);
+            _last = jobId;
+            _guard = jobId;
+            _nextGuarded[stack] = time.GetUtcNow() + GuardedGap;
+            await NoteAsync(actor.Id, address, AcceptedEvent, Detail(stack, jobId, target.Version, changes, null));
+            var watch = new Watching(jobId, state, actor, address, stack, row0, target, current!, rendered.Images!, running.Images!, digests, row!, line, mode == Mode.Rollback);
+            _ = Task.Run(() => GuardAsync(watch), CancellationToken.None);
             _ = machine.RefreshAsync(CancellationToken.None);
-            return new DeployStarted(job ?? "", stack, got, guarded, changes);
+            return new DeployStarted(jobId, stack, target.Version, true, changes);
         }
         finally { _one.Release(); }
     }
 
+    private bool HasNoRoom()
+    {
+        if (timing.MinFreeBytes <= 0) return false;
+        try { Directory.CreateDirectory(files.Root); return new DriveInfo(files.Root).AvailableFreeSpace < timing.MinFreeBytes; }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>What a deploy leaves in the tables: the version runs now, and the one that was left has the fingerprints it ran with.</summary>
+    private async ValueTask Keep(SqlTx tx, StackRow row, StackVersion target, StackVersion? left, IReadOnlyDictionary<string, string> digests)
+    {
+        if (left is not null && left.Version != target.Version && digests.Count > 0) await stacks.SetDigestsAsync(tx, row.Id, left.Version, digests, CancellationToken.None);
+        await stacks.SetCurrentAsync(tx, row.Id, target.Version, CancellationToken.None);
+    }
+
+    /// <summary>The plain update waits until the services run the images they should and every container is fine.</summary>
+    private async Task<bool> WaitUntilAsync(string stack, IReadOnlyDictionary<string, string> expected, CancellationToken ct)
+    {
+        var end = time.GetUtcNow() + timing.PlainWait;
+        while (true)
+        {
+            var running = await RunningAsync(stack, ct);
+            if (running.Error is null && GuardWatch.IsGood(running.Rows, expected)) return true;
+            if (time.GetUtcNow() > end) return false;
+            await Task.Delay(timing.PlainEvery, time, ct);
+        }
+    }
+
+    // ---- the guard (the deployer's guard mode, in a task of the app)
+
+    private sealed record Watching(string Id, Job State, Actor Actor, string? Address, string Stack, StackRow Row, StackVersion Target, StackVersion Old,
+        IReadOnlyDictionary<string, string> NewImages, IReadOnlyDictionary<string, string> OldImages, IReadOnlyDictionary<string, string> OldDigests, DeployHealth Health, long Line, bool WayBack);
+
+    /// <summary>True when the stack becomes good within <paramref name="firstGood"/> and then stays good for <c>Need</c> looks in a row (a bad look starts the count again); false when the time is up or a container has failed or restarts again and again.</summary>
+    private async Task<bool> WatchAsync(string stack, IReadOnlyDictionary<string, string> expected, DeployHealth health, TimeSpan firstGood, CancellationToken ct)
+    {
+        var end = time.GetUtcNow() + firstGood;
+        var streak = 0;
+        while (true)
+        {
+            var running = await RunningAsync(stack, ct);
+            if (running.Error is null && GuardWatch.IsGood(running.Rows, expected) && await probe.OkAsync(health, ct))
+            {
+                if (++streak >= timing.Need) return true;
+            }
+            else
+            {
+                streak = 0;
+                if (running.Error is null && GuardWatch.BrokenForGood(running.Rows)) return false;
+            }
+            if (time.GetUtcNow() >= end && streak == 0) return false;
+            await Task.Delay(timing.Every, time, ct);
+        }
+    }
+
     /// <summary>
-    /// A guarded update as it stands. The first time a finished one is seen, the closing line goes to the history (<c>deploy.ok</c>, <c>deploy.rolled_back</c>, <c>deploy.rollback_failed</c>, <c>deploy.failed</c>); a way back moves the next
-    /// guarded update of that stack out by an hour. After a restart of this app a job is asked for by its id and gets its line then (the guard ran on alone).
+    /// The whole work of a guard: watch the new version; when it is not good in time, put the old files back, make the containers again and watch that. Then the result is written (the job, the history line, the security history) and the next guarded
+    /// update of the stack is held back (an hour after a way back). A fault of the guard itself is <c>guard_error</c>; the app being stopped ends the watch without a result.
     /// </summary>
-    public async Task<Result<DeployState>> StatusAsync(string person, string? address, string? job, CancellationToken ct)
+    private async Task GuardAsync(Watching w)
+    {
+        var stop = lifetime.ApplicationStopping;
+        var result = "guard_error";
+        try
+        {
+            if (await WatchAsync(w.Stack, w.NewImages, w.Health, w.WayBack ? timing.RollbackFirstGood : timing.FirstGood, stop))
+            {
+                w.State.Log.Add("{\"guard\": \"ok\"}");
+                await InTxAsync(async tx => await Keep(tx, w.Row, w.Target, w.Old, w.OldDigests));
+                result = "ok";
+            }
+            else
+            {
+                w.State.Log.Add("{\"guard\": \"bad_update\", \"action\": \"way_back\"}");
+                var back = files.Write(w.Stack, w.Old.Compose, w.Old.Env);
+                var up = await compose.UpAsync(w.Stack, back.Compose, back.Env, true, null, stop);
+                if (!up.Ok) { w.State.Log.Add("{\"guard\": \"rollback_failed\", \"step\": \"compose\"}"); result = "rollback_failed"; }
+                else if (await WatchAsync(w.Stack, w.OldImages, w.Health, timing.BackWait, stop)) { w.State.Log.Add("{\"guard\": \"rolled_back\"}"); result = "rolled_back"; }
+                else { w.State.Log.Add("{\"guard\": \"rollback_failed\", \"step\": \"health\"}"); result = "rollback_failed"; }
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { w.State.State = "guard_error"; _guard = null; return; }
+        catch (Exception e)
+        {
+            log.LogError(e, "The guard of a deploy failed");
+            w.State.Log.Add("{\"guard\": \"guard_error\"}");
+        }
+        try
+        {
+            await InTxAsync(async tx => await history.SetResultAsync(tx, w.Line, result, CancellationToken.None));
+            if (result == "rolled_back") _nextGuarded[w.Stack] = time.GetUtcNow() + AfterWayBack;
+            await NoteAsync(w.Actor.Id, w.Address, result switch { "ok" => OkEvent, "rolled_back" => RolledBackEvent, "rollback_failed" => RollbackFailedEvent, _ => FailedEvent }, Detail(w.Stack, w.Id, w.Target.Version, null, result));
+        }
+        catch (Exception e) { log.LogError(e, "The result of a guard could not be written"); }
+        finally
+        {
+            w.State.State = result;
+            _guard = null;
+            _ = machine.RefreshAsync(CancellationToken.None);
+        }
+    }
+
+    /// <summary>How a guarded update stands: <c>running</c> and then <c>ok</c>, <c>rolled_back</c>, <c>rollback_failed</c> or <c>guard_error</c>, with the lines of the watch. Without a job id, the last job started here.</summary>
+    public Result<DeployState> Status(string? job)
     {
         job ??= _last;
-        if (job is null || !JobPattern().IsMatch(job)) return Error.NotFound();
-        var a = await deployer.AskAsync("job.status", person, "deploy_status", ct, ("job", job));
-        if (!a.Ok) return Fail(a);
-        var state = Text(a.Data, "state") is { } s && s is "running" or "ok" or "rolled_back" or "rollback_failed" or "guard_error" ? s : "guard_error";
-        var lines = a.Data.TryGetProperty("log", out var l) && l.ValueKind == JsonValueKind.Array ? l.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Take(20).Select(e => Safe(e.GetString(), 200)).ToList() : [];
-        var stack = _jobs.TryGetValue(job, out var known) ? known.Stack : "";
-        if (state != "running" && (!_jobs.TryGetValue(job, out var j) || !j.Closed))
-        {
-            _jobs[job] = (stack, true);
-            if (state == "rolled_back" && stack != "") _nextGuarded[stack] = time.GetUtcNow() + AfterWayBack;
-            await NoteAsync(person, address, state switch { "ok" => OkEvent, "rolled_back" => RolledBackEvent, "rollback_failed" => RollbackFailedEvent, _ => FailedEvent }, Detail(stack == "" ? "-" : stack, job, null, null, state));
-        }
-        return new DeployState(job, stack, state, lines);
+        if (job is null || !JobPattern().IsMatch(job) || !_jobs.TryGetValue(job, out var state)) return Error.NotFound();
+        return new DeployState(job, state.Stack, state.State, [.. state.Log.Take(20)]);
     }
 
     // ---- containers (the access layer to Docker does the work and keeps its own protection)

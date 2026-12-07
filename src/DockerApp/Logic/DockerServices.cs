@@ -1,4 +1,6 @@
 using DockerApp.Docker;
+using DockerApp.Stacks;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace DockerApp;
 
@@ -16,7 +18,12 @@ public static class DockerServices
         services.AddHostedService<LoadWatcher>();
         services.AddSingleton<LogFeed>();
         services.AddSingleton<ActionRunner>();
-        services.AddSingleton<DeployClient>();
+        services.AddSingleton<ComposeCli>();
+        services.AddSingleton<StackFiles>();
+        services.AddSingleton<StackStore>();
+        services.AddSingleton<HistoryLog>();
+        services.TryAddSingleton(GuardTiming.Default);
+        services.TryAddSingleton<HealthProbe>();
         services.AddSingleton<HealthFile>();
         services.AddSingleton<DeployDesk>();
         services.AddSingleton<SharedDb>();

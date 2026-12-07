@@ -1,227 +1,467 @@
-using System.Text;
 using System.Text.Json;
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using DockerApp.Actions;
 using DockerApp.Deploy;
+using DockerApp.Docker;
+using DockerApp.Stacks;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace DockerApp.Tests;
 
+/// <summary>A stand-in for the proxy check: what <see cref="Answer"/> says, asked every time.</summary>
+internal sealed class FakeProbe() : HealthProbe(new ConfigurationBuilder().Build())
+{
+    public Func<bool> Answer { get; set; } = () => true;
+
+    public int Asked;
+
+    public override Task<bool> OkAsync(DeployHealth health, CancellationToken ct) { Interlocked.Increment(ref Asked); return Task.FromResult(Answer()); }
+}
+
 /// <summary>
-/// The deploy tools on a started app with a stand-in deployer and Docker engine (docs/DEPLOY-TOOLS.md): the job is signed, the protected names and the stacks that need a guard are refused before the deployer is asked, the limits hold,
-/// the lines of the history carry image references and nothing else, and the log tool never reads a protected log. Needs the test database (BASE_TEST_DB).
+/// The deploy tools on a started app with a stand-in <c>docker compose</c> and Docker engine, and the app's own tables (decision 66): the stack's files are written from the version in the table, the Compose file is checked before anything runs,
+/// the protected names and the docker app itself are refused before Compose is asked, the guard takes a bad update back, the limits hold, the lines of the history carry image references and nothing else. Needs the test database (BASE_TEST_DB).
 /// </summary>
 public class DeployTests
 {
-    private const string Commit = "0123456789abcdef0123456789abcdef01234567";
-    private const string Job = "0123456789abcdef0123456789abcdef";
-    private const string Health = "{\"web\":{\"host\":\"app.example.com\",\"path\":\"/health\"}}";
+    private const string Health = "{\"demo\":{\"host\":\"app.example.com\",\"path\":\"/health\"}}";
+    private const string Old = "registry.example.com/demo/web:1.0", New = "registry.example.com/demo/web:2.0";
+    private const string ComposeOld = "services:\n  web:\n    image: " + Old + "\n  db:\n    image: postgres:18\n";
+    private const string ComposeNew = "services:\n  web:\n    image: " + New + "\n  db:\n    image: postgres:18\n";
+    private const string EnvNew = "DB_PASSWORD=TOPSECRET\n";
 
-    private static async Task<AppKit> StartAsync(FakeDeployer deployer, FakeEngine? engine = null, string? protectedNames = "julos,caddy") =>
-        await AppKit.StartAsync(more: b =>
-        {
-            b.Configuration["DOCKER_DEPLOYER_SOCKET"] = deployer.Path;
-            b.Configuration["DOCKER_DEPLOYER_KEY"] = deployer.KeyPath;
-            b.Configuration["DOCKER_HEALTH"] = deployer.HealthPath;
-            if (engine is not null)
-            {
-                b.Configuration["DOCKER_SOCKET"] = engine.Path;
-                b.Configuration["DOCKER_SELF_ID"] = FakeEngine.SelfId;
-            }
-            if (protectedNames is not null) b.Configuration["DOCKER_PROTECTED"] = protectedNames;
-        });
+    /// <summary>The compose file as Compose renders it for each version: the new one changes the image of the web service.</summary>
+    private static string Rendered(string web, string extra = "") => "{\"name\":\"demo\",\"services\":{\"web\":{\"image\":\"" + web + "\"" + extra + "},\"db\":{\"image\":\"postgres:18\"}}}";
 
-    private static async Task<Result<TOut>> CallAsync<TService, TIn, TOut>(AppKit kit, string token, TIn input) where TService : Service<TIn, TOut>
+    private sealed class Rig : IAsyncDisposable
     {
-        await using var scope = kit.App.Services.CreateAsyncScope();
-        var request = scope.ServiceProvider.GetRequiredService<RequestScope>();
-        request.Enter();
-        await request.ResolveCallerAsync(token, TestContext.Current.CancellationToken);
-        return await request.Run(scope.ServiceProvider.GetRequiredService<TService>(), input, TestContext.Current.CancellationToken);
+        public required AppKit Kit;
+        public required FakeEngine Engine;
+        public required FakeCompose Compose;
+        public required FakeProbe Probe;
+        public required string Data;
+        public required string Owner;
+        public DeployDesk Desk => Kit.App.Services.GetRequiredService<DeployDesk>();
+        public NpgsqlDataSource Db => Kit.App.Services.GetRequiredService<NpgsqlDataSource>();
+
+        public async ValueTask DisposeAsync()
+        {
+            await Kit.DisposeAsync();
+            Compose.Dispose();
+            await Engine.DisposeAsync();
+            try { Directory.Delete(Data, true); } catch (IOException) { }
+        }
+
+        public async Task<Result<TOut>> CallAsync<TService, TIn, TOut>(TIn input) where TService : Service<TIn, TOut>
+        {
+            await using var scope = Kit.App.Services.CreateAsyncScope();
+            var request = scope.ServiceProvider.GetRequiredService<RequestScope>();
+            request.Enter();
+            await request.ResolveCallerAsync(Owner, TestContext.Current.CancellationToken);
+            return await request.Run(scope.ServiceProvider.GetRequiredService<TService>(), input, TestContext.Current.CancellationToken);
+        }
+
+        /// <summary>A stack "demo" (the project of the stand-in engine) with two versions; <paramref name="current"/> is the one that runs.</summary>
+        public async Task<StackRow> SeedAsync(string name = "demo", string kind = "family", int? current = 1, int versions = 2)
+        {
+            var store = Kit.App.Services.GetRequiredService<StackStore>();
+            await using var tx = await SqlTx.BeginAsync(Db, TestContext.Current.CancellationToken);
+            var id = await store.CreateAsync(tx, new NewStack(name, kind), default);
+            await store.AddVersionAsync(tx, id, new NewVersion(ComposeOld, "", "first", "adopt", "test"), default);
+            if (versions > 1) await store.AddVersionAsync(tx, id, new NewVersion(ComposeNew, EnvNew, "the new image", "person", "Test Owner"), default);
+            if (current is { } c) await store.SetCurrentAsync(tx, id, c, default);
+            var row = (await store.FindAsync(tx, name, default))!;
+            await tx.CommitAsync(default);
+            return row;
+        }
+
+        public async Task<string> ScalarAsync(string sql, params object[] args) => (await Db.ScalarAsync<object>(sql, default, args))?.ToString() ?? "";
+
+        /// <summary>Waits until a guard job has ended and says how.</summary>
+        public async Task<string> FinishedAsync(string job)
+        {
+            for (var i = 0; i < 400; i++)
+            {
+                var status = await CallAsync<DeployStatus, JobInput, DeployState>(new(job));
+                if (status.Value!.State != "running") return status.Value.State;
+                await Task.Delay(25, TestContext.Current.CancellationToken);
+            }
+            throw new TimeoutException("the guard did not end");
+        }
     }
 
-    private static string Accepted(string extra = "") =>
-        "{\"ok\":true,\"code\":\"ok\",\"data\":{\"job\":\"" + Job + "\",\"commit\":\"" + Commit + "\",\"changes\":[{\"service\":\"web\",\"old\":\"ghcr.io/o/web:1\",\"new\":\"ghcr.io/o/web:2\"}]" + extra + "}}";
-
-    [Fact]
-    public void A_job_is_signed_with_the_key_and_valid_for_one_minute()
+    private static async Task<Rig> StartAsync(string health = "{}", string? protectedNames = "julos,caddy", string? cli = null, GuardTiming? timing = null)
     {
-        var now = DateTimeOffset.UtcNow;
-        var line = DeployClient.Envelope(FakeDeployer.Key, "stack.plan", "Chief", "plan_stack_update", now, ("stack", "web"));
-        using var env = JsonDocument.Parse(line);
-        var text = env.RootElement.GetProperty("job").GetString()!;
-        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.HMACSHA256.HashData(FakeDeployer.Key, Encoding.UTF8.GetBytes(text))).ToLowerInvariant(), env.RootElement.GetProperty("sig").GetString());
-        var job = JsonDocument.Parse(text).RootElement;
-        Assert.Equal(now.ToUnixTimeSeconds() + 60, job.GetProperty("exp").GetInt64());
-        Assert.Equal(32, job.GetProperty("nonce").GetString()!.Length);
-        Assert.NotEqual(job.GetProperty("nonce").GetString(), JsonDocument.Parse(JsonDocument.Parse(DeployClient.Envelope(FakeDeployer.Key, "stack.plan", "Chief", "t", now)).RootElement.GetProperty("job").GetString()!).RootElement.GetProperty("nonce").GetString());
+        var engine = new FakeEngine();
+        var compose = new FakeCompose(engine);
+        var probe = new FakeProbe();
+        var data = Directory.CreateTempSubdirectory("deploydata").FullName;
+        var healthFile = Path.Combine(data, "health.json");
+        File.WriteAllText(healthFile, health);
+        var kit = await AppKit.StartAsync(background: false, more: b =>
+        {
+            b.Configuration["DOCKER_CLI"] = cli ?? compose.Cli;
+            b.Configuration["DOCKER_SOCKET"] = engine.Path;
+            b.Configuration["DOCKER_SELF_ID"] = FakeEngine.SelfId;
+            b.Configuration["DOCKER_HEALTH"] = healthFile;
+            b.Configuration["BASE_DATA"] = data;
+            if (protectedNames is not null) b.Configuration["DOCKER_PROTECTED"] = protectedNames;
+            b.Services.AddSingleton(timing ?? new GuardTiming(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(20), 2, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(20), 0));
+            b.Services.AddSingleton<HealthProbe>(probe);
+        });
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        return new Rig { Kit = kit, Engine = engine, Compose = compose, Probe = probe, Data = data, Owner = owner.Token };
     }
 
     [Fact]
     public void The_health_file_is_read_strictly_and_a_wrong_row_empties_the_whole_file()
     {
-        Assert.Equal("app.example.com", HealthFile.Parse(Encoding.UTF8.GetBytes(Health))["web"].Host);
+        Assert.Equal("app.example.com", HealthFile.Parse(System.Text.Encoding.UTF8.GetBytes(Health))["demo"].Host);
         foreach (var bad in new[] { "[]", "{\"web\":{\"host\":\"a b\",\"path\":\"/\"}}", "{\"web\":{\"host\":\"a.example.com\",\"path\":\"/h?x=1\"}}", "{\"web\":{\"host\":\"a.example.com\",\"path\":\"/\",\"header\":\"x\"}}",
                                     "{\"web\":{\"host\":\"a.example.com\"}}", "{\"web\":{\"host\":\"a.example.com\",\"path\":\"/\"},\"web\":{\"host\":\"b.example.com\",\"path\":\"/\"}}", "{\"Web\":{\"host\":\"a.example.com\",\"path\":\"/\"}}", "not json" })
-            Assert.Empty(HealthFile.Parse(Encoding.UTF8.GetBytes(bad)));
+            Assert.Empty(HealthFile.Parse(System.Text.Encoding.UTF8.GetBytes(bad)));
     }
 
     [Fact]
-    public async Task A_protected_stack_or_container_is_refused_before_the_deployer_or_docker_is_asked()
+    public async Task A_protected_stack_or_container_is_refused_before_compose_or_docker_is_asked()
     {
-        await using var deployer = new FakeDeployer();
-        await using var engine = new FakeEngine();
-        await using var kit = await StartAsync(deployer, engine);
-        var owner = await kit.AddPersonAsync("Test Owner", "owner");
-        engine.Clear();
-        Assert.Equal("protected", (await CallAsync<UpdateStack, UpdateInput, DeployStarted>(kit, owner.Token, new("julos"))).Error!.Code);
-        Assert.Equal("protected", (await CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(kit, owner.Token, new("caddy"))).Error!.Code);
-        Assert.Equal("protected", (await CallAsync<RollbackStack, StackInput, DeployStarted>(kit, owner.Token, new("julos"))).Error!.Code);
-        Assert.Equal("protected", (await CallAsync<PlanStackUpdate, StackInput, StackPlan>(kit, owner.Token, new("julos"))).Error!.Code);
-        Assert.Equal("protected", (await CallAsync<StopContainer, ContainerInput, ActionId>(kit, owner.Token, new("julos"))).Error!.Code);
-        Assert.Empty(deployer.Cmds());
-        Assert.Empty(engine.Writes());
-        Assert.Empty(await kit.AuditAsync("deploy."));
+        await using var rig = await StartAsync();
+        rig.Engine.Clear();
+        Assert.Equal("protected", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("julos"))).Error!.Code);
+        Assert.Equal("protected", (await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("caddy"))).Error!.Code);
+        Assert.Equal("protected", (await rig.CallAsync<RollbackStack, StackInput, DeployStarted>(new("julos"))).Error!.Code);
+        Assert.Equal("protected", (await rig.CallAsync<PlanStackUpdate, PlanInput, StackPlan>(new("julos"))).Error!.Code);
+        Assert.Equal("protected", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("docker-app"))).Error!.Code);        // a core stack is never a tool's
+        Assert.Equal("protected", (await rig.CallAsync<StopContainer, ContainerInput, ActionId>(new("julos"))).Error!.Code);
+        Assert.Empty(rig.Compose.Commands());
+        Assert.Empty(rig.Engine.Writes());
+        Assert.Empty(await rig.Kit.AuditAsync("deploy."));
     }
 
     [Fact]
-    public async Task Names_that_are_no_names_and_commits_that_are_no_commits_never_get_to_the_deployer()
+    public async Task The_docker_app_cannot_replace_itself_even_by_a_click_and_a_core_stack_takes_the_guarded_update_only_by_a_click()
     {
-        await using var deployer = new FakeDeployer();
-        await using var kit = await StartAsync(deployer);
-        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await using var rig = await StartAsync(Health);
+        var actor = new Actor("person", "Test Owner", null);
+        Assert.Equal("self_update_by_core_program", (await rig.Desk.UpdateAsync(actor, null, "docker-app", null, true, default)).Error!.Code);
+        Assert.Equal("self_update_by_core_program", (await rig.Desk.GuardedAsync(actor, null, "docker-app", null, false, true, default)).Error!.Code);
+        Assert.Equal("self_update_by_core_program", (await rig.Desk.RollbackAsync(actor, null, "docker-app", true, default)).Error!.Code);
+        await rig.SeedAsync("demo", "core");                                                                                              // a core stack by its kind in the table, not on the list of names
+        Assert.Equal("protected", (await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo"))).Error!.Code);
+        File.WriteAllText(Path.Combine(rig.Data, "health.json"), "{}");
+        Assert.Equal("protected", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo"))).Error!.Code);
+        Assert.Equal("use_guarded", (await rig.Desk.UpdateAsync(actor, null, "demo", null, true, default)).Error!.Code);
+        Assert.Empty(rig.Compose.Commands());
+    }
+
+    [Fact]
+    public async Task Names_that_are_no_names_and_versions_that_are_no_versions_never_get_to_compose()
+    {
+        await using var rig = await StartAsync();
         foreach (var stack in new[] { "../etc", "A", "a b", "", "-x", new string('a', 64) })
-            Assert.Equal("invalid", (await CallAsync<UpdateStack, UpdateInput, DeployStarted>(kit, owner.Token, new(stack))).Error!.Code);
-        Assert.Equal("invalid", (await CallAsync<UpdateStack, UpdateInput, DeployStarted>(kit, owner.Token, new("web", "main"))).Error!.Code);
-        Assert.Empty(deployer.Cmds());
+            Assert.Equal("invalid", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new(stack))).Error!.Code);
+        Assert.Equal("invalid", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("web", 0))).Error!.Code);
+        Assert.Equal(ErrorKind.NotFound, (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("nothing-here"))).Error!.Kind);
+        Assert.Empty(rig.Compose.Commands());
     }
 
     [Fact]
     public async Task A_stack_with_a_health_row_takes_the_guarded_update_only_and_a_guarded_update_needs_the_row()
     {
-        await using var deployer = new FakeDeployer(Health);
-        await using var kit = await StartAsync(deployer);
-        var owner = await kit.AddPersonAsync("Test Owner", "owner");
-        Assert.Equal("use_guarded", (await CallAsync<UpdateStack, UpdateInput, DeployStarted>(kit, owner.Token, new("web"))).Error!.Code);
-        Assert.Equal("no_health", (await CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(kit, owner.Token, new("other"))).Error!.Code);
-        Assert.Equal("no_health", (await CallAsync<RollbackStack, StackInput, DeployStarted>(kit, owner.Token, new("other"))).Error!.Code);
-        Assert.Empty(deployer.Cmds());
+        await using var rig = await StartAsync(Health);
+        await rig.SeedAsync();
+        Assert.Equal("use_guarded", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo"))).Error!.Code);
+        await rig.SeedAsync("other");
+        Assert.Equal("no_health", (await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("other"))).Error!.Code);
+        Assert.Equal("no_health", (await rig.CallAsync<RollbackStack, StackInput, DeployStarted>(new("other"))).Error!.Code);
+        Assert.Empty(rig.Compose.Commands());
     }
 
     [Fact]
-    public async Task A_guarded_update_is_signed_carries_the_health_row_and_leaves_lines_of_image_references_only()
+    public async Task A_plain_update_writes_the_version_runs_compose_keeps_the_version_and_leaves_lines_of_image_references_only()
     {
-        await using var deployer = new FakeDeployer(Health);
-        // the deployer's answer holds things that must never reach the history or the tool's answer
-        deployer.Answer = (_, _) => Accepted(",\"env\":{\"DB_PASSWORD\":\"TOPSECRET\"},\"compose\":\"TOPSECRET\"");
-        await using var kit = await StartAsync(deployer);
-        var owner = await kit.AddPersonAsync("Test Owner", "owner");
-        var result = await CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(kit, owner.Token, new("web", null, true));
+        await using var rig = await StartAsync();
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        var result = await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 2));
         Assert.True(result.Error is null, result.Error?.Code);
-        Assert.Equal(Job, result.Value!.Job);
-        Assert.Equal("ghcr.io/o/web:2", result.Value.Changes.Single().New);
-        var job = deployer.Jobs.Single();
-        Assert.Equal("stack.guarded", job.GetProperty("cmd").GetString());
-        Assert.Equal("/health", job.GetProperty("health").GetProperty("path").GetString());
-        Assert.True(job.GetProperty("dump_taken").GetBoolean());
-        var lines = await kit.AuditAsync("deploy.");
-        Assert.Equal(["deploy.start", "deploy.accepted"], lines.Select(l => l.Event));
-        Assert.Contains("ghcr.io/o/web:1 -> ghcr.io/o/web:2", lines[1].Detail);
-        Assert.Contains("@0123456", lines[1].Detail);
-        Assert.DoesNotContain("TOPSECRET", string.Join(" ", lines.Select(l => l.Detail)) + JsonSerializer.Serialize(result.Value));
+        Assert.Equal(2, result.Value!.Version);
+        Assert.Equal(Old, result.Value.Changes.Single().Old);
+        Assert.Equal(New, result.Value.Changes.Single().New);
+        Assert.Equal(["config", "pull", "up"], rig.Compose.Commands());
+        // the files the compose calls read are the version's: the file, and its settings
+        Assert.Equal(ComposeNew, rig.Compose.SeenCompose(2));
+        Assert.Equal(EnvNew, rig.Compose.SeenEnv(3));
+        Assert.Equal("compose -p demo -f " + Path.Combine(rig.Data, "stacks", "demo", "compose.yml") + " --env-file " + Path.Combine(rig.Data, "stacks", "demo", ".env") + " pull", string.Join(' ', rig.Compose.Calls()[1]));
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Path.Combine(rig.Data, "stacks", "demo", ".env")));
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Path.Combine(rig.Data, "stacks", "demo", "compose.yml")));
+        }
+        Assert.Empty(Directory.GetDirectories(Path.Combine(rig.Data, "stacks", "demo")));                               // the scratch folder of the check is gone
+        Assert.Equal("2", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+        Assert.Equal("stack.update|demo|ok", await rig.ScalarAsync("select action || '|' || stack || '|' || result from history"));
+        Assert.Equal("person|Test Owner", await rig.ScalarAsync("select who_kind || '|' || who_id from history"));
+        var lines = await rig.Kit.AuditAsync("deploy.");
+        Assert.Equal(["deploy.start", "deploy.ok"], lines.Select(l => l.Event));
+        Assert.Contains(Old + " -> " + New, lines[1].Detail);
+        Assert.DoesNotContain("TOPSECRET", string.Join(" ", lines.Select(l => l.Detail)) + JsonSerializer.Serialize(result.Value) + await rig.ScalarAsync("select string_agg(result || coalesce(target, ''), ' ') from history"));
     }
 
     [Fact]
-    public async Task A_second_guarded_update_of_the_same_stack_within_twenty_minutes_waits_and_a_way_back_makes_it_an_hour()
+    public async Task A_plain_update_that_does_not_come_up_in_time_says_so_and_still_keeps_the_version()
     {
-        await using var deployer = new FakeDeployer(Health);
-        deployer.Answer = (cmd, _) => cmd == "job.status" ? "{\"ok\":true,\"code\":\"ok\",\"data\":{\"state\":\"rolled_back\",\"log\":[\"{\\\"guard\\\": \\\"rolled_back\\\"}\"]}}" : Accepted();
-        await using var kit = await StartAsync(deployer);
-        var owner = await kit.AddPersonAsync("Test Owner", "owner");
-        Assert.True((await CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(kit, owner.Token, new("web"))).Error is null);
-        var again = await CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(kit, owner.Token, new("web"));
+        await using var rig = await StartAsync();
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));                                                                            // up changes nothing in the engine: the web service never runs the new image
+        var result = await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 2));
+        Assert.Equal("not_running", result.Error!.Code);
+        Assert.Equal("2", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));       // `up` worked, so this is what runs now
+        Assert.Equal("failed:not_running", await rig.ScalarAsync("select result from history"));
+        Assert.Equal(["deploy.start", "deploy.failed"], (await rig.Kit.AuditAsync("deploy.")).Select(l => l.Event));
+    }
+
+    [Fact]
+    public async Task A_compose_file_that_breaks_a_rule_is_refused_before_pull_and_up_and_the_message_holds_safe_words_only()
+    {
+        await using var rig = await StartAsync();
+        await rig.SeedAsync();
+        rig.Compose.Config("{\"name\":\"demo\",\"services\":{\"web\":{\"image\":\"x:1\",\"privileged\":true},\"<script>\":{\"image\":\"x:1\",\"network_mode\":\"host\"}}}");
+        var refused = await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 2));
+        Assert.Equal("unsafe_compose", refused.Error!.Code);
+        Assert.Contains("web:privileged", refused.Error.Message);
+        Assert.Contains("script:network_mode_host", refused.Error.Message);
+        Assert.DoesNotContain("<script>", refused.Error.Message);
+        Assert.Equal(["config"], rig.Compose.Commands());
+        Assert.Equal("1", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+        Assert.Equal(["deploy.start", "deploy.failed"], (await rig.Kit.AuditAsync("deploy.")).Select(l => l.Event));
+        Assert.False(File.Exists(Path.Combine(rig.Data, "stacks", "demo", "compose.yml")));                          // a refused file is never laid down as the stack's own
+    }
+
+    [Fact]
+    public async Task The_words_of_the_file_as_written_are_checked_too_and_a_file_that_compose_cannot_read_is_said_so()
+    {
+        await using var rig = await StartAsync();
+        var row = await rig.SeedAsync();
+        var store = rig.Kit.App.Services.GetRequiredService<StackStore>();
+        await using (var tx = await SqlTx.BeginAsync(rig.Db, default))
+        {
+            await store.AddVersionAsync(tx, row.Id, new NewVersion("services:\n  web:\n    image: x:1\n    extends: other\n", "", "", "person", "t"), default);
+            await tx.CommitAsync(default);
+        }
+        var refused = await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 3));
+        Assert.Equal("unsafe_compose", refused.Error!.Code);
+        Assert.Contains("file:source", refused.Error.Message);
+        Assert.Empty(rig.Compose.Commands());                                                                         // the first look is the text itself
+        rig.Compose.Fail("config");
+        Assert.Equal("compose_unreadable", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 2))).Error!.Code);
+    }
+
+    [Fact]
+    public async Task A_failed_compose_step_is_a_code_and_a_line_and_a_missing_program_is_said_so()
+    {
+        await using var rig = await StartAsync();
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Fail("pull");
+        Assert.Equal("tool_failed", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 2))).Error!.Code);
+        Assert.Equal(["config", "pull"], rig.Compose.Commands());
+        Assert.Equal("failed:tool_failed", await rig.ScalarAsync("select result from history"));
+        Assert.Equal("1", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+        await using var none = await StartAsync(cli: "/nonexistent/docker");
+        await none.SeedAsync();
+        Assert.Equal("compose_unavailable", (await none.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 2))).Error!.Code);
+    }
+
+    [Fact]
+    public async Task A_plan_shows_the_image_changes_only_and_changes_nothing()
+    {
+        await using var rig = await StartAsync();
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        var plan = await rig.CallAsync<PlanStackUpdate, PlanInput, StackPlan>(new("demo", 2));
+        Assert.True(plan.Error is null, plan.Error?.Code);
+        Assert.Equal(2, plan.Value!.Version);
+        Assert.True(plan.Value.Baseline);
+        var change = Assert.Single(plan.Value.Changes);
+        Assert.Equal(("web", Old, New), (change.Service, change.Old, change.New));
+        Assert.Equal(["config"], rig.Compose.Commands());
+        Assert.Equal("1", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+        Assert.Empty(await rig.Kit.AuditAsync("deploy."));
+        Assert.DoesNotContain("TOPSECRET", JsonSerializer.Serialize(plan.Value));
+    }
+
+    [Fact]
+    public async Task A_guarded_update_that_stays_good_makes_the_version_current_and_records_the_fingerprints_it_left()
+    {
+        await using var rig = await StartAsync(Health);
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        var result = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2, true));
+        Assert.True(result.Error is null, result.Error?.Code);
+        Assert.True(result.Value!.Guarded);
+        Assert.Equal(32, result.Value.Job.Length);
+        Assert.Equal("ok", await rig.FinishedAsync(result.Value.Job));
+        Assert.Equal(["config", "pull", "up"], rig.Compose.Commands());
+        Assert.Equal("2", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+        Assert.Contains("sha256:", await rig.ScalarAsync("select digests::text from stack_versions sv join stacks s on s.id = sv.stack_id where s.name = 'demo' and sv.version = 1"));
+        Assert.Equal("ok", await rig.ScalarAsync("select result from history"));
+        Assert.Equal(["deploy.start", "deploy.accepted", "deploy.ok"], (await rig.Kit.AuditAsync("deploy.")).Select(l => l.Event));
+        Assert.True(rig.Probe.Asked >= 2);
+    }
+
+    [Fact]
+    public async Task A_guarded_update_that_is_not_good_is_taken_back_to_the_old_files_and_the_next_one_waits_an_hour()
+    {
+        await using var rig = await StartAsync(Health);
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        rig.Compose.Effect("up", 2, ("demo-web-1", Old));                                                           // the way back makes the old container again
+        rig.Probe.Answer = () => rig.Engine.ImageNow("demo-web-1") == Old;                                           // the proxy answers only while the old version runs
+        var result = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2, true));
+        Assert.True(result.Error is null, result.Error?.Code);
+        Assert.Equal("rolled_back", await rig.FinishedAsync(result.Value!.Job));
+        Assert.Equal(["config", "pull", "up", "up"], rig.Compose.Commands());
+        Assert.Equal("up -d --force-recreate", rig.Compose.Rest(3));
+        Assert.Equal(ComposeOld, rig.Compose.SeenCompose(4));                                                       // the previous version's file, laid down again
+        Assert.Equal("", rig.Compose.SeenEnv(4));
+        Assert.Equal("1", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+        Assert.Equal("rolled_back", await rig.ScalarAsync("select result from history"));
+        Assert.Equal(["deploy.start", "deploy.accepted", "deploy.rolled_back"], (await rig.Kit.AuditAsync("deploy.")).Select(l => l.Event));
+        var again = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2, true));
         Assert.Equal(ErrorKind.TooMany, again.Error!.Kind);
-        Assert.InRange(again.Error.RetryAfter, 1100, 1200);
-        var status = await CallAsync<DeployStatus, JobInput, DeployState>(kit, owner.Token, new());
-        Assert.Equal("rolled_back", status.Value!.State);
-        await CallAsync<DeployStatus, JobInput, DeployState>(kit, owner.Token, new(Job));                    // asked again: no second closing line
-        Assert.Single(await kit.AuditAsync("deploy.rolled_back"));
-        Assert.InRange((await CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(kit, owner.Token, new("web"))).Error!.RetryAfter, 3500, 3600);
+        Assert.InRange(again.Error.RetryAfter, 3500, 3600);
+    }
+
+    [Fact]
+    public async Task When_the_old_version_does_not_come_back_either_it_says_so()
+    {
+        await using var rig = await StartAsync(Health);
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        rig.Probe.Answer = () => false;
+        var result = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2, true));
+        Assert.Equal("rollback_failed", await rig.FinishedAsync(result.Value!.Job));
+        Assert.Equal("1", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+        Assert.Equal("rollback_failed", await rig.ScalarAsync("select result from history"));
+        Assert.Contains("deploy.rollback_failed", (await rig.Kit.AuditAsync("deploy.")).Select(l => l.Event));
+    }
+
+    [Fact]
+    public async Task A_guarded_update_is_refused_without_a_version_that_runs_for_no_change_for_an_unpinned_image_for_a_database_without_a_dump_and_for_a_stack_that_is_not_healthy()
+    {
+        await using var rig = await StartAsync(Health);
+        await rig.SeedAsync("fresh", current: null);
+        File.WriteAllText(Path.Combine(rig.Data, "health.json"), "{\"demo\":{\"host\":\"app.example.com\",\"path\":\"/health\"},\"fresh\":{\"host\":\"b.example.com\",\"path\":\"/\"}}");
+        Assert.Equal("no_baseline", (await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("fresh"))).Error!.Code);
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(Old));
+        Assert.Equal("nothing_to_do", (await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2, true))).Error!.Code);
+        rig.Compose.Config(Rendered("registry.example.com/demo/web:latest"));
+        Assert.Equal("unpinned", (await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2, true))).Error!.Code);
+        rig.Compose.Config(Rendered(New));
+        Assert.Equal("needs_dump", (await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2, false))).Error!.Code);
+        rig.Engine.Health = "unhealthy";
+        Assert.Equal("not_healthy", (await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2, true))).Error!.Code);
+        Assert.DoesNotContain("pull", rig.Compose.Commands());
+        Assert.DoesNotContain("up", rig.Compose.Commands());
+    }
+
+    [Fact]
+    public async Task The_way_back_runs_the_version_before_the_current_one_under_a_guard_and_needs_one_to_go_to()
+    {
+        await using var rig = await StartAsync(Health);
+        await rig.SeedAsync(current: 2);
+        rig.Engine.SetImage("demo-web-1", New);                                                                       // version 2 runs
+        rig.Compose.Config(Rendered(Old));
+        rig.Compose.Effect("up", 1, ("demo-web-1", Old));
+        var result = await rig.CallAsync<RollbackStack, StackInput, DeployStarted>(new("demo"));
+        Assert.True(result.Error is null, result.Error?.Code);
+        Assert.Equal(1, result.Value!.Version);
+        Assert.Equal("ok", await rig.FinishedAsync(result.Value.Job));
+        Assert.Equal("up -d --force-recreate", rig.Compose.Rest(2));
+        Assert.Equal(ComposeOld, rig.Compose.SeenCompose(2));
+        Assert.Equal("1", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+        Assert.Equal("stack.rollback|ok", await rig.ScalarAsync("select action || '|' || result from history"));
+        await rig.SeedAsync("single", current: 1, versions: 1);
+        File.WriteAllText(Path.Combine(rig.Data, "health.json"), "{\"single\":{\"host\":\"app.example.com\",\"path\":\"/\"}}");
+        Assert.Equal("no_previous", (await rig.CallAsync<RollbackStack, StackInput, DeployStarted>(new("single"))).Error!.Code);
+    }
+
+    [Fact]
+    public async Task The_status_of_a_job_nobody_knows_is_not_found_and_the_last_job_is_the_default()
+    {
+        await using var rig = await StartAsync(Health);
+        Assert.Equal(ErrorKind.NotFound, (await rig.CallAsync<DeployStatus, JobInput, DeployState>(new())).Error!.Kind);
+        Assert.Equal(ErrorKind.NotFound, (await rig.CallAsync<DeployStatus, JobInput, DeployState>(new(new string('a', 32)))).Error!.Kind);
+        Assert.Equal("invalid", (await rig.CallAsync<DeployStatus, JobInput, DeployState>(new("nope"))).Error!.Code);
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        var started = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2, true));
+        Assert.Equal(started.Value!.Job, (await rig.CallAsync<DeployStatus, JobInput, DeployState>(new())).Value!.Job);
+        await rig.FinishedAsync(started.Value.Job);
     }
 
     [Fact]
     public async Task Ten_updates_an_hour_and_not_more()
     {
-        await using var deployer = new FakeDeployer();
-        deployer.Answer = (_, _) => "{\"ok\":true,\"code\":\"ok\",\"data\":{\"commit\":\"" + Commit + "\",\"changes\":[]}}";
-        await using var kit = await StartAsync(deployer);
-        var owner = await kit.AddPersonAsync("Test Owner", "owner");
-        for (var i = 0; i < 10; i++) Assert.True((await CallAsync<UpdateStack, UpdateInput, DeployStarted>(kit, owner.Token, new("web"))).Error is null, "call " + i);
-        var eleventh = await CallAsync<UpdateStack, UpdateInput, DeployStarted>(kit, owner.Token, new("web"));
-        Assert.Equal(ErrorKind.TooMany, eleventh.Error!.Kind);
-        Assert.Equal(10, deployer.Cmds().Length);
+        await using var rig = await StartAsync();
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(Old));                                                                            // nothing changes, so every call is at once good
+        for (var i = 0; i < 10; i++) Assert.True((await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo"))).Error is null, "call " + i);
+        Assert.Equal(ErrorKind.TooMany, (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo"))).Error!.Kind);
+        Assert.Equal(30, rig.Compose.Commands().Length);
     }
 
     [Fact]
     public async Task The_list_of_stacks_is_limited_to_six_a_minute()
     {
-        await using var deployer = new FakeDeployer();
-        deployer.Answer = (_, _) => "{\"ok\":true,\"code\":\"ok\",\"data\":{\"commit\":\"" + Commit + "\",\"stacks\":[\"web\"]}}";
-        await using var kit = await StartAsync(deployer);
-        var owner = await kit.AddPersonAsync("Test Owner", "owner");
-        for (var i = 0; i < 6; i++) Assert.Null((await CallAsync<ListStacks, None, StackList>(kit, owner.Token, new None())).Error);
-        Assert.Equal(ErrorKind.TooMany, (await CallAsync<ListStacks, None, StackList>(kit, owner.Token, new None())).Error!.Kind);
-        Assert.Equal(6, deployer.Cmds().Length);
+        await using var rig = await StartAsync(Health);
+        await rig.SeedAsync();
+        var first = await rig.CallAsync<ListStacks, None, StackList>(new None());
+        var row = Assert.Single(first.Value!.Stacks);
+        Assert.Equal(("demo", "family", false, true, 1), (row.Name, row.Kind, row.Protected, row.HasHealth, row.Version));
+        for (var i = 1; i < 6; i++) Assert.Null((await rig.CallAsync<ListStacks, None, StackList>(new None())).Error);
+        Assert.Equal(ErrorKind.TooMany, (await rig.CallAsync<ListStacks, None, StackList>(new None())).Error!.Kind);
+        Assert.Empty(rig.Compose.Commands());
     }
 
     [Fact]
     public async Task Only_one_deploy_runs_at_a_time()
     {
-        await using var deployer = new FakeDeployer { Delay = TimeSpan.FromMilliseconds(600) };
-        deployer.Answer = (_, _) => "{\"ok\":true,\"code\":\"ok\",\"data\":{\"commit\":\"" + Commit + "\",\"changes\":[]}}";
-        await using var kit = await StartAsync(deployer);
-        var owner = await kit.AddPersonAsync("Test Owner", "owner");
-        var first = CallAsync<UpdateStack, UpdateInput, DeployStarted>(kit, owner.Token, new("web"));
-        await Task.Delay(200, TestContext.Current.CancellationToken);
-        Assert.Equal("deploy_busy", (await CallAsync<UpdateStack, UpdateInput, DeployStarted>(kit, owner.Token, new("other"))).Error!.Code);
+        await using var rig = await StartAsync();
+        await rig.SeedAsync();
+        await rig.SeedAsync("other");
+        rig.Compose.Config(Rendered(Old));
+        rig.Compose.Sleep("pull", 1);
+        var first = rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo"));
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        Assert.Equal("deploy_busy", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("other"))).Error!.Code);
         Assert.True((await first).Error is null);
-    }
-
-    [Fact]
-    public async Task A_refusal_of_the_deployer_is_a_code_with_a_text_and_a_line_in_the_history_and_an_unreachable_deployer_is_said_so()
-    {
-        await using var deployer = new FakeDeployer();
-        deployer.Answer = (_, _) => "{\"ok\":false,\"code\":\"unsafe_compose\",\"data\":[\"web:privileged\",\"web:bind_mount\",\"<script>:x\"]}";
-        await using var kit = await StartAsync(deployer);
-        var owner = await kit.AddPersonAsync("Test Owner", "owner");
-        var refused = await CallAsync<UpdateStack, UpdateInput, DeployStarted>(kit, owner.Token, new("web"));
-        Assert.Equal("unsafe_compose", refused.Error!.Code);
-        Assert.Contains("web:privileged", refused.Error.Message);
-        Assert.DoesNotContain("<script>", refused.Error.Message);
-        Assert.Equal(["deploy.start", "deploy.failed"], (await kit.AuditAsync("deploy.")).Select(l => l.Event));
-        deployer.Answer = (_, _) => "{\"ok\":false,\"code\":\"something_new\"}";
-        Assert.Equal("deploy_failed", (await CallAsync<UpdateStack, UpdateInput, DeployStarted>(kit, owner.Token, new("web"))).Error!.Code);
-        await deployer.DisposeAsync();
-        Assert.Equal("deploy_unreachable", (await CallAsync<UpdateStack, UpdateInput, DeployStarted>(kit, owner.Token, new("web"))).Error!.Code);
     }
 
     [Fact]
     public async Task The_log_tool_never_reads_a_protected_log_and_thirty_container_calls_an_hour_are_the_limit()
     {
-        await using var deployer = new FakeDeployer();
-        await using var engine = new FakeEngine();
-        await using var kit = await StartAsync(deployer, engine);
-        var owner = await kit.AddPersonAsync("Test Owner", "owner");
-        engine.Clear();
-        var logs = await CallAsync<ContainerLogs, LogsInput, LogLines>(kit, owner.Token, new("demo-web-1", 5));
+        await using var rig = await StartAsync();
+        rig.Engine.Clear();
+        var logs = await rig.CallAsync<ContainerLogs, LogsInput, LogLines>(new("demo-web-1", 5));
         Assert.True(logs.Error is null, logs.Error?.Code);
-        Assert.Equal("protected", (await CallAsync<ContainerLogs, LogsInput, LogLines>(kit, owner.Token, new("caddy-caddy-1", 5))).Error!.Code);       // "caddy" is on the list of DOCKER_PROTECTED
-        Assert.Equal("protected", (await CallAsync<ContainerLogs, LogsInput, LogLines>(kit, owner.Token, new("docker-app-app-1", 5))).Error!.Code);   // and the app's own project protects itself
-        Assert.Single(engine.Requests(), r => r.Contains("/logs"));                                                                                  // only the log of "demo-web-1" was read
-        Assert.Equal("invalid", (await CallAsync<ContainerLogs, LogsInput, LogLines>(kit, owner.Token, new("demo-web-1", 201))).Error!.Code);
-        for (var i = 0; i < 30; i++) await CallAsync<RestartContainer, ContainerInput, ActionId>(kit, owner.Token, new("no-such-container"));      // counted whether or not the container exists
-        Assert.Equal(ErrorKind.TooMany, (await CallAsync<RestartContainer, ContainerInput, ActionId>(kit, owner.Token, new("no-such-container"))).Error!.Kind);
+        Assert.Equal("protected", (await rig.CallAsync<ContainerLogs, LogsInput, LogLines>(new("caddy-caddy-1", 5))).Error!.Code);       // "caddy" is on the list of DOCKER_PROTECTED
+        Assert.Equal("protected", (await rig.CallAsync<ContainerLogs, LogsInput, LogLines>(new("docker-app-app-1", 5))).Error!.Code);   // and the app's own project protects itself
+        Assert.Single(rig.Engine.Requests(), r => r.Contains("/logs"));                                                                  // only the log of "demo-web-1" was read
+        Assert.Equal("invalid", (await rig.CallAsync<ContainerLogs, LogsInput, LogLines>(new("demo-web-1", 201))).Error!.Code);
+        for (var i = 0; i < 30; i++) await rig.CallAsync<RestartContainer, ContainerInput, ActionId>(new("no-such-container"));          // counted whether or not the container exists
+        Assert.Equal(ErrorKind.TooMany, (await rig.CallAsync<RestartContainer, ContainerInput, ActionId>(new("no-such-container"))).Error!.Kind);
     }
 }
