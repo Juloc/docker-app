@@ -86,16 +86,6 @@ public sealed class FilterChips(string labelKey, params CountChip[] items) : ICo
     }
 }
 
-/// <summary>"Started 3 days ago" for a container that runs, "Stopped" for one that does not; the time is written in the person's language and zone.</summary>
-public sealed class StartedText(bool running, DateTimeOffset? at) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        if (running && at is { } moment) { h.T("machine.started"); h.Text(" "); h.Ago(moment); }
-        else h.T("state.exited");
-    }
-}
-
 /// <summary>The time of day of a moment, in the person's zone.</summary>
 public sealed class ClockText(DateTimeOffset at) : IComponent
 {

@@ -47,7 +47,7 @@ Every statement names the stack or the person as DATA-03 asks; the app is a sing
 | # | Slice | Done when |
 |---|---|---|
 | 0 | One container: DockerEngine + ComposeCli + ComposeCheck in C#, filter and deployer gone, tables, today's pages and actions work on the new client. **0a done (2026-12-07):** DockerEngine and the protection rules in C#, `filter/` gone ([DECISIONS 65](DECISIONS.md)); **0b done (2026-12-07):** `ComposeCli`, `ComposeCheck`, the tables `stacks`, `stack_versions`, `history`, `copies`, and the deploy tools and their guard in C#, `deployer/` gone ([DECISIONS 66](DECISIONS.md)); the image builds were not tried (no Docker daemon) | build and tests green, `filter/` and `deployer/` removed, the image builds with the CLI |
-| 1 | See: overview dashboard, stacks, stack, containers, container (settings masked, logs live, load with 24 h history), images, volumes (read only) in the agreed look | every page of the mockup's read side, page budgets green |
+| 1 | **1a done (2026-12-07):** the overview, the stacks and a stack in the agreed look (below); 1b: containers, container, images, volumes, history. See: overview dashboard, stacks, stack, containers, container (settings masked, logs live, load with 24 h history), images, volumes (read only) in the agreed look | every page of the mockup's read side, page budgets green |
 | 2 | Adopt: find running Compose projects, show the file, take one over with a click (version 1 of the stack) | the list and the take-over with a test per refusal |
 | 3 | Act with a copy: restart, stop, start, remove container; pull and remove image; delete volume with its copy; clean-up with preview; history with undo | each action writes history and, where something is lost, a copy first |
 | 4 | Edit and versions: form plus text, check, difference, save as a new version and roll out, roll back to any version | round trip form -> text -> form loses nothing |
@@ -60,3 +60,14 @@ Every statement names the stack or the person as DATA-03 asks; the app is a sing
 
 Parts the base lacks (dense table mode, code editor, difference view, log view, sparkline, state tag): built in `Components/` as stopgaps marked for the base
 (CODE-07) and told to the base chief chat.
+
+
+## Slice 1a: what was built, and what is left
+
+Built: the places `/` (Overview), `/stacks` and `/updates`, the overview as the mockup's dashboard, the list of the stacks with a search and the kinds Family, Foreign and Core in the address (no script needed), and the page of a stack (the containers with their buttons, its volumes, its address, database and version, the last lines of a log as a `Deferred` of 320 px). One service reads each page (`ReadOverview`, `ReadStackDetail`: the last look at the machine and at the load from memory, one read of the table of stacks), so a page makes one service call and two trips (budget 3 and 3).
+
+- **The day of the load** is a ring in memory (`LoadHistory`: 1440 points, one per minute and series: CPU, memory, disk, network). A restart of the app empties it; the panels say so while the day is not full. Nothing is written to the database (a table can come with the history of slice 3 if it is wanted).
+- **The status strip** leaves out what is not known: uptime, last copy and update window (no data yet), the disk when the data folder is not the Docker disk (`DOCKER_DISK_PATH`). The images and the volumes are counted every five minutes (Docker's disk count is slow).
+- **A stack's kind** is the table's (`family`, `foreign`, `core`) once it is taken over; before that "family" for what the family made itself, "core" for `DOCKER_PROTECTED` and the app's own project, "foreign" for the rest. The buttons of a row stay out for the core, the app's own project and the family's loose containers.
+- **Stopgaps for the base** (`Components/DenseParts.cs`, each marked CODE-07): `DenseTable`, `StateTag`, `UpdateHint`, `RowActions`, `StatusStrip`, `LoadPanel`, `LookList`; styles in `Assets/app.css` (the desktop block from 1024 px, the two-line row under 600 px, no dividing lines).
+- **Left for later slices:** the tick boxes and the bar of chosen rows (slice 3: no service acts on several stacks yet); the ports of a container (the engine records do not carry them yet); the tabs Edit, Versions and History of a stack (slices 3 and 4: only the tab that exists is shown); the "not yet taken over" banner (slice 2); the menu places Containers, Images, Volumes and History (slice 1b and later: no empty pages).
