@@ -1,0 +1,144 @@
+using Base.Core;
+using Base.Service;
+using Base.Ui;
+using DockerApp.Machine;
+using DockerApp.Stacks;
+using static DockerApp.Databases.Answers;
+
+namespace DockerApp.Adopt;
+
+/// <summary>The bodies of the take-over pages (written from the same data as the pages; classes of the kit and of <c>Assets/app.css</c> only).</summary>
+internal static class AdoptBodies
+{
+    public static string KindKey(string kind) => kind switch { "family" => "kind.family", "core" => "kind.core", _ => "kind.foreign" };
+
+    /// <summary>Where the file was found, or that it was rebuilt: a path in words of the host for a file, a tag for the rest.</summary>
+    public static IComponent Where(AdoptSource s) =>
+        s.Rebuilt ? new El(Tag.Span, new Icon("alert"), new T("adopt.rebuilt")).Class("dk-state").Class("warn")
+            : new El(Tag.Span, new Text(s.Root!.TrimEnd('/') + (s.Relative is { Length: > 0 } r ? "/" + r : ""))).Class("mono");
+
+    /// <summary>What the check said, as one tag: it passes, it has things to look at, a rule refuses, or it could not be checked.</summary>
+    public static StackTag Verdict(AdoptRow r) =>
+        r.Refusals > 0 ? new("danger", "adopt.check.refused", "alert", r.Refusals)
+        : r.Blocked ? new("danger", "adopt.check.blocked", "alert")
+        : r.Warnings > 0 ? new("warn", "adopt.check.warnings", "alert", r.Warnings)
+        : new("ok", "adopt.check.ok", "check-circle");
+
+    private static DenseRow Row(AdoptRow r) =>
+        new("/adopt/" + r.Name, new Text(r.Name),
+            [new Text(r.Containers.ToString(System.Globalization.CultureInfo.InvariantCulture)), Where(r.Source), new StateTag(r.Tag), new StateTag(Verdict(r))],
+            new LinkButton("/adopt/" + r.Name, "adopt.see", ButtonKind.Tonal) { IconName = "right" }, new StateTag(r.Tag),
+            new Sequence().Add(new Counted("machine.n_containers", r.Containers)).Add(new Text(" · ")).Add(r.Source.Rebuilt ? new T("adopt.rebuilt") : Where(r.Source)));
+
+    public static IComponent List(AdoptList list)
+    {
+        var body = new Sequence();
+        if (list.Error is { } e) body.Add(new Notice("danger", new T(Display.ErrorKey(e))));
+        if (list.Rows.Count == 0)
+        {
+            if (list.Error is null) body.Add(new EmptyState(Ic.Check, "adopt.none", "adopt.none.text"));
+            return body;
+        }
+        DenseCol[] columns = [new("col.containers", Num: true), new("adopt.col.found", PhoneHide: true), new("col.state"), new("adopt.col.check", PhoneHide: true)];
+        body.Add(new El(Tag.Section,
+            new El(Tag.Div, new El(Tag.Span, new Say("adopt.found", ("n", list.Rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))))).Class("dk-dpanel-h"),
+            new DenseTable<AdoptRow>("adopt.label", "col.name", columns, list.Rows, Row, actions: true)).Class("panel").Class("table-panel"));
+        return body;
+    }
+
+    private static IComponent Finding(Finding f, bool refusal) =>
+        new El(Tag.Li, new Icon(refusal ? "alert" : "info"), new El(Tag.Div, new El(Tag.B, new Text(f.Where.Replace(':', ' '))), new Text(" "), new T("compose." + f.Family)).Class("t")).Class(refusal ? "d" : "w");
+
+    public static IComponent Check(AdoptDetail d)
+    {
+        var panel = new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("adopt.check"))).Class("dk-dpanel-h")).Class("panel");
+        foreach (var b in d.Blockers) panel.Add(new El(Tag.P, new Icon("alert"), new T("adopt.blocker." + b)).Class("quiet").Class("dk-bad"));
+        if (d.Refusals.Count + d.Warnings.Count == 0 && d.Blockers.Count == 0) panel.Add(KitParts.Quiet("check-circle", new T("adopt.check.none")));
+        if (d.Refusals.Count + d.Warnings.Count > 0)
+            panel.Add(new El(Tag.Ul, [.. d.Refusals.Select(f => Finding(f, true)), .. d.Warnings.Select(f => Finding(f, false))]).Class("mini-list").Class("ml-find"));
+        foreach (var n in d.Notes) panel.Add(KitParts.Quiet("info", n.Where is { } w ? new TWith("adopt.note." + n.Code, "service", w) : new T("adopt.note." + n.Code)));
+        if (d.NeedValues.Count > 0) panel.Add(KitParts.Quiet("info", new TWith(d.Row.Source.Rebuilt ? "adopt.need_values_rebuilt" : "adopt.need_values", "names", string.Join(", ", d.NeedValues))));
+        if (d.EnvCount > 0) panel.Add(KitParts.Quiet("lock", new Say("adopt.env_found", ("n", d.EnvCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
+        return panel;
+    }
+}
+
+/// <summary>
+/// The stacks that run on the machine but are not the app's yet (slice 2, DECISIONS 59, 68): where each one's file was found (a folder the machine mounts read only, or "rebuilt" from what runs), its state and what the check says. A link to look
+/// at each one and take it over. One service reads the page. Nothing is taken over from here.
+/// </summary>
+[Page("/adopt", "docker.read")]
+public sealed class AdoptPage(ListAdoptable read) : Page
+{
+    private AdoptList _list = new(null, []);
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, default);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _list = result.Value;
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("adopt.title").Sub("adopt.sub").Back("/stacks");
+        page.Add(new Notice("info", new T("adopt.intro")));
+        page.Add(AdoptBodies.List(_list));
+    }
+}
+
+/// <summary>
+/// One stack that runs and is not the app's yet: the file as it was found (read only, with line numbers) or as it was rebuilt, what the check says, the kind (with a proposal) and a note, and the button that takes it over. A refusal of the check or a
+/// blocker takes the button away. The post takes over what was shown (its fingerprint travels with the form) and leads to the stack's page; no script is needed. Nothing is started, stopped or redeployed.
+/// </summary>
+// a file shown whole is up to 700 lines: more than the default 100 kB of HTML
+[Page("/adopt/{name}", "docker.read", MaxBody = 4096), Budget(Kb = 250)]
+public sealed class AdoptOnePage(ReadAdoptable read, AdoptStack adopt) : Page
+{
+    private AdoptDetail? _detail;
+    private bool _canWrite;
+    private string _name = "";
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _name = c.Route("name") ?? "";
+        _canWrite = c.Allows("docker.write");
+        var result = await c.Run(read, new AdoptName(_name));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _detail = result.Value;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var result = await c.Run(adopt, new AdoptInput(c.Route("name") ?? "", form.Get("kind"), form.Get("note"), form.Get("seen")));
+        return result.Ok ? PageResult.Redirect("/stacks/" + result.Value.Name, "adopt.done") : Failed(result.Error!);
+    }
+
+    public override void Define(PageBody page)
+    {
+        var d = _detail!;
+        page.TitleOf(_name).Sub("adopt.one_sub").Back("/adopt");
+        page.Add(new ProblemNotice(Form.Problem));
+        var head = new El(Tag.Div, new El(Tag.Span, new TWith("adopt.file_of", "name", _name), new Text(" · "), AdoptBodies.Where(d.Row.Source)), new El(Tag.Span).Class("grow"), new StateTag(d.Row.Tag)).Class("dk-dpanel-h");
+        var file = d.Compose.Length == 0
+            ? new El(Tag.P, new T("adopt.no_file")).Class("quiet")
+            : (IComponent)new CodeBox(d.Compose, "adopt.file_label");
+        var main = new El(Tag.Div, new El(Tag.Section, head, file).Class("panel")).Class("stack");
+
+        var side = new El(Tag.Div, AdoptBodies.Check(d)).Class("stack");
+        if (_canWrite && !d.Row.Blocked)
+        {
+            side.Add(new El(Tag.Section,
+                new El(Tag.Div, new El(Tag.Span, new T("adopt.decide"))).Class("dk-dpanel-h"),
+                new El(Tag.Div,
+                    new Form("/adopt/" + _name,
+                        new HiddenField("seen", d.Seen),
+                        new FormSelect("kind", "adopt.kind", Form, [new("foreign", "kind.foreign"), new("family", "kind.family"), new("core", "kind.core")], d.Row.Kind).Hint("adopt.kind_hint"),
+                        new FormControl("note", "adopt.note", Form, maxLength: 500).Hint("adopt.note_hint"),
+                        new El(Tag.Div, new Button("adopt.take", ButtonKind.Primary) { IconName = "check" }).Class("form-actions")),
+                    new El(Tag.P, new T("adopt.way_back")).Class("field-hint")).Class("dk-pad")).Class("panel"));
+        }
+        else if (d.Row.Blocked) side.Add(new Notice("danger", new T("adopt.cannot")));
+        page.Add(new El(Tag.Div, main, side).Class("dk-grid"));
+    }
+}

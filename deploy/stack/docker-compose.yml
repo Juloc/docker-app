@@ -4,6 +4,8 @@
 # Numbers to check on the host: 999 is the group id of the machine's docker group (`getent group docker | cut -d: -f3`); the app's user joins it with group_add and so may use the Docker socket.
 # The app cannot replace its own container while it runs: this stack is a core stack and the machine's core program updates it (decision 66, `self_update_by_core_program`). Its own Compose file is the one
 # that may mount the Docker socket (the check of a Compose file refuses the socket in every other stack).
+# To take over the stacks that already run (decision 68) the app must read their Compose files: the host's stack folder is mounted READ ONLY at /import/1 (a second folder would be /import/2) and named in DOCKER_IMPORT_ROOTS
+# as host=container pairs. /opt/stacks is a placeholder: use the folder the old manager keeps its stacks in. Without it the app rebuilds a file from what runs and says so.
 name: docker-app
 
 services:
@@ -18,11 +20,13 @@ services:
     environment:
       # the core stacks: no start or stop of the app touches them, and their logs are for people who may write (the app's own project protects itself)
       DOCKER_PROTECTED: "julos,caddy,arr,docker-app"
+      DOCKER_IMPORT_ROOTS: "/opt/stacks=/import/1"
     depends_on:
       - db
     volumes:
       - data:/data
       - /var/run/docker.sock:/var/run/docker.sock
+      - /opt/stacks:/import/1:ro
 
   db:
     image: postgres:18

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using DockerApp.Adopt;
 using DockerApp.Machine;
 
 namespace DockerApp.Docker;
@@ -153,6 +154,86 @@ public static partial class EngineParse
         string[] Caps(string name) => [.. Arr(host, name).Where(c => c.ValueKind == JsonValueKind.String).Select(c => Text(c.GetString(), Word())).Where(c => c is not null).Select(c => c!).Take(40)];
         return new ContainerDetails(Text(Str(raw, "Created"), Stamp()), Text(Str(Obj(host, "RestartPolicy"), "Name"), Word()), Text(Str(host, "NetworkMode"), EngineNames.Pattern()), Text(Str(config, "User"), PathText()),
             Flag(host, "Privileged"), Caps("CapAdd"), Caps("CapDrop"), [.. networks.OrderBy(n => n.Name, StringComparer.Ordinal).Take(40)], PortMaps(raw), MountsOf(raw), [.. env.Take(300)], labels, health);
+    }
+
+    // ---- what a rebuilt Compose file needs (slice 2, decision 68)
+
+    private static readonly string[] OwnLabelPrefixes = ["com.docker.", "io.julos.", "org.opencontainers.", "desktop.docker."];
+
+    /// <summary>The words of a JSON array of strings (a command, a health check test); empty when it is none.</summary>
+    private static List<string> Words(JsonElement o, string name) => [.. Arr(o, name).Where(w => w.ValueKind == JsonValueKind.String).Select(w => w.GetString()!)];
+
+    private static bool Same(List<string> a, List<string> b) => a.SequenceEqual(b, StringComparer.Ordinal);
+
+    /// <summary>
+    /// One container, for a rebuilt Compose file: the image reference with its registry fingerprint, the NAMES of the environment that the container has beyond its image's (no value is read into the record), the ports, mounts, networks,
+    /// the restart policy, the labels beyond the image's own and beyond the ones of Compose and the app, and a health check that is not the image's. <paramref name="image"/> is the image's own inspect, or an empty element when it could not be had
+    /// (then nothing is taken for the image's own). Null when the container has no plain name or no service.
+    /// </summary>
+    public static RebuildService? Rebuild(JsonElement container, JsonElement image)
+    {
+        var name = Text(Str(container, "Name")?.TrimStart('/'), EngineNames.Pattern());
+        var config = Obj(container, "Config");
+        var host = Obj(container, "HostConfig");
+        var theirs = Obj(config, "Labels");
+        var service = Label(Labels(theirs), "com.docker.compose.service", EngineNames.Pattern()) ?? name;
+        if (service is null) return null;
+        var imageConfig = Obj(image, "Config");
+
+        var imageEnv = Arr(imageConfig, "Env").Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!.Split('=', 2)[0]).ToHashSet(StringComparer.Ordinal);
+        var env = new List<string>();
+        foreach (var e in Arr(config, "Env"))
+            if (e.ValueKind == JsonValueKind.String && Text(e.GetString()!.Split('=', 2)[0], EnvName()) is { } key && !imageEnv.Contains(key) && !env.Contains(key)) env.Add(key);
+
+        var imageLabels = Obj(imageConfig, "Labels");
+        var labels = new List<KeyValuePair<string, string>>();
+        if (theirs.ValueKind == JsonValueKind.Object)
+            foreach (var l in theirs.EnumerateObject())
+                if (l.Value.ValueKind == JsonValueKind.String && l.Value.GetString() is { Length: <= 400 } v && Text(l.Name, LabelKey()) is { } key && !OwnLabelPrefixes.Any(p => key.StartsWith(p, StringComparison.Ordinal))
+                    && !(imageLabels.ValueKind == JsonValueKind.Object && imageLabels.TryGetProperty(l.Name, out var same) && same.ValueKind == JsonValueKind.String && same.GetString() == v))
+                    labels.Add(new(key, v));
+
+        var networks = new List<string>();
+        if (Obj(Obj(container, "NetworkSettings"), "Networks") is { ValueKind: JsonValueKind.Object } nets)
+            foreach (var n in nets.EnumerateObject())
+                if (Text(n.Name, EngineNames.Pattern()) is { } net) networks.Add(net);
+        var mode = Text(Str(host, "NetworkMode"), EngineNames.Pattern());
+        var networkMode = mode is "host" or "none" ? mode : mode is not null && (mode.StartsWith("container:", StringComparison.Ordinal) || mode.StartsWith("service:", StringComparison.Ordinal)) ? mode : null;
+
+        var policy = Obj(host, "RestartPolicy");
+        var restart = Text(Str(policy, "Name"), Word()) switch
+        {
+            "always" => "always", "unless-stopped" => "unless-stopped",
+            "on-failure" => Num(policy, "MaximumRetryCount", 0, 1000) is > 0 and var n ? "on-failure:" + n : "on-failure",
+            _ => null,
+        };
+
+        var test = Words(Obj(config, "Healthcheck"), "Test");
+        RebuildHealth? health = null;
+        if (test.Count > 0 && test[0] != "NONE" && !Same(test, Words(Obj(imageConfig, "Healthcheck"), "Test")))
+        {
+            var hc = Obj(config, "Healthcheck");
+            health = new RebuildHealth([.. test.Take(20).Select(t => t.Length > 400 ? t[..400] : t)], Nanos(hc, "Interval"), Nanos(hc, "Timeout"), (int)Num(hc, "Retries", 0, 1000));
+        }
+
+        var depends = (Label(Labels(theirs), "com.docker.compose.depends_on", DependsOnText()) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(d => d.Split(':')[0]).Where(d => EngineNames.IsPlain(d)).Distinct().ToList();
+        var differs = !Same(Words(config, "Cmd"), Words(imageConfig, "Cmd")) || !Same(Words(config, "Entrypoint"), Words(imageConfig, "Entrypoint"));
+        var user = Text(Str(config, "User"), PathText());
+        return new RebuildService(service, ImageReference(Text(Str(config, "Image"), Reference()), image), [.. env.Take(300)], PortMaps(container), MountsOf(container), [.. networks.Order(StringComparer.Ordinal).Take(40)], networkMode, restart,
+            user is { Length: > 0 } ? user : null, [.. labels.OrderBy(l => l.Key, StringComparer.Ordinal).Take(60)], health, depends, differs);
+    }
+
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,199}\z")] private static partial Regex LabelKey();
+
+    /// <summary>The image as the container was made with it, pinned to the fingerprint the registry gave when that is known and the reference has none (<c>repo:tag@sha256:...</c>).</summary>
+    private static string? ImageReference(string? reference, JsonElement image)
+    {
+        if (reference is null || reference.Contains("@sha256:", StringComparison.Ordinal)) return reference;
+        var last = reference[(reference.LastIndexOf('/') + 1)..];
+        var repo = last.Contains(':') ? reference[..reference.LastIndexOf(':')] : reference;
+        foreach (var r in Arr(image, "RepoDigests"))
+            if (r.ValueKind == JsonValueKind.String && r.GetString() is { } text && DigestInReference().Match(text) is { Success: true } m && text[..text.IndexOf('@')] == repo) return reference + "@" + m.Groups[1].Value;
+        return reference;
     }
 
     /// <summary>A health check time (Docker keeps nanoseconds) as seconds or minutes: "30s", "2m".</summary>

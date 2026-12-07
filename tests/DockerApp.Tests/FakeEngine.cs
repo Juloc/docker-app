@@ -70,6 +70,19 @@ internal sealed class FakeEngine : IAsyncDisposable
         return labels;
     }
 
+    /// <summary>A project of one container that a test adds to the machine (a clean one: one environment secret, one named volume of its own, one port on this machine only). Its project label and any extra labels are the test's; the number starts at 100.</summary>
+    public string AddProject(string project, string service, string state, Dictionary<string, string>? extra = null, string? image = null)
+    {
+        var n = 100 + _boxes.Count;
+        var labels = Compose(project, service);
+        labels.Remove("secret.label");
+        foreach (var (k, v) in extra ?? []) labels[k] = v;
+        var name = project + "-" + service + "-1";
+        _boxes[n] = new Box(n, name, labels, image ?? "registry.example.com/" + project + "/" + service + ":1.0", n, state, null);
+        lock (_state) _state[n] = state;
+        return name;
+    }
+
     public FakeEngine()
     {
         _boxes = new[]
@@ -123,24 +136,28 @@ internal sealed class FakeEngine : IAsyncDisposable
     private object Inspect(Box b)
     {
         var state = StateNow(b);
+        var clean = b.N >= 100;
+        var project = b.Labels.GetValueOrDefault("com.docker.compose.project", "x");
         return new
         {
             Id = ContainerId(b.N), Name = "/" + b.Name, Image = ImageId(b.ImageN), RestartCount = 0, Created = "2026-12-01T10:00:00Z",
             Config = new
             {
-                Image = ImageOf(b), Labels = b.Labels, Env = new[] { "SECRET=" + Secret, "DB_HOST=postgres-host-value", "EMPTY" }, User = "1000:1000",
-                Healthcheck = new { Test = new[] { "CMD-SHELL", "curl -f http://localhost/health" }, Interval = 30_000_000_000L, Timeout = 5_000_000_000L, Retries = 3 },
+                Image = ImageOf(b), Labels = b.Labels, Env = clean ? new[] { "TOKEN=" + Secret, "MODE=prod", "PATH=/usr/bin" } : new[] { "SECRET=" + Secret, "DB_HOST=postgres-host-value", "EMPTY" }, User = clean ? "" : "1000:1000",
+                Healthcheck = clean ? null : new { Test = new[] { "CMD-SHELL", "curl -f http://localhost/health" }, Interval = 30_000_000_000L, Timeout = 5_000_000_000L, Retries = 3 },
             },
             State = new { Status = state, Running = state == "running", ExitCode = 0, OOMKilled = false, StartedAt = state == "running" ? DateTimeOffset.UtcNow.AddMinutes(-5).ToString("o") : "0001-01-01T00:00:00Z", Health = HealthOf(b) is { } h ? new { Status = h } : null },
             HostConfig = new
             {
-                RestartPolicy = new { Name = "always" }, NetworkMode = "demo_default", Privileged = false, CapAdd = new[] { "NET_ADMIN" },
-                PortBindings = b.N == 1 ? new Dictionary<string, object[]> { ["8080/tcp"] = [new { HostIp = "", HostPort = "18080" }], ["53/udp"] = [new { HostIp = "127.0.0.1", HostPort = "5353" }] } : [],
+                RestartPolicy = new { Name = clean ? "unless-stopped" : "always" }, NetworkMode = clean ? project + "_default" : "demo_default", Privileged = false, CapAdd = clean ? Array.Empty<string>() : new[] { "NET_ADMIN" },
+                PortBindings = clean ? new Dictionary<string, object[]> { ["80/tcp"] = [new { HostIp = "127.0.0.1", HostPort = "8081" }] } : b.N == 1 ? new Dictionary<string, object[]> { ["8080/tcp"] = [new { HostIp = "", HostPort = "18080" }], ["53/udp"] = [new { HostIp = "127.0.0.1", HostPort = "5353" }] } : [],
             },
-            Mounts = b.N == 1
+            Mounts = clean
+                ? new object[] { new { Type = "volume", Name = project + "_data", Source = "/var/lib/docker/volumes/" + project + "_data/_data", Destination = "/data", RW = true } }
+                : b.N == 1
                 ? new object[] { new { Type = "volume", Name = "demo_data", Source = "/var/lib/docker/volumes/demo_data/_data", Destination = "/data", RW = true }, new { Type = "bind", Source = "/srv/config", Destination = "/config", RW = false } }
                 : [],
-            NetworkSettings = new { Networks = new Dictionary<string, object> { ["demo_default"] = new { IPAddress = "172.18.0.2" } } },
+            NetworkSettings = new { Networks = new Dictionary<string, object> { [clean ? project + "_default" : "demo_default"] = new { IPAddress = "172.18.0.2" } } },
         };
     }
 
@@ -210,7 +227,7 @@ internal sealed class FakeEngine : IAsyncDisposable
             }
             if (parts is ["images", var image, "json"] && _boxes.Values.FirstOrDefault(b => ImageId(b.ImageN) == Uri.UnescapeDataString(image)) is { } owner)
             {
-                await Json(c, new { Id = ImageId(owner.ImageN), RepoTags = new[] { owner.Image }, RepoDigests = new[] { "registry.example.com/x@" + Digest(owner.ImageN) }, Config = new { Labels = new Dictionary<string, string> { ["org.opencontainers.image.version"] = owner.ImageN + ".0" } }, Size = 1000, Os = "linux", Architecture = "amd64" });
+                await Json(c, new { Id = ImageId(owner.ImageN), RepoTags = new[] { owner.Image }, RepoDigests = new[] { owner.Image[..owner.Image.LastIndexOf(':')] + "@" + Digest(owner.ImageN) }, Config = new { Labels = new Dictionary<string, string> { ["org.opencontainers.image.version"] = owner.ImageN + ".0" }, Env = new[] { "PATH=/usr/bin" } }, Size = 1000, Os = "linux", Architecture = "amd64" });
                 return;
             }
             if (parts is ["containers", var id, var what] && Find(Uri.UnescapeDataString(id)) is { } box)

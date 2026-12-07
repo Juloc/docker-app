@@ -1,3 +1,4 @@
+using DockerApp.Adopt;
 using DockerApp.Machine;
 
 namespace DockerApp.Docker;
@@ -71,6 +72,34 @@ public sealed class DockerAccess
             images[id] = image.Ok ? image.Value : null;
         }
         return EngineReply<IReadOnlyList<ContainerFacts>>.Done([.. rows.Select(r => r.ImageId is { } id && images.GetValueOrDefault(id) is { } i ? r with { Fingerprints = i.Fingerprints, Version = i.Version } : r)]);
+    }
+
+    /// <summary>
+    /// The Compose projects that are on the machine (running or not), as their containers' labels tell of them: the folder and the files they were started with, and their containers. Asks Docker once (the list); the file itself is not read here.
+    /// </summary>
+    public async Task<EngineReply<IReadOnlyList<FoundProject>>> ProjectsAsync(CancellationToken ct)
+    {
+        var shown = await ShownAsync(all: true, ct);
+        if (!shown.Ok) return shown.Carry<IReadOnlyList<FoundProject>>();
+        var found = new List<FoundProject>();
+        foreach (var group in shown.Value!.Where(c => StackOf(c.Labels) is not null).GroupBy(c => StackOf(c.Labels)!).OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            var labels = group.Select(c => c.Labels).ToList();
+            string? One(string key) => labels.Select(l => l.GetValueOrDefault(key)).FirstOrDefault(v => !string.IsNullOrEmpty(v));
+            var files = (One("com.docker.compose.project.config_files") ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            found.Add(new FoundProject(group.Key, One("com.docker.compose.project.working_dir"), files, [.. group.OrderBy(c => c.Name, StringComparer.Ordinal).Select(c => new FoundContainer(c.Name, c.Labels.GetValueOrDefault("com.docker.compose.service"), c.State, c.State == "running"))],
+                labels.Any(l => l.ContainsKey("io.julos.kind") || l.ContainsKey("io.julos.app"))));
+        }
+        return EngineReply<IReadOnlyList<FoundProject>>.Done(found);
+    }
+
+    /// <summary>What a rebuilt file needs of one shown container (see <see cref="EngineParse.Rebuild"/>; never a value of its environment).</summary>
+    public async Task<EngineReply<RebuildService>> RebuildAsync(string name, CancellationToken ct)
+    {
+        if (!EngineNames.IsPlain(name)) return EngineReply<RebuildService>.Failed("bad_value");
+        var shown = await ShownAsync(all: true, ct);
+        if (!shown.Ok) return shown.Carry<RebuildService>();
+        return shown.Value!.FirstOrDefault(c => c.Name == name) is { } found ? await _engine.InspectRebuildAsync(found.FullId, ct) : EngineReply<RebuildService>.Failed("not_found");
     }
 
     /// <summary>The load of every running shown container (at most 100), the machine's cores and memory, and the disk Docker lives on. The counters only grow; the caller makes rates from two looks.</summary>

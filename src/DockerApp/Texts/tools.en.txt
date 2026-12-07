@@ -14,3 +14,4 @@ start_container = Starts one container that is not protected. Answers with an ac
 stop_container = Stops one container that is not protected. Answers with an action id.
 restart_container = Restarts one container that is not protected: stops what runs, then starts it. Answers with an action id.
 container_logs = Reads the last lines (1 to 200) of one container's log. The logs of protected containers are never given to a tool. Read only.
+list_adoptable = Lists the stacks that run on this machine but are not kept by this app yet: for each its containers, its state, where its compose file was found (a folder of stacks, or rebuilt from what runs) and how many rules the check refuses or warns about. Read only; no file and no setting is in the answer. Taking a stack over is the owner's decision on a page, never a tool.
