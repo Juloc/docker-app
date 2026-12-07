@@ -30,3 +30,5 @@
 # the databases of the apps on the shared server (step D2): the list without a server set up, and the form that makes one
 /databases
 /databases/new
+# the list of the stacks with a kind and a word in its address. The walkthrough has no Docker, so the stack pages are walked in their "Docker does not answer" state; the pages with stacks in them are walked by the tests (OverviewPageTests) against the stand-in engine and by dev/demo.sh with the fake one.
+/stacks?f=foreign&q=demo
