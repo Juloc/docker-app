@@ -1,4 +1,4 @@
-# The shape of a server stack that PULLS the two released images by version instead of building them (copy it next to your own files and change the placeholders).
+# The shape of a server stack that PULLS the released image by version instead of building them (copy it next to your own files and change the placeholders).
 # Placeholders: VERSION (a released tag without the "v", for example 0.1.0-dev.1), OWNER/REPO (the GitHub path of the repository), DOCKER_GID.
 # The packages are private: log in once on the server with `docker login ghcr.io` (a token that may read packages).
 #
@@ -19,15 +19,20 @@ services:
       # no password in this file: the connection string has none, the password is read from the secret file
       BASE_DB: "Host=db;Username=postgres;Database=postgres"
       BASE_DB_PASSWORD_FILE: /run/secrets/db_password
+      # Names of containers and Compose projects that no start or stop may touch, and whose logs only a person who may write can read: the core of this machine.
+      # Example names; list your own. The app's own project is protected by itself, and for that the app must find its own container (its hostname is the short id).
+      DOCKER_PROTECTED: "julos,caddy,proxy"
     secrets:
       - db_password
+    # IMPORTANT: this number MUST be the group id of the docker group ON THIS HOST (`getent group docker | cut -d: -f3`).
+    # With a wrong number the app cannot read the socket and the page "What runs on this machine" stays empty. 999 is only the usual one.
+    group_add: ["DOCKER_GID"]
     volumes:
       - data:/data
-      # the socket of the filter (nothing else of it)
-      - filter_sock:/run/filter
+      # the app speaks to Docker itself (docs/DECISIONS.md 65)
+      - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       - db
-      - filter
 
   db:
     image: postgres:18
@@ -39,31 +44,6 @@ services:
     volumes:
       - db:/var/lib/postgresql
 
-  # The only program that holds the Docker socket (docs/DESIGN.md section 4): reads only, no network, its own user.
-  filter:
-    image: ghcr.io/OWNER/REPO-filter:VERSION
-    restart: unless-stopped
-    network_mode: none
-    read_only: true
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    # IMPORTANT: this number MUST be the group id of the docker group ON THIS HOST (`getent group docker | cut -d: -f3`).
-    # With a wrong number the filter cannot read the socket and the page "What runs on this machine" stays empty. 999 is only the usual one.
-    group_add: ["DOCKER_GID"]
-    # the user id of the docker app's image (10020); the kernel's peer user id is the check
-    environment:
-      FILTER_ALLOWED_UID: "10020"
-      # Names of containers and Compose projects that no start or stop may touch, and whose logs only a person who may write can read: the core of this machine.
-      # Example names; list your own. The filter's own project is protected by itself, and without it the filter must find its own container (its hostname is the short id).
-      FILTER_PROTECTED: "julos,caddy,proxy"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - filter_sock:/run/filter
-    mem_limit: 128m
-    pids_limit: 64
-
 secrets:
   db_password:
     file: ./secrets/db_password
@@ -71,4 +51,3 @@ secrets:
 volumes:
   data:
   db:
-  filter_sock:

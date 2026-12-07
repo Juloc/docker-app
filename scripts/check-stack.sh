@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Checks the production stack file (deploy/stack/docker-compose.yml): the rules of base's check-app.sh for an app's Compose file (OPS-01, OPS-02) as far as a stack with two marked sidecars allows,
-# and what the deployer's place in it needs: no published port, the Docker socket only for the filter and the deployer, both hardened, the deployer's socket volume shared with the app only, the
-# deployer not on the stack's network (the database stays out of its reach), and the image tags equal to <Version> in Directory.Build.props.
+# Checks the production stack file (deploy/stack/docker-compose.yml): the rules of base's check-app.sh for an app's Compose file (OPS-01, OPS-02) as far as a stack with one marked sidecar allows,
+# and what the deployer's place in it needs: no published port, the Docker socket only for the app and the deployer, the deployer hardened, its socket volume shared with the app only, the
+# deployer not on the stack's network (the database stays out of its reach), and the image tags equal to <Version> in Directory.Build.props. (Slice 0b of docs/V1-BUILD.md takes the deployer out.)
 # Usage: scripts/check-stack.sh            (CI runs it on every push)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 f=deploy/stack/docker-compose.yml
 fail=0
 bad() { echo "$1: $2" >&2; fail=1; }
-service() { awk -v s="  $1:" '$0 == s || index($0, s " ") == 1 { on = 1; next } on && (/^  [a-z0-9_-]+:/ || /^[a-z]/) { on = 0 } on' "$f"; }
+service() { awk -v s="  $1:" '$0 == s || index($0, s " ") == 1 { on = 1; next } on && (/^  [a-z0-9_-]+:/ || /^[a-z]/) { on = 0 } on && !/^[[:space:]]*#/' "$f"; }
 top() { awk -v s="$1:" '$0 == s { on = 1; next } on && /^[a-z]/ { on = 0 } on' "$f"; }
 
 [ -f "$f" ] || { echo "OPS-01: $f is missing" >&2; exit 1; }
@@ -24,14 +24,17 @@ service app | grep -qE '^\s+- proxy$' || bad OPS-01 "the app is not on the proxy
 service app | grep -qE '^\s+- default$' || bad OPS-01 "the app is not on the stack's own network, where the database is"
 ! service db | grep -qE 'proxy|egress' || bad OPS-01 "the database is on a network other than the stack's own"
 top networks | grep -A1 -E '^  proxy:$' | grep -qE '^\s+external: true$' || bad OPS-01 "the network proxy is not declared as external"
-# the Docker socket: the filter and the deployer, nobody else
+# the Docker socket: the app and the deployer, nobody else
 for s in $(awk '/^  [a-z0-9_-]+:/ { n = $1; sub(/:.*/, "", n); print n }' "$f" | sort -u); do
   if service "$s" | grep -q 'docker.sock'; then
-    case "$s" in filter|deployer) ;; *) bad SEC-01 "$s holds the Docker socket: only the filter and the deployer may" ;; esac
+    case "$s" in app|deployer) ;; *) bad SEC-01 "$s holds the Docker socket: only the app and the deployer may" ;; esac
   fi
 done
-# the two sidecars: hardened, limited, marked
-for s in filter deployer; do
+# the app speaks to Docker through the socket: its group is the machine's docker group, and nothing else of the host is mounted into it
+service app | grep -qE '^\s+- /var/run/docker.sock:/var/run/docker.sock$' || bad SEC-01 "the app does not mount the Docker socket"
+service app | grep -qE '^\s+group_add: \["10031", "999"\]$' || bad SEC-01 "the app's groups are not the signing key's and the docker group's"
+# the sidecar: hardened, limited, marked
+for s in deployer; do
   body="$(service "$s")"
   grep -qE "^  $s:.*# sidecar:" "$f" || bad OPS-01 "$s is not marked '# sidecar:'"
   echo "$body" | grep -qE '^\s+read_only: true$' || bad SEC-01 "$s has no read-only root"
@@ -40,7 +43,6 @@ for s in filter deployer; do
   echo "$body" | grep -qE '^\s+mem_limit: [0-9]+m$' || bad SEC-01 "$s has no memory limit"
   echo "$body" | grep -qE '^\s+pids_limit: [0-9]+$' || bad SEC-01 "$s has no process limit"
 done
-service filter | grep -qE '^\s+network_mode: none$' || bad SEC-01 "the filter has a network"
 service deployer | grep -qE '^\s+- egress$' || bad SEC-01 "the deployer is not on the network egress"
 ! service deployer | grep -qE '^\s+- default$|network_mode' || bad SEC-01 "the deployer is on the stack's own network or has a network mode"
 service deployer | grep -qE '^\s+- deployer_sock:/run/deployer$' || bad SEC-01 "the deployer does not mount the shared socket volume"
@@ -51,10 +53,10 @@ service app | grep -qE '^\s+- /etc/deployer/signing.key:/etc/deployer/signing.ke
 service deployer | grep -qE '^\s+- /etc/deployer:/etc/deployer:ro$' || bad SEC-01 "the deployer does not mount /etc/deployer read-only"
 ! service db | grep -qE 'deployer_sock|docker.sock' || bad SEC-01 "the database mounts the deployer's socket or the Docker socket"
 [ "$(grep -cE '^\s+- deployer_sock:' "$f")" -eq 2 ] || bad SEC-01 "the deployer's socket volume must be mounted by the app and the deployer only"
-[ "$(top volumes | grep -cE '^  [a-z0-9_-]+:$')" -le 5 ] || bad OPS-01 "the stack file has more than five volumes (data, db, and the two sockets and the deployer's data)"
+[ "$(top volumes | grep -cE '^  [a-z0-9_-]+:$')" -le 4 ] || bad OPS-01 "the stack file has more than four volumes (data, db, the deployer's socket and the deployer's data)"
 
 version="$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' Directory.Build.props | head -1)"
-for img in docker-app docker-app-filter docker-app-deployer; do
+for img in docker-app docker-app-deployer; do
   tag="$(sed -n "s|^\s*image: ghcr.io/juloc/$img:\(.*\)\$|\1|p" "$f")"
   [ "$tag" = "$version" ] || bad OPS-05 "the stack pins $img:$tag, but Directory.Build.props says $version"
 done

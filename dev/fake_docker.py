@@ -1,4 +1,4 @@
-"""A fake Docker API on a unix socket, for the filter's tests and for a look at the app without a real Docker (dev/demo.sh). Made-up data only.
+"""A fake Docker API on a unix socket, for a look at the app without a real Docker (dev/demo.sh). Made-up data only.
 
 It records every request it gets. It answers GET, and POST only for the start and stop of a container (recorded in `posts`, and the container's state changes);
 any other method, or a POST to another path, is answered 405 and counted in `violations`.
@@ -39,7 +39,7 @@ CONTAINERS = [
     (4, "/shop-worker-1", {"com.docker.compose.project": "shop", "com.docker.compose.service": "worker"}, "registry.example.com/shop/worker@" + digest(4), 4, "exited", None),
     (7, "/shop-web-1", {"com.docker.compose.project": "shop", "com.docker.compose.service": "web"}, "registry.example.com/shop/web@" + digest(7), 7, "running", "healthy"),
     (8, "/shop-db-1", {"com.docker.compose.project": "shop", "com.docker.compose.service": "db"}, "postgres:18", 2, "running", "healthy"),
-    # the filter's own container (its hostname is the short id): the tests give that id to the filter, which protects this whole project
+    # the app's own container (its hostname is the short id; dev/demo.sh gives that id as DOCKER_SELF_ID): its whole project is protected
     (11, "/filter-1", {"com.docker.compose.project": "filterstack", "com.docker.compose.service": "filter"}, "registry.example.com/filter@" + digest(11), 11, "running", "healthy"),
     (9, "/app-notes-g2", {"io.julos.kind": "app", "io.julos.app": "notes", "io.julos.gen": "2"}, "registry.example.com/notes@" + digest(9), 9, "running", "healthy"),
     # not ours to show: no label of the family and no Compose project; it holds a secret in its environment
@@ -60,7 +60,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             super().handle()
         except (BrokenPipeError, ConnectionResetError):
-            pass                                 # the filter went away while Docker was still writing: that is what a follow that ends does
+            pass                                 # the app went away while Docker was still writing: that is what a follow that ends does
 
     def _send(self, status, body, ctype="application/json"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
@@ -79,7 +79,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         fake = self.server.fake
         url = urllib.parse.urlsplit(self.path)
-        m = re.fullmatch(r"/v1\.57/containers/([0-9a-f]{64})/(start|stop)", url.path)
+        m = re.fullmatch(r"/v1\.47/containers/([0-9a-f]{64})/(start|stop)", url.path)
         if not m:
             return self._not_allowed()
         n = next((c[0] for c in CONTAINERS if cid(c[0]) == m.group(1)), None)
@@ -137,13 +137,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path = url.path
         if fake.mode == "down500":
             return self._send(500, {"message": "boom"})
-        if not path.startswith("/v1.57/"):
-            return self._send(400, {"message": "wrong version"})
-        path = path[len("/v1.57"):]
+        # the app pins the API version (DockerEngine.Api); only the version and the ping are asked without it
+        if path not in ("/version", "/_ping"):
+            if not path.startswith("/v1.47/"):
+                return self._send(400, {"message": "wrong version"})
+            path = path[len("/v1.47"):]
         if path == "/_ping":
             return self._send(200, b"OK", "text/plain")
         if path == "/version":
-            return self._send(200, {"Version": "29.10.1", "ApiVersion": "1.57", "MinAPIVersion": "1.40", "Os": "linux", "Arch": "amd64", "Components": [{"Name": "x", "Details": {"Secret": SECRET}}]})
+            return self._send(200, {"Version": "29.10.1", "ApiVersion": "1.52", "MinAPIVersion": "1.40", "Os": "linux", "Arch": "amd64", "Components": [{"Name": "x", "Details": {"Secret": SECRET}}]})
         if path == "/info":
             return self._send(200, {"NCPU": 4, "MemTotal": 8 * 2 ** 30, "Name": "fake-host", "Secret": SECRET})
         if path == "/containers/json":

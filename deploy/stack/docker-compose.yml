@@ -1,4 +1,4 @@
-# The production stack of the docker app: the app, its PostgreSQL, the filter (reads, start and stop) and the deployer (compose up for the stacks of the stack repository, DEPLOY-TOOLS).
+# The production stack of the docker app: the app (it speaks to Docker itself, DECISIONS 65), its PostgreSQL and the deployer (compose up for the stacks of the stack repository, DEPLOY-TOOLS; it goes in slice 0b).
 # It is copied into the stack repository as the stack `docker-app`; the image tags are raised with <Version> in Directory.Build.props (scripts/check-stack.sh says when they differ).
 # The packages are private: the pull token (read:packages) lives in /etc/deployer/docker/config.json for the deployer, which pulls every image; the app never sees it.
 # Files of the first line, on the host, root-owned, NEVER in a repository (docs/DEPLOY-TOOLS.md 3.6):
@@ -8,7 +8,8 @@
 #   /etc/deployer/known_hosts    the pinned host key of github.com (fingerprints looked up live)
 # Numbers to check on the host: 999 is the group of the docker group (`getent group docker | cut -d: -f3`); 10031 is the group of the signing key (both services join it).
 # The deployer refuses to deploy THIS stack except through the owner's page button with a fresh passkey (the stack is in `core`); its lint needs the exceptions
-# `bind_mount:/etc/deployer`, `bind_mount:/etc/deployer/signing.key` and `docker_socket:/var/run/docker.sock` for the stack `docker-app` (they count only for the services deployer, app and filter, read-only) in the `allow` entry of config.json.
+# `bind_mount:/etc/deployer`, `bind_mount:/etc/deployer/signing.key` and `docker_socket:/var/run/docker.sock` for the stack `docker-app` in the `allow` entry of config.json. Until the deployer goes (slice 0b) its lint
+# treats a Docker socket on the service `app` as a hard refusal (only `filter` and `deployer` were allowed one): a deploy of THIS stack through it is refused, so the stack is laid down by hand.
 name: docker-app
 
 services:
@@ -19,18 +20,17 @@ services:
       - default
       - proxy
     # the owner's reverse proxy reaches the app on the network proxy; no port is published
-    group_add: ["10031"]
+    # 10031 is the group of the signing key, 999 the machine's docker group (the app holds the Docker socket itself)
+    group_add: ["10031", "999"]
     environment:
-      # the core stacks as the tools show them (the deployer and the filter enforce their own lists; this one only makes the answers plain)
+      # the core stacks: no start or stop of the app touches them, and their logs are for people who may write (the app's own project protects itself)
       DOCKER_PROTECTED: "julos,caddy,arr,docker-app"
     depends_on:
       - db
-      - filter
       - deployer
     volumes:
       - data:/data
-      # the socket of the filter (nothing else of it)
-      - filter_sock:/run/filter
+      - /var/run/docker.sock:/var/run/docker.sock
       # the socket of the deployer (nothing else of it), and the signing key (one read-only file of the host; the folder with the registry token stays with the deployer)
       - deployer_sock:/run/deployer
       - /etc/deployer/signing.key:/etc/deployer/signing.key:ro
@@ -42,27 +42,6 @@ services:
       POSTGRES_PASSWORD: app
     volumes:
       - db:/var/lib/postgresql
-
-  # The only program that reads the Docker socket for the app (docs/DESIGN.md section 4): reads, start and stop of what it may show; no network at all.
-  filter:                           # sidecar: the Docker socket filter (reads, and start and stop of what it may show)
-    image: ghcr.io/juloc/docker-app-filter:0.1.1
-    restart: unless-stopped
-    network_mode: none
-    read_only: true
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    group_add: ["999"]
-    environment:
-      FILTER_ALLOWED_UID: "10020"
-      # what no start or stop may touch, and whose logs only a person who may write can read (the filter's own project protects itself)
-      FILTER_PROTECTED: "julos,caddy,arr"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - filter_sock:/run/filter
-    mem_limit: 128m
-    pids_limit: 64
 
   # The one program that runs `docker compose` for the stack repository (docs/DEPLOY-TOOLS.md). It publishes no port and listens on a unix socket only (the volume deployer_sock, mounted by the app
   # and by this service); the kernel's peer user id and the signed job are its checks. It has the way out to GitHub and the registries (the network egress, not the stack's own network) and no other.
@@ -95,6 +74,5 @@ networks:
 volumes:
   data:
   db:
-  filter_sock:
   deployer_sock:
   deployer_data:
