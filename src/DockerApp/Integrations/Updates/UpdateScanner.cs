@@ -52,8 +52,7 @@ public sealed class UpdateScanner(StackStore stacks, UpdateStore store, DockerAc
             try
             {
                 await using var tx = await SqlTx.BeginAsync(db, ct);
-                foreach (var row in await tx.QueryAsync("select id, name, kind, adopted_at, current_version, auto_update, address, database from stacks where current_version is not null order by name",
-                    r => new StackRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetFieldValue<DateTimeOffset>(3), r.GetInt32(4), r.GetBoolean(5), r.IsDBNull(6) ? null : r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7)), ct))
+                foreach (var row in await stacks.WithCurrentVersionAsync(tx, ct))
                     if (await stacks.VersionAsync(tx, row.Id, row.CurrentVersion!.Value, ct) is { } version) kept.Add((row, version));
                 _failures = await store.FailuresAsync(tx, ct);
             }

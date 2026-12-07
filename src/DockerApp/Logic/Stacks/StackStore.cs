@@ -39,6 +39,10 @@ public sealed class StackStore(SecretBox secrets)
     public async ValueTask<StackRow?> FindAsync(SqlScope sql, string name, CancellationToken ct) =>
         (await sql.QueryAsync($"select {StackColumns} from stacks where name = $1", ReadStack, ct, name)).FirstOrDefault();
 
+    /// <summary>The stacks that have a current version, by name (what the update check looks at).</summary>
+    public async ValueTask<List<StackRow>> WithCurrentVersionAsync(SqlTx tx, CancellationToken ct) =>
+        await tx.QueryAsync($"select {StackColumns} from stacks where current_version is not null order by name", ReadStack, ct);
+
     public async ValueTask<StackRow?> FindAsync(SqlTx tx, string name, CancellationToken ct) =>
         (await tx.QueryAsync($"select {StackColumns} from stacks where name = $1", ReadStack, ct, name)).FirstOrDefault();
 

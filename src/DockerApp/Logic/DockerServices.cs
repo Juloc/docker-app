@@ -9,6 +9,8 @@ using DockerApp.Stacks;
 using DockerApp.Terminal;
 using DockerApp.Updates;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using DockerApp.Cleanup;
+using DockerApp.Deploy;
 
 namespace DockerApp;
 

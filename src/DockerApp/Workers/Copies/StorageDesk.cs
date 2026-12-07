@@ -7,7 +7,7 @@ using DockerApp.Machine;
 using DockerApp.Stacks;
 using Npgsql;
 
-namespace DockerApp;
+namespace DockerApp.Copies;
 
 /// <summary>What a storage job ended with: <c>ok</c> or a fixed code, and the id of the copy it made or used.</summary>
 public sealed record StorageResult(string Code, Guid? CopyId = null)

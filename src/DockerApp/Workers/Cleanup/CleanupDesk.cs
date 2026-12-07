@@ -6,7 +6,7 @@ using DockerApp.Machine;
 using DockerApp.Stacks;
 using Npgsql;
 
-namespace DockerApp;
+namespace DockerApp.Cleanup;
 
 /// <summary>
 /// The clean-up (slice 3b, decision 70): Docker's disk count is taken, the preview is made with the pure rules of <see cref="CleanupPlan"/> (what a stack of the app's tables owns is told apart from what is loose), and what the groups chosen hold is removed
