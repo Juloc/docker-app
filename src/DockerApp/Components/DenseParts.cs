@@ -316,13 +316,14 @@ public sealed class BulkBar(string kind, params (string Verb, string TextKey, st
     {
         "images" => new BulkBar(kind, ("remove", "act.remove", "trash"), ("pull", "act.pull", "download")),
         "volumes" => new BulkBar(kind, ("copy", "act.copy", "copy")),
+        "updates" => new BulkBar(kind, ("update", "upd.now", "upload")),
         _ => new BulkBar(kind, ("restart", "act.restart", "refresh"), ("stop", "act.stop", "power"), ("start", "act.start", "bolt")),
     };
 
     public void Write(ref Html h)
     {
         h.Use("p/Ticks.js");
-        new Form("/bulk/" + kind) { Id = FormId(kind), Get = true, Layout = "" }.Write(ref h);
+        new Form(kind == "updates" ? "/updates/run" : "/bulk/" + kind) { Id = FormId(kind), Get = true, Layout = "" }.Write(ref h);
         h.Open(Tag.Div); h.Class("dk-sel"u8); h.Set(Attr.Role, "toolbar"); h.AttrT(Attr.AriaLabel, "bulk.label");
         h.Open(Tag.Span); h.Class("dk-sel-n"u8); h.Open(Tag.B); h.Close(Tag.B); h.Text(" "); h.T("bulk.selected"); h.Close(Tag.Span);
         foreach (var (verb, key, icon) in verbs)

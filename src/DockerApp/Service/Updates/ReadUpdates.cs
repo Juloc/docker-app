@@ -1,38 +1,112 @@
 using Base.Core;
 using Base.Service;
+using Base.Web.Settings;
+using DockerApp.Actions;
+using DockerApp.Copies;
+using DockerApp.Docker;
 using DockerApp.Machine;
+using DockerApp.Stacks;
 
 namespace DockerApp.Updates;
 
-/// <summary>One container whose image has a newer version in the catalog: from which version to which, and whether it may run already (the waiting days of DESIGN 2 are over, or it was allowed).</summary>
-public sealed record UpdateRow(string Container, string App, string? From, string? To, bool MayRun, DateTimeOffset? MayRunFrom);
-
-/// <summary>What the page "Updates and backups" shows: the newer images, the names that are on the newest, how many are not in the catalog, and what the catalog file of the machine said.</summary>
-public sealed record UpdatesView(string? Error, CatalogState Catalog, IReadOnlyList<UpdateRow> Newer, IReadOnlyList<string> Newest, int Unknown, int Total)
-{
-    public static readonly UpdatesView NotRead = new("not_read", CatalogState.Missing, [], [], 0, 0);
-}
-
 /// <summary>
-/// The newer images the catalog of this machine knows (V1 shows and changes nothing: updates and backups come in version 2). From the last look at the machine, in memory. Pure in <see cref="UpdatesBuild"/>.
+/// What the page "Updates" shows (slice 6, decision 74): the last check (in memory: <see cref="UpdateScanner.Current"/>), every candidate with the state it is in (ready, waiting for the catalog's days, a major version a person must take, a file that cannot be rewritten, the core,
+/// held because auto-update is off, or failed and held back by the window), what was done lately (the history's <c>update.run</c> lines), the window with its next start in the installation's time zone, and what the core program and JulOS said. Three reads of the
+/// database in one connection (the marks, the lines of the history, the settings), nothing asks Docker or a registry.
 /// </summary>
-[Tool(Main = false)]
-public sealed class ReadUpdates(MachineSnapshot snapshot) : Service<None, UpdatesView>
+[NoTool("it only feeds the page")]
+public sealed class ReadUpdates(UpdateScanner scanner, UpdateStore store, CoreRequests core, UpdateRunner runner, SettingRules rules, Zones zones, TimeProvider time) : Service<None, UpdatesView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
 
-    protected override ValueTask<Result<UpdatesView>> Run(Call<None> c) => ValueTask.FromResult<Result<UpdatesView>>(UpdatesBuild.Build(snapshot.Current));
+    protected override async ValueTask<Result<UpdatesView>> Run(Call<None> c)
+    {
+        var scan = scanner.Current;
+        var failures = scanner.Failures;
+        var done = await store.DoneAsync(c.Sql, 12, c.Ct);
+        var window = UpdateRules.Read(await c.Sql.InstanceAsync(rules, c.Ct));
+        var now = time.GetUtcNow();
+        var rows = scan.Candidates.Select(x => Row(x, failures, now, core)).OrderBy(r => r.Candidate.Stack, StringComparer.Ordinal).ThenBy(r => r.Candidate.Service, StringComparer.Ordinal).ToList();
+        var local = TimeZoneInfo.ConvertTime(now, zones.Default).DateTime;
+        var said = core.Activity();
+        var running = runner.Running;
+        return new UpdatesView(scan.Made ? scan.At : null, rows, scan.Problems, done, window, UpdateRules.NextStart(local, window), zones.Default, said is not null, UpdateRules.JulosInUse(said, now), running is null ? null : new UpdateRunLink(running.Id, running.Window));
+    }
+
+    public static UpdateRow Row(UpdateCandidate c, IReadOnlyList<UpdateFailure> failures, DateTimeOffset now, CoreRequests core)
+    {
+        var failed = failures.FirstOrDefault(f => f.Stack == c.Stack && f.Target.Contains(c.NewRef, StringComparison.Ordinal));
+        if (c.Core) return new UpdateRow(c, failed is not null ? "failed" : "core", failed?.Result, core.Of(c.Stack));
+        if (!c.Rewritable) return new UpdateRow(c, "manual", null, null);
+        if (c.MayRunFrom is not null) return new UpdateRow(c, "waiting", null, null);
+        if (failed is not null) return new UpdateRow(c, "failed", failed.Result, null);
+        if (c.Major) return new UpdateRow(c, "major", null, null);
+        return new UpdateRow(c, c.AutoUpdate ? "ready" : "held", null, null);
+    }
 }
 
-public static class UpdatesBuild
+/// <summary>The question before a run: for every stack what changes, which volumes are copied first and how big they are, and why a stack is left out.</summary>
+[NoTool("it only feeds the question page")]
+public sealed class ReadUpdateAsk(UpdateScanner scanner, MachineSnapshot machine, VolumeCopies copies, SettingRules rules) : Service<UpdateNow, UpdateAsk>
 {
-    public static UpdatesView Build(MachineView view)
+    public override ServiceInfo Info => new(Op.Read, "docker.read");
+
+    protected override Error? Validate(UpdateNow input) =>
+        input.Stacks is { Count: > 0 and <= 50 } s && s.All(StackNames.IsValid) && s.Distinct().Count() == s.Count ? null : Error.Invalid("invalid", "That is not a list of stacks.");
+
+    protected override async ValueTask<Result<UpdateAsk>> Run(Call<UpdateNow> c)
     {
-        var rows = view.Stacks.SelectMany(s => s.Containers).ToList();
-        var newer = rows.Where(r => r.Catalog.Kind == CatalogKind.Newer)
-            .Select(r => new UpdateRow(r.Name, r.Catalog.AppId ?? r.Name, r.Catalog.Current, r.Catalog.Latest, r.Catalog.AllowedNow, r.Catalog.MayRunFrom))
-            .OrderBy(u => u.Container, StringComparer.Ordinal).ToList();
-        var newest = rows.Where(r => r.Catalog.Kind == CatalogKind.Current).Select(r => r.Catalog.AppId ?? r.Name).Distinct().Order(StringComparer.Ordinal).ToList();
-        return new UpdatesView(view.Error, view.Catalog, newer, newest, rows.Count(r => r.Catalog.Kind == CatalogKind.Unknown), rows.Count);
+        var view = machine.Current;
+        var all = scanner.Current.Candidates;
+        var items = new List<UpdateAskItem>();
+        var stopped = false;
+        foreach (var stack in c.In.Stacks)
+        {
+            var mine = all.Where(x => x.Stack == stack).ToList();
+            var ready = UpdateDesk.Applicable(all, stack, false);
+            string? refusal = mine.Count == 0 ? "not_found" : mine.Any(x => x.Core) ? "core_by_window" : ready.Count > 0 ? null : mine.Any(x => !x.Rewritable) ? "manual" : "waiting";
+            var volumes = StackMath.Find(view, stack)?.Containers.SelectMany(x => x.Volumes ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList() ?? [];
+            var size = volumes.Sum(v => view.Storage?.Volumes.FirstOrDefault(x => x.Name == v)?.Size is { } s and > 0 ? s : 0);
+            if (refusal is null && volumes.Count > 0 && Stacks.ComposeCheck.HasDatabase(mine.Select(x => x.Image).Concat(StackMath.Find(view, stack)?.Containers.Select(x => x.Image ?? "") ?? []))) stopped = true;
+            items.Add(new UpdateAskItem(stack, mine.FirstOrDefault()?.Kind ?? "family", ready, volumes, size, refusal));
+        }
+        return new UpdateAsk(items, copies.Space(), CopyRules.KeepDays(await c.Sql.InstanceAsync(rules, c.Ct)), stopped);
     }
+}
+
+/// <summary>Starts a run of updates for the stacks a person chose; the answer is the id of the run, whose page shows each stack. Core stacks are refused (the window asks the core program, decision 63). Permission <c>docker.write</c>; not a tool.</summary>
+[NoTool("it is the answer of the Updates page's button; a model has the single tools")]
+public sealed class StartUpdates(UpdateRunner runner) : Service<UpdateNow, ActionId>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override Error? Validate(UpdateNow input) =>
+        input.Stacks is { Count: > 0 and <= 50 } s && s.All(StackNames.IsValid) && s.Distinct().Count() == s.Count ? null : Error.Invalid("invalid", "That is not a list of stacks.");
+
+    protected override ValueTask<Result<ActionId>> Run(Call<UpdateNow> c)
+    {
+        var (id, code) = runner.Start(Actor.Of(c.Caller), c.Client.Address, c.In.Stacks, false);
+        return ValueTask.FromResult<Result<ActionId>>(id is not null ? new ActionId(id) : code == "busy" ? Error.Conflict("update_busy", "Another run of updates is going on.") : Error.Invalid("invalid", "That cannot be done."));
+    }
+}
+
+/// <summary>"Fetch the newest": the check now (registries asked, answers kept for two minutes). Answers whether a check was made; one that is already running is <c>check_busy</c>. Permission <c>docker.write</c>; not a tool.</summary>
+[NoTool("it is the button of the Updates page; the check also runs by itself")]
+public sealed class CheckUpdates(UpdateScanner scanner) : Service<None, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override async ValueTask<Result<None>> Run(Call<None> c) =>
+        await scanner.ScanAsync(true, c.Ct) is null ? Error.Conflict("check_busy", "A check is already running, or the stacks cannot be read.") : default(None);
+}
+
+/// <summary>One run as its page shows it. From memory; nothing here asks Docker.</summary>
+[NoTool("it only feeds the page of a run")]
+public sealed class ReadUpdateRun(UpdateRunner runner) : Service<ActionId, UpdateRunView>
+{
+    public override ServiceInfo Info => new(Op.Read, "docker.read");
+
+    protected override Error? Validate(ActionId input) => input.Id is { Length: 32 } id && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f') ? null : Error.NotFound();
+
+    protected override ValueTask<Result<UpdateRunView>> Run(Call<ActionId> c) => ValueTask.FromResult<Result<UpdateRunView>>(runner.Find(c.In.Id) is { } view ? view : Error.NotFound());
 }

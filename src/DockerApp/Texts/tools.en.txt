@@ -3,7 +3,6 @@
 
 read_machine = Reads what runs on this machine: every stack and container with its state, health, image and image fingerprint, and what the catalog says about a newer version. Read only; it never shows environment, mounts or passwords.
 read_databases = Reads the databases of the apps on the shared database server: each app, its database, its size, its connections against the limit and its statement time limit. Read only; no password is ever in the answer.
-read_updates = Reads which images of this machine have a newer version in its catalog. Read only; it changes nothing (updating comes in version 2).
 list_stacks = Lists the stacks this app keeps: each one's kind, whether it is protected, whether it has a health check (then only the guarded update changes it), the version that runs, and how many containers run. Read only.
 plan_stack_update = Shows what deploying a version of one stack would change: the services whose image reference differs from what runs, old and new, nothing else. Read only; it changes nothing. Use it before an update. Input: the stack name, and optionally a version number (the version that runs when left out).
 update_stack = Deploys a version of one stack (the one that runs, or the one you name) from the app's own tables: checks the Compose file, pulls the images, starts what changed and waits until the containers run. Refuses a stack that has a health check (use the guarded update), a protected stack, and the docker app itself. Never touches volumes or networks.
