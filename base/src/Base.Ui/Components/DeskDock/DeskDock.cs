@@ -2,7 +2,7 @@ namespace Base.Ui;
 
 /// <summary>
 /// The dock of the desktop (SHELL-03): the start button, then the apps the person pinned, each a link with its icon (and a context menu), at the bottom or at the left or right edge as the person chose (<c>DeskState.Dock</c>;
-/// a side the desk does not know is the bottom). The apps that are open are added later by script into <c>data-open</c>, where the windows' own buttons will stand (decision 389, the windows come in a later part). The dock itself
+/// a side the desk does not know is the bottom). A program that has a window gets a dot (<c>data-running</c>, set by the script of the desk), and one that is open without being pinned is added by script into <c>data-open</c> (decision 390). The dock itself
 /// has a menu too: the side it stands on, changed by a small form posted to <paramref name="action"/>, the page of the desktop.
 /// </summary>
 public sealed class DeskDock(string side, IReadOnlyList<AppEntry> pinned, string action) : IComponent
@@ -11,6 +11,18 @@ public sealed class DeskDock(string side, IReadOnlyList<AppEntry> pinned, string
 
     /// <summary>Only for the catalogue: the dock stands in the flow of the page, not at the edge of the screen.</summary>
     public bool Inline { get; init; }
+
+    private static readonly Attr DataApp = Attr.Data("app"), DataFrame = Attr.Data("frame");
+
+    /// <summary>
+    /// On the link of an app: <c>data-app</c> (the id; always on a dock item, so the script can show a dot on the item of a program that has a window, and on a tile only for a program a window may show) and, for a program a window may show,
+    /// the mark the script reads (<c>data-frame</c>): it opens a window instead of the tab. Without script the link stays what it is.
+    /// </summary>
+    internal static void MarkFrame(ref Html h, AppEntry app, bool dock = false)
+    {
+        if (dock || app.Frame) h.Set(DataApp, app.Id);
+        if (app.Frame) h.Flag(DataFrame);
+    }
 
     /// <summary>The side the desk writes: <c>left</c>, <c>right</c>, else <c>bottom</c>.</summary>
     public static string Side(string? side) => side is "left" or "right" ? side : "bottom";
@@ -30,7 +42,7 @@ public sealed class DeskDock(string side, IReadOnlyList<AppEntry> pinned, string
             {
                 var item = new Inline((ref Html i) =>
                 {
-                    i.Open(Tag.A); i.Class("d-dk"u8); i.Set(Attr.Href, app.Href); if (!Base.Service.RequestChecks.IsLocalPath(app.Href)) i.NewTab(); i.Set(Attr.AriaLabel, app.Name); i.Set(Attr.Title, app.Name);
+                    i.Open(Tag.A); i.Class("d-dk"u8); i.Set(Attr.Href, app.Href); if (!Base.Service.RequestChecks.IsLocalPath(app.Href)) i.NewTab(); i.Set(Attr.AriaLabel, app.Name); i.Set(Attr.Title, app.Name); MarkFrame(ref i, app, dock: true);
                     new AppIcon(app.IconHref, app.Name).Write(ref i);
                     i.Close(Tag.A);
                 });

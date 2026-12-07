@@ -169,7 +169,8 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     private async ValueTask<Caller?> ResolveAsync(HttpContext ctx, RequestScope scope)
     {
         var request = ctx.Request;
-        scope.SetClient(ctx.RequestServices.GetService<IClientReader>()?.Read(ctx) ?? new ClientInfo(ctx.Connection.RemoteIpAddress?.ToString() ?? "?", request.Headers.UserAgent.ToString(), ClientInfo.Plain(ctx.Connection.RemoteIpAddress)));
+        var client = ctx.RequestServices.GetService<IClientReader>()?.Read(ctx) ?? new ClientInfo(ctx.Connection.RemoteIpAddress?.ToString() ?? "?", request.Headers.UserAgent.ToString(), ClientInfo.Plain(ctx.Connection.RemoteIpAddress));
+        scope.SetClient(client with { Device = DeviceMark.Read(request, app) });
         var caller = await scope.ResolveCallerAsync(request.Cookies[Cookies.SessionName(app, request.IsHttps)], ctx.RequestAborted);
         if (scope.NewSessionToken is { } fresh)
             ctx.Response.Cookies.Append(Cookies.SessionName(app, request.IsHttps), fresh, Cookies.Options(request, TimeSpan.FromDays(Cookies.SessionDays)));
@@ -466,6 +467,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         var set = SetFor(ctx, caller);
         var body = new PageBody();
         page.Define(body);
+        if (body.DesktopFrame is { } desktop) DesktopAnswer(ctx, scope, desktop);
         using var content = new PooledBuffer(16 * 1024);
         using var head = new PooledBuffer(2048);
         var uses = new PageUses();
@@ -535,6 +537,17 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         writer.Write(head.WrittenSpan);
         writer.Write(content.WrittenSpan);
         await writer.FlushAsync(ctx.RequestAborted);
+    }
+
+    /// <summary>
+    /// What only a desktop page's answer has (SEC-02, decision 390 and 391): the content policy names the origins of the programs its host lists as the only ones a window may frame (never a value of the request; the page is still
+    /// never framed itself), and a device that has no mark yet gets one, a long-lived cookie that says which device of the person asks. Both are set before the first byte is written.
+    /// </summary>
+    private void DesktopAnswer(HttpContext ctx, RequestScope scope, DeskFrame desktop)
+    {
+        ctx.Items[Base.Service.SecurityHeaders.FrameSrcKey] = desktop.Origins;
+        Base.Service.SecurityHeaders.Apply(ctx);
+        if (scope.Client.Device is null) ctx.Response.Cookies.Append(DeviceMark.CookieName(app, ctx.Request.IsHttps), DeviceMark.New(), DeviceMark.Options(ctx.Request));
     }
 
     /// <summary>The hint of the previous request, if it left one: the cookie is read and cleared in the same breath, so a hint is shown once.</summary>

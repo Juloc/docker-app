@@ -9,14 +9,14 @@ namespace Base.Web.Desk;
 
 /// <summary>
 /// The settings of a person's desk (decision 389, OPS-03): the side of the dock, the pinned apps, the favourites, the folders, the widgets, the windows and the switched-on search sources. They follow the PERSON (stored at the account, so a second
-/// device shows the same desk); that is the one place to change should the owner want a layout per device. Registered only for an app that sets <see cref="BaseAppOptions.Desk"/>. Each rule checks and writes a value anew: unknown fields fall away,
+/// device shows the same desk), except the windows: the value of <c>desk.windows</c> is a list of the layouts of the devices, each <c>{device, windows}</c> with the mark of its device (<see cref="DeviceMark"/>), the one written to last at the end (decision 391; a list because the database's jsonb keeps no order of the keys of an object), so each device keeps its own open windows and their places. Registered only for an app that sets <see cref="BaseAppOptions.Desk"/>. Each rule checks and writes a value anew: unknown fields fall away,
 /// counts and lengths are limited, an id has a plain shape (it is checked for its shape only, the desk does not know which apps exist: the grid drops the ones nobody has).
 /// </summary>
 public static partial class DeskRules
 {
     public const string Dock = "desk.dock", Pinned = "desk.pinned", Favourites = "desk.favourites", Folders = "desk.folders", Widgets = "desk.widgets", Windows = "desk.windows", Sources = "desk.sources";
 
-    public const int MaxPinned = 20, MaxFavourites = 24, MaxFolders = 20, MaxFolderName = 40, MaxFolderApps = 24, MaxWidgets = 12, MaxWindows = 20, MaxSources = 20, MaxHref = 500;
+    public const int MaxPinned = 20, MaxFavourites = 24, MaxFolders = 20, MaxFolderName = 40, MaxFolderApps = 24, MaxWidgets = 12, MaxWindows = 20, MaxDevices = 8, MaxSources = 20, MaxHref = 500;
 
     public static readonly string[] DockSides = ["bottom", "left", "right"];
     public static readonly string[] WidgetSizes = ["1x1", "2x1", "2x2"];
@@ -79,6 +79,7 @@ public static partial class DeskRules
             if (e.ValueKind != JsonValueKind.Object || Name(e, "name", MaxFolderName) is not { } name) return null;
             if (!e.TryGetProperty("apps", out var apps) || Ids(apps, MaxFolderApps) is not { } ids) return null;
             if (folders.Any(f => AppSearch.Fold(f.Name) == AppSearch.Fold(name))) return null;           // two folders of one name are one too many
+            if (folders.Any(f => f.Apps.Intersect(ids).Any())) return null;                              // an app is in one folder at most (decision 392)
             folders.Add((name, ids));
         }
         return Write(w =>
@@ -117,10 +118,12 @@ public static partial class DeskRules
         href.Length <= MaxHref && !href.Any(char.IsControl)
         && (RequestChecks.IsLocalPath(href) || (Uri.TryCreate(href, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u.Host.Length > 0 && u.UserInfo.Length == 0));
 
+    /// <summary>A fraction of the work area: any finite number, held inside 0 and 1 (a window cannot be written off the screen).</summary>
     private static double? Fraction(JsonElement e, string property) =>
-        e.TryGetProperty(property, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetDouble(out var d) && d is >= 0 and <= 1 ? d : null;
+        e.TryGetProperty(property, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetDouble(out var d) && double.IsFinite(d) ? Math.Clamp(d, 0, 1) : null;
 
-    private static string? NormalizeWindows(JsonElement v)
+    /// <summary>The windows of one layout (at most <see cref="MaxWindows"/>), or null when one is not a window.</summary>
+    private static List<DeskWindow>? Layout(JsonElement v)
     {
         if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() > MaxWindows) return null;
         var list = new List<DeskWindow>();
@@ -132,16 +135,63 @@ public static partial class DeskRules
             if (!e.TryGetProperty("state", out var st) || st.ValueKind != JsonValueKind.String || st.GetString() is not { } state || !WindowStates.Contains(state)) return null;
             list.Add(new DeskWindow(app, href, x, y, w, hh, state));
         }
-        return Write(w =>
+        return list;
+    }
+
+    /// <summary>The layouts of a stored (or sent) value in the order they stand: the device mark and its windows, or null when the value is no list of layouts. More than <see cref="MaxDevices"/>: the first, the oldest, fall away.</summary>
+    private static List<(string Device, List<DeskWindow> Windows)>? Layouts(JsonElement v)
+    {
+        if (v.ValueKind != JsonValueKind.Array) return null;
+        var map = new List<(string Device, List<DeskWindow> Windows)>();
+        foreach (var e in v.EnumerateArray())
         {
-            w.WriteStartArray();
-            foreach (var win in list)
+            if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty("device", out var d) || d.ValueKind != JsonValueKind.String || d.GetString() is not { } device || !DeviceMark.IsValid(device) || map.Any(m => m.Device == device)) return null;
+            if (!e.TryGetProperty("windows", out var w) || Layout(w) is not { } windows) return null;
+            map.Add((device, windows));
+        }
+        if (map.Count > MaxDevices) map.RemoveRange(0, map.Count - MaxDevices);
+        return map;
+    }
+
+    private static string WriteLayouts(List<(string Device, List<DeskWindow> Windows)> map) => Write(w =>
+    {
+        w.WriteStartArray();
+        foreach (var (device, windows) in map)
+        {
+            w.WriteStartObject(); w.WriteString("device", device);
+            w.WriteStartArray("windows");
+            foreach (var win in windows)
             {
                 w.WriteStartObject(); w.WriteString("app", win.App); w.WriteString("href", win.Href);
                 w.WriteNumber("x", win.X); w.WriteNumber("y", win.Y); w.WriteNumber("w", win.W); w.WriteNumber("h", win.H); w.WriteString("state", win.State);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
-        });
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    });
+
+    private static string? NormalizeWindows(JsonElement v) => Layouts(v) is { } map ? WriteLayouts(map) : null;
+
+    /// <summary>The windows of one device in a stored value (empty when the value is no list of layouts, the device is not in it or there is no device).</summary>
+    internal static IReadOnlyList<DeskWindow> WindowsOf(JsonElement stored, string? device)
+    {
+        if (device is null || Layouts(stored) is not { } map) return [];
+        foreach (var (d, windows) in map) if (d == device) return windows;
+        return [];
+    }
+
+    /// <summary>
+    /// The value to store when <paramref name="device"/> keeps <paramref name="windows"/>: the stored list (an old or broken value counts as empty) without that device, then the device at the end, so the one written to longest ago is the first
+    /// and the one that falls away at <see cref="MaxDevices"/>. The rule of the key still checks the whole value.
+    /// </summary>
+    internal static JsonElement WithLayout(JsonElement? stored, string device, IEnumerable<DeskWindow> windows)
+    {
+        var map = (stored is { } s ? Layouts(s) : null) ?? [];
+        map.RemoveAll(m => m.Device == device);
+        map.Add((device, [.. windows]));
+        using var doc = JsonDocument.Parse(WriteLayouts(map.Count > MaxDevices ? map[^MaxDevices..] : map));
+        return doc.RootElement.Clone();
     }
 }

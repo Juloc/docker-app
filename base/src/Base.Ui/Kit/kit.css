@@ -208,11 +208,11 @@ body:has(:is(textarea, [contenteditable]:not([contenteditable="false"]), input:n
   .page-back { display: block; }
   .shell-main { padding-inline: var(--s6); padding-top: var(--s5); padding-bottom: var(--s6); }
   body:has(.pill-act, .action-bar, .selection-bar) .shell-main { padding-bottom: calc(var(--s7) + 72px); }
-  /* the pill is only a frame: the places stand in the side list, the actions of the page float at the bottom as the bar of actions */
+  /* the pill is only a frame: the places stand in the side list, the actions of the page stand in the bottom right corner of the content */
   .pill { display: contents; }
   .shell-tabs { display: none; }
   .pill-act {
-    position: fixed; z-index: 30; left: calc(var(--side-w) + var(--s3)); right: var(--s3); bottom: var(--s5); margin-inline: auto; width: fit-content; max-width: min(560px, calc(100vw - 24px)); align-self: auto;
+    position: fixed; z-index: 30; left: auto; right: var(--s4); bottom: var(--s5); margin-inline: 0; width: fit-content; max-width: min(560px, calc(100vw - var(--side-w) - var(--s5))); align-self: auto;
     padding: 6px; border-left: 0; gap: var(--s2); border-radius: calc(22px * var(--r-k)); border: 1px solid var(--glass-edge); background: var(--glass-strong); backdrop-filter: var(--blur-bar); -webkit-backdrop-filter: var(--blur-bar); box-shadow: 0 8px 30px -12px var(--glow);
   }
   .pill-act > .icon { display: block; margin-left: var(--s3); color: var(--accent-ink); }
@@ -2520,7 +2520,7 @@ a.row:hover > .chev { transform: translateX(3px); }
 .trio b { font-size: 22px; font-weight: 500; letter-spacing: -0.03em; }
 .trio span { color: var(--text-2); font-size: 12px; }
 .meter { position: relative; height: 6px; margin: 12px 0 2px; border-radius: calc(5px * var(--r-k)); background: var(--accent-soft); overflow: visible; }
-.mfill { height: 100%; border-radius: inherit; background: var(--accent); animation: grow 1s var(--spring) 0.3s backwards; }
+.mfill { height: 100%; max-width: 100%; border-radius: inherit; background: var(--accent); animation: grow 1s var(--spring) 0.3s backwards; }
 .mfill.warnf { background: var(--danger); }
 .meter > i:not(.mfill) { position: absolute; top: -4px; bottom: -4px; width: 2px; border-radius: 1px; background: var(--text-3); }
 .resbox { display: flex; align-items: center; gap: 16px; padding: 16px 18px; border-radius: calc(24px * var(--r-k)); background: var(--glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); box-shadow: var(--sh); transition: transform 0.35s var(--spring), box-shadow 0.35s; }
@@ -2553,6 +2553,8 @@ a.row:hover > .chev { transform: translateX(3px); }
 /* ---- the pill of a phone: one floating box above the gesture bar, the places as round icon buttons, the current one the colour itself; the "+" and "⋯" of the page at its end ---- */
 .pill { position: fixed; z-index: 30; bottom: calc(16px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); max-width: calc(100vw - 24px); height: auto; margin: 0; display: flex; align-items: center; gap: 4px; padding: 6px; border: 0; border-radius: var(--r-btn); background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 18px 40px -18px oklch(from var(--shc) l c h / 0.55), 0 2px 8px -4px oklch(from var(--shc) l c h / 0.2); }
 .pill.inline { position: relative; z-index: auto; bottom: auto; left: auto; transform: none; margin-inline: auto; width: fit-content; }
+/* on a wide screen the pill is no box (the wide rule at the top lost to the rule above: the actions were then placed inside the fixed, translated pill and floated in the middle of the content) */
+@media (min-width: 900px) { .pill:not(.inline) { display: contents; } }
 .shell-tabs { height: auto; }
 .tabs-scroll { height: auto; gap: 4px; padding-inline: 0; -webkit-mask-image: none; mask-image: none; }
 .pill .tab, .pill > a { display: grid; place-items: center; flex: none; width: 50px; height: 46px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-btn); color: var(--text-2); text-decoration: none; cursor: pointer; transition: color 0.25s, background 0.35s var(--spring), transform 0.3s var(--spring); }
@@ -3399,6 +3401,20 @@ a.ftile:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft),
 .fo::backdrop { background: transparent; }
 .fo .ft { margin: var(--s1) 0 var(--s3); text-align: center; font: 600 var(--text-s)/1 var(--font); }
 .fo .tiles { grid-template-columns: 1fr 1fr; }
+/* arranging the grid (decision 392): the forms without script, and what the script of b-grid shows while a tile is dragged. No lines: a drop target is told by tint. */
+.grid-new, .fo-edit { margin-top: var(--s2); }
+.grid-new > summary, .fo-edit > summary { display: flex; align-items: center; min-height: 34px; list-style: none; cursor: pointer; font: 400 var(--text-s)/1.4 var(--font); color: var(--text-2); }
+.grid-new > summary::-webkit-details-marker, .fo-edit > summary::-webkit-details-marker { display: none; }
+.grid-new > summary::marker, .fo-edit > summary::marker { content: ""; }
+.grid-new form, .fo-edit form { padding-top: var(--s2); }
+.grid-pick { position: relative; display: flex; flex-direction: column; max-height: 200px; overflow: auto; }
+.grid-form-foot { display: flex; flex-wrap: wrap; gap: var(--s2); }
+b-grid .tl { touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+b-grid .tl.lifted { opacity: 0.4; }
+b-grid .tl.drop, b-grid .fo.drop { background: color-mix(in oklab, var(--accent) 18%, transparent); transform: scale(1.06); }
+.grid-ghost { position: fixed; inset: auto; left: 0; top: 0; margin: 0; padding: 0; border: 0; background: none; overflow: visible; pointer-events: none; width: 52px; height: 52px; filter: drop-shadow(0 6px 10px var(--sh-3)); }
+.grid-ghost:popover-open { display: block; }
+.grid-ghost .ico { --i: 52px; transform: scale(1.12); }
 
 /* ---------- the desktop shell (SHELL-03, decision 389 parts 4 and 5) ----------
  * From 600 px wide a page with Workspace.Desktop is the desk (DeskFrame): the wall, the menu bar, the windows, the dock; below it the launcher of a phone (Launcher). Frosted glass (--g) for what floats, no lines: a thing is told from
@@ -3479,6 +3495,40 @@ button.d-mb:hover, button.d-mb:focus-visible { background: color-mix(in oklab, v
 .d-grow { flex: 1; }
 .d-wbody { flex: 1; min-height: 0; padding: 12px 14px; overflow: hidden; border-radius: 0 0 14px 14px; }
 .d-demo h2 { margin: 0 0 8px; font: 500 var(--text-l)/1.2 var(--font-head); letter-spacing: -0.015em; }
+/* the windows with script (Desk.js, decision 390): the controls, the edges, the snap preview and the program in its frame. Without script none of it shows. */
+.d-wctl { display: none; order: 9; margin-left: 4px; border-radius: 0 14px 0 0; overflow: hidden; }
+b-desk:defined .d-wctl { display: flex; }
+.d-wc { display: grid; place-items: center; width: 46px; height: 40px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.d-wc:hover, .d-wc:focus-visible { background: var(--surface-3); outline: none; }
+.d-wc .icon { width: 16px; height: 16px; }
+.d-wc.max i { width: 10px; height: 10px; border-radius: 2px; box-shadow: inset 0 0 0 1.5px currentColor; }
+.d-wc.close:hover, .d-wc.close:focus-visible { background: var(--danger); color: var(--on-danger); }
+b-desk:defined .d-wbar { cursor: grab; }
+.d-wbar:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+b-desk.dragging, b-desk.dragging * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+b-desk.dragging iframe { pointer-events: none; }
+.d-rs { position: absolute; z-index: 2; }
+.d-rs[data-edge="n"] { top: -4px; left: 14px; right: 14px; height: 8px; cursor: ns-resize; }
+.d-rs[data-edge="s"] { bottom: -4px; left: 14px; right: 14px; height: 8px; cursor: ns-resize; }
+.d-rs[data-edge="e"] { right: -4px; top: 14px; bottom: 14px; width: 8px; cursor: ew-resize; }
+.d-rs[data-edge="w"] { left: -4px; top: 14px; bottom: 14px; width: 8px; cursor: ew-resize; }
+.d-rs[data-edge="ne"] { top: -4px; right: -4px; width: 16px; height: 16px; cursor: nesw-resize; }
+.d-rs[data-edge="sw"] { bottom: -4px; left: -4px; width: 16px; height: 16px; cursor: nesw-resize; }
+.d-rs[data-edge="nw"] { top: -4px; left: -4px; width: 16px; height: 16px; cursor: nwse-resize; }
+.d-rs[data-edge="se"] { bottom: -4px; right: -4px; width: 16px; height: 16px; cursor: nwse-resize; }
+.d-win.st-max > .d-rs, .d-win.st-left > .d-rs, .d-win.st-right > .d-rs { display: none; }
+.d-win.live > .d-wbody { position: relative; padding: 0; }
+.d-win.live > .d-wbody > iframe { display: block; width: 100%; height: 100%; border: 0; border-radius: 0 0 14px 14px; background: var(--surface); }
+.d-win.live:not(.focus) > .d-wbody::after { content: ""; position: absolute; inset: 0; }     /* the first press on a window behind brings it to the front, not into the program */
+.d-snap { display: none; position: absolute; z-index: 15; pointer-events: none; border-radius: 14px; background: color-mix(in oklab, var(--accent-fill) 22%, transparent); box-shadow: var(--g-edge); }
+.d-snap.left, .d-snap.right, .d-snap.max { display: block; top: 6px; height: calc(100% - 12px); }
+.d-snap.left { left: 6px; width: calc(50% - 9px); }
+.d-snap.right { right: 6px; width: calc(50% - 9px); }
+.d-snap.max { left: 6px; width: calc(100% - 12px); }
+.d-dk[data-running]::after { content: ""; position: absolute; bottom: -7px; width: 5px; height: 5px; border-radius: 50%; background: var(--text); }
+.d-dock.left .d-dk[data-running]::after, .d-dock.right .d-dk[data-running]::after { bottom: auto; top: 50%; translate: 0 -50%; }
+.d-dock.left .d-dk[data-running]::after { left: -9px; }
+.d-dock.right .d-dk[data-running]::after { right: -9px; }
 /* the steps of 5 %: a class per step, because a page may not write a style (SEC-02) */
 .wx-0 { --wx: 0%; } .wx-5 { --wx: 5%; } .wx-10 { --wx: 10%; } .wx-15 { --wx: 15%; } .wx-20 { --wx: 20%; }
 .wx-25 { --wx: 25%; } .wx-30 { --wx: 30%; } .wx-35 { --wx: 35%; } .wx-40 { --wx: 40%; } .wx-45 { --wx: 45%; }
@@ -3570,6 +3620,70 @@ b-context:defined > b-menu > .menu-wrap:not([open]) > summary:not(:focus-visible
 .l-drawer .tiles { grid-template-columns: repeat(4, 1fr); }
 .l-card { display: flex; align-items: center; gap: 14px; margin-top: 10px; padding: 14px 16px; border-radius: 24px; background: var(--surface); box-shadow: var(--lift-1); font: 500 var(--text-m)/1.2 var(--font); }
 .l-card .ico { --i: 40px; }
+
+/* ---------- the app switcher (decision 395, SHELL-03; Switch.js) ----------
+ * The modes are classes of the desk (sw-strip, sw-over, sw-cards, sw-app) and the custom properties --cw --ch --k (the size of a window and the scale of a thumbnail); a window stays where it is in the document, so its frame lives on:
+ * the thumbnail or the card IS the window, scaled by transform. The scale leaves the layout box as it was, the negative margins take the difference back, so a flex row or a wrap places the scaled windows without any arithmetic. The overlay
+ * on the body catches every press: the program behind it never sees one. No line anywhere: the ring of a chosen window is a shadow, the caption is the window's own title bar made large again (size / scale) and without its ground. */
+.d-switch { display: contents; }
+.d-sw-btn { display: none; }
+b-switch:defined ~ .d-bar .d-sw-btn { display: inline-flex; }
+.d-altab, .d-over-empty, .d-clear, .d-homebar { display: none; }
+.d-altab { position: absolute; left: 50%; translate: -50% 0; top: 52px; z-index: 30; gap: 8px; max-width: calc(100% - 32px); padding: 14px; border-radius: 30px; background: var(--g-strong); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--g-edge), var(--lift-3); overflow-x: auto; scrollbar-width: none; }
+.d-desk.sw-strip .d-altab { display: flex; }
+.d-at { display: grid; justify-items: center; align-content: start; gap: 8px; flex: none; width: 92px; padding: 10px 0 9px; border-radius: 20px; font: 500 var(--text-xs)/1.2 var(--font); }
+.d-at .ico { --i: 44px; }
+.d-at > span:last-child { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d-at.min { opacity: 0.6; }
+.d-at.sel { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-ink); }
+.d-at.sel > span:last-child { font-weight: 650; }
+.d-desk.sw-over.sw-empty .d-over-empty, .d-desk.sw-cards.sw-empty .d-over-empty { display: grid; position: absolute; inset: 0; z-index: 21; place-items: center; color: var(--text-2); font: 500 var(--text-m)/1.2 var(--font); pointer-events: none; }
+
+/* a window as a thumbnail or a card: the whole work area (or screen) at the scale --k, in a row that wraps (the overview) or runs sideways (the cards) */
+.d-desk.sw-over .d-work { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 30px; padding: 28px 32px 100px; pointer-events: auto; overflow: hidden; background: var(--scrim); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.d-desk.sw-over .d-widgets, .d-desk.sw-over .d-snap, .d-desk.sw-cards .d-widgets, .d-desk.sw-cards .d-snap { display: none; }
+.d-desk.sw-over .d-work > .d-win, .d-desk.sw-cards .d-work > .d-win {
+  position: relative; left: auto; top: auto; display: flex; flex: none; width: var(--cw); height: var(--ch); min-height: 0; margin: 0 calc((var(--k) - 1) * var(--cw)) calc((var(--k) - 1) * var(--ch)) 0;
+  border-radius: 0; background: none; box-shadow: none; transform-origin: 0 0; transform: scale(var(--k)); scroll-snap-align: center; touch-action: pan-x;
+}
+.d-desk.sw-over .d-win > .d-wbar, .d-desk.sw-cards .d-win > .d-wbar { position: relative; justify-content: center; gap: calc(10px / var(--k)); height: calc(40px / var(--k)); padding: 0; border-radius: 0; background: none; color: var(--text); font-size: calc(var(--text-m) / var(--k)); cursor: default; }
+.d-desk.sw-over .d-win > .d-wbar > b-menu, .d-desk.sw-cards .d-win > .d-wbar > b-menu, .d-desk.sw-over .d-win .d-wbar .d-grow, .d-desk.sw-cards .d-win .d-wbar .d-grow, .d-desk.sw-over .d-win > .d-rs, .d-desk.sw-cards .d-win > .d-rs { display: none; }
+.d-desk.sw-over .d-win .d-wbar b, .d-desk.sw-cards .d-win .d-wbar b { font-size: calc(var(--text-m) / var(--k)); }
+.d-desk.sw-over .d-win .d-wbar .ico, .d-desk.sw-cards .d-win .d-wbar .ico { --i: calc(26px / var(--k)); }
+.d-desk.sw-cards .d-win .d-wbar .d-wctl { display: none; }
+.d-desk.sw-over .d-win .d-wbar .d-wctl { display: flex; position: absolute; right: 0; top: 50%; translate: 0 -50%; }
+.d-desk.sw-over .d-win .d-wbar .d-wc:not([data-act="close"]) { display: none; }
+.d-desk.sw-over .d-win .d-wbar .d-wc[data-act="close"] { width: calc(34px / var(--k)); height: calc(34px / var(--k)); border-radius: 50%; background: var(--g-strong); }
+.d-desk.sw-over .d-win .d-wbar .d-wc .icon { width: calc(16px / var(--k)); height: calc(16px / var(--k)); }
+.d-desk.sw-over .d-win > .d-wbody, .d-desk.sw-cards .d-win > .d-wbody { position: relative; border-radius: calc(14px / var(--k)); background: var(--surface); box-shadow: var(--lift-2); }
+.d-desk.sw-cards .d-win > .d-wbody { border-radius: calc(28px / var(--k)); box-shadow: var(--lift-3); }
+.d-desk.sw-over .d-win.live > .d-wbody > iframe, .d-desk.sw-cards .d-win.live > .d-wbody > iframe { border-radius: inherit; }
+.d-desk.sw-over .d-win > .d-wbody::after, .d-desk.sw-cards .d-win > .d-wbody::after { content: ""; position: absolute; inset: 0; z-index: 3; }
+.d-desk.sw-over .d-win.sw-sel > .d-wbody { box-shadow: 0 0 0 calc(3px / var(--k)) var(--accent-ink), var(--lift-3); }
+.d-desk.sw-over .d-win { cursor: pointer; }
+
+@media (max-width: 599px) {
+  .d-desk.sw-cards, .d-desk.sw-app { --home-h: 26px; display: block; position: fixed; inset: 0; z-index: 45; overflow: hidden; font: 400 var(--text-s)/1.35 var(--font); color: var(--text); }
+  .d-desk.sw-cards { background: color-mix(in oklab, var(--surface-2) 92%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .d-desk.sw-app { background: var(--surface); }
+  .d-desk.sw-cards :is(.d-bar, .d-dock, .d-wall), .d-desk.sw-app :is(.d-bar, .d-dock, .d-wall, .d-widgets, .d-snap) { display: none; }
+  .d-desk.sw-cards .d-work { position: absolute; inset: 0; display: flex; flex-wrap: nowrap; justify-content: flex-start; align-content: stretch; align-items: center; gap: 20px; padding: 0 calc((var(--cw) * (1 - var(--k))) / 2) 60px; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .d-desk.sw-cards .d-work > .d-win { translate: 0 var(--dy, 0px); transition: translate 0.2s ease, opacity 0.2s ease; }
+  .d-desk.sw-cards .d-work > .d-win:not([data-frame]) { display: none; }
+  .d-desk.sw-cards .d-work > .d-win.sw-drag { transition: none; }
+  .d-desk.sw-cards .d-work > .d-win.sw-out { translate: 0 -120%; opacity: 0; }
+  .d-desk.sw-cards .d-clear { display: inline-flex; position: absolute; left: 50%; translate: -50% 0; bottom: calc(var(--home-h) + 40px + env(safe-area-inset-bottom)); z-index: 6; }
+  .d-desk.sw-app .d-work { inset: 0 0 calc(var(--home-h) + env(safe-area-inset-bottom)) 0; padding-top: env(safe-area-inset-top); pointer-events: auto; }
+  .d-desk.sw-app .d-work > .d-win { display: none; }
+  .d-desk.sw-app .d-work > .d-win.focus, .d-desk.sw-app .d-work > .d-win.focus.st-min { display: flex; left: 0; top: 0; width: 100%; height: 100%; min-height: 0; border-radius: 0; box-shadow: none; }
+  .d-desk.sw-app .d-win.focus > .d-wbar, .d-desk.sw-app .d-win.focus > .d-rs { display: none; }
+  .d-desk.sw-app .d-win.focus > .d-wbody, .d-desk.sw-app .d-win.focus > .d-wbody > iframe { border-radius: 0; }
+  .d-desk.sw-cards .d-homebar, .d-desk.sw-app .d-homebar { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; height: calc(var(--home-h) + env(safe-area-inset-bottom)); }
+  .d-desk.sw-app .d-homebar { background: var(--surface); }
+  .d-homebar button { display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border: 0; background: none; touch-action: none; cursor: pointer; }
+  .d-homebar i { display: block; width: 120px; height: 4px; border-radius: 2px; background: var(--text); opacity: 0.7; }
+}
+@media (prefers-reduced-motion: reduce) { .d-desk.sw-cards .d-work > .d-win { transition: none; } }
 
 /* ---------- the variants of cards and lists (COLOR-01, decision 387) ----------
  * The app's default stands on <html> (data-cards, data-lists); a single card or list names its own as a class (v-flat, v-dense, ...), which wins over the default (the default selectors leave out what has a v- class).

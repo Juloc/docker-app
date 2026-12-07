@@ -118,9 +118,9 @@ public readonly record struct ServiceInfo
 /// Where the request comes from: the key of the client address (for lockouts and the list of devices; an IPv6 counts as its /64), the real address itself and the user agent.
 /// <see cref="Ip"/> is the address the connection has after <c>ProxyTrust</c> ran: the forwarded address when the request came from a trusted proxy, else the address of the connection;
 /// never a raw header (an untrusted caller cannot say who it is), null when there is none. A service that must know the real address ("this change would block you out") reads it here.
-/// Set once per request in the <see cref="RequestScope"/>.
+/// <see cref="Device"/> is the mark of the device (the cookie of <see cref="DeviceMark"/>, checked for its shape), null when the request has none: it only says which device of a person asks, never who. Set once per request in the <see cref="RequestScope"/>.
 /// </summary>
-public readonly record struct ClientInfo(string Address, string? UserAgent, string? Ip = null)
+public readonly record struct ClientInfo(string Address, string? UserAgent, string? Ip = null, string? Device = null)
 {
     /// <summary>The text of an address as a person writes it: an IPv4 address inside an IPv6 one (<c>::ffff:192.0.2.1</c>) is the IPv4 address.</summary>
     public static string? Plain(System.Net.IPAddress? address) => address is null ? null : (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();

@@ -9,6 +9,9 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
 {
     public const string DrawerId = "l-drawer", RecentsId = "l-recents";
 
+    /// <summary>Where the script of the drawer's grid posts the folders and the order (<c>POST /api/desk</c>); the desktop passes its own.</summary>
+    public string? SaveTo { get; init; }
+
     /// <summary>The words of the search the page came back with (<c>?q=</c>): the drawer shows, filtered.</summary>
     public string? Query { get; init; }
 
@@ -80,7 +83,7 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
         DeskFrame.OpenPanel(ref h, DrawerId, "l-drawer", "l-shown", open);
         h.Open(Tag.Div); h.Class("l-handle"u8); h.Close(Tag.Div);
         if (open) new LinkButton(action, "common.close", ButtonKind.Quiet) { IconName = Ic.X, IconOnly = true }.Write(ref h);
-        new AppGrid(apps, state, Query, action) { IdPrefix = "l-", ContextMenus = true }.Write(ref h);
+        new AppGrid(apps, state, Query, action) { IdPrefix = "l-", ContextMenus = true, Manage = true, SaveTo = SaveTo }.Write(ref h);
         h.Close(Tag.Div);
     }
 

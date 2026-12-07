@@ -134,7 +134,8 @@ public static class ServiceEndpoints
             var ct = ctx.RequestAborted;
             var scope = ctx.RequestServices.GetRequiredService<RequestScope>();
             scope.Enter();
-            scope.SetClient(clients?.Read(ctx) ?? new ClientInfo(ctx.Connection.RemoteIpAddress?.ToString() ?? "?", request.Headers.UserAgent.ToString(), ClientInfo.Plain(ctx.Connection.RemoteIpAddress)));
+            var client = clients?.Read(ctx) ?? new ClientInfo(ctx.Connection.RemoteIpAddress?.ToString() ?? "?", request.Headers.UserAgent.ToString(), ClientInfo.Plain(ctx.Connection.RemoteIpAddress));
+            scope.SetClient(client with { Device = DeviceMark.Read(request, app) });
             long max = Math.Min(at.MaxBody, ServiceEndpointAttribute.DefaultMaxBody);
 
             if (_info.Area == Area.Door)

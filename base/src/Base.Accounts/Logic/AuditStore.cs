@@ -52,23 +52,23 @@ public sealed class AuditStore(NpgsqlDataSource db, TimeProvider time)
 
     /// <summary>
     /// One line for one call through the tool door (TOOL-05): the person, and in the detail how it came, the client, the tool and the result code (<c>via=token client=Laptop tool=read_items result=ok</c>). Never a value or an answer: the caller passes
-    /// short words and nothing else. For a write that RAN (TOOL-03) two more words: <paramref name="mode"/> (<c>approved</c>, <c>freed</c> or <c>do_and_tell</c>, how it came to run) and <paramref name="id"/>, the id of the thing it made or changed (a Guid
-    /// the app made, never text a person or a model typed), so the person can find it again and an undo knows what to undo. A call that came with the hub's statement also has <paramref name="cli"/>, the id of the client the hub named (<c>cli=ai</c>, after the client's name), and always a <paramref name="mode"/>: how it came to run, or the mode the statement claimed when it did not run. The newest <see cref="KeepToolCalls"/> lines of calls that ran and the newest <see cref="KeepRefusedToolCalls"/> of calls that did not stay, for each person apart (<see cref="ToolCallEvent"/>, <see cref="ToolCallRefusedEvent"/>).
+    /// short words and nothing else. For a write that RAN (TOOL-03) two more words: <paramref name="mode"/> (<c>approved</c>, <c>chat</c>, <c>freed</c> or <c>do_and_tell</c>, how it came to run) and <paramref name="id"/>, the id of the thing it made or changed (a Guid
+    /// the app made, never text a person or a model typed), so the person can find it again and an undo knows what to undo. A call that came with the hub's statement also has <paramref name="cli"/>, the id of the client the hub named (<c>cli=ai</c>, after the client's name), and, in the mode <c>chat</c>, <paramref name="chat"/>, the id of the chat (<c>chat=c-1</c>, after <c>cli</c>; 1 to 64 of letters, digits, <c>-</c> and <c>_</c>, checked by the hub's statement reader), and always a <paramref name="mode"/>: how it came to run, or the mode the statement claimed when it did not run. The newest <see cref="KeepToolCalls"/> lines of calls that ran and the newest <see cref="KeepRefusedToolCalls"/> of calls that did not stay, for each person apart (<see cref="ToolCallEvent"/>, <see cref="ToolCallRefusedEvent"/>).
     /// </summary>
-    public async Task AddToolCallAsync(string userName, string via, string client, string tool, string result, string? ip = null, string? mode = null, Guid? id = null, CancellationToken ct = default, string? cli = null)
+    public async Task AddToolCallAsync(string userName, string via, string client, string tool, string result, string? ip = null, string? mode = null, Guid? id = null, CancellationToken ct = default, string? cli = null, string? chat = null)
     {
-        var (sql, args) = ToolCallStatement(userName, via, client, tool, result, ip, mode, id, cli);
+        var (sql, args) = ToolCallStatement(userName, via, client, tool, result, ip, mode, id, cli, chat);
         await db.ExecAsync(sql, ct, args);
     }
 
     /// <summary>The same line, written inside the transaction of the write it tells about (decision 352): the change and its line commit or roll back together, so a change is never made without its line.</summary>
-    public async Task<long> AddToolCallAsync(SqlTx tx, string userName, string via, string client, string tool, string result, string? ip, string? mode, Guid? id, string? cli, CancellationToken ct)
+    public async Task<long> AddToolCallAsync(SqlTx tx, string userName, string via, string client, string tool, string result, string? ip, string? mode, Guid? id, string? cli, CancellationToken ct, string? chat = null)
     {
-        var (sql, args) = ToolCallStatement(userName, via, client, tool, result, ip, mode, id, cli);
+        var (sql, args) = ToolCallStatement(userName, via, client, tool, result, ip, mode, id, cli, chat);
         return (await tx.QueryAsync(sql, static r => r.GetInt64(0), ct, args))[0];          // the number of the line: the changes of the call (migration 015) name it
     }
 
-    private (string Sql, object?[] Args) ToolCallStatement(string userName, string via, string client, string tool, string result, string? ip, string? mode, Guid? id, string? cli)
+    private (string Sql, object?[] Args) ToolCallStatement(string userName, string via, string client, string tool, string result, string? ip, string? mode, Guid? id, string? cli, string? chat)
     {
         var evt = result == ToolOk ? ToolCallEvent : ToolCallRefusedEvent;
         // ONE statement, so one trip (the door counts it): the new line, and the trim of the older lines of this person and this kind to one fewer than the limit (the new line is not seen by the trim, which runs on the same snapshot)
@@ -78,7 +78,7 @@ public sealed class AuditStore(NpgsqlDataSource db, TimeProvider time)
             , trimmed as (delete from account_audit where event = $3 and user_name = $2 and user_id is not distinct from (select id from person) and id < coalesce((select min(id) from (select id from account_audit where event = $3 and user_name = $2 and user_id is not distinct from (select id from person) order by id desc limit $6) k), 0))
             select id from added
             """, [time.GetUtcNow(), Cut(userName, 40)!, evt,
-            Cut($"via={via} client={client}{(cli is null ? "" : " cli=" + cli)} tool={tool} result={result}{(mode is null ? "" : " mode=" + mode)}{(id is { } made ? " id=" + made.ToString("D") : "")}", 400), Cut(ip, 60),
+            Cut($"via={via} client={client}{(cli is null ? "" : " cli=" + cli)}{(chat is null ? "" : " chat=" + chat)} tool={tool} result={result}{(mode is null ? "" : " mode=" + mode)}{(id is { } made ? " id=" + made.ToString("D") : "")}", 400), Cut(ip, 60),
             (result == ToolOk ? KeepToolCalls : KeepRefusedToolCalls) - 1]);
     }
 
