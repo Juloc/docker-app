@@ -44,6 +44,10 @@ public sealed class StackStore(SecretBox secrets)
     public async ValueTask<StackVersion?> VersionAsync(SqlTx tx, Guid stackId, int version, CancellationToken ct) =>
         (await tx.QueryAsync($"select {VersionColumns} from stack_versions where stack_id = $1 and version = $2", ReadVersion, ct, stackId, version)).FirstOrDefault();
 
+    /// <summary>Every version of a stack, newest first (the settings are opened: the callers carry them over or leave them out, never show them).</summary>
+    public async ValueTask<List<StackVersion>> ListVersionsAsync(SqlScope sql, Guid stackId, CancellationToken ct) =>
+        await sql.QueryAsync($"select {VersionColumns} from stack_versions where stack_id = $1 order by version desc", ReadVersion, ct, stackId);
+
     /// <summary>The newest version below <paramref name="below"/>: the one a way back goes to (null when there is none).</summary>
     public async ValueTask<int?> PreviousVersionAsync(SqlTx tx, Guid stackId, int below, CancellationToken ct) =>
         (await tx.QueryAsync("select max(version) from stack_versions where stack_id = $1 and version < $2", r => r.IsDBNull(0) ? (int?)null : r.GetInt32(0), ct, stackId, below)).FirstOrDefault();

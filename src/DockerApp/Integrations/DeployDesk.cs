@@ -75,6 +75,9 @@ public sealed partial class DeployDesk(
 
     private IReadOnlyDictionary<string, DeployHealth> Health() => healthFile.Read();
 
+    /// <summary>Whether a health row is set for the stack: then an edit rolls out under the guard.</summary>
+    public bool HasHealthRow(string stack) => Health().ContainsKey(stack);
+
     /// <summary>
     /// What a tool or a click may not touch (before any read of the tables): a name that is no stack name; a protected or core stack unless the owner clicked (<paramref name="byClick"/>); the docker app itself, always (it cannot replace its own container
     /// while it runs: the core program does that); a protected or core stack by a plain update, which must be guarded. <paramref name="kind"/> is the kind in the table, once it is known.
@@ -115,6 +118,14 @@ public sealed partial class DeployDesk(
     public async Task<Result<DeployStarted>> UpdateAsync(Actor actor, string? address, string stack, int? version, bool byClick, CancellationToken ct) =>
         await RunAsync(actor, address, stack, "update_stack", Mode.Plain, version, false, byClick, ct);
 
+    /// <summary>
+    /// Rolls out a version that an edit or a way back to an old version has just saved (slice 4, decision 72): a stack with a health row takes it under the guard (which puts the running version back when the new one is not good), any other plainly.
+    /// An edit of ports or settings changes no image, so the guard does not ask for a changed, fixed image here (<c>edit</c>); a database stack still needs its dump when an image changes.
+    /// </summary>
+    private async Task<Result<DeployStarted>> RollOutAsync(Actor actor, string? address, string stack, int version, bool dumpTaken, bool byClick, CancellationToken ct) =>
+        Health().ContainsKey(stack) ? await RunAsync(actor, address, stack, "save_stack_version", Mode.Guarded, version, dumpTaken, byClick, ct, edit: true)
+                                    : await RunAsync(actor, address, stack, "save_stack_version", Mode.Plain, version, false, byClick, ct);
+
     public async Task<Result<DeployStarted>> GuardedAsync(Actor actor, string? address, string stack, int? version, bool dumpTaken, bool byClick, CancellationToken ct) =>
         await RunAsync(actor, address, stack, "update_stack_guarded", Mode.Guarded, version, dumpTaken, byClick, ct);
 
@@ -140,20 +151,31 @@ public sealed partial class DeployDesk(
     private static Error Unsafe(IEnumerable<Finding> refusals) =>
         Error.Conflict("unsafe_compose", "The compose file of this stack breaks a rule: " + string.Join(", ", refusals.Take(10).Select(f => Safe(f.Where, 63) + ":" + Safe(f.Rule, 40))) + ".");
 
-    /// <summary>Looks at a version without deploying it: the words of the file as written, then the file as Compose renders it, checked by <see cref="ComposeCheck"/>. The images of the services come back.</summary>
+    /// <summary>Looks at a Compose text without deploying it: the words of the file as written, then the file as Compose renders it, checked by <see cref="ComposeCheck"/> with the stack's exceptions. An error only when the file cannot be rendered at all; refusals are in the result.</summary>
+    private async Task<(CheckResult? Check, IReadOnlyDictionary<string, string>? Images, Error? Error)> CheckFileAsync(string stack, string composeText, string env, CancellationToken ct)
+    {
+        var words = ComposeCheck.Source(composeText);
+        using var scratch = files.Scratch(stack, composeText, env);
+        var config = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct);
+        if (config.Code is "unavailable" or "timeout") return (null, null, ComposeFailure(config));
+        if (!config.Ok) return (null, null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file."));
+        IReadOnlyList<StackException> grants;
+        await using (var tx = await SqlTx.BeginAsync(db, ct)) grants = await exceptions.GrantsAsync(tx, stack, ct);
+        try
+        {
+            var check = ComposeCheck.Run(config.Output, ComposeContext.For(stack, Protected, grants));
+            return (new CheckResult([.. words, .. check.Refusals], check.Warnings, check.Allowed), ComposeCheck.Images(config.Output), null);
+        }
+        catch (System.Text.Json.JsonException) { return (null, null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file.")); }
+    }
+
+    /// <summary>Looks at a version without deploying it. The images of the services come back.</summary>
     private async Task<(IReadOnlyDictionary<string, string>? Images, Error? Error)> RenderAsync(string stack, StackVersion v, CancellationToken ct)
     {
         if (ComposeCheck.Source(v.Compose) is { Count: > 0 } words) return (null, Unsafe(words));
-        using var scratch = files.Scratch(stack, v.Compose, v.Env);
-        var config = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct);
-        if (config.Code is "unavailable" or "timeout") return (null, ComposeFailure(config));
-        if (!config.Ok) return (null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file."));
-        CheckResult check;
-        IReadOnlyList<StackException> grants;
-        await using (var tx = await SqlTx.BeginAsync(db, ct)) grants = await exceptions.GrantsAsync(tx, stack, ct);
-        try { check = ComposeCheck.Run(config.Output, ComposeContext.For(stack, Protected, grants)); }
-        catch (System.Text.Json.JsonException) { return (null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file.")); }
-        return check.Ok ? (ComposeCheck.Images(config.Output), null) : (null, Unsafe(check.Refusals));
+        var (check, images, error) = await CheckFileAsync(stack, v.Compose, v.Env, ct);
+        if (error is not null) return (null, error);
+        return check!.Ok ? (images, null) : (null, Unsafe(check.Refusals));
     }
 
     private static IReadOnlyList<ImageChange> Differences(IReadOnlyDictionary<string, string> wanted, IReadOnlyDictionary<string, string> running) =>
@@ -170,7 +192,7 @@ public sealed partial class DeployDesk(
 
     private static string NewJob() => Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
 
-    private async Task<Result<DeployStarted>> RunAsync(Actor actor, string? address, string stack, string tool, Mode mode, int? version, bool dumpTaken, bool byClick, CancellationToken ct)
+    private async Task<Result<DeployStarted>> RunAsync(Actor actor, string? address, string stack, string tool, Mode mode, int? version, bool dumpTaken, bool byClick, CancellationToken ct, bool edit = false)
     {
         var guarded = mode != Mode.Plain;
         if (Refuse(stack, byClick, guarded) is { } refused) return refused;
@@ -205,9 +227,9 @@ public sealed partial class DeployDesk(
                 if (running.Rows.Count == 0 || !running.Rows.All(GuardWatch.Fine)) return await Failed(Error.Conflict("not_healthy", "The stack is not healthy now."));
                 if (mode == Mode.Guarded)
                 {
-                    if (changes.Count == 0) return await Failed(Error.Conflict("nothing_to_do", "Nothing changes."));
-                    if (rendered.Images!.Values.Any(r => !ComposeCheck.Pinned(r))) return await Failed(Error.Conflict("unpinned", "An image has no fixed version."));
-                    if (ComposeCheck.HasDatabase(rendered.Images.Values) && !dumpTaken) return await Failed(Error.Conflict("needs_dump", "This stack has a database: take a dump first."));
+                    if (!edit && changes.Count == 0) return await Failed(Error.Conflict("nothing_to_do", "Nothing changes."));
+                    if (!edit && rendered.Images!.Values.Any(r => !ComposeCheck.Pinned(r))) return await Failed(Error.Conflict("unpinned", "An image has no fixed version."));
+                    if ((!edit || changes.Count > 0) && ComposeCheck.HasDatabase(rendered.Images!.Values) && !dumpTaken) return await Failed(Error.Conflict("needs_dump", "This stack has a database: take a dump first."));
                 }
             }
             if (HasNoRoom()) return await Failed(Error.Conflict("no_space", "There is not enough free disk space."));

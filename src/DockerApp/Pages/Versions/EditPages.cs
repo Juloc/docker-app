@@ -1,0 +1,166 @@
+using Base.Core;
+using Base.Service;
+using Base.Ui;
+using DockerApp.Deploy;
+using DockerApp.Machine;
+using DockerApp.Stacks;
+using static DockerApp.Databases.Answers;
+
+namespace DockerApp.Versions;
+
+/// <summary>
+/// Editing a stack's file (slice 4, DECISIONS 58, 72): as a form (the image, the restart rule, the ports, the environment and the volumes of each service) or as the whole text. Either way the next step is the same: "Check" shows what the check says, the difference to
+/// the version that runs and what a roll-out would do; only then "Save and roll out" saves the next version and deploys it (under the guard when the stack has a health check). A file the form cannot hold is offered as text only. Works without script. The settings
+/// (the .env text) are never shown here and stay as they are; a secret in the environment of the file is shown as dots and kept unless a new value is typed.
+/// </summary>
+// the text of a file is up to 700 lines, shown in the box and again in the difference: more than the default 100 kB of HTML; a file is sent back whole (MaxBody)
+[Page("/stacks/{name}/edit", "docker.write", MaxBody = 700_000), Budget(Kb = 300)]
+public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewForm, PreviewStackText previewText, SaveStackVersion save) : Page
+{
+    public const string Mask = "••••";
+    private static readonly string[] Rules = ["", "no", "always", "unless-stopped", "on-failure"];
+
+    private StackFile? _file;
+    private string _name = "", _tab = "form";
+    private EditPreview? _preview;
+    private SaveResult? _saved;
+    private string? _draft;         // the text the person was working on, when a step leads back to the editor
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _name = c.Route("name") ?? "";
+        var result = await c.Run(read, new StackName(_name));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _file = result.Value;
+        _tab = c.Query("tab") == "text" || _file.Why is not null ? "text" : "form";
+    }
+
+    private static List<string> Lines(string text) => [.. text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0)];
+
+    private static EnvEntry Entry(string line)
+    {
+        var eq = line.IndexOf('=');
+        if (eq < 0) return new(line, null);
+        var value = line[(eq + 1)..];
+        return new(line[..eq].Trim(), value == Mask ? null : value);
+    }
+
+    private List<ServiceEdit> Edits(FormData form)
+    {
+        var edits = new List<ServiceEdit>();
+        for (var i = 0; i < _file!.Services.Count; i++)
+        {
+            var s = _file.Services[i];
+            var p = "s" + i + "_";
+            edits.Add(new(s.Name, s.Image.Editable ? form.Get(p + "image") : null, s.Restart.Editable && Rules.Contains(s.Restart.Value) ? form.Get(p + "restart") : null,
+                s.Ports.Editable ? Lines(form.Get(p + "ports")) : null, s.Environment.Editable ? [.. Lines(form.Get(p + "env")).Select(Entry)] : null, s.Volumes.Editable ? Lines(form.Get(p + "volumes")) : null));
+        }
+        return edits;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        int? basis = int.TryParse(form.Get("base"), out var b) ? b : null;
+        switch (form.Get("do"))
+        {
+            case "check_form":
+            {
+                var r = await c.Run(previewForm, new StackFormInput(_name, basis, Edits(form)));
+                if (!r.Ok) return Failed(r.Error!);
+                _preview = r.Value;
+                return PageResult.Render();
+            }
+            case "check_text":
+            {
+                var r = await c.Run(previewText, new StackTextInput(_name, form.Get("compose"), basis));
+                if (!r.Ok) return Failed(r.Error!);
+                _preview = r.Value;
+                return PageResult.Render();
+            }
+            case "back":
+                _draft = form.Get("compose");
+                _tab = "text";
+                return PageResult.Render();
+            case "save":
+            {
+                var r = await c.Run(save, new StackSaveInput(_name, form.Get("compose"), form.Get("note").Trim(), basis, form.Get("dump") == "1"));
+                if (!r.Ok) { _draft = form.Get("compose"); _tab = "text"; return Failed(r.Error!); }
+                if (r.Value.DeployError is null) return PageResult.Redirect("/stacks/" + _name + "?tab=versions", r.Value.Deploy!.Guarded ? "edit.saved_guarded" : "edit.saved");
+                _saved = r.Value;
+                return PageResult.Render();
+            }
+            default: return Failed(Error.Invalid("invalid", "That is not a step of the edit."));
+        }
+    }
+
+    private IComponent ServiceCard(int i, ServiceModel s)
+    {
+        var p = "s" + i + "_";
+        var card = new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new TWith("edit.service", "name", s.Name))).Class("dk-dpanel-h")).Class("panel").Class("dk-svc");
+        var body = new El(Tag.Div).Class("dk-pad").Class("stack");
+        IComponent Locked(string field) => KitParts.Quiet("lock", new TWith("edit.text_only_field", "field", field));
+        body.Add(s.Image.Editable ? new FormControl(p + "image", "edit.image", Form, maxLength: 255, start: s.Image.Value).Raw().Hint("edit.image_hint") : Locked("image"));
+        var standard = Rules.Contains(s.Restart.Value);
+        body.Add(s.Restart.Editable && standard
+            ? new FormSelect(p + "restart", "edit.restart", Form, [.. Rules.Select(r => new Choice(r, "edit.restart." + (r.Length == 0 ? "none" : r)))], s.Restart.Value)
+            : Locked("restart"));
+        body.Add(s.Ports.Editable ? new FormControl(p + "ports", "edit.ports", Form, ControlKind.Multiline, 2000, string.Join('\n', s.Ports.Value)).Hint("edit.ports_hint") : Locked("ports"));
+        body.Add(s.Environment.Editable
+            ? new FormControl(p + "env", "edit.env", Form, ControlKind.Multiline, 8000, string.Join('\n', s.Environment.Value.Select(e => e.Value is null ? e.Name : e.Name + "=" + (ComposeModel.IsSecretName(e.Name) && e.Value.Length > 0 && !e.Value.StartsWith("${", StringComparison.Ordinal) ? Mask : e.Value)))).Hint("edit.env_hint")
+            : Locked("environment"));
+        body.Add(s.Volumes.Editable ? new FormControl(p + "volumes", "edit.volumes", Form, ControlKind.Multiline, 2000, string.Join('\n', s.Volumes.Value)).Hint("edit.volumes_hint") : Locked("volumes"));
+        card.Add(body);
+        return card;
+    }
+
+    private IComponent Editor()
+    {
+        var f = _file!;
+        var tabs = new Tabs("edit.tabs", new NavLink("/stacks/" + _name + "/edit", "edit.tab_form", Current: _tab == "form"), new NavLink("/stacks/" + _name + "/edit?tab=text", "edit.tab_text", Current: _tab == "text")) { Small = true };
+        var basis = new HiddenField("base", f.Row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var cancel = new LinkButton("/stacks/" + _name, "common.cancel", ButtonKind.Quiet);
+        if (_tab == "form")
+        {
+            var parts = new List<IComponent> { basis };
+            for (var i = 0; i < f.Services.Count; i++) parts.Add(ServiceCard(i, f.Services[i]));
+            parts.Add(new El(Tag.Div, new Button("edit.check", ButtonKind.Primary) { IconName = "check", Name = "do", Value = "check_form" }, cancel).Class("form-actions"));
+            return new El(Tag.Div, tabs, new El(Tag.Div, new Form("/stacks/" + _name + "/edit", [.. parts])).Class("dk-edit")).Class("stack");
+        }
+        var intro = f.Why is not null ? new Notice("info", new T("edit.text_only"), new Text(" "), new T("edit.why." + f.Why)) : (IComponent)new Text("");
+        var box = new El(Tag.Section,
+            new El(Tag.Div, new El(Tag.Span, new TWith("edit.file_of", "version", f.Row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)))).Class("dk-dpanel-h"),
+            new El(Tag.Div,
+                new Form("/stacks/" + _name + "/edit?tab=text", basis, new FormControl("compose", "edit.text_label", Form, ControlKind.Multiline, NewVersion.MaxCompose, _draft ?? f.Compose).LabelHidden().Hint("edit.text_hint"),
+                    new El(Tag.Div, new Button("edit.check", ButtonKind.Primary) { IconName = "check", Name = "do", Value = "check_text" }, cancel).Class("form-actions"))).Class("dk-pad").Class("dk-edit").Class("dk-text")).Class("panel");
+        return new El(Tag.Div, tabs, intro, box).Class("stack");
+    }
+
+    private IComponent Review(EditPreview p)
+    {
+        var head = new El(Tag.Div, new El(Tag.Span, new Say("edit.diff_head", ("from", p.BaseVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("added", p.Added.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("removed", p.Removed.ToString(System.Globalization.CultureInfo.InvariantCulture))))).Class("dk-dpanel-h");
+        IComponent diff = p.Added + p.Removed == 0 ? new El(Tag.Div, KitParts.Quiet("info", new T("edit.no_change"))).Class("dk-pad") : new DiffBox(p.Diff, "edit.diff_label");
+        var main = new El(Tag.Div, new El(Tag.Section, head, diff).Class("panel").Class("table-panel"), VersionBodies.Check(p, _name, true)).Class("stack");
+        var form = new List<IComponent> { new HiddenField("base", p.BaseVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)), new HiddenField("compose", p.Compose) };
+        var actions = new El(Tag.Div).Class("form-actions");
+        if (p.Ok)
+        {
+            form.Add(new FormControl("note", "adopt.note", Form, maxLength: 500).Hint("edit.note_hint"));
+            if (p.NeedsDump) form.Add(new FormCheck("dump", "edit.dump_taken", Form));
+            actions.Add(new Button("edit.save_roll", ButtonKind.Primary) { IconName = "check", Name = "do", Value = "save" });
+        }
+        actions.Add(new Button("edit.back", ButtonKind.Quiet) { IconName = "left", Name = "do", Value = "back" });
+        form.Add(actions);
+        var side = new El(Tag.Div, VersionBodies.Effects(p),
+            new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("edit.decide"))).Class("dk-dpanel-h"),
+                new El(Tag.Div, new Form("/stacks/" + _name + "/edit", [.. form]), new El(Tag.P, new T("edit.way_back")).Class("field-hint")).Class("dk-pad")).Class("panel")).Class("stack");
+        return new El(Tag.Div, main, side).Class("dk-grid");
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.TitleOf(_name).Sub(_preview is null ? "edit.sub" : "edit.review_sub").Back(_preview is null ? "/stacks/" + _name : "/stacks/" + _name + "/edit");
+        page.Add(new ProblemNotice(Form.Problem));
+        if (_saved is { } s) page.Add(new Notice("danger", new TWith("edit.saved_not_started", "n", s.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)), new Text(" "), new T("err." + s.DeployError)));
+        page.Add(_preview is not null ? Review(_preview) : Editor());
+    }
+}

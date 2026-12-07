@@ -47,10 +47,10 @@ internal static class AdoptBodies
     }
 
     /// <summary>One finding of the check. A refusal that an exception could allow carries the button "Allow as an exception" when <paramref name="grantFor"/> names the stack (slice 3c, DECISIONS 71); one that an exception already allows says so.</summary>
-    private static IComponent Finding(Finding f, string kind, string? grantFor)
+    internal static IComponent Finding(Finding f, string kind, string? grantFor, string from = "adopt")
     {
         IComponent detail = f.Needs is { } n ? new El(Tag.Div, new Text(n.Short)).Class("mono").Class("quiet") : new Text("");
-        IComponent? allow = kind == "d" && f.Needs is { } need && grantFor is not null ? new LinkButton(DockerApp.Exceptions.ExceptionBodies.AskAddress(grantFor, need, "adopt"), "exceptions.allow", ButtonKind.Tonal) { IconName = "check" } : null;
+        IComponent? allow = kind == "d" && f.Needs is { } need && grantFor is not null ? new LinkButton(DockerApp.Exceptions.ExceptionBodies.AskAddress(grantFor, need, from), "exceptions.allow", ButtonKind.Tonal) { IconName = "check" } : null;
         var text = new El(Tag.Div, new El(Tag.B, new Text(f.Where.Replace(':', ' '))), new Text(" "), new T(kind == "a" ? "adopt.allowed_by" : "compose." + f.Family), detail).Class("t");
         return new El(Tag.Li, new Icon(kind == "d" ? "alert" : kind == "a" ? "check-circle" : "info"), allow is not null ? new El(Tag.Div, text, allow).Class("exc-find") : text).Class(kind);
     }

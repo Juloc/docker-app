@@ -38,3 +38,24 @@ public sealed record LogsInput(string Name, int Lines = 50);
 
 /// <summary>The last lines of a container's log.</summary>
 public sealed record LogLines(IReadOnlyList<string> Lines);
+
+// ---- slice 4: editing a stack and its versions (decision 72)
+
+/// <summary>A new text of a stack's Compose file to be looked at, from the version it starts from (the one that runs when left out).</summary>
+public sealed record StackTextInput(string Stack, string Compose, int? BaseVersion = null);
+
+/// <summary>A new text to save as the next version and roll out: <c>BaseVersion</c> is the version the edit started from (a newer one since is refused: <c>stale_base</c>), <c>DumpTaken</c> says a dump of the database was taken (a guarded update of a stack with one needs it).</summary>
+public sealed record StackSaveInput(string Stack, string Compose, string? Note = null, int? BaseVersion = null, bool DumpTaken = false);
+
+/// <summary>A version to put back as a NEW version (history is never deleted).</summary>
+public sealed record RestoreInput(string Stack, int Version, bool DumpTaken = false);
+
+/// <summary>What a new text would come to: the text itself, what the check says (refusals, warnings, what an exception allows), the images that would change, the difference to the version it starts from, and whether a dump is needed first.</summary>
+public sealed record EditPreview(string Compose, int BaseVersion, IReadOnlyList<DockerApp.Stacks.Finding> Refusals, IReadOnlyList<DockerApp.Stacks.Finding> Warnings, IReadOnlyList<DockerApp.Stacks.Finding> Allowed,
+    IReadOnlyList<ImageChange> Changes, IReadOnlyList<DockerApp.Stacks.DiffLine> Diff, int Added, int Removed, bool NeedsDump, bool Guarded)
+{
+    public bool Ok => Refusals.Count == 0;
+}
+
+/// <summary>What was saved: the number of the new version, and what the roll-out did (a plain update waited and ran, a guarded one started its watch) or why it did not start (the version stays saved).</summary>
+public sealed record SaveResult(int Version, DeployStarted? Deploy, string? DeployError);

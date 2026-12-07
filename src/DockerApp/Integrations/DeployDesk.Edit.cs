@@ -1,0 +1,112 @@
+using Base.Core;
+using Base.Data;
+using DockerApp.Deploy;
+using DockerApp.Stacks;
+
+namespace DockerApp;
+
+// Slice 4 (decision 72): editing a stack as text or form and putting an old version back. The text is checked as any file is checked (ComposeCheck with the stack's exceptions), shown against the version it starts from, saved as the NEXT version
+// (history is never deleted, a way back is a new version too) and rolled out by the same code as every deploy, so the limits, the guard and the lines of the history are the same ones.
+public sealed partial class DeployDesk
+{
+    /// <summary>The note of a version that put an old one back: <c>rollback:N</c> (the page says it in words).</summary>
+    public static string RollbackNote(int version) => "rollback:" + version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>What a new text would come to, without changing anything: the check, the images that would change, the difference to the version it starts from.</summary>
+    public async Task<Result<EditPreview>> PreviewAsync(string stack, string composeText, int? baseVersion, bool byClick, CancellationToken ct)
+    {
+        if (Refuse(stack, byClick) is { } refused) return refused;
+        if (new NewVersion(composeText, "", "", "person", "x").Check() is { } invalid) return invalid;
+        StackVersion? basis;
+        await using (var tx = await SqlTx.BeginAsync(db, ct))
+        {
+            if (await stacks.FindAsync(tx, stack, ct) is not { } row) return Error.NotFound();
+            var wanted = baseVersion ?? row.CurrentVersion;
+            basis = wanted is { } n ? await stacks.VersionAsync(tx, row.Id, n, ct) : null;
+        }
+        if (basis is null) return Error.Conflict("no_baseline", "This stack has no version that runs yet.");
+        var (check, images, error) = await CheckFileAsync(stack, composeText, basis.Env, ct);
+        if (error is not null) return error;
+        var running = await RunningAsync(stack, ct);
+        var changes = running.Error is null ? Differences(images!, running.Images!) : [];
+        var all = LineDiff.Compute(basis.Compose, composeText);
+        var (added, removed) = LineDiff.Counts(all);
+        var guarded = Health().ContainsKey(stack);
+        return new EditPreview(composeText, basis.Version, check!.Refusals, check.Warnings, check.Allowed, changes, LineDiff.Hunks(all), added, removed, guarded && changes.Count > 0 && ComposeCheck.HasDatabase(images!.Values), guarded);
+    }
+
+    /// <summary>
+    /// Saves a new text as the next version and rolls it out. <paramref name="env"/> null: the settings of the version the edit starts from stay as they are (the form and the text view never show them). The version is saved only after the check passed; when the
+    /// roll-out then does not start or fails, the version stays saved (it is in the list and can be rolled out again) and the result says why.
+    /// </summary>
+    public async Task<Result<SaveResult>> SaveAsync(Actor actor, string? address, string stack, string composeText, string? env, string note, int? baseVersion, bool dumpTaken, bool byClick, string action, CancellationToken ct)
+    {
+        if (Refuse(stack, byClick, Health().ContainsKey(stack)) is { } refused) return refused;
+        if (new NewVersion(composeText, env ?? "", note, actor.Kind, actor.Id, actor.Chat).Check() is { } invalid) return invalid;
+        StackRow row;
+        string basisEnv;
+        await using (var tx = await SqlTx.BeginAsync(db, ct))
+        {
+            if (await stacks.FindAsync(tx, stack, ct) is not { } found) return Error.NotFound();
+            row = found;
+            if (row.CurrentVersion is not { } current) return Error.Conflict("no_baseline", "This stack has no version that runs yet.");
+            if (baseVersion is { } b && b != current) return Error.Conflict("stale_base", "The stack has changed since this edit started.");
+            basisEnv = env ?? (await stacks.VersionAsync(tx, row.Id, current, ct))?.Env ?? "";
+        }
+        var (check, _, error) = await CheckFileAsync(stack, composeText, basisEnv, ct);
+        if (error is not null) return error;
+        if (!check!.Ok) return Unsafe(check.Refusals);
+        var number = 0;
+        await InTxAsync(async tx =>
+        {
+            number = await stacks.AddVersionAsync(tx, row.Id, new NewVersion(composeText, basisEnv, note, actor.Kind, actor.Id, actor.Chat), CancellationToken.None);
+            await history.AddAsync(tx, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, action, stack, "version " + number, "ok"), CancellationToken.None);
+        });
+        await NoteAsync(actor.Id, address, "deploy.version_saved", stack + " v" + number);
+        var rolled = await RollOutAsync(actor, address, stack, number, dumpTaken, byClick, ct);
+        return rolled.Ok ? new SaveResult(number, rolled.Value, null) : new SaveResult(number, null, rolled.Error!.Code);
+    }
+
+    /// <summary>Puts an old version back as a NEW version (its file and its settings), checked again as today's rules see it, and rolls it out. Nothing is deleted.</summary>
+    public async Task<Result<SaveResult>> RestoreAsync(Actor actor, string? address, string stack, int version, bool dumpTaken, bool byClick, CancellationToken ct)
+    {
+        if (Refuse(stack, byClick, Health().ContainsKey(stack)) is { } refused) return refused;
+        StackVersion? old;
+        await using (var tx = await SqlTx.BeginAsync(db, ct))
+        {
+            if (await stacks.FindAsync(tx, stack, ct) is not { } row) return Error.NotFound();
+            if (row.CurrentVersion == version) return Error.Conflict("already_current", "This version runs now.");
+            old = await stacks.VersionAsync(tx, row.Id, version, ct);
+        }
+        return old is null ? Error.NotFound() : await SaveAsync(actor, address, stack, old.Compose, old.Env, RollbackNote(version), null, dumpTaken, byClick, "stack.version_restore", ct);
+    }
+
+    /// <summary>
+    /// What the form comes to as text: the file of the version the edit starts from with the touched fields changed (<see cref="ComposeModel.Apply"/>). A wrong field answers with the names the form gives its fields (<c>s0_image</c>: the first service, its image),
+    /// every wrong one at once (FORM-02). A file that the form cannot hold is <c>text_only</c>.
+    /// </summary>
+    public async Task<Result<string>> FormToTextAsync(string stack, int? baseVersion, IReadOnlyList<ServiceEdit> edits, CancellationToken ct)
+    {
+        StackVersion? basis;
+        await using (var tx = await SqlTx.BeginAsync(db, ct))
+        {
+            if (await stacks.FindAsync(tx, stack, ct) is not { } row) return Error.NotFound();
+            var wanted = baseVersion ?? row.CurrentVersion;
+            basis = wanted is { } n ? await stacks.VersionAsync(tx, row.Id, n, ct) : null;
+        }
+        if (basis is null) return Error.Conflict("no_baseline", "This stack has no version that runs yet.");
+        if (ComposeModel.Parse(basis.Compose).Model is not { } model) return Error.Conflict("text_only", "This file can only be edited as text.");
+        var names = model.Services.Select(s => s.Name).ToList();
+        var fields = new Validator();
+        var text = model.Apply(edits);
+        if (text.Text is not null) return text.Text;
+        // find every wrong field, not only the first: apply each field of each edit on its own
+        foreach (var edit in edits)
+        {
+            var index = names.IndexOf(edit.Name);
+            foreach (var (field, single) in new (string, ServiceEdit)[] { ("image", new(edit.Name, Image: edit.Image)), ("restart", new(edit.Name, Restart: edit.Restart)), ("ports", new(edit.Name, Ports: edit.Ports)), ("environment", new(edit.Name, Environment: edit.Environment)), ("volumes", new(edit.Name, Volumes: edit.Volumes)) })
+                if (model.Apply([single]) is { Text: null, Code: { } code }) fields.Fail("s" + index + "_" + field, code == "required" ? Validator.Required : Validator.NotValid);
+        }
+        return fields.Error ?? Error.Invalid("invalid", "That cannot be written.");
+    }
+}

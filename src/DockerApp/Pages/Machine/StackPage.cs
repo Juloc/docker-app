@@ -5,20 +5,22 @@ using DockerApp.Databases;
 using DockerApp.Exceptions;
 using DockerApp.History;
 using DockerApp.Stacks;
+using DockerApp.Versions;
 
 namespace DockerApp.Machine;
 
 /// <summary>
 /// One stack: its state, its containers with their load and their buttons, its volumes, and at the side its address, its database and its version; the last lines of a log arrive after the page as a deferred part. The three actions for the
 /// whole stack (restart, start, stop): start is one click, a stop and a restart are asked once on a page of their own (<see cref="StackConfirmPage"/>, DECISIONS 52, 53, 67; no step-up). A post starts the action as a background job and leads
-/// to its page. The tab "History" (slice 3a, <c>?tab=history</c>) lists what was done to the stack, the tab "Exceptions" (slice 3c, <c>?tab=exceptions</c>) what the owner allowed it beyond the rules; the tabs Edit and Versions come with slice 4.
+/// to its page. The tab "History" (slice 3a, <c>?tab=history</c>) lists what was done to the stack, the tab "Exceptions" (slice 3c, <c>?tab=exceptions</c>) what the owner allowed it beyond the rules; the tab "Versions" (slice 4, <c>?tab=versions</c>) lists the versions of its file, and "Edit" leads to the edit page.
 /// </summary>
 [Page("/stacks/{name}", "docker.read", MaxBody = 4096)]
-public sealed class StackPage(ReadStackDetail read, ReadHistory readHistory, ReadExceptions readExceptions, StartAction start, TimeProvider time) : Page
+public sealed class StackPage(ReadStackDetail read, ReadHistory readHistory, ReadExceptions readExceptions, ReadStackVersions readVersions, StartAction start, TimeProvider time) : Page
 {
     private StackDetail? _detail;
     private HistoryPageView? _history;
     private ExceptionList? _exceptions;
+    private VersionList? _versions;
     private string _tab = "overview";
     private bool _canWrite;
     private string _name = "";
@@ -30,7 +32,14 @@ public sealed class StackPage(ReadStackDetail read, ReadHistory readHistory, Rea
         var result = await c.Run(read, new StackName(_name));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _detail = result.Value;
-        _tab = c.Query("tab") is "history" or "exceptions" ? c.Query("tab")! : "overview";
+        _tab = c.Query("tab") is "history" or "exceptions" or "versions" ? c.Query("tab")! : "overview";
+        if (_tab == "versions")
+        {
+            var listed = await c.Run(readVersions, new StackName(_name));
+            if (!listed.Ok) { c.Fail(listed.Error!); return; }
+            _versions = listed.Value;
+            return;
+        }
         if (_tab == "exceptions")
         {
             var held = await c.Run(readExceptions, new StackName(_name));
@@ -59,8 +68,13 @@ public sealed class StackPage(ReadStackDetail read, ReadHistory readHistory, Rea
         page.Sub(apps ? "stack.sub_apps" : "stack.sub").Back("/stacks");
         page.Add(new ProblemNotice(Form.Problem));
         if (_canWrite && _detail!.Line.CanAct) page.Add(ActionButtons.Write("/stacks/" + _name, "stack.actions_note"));
-        page.Add(new Tabs("stack.tabs", new NavLink("/stacks/" + _name, "stack.tab_overview", Current: _tab == "overview"), new NavLink("/stacks/" + _name + "?tab=history", "stack.tab_history", Current: _tab == "history"),
-            new NavLink("/stacks/" + _name + "?tab=exceptions", "stack.tab_exceptions", Current: _tab == "exceptions")) { Small = true });
+        var tabs = new List<NavLink> { new("/stacks/" + _name, "stack.tab_overview", Current: _tab == "overview") };
+        if (_canWrite) tabs.Add(new("/stacks/" + _name + "/edit", "stack.tab_edit"));
+        tabs.Add(new("/stacks/" + _name + "?tab=versions", "stack.tab_versions", Current: _tab == "versions"));
+        tabs.Add(new("/stacks/" + _name + "?tab=history", "stack.tab_history", Current: _tab == "history"));
+        tabs.Add(new("/stacks/" + _name + "?tab=exceptions", "stack.tab_exceptions", Current: _tab == "exceptions"));
+        page.Add(new Tabs("stack.tabs", [.. tabs]) { Small = true });
+        if (_tab == "versions") { page.Add(VersionBodies.List(_versions!, _canWrite)); return; }
         if (_tab == "exceptions") { page.Add(DockerApp.Exceptions.ExceptionBodies.List(_exceptions!, _canWrite)); return; }
         if (_tab == "history")
         {
