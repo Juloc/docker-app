@@ -274,10 +274,10 @@ public class EventTests
     public async Task A_kind_that_is_switched_off_writes_its_line_but_sends_no_message()
     {
         await using var fake = new FakeEngine();
-        fake.EventScripts.Enqueue([FakeEngine.Event("die", "demo-web-1", 1, Now(), exit: 1), FakeEngine.Hold]);
+        fake.EventScripts.Enqueue([FakeEngine.Hold]);
         await using var kit = await StartAsync(fake);
         await kit.App.Services.GetRequiredService<Base.Web.Settings.SettingsStore>().SetInstanceAsync(EventRules.PushCrashKey, "false", TestContext.Current.CancellationToken);
-        // the stream is opened once; the script above is taken by it at once, so the setting is read by the next event: send it through the processor, as the follower does
+        // no event before the setting: the processor keeps its settings for 30 seconds, so an event of the stream that a slow runner handled first would have kept "on" (dev was red on CI); the event goes through the processor, as the follower sends it
         var processor = kit.App.Services.GetRequiredService<EventProcessor>();
         await processor.HandleAsync(new EngineEvent("container", "die", FakeEngine.ContainerId(2), "demo-db-1", Now(), "demo", null, 1), TestContext.Current.CancellationToken);
         Assert.True(await UntilAsync(async () => await CountAsync(kit, "action = 'event.crash' and target = 'demo-db-1'") == 1));
