@@ -1364,4 +1364,4 @@ aitool.close_terminal.title = Close a terminal
 aitool.close_terminal.text = Closes a terminal the AI opened and ends its shell.
 nav.more = More
 more.title = More
-more.sub = The places that are not in the bar below.
+more.sub = Further places.

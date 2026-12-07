@@ -51,7 +51,8 @@ public static class DockerAppHost
             new("/history", "nav.history", "clock", "docker.read"),
             new("/databases", "nav.databases", "database", "docker.read"),
             // the phone's bar is five places (app.css hides the others there); this one leads to the rest and stays out of the wide screen's side list
-            new("/more", "nav.more", "more", "docker.read"),
+            // Also: the pages reached through it, so the phone's bar marks "More" on them (the longest path wins, a tie goes to the earlier place: the lists above keep their own pages). /settings itself stays with its own place: a tie there would take the mark from it on the wide screen.
+            new("/more", "nav.more", "more", "docker.read", Also: ["/adopt", "/settings/copies", "/settings/updates", "/settings/events", "/settings/terminal", "/settings/caddy", "/settings/connections", "/settings/installation", "/settings/proxy"]),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
             // how long the copies are kept (decision 62); in the person menu only, like the base's own settings pages
             new("/settings/copies", "copies.settings.title", "disk", BasePermissions.Settings, MenuOnly: true),
