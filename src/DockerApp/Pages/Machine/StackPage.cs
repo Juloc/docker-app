@@ -29,10 +29,10 @@ public sealed class StackPage(ReadStackDetail read, ReadHistory readHistory, Rea
     {
         _name = c.Route("name") ?? "";
         _canWrite = c.Allows("docker.write");
-        var result = await c.Run(read, new StackName(_name));
+        _tab = c.Query("tab") is "history" or "exceptions" or "versions" ? c.Query("tab")! : "overview";
+        var result = await c.Run(read, new StackName(_name, _tab == "overview"));            // only the overview tab shows what needs a look: the other tabs keep their trips
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _detail = result.Value;
-        _tab = c.Query("tab") is "history" or "exceptions" or "versions" ? c.Query("tab")! : "overview";
         if (_tab == "versions")
         {
             var listed = await c.Run(readVersions, new StackName(_name));
@@ -140,7 +140,7 @@ public sealed class StackPart(ReadStackDetail read) : Part
     public override async ValueTask Load(PageContext c)
     {
         _canWrite = c.Allows("docker.write");
-        var result = await c.Run(read, new StackName(c.Route("name") ?? ""));
+        var result = await c.Run(read, new StackName(c.Route("name") ?? "", true));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _detail = result.Value;
     }

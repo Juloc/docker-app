@@ -1,38 +1,47 @@
 using Base.Core;
 using Base.Service;
 using DockerApp.Docker;
+using DockerApp.Events;
 using DockerApp.Stacks;
 
 namespace DockerApp.Machine;
 
-/// <summary>The filter of the stack list: a kind (family, foreign, core) and a word in the name. Both come from the address, so the page works without script.</summary>
-public sealed record StackFilter(string? Kind = null, string? Query = null);
+/// <summary>The filter of the stack list: a kind (family, foreign, core) and a word in the name (both come from the address, so the page works without script), and whether the open events and failed updates are wanted too (the first page asks, the list does not: it keeps its trips).</summary>
+public sealed record StackFilter(string? Kind = null, string? Query = null, bool Needs = false);
 
 /// <summary>
 /// The first page and the page of the stacks in one read: the last look at the machine and at the load (from memory), the app's own table of stacks (one read of the request's connection) and the protected list of the machine. Nothing
 /// here asks Docker. A page that shows the load says so, and the worker then looks every 5 seconds (DECISIONS 35).
 /// </summary>
 [NoTool("it only feeds the pages")]
-public sealed class ReadOverview(MachineSnapshot machine, LoadSnapshot load, StackStore stacks, DockerAccess docker) : Service<StackFilter, OverviewView>
+public sealed class ReadOverview(MachineSnapshot machine, LoadSnapshot load, StackStore stacks, DockerAccess docker, EventStore events, TimeProvider time) : Service<StackFilter, OverviewView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
 
     protected override Error? Validate(StackFilter input) => input.Query is { Length: > 80 } ? Error.Invalid("invalid", "That search is too long.") : null;
 
+    /// <summary>What needs a look besides the live state (slice 7): the open events, but not those of a container that the live list already shows, and the failed updates that are held back (one read of the request's connection).</summary>
+    internal static async ValueTask<NeedList> NeedsAsync(EventStore events, Base.Data.SqlScope sql, IReadOnlyList<LookItem> look, DateTimeOffset now, CancellationToken ct)
+    {
+        var all = await events.NeedsAsync(sql, now, ct);
+        return all with { Events = EventRules.Shown(all.Events, look) };
+    }
+
     protected override async ValueTask<Result<OverviewView>> Run(Call<StackFilter> c)
     {
         load.Touch();
         var view = machine.Current;
-        return OverviewBuild.Overview(view, load.Current, await stacks.ListAsync(c.Sql, c.Ct), docker.Shielded(view), OverviewBuild.ParseKind(c.In.Kind), c.In.Query);
+        var built = OverviewBuild.Overview(view, load.Current, await stacks.ListAsync(c.Sql, c.Ct), docker.Shielded(view), OverviewBuild.ParseKind(c.In.Kind), c.In.Query);
+        return c.In.Needs ? built with { Needs = await NeedsAsync(events, c.Sql, built.Look, time.GetUtcNow(), c.Ct) } : built;
     }
 }
 
-/// <summary>The name of a stack.</summary>
-public sealed record StackName(string Name);
+/// <summary>The name of a stack, and for its page whether the open events and failed updates of the stack are wanted too (only its overview tab shows them).</summary>
+public sealed record StackName(string Name, bool WithNeeds = false);
 
 /// <summary>One stack with its containers, their load, its volumes and its row of the app's table; not found when no container of it is shown.</summary>
 [NoTool("it only feeds the page of a stack")]
-public sealed class ReadStackDetail(MachineSnapshot machine, LoadSnapshot load, StackStore stacks, DockerAccess docker) : Service<StackName, StackDetail>
+public sealed class ReadStackDetail(MachineSnapshot machine, LoadSnapshot load, StackStore stacks, DockerAccess docker, EventStore events, TimeProvider time) : Service<StackName, StackDetail>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
 
@@ -45,6 +54,7 @@ public sealed class ReadStackDetail(MachineSnapshot machine, LoadSnapshot load, 
         if (StackMath.Find(view, c.In.Name) is not { } stack) return Error.NotFound();
         var rows = await stacks.ListAsync(c.Sql, c.Ct);
         var now = load.Current;
-        return new StackDetail(view.Error, OverviewBuild.Line(stack, now, rows, docker.Shielded(view)), stack, now.Containers, now.Host, OverviewBuild.VolumesOf(stack.Name, view.Storage), rows.FirstOrDefault(r => r.Name == stack.Name));
+        return new StackDetail(view.Error, OverviewBuild.Line(stack, now, rows, docker.Shielded(view)), stack, now.Containers, now.Host, OverviewBuild.VolumesOf(stack.Name, view.Storage), rows.FirstOrDefault(r => r.Name == stack.Name),
+            c.In.WithNeeds ? (await ReadOverview.NeedsAsync(events, c.Sql, Attention.Of(view), time.GetUtcNow(), c.Ct)).Of(stack.Name == StackMath.Apps ? null : stack.Name) : NeedList.Empty);
     }
 }

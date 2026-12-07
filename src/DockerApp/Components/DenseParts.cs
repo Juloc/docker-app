@@ -1,4 +1,6 @@
 using Base.Ui;
+using DockerApp.Events;
+using DockerApp.History;
 using DockerApp.Machine;
 
 namespace DockerApp;
@@ -267,19 +269,31 @@ public sealed class LoadPanel(string titleKey, LoadUnit unit, SeriesView? series
     }
 }
 
-/// <summary>The list of what needs a look: for each container an icon, its name, why and in which stack, and a link to look at it. Nothing to look at is a quiet line with a tick.</summary>
-public sealed class LookList(IReadOnlyList<LookItem> items) : IComponent
+/// <summary>
+/// The list of what needs a look: for each container that is not in order an icon, its name, why and in which stack, and a link to look at it; then (slice 7) what Docker told that nobody has marked as seen (a crash, an out-of-memory kill, a failing
+/// health check, a restart loop, with how often) and the failed updates that the window holds back. A person who may write marks an event as seen with one button (a form, no script). Nothing to look at is a quiet line with a tick.
+/// </summary>
+public sealed class LookList(IReadOnlyList<LookItem> items, NeedList needs, bool canWrite) : IComponent
 {
     private static string Reason(LookReason r) => r switch
     {
         LookReason.Unhealthy => "look.unhealthy", LookReason.Crashed => "look.crashed", LookReason.OutOfMemory => "look.oom", LookReason.Restarting => "look.restarting", LookReason.Paused => "look.paused", _ => "look.other",
     };
 
+    private static string EventIcon(EventKind k) => k switch { EventKind.Oom => "memory", EventKind.RestartLoop => "refresh", _ => "alert" };
+
+    private static void Where(ref Html h, string? stack)
+    {
+        h.Text(" · ");
+        if (stack is null || stack == StackMath.Apps) h.T("stack.apps"); else h.Text(stack);
+    }
+
     public void Write(ref Html h)
     {
+        var count = items.Count + needs.Count;
         h.Open(Tag.Section); h.Class("panel"u8); h.Class("ov-need"u8);
-        h.Open(Tag.Div); h.Class("dk-dpanel-h"u8); h.Open(Tag.Span); h.T("look.title"); if (items.Count > 0) { h.Text(" ("); h.Number(items.Count); h.Text(")"); } h.Close(Tag.Span); h.Close(Tag.Div);
-        if (items.Count == 0)
+        h.Open(Tag.Div); h.Class("dk-dpanel-h"u8); h.Open(Tag.Span); h.T("look.title"); if (count > 0) { h.Text(" ("); h.Number(count); h.Text(")"); } h.Close(Tag.Span); h.Close(Tag.Div);
+        if (count == 0)
         {
             h.Open(Tag.P); h.Class("quiet"u8); Icon.Write(ref h, "check-circle"); h.T("look.none"); h.Close(Tag.P);
             h.Close(Tag.Section);
@@ -293,9 +307,34 @@ public sealed class LookList(IReadOnlyList<LookItem> items) : IComponent
             Icon.Write(ref h, item.Reason switch { LookReason.OutOfMemory => "memory", LookReason.Restarting => "refresh", LookReason.Paused => "pause", _ => "alert" });
             h.Open(Tag.Div); h.Class("t"u8);
             h.Open(Tag.A); h.SetUrl(Attr.Href, "/containers/", item.Container.Name); h.Text(item.Container.Name); h.Close(Tag.A);
-            h.Open(Tag.Span); h.T(Reason(item.Reason)); h.Text(" · "); if (item.Stack == StackMath.Apps) h.T("stack.apps"); else h.Text(item.Stack); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.T(Reason(item.Reason)); Where(ref h, item.Stack); h.Close(Tag.Span);
             h.Close(Tag.Div);
             h.Open(Tag.A); h.Class("rm"u8); h.SetUrl(Attr.Href, "/containers/", item.Container.Name); h.T("look.see"); h.Close(Tag.A);
+            h.Close(Tag.Li);
+        }
+        foreach (var e in needs.Events.Take(Math.Max(0, 12 - items.Count)))
+        {
+            h.Open(Tag.Li); h.Class(EventRules.Severity(e.Kind) == "danger" ? "d" : "w");
+            Icon.Write(ref h, EventIcon(e.Kind));
+            h.Open(Tag.Div); h.Class("t"u8);
+            h.Open(Tag.A); h.SetUrl(Attr.Href, "/containers/", e.Container); h.Text(e.Container); h.Close(Tag.A);
+            h.Open(Tag.Span); h.T("look.ev." + EventRules.Word(e.Kind)); Where(ref h, e.Stack);
+            if (e.Times > 1) { h.Text(" · ×"); h.Number(e.Times); }
+            h.Text(" · "); h.Ago(e.At); h.Close(Tag.Span);
+            h.Close(Tag.Div);
+            if (canWrite) PostButton.Write(ref h, "/events/" + e.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/seen", "look.seen", ButtonKind.Quiet, "check");
+            else { h.Open(Tag.A); h.Class("rm"u8); h.SetUrl(Attr.Href, "/containers/", e.Container); h.T("look.see"); h.Close(Tag.A); }
+            h.Close(Tag.Li);
+        }
+        foreach (var u in needs.Updates.Take(Math.Max(0, 12 - items.Count - needs.Events.Count)))
+        {
+            h.Open(Tag.Li); h.Class("w"u8);
+            Icon.Write(ref h, "upload");
+            h.Open(Tag.Div); h.Class("t"u8);
+            h.Open(Tag.A); h.SetUrl(Attr.Href, "/stacks/", u.Stack); h.Text(u.Stack); h.Close(Tag.A);
+            h.Open(Tag.Span); h.T("look.update_failed"); h.Text(" · "); h.T("history.result." + (HistoryRules.Failures.Contains(u.Result) ? u.Result : "failed")); h.Text(" · "); h.Ago(u.At); h.Close(Tag.Span);
+            h.Close(Tag.Div);
+            h.Open(Tag.A); h.Class("rm"u8); h.Set(Attr.Href, "/updates"); h.T("look.see"); h.Close(Tag.A);
             h.Close(Tag.Li);
         }
         h.Close(Tag.Ul);

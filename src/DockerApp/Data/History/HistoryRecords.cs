@@ -4,7 +4,7 @@ namespace DockerApp.History;
 public sealed record HistoryIn(string? Filter = null, string? Stack = null, string? Cursor = null, int Limit = 50);
 
 /// <summary>One line of the history and what the copy of it says: its size, and whether it can still be used to undo it.</summary>
-public sealed record HistoryLine(long Id, DateTimeOffset At, string WhoKind, string WhoId, string? Chat, string Action, string? Stack, string? Target, string Result, Guid? CopyId, string? UndoState, long CopySize, bool CopyUsable)
+public sealed record HistoryLine(long Id, DateTimeOffset At, string WhoKind, string WhoId, string? Chat, string Action, string? Stack, string? Target, string Result, Guid? CopyId, string? UndoState, long CopySize, bool CopyUsable, int Times = 1)
 {
     /// <summary>Whether the button "Undo" is shown: the line named a copy of what was lost, nothing was restored yet and the copy is still there.</summary>
     public bool CanUndo => CopyId is not null && UndoState == "available" && CopyUsable;
