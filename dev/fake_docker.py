@@ -31,14 +31,17 @@ def digest(n):
     return _sha("image-digest-%d" % n)
 
 
+# where the shop project was started from (dev/demo.sh mounts a folder with its file as the import root, so the take-over finds it; demo has none recorded: it is rebuilt)
+SHOP_FILE = {"com.docker.compose.project.working_dir": "/opt/stacks/shop", "com.docker.compose.project.config_files": "/opt/stacks/shop/compose.yml"}
+
 # (n, name, labels, image reference, image id n, status, health, started)
 CONTAINERS = [
     (1, "/demo-web-1", {"com.docker.compose.project": "demo", "com.docker.compose.service": "web", "com.docker.compose.depends_on": "db:service_started:false"}, "registry.example.com/demo/web@" + digest(1), 1, "running", "healthy"),
     (2, "/demo-db-1", {"com.docker.compose.project": "demo", "com.docker.compose.service": "db"}, "postgres:18", 2, "running", "healthy"),
     (3, "/app-todo-g1", {"io.julos.kind": "app", "io.julos.app": "todo", "io.julos.gen": "1"}, "registry.example.com/todo@" + digest(3), 3, "running", "unhealthy"),
-    (4, "/shop-worker-1", {"com.docker.compose.project": "shop", "com.docker.compose.service": "worker"}, "registry.example.com/shop/worker@" + digest(4), 4, "exited", None),
-    (7, "/shop-web-1", {"com.docker.compose.project": "shop", "com.docker.compose.service": "web"}, "registry.example.com/shop/web@" + digest(7), 7, "running", "healthy"),
-    (8, "/shop-db-1", {"com.docker.compose.project": "shop", "com.docker.compose.service": "db"}, "postgres:18", 2, "running", "healthy"),
+    (4, "/shop-worker-1", {"com.docker.compose.project": "shop", "com.docker.compose.service": "worker", **SHOP_FILE}, "registry.example.com/shop/worker@" + digest(4), 4, "exited", None),
+    (7, "/shop-web-1", {"com.docker.compose.project": "shop", "com.docker.compose.service": "web", **SHOP_FILE}, "registry.example.com/shop/web@" + digest(7), 7, "running", "healthy"),
+    (8, "/shop-db-1", {"com.docker.compose.project": "shop", "com.docker.compose.service": "db", **SHOP_FILE}, "postgres:18", 2, "running", "healthy"),
     # the app's own container (its hostname is the short id; dev/demo.sh gives that id as DOCKER_SELF_ID): its whole project is protected
     (11, "/filter-1", {"com.docker.compose.project": "filterstack", "com.docker.compose.service": "filter"}, "registry.example.com/filter@" + digest(11), 11, "running", "healthy"),
     (9, "/app-notes-g2", {"io.julos.kind": "app", "io.julos.app": "notes", "io.julos.gen": "2"}, "registry.example.com/notes@" + digest(9), 9, "running", "healthy"),

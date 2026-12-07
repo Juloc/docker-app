@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using DockerApp.Adopt;
 using DockerApp.Machine;
 
 namespace DockerApp.Docker;
@@ -191,6 +192,28 @@ public sealed class DockerEngine : IDisposable
     /// <summary>The settings of one container (the environment as names only, see <see cref="EngineParse.Details"/>).</summary>
     public Task<EngineReply<ContainerDetails>> InspectDetailsAsync(string nameOrId, CancellationToken ct) =>
         EngineNames.IsPlain(nameOrId) ? GetAsync("/containers/" + Uri.EscapeDataString(nameOrId) + "/json", "", ReadLimit, j => j.ValueKind == JsonValueKind.Object ? EngineParse.Details(j) : null, ct) : Task.FromResult(EngineReply<ContainerDetails>.Failed("bad_value"));
+
+    /// <summary>One container by its name or id, with what a rebuilt Compose file needs of it and of its image (see <see cref="EngineParse.Rebuild"/>; no value of the environment is kept). A missing image is not a failure: nothing is then taken for the image's own.</summary>
+    public async Task<EngineReply<RebuildService>> InspectRebuildAsync(string nameOrId, CancellationToken ct)
+    {
+        if (!EngineNames.IsPlain(nameOrId)) return EngineReply<RebuildService>.Failed("bad_value");
+        var one = await GetAsync("/containers/" + Uri.EscapeDataString(nameOrId) + "/json", "", ReadLimit, j => j.ValueKind == JsonValueKind.Object ? new JsonBox(j.Clone()) : null, ct);
+        return one.Ok ? await RebuildFromAsync(one.Value!.Json, ct) : one.Carry<RebuildService>();
+    }
+
+    private sealed record JsonBox(JsonElement Json);
+
+    private async Task<EngineReply<RebuildService>> RebuildFromAsync(JsonElement container, CancellationToken ct)
+    {
+        JsonElement image = default;
+        if (container.TryGetProperty("Image", out var id) && id.ValueKind == JsonValueKind.String && id.GetString() is { } imageId && EngineParse.ImageId().IsMatch(imageId))
+        {
+            var got = await GetAsync("/images/" + Uri.EscapeDataString(imageId) + "/json", "", ReadLimit, j => j.ValueKind == JsonValueKind.Object ? new JsonBox(j.Clone()) : null, ct);
+            if (got.Ok) image = got.Value!.Json;
+            else if (got.Code is not ("not_found" or "refused" or "bad_answer")) return got.Carry<RebuildService>();
+        }
+        return EngineParse.Rebuild(container, image) is { } found ? EngineReply<RebuildService>.Done(found) : EngineReply<RebuildService>.Failed("bad_answer");
+    }
 
     /// <summary>One image by its id (<c>sha256:</c> and 64 hex characters).</summary>
     public Task<EngineReply<ImageFacts>> InspectImageAsync(string imageId, CancellationToken ct) =>

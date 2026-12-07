@@ -83,3 +83,8 @@ Built: `/containers` (all shown containers; chips All, Running, Stopped, Needs a
 - **Visible containers** are still those with a family label or a Compose project (decision 39); a container with neither is not shown, here too.
 - **Left for later:** the terminal button (slice 9), remove container, pull and remove image, delete volume (slice 3), History (slice 3 writes it).
 
+
+## Slice 2: what was built, and what is left
+
+- **Done (2026-12-07):** `/adopt` (the list) and `/adopt/<project>` (file with line numbers, the check, kind with a proposal, a note, "Take over"), the banner on the overview, the chip "Not taken over" on Stacks and the link on a stack page; the services `ListAdoptable` (tool), `ReadAdoptable`, `AdoptStack` (decision 68).
+- **Left:** a core stack passes the check only with the exception file (priority 2); the YAML of a rebuilt file was not run against a real Compose; the import mount was not tried on a real host.

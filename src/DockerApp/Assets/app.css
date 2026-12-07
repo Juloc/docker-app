@@ -70,6 +70,11 @@
   .m2-x { display: block; grid-column: 1 / -1; margin: 0; line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: var(--text-xs); }
 }
 
+/* a slim banner over the dashboard: one line with its button */
+.dash .notice.slim { padding: 4px 10px; min-height: 0; gap: 8px; align-items: center; }
+.dash .notice.slim .notice-text { flex: 1 1 auto; }
+.dash .notice.slim .btn { min-height: 22px; }
+
 /* the dashboard */
 .dash { display: flex; flex-direction: column; gap: var(--s3); }
 .dk-strip { display: flex; flex-wrap: wrap; gap: 2px; }
@@ -147,6 +152,19 @@
 /* the buttons of a row that are links (restart, stop) look like the small icon buttons next to them */
 .dk-acts .btn { min-height: 26px; padding: 0 10px; }
 .dk-acts .btn.icon-only { width: 28px; min-width: 28px; padding: 0; }
+
+/* a file shown read only with its line numbers: a counter draws the number, so copying the text takes none along */
+.dk-code-ro { margin: 0; padding: var(--s3) 0; border-radius: var(--r-m); background: var(--surface-1); overflow-x: auto; }
+.dk-lines { margin: 0; padding: 0; list-style: none; counter-reset: ln; font-size: 12px; line-height: 1.6; }
+.dk-lines > li { counter-increment: ln; display: grid; grid-template-columns: 4ch minmax(0, 1fr); gap: 14px; min-height: 1.6em; padding: 0 var(--s3); white-space: pre; }
+.dk-lines > li::before { content: counter(ln); text-align: right; color: var(--text-3); user-select: none; }
+.panel > .dk-code-ro { margin: 0 8px 8px; }
+.dk-pad { padding: 0 14px 12px; display: flex; flex-direction: column; gap: var(--s3); }
+.dk-pad > form .form-actions { justify-content: flex-start; }
+.ml-find li { grid-template-columns: 14px minmax(0, 1fr); min-height: 34px; align-items: start; padding-block: 8px; }
+.ml-find .t { white-space: normal; }
+.dk-bad { color: var(--danger); }
+.panel > .dk-bad, .panel > .quiet { display: flex; gap: 6px; align-items: flex-start; }
 
 /* ---- a wide screen: dense like an admin app (small type, flat panels) ---- */
 @media (min-width: 1024px) {

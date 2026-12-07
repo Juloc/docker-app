@@ -26,6 +26,8 @@ public static class DockerServices
         services.TryAddSingleton<HealthProbe>();
         services.AddSingleton<HealthFile>();
         services.AddSingleton<DeployDesk>();
+        services.AddSingleton<ImportFiles>();
+        services.AddSingleton<AdoptDesk>();
         services.AddSingleton<SharedDb>();
         services.AddSingleton<DatabaseSnapshot>();
         services.AddHostedService<DatabaseWatcher>();

@@ -68,6 +68,7 @@ public static class OverviewBodies
             return body;
         }
         var dash = new El(Tag.Div).Class("dash");
+        if (NotAdopted(view.Stacks) is > 0 and var open) dash.Add(AdoptBanner(open));
         dash.Add(new StatusStrip(view.Strip));
         var table = new El(Tag.Section,
             new El(Tag.Div, new El(Tag.Span, new Say("overview.stacks", ("n", view.Stacks.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)))), new El(Tag.Span).Class("grow"), new El(Tag.A, new T("overview.all_stacks")).Set(Attr.Href, "/stacks")).Class("dk-dpanel-h"),
@@ -82,17 +83,30 @@ public static class OverviewBodies
         return body;
     }
 
+    /// <summary>How many stacks run that the app does not keep yet (the family's loose containers are no stack).</summary>
+    public static int NotAdopted(IReadOnlyList<StackLine> stacks) => stacks.Count(s => !s.Adopted && s.Name != StackMath.Apps);
+
+    /// <summary>The slim banner of the first page: stacks were found that are not taken over, and where to take them over (slice 2, decision 59).</summary>
+    private static IComponent AdoptBanner(int n) =>
+        new El(Tag.Div, new Icon("alert"), new El(Tag.Div, new Say("adopt.banner", ("n", n.ToString(System.Globalization.CultureInfo.InvariantCulture)))).Class("notice-text"),
+            new LinkButton("/adopt", "adopt.take", ButtonKind.Primary)).Class("notice").Class("warn").Class("slim").Set(Attr.Role, "note");
+
     // ------------------------------------------------------------------ the list of the stacks
 
     /// <summary>The chips of the kinds, with how many stacks each holds (for the word searched), and the one chosen.</summary>
     public static IComponent KindChips(OverviewView all, IReadOnlyList<StackLine> shown, string? kind, string? query)
     {
         string Href(string? k) => Chips.Pick("/stacks", "f", k) + (string.IsNullOrWhiteSpace(query) ? "" : (k is null ? "?" : "&") + "q=" + Uri.EscapeDataString(query.Trim()));
-        return new FilterChips("stacks.filter",
-            new CountChip(Href(null), "chip.all", all.Stacks.Count, kind is null),
-            new CountChip(Href("family"), "kind.family", all.Stacks.Count(s => s.Kind == "family"), kind == "family"),
-            new CountChip(Href("foreign"), "kind.foreign", all.Stacks.Count(s => s.Kind == "foreign"), kind == "foreign"),
-            new CountChip(Href("core"), "kind.core", all.Stacks.Count(s => s.Kind == "core"), kind == "core"));
+        var chips = new List<CountChip>
+        {
+            new(Href(null), "chip.all", all.Stacks.Count, kind is null),
+            new(Href("family"), "kind.family", all.Stacks.Count(s => s.Kind == "family"), kind == "family"),
+            new(Href("foreign"), "kind.foreign", all.Stacks.Count(s => s.Kind == "foreign"), kind == "foreign"),
+            new(Href("core"), "kind.core", all.Stacks.Count(s => s.Kind == "core"), kind == "core"),
+        };
+        // the stacks that run but are not taken over: a chip that leads to the page that takes them over (slice 2)
+        if (NotAdopted(all.Stacks) is > 0 and var open) chips.Add(new CountChip("/adopt", "chip.not_adopted", open, false));
+        return new FilterChips("stacks.filter", [.. chips]);
     }
 
     /// <summary>The body of the list under its bar: the notices and the table, or the words that nothing fits.</summary>
@@ -141,7 +155,9 @@ public static class OverviewBodies
         var side = new El(Tag.Div,
             Panel("stack.address", d.Row?.Address is { } a ? KitParts.Values(Kv("stack.address", new El(Tag.Span, new Text(a)).Class("mono"))) : new El(Tag.P, new T("stack.no_address")).Class("quiet")),
             Panel("stack.database", d.Row?.Database is { } db ? KitParts.Values(Kv("stack.database", new Text(db))) : new El(Tag.P, new T("stack.no_database")).Class("quiet")),
-            Panel("stack.version", d.Row is { CurrentVersion: { } v } ? KitParts.Values(Kv("stack.version", new Say("stack.version_n", ("n", v.ToString(System.Globalization.CultureInfo.InvariantCulture))))) : new El(Tag.P, new T("stack.not_adopted")).Class("quiet"))).Class("stack");
+            Panel("stack.version", d.Row is { CurrentVersion: { } v } ? KitParts.Values(Kv("stack.version", new Say("stack.version_n", ("n", v.ToString(System.Globalization.CultureInfo.InvariantCulture)))))
+                : d.Row is null && d.Stack.Name != StackMath.Apps ? new El(Tag.P, new Icon("alert"), new T("stack.not_adopted"), new Text(" · "), new El(Tag.A, new T("stack.take_over")).Set(Attr.Href, "/adopt/" + d.Stack.Name)).Class("quiet")
+                : new El(Tag.P, new T("stack.not_adopted")).Class("quiet"))).Class("stack");
         body.Add(new El(Tag.Div, main, side).Class("dk-grid"));
         return body;
     }
