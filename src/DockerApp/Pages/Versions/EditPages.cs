@@ -121,7 +121,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
         var f = _file!;
         var tabs = new Tabs("edit.tabs", new NavLink("/stacks/" + _name + "/edit", "edit.tab_form", Current: _tab == "form"), new NavLink("/stacks/" + _name + "/edit?tab=text", "edit.tab_text", Current: _tab == "text")) { Small = true };
         var basis = new HiddenField("base", f.Row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        var cancel = new LinkButton("/stacks/" + _name, "common.cancel", ButtonKind.Quiet);
+        var cancel = new LinkButton("/stacks/" + _name, "common.cancel", ButtonKind.Quiet) { IconName = "x" };
         if (_tab == "form")
         {
             var parts = new List<IComponent> { basis };

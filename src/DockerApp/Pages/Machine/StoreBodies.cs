@@ -78,7 +78,10 @@ public static class StoreBodies
 
     // ------------------------------------------------------------------ volumes
 
-    public static IComponent Volumes(VolumesView v, bool canWrite)
+    /// <summary>A page of the volumes list: a long list is cut after this many rows and goes on with "Next" (a cursor: the name of the last row shown).</summary>
+    private const int VolumePage = 80;
+
+    public static IComponent Volumes(VolumesView v, bool canWrite, string? after = null, string? query = null)
     {
         var body = new Sequence();
         foreach (var p in OverviewBodies.Problems(v.Error, v.Lines.Count > 0, CatalogState.Ok)) body.Add(p);
@@ -92,7 +95,12 @@ public static class StoreBodies
         [
             new("col.size", Num: true), new("col.stack", PhoneHide: true), new("col.used_by", PhoneHide: true), new("col.last_copy", PhoneHide: true), new("col.driver", PhoneHide: true, Wide: true), new("col.mountpoint", PhoneHide: true, Wide: true),
         ];
-        body.Add(new DenseTable<VolumeLine>("volumes.label", "col.name", columns, v.Lines, l => VolumeRow(l, canWrite), actions: canWrite, tickForm: canWrite ? BulkBar.FormId("volumes") : null));
+        var lines = v.Lines;
+        if (after is not null && lines.ToList().FindIndex(l => l.Volume.Name == after) is >= 0 and var at) lines = [.. lines.Skip(at + 1)];
+        string? next = null;
+        if (lines.Count > VolumePage) { lines = [.. lines.Take(VolumePage)]; next = "/volumes?after=" + Uri.EscapeDataString(lines[^1].Volume.Name) + (string.IsNullOrWhiteSpace(query) ? "" : "&q=" + Uri.EscapeDataString(query)); }
+        body.Add(new DenseTable<VolumeLine>("volumes.label", "col.name", columns, lines, l => VolumeRow(l, canWrite), actions: canWrite, tickForm: canWrite ? BulkBar.FormId("volumes") : null));
+        body.Add(new Pager(next));
         body.Add(Counted(v.CountedAt));
         if (canWrite && v.Space is { Configured: false }) body.Add(new El(Tag.P, new T("copies.no_dir")).Class("muted"));
         return body;

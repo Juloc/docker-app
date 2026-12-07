@@ -50,6 +50,8 @@ public static class DockerAppHost
             new("/updates", "nav.updates", "upload", "docker.read"),
             new("/history", "nav.history", "clock", "docker.read"),
             new("/databases", "nav.databases", "database", "docker.read"),
+            // the phone's bar is five places (app.css hides the others there); this one leads to the rest and stays out of the wide screen's side list
+            new("/more", "nav.more", "more", "docker.read"),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
             // how long the copies are kept (decision 62); in the person menu only, like the base's own settings pages
             new("/settings/copies", "copies.settings.title", "disk", BasePermissions.Settings, MenuOnly: true),

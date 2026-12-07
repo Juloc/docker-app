@@ -56,7 +56,7 @@ public sealed class ForeignAddPage(ReviewForeign review, StartForeign start) : P
         page.Add(new ProblemNotice(Form.Problem));
         var actions = new El(Tag.Div, new Button("foreign.check", ButtonKind.Primary) { IconName = "check", Name = "do", Value = "review" }).Class("form-actions");
         if (_review is { Refusals.Count: 0 }) actions.Add(new Button("foreign.install", ButtonKind.Tonal) { IconName = "download", Name = "do", Value = "install" });
-        actions.Add(new LinkButton("/install", "common.cancel", ButtonKind.Quiet));
+        actions.Add(new LinkButton("/install", "common.cancel", ButtonKind.Quiet) { IconName = "x" });
         var form = new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("foreign.file"))).Class("dk-dpanel-h"),
             new El(Tag.Div, new Form("/foreign/add",
                 new FormControl("name", "foreign.name", Form, maxLength: 63, start: "").Required().Hint("foreign.name_hint").Hints("off").Raw(),

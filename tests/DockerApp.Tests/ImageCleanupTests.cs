@@ -376,7 +376,7 @@ public class ImageCleanupTests
         Assert.Contains("value=\"shop\"", ask);
         Assert.DoesNotContain("value=\"caddy\"", ask);                                          // protected: shown with its reason, not sent on
         Assert.DoesNotContain("value=\"ghost\"", ask);
-        Assert.Contains(" bleiben außen vor und unverändert", ask);
+        Assert.Contains("Außen vor und unverändert: ", ask);
 
         // everything is refused: the reasons and no button to confirm
         var none = await BodyAsync(kit, "/bulk/stacks?do=stop&t=caddy", owner.Token);

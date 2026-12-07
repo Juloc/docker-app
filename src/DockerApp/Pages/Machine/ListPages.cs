@@ -88,13 +88,14 @@ public sealed class ImagesPage(ReadImages read) : Page
 public sealed class VolumesPage(ReadVolumes read) : Page
 {
     private VolumesView _view = VolumesView.NotRead;
-    private string? _query;
+    private string? _query, _after;
     private bool _canWrite;
 
     public override async ValueTask Load(PageContext c)
     {
         _canWrite = c.Allows("docker.write");
         _query = c.Query("q") is { Length: > 0 and <= 80 } q ? q : null;
+        _after = c.Query("after") is { Length: > 0 and <= 200 } a ? a : null;
         var result = await c.Run(read, new VolumeFilter(_query));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
@@ -103,6 +104,6 @@ public sealed class VolumesPage(ReadVolumes read) : Page
     public override void Define(PageBody page)
     {
         page.Title("volumes.title").Sub("volumes.sub");
-        page.Add(new El(Tag.Section, new ListBar("/volumes", _query, "volumes.search", [], null), _canWrite ? BulkBar.For("volumes") : new Text(""), StoreBodies.Volumes(_view, _canWrite)).Class("panel").Class("table-panel").Class("dk-bulk"));
+        page.Add(new El(Tag.Section, new ListBar("/volumes", _query, "volumes.search", [], null), _canWrite ? BulkBar.For("volumes") : new Text(""), StoreBodies.Volumes(_view, _canWrite, _after, _query)).Class("panel").Class("table-panel").Class("dk-bulk"));
     }
 }

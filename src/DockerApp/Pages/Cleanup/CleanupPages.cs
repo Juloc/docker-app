@@ -81,7 +81,7 @@ public sealed class CleanupPage(ReadOverview stacks, ReadCleanup read, StartClea
             KitParts.Kv(new El(Tag.B, new T("cleanup.sum.total")), new El(Tag.B, new Written((ref Html h) => Fmt.Bytes(ref h, v.DefaultBytes)))),
             new El(Tag.P, new T("cleanup.sum.note")).Class("muted"),
             new Button("cleanup.go", ButtonKind.Primary) { IconName = Ic.Trash, Wide = true },
-            new LinkButton("/images", "common.cancel", ButtonKind.Quiet) { Wide = true }).Class("card").Class("pad").Class("stack").Class("s");
+            new LinkButton("/images", "common.cancel", ButtonKind.Quiet) { IconName = "x", Wide = true }).Class("card").Class("pad").Class("stack").Class("s");
         page.Add(new Form("/cleanup", new El(Tag.Div, left, new El(Tag.Div, sum).Class("stack")).Class("dk-grid")) { Layout = "" });
     }
 }
