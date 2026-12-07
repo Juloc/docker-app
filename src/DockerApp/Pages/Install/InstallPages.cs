@@ -30,7 +30,7 @@ public sealed class InstallListPage(ReadCatalogApps read) : Page
     {
         page.Title("install.heading").Sub("install.sub").Back("/stacks");
         page.Add(InstallBodies.Catalog(_list, _canWrite));
-        if (_canWrite) page.Add(new El(Tag.Div, new LinkButton("/foreign/add", "install.foreign", ButtonKind.Tonal) { IconName = "plus" }).Class("form-actions"));
+        if (_canWrite) page.Add(new El(Tag.Div, new LinkButton("/foreign/add", "install.foreign", ButtonKind.Tonal) { IconName = "plus" }).Class("dk-top"));
     }
 }
 
@@ -94,7 +94,7 @@ public sealed partial class InstallConfirmPage(ReadInstallPlan read, StartInstal
             fields.Add(new El(Tag.Ul, [.. p.Exceptions.Select(x => (IComponent)new El(Tag.Li, new Text(x.Short)).Class("mono"))]).Class("mini-list"));
             fields.Add(new FormCheck("allow", "install.allow", Form));
         }
-        fields.Add(new El(Tag.Div, new Button("install.start", ButtonKind.Primary) { IconName = "download" }, new LinkButton("/install", "common.cancel", ButtonKind.Quiet)).Class("form-actions"));
+        fields.Add(new El(Tag.Div, new Button("install.start", ButtonKind.Primary) { IconName = "download" }, new LinkButton("/install", "common.cancel", ButtonKind.Quiet) { IconName = "x" }).Class("form-actions"));
         page.Add(new El(Tag.Div,
             new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("install.what"))).Class("dk-dpanel-h"), new El(Tag.Div, facts).Class("dk-pad")).Class("panel"),
             new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("install.decide"))).Class("dk-dpanel-h"), new El(Tag.Div, new Form("/install/" + _app, [.. fields])).Class("dk-pad")).Class("panel")).Class("dk-grid"));
@@ -171,7 +171,7 @@ public sealed class InstallAnswerPage(ReadInstall read, AnswerInstall answer) : 
         page.Title("install.answer_title").Back("/installs/" + _job.Id).Layout("narrow stack");
         page.Add(new ProblemNotice(Form.Problem));
         if (_job.Question is not { } q) { page.Add(new Notice("info", new T("install.no_question"))); return; }
-        var back = new LinkButton("/installs/" + _job.Id, "common.cancel", ButtonKind.Quiet);
+        var back = new LinkButton("/installs/" + _job.Id, "common.cancel", ButtonKind.Quiet) { IconName = "x" };
         if (q.Key == "exceptions")
         {
             page.Add(new Card("install.exceptions_title",

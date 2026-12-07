@@ -37,6 +37,7 @@
 /containers?f=look&q=demo
 /images
 /images?q=postgres
+/more
 /volumes
 /volumes?q=data
 /container/demo-web-1

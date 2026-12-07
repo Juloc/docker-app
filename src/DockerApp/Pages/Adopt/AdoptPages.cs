@@ -131,7 +131,7 @@ public sealed class AdoptOnePage(ReadAdoptable read, AdoptStack adopt) : Page
             : (IComponent)new CodeBox(d.Compose, "adopt.file_label");
         var main = new El(Tag.Div, new El(Tag.Section, head, file).Class("panel")).Class("stack");
 
-        var side = new El(Tag.Div, AdoptBodies.Check(d, _canWrite ? _name : null)).Class("stack");
+        var side = new El(Tag.Div, AdoptBodies.Check(d, _canWrite ? _name : null)).Class("stack").Class("dk-first");
         if (_canWrite && !d.Row.Blocked)
         {
             side.Add(new El(Tag.Section,
@@ -142,7 +142,7 @@ public sealed class AdoptOnePage(ReadAdoptable read, AdoptStack adopt) : Page
                         new FormSelect("kind", "adopt.kind", Form, [new("foreign", "kind.foreign"), new("family", "kind.family"), new("core", "kind.core")], d.Row.Kind).Hint("adopt.kind_hint"),
                         new FormControl("note", "adopt.note", Form, maxLength: 500).Hint("adopt.note_hint"),
                         new El(Tag.Div, new Button("adopt.take", ButtonKind.Primary) { IconName = "check" }).Class("form-actions")),
-                    new El(Tag.P, new T("adopt.way_back")).Class("field-hint")).Class("dk-pad")).Class("panel"));
+                    new El(Tag.P, new T("adopt.way_back")).Class("field-hint")).Class("dk-pad")).Class("panel").Class("dk-decide"));
         }
         else if (d.Row.Blocked) side.Add(new Notice("danger", new T("adopt.cannot")));
         page.Add(new El(Tag.Div, main, side).Class("dk-grid"));

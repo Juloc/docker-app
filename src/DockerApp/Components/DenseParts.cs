@@ -124,7 +124,7 @@ public readonly record struct DenseCol(string HeaderKey, bool Num = false, bool 
 public sealed record DenseRow(string? Href, IComponent Name, IComponent[] Cells, IComponent? Actions, IComponent? PhoneTag, IComponent? PhoneLine, IComponent? PhoneTitle = null, string? Tick = null);
 
 /// <summary>
-/// A dense table: small rows, many columns, every second row tinted (no lines). Under 600 px a row is the kit's two-line row: the name with its tag, and one muted line. The first column is the name (a link); the columns that follow are
+/// A dense table (no data-label on the cells: a phone shows only the two-line row, so they were weight on a long list): small rows, many columns, every second row tinted (no lines). Under 600 px a row is the kit's two-line row: the name with its tag, and one muted line. The first column is the name (a link); the columns that follow are
 /// <paramref name="columns"/>; the last cell is the row's actions. <paramref name="rows"/> are made by <paramref name="make"/>. A STOPGAP (CODE-07).
 /// </summary>
 public sealed class DenseTable<T>(string labelKey, string nameHeaderKey, DenseCol[] columns, IReadOnlyList<T> rows, Func<T, DenseRow> make, bool actions = true, string? tickForm = null) : IComponent
@@ -159,7 +159,7 @@ public sealed class DenseTable<T>(string labelKey, string nameHeaderKey, DenseCo
                 if (row.Tick is not null) { h.Open(Tag.Input); h.Class("dk-chk"u8); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, "t"); h.Set(Attr.Value, row.Tick); h.Set(Attr.FormId, tickForm); h.AttrT(Attr.AriaLabel, "bulk.select"); }
                 h.Close(Tag.Td);
             }
-            h.Open(Tag.Td); h.Class("c-name"u8); h.AttrT(Attr.DataLabel, nameHeaderKey);
+            h.Open(Tag.Td); h.Class("c-name"u8);
             if (row.Href is not null) { h.Open(Tag.A); h.Set(Attr.Href, row.Href); }
             if (row.PhoneTitle is not null) { h.Open(Tag.Span); h.Class("m-orig"u8); row.Name.Write(ref h); h.Close(Tag.Span); }
             else { h.Open(Tag.B); row.Name.Write(ref h); h.Close(Tag.B); }
@@ -175,7 +175,7 @@ public sealed class DenseTable<T>(string labelKey, string nameHeaderKey, DenseCo
             h.Close(Tag.Td);
             for (var i = 0; i < columns.Length; i++)
             {
-                h.Open(Tag.Td); Classes(ref h, columns[i]); h.AttrT(Attr.DataLabel, columns[i].HeaderKey);
+                h.Open(Tag.Td); Classes(ref h, columns[i]);
                 if (i < row.Cells.Length) row.Cells[i].Write(ref h);
                 h.Close(Tag.Td);
             }

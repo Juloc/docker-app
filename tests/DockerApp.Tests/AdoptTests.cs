@@ -262,7 +262,7 @@ public partial class AdoptTests
         Assert.Matches(SeenField(), html);                                                                    // the fingerprint of what is shown travels with the form
         Assert.Contains(@"name=""_token""", html);
         Assert.Matches(@"<option value=""foreign"" selected", html);                                           // a sensible proposal
-        Assert.Contains("1 settings were found beside the file", html);
+        Assert.Contains("Settings found beside the file: 1", html);
         Assert.DoesNotContain(EnvSecret, html);
         Assert.DoesNotContain("name=\"env\"", html);
 
@@ -417,7 +417,7 @@ public partial class AdoptTests
         await using var rig = await StartAsync();
         var (home, _) = await rig.GetAsync("/");
         Assert.Contains("notice warn slim", home);
-        Assert.Matches(@"\d+ stacks found that are not taken over yet\.", home);
+        Assert.Matches(@"Stacks found that are not taken over yet: \d+\.", home);
         Assert.Contains(@"href=""/adopt""", home);
         var (list, _) = await rig.GetAsync("/stacks");
         Assert.Matches(@"Not taken over · \d+", list);

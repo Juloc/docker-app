@@ -133,6 +133,6 @@ public sealed class DatabaseRemovePage(ReadDatabases read, RemoveDatabase remove
             new Notice("danger", new TWith("db.remove_text", "database", _row is { Database.Length: > 0 } ? _row.Database : _row?.Role ?? _app)),
             new Form("/databases/" + _app + "/remove",
                 new FormControl("typed", "db.typed", Form, maxLength: 32, start: "").Required().Hint("db.typed_hint").Hints("off").Raw(),
-                new El(Tag.Div, new LinkButton("/databases", "common.cancel", ButtonKind.Tonal), new Button("db.remove", ButtonKind.Danger)).Class("form-actions"))));
+                new El(Tag.Div, new LinkButton("/databases", "common.cancel", ButtonKind.Tonal) { IconName = "x" }, new Button("db.remove", ButtonKind.Danger)).Class("form-actions"))));
     }
 }
