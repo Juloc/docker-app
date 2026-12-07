@@ -90,7 +90,7 @@ public sealed class DatabaseNewPage(MakeDatabase make) : Page
                 new El(Tag.P, new TWith("db.user_is", "user", made.Role)).Class("muted"),
                 new CopyText(made.Password, "db.password_copy"),
                 new El(Tag.P, new T("db.password_once")).Class("muted"),
-                new El(Tag.Div, new LinkButton("/databases", "db.done", ButtonKind.Primary)).Class("form-actions")));
+                new El(Tag.Div, new LinkButton("/databases", "db.done", ButtonKind.Primary) { IconName = "check" }).Class("form-actions")));
             return;
         }
         page.Add(new Card("db.new",
@@ -99,7 +99,7 @@ public sealed class DatabaseNewPage(MakeDatabase make) : Page
                 new FormControl("app", "db.app", Form, maxLength: 32, start: "").Required().Hint("db.app_hint").Hints("off").Raw(),
                 new FormControl("connections", "db.connections", Form, ControlKind.Number, start: DbLimits.Default.Connections.ToString()).Range("2", "100").Hint("db.connections_hint"),
                 new FormControl("statement", "db.statement", Form, ControlKind.Number, start: DbLimits.Default.StatementSeconds.ToString()).Range("1", "3600").Hint("db.statement_hint"),
-                new El(Tag.Div, new Button("db.make")).Class("form-actions"))));
+                new El(Tag.Div, new Button("db.make", ButtonKind.Primary) { IconName = "check" }).Class("form-actions"))));
     }
 }
 

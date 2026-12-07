@@ -4,6 +4,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+## 0.2.0-dev.1
+
+- 0.2.0-dev.1: V1 slices 0-9 (one container).
+
 - Messages about Docker events and about an AI's terminal now go to the administrators through the hub (the base's outbox, base 2.0.0-dev.20). `/settings/events` shows whether the app is connected for messages, how many wait and the last problem (`docs/DECISIONS.md` 78).
 
 - Terminal in a container (slice 9 of V1). A running container that is not protected has a tab "Terminal": a live shell (bash, else sh) in the browser, resized with the window; it needs script. Every session is recorded for 7 days (a read-only page, linked from the history; what you type is kept only as its size) and has limits you set in `/settings/terminal`: sessions at once, idle time, longest life. An AI may open one itself with the tools `open_terminal`, `terminal_send`, `terminal_read` and `close_terminal`; you get a message and a history line, and a protected container is never reachable.

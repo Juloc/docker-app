@@ -95,6 +95,19 @@ public class ToolDoorTests
             throw new TimeoutException("The job did not end.");
         }
 
+        /// <summary>The job is "done" for a caller as soon as its outcome is set; the history line follows in its own transaction (ActionRunner.Closing), so a test waits for it instead of reading at once.</summary>
+        public async Task<object?> WaitForScalarAsync(string sql)
+        {
+            object? value = null;
+            for (var i = 0; i < 200; i++)
+            {
+                value = await Kit.ScalarAsync(sql);
+                if (value is not null and not DBNull) return value;
+                await Task.Delay(50, Ct);
+            }
+            return value;
+        }
+
         public async ValueTask DisposeAsync()
         {
             await Kit.DisposeAsync();
@@ -223,7 +236,7 @@ public class ToolDoorTests
         var copy = await w.Kit.ScalarAsync("select id::text from copies where target = 'orphan' and removed_at is null");
         Assert.NotNull(copy);
         Assert.Equal("ai", await w.Kit.ScalarAsync("select who_kind from history where action = 'volume.delete'"));
-        Assert.Equal("available", await w.Kit.ScalarAsync("select undo_state from history where action = 'volume.delete'"));
+        Assert.Equal("available", await w.WaitForScalarAsync("select undo_state from history where action = 'volume.delete'"));
         var door = await w.Kit.AuditAsync("tool.call");
         Assert.Contains(door, l => l.Detail.Contains("tool=delete_volume", StringComparison.Ordinal) && l.Detail.Contains("mode=do_and_tell", StringComparison.Ordinal) && l.Detail.Contains("id=" + Guid.Parse((string)copy!).ToString(), StringComparison.Ordinal));
 
