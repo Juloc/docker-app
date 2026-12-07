@@ -14,7 +14,7 @@ public sealed record ActionLine(DateTimeOffset At, string Phase, string Name, st
 /// a caller except the target and the container names, which passed the pattern for a name (<c>EngineNames</c>).
 /// </summary>
 public sealed record ActionView(string Id, string Scope, string Verb, string Target, string Person, IReadOnlyList<string> Names, IReadOnlyList<StepView> Steps, IReadOnlyList<ActionLine> Log,
-    DateTimeOffset Started, DateTimeOffset? Finished, string? Outcome, Guid? CopyId = null)
+    DateTimeOffset Started, DateTimeOffset? Finished, string? Outcome, Guid? CopyId = null, long? Freed = null, string? Label = null)
 {
     public bool Done => Outcome is not null;
     public bool Succeeded => Outcome == "ok";
@@ -23,7 +23,7 @@ public sealed record ActionView(string Id, string Scope, string Verb, string Tar
 }
 
 /// <summary>
-/// What a job is asked to do: the scope (<c>container</c>, <c>project</c>, <c>volume</c> or <c>copy</c>), the verb, the name it is about (a copy's id for a restore) and, for deleting a volume, whether a copy is made first. Only a person's click may say
+/// What a job is asked to do: the scope (<c>container</c>, <c>project</c>, <c>volume</c>, <c>copy</c>, <c>image</c> (the target is its id without <c>sha256:</c>) or <c>cleanup</c> (the target is <c>all</c>, the groups chosen are <see cref="Groups"/>)), the verb, the name it is about (a copy's id for a restore) and, for deleting a volume, whether a copy is made first. Only a person's click may say
 /// <c>Copy = false</c> (decision 69, concept A.2); <see cref="CopyId"/> is the id the copy of a deletion will have (a tool is told it up front) or the copy a restore uses.
 /// </summary>
-public sealed record JobSpec(string Scope, string Verb, string Target, bool Copy = true, Guid? CopyId = null);
+public sealed record JobSpec(string Scope, string Verb, string Target, bool Copy = true, Guid? CopyId = null, IReadOnlyList<string>? Groups = null);

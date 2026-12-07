@@ -23,7 +23,7 @@ public static class ActionPlan
     /// What takes things away (slice 3a, decision 69): a stopped container is removed, a volume is deleted (with its copy first, unless a person said otherwise), a copy is restored (the undo of a deletion). Each is a (scope, verb) pair;
     /// the target of a restore is the id of the copy.
     /// </summary>
-    public static readonly (string Scope, string Verb)[] Storage = [("container", "remove"), ("volume", "delete"), ("copy", "restore")];
+    public static readonly (string Scope, string Verb)[] Storage = [("container", "remove"), ("volume", "delete"), ("copy", "restore"), ("volume", "copy"), ("image", "pull"), ("image", "remove"), ("cleanup", "run")];
 
     public static bool IsStorage(string scope, string verb) => Storage.Contains((scope, verb));
 
@@ -34,8 +34,18 @@ public static class ActionPlan
         "remove" => ["remove"],
         "delete" => copy ? ["copy", "remove"] : ["remove"],
         "restore" => ["restore"],
+        "copy" => ["copy"],
+        "pull" => ["pull"],
         _ => ["stop", "start", "health"],
     };
+
+    /// <summary>The steps of a clean-up: one for each kind of thing that was chosen (the containers of the two groups are one step).</summary>
+    public static IReadOnlyList<StepView> CleanupSteps(IReadOnlyList<string> groups) =>
+        [.. new[] { (CleanupKeyImages, "images"), (CleanupKeyContainers, "containers"), (CleanupKeyCache, "cache") }
+            .Where(k => k.Item2 == "images" ? groups.Contains("images") : k.Item2 == "containers" ? groups.Contains("containers") || groups.Contains("stacked") : groups.Contains("cache"))
+            .Select(k => new StepView(k.Item1, StepState.Wait, ""))];
+
+    public const string CleanupKeyImages = "images", CleanupKeyContainers = "containers", CleanupKeyCache = "cache";
 
     public static IReadOnlyList<StepView> NewSteps(string verb, bool copy = true) => [.. StepKeys(verb, copy).Select(k => new StepView(k, StepState.Wait, ""))];
 
@@ -107,5 +117,5 @@ public static class ActionPlan
 
     /// <summary>A word for the outcome of a refusal or a failure, from a closed set (the page chooses its text from it).</summary>
     public static string Word(string code) => code is "protected" or "not_found" or "busy" or "unreachable" or "timeout" or "cancelled" or "refused" or "bad_answer" or "api_too_old" or "unhealthy" or "failed" or "self_unknown" or "ok"
-        or "container_running" or "in_use" or "disk_full" or "no_backup_dir" or "copy_failed" or "restore_failed" or "exists" or "expired" ? code : "other";
+        or "container_running" or "in_use" or "disk_full" or "no_backup_dir" or "copy_failed" or "restore_failed" or "exists" or "expired" or "no_tag" ? code : "other";
 }

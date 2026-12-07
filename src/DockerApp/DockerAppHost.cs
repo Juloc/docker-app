@@ -76,6 +76,7 @@ public static class DockerAppHost
         app.MapLiveStream(LiveNames.StreamMachine, "docker.read", _ => LiveNames.Machine);
         app.MapLiveStream(LiveNames.StreamLogs, "docker.read", c => LiveNames.LogsTopic(c["name"]), [LiveValue.Check("name", EngineNames.IsPlain, optional: false)]);
         app.MapLiveStream(LiveNames.StreamAction, "docker.read", c => LiveNames.ActionTopic(c["id"]), [LiveValue.Check("id", id => id.Length == 32 && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f'), optional: false)]);
+        app.MapLiveStream(LiveNames.StreamBatch, "docker.read", c => LiveNames.BatchTopic(c["id"]), [LiveValue.Check("id", id => id.Length == 32 && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f'), optional: false)]);
         return app;
     }
 

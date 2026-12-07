@@ -3,7 +3,7 @@ using Base.Ui;
 
 namespace DockerApp.Machine;
 
-/// <summary>The bodies of the lists of the images and of the volumes: dense on a wide screen, the kit's two-line rows on a phone. The images are read only (pull and remove come later); a volume that nothing uses has a button to delete it, which leads to the question (slice 3a). Words from the texts, values encoded.</summary>
+/// <summary>The bodies of the lists of the images and of the volumes: dense on a wide screen, the kit's two-line rows on a phone. An image has a button to fetch it again (a form) and one to remove it (the question first, slice 3b); a volume has one to make a copy and, when nothing uses it, one to delete it, each leading to its question (slices 3a, 3b). Words from the texts, values encoded.</summary>
 public static class StoreBodies
 {
     private static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
@@ -44,7 +44,7 @@ public static class StoreBodies
 
     // ------------------------------------------------------------------ images
 
-    public static IComponent Images(ImagesView v)
+    public static IComponent Images(ImagesView v, bool canWrite)
     {
         var body = new Sequence();
         foreach (var p in OverviewBodies.Problems(v.Error, v.Lines.Count > 0, CatalogState.Ok)) body.Add(p);
@@ -57,22 +57,23 @@ public static class StoreBodies
         [
             new("col.digest", PhoneHide: true), new("col.size", Num: true), new("col.age", PhoneHide: true), new("col.created", PhoneHide: true, Wide: true), new("col.used_by", PhoneHide: true), new("col.flag", PhoneHide: true),
         ];
-        body.Add(new DenseTable<ImageLine>("images.label", "col.repository", columns, v.Lines, ImageRow, actions: false));
+        body.Add(new DenseTable<ImageLine>("images.label", "col.repository", columns, v.Lines, l => ImageRow(l, canWrite), actions: canWrite, tickForm: canWrite ? BulkBar.FormId("images") : null));
         body.Add(Counted(v.CountedAt));
         return body;
     }
 
-    private static DenseRow ImageRow(ImageLine l)
+    private static DenseRow ImageRow(ImageLine l, bool canWrite)
     {
         var i = l.Image;
         IComponent name = l.Dangling ? new T("images.dangling_name") : new Text(i.Tags[0]);
         if (!l.Dangling && i.Tags.Count > 1) name = new Sequence().Add(name).Add(new El(Tag.Span, new Text(" +" + N(i.Tags.Count - 1))).Class("rm"));
+        var hex = i.Id.Replace("sha256:", "");
         var digest = (i.Fingerprints.Count > 0 ? i.Fingerprints[0] : i.Id).Replace("sha256:", "");
         var created = MachineBuild.Time(i.Created);
         var flag = l.Dangling ? new StateTag(new StackTag("warn", "images.dangling", "alert")) : (IComponent)new Text("");
         var phoneTag = l.Dangling ? flag : l.UsedBy.Count > 0 ? new StateTag(new StackTag("ok", "store.in_use", "check-circle")) : new StateTag(new StackTag("off", "store.unused", "pause"));
-        return new DenseRow(null, name, [Mono(digest[..Math.Min(12, digest.Length)]), SizeOf(i.Size), new AgoText(created), created is { } at ? new Moment(at) : new Text("–"), Users(l.UsedBy), flag], null, phoneTag,
-            new Written((ref Html h) => Fmt.Bytes(ref h, i.Size) + " · " + digest[..Math.Min(8, digest.Length)]));
+        return new DenseRow(null, name, [Mono(digest[..Math.Min(12, digest.Length)]), SizeOf(i.Size), new AgoText(created), created is { } at ? new Moment(at) : new Text("–"), Users(l.UsedBy), flag], canWrite ? new ImageActions(hex, !l.Dangling) : null, phoneTag,
+            new Written((ref Html h) => Fmt.Bytes(ref h, i.Size) + " · " + digest[..Math.Min(8, digest.Length)]), Tick: canWrite ? hex : null);
     }
 
     // ------------------------------------------------------------------ volumes
@@ -91,7 +92,7 @@ public static class StoreBodies
         [
             new("col.size", Num: true), new("col.stack", PhoneHide: true), new("col.used_by", PhoneHide: true), new("col.last_copy", PhoneHide: true), new("col.driver", PhoneHide: true, Wide: true), new("col.mountpoint", PhoneHide: true, Wide: true),
         ];
-        body.Add(new DenseTable<VolumeLine>("volumes.label", "col.name", columns, v.Lines, l => VolumeRow(l, canWrite), actions: canWrite));
+        body.Add(new DenseTable<VolumeLine>("volumes.label", "col.name", columns, v.Lines, l => VolumeRow(l, canWrite), actions: canWrite, tickForm: canWrite ? BulkBar.FormId("volumes") : null));
         body.Add(Counted(v.CountedAt));
         if (canWrite && v.Space is { Configured: false }) body.Add(new El(Tag.P, new T("copies.no_dir")).Class("muted"));
         return body;
@@ -105,7 +106,7 @@ public static class StoreBodies
         IComponent stack = l.Stack is { } s ? StackLinks([s]) : new Text("–");
         return new DenseRow(null, new Text(vol.Name),
             [SizeOf(vol.Size), stack, Users(l.UsedBy), new AgoText(l.LastCopy), vol.Driver is { } d ? new Text(d) : new Text("–"), vol.Mountpoint is { } m ? Mono(m) : new Text("–")],
-            canWrite && l.CanDelete ? new El(Tag.Span, new LinkButton("/volumes/" + vol.Name + "/confirm/delete", "act.delete", ButtonKind.Quiet) { IconName = "trash", IconOnly = true }).Class("dk-acts") : null, phoneTag,
-            new Written((ref Html h) => (vol.Size >= 0 ? Fmt.Bytes(ref h, vol.Size) : "–") + (l.Stack is { } st ? " · " + st : "")));
+            canWrite ? new VolumeActions(vol.Name, l.CanDelete) : null, phoneTag,
+            new Written((ref Html h) => (vol.Size >= 0 ? Fmt.Bytes(ref h, vol.Size) : "–") + (l.Stack is { } st ? " · " + st : "")), Tick: canWrite ? vol.Name : null);
     }
 }

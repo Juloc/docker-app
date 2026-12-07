@@ -52,3 +52,9 @@
 /copies/00000000-0000-7000-8000-0000000000e1/restore
 /copies/00000000-0000-7000-8000-0000000000e2/restore
 /settings/copies
+# images, the clean-up and choosing several (slice 3b): without Docker they say so (the pages with rows are walked by ImageCleanupTests against the stand-in engine)
+/cleanup
+/images/0000000000000000000000000000000000000000000000000000000000000000/confirm/remove
+/volumes/orphan/confirm/copy
+/bulk/stacks?do=restart&t=demo
+/bulk/containers?do=stop&t=demo-web-1

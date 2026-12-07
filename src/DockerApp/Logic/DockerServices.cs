@@ -28,6 +28,8 @@ public static class DockerServices
         services.AddSingleton<CopyStore>();
         services.AddSingleton<VolumeCopies>();
         services.AddSingleton<StorageDesk>();
+        services.AddSingleton<CleanupDesk>();
+        services.AddSingleton<BatchRunner>();
         services.AddSingleton<JobHistory>();
         services.AddHostedService<CopyExpiry>();
         services.TryAddSingleton(GuardTiming.Default);

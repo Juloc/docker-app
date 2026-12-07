@@ -20,6 +20,9 @@ public static partial class EngineParse
     [GeneratedRegex(@"^[A-Za-z0-9._-]{1,64}\z")] private static partial Regex Word();
     [GeneratedRegex(@"^[A-Za-z0-9_.:,-]{0,600}\z")] private static partial Regex DependsOnText();
 
+    /// <summary>Whether a text is a reference of an image the way the engine's own list gives them (name, tag or fingerprint).</summary>
+    public static bool IsReference(string text) => Reference().IsMatch(text);
+
     private static readonly HashSet<string> States = ["created", "running", "paused", "restarting", "removing", "exited", "dead"], Healths = ["healthy", "unhealthy", "starting"];
 
     /// <summary>The labels the app reads; every other label of a container is dropped.</summary>
@@ -64,7 +67,7 @@ public static partial class EngineParse
             var name = Arr(entry, "Names").FirstOrDefault() is { ValueKind: JsonValueKind.String } n ? Text(n.GetString()!.TrimStart('/'), EngineNames.Pattern()) : null;
             if (id is null || name is null) continue;
             var state = Str(entry, "State") is { } s && States.Contains(s) ? s : "unknown";
-            rows.Add(new ContainerSummary(id, name, state, Labels(Obj(entry, "Labels"))));
+            rows.Add(new ContainerSummary(id, name, state, Labels(Obj(entry, "Labels")), Text(Str(entry, "ImageID"), ImageId())));
         }
         return rows;
     }
@@ -289,6 +292,41 @@ public static partial class EngineParse
         }
         return rows;
     }
+
+    /// <summary>The disk count (<c>/system/df</c>) for the clean-up: images with the containers that use them, every container, the layers' size and the build cache. Fields of another kind count as missing.</summary>
+    public static DiskUsage? Usage(JsonElement df)
+    {
+        if (df.ValueKind != JsonValueKind.Object) return null;
+        var images = new List<DfImage>();
+        foreach (var i in Arr(df, "Images"))
+        {
+            if (Text(Str(i, "Id"), ImageId()) is not { } id) continue;
+            var tags = Arr(i, "RepoTags").Where(t => t.ValueKind == JsonValueKind.String).Select(t => Text(t.GetString(), Reference())).OfType<string>().Where(t => t != "<none>:<none>").ToList();
+            images.Add(new DfImage(id, tags, Num(i, "Size"), (int)Num(i, "Containers", 0, 1_000_000)));
+        }
+        var containers = new List<DfContainer>();
+        foreach (var c in Arr(df, "Containers"))
+        {
+            var name = Arr(c, "Names").FirstOrDefault() is { ValueKind: JsonValueKind.String } n ? Text(n.GetString()!.TrimStart('/'), EngineNames.Pattern()) : null;
+            if (name is null) continue;
+            var state = Str(c, "State") is { } s && States.Contains(s) ? s : "unknown";
+            var labels = Labels(Obj(c, "Labels"));
+            containers.Add(new DfContainer(name, state, Label(labels, "com.docker.compose.project", EngineNames.Pattern()), Text(Str(c, "ImageID"), ImageId()), Num(c, "SizeRw")));
+        }
+        long unused = 0, total = 0;
+        var count = 0;
+        foreach (var b in Arr(df, "BuildCache"))
+        {
+            var size = Num(b, "Size");
+            total += size;
+            count++;
+            if (!Flag(b, "InUse")) unused += size;
+        }
+        return new DiskUsage(images, containers, Num(df, "LayersSize"), count, unused, total);
+    }
+
+    /// <summary>What a build-cache prune says it gave back (<c>SpaceReclaimed</c>).</summary>
+    public static long Reclaimed(JsonElement raw) => Num(raw, "SpaceReclaimed");
 
     /// <summary>One volume from <c>GET /volumes/{name}</c>: its name and the Compose project recorded on it.</summary>
     public static VolumeFacts? Volume(JsonElement raw) =>

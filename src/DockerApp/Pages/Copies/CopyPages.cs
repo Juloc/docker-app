@@ -113,3 +113,48 @@ public sealed class CopyRestoreConfirmPage(ReadCopy read, RestoreVolumeCopy rest
         page.Title("confirm.restore.title").AddDialog(new ConfirmDialog("confirm.restore.title", [text, new Muted(new SayBytes("confirm.restore.size", [("size", copy.SizeBytes)]))], "act.restore", "/copies/" + copy.Id.ToString("N") + "/restore", back, danger: false, icon: "left"));
     }
 }
+
+/// <summary>
+/// The question before a copy of a volume is made (slice 3b, decision 70; works without script): it says what the copy needs and for how long it is kept, and nothing is removed. A backup folder that is not set or has no room shows why and has no button.
+/// The answer starts the job and leads to its page.
+/// </summary>
+[Page("/volumes/{name}/confirm/copy", "docker.write", MaxBody = 4096)]
+public sealed class VolumeCopyConfirmPage(ReadVolumeAsk read, CopyVolume copy) : Page
+{
+    private VolumeAsk? _ask;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, new VolumeName(c.Route("name") ?? ""));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _ask = result.Value;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var result = await c.Run(copy, new VolumeName(c.Route("name") ?? ""));
+        return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Job) : Answers.Failed(result.Error!);
+    }
+
+    public override void Define(PageBody page)
+    {
+        var a = _ask!;
+        var back = "/volumes";
+        var kv = new List<El>
+        {
+            KitParts.Kv(new T("confirm.kv.name"), new Text(a.Name)),
+            KitParts.Kv(new T("confirm.kv.size"), new SayBytes("confirm.kv.size_value", [("size", a.Size)])),
+            KitParts.Kv(new T("confirm.kv.used_by"), a.UsedBy.Count == 0 ? new T("store.unused") : new Text(string.Join(", ", a.UsedBy))),
+        };
+        var question = new List<IComponent> { new Muted(new TWith("confirm.copy_volume.text", "name", a.Name)), KitParts.Values([.. kv]), new Muted(new Say("confirm.copy_volume.keeps", ("days", a.KeepDays.ToString(CultureInfo.InvariantCulture)))) };
+        if (!a.Space.Configured || !a.Fits)
+        {
+            question.Add(new Notice(a.Space.Configured ? "danger" : "warn", a.Space.Configured ? new SayBytes("confirm.delete.too_big", [("size", a.Size), ("free", a.Space.Free)]) : new T("copies.no_dir")));
+            page.Title("confirm.copy_volume.title").AddDialog(new DialogCard("confirm.copy_volume.title", back, [.. question], [], [new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left }], size: 's'));
+            return;
+        }
+        if (a.Space.Warn) question.Add(new Notice("warn", new Say("copies.warn", ("percent", a.Space.UsedPercent.ToString(CultureInfo.InvariantCulture)))));
+        if (a.UsedBy.Count > 0) question.Add(new Muted("confirm.copy_volume.in_use"));
+        page.Title("confirm.copy_volume.title").AddDialog(new ConfirmDialog("confirm.copy_volume.title", [.. question], "act.copy", "/volumes/" + a.Name + "/confirm/copy", back, danger: false, icon: "copy"));
+    }
+}

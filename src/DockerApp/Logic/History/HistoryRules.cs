@@ -16,7 +16,7 @@ public static class HistoryRules
     public static readonly string[] Failures =
     [
         "failed", "unhealthy", "protected", "not_found", "busy", "unreachable", "timeout", "cancelled", "refused", "bad_answer", "api_too_old", "self_unknown", "audit", "conflict",
-        "in_use", "container_running", "disk_full", "no_backup_dir", "copy_failed", "restore_failed", "exists", "expired", "interrupted", "other",
+        "in_use", "container_running", "disk_full", "no_backup_dir", "copy_failed", "restore_failed", "exists", "expired", "no_tag", "interrupted", "other",
     ];
 
     public static string ParseFilter(string? text) => text is "actions" or "errors" ? text : "all";
@@ -35,7 +35,7 @@ public static class HistoryRules
     /// <summary>The words of an action's name that have a text; anything else is shown as the code itself.</summary>
     public static readonly string[] KnownActions =
     [
-        "container.start", "container.stop", "container.restart", "container.remove", "stack.start", "stack.stop", "stack.restart", "stack.adopt", "volume.delete", "volume.restore",
+        "container.start", "container.stop", "container.restart", "container.remove", "stack.start", "stack.stop", "stack.restart", "stack.adopt", "volume.delete", "volume.restore", "volume.copy", "image.pull", "image.remove", "cleanup.run",
         "stack.update", "stack.rollback",
     ];
 

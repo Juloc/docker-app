@@ -1,5 +1,6 @@
 using Base.Data;
 using Base.Web.Settings;
+using DockerApp.Cleanup;
 using DockerApp.Copies;
 using DockerApp.Docker;
 using DockerApp.Machine;
@@ -45,17 +46,9 @@ public sealed class StorageDesk(DockerAccess docker, VolumeCopies copies, CopySt
         Guid? made = null;
         if (copy)
         {
-            var space = copies.Space();
-            if (!space.Configured) return new("no_backup_dir");
-            if (!CopyRules.Fits(machine.Current.Storage?.Volumes.FirstOrDefault(v => v.Name == name)?.Size ?? -1, space.Free)) return new("disk_full");
-            progress(new("copy", name, "begin"));
-            var backup = await copies.BackupAsync(name, copyId, ct);
-            if (!backup.Ok) { progress(new("copy", name, "failed")); return new(backup.Code); }
-            var now = time.GetUtcNow();
-            var days = await KeepDaysAsync(ct);
-            await InTxAsync(tx => store.InsertAsync(tx, new NewCopy(copyId, "volume", name, backup.Path!, backup.Size, backup.Sha256!, now, now.AddDays(days)), CancellationToken.None));
-            made = copyId;
-            progress(new("copy", name, "done"));
+            var (failure, id) = await MakeCopyAsync(name, copyId, progress, ct);
+            if (failure is not null) return failure;
+            made = id;
         }
         progress(new("remove", name, "begin"));
         var gone = await docker.RemoveVolumeAsync(name, ct);
@@ -63,6 +56,54 @@ public sealed class StorageDesk(DockerAccess docker, VolumeCopies copies, CopySt
         progress(new("remove", name, "done"));
         machine.RecountStorage();
         return new("ok", made);
+    }
+
+    /// <summary>The copy of a volume, before a deletion or on its own: the room is checked, the helper writes the file, the row is made. A failure is the result to give back (nothing was changed); the success is the copy's id.</summary>
+    private async Task<(StorageResult? Failure, Guid? Made)> MakeCopyAsync(string name, Guid copyId, Action<ActionProgress> progress, CancellationToken ct)
+    {
+        var space = copies.Space();
+        if (!space.Configured) return (new("no_backup_dir"), null);
+        if (!CopyRules.Fits(machine.Current.Storage?.Volumes.FirstOrDefault(v => v.Name == name)?.Size ?? -1, space.Free)) return (new("disk_full"), null);
+        progress(new("copy", name, "begin"));
+        var backup = await copies.BackupAsync(name, copyId, ct);
+        if (!backup.Ok) { progress(new("copy", name, "failed")); return (new(backup.Code), null); }
+        var now = time.GetUtcNow();
+        var days = await KeepDaysAsync(ct);
+        await InTxAsync(tx => store.InsertAsync(tx, new NewCopy(copyId, "volume", name, backup.Path!, backup.Size, backup.Sha256!, now, now.AddDays(days)), CancellationToken.None));
+        progress(new("copy", name, "done"));
+        return (null, copyId);
+    }
+
+    /// <summary>A copy of a volume that stays (slice 3b): nothing is removed. The volume must be there; it may be in use (the helper reads it read-only, so a running program is not disturbed, though a file in the middle of a write may be copied as it is).</summary>
+    public async Task<StorageResult> CopyVolumeAsync(string name, Guid copyId, Action<ActionProgress> progress, CancellationToken ct)
+    {
+        var there = await docker.VolumeExistsAsync(name, ct);
+        if (!there.Ok) return new(there.Code);
+        if (!there.Value) return new("not_found");
+        var (failure, made) = await MakeCopyAsync(name, copyId, progress, ct);
+        return failure ?? new("ok", made);
+    }
+
+    private static string HexOf(string id) => id.StartsWith("sha256:", StringComparison.Ordinal) ? id : "sha256:" + id;
+
+    /// <summary>Pulls the newest image of the first tag of an image the machine has (slice 3b): the tag comes from the last look at the machine, never from a person's text. An image with no tag cannot be pulled (<c>no_tag</c>).</summary>
+    public async Task<StorageResult> PullImageAsync(string hexId, Action<ActionProgress> progress, CancellationToken ct)
+    {
+        if (machine.Current.Storage?.ImageList?.FirstOrDefault(i => i.Id == HexOf(hexId)) is not { } image) return new("not_found");
+        var reference = image.Tags.FirstOrDefault(t => DockerAccess.SplitTag(t) is not null);
+        if (reference is null) return new("no_tag");
+        var reply = await docker.PullImageAsync(reference, CleanupPlan.ShortId(image.Id), progress, ct);
+        if (reply.Ok) machine.RecountStorage();
+        return new(reply.Ok ? "ok" : reply.Code);
+    }
+
+    /// <summary>Removes an image (slice 3b): refused while a container uses it (<c>in_use</c>). It needs no copy: it comes back by a pull.</summary>
+    public async Task<StorageResult> RemoveImageAsync(string hexId, Action<ActionProgress> progress, CancellationToken ct)
+    {
+        if (machine.Current.Storage?.ImageList?.FirstOrDefault(i => i.Id == HexOf(hexId)) is not { } image) return new("not_found");
+        var reply = await docker.RemoveImageAsync(image.Id, image.Tags, CleanupPlan.ShortId(image.Id), progress, ct);
+        if (reply.Ok) machine.RecountStorage();
+        return new(reply.Ok ? "ok" : reply.Code);
     }
 
     /// <summary>Puts a copy back as a volume of the name it had (the undo of a deletion): the copy must be there and the name free.</summary>

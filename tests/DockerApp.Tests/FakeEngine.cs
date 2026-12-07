@@ -128,6 +128,8 @@ internal sealed class FakeEngine : IAsyncDisposable
             new Box(7, "bad name;x", Compose("demo", "x"), "alpine:3", 6, "running", null),
         }.ToDictionary(b => b.N);
         foreach (var b in _boxes.Values) _state[b.N] = b.State;
+        foreach (var n in _boxes.Values.Select(b => b.ImageN).Distinct()) _imgs[ImageId(n)] = ([ "x/y:" + n ], 1000 * n);
+        _imgs[DanglingId] = ([], 5000);
         Path = System.IO.Path.Combine(_dir.FullName, "docker.sock");
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -153,6 +155,40 @@ internal sealed class FakeEngine : IAsyncDisposable
     private string? HealthOf(Box b) => b.Health == "web" ? Health : b.Health;
 
     private readonly Dictionary<string, string> _images = [];
+
+    /// <summary>The images of the machine by id: their tags (mutable: a removal of a tag takes it away) and their size. The ones the containers are made from, one without a tag (<see cref="DanglingId"/>), and with <see cref="ExtraImages"/> two more: an unused one with a tag and an unused one with two tags.</summary>
+    private readonly Dictionary<string, (List<string> Tags, long Size)> _imgs = [];
+
+    public static string DanglingId => ImageId(99);
+    public static string UnusedId => ImageId(77);
+    public static string TwoTagsId => ImageId(78);
+
+    private bool _extra;
+
+    /// <summary>When set, two more unused images are on the machine (a tagged one, and one with two tags).</summary>
+    public bool ExtraImages
+    {
+        get => _extra;
+        set
+        {
+            _extra = value;
+            lock (_imgs)
+            {
+                if (value) { _imgs[UnusedId] = (["unused/old:1"], 300); _imgs[TwoTagsId] = (["multi/app:1", "multi/app:latest"], 400); }
+                else { _imgs.Remove(UnusedId); _imgs.Remove(TwoTagsId); }
+            }
+        }
+    }
+
+    /// <summary>The bytes of the build cache that no build uses (a prune takes it away and says so).</summary>
+    public long CacheBytes { get; set; }
+
+    /// <summary>When set, a pull is answered with an error in the stream.</summary>
+    public bool PullFails { get; set; }
+
+    public string[] ImageTags(string id) { lock (_imgs) return _imgs.TryGetValue(id, out var i) ? [.. i.Tags] : []; }
+
+    public bool HasImage(string id) { lock (_imgs) return _imgs.ContainsKey(id); }
 
     /// <summary>What a container runs now: the image its box was made with, or the one a stand-in <c>docker compose up</c> put there (POST /_fake/image, not counted as a request).</summary>
     private string ImageOf(Box b) { lock (_images) return _images.GetValueOrDefault(b.Name, b.Image); }
@@ -249,13 +285,25 @@ internal sealed class FakeEngine : IAsyncDisposable
                 case "/containers/json":
                     await Json(c, _boxes.Values.Where(b => query["all"] == "1" || StateNow(b) == "running").Select(Summary));
                     return;
-                case "/images/json": await Json(c, _boxes.Values.Select(b => b.ImageN).Distinct().Select(n => new { Id = ImageId(n), RepoTags = (string[]?)new[] { "x/y:" + n }, Size = 1000 * n, Created = 1_700_000_000 }).Append(new { Id = ImageId(99), RepoTags = (string[]?)null, Size = 5000, Created = 1_700_000_100 })); return;
+                case "/images/json":
+                    object[] list;
+                    lock (_imgs) list = [.. _imgs.Select(i => (object)new { Id = i.Key, RepoTags = i.Value.Tags.Count == 0 ? null : i.Value.Tags.ToArray(), Size = i.Value.Size, Created = i.Key == DanglingId ? 1_700_000_100 : 1_700_000_000 })];
+                    await Json(c, list);
+                    return;
                 case "/system/df":
                     object[] vols;
                     lock (_volumes) vols = [.. _volumes.Select(v => v.Key == "demo_data"
                         ? (object)new { Name = v.Key, Driver = "local", Mountpoint = "/var/lib/docker/volumes/demo_data/_data", Labels = v.Value, UsageData = new { Size = 4096, RefCount = 1 } }
                         : new { Name = v.Key, Driver = "local", Mountpoint = "", Labels = v.Value, UsageData = new { Size = v.Key == "orphan" ? OrphanSize : -1, RefCount = 0 } })];
-                    await Json(c, new { Volumes = vols });
+                    object[] dfImages, dfContainers;
+                    long layers;
+                    lock (_imgs)
+                    {
+                        dfImages = [.. _imgs.Select(i => (object)new { Id = i.Key, RepoTags = i.Value.Tags.Count == 0 ? null : i.Value.Tags.ToArray(), Size = i.Value.Size, Containers = _boxes.Values.Count(b => ImageId(b.ImageN) == i.Key) })];
+                        layers = _imgs.Values.Sum(i => i.Size);
+                    }
+                    dfContainers = [.. _boxes.Values.Select(b => (object)new { Id = ContainerId(b.N), Names = new[] { "/" + b.Name }, Labels = b.Labels, State = StateNow(b), ImageID = ImageId(b.ImageN), SizeRw = 100L * b.N })];
+                    await Json(c, new { Volumes = vols, Images = dfImages, Containers = dfContainers, LayersSize = layers, BuildCache = CacheBytes > 0 ? new object[] { new { ID = "cache1", InUse = false, Size = CacheBytes }, new { ID = "cache2", InUse = true, Size = 5000 } } : Array.Empty<object>() });
                     return;
                 case "/events":
                     c.Response.ContentType = "application/json";
@@ -321,7 +369,21 @@ internal sealed class FakeEngine : IAsyncDisposable
             c.Response.StatusCode = 204;
             return;
         }
-        if (c.Request.Method == "POST" && path == "/images/create") { _pulled = true; await c.Response.WriteAsync("{\"status\":\"Pulled\"}\n"); return; }
+        if (c.Request.Method == "POST" && path == "/images/create")
+        {
+            _pulled = true;
+            if (PullFails) { await c.Response.WriteAsync("{\"status\":\"Pulling from x\"}\n{\"errorDetail\":{\"message\":\"denied\"},\"error\":\"denied\"}\n"); return; }
+            // layers as Docker streams them: each one says "Pulling fs layer", then bars (dropped by the app), then "Pull complete"
+            await c.Response.WriteAsync("{\"status\":\"Pulling from x\",\"id\":\"1\"}\n{\"status\":\"Pulling fs layer\",\"id\":\"abc123def456\"}\n{\"status\":\"Downloading\",\"id\":\"abc123def456\",\"progress\":\"[=>   ]\"}\n{\"status\":\"Downloading\",\"id\":\"abc123def456\",\"progress\":\"[===> ]\"}\n{\"status\":\"Pull complete\",\"id\":\"abc123def456\"}\n{\"status\":\"Status: Downloaded newer image for x\"}\n");
+            return;
+        }
+        if (c.Request.Method == "POST" && path == "/build/prune")
+        {
+            var gone = CacheBytes;
+            CacheBytes = 0;
+            await Json(c, new { CachesDeleted = new[] { "cache1" }, SpaceReclaimed = gone });
+            return;
+        }
         if (c.Request.Method == "POST" && path == "/volumes/create")
         {
             using var doc = await JsonDocument.ParseAsync(c.Request.Body);
@@ -356,6 +418,23 @@ internal sealed class FakeEngine : IAsyncDisposable
             if (StateNow(victim) == "running" && c.Request.Query["force"] != "1") { await Json(c, new { message = "is running" }, 409); return; }
             _boxes.Remove(victim.N);
             c.Response.StatusCode = 204;
+            return;
+        }
+        if (c.Request.Method == "DELETE" && parts.Length >= 2 && parts[0] == "images")
+        {
+            var reference = Uri.UnescapeDataString(string.Join('/', parts[1..]));
+            lock (_imgs)
+            {
+                var id = _imgs.ContainsKey(reference) ? reference : _imgs.FirstOrDefault(i => i.Value.Tags.Contains(reference)).Key;
+                if (id is null) { c.Response.StatusCode = 404; return; }
+                if (_boxes.Values.Any(b => ImageId(b.ImageN) == id)) { c.Response.StatusCode = 409; return; }
+                var (tags, _) = _imgs[id];
+                if (reference == id && tags.Count > 1) { c.Response.StatusCode = 409; return; }
+                if (reference != id) tags.Remove(reference);
+                if (reference == id || tags.Count == 0) _imgs.Remove(id);
+            }
+            c.Response.StatusCode = 200;
+            await c.Response.WriteAsync("[]");
             return;
         }
         if (c.Request.Method == "DELETE" && parts is ["volumes", var vid])
