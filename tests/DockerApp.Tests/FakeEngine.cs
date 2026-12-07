@@ -60,6 +60,27 @@ internal sealed class FakeEngine : IAsyncDisposable
     /// <summary>The names of the containers still on the machine.</summary>
     public bool HasContainer(string name) => _boxes.Values.Any(b => b.Name == name);
 
+    /// <summary>
+    /// What the next connections to the events stream say, one script each (lines of JSON; <see cref="Hold"/> keeps the stream open until the client goes; a script that ends closes the stream). With no script the stream says one old
+    /// <c>die</c> of demo-web-1 and a line that is no JSON.
+    /// </summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string[]> EventScripts { get; } = new();
+    public const string Hold = "<hold>";
+    private int _eventConnections;
+    private readonly List<string> _eventSince = [];
+
+    /// <summary>How often the events stream was opened, and the <c>since</c> of each.</summary>
+    public int EventConnections => Volatile.Read(ref _eventConnections);
+    public string[] EventSinces() { lock (_eventSince) return [.. _eventSince]; }
+
+    /// <summary>One line of the events stream for a container of a Compose project (made-up): the action ("die", "kill", "oom", "health_status: unhealthy"), the container's name and number, the second, the exit code of a die.</summary>
+    public static string Event(string action, string name, int n, DateTimeOffset at, string project = "demo", int? exit = null) =>
+        JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["Type"] = "container", ["Action"] = action, ["time"] = at.ToUnixTimeSeconds(),
+            ["Actor"] = new Dictionary<string, object> { ["ID"] = ContainerId(n), ["Attributes"] = new Dictionary<string, string>(new[] { KeyValuePair.Create("name", name), KeyValuePair.Create("com.docker.compose.project", project) }.Concat(exit is { } e ? [KeyValuePair.Create("exitCode", e.ToString())] : [])) },
+        });
+
     /// <summary>Every request, as "METHOD /path?query", in order.</summary>
     public List<string> Seen { get; } = [];
 
@@ -307,8 +328,20 @@ internal sealed class FakeEngine : IAsyncDisposable
                     return;
                 case "/events":
                     c.Response.ContentType = "application/json";
-                    await c.Response.WriteAsync("{\"Type\":\"container\",\"Action\":\"die\",\"Actor\":{\"ID\":\"" + ContainerId(1) + "\",\"Attributes\":{\"name\":\"demo-web-1\"}},\"time\":1780000000}\n");
-                    await c.Response.WriteAsync("not json at all\n");
+                    Interlocked.Increment(ref _eventConnections);
+                    lock (_eventSince) _eventSince.Add(c.Request.Query["since"].ToString());
+                    if (!EventScripts.TryDequeue(out var script))
+                    {
+                        await c.Response.WriteAsync("{\"Type\":\"container\",\"Action\":\"die\",\"Actor\":{\"ID\":\"" + ContainerId(1) + "\",\"Attributes\":{\"name\":\"demo-web-1\"}},\"time\":1780000000}\n");
+                        await c.Response.WriteAsync("not json at all\n");
+                        return;
+                    }
+                    foreach (var scripted in script)
+                    {
+                        if (scripted == Hold) { await c.Response.Body.FlushAsync(); try { await Task.Delay(Timeout.Infinite, c.RequestAborted); } catch (OperationCanceledException) { } return; }
+                        await c.Response.WriteAsync(scripted + "\n");
+                        await c.Response.Body.FlushAsync();
+                    }
                     return;
             }
             if (parts is ["volumes", var vname])
