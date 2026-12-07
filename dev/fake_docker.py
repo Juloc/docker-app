@@ -181,14 +181,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         state["Status"] = "<script>"
                         image = "bad image ref"
                     return self._send(200, {"Id": cid(n), "Name": name, "Created": "2026-11-30T10:00:00.5Z", "Image": iid(image_n), "RestartCount": 2 if n == 3 else 0,
-                                            "State": state, "Config": {"Image": image, "Labels": labels, "Env": ["PASSWORD=" + SECRET, "A=b"], "Cmd": ["run", SECRET]},
-                                            "HostConfig": {"RestartPolicy": {"Name": "unless-stopped"}, "Binds": ["/etc:/host-etc"], "Privileged": True},
-                                            "Mounts": [{"Source": "/etc"}]})
+                                            "State": state, "Config": {"Image": image, "Labels": labels, "Env": ["PASSWORD=" + SECRET, "DB_HOST=postgres", "MAIL_KEY=" + SECRET], "Cmd": ["run", SECRET], "User": "1000",
+                                                       "Healthcheck": {"Test": ["CMD-SHELL", "curl -f http://localhost/health"], "Interval": 30000000000, "Timeout": 5000000000, "Retries": 3}},
+                                            "HostConfig": {"RestartPolicy": {"Name": "unless-stopped"}, "Binds": ["/etc:/host-etc"], "Privileged": True, "NetworkMode": "demo_default", "CapAdd": ["NET_ADMIN"],
+                                                           "PortBindings": {"8080/tcp": [{"HostIp": "", "HostPort": str(18000 + n)}]} if n in (1, 7) else {}},
+                                            "Mounts": [{"Type": "volume", "Name": {1: "demo_data", 7: "shop_db", 8: "shop_db"}[n], "Source": "/var/lib/docker/volumes/x/_data", "Destination": "/data", "RW": True},
+                                                       {"Type": "bind", "Source": "/etc", "Destination": "/host-etc", "RW": False}] if n in (1, 7, 8) else [{"Type": "bind", "Source": "/etc", "Destination": "/host-etc", "RW": False}],
+                                            "NetworkSettings": {"Networks": {"demo_default": {"IPAddress": "172.18.0.%d" % (n + 1)}, "proxy": {"IPAddress": "172.19.0.%d" % (n + 1)}}}})
             return self._send(404, {"message": "no such container"})
         if path == "/images/json":
-            return self._send(200, [{"Id": iid(n), "RepoTags": ["demo:%d" % n], "Size": 1000 * 2 ** 20 * n, "Created": 1_700_000_000} for n in range(1, 12)])
+            return self._send(200, [{"Id": iid(n), "RepoTags": ["demo:%d" % n], "Size": 1000 * 2 ** 20 * n, "Created": 1_700_000_000} for n in range(1, 12)] + [{"Id": iid(99), "RepoTags": None, "Size": 300 * 2 ** 20, "Created": 1_700_500_000}])
         if path == "/system/df":
-            return self._send(200, {"Volumes": [{"Name": "demo_data", "Driver": "local", "UsageData": {"Size": 5 * 2 ** 20, "RefCount": 1}}, {"Name": "shop_db", "Driver": "local", "UsageData": {"Size": 2 * 2 ** 30, "RefCount": 1}},
+            return self._send(200, {"Volumes": [{"Name": "demo_data", "Driver": "local", "Mountpoint": "/var/lib/docker/volumes/demo_data/_data", "Labels": {"com.docker.compose.project": "demo"}, "UsageData": {"Size": 5 * 2 ** 20, "RefCount": 1}},
+                                                {"Name": "shop_db", "Driver": "local", "Mountpoint": "/var/lib/docker/volumes/shop_db/_data", "Labels": {"com.docker.compose.project": "shop"}, "UsageData": {"Size": 2 * 2 ** 30, "RefCount": 2}},
                                                 {"Name": "orphan", "Driver": "local", "UsageData": {"Size": -1, "RefCount": 0}}]})
         if path.startswith("/images/") and path.endswith("/json"):
             for n in range(1, 12):

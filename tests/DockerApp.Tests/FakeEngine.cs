@@ -53,6 +53,9 @@ internal sealed class FakeEngine : IAsyncDisposable
     /// <summary>A container with a terminal sends plain text instead of frames.</summary>
     public bool PlainLogs { get; set; }
 
+    /// <summary>A value of the demo containers' environment that must never reach a page.</summary>
+    public const string Secret = "hunter2-not-a-real-secret";
+
     public static string ContainerId(int n) => Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes("container-" + n))).ToLowerInvariant();
     public static string ImageId(int n) => "sha256:" + Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes("image-" + n))).ToLowerInvariant();
     public static string Digest(int n) => "sha256:" + Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes("digest-" + n))).ToLowerInvariant();
@@ -123,9 +126,21 @@ internal sealed class FakeEngine : IAsyncDisposable
         return new
         {
             Id = ContainerId(b.N), Name = "/" + b.Name, Image = ImageId(b.ImageN), RestartCount = 0, Created = "2026-12-01T10:00:00Z",
-            Config = new { Image = ImageOf(b), Labels = b.Labels, Env = new[] { "SECRET=hunter2-not-a-real-secret" } },
+            Config = new
+            {
+                Image = ImageOf(b), Labels = b.Labels, Env = new[] { "SECRET=" + Secret, "DB_HOST=postgres-host-value", "EMPTY" }, User = "1000:1000",
+                Healthcheck = new { Test = new[] { "CMD-SHELL", "curl -f http://localhost/health" }, Interval = 30_000_000_000L, Timeout = 5_000_000_000L, Retries = 3 },
+            },
             State = new { Status = state, Running = state == "running", ExitCode = 0, OOMKilled = false, StartedAt = state == "running" ? DateTimeOffset.UtcNow.AddMinutes(-5).ToString("o") : "0001-01-01T00:00:00Z", Health = HealthOf(b) is { } h ? new { Status = h } : null },
-            HostConfig = new { RestartPolicy = new { Name = "always" } },
+            HostConfig = new
+            {
+                RestartPolicy = new { Name = "always" }, NetworkMode = "demo_default", Privileged = false, CapAdd = new[] { "NET_ADMIN" },
+                PortBindings = b.N == 1 ? new Dictionary<string, object[]> { ["8080/tcp"] = [new { HostIp = "", HostPort = "18080" }], ["53/udp"] = [new { HostIp = "127.0.0.1", HostPort = "5353" }] } : [],
+            },
+            Mounts = b.N == 1
+                ? new object[] { new { Type = "volume", Name = "demo_data", Source = "/var/lib/docker/volumes/demo_data/_data", Destination = "/data", RW = true }, new { Type = "bind", Source = "/srv/config", Destination = "/config", RW = false } }
+                : [],
+            NetworkSettings = new { Networks = new Dictionary<string, object> { ["demo_default"] = new { IPAddress = "172.18.0.2" } } },
         };
     }
 
@@ -185,8 +200,8 @@ internal sealed class FakeEngine : IAsyncDisposable
                 case "/containers/json":
                     await Json(c, _boxes.Values.Where(b => query["all"] == "1" || StateNow(b) == "running").Select(Summary));
                     return;
-                case "/images/json": await Json(c, _boxes.Values.Select(b => b.ImageN).Distinct().Select(n => new { Id = ImageId(n), RepoTags = new[] { "x/y:" + n }, Size = 1000 * n, Created = 1_700_000_000 })); return;
-                case "/system/df": await Json(c, new { Volumes = new object[] { new { Name = "demo_data", Driver = "local", UsageData = new { Size = 4096, RefCount = 1 } }, new { Name = "orphan", Driver = "local", UsageData = new { Size = -1, RefCount = 0 } } } }); return;
+                case "/images/json": await Json(c, _boxes.Values.Select(b => b.ImageN).Distinct().Select(n => new { Id = ImageId(n), RepoTags = (string[]?)new[] { "x/y:" + n }, Size = 1000 * n, Created = 1_700_000_000 }).Append(new { Id = ImageId(99), RepoTags = (string[]?)null, Size = 5000, Created = 1_700_000_100 })); return;
+                case "/system/df": await Json(c, new { Volumes = new object[] { new { Name = "demo_data", Driver = "local", Mountpoint = "/var/lib/docker/volumes/demo_data/_data", Labels = new Dictionary<string, string> { ["com.docker.compose.project"] = "demo" }, UsageData = new { Size = 4096, RefCount = 1 } }, new { Name = "orphan", Driver = "local", UsageData = new { Size = -1, RefCount = 0 } } } }); return;
                 case "/events":
                     c.Response.ContentType = "application/json";
                     await c.Response.WriteAsync("{\"Type\":\"container\",\"Action\":\"die\",\"Actor\":{\"ID\":\"" + ContainerId(1) + "\",\"Attributes\":{\"name\":\"demo-web-1\"}},\"time\":1780000000}\n");

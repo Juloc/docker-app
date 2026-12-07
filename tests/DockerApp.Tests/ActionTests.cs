@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DockerApp.Tests;
 
 /// <summary>
-/// The actions on a started app with a stand-in Docker engine (DESIGN 4.10): the step-up is asked before anything else is done, the security history gets its lines, a refusal is the outcome, one action runs at a time, and every
+/// The actions on a started app with a stand-in Docker engine (DESIGN 4.10): no step-up is asked (one click), the security history gets its lines, a refusal is the outcome, one action runs at a time, and every
 /// page of V1 is written without an error. Needs the test database (BASE_TEST_DB).
 /// </summary>
 public class ActionTests
@@ -21,7 +21,7 @@ public class ActionTests
             if (protectedNames is not null) b.Configuration["DOCKER_PROTECTED"] = protectedNames;
         });
 
-    /// <summary>Runs a service the way a request does: the person's session, then the order of a call (permission, input, proof, work).</summary>
+    /// <summary>Runs a service the way a request does: the person's session, then the order of a call (permission, input, work).</summary>
     private static async Task<Result<ActionId>> StartAsOwner(AppKit kit, string token, StartActionInput input)
     {
         await using var scope = kit.App.Services.CreateAsyncScope();
@@ -52,7 +52,7 @@ public class ActionTests
     }
 
     [Fact]
-    public async Task An_action_asks_for_a_fresh_proof_first_and_does_nothing_without_it()
+    public async Task An_action_needs_no_fresh_proof_and_runs_at_once_for_a_person_who_may_write()
     {
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine);
@@ -60,17 +60,26 @@ public class ActionTests
         await LookAsync(kit);
         engine.Clear();
 
-        var refused = await StartAsOwner(kit, owner.Token, new StartActionInput("project", "restart", "demo"));
-        Assert.Equal(StepUpRule.NeededCode, refused.Error!.Code);
-        Assert.Empty(Writes(engine));                                                           // not a request to Docker that changes anything
-        Assert.Empty(await kit.AuditAsync("docker.action"));                                    // and not a line in the history
-        Assert.Null(kit.App.Services.GetRequiredService<ActionRunner>().Running);
-
-        await kit.ConfirmAsync(owner.Id);
+        // no confirm of the session before: one click is enough (DECISIONS 52, 53, 67), and the history still gets its lines
         var started = await StartAsOwner(kit, owner.Token, new StartActionInput("project", "restart", "demo"));
         Assert.True(started.Ok, started.Error?.Code);
         await WaitDoneAsync(kit, started.Value.Id);
         Assert.Equal(4, engine.Writes().Length);                                                   // stop two, start two
+        Assert.Equal(["docker.action.start", "docker.action.done"], (await kit.AuditAsync("docker.action")).Select(l => l.Event));
+        Assert.False(new StartAction(kit.App.Services.GetRequiredService<ActionRunner>()).Info.StepUp is not null, "the action declares no step-up");
+    }
+
+    [Fact]
+    public async Task A_person_who_may_only_read_cannot_start_an_action()
+    {
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine);
+        var reader = await kit.AddPersonAsync("Test Reader", "member");
+        await LookAsync(kit);
+        engine.Clear();
+        Assert.Equal(ErrorKind.Forbidden, (await StartAsOwner(kit, reader.Token, new StartActionInput("project", "restart", "demo"))).Error!.Kind);
+        Assert.Empty(Writes(engine));
+        Assert.Empty(await kit.AuditAsync("docker.action"));
     }
 
     [Fact]
@@ -80,7 +89,7 @@ public class ActionTests
         await using var kit = await StartAsync(engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         foreach (var bad in new[] { new StartActionInput("project", "kill", "demo"), new StartActionInput("pod", "stop", "demo"), new StartActionInput("project", "stop", "../etc"), new StartActionInput("project", "stop", ""), new StartActionInput("project", "stop", "a b") })
-            Assert.Equal("invalid", (await StartAsOwner(kit, owner.Token, bad)).Error!.Code);       // an invalid input says so: no proof is asked for it
+            Assert.Equal("invalid", (await StartAsOwner(kit, owner.Token, bad)).Error!.Code);       // an invalid input says so
         var nobody = await kit.AddPersonAsync("Test Nobody", "member");
         Assert.Equal(ErrorKind.Forbidden, (await StartAsOwner(kit, nobody.Token, new StartActionInput("project", "stop", "demo"))).Error!.Kind);
         Assert.Empty(Writes(engine));
@@ -92,7 +101,6 @@ public class ActionTests
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
-        await kit.ConfirmAsync(owner.Id);
         await LookAsync(kit);
 
         var id = (await StartAsOwner(kit, owner.Token, new StartActionInput("project", "restart", "demo"))).Value.Id;
@@ -116,7 +124,6 @@ public class ActionTests
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine, protectedNames: "demo-db-1");
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
-        await kit.ConfirmAsync(owner.Id);
         await LookAsync(kit);
 
         var job = await WaitDoneAsync(kit, (await StartAsOwner(kit, owner.Token, new StartActionInput("container", "stop", "demo-db-1"))).Value.Id);
@@ -133,7 +140,6 @@ public class ActionTests
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
-        await kit.ConfirmAsync(owner.Id);
         await LookAsync(kit);
         engine.Clear();
         Assert.Equal(ErrorKind.NotFound, (await StartAsOwner(kit, owner.Token, new StartActionInput("project", "stop", "nope"))).Error!.Kind);
@@ -149,7 +155,6 @@ public class ActionTests
         await using var engine = new FakeEngine { WriteDelay = TimeSpan.FromMilliseconds(700) };
         await using var kit = await StartAsync(engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
-        await kit.ConfirmAsync(owner.Id);
         await LookAsync(kit);
 
         var first = await StartAsOwner(kit, owner.Token, new StartActionInput("project", "stop", "demo"));
@@ -166,7 +171,6 @@ public class ActionTests
         await using var engine = new FakeEngine { Health = "unhealthy" };
         await using var kit = await StartAsync(engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
-        await kit.ConfirmAsync(owner.Id);
         await LookAsync(kit);
         var job = await WaitDoneAsync(kit, (await StartAsOwner(kit, owner.Token, new StartActionInput("container", "restart", "demo-web-1"))).Value.Id);
         Assert.Equal("unhealthy", job.Outcome);
@@ -180,7 +184,6 @@ public class ActionTests
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine);
         var admin = await kit.AddPersonAsync("Test Admin", "admin");
-        await kit.ConfirmAsync(admin.Id);
         await LookAsync(kit);
         var id = (await StartAsOwner(kit, admin.Token, new StartActionInput("project", "restart", "demo"))).Value.Id;
         await WaitDoneAsync(kit, id);
@@ -204,10 +207,11 @@ public class ActionTests
         Assert.Contains("href=\"/containers/shop-api-1\"", await Page("/stacks/shop"));
         var stack = await Page("/stacks/demo");
         Assert.Contains("href=\"/containers/demo-db-1\"", stack);
-        Assert.Contains("name=\"do\" value=\"restart\"", stack);
+        Assert.Contains("href=\"/stacks/demo/confirm/restart\"", stack);
         var container = await Page("/containers/demo-web-1");
-        Assert.Contains("name=\"do\" value=\"stop\"", container);
-        Assert.Contains("class=\"bars\"", container);
+        Assert.Contains("href=\"/containers/demo-web-1/confirm/stop\"", container);
+        Assert.Contains("class=\"bars\"", await Page("/containers/demo-web-1?tab=load"));
+        container = await Page("/containers/demo-web-1?tab=logs");
         Assert.Contains("ready &lt;b&gt;now&lt;/b&gt;", container);                             // a log line is text, never markup
         Assert.DoesNotContain("ready <b>now</b>", container);
         Assert.Contains("class=\"resbox\"", await Page("/actions/" + id));
@@ -228,7 +232,7 @@ public class ActionTests
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine);
         var nobody = await kit.AddPersonAsync("Test Nobody", "member");
-        foreach (var url in new[] { "/", "/stacks", "/stacks/demo", "/containers/demo-web-1", "/updates", "/parts/machine", "/parts/stacks", "/parts/stacks/demo/logs", "/parts/containers/demo-web-1/logs", "/actions/" + new string('0', 32) })
+        foreach (var url in new[] { "/", "/stacks", "/stacks/demo", "/containers/demo-web-1", "/containers", "/images", "/volumes", "/updates", "/parts/machine", "/parts/stacks", "/parts/stacks/demo/logs", "/parts/containers/demo-web-1/logs", "/actions/" + new string('0', 32) })
             Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Get(url, nobody.Token), TestContext.Current.CancellationToken)).StatusCode);
         Assert.DoesNotContain(engine.Requests(), l => l.Contains("/logs"));          // nothing of a log is read for a person who may not read
     }

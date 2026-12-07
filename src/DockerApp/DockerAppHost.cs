@@ -35,9 +35,12 @@ public static class DockerAppHost
         // the menu: what runs, and the settings at the foot (and in the person menu). Signing in goes through the centre (JulOS): /settings/connect, as in every app of the family.
         Places =
         [
-            // the menu after the owner's choice "by things" (docs/V1-BUILD.md): Containers, Images, Volumes and History follow with the slices that make their pages
+            // the menu after the owner's choice "by things" (docs/V1-BUILD.md): History follows with the slice that makes its page
             new("/", "nav.overview", "home", "docker.read"),
             new("/stacks", "nav.stacks", "list", "docker.read"),
+            new("/containers", "nav.containers", "cpu", "docker.read"),
+            new("/images", "nav.images", "file", "docker.read"),
+            new("/volumes", "nav.volumes", "disk", "docker.read"),
             new("/updates", "nav.updates", "upload", "docker.read"),
             new("/databases", "nav.databases", "database", "docker.read"),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),

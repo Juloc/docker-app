@@ -164,24 +164,7 @@ public static class OverviewBodies
         if (logs.Error is { } error) return new El(Tag.Section, head, new El(Tag.P, new T(Display.ErrorKey(error))).Class("quiet")).Class("panel");
         if (logs.Lines.Count == 0) return new El(Tag.Section, head, new El(Tag.P, new T("container.logs_empty")).Class("quiet")).Class("panel");
         var box = new El(Tag.Div).Class("dk-log");
-        foreach (var l in logs.Lines.TakeLast(12))
-            box.Add(new El(Tag.Div, new El(Tag.Span, new Text(MachineBodies.Clock(l.Time))).Class("dk-lt"), new El(Tag.Span, new Text(l.Text)).Class("dk-lm")).Class("dk-ll").Class(l.Err ? "e" : "x"));
+        foreach (var l in logs.Lines.TakeLast(12)) box.Add(ContainerBodies.Line(l));
         return new El(Tag.Section, head, box).Class("panel");
-    }
-}
-
-/// <summary>The bar over the list of the stacks: a search (a form that asks, method get, so it works without script) and the chips of the kinds.</summary>
-public sealed class StackBar(string? query, string? kind, IComponent chips) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.Div); h.Class("dk-bar"u8);
-        h.Open(Tag.Form); h.Class("search"u8); h.Class("dk-search"u8); h.Set(Attr.Method, "get"); h.Set(Attr.Action, "/stacks"); h.Set(Attr.Role, "search");
-        Icon.Write(ref h, Ic.Search);
-        if (kind is not null) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "f"); h.Set(Attr.Value, kind); }
-        h.Open(Tag.Input); h.Class("input"u8); h.Set(Attr.Type, "search"); h.Set(Attr.NameOf, "q"); h.Set(Attr.Value, query ?? ""); h.AttrT(Attr.Placeholder, "stacks.search"); h.AttrT(Attr.AriaLabel, "stacks.search"); h.Set(Attr.Autocomplete, "off");
-        h.Close(Tag.Form);
-        chips.Write(ref h);
-        h.Close(Tag.Div);
     }
 }

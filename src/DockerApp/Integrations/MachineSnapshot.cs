@@ -8,7 +8,7 @@ namespace DockerApp;
 public static class LiveNames
 {
     public const string Machine = "machine", StreamMachine = "/api/live/machine", StreamLogs = "/api/live/logs/{name}", StreamAction = "/api/live/action/{id}";
-    public const string RegionMachine = "machine", RegionStack = "stack", RegionStacks = "stacks", RegionContainer = "cload", RegionLogs = "clogs", RegionAction = "action";
+    public const string RegionMachine = "machine", RegionStack = "stack", RegionStacks = "stacks", RegionContainers = "containers", RegionContainer = "cload", RegionContainerLoad = "cmain", RegionLogs = "clogs", RegionAction = "action";
 
     public static string LogsTopic(string container) => "logs:" + container;
     public static string ActionTopic(string id) => "action:" + id;
@@ -22,7 +22,9 @@ public static class LiveNames
         hub.PublishRegion(Machine, RegionMachine);
         hub.PublishRegion(Machine, RegionStack);
         hub.PublishRegion(Machine, RegionStacks);
+        hub.PublishRegion(Machine, RegionContainers);
         hub.PublishRegion(Machine, RegionContainer);
+        hub.PublishRegion(Machine, RegionContainerLoad);
     }
 }
 
@@ -56,7 +58,7 @@ public sealed class MachineSnapshot(DockerAccess docker, CatalogFile catalog, Ti
             {
                 _storageAt = time.GetUtcNow();                  // also after a failure: it is tried again in five minutes, not at every look
                 var storage = await docker.StorageAsync(ct);
-                if (storage.Ok) { _storage = storage.Value; _current = _current with { Storage = _storage }; }
+                if (storage.Ok) { _storage = storage.Value! with { At = time.GetUtcNow() }; _current = _current with { Storage = _storage }; }
             }
         }
         finally

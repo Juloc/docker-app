@@ -60,18 +60,44 @@ public sealed class UpdateHint(string? latest) : IComponent
 }
 
 /// <summary>
-/// The buttons of a row (restart, and stop or start): each a small icon button that is a form of its own with the session's token (SEC-04) and posts <c>do=</c> to the address of the stack or the container, which asks for the proof the
-/// action needs. Works without script. Written for a wide screen; a phone reaches the actions through the page of the row.
+/// The buttons of a row (restart, and stop or start). Start is a small icon button that is a form of its own with the session's token (SEC-04) and posts <c>do=start</c> to <paramref name="action"/>, the address of the stack or the
+/// container; restart and stop are links to the page of that address that asks first (<c>/confirm/restart</c>, <c>/confirm/stop</c>: decisions 52 and 53, one click and one question). Works without script. Written for a wide screen; a phone
+/// reaches the actions through the page of the row.
 /// </summary>
 public sealed class RowActions(string action, bool running) : IComponent
 {
     public void Write(ref Html h)
     {
         h.Open(Tag.Span); h.Class("dk-acts"u8);
-        PostButton.Write(ref h, action, "act.restart", ButtonKind.Quiet, "refresh", true, [("do", "restart")]);
-        if (running) PostButton.Write(ref h, action, "act.stop", ButtonKind.Quiet, "power", true, [("do", "stop")]);
+        new LinkButton(action + "/confirm/restart", "act.restart", ButtonKind.Quiet) { IconName = "refresh", IconOnly = true }.Write(ref h);
+        if (running) new LinkButton(action + "/confirm/stop", "act.stop", ButtonKind.Quiet) { IconName = "power", IconOnly = true }.Write(ref h);
         else PostButton.Write(ref h, action, "act.start", ButtonKind.Quiet, "bolt", true, [("do", "start")]);
         h.Close(Tag.Span);
+    }
+}
+
+/// <summary>The bar over a list: a search (a form that asks, method get, so it works without script; <paramref name="keep"/> are the other words of the address that stay) and the chips. A STOPGAP (CODE-07).</summary>
+public sealed class ListBar(string action, string? query, string searchKey, (string Name, string Value)[] keep, IComponent? chips) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("dk-bar"u8);
+        h.Open(Tag.Form); h.Class("search"u8); h.Class("dk-search"u8); h.Set(Attr.Method, "get"); h.Set(Attr.Action, action); h.Set(Attr.Role, "search");
+        Icon.Write(ref h, Ic.Search);
+        foreach (var (name, value) in keep) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value); }
+        h.Open(Tag.Input); h.Class("input"u8); h.Set(Attr.Type, "search"); h.Set(Attr.NameOf, "q"); h.Set(Attr.Value, query ?? ""); h.AttrT(Attr.Placeholder, searchKey); h.AttrT(Attr.AriaLabel, searchKey); h.Set(Attr.Autocomplete, "off");
+        h.Close(Tag.Form);
+        chips?.Write(ref h);
+        h.Close(Tag.Div);
+    }
+}
+
+/// <summary>A moment as "2 days ago" (the person's language); a dash for none.</summary>
+public sealed class AgoText(DateTimeOffset? at) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        if (at is { } when) h.Ago(when); else h.Text("–");
     }
 }
 

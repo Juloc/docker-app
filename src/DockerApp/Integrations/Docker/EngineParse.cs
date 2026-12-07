@@ -82,7 +82,86 @@ public static partial class EngineParse
         return new ContainerFacts(id, name, Label(labels, "com.docker.compose.project", EngineNames.Pattern()), Label(labels, "com.docker.compose.service", EngineNames.Pattern()),
             Label(labels, "com.docker.compose.depends_on", DependsOnText()), Label(labels, "io.julos.app", EngineNames.Pattern()), Text(Str(config, "Image"), Reference()), Text(Str(raw, "Image"), ImageId()),
             status is not null && States.Contains(status) ? status : "unknown", Flag(state, "Running"), health is not null && Healths.Contains(health) ? health : "none",
-            (int)Num(state, "ExitCode", 0, 65535), Flag(state, "OOMKilled"), (int)Num(raw, "RestartCount", 0, 1_000_000_000), Text(Str(state, "StartedAt"), Stamp()), [], null);
+            (int)Num(state, "ExitCode", 0, 65535), Flag(state, "OOMKilled"), (int)Num(raw, "RestartCount", 0, 1_000_000_000), Text(Str(state, "StartedAt"), Stamp()), [], null, PortMaps(raw), MountsOf(raw).Where(m => m.Kind == "volume" && m.Source is not null).Select(m => m.Source!).Distinct().ToList());
+    }
+
+    [GeneratedRegex(@"^[0-9]{1,5}/(tcp|udp|sctp)\z")] private static partial Regex PortKey();
+    [GeneratedRegex(@"^[0-9A-Fa-f:.\[\]]{1,60}\z")] private static partial Regex HostAddress();
+    [GeneratedRegex(@"^[ -~\u00A0-\uFFFF]{1,400}\z")] private static partial Regex PathText();
+    [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_.-]{0,99}\z")] private static partial Regex EnvName();
+    [GeneratedRegex(@"^[0-9]{1,6}(ns|us|ms|s|m|h)?\z")] private static partial Regex Span();
+
+    /// <summary>The ports a container publishes (from its host config: what was asked for, so a stopped container has them too); a port that is published on no host port is left out.</summary>
+    private static List<PortMap> PortMaps(JsonElement raw)
+    {
+        var found = new List<PortMap>();
+        var bindings = Obj(Obj(raw, "HostConfig"), "PortBindings");
+        if (bindings.ValueKind != JsonValueKind.Object) return found;
+        foreach (var port in bindings.EnumerateObject())
+        {
+            if (!PortKey().IsMatch(port.Name) || port.Value.ValueKind != JsonValueKind.Array) continue;
+            var split = port.Name.Split('/');
+            foreach (var b in port.Value.EnumerateArray())
+            {
+                if (!int.TryParse(Str(b, "HostPort"), out var host) || host is < 1 or > 65535 || !int.TryParse(split[0], out var inner)) continue;
+                found.Add(new PortMap(Text(Str(b, "HostIp"), HostAddress()) is { Length: > 0 } ip && ip is not ("0.0.0.0" or "::") ? ip : null, host, inner, split[1]));
+            }
+            if (found.Count >= 64) break;
+        }
+        return [.. found.OrderBy(p => p.HostPort).ThenBy(p => p.Proto, StringComparer.Ordinal)];
+    }
+
+    private static List<MountInfo> MountsOf(JsonElement raw)
+    {
+        var found = new List<MountInfo>();
+        foreach (var m in Arr(raw, "Mounts"))
+        {
+            var kind = Str(m, "Type");
+            if (kind is not ("volume" or "bind" or "tmpfs") || Text(Str(m, "Destination"), PathText()) is not { } target) continue;
+            var source = kind == "volume" ? Text(Str(m, "Name"), EngineNames.Pattern()) : Text(Str(m, "Source"), PathText());
+            found.Add(new MountInfo(kind, source, target, !m.TryGetProperty("RW", out var rw) || rw.ValueKind != JsonValueKind.False));
+            if (found.Count >= 100) break;
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// The settings of a container from its inspect: restart policy, network mode, user, capabilities, networks, ports, mounts, the NAMES of the environment (the part before the first "=": the value is never kept, so no value can reach a
+    /// page), the labels of Compose and the health check. Every text is cut to a pattern; what does not fit is left out.
+    /// </summary>
+    public static ContainerDetails Details(JsonElement raw)
+    {
+        var config = Obj(raw, "Config");
+        var host = Obj(raw, "HostConfig");
+        var networks = new List<NetworkInfo>();
+        if (Obj(Obj(raw, "NetworkSettings"), "Networks") is { ValueKind: JsonValueKind.Object } nets)
+            foreach (var n in nets.EnumerateObject())
+                if (Text(n.Name, EngineNames.Pattern()) is { } name) networks.Add(new NetworkInfo(name, Text(Str(n.Value, "IPAddress"), HostAddress())));
+        var env = new List<string>();
+        foreach (var e in Arr(config, "Env"))
+            if (e.ValueKind == JsonValueKind.String && e.GetString() is { } line && Text(line.Split('=', 2)[0], EnvName()) is { } key && !env.Contains(key)) env.Add(key);
+        var labels = Labels(Obj(config, "Labels")).Where(l => l.Key.StartsWith("com.docker.compose.", StringComparison.Ordinal) && l.Key != "com.docker.compose.depends_on" && PathText().IsMatch(l.Value))
+            .OrderBy(l => l.Key, StringComparer.Ordinal).ToList();
+        var test = Arr(Obj(config, "Healthcheck"), "Test").Where(t => t.ValueKind == JsonValueKind.String).Select(t => t.GetString()!).ToList();
+        HealthCheckInfo? health = null;
+        if (test.Count > 0 && test[0] != "NONE")
+        {
+            var command = string.Join(' ', test.Skip(test[0] is "CMD" or "CMD-SHELL" ? 1 : 0));
+            var hc = Obj(config, "Healthcheck");
+            health = new HealthCheckInfo(command.Length is > 0 and <= 200 && PathText().IsMatch(command) ? command : null, Nanos(hc, "Interval"), Nanos(hc, "Timeout"), (int)Num(hc, "Retries", 0, 1000));
+        }
+        string[] Caps(string name) => [.. Arr(host, name).Where(c => c.ValueKind == JsonValueKind.String).Select(c => Text(c.GetString(), Word())).Where(c => c is not null).Select(c => c!).Take(40)];
+        return new ContainerDetails(Text(Str(raw, "Created"), Stamp()), Text(Str(Obj(host, "RestartPolicy"), "Name"), Word()), Text(Str(host, "NetworkMode"), EngineNames.Pattern()), Text(Str(config, "User"), PathText()),
+            Flag(host, "Privileged"), Caps("CapAdd"), Caps("CapDrop"), [.. networks.OrderBy(n => n.Name, StringComparer.Ordinal).Take(40)], PortMaps(raw), MountsOf(raw), [.. env.Take(300)], labels, health);
+    }
+
+    /// <summary>A health check time (Docker keeps nanoseconds) as seconds or minutes: "30s", "2m".</summary>
+    private static string? Nanos(JsonElement o, string name)
+    {
+        var n = Num(o, name, 0, long.MaxValue / 2);
+        if (n <= 0) return null;
+        var seconds = n / 1_000_000_000;
+        return seconds >= 120 && seconds % 60 == 0 ? seconds / 60 + "m" : seconds > 0 ? seconds + "s" : n / 1_000_000 + "ms";
     }
 
     public static ImageFacts? Image(JsonElement raw, string? idIfMissing = null)
@@ -91,7 +170,15 @@ public static partial class EngineParse
         if (id is null) return null;
         var labels = Obj(Obj(raw, "Config"), "Labels");
         var tags = Arr(raw, "RepoTags").Where(t => t.ValueKind == JsonValueKind.String).Select(t => Text(t.GetString(), Reference())).Where(t => t is not null).Select(t => t!).Take(8).ToList();
-        return new ImageFacts(id, tags, Digests(raw), Text(Str(labels, "org.opencontainers.image.version"), VersionText()), Text(Str(raw, "Created"), Stamp()), Num(raw, "Size", 0, 1L << 50), Text(Str(raw, "Os"), Word()), Text(Str(raw, "Architecture"), Word()));
+        return new ImageFacts(id, tags, Digests(raw), Text(Str(labels, "org.opencontainers.image.version"), VersionText()), CreatedStamp(raw), Num(raw, "Size", 0, 1L << 50), Text(Str(raw, "Os"), Word()), Text(Str(raw, "Architecture"), Word()));
+    }
+
+    /// <summary>The time an image was made: an inspect has a time stamp, the list has seconds since 1970; both come out as a stamp.</summary>
+    private static string? CreatedStamp(JsonElement raw)
+    {
+        if (Text(Str(raw, "Created"), Stamp()) is { } stamp) return stamp;
+        var seconds = Num(raw, "Created", 1, 4_000_000_000L);
+        return seconds > 0 ? DateTimeOffset.FromUnixTimeSeconds(seconds).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture) : null;
     }
 
     /// <summary>The sha256 fingerprints of an image's registry references.</summary>
@@ -114,8 +201,10 @@ public static partial class EngineParse
         {
             if (Text(Str(v, "Name"), EngineNames.Pattern()) is not { } name) continue;
             var usage = Obj(v, "UsageData");
+            var labels = Obj(v, "Labels");
             rows.Add(new VolumeSummary(name, Text(Str(v, "Driver"), Word()), usage.ValueKind == JsonValueKind.Object && usage.TryGetProperty("Size", out var s) && s.TryGetInt64(out var size) ? size : -1,
-                usage.ValueKind == JsonValueKind.Object && usage.TryGetProperty("RefCount", out var r) && r.TryGetInt32(out var count) ? count : -1));
+                usage.ValueKind == JsonValueKind.Object && usage.TryGetProperty("RefCount", out var r) && r.TryGetInt32(out var count) ? count : -1,
+                Text(Str(labels, "com.docker.compose.project"), EngineNames.Pattern()), Text(Str(v, "Mountpoint"), PathText())));
         }
         return rows;
     }
