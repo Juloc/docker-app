@@ -65,7 +65,11 @@ public class ActionTests
         Assert.True(started.Ok, started.Error?.Code);
         await WaitDoneAsync(kit, started.Value.Id);
         Assert.Equal(4, engine.Writes().Length);                                                   // stop two, start two
-        Assert.Equal(["docker.action.start", "docker.action.done"], (await kit.AuditAsync("docker.action")).Select(l => l.Event));
+        // the job is done in memory before its last history line is written: wait for the line (dev was red on a slow runner)
+        string[] lines = [];
+        for (var until = DateTime.UtcNow.AddSeconds(15); DateTime.UtcNow < until; await Task.Delay(50, TestContext.Current.CancellationToken))
+            if ((lines = [.. (await kit.AuditAsync("docker.action")).Select(l => l.Event)]).Length >= 2) break;
+        Assert.Equal(["docker.action.start", "docker.action.done"], lines);
         Assert.False(new StartAction(kit.App.Services.GetRequiredService<ActionRunner>()).Info.StepUp is not null, "the action declares no step-up");
     }
 
