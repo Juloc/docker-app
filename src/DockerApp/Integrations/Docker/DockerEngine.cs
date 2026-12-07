@@ -374,6 +374,73 @@ public sealed class DockerEngine : IDisposable
         return EngineReply<bool>.Done(true);
     }
 
+    /// <summary>
+    /// Pulls an image and tells <paramref name="onLayer"/> each time a layer changes what it says (<c>Pulling fs layer</c>, <c>Download complete</c>, <c>Pull complete</c>, ...): the layer's short id (checked) and Docker's status word (checked). Docker's progress bars are
+    /// read and dropped, so a big pull is a handful of lines, not thousands. An <c>errorDetail</c> in the stream is <c>refused</c>; the time limit is <see cref="PullLimit"/>.
+    /// </summary>
+    public async Task<EngineReply<bool>> PullImageStreamAsync(string reference, string tag, Action<string, string> onLayer, CancellationToken ct)
+    {
+        if (await GateAsync(ct) is { } gate) return EngineReply<bool>.Failed(gate);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(PullLimit);
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, Target("/images/create", Query(("fromImage", reference), ("tag", tag))));
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (Judge((int)response.StatusCode) is not "ok" and var code) return EngineReply<bool>.Failed(code == "not_found" ? "not_found" : "refused");
+            await using var body = await response.Content.ReadAsStreamAsync(deadline.Token);
+            using var reader = new StreamReader(body, Encoding.UTF8);
+            var last = new Dictionary<string, string>();
+            string? line;
+            var failed = false;
+            while ((line = await reader.ReadLineAsync(deadline.Token)) is not null)
+            {
+                if (line.Length is 0 or > 16 * 1024) continue;
+                try
+                {
+                    using var doc = JsonDocument.Parse(line);
+                    var root = doc.RootElement;
+                    if (root.ValueKind != JsonValueKind.Object) continue;
+                    if (root.TryGetProperty("errorDetail", out _) || root.TryGetProperty("error", out _)) { failed = true; continue; }
+                    var id = root.TryGetProperty("id", out var i) && i.ValueKind == JsonValueKind.String ? i.GetString() : null;
+                    var status = root.TryGetProperty("status", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null;
+                    if (id is null || status is null || id.Length > 64 || !EngineNames.IsPlain(id) || status.Length > 40) continue;
+                    if (last.TryGetValue(id, out var before) && before == status) continue;
+                    last[id] = status;
+                    onLayer(id, status);
+                }
+                catch (JsonException) { }
+            }
+            return failed ? EngineReply<bool>.Failed("refused") : EngineReply<bool>.Done(true);
+        }
+        catch (OperationCanceledException) { if (ct.IsCancellationRequested) throw; return EngineReply<bool>.Failed("timeout"); }
+        catch (Exception e) when (e is HttpRequestException or SocketException or IOException or InvalidOperationException) { return EngineReply<bool>.Failed("unreachable"); }
+    }
+
+    /// <summary>
+    /// Removes an image by its <c>sha256:</c> id, or one tag of it (<paramref name="reference"/>). Never forced: Docker answers <c>conflict</c> for an image a container uses (a stopped one too) and for an id that several tags name. The reference
+    /// is checked as the references of the engine's own list are.
+    /// </summary>
+    public Task<EngineReply<bool>> RemoveImageAsync(string reference, CancellationToken ct) =>
+        EngineParse.ImageId().IsMatch(reference) || EngineParse.IsReference(reference)
+            ? DeleteAsync("/images/" + string.Join('/', reference.Split('/').Select(Uri.EscapeDataString)).Replace("%3A", ":"), Query(("force", "0"), ("noprune", "0")), ct)
+            : Task.FromResult(EngineReply<bool>.Failed("bad_value"));
+
+    /// <summary>The disk count for the clean-up (<c>/system/df</c>): slow on a big machine, so a longer time limit.</summary>
+    public Task<EngineReply<DiskUsage>> DiskUsageAsync(CancellationToken ct) =>
+        GetAsync("/system/df", "", TimeSpan.FromSeconds(60), EngineParse.Usage, ct);
+
+    /// <summary>Removes the build cache that no build uses now (every kind, not only the old); the answer is the space Docker says it gave back.</summary>
+    public async Task<EngineReply<long>> PruneBuildCacheAsync(CancellationToken ct)
+    {
+        if (await GateAsync(ct) is { } gate) return EngineReply<long>.Failed(gate);
+        var raw = await SendAsync(HttpMethod.Post, "/build/prune", Query(("all", "1")), HelperLimit, 1024 * 1024, ct);
+        if (raw.Code != "ok") return EngineReply<long>.Failed(raw.Code);
+        if (raw.Status != 200) return EngineReply<long>.Failed("refused");
+        try { using var doc = JsonDocument.Parse(raw.Body); return EngineReply<long>.Done(EngineParse.Reclaimed(doc.RootElement)); }
+        catch (JsonException) { return EngineReply<long>.Failed("bad_answer"); }
+    }
+
     /// <summary>Makes (does not start) the helper container of a copy: no network, a root file system that cannot be written, no new rights, and only the mounts of <paramref name="spec"/>. Returns its id.</summary>
     public async Task<EngineReply<string>> CreateHelperAsync(string name, HelperSpec spec, CancellationToken ct)
     {

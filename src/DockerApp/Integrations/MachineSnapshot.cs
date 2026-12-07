@@ -7,11 +7,13 @@ namespace DockerApp;
 /// <summary>The names of the live topics and regions (DECISIONS 36): the pages that follow the machine hold a <c>LiveRegion</c> on the stream of <see cref="Machine"/> and name the region they redraw.</summary>
 public static class LiveNames
 {
-    public const string Machine = "machine", StreamMachine = "/api/live/machine", StreamLogs = "/api/live/logs/{name}", StreamAction = "/api/live/action/{id}";
-    public const string RegionMachine = "machine", RegionStack = "stack", RegionStacks = "stacks", RegionContainers = "containers", RegionContainer = "cload", RegionContainerLoad = "cmain", RegionLogs = "clogs", RegionAction = "action";
+    public const string Machine = "machine", StreamMachine = "/api/live/machine", StreamLogs = "/api/live/logs/{name}", StreamAction = "/api/live/action/{id}", StreamBatch = "/api/live/batch/{id}";
+    public const string RegionMachine = "machine", RegionStack = "stack", RegionStacks = "stacks", RegionContainers = "containers", RegionContainer = "cload", RegionContainerLoad = "cmain", RegionLogs = "clogs", RegionAction = "action", RegionBatch = "batch";
 
     public static string LogsTopic(string container) => "logs:" + container;
     public static string ActionTopic(string id) => "action:" + id;
+    public static string BatchTopic(string id) => "batch:" + id;
+    public static string BatchStream(string id) => "/api/live/batch/" + id;
     public static string LogsStream(string container) => "/api/live/logs/" + container;
     public static string ActionStream(string id) => "/api/live/action/" + id;
 

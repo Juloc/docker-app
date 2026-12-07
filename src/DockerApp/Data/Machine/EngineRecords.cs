@@ -24,7 +24,7 @@ public sealed record EngineVersion(string? Version, string? ApiVersion, string? 
 public sealed record EngineHost(int Cpus, long MemTotal, string? Name = null);
 
 /// <summary>One line of the container list: the checked name and id, the state, and the few labels the app reads (the Compose and family ones).</summary>
-public sealed record ContainerSummary(string FullId, string Name, string State, IReadOnlyDictionary<string, string> Labels);
+public sealed record ContainerSummary(string FullId, string Name, string State, IReadOnlyDictionary<string, string> Labels, string? ImageId = null);
 
 /// <summary>
 /// One container as the app uses it: fixed fields only, each checked against a pattern (never the environment, the mounts, the ports or the command). The fingerprints and the version come from its image.
@@ -88,3 +88,15 @@ public sealed record HelperMount(string Type, string Source, string Target, bool
 
 /// <summary>What a helper container runs: the image (name with a fingerprint), the command as a list (never a shell line with a name in it) and its mounts.</summary>
 public sealed record HelperSpec(string Image, IReadOnlyList<string> Cmd, IReadOnlyList<HelperMount> Mounts);
+
+/// <summary>An image as <c>/system/df</c> counts it: its id, its tags, its size and how many containers (running or not) use it.</summary>
+public sealed record DfImage(string Id, IReadOnlyList<string> Tags, long Size, int Containers);
+
+/// <summary>A container as <c>/system/df</c> counts it: its name, state, Compose project, image id and the size of what it wrote (-1: not counted).</summary>
+public sealed record DfContainer(string Name, string State, string? Stack, string? ImageId, long SizeRw);
+
+/// <summary>
+/// What Docker's disk count says (slice 3b, decision 70): every image and every container (also those the app does not show), the size of all layers, and the build cache (its count, what no build uses now and its whole size). The count is slow on a
+/// big machine, so it is asked only for the clean-up.
+/// </summary>
+public sealed record DiskUsage(IReadOnlyList<DfImage> Images, IReadOnlyList<DfContainer> Containers, long LayersSize, int CacheCount, long CacheUnused, long CacheTotal);
