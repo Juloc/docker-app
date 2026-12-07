@@ -164,8 +164,7 @@ public static class OverviewBodies
         if (logs.Error is { } error) return new El(Tag.Section, head, new El(Tag.P, new T(Display.ErrorKey(error))).Class("quiet")).Class("panel");
         if (logs.Lines.Count == 0) return new El(Tag.Section, head, new El(Tag.P, new T("container.logs_empty")).Class("quiet")).Class("panel");
         var box = new El(Tag.Div).Class("dk-log");
-        foreach (var l in logs.Lines.TakeLast(12))
-            box.Add(new El(Tag.Div, new El(Tag.Span, new Text(MachineBodies.Clock(l.Time))).Class("dk-lt"), new El(Tag.Span, new Text(l.Text)).Class("dk-lm")).Class("dk-ll").Class(l.Err ? "e" : "x"));
+        foreach (var l in logs.Lines.TakeLast(12)) box.Add(ContainerBodies.Line(l));
         return new El(Tag.Section, head, box).Class("panel");
     }
 }

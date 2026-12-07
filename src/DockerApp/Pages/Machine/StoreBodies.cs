@@ -55,7 +55,7 @@ public static class StoreBodies
         }
         DenseCol[] columns =
         [
-            new("col.digest", PhoneHide: true), new("col.size", Num: true), new("col.created", PhoneHide: true), new("col.used_by", PhoneHide: true), new("col.flag", PhoneHide: true),
+            new("col.digest", PhoneHide: true), new("col.size", Num: true), new("col.age", PhoneHide: true), new("col.created", PhoneHide: true, Wide: true), new("col.used_by", PhoneHide: true), new("col.flag", PhoneHide: true),
         ];
         body.Add(new DenseTable<ImageLine>("images.label", "col.repository", columns, v.Lines, ImageRow, actions: false));
         body.Add(Counted(v.CountedAt));
@@ -71,7 +71,7 @@ public static class StoreBodies
         var created = MachineBuild.Time(i.Created);
         var flag = l.Dangling ? new StateTag(new StackTag("warn", "images.dangling", "alert")) : (IComponent)new Text("");
         var phoneTag = l.Dangling ? flag : l.UsedBy.Count > 0 ? new StateTag(new StackTag("ok", "store.in_use", "check-circle")) : new StateTag(new StackTag("off", "store.unused", "pause"));
-        return new DenseRow(null, name, [Mono(digest[..Math.Min(12, digest.Length)]), SizeOf(i.Size), new AgoText(created), Users(l.UsedBy), flag], null, phoneTag,
+        return new DenseRow(null, name, [Mono(digest[..Math.Min(12, digest.Length)]), SizeOf(i.Size), new AgoText(created), created is { } at ? new Moment(at) : new Text("–"), Users(l.UsedBy), flag], null, phoneTag,
             new Written((ref Html h) => Fmt.Bytes(ref h, i.Size) + " · " + digest[..Math.Min(8, digest.Length)]));
     }
 

@@ -65,9 +65,10 @@ public partial class OverviewPageTests
         Assert.Contains("dk-sp", home);                                         // the day of the load
         Assert.Contains("ml-need", home);                                       // the demo web container is unhealthy: it needs a look
         Assert.Contains("/containers/demo-web-1", home);
-        Assert.Matches(@"action=""/stacks/demo""", home);                       // the buttons of a row: a form of its own to the stack's page
-        Assert.DoesNotContain(@"action=""/stacks/caddy""", home);               // the core's stack is protected: no buttons
-        Assert.DoesNotContain(@"action=""/stacks/docker-app""", home);          // and neither the app's own
+        Assert.Contains("/stacks/demo/confirm/stop", home);                      // the buttons of a row: a stop asks first, on a page of its own
+        Assert.Matches(@"action=""/stacks/shop""", home);                       // the stopped stack's start is a form of its own to the stack's page
+        Assert.DoesNotContain("/stacks/caddy/confirm", home);                   // the core's stack is protected: no buttons
+        Assert.DoesNotContain("/stacks/docker-app/confirm", home);              // and neither the app's own
         Assert.Contains(@"name=""_token""", home);                              // each button carries the form token (SEC-04)
 
         var (list, listResponse) = await GetAsync(kit, "/stacks", owner.Token);

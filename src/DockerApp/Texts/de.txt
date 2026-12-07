@@ -63,11 +63,9 @@ act.stop = Stoppen
 # ein Container
 container.sub = Container in einem Stack
 container.sub_apps = Container der Familie
-container.actions_note = Gilt nur für diesen Container. Starten ist ein Klick, Stoppen und Neustarten fragen einmal nach.
 container.load = Last, live
 container.cpu_history = CPU, letzte 10 Minuten
 container.not_running = Der Container läuft nicht, darum gibt es keine Last.
-container.details = Angaben
 container.state = Zustand
 container.health = Gesundheit
 container.image = Image
@@ -76,8 +74,6 @@ container.catalog = Katalog
 container.started = Gestartet
 container.restarts = Neustarts
 container.exit = Beendet mit Code
-container.logs = Protokoll
-container.live = live
 container.logs_empty = Das Protokoll ist leer.
 
 # eine Aktion
@@ -391,6 +387,7 @@ col.stack = Stack
 col.ports = Ports
 col.uptime = Läuft seit
 col.digest = Fingerabdruck
+col.age = Alter
 col.created = Erstellt
 col.flag = Hinweis
 col.repository = Image

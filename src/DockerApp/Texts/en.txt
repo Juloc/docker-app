@@ -63,11 +63,9 @@ act.stop = Stop
 # a container
 container.sub = Container in a stack
 container.sub_apps = Container of the family
-container.actions_note = Applies to this container only. Start is one click; stop and restart ask once.
 container.load = Load, live
 container.cpu_history = CPU, last 10 minutes
 container.not_running = The container does not run, so there is no load.
-container.details = Details
 container.state = State
 container.health = Health
 container.image = Image
@@ -76,8 +74,6 @@ container.catalog = Catalog
 container.started = Started
 container.restarts = Restarts
 container.exit = Ended with code
-container.logs = Log
-container.live = live
 container.logs_empty = The log is empty.
 
 # an action
@@ -391,6 +387,7 @@ col.stack = Stack
 col.ports = Ports
 col.uptime = Running since
 col.digest = Fingerprint
+col.age = Age
 col.created = Created
 col.flag = Note
 col.repository = Image

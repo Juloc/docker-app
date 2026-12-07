@@ -83,6 +83,9 @@ public static class ContainerBodies
 
     private static El Kv(string keyKey, IComponent value) => KitParts.Kv(new T(keyKey), value);
 
+    /// <summary>Lines of values in a panel: label at the left, value at the right, every second one tinted (no box of their own).</summary>
+    private static IComponent Rows(IEnumerable<El> lines) => new El(Tag.Div, [.. lines]).Class("dk-kvs");
+
     private static IComponent Dash() => new Text("–");
 
     /// <summary>The facts at the side: state, health, stack, image, fingerprint, start, restarts, and the load of the moment as two meters. Follows the machine live.</summary>
@@ -99,12 +102,14 @@ public static class ContainerBodies
             Kv("container.catalog", new T(Display.CatalogKey(c.Catalog.Kind))),
         };
         if (c.StartedAt is { } at && c.Running) lines.Add(Kv("container.started", new AgoText(at)));
+        if (p.Details?.CreatedAt is { } created && MachineBuild.Time(created) is { } madeAt) lines.Add(Kv("container.created", new AgoText(madeAt)));
         lines.Add(Kv("container.restarts", new Text(N(c.Restarts))));
         if (!c.Running && c.State == "exited") lines.Add(Kv("container.exit", new Text(N(c.ExitCode))));
         if (PortsText(c.Ports) is { Length: > 0 } ports) lines.Add(Kv("container.ports", Mono(ports)));
         foreach (var v in p.Volumes)
             lines.Add(Kv("container.volume", new El(Tag.Span, new Text(v.Name), new Text(" · "), new Written((ref Html h) => v.Size >= 0 ? Fmt.Bytes(ref h, v.Size) : "–"))));
-        var card = new List<IComponent> { KitParts.Title(new T("container.facts")), KitParts.Values([.. lines]) };
+        var card = new List<IComponent> { KitParts.Title(new T("container.facts")) };
+        card.AddRange(lines);
         if (p.Load is { } load && c.Running)
         {
             var limit = load.MemLimit > 0 ? load.MemLimit : Math.Max(p.Host?.MemTotal ?? 0, load.MemUsed);
@@ -120,7 +125,7 @@ public static class ContainerBodies
         var body = new Sequence();
         var card = new List<IComponent> { KitParts.Title(new T("container.load")) };
         if (p.Load is not { } mine || !p.Row.Running)
-            card.Add(new El(Tag.P, new T(p.Row.Running ? p.LoadError is null ? "load.none" : Display.ErrorKey(p.LoadError) : "container.not_running")).Class("muted"));
+            card.Add(new El(Tag.P, new T(p.Row.Running ? p.LoadError is null or "not_read" ? "load.none" : Display.ErrorKey(p.LoadError) : "container.not_running")).Class("muted"));
         else
         {
             var limit = mine.MemLimit > 0 ? mine.MemLimit : Math.Max(p.Host?.MemTotal ?? 0, mine.MemUsed);
@@ -169,12 +174,9 @@ public static class ContainerBodies
         stack.Add(Panel("container.networks", d.Networks.Count == 0 ? Quiet("container.no_networks") : NamesTable("container.networks", "col.name", d.Networks.Select(n => (n.Name, n.Address ?? "")))));
         stack.Add(Panel("container.mounts", d.Mounts.Count == 0 ? Quiet("container.no_mounts") : MountTable(d.Mounts)));
         if (d.ComposeLabels.Count > 0) stack.Add(Panel("container.labels", NamesTable("container.labels", "col.name", d.ComposeLabels.Select(l => (l.Key.Replace("com.docker.compose.", ""), l.Value)))));
-        if (d.CreatedAt is { } created && BuildTime(created) is { } at) stack.Add(Panel("container.created", KitParts.Values(Kv("container.created", new Moment(at)))));
         body.Add(stack);
         return body;
     }
-
-    private static DateTimeOffset? BuildTime(string stamp) => MachineBuild.Time(stamp);
 
     /// <summary>The tab Settings: what the container was started with. Every value of the environment is dots; the names only are known to the app, a value never reaches this page.</summary>
     public static IComponent SettingsTab(ContainerPageView p)
@@ -184,7 +186,7 @@ public static class ContainerBodies
         if (p.Details is not { } d) return body;
         var stack = new El(Tag.Div).Class("stack");
 
-        var env = new El(Tag.Div).Class("vals").Class("block");
+        var env = new El(Tag.Div).Class("dk-kvs");
         foreach (var name in d.EnvNames) env.Add(KitParts.Kv(Mono(name), new Text("••••••••")));
         stack.Add(Panel("container.env", d.EnvNames.Count == 0 ? Quiet("container.no_env") : env, new El(Tag.P, new T("container.env_hint")).Class("field-hint")));
 
@@ -197,7 +199,7 @@ public static class ContainerBodies
             Kv("container.cap_add", d.CapAdd.Count > 0 ? Mono(string.Join(", ", d.CapAdd)) : Dash()),
             Kv("container.cap_drop", d.CapDrop.Count > 0 ? Mono(string.Join(", ", d.CapDrop)) : Dash()),
         };
-        stack.Add(Panel("container.run", KitParts.Values([.. run])));
+        stack.Add(Panel("container.run", Rows(run)));
 
         if (d.Health is { } hc)
         {
@@ -206,7 +208,7 @@ public static class ContainerBodies
             if (hc.Interval is { } iv) lines.Add(Kv("container.hc_interval", new Text(iv)));
             if (hc.Timeout is { } to) lines.Add(Kv("container.hc_timeout", new Text(to)));
             if (hc.Retries > 0) lines.Add(Kv("container.hc_retries", new Text(N(hc.Retries))));
-            stack.Add(Panel("container.healthcheck", lines.Count > 0 ? KitParts.Values([.. lines]) : Quiet("container.no_healthcheck")));
+            stack.Add(Panel("container.healthcheck", lines.Count > 0 ? Rows(lines) : Quiet("container.no_healthcheck")));
         }
         else stack.Add(Panel("container.healthcheck", Quiet("container.no_healthcheck")));
 
@@ -234,11 +236,14 @@ public static class ContainerBodies
         var box = new El(Tag.Div).Class("dk-log").Class("mono").Set(Attr.Role, "log");
         if (logs.Error is { } error) { box.Add(new El(Tag.P, new T(Display.ErrorKey(error))).Class("quiet")); return box; }
         if (logs.Lines.Count == 0) { box.Add(new El(Tag.P, new T(string.IsNullOrWhiteSpace(query) ? "container.logs_empty" : "container.logs_no_match")).Class("quiet")); return box; }
-        foreach (var l in logs.Lines.Reverse())
-        {
-            var (cls, word) = Level(l);
-            box.Add(new El(Tag.Div, new El(Tag.Span, new Text(MachineBodies.Clock(l.Time))).Class("dk-lt"), new El(Tag.Span, new Text(word)).Class("dk-lv"), new El(Tag.Span, new Text(l.Text)).Class("dk-lm")).Class("dk-ll").Class(cls));
-        }
-        return box;
+        foreach (var l in logs.Lines.Reverse()) box.Add(Line(l));
+        return box.Class("tall");
+    }
+
+    /// <summary>One line of a log: the time, the level (when the line says one) and the text, which is encoded and never markup.</summary>
+    public static IComponent Line(LogLine l)
+    {
+        var (cls, word) = Level(l);
+        return new El(Tag.Div, new El(Tag.Span, new Text(MachineBodies.Clock(l.Time))).Class("dk-lt"), new El(Tag.Span, new Text(word)).Class("dk-lv"), new El(Tag.Span, new Text(l.Text)).Class("dk-lm")).Class("dk-ll").Class(cls);
     }
 }

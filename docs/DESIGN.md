@@ -230,7 +230,7 @@ The pages are those the owner approved in the UI Designer (the app `docker-app`)
 | Layer | What |
 |---|---|
 | `Integrations/` | `FilterClient` (one line in, progress lines, one result; a name is checked before it is sent), `MachineSnapshot` (every 20 s), `LoadSnapshot` (every 5 s while somebody has looked in the last ten minutes, every minute otherwise; rates from two looks; one average per minute for ten minutes, in memory), `LogFeed` (one follower of `logs.follow` per container that is open, at most two), `ActionRunner` (the jobs) |
-| `Service/` | `ReadMachine`, `ReadLoad`, `ReadLogs` (shows secrets: never a tool), `ReadUpdates`, `ReadAction`, and **`StartAction`**: `docker.write`, `StepUp = docker.action`, never a tool |
+| `Service/` | `ReadMachine`, `ReadLoad`, `ReadLogs` (shows secrets: never a tool), `ReadUpdates`, `ReadAction`, and **`StartAction`**: `docker.write`, no step-up since DECISIONS 67, never a tool |
 | `Logic/` | pure: `LoadMath` (filter answer to raw numbers, rates, minutes), `StackMath` (chips, the state of a stack, what needs a look), `ActionPlan` (steps, progress, health), `Display` |
 | `Pages/` | one class per page and one `Part` per live region |
 

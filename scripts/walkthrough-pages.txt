@@ -32,3 +32,11 @@
 /databases/new
 # the list of the stacks with a kind and a word in its address. The walkthrough has no Docker, so the stack pages are walked in their "Docker does not answer" state; the pages with stacks in them are walked by the tests (OverviewPageTests) against the stand-in engine and by dev/demo.sh with the fake one.
 /stacks?f=foreign&q=demo
+# containers, images and volumes (slice 1b), as they look when Docker does not answer; with containers in them they are walked by the tests (ContainerPageTests) and by dev/demo.sh
+/containers
+/containers?f=look&q=demo
+/images
+/images?q=postgres
+/volumes
+/volumes?q=data
+/container/demo-web-1

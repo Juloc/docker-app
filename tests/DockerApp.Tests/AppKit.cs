@@ -129,6 +129,16 @@ internal sealed class AppKit : IAsyncDisposable
         return request;
     }
 
+    /// <summary>A form the browser would send: the same origin and the "X-Base" header that the page's own script adds (SEC-04), the person's cookie, and the fields.</summary>
+    public HttpRequestMessage Post(string url, string token, params (string Name, string Value)[] fields)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(fields.Select(f => new KeyValuePair<string, string>(f.Name, f.Value))) };
+        request.Headers.Add("Cookie", Cookies.SessionName(new AppId(DockerAppHost.AppIdValue), https: false) + "=" + token);
+        request.Headers.Add("Origin", Client.BaseAddress!.GetLeftPart(UriPartial.Authority));
+        request.Headers.Add("X-Base", "1");
+        return request;
+    }
+
     public async ValueTask DisposeAsync()
     {
         Client?.Dispose();
