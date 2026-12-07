@@ -110,7 +110,16 @@ public sealed class DockerAccess
         var volumes = await _engine.ListVolumesAsync(ct);
         if (!volumes.Ok) return volumes.Carry<StorageView>();
         var info = await _engine.InfoAsync(ct);
-        return EngineReply<StorageView>.Done(new StorageView(info.Ok ? info.Value!.Name : null, images.Value!.Count, images.Value.Sum(i => i.Size), volumes.Value!));
+        return EngineReply<StorageView>.Done(new StorageView(info.Ok ? info.Value!.Name : null, images.Value!.Count, images.Value.Sum(i => i.Size), volumes.Value!, images.Value));
+    }
+
+    /// <summary>The settings of one shown container (the names of its environment, never a value). Any caller who may read may see them: nothing in them is a secret.</summary>
+    public async Task<EngineReply<ContainerDetails>> DetailsAsync(string name, CancellationToken ct)
+    {
+        if (!EngineNames.IsPlain(name)) return EngineReply<ContainerDetails>.Failed("bad_value");
+        var shown = await ShownAsync(all: true, ct);
+        if (!shown.Ok) return shown.Carry<ContainerDetails>();
+        return shown.Value!.FirstOrDefault(c => c.Name == name) is { } found ? await _engine.InspectDetailsAsync(found.FullId, ct) : EngineReply<ContainerDetails>.Failed("not_found");
     }
 
     // ---- who is protected

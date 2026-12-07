@@ -11,7 +11,7 @@ public static class MachineBuild
     public static MachineView Build(IReadOnlyList<ContainerFacts> containers, EngineVersion? version, CatalogData catalog, DateTimeOffset now)
     {
         var rows = containers.Select(c => new ContainerRow(c.Id, c.Name, c.Stack, c.Service, c.App, c.Image, c.State, c.Running, c.Health, c.ExitCode, c.OomKilled, c.Restarts, Time(c.StartedAt),
-            c.Fingerprints, c.Version, Hint(catalog, c.Fingerprints, now))).ToList();
+            c.Fingerprints, c.Version, Hint(catalog, c.Fingerprints, now), c.ImageId, c.Ports, c.VolumeNames)).ToList();
         // a stack by its Compose project; what the family made itself (no project) stands under its app's id
         var stacks = rows.GroupBy(r => r.Stack ?? "apps").OrderBy(g => g.Key == "apps" ? 1 : 0).ThenBy(g => g.Key, StringComparer.Ordinal)
             .Select(g => new StackView(g.Key, [.. g.OrderBy(r => r.Service ?? r.Name, StringComparer.Ordinal).ThenBy(r => r.Name, StringComparer.Ordinal)])).ToList();

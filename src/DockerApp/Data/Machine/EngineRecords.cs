@@ -31,7 +31,7 @@ public sealed record ContainerSummary(string FullId, string Name, string State, 
 /// </summary>
 public sealed record ContainerFacts(
     string FullId, string Name, string? Stack, string? Service, string? DependsOn, string? App, string? Image, string? ImageId, string State, bool Running, string Health, int ExitCode, bool OomKilled, int Restarts,
-    string? StartedAt, IReadOnlyList<string> Fingerprints, string? Version)
+    string? StartedAt, IReadOnlyList<string> Fingerprints, string? Version, IReadOnlyList<PortMap>? Ports = null, IReadOnlyList<string>? VolumeNames = null)
 {
     /// <summary>The short id (twelve characters) that <c>docker ps</c> shows and that a container's own hostname is.</summary>
     public string Id => FullId.Length > 12 ? FullId[..12] : FullId;
@@ -40,8 +40,27 @@ public sealed record ContainerFacts(
 /// <summary>An image as the app uses it: its tags, the registry fingerprints, the version label and the size.</summary>
 public sealed record ImageFacts(string Id, IReadOnlyList<string> Tags, IReadOnlyList<string> Fingerprints, string? Version, string? Created, long Size, string? Os, string? Arch);
 
-/// <summary>A volume with its size (from <c>/system/df</c>): the size is -1 when Docker did not count it, the use count likewise.</summary>
-public sealed record VolumeSummary(string Name, string? Driver, long Size, int UseCount);
+/// <summary>A volume with its size (from <c>/system/df</c>): the size is -1 when Docker did not count it, the use count likewise. The stack is the Compose project Docker recorded on it, the mountpoint is where it lives on the machine.</summary>
+public sealed record VolumeSummary(string Name, string? Driver, long Size, int UseCount, string? Stack = null, string? Mountpoint = null);
+
+/// <summary>A port a container publishes: the host address (null for every address), the host port, the container's port and its protocol.</summary>
+public sealed record PortMap(string? HostIp, int HostPort, int Port, string Proto);
+
+/// <summary>A mount of a container: its kind (<c>volume</c>, <c>bind</c>, <c>tmpfs</c>), the volume's name or the host path, where it is in the container and whether it can be written.</summary>
+public sealed record MountInfo(string Kind, string? Source, string Target, bool ReadWrite);
+
+/// <summary>A network a container is on, and its address there.</summary>
+public sealed record NetworkInfo(string Name, string? Address);
+
+/// <summary>A container's health check as declared: the command (cut), the times as Docker's words ("30s") and the number of tries.</summary>
+public sealed record HealthCheckInfo(string? Command, string? Interval, string? Timeout, int Retries);
+
+/// <summary>
+/// What the settings tab of a container shows (from the engine's inspect). The environment is the NAMES only: every value is dropped where the answer is read (<see cref="EngineParse.Details"/>), so no value can reach a page. A command line
+/// and the labels other than Compose's are not read either.
+/// </summary>
+public sealed record ContainerDetails(string? CreatedAt, string? RestartPolicy, string? NetworkMode, string? User, bool Privileged, IReadOnlyList<string> CapAdd, IReadOnlyList<string> CapDrop,
+    IReadOnlyList<NetworkInfo> Networks, IReadOnlyList<PortMap> Ports, IReadOnlyList<MountInfo> Mounts, IReadOnlyList<string> EnvNames, IReadOnlyList<KeyValuePair<string, string>> ComposeLabels, HealthCheckInfo? Health);
 
 /// <summary>The last lines of a log, and whether Docker had more than the app was willing to read.</summary>
 public sealed record LogTail(IReadOnlyList<LogLine> Lines, bool Truncated);

@@ -188,6 +188,10 @@ public sealed class DockerEngine : IDisposable
     public Task<EngineReply<ContainerFacts>> InspectContainerAsync(string nameOrId, CancellationToken ct) =>
         EngineNames.IsPlain(nameOrId) ? GetAsync("/containers/" + Uri.EscapeDataString(nameOrId) + "/json", "", ReadLimit, EngineParse.Container, ct) : Task.FromResult(EngineReply<ContainerFacts>.Failed("bad_value"));
 
+    /// <summary>The settings of one container (the environment as names only, see <see cref="EngineParse.Details"/>).</summary>
+    public Task<EngineReply<ContainerDetails>> InspectDetailsAsync(string nameOrId, CancellationToken ct) =>
+        EngineNames.IsPlain(nameOrId) ? GetAsync("/containers/" + Uri.EscapeDataString(nameOrId) + "/json", "", ReadLimit, j => j.ValueKind == JsonValueKind.Object ? EngineParse.Details(j) : null, ct) : Task.FromResult(EngineReply<ContainerDetails>.Failed("bad_value"));
+
     /// <summary>One image by its id (<c>sha256:</c> and 64 hex characters).</summary>
     public Task<EngineReply<ImageFacts>> InspectImageAsync(string imageId, CancellationToken ct) =>
         EngineParse.ImageId().IsMatch(imageId) ? GetAsync("/images/" + Uri.EscapeDataString(imageId) + "/json", "", ReadLimit, j => EngineParse.Image(j, imageId), ct) : Task.FromResult(EngineReply<ImageFacts>.Failed("bad_value"));
