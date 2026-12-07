@@ -44,7 +44,7 @@ public static class OverviewBuild
 
     public static OverviewView Overview(MachineView view, LoadView load, IReadOnlyList<StackRow> rows, IReadOnlySet<string> protectedNames, string? kind = null, string? query = null) =>
         new(view.Error ?? (view.At is null ? "not_read" : null), view.At, Strip(view, load), Lines(view, load, rows, protectedNames, kind, query), Attention.Of(view),
-            load.History ?? new Dictionary<LoadSeries, SeriesView>(), view.Catalog);
+            load.History ?? new Dictionary<LoadSeries, SeriesView>(), view.Catalog, Events.NeedList.Empty);
 
     /// <summary>The volumes of a stack: Compose names them <c>project_name</c>. Docker's list has no label for it, so this goes by the name.</summary>
     public static IReadOnlyList<VolumeSummary> VolumesOf(string stack, StorageView? storage) =>

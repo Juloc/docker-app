@@ -74,7 +74,7 @@ public static class OverviewBodies
             new El(Tag.Div, new El(Tag.Span, new Say("overview.stacks", ("n", view.Stacks.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)))), new El(Tag.Span).Class("grow"), new El(Tag.A, new T("overview.all_stacks")).Set(Attr.Href, "/stacks")).Class("dk-dpanel-h"),
             canWrite ? BulkBar.For("stacks") : new Text(""),
             StackTable(view.Stacks, canWrite)).Class("panel").Class("table-panel").Class("ov-list").Class("dk-bulk");
-        dash.Add(new El(Tag.Div, table, new El(Tag.Div, new LookList(view.Look)).Class("col")).Class("dash-main"));
+        dash.Add(new El(Tag.Div, table, new El(Tag.Div, new LookList(view.Look, view.Needs, canWrite)).Class("col")).Class("dash-main"));
         dash.Add(new El(Tag.Div,
             new LoadPanel("load.cpu", LoadUnit.Percent, view.History.GetValueOrDefault(LoadSeries.Cpu)),
             new LoadPanel("load.memory", LoadUnit.Size, view.History.GetValueOrDefault(LoadSeries.Memory)),
@@ -145,7 +145,11 @@ public static class OverviewBodies
 
         DenseCol[] columns = [new("col.image"), new("col.state"), new("col.health", PhoneHide: true), new("col.cpu", Num: true, PhoneHide: true), new("col.ram", Num: true, PhoneHide: true)];
         var containers = new DenseTable<ContainerRow>("stack.containers", "col.name", columns, d.Stack.Containers, c => ContainerRowOf(c, d, canWrite), actions: canWrite);
-        var main = new El(Tag.Div, Panel("stack.containers", containers)).Class("stack");
+        var main = new El(Tag.Div).Class("stack");
+        // what needs a look in this stack, when anything does: the containers that are not in order and what Docker told (slice 7)
+        var look = d.Stack.Containers.Select(c => (c, r: Attention.ReasonOf(c))).Where(x => x.r is not null).Select(x => new LookItem(d.Stack.Name, x.c, x.r!.Value)).ToList();
+        if (look.Count > 0 || d.Needs.Count > 0) main.Add(new LookList(look, d.Needs, canWrite));
+        main.Add(Panel("stack.containers", containers));
         if (d.Volumes.Count > 0)
         {
             DenseCol[] vcols = [new("col.size", Num: true), new("col.used_by", Num: true)];

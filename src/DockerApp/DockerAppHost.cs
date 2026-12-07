@@ -7,6 +7,7 @@ using Base.Web;
 using Base.Web.Settings;
 using DockerApp.Caddy;
 using DockerApp.Copies;
+using DockerApp.Events;
 using DockerApp.Install;
 using DockerApp.Machine;
 using DockerApp.Updates;
@@ -53,6 +54,8 @@ public static class DockerAppHost
             new("/settings/copies", "copies.settings.title", "disk", BasePermissions.Settings, MenuOnly: true),
             // the update window (decision 74)
             new("/settings/updates", "upd.settings.title", "upload", BasePermissions.Settings, MenuOnly: true),
+            // the events of Docker and their messages (decision 75)
+            new("/settings/events", "ev.settings.title", "alert", BasePermissions.Settings, MenuOnly: true),
             // the connection to Caddy for the addresses of installed apps (decision 73)
             new("/settings/caddy", "install.caddy_title", "globe", BasePermissions.Settings, MenuOnly: true),
         ],
@@ -65,7 +68,13 @@ public static class DockerAppHost
             SettingRule.OneOf(UpdateRules.WindowDaysKey, SettingScope.Instance, UpdateRules.DayWords),
             SettingRule.Int(UpdateRules.WindowStartKey, SettingScope.Instance, 0, 23),
             SettingRule.Int(UpdateRules.WindowHoursKey, SettingScope.Instance, 1, UpdateRules.MaxHours),
-            SettingRule.Int(UpdateRules.CheckHoursKey, SettingScope.Instance, 1, UpdateRules.MaxCheckHours)],
+            SettingRule.Int(UpdateRules.CheckHoursKey, SettingScope.Instance, 1, UpdateRules.MaxCheckHours),
+            // slice 7 (decision 75): which events send a message, when a repeat is one line, what a restart loop is
+            SettingRule.Bool(EventRules.PushCrashKey, SettingScope.Instance), SettingRule.Bool(EventRules.PushOomKey, SettingScope.Instance),
+            SettingRule.Bool(EventRules.PushUnhealthyKey, SettingScope.Instance), SettingRule.Bool(EventRules.PushLoopKey, SettingScope.Instance),
+            SettingRule.Int(EventRules.RepeatMinutesKey, SettingScope.Instance, 1, EventRules.MaxRepeat),
+            SettingRule.Int(EventRules.LoopRestartsKey, SettingScope.Instance, EventRules.MinLoopRestarts, EventRules.MaxLoopRestarts),
+            SettingRule.Int(EventRules.LoopMinutesKey, SettingScope.Instance, 1, EventRules.MaxLoopMinutes)],
         // JulOS's store connects with the scope "install" and calls the door /api/install/v1 (docs/INSTALL-CONTRACT.md, SEC-07, CONTRACT-03)
         Connect = new ConnectOptions { Scopes = [new(StoreDoor.Scope, "connect.scope.install")] },
         Doors = [new ApiDoor(StoreDoor.Prefix, ctx => ctx.RequestServices.GetRequiredService<ConnectedApps>().PassAsync(ctx, StoreDoor.Scope), 4096)],

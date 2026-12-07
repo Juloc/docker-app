@@ -15,7 +15,7 @@ public sealed class MachinePage(ReadOverview read) : Page
     public override async ValueTask Load(PageContext c)
     {
         _canWrite = c.Allows("docker.write");
-        var result = await c.Run(read, new StackFilter());
+        var result = await c.Run(read, new StackFilter(Needs: true));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
     }
@@ -41,7 +41,7 @@ public sealed class MachinePart(ReadOverview read) : Part
     public override async ValueTask Load(PageContext c)
     {
         _canWrite = c.Allows("docker.write");
-        var result = await c.Run(read, new StackFilter());
+        var result = await c.Run(read, new StackFilter(Needs: true));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
     }
