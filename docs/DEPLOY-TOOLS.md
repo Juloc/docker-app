@@ -166,7 +166,7 @@ The base writes one line per call (TOOL-05). The docker app adds `deploy.start` 
 
 ## 10. What is built (V1, on the branch) and where it differs from the design
 
-Built: `deployer/` (the program, its image, `test_deployer.py`), and in the app `DeployClient` (signing), `HealthFile`, `DeployDesk` (limits, history, restore of the job's story), the ten tool services in `Service/Deploy/`, their texts, and `DeployTests`. **No page, no change of the Compose file, no deploy, the stack repo untouched.**
+Built: `deployer/` (the program, its image, `test_deployer.py`), and in the app `DeployClient` (signing), `HealthFile`, `DeployDesk` (now `Workers/Deploy/`) (limits, history, restore of the job's story), the ten tool services in `Service/Deploy/`, their texts, and `DeployTests`. **No page, no change of the Compose file, no deploy, the stack repo untouched.**
 
 Differences, each small:
 

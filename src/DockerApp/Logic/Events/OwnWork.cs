@@ -1,3 +1,5 @@
+using DockerApp.History;
+
 namespace DockerApp.Events;
 
 /// <summary>

@@ -7,6 +7,8 @@ using DockerApp.Cleanup;
 using DockerApp.Docker;
 using DockerApp.Machine;
 using DockerApp.Stacks;
+using DockerApp.Copies;
+using DockerApp.History;
 
 namespace DockerApp;
 

@@ -5,6 +5,9 @@ using DockerApp.Machine;
 using DockerApp.Stacks;
 using Base.Data;
 using Npgsql;
+using DockerApp.Copies;
+using DockerApp.Deploy;
+using DockerApp.History;
 
 namespace DockerApp.Updates;
 

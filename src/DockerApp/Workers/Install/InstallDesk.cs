@@ -12,8 +12,10 @@ using DockerApp.Install;
 using DockerApp.Machine;
 using DockerApp.Stacks;
 using Npgsql;
+using DockerApp.Deploy;
+using DockerApp.History;
 
-namespace DockerApp;
+namespace DockerApp.Install;
 
 /// <summary>
 /// The install job (slice 5, decision 73): installs an app of the catalog or a foreign program, or takes one away again. One job at a time, kept in memory for an hour for its page (like <see cref="ActionRunner"/>); every step of it is a line of the history
