@@ -180,7 +180,7 @@ internal sealed class CataloguePage : Page
 /// <c>ChangeDesk</c>. English only, like the catalogue.
 /// </summary>
 [Page("/base/catalog/desk", Permissions.Session, Workspace = Workspace.Desktop)]
-internal sealed class CatalogueDeskPage : Page
+internal sealed class CatalogueDeskPage(BaseAppOptions options) : Page
 {
     private const string Path = "/base/catalog/desk";
     private static readonly AppEntry[] Apps =
@@ -216,6 +216,7 @@ internal sealed class CatalogueDeskPage : Page
         page.Title("catalog.title").Desktop(new DeskFrame(state, Apps, Path)
         {
             Query = _q,
+            SearchAt = options.Desk is null ? null : Base.Web.Desk.DeskSearchPage.Address,       // an app with a desk has the search of every source (decision 398)
             Frames = Framed,
             Windows = [new DeskWin(Apps[1], state.Windows[0], new El(Tag.Div, new El(Tag.H2, new Text("Next up")), dates).Class("d-demo")) { Live = _live }, new DeskWin(Apps[2], state.Windows[1], new El(Tag.Div, new El(Tag.H2, new Text("Notes")), new Text("A note about the week.")).Class("d-demo")) { Live = _live }, new DeskWin(Apps[0], state.Windows[2], new El(Tag.Div, new El(Tag.H2, new Text("Today")), tasks).Class("d-demo")) { Focus = true }],
             Widgets = [new El(Tag.Div, new El(Tag.B, new Text("7")), new El(Tag.Span, new Text("tasks open"))).Class("d-big"), new El(Tag.Div, new El(Tag.B, new Text("3")), new El(Tag.Span, new Text("dates today"))).Class("d-big")],

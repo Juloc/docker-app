@@ -32,3 +32,11 @@ insert into history (at, who_kind, who_id, chat, action, stack, target, result, 
 insert into stack_exceptions (id, stack, kind, value, target, read_only, below, granted_by, granted_at, note) values
   ('00000000-0000-7000-8000-0000000000f1', 'demo', 'bind_mount', '/srv/demo/data', '/data', false, false, 'ines', now() - interval '2 days', 'the data of the demo stack'),
   ('00000000-0000-7000-8000-0000000000f2', 'demo', 'cap_add', 'NET_ADMIN', null, false, false, 'ines', now() - interval '1 day', '');
+
+-- editing and versions (slice 4): the stack demo with three versions of a made-up file (the third runs), so the edit page, the versions tab, a version and the question that puts one back are walked with rows in them. The settings stay empty (sealed ones need the app's key).
+insert into stacks (id, name, kind, current_version) values ('00000000-0000-7000-8000-0000000000e1', 'demo', 'family', null);
+insert into stack_versions (id, stack_id, version, compose, note, author_kind, author_id, created_at) values
+  ('00000000-0000-7000-8000-0000000000e2', '00000000-0000-7000-8000-0000000000e1', 1, E'services:\n  web:\n    image: registry.example.com/demo/web:1.0\n', 'taken over', 'adopt', '', now() - interval '9 days'),
+  ('00000000-0000-7000-8000-0000000000e3', '00000000-0000-7000-8000-0000000000e1', 2, E'services:\n  web:\n    image: registry.example.com/demo/web:1.1\n    ports:\n      - "8080:8080"\n', 'update', 'window', '', now() - interval '3 days'),
+  ('00000000-0000-7000-8000-0000000000e4', '00000000-0000-7000-8000-0000000000e1', 3, E'services:\n  web:\n    image: registry.example.com/demo/web:1.1\n    restart: unless-stopped\n    ports:\n      - "127.0.0.1:8080:8080"\n    environment:\n      MODE: fast\n      DB_PASSWORD: "made-up"\n    healthcheck:\n      interval: 30s\n  db:\n    image: postgres:18\n    environment:\n      - POSTGRES_USER=demo\n', 'port only inside', 'person', 'ines', now() - interval '1 day');
+update stacks set current_version = 3 where id = '00000000-0000-7000-8000-0000000000e1';

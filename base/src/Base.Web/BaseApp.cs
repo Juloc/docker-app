@@ -82,6 +82,13 @@ public static class BaseApp
         services.AddBaseAccounts(options.Name, SecretBox.ResolveKey(cfg["BASE_SECRET_KEY"], cfg["BASE_DATA"] ?? "data"), cfg["BASE_SETUP_CODE"], options.Roles);
         if (options.Desk is not null && options.Connect is not { Enabled: true }) throw new InvalidOperationException("Desk needs Connect: the desk shows the apps that are connected to this one (decision 389). Set BaseAppOptions.Connect too.");
         services.AddSingleton(new DeskFrames(options.Desk?.AppOrigins));
+        // the search of the desk (decision 398): the two sources of the base exist only with a desk; the host adds its own with AddSingleton<ISearchSource, ...>
+        if (options.Desk is not null)
+        {
+            services.AddSingleton<Base.Web.Desk.ISearchSource, Base.Web.Desk.AppsSource>();
+            services.AddSingleton<Base.Web.Desk.ISearchSource, Base.Web.Desk.SettingsSource>();
+        }
+        services.AddSingleton(sp => new Base.Web.Desk.SearchSources(sp.GetServices<Base.Web.Desk.ISearchSource>()));
         services.AddSingleton(new SettingRules([.. SettingRules.OfTheBase, .. (options.Desk is null ? [] : Base.Web.Desk.DeskRules.All), .. options.Settings]));
         services.AddSingleton<SettingsStore>();
         services.AddServices<SessionAccess>(options.Id, PermissionTable(options.Roles), typeof(AccountsModule).Assembly, typeof(BaseApp).Assembly, options.Assembly);
@@ -145,9 +152,16 @@ public static class BaseApp
     /// <summary>Whether a page of the base belongs to a group the app left out: by the start of its route (the door and the confirm page are in no group).</summary>
     internal static bool Shown(Type type, BaseAppOptions options)
     {
-        var shown = options.BaseApp;
         if (type.Assembly != typeof(BaseApp).Assembly) return true;
-        var route = type.GetCustomAttributes(typeof(PageAttribute), false).Cast<PageAttribute>().FirstOrDefault()?.Route ?? "";
+        var route = (type.GetCustomAttributes(typeof(PageAttribute), false).Cast<PageAttribute>().FirstOrDefault() ?? type.GetCustomAttributes(typeof(PartAttribute), false).Cast<PartAttribute>().Select(p => new PageAttribute(p.Route, p.Permission)).FirstOrDefault())?.Route ?? "";
+        return ShownRoute(route, options);
+    }
+
+    /// <summary>Whether the app has the page of the base at this route: the page sets it names and the options it set (the search of the desk offers only pages that are there).</summary>
+    internal static bool ShownRoute(string route, BaseAppOptions options)
+    {
+        var shown = options.BaseApp;
+        if (route == "/desk/search" || route.StartsWith("/desk/search/", StringComparison.Ordinal)) return options.Desk is not null;       // the search of the desk exists only for an app that has a desk (decision 398)
         if (route.StartsWith(AiToolsPage.Address, StringComparison.Ordinal) || route == AiActivityPage.Address) return true;         // the tool door is in every app, and so are the pages of the person about it (TOOL-03)
         if (route == "/connect/back") return shown.HasFlag(BasePageSet.Settings);           // the way back of a connect this app asked for (the asking half) belongs to the settings pages
         if (route == "/connect" || route.StartsWith("/settings/connected-apps", StringComparison.Ordinal)) return options.Connect is { Enabled: true };       // the consent page and the list of connected apps exist only for an app that offers connect (CONTRACT-03)

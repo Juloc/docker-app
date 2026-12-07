@@ -3685,6 +3685,20 @@ b-switch:defined ~ .d-bar .d-sw-btn { display: inline-flex; }
 }
 @media (prefers-reduced-motion: reduce) { .d-desk.sw-cards .d-work > .d-win { transition: none; } }
 
+/* the search of the desk (decision 398): a panel like Spotlight on a desktop (centred, near the top), a sheet from the top on a phone; the results are the dense list of the kit, grouped by source. No lines: the groups are told apart by their names and by room */
+.d-spot { position: fixed; inset: 12vh auto auto 50%; translate: -50% 0; margin: 0; z-index: 45; width: min(600px, calc(100vw - 24px)); max-height: min(70dvh, 640px); padding: 14px 14px 10px; border: 0; border-radius: 24px; overflow-y: auto; color: var(--text); background: var(--g-strong); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--g-edge), var(--lift-3); }
+.d-spot::backdrop { background: var(--scrim); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+@media (max-width: 599px) { .d-spot { inset: 12px auto auto 50%; max-height: calc(100dvh - 24px); } }
+b-search { display: block; }
+.search-results { display: grid; gap: var(--s3); padding-top: var(--s3); }
+.search-hint, .search-none { margin: 0; padding: var(--s2) var(--s1); color: var(--text-2); font-size: var(--text-s); }
+.search-group { display: grid; gap: var(--s1); }
+.search-group-name { margin: 0; padding: 0 var(--s1); color: var(--text-2); font: 650 var(--text-xs)/1.3 var(--font); letter-spacing: 0.04em; text-transform: uppercase; }
+.search-group .list { margin: 0; }
+.search-group .row .ico { --i: 30px; }
+.search-open { display: block; padding: var(--s2) var(--s1) 0; color: var(--text-2); font-size: var(--text-xs); }
+.search-sources { margin-top: var(--s4); }
+
 /* ---------- the variants of cards and lists (COLOR-01, decision 387) ----------
  * The app's default stands on <html> (data-cards, data-lists); a single card or list names its own as a class (v-flat, v-dense, ...), which wins over the default (the default selectors leave out what has a v- class).
  * NO lines: no border, no divider, no outline as a decoration. Rows are parted by a tint (--surface-1 on every second row) or by space. Only tokens, no colour value. Soft cards and Rows lists are the look above, so they have no rule here. */

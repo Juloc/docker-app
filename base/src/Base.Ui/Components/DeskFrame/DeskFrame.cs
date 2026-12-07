@@ -79,6 +79,12 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     /// <summary>The words of the app search (<c>?q=</c>) the page came back with: the start popover and the drawer of the launcher show, filtered on the server.</summary>
     public string? Query { get; init; }
 
+    /// <summary>
+    /// The address of the search page of the desk (decision 398, <c>/desk/search</c> of the base; its live part is <c>&lt;address&gt;/results</c>). Set: the search button of the menu bar, the pill of the phone and Ctrl or Cmd with K open the panel
+    /// of the search of every source; none: they open the start panel with its search of the apps, as before.
+    /// </summary>
+    public string? SearchAt { get; init; }
+
     /// <summary>The windows the page writes, in the order they are drawn (the last is the highest).</summary>
     public IReadOnlyList<DeskWin> Windows { get; init; } = [];
 
@@ -157,7 +163,9 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         if (origins.Count > 0) WriteTemplate(ref h);
         h.Close(Tag.BDesk);
 
-        new Launcher(state, shown, action) { SaveTo = SaveTo, Query = Query, Glance = Glance, Widgets = Widgets, PersonName = caller.Name }.Write(ref h);
+        new Launcher(state, shown, action) { SearchAt = SearchAt, SaveTo = SaveTo, Query = Query, Glance = Glance, Widgets = Widgets, PersonName = caller.Name }.Write(ref h);
+        // outside the desk element: the desk is not displayed on a phone, and the pill of the launcher opens this panel there
+        if (SearchAt is { } searchAt) SearchPanel.Write(ref h, searchAt);
         ShellFrame.PersonMenu(ref h, info, scope, caller, next, "d-menu");
         ZoneReporter.Write(ref h, caller);
     }
@@ -188,8 +196,9 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Close(Tag.Button);
         h.Open(Tag.Span); h.Class("d-mb"u8); h.Open(Tag.B); h.Text(focusName); h.Close(Tag.B); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("d-gap"u8); h.Close(Tag.Span);
-        // the search opens the start popover, whose first line is the search field
-        h.Open(Tag.Button); h.Class("d-mb"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, StartId); h.AttrT(Attr.AriaLabel, "desk.search");
+        // the search opens the panel of the search when the page has one (decision 398), else the start popover, whose first line is the search field
+        h.Open(Tag.Button); h.Class("d-mb"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, SearchAt is null ? StartId : SearchPanel.Id); h.AttrT(Attr.AriaLabel, SearchAt is null ? "desk.search" : "search.title");
+        if (SearchAt is not null) h.AttrT(Attr.Title, "desk.search_key");
         Icon.Write(ref h, Ic.Search);
         h.Close(Tag.Button);
         // the overview of all windows: a button that only the script of the switcher shows (Alt+O is its key)

@@ -16,15 +16,19 @@ public sealed class StackStore(SecretBox secrets)
     private const string StackColumns = "id, name, kind, adopted_at, current_version, auto_update, address, database";
     private const string VersionColumns = "id, stack_id, version, compose, env, note, author_kind, author_id, chat, digests::text, created_at";
 
-    private static StackRow ReadStack(NpgsqlDataReader r) =>
-        new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetFieldValue<DateTimeOffset>(3), r.IsDBNull(4) ? null : r.GetInt32(4), r.GetBoolean(5), r.IsDBNull(6) ? null : r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7));
+    private static StackRow ReadStack(NpgsqlDataReader r) => ReadStack(r, 0);
 
-    private StackVersion ReadVersion(NpgsqlDataReader r)
+    private static StackRow ReadStack(NpgsqlDataReader r, int o) =>
+        new(r.GetGuid(o), r.GetString(o + 1), r.GetString(o + 2), r.GetFieldValue<DateTimeOffset>(o + 3), r.IsDBNull(o + 4) ? null : r.GetInt32(o + 4), r.GetBoolean(o + 5), r.IsDBNull(o + 6) ? null : r.GetString(o + 6), r.IsDBNull(o + 7) ? null : r.GetString(o + 7));
+
+    private StackVersion ReadVersion(NpgsqlDataReader r) => ReadVersion(r, 0);
+
+    private StackVersion ReadVersion(NpgsqlDataReader r, int o)
     {
-        var id = r.GetGuid(0);
-        var env = r.IsDBNull(4) ? "" : secrets.Decrypt(r.GetFieldValue<byte[]>(4), id) ?? throw new InvalidOperationException("The settings of a stack version cannot be opened: the key is not the one that sealed them.");
-        var digests = JsonSerializer.Deserialize<Dictionary<string, string>>(r.GetString(9)) ?? [];
-        return new(id, r.GetGuid(1), r.GetInt32(2), r.GetString(3), env, r.GetString(5), r.GetString(6), r.GetString(7), r.IsDBNull(8) ? null : r.GetString(8), digests, r.GetFieldValue<DateTimeOffset>(10));
+        var id = r.GetGuid(o);
+        var env = r.IsDBNull(o + 4) ? "" : secrets.Decrypt(r.GetFieldValue<byte[]>(o + 4), id) ?? throw new InvalidOperationException("The settings of a stack version cannot be opened: the key is not the one that sealed them.");
+        var digests = JsonSerializer.Deserialize<Dictionary<string, string>>(r.GetString(o + 9)) ?? [];
+        return new(id, r.GetGuid(o + 1), r.GetInt32(o + 2), r.GetString(o + 3), env, r.GetString(o + 5), r.GetString(o + 6), r.GetString(o + 7), r.IsDBNull(o + 8) ? null : r.GetString(o + 8), digests, r.GetFieldValue<DateTimeOffset>(o + 10));
     }
 
     // ---- reads (the request's read scope, or a transaction of an execute step)
@@ -43,6 +47,15 @@ public sealed class StackStore(SecretBox secrets)
 
     public async ValueTask<StackVersion?> VersionAsync(SqlTx tx, Guid stackId, int version, CancellationToken ct) =>
         (await tx.QueryAsync($"select {VersionColumns} from stack_versions where stack_id = $1 and version = $2", ReadVersion, ct, stackId, version)).FirstOrDefault();
+
+    /// <summary>A stack with every version of it (or, with <paramref name="only"/>, that one and the one that runs), newest first, in ONE trip (the settings are opened: the callers carry them over or leave them out, never show them). A stack without a version has no row here: ask <see cref="FindAsync(SqlScope, string, CancellationToken)"/>.</summary>
+    public async ValueTask<(StackRow? Stack, List<StackVersion> Versions)> WithVersionsAsync(SqlScope sql, string name, CancellationToken ct, int? only = null)
+    {
+        const int o = 8;
+        var cols = string.Join(", ", StackColumns.Split(", ").Select(c => "s." + c)) + ", " + string.Join(", ", VersionColumns.Split(", ").Select(c => c.EndsWith("::text") ? "v." + c : "v." + c));
+        var rows = await sql.QueryAsync($"select {cols} from stacks s join stack_versions v on v.stack_id = s.id where s.name = $1 and ($2::int is null or v.version = $2 or v.version = s.current_version) order by v.version desc", r => (ReadStack(r, 0), ReadVersion(r, o)), ct, name, (object?)only ?? DBNull.Value);
+        return (rows.FirstOrDefault().Item1, [.. rows.Select(x => x.Item2)]);
+    }
 
     /// <summary>The newest version below <paramref name="below"/>: the one a way back goes to (null when there is none).</summary>
     public async ValueTask<int?> PreviousVersionAsync(SqlTx tx, Guid stackId, int below, CancellationToken ct) =>

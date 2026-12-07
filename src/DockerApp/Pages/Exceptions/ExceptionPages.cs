@@ -22,7 +22,7 @@ internal static class ExceptionBodies
     public static string AskAddress(string stack, StackException e, string from) =>
         "/stacks/" + stack + "/exceptions/new?kind=" + Uri.EscapeDataString(e.Kind) + "&value=" + Uri.EscapeDataString(e.Value) + (e.Target is { } t ? "&target=" + Uri.EscapeDataString(t) : "") + (e.ReadOnly ? "&ro=1" : "") + (from.Length > 0 ? "&from=" + from : "");
 
-    public static string BackAddress(string stack, string from) => from == "adopt" ? "/adopt/" + stack : "/stacks/" + stack + "?tab=exceptions";
+    public static string BackAddress(string stack, string from) => from == "adopt" ? "/adopt/" + stack : from == "edit" ? "/stacks/" + stack + "/edit" : "/stacks/" + stack + "?tab=exceptions";
 
     public static IComponent List(ExceptionList list, bool canWrite)
     {
@@ -54,7 +54,7 @@ public sealed class ExceptionNewPage(GrantException grant) : Page
     public override ValueTask Load(PageContext c)
     {
         _name = c.Route("name") ?? "";
-        _from = c.Query("from") == "adopt" ? "adopt" : "";
+        _from = c.Query("from") is "adopt" or "edit" ? c.Query("from")! : "";
         _need = Needs(c);
         if (_need is null) c.Fail(Error.NotFound());
         return ValueTask.CompletedTask;
@@ -63,7 +63,7 @@ public sealed class ExceptionNewPage(GrantException grant) : Page
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var name = c.Route("name") ?? "";
-        var from = form.Get("from") == "adopt" ? "adopt" : "";
+        var from = form.Get("from") is "adopt" or "edit" ? form.Get("from") : "";
         var result = await c.Run(grant, new NewException(name, form.Get("kind"), form.Get("value"), form.Get("target"), form.Get("ro") == "1", form.Get("below") == "1", form.Get("note")));
         return result.Ok ? PageResult.Redirect(ExceptionBodies.BackAddress(name, from), "exceptions.granted") : Failed(result.Error!);
     }

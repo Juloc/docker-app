@@ -49,9 +49,9 @@ public static class OverviewBodies
         var count = new Text(l.Running + "/" + l.Total);
         IComponent address = l.Address is { } a ? new El(Tag.Span, new Text(a)).Class("mono") : new Text("");
         var mem = new Written((ref Html h) => Fmt.Bytes(ref h, l.Mem));
-        var phoneTag = l.Tag.Kind == "ok" && l.Update is not null ? new UpdateHint(l.Update) : (IComponent)new StateTag(l.Tag);
+        var phoneTag = l.Tag.Kind == "ok" && l.Update is not null ? new UpdateHint(l.Update) : (IComponent)StackTags.Of(l.Tag);
         return new DenseRow("/stacks/" + l.Name, Name(l),
-            [new El(Tag.Span, new T(KindKey(l.Kind))).Class("dk-kind"), new StateTag(l.Tag), count, new Written((ref Html h) => Fmt.Percent(ref h, l.Cpu)), mem, new UpdateHint(l.Update), address],
+            [new El(Tag.Span, new T(KindKey(l.Kind))).Class("dk-kind"), StackTags.Of(l.Tag), count, new Written((ref Html h) => Fmt.Percent(ref h, l.Cpu)), mem, new UpdateHint(l.Update), address],
             l.CanAct && canWrite ? new RowActions("/stacks/" + l.Name, l.Running > 0) : null, phoneTag,
             Dots(new T(KindKey(l.Kind)), new Counted("machine.n_containers", l.Total), new Written((ref Html h) => h.Plain("col.ram") + " " + Fmt.Bytes(ref h, l.Mem))), Tick: l.CanAct && canWrite ? l.Name : null);
     }
@@ -139,7 +139,7 @@ public static class OverviewBodies
         var body = new Sequence();
         foreach (var p in Problems(d.Error, true, CatalogState.Ok)) body.Add(p);
         var line = d.Line;
-        var sum = new El(Tag.Div, new El(Tag.Span, new T(KindKey(line.Kind))).Class("dk-kind"), new StateTag(line.Tag), new El(Tag.Span, new Counted("machine.n_containers", line.Total)).Class("rm"));
+        var sum = new El(Tag.Div, new El(Tag.Span, new T(KindKey(line.Kind))).Class("dk-kind"), StackTags.Of(line.Tag), new El(Tag.Span, new Counted("machine.n_containers", line.Total)).Class("rm"));
         if (line.Update is not null) sum.Add(new UpdateHint(line.Update));
         body.Add(sum.Class("dk-sum"));
 
@@ -170,8 +170,8 @@ public static class OverviewBodies
         IComponent image = new El(Tag.Span, new Text(Display.ShortImage(c.Image) + (c.Fingerprints.Count > 0 ? "@" + c.Fingerprints[0].Replace("sha256:", "")[..Math.Min(8, c.Fingerprints[0].Replace("sha256:", "").Length)] : ""))).Class("mono");
         IComponent cpu = load is null ? new Text("–") : new Written((ref Html h) => Fmt.Percent(ref h, StackMath.CpuShare(load, d.Host)));
         IComponent mem = load is null ? new Text("–") : new Written((ref Html h) => Fmt.Bytes(ref h, load.MemUsed));
-        return new DenseRow("/containers/" + c.Name, new Text(c.Name), [image, new StateTag(tag), new T(Display.HealthKey(c.Health)), cpu, mem],
-            canWrite && !d.Line.Protected && d.Stack.Name != StackMath.Apps ? new RowActions("/containers/" + c.Name, c.Running, removable: true) : null, new StateTag(tag), new Text(Display.ShortImage(c.Image)));
+        return new DenseRow("/containers/" + c.Name, new Text(c.Name), [image, StackTags.Of(tag), new T(Display.HealthKey(c.Health)), cpu, mem],
+            canWrite && !d.Line.Protected && d.Stack.Name != StackMath.Apps ? new RowActions("/containers/" + c.Name, c.Running, removable: true) : null, StackTags.Of(tag), new Text(Display.ShortImage(c.Image)));
     }
 
     /// <summary>The last lines of one container's log, as the part of the page that arrives after it.</summary>

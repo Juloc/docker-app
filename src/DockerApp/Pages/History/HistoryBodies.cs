@@ -51,11 +51,11 @@ public static class HistoryBodies
             : action;
     }
 
-    private static StateTag Result(HistoryLine l, DateTimeOffset now) => HistoryRules.State(l.Result, l.At, now) switch
+    private static IComponent Result(HistoryLine l, DateTimeOffset now) => HistoryRules.State(l.Result, l.At, now) switch
     {
-        "danger" => new StateTag(new StackTag("danger", "history.result." + HistoryRules.Word(l.Result, l.At, now), "x-circle")),
-        "warn" => new StateTag(new StackTag("warn", "history.result.running", "refresh")),
-        _ => new StateTag(new StackTag("ok", "history.result.ok", "check-circle")),
+        "danger" => StackTags.Of(new StackTag("danger", "history.result." + HistoryRules.Word(l.Result, l.At, now), "x-circle")),
+        "warn" => StackTags.Of(new StackTag("warn", "history.result.running", "refresh")),
+        _ => StackTags.Of(new StackTag("ok", "history.result.ok", "check-circle")),
     };
 
     private static IComponent Copy(HistoryLine l, bool canWrite)

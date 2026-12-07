@@ -63,3 +63,10 @@
 /stacks/demo/exceptions/new?kind=port&value=81
 /stacks/demo/exceptions/new?kind=bind_mount&value=%2Fsrv%2Fdemo&target=%2Fdata
 /stacks/demo/exceptions/00000000-0000-7000-8000-0000000000f1/remove
+# editing and versions (slice 4): the edit page as a form and as text (the check needs Compose, which the walkthrough does not have, so the review is walked by the tests), the versions tab, one version with its difference and the question that puts one back
+/stacks/demo/edit
+/stacks/demo/edit?tab=text
+/stacks/demo?tab=versions
+/stacks/demo/versions/1
+/stacks/demo/versions/3
+/stacks/demo/versions/1/restore

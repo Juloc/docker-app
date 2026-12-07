@@ -14,7 +14,7 @@ internal static class AdoptBodies
 
     /// <summary>Where the file was found, or that it was rebuilt: a path in words of the host for a file, a tag for the rest.</summary>
     public static IComponent Where(AdoptSource s) =>
-        s.Rebuilt ? new El(Tag.Span, new Icon("alert"), new T("adopt.rebuilt")).Class("dk-state").Class("warn")
+        s.Rebuilt ? new Base.Ui.StateTag("warn") { TextKey = "adopt.rebuilt", Icon = "alert" }
             : new El(Tag.Span, new Text(s.Root!.TrimEnd('/') + (s.Relative is { Length: > 0 } r ? "/" + r : ""))).Class("mono");
 
     /// <summary>What the check said, as one tag: it passes, it has things to look at, a rule refuses, or it could not be checked.</summary>
@@ -26,8 +26,8 @@ internal static class AdoptBodies
 
     private static DenseRow Row(AdoptRow r) =>
         new("/adopt/" + r.Name, new Text(r.Name),
-            [new Text(r.Containers.ToString(System.Globalization.CultureInfo.InvariantCulture)), Where(r.Source), new StateTag(r.Tag), new StateTag(Verdict(r))],
-            new LinkButton("/adopt/" + r.Name, "adopt.see", ButtonKind.Tonal) { IconName = "right" }, new StateTag(r.Tag),
+            [new Text(r.Containers.ToString(System.Globalization.CultureInfo.InvariantCulture)), Where(r.Source), StackTags.Of(r.Tag), StackTags.Of(Verdict(r))],
+            new LinkButton("/adopt/" + r.Name, "adopt.see", ButtonKind.Tonal) { IconName = "right" }, StackTags.Of(r.Tag),
             new Sequence().Add(new Counted("machine.n_containers", r.Containers)).Add(new Text(" · ")).Add(r.Source.Rebuilt ? new T("adopt.rebuilt") : Where(r.Source)));
 
     public static IComponent List(AdoptList list)
@@ -47,10 +47,10 @@ internal static class AdoptBodies
     }
 
     /// <summary>One finding of the check. A refusal that an exception could allow carries the button "Allow as an exception" when <paramref name="grantFor"/> names the stack (slice 3c, DECISIONS 71); one that an exception already allows says so.</summary>
-    private static IComponent Finding(Finding f, string kind, string? grantFor)
+    internal static IComponent Finding(Finding f, string kind, string? grantFor, string from = "adopt")
     {
         IComponent detail = f.Needs is { } n ? new El(Tag.Div, new Text(n.Short)).Class("mono").Class("quiet") : new Text("");
-        IComponent? allow = kind == "d" && f.Needs is { } need && grantFor is not null ? new LinkButton(DockerApp.Exceptions.ExceptionBodies.AskAddress(grantFor, need, "adopt"), "exceptions.allow", ButtonKind.Tonal) { IconName = "check" } : null;
+        IComponent? allow = kind == "d" && f.Needs is { } need && grantFor is not null ? new LinkButton(DockerApp.Exceptions.ExceptionBodies.AskAddress(grantFor, need, from), "exceptions.allow", ButtonKind.Tonal) { IconName = "check" } : null;
         var text = new El(Tag.Div, new El(Tag.B, new Text(f.Where.Replace(':', ' '))), new Text(" "), new T(kind == "a" ? "adopt.allowed_by" : "compose." + f.Family), detail).Class("t");
         return new El(Tag.Li, new Icon(kind == "d" ? "alert" : kind == "a" ? "check-circle" : "info"), allow is not null ? new El(Tag.Div, text, allow).Class("exc-find") : text).Class(kind);
     }
@@ -125,7 +125,7 @@ public sealed class AdoptOnePage(ReadAdoptable read, AdoptStack adopt) : Page
         var d = _detail!;
         page.TitleOf(_name).Sub("adopt.one_sub").Back("/adopt");
         page.Add(new ProblemNotice(Form.Problem));
-        var head = new El(Tag.Div, new El(Tag.Span, new TWith("adopt.file_of", "name", _name), new Text(" · "), AdoptBodies.Where(d.Row.Source)), new El(Tag.Span).Class("grow"), new StateTag(d.Row.Tag)).Class("dk-dpanel-h");
+        var head = new El(Tag.Div, new El(Tag.Span, new TWith("adopt.file_of", "name", _name), new Text(" · "), AdoptBodies.Where(d.Row.Source)), new El(Tag.Span).Class("grow"), StackTags.Of(d.Row.Tag)).Class("dk-dpanel-h");
         var file = d.Compose.Length == 0
             ? new El(Tag.P, new T("adopt.no_file")).Class("quiet")
             : (IComponent)new CodeBox(d.Compose, "adopt.file_label");

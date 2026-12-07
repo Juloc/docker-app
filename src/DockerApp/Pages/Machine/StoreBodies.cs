@@ -70,8 +70,8 @@ public static class StoreBodies
         var hex = i.Id.Replace("sha256:", "");
         var digest = (i.Fingerprints.Count > 0 ? i.Fingerprints[0] : i.Id).Replace("sha256:", "");
         var created = MachineBuild.Time(i.Created);
-        var flag = l.Dangling ? new StateTag(new StackTag("warn", "images.dangling", "alert")) : (IComponent)new Text("");
-        var phoneTag = l.Dangling ? flag : l.UsedBy.Count > 0 ? new StateTag(new StackTag("ok", "store.in_use", "check-circle")) : new StateTag(new StackTag("off", "store.unused", "pause"));
+        var flag = l.Dangling ? StackTags.Of(new StackTag("warn", "images.dangling", "alert")) : (IComponent)new Text("");
+        var phoneTag = l.Dangling ? flag : l.UsedBy.Count > 0 ? StackTags.Of(new StackTag("ok", "store.in_use", "check-circle")) : StackTags.Of(new StackTag("off", "store.unused", "pause"));
         return new DenseRow(null, name, [Mono(digest[..Math.Min(12, digest.Length)]), SizeOf(i.Size), new AgoText(created), created is { } at ? new Moment(at) : new Text("–"), Users(l.UsedBy), flag], canWrite ? new ImageActions(hex, !l.Dangling) : null, phoneTag,
             new Written((ref Html h) => Fmt.Bytes(ref h, i.Size) + " · " + digest[..Math.Min(8, digest.Length)]), Tick: canWrite ? hex : null);
     }
@@ -102,7 +102,7 @@ public static class StoreBodies
     {
         var vol = l.Volume;
         var unused = l.UsedBy.Count == 0;
-        var phoneTag = unused ? new StateTag(new StackTag("off", "store.unused", "pause")) : (IComponent)new StateTag(new StackTag("ok", "store.in_use", "check-circle"));
+        var phoneTag = unused ? StackTags.Of(new StackTag("off", "store.unused", "pause")) : (IComponent)StackTags.Of(new StackTag("ok", "store.in_use", "check-circle"));
         IComponent stack = l.Stack is { } s ? StackLinks([s]) : new Text("–");
         return new DenseRow(null, new Text(vol.Name),
             [SizeOf(vol.Size), stack, Users(l.UsedBy), new AgoText(l.LastCopy), vol.Driver is { } d ? new Text(d) : new Text("–"), vol.Mountpoint is { } m ? Mono(m) : new Text("–")],

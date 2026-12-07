@@ -17,6 +17,11 @@ public sealed record DeskOptions
     /// (<see cref="Base.Ui.DeskFrames"/>); each origin must be https (http only for this machine) in origin form, or it is dropped. A program that refuses to be framed must not be listed: it opens in its own tab. None: no window shows a program.
     /// </summary>
     public Func<IReadOnlyList<string>>? AppOrigins { get; init; }
+
+    /// <summary>
+    /// The apps the host knows for this person (decision 398): what the search source <c>apps</c> looks through. The icon is a path of this server. None: that source finds nothing. Held by the host, asked once per search.
+    /// </summary>
+    public Func<Caller, IReadOnlyList<AppEntry>>? Apps { get; init; }
 }
 
 /// <summary>Marks a service that exists only for an app that sets <see cref="BaseAppOptions.Desk"/>: its address is not mapped otherwise.</summary>

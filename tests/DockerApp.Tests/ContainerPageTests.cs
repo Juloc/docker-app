@@ -65,7 +65,7 @@ public partial class ContainerPageTests
         Assert.Contains("18080→8080", list);                           // the ports of the container
         Assert.Contains("127.0.0.1:5353→53/udp", list);
         Assert.Contains("@", list);                                    // image and the start of its fingerprint
-        Assert.Contains("dk-state ok", list);
+        Assert.Contains("badge ok", list);
         Assert.Matches(@"action=""/containers/shop-api-1""", list);     // a stopped container: its start is a form of its own to its page
         Assert.Contains("/containers/demo-db-1/confirm/stop", list);    // a stop asks first
         Assert.Contains("/containers/demo-db-1/confirm/restart", list);
@@ -102,7 +102,7 @@ public partial class ContainerPageTests
         var (images, imagesResponse) = await GetAsync(kit, "/images", owner.Token);
         KeepsItsBudget("/images", imagesResponse);
         Assert.Contains("x/y:1", images);
-        Assert.Contains("dk-state warn", images);   // the image without a name is flagged
+        Assert.Contains("badge gone", images);   // the image without a name is flagged
         Assert.Contains("href=\"/containers/demo-web-1\"", images);        // who uses it
         var (oneImage, _) = await GetAsync(kit, "/images?q=y:2", owner.Token);
         Assert.Contains("x/y:2", oneImage);

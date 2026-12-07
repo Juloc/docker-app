@@ -27,13 +27,7 @@
 .rm { color: var(--text-2); }
 
 /* the state is a soft tag with its icon, never colour alone */
-.dk-state { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px 0 5px; border-radius: 4px; white-space: nowrap; font-size: 12px; font-weight: 550;
   background: color-mix(in oklab, var(--c, var(--text-3)) 14%, transparent); color: color-mix(in oklab, var(--c, var(--text-3)) 70%, var(--text)); }
-.dk-state .icon { width: 13px; height: 13px; flex: none; }
-.dk-state.ok { --c: var(--ok); }
-.dk-state.warn { --c: var(--warn); }
-.dk-state.danger { --c: var(--danger); }
-.dk-state.off { --c: var(--text-3); }
 .dk-up { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; color: var(--accent-ink); font-weight: 600; }
 .dk-up .icon { width: 14px; height: 14px; }
 
@@ -272,3 +266,17 @@
 .ml-exc .t { white-space: normal; }
 .exc-find { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; justify-content: space-between; }
 .exc-find .t { flex: 1 1 14rem; }
+
+/* the difference of two texts and the text view of a file (slice 4): lines on a grid, new and gone lines tinted, no dividing lines */
+.dk-diff { font-size: 12px; line-height: 1.6; padding: 6px 0; overflow-x: auto; }
+.dk-dl { display: grid; grid-template-columns: 4ch 2ch minmax(0, 1fr); gap: 0 8px; padding: 0 var(--s3); white-space: pre; min-width: max-content; }
+.dk-dn { color: var(--text-3); text-align: right; user-select: none; }
+.dk-dm { user-select: none; }
+.dk-dl.add { background: var(--ok-soft); }
+.dk-dl.del { background: var(--danger-soft); }
+.dk-dl.add .dk-dm { color: var(--ok); }
+.dk-dl.del .dk-dm { color: var(--danger); }
+.dk-dl.gap { color: var(--text-3); grid-template-columns: minmax(0, 1fr); font-style: italic; }
+.dk-edit .textarea { font-family: var(--font-mono); font-size: 12px; line-height: 1.6; min-height: 5.5em; white-space: pre; overflow-x: auto; }
+.dk-edit.dk-text .textarea { min-height: 28rem; }
+.dk-svc + .dk-svc { margin-top: var(--s3); }

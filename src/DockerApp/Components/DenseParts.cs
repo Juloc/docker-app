@@ -37,15 +37,27 @@ public sealed class Written(Make make) : IComponent
     public void Write(ref Html h) => h.Text(make(ref h));
 }
 
-/// <summary>The state of a stack as a soft tag with its icon (<c>.dk-state</c> with <c>ok</c>, <c>warn</c>, <c>danger</c> or <c>off</c>): a tag never rests on its colour alone, the icon and the words say it too.</summary>
-public sealed class StateTag(StackTag tag) : IComponent
+/// <summary>
+/// The state of a stack as a tag: the base's <c>StateTag</c> (KIT-05, decision 397) with the page's words and icon. The base's tag takes a key without a number, so a tag with a count
+/// ("restarted 3 times") writes the same markup itself (a badge with its icon) until the base's tag takes words with a number.
+/// </summary>
+public static class StackTags
 {
-    public void Write(ref Html h)
+    public static IComponent Of(StackTag tag)
     {
-        h.Open(Tag.Span); h.Class("dk-state"u8); h.Class(tag.Kind);
-        Icon.Write(ref h, tag.Icon);
-        if (tag.Count > 0) h.T(tag.TextKey, "n", tag.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)); else h.T(tag.TextKey);
-        h.Close(Tag.Span);
+        var state = tag.Kind switch { "ok" => "ok", "warn" => "warn", "danger" => "blocked", _ => "hidden" };
+        return tag.Count > 0 ? new CountedTag(state, tag) : new Base.Ui.StateTag(state) { TextKey = tag.TextKey, Icon = tag.Icon };
+    }
+
+    private sealed class CountedTag(string state, StackTag tag) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            h.Open(Tag.Span); h.Class("badge"u8); h.Class(state == "ok" ? "ok"u8 : state == "warn" ? "warn"u8 : state == "blocked" ? "danger"u8 : "tertiary"u8);
+            Icon.Write(ref h, tag.Icon);
+            h.T(tag.TextKey, "n", tag.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            h.Close(Tag.Span);
+        }
     }
 }
 
