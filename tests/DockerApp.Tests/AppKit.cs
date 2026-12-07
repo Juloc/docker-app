@@ -50,6 +50,8 @@ internal sealed class AppKit : IAsyncDisposable
             b.Configuration["BASE_DB"] = connection;
             b.Configuration["BASE_SECRET_KEY"] = Key;
             b.Configuration["BASE_SETUP_CODE"] = "TEST-CODE-0000";
+            // never the machine's real engine: a CI runner has /var/run/docker.sock, so "no Docker" is a path that cannot exist; a test with an engine sets its fake's socket in `more`
+            b.Configuration["DOCKER_SOCKET"] = "/nonexistent/docker.sock";
             b.WebHost.UseTestServer();
             more?.Invoke(b);
             // the test server knows no client address: every request comes from the same made-up one, as it would from one browser
