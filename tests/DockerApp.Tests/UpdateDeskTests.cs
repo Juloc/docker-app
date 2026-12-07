@@ -21,22 +21,38 @@ public class UpdateDeskTests
 
     private static string Rendered(string web) => "{\"name\":\"demo\",\"services\":{\"web\":{\"image\":\"" + web + "\"},\"db\":{\"image\":\"postgres:18\"}}}";
 
-    private sealed class Rig : IAsyncDisposable
+    internal sealed class Rig : IAsyncDisposable
     {
         public required AppKit Kit; public required FakeEngine Engine; public required FakeCompose Compose; public required FakeRegistry Registry; public required string Data;
         public UpdateDesk Desk => Kit.App.Services.GetRequiredService<UpdateDesk>();
         public UpdateScanner Scanner => Kit.App.Services.GetRequiredService<UpdateScanner>();
         public NpgsqlDataSource Db => Kit.App.Services.GetRequiredService<NpgsqlDataSource>();
+        public UpdateRunner Runner => Kit.App.Services.GetRequiredService<UpdateRunner>();
         public List<string> Steps { get; } = [];
 
         public async Task<UpdateOutcome> RunAsync(bool window) => await Desk.UpdateStackAsync(window ? UpdateDesk.Window : new Actor("person", "Test Owner", null), null, "demo", window, (s, st, _) => Steps.Add(s + ":" + st), default);
+
+        public async Task AddStackAsync(string name, string kind, string compose, bool autoUpdate)
+        {
+            var store = Kit.App.Services.GetRequiredService<StackStore>();
+            await using (var tx = await SqlTx.BeginAsync(Db, default))
+            {
+                var id = await store.CreateAsync(tx, new NewStack(name, kind), default);
+                await store.AddVersionAsync(tx, id, new NewVersion(compose, "", "first", "adopt", "test"), default);
+                await store.SetCurrentAsync(tx, id, 1, default);
+                await tx.CommitAsync(default);
+            }
+            await Db.ExecAsync("update stacks set auto_update = $1 where name = $2", default, autoUpdate, name);
+        }
+
+        public async Task SetAsync(string key, string json) => await Db.ExecAsync("insert into instance_settings (key, value) values ($1, $2::text::jsonb) on conflict (key) do update set value = excluded.value", default, key, json);
 
         public async Task<string> ScalarAsync(string sql) => (await Db.ScalarAsync<object>(sql, default))?.ToString() ?? "";
 
         public async ValueTask DisposeAsync() { await Kit.DisposeAsync(); Compose.Dispose(); await Engine.DisposeAsync(); await Registry.DisposeAsync(); try { Directory.Delete(Data, true); } catch (IOException) { } }
     }
 
-    private static async Task<Rig> StartAsync(bool autoUpdate = true, string[]? tags = null)
+    internal static async Task<Rig> StartAsync(bool autoUpdate = true, string[]? tags = null, TimeProvider? clock = null)
     {
         var engine = new FakeEngine();
         var compose = new FakeCompose(engine);
@@ -59,7 +75,9 @@ public class UpdateDeskTests
             b.Configuration["DOCKER_BACKUP_DIR"] = Path.Combine(data, "backups");
             b.Configuration["DOCKER_BACKUP_HOST_DIR"] = Path.Combine(data, "backups");
             b.Services.AddSingleton(new GuardTiming(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(20), 2, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(20), 0));
+            b.Configuration["DOCKER_CORE_REQUESTS"] = Path.Combine(data, "core");
             b.Services.AddSingleton<RegistryRoutes>(registry.Routes);
+            if (clock is not null) b.Services.AddSingleton(clock);
         });
         var rig = new Rig { Kit = kit, Engine = engine, Compose = compose, Registry = registry, Data = data };
         var store = kit.App.Services.GetRequiredService<StackStore>();
