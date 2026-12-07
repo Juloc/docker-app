@@ -22,9 +22,7 @@ internal static class PasskeyDoors
 {
     public const int MaxBody = 16 * 1024;
 
-    private static readonly Error Refused = Error.Forbidden("request.refused", "Request refused.");
-    private static readonly Error TooLarge = new(ErrorKind.TooLarge, "too_large", "The request is too large.");
-    private static readonly Error NotValid = Error.Invalid("invalid", "The input is not valid JSON of the expected shape.");
+    private static readonly Error TooLarge = JsonDoor.TooLarge, NotValid = JsonDoor.NotValid;
 
     public static void MapPasskeyDoors(this IEndpointRouteBuilder app)
     {
@@ -52,12 +50,7 @@ internal static class PasskeyDoors
 
     private static Task Confirmed(HttpContext ctx, PasskeyAnswer _, PasskeyConfirmed done) => Json(ctx, JsonSerializer.Serialize(new { until = done.Until }));
 
-    private static Task Json(HttpContext ctx, string json)
-    {
-        ctx.Response.StatusCode = StatusCodes.Status200OK;
-        ctx.Response.ContentType = "application/json; charset=utf-8";
-        return ctx.Response.WriteAsync(json, ctx.RequestAborted);
-    }
+    private static Task Json(HttpContext ctx, string json) => JsonDoor.Json(ctx, json);
 
     // ---- the one way a request is guarded ----
 
@@ -69,25 +62,9 @@ internal static class PasskeyDoors
 
     private static async Task Run<TIn, TOut>(HttpContext ctx, bool person, Service<TIn, TOut> service, bool reads, Func<HttpContext, PasskeyAnswer, TOut, Task> write)
     {
+        if (await JsonDoor.EnterAsync(ctx, person, MaxBody) is not { } scope) return;
         var request = ctx.Request;
-        ctx.Response.Headers.CacheControl = "no-store";
-        // SEC-04 by headers alone, before the body is touched and before the database is asked
-        if (request.Headers[RequestChecks.Header] != "1" || !RequestChecks.SameOrigin(request) || !RequestChecks.FetchSiteOk(request)) { await HttpErrors.WriteAsync(ctx, Refused); return; }
-        if (request.ContentLength > MaxBody) { await HttpErrors.WriteAsync(ctx, TooLarge); return; }
-        if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = MaxBody;
-        request.Body = new LimitedBody(request.Body, MaxBody);
-
         var ct = ctx.RequestAborted;
-        var scope = ctx.RequestServices.GetRequiredService<RequestScope>();
-        scope.Enter();
-        scope.SetClient(ctx.RequestServices.GetRequiredService<IClientReader>().Read(ctx));
-        if (person)
-        {
-            var app = ctx.RequestServices.GetRequiredService<AppId>();
-            var caller = await scope.ResolveCallerAsync(request.Cookies[Cookies.SessionName(app, request.IsHttps)], ct);
-            if (scope.NewSessionToken is { } fresh) ctx.Response.Cookies.Append(Cookies.SessionName(app, request.IsHttps), fresh, Cookies.Options(request, TimeSpan.FromDays(Cookies.SessionDays)));
-            if (caller is null) { await HttpErrors.WriteAsync(ctx, Error.Unauthorized()); return; }
-        }
 
         PasskeyAnswer answer = new("");
         if (reads)

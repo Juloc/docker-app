@@ -9,7 +9,7 @@ namespace Base.Accounts;
 /// role nor be blocked or deleted (AUTH-12). Every change is written to the history of that person, with the name of the admin (AUTH-10).
 /// </summary>
 public sealed class PeopleService(UserStore users, SessionStore sessions, InviteStore invites, PasswordHasher hasher, LoginLimiter limiter, AuditStore audit,
-    AppRoles roles, AccountOptions options, TimeProvider clock, ILogger<PeopleService> log)
+    AppRoles roles, AccountOptions options, TimeProvider clock, ILogger<PeopleService> log, IRegistrationHook? hook = null)
 {
     // Changes that could leave the app without an admin run one at a time. An app is one container (OPS-01), so a lock in the process is enough.
     private static readonly SemaphoreSlim OneChangeAtATime = new(1, 1);
@@ -72,6 +72,7 @@ public sealed class PeopleService(UserStore users, SessionStore sessions, Invite
         {
             if (person.Id == actor.UserId) return Self;
             if (person.State == PersonState.Invited) return Error.Conflict("people.invited", "This person has not finished the setup yet.");
+            if (person.State == PersonState.Pending) return Error.Conflict("people.pending", "This person waits for approval: approve or refuse first.");
             if (blocked && person.State == PersonState.Active && person.Role == Base.Accounts.Roles.Admin && await users.CountActiveAdminsAsync(ct) <= 1) return LastAdmin;
             await users.SetStateAsync(person.Id, blocked ? PersonState.Blocked : PersonState.Active, ct);
             if (blocked) await sessions.DeleteAllOfAsync(person.Id, ct);
@@ -150,7 +151,11 @@ public sealed class PeopleService(UserStore users, SessionStore sessions, Invite
             limiter.Fail("invite:" + ip);
             return WrongCode;
         }
-        if (!await invites.RedeemAsync(invite, step.Value, ct)) return BadLink;
+        // the app's hook (decision 401) runs inside the transaction that makes the person active: its rows and the person commit together, or neither does
+        var joined = new PersonJoined(person.Id, person.Name, person.Role ?? "", JoinKind.InviteFinished, invite.CreatedBy, null, false);
+        var redeemed = await invites.RedeemAsync(invite, step.Value, hook is null ? null : tx => hook.JoinedAsync(tx, joined, ct), ct);
+        if (!redeemed.Ok) return redeemed.Error!;
+        if (!redeemed.Value) return BadLink;
         var session = await sessions.CreateAsync(person.Id, ip, userAgent, ct);
         await AuditAsync(person.Name, "invite.used", ip);
         log.LogInformation("People: {User} finished the setup from an invitation", person.Name);

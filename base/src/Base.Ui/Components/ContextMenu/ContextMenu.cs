@@ -17,7 +17,7 @@ internal sealed class Inline(HtmlWrite write) : IComponent
 public sealed class ContextMenu : IComponent
 {
     private static readonly Attr DataContext = Attr.Data("context");
-    private static readonly string[] Kinds = ["app", "dock", "window", "desk"];
+    private static readonly string[] Kinds = ["app", "dock", "window", "desk", "widget"];
 
     private readonly string _kind;
     private readonly Menu _menu;
@@ -25,7 +25,7 @@ public sealed class ContextMenu : IComponent
 
     public ContextMenu(string kind, Menu menu, IComponent host)
     {
-        _kind = Array.IndexOf(Kinds, kind) >= 0 ? kind : throw new ArgumentException("A context menu is for an app, a dock item, a window or the desktop.", nameof(kind));
+        _kind = Array.IndexOf(Kinds, kind) >= 0 ? kind : throw new ArgumentException("A context menu is for an app, a dock item, a window, a widget or the desktop.", nameof(kind));
         _menu = menu;
         _host = host;
     }
@@ -38,6 +38,9 @@ public sealed class ContextMenu : IComponent
 
     public string? LabelKey { get; init; }
 
+    /// <summary>One more data attribute of the element, name and value (a widget tile names itself: <c>data-widget="app/id"</c>, which the script of the widgets reads); the value is encoded.</summary>
+    public (string Name, string Value)? Mark { get; init; }
+
     public void Write(ref Html h)
     {
         h.Use("c/ContextMenu.js");
@@ -46,6 +49,7 @@ public sealed class ContextMenu : IComponent
         h.Set(DataContext, _kind);
         if (Role is not null) h.Set(Attr.Role, Role);
         if (LabelKey is not null) h.AttrT(Attr.AriaLabel, LabelKey);
+        if (Mark is { } mark) h.Set(Attr.Data(mark.Name), mark.Value);
         _host.Write(ref h);
         _menu.Write(ref h);
         h.Close(Tag.BContext);

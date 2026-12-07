@@ -8,9 +8,9 @@ namespace DockerApp.Events;
 
 /// <summary>
 /// What happens to one event of the engine (slice 7, decision 75): the classifier says what it means, a found event becomes a line of the history (the same container and kind inside the repeat window only counts) and, when it opened a new line and its kind
-/// pushes, a message in the outbox; the live pages are told. Events are handled one at a time in the order they came (the classifier remembers kills and endings), and a fault of one event is logged and does not stop the next.
+/// pushes, a message through the hub (the base's outbox, in the same transaction); the live pages are told. Events are handled one at a time in the order they came (the classifier remembers kills and endings), and a fault of one event is logged and does not stop the next.
 /// </summary>
-public sealed class EventProcessor(EventStore store, OutboxStore outbox, OwnWork own, Base.Web.Settings.SettingsStore settings, NpgsqlDataSource db, OutboxFlusher flusher, LiveHub hub, TimeProvider time, ILogger<EventProcessor> log)
+public sealed class EventProcessor(EventStore store, HubMessages messages, EventMessages texts, OwnWork own, Base.Web.Settings.SettingsStore settings, NpgsqlDataSource db, LiveHub hub, TimeProvider time, ILogger<EventProcessor> log)
 {
     private static readonly TimeSpan SettingsFresh = TimeSpan.FromSeconds(30);
 
@@ -36,10 +36,8 @@ public sealed class EventProcessor(EventStore store, OutboxStore outbox, OwnWork
             var current = await SettingsAsync(ct);
             var found = _classifier.Judge(e, e.Name is { } name && own.Covers(e.Project, name, e.At), current);
             if (found.Count == 0) return;
-            var pushed = false;
-            foreach (var one in found) pushed |= await RecordAsync(one, current, ct);
+            foreach (var one in found) await RecordAsync(one, current, ct);
             LiveNames.MachineChanged(hub);
-            if (pushed) await flusher.FlushAsync(ct);
         }
         catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException)
         {
@@ -48,14 +46,13 @@ public sealed class EventProcessor(EventStore store, OutboxStore outbox, OwnWork
         finally { _one.Release(); }
     }
 
-    private async Task<bool> RecordAsync(FoundEvent found, EventSettings current, CancellationToken ct)
+    private async Task RecordAsync(FoundEvent found, EventSettings current, CancellationToken ct)
     {
         await using var tx = await SqlTx.BeginAsync(db, ct);
         var now = time.GetUtcNow();
         var line = await store.RecordAsync(tx, found, TimeSpan.FromMinutes(current.RepeatMinutes), now, ct);
         var push = line.IsNew && current.Pushes(found.Kind);
-        if (push) await outbox.AddAsync(tx, found, line.Id, now, ct);
+        if (push) await messages.QueueAsync(tx, texts.Of(found), ct);
         await tx.CommitAsync(ct);
-        return push;
     }
 }

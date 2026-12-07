@@ -177,23 +177,15 @@ public class EventTests
 
     // ---- the app against the stand-in engine
 
-    private static readonly EventTiming Fast = new(TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(200), TimeSpan.FromMinutes(5), TimeSpan.FromMilliseconds(100));
+    private static readonly EventTiming Fast = new(TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(200), TimeSpan.FromMinutes(5));
 
-    private sealed class RecordingSender(SendOutcome outcome = SendOutcome.Sent) : IMessageSender
-    {
-        public bool Connected => true;
-        public List<OutboxMessage> Sent { get; } = [];
-        public Task<SendOutcome> SendAsync(OutboxMessage message, CancellationToken ct) { lock (Sent) Sent.Add(message); return Task.FromResult(outcome); }
-    }
-
-    private static Task<AppKit> StartAsync(FakeEngine engine, IMessageSender? sender = null, EventTiming? timing = null) =>
+    private static Task<AppKit> StartAsync(FakeEngine engine, EventTiming? timing = null) =>
         AppKit.StartAsync(background: false, more: b =>
         {
             b.Configuration["DOCKER_SOCKET"] = engine.Path;
             b.Configuration["DOCKER_SELF_ID"] = FakeEngine.SelfId;
             b.Configuration["DOCKER_PROTECTED"] = "caddy";
             b.Services.AddSingleton(timing ?? Fast);
-            if (sender is not null) b.Services.AddSingleton(sender);
         });
 
     private static async Task<bool> UntilAsync(Func<Task<bool>> done, int seconds = 15)
@@ -221,9 +213,10 @@ public class EventTests
         Assert.True(await UntilAsync(async () => Convert.ToInt32(await kit.ScalarAsync("select coalesce(max(times), 0) from history where action = 'event.crash'")) == 2));
         Assert.Equal(1, await CountAsync(kit, "action = 'event.crash'"));
         Assert.Equal(("docker", "demo", "demo-web-1", "crashed"), (await kit.ScalarAsync("select who_kind || '|' || stack || '|' || target || '|' || result from history where action = 'event.crash'") as string)!.Split('|') is [var a, var b, var c, var d] ? (a, b, c, d) : default);
-        Assert.Equal(1L, await kit.ScalarAsync("select count(*) from outbox"));                       // the repeat sent no second message
-        Assert.Equal("/containers/demo-web-1|event.crash|danger", await kit.ScalarAsync("select link || '|' || what || '|' || severity from outbox"));
-        Assert.Equal(1L, await kit.ScalarAsync("select count(*) from outbox where sent_at is null"));   // no sender is connected: it waits
+        Assert.Equal(1L, await kit.ScalarAsync("select count(*) from hub_messages"));                       // the repeat queued no second message
+        Assert.Equal("/containers/demo-web-1|event.crash|admin|waiting", await kit.ScalarAsync("select href || '|' || kind || '|' || audience_role || '|' || state from hub_messages"));   // for the administrators; the app is not connected to a hub: it waits
+        Assert.Equal("event.crash:demo-web-1", await kit.ScalarAsync("select dedupe from hub_messages"));
+        Assert.Equal(true, await kit.ScalarAsync("select length(title) <= 60 and length(body) <= 200 and body like '%demo-web-1%' and title !~ '[\\r\\n]' from hub_messages"));
     }
 
     [Fact]
@@ -267,7 +260,7 @@ public class EventTests
         Assert.Equal(1, await CountAsync(kit, "action = 'event.crash'"));
         Assert.Equal(1, await CountAsync(kit, "action = 'event.restart_loop'"));
         Assert.Equal(2, Convert.ToInt32(await kit.ScalarAsync("select times from history where action = 'event.restart_loop'")));     // the third and the fourth ending
-        Assert.Equal(2L, await kit.ScalarAsync("select count(*) from outbox"));
+        Assert.Equal(2L, await kit.ScalarAsync("select count(*) from hub_messages"));
     }
 
     [Fact]
@@ -281,7 +274,7 @@ public class EventTests
         var processor = kit.App.Services.GetRequiredService<EventProcessor>();
         await processor.HandleAsync(new EngineEvent("container", "die", FakeEngine.ContainerId(2), "demo-db-1", Now(), "demo", null, 1), TestContext.Current.CancellationToken);
         Assert.True(await UntilAsync(async () => await CountAsync(kit, "action = 'event.crash' and target = 'demo-db-1'") == 1));
-        Assert.Equal(0L, await kit.ScalarAsync("select count(*) from outbox where subject = 'demo-db-1'"));
+        Assert.Equal(0L, await kit.ScalarAsync("select count(*) from hub_messages where href = '/containers/demo-db-1'"));
     }
 
     [Fact]
@@ -315,45 +308,27 @@ public class EventTests
     private const int EngineLimits = DockerEngine.MaxEventLine + 10;
 
     [Fact]
-    public async Task A_connected_sender_gets_each_new_message_once_in_order_and_a_failed_one_waits_for_the_next_round()
+    public async Task Each_new_line_queues_one_message_in_its_own_transaction_the_same_waiting_one_is_not_queued_twice_and_a_long_name_is_cut_to_the_limits()
     {
         await using var fake = new FakeEngine();
-        var sender = new RecordingSender();
         fake.EventScripts.Enqueue([FakeEngine.Event("die", "demo-web-1", 1, Now(), exit: 1), FakeEngine.Event("oom", "demo-db-1", 2, Now()), FakeEngine.Hold]);
-        await using var kit = await StartAsync(fake, sender);
-        Assert.True(await UntilAsync(async () => Convert.ToInt64(await kit.ScalarAsync("select count(*) from outbox where sent_at is not null")) == 2));
-        Assert.Equal(["event.crash", "event.oom"], sender.Sent.Select(m => m.What));
-        Assert.Equal(["/containers/demo-web-1", "/containers/demo-db-1"], sender.Sent.Select(m => m.Link));
-        await kit.App.Services.GetRequiredService<OutboxFlusher>().FlushAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(2, sender.Sent.Count);                                                                   // sent ones are not sent again
-
-        await using var fake2 = new FakeEngine();
-        var failing = new RecordingSender(SendOutcome.Failed);
-        fake2.EventScripts.Enqueue([FakeEngine.Event("die", "demo-web-1", 1, Now(), exit: 1), FakeEngine.Hold]);
-        await using var kit2 = await StartAsync(fake2, failing);
-        Assert.True(await UntilAsync(async () => Convert.ToInt32(await kit2.ScalarAsync("select coalesce(max(attempts), 0) from outbox")) >= 2));         // tried again by the half-minute round (made fast here)
-        Assert.Equal(1L, await kit2.ScalarAsync("select count(*) from outbox where sent_at is null"));
-    }
-
-    [Fact]
-    public async Task The_outbox_keeps_the_newest_hundred_and_drops_what_is_a_day_old()
-    {
-        await using var fake = new FakeEngine();
         await using var kit = await StartAsync(fake);
+        Assert.True(await UntilAsync(async () => Convert.ToInt64(await kit.ScalarAsync("select count(*) from hub_messages")) == 2));
+        Assert.Equal(["event.crash|/containers/demo-web-1", "event.oom|/containers/demo-db-1"], (await kit.ScalarAsync("select string_agg(kind || '|' || href, ',' order by id) from hub_messages") as string)!.Split(','));
+
+        // the messages as the app makes them never break the limits of the hub, whatever the container is called, and the same one with the same key waits once
         var db = kit.App.Services.GetRequiredService<NpgsqlDataSource>();
-        var outbox = kit.App.Services.GetRequiredService<OutboxStore>();
-        var found = new FoundEvent(EventKind.Crash, "demo-web-1", "demo", 1, Now());
-        var now = Now();
+        var messages = kit.App.Services.GetRequiredService<Base.Web.HubMessages>();
+        var made = kit.App.Services.GetRequiredService<EventMessages>();
+        var odd = new FoundEvent(EventKind.Crash, "x\n" + new string('é', 300) + "\U0001F600", "demo", 1, Now());
+        Assert.Null(made.Of(odd).Problem());
         await using (var tx = await SqlTx.BeginAsync(db, TestContext.Current.CancellationToken))
         {
-            await kit.ScalarAsync("insert into outbox (at, what, subject, severity, link) values (now() - interval '25 hours', 'event.crash', 'old', 'danger', '/containers/old')");
-            for (var i = 0; i < 105; i++) await outbox.AddAsync(tx, found with { Container = "c" + i }, 1, now, TestContext.Current.CancellationToken);
+            Assert.True(await messages.QueueAsync(tx, made.Of(odd), TestContext.Current.CancellationToken));
+            Assert.False(await messages.QueueAsync(tx, made.Of(odd), TestContext.Current.CancellationToken));
             await tx.CommitAsync(TestContext.Current.CancellationToken);
         }
-        Assert.Equal(100L, await kit.ScalarAsync("select count(*) from outbox"));
-        Assert.Equal(0L, await kit.ScalarAsync("select count(*) from outbox where subject = 'old'"));
-        Assert.Equal("c104", await kit.ScalarAsync("select subject from outbox order by id desc limit 1"));
-        Assert.Equal(0L, await kit.ScalarAsync("select count(*) from outbox where subject = 'c0'"));
+        Assert.Equal(3L, await kit.ScalarAsync("select count(*) from hub_messages"));
     }
 
     [Fact]
@@ -456,6 +431,6 @@ public class EventTests
         Assert.DoesNotContain("Ended with an error", await BodyAsync(kit, "/history?f=actions", admin.Token));         // an event is not an action
         var settings = await BodyAsync(kit, "/settings/events", admin.Token);
         Assert.Contains("Waiting now: 1", settings);
-        Assert.Contains("cannot receive messages from this app yet", settings);
+        Assert.Contains("not connected to the hub for messages", settings);
     }
 }

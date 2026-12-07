@@ -86,7 +86,7 @@ public sealed class ReadDesk(SettingRules rules) : Service<None, DeskState>
 /// </summary>
 public sealed record DeskChange(string Kind, string? Value = null, bool On = true, string? Name = null, IReadOnlyList<string>? Apps = null, IReadOnlyList<DeskWindow>? Windows = null, string? Widget = null, string? Size = null, string? Was = null, IReadOnlyList<DeskFolder>? Folders = null)
 {
-    public static readonly string[] Kinds = ["pin", "favourite", "folder", "folders", "order", "dock", "windows", "widget", "sources"];
+    public static readonly string[] Kinds = ["pin", "favourite", "folder", "folders", "order", "dock", "windows", "widget", "widget_move", "widgets", "sources"];
 
     /// <summary>The change a form without script posts: the fields <c>kind</c>, <c>value</c>, <c>name</c>, <c>widget</c>, <c>size</c>, <c>apps</c> (one or more), <c>was</c> (the name a folder had) and <c>on</c> (<c>0</c> takes away; anything else adds); a folder form with <c>delete=1</c> sends no apps, so its folder is gone. The windows and all the folders at once are the script's.</summary>
     public static DeskChange FromForm(FormData form) =>
@@ -121,6 +121,12 @@ public sealed class ChangeDesk(SettingRules rules) : Service<DeskChange, None>
                 break;
             case "folders": if (i.Folders is null) v.Fail("folders", Validator.Required); break;
             case "order": if (i.Apps is null) v.Fail("apps", Validator.Required); break;
+            case "widget_move":
+                if (!DeskRules.IsId(i.Value)) v.Fail("value", Validator.NotValid);
+                if (!DeskRules.IsId(i.Widget)) v.Fail("widget", Validator.NotValid);
+                if (i.Name is not ("earlier" or "later")) v.Fail("name", Validator.NotValid);
+                break;
+            case "widgets": if (i.Apps is null) v.Fail("apps", Validator.Required); break;
             case "widget":
                 if (!DeskRules.IsId(i.Value)) v.Fail("value", Validator.NotValid);
                 if (!DeskRules.IsId(i.Widget)) v.Fail("widget", Validator.NotValid);
@@ -149,6 +155,8 @@ public sealed class ChangeDesk(SettingRules rules) : Service<DeskChange, None>
             "folder" => (DeskRules.Folders, Tidy(Folder([.. (await Current(c, DeskRules.Folders)).Folders], i))),
             "folders" => (DeskRules.Folders, Tidy([.. i.Folders!])),
             "order" => (DeskRules.Favourites, Ordered((await Current(c, DeskRules.Favourites)).Favourites, i.Apps!)),
+            "widgets" => (DeskRules.Widgets, Reordered([.. (await Current(c, DeskRules.Widgets)).Widgets], i.Apps!)),
+            "widget_move" => (DeskRules.Widgets, Moved([.. (await Current(c, DeskRules.Widgets)).Widgets], i)),
             _ => (DeskRules.Widgets, Widgets([.. (await Current(c, DeskRules.Widgets)).Widgets], i)),
         };
         var (key, value) = change;
@@ -222,10 +230,36 @@ public sealed class ChangeDesk(SettingRules rules) : Service<DeskChange, None>
         return list;
     }
 
+    /// <summary>A widget is added at the end; one that is there changes its size where it stands (decision 402); <c>on=0</c> takes it away.</summary>
     private static List<DeskWidget> Widgets(List<DeskWidget> list, DeskChange i)
     {
-        list.RemoveAll(w => w.App == i.Value && w.Widget == i.Widget);
-        if (i.On) list.Add(new DeskWidget(i.Value!, i.Widget!, i.Size!));
+        var at = list.FindIndex(w => w.App == i.Value && w.Widget == i.Widget);
+        if (!i.On) { if (at >= 0) list.RemoveAt(at); return list; }
+        var made = new DeskWidget(i.Value!, i.Widget!, i.Size!);
+        if (at >= 0) list[at] = made; else list.Add(made);
         return list;
+    }
+
+    /// <summary>One step earlier or later; at an end nothing happens, and a widget that is not there changes nothing.</summary>
+    private static List<DeskWidget> Moved(List<DeskWidget> list, DeskChange i)
+    {
+        var at = list.FindIndex(w => w.App == i.Value && w.Widget == i.Widget);
+        var to = i.Name == "earlier" ? at - 1 : at + 1;
+        if (at < 0 || to < 0 || to >= list.Count) return list;
+        (list[at], list[to]) = (list[to], list[at]);
+        return list;
+    }
+
+    /// <summary>The order the script sends (<c>app/widget</c> each): the ones named in that order, then the ones it left out as they were; a name that is no widget of the person is ignored, and none is added.</summary>
+    private static List<DeskWidget> Reordered(List<DeskWidget> list, IReadOnlyList<string> keys)
+    {
+        var result = new List<DeskWidget>(list.Count);
+        foreach (var key in keys)
+        {
+            var at = list.FindIndex(w => w.App + "/" + w.Widget == key);
+            if (at >= 0) { result.Add(list[at]); list.RemoveAt(at); }
+        }
+        result.AddRange(list);
+        return result;
     }
 }

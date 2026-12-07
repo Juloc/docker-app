@@ -39,13 +39,11 @@ public static class DockerServices
         services.AddSingleton<BatchRunner>();
         services.AddSingleton<JobHistory>();
         services.AddHostedService<CopyExpiry>();
-        // slice 7 (decision 75): Docker's events into the history, and the messages that wait for JulOS behind one seam
+        // slice 7 (decision 75): Docker's events into the history, and its messages through the base's HubMessages (decision 78)
         services.AddSingleton<OwnWork>();
         services.AddSingleton<EventStore>();
-        services.AddSingleton<OutboxStore>();
+        services.AddSingleton<EventMessages>();
         services.TryAddSingleton(EventTiming.Default);
-        services.TryAddSingleton<IMessageSender, NoSender>();
-        services.AddSingleton<OutboxFlusher>();
         services.AddSingleton<EventProcessor>();
         services.AddSingleton<EventFollower>();
         services.AddHostedService<EventWatcher>();

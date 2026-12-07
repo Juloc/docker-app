@@ -161,6 +161,41 @@ No LINQ and no string building on the write path. The writer encodes every value
 
 `Texts/de.txt` and `Texts/en.txt`, lines `key = value`, lower-case keys (letters, digits, dots, dashes), `#` for a comment. Both files hold exactly the same keys (the start fails and `check-app.sh` says so otherwise); German is the default. Use `h.T("key")` or the key where a component takes one; a number or a word goes in as `{name}`. A key that the base has too stops the start, naming the key and both files; take a new name, or write `#! override` on the line above the key in both files to replace the base's text on purpose. A code the server sends (`Error.Invalid("too_many", ...)`) needs `err.too_many` in both files (I18N-02).
 
+## Sending a notification (decision 399, SHELL-05)
+
+Every app has the bell, the page `/notifications` and the toast; the app only says what to tell whom. Inject `Notifier` and call it AFTER the write it tells about has committed (in a page's `Post` after `c.Run` returned, in a worker when its job is done), never inside a write's transaction:
+
+```csharp
+await notifier.SendAsync(personId, new NotificationDraft("backup.late", "The backup is late", "It has not run since yesterday.", "/settings", "warn"), ct);
+```
+
+`kind` is your word for the sort (`a-z`, digits, dot, dash, underscore), the title and body are plain text in the person's language as you choose it, `link` is a path of this server or an https address, `level` is `info`, `ok`, `warn` or `danger`. Give a `Key` when the notification is a state that is told again (a disk at 90 %, then 94 %): the later one replaces the earlier. A wrong draft is an `ArgumentException` at the line that made it. For the phone's push (the next slice) register an `INotificationSink` with `AddSingleton`; the base ships none and a failing one never fails the send. The start app sends one when an entry is ticked off (`ItemDonePage`).
+
+## Phone push (decision 403, SHELL-05)
+
+Every notification you send with `Notifier.SendAsync` also reaches the phones of that person that switched push on, in the background and encrypted; the app writes no code for it. What the app needs:
+
+- **The address.** The instance setting `site.address` (an https origin, set on `/settings/installation`; the install link of the hub pre-fills it). The VAPID identity of the app names it. Without it there is no push: no card, no sending, the doors answer 503.
+- **The base's worker.** `BaseAppOptions.Installable` (the default) and NO `sw.js` in the app's own `wwwroot`. A worker of its own wins over the base's; then the app has no switch (a worker that does not handle `push` would show the browser's own "updated in the background" message). An app that must keep its worker adds two handlers: `push` that ALWAYS calls `registration.showNotification` with plain text from `event.data.json()` (`{v, t: title, b: body, u: path of this site, g: tag}`) and `notificationclick` that opens the link only when its origin is the worker's own; copy them from `Pwa.PagesWorker` and keep the tests of `PushTests` for them.
+- **The person's choice.** On `/account` a card "Push to the phone" lists the person's devices (each can be removed, also without script) and has the switch for THIS device (script, a browser with push, on an iPhone only for the app added to the Home Screen). Nothing is asked of the app.
+
+What a person gets is what the notification holds: a title (100 characters), a body (300) and, when `link` is a path of this server, a click that opens it; a link to another origin stays in the bell only. Write both for a lock screen (`level` `danger` wakes the phone, `warn` is normal, the rest is low). Nothing secret belongs in a notification: it passes the browser vendor's push service, encrypted, but it is shown on the lock screen. At most 60 messages per person and hour are pushed; more stay in the bell. A test of an app that sends notifications needs no push service: `PushSink` only queues, and nothing connects out while no person has a device; to see what is sent, register your own client before `AddBase` with `builder.Services.AddSingleton(new PushHttp(new HttpClient(fakeHandler)))` (as `PushTests` does).
+
+## Messages to people through the hub (decision 404, CONTRACT-04)
+
+When the app belongs to a hub (JulOS), it can tell people things on their phones through the hub, even when the person has the app closed. This is not the bell of `Notifier` (a person of THIS app, in this app's own list): it is a message the hub delivers to a person it knows, with the app's name in front, within its limits (20 messages an app and hour, 5 a person, quiet hours). The app writes no contract code.
+
+1. **Say so.** `BaseAppOptions { SendsHubMessages = true }`. The connect page then has the tick "Messages to people through the centre" (the sign-in is asked for with it), and the connections page has the card with the state. Without the option there is no tick, no worker, and `QueueAsync` is refused.
+2. **Queue inside the write that causes it.** Inject `HubMessages` and call it with the transaction of that write (a `SqlTx`, as in a logic method of the three layers):
+
+   ```csharp
+   await messages.QueueAsync(tx, new HubMessage("event.crash", "Web stopped", "Stopped at 03:12, exit code 137.",
+       HubAudience.OfRole("admin"), href: "/stacks/web", dedupe: "crash-web-2026-12-07"), ct);
+   ```
+
+   `kind` is your fixed word (a log may say it), `title` is one line of at most 60 characters and `body` at most 200, plain text and nothing private (it goes to a lock screen). `href` is a path of THIS app (`/stacks/web`, no scheme, no `//`, no space): the hub joins it with the address it has for the app. The audience is `HubAudience.OfPerson(hubSub)` (the `sub` of the person's sign-in through the hub; for a person of the app `users.hub_sub`) or `OfRole("admin")`; the hub reaches only people who hold a role in this app. Give a `dedupe` key when the same thing can happen many times: the same key for the same audience is dropped by the hub for 30 minutes, and by the outbox while one still waits (`QueueAsync` answers false then). A wrong message throws an `ArgumentException` (check it with `message.Problem()` first when you want a message instead).
+3. **That is all.** `HubMessageFlusher` sends the outbox in the background while the app is connected to the hub with the right `notify`, and waits (a day at most, 500 at most) when the hub is away or says slow down; a refusal of the hub drops the message with its code. `ReadHubMessages` (a service, the administrator's) tells the app's own settings page how many wait and the last problem. The base keeps no text of a message in a log.
+
 ## A part that arrives late
 
 What a page cannot afford in its own request (a count, a slow query) is a `Part`, a component of its own address, and the page holds its room with `Deferred` of a fixed height:
@@ -466,6 +501,55 @@ Slices 1 to 3 of the desktop shell give an app the parts; the page that composes
 - **Folders in the grid (slice 8, decision 392).** `DeskFrame` and `Launcher` draw the grid arranged (`AppGrid.Manage`): the person drags apps into folders with `b-grid` (give `DeskFrame.SaveTo = "/api/desk"`, else the change only lasts until the page is left), and without script the folder's form and the new-folder form post to the desktop page; the page's `Post` must hand them on: `await c.Run(changeDesk, DeskChange.FromForm(form))` (fields `kind=folder`, `name`, `was`, `apps`, `delete`). A folder holds exactly the apps checked; one app left means no folder.
 - **The switcher (slice 9, decision 395).** Nothing to do: `DeskFrame` writes the `b-switch` element, the overview button of the menu bar and the home bar of a phone, and links `Switch.js`. What the page needs for good cards: list the origins of the programs in `DeskOptions.AppOrigins` and mark the windows `Live = true` (a program that is not framed is no card), and pass `SaveTo` so the windows are kept per device. **Keys on a PC:** Alt+Tab where the page gets it; Alt+` (the key above Tab; Shift goes backwards) everywhere, because a browser never gets Alt+Tab from the system: hold Alt, press the key again and again, let go of Alt to switch, Escape to cancel. **Alt+O** or the button in the menu bar opens the overview of all windows (arrows and Enter, a click, Delete or the close button of a thumbnail). A key pressed while a framed program has the focus goes to that program. **Phone:** the recents button of the launcher opens the cards (sideways to browse, up to close, tap to open, "close all"); a tile of the launcher opens its program full screen, and the bar at its foot is home (tap) and recents (swipe up). At most 6 programs stay alive on a phone. The demo shows its two framed windows with `/base/catalog/desk?live=1` (example addresses: a test routes them).
 - **The search of the desk and how a later app adds a source (slice 10, decision 398).** Set `Desk = new DeskOptions { Apps = caller => myApps }` (the apps the search finds: `AppEntry`, the icon a path of this server) and `SearchAt = "/desk/search"` on the `DeskFrame`: the menu bar's search button, the phone's pill and Ctrl/Cmd+K open the panel of the search of every source; `/desk/search` (page) and `/desk/search/results` (part) are the base's and exist with a desk. A source is a class: `public sealed class NoteSource(NoteStore notes) : ISearchSource { public string Id => "notes"; public string NameKey => "notes.search"; public string Permission => "notes.read"; public bool OnByDefault => false; public async ValueTask<IReadOnlyList<SearchHit>> SearchAsync(SearchQuery q, CancellationToken ct) => ...; }`, registered with `builder.Services.AddSingleton<ISearchSource, NoteSource>()` before `AddBase`; `NameKey` is a text of the app in both languages, `Id` the shape of a desk id. `SearchQuery` gives the words (`Text`, `Folded`), the person (`Caller`, `Allows(permission)`), the limit (8) and `RankOf(text)`/`RankOfKey(textKey)`; a hit is `new SearchHit(title, href) { TitleKey, Sub, Icon, Image }` (text as it is, never markup; the address a path of this server or https, else it is dropped). A source that reads other people's contents or files says `OnByDefault => false`: the person switches it on at `/desk/search`. A source runs on the request's read: keep it to one statement or one call, it is asked on every key of the live search.
+
+## A widget for the desk (decision 402, SHELL-04)
+
+A widget is a tile of the desk and of a phone's home, in one of three sizes: 1x1, 2x1 or 2x2. You design what is in it; the base gives the frame with a fixed height, so nothing jumps. Three steps:
+
+1. Write a `Widget` (a part) at `/widgets/<name>` with its permission. `Content(size)` returns what fills the tile for `WidgetSize.Small`, `Wide` or `Large`; `LoadData(c)` fetches the data first.
+
+```csharp
+[Part("/widgets/open", Permissions.Session)]
+public sealed class OpenWidget(ReadCounts counts) : Widget
+{
+    private int _open;
+    protected override async ValueTask LoadData(PageContext c) => _open = (await c.Run(counts, new None())).Value.Open;
+    protected override IComponent Content(string size) =>
+        new El(Tag.Div, new El(Tag.B, new Text(_open.ToString())), new El(Tag.Span, new Text("open"))).Class("d-big");
+}
+```
+
+2. Declare it once in `BaseAppOptions.Widgets`: `new WidgetInfo("open", new Localized("Open tasks", "Offene Aufgaben"), [WidgetSize.Small, WidgetSize.Wide], "/widgets/open", Permissions.Session)`. `/api/about` tells id, name, sizes and path (never the permission).
+3. Set `Embeddable = true` so the connected hub may frame the page (the same site as the hub, as for a window).
+
+The widget page has no shell, a transparent background and one box of the exact tile size (`wg-page`): use the kit's parts (`RowList` with `ListVariant.Dense`, `Meter`, `Spark`, `d-big` for a big number), keep a part's height inside the box, and give it no scroll. The text is the person's language through `Texts` as on every page. Your own desk (an app with `Desk`) lists its widgets with `WidgetCatalog.Own(options, c)`; a hub reads another app's with `WidgetCatalog.FromAbout(appId, appName, origin, about.widgets, language)` and passes both lists as `DeskFrame.WidgetCatalog` (the origin of the other app must be in `Frames`, else the tile is a link). The desk page also passes `WidgetsOpen = c.Query("widgets") == "1"` for the picker, and posts go to `ChangeDesk` as for the other changes of the desk.
+
+## An app that is itself a hub or a sign-in centre (decision 400)
+
+Four small things the move of JulOS needed; any app may use them.
+
+- **Own raw doors.** An endpoint you map yourself that is no page and no service (a token door, a hook) goes on the one list: `BaseAppOptions.RawDoors = [new RawDoor("POST", "/oidc/token", DoorProof.Code), ...]`. Map the endpoint yourself; compare `RawDoors.Of(options)` with `EndpointDataSource` in your own test (the base's `HubPageTests` does it for `/api`). The start stops for a wrong declaration, and an `ApiDoor` of yours may not cover one.
+- **Return addresses on this machine.** `GoOn.Allowed(url)` and `GoOn.WriteAsync` take `http://calendar.localhost:5001/...` as well as `http://localhost` and https; a foreign http host, `a.localhost.example` and a user name in front are refused. Check the address you are sent to against your own registered list first: `GoOn` is the last gate, not the list.
+- **`Facts`.** `new Facts(("people.col.role", new Text("Member")), ("people.col.state", new Badge(...)))` writes the list of facts; replace your stopgap with it.
+- **A place for one person.** `new Place("/centre", "centre.title", Ic.Key, "base.people", Check: c => c.Name == owner)` shows the place only to the owner in the menu and the search; the page must still check, a hidden place is no guard.
+
+## An app that takes people in by itself: registration, approval and the hook (decision 401, AUTH-11)
+
+For an app whose accounts are local and that lets people come in without the administrator doing it for each (JulOS is the example; an ordinary app with a hub keeps the hub's flow).
+
+1. **Switch it on:** `Registration = new RegistrationOptions { Role = "member" }` in `BaseAppOptions` (the role must be one of the app's and not the administrator). From then on `/settings/installation` has the choice "How people come in" with four words: `invite` (the default), `members` (a signed-in person invites at `/people/invite`: link that page where members are), `approval` (`/register` is open, an administrator lets people in at `/people/{id}/approve`; a person who waits is shown on `/people` as "Waiting"), `open` (`/register` is open and signs the person in). Without the option none of these pages exists.
+2. **Link it:** the sign-in page links `/register` itself when a stranger may ask. An app that hosts several things sends `/register?for=<word>`; the word (letters, digits, `._:-`, at most 64) comes back to the hook as `PersonJoined.Hint`.
+3. **Write your own rows in the same transaction:** `services.AddSingleton<IRegistrationHook, MyHook>()` with
+   ```csharp
+   public ValueTask<Error?> CanRegisterAsync(string? hint, CancellationToken ct) => ValueTask.FromResult<Error?>(null);        // optional: say no before step 1
+   public async ValueTask<Error?> JoinedAsync(SqlTx tx, PersonJoined joined, CancellationToken ct)
+   {
+       await tx.ExecAsync("insert into my_members (person, ...) values ($1, ...)", ct, joined.UserId);     // commits with the person, or not at all
+       return null;                                                                                        // an Error (its message is shown) or a throw undoes everything
+   }
+   ```
+   It is called when an invited person finishes (`InviteFinished`, `InvitedBy` is the name of who invited), when a registration finishes (`Registered`; `Pending` true in mode `approval`) and when an administrator approves (`Approved`). Keep it short: it runs inside the transaction.
+4. **The history** says `register.asked`, `register.done`, `register.approved`, `register.refused`; the limiter key per address is `register:<ip>` (AUTH-05).
 
 ## If nobody can sign in: the emergency access (decision 384, AUTH-16)
 

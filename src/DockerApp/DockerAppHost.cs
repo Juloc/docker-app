@@ -84,6 +84,8 @@ public static class DockerAppHost
             SettingRule.Int(TerminalRules.MaxMinutesKey, SettingScope.Instance, TerminalRules.MinMaxMinutes, TerminalRules.MaxMaxMinutes),
             SettingRule.Int(TerminalRules.KeepDaysKey, SettingScope.Instance, TerminalRules.MinKeepDays, TerminalRules.MaxKeepDays)],
         // JulOS's store connects with the scope "install" and calls the door /api/install/v1 (docs/INSTALL-CONTRACT.md, SEC-07, CONTRACT-03)
+        // the messages to the administrators (events, an AI's terminal) go through the base's outbox to the hub (decision 78, CONTRACT-04)
+        SendsHubMessages = true,
         Connect = new ConnectOptions { Scopes = [new(StoreDoor.Scope, "connect.scope.install")] },
         Doors = [new ApiDoor(StoreDoor.Prefix, ctx => ctx.RequestServices.GetRequiredService<ConnectedApps>().PassAsync(ctx, StoreDoor.Scope), 4096)],
         // the owner of the family and the administrator; the centre sends one of these two keys as the role (AUTH-13)

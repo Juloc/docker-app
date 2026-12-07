@@ -88,8 +88,14 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     /// <summary>The windows the page writes, in the order they are drawn (the last is the highest).</summary>
     public IReadOnlyList<DeskWin> Windows { get; init; } = [];
 
-    /// <summary>The widgets on the wall (each a part of the app that gives it).</summary>
-    public IReadOnlyList<IComponent> Widgets { get; init; } = [];
+    /// <summary>
+    /// The widgets the host knows (SHELL-04, decision 402): the person's choice (<see cref="DeskState.Widgets"/>) is drawn from them, on the wall and on the phone's home, and the picker lists them. A tile is a frame of its fixed size at the widget's address
+    /// (an origin must be on <see cref="Frames"/>, or the own server), never another app's markup in this page.
+    /// </summary>
+    public IReadOnlyList<WidgetEntry> WidgetCatalog { get; init; } = [];
+
+    /// <summary>The page came back with <c>?widgets=1</c>: the picker shows open (a popover cannot start open), with a link that closes it.</summary>
+    public bool WidgetsOpen { get; init; }
 
     /// <summary>
     /// The origins of the programs a window may show (SEC-02, decision 390): what the host holds of the apps it knows (<see cref="DeskFrames.Origins"/>), NEVER a value of the request. The page host writes exactly these into the
@@ -102,10 +108,13 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
 
     internal IReadOnlyList<string> Origins => DeskFrames.Clean(Frames);
 
+    /// <summary>A widget of this server is on the wall: the policy names <c>'self'</c> as a frame source (decision 402).</summary>
+    internal bool NeedsSelfFrame => WidgetTiles.NeedsSelf(state, WidgetCatalog);
+
     /// <summary>What is at a glance on the launcher of a phone.</summary>
     public IComponent? Glance { get; init; }
 
-    /// <summary>The notices the bell opens; none: the bell says there is nothing new. <see cref="NoticeCount"/> is the number on the bell.</summary>
+    /// <summary>The notices the bell opens; none: the list of the base's notifications (decision 399, filled by the script from <c>/notifications/panel</c>). <see cref="NoticeCount"/> is the number on the bell; 0: the person's unread notifications.</summary>
     public IComponent? Notices { get; init; }
 
     public int NoticeCount { get; init; }
@@ -151,21 +160,31 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Use("c/Switch.js");
         WriteSwitch(ref h);
         h.Open(Tag.A); h.Class("skip"u8); h.Set(Attr.Href, "#main"); h.T("shell.skip"); h.Close(Tag.A);
-        new ContextMenu("desk", DeskMenus.Sides("desk.desk_menu", side, action), new Inline(static (ref Html _) => { })) { Class = "d-wall" }.Write(ref h);
-        WriteBar(ref h, focus, caller);
+        new ContextMenu("desk", DeskMenus.Sides("desk.desk_menu", side, action, WidgetCatalog.Count > 0), new Inline(static (ref Html _) => { })) { Class = "d-wall" }.Write(ref h);
+        WriteBar(ref h, focus, caller, NoticeCount > 0 ? NoticeCount : caller.Unread);
+        var tiles = WidgetTiles.Resolve(state, WidgetCatalog);
         h.Open(Tag.Main); h.Class("d-work"u8); h.Set(Attr.Id, "main"); h.Set(Attr.Tabindex, "-1");
-        if (Widgets.Count > 0) { h.Open(Tag.Div); h.Class("d-widgets"u8); foreach (var w in Widgets) { h.Open(Tag.Div); h.Class("d-widget"u8); w.Write(ref h); h.Close(Tag.Div); } h.Close(Tag.Div); }
+        if (tiles.Count > 0)
+        {
+            h.Open(Tag.BWidgets); h.Class("d-widgets"u8); h.Use("c/Widgets.js"); if (SaveTo is { } to) h.Set(DataSave, to);
+            WidgetTiles.WriteAll(ref h, tiles, origins, action);
+            h.Close(Tag.BWidgets);
+        }
         foreach (var window in Windows) window.Write(ref h, DeskFrames.Framable(window.Href, origins));
         h.Close(Tag.Main);
         new DeskDock(side, pinned, action).Write(ref h);
         WriteStart(ref h, shown);
-        WriteNotices(ref h);
         if (origins.Count > 0) WriteTemplate(ref h);
         h.Close(Tag.BDesk);
 
-        new Launcher(state, shown, action) { SearchAt = SearchAt, SaveTo = SaveTo, Query = Query, Glance = Glance, Widgets = Widgets, PersonName = caller.Name }.Write(ref h);
+        var unread = NoticeCount > 0 ? NoticeCount : caller.Unread;
+        new Launcher(state, shown, action) { Unread = unread, SearchAt = SearchAt, SaveTo = SaveTo, Query = Query, Glance = Glance, WidgetTiles = tiles, Origins = origins, WidgetsAvailable = WidgetCatalog.Count > 0, PersonName = caller.Name }.Write(ref h);
         // outside the desk element: the desk is not displayed on a phone, and the pill of the launcher opens this panel there
         if (SearchAt is { } searchAt) SearchPanel.Write(ref h, searchAt);
+        // the centre of the notifications (SHELL-05): the popover of the bell of the menu bar and of the phone's launcher, so also outside the desk element
+        WriteNotices(ref h, unread);
+        if (WidgetCatalog.Count > 0) WidgetTiles.WritePicker(ref h, state, WidgetCatalog, action, WidgetsOpen);
+        NotifyHost.Write(ref h);
         ShellFrame.PersonMenu(ref h, info, scope, caller, next, "d-menu");
         ZoneReporter.Write(ref h, caller);
     }
@@ -188,7 +207,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Close(Tag.BSwitch);
     }
 
-    private void WriteBar(ref Html h, string focusName, Caller caller)
+    private void WriteBar(ref Html h, string focusName, Caller caller, int unread)
     {
         h.Open(Tag.Header); h.Class("d-bar"u8);
         h.Open(Tag.Button); h.Class("d-mb"u8); h.Class("d-start-btn"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, StartId); h.AttrT(Attr.AriaLabel, "desk.start");
@@ -208,7 +227,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Open(Tag.Button); h.Class("d-mb"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, NoticesId); h.AttrT(Attr.AriaLabel, "desk.notices");
         h.Open(Tag.Span); h.Class("d-rel"u8);
         Icon.Write(ref h, Ic.Bell);
-        if (NoticeCount > 0) { h.Open(Tag.Span); h.Class("d-cnt"u8); h.Text(NoticeCount.ToString(CultureInfo.InvariantCulture)); h.Close(Tag.Span); }
+        Bell.Count(ref h, unread, "d-cnt"u8);
         h.Close(Tag.Span);
         h.Close(Tag.Button);
         h.Open(Tag.Span); h.Class("d-mb"u8); h.Class("d-clock"u8); h.ShortDate(h.Context.Now); h.Text(" "); h.Clock(h.Context.Now); h.Close(Tag.Span);
@@ -235,12 +254,12 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Close(Tag.Div);
     }
 
-    private void WriteNotices(ref Html h)
+    private void WriteNotices(ref Html h, int unread)
     {
         OpenPanel(ref h, NoticesId, "d-notices", "d-shown", false);
-        h.Open(Tag.H2); h.Class("grid-title"u8); h.T("desk.notices"); h.Close(Tag.H2);
+        h.Open(Tag.H2); h.Class("grid-title"u8); h.T("notif.title"); h.Close(Tag.H2);
         if (Notices is { } n) n.Write(ref h);
-        else new EmptyState(Ic.Bell, "desk.notices_none", "desk.notices_none_text").Write(ref h);
+        else DeskPanel.Write(ref h, unread);
         h.Close(Tag.Div);
     }
 }

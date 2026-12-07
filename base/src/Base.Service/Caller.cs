@@ -18,12 +18,13 @@ public enum Via { Browser, Token, Hub, Rule }
 /// <see cref="Via"/>, <see cref="Client"/>, <see cref="Approved"/> and <see cref="ReadOnly"/> say HOW the caller came (1.3, F1 of the system plan). A session caller is always <see cref="Via.Browser"/> with no client, not approved and not read only
 /// (the defaults); only the tool door makes another. No service asks "is this an AI": the framework decides from these, the danger of the service and the approval (the tool door, the next slice).
 /// For a caller that came with an access token <see cref="SessionId"/> is the id of the TOKEN (the gate checks it in its own table, never in the sessions), <see cref="FormToken"/> is empty (there is no form) and <see cref="ConfirmedAt"/> is always null (a token never confirms who a person is).
+/// <see cref="Unread"/> is how many notifications the person has not read (decision 399), counted in the statement that finds the session, so the bell of every page costs no trip; a caller that did not come with a session has 0.
 /// <see cref="ViaHub"/> is something else: the person's session was made by signing in through the hub.
 /// </para>
 /// </summary>
 public sealed record Caller(
     Guid UserId, string Role, string Name, string Language, string Theme, string? Accent, Guid SessionId, string FormToken, bool ViaHub, DateTimeOffset? ConfirmedAt = null, string Zone = Zones.Device, string? DeviceZone = null,
-    Via Via = Via.Browser, string? Client = null, bool Approved = false, bool ReadOnly = false, string? Density = null)
+    Via Via = Via.Browser, string? Client = null, bool Approved = false, bool ReadOnly = false, string? Density = null, int Unread = 0)
 {
     public const string DefaultLanguage = "system", DefaultTheme = "auto";
 }

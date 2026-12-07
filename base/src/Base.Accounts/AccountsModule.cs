@@ -16,7 +16,8 @@ public static class AccountsModule
     /// <param name="secretKey">The key for encrypted values, see <see cref="SecretBox.ResolveKey"/>.</param>
     /// <param name="fixedSetupCode">Only for tests: a known setup code instead of a random one.</param>
     /// <param name="roles">The roles of the app (default: admin and member).</param>
-    public static IServiceCollection AddBaseAccounts(this IServiceCollection services, string issuer, string secretKey, string? fixedSetupCode = null, IReadOnlyList<AppRole>? roles = null)
+    /// <param name="registration">Set when the app takes people in by itself (decision 401): the setting, <c>/register</c>, invitations by members and the approval exist only then.</param>
+    public static IServiceCollection AddBaseAccounts(this IServiceCollection services, string issuer, string secretKey, string? fixedSetupCode = null, IReadOnlyList<AppRole>? roles = null, RegistrationOptions? registration = null)
     {
         services.AddSingleton(new AccountOptions(issuer));
         services.AddSingleton(new SecretBox(secretKey));
@@ -34,10 +35,13 @@ public static class AccountsModule
         services.AddSingleton<IPasskeys, Fido2Passkeys>();
         services.AddSingleton<PasskeyStore>();
         services.AddSingleton<PasskeyService>();
+        services.AddSingleton<PushStore>();               // the VAPID pair and the subscriptions of the phone push (decision 403)
         services.AddSingleton(new AppRoles(roles ?? AppRoles.Default));
         services.AddSingleton<InviteStore>();
         services.AddSingleton<AccountService>();
         services.AddSingleton<PeopleService>();
+        services.AddSingleton(new RegistrationPolicy(registration));
+        services.AddSingleton<RegistrationService>();
         services.AddSingleton<HubAccounts>();
         services.TryAddSingleton(ConnectOptions.Off);       // an app that offers connect (BaseAppOptions.Connect) registers its options before this call (CONTRACT-03)
         services.AddSingleton<ConnectStore>();

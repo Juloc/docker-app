@@ -196,9 +196,10 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options) : Page
     private string _dock = DeskState.DefaultDock;
     private string? _q;
     private bool _live;
+    private bool _widgets;
 
     /// <summary><c>?live=1</c>: the two example windows show their programs in frames (the example addresses, so a walkthrough or a test routes them); by default they show their text, because the example hosts do not exist.</summary>
-    public override ValueTask Load(PageContext c) { _dock = DeskDock.Side(c.Query("dock")); _q = c.Query("q"); _live = c.Query("live") == "1"; return ValueTask.CompletedTask; }
+    public override ValueTask Load(PageContext c) { _dock = DeskDock.Side(c.Query("dock")); _q = c.Query("q"); _live = c.Query("live") == "1"; _widgets = c.Query("widgets") == "1"; return ValueTask.CompletedTask; }
 
     public override ValueTask<PageResult> Post(PageContext c, FormData form) =>
         ValueTask.FromResult(form.Get("kind") == "dock" && form.Get("value") is "left" or "right" or "bottom" ? PageResult.Redirect(Path + "?dock=" + form.Get("value")) : PageResult.Redirect(Path));
@@ -207,7 +208,7 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options) : Page
     {
         var state = DeskState.Empty with
         {
-            Dock = _dock, Pinned = ["todo", "calendar", "files"], Favourites = ["todo", "calendar", "notes", "files"], Folders = [new DeskFolder("System", ["docker", "caddy"])],
+            Dock = _dock, Widgets = [new DeskWidget("todo", "open", "1x1"), new DeskWidget("calendar", "today", "2x1"), new DeskWidget("todo", "list", "2x2")], Pinned = ["todo", "calendar", "files"], Favourites = ["todo", "calendar", "notes", "files"], Folders = [new DeskFolder("System", ["docker", "caddy"])],
             Windows = [new DeskWindow("calendar", "https://calendar.example.com/", 0.06, 0.06, 0.42, 0.5, "normal"), new DeskWindow("notes", "https://notes.example.com/", 0.12, 0.14, 0.42, 0.5, "normal"), new DeskWindow("todo", Path, 0.2, 0.22, 0.5, 0.58, "normal")],
         };
         var tasks = new RowList(new ListRow(null, new Text("Call the dentist"), new Text("Today · 10:00")), new ListRow(null, new Text("Hand in the homework"), new Text("Today · 14:00")),
@@ -219,10 +220,26 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options) : Page
             SearchAt = options.Desk is null ? null : Base.Web.Desk.DeskSearchPage.Address,       // an app with a desk has the search of every source (decision 398)
             Frames = Framed,
             Windows = [new DeskWin(Apps[1], state.Windows[0], new El(Tag.Div, new El(Tag.H2, new Text("Next up")), dates).Class("d-demo")) { Live = _live }, new DeskWin(Apps[2], state.Windows[1], new El(Tag.Div, new El(Tag.H2, new Text("Notes")), new Text("A note about the week.")).Class("d-demo")) { Live = _live }, new DeskWin(Apps[0], state.Windows[2], new El(Tag.Div, new El(Tag.H2, new Text("Today")), tasks).Class("d-demo")) { Focus = true }],
-            Widgets = [new El(Tag.Div, new El(Tag.B, new Text("7")), new El(Tag.Span, new Text("tasks open"))).Class("d-big"), new El(Tag.Div, new El(Tag.B, new Text("3")), new El(Tag.Span, new Text("dates today"))).Class("d-big")],
+            WidgetCatalog = WidgetsDemo.All, WidgetsOpen = _widgets,
             Glance = new El(Tag.Div, new El(Tag.B, new Text("Mon, 7 Dec")), new El(Tag.Span, new Text("10:30 Dentist · 7 tasks open"))).Class("d-glance"),
-            NoticeCount = 2,
-            Notices = new El(Tag.Div, new Notice("", new Text("Disk nearly full: 94 % used")), new Notice("", new Text("Backup finished"))).Class("stack"),
         });
     }
+}
+
+/// <summary>The widgets of the catalogue's demo desk: tiles written from the host's own markup (<see cref="WidgetEntry.Content"/>), one of each size; a real app's widget is a frame (decision 402).</summary>
+internal static class WidgetsDemo
+{
+    public static IReadOnlyList<WidgetEntry> All { get; } =
+    [
+        new("todo", "Todo", "open", "Open tasks", [WidgetSize.Small, WidgetSize.Wide], "/base/catalog", Number("7", "tasks open")),
+        new("calendar", "Calendar", "today", "Today", [WidgetSize.Wide, WidgetSize.Large], "/base/catalog", Dates()),
+        new("todo", "Todo", "list", "Task list", [WidgetSize.Large], "/base/catalog", Tasks()),
+    ];
+
+    public static IComponent Number(string value, string label) => new El(Tag.Div, new El(Tag.B, new Text(value)), new El(Tag.Span, new Text(label))).Class("d-big");
+
+    private static IComponent Dates() => new RowList(new ListRow(null, new Text("Dentist"), new Text("10:30")), new ListRow(null, new Text("Parents' evening"), new Text("14:00")), new ListRow(null, new Text("Training"), new Text("18:30"))) { Variant = ListVariant.Dense };
+
+    private static IComponent Tasks() => new RowList(new ListRow(null, new Text("Call the dentist"), new Text("Today · 10:00")), new ListRow(null, new Text("Hand in the homework"), new Text("Today · 14:00")),
+        new ListRow(null, new Text("Weekly shopping"), new Text("Today")), new ListRow(null, new Text("Check the electricity bill"), new Text("Yesterday")), new ListRow(null, new Text("Book the trip"), new Text("Friday"))) { Variant = ListVariant.Dense };
 }

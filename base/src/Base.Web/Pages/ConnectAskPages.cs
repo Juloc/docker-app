@@ -11,8 +11,8 @@ namespace Base.Web.Pages;
 /// moves on, not a 303, which the content policy refuses for the answer of a form); the key never passes through the browser (the way back, <see cref="ConnectBackPage"/>, exchanges a code server to server). Below the form, what this app is
 /// connected to, each with a link to disconnect. How a connect ended stands in a notice from a fixed list of words (<see cref="ConnectOutcome"/>, in the language of the page), never as a text of the granter. Everything works without script (PAGE-01).
 /// </summary>
-[Page(ConnectAskPage.Address, BasePermissions.Settings, MaxBody = 8192, KeepOnStepUp = ["kind", "granter", "want_ai", "want_signin", "scopes"])]
-internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin, TimeProvider clock, ShellInfo? shell = null) : Page
+[Page(ConnectAskPage.Address, BasePermissions.Settings, MaxBody = 8192, KeepOnStepUp = ["kind", "granter", "want_ai", "want_signin", "want_notify", "scopes"])]
+internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin, TimeProvider clock, BaseAppOptions options, ShellInfo? shell = null) : Page
 {
     public const string Address = "/settings/connect";
 
@@ -52,8 +52,10 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
         _fresh = StepUpRule.IsFresh(c.Caller!.ConfirmedAt, clock.GetUtcNow());
         if (form.Get("do") != "start") return PageResult.Fail(Error.Invalid("invalid", "This page takes no such step."));
         var kind = form.Get("kind");
+        // messages (decision 404) bring the sign-in with them: the hub writes only to people who sign in through it, so the tick asks for both
+        var notify = kind == ConnectionKind.Hub && form.Get("want_notify") == "1";
         string[] scopes = kind == ConnectionKind.Hub
-            ? [.. new[] { form.Get("want_ai") == "1" ? "ai" : null, form.Get("want_signin") == "1" ? "signin" : null }.OfType<string>()]
+            ? [.. new[] { form.Get("want_ai") == "1" ? "ai" : null, form.Get("want_signin") == "1" || notify ? "signin" : null, notify ? ConnectScope.NotifyKey : null }.OfType<string>()]
             : AskRules.Split(form.Get("scopes"));
         var started = await c.Run(begin, new ConnectStartInput(form.Get("granter").Trim(), kind, scopes, c.Origin));
         if (!started.Ok)
@@ -88,6 +90,7 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
                 new El(Tag.P, new T("linkto.want_hub")).Class("muted"),
                 new FormCheck("want_signin", "linkto.want_signin", Form, true),
                 new FormCheck("want_ai", "linkto.want_ai", Form, true),
+                options.SendsHubMessages ? new FormCheck("want_notify", "linkto.want_notify", Form, true) : new Nothing(),
                 new FormControl("scopes", "linkto.scopes", Form, maxLength: 400).Hint("linkto.scopes_hint").Hints("off").Raw(),
                 confirmFirst,
                 new El(Tag.Div, new Button("linkto.connect") { Name = "do", Value = "start", IconName = Ic.Check }).Class("form-actions").Class("reverse"))));

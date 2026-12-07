@@ -28,10 +28,12 @@ internal static class DeskMenus
         new("desk.app_menu", MenuItem.Link("desk.open", app.Href, Ic.External), MenuItem.Separator(), Change("desk.unpin", action, Ic.Grid, "pin", app.Id, false));
 
     /// <summary>The dock and the desktop: the side of the dock, one post each (the person's choice, which the desk keeps).</summary>
-    public static Menu Sides(string labelKey, string side, string action) =>
-        new(labelKey,
-            MenuItem.Heading("desk.dock_side"),
-            Side("desk.dock_left", action, "left", side), Side("desk.dock_bottom", action, "bottom", side), Side("desk.dock_right", action, "right", side));
+    public static Menu Sides(string labelKey, string side, string action, bool widgets = false)
+    {
+        MenuItem[] sides = [MenuItem.Heading("desk.dock_side"), Side("desk.dock_left", action, "left", side), Side("desk.dock_bottom", action, "bottom", side), Side("desk.dock_right", action, "right", side)];
+        // the picker of the widgets is a page state (?widgets=1), so it opens without script
+        return new Menu(labelKey, widgets ? [.. sides, MenuItem.Separator(), MenuItem.Link("desk.widgets_add", action + "?widgets=1", Ic.Plus)] : sides);
+    }
 
     private static MenuItem Side(string textKey, string action, string value, string current) =>
         MenuItem.Post(textKey, action, Ic.Monitor, false, ("kind", "dock"), ("value", value)) with { Current = value == current };

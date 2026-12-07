@@ -7,8 +7,19 @@ namespace Base.Ui;
 /// A place of the app's menu (SHELL-01): where it leads, the key of its text, its icon, and the permission a person needs to see it (a place the caller may not open is not shown). <paramref name="Also"/> names
 /// more paths that count as this place (the pages of a capsule, a detail page); the address of a place may carry a fragment (<c>/bookings#today</c>), which the match ignores, so the place stays marked on <c>/bookings</c>; the longest matching path decides which place is current. A place with <paramref name="Foot"/> stands in a second group at the bottom of the
 /// side list and in the person menu (the settings). A place with <paramref name="MenuOnly"/> stands only in the person menu (the person's account, the installation): it is not a place to work in, so neither the side list nor the pill of the phone shows it.
+/// A place with <paramref name="Check"/> is shown only to a person it says yes to, besides the permission (an owner-only page that other administrators hold the permission for): it is asked from memory for each page, so it must be quick and read no database;
+/// one that throws hides the place. It only decides what the MENU shows, never who may open the page: the page names its own permission and checks it (SEC-03), and hiding a place is no guard (decision 400).
 /// </summary>
-public sealed record Place(string Path, string TextKey, string Icon, string Permission, IReadOnlyList<string>? Also = null, bool Foot = false, bool MenuOnly = false);
+public sealed record Place(string Path, string TextKey, string Icon, string Permission, IReadOnlyList<string>? Also = null, bool Foot = false, bool MenuOnly = false, Func<Caller, bool>? Check = null)
+{
+    /// <summary>Whether the person passes the place's own check (true when it has none); a check that throws says no.</summary>
+    public bool Passes(Caller caller)
+    {
+        if (Check is null) return true;
+        try { return Check(caller); }
+        catch (Exception e) when (e is not OutOfMemoryException) { return false; }
+    }
+}
 
 /// <summary>What the shell knows of the app, made once at start: its name, its mark (the app's icon), the places of its menu and its icon pack.</summary>
 public sealed class ShellInfo
@@ -55,7 +66,11 @@ internal static class ShellFrame
     private const string MenuId = "person-menu";
 
     /// <summary>Whether the person may open this place.</summary>
-    private static bool Visible(RequestScope scope, Place p) => scope.Allows(p.Permission);
+    private static bool Visible(RequestScope scope, Place p)
+    {
+        if (!scope.Allows(p.Permission)) return false;
+        return p.Check is null || (scope.Caller is { } caller && p.Passes(caller));
+    }
 
     /// <summary>A place's address without its fragment: <c>/bookings#today</c> is the place <c>/bookings</c> (the browser never sends a fragment, so a page can only be in the path).</summary>
     internal static string WithoutFragment(string place)
@@ -163,6 +178,8 @@ internal static class ShellFrame
                 if (info.Places[i].Foot && !info.Places[i].MenuOnly && Visible(scope, info.Places[i])) NavItem(ref h, info.Places[i], i == current, BadgeOf(badges, info.Places[i], info, caller));
             h.Close(Tag.Nav);
         }
+        // the bell: the notifications of the person (SHELL-05, decision 399), counted with the caller, so it costs no trip
+        Bell.WriteSide(ref h, caller.Unread, Bell.Address == path);
         h.Open(Tag.Button); h.Class("person"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, MenuId); h.Set(Attr.AriaHasPopup, "menu");
         Initial(ref h, caller.Name);
         h.Open(Tag.Span); h.Class("person-name"u8); h.Text(caller.Name); h.Close(Tag.Span);
@@ -177,6 +194,7 @@ internal static class ShellFrame
         Brand(ref h, info, home, "head-brand"u8);
         h.Open(Tag.Div); h.Class("shell-title"u8); h.Set(Attr.AriaHidden, "true"); if (titleKey is not null) h.T(titleKey); else if (titleText is not null) h.Text(titleText); h.Close(Tag.Div);
         h.Open(Tag.Span); h.Class("grow"u8); h.Close(Tag.Span);
+        Bell.Write(ref h, caller.Unread, "head-bell");
         h.Open(Tag.Button); h.Class("person-button"u8); h.Set(Attr.Type, "button"); h.AttrT(Attr.AriaLabel, "shell.person_menu"); h.Set(Attr.AriaHasPopup, "menu"); h.Set(Attr.PopoverTarget, MenuId);
         Initial(ref h, caller.Name);
         h.Close(Tag.Button);
@@ -212,6 +230,7 @@ internal static class ShellFrame
         h.Close(Tag.Div);
 
         PersonMenu(ref h, info, scope, caller, next, current);
+        NotifyHost.Write(ref h);
         ZoneReporter.Write(ref h, caller);
         h.Close(Tag.Div);
     }

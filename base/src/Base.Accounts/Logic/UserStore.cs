@@ -118,9 +118,9 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
         await db.QueryAsync(ListSql, ReadPerson, ct);
 
     /// <summary>The statement of <see cref="ListAsync"/>, for the 1.0 service that reads the list on the request's read connection.</summary>
-    internal const string ListSql = PersonSelect + PersonFrom + " where not (u.state = 'active' and not u.totp_confirmed and u.hub_sub is null) order by lower(u.name)";
+    internal const string ListSql = PersonSelect + PersonFrom + " where " + NotUnfinished + " order by lower(u.name)";
 
-    private const string NotUnfinished = "not (u.state = 'active' and not u.totp_confirmed and u.hub_sub is null)";
+    private const string NotUnfinished = "u.state <> 'registering' and not (u.state = 'active' and not u.totp_confirmed and u.hub_sub is null)";
 
     /// <summary>
     /// A page of the same list for the 1.0 page of the people, with the end of each person's open invitation as the last column, in ONE statement: the rows after a name ($2, in lower case), at most $3 of them, by name. $1 is the time now.
@@ -165,6 +165,32 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation) { return null; }
         return new UserRow(id, name, "", "", false, 0, [role], PersonState.Active, hubSub);
     }
+
+    /// <summary>
+    /// A stranger's registration, step 1 (decision 401): a person in the state "registering" with a password, an authenticator key (not confirmed) and recovery codes, in one transaction. Null when the name is taken (the unique index decides, also for two at once).
+    /// </summary>
+    public async Task<UserRow?> CreateRegisteringAsync(string name, string passwordHash, string totpSecret, IEnumerable<string> recoveryHashes, string role, CancellationToken ct = default)
+    {
+        var id = Ids.New();
+        try
+        {
+            await db.InTransactionAsync(async (conn, tx) =>
+            {
+                await conn.ExecAsync(tx, "insert into users (id, name, password_hash, totp_secret, totp_confirmed, roles, state) values ($1, $2, $3, $4, false, $5, 'registering')", ct, id, name, passwordHash, Seal(id, totpSecret), new[] { role });
+                await InsertRecoveryAsync(conn, tx, id, recoveryHashes, ct);
+            }, ct);
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation) { return null; }
+        return new UserRow(id, name, passwordHash, totpSecret, false, 0, [role], PersonState.Registering);
+    }
+
+    /// <summary>Removes the registrations that were begun before <paramref name="before"/> and never finished: they hold a name and nothing else. Returns how many.</summary>
+    public Task<int> PurgeRegisteringAsync(DateTimeOffset before, CancellationToken ct = default) =>
+        db.ExecAsync("delete from users where state = 'registering' and created_at < $1", ct, before);
+
+    /// <summary>How many registrations are begun and not finished (the page asks the strangers to wait when there are too many).</summary>
+    public async Task<int> CountRegisteringAsync(CancellationToken ct = default) =>
+        (int)await db.ScalarAsync<long>("select count(*) from users where state = 'registering'", ct);
 
     public Task SetStateAsync(Guid id, string state, CancellationToken ct = default) => db.ExecAsync("update users set state = $2 where id = $1", ct, id, state);
 

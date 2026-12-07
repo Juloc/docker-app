@@ -19,7 +19,7 @@ public static partial class DeskRules
     public const int MaxPinned = 20, MaxFavourites = 24, MaxFolders = 20, MaxFolderName = 40, MaxFolderApps = 24, MaxWidgets = 12, MaxWindows = 20, MaxDevices = 8, MaxSources = 20, MaxHref = 500;
 
     public static readonly string[] DockSides = ["bottom", "left", "right"];
-    public static readonly string[] WidgetSizes = ["1x1", "2x1", "2x2"];
+    public static readonly string[] WidgetSizes = WidgetSize.All;
     public static readonly string[] WindowStates = ["normal", "min", "max", "left", "right"];
 
     /// <summary>An id of an app, a widget or a source: lower case, digits, dot, dash and underscore, 1 to 64 characters.</summary>

@@ -264,6 +264,15 @@ public sealed class PageBody
         return this;
     }
 
+    /// <summary>The page is its parts alone, with no shell, no head and no main (a widget in a frame, SHELL-04).</summary>
+    internal bool IsBare { get; private set; }
+
+    internal PageBody Bare()
+    {
+        IsBare = true;
+        return this;
+    }
+
     /// <summary>The frame of the door: the page is one card in the middle of an empty page (<c>main.auth</c>), as sign-in and setup have always looked.</summary>
     internal bool IsDoor { get; private set; }
 

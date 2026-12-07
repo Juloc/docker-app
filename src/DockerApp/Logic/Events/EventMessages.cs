@@ -1,0 +1,56 @@
+using System.Net;
+using System.Text;
+using Base.Ui;
+using Base.Web;
+
+namespace DockerApp.Events;
+
+/// <summary>
+/// The messages this app tells people through the hub (decision 78, CONTRACT-04): a crash, an out-of-memory kill, a failing health check, a restart loop, and an AI that opened a terminal. They go to the role "admin" (the
+/// administrators of this app: no person is clearly the owner, and a hub sub is not known of an AI's caller). A message is made here from the texts of the app in the default language (the hub has one text for everybody) and is cut to the
+/// limits of the hub BEFORE it is handed over, so queueing it inside the write that caused it never throws. Nothing of Docker's own text, no log line and no setting is in a message, only the code of the event and the container.
+/// </summary>
+public sealed class EventMessages(TextCatalog texts)
+{
+    /// <summary>Who gets every message of this app.</summary>
+    public static readonly HubAudience Audience = HubAudience.OfRole("admin");
+
+    private const int Kind = 40, Title = 60, Body = 200, Href = 200, Dedupe = 100;
+
+    /// <summary>The message of an event that opened a new line of the history. The dedupe key (the kind and the container) lets the base drop a second one while the first still waits.</summary>
+    public HubMessage Of(FoundEvent found)
+    {
+        var kind = EventRules.Action(found.Kind);
+        var one = Plain(found.Container, 63);
+        return Make(kind, texts, kind, one, "/containers/" + Path(found.Container), kind + ":" + found.Container);
+    }
+
+    /// <summary>The message that an AI opened a terminal (decision 64): the container, and the path of the recording.</summary>
+    public HubMessage AiOpenedTerminal(string container, Guid session) =>
+        Make(Terminal.TerminalRules.AiOpenedMessage, texts, Terminal.TerminalRules.AiOpenedMessage, Plain(container, 63), "/terminals/" + session.ToString("N"), Terminal.TerminalRules.AiOpenedMessage + ":" + session.ToString("N"));
+
+    private HubMessage Make(string kind, TextCatalog catalog, string key, string container, string href, string dedupe) =>
+        new(Cut(Slug(kind), Kind), Cut(Text(catalog, "msg." + key + ".title", container), Title), Cut(Text(catalog, "msg." + key + ".body", container), Body), Audience, Cut(href, Href), Cut(dedupe, Dedupe));
+
+    private static string Text(TextCatalog catalog, string key, string container) =>
+        Plain(WebUtility.HtmlDecode(Encoding.UTF8.GetString(catalog.For(null).Get(key))).Replace("{container}", container, StringComparison.Ordinal), 1000);
+
+    /// <summary>Single line, no control characters, trimmed, at most <paramref name="max"/> characters (never inside a surrogate pair).</summary>
+    internal static string Plain(string text, int max)
+    {
+        var line = new string(text.Select(c => char.IsControl(c) ? ' ' : c).ToArray()).Trim();
+        return Cut(line, max);
+    }
+
+    private static string Cut(string text, int max)
+    {
+        if (text.Length <= max) return text;
+        var n = char.IsHighSurrogate(text[max - 1]) ? max - 1 : max;
+        return text[..n].TrimEnd();
+    }
+
+    private static string Slug(string kind) => new(kind.ToLowerInvariant().Select(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '.' or '_' or '-' ? c : '-').ToArray());
+
+    /// <summary>A path part with nothing that is not a letter, a digit or one of . _ - (container names are such; anything else is cut out so the path stays a path).</summary>
+    private static string Path(string name) => new(name.Where(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-').ToArray());
+}

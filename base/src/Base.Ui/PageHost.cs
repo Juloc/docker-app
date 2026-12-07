@@ -100,7 +100,7 @@ public static class PageHost
             var part = type.GetCustomAttribute<PartAttribute>() ?? throw new InvalidOperationException($"The part {type.Name} has no [Part(route, permission)].");
             var make = ActivatorUtilities.CreateFactory(type, Type.EmptyTypes);
             var info = new PageAttribute(part.Route, part.Permission);
-            var runner = new PageRunner((sp, _) => new PartPage((Part)make(sp, null)), OwnFiles(assets, type), info, type.GetCustomAttribute<BudgetAttribute>() ?? new BudgetAttribute { IsDefault = true }, assets, texts, app, log, shell, errors, typed, resume, isPart: true);
+            var runner = new PageRunner((sp, _) => new PartPage((Part)make(sp, null)), OwnFiles(assets, type), info, type.GetCustomAttribute<BudgetAttribute>() ?? new BudgetAttribute { IsDefault = true }, assets, texts, app, log, shell, errors, typed, resume, isPart: true, isWidget: type.IsAssignableTo(typeof(Widget)));
             endpoints.MapGet(info.Route, runner.GetAsync).ExcludeFromDescription();
         }
         return endpoints;
@@ -137,7 +137,7 @@ public static class PageHost
 /// The steps of one request for one page. Made once per page at start; holds nothing of a request. This is the one place where a page is guarded
 /// (SEC-03): the session, the permission and, for a changing request, the origin and the form token (SEC-04).
 /// </summary>
-internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttribute info, BudgetAttribute budget, Assets assets, TextCatalog texts, AppId app, ILogger log, ShellInfo? shell, ErrorPages errors, StepUpMemory typed, ResumeMemory resume, bool isPart = false)
+internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttribute info, BudgetAttribute budget, Assets assets, TextCatalog texts, AppId app, ILogger log, ShellInfo? shell, ErrorPages errors, StepUpMemory typed, ResumeMemory resume, bool isPart = false, bool isWidget = false)
 {
     /// <summary>The body of a posted page at most (SEC-04), unless the page declares its own limit: a form is small; a larger body is refused while it is read.</summary>
     private int MaxPostBytes => info.MaxBody;
@@ -181,6 +181,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     private void Headers(HttpContext ctx)
     {
         if (info.NeverFramed) ctx.Items.Remove(Base.Service.SecurityHeaders.FrameKey);
+        if (isWidget) ctx.Items[Base.Service.SecurityHeaders.WidgetPageKey] = true;
         Base.Service.SecurityHeaders.Apply(ctx);
     }
 
@@ -233,7 +234,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     private async Task FragmentAsync(HttpContext ctx)
     {
         var t0 = Stopwatch.GetTimestamp();
-        Base.Service.SecurityHeaders.Apply(ctx);
+        Headers(ctx);
         var scope = ctx.RequestServices.GetRequiredService<RequestScope>();
         scope.Enter();
         var caller = await ResolveAsync(ctx, scope);
@@ -477,7 +478,12 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         var b = new Html(content, set, caller?.FormToken, icons, uses, FormatFor(ctx, caller), page.PostedForm);
         b.Open(Tag.Body);
         var here = RequestChecks.LocalOrNull(ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent()) ?? "/";
-        if (body.IsDoor)
+        if (body.IsBare)
+        {
+            // a widget: the tile's content and nothing around it (SHELL-04); the stylesheet makes the page transparent
+            foreach (var c in body.Children) c.Write(ref b);
+        }
+        else if (body.IsDoor)
         {
             b.Open(Tag.Main); b.Class("auth"u8);
             Hint.Of(hint).Write(ref b);
@@ -546,6 +552,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     private void DesktopAnswer(HttpContext ctx, RequestScope scope, DeskFrame desktop)
     {
         ctx.Items[Base.Service.SecurityHeaders.FrameSrcKey] = desktop.Origins;
+        if (desktop.NeedsSelfFrame) ctx.Items[Base.Service.SecurityHeaders.FrameSelfKey] = true;
         Base.Service.SecurityHeaders.Apply(ctx);
         if (scope.Client.Device is null) ctx.Response.Cookies.Append(DeviceMark.CookieName(app, ctx.Request.IsHttps), DeviceMark.New(), DeviceMark.Options(ctx.Request));
     }

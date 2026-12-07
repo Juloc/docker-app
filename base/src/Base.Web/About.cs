@@ -23,13 +23,23 @@ internal static partial class Describe
         if (o.AccentHue is < 0 or > 359) throw new InvalidOperationException("AccentHue is an angle from 0 to 359.");
         if (!o.Start.StartsWith('/') || o.Start.StartsWith("//", StringComparison.Ordinal)) throw new InvalidOperationException("Start is a path on the app's own address (it begins with one slash).");
         if (o.Description is { } d && (d.En.Length > 200 || (d.De?.Length ?? 0) > 200)) throw new InvalidOperationException("The description is longer than 200 characters.");
+        if (o.Widgets.Count > Desk.WidgetCatalog.MaxPerApp) throw new InvalidOperationException($"An app declares at most {Desk.WidgetCatalog.MaxPerApp} widgets.");
+        foreach (var w in o.Widgets)
+        {
+            if (!Desk.DeskRules.IsId(w.Id) || o.Widgets.Count(x => x.Id == w.Id) > 1) throw new InvalidOperationException($"The widget id '{w.Id}' is not a plain id or is declared twice.");
+            if (string.IsNullOrWhiteSpace(w.Name.En) || w.Name.En.Length > Desk.WidgetCatalog.MaxName || (w.Name.De?.Length ?? 0) > Desk.WidgetCatalog.MaxName) throw new InvalidOperationException($"The name of the widget '{w.Id}' is empty or longer than {Desk.WidgetCatalog.MaxName} characters.");
+            if (w.Sizes.Count == 0 || w.Sizes.Any(s => Base.Ui.WidgetSize.Parse(s) is null) || w.Sizes.Distinct().Count() != w.Sizes.Count) throw new InvalidOperationException($"The sizes of the widget '{w.Id}' are some of 1x1, 2x1 and 2x2, none twice.");
+            if (!Desk.WidgetCatalog.PathOk(w.Path)) throw new InvalidOperationException($"The path of the widget '{w.Id}' is /widgets/<name>.");
+            if (string.IsNullOrWhiteSpace(w.Permission)) throw new InvalidOperationException($"The widget '{w.Id}' names its permission.");
+        }
         _ = new AppRoles(o.Roles);                  // throws when the roles are not valid
     }
 
     public static void MapAbout(this IEndpointRouteBuilder app, AppInfo info, BaseAppOptions options)
     {
         var about = new About(AppInfo.ContractVersion, info.Id, info.Name, options.Description ?? new Base.Core.Localized(info.Name), info.Version, info.BaseVersion,
-            options.Icon, options.AccentHue, options.Start, [.. options.Roles], new EmbedInfo(false));
+            options.Icon, options.AccentHue, options.Start, [.. options.Roles], new EmbedInfo(false),
+            options.Widgets.Count == 0 ? null : [.. options.Widgets.Select(w => new Desk.WidgetAbout(w.Id, w.Name, [.. w.Sizes], w.Path))]);
         app.MapGet(RawDoors.About, (HttpContext ctx, RateLimit limit) =>
         {
             // a host without the hub's store says the app cannot be shown in the hub's window

@@ -34,10 +34,10 @@ public sealed class ReadInstallationSettings(SettingRules rules) : Service<None,
 
 /// <summary>
 /// Writes settings of the installation. Every key must be a setting of the installation that the app declared and every value must pass the rule of its key, so a form cannot make the server store anything it likes (OPS-03); unknown keys are
-/// refused before anything is written. A null value takes the setting back to its default. The trusted proxies, the default time zone and the address of the app (passkeys) take effect at once (the server's own memory is told, as in 0.x). It asks for no new proof, as in 0.x. Execute, not Write: the logic of the store owns its statements and the proxy list in memory is changed after them.
+/// refused before anything is written. A null value takes the setting back to its default. The trusted proxies, the default time zone, the address of the app (passkeys) and the registration mode take effect at once (the server's own memory is told, as in 0.x). It asks for no new proof, as in 0.x. Execute, not Write: the logic of the store owns its statements and the proxy list in memory is changed after them.
 /// </summary>
 [NoTool("changes how the whole installation is reached and trusted")]
-public sealed class SaveInstallationSettings(SettingRules rules, SettingsStore store, ProxyTrust proxies, Zones zones, PasskeySite passkeys) : Service<SaveSettingsInput, None>
+public sealed class SaveInstallationSettings(SettingRules rules, SettingsStore store, ProxyTrust proxies, Zones zones, PasskeySite passkeys, RegistrationPolicy registration) : Service<SaveSettingsInput, None>
 {
     public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { Danger = Danger.Dangerous };
 
@@ -73,6 +73,7 @@ public sealed class SaveInstallationSettings(SettingRules rules, SettingsStore s
             if (keys[i] == ProxyTrust.SettingKey) proxies.Apply(values[i]);
             if (keys[i] == Zones.Key) zones.Apply(values[i]);
             if (keys[i] == PasskeySite.SettingKey) passkeys.Apply(values[i]);
+            if (keys[i] == RegistrationPolicy.SettingKey) registration.Apply(values[i]);
         }
         return new None();
     }

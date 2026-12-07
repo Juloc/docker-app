@@ -32,11 +32,7 @@ public sealed record NeedList(IReadOnlyList<NeedEvent> Events, IReadOnlyList<Nee
     public NeedList Of(string? stack) => new([.. Events.Where(e => e.Stack == stack)], [.. Updates.Where(u => u.Stack == stack)]);
 }
 
-/// <summary>A message waiting for JulOS (the outbox): what happened as a code, which container, where to look.</summary>
-public sealed record OutboxMessage(long Id, DateTimeOffset At, string What, string Subject, string? Stack, string Severity, string Link, int Attempts);
 
-/// <summary>What the outbox holds, for the settings page.</summary>
-public sealed record OutboxState(int Waiting, DateTimeOffset? Oldest, bool SenderConnected);
 
 /// <summary>The id of an event line (the page that marks it as seen).</summary>
 public sealed record EventId(long Id);
