@@ -266,3 +266,9 @@
   .shell .dk-sel-n { margin-right: 4px; white-space: nowrap; }
   .shell .table.dense tbody tr:has(.dk-chk:checked) > td { background: color-mix(in oklab, var(--accent) 9%, transparent); }
 }
+
+/* ---- exceptions per stack (slice 3c, DECISIONS 71) ---- */
+.ml-exc li { grid-template-columns: 14px minmax(0, 1fr) auto; min-height: 48px; padding-block: 8px; }
+.ml-exc .t { white-space: normal; }
+.exc-find { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; justify-content: space-between; }
+.exc-find .t { flex: 1 1 14rem; }

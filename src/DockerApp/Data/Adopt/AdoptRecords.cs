@@ -57,7 +57,8 @@ public sealed record AdoptRow(string Name, int Containers, int Running, StackTag
 public sealed record AdoptList(string? Error, IReadOnlyList<AdoptRow> Rows);
 
 /// <summary>The page of one project: its row, the file as text, the findings, the notes, how many settings were found beside it, the names that need a value, and the fingerprint of what is shown.</summary>
-public sealed record AdoptDetail(AdoptRow Row, string Compose, IReadOnlyList<Finding> Refusals, IReadOnlyList<Finding> Warnings, IReadOnlyList<string> Blockers, IReadOnlyList<AdoptNote> Notes, int EnvCount, IReadOnlyList<string> NeedValues, string Seen);
+public sealed record AdoptDetail(AdoptRow Row, string Compose, IReadOnlyList<Finding> Refusals, IReadOnlyList<Finding> Warnings, IReadOnlyList<string> Blockers, IReadOnlyList<AdoptNote> Notes, int EnvCount, IReadOnlyList<string> NeedValues, string Seen,
+    IReadOnlyList<Finding> Allowed);
 
 public sealed record AdoptName(string Name);
 

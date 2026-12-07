@@ -36,7 +36,7 @@ public static class HistoryRules
     public static readonly string[] KnownActions =
     [
         "container.start", "container.stop", "container.restart", "container.remove", "stack.start", "stack.stop", "stack.restart", "stack.adopt", "volume.delete", "volume.restore", "volume.copy", "image.pull", "image.remove", "cleanup.run",
-        "stack.update", "stack.rollback",
+        "stack.update", "stack.rollback", "stack.exception_grant", "stack.exception_remove",
     ];
 
     public static bool HasText(string action) => KnownActions.Contains(action);

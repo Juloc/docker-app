@@ -24,7 +24,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
     private readonly SemaphoreSlim _one = new(1, 1);
 
     /// <summary>The projects that are not in <paramref name="adopted"/>, each looked at. <c>Error</c> is the code of Docker not answering.</summary>
-    public async Task<(IReadOnlyList<Analysis> Items, string? Error)> ListAsync(IReadOnlySet<string> adopted, CancellationToken ct)
+    public async Task<(IReadOnlyList<Analysis> Items, string? Error)> ListAsync(IReadOnlySet<string> adopted, IReadOnlyDictionary<string, IReadOnlyList<StackException>> grants, CancellationToken ct)
     {
         var projects = await docker.ProjectsAsync(ct);
         if (!projects.Ok) return ([], projects.Code);
@@ -37,7 +37,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
             foreach (var p in open)
             {
                 if (_kept.TryGetValue(p.Name, out var hit) && time.GetUtcNow() - hit.At < Fresh) { items.Add(hit.Analysis with { Project = p }); continue; }
-                var look = await AnalyzeAsync(p, ct);
+                var look = await AnalyzeAsync(p, grants.GetValueOrDefault(p.Name), ct);
                 _kept[p.Name] = (time.GetUtcNow(), look);
                 items.Add(look);
             }
@@ -46,8 +46,8 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
         return (items, null);
     }
 
-    /// <summary>One project looked at now (never from the kept look); null when it is not on the machine.</summary>
-    public async Task<(Analysis? Item, string? Error)> OneAsync(string name, CancellationToken ct)
+    /// <summary>One project looked at now (never from the kept look), with the exceptions the owner granted it; null when it is not on the machine.</summary>
+    public async Task<(Analysis? Item, string? Error)> OneAsync(string name, IReadOnlyList<StackException> grants, CancellationToken ct)
     {
         var projects = await docker.ProjectsAsync(ct);
         if (!projects.Ok) return (null, projects.Code);
@@ -55,7 +55,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
         await _one.WaitAsync(ct);
         try
         {
-            var look = await AnalyzeAsync(project, ct);
+            var look = await AnalyzeAsync(project, grants, ct);
             _kept[name] = (time.GetUtcNow(), look);
             return (look, null);
         }
@@ -75,14 +75,14 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
         machine.Current.Stacks.FirstOrDefault(s => s.Name == p.Name)?.Containers
             .Where(c => c.Fingerprints.Count > 0).GroupBy(c => c.Service ?? c.Name).ToDictionary(g => g.Key, g => g.First().Fingerprints[0], StringComparer.Ordinal) ?? [];
 
-    private async Task<Analysis> AnalyzeAsync(FoundProject p, CancellationToken ct)
+    private async Task<Analysis> AnalyzeAsync(FoundProject p, IReadOnlyList<StackException>? grants, CancellationToken ct)
     {
         var kind = KindFor(p);
         var digests = DigestsOf(p);
         if (!StackNames.IsValid(p.Name)) return new Analysis(p, new AdoptSource("rebuilt", Reason: "name"), "", "", 0, [], null, ["name_invalid"], [new AdoptNote("reason_name")], digests, kind);
 
         var (file, env, source, notes) = ReadFile(p);
-        var context = ComposeContext.For(p.Name, docker.Protected);
+        var context = ComposeContext.For(p.Name, docker.Protected, grants);
         if (file is not null)
         {
             var (check, blocker) = await CheckFileAsync(p.Name, file, env, context, ct);
@@ -153,7 +153,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
             if (config.Code is "unavailable" or "timeout") return (null, "compose_" + config.Code);
             if (!config.Ok) return (null, "compose_unreadable");
             var check = ComposeCheck.Run(config.Output, context);
-            return (new CheckResult([.. words, .. check.Refusals], check.Warnings), null);
+            return (new CheckResult([.. words, .. check.Refusals], check.Warnings, check.Allowed), null);
         }
         catch (System.Text.Json.JsonException) { return (null, "compose_unreadable"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

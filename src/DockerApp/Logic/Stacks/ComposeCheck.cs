@@ -4,29 +4,36 @@ using System.Text.RegularExpressions;
 namespace DockerApp.Stacks;
 
 /// <summary>One thing the check found: where (a service, a network, a volume, or "file") and which rule. <see cref="Family"/> is the rule without its variable part, the key of its text (<c>compose.&lt;family&gt;</c>, I18N-02).</summary>
-public sealed record Finding(string Where, string Rule)
+public sealed record Finding(string Where, string Rule, StackException? Needs = null)
 {
     public string Code => Where + ":" + Rule;
 
     public string Family => ComposeCheck.FamilyOf(Rule);
 }
 
-/// <summary>The result of a check: what refuses the file and what only deserves a look.</summary>
-public sealed record CheckResult(IReadOnlyList<Finding> Refusals, IReadOnlyList<Finding> Warnings)
+/// <summary>
+/// The result of a check: what refuses the file, what only deserves a look, and what would refuse it but is allowed by an exception the owner granted (<see cref="Allowed"/>, decision 71). A refusal that has <see cref="Finding.Needs"/>
+/// can be granted; the others cannot.
+/// </summary>
+public sealed record CheckResult(IReadOnlyList<Finding> Refusals, IReadOnlyList<Finding> Warnings, IReadOnlyList<Finding>? Allowed = null)
 {
+    public IReadOnlyList<Finding> Allowed { get; } = Allowed ?? [];
+
     public bool Ok => Refusals.Count == 0;
 }
 
 /// <summary>
-/// What the check needs to know about the stack it looks at. <see cref="Reserved"/> are the names (stacks and projects) that a volume, a network or a container of this stack may not take; <see cref="Allow"/> the exceptions the
-/// owner named for this stack (<c>rule</c> or <c>rule:value</c>, a port as <c>port:81</c>; none until the exception file of priority 2 exists); <see cref="ExternalAllowed"/> the networks and volumes that may be external.
+/// What the check needs to know about the stack it looks at. <see cref="Reserved"/> are the names (stacks and projects) that a volume, a network or a container of this stack may not take; <see cref="Grants"/> the exceptions the
+/// owner granted this stack (decision 71: each covers exactly what it names); <see cref="PathLink"/> how a symbolic link of a path is read (null: none is followed, <see cref="HostPath"/>); <see cref="ExternalAllowed"/> the networks and
+/// volumes that may be external.
 /// </summary>
 public sealed record ComposeContext(
     string Stack,
     IReadOnlySet<string> Reserved,
-    IReadOnlySet<string>? Allow = null,
+    IReadOnlyList<StackException>? Grants = null,
     IReadOnlySet<string>? ExternalAllowed = null,
-    IReadOnlySet<int>? ReservedPorts = null)
+    IReadOnlySet<int>? ReservedPorts = null,
+    Func<string, string?>? PathLink = null)
 {
     /// <summary>The stack that is the docker app itself: the only one that may mount the Docker socket (decision 66).</summary>
     public const string SelfStack = "docker-app";
@@ -35,8 +42,8 @@ public sealed record ComposeContext(
     public static readonly IReadOnlySet<string> DefaultExternal = new HashSet<string> { "proxy" };
 
     /// <summary>The context of a stack: every protected and core stack and the app's own project are reserved, except the stack itself.</summary>
-    public static ComposeContext For(string stack, IEnumerable<string> protectedNames) =>
-        new(stack, new HashSet<string>(protectedNames.Concat(Core.Names).Append(SelfStack)).Where(n => n != stack).ToHashSet());
+    public static ComposeContext For(string stack, IEnumerable<string> protectedNames, IReadOnlyList<StackException>? grants = null) =>
+        new(stack, new HashSet<string>(protectedNames.Concat(Core.Names).Append(SelfStack)).Where(n => n != stack).ToHashSet(), grants, PathLink: HostPath.Local);
 }
 
 /// <summary>The core stacks of the machine (decisions 47 and 53): they are changed by a click, always guarded.</summary>
@@ -49,7 +56,8 @@ public static class Core
 /// What a Compose file may do (the lint of the deployer, DEPLOY-TOOLS 3.4, and the refusals of the filter, moved to C#; decision 66). Pure: it reads the file as Compose renders it
 /// (<c>docker compose config --format json --no-env-resolution</c>, so <c>env_file</c> and the variables are still there to be seen) and says <c>service:rule</c> for each rule it breaks. An ALLOW list: a service may use the keys named
 /// here, with the values checked here, and nothing else. **No exception can allow:** <c>build</c>, <c>volumes_from</c>, <c>env_file</c>, joining another container's network, pid or ipc, a name of a reserved stack, an external network or volume that is
-/// not listed, the networks host, none, bridge and default by name, an alias or address on an external network, a label of Compose or of the app, the Docker socket in any stack but the docker app's own. Warnings (the file may still be deployed): a
+/// not listed, the networks host, none, bridge and default by name, an alias or address on an external network, a label of Compose or of the app, the Docker socket in any stack but the docker app's own unless the owner granted it. **Exceptions (decision 71):** a refusal of a folder of the host, a capability, a device, a security option, a published port, the host's network or the
+/// Docker socket is let through (and listed as allowed) only when a grant of the owner covers exactly it. Warnings (the file may still be deployed): a
 /// port on every interface, an image without a fixed tag, a secret written into <c>environment</c>.
 /// </summary>
 public static partial class ComposeCheck
@@ -162,15 +170,21 @@ public static partial class ComposeCheck
     {
         using var doc = JsonDocument.Parse(configJson);
         var config = doc.RootElement;
-        var allow = ctx.Allow ?? new HashSet<string>();
+        var grants = ctx.Grants ?? [];
+        var link = ctx.PathLink;
         var external = ctx.ExternalAllowed ?? ComposeContext.DefaultExternal;
         var reservedPorts = ctx.ReservedPorts ?? ComposeContext.DefaultReservedPorts;
         var broken = new HashSet<Finding>();
         var warnings = new HashSet<Finding>();
+        var allowed = new HashSet<Finding>();
 
-        void Bad(string where, string rule, string detail = "", bool hard = false)
+        // false when an exception of the owner covers it (it goes to the list of what is allowed), true when it refuses the file; a refusal that needs nothing grantable cannot be allowed
+        bool Bad(string where, string rule, StackException? needs = null, bool hard = false)
         {
-            if (hard || (!allow.Contains(rule + detail) && !allow.Contains(rule))) broken.Add(new Finding(where, rule));
+            var finding = new Finding(where, rule, needs);
+            if (!hard && needs is not null && grants.Any(g => Covers(g, needs, link))) { allowed.Add(finding); return false; }
+            broken.Add(finding);
+            return true;
         }
 
         void Labels(string where, JsonElement? item)
@@ -178,7 +192,7 @@ public static partial class ComposeCheck
             if (Props(Get(item ?? default, "labels")).Any(l => LabelPrefixes.Any(p => l.Name.StartsWith(p, StringComparison.Ordinal)))) Bad(where, "label_reserved", hard: true);
         }
 
-        if (config.ValueKind != JsonValueKind.Object) { broken.Add(new Finding("file", "top_not_an_object")); return Done(broken, warnings); }
+        if (config.ValueKind != JsonValueKind.Object) { broken.Add(new Finding("file", "top_not_an_object")); return Done(broken, warnings, allowed); }
         foreach (var key in Props(config))
             if (key.Name is not ("name" or "services" or "networks" or "volumes" or "secrets" or "configs") && !key.Name.StartsWith("x-", StringComparison.Ordinal)) Bad("file", "top_" + key.Name, hard: true);
         var networks = Get(config, "networks");
@@ -200,15 +214,27 @@ public static partial class ComposeCheck
             {
                 var mode = Text(Get(svc, "network_mode"));
                 if (mode.StartsWith("container:", StringComparison.Ordinal) || mode.StartsWith("service:", StringComparison.Ordinal)) Bad(name, "network_mode_container", hard: true);
-                else if (mode == "host") Bad(name, "network_mode_host");
+                else if (mode == "host") Bad(name, "network_mode_host", new StackException("network_mode", "host"));
                 else if (mode is not ("bridge" or "none") && !Props(networks).Any(n => n.Name == mode)) Bad(name, "network_mode_other");
             }
             if (Truthy(Get(svc, "container_name"))) Bad(name, "container_name", hard: ReservedName(Text(Get(svc, "container_name")), ctx.Reserved));
-            foreach (var field in new[] { "devices", "device_cgroup_rules", "sysctls", "cgroup_parent" })
+            foreach (var field in new[] { "device_cgroup_rules", "sysctls", "cgroup_parent" })
                 if (Truthy(Get(svc, field))) Bad(name, field);
-            // cap_add outside the capabilities a container has anyway
-            if (Items(Get(svc, "cap_add")).Any(c => !DefaultCaps.Contains(Text(c).ToUpperInvariant().Replace("CAP_", "", StringComparison.Ordinal)))) Bad(name, "cap_add");
-            if (Items(Get(svc, "security_opt")).Any(o => !NoNewPrivs.Contains(Text(o)))) Bad(name, "security_opt");
+            if (Truthy(Get(svc, "devices")))
+            {
+                var devices = Items(Get(svc, "devices")).ToList();
+                if (devices.Count == 0) Bad(name, "devices");
+                foreach (var d in devices)
+                {
+                    var source = d.ValueKind == JsonValueKind.Object ? Text(Get(d, "source")) : Text(d).Split(':')[0];
+                    Bad(name, "devices", HostPath.Normalise(source, link) is { } device ? new StackException("device", device) : null);
+                }
+            }
+            // cap_add outside the capabilities a container has anyway: one finding for each
+            foreach (var cap in Items(Get(svc, "cap_add")).Select(c => Text(c).ToUpperInvariant().Replace("CAP_", "", StringComparison.Ordinal)).Where(c => !DefaultCaps.Contains(c)).Distinct())
+                Bad(name, "cap_add", new StackException("cap_add", cap));
+            foreach (var option in Items(Get(svc, "security_opt")).Select(o => Text(o)).Where(o => !NoNewPrivs.Contains(o)).Distinct())
+                Bad(name, "security_opt", new StackException("security_opt", option));
             if (Get(svc, "oom_score_adj") is { ValueKind: JsonValueKind.Number } oom && oom.TryGetInt64(out var adj) && adj < 0) Bad(name, "oom_score_adj");
             if (Get(svc, "pids_limit") is { } pids && !(pids.ValueKind == JsonValueKind.Number && pids.TryGetInt64(out var pl) && pl > 0)) Bad(name, "pids_limit");
             var deploy = Get(svc, "deploy");
@@ -231,10 +257,10 @@ public static partial class ComposeCheck
                 var span = PortRange(published, out var unreadable);
                 if (unreadable) Bad(name, "port_unreadable");
                 if (hostIp is "" or "0.0.0.0" or "::") { if (span is not null) warnings.Add(new Finding(name, "port_all_interfaces")); }
-                else if (hostIp != "127.0.0.1") Bad(name, "host_ip", ":" + hostIp);
+                else if (hostIp != "127.0.0.1") Bad(name, "host_ip");
                 if (span is { } s)
                     foreach (var n in new SortedSet<int>(new[] { s.Low, s.High }.Concat(reservedPorts.Where(r => s.Low <= r && r <= s.High))))
-                        if ((n < 1024 || reservedPorts.Contains(n)) && !allow.Contains("port:" + n)) broken.Add(new Finding(name, reservedPorts.Contains(n) ? "port_reserved" : "port_low"));
+                        if (n < 1024 || reservedPorts.Contains(n)) Bad(name, reservedPorts.Contains(n) ? "port_reserved" : "port_low", new StackException("port", n.ToString(System.Globalization.CultureInfo.InvariantCulture)));
             }
 
             var hasBind = false;
@@ -243,11 +269,17 @@ public static partial class ComposeCheck
                 var type = vol.ValueKind == JsonValueKind.Object ? Text(Get(vol, "type")) : "";
                 if (type is not ("bind" or "volume" or "tmpfs")) { Bad(name, "volume_type"); continue; }
                 if (type != "bind") continue;
-                hasBind = true;
                 var src = Text(Get(vol, "source"));
-                // the socket: only the docker app's own stack may hold it; any other host path is refused until the exceptions of priority 2 exist
-                if (src.TrimEnd('/').EndsWith("docker.sock", StringComparison.Ordinal)) { if (ctx.Stack != ComposeContext.SelfStack) Bad(name, "docker_socket", ":" + src, hard: true); }
-                else Bad(name, "bind_mount", ":" + src);
+                var plain = HostPath.Normalise(src, link);
+                var inside = HostPath.Lexical(Text(Get(vol, "target")));
+                var readOnly = Truthy(Get(vol, "read_only"));
+                // the socket: only the docker app's own stack holds it by itself; in another stack it needs the exception "socket"; any other host path needs the exception "bind_mount" (the folder, its path in the container, read only or not)
+                if ((plain ?? src).TrimEnd('/').EndsWith("docker.sock", StringComparison.Ordinal) || src.TrimEnd('/').EndsWith("docker.sock", StringComparison.Ordinal))
+                {
+                    if (ctx.Stack == ComposeContext.SelfStack) hasBind = true;
+                    else if (Bad(name, "docker_socket", plain is null ? null : new StackException("socket", plain))) hasBind = true;
+                }
+                else if (Bad(name, "bind_mount", plain is null || inside is null ? null : new StackException("bind_mount", plain, inside, readOnly))) hasBind = true;
             }
             if (hasBind && Text(Get(svc, "user")).Split(':')[0] is "0" or "root") Bad(name, "root_with_bind");
 
@@ -287,11 +319,36 @@ public static partial class ComposeCheck
             foreach (var item in Props(Get(config, section)))
                 if (item.Value.ValueKind == JsonValueKind.Object && (Truthy(Get(item.Value, "file")) || Truthy(Get(item.Value, "environment")))) Bad(item.Name, section + "_from_host");
 
-        return Done(broken, warnings);
+        return Done(broken, warnings, allowed);
     }
 
-    private static CheckResult Done(HashSet<Finding> broken, HashSet<Finding> warnings) =>
-        new([.. broken.OrderBy(f => f.Code, StringComparer.Ordinal)], [.. warnings.OrderBy(f => f.Code, StringComparer.Ordinal)]);
+    private static CheckResult Done(HashSet<Finding> broken, HashSet<Finding> warnings, HashSet<Finding> allowed) =>
+        new([.. broken.OrderBy(f => f.Code, StringComparer.Ordinal).ThenBy(f => f.Needs?.Short, StringComparer.Ordinal)], [.. warnings.OrderBy(f => f.Code, StringComparer.Ordinal)],
+            [.. allowed.OrderBy(f => f.Code, StringComparer.Ordinal).ThenBy(f => f.Needs?.Short, StringComparer.Ordinal)]);
+
+    /// <summary>
+    /// Does this grant cover this use? Exactly, never by a prefix: a folder is covered by the same folder (both made plain, links followed as far as <paramref name="link"/> sees them) with the same path in the container, or, when the owner said
+    /// "and below", by a folder inside it (any path in the container); a read-write use is not covered by a read-only grant, a read-only use is covered by either. Any other kind is covered by the same value.
+    /// </summary>
+    public static bool Covers(StackException grant, StackException need, Func<string, string?>? link = null)
+    {
+        if (grant.Kind != need.Kind) return false;
+        switch (need.Kind)
+        {
+            case "bind_mount":
+                if (grant.ReadOnly && !need.ReadOnly) return false;
+                if (HostPath.Normalise(grant.Value, link) is not { } held || HostPath.Normalise(need.Value, link) is not { } used) return false;
+                if (grant.Below) return held != "/" && (used == held || used.StartsWith(held + "/", StringComparison.Ordinal));
+                return used == held && grant.Target is { } t && need.Target is { } n && HostPath.Lexical(t) is { } gt && HostPath.Lexical(n) == gt;
+            case "device":
+            case "socket":
+                return HostPath.Normalise(grant.Value, link) is { } g && g == HostPath.Normalise(need.Value, link);
+            case "cap_add":
+                return string.Equals(grant.Value, need.Value, StringComparison.Ordinal);
+            default:
+                return grant.Value == need.Value;
+        }
+    }
 
     /// <summary>The names in <c>environment</c> that look like a secret and carry a value written into the file (not a reference like <c>${NAME}</c> to the .env file, not a name ending <c>_FILE</c>).</summary>
     private static IEnumerable<string> InlineSecrets(JsonElement? env)

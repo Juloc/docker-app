@@ -16,7 +16,7 @@ internal static class AdoptBuild
             a.Source, a.Check?.Refusals.Count ?? 0, a.Check?.Warnings.Count ?? 0, !a.CanAdopt, a.Kind);
 
     public static AdoptDetail Detail(Analysis a, MachineView view) =>
-        new(Row(a, view), a.Compose, a.Check?.Refusals ?? [], a.Check?.Warnings ?? [], a.Blockers, a.Notes, a.EnvCount, a.NeedValues, a.Seen);
+        new(Row(a, view), a.Compose, a.Check?.Refusals ?? [], a.Check?.Warnings ?? [], a.Blockers, a.Notes, a.EnvCount, a.NeedValues, a.Seen, a.Check?.Allowed ?? []);
 }
 
 /// <summary>
@@ -24,14 +24,14 @@ internal static class AdoptBuild
 /// mounts; the files are checked through <c>docker compose config</c>, so a look is kept for a few seconds. No file and no setting is in the answer (names, counts and codes only), so a model may read it.
 /// </summary>
 [Tool]
-public sealed class ListAdoptable(AdoptDesk desk, StackStore stacks, MachineSnapshot machine) : Service<None, AdoptList>
+public sealed class ListAdoptable(AdoptDesk desk, StackStore stacks, ExceptionStore exceptions, MachineSnapshot machine) : Service<None, AdoptList>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
 
     protected override async ValueTask<Result<AdoptList>> Run(Call<None> c)
     {
         var known = (await stacks.ListAsync(c.Sql, c.Ct)).Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
-        var (items, error) = await desk.ListAsync(known, c.Ct);
+        var (items, error) = await desk.ListAsync(known, await exceptions.AllAsync(c.Sql, c.Ct), c.Ct);
         var view = machine.Current;
         return new AdoptList(error, [.. items.Select(a => AdoptBuild.Row(a, view))]);
     }
@@ -42,7 +42,7 @@ public sealed class ListAdoptable(AdoptDesk desk, StackStore stacks, MachineSnap
 /// the settings found beside it are never in the answer.
 /// </summary>
 [NoTool("a file may hold a secret that was written into it")]
-public sealed class ReadAdoptable(AdoptDesk desk, StackStore stacks, MachineSnapshot machine) : Service<AdoptName, AdoptDetail>
+public sealed class ReadAdoptable(AdoptDesk desk, StackStore stacks, ExceptionStore exceptions, MachineSnapshot machine) : Service<AdoptName, AdoptDetail>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read") { Secret = true };
 
@@ -51,7 +51,7 @@ public sealed class ReadAdoptable(AdoptDesk desk, StackStore stacks, MachineSnap
     protected override async ValueTask<Result<AdoptDetail>> Run(Call<AdoptName> c)
     {
         if (await stacks.FindAsync(c.Sql, c.In.Name, c.Ct) is not null) return Error.Conflict("already_adopted", "This stack is already taken over.");
-        var (look, error) = await desk.OneAsync(c.In.Name, c.Ct);
+        var (look, error) = await desk.OneAsync(c.In.Name, await exceptions.GrantsAsync(c.Sql, c.In.Name, c.Ct), c.Ct);
         if (error is not null) return Error.Conflict("docker_unavailable", "Docker cannot be asked now.");
         return look is null ? Error.NotFound() : AdoptBuild.Detail(look, machine.Current);
     }
@@ -63,7 +63,7 @@ public sealed class ReadAdoptable(AdoptDesk desk, StackStore stacks, MachineSnap
 /// stopped or redeployed: the containers stay as they are, and from now on the app's copy is the source. Not a tool for a model: it changes nothing on the machine, but it is the owner's look-first decision.
 /// </summary>
 [NoTool("taking over is the owner's look-first decision (DECISIONS 59)")]
-public sealed class AdoptStack(AdoptDesk desk, StackStore stacks, HistoryLog history, StackFiles files, MachineSnapshot machine, ILogger<AdoptStack> log) : Service<AdoptInput, Adopted>
+public sealed class AdoptStack(AdoptDesk desk, StackStore stacks, ExceptionStore exceptions, HistoryLog history, StackFiles files, MachineSnapshot machine, ILogger<AdoptStack> log) : Service<AdoptInput, Adopted>
 {
     public override ServiceInfo Info => new(Op.Write, "docker.write");
 
@@ -76,7 +76,7 @@ public sealed class AdoptStack(AdoptDesk desk, StackStore stacks, HistoryLog his
         // a fresh look at the machine, then at the project: what is taken is what runs and what the file says now
         try { await machine.RefreshAsync(c.Ct); }
         catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "Looking at the machine before a take-over failed"); }
-        var (look, error) = await desk.OneAsync(name, c.Ct);
+        var (look, error) = await desk.OneAsync(name, await exceptions.GrantsAsync(c.Tx, name, c.Ct), c.Ct);
         if (error is not null) return Error.Conflict("docker_unavailable", "Docker cannot be asked now.");
         if (look is null) return Error.NotFound();
         if (look.Seen != c.In.Seen) return Error.Conflict("changed", "The file changed since it was shown.");

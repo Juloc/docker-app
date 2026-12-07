@@ -268,9 +268,9 @@ public partial class AdoptTests
 
         Assert.Matches(@"<option value=""family"" selected", (await rig.GetAsync("/adopt/tasks")).Html);        // the family's label
         var desk = rig.Kit.App.Services.GetRequiredService<AdoptDesk>();
-        Assert.Equal("core", (await desk.OneAsync("caddy", TestContext.Current.CancellationToken)).Item!.Kind);   // a core name (the check may still refuse the file, but the proposal is core)
-        Assert.Equal("core", (await desk.OneAsync("docker-app", TestContext.Current.CancellationToken)).Item!.Kind);
-        Assert.Equal("foreign", (await desk.OneAsync("shop", TestContext.Current.CancellationToken)).Item!.Kind);
+        Assert.Equal("core", (await desk.OneAsync("caddy", [], TestContext.Current.CancellationToken)).Item!.Kind);   // a core name (the check may still refuse the file, but the proposal is core)
+        Assert.Equal("core", (await desk.OneAsync("docker-app", [], TestContext.Current.CancellationToken)).Item!.Kind);
+        Assert.Equal("foreign", (await desk.OneAsync("shop", [], TestContext.Current.CancellationToken)).Item!.Kind);
         Assert.Equal(HttpStatusCode.NotFound, (await rig.GetAsync("/adopt/nope")).Response.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await rig.GetAsync("/adopt/Bad%20Name")).Response.StatusCode);
     }
@@ -441,8 +441,8 @@ public partial class AdoptTests
         Assert.NotNull(typeof(ListAdoptable).GetCustomAttribute<Base.Service.ToolAttribute>());
         Assert.NotNull(typeof(ReadAdoptable).GetCustomAttribute<Base.Service.NoToolAttribute>());               // a file may hold a secret that was written into it
         Assert.NotNull(typeof(AdoptStack).GetCustomAttribute<Base.Service.NoToolAttribute>());                  // the owner's look-first decision (59)
-        Assert.Equal("docker.write", new AdoptStack(null!, null!, null!, null!, null!, null!).Info.Permission);
-        Assert.Equal("docker.read", new ListAdoptable(null!, null!, null!).Info.Permission);
+        Assert.Equal("docker.write", new AdoptStack(null!, null!, null!, null!, null!, null!, null!).Info.Permission);
+        Assert.Equal("docker.read", new ListAdoptable(null!, null!, null!, null!).Info.Permission);
     }
 
     [Fact]
