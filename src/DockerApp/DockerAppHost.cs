@@ -5,6 +5,7 @@ using Base.Service;
 using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
+using DockerApp.Copies;
 using DockerApp.Machine;
 
 namespace DockerApp;
@@ -42,9 +43,14 @@ public static class DockerAppHost
             new("/images", "nav.images", "file", "docker.read"),
             new("/volumes", "nav.volumes", "disk", "docker.read"),
             new("/updates", "nav.updates", "upload", "docker.read"),
+            new("/history", "nav.history", "clock", "docker.read"),
             new("/databases", "nav.databases", "database", "docker.read"),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
+            // how long the copies are kept (decision 62); in the person menu only, like the base's own settings pages
+            new("/settings/copies", "copies.settings.title", "disk", BasePermissions.Settings, MenuOnly: true),
         ],
+        // the one setting of slice 3a: for how many days a copy of a volume is kept (decision 62, OPS-03)
+        Settings = [SettingRule.Int(CopyRules.KeepDaysKey, SettingScope.Instance, CopyRules.MinKeepDays, CopyRules.MaxKeepDays)],
         // the owner of the family and the administrator; the centre sends one of these two keys as the role (AUTH-13)
         Roles =
         [

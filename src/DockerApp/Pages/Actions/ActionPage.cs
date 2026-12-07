@@ -67,17 +67,27 @@ public static class ActionBody
             ok ? new Say("act.done_text", ("seconds", job.Seconds.ToString(System.Globalization.CultureInfo.InvariantCulture))) : new T("act.err." + ActionPlan.Word(job.Outcome!))));
         body.Add(new Card(null, KitParts.List(job.Steps.Where(s => s.State != StepState.Wait).Select(Step))));
         body.Add(KitParts.Quiet(Ic.Lock, new SayAt("act.audited", "when", job.Started, ("person", job.Person))));
-        body.Add(new LinkButton(job.Scope == "project" ? "/stacks/" + job.Target : "/containers/" + job.Target, "act.done_button", ButtonKind.Primary) { Wide = true });
+        // a deletion that made a copy: it is kept for a while and puts the volume back with one click
+        if (ok && job.Verb == "delete" && job.CopyId is { } copy) body.Add(new LinkButton("/copies/" + copy.ToString("N") + "/restore", "history.undo", ButtonKind.Tonal) { IconName = "left", Wide = true });
+        body.Add(new LinkButton(Back(job), "act.done_button", ButtonKind.Primary) { Wide = true });
         return body;
     }
 
-    private static string Word(string s) => s is "stop" or "start" or "begin" or "done" or "unchanged" or "failed" ? s : "other";
+    private static string Word(string s) => s is "stop" or "start" or "copy" or "remove" or "restore" or "begin" or "done" or "unchanged" or "failed" ? s : "other";
+
+    /// <summary>Where the button at the end of an action leads: back to what it was about (a removed container and a deleted volume are no more, so the list).</summary>
+    private static string Back(ActionView job) => job.Scope switch
+    {
+        "project" => "/stacks/" + job.Target,
+        "container" => job.Verb == "remove" && job.Succeeded ? "/containers" : "/containers/" + job.Target,
+        _ => "/volumes",
+    };
 
     private static IComponent Heading(IComponent words) => new El(Tag.H1, words).Class("page-title");
 
     private static El Step(StepView s)
     {
-        var (icon, key) = s.Key switch { "stop" => ("power", "act.step.stop"), "start" => ("bolt", "act.step.start"), _ => ("check-circle", "act.step.health") };
+        var (icon, key) = s.Key switch { "stop" => ("power", "act.step.stop"), "start" => ("bolt", "act.step.start"), "copy" => ("download", "act.step.copy"), "remove" => ("trash", "act.step.remove"), "restore" => ("left", "act.step.restore"), _ => ("check-circle", "act.step.health") };
         var (badge, kind) = s.State switch { StepState.Done => ("act.state.done", "ok"), StepState.Run => ("act.state.run", "wait"), StepState.Failed => ("act.state.failed", "danger"), _ => ("act.state.wait", "no") };
         IComponent sub = s.Detail.Length > 0 ? new Text(s.Detail) : new T(s.State == StepState.Wait ? "act.waiting_for_start" : "act.step.no_names");
         return KitParts.Row(icon, s.State == StepState.Failed ? "d" : "", new T(key), sub, null, false, null, [new Badge(badge, kind)]);

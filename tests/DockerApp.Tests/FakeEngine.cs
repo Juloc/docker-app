@@ -28,6 +28,38 @@ internal sealed class FakeEngine : IAsyncDisposable
 
     public string Path { get; }
 
+    /// <summary>The volumes of the machine by name (mutable: a delete removes, a create adds). "demo_data" is mounted by a container; "orphan" is not.</summary>
+    private readonly Dictionary<string, Dictionary<string, string>> _volumes = new() { ["demo_data"] = new() { ["com.docker.compose.project"] = "demo" }, ["orphan"] = [] };
+
+    /// <summary>A helper container of a copy: what it was made with, and its exit code once it ran.</summary>
+    public sealed record Helper(string Id, string Name, string Image, string[] Cmd, (string Type, string Source, string Target, bool ReadOnly)[] Mounts, bool NoNetwork, bool ReadonlyRootfs, int? Exit);
+
+    private readonly Dictionary<string, Helper> _helpers = [];
+    private bool _pulled;
+
+    /// <summary>The helpers made so far (a removed one stays in the list, with the call that removed it in <see cref="Seen"/>).</summary>
+    public List<Helper> Made { get; } = [];
+
+    /// <summary>When set, a helper container ends with exit code 1 and writes nothing.</summary>
+    public bool HelperFails { get; set; }
+
+    /// <summary>When set, the busybox image is already on the machine (no pull).</summary>
+    public bool ImageThere { get => _pulled; set => _pulled = value; }
+
+    /// <summary>The size the machine says the volume "orphan" has (-1: not known).</summary>
+    public long OrphanSize { get; set; } = -1;
+
+    /// <summary>The names of the volumes now.</summary>
+    public string[] VolumeNames() { lock (_volumes) return [.. _volumes.Keys.Order(StringComparer.Ordinal)]; }
+
+    public bool HasVolume(string name) { lock (_volumes) return _volumes.ContainsKey(name); }
+
+    /// <summary>Makes a volume a test needs (a file of a restore lands in it).</summary>
+    public void AddVolume(string name) { lock (_volumes) _volumes[name] = []; }
+
+    /// <summary>The names of the containers still on the machine.</summary>
+    public bool HasContainer(string name) => _boxes.Values.Any(b => b.Name == name);
+
     /// <summary>Every request, as "METHOD /path?query", in order.</summary>
     public List<string> Seen { get; } = [];
 
@@ -218,12 +250,32 @@ internal sealed class FakeEngine : IAsyncDisposable
                     await Json(c, _boxes.Values.Where(b => query["all"] == "1" || StateNow(b) == "running").Select(Summary));
                     return;
                 case "/images/json": await Json(c, _boxes.Values.Select(b => b.ImageN).Distinct().Select(n => new { Id = ImageId(n), RepoTags = (string[]?)new[] { "x/y:" + n }, Size = 1000 * n, Created = 1_700_000_000 }).Append(new { Id = ImageId(99), RepoTags = (string[]?)null, Size = 5000, Created = 1_700_000_100 })); return;
-                case "/system/df": await Json(c, new { Volumes = new object[] { new { Name = "demo_data", Driver = "local", Mountpoint = "/var/lib/docker/volumes/demo_data/_data", Labels = new Dictionary<string, string> { ["com.docker.compose.project"] = "demo" }, UsageData = new { Size = 4096, RefCount = 1 } }, new { Name = "orphan", Driver = "local", UsageData = new { Size = -1, RefCount = 0 } } } }); return;
+                case "/system/df":
+                    object[] vols;
+                    lock (_volumes) vols = [.. _volumes.Select(v => v.Key == "demo_data"
+                        ? (object)new { Name = v.Key, Driver = "local", Mountpoint = "/var/lib/docker/volumes/demo_data/_data", Labels = v.Value, UsageData = new { Size = 4096, RefCount = 1 } }
+                        : new { Name = v.Key, Driver = "local", Mountpoint = "", Labels = v.Value, UsageData = new { Size = v.Key == "orphan" ? OrphanSize : -1, RefCount = 0 } })];
+                    await Json(c, new { Volumes = vols });
+                    return;
                 case "/events":
                     c.Response.ContentType = "application/json";
                     await c.Response.WriteAsync("{\"Type\":\"container\",\"Action\":\"die\",\"Actor\":{\"ID\":\"" + ContainerId(1) + "\",\"Attributes\":{\"name\":\"demo-web-1\"}},\"time\":1780000000}\n");
                     await c.Response.WriteAsync("not json at all\n");
                     return;
+            }
+            if (parts is ["volumes", var vname])
+            {
+                Dictionary<string, string>? labels;
+                lock (_volumes) _volumes.TryGetValue(Uri.UnescapeDataString(vname), out labels);
+                if (labels is null) { await Json(c, new { message = "no such volume" }, 404); return; }
+                await Json(c, new { Name = Uri.UnescapeDataString(vname), Driver = "local", Labels = labels });
+                return;
+            }
+            if (parts is ["images", var helperImage, "json"] && Uri.UnescapeDataString(helperImage).StartsWith("busybox@", StringComparison.Ordinal))
+            {
+                if (!_pulled) { await Json(c, new { message = "no such image" }, 404); return; }
+                await Json(c, new { Id = ImageId(50), RepoTags = Array.Empty<string>(), Size = 1000, Os = "linux", Architecture = "amd64" });
+                return;
             }
             if (parts is ["images", var image, "json"] && _boxes.Values.FirstOrDefault(b => ImageId(b.ImageN) == Uri.UnescapeDataString(image)) is { } owner)
             {
@@ -255,7 +307,7 @@ internal sealed class FakeEngine : IAsyncDisposable
             return;
         }
 
-        if (c.Request.Method == "POST" && parts is ["containers", var cid, var verb and ("start" or "stop" or "restart")])
+        if (c.Request.Method == "POST" && parts is ["containers", var cid, var verb and ("start" or "stop" or "restart")] && HelperOf(cid) is null)
         {
             if (Find(Uri.UnescapeDataString(cid)) is not { } target) { await Json(c, new { message = "no such container" }, 404); return; }
             if (WriteDelay > TimeSpan.Zero) await Task.Delay(WriteDelay);
@@ -269,7 +321,70 @@ internal sealed class FakeEngine : IAsyncDisposable
             c.Response.StatusCode = 204;
             return;
         }
+        if (c.Request.Method == "POST" && path == "/images/create") { _pulled = true; await c.Response.WriteAsync("{\"status\":\"Pulled\"}\n"); return; }
+        if (c.Request.Method == "POST" && path == "/volumes/create")
+        {
+            using var doc = await JsonDocument.ParseAsync(c.Request.Body);
+            var made = doc.RootElement.GetProperty("Name").GetString()!;
+            lock (_volumes) _volumes[made] = [];
+            await Json(c, new { Name = made, Driver = "local" }, 201);
+            return;
+        }
+        if (c.Request.Method == "POST" && path == "/containers/create")
+        {
+            using var doc = await JsonDocument.ParseAsync(c.Request.Body);
+            var root = doc.RootElement;
+            var host = root.GetProperty("HostConfig");
+            var name = c.Request.Query["name"].ToString();
+            var id = Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes("helper-" + name))).ToLowerInvariant();
+            var mounts = host.GetProperty("Mounts").EnumerateArray().Select(m => (m.GetProperty("Type").GetString()!, m.GetProperty("Source").GetString()!, m.GetProperty("Target").GetString()!, m.GetProperty("ReadOnly").GetBoolean())).ToArray();
+            var h = new Helper(id, name, root.GetProperty("Image").GetString()!, [.. root.GetProperty("Cmd").EnumerateArray().Select(x => x.GetString()!)], mounts, root.GetProperty("NetworkDisabled").GetBoolean() && host.GetProperty("NetworkMode").GetString() == "none", host.GetProperty("ReadonlyRootfs").GetBoolean(), null);
+            lock (_helpers) { _helpers[id] = h; Made.Add(h); }
+            await Json(c, new { Id = id }, 201);
+            return;
+        }
+        if (c.Request.Method == "POST" && parts is ["containers", var hid, var hverb and ("start" or "wait")] && HelperOf(hid) is { } helper)
+        {
+            if (hverb == "start") { RunHelper(helper); c.Response.StatusCode = 204; return; }
+            await Json(c, new { StatusCode = helper.Exit ?? 0 });
+            return;
+        }
+        if (c.Request.Method == "DELETE" && parts is ["containers", var did])
+        {
+            if (HelperOf(did) is { } gone) { lock (_helpers) _helpers.Remove(gone.Id); c.Response.StatusCode = 204; return; }
+            if (Find(Uri.UnescapeDataString(did)) is not { } victim) { await Json(c, new { message = "no such container" }, 404); return; }
+            if (StateNow(victim) == "running" && c.Request.Query["force"] != "1") { await Json(c, new { message = "is running" }, 409); return; }
+            _boxes.Remove(victim.N);
+            c.Response.StatusCode = 204;
+            return;
+        }
+        if (c.Request.Method == "DELETE" && parts is ["volumes", var vid])
+        {
+            var vn = Uri.UnescapeDataString(vid);
+            lock (_volumes)
+            {
+                if (!_volumes.ContainsKey(vn)) { c.Response.StatusCode = 404; return; }
+                if (vn == "demo_data") { c.Response.StatusCode = 409; return; }
+                _volumes.Remove(vn);
+            }
+            c.Response.StatusCode = 204;
+            return;
+        }
         await Json(c, new { message = "not allowed" }, 405);
+    }
+
+    private Helper? HelperOf(string id) { lock (_helpers) return _helpers.GetValueOrDefault(Uri.UnescapeDataString(id)); }
+
+    /// <summary>What the helper's command does to the files of the backup folder (the bind mount at /backup): a backup writes the archive and its fingerprint file, a restore wants both there.</summary>
+    private void RunHelper(Helper h)
+    {
+        var code = 0;
+        var backup = h.Mounts.FirstOrDefault(m => m.Target == "/backup").Source;
+        var file = h.Cmd[^1];
+        if (HelperFails) code = 1;
+        else if (h.Cmd[2].Contains("tar czf", StringComparison.Ordinal)) { File.WriteAllText(System.IO.Path.Combine(backup, file), "made-up archive"); File.WriteAllText(System.IO.Path.Combine(backup, file + ".sha256"), new string('a', 64) + "  " + file + "\n"); }
+        else if (!File.Exists(System.IO.Path.Combine(backup, file)) || !File.Exists(System.IO.Path.Combine(backup, file + ".sha256"))) code = 1;
+        lock (_helpers) _helpers[h.Id] = h with { Exit = code };
     }
 
     public async ValueTask DisposeAsync()

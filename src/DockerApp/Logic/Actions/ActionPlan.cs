@@ -19,14 +19,25 @@ public static class ActionPlan
     /// <summary>A container without a health check counts as healthy once it has been up for this long.</summary>
     public static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(3);
 
-    public static IReadOnlyList<string> StepKeys(string verb) => verb switch
+    /// <summary>
+    /// What takes things away (slice 3a, decision 69): a stopped container is removed, a volume is deleted (with its copy first, unless a person said otherwise), a copy is restored (the undo of a deletion). Each is a (scope, verb) pair;
+    /// the target of a restore is the id of the copy.
+    /// </summary>
+    public static readonly (string Scope, string Verb)[] Storage = [("container", "remove"), ("volume", "delete"), ("copy", "restore")];
+
+    public static bool IsStorage(string scope, string verb) => Storage.Contains((scope, verb));
+
+    public static IReadOnlyList<string> StepKeys(string verb, bool copy = true) => verb switch
     {
         "stop" => ["stop"],
         "start" => ["start", "health"],
+        "remove" => ["remove"],
+        "delete" => copy ? ["copy", "remove"] : ["remove"],
+        "restore" => ["restore"],
         _ => ["stop", "start", "health"],
     };
 
-    public static IReadOnlyList<StepView> NewSteps(string verb) => [.. StepKeys(verb).Select(k => new StepView(k, StepState.Wait, ""))];
+    public static IReadOnlyList<StepView> NewSteps(string verb, bool copy = true) => [.. StepKeys(verb, copy).Select(k => new StepView(k, StepState.Wait, ""))];
 
     /// <summary>Per cent done: every finished step is a whole share, the one that runs counts half.</summary>
     public static int Percent(IReadOnlyList<StepView> steps, bool done)
@@ -95,5 +106,6 @@ public static class ActionPlan
     }
 
     /// <summary>A word for the outcome of a refusal or a failure, from a closed set (the page chooses its text from it).</summary>
-    public static string Word(string code) => code is "protected" or "not_found" or "busy" or "unreachable" or "timeout" or "cancelled" or "refused" or "bad_answer" or "api_too_old" or "unhealthy" or "failed" or "self_unknown" or "ok" ? code : "other";
+    public static string Word(string code) => code is "protected" or "not_found" or "busy" or "unreachable" or "timeout" or "cancelled" or "refused" or "bad_answer" or "api_too_old" or "unhealthy" or "failed" or "self_unknown" or "ok"
+        or "container_running" or "in_use" or "disk_full" or "no_backup_dir" or "copy_failed" or "restore_failed" or "exists" or "expired" ? code : "other";
 }

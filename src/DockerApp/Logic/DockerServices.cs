@@ -1,4 +1,6 @@
+using DockerApp.Copies;
 using DockerApp.Docker;
+using DockerApp.History;
 using DockerApp.Stacks;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -22,6 +24,12 @@ public static class DockerServices
         services.AddSingleton<StackFiles>();
         services.AddSingleton<StackStore>();
         services.AddSingleton<HistoryLog>();
+        services.AddSingleton<HistoryStore>();
+        services.AddSingleton<CopyStore>();
+        services.AddSingleton<VolumeCopies>();
+        services.AddSingleton<StorageDesk>();
+        services.AddSingleton<JobHistory>();
+        services.AddHostedService<CopyExpiry>();
         services.TryAddSingleton(GuardTiming.Default);
         services.TryAddSingleton<HealthProbe>();
         services.AddSingleton<HealthFile>();

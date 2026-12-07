@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Base.Accounts;
 using Base.Core;
 using Base.Data;
+using DockerApp.Actions;
 using DockerApp.Deploy;
 using DockerApp.Docker;
 using DockerApp.Machine;
@@ -358,12 +359,12 @@ public sealed partial class DeployDesk(
 
     // ---- containers (the access layer to Docker does the work and keeps its own protection)
 
-    public async Task<(string? Id, Error? Error)> ContainerAsync(string person, string? address, string verb, string name, CancellationToken ct)
+    public async Task<(string? Id, Error? Error)> ContainerAsync(Actor actor, string? address, string verb, string name, CancellationToken ct)
     {
         if (!EngineNames.IsPlain(name)) return (null, Error.Invalid("invalid", "That is not a container name."));
         if (Protected.Contains(name)) return (null, Error.Conflict("protected", "This container is protected: no tool changes it."));
         if (_limits.TryTake("container", ContainerCallsPerHour, TimeSpan.FromHours(1)) is { } wait) return (null, Error.TooMany(wait));
-        var (id, code) = await actions.StartAsync(person, address, "container", verb, name, ct);
+        var (id, code) = await actions.StartAsync(actor, address, new JobSpec("container", verb, name), ct);
         return id is not null ? (id, null) : (null, code switch
         {
             "busy" => Error.Conflict("action_busy", "Another action is running."),

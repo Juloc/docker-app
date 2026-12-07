@@ -80,15 +80,17 @@ public sealed class ImagesPage(ReadImages read) : Page
     }
 }
 
-/// <summary>The list of the volumes (read only): a search and the dense table with the size, the stack and who uses each. Deleting one, with its copy, comes with slice 3.</summary>
+/// <summary>The list of the volumes: a search and the dense table with the size, the stack, who uses each and its newest copy. A volume that nothing uses can be deleted, with its copy first (<c>/volumes/&lt;name&gt;/confirm/delete</c>, slice 3a); a warning shows when the backup folder is 80 per cent full.</summary>
 [Page("/volumes", "docker.read")]
 public sealed class VolumesPage(ReadVolumes read) : Page
 {
     private VolumesView _view = VolumesView.NotRead;
     private string? _query;
+    private bool _canWrite;
 
     public override async ValueTask Load(PageContext c)
     {
+        _canWrite = c.Allows("docker.write");
         _query = c.Query("q") is { Length: > 0 and <= 80 } q ? q : null;
         var result = await c.Run(read, new VolumeFilter(_query));
         if (!result.Ok) { c.Fail(result.Error!); return; }
@@ -98,6 +100,6 @@ public sealed class VolumesPage(ReadVolumes read) : Page
     public override void Define(PageBody page)
     {
         page.Title("volumes.title").Sub("volumes.sub");
-        page.Add(new El(Tag.Section, new ListBar("/volumes", _query, "volumes.search", [], null), StoreBodies.Volumes(_view)).Class("panel").Class("table-panel"));
+        page.Add(new El(Tag.Section, new ListBar("/volumes", _query, "volumes.search", [], null), StoreBodies.Volumes(_view, _canWrite)).Class("panel").Class("table-panel"));
     }
 }

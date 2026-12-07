@@ -60,11 +60,11 @@ public sealed class UpdateHint(string? latest) : IComponent
 }
 
 /// <summary>
-/// The buttons of a row (restart, and stop or start). Start is a small icon button that is a form of its own with the session's token (SEC-04) and posts <c>do=start</c> to <paramref name="action"/>, the address of the stack or the
+/// The buttons of a row (restart, and stop or start, and for a stopped container remove). Start is a small icon button that is a form of its own with the session's token (SEC-04) and posts <c>do=start</c> to <paramref name="action"/>, the address of the stack or the
 /// container; restart and stop are links to the page of that address that asks first (<c>/confirm/restart</c>, <c>/confirm/stop</c>: decisions 52 and 53, one click and one question). Works without script. Written for a wide screen; a phone
 /// reaches the actions through the page of the row.
 /// </summary>
-public sealed class RowActions(string action, bool running) : IComponent
+public sealed class RowActions(string action, bool running, bool removable = false) : IComponent
 {
     public void Write(ref Html h)
     {
@@ -72,6 +72,8 @@ public sealed class RowActions(string action, bool running) : IComponent
         new LinkButton(action + "/confirm/restart", "act.restart", ButtonKind.Quiet) { IconName = "refresh", IconOnly = true }.Write(ref h);
         if (running) new LinkButton(action + "/confirm/stop", "act.stop", ButtonKind.Quiet) { IconName = "power", IconOnly = true }.Write(ref h);
         else PostButton.Write(ref h, action, "act.start", ButtonKind.Quiet, "bolt", true, [("do", "start")]);
+        // a stopped container of its own can be removed (slice 3a: its question names what is lost); a stack's row has no such button
+        if (removable && !running) new LinkButton(action + "/confirm/remove", "act.remove", ButtonKind.Quiet) { IconName = "trash", IconOnly = true }.Write(ref h);
         h.Close(Tag.Span);
     }
 }
@@ -104,8 +106,8 @@ public sealed class AgoText(DateTimeOffset? at) : IComponent
 /// <summary>A column of a <see cref="DenseTable{T}"/>: its header text, whether it is a number (right), whether a phone leaves it out, and whether only a wide screen (1024 px and more) shows it.</summary>
 public readonly record struct DenseCol(string HeaderKey, bool Num = false, bool PhoneHide = false, bool Wide = false);
 
-/// <summary>One row of a <see cref="DenseTable{T}"/>: the link (none: the name stands plain) and name of its first cell, the other cells in the order of the columns, the actions cell, and what a phone shows instead of the cells (a tag at the right and a line of words under the name).</summary>
-public sealed record DenseRow(string? Href, IComponent Name, IComponent[] Cells, IComponent? Actions, IComponent? PhoneTag, IComponent? PhoneLine);
+/// <summary>One row of a <see cref="DenseTable{T}"/>: the link (none: the name stands plain) and name of its first cell, the other cells in the order of the columns, the actions cell, and what a phone shows instead of the cells (a tag at the right and a line of words under the name). A row whose first cell is a time says what it is on a phone in <c>PhoneTitle</c> (the history).</summary>
+public sealed record DenseRow(string? Href, IComponent Name, IComponent[] Cells, IComponent? Actions, IComponent? PhoneTag, IComponent? PhoneLine, IComponent? PhoneTitle = null);
 
 /// <summary>
 /// A dense table: small rows, many columns, every second row tinted (no lines). Under 600 px a row is the kit's two-line row: the name with its tag, and one muted line. The first column is the name (a link); the columns that follow are
@@ -132,11 +134,13 @@ public sealed class DenseTable<T>(string labelKey, string nameHeaderKey, DenseCo
             h.Open(Tag.Tr);
             h.Open(Tag.Td); h.Class("c-name"u8); h.AttrT(Attr.DataLabel, nameHeaderKey);
             if (row.Href is not null) { h.Open(Tag.A); h.Set(Attr.Href, row.Href); }
-            h.Open(Tag.B); row.Name.Write(ref h); h.Close(Tag.B);
+            if (row.PhoneTitle is not null) { h.Open(Tag.Span); h.Class("m-orig"u8); row.Name.Write(ref h); h.Close(Tag.Span); }
+            else { h.Open(Tag.B); row.Name.Write(ref h); h.Close(Tag.B); }
             if (row.Href is not null) h.Close(Tag.A);
-            if (row.PhoneTag is not null || row.PhoneLine is not null)
+            if (row.PhoneTag is not null || row.PhoneLine is not null || row.PhoneTitle is not null)
             {
                 h.Open(Tag.Span); h.Class("m2"u8);
+                if (row.PhoneTitle is not null) { h.Open(Tag.B); h.Class("m2-t"u8); row.PhoneTitle.Write(ref h); h.Close(Tag.B); }
                 if (row.PhoneTag is not null) { h.Open(Tag.Span); h.Class("m2-b"u8); row.PhoneTag.Write(ref h); h.Close(Tag.Span); }
                 if (row.PhoneLine is not null) { h.Open(Tag.Span); h.Class("m2-x"u8); row.PhoneLine.Write(ref h); h.Close(Tag.Span); }
                 h.Close(Tag.Span);
