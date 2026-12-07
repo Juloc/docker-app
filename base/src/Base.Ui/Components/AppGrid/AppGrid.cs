@@ -4,9 +4,10 @@ using System.Text;
 namespace Base.Ui;
 
 /// <summary>
-/// An app as the desktop knows it: its id, name, the address of its icon (a path of THIS server, KIT-04), where it opens (a path of this server or the address of a connected app) and words that find it.
+/// An app as the desktop knows it: its id, name, the address of its icon (a path of THIS server, KIT-04), where it opens (a path of this server or the address of a connected app) and words that find it. <paramref name="Frame"/> is set by the
+/// desktop, never by an app: the host holds the origin of this address in its list of programs a window may show (<see cref="DeskFrames"/>, SEC-02), so the script may open it in a window of the desk; everything else is a link.
 /// </summary>
-public sealed record AppEntry(string Id, string Name, string IconHref, string Href, string Keywords = "");
+public sealed record AppEntry(string Id, string Name, string IconHref, string Href, string Keywords = "", bool Frame = false);
 
 /// <summary>
 /// The icon of an app (KIT-04): an <c>img</c> of this server in one shape. The shape is the variable <c>--ico-r</c> of the stylesheet (a rounded square on a desktop, a circle on a phone), so no markup has two forms.
@@ -32,10 +33,17 @@ public sealed class AppIcon : IComponent
 /// <summary>An app in the grid: its icon and its name in one link. An app of another address opens in its own tab.</summary>
 public sealed class AppTile(AppEntry app) : IComponent
 {
+    private static readonly Attr DataApp = Attr.Data("app");
+
+    /// <summary>The tile names its app (<c>data-app</c>) for the script of a grid that is arranged (<see cref="AppGrid.Manage"/>); written after the link's own attributes.</summary>
+    public bool Arrange { get; init; }
+
     public void Write(ref Html h)
     {
         h.Open(Tag.A); h.Class("tl"u8); h.Set(Attr.Href, app.Href);
         if (!Base.Service.RequestChecks.IsLocalPath(app.Href)) h.NewTab();
+        if (Arrange) h.Set(DataApp, app.Id);
+        DeskDock.MarkFrame(ref h, app);
         new AppIcon(app.IconHref, app.Name).Write(ref h);
         h.Open(Tag.Span); h.Text(app.Name); h.Close(Tag.Span);
         h.Close(Tag.A);
@@ -48,6 +56,11 @@ public sealed class AppTile(AppEntry app) : IComponent
 /// </summary>
 public sealed class AppFolder(string id, string name, IReadOnlyList<AppEntry> apps) : IComponent
 {
+    /// <summary>Set by an arranged grid: the apps the form of the folder offers (every app of the grid) and the page it posts to. Then the panel holds the form without script (decision 392) and its tiles name their apps.</summary>
+    internal IReadOnlyList<AppEntry>? AllApps { get; init; }
+
+    internal string Action { get; init; } = "";
+
     public void Write(ref Html h)
     {
         WriteButton(ref h);
@@ -74,8 +87,9 @@ public sealed class AppFolder(string id, string name, IReadOnlyList<AppEntry> ap
         h.Open(Tag.Div); h.Class("fo"u8); h.Set(Attr.Id, Panel); h.Flag(Attr.Popover);
         h.Open(Tag.Div); h.Class("ft"u8); h.Text(name); h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("tiles"u8);
-        foreach (var app in apps) new AppTile(app).Write(ref h);
+        foreach (var app in apps) new AppTile(app) { Arrange = AllApps is not null }.Write(ref h);
         h.Close(Tag.Div);
+        if (AllApps is { } all) FolderForms.Write(ref h, Action, name, all, apps);
         h.Close(Tag.Div);
     }
 }
@@ -143,15 +157,39 @@ public sealed class AppGrid(IReadOnlyList<AppEntry> apps, DeskState state, strin
     /// <summary>Every tile of the grid carries the context menu of an app (pin to the dock, to the favourites; decision 389 part 5), posted to <c>action</c>: the page of the desktop. Off for a grid that is only a list.</summary>
     public bool ContextMenus { get; init; }
 
+    /// <summary>
+    /// The grid of a desktop whose desk is kept (decision 392): the person arranges it. Without script by two small forms posted to <c>action</c> (the folder's own, and one for a new folder; the page hands them to <c>ChangeDesk</c>,
+    /// kind <c>folder</c>), with script (<c>b-grid</c>, <c>Grid.js</c>) by dragging a tile onto a tile (a new folder), onto a folder (it joins), out of an open folder (it leaves) and within a row (the order). A search shows no arrangement.
+    /// </summary>
+    public bool Manage { get; init; }
+
+    /// <summary>Where the script of an arranged grid posts the folders and the order (<c>POST /api/desk</c>); none: it only changes the page in front of the person (the catalogue's demo keeps no desk).</summary>
+    public string? SaveTo { get; init; }
+
     public void Write(ref Html h)
     {
         var byId = new Dictionary<string, AppEntry>(StringComparer.Ordinal);
         foreach (var app in apps) byId.TryAdd(app.Id, app);
-        h.Open(Tag.Div); h.Class("grid"u8);
+        var searching = query is { } q && AppSearch.Fold(q).Length > 0;
+        var arrange = Manage && !searching;
+        h.Open(arrange ? Tag.BGrid : Tag.Div); h.Class("grid"u8);
+        if (arrange) WriteScript(ref h);
         WriteSearch(ref h);
-        if (query is { } q && AppSearch.Fold(q).Length > 0) WriteFound(ref h, q);
+        if (searching) WriteFound(ref h, query!);
         else WriteAll(ref h, byId);
-        h.Close(Tag.Div);
+        h.Close(arrange ? Tag.BGrid : Tag.Div);
+    }
+
+    private static readonly Attr DataSave = Attr.Data("save"), DataFolderName = Attr.Data("folder-name"), DataPicked = Attr.Data("picked"), DataMoved = Attr.Data("moved");
+
+    /// <summary>What the script needs of the page: where to save, and the three texts it says (a name for a new folder, a tile picked up, a tile moved), in the language of the page (I18N-01).</summary>
+    private void WriteScript(ref Html h)
+    {
+        h.Use("c/Grid.js");
+        if (SaveTo is { } save) h.Set(DataSave, save);
+        h.AttrT(DataFolderName, "grid.folder_new");
+        h.AttrT(DataPicked, "grid.picked", ("name", "{name}"));
+        h.AttrT(DataMoved, "grid.moved", ("name", "{name}"));
     }
 
     private void WriteSearch(ref Html h)
@@ -192,20 +230,29 @@ public sealed class AppGrid(IReadOnlyList<AppEntry> apps, DeskState state, strin
             foreach (var id in state.Folders[i].Apps) if (byId.TryGetValue(id, out var app)) { list.Add(app); inFolder.Add(id); }
             if (list.Count > 0) folders.Add((i, state.Folders[i].Name, list));
         }
+        // a folder that holds one app (an app of it is gone) is no folder: the app stands among the others
+        for (var i = folders.Count - 1; i >= 0; i--)
+            if (folders[i].Apps.Count < 2) { foreach (var a in folders[i].Apps) inFolder.Remove(a.Id); folders.RemoveAt(i); }
         var rest = apps.Where(a => !shown.Contains(a.Id) && !inFolder.Contains(a.Id)).DistinctBy(a => a.Id).OrderBy(a => AppSearch.Fold(a.Name), StringComparer.Ordinal).ToList();
         if (favourites.Count > 0 && (folders.Count > 0 || rest.Count > 0)) { h.Open(Tag.H2); h.Class("grid-title"u8); h.T("grid.apps"); h.Close(Tag.H2); }
         h.Open(Tag.Div); h.Class("tiles"u8); h.Class("grid-apps"u8);
-        var made = folders.Select(f => new AppFolder(IdPrefix + f.N.ToString(CultureInfo.InvariantCulture), f.Name, f.Apps)).ToList();
+        var made = folders.Select(f => new AppFolder(IdPrefix + f.N.ToString(CultureInfo.InvariantCulture), f.Name, f.Apps) { AllApps = Manage ? apps : null, Action = action }).ToList();
         foreach (var folder in made) folder.WriteButton(ref h);
-        foreach (var app in rest) DeskTiles.Write(ref h, app, state, action, ContextMenus);
+        foreach (var app in rest) DeskTiles.Write(ref h, app, state, action, ContextMenus, Manage);
         h.Close(Tag.Div);
         foreach (var folder in made) folder.WritePanel(ref h);
+        if (Manage)
+        {
+            FolderForms.Write(ref h, action, null, apps, []);
+            // what the script copies for a folder it makes: the panel's form, empty
+            h.Open(Tag.Template); h.Class("fo-tpl"u8); FolderForms.Write(ref h, action, "", apps, []); h.Close(Tag.Template);
+        }
     }
 
     private void Tiles(ref Html h, string cls, IReadOnlyList<AppEntry> list)
     {
         h.Open(Tag.Div); h.Class("tiles"u8); h.Class(cls);
-        foreach (var app in list) DeskTiles.Write(ref h, app, state, action, ContextMenus);
+        foreach (var app in list) DeskTiles.Write(ref h, app, state, action, ContextMenus, Manage && cls == "grid-fav");
         h.Close(Tag.Div);
     }
 }

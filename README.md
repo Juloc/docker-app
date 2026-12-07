@@ -41,7 +41,7 @@ Open `http://localhost:8080`. At the first start the setup asks for the setup co
 (password, authenticator app, recovery codes). The settings live in the app; to sign in with the account of your family's centre,
 open "Connect to another app" in the person menu.
 
-The guard reads Docker through its socket, `/var/run/docker.sock`, and needs the number of the group that owns it. The image puts the app's user into a group numbered `999`, the usual one;
+The guard reads Docker through its socket, `/var/run/docker.sock`, and needs the number of the group that owns it. The Compose file puts the app's user into a group numbered `999`, the usual one;
 if `getent group docker` on your machine shows another number, add `group_add: ["<that number>"]` to the `app` service in an override file of your own (`docker-compose.override.yml`, not committed) before you start.
 
 The guard never starts or stops the stack it belongs to. To protect more (the reverse proxy, a database that everything depends on), list their container names or Compose projects, separated by commas, in its `DOCKER_PROTECTED` setting (their logs are then only for people who may write).

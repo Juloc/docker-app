@@ -99,8 +99,8 @@ public sealed record AiState(bool Configured, bool Enabled, int UsedToday, int L
 /// the daily cap for everybody, in one locked statement (else <c>ai_limit</c>, nothing goes to the hub); then <c>POST {hub}/api/ai/v1/chat</c> with the app key as
 /// Bearer, 60 seconds at most and an answer of 200 KB at most; the hub's error code becomes <c>ai_used_up</c>, <c>ai_unavailable</c> or <c>ai_failed</c>.
 /// It never sends a token of the person (no <c>X-Hub-Token</c>: the key acts for the app, never as a person) and logs only the purpose and the code.
-/// While the administrator switches on <c>ai.person_header</c> (off by default: JulOS does not read it yet), it sends <c>X-AI-Person</c>, a random pseudonym
-/// per person made and kept here, so the hub can count per person without knowing who it is.
+/// Unless the administrator switches <c>ai.person_header</c> off (on by default: the AI gateway of JulOS counts and limits per person across the apps), it sends <c>X-AI-Person</c>:
+/// for a person of JulOS an id derived from their subject, the same in every app, for another person a random one made and kept here; the hub counts per person without knowing who it is.
 /// The prompts, the context and reading the answer stay in the app.
 /// </summary>
 public sealed partial class HubAi : IDisposable
@@ -221,11 +221,23 @@ public sealed partial class HubAi : IDisposable
         }, ct);
     }
 
-    /// <summary>The person's pseudonym towards the hub: 128 random bits, made at the first call and kept (one per person and app); never derived from the id or the name.</summary>
+    /// <summary>The id of a person of JulOS towards the AI gateway, the same in every app (decision 393): "j_" and the base64url of SHA-256 of "ai-person:v1:" and the subject, without padding, cut to 32 characters (within 22 to 64 of <c>A-Z a-z 0-9 _ -</c>).</summary>
+    internal static string DerivedPerson(string hubSub) =>
+        ("j_" + Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes("ai-person:v1:" + hubSub))).TrimEnd('=').Replace('+', '-').Replace('/', '_'))[..32];
+
+    /// <summary>The person's id towards the hub. A person of JulOS (<c>users.hub_sub</c>) has a DERIVED id, the same in every app, made on every call and never stored (<see cref="DerivedPerson"/>);
+    /// a person without it has 128 random bits, made at the first call and kept (<c>ai_people</c>, one per person and app); never derived from the user id or the name.</summary>
     internal async Task<string> PseudonymAsync(Guid userId, CancellationToken ct)
     {
-        await _db.ExecAsync("insert into ai_people (user_id, pseudonym) values ($1, $2) on conflict (user_id) do nothing", ct, userId, Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16)));
-        return (await _db.ScalarAsync<string>("select pseudonym from ai_people where user_id = $1", ct, userId))!;
+        // one statement (a trip counts): the subject of a person of JulOS ('h' and the subject), else the kept random id ('r' and the id, made here if there is none yet)
+        var found = (await _db.ScalarAsync<string>("""
+            with s as (select hub_sub from users where id = $1),
+            i as (
+              insert into ai_people (user_id, pseudonym) select $1, $2 where not exists (select 1 from s where coalesce(hub_sub, '') <> '')
+              on conflict (user_id) do update set pseudonym = ai_people.pseudonym returning pseudonym)
+            select case when exists (select 1 from s where coalesce(hub_sub, '') <> '') then 'h' || (select hub_sub from s) else 'r' || (select pseudonym from i) end
+            """, ct, userId, Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16))))!;
+        return found[0] == 'h' ? DerivedPerson(found[1..]) : found[1..];
     }
 
     private async Task<(Result<string> Result, string? HubCode)> CallAsync(Guid userId, string system, string text, int maxTokens, CancellationToken ct)
@@ -243,7 +255,7 @@ public sealed partial class HubAi : IDisposable
         using var req = new HttpRequestMessage(HttpMethod.Post, hub.CallUrl + "/api/ai/v1/chat") { Content = new ByteArrayContent(ChatBody(model, effort, maxTokens, system, text)) };
         req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", hub.Key);
-        if (instance.TryGetValue(PersonHeaderKey, out var pseudonymOn) && pseudonymOn == "true") req.Headers.Add(PersonHeader, await PseudonymAsync(userId, ct));
+        if (!(instance.TryGetValue(PersonHeaderKey, out var pseudonymOff) && pseudonymOff == "false")) req.Headers.Add(PersonHeader, await PseudonymAsync(userId, ct));
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(Timeout);
         try

@@ -12,9 +12,9 @@ public sealed record HubIdToken(string Sub, string Sid, string? Name, string? Ro
 /// <summary>
 /// The checked claims of the hub's statement for a tool call (SEC-07, TOOL-03): <see cref="Sub"/> the person's hub <c>sub</c>, <see cref="Azp"/> the hub's id of the connected caller (the <c>ai</c> app), <see cref="ClientId"/> and <see cref="ClientName"/> the client
 /// (<c>cli</c>, for the history only), <see cref="Tool"/> and <see cref="Args"/> what the call is for (the unprefixed tool name, and <c>base64url(SHA-256(JCS(arguments)))</c>, see <see cref="ToolArgs"/>), <see cref="Mode"/> how the call claims its right, <see cref="Jti"/> its
-/// one use. For a request that is not a tool call the door reads the method name as <see cref="Tool"/> and <c>params</c> as the arguments.
+/// one use; for the mode <c>chat</c> (decision 394) <see cref="Chat"/> the chat's id and <see cref="ChatEnds"/> the end of the chat's yes (<c>cex</c>). For a request that is not a tool call the door reads the method name as <see cref="Tool"/> and <c>params</c> as the arguments.
 /// </summary>
-internal sealed record HubStatement(string Sub, string Azp, string ClientId, string ClientName, string Tool, string Args, ToolMode Mode, string Jti, DateTimeOffset IssuedAt, DateTimeOffset ExpiresAt, bool StepUp = false);
+internal sealed record HubStatement(string Sub, string Azp, string ClientId, string ClientName, string Tool, string Args, ToolMode Mode, string Jti, DateTimeOffset IssuedAt, DateTimeOffset ExpiresAt, bool StepUp = false, string? Chat = null, DateTimeOffset? ChatEnds = null);
 
 /// <summary>The checked statements of a logout token.</summary>
 public sealed record HubLogoutToken(string? Sub, string? Sid, string Jti, DateTimeOffset ExpiresAt);
@@ -133,11 +133,12 @@ public sealed class HubTokens(HubDirectory directory, TimeProvider clock)
     /// <summary>
     /// Checks the hub's statement for a tool call (SEC-07, TOOL-03), in this order: the header <c>typ</c> is exactly <c>tool+jwt</c> (<c>typ</c>), the signature is the hub's, by Microsoft's token library against the keys the hub publishes and with ES256 fixed, and the keys are read
     /// again once when the <c>kid</c> is not known (<c>signature</c>), <c>iss</c> is the hub this app is configured with (<c>issuer</c>), <c>aud</c> is exactly one string and the address of this app the grant named when the connected app connected (<c>audience</c>, decision 352), <c>exp</c> has not passed and <c>iat</c> is not in the future, each
-    /// with 30 seconds of skew, and <c>exp</c> is at most 60 seconds after <c>iat</c> (<c>expired</c>, <c>not_yet</c>, <c>lifetime</c>), then the claims the door needs are all there in their shape (<c>claims</c>). Whether this call is the one the statement is for, and that it is used once, are the door's
+    /// with 30 seconds of skew, and <c>exp</c> is at most 60 seconds after <c>iat</c> (<c>expired</c>, <c>not_yet</c>, <c>lifetime</c>), then the claims the door needs are all there in their shape (<c>claims</c>), and for the mode <c>chat</c> (decision 394) the chat is 1 to 64 of letters, digits, <c>-</c> and <c>_</c> and the statement carries no <c>fp</c> and no <c>stp: true</c> (<c>chat_invalid</c>), <c>app</c> is this app's id (<c>chat_app</c>), and <c>cex</c> is after now and at most 24 hours after <c>iat</c> (<c>chat_end</c>). Whether this call is the one the statement is for, and that it is used once, are the door's
     /// (<see cref="HubStatement.Tool"/>, <see cref="HubStatement.Args"/>, <see cref="StatementReplays"/>): they need the request.
     /// </summary>
     /// <param name="audience">The address of this app the grant named when the key's app connected (<see cref="Base.Accounts.ConnectedApp.BaseUrl"/>), in the one form of <see cref="Base.Accounts.ConnectRules.OriginOf"/>: never taken from the request.</param>
-    internal async Task<StatementRead> ValidateStatementAsync(string jwt, HubMetadata meta, string audience, CancellationToken ct)
+    /// <param name="appId">The id of THIS app (<c>BaseAppOptions.Id</c>): the mode <c>chat</c> names the app its yes is for in <c>app</c>, and it must be this one (<c>chat_app</c>).</param>
+    internal async Task<StatementRead> ValidateStatementAsync(string jwt, HubMetadata meta, string audience, string appId, CancellationToken ct)
     {
         static StatementRead No(string reason) => new(null, reason);
         if (string.IsNullOrEmpty(jwt) || jwt.Length > MaxStatementChars) return No("malformed");
@@ -182,7 +183,7 @@ public sealed class HubTokens(HubDirectory directory, TimeProvider clock)
             var cli = p.Object("cli");
             var cliId = cli is { } c1 && c1.TryGetProperty("id", out var ci) && ci.ValueKind == JsonValueKind.String && ci.GetString() is { Length: > 0 and <= 64 } id ? id : null;
             var cliName = cli is { } c2 && c2.TryGetProperty("name", out var cn) && cn.ValueKind == JsonValueKind.String && cn.GetString() is { Length: > 0 and <= 100 } name ? name : null;
-            var mode = p.Text("mode") switch { "read" => ToolMode.Read, "approved" => ToolMode.Approved, "freed" => ToolMode.Freed, _ => (ToolMode?)null };
+            var mode = p.Text("mode") switch { "read" => ToolMode.Read, "approved" => ToolMode.Approved, "freed" => ToolMode.Freed, "chat" => ToolMode.Chat, _ => (ToolMode?)null };
             if (p.Text("sub") is not { } sub || p.Text("azp") is not { } azp || cliId is null || cliName is null || mode is null
                 || p.Text("tool") is not { Length: <= 64 } tool || p.Text("args") is not { } args || !ArgsShape(args) || p.Text("jti") is not { Length: >= 22 } jti || !jti.All(JtiChar))
                 return No("claims");
@@ -193,12 +194,29 @@ public sealed class HubTokens(HubDirectory directory, TimeProvider clock)
                 if (stp.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return No("claims");
                 stepUp = stp.ValueKind == JsonValueKind.True && mode == ToolMode.Approved;
             }
-            return new StatementRead(new HubStatement(sub, azp, cliId, cliName, tool, args, mode.Value, jti, issued, expires, stepUp), null);
+            // the mode chat (decision 394, TOOL-03): the chat, this app and the end of the yes are checked here, before anything runs; the claims of a chat mean nothing in another mode
+            string? chat = null;
+            DateTimeOffset? chatEnds = null;
+            if (mode == ToolMode.Chat)
+            {
+                if (p.Text("chat") is not { Length: <= 64 } chatId || !chatId.All(ChatChar)) return No("chat_invalid");
+                if (p.Raw("fp") is not null || p.Raw("stp") is { ValueKind: JsonValueKind.True }) return No("chat_invalid");          // a chat's yes carries no approval of values and no step-up: the modes stay apart
+                if (p.Raw("app") is not { ValueKind: JsonValueKind.String } forApp || !string.Equals(forApp.GetString(), appId, StringComparison.Ordinal)) return No("chat_app");
+                if (p.Number("cex") is not { } cex || cex <= now.ToUnixTimeSeconds() || cex > iat + ChatMaxLife.TotalSeconds) return No("chat_end");
+                chat = chatId;
+                chatEnds = DateTimeOffset.FromUnixTimeSeconds(cex);
+            }
+            return new StatementRead(new HubStatement(sub, azp, cliId, cliName, tool, args, mode.Value, jti, issued, expires, stepUp, chat, chatEnds), null);
         }
     }
 
     /// <summary><c>base64url</c> of a SHA-256 value without padding: 43 characters.</summary>
     private static bool ArgsShape(string s) => s.Length == 43 && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    /// <summary>A chat's yes ends with the chat, at most this long after the statement was issued (decision 394).</summary>
+    internal static readonly TimeSpan ChatMaxLife = TimeSpan.FromHours(24);
+
+    private static bool ChatChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '-' or '_';
 
     private static bool JtiChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '~';
 

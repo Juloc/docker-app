@@ -50,6 +50,7 @@ Every statement names the stack or the person as DATA-03 asks; the app is a sing
 | 1 | **1a done (2026-12-07):** the overview, the stacks and a stack in the agreed look (below); **1b done (2026-12-07):** containers, container, images, volumes (history waits for slice 3, which writes it), the step-up gone from the actions ([DECISIONS 67](DECISIONS.md)). See: overview dashboard, stacks, stack, containers, container (settings masked, logs live, load with 24 h history), images, volumes (read only) in the agreed look | every page of the mockup's read side, page budgets green |
 | 2 | Adopt: find running Compose projects, show the file, take one over with a click (version 1 of the stack) | the list and the take-over with a test per refusal |
 | 3 | **3a done (2026-12-07, [DECISIONS](DECISIONS.md) 69):** copy, delete volume, restore, remove container, history; 3b left. Act with a copy: restart, stop, start, remove container; pull and remove image; delete volume with its copy; clean-up with preview; history with undo | each action writes history and, where something is lost, a copy first |
+| 3c | **3c done (2026-12-07, [DECISIONS 71](DECISIONS.md)):** exceptions per stack, so caddy, julos and the docker app's own stack pass the check | a take-over of a caddy-like stack works after the grants and refuses again after a removal |
 | 4 | Edit and versions: form plus text, check, difference, save as a new version and roll out, roll back to any version | round trip form -> text -> form loses nothing |
 | 5 | Install: the call from the JulOS store, database on the shared server, progress, address proposal to Caddy; add a foreign program with check and AI review | a family app and a foreign program installed against the fakes |
 | 6 | Updates: registry check with notes, "fetch newest", the update window for everything with copy, health check and way back; the core through the machine's core program; waits a night while JulOS is in use (decision 63) | an update and a failed update taken back, against the fakes |
@@ -87,7 +88,7 @@ Built: `/containers` (all shown containers; chips All, Running, Stopped, Needs a
 ## Slice 2: what was built, and what is left
 
 - **Done (2026-12-07):** `/adopt` (the list) and `/adopt/<project>` (file with line numbers, the check, kind with a proposal, a note, "Take over"), the banner on the overview, the chip "Not taken over" on Stacks and the link on a stack page; the services `ListAdoptable` (tool), `ReadAdoptable`, `AdoptStack` (decision 68).
-- **Left:** a core stack passes the check only with the exception file (priority 2); the YAML of a rebuilt file was not run against a real Compose; the import mount was not tried on a real host.
+- **Left:** a core stack passes the check only with the exceptions of slice 3c (decision 71); the YAML of a rebuilt file was not run against a real Compose; the import mount was not tried on a real host.
 
 
 ## Slice 3a: what was built, and what is left
@@ -102,3 +103,10 @@ Built: `/containers` (all shown containers; chips All, Running, Stopped, Needs a
 - **Done (2026-12-07):** pull an image and remove an unused one (page, question, tools `PullImage`, `RemoveImage`), the clean-up page `/cleanup` with its preview and one job (decision 70), choosing several on five lists with a bar and a question that works without script (`Ticks.js` keeps ticks through live redraws), the copy of a volume without deleting it (`CopyVolume`), the texts, the tool texts and the tests (`ImageCleanupTests`).
 - **Left:** a copy of a database stack, the "only this time" and "auto" modes of the tools (slice 8), "select all" without script (the header box shows only with script).
 - **Not tried:** a real Docker (a real pull, a real prune, a real copy; the tests run a stand-in engine), the ticks script in a real browser, the pictures at 375 px and wide (no Docker here for the walkthrough); a GET form with 50 names is about 7 KB of address.
+
+
+## Slice 3c: what was built, and what is left
+
+- **Done (2026-12-07):** the table `stack_exceptions` (`003_stack_exceptions.sql`), `StackException` and `NewException` (the checks of a grant), `HostPath` (plain paths, links), `ComposeCheck` with the grants as input and `CheckResult.Allowed`, `ExceptionStore`, the services `ReadExceptions`, `GrantException`, `RemoveException` (owner in the browser only, `[NoTool]`, a history line each), the tab "Exceptions" of a stack, the question pages `/stacks/<name>/exceptions/new` and `/stacks/<name>/exceptions/<id>/remove`, the button "Allow as an exception" on every grantable refusal of `/adopt/<project>`, the grants read by the take-over and by every deploy check, the texts, `ExceptionTests` and the walkthrough pages and rows.
+- **Left:** the button on the edit page (slice 4, which does not exist yet); the dev container's `socket` exception is used when it is installed (slice 5); an exception cannot yet be edited, only taken back and allowed again.
+- **Not tried:** a real take-over of caddy, julos or the docker app's stack on the machine; the pages in a browser at 375 px and wide (no Docker here for the walkthrough); a symbolic link of the HOST is not followed (the container cannot see it), which decision 71 says.

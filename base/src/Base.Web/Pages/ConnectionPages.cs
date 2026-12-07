@@ -135,7 +135,7 @@ internal sealed class ConnectionsPage(ReadConnections read, SaveHubSettings save
             model is "" or "default" ? SettingChange.Reset(HubAi.ModelKey) : SettingChange.Text(HubAi.ModelKey, model),
             effort.Length == 0 ? SettingChange.Reset(HubAi.EffortKey) : SettingChange.Text(HubAi.EffortKey, effort),
             cap.Length == 0 ? SettingChange.Reset(HubAi.CapKey) : new SettingChange(HubAi.CapKey, cap),
-            form.Get("ai_person_header") == "1" ? SettingChange.Flag(HubAi.PersonHeaderKey, true) : SettingChange.Reset(HubAi.PersonHeaderKey),
+            form.Get("ai_person_header") == "1" ? SettingChange.Reset(HubAi.PersonHeaderKey) : SettingChange.Flag(HubAi.PersonHeaderKey, false),     // on is the default, so only "off" is stored
         };
         var saved = await c.Run(saveLevel, new SaveSettingsInput(changes));
         if (saved.Ok) return PageResult.Redirect(Address, "settings.saved");
@@ -252,7 +252,7 @@ internal sealed class ConnectionsPage(ReadConnections read, SaveHubSettings save
                 new ModelSelect(Form, _models, Plain(modelJson) ?? "default"),
                 new FormSelect("ai_effort", "conn.effort", Form, EffortChoices, Plain(effortJson) ?? "") { Dropdown = true },
                 new FormControl("ai_cap", "conn.cap", Form, ControlKind.Number, start: cap ?? "").Hint("conn.cap_hint").Range("1", "1000").Placeholder("conn.cap_placeholder"),
-                new FormSwitch("ai_person_header", "conn.person_header", Form, level.TryGetValue(HubAi.PersonHeaderKey, out var ph) && ph == "true", "conn.person_header_hint"),
+                new FormSwitch("ai_person_header", "conn.person_header", Form, !(level.TryGetValue(HubAi.PersonHeaderKey, out var ph) && ph == "false"), "conn.person_header_hint"),
                 new El(Tag.Div, new Button("conn.save_level") { Name = "do", Value = "level-save", IconName = Ic.Check }).Class("form-actions"))));
     }
 

@@ -72,5 +72,14 @@ public sealed class Tag
     // decision 389 part 5: the element that opens the Menu of an app, a dock item, a window or the desktop at the pointer (the Menu inside it works without script)
     public static readonly Tag BContext = E("b-context");
 
+    // decision 390: the element of the desktop (windows: move, resize, snap, minimise, close) and the template its script copies a new window from
+    public static readonly Tag BDesk = E("b-desk"), Template = E("template");
+
+    // decision 395: the element of the app switcher inside the desk (Alt+Tab strip, the overview, the phone's cards; Switch.js)
+    public static readonly Tag BSwitch = E("b-switch");
+
+    // decision 392: the app grid with folders the person arranges by drag and drop (Grid.js); the grid works without it
+    public static readonly Tag BGrid = E("b-grid");
+
     public static readonly Tag Meta = V("meta"), Link = V("link"), Br = V("br"), Img = V("img"), Input = V("input");
 }

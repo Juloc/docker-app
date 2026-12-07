@@ -27,3 +27,8 @@ insert into history (at, who_kind, who_id, chat, action, stack, target, result, 
   (now() - interval '2 hours', 'person', 'noor', null, 'container.restart', 'demo', 'demo-web-1', 'ok', null, null),
   (now() - interval '5 hours', 'window', '', null, 'stack.update', 'demo', 'demo', 'running', null, null),
   (now() - interval '1 hour', 'window', '', null, 'container.start', 'demo', 'demo-db-1', 'ok', null, null);
+
+-- exceptions per stack (slice 3c): two made-up exceptions of the stack demo, so its tab is walked with rows
+insert into stack_exceptions (id, stack, kind, value, target, read_only, below, granted_by, granted_at, note) values
+  ('00000000-0000-7000-8000-0000000000f1', 'demo', 'bind_mount', '/srv/demo/data', '/data', false, false, 'ines', now() - interval '2 days', 'the data of the demo stack'),
+  ('00000000-0000-7000-8000-0000000000f2', 'demo', 'cap_add', 'NET_ADMIN', null, false, false, 'ines', now() - interval '1 day', '');

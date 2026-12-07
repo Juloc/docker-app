@@ -46,16 +46,22 @@ internal static class AdoptBodies
         return body;
     }
 
-    private static IComponent Finding(Finding f, bool refusal) =>
-        new El(Tag.Li, new Icon(refusal ? "alert" : "info"), new El(Tag.Div, new El(Tag.B, new Text(f.Where.Replace(':', ' '))), new Text(" "), new T("compose." + f.Family)).Class("t")).Class(refusal ? "d" : "w");
+    /// <summary>One finding of the check. A refusal that an exception could allow carries the button "Allow as an exception" when <paramref name="grantFor"/> names the stack (slice 3c, DECISIONS 71); one that an exception already allows says so.</summary>
+    private static IComponent Finding(Finding f, string kind, string? grantFor)
+    {
+        IComponent detail = f.Needs is { } n ? new El(Tag.Div, new Text(n.Short)).Class("mono").Class("quiet") : new Text("");
+        IComponent? allow = kind == "d" && f.Needs is { } need && grantFor is not null ? new LinkButton(DockerApp.Exceptions.ExceptionBodies.AskAddress(grantFor, need, "adopt"), "exceptions.allow", ButtonKind.Tonal) { IconName = "check" } : null;
+        var text = new El(Tag.Div, new El(Tag.B, new Text(f.Where.Replace(':', ' '))), new Text(" "), new T(kind == "a" ? "adopt.allowed_by" : "compose." + f.Family), detail).Class("t");
+        return new El(Tag.Li, new Icon(kind == "d" ? "alert" : kind == "a" ? "check-circle" : "info"), allow is not null ? new El(Tag.Div, text, allow).Class("exc-find") : text).Class(kind);
+    }
 
-    public static IComponent Check(AdoptDetail d)
+    public static IComponent Check(AdoptDetail d, string? grantFor = null)
     {
         var panel = new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("adopt.check"))).Class("dk-dpanel-h")).Class("panel");
         foreach (var b in d.Blockers) panel.Add(new El(Tag.P, new Icon("alert"), new T("adopt.blocker." + b)).Class("quiet").Class("dk-bad"));
-        if (d.Refusals.Count + d.Warnings.Count == 0 && d.Blockers.Count == 0) panel.Add(KitParts.Quiet("check-circle", new T("adopt.check.none")));
-        if (d.Refusals.Count + d.Warnings.Count > 0)
-            panel.Add(new El(Tag.Ul, [.. d.Refusals.Select(f => Finding(f, true)), .. d.Warnings.Select(f => Finding(f, false))]).Class("mini-list").Class("ml-find"));
+        if (d.Refusals.Count + d.Warnings.Count + d.Allowed.Count == 0 && d.Blockers.Count == 0) panel.Add(KitParts.Quiet("check-circle", new T("adopt.check.none")));
+        if (d.Refusals.Count + d.Warnings.Count + d.Allowed.Count > 0)
+            panel.Add(new El(Tag.Ul, [.. d.Refusals.Select(f => Finding(f, "d", grantFor)), .. d.Allowed.Select(f => Finding(f, "a", null)), .. d.Warnings.Select(f => Finding(f, "w", null))]).Class("mini-list").Class("ml-find"));
         foreach (var n in d.Notes) panel.Add(KitParts.Quiet("info", n.Where is { } w ? new TWith("adopt.note." + n.Code, "service", w) : new T("adopt.note." + n.Code)));
         if (d.NeedValues.Count > 0) panel.Add(KitParts.Quiet("info", new TWith(d.Row.Source.Rebuilt ? "adopt.need_values_rebuilt" : "adopt.need_values", "names", string.Join(", ", d.NeedValues))));
         if (d.EnvCount > 0) panel.Add(KitParts.Quiet("lock", new Say("adopt.env_found", ("n", d.EnvCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
@@ -125,7 +131,7 @@ public sealed class AdoptOnePage(ReadAdoptable read, AdoptStack adopt) : Page
             : (IComponent)new CodeBox(d.Compose, "adopt.file_label");
         var main = new El(Tag.Div, new El(Tag.Section, head, file).Class("panel")).Class("stack");
 
-        var side = new El(Tag.Div, AdoptBodies.Check(d)).Class("stack");
+        var side = new El(Tag.Div, AdoptBodies.Check(d, _canWrite ? _name : null)).Class("stack");
         if (_canWrite && !d.Row.Blocked)
         {
             side.Add(new El(Tag.Section,

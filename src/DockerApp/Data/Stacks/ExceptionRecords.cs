@@ -1,0 +1,78 @@
+using System.Text.RegularExpressions;
+using Base.Core;
+
+namespace DockerApp.Stacks;
+
+/// <summary>
+/// One thing a stack may do although the check refuses it (decision 71). The same record says what a refusal NEEDS (<see cref="Below"/> false) and what the owner GRANTED. <see cref="Value"/> is, by <see cref="Kind"/>: the host path of a
+/// <c>bind_mount</c> (with <see cref="Target"/>, the path in the container, and <see cref="ReadOnly"/>), the name of a <c>cap_add</c> (upper case, without <c>CAP_</c>), the path of a <c>device</c>, the value of a <c>security_opt</c>, the host
+/// <c>port</c>, the <c>network_mode</c> <c>host</c>, or the path of the Docker <c>socket</c>.
+/// </summary>
+public sealed record StackException(string Kind, string Value, string? Target = null, bool ReadOnly = false, bool Below = false)
+{
+    public static readonly string[] Kinds = ["bind_mount", "cap_add", "device", "security_opt", "port", "network_mode", "socket"];
+
+    /// <summary>The words of the kind, for a text key and for the history.</summary>
+    public string Short => Kind + " " + Value + (Target is null ? "" : " -> " + Target) + (ReadOnly ? " ro" : Kind == "bind_mount" ? " rw" : "") + (Below ? " and below" : "");
+}
+
+/// <summary>An exception as the table holds it.</summary>
+public sealed record StackExceptionRow(Guid Id, string Stack, StackException Grant, string GrantedBy, DateTimeOffset GrantedAt, string Note);
+
+/// <summary>What the page of a stack shows: its exceptions.</summary>
+public sealed record ExceptionList(string Stack, IReadOnlyList<StackExceptionRow> Rows);
+
+/// <summary>An exception to grant. Checks itself: every wrong field at once (FORM-02); <see cref="Grant"/> is the normalised form that is stored.</summary>
+public sealed partial record NewException(string Stack, string Kind, string Value, string Target, bool ReadOnly, bool Below, string Note)
+{
+    [GeneratedRegex(@"^[A-Z][A-Z0-9_]{0,40}\z")] private static partial Regex CapName();
+    [GeneratedRegex(@"^[A-Za-z0-9_.=:/,@-]{1,200}\z")] private static partial Regex OptionText();
+
+    private static bool Absolute(string path) => path.Length is > 0 and <= 500 && path[0] == '/' && !path.Contains('\0') && !path.Any(char.IsControl);
+
+    public Error? Check()
+    {
+        var v = new Validator();
+        if (!StackNames.IsValid(Stack)) v.Fail("stack", Validator.NotValid);
+        v.OneOf("kind", Kind, StackException.Kinds);
+        v.OptionalText("note", Note, 500);
+        if (!StackException.Kinds.Contains(Kind)) return v.Error;
+        var value = Value ?? "";
+        switch (Kind)
+        {
+            case "bind_mount":
+                if (!Absolute(value) || HostPath.Normalise(value) is not { } host || host == "/") v.Fail("value", Validator.NotValid);
+                if (!Absolute(Target ?? "") || HostPath.Normalise(Target!) is not { } inside || inside == "/") v.Fail("target", Validator.NotValid);
+                break;
+            case "socket":
+            case "device":
+                if (!Absolute(value) || HostPath.Normalise(value) is null) v.Fail("value", Validator.NotValid);
+                break;
+            case "cap_add":
+                if (!CapName().IsMatch(value)) v.Fail("value", Validator.NotValid);
+                break;
+            case "security_opt":
+                if (!OptionText().IsMatch(value)) v.Fail("value", Validator.NotValid);
+                break;
+            case "port":
+                if (!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port) || port is < 1 or > 65535) v.Fail("value", Validator.NotValid);
+                break;
+            case "network_mode":
+                if (value != "host") v.Fail("value", Validator.NotValid);
+                break;
+        }
+        if (Kind != "bind_mount" && (ReadOnly || Below)) v.Fail("kind", Validator.NotValid);
+        return v.Error;
+    }
+
+    /// <summary>What is stored: paths made plain (no <c>..</c>, no double slash, no trailing slash), a capability without <c>CAP_</c>. Call only after <see cref="Check"/> passed.</summary>
+    public StackException Grant() => Kind switch
+    {
+        "bind_mount" => new(Kind, HostPath.Normalise(Value)!, HostPath.Lexical(Target)!, ReadOnly, Below),
+        "socket" or "device" => new(Kind, HostPath.Normalise(Value)!),
+        _ => new(Kind, Value),
+    };
+}
+
+/// <summary>The id of an exception to remove.</summary>
+public sealed record ExceptionId(Guid Id);

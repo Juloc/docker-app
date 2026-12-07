@@ -34,7 +34,7 @@ public static class ToolPaths
 /// <para>
 /// The checks of a statement, in this order: 1 the key (scope <c>tools</c>), 2 the type and the signature, 3 <c>iss</c>, <c>aud</c>, <c>exp</c> and <c>iat</c>, 4 <c>azp</c> against the id the connected app gave (all before the body is read); then, with the body, 5 the tool and the
 /// fingerprint of the arguments against this very call (a request that is not a tool call is read as the tool <c>tools/list</c> or <c>ping</c> with <c>params</c> as its arguments), 6 the <c>jti</c> is used once (<see cref="StatementReplays"/>), 7 the person (<c>sub</c>, else <c>not_found</c>);
-/// and, at the gate, 8 the mode (<see cref="ToolGate"/>). A failure of 1 to 6 is 401 <c>invalid_statement</c> with the word of the check in <c>data.reason</c> (never a value), 7 is 404 <c>not_found</c>.
+/// and, at the gate, 8 the mode (<see cref="ToolGate"/>; for the mode <c>chat</c> the chat, the app and the end were checked with 3, decision 394). A failure of 1 to 6 is 401 <c>invalid_statement</c> with the word of the check in <c>data.reason</c> (never a value), 7 is 404 <c>not_found</c>.
 /// </para>
 /// <para>
 /// The arguments are checked before anything is done with them (<see cref="ToolArgs.Refusal"/>: no name twice, no name the tool does not take, no number a double does not hold). The order of a request: the origin, the token (wrong ones are counted per address; 429 for a locked address, a right token never), the calls per minute of the token, the size of the body, the JSON, the method. A call: the tool (unknown is -32602), the role's
@@ -168,7 +168,7 @@ internal static class ToolDoor
         }
         // 7: the person
         var caller = await HubCallerReader.ReadAsync(scope.Sql, st.Sub, entry.App!.Id, st.ClientName, st.Mode == ToolMode.Approved, ct);
-        return (caller, new ToolStatement(st.Mode, st.Args, st.ClientId, st.Jti, st.ExpiresAt + HubTokens.StatementSkew, st.StepUp), null, false);
+        return (caller, new ToolStatement(st.Mode, st.Args, st.ClientId, st.Jti, st.ExpiresAt + HubTokens.StatementSkew, st.StepUp, st.Chat, st.ChatEnds), null, false);
     }
 
     /// <summary>
@@ -394,9 +394,10 @@ internal static class ToolDoor
         string? Claimed() => statement is { } s ? s.Mode.ToString().ToLowerInvariant() : null;
         var via = caller.Via.ToString().ToLowerInvariant();
         string? cli = statement?.ClientId is { } c ? Plain(c) : null;
+        string? chat = statement?.Chat;                                  // checked as 1 to 64 of letters, digits, - and _ by the reader: safe in a line (decision 394)
         async Task<bool> Audit(string tool, string result, string? mode = null, Guid? made = null)
         {
-            try { await sp.GetRequiredService<AuditStore>().AddToolCallAsync(caller.Name, via, Plain(caller.Client), tool, result, scope.Client.Address, mode, made, CancellationToken.None, cli); return true; }
+            try { await sp.GetRequiredService<AuditStore>().AddToolCallAsync(caller.Name, via, Plain(caller.Client), tool, result, scope.Client.Address, mode, made, CancellationToken.None, cli, chat); return true; }
             catch (Exception e) when (e is Npgsql.NpgsqlException or InvalidOperationException or TimeoutException) { log.LogError("The history of a tool call could not be written ({Type}).", e.GetType().Name); return false; }
         }
         // what was done is told as it is: when the line of a call that changed something could not be written, the change was made (a write has its line inside its own transaction, so this is only an Execute tool's)
@@ -436,7 +437,7 @@ internal static class ToolDoor
                         async (tx, answer, bound, journal, token) =>
                         {
                             var made = ToolIds.Of(answer, bound);
-                            var line = await sp.GetRequiredService<AuditStore>().AddToolCallAsync(tx, caller.Name, via, Plain(caller.Client), tool.Name, "ok", scope.Client.Address, runMode.Value, made, cli, token);
+                            var line = await sp.GetRequiredService<AuditStore>().AddToolCallAsync(tx, caller.Name, via, Plain(caller.Client), tool.Name, "ok", scope.Client.Address, runMode.Value, made, cli, token, chat);
                             // what the call changed, with before and after, and what it deleted, in the same transaction (TOOL-06, decision 375): a rolled-back call leaves neither
                             await AiChangeWriter.WriteAsync(tx, sp.GetRequiredService<TimeProvider>(), caller, tool, line, journal, made, token);
                         },

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Base.Accounts;
 using Base.Core;
+using Base.Service;
 
 namespace Base.Web;
 
@@ -59,7 +60,7 @@ internal readonly record struct StatementEntry(HubStatement? Statement, Connecte
 /// 2 and 3: <see cref="HubTokens.ValidateStatementAsync"/> against the hub this app is connected to (it must be connected and switched on: no hub, no statement) and the audience, which is the address of THIS app the grant named when the key's app connected (<see cref="ConnectedApp.BaseUrl"/>, the <c>iss</c> of connect), never what the request says it was sent to (a Host header is written by whoever reaches the app, decision 352; a connected app without one cannot use a statement: <c>audience</c>). 4: the hub's <c>azp</c> is the id the connected app gave when it connected
 /// (<see cref="ConnectedApp.ClientId"/>, the <c>client_id</c> of the connect request; a connected app that gave none can never use a statement), compared in constant time. The checks that need the request (the tool, the arguments, the single use, the person) come after the body is read, in the door.
 /// </summary>
-internal sealed class HubStatementReader(ConnectedApps connected, HubSettingsStore settings, HubDirectory directory, HubTokens tokens)
+internal sealed class HubStatementReader(ConnectedApps connected, HubSettingsStore settings, HubDirectory directory, HubTokens tokens, AppId thisApp)
 {
     /// <summary>The <see cref="StatementEntry.Failure"/> that says the key was wrong, not the statement.</summary>
     public const string KeyWord = "key";
@@ -72,7 +73,7 @@ internal sealed class HubStatementReader(ConnectedApps connected, HubSettingsSto
         if (settings.ActiveOrigin is not { } hub) return new(null, app, "no_hub");
         var meta = await directory.DiscoverAsync(hub, ct);
         if (!meta.Ok) return new(null, app, "hub_unreachable");
-        var read = await tokens.ValidateStatementAsync(statement, meta.Value, audience, ct);
+        var read = await tokens.ValidateStatementAsync(statement, meta.Value, audience, thisApp.Value, ct);
         if (read.Statement is not { } st) return new(null, app, read.Reason ?? "signature");
         if (app.ClientId is null || !Same(app.ClientId, st.Azp)) return new(null, app, "azp");
         return new(st, app, null);

@@ -4,12 +4,13 @@ name: docker-app
 services:
   app:
     build: .
+    # docker: the app speaks to Docker itself (docs/DECISIONS.md 65); 999 is the usual gid of the docker group, the production stack file sets the machine's real one
+    group_add: ["999"]
     restart: unless-stopped
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
       - data:/data
-      # the app speaks to Docker itself (docs/DECISIONS.md 65); its user is in a group 999 (the usual docker group), see the Dockerfile
       - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       - db

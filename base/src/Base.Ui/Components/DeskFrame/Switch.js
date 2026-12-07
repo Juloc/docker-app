@@ -1,0 +1,349 @@
+// <b-switch class="d-switch">: the app switcher of the desktop (decision 395, SHELL-03). It sits inside <b-desk> and adds modes to it, which are classes of the desk and custom properties, never a move of a window (a frame that moves in
+// the document is loaded again, so a thumbnail or a card is the REAL window, kept alive, scaled down with CSS; an overlay of the stylesheet catches every press, so the program behind it never sees one):
+//   PC     Alt+Tab, or, because a browser never gets Alt+Tab from the system, Alt+` (the key above Tab, with Shift backwards): hold Alt, press the key again and again, let go of Alt to switch, Escape cancels;
+//          Alt+O or the button of the menu bar opens the overview of all windows (arrows and Enter, a click on a window brings it forward, its close button closes it, Escape leaves).
+//   Phone  the recents button of the launcher opens the cards (sideways to browse, up to close one, a tap to open it, "close all"); a program of the launcher opens in a window of the desk that fills the screen, and the bar at its
+//          foot is the home gesture: a tap goes home, a swipe up opens the cards.
+// A program that cannot be shown in a window (no data-frame) is not a card. Without this script nothing of it shows (PAGE-01: the windows, the launcher's recents and the button's place are server markup that works without it).
+// Text is made with createElement and textContent (SEC-05); the words are what the server wrote into the element.
+const PHONE = '(max-width: 599px)';
+const MODES = ['sw-over', 'sw-cards', 'sw-app'];
+const Z0 = 5;
+const SLOP = 10;                // px a press must move before it is a swipe
+const GAP = 30;                 // px between thumbnails (the same numbers are in kit.css)
+const PAD = { x: 32, top: 28, bottom: 100 };      // the room round the thumbnails; the foot leaves the dock free
+const CLOSE_MS = 220;           // the time a card needs to leave (kit.css)
+
+const z = (win) => parseInt(win.style.zIndex, 10) || Z0;
+const round3 = (v) => Math.round(v * 1000) / 1000;
+
+class BSwitch extends HTMLElement {
+  #desk = null;
+  #work = null;
+  #strip = null;
+  #mq = null;
+  #observer = null;
+  #list = [];                   // the windows of the strip, most recent first
+  #pick = 0;                    // the chosen one: an index of the strip, or of the windows of a mode
+  #open = false;                // the strip shows (Alt is held)
+  #press = null;                // a swipe on a card, or on the home bar
+  #quiet = false;               // the click that follows a swipe is not a tap
+
+  connectedCallback() {
+    this.#desk = this.closest('b-desk');
+    this.#work = this.#desk?.querySelector('.d-work') ?? null;
+    this.#strip = this.querySelector('.d-altab');
+    if (!this.#desk || !this.#work || !this.#strip) return;
+    this.#mq = matchMedia(PHONE);
+    this.#mq.addEventListener('change', this.#resized);
+    this.#desk.addEventListener('click', this.#click);
+    this.#desk.addEventListener('pointerdown', this.#down);
+    this.#desk.addEventListener('pointermove', this.#move);
+    this.#desk.addEventListener('pointerup', this.#up);
+    this.#desk.addEventListener('pointercancel', this.#cancelPress);
+    addEventListener('keydown', this.#keydown, true);
+    addEventListener('keyup', this.#keyup, true);
+    addEventListener('blur', this.#cancel);
+    document.addEventListener('click', this.#launcher);
+    this.#work.addEventListener('scroll', this.#scrolled, { passive: true });
+    this.#observer = new MutationObserver(() => this.#fit());
+    this.#observer.observe(this.#work, { childList: true });
+  }
+
+  disconnectedCallback() {
+    this.#mq?.removeEventListener('change', this.#resized);
+    this.#desk?.removeEventListener('click', this.#click);
+    this.#desk?.removeEventListener('pointerdown', this.#down);
+    this.#desk?.removeEventListener('pointermove', this.#move);
+    this.#desk?.removeEventListener('pointerup', this.#up);
+    this.#desk?.removeEventListener('pointercancel', this.#cancelPress);
+    removeEventListener('keydown', this.#keydown, true);
+    removeEventListener('keyup', this.#keyup, true);
+    removeEventListener('blur', this.#cancel);
+    document.removeEventListener('click', this.#launcher);
+    this.#work?.removeEventListener('scroll', this.#scrolled);
+    this.#observer?.disconnect();
+  }
+
+  // ---- the windows ----
+
+  get #phone() { return this.#mq.matches; }
+  get #mode() { return MODES.find((m) => this.#desk.classList.contains(m)) ?? ''; }
+
+  // the windows, the most recent first; a phone shows only the programs that live in a frame
+  #windows() {
+    const all = this.#desk.windows().filter((w) => !this.#phone || w.hasAttribute('data-frame'));
+    return all.sort((a, b) => z(b) - z(a));
+  }
+
+  #front() { return this.#windows().find((w) => w.classList.contains('focus') && !w.classList.contains('st-min')) ?? this.#windows()[0] ?? null; }
+
+  // ---- the strip (Alt) ----
+
+  #step(dir) {
+    if (this.#mode === 'sw-over' || this.#mode === 'sw-cards') { this.#select(this.#pick + dir * (this.#mode === 'sw-cards' ? -1 : 1)); return; }
+    if (!this.#open) {
+      this.#list = this.#windows();
+      if (!this.#list.length) return;
+      this.#pick = dir > 0 ? Math.min(1, this.#list.length - 1) : this.#list.length - 1;
+      this.#open = true;
+      this.#desk.classList.add('sw-strip');
+    } else {
+      this.#pick = (this.#pick + dir + this.#list.length) % this.#list.length;
+    }
+    this.#draw();
+  }
+
+  #draw() {
+    const items = this.#list.map((win, i) => {
+      const item = document.createElement('div');
+      item.className = 'd-at' + (i === this.#pick ? ' sel' : '') + (win.classList.contains('st-min') ? ' min' : '');
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', i === this.#pick ? 'true' : 'false');
+      const icon = win.querySelector('.d-wbar .ico');
+      if (icon) item.append(icon.cloneNode(true));
+      const name = document.createElement('span');
+      name.textContent = win.getAttribute('aria-label') ?? '';
+      item.append(name);
+      return item;
+    });
+    this.#strip.replaceChildren(...items);
+  }
+
+  #commit() {
+    const win = this.#list[this.#pick];
+    this.#close();
+    if (win && win.isConnected) this.#desk.raise(win);
+  }
+
+  #close() {
+    this.#open = false;
+    this.#list = [];
+    this.#desk.classList.remove('sw-strip');
+    this.#strip.replaceChildren();
+  }
+
+  #cancel = () => { if (this.#open) this.#close(); };
+
+  // ---- the modes ----
+
+  #enter(mode) {
+    this.#close();
+    this.#leave();
+    document.querySelectorAll('.launcher [popover]:popover-open').forEach((p) => p.hidePopover());
+    this.#desk.classList.add(mode);
+    if (mode === 'sw-app') return;
+    this.#pick = Math.max(0, this.#windows().indexOf(this.#front()));
+    this.#fit();
+    this.#reveal(true);
+  }
+
+  #leave() {
+    this.#desk.classList.remove(...MODES, 'sw-empty');
+    for (const win of this.#desk.windows()) {
+      win.classList.remove('sw-sel', 'sw-out', 'sw-drag');
+      for (const p of ['order', 'opacity', '--dy']) win.style.removeProperty(p);
+    }
+    for (const p of ['--cw', '--ch', '--k']) this.#desk.style.removeProperty(p);
+  }
+
+  #home() { this.#leave(); }
+
+  #toggleOverview() {
+    if (this.#phone) return;
+    if (this.#mode === 'sw-over') this.#leave(); else this.#enter('sw-over');
+  }
+
+  // the size of a thumbnail: the whole work area at a scale that lets all windows stand in it (the phone: a card is the whole screen at about 60 %)
+  #fit() {
+    const mode = this.#mode;
+    if (mode !== 'sw-over' && mode !== 'sw-cards') return;
+    const list = this.#windows();
+    this.#desk.classList.toggle('sw-empty', list.length === 0);
+    // the cards stand with the oldest at the left (the newest is at hand); the thumbnails with the newest first
+    list.forEach((win) => { win.style.order = String((mode === 'sw-cards' ? 1 : -1) * z(win)); });
+    let cw;
+    let ch;
+    let k;
+    if (mode === 'sw-cards') {
+      cw = innerWidth;
+      ch = innerHeight;
+      k = round3(Math.min(0.62, (ch - 190) / ch));
+    } else {
+      const r = this.#work.getBoundingClientRect();
+      cw = r.width;
+      ch = r.height;
+      k = this.#fitGrid(list.length, cw, ch);
+    }
+    this.#desk.style.setProperty('--cw', Math.round(cw) + 'px');
+    this.#desk.style.setProperty('--ch', Math.round(ch) + 'px');
+    this.#desk.style.setProperty('--k', String(k));
+    this.#select(this.#pick);
+  }
+
+  // the biggest scale at which n windows fit the work area in rows and columns, never bigger than 60 %
+  #fitGrid(count, cw, ch) {
+    let best = 0.1;
+    for (let cols = 1; cols <= Math.max(1, count); cols++) {
+      const rows = Math.ceil(Math.max(1, count) / cols);
+      const k = Math.min((cw - 2 * PAD.x - (cols - 1) * GAP) / (cols * cw), (ch - PAD.top - PAD.bottom - (rows - 1) * GAP) / (rows * ch));
+      if (k > best) best = k;
+    }
+    return round3(Math.min(0.6, best));
+  }
+
+  // the chosen window wears the ring; on a phone it comes to the middle
+  #select(i) {
+    const list = this.#windows();
+    if (!list.length) { this.#pick = 0; return; }
+    this.#pick = Math.min(Math.max(i, 0), list.length - 1);
+    list.forEach((win, n) => win.classList.toggle('sw-sel', n === this.#pick));
+    if (this.#mode === 'sw-cards') this.#reveal(false);
+  }
+
+  #reveal(now) {
+    const win = this.#windows()[this.#pick];
+    if (!win || this.#mode !== 'sw-cards') return;
+    const k = parseFloat(this.#desk.style.getPropertyValue('--k')) || 0.6;
+    const left = win.offsetLeft + (win.offsetWidth * k) / 2 - this.#work.clientWidth / 2;
+    this.#work.scrollTo({ left, behavior: now ? 'instant' : 'smooth' });
+  }
+
+  // the cards: the one in the middle is the chosen one, wherever the finger left it
+  #scrolled = () => {
+    if (this.#mode !== 'sw-cards') return;
+    const mid = this.#work.getBoundingClientRect().left + this.#work.clientWidth / 2;
+    let best = -1;
+    let gap = Infinity;
+    this.#windows().forEach((win, i) => {
+      const r = win.getBoundingClientRect();
+      const d = Math.abs(r.left + r.width / 2 - mid);
+      if (d < gap) { gap = d; best = i; }
+    });
+    if (best < 0 || best === this.#pick) return;
+    this.#pick = best;
+    this.#windows().forEach((win, i) => win.classList.toggle('sw-sel', i === best));
+  };
+
+  // a window is chosen: it comes to the front; a phone then shows it full screen
+  #activate(win) {
+    this.#desk.raise(win);
+    if (this.#phone) this.#enter('sw-app'); else this.#leave();
+  }
+
+  #closeCard(win, quick) {
+    const done = () => { if (win.isConnected) this.#desk.closeWindow(win); };
+    if (quick || matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
+    win.classList.add('sw-out');
+    setTimeout(done, CLOSE_MS);
+  }
+
+  // ---- the events ----
+
+  #resized = () => { if (this.#mode) this.#leave(); this.#close(); };
+
+  #keydown = (e) => {
+    if (e.key === 'Escape') {
+      if (this.#open) { e.preventDefault(); this.#close(); } else if (this.#mode === 'sw-over' || this.#mode === 'sw-cards') { e.preventDefault(); this.#leave(); }
+      return;
+    }
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'Tab' || e.code === 'Backquote')) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.#step(e.shiftKey ? -1 : 1);
+      return;
+    }
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyO') {
+      e.preventDefault();
+      this.#toggleOverview();
+      return;
+    }
+    if (this.#mode !== 'sw-over' && this.#mode !== 'sw-cards') return;
+    const win = this.#windows()[this.#pick];
+    const side = this.#mode === 'sw-cards' ? -1 : 1;      // the cards run the other way: the list is the newest first, the cards the oldest first
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); this.#select(this.#pick - side); } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); this.#select(this.#pick + side); } else if (e.key === 'Enter' && win) { e.preventDefault(); this.#activate(win); } else if ((e.key === 'Delete' || e.key === 'Backspace') && win) { e.preventDefault(); this.#closeCard(win, true); }
+  };
+
+  // letting go of Alt switches (and keeps the browser's menu bar from taking the key)
+  #keyup = (e) => {
+    if (e.key === 'Alt' && this.#open) { e.preventDefault(); this.#commit(); }
+  };
+
+  #click = (e) => {
+    const control = e.target.closest('[data-switch]');
+    if (control) {
+      e.preventDefault();
+      const what = control.dataset.switch;
+      if (what === 'overview') this.#toggleOverview();
+      else if (what === 'clear') for (const win of this.#windows()) this.#closeCard(win, false);
+      else if (what === 'home') { if (this.#quiet) this.#quiet = false; else this.#home(); }
+      return;
+    }
+    const mode = this.#mode;
+    if (mode !== 'sw-over' && mode !== 'sw-cards') return;
+    if (this.#quiet) { this.#quiet = false; return; }
+    if (e.target.closest('[data-act]')) return;           // the close button of a thumbnail is the desk's own
+    const win = e.target.closest('.d-work > .d-win');
+    if (win) { e.preventDefault(); this.#activate(win); } else if (!e.target.closest('.d-bar, .d-dock, .d-switch')) this.#leave();
+  };
+
+  // on a phone: the recents button opens the cards instead of its popover, and a program of the launcher opens in a window
+  #launcher = (e) => {
+    if (!(e.target instanceof Element) || !this.#phone) return;
+    if (e.target.closest('button[popovertarget="l-recents"]')) { e.preventDefault(); this.#enter('sw-cards'); return; }
+    const link = e.target.closest('.launcher a[data-frame]');
+    if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (this.#desk.openLink(link)) {
+      e.preventDefault();
+      this.#enter('sw-app');
+    }
+  };
+
+  // ---- swipes: up on a card closes it, up on the home bar opens the cards ----
+
+  #down = (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const bar = e.target.closest('[data-switch="home"]');
+    const card = this.#mode === 'sw-cards' ? e.target.closest('.d-work > .d-win') : null;
+    if (!bar && !card) return;
+    this.#press = { win: card, bar: !!bar, id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, up: false };
+  };
+
+  #move = (e) => {
+    const p = this.#press;
+    if (!p || p.id !== e.pointerId) return;
+    const dx = e.clientX - p.x;
+    const dy = e.clientY - p.y;
+    if (!p.up && dy < -SLOP && Math.abs(dy) > Math.abs(dx)) p.up = true;
+    if (p.up && p.win) {
+      p.win.classList.add('sw-drag');
+      p.win.style.setProperty('--dy', dy + 'px');
+      p.win.style.opacity = String(Math.max(0.3, 1 + dy / innerHeight));
+    }
+  };
+
+  #up = (e) => {
+    const p = this.#press;
+    if (!p || p.id !== e.pointerId) return;
+    this.#press = null;
+    const dy = e.clientY - p.y;
+    const speed = Math.abs(dy) / Math.max(1, e.timeStamp - p.t);
+    if (p.up) this.#quiet = true;
+    setTimeout(() => { this.#quiet = false; }, 120);        // the click that follows a swipe comes at once; a tap after it is a tap
+    if (p.bar && p.up && -dy > 24) { this.#enter('sw-cards'); return; }
+    if (!p.win || !p.up) return;
+    const k = parseFloat(this.#desk.style.getPropertyValue('--k')) || 0.6;
+    p.win.classList.remove('sw-drag');
+    if (-dy > innerHeight * k * 0.22 || speed > 0.6) this.#closeCard(p.win, false);
+    else { p.win.style.removeProperty('--dy'); p.win.style.removeProperty('opacity'); }
+  };
+
+  #cancelPress = (e) => {
+    const p = this.#press;
+    if (!p || p.id !== e.pointerId) return;
+    this.#press = null;
+    if (p.win) { p.win.classList.remove('sw-drag'); p.win.style.removeProperty('--dy'); p.win.style.removeProperty('opacity'); }
+  };
+}
+
+customElements.define('b-switch', BSwitch);

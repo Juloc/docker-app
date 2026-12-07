@@ -23,6 +23,7 @@ public static class DockerServices
         services.AddSingleton<ComposeCli>();
         services.AddSingleton<StackFiles>();
         services.AddSingleton<StackStore>();
+        services.AddSingleton<ExceptionStore>();
         services.AddSingleton<HistoryLog>();
         services.AddSingleton<HistoryStore>();
         services.AddSingleton<CopyStore>();

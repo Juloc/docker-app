@@ -15,12 +15,19 @@ public class ComposeCheckTests
         return new() { ["services"] = new Dictionary<string, object?> { ["web"] = service } };
     }
 
+    /// <summary>Grants of every kind, as wide as they can be made: what no exception can allow stays refused even with all of them (decision 71).</summary>
+    private static readonly StackException[] EveryGrant =
+    [
+        new("bind_mount", "/", "/x", Below: true), new("bind_mount", "/etc", "/etc", Below: true), new("cap_add", "ALL"), new("device", "/dev"), new("security_opt", "seccomp=unconfined"), new("port", "80"),
+        new("network_mode", "host"), new("socket", "/var/run/docker.sock"),
+    ];
+
     private static Dictionary<string, object?> F(params (string, object?)[] pairs) => pairs.ToDictionary(p => p.Item1, p => p.Item2);
 
-    private static CheckResult Check(object config, string stack = "web", IEnumerable<string>? allow = null, IEnumerable<string>? reserved = null, IEnumerable<string>? external = null, IEnumerable<int>? ports = null) =>
-        ComposeCheck.Run(JsonSerializer.Serialize(config), new ComposeContext(stack, (reserved ?? []).ToHashSet(), (allow ?? []).ToHashSet(), (external ?? ComposeContext.DefaultExternal).ToHashSet(), ports is null ? null : ports.ToHashSet()));
+    private static CheckResult Check(object config, string stack = "web", IEnumerable<StackException>? allow = null, IEnumerable<string>? reserved = null, IEnumerable<string>? external = null, IEnumerable<int>? ports = null) =>
+        ComposeCheck.Run(JsonSerializer.Serialize(config), new ComposeContext(stack, (reserved ?? []).ToHashSet(), (allow ?? []).ToList(), (external ?? ComposeContext.DefaultExternal).ToHashSet(), ports is null ? null : ports.ToHashSet()));
 
-    private static string[] Codes(object config, string stack = "web", IEnumerable<string>? allow = null, IEnumerable<string>? reserved = null, IEnumerable<string>? external = null, IEnumerable<int>? ports = null) =>
+    private static string[] Codes(object config, string stack = "web", IEnumerable<StackException>? allow = null, IEnumerable<string>? reserved = null, IEnumerable<string>? external = null, IEnumerable<int>? ports = null) =>
         [.. Check(config, stack, allow, reserved, external, ports).Refusals.Select(f => f.Code)];
 
     private static Dictionary<string, object?> Port(object published, string? hostIp = null)
@@ -64,10 +71,10 @@ public class ComposeCheckTests
         var sock = F(("type", "bind"), ("source", "/var/run/docker.sock"), ("target", "/s"));
         Assert.Equal(["web:bind_mount"], Codes(Svc(F(("volumes", new[] { bind })))));
         Assert.Equal(["web:docker_socket"], Codes(Svc(F(("volumes", new[] { sock })))));
-        Assert.Equal(["web:docker_socket"], Codes(Svc(F(("volumes", new[] { sock }))), allow: ["docker_socket", "docker_socket:/var/run/docker.sock"]));     // no exception for this
+        Assert.Equal(["web:docker_socket"], Codes(Svc(F(("volumes", new[] { sock }))), allow: [new("bind_mount", "/var/run/docker.sock", "/s")]));         // a folder exception is not the socket's
         Assert.Empty(Codes(Svc(F(("volumes", new[] { sock }))), stack: "docker-app"));
         Assert.Equal(["web:bind_mount"], Codes(Svc(F(("volumes", new[] { bind }))), stack: "docker-app"));                                                 // the socket is the one host path
-        Assert.Empty(Codes(Svc(F(("volumes", new[] { bind }))), allow: ["bind_mount:/etc"]));                                                              // the exception of priority 2
+        Assert.Empty(Codes(Svc(F(("volumes", new[] { bind }))), allow: [new("bind_mount", "/etc", "/h")]));                                                  // the exception of slice 3c (decision 71)
         Assert.Equal(["web:volume_type"], Codes(Svc(F(("volumes", new[] { F(("type", "npipe"), ("source", "x"), ("target", "y")) })))));
         Assert.Contains("web:root_with_bind", Codes(Svc(F(("user", "0:0"), ("volumes", new[] { bind })))));
     }
@@ -79,14 +86,14 @@ public class ComposeCheckTests
     public void Build_volumes_from_and_env_file_are_refused_and_no_exception_allows_them(string key)
     {
         object value = key switch { "build" => F(("context", "."), ("additional_contexts", F(("x", "/etc")))), "volumes_from" => new[] { "db" }, _ => new[] { "x.env" } };
-        Assert.Equal(["web:" + key], Codes(Svc(F((key, value))), allow: ["build", "volumes_from", "env_file", "key_build"]));
+        Assert.Equal(["web:" + key], Codes(Svc(F((key, value))), allow: EveryGrant));
     }
 
     [Fact]
-    public void Every_key_that_is_not_known_is_refused_and_an_exception_names_it()
+    public void Every_key_that_is_not_known_is_refused_and_no_exception_names_it()
     {
         Assert.Equal(["web:key_gpus", "web:key_runtime"], Codes(Svc(F(("runtime", "nvidia"), ("gpus", "all")))));
-        Assert.Empty(Codes(Svc(F(("runtime", "nvidia"))), allow: ["key_runtime"]));
+        Assert.Equal(["web:key_runtime"], Codes(Svc(F(("runtime", "nvidia"))), allow: EveryGrant));        // an exception is of a kind (decision 71); a key is none
         Assert.Equal(["file:top_include"], Codes(F(("services", F()), ("include", new[] { "/etc/x.yml" }))));
         Assert.Equal(["web:key_deploy_placement"], Codes(Svc(F(("deploy", F(("resources", F(("limits", F(("cpus", "1"))))), ("placement", F())))))));
         Assert.Empty(Codes(Svc(F(("x-note", "free")))));
@@ -95,12 +102,11 @@ public class ComposeCheckTests
     [Fact]
     public void A_service_may_not_join_another_ones_network_pid_or_ipc_nor_use_any_mode_but_a_plain_one()
     {
-        var every = new[] { "network_mode_container", "network_mode_host", "network_mode_other", "pid_host", "ipc_host" };
         foreach (var (key, value, rule) in new[] { ("network_mode", "container:julos", "network_mode_container"), ("network_mode", "service:db", "network_mode_container"), ("pid", "container:julos", "pid_host"),
                                                    ("pid", "service:db", "pid_host"), ("ipc", "container:x", "ipc_host"), ("ipc", "shareable", "ipc_host"), ("network_mode", "host", "network_mode_host"), ("network_mode", "somewhere", "network_mode_other") })
             Assert.Equal(["web:" + rule], Codes(Svc(F((key, value)))));
-        Assert.Equal(["web:network_mode_container"], Codes(Svc(F(("network_mode", "container:julos"))), allow: every));        // no exception for the ones that join another container
-        Assert.Equal(["web:pid_host"], Codes(Svc(F(("pid", "container:julos"))), allow: every));
+        Assert.Equal(["web:network_mode_container"], Codes(Svc(F(("network_mode", "container:julos"))), allow: EveryGrant));        // no exception for the ones that join another container
+        Assert.Equal(["web:pid_host"], Codes(Svc(F(("pid", "container:julos"))), allow: EveryGrant));
         Assert.Empty(Codes(Svc(F(("network_mode", "none")))));
         Assert.Empty(Codes(Svc(F(("network_mode", "bridge")))));
         Assert.Empty(Codes(new Dictionary<string, object?> { ["services"] = F(("web", F(("image", "x:1"), ("network_mode", "backend")))), ["networks"] = F(("backend", F())) }));
@@ -110,19 +116,18 @@ public class ComposeCheckTests
     public void Volumes_and_networks_of_a_protected_stack_cannot_be_named_and_odd_drivers_are_refused()
     {
         string[] reserved = ["julos", "caddy"];
-        string[] every = ["volume_of_reserved", "network_of_reserved", "volume_driver", "network_driver"];
         Dictionary<string, object?> With(string key, object value) => F(("services", F()), (key, value));
-        Assert.Equal(["julos_data:volume_of_reserved"], Codes(With("volumes", F(("julos_data", F(("name", "julos_data"))))), reserved: reserved, allow: every));
-        Assert.Equal(["mine:volume_of_reserved"], Codes(With("volumes", F(("mine", F(("name", "caddy-data"))))), reserved: reserved, allow: every));
-        Assert.Equal(["x:network_of_reserved"], Codes(With("networks", F(("x", F(("name", "julos_default"))))), reserved: reserved, allow: every));
-        Assert.Equal(["v:volume_driver_opts"], Codes(With("volumes", F(("v", F(("driver", "local"), ("driver_opts", F(("type", "none"), ("device", "/"), ("o", "bind"))))))), allow: every));
-        Assert.Equal(["v:volume_driver"], Codes(With("volumes", F(("v", F(("driver", "nfs"))))), allow: every));
-        Assert.Equal(["n:network_driver"], Codes(With("networks", F(("n", F(("driver", "macvlan"))))), allow: every));
+        Assert.Equal(["julos_data:volume_of_reserved"], Codes(With("volumes", F(("julos_data", F(("name", "julos_data"))))), reserved: reserved, allow: EveryGrant));
+        Assert.Equal(["mine:volume_of_reserved"], Codes(With("volumes", F(("mine", F(("name", "caddy-data"))))), reserved: reserved, allow: EveryGrant));
+        Assert.Equal(["x:network_of_reserved"], Codes(With("networks", F(("x", F(("name", "julos_default"))))), reserved: reserved, allow: EveryGrant));
+        Assert.Equal(["v:volume_driver_opts"], Codes(With("volumes", F(("v", F(("driver", "local"), ("driver_opts", F(("type", "none"), ("device", "/"), ("o", "bind"))))))), allow: EveryGrant));
+        Assert.Equal(["v:volume_driver"], Codes(With("volumes", F(("v", F(("driver", "nfs"))))), allow: EveryGrant));
+        Assert.Equal(["n:network_driver"], Codes(With("networks", F(("n", F(("driver", "macvlan"))))), allow: EveryGrant));
         Assert.Empty(Codes(F(("services", F()), ("volumes", F(("data", F(("name", "web_data"))))), ("networks", F(("proxy", F(("name", "proxy"), ("external", true)))))), reserved: reserved));
         var named = (string n) => new Dictionary<string, object?> { ["services"] = F(("a", F(("image", "x:1"), ("container_name", n)))) };
-        Assert.Equal(["a:container_name"], Codes(named("julos"), allow: ["container_name"], reserved: reserved));          // a reserved name: no exception
+        Assert.Equal(["a:container_name"], Codes(named("julos"), allow: EveryGrant, reserved: reserved));            // a reserved name: no exception
         Assert.Equal(["a:container_name"], Codes(named("mine"), reserved: reserved));
-        Assert.Empty(Codes(named("mine"), allow: ["container_name"], reserved: reserved));
+        Assert.Equal(["a:container_name"], Codes(named("mine"), allow: EveryGrant, reserved: reserved));                   // a name is no kind of exception
     }
 
     [Fact]
@@ -145,18 +150,18 @@ public class ComposeCheckTests
     public void An_external_network_or_volume_needs_a_place_in_the_list_and_the_special_networks_are_never_ours()
     {
         Dictionary<string, object?> Ext(Dictionary<string, object?>? more = null) => new() { ["services"] = F(), ["networks"] = F(("n", F(("name", "n"), ("external", true)).Concat(more ?? []).ToDictionary(p => p.Key, p => p.Value))) };
-        Assert.Equal(["n:external_not_allowed"], Codes(Ext(), allow: ["external_not_allowed"]));
+        Assert.Equal(["n:external_not_allowed"], Codes(Ext(), allow: EveryGrant));
         Assert.Empty(Codes(Ext(), external: ["n"]));
-        Assert.Equal(["v:external_not_allowed"], Codes(F(("services", F()), ("volumes", F(("v", F(("name", "v"), ("external", true)))))), allow: ["external_not_allowed"]));
+        Assert.Equal(["v:external_not_allowed"], Codes(F(("services", F()), ("volumes", F(("v", F(("name", "v"), ("external", true)))))), allow: EveryGrant));
         foreach (var name in new[] { "host", "none", "bridge", "default" })
         {
-            Assert.Equal(["n:network_name"], Codes(F(("services", F()), ("networks", F(("n", F(("name", name)))))), allow: ["network_name"], external: [name]));
-            Assert.Equal([name + ":network_name"], Codes(F(("services", F()), ("networks", F((name, F(("name", "mine")))))), allow: ["network_name"]));
+            Assert.Equal(["n:network_name"], Codes(F(("services", F()), ("networks", F(("n", F(("name", name)))))), allow: EveryGrant, external: [name]));
+            Assert.Equal([name + ":network_name"], Codes(F(("services", F()), ("networks", F((name, F(("name", "mine")))))), allow: EveryGrant));
         }
         foreach (var (field, value) in new (string, object)[] { ("aliases", new[] { "julos" }), ("ipv4_address", "10.0.0.5"), ("ipv6_address", "fd00::5"), ("link_local_ips", new[] { "169.254.0.1" }) })
         {
             var cfg = new Dictionary<string, object?> { ["services"] = F(("web", F(("image", "x:1"), ("networks", F(("n", F((field, value)))))))), ["networks"] = F(("n", F(("name", "n"), ("external", true)))) };
-            Assert.Equal(["web:external_network_attach"], Codes(cfg, allow: ["external_network_attach"], external: ["n"]));
+            Assert.Equal(["web:external_network_attach"], Codes(cfg, allow: EveryGrant, external: ["n"]));
         }
         Assert.Empty(Codes(new Dictionary<string, object?> { ["services"] = F(("web", F(("image", "x:1"), ("networks", F(("n", null)))))), ["networks"] = F(("n", F(("name", "n"), ("external", true)))) }, external: ["n"]));
         Assert.Empty(Codes(new Dictionary<string, object?> { ["services"] = F(("web", F(("image", "x:1"), ("networks", F(("own", F(("aliases", new[] { "web" })))))))), ["networks"] = F(("own", F())) }));    // an alias on a network of the stack itself is fine
@@ -171,11 +176,11 @@ public class ComposeCheckTests
         Assert.Equal(["web:port_low"], Codes(Port(81)));
         Assert.Equal(["web:port_reserved"], Codes(Port(5432)));
         Assert.Equal(["web:port_reserved"], Codes(Port("8100-8110")));                                      // 8104 lies inside the range
-        Assert.Empty(Codes(Port(81), allow: ["port:81"]));
-        Assert.Equal(["web:port_reserved"], Codes(Port(80), allow: ["port:81"]));                           // an exception is for that port only
-        Assert.Equal(["web:port_reserved"], Codes(Port(80), allow: ["port_low", "port_reserved"]));
+        Assert.Empty(Codes(Port(81), allow: [new("port", "81")]));
+        Assert.Equal(["web:port_reserved"], Codes(Port(80), allow: [new("port", "81")]));                   // an exception is for that port only
+        Assert.Equal(["web:port_reserved"], Codes(Port(80), allow: [new("port", "8080")]));
         Assert.Equal(["web:host_ip"], Codes(Port(9000, "10.0.0.5")));
-        Assert.Empty(Codes(Port(9000, "10.0.0.5"), allow: ["host_ip:10.0.0.5"]));
+        Assert.Equal(["web:host_ip"], Codes(Port(9000, "10.0.0.5"), allow: [new("port", "9000")]));                  // no exception for an address of the machine
         Assert.Equal(["web:port_reserved"], Codes(Port(9000), ports: [9000]));
         Assert.Equal(["web:port_unreadable"], Codes(Port("${PORT}")));
         Assert.Empty(Codes(Svc(F(("ports", new[] { F(("target", 80), ("protocol", "tcp")) })))));              // no published port: nothing on the host
@@ -188,7 +193,7 @@ public class ComposeCheckTests
     public void Labels_cannot_spoof_compose_or_the_app_and_the_file_level_labels_too()
     {
         foreach (var key in new[] { "com.docker.compose.project", "io.julos.kind", "com.docker.x" })
-            Assert.Equal(["web:label_reserved"], Codes(Svc(F(("labels", F((key, "x"))))), allow: ["label_reserved"]));
+            Assert.Equal(["web:label_reserved"], Codes(Svc(F(("labels", F((key, "x"))))), allow: EveryGrant));
         Assert.Equal(["v:label_reserved"], Codes(F(("services", F()), ("volumes", F(("v", F(("labels", F(("io.julos.kind", "x"))))))))));
         Assert.Empty(Codes(Svc(F(("labels", F(("traefik.enable", "true")))))));
     }
@@ -231,14 +236,6 @@ public class ComposeCheckTests
     {
         Assert.Equal(["k:secrets_from_host"], Codes(F(("services", F()), ("secrets", F(("k", F(("file", "/etc/shadow"))))))));
         Assert.Equal(["k:configs_from_host"], Codes(F(("services", F()), ("configs", F(("k", F(("environment", "HOME"))))))));
-    }
-
-    [Fact]
-    public void An_exception_the_owner_named_holds_for_that_exact_thing_only()
-    {
-        var other = Svc(F(("volumes", new[] { F(("type", "bind"), ("source", "/etc"), ("target", "/s")) })));
-        Assert.Equal(["web:bind_mount"], Codes(other, allow: ["bind_mount:/var/lib"]));
-        Assert.Empty(Codes(other, allow: ["bind_mount:/etc"]));
     }
 
     [Fact]

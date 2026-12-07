@@ -21,7 +21,7 @@ namespace DockerApp;
 /// it runs: its own stack is the core program's, <c>self_update_by_core_program</c>).
 /// </summary>
 public sealed partial class DeployDesk(
-    ComposeCli compose, StackFiles files, StackStore stacks, HistoryLog history, NpgsqlDataSource db, HealthFile healthFile, HealthProbe probe, GuardTiming timing,
+    ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, HistoryLog history, NpgsqlDataSource db, HealthFile healthFile, HealthProbe probe, GuardTiming timing,
     DockerAccess docker, ActionRunner actions, MachineSnapshot machine, AuditStore audit, IHostApplicationLifetime lifetime, TimeProvider time, ILogger<DeployDesk> log)
 {
     public const string StartEvent = "deploy.start", AcceptedEvent = "deploy.accepted", OkEvent = "deploy.ok", FailedEvent = "deploy.failed", RolledBackEvent = "deploy.rolled_back", RollbackFailedEvent = "deploy.rollback_failed";
@@ -149,7 +149,9 @@ public sealed partial class DeployDesk(
         if (config.Code is "unavailable" or "timeout") return (null, ComposeFailure(config));
         if (!config.Ok) return (null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file."));
         CheckResult check;
-        try { check = ComposeCheck.Run(config.Output, ComposeContext.For(stack, Protected)); }
+        IReadOnlyList<StackException> grants;
+        await using (var tx = await SqlTx.BeginAsync(db, ct)) grants = await exceptions.GrantsAsync(tx, stack, ct);
+        try { check = ComposeCheck.Run(config.Output, ComposeContext.For(stack, Protected, grants)); }
         catch (System.Text.Json.JsonException) { return (null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file.")); }
         return check.Ok ? (ComposeCheck.Images(config.Output), null) : (null, Unsafe(check.Refusals));
     }

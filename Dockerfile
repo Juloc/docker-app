@@ -38,10 +38,8 @@ ENV ASPNETCORE_HTTP_PORTS=8080 BASE_DATA=/data
 ENV DOTNET_gcServer=0 DOTNET_gcConcurrent=0 DOTNET_GCConserveMemory=7 DOTNET_GCHeapHardLimit=0xC000000 DOTNET_GCgen0size=0x400000 DOTNET_TieredPGO=0
 # What the Compose file does not say lives here (OPS-02): the user, the owner of the data folder, the health check, the start command.
 # its own user id (10020), not the runtime image's shared one
-# The Docker socket: 999 is the usual group id of the docker group on a host, so the user joins a group of that number (a stack that knows the real number says it with group_add, as deploy/stack does).
 # /data/stacks: the files of every stack's version (compose.yml and .env, 0600), written before each `docker compose` call
-RUN useradd --uid 10020 --no-create-home --shell /usr/sbin/nologin dockerapp && mkdir -p /data/stacks && chown -R 10020 /data \
- && (getent group 999 >/dev/null || groupadd --gid 999 dockersock) && usermod --append --groups "$(getent group 999 | cut -d: -f1)" dockerapp
+RUN useradd --uid 10020 --no-create-home --shell /usr/sbin/nologin dockerapp && mkdir -p /data/stacks && chown -R 10020 /data
 USER 10020
 EXPOSE 8080
 # healthy means the server answers /api/health with 200, which needs the database too (OPS-04). The runtime image has no curl or wget, so bash asks over
