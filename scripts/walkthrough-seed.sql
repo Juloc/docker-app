@@ -15,3 +15,15 @@ insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, link
 insert into app_connections (id, origin, kind, name, base_url, key_sealed, scopes, app_id, signin_issuer, ai_base, linked_at) values
   ('00000000-0000-7000-8000-0000000000d1', 'https://hub.example', 'hub', 'hub.example', 'https://hub.example', null, array['ai', 'signin'], 'app-seed-1', 'https://hub.example', 'https://ai.example', now() - interval '2 days'),
   ('00000000-0000-7000-8000-0000000000d2', 'https://notes.example', 'app', 'notes.example', 'https://notes.example', null, array['notes.read'], 'app-seed-2', null, null, now() - interval '5 hours');
+
+-- The history (slice 3a, /history): a copy that can still be put back, one that has expired, and lines of a person, an AI, a failure, an action that is still running and one of the update window. Made-up names and paths.
+insert into copies (id, kind, target, path, size_bytes, sha256, created_at, expires_at, removed_at) values
+  ('00000000-0000-7000-8000-0000000000e1', 'volume', 'demo_cache', '/backup/vol-demo_cache-20261206-101500-0000000e.tar.gz', 52428800, repeat('a', 64), now() - interval '1 day', now() + interval '6 days', null),
+  ('00000000-0000-7000-8000-0000000000e2', 'volume', 'old_scratch', '/backup/vol-old_scratch-20261120-090000-0000000f.tar.gz', 1048576, repeat('b', 64), now() - interval '17 days', now() - interval '10 days', now() - interval '10 days');
+insert into history (at, who_kind, who_id, chat, action, stack, target, result, copy_id, undo_state) values
+  (now() - interval '1 day', 'person', 'ines', null, 'volume.delete', 'demo', 'demo_cache', 'ok', '00000000-0000-7000-8000-0000000000e1', 'available'),
+  (now() - interval '17 days', 'ai', 'assistant', 'cleanup of old data', 'volume.delete', null, 'old_scratch', 'ok', '00000000-0000-7000-8000-0000000000e2', 'expired'),
+  (now() - interval '3 hours', 'person', 'ines', null, 'container.remove', 'shop', 'shop-api-1', 'container_running', null, null),
+  (now() - interval '2 hours', 'person', 'noor', null, 'container.restart', 'demo', 'demo-web-1', 'ok', null, null),
+  (now() - interval '5 hours', 'window', '', null, 'stack.update', 'demo', 'demo', 'running', null, null),
+  (now() - interval '1 hour', 'window', '', null, 'container.start', 'demo', 'demo-db-1', 'ok', null, null);
