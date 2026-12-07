@@ -6,11 +6,11 @@ namespace DockerApp.Stacks;
 /// <summary>
 /// One thing a stack may do although the check refuses it (decision 71). The same record says what a refusal NEEDS (<see cref="Below"/> false) and what the owner GRANTED. <see cref="Value"/> is, by <see cref="Kind"/>: the host path of a
 /// <c>bind_mount</c> (with <see cref="Target"/>, the path in the container, and <see cref="ReadOnly"/>), the name of a <c>cap_add</c> (upper case, without <c>CAP_</c>), the path of a <c>device</c>, the value of a <c>security_opt</c>, the host
-/// <c>port</c>, the <c>network_mode</c> <c>host</c>, or the path of the Docker <c>socket</c>.
+/// <c>port</c>, the <c>network_mode</c> <c>host</c>, the path of the Docker <c>socket</c>, or a fixed <c>container_name</c> (decision 80).
 /// </summary>
 public sealed record StackException(string Kind, string Value, string? Target = null, bool ReadOnly = false, bool Below = false)
 {
-    public static readonly string[] Kinds = ["bind_mount", "cap_add", "device", "security_opt", "port", "network_mode", "socket"];
+    public static readonly string[] Kinds = ["bind_mount", "cap_add", "device", "security_opt", "port", "network_mode", "socket", "container_name"];
 
     /// <summary>The words of the kind, for a text key and for the history.</summary>
     public string Short => Kind + " " + Value + (Target is null ? "" : " -> " + Target) + (ReadOnly ? " ro" : Kind == "bind_mount" ? " rw" : "") + (Below ? " and below" : "");
@@ -27,6 +27,8 @@ public sealed partial record NewException(string Stack, string Kind, string Valu
 {
     [GeneratedRegex(@"^[A-Z][A-Z0-9_]{0,40}\z")] private static partial Regex CapName();
     [GeneratedRegex(@"^[A-Za-z0-9_.=:/,@-]{1,200}\z")] private static partial Regex OptionText();
+
+    [GeneratedRegex(@"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}\z")] private static partial Regex ContainerName();
 
     private static bool Absolute(string path) => path.Length is > 0 and <= 500 && path[0] == '/' && !path.Contains('\0') && !path.Any(char.IsControl);
 
@@ -56,6 +58,9 @@ public sealed partial record NewException(string Stack, string Kind, string Valu
                 break;
             case "port":
                 if (!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port) || port is < 1 or > 65535) v.Fail("value", Validator.NotValid);
+                break;
+            case "container_name":
+                if (!ContainerName().IsMatch(value)) v.Fail("value", Validator.NotValid);
                 break;
             case "network_mode":
                 if (value != "host") v.Fail("value", Validator.NotValid);

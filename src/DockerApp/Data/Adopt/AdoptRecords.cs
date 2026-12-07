@@ -62,8 +62,8 @@ public sealed record AdoptDetail(AdoptRow Row, string Compose, IReadOnlyList<Fin
 
 public sealed record AdoptName(string Name);
 
-/// <summary>What the owner decided on the page of a project: the kind, a note, and the fingerprint of what was shown.</summary>
-public sealed record AdoptInput(string Name, string Kind, string Note, string Seen)
+/// <summary>What the owner decided on the page of a project: the kind, a note, and the fingerprint of what was shown. <see cref="WithExceptions"/>: also allow, as exceptions of this stack, everything the check refused that an exception can allow (decision 80; a person in the browser only).</summary>
+public sealed record AdoptInput(string Name, string Kind, string Note, string Seen, bool WithExceptions = false)
 {
     public Base.Core.Error? Check()
     {

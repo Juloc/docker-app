@@ -116,7 +116,7 @@ public sealed class AdoptOnePage(ReadAdoptable read, AdoptStack adopt) : Page
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(adopt, new AdoptInput(c.Route("name") ?? "", form.Get("kind"), form.Get("note"), form.Get("seen")));
+        var result = await c.Run(adopt, new AdoptInput(c.Route("name") ?? "", form.Get("kind"), form.Get("note"), form.Get("seen"), form.Get("with") == "1"));
         return result.Ok ? PageResult.Redirect("/stacks/" + result.Value.Name, "adopt.done") : Failed(result.Error!);
     }
 
@@ -132,16 +132,22 @@ public sealed class AdoptOnePage(ReadAdoptable read, AdoptStack adopt) : Page
         var main = new El(Tag.Div, new El(Tag.Section, head, file).Class("panel")).Class("stack");
 
         var side = new El(Tag.Div, AdoptBodies.Check(d, _canWrite ? _name : null)).Class("stack").Class("dk-first");
-        if (_canWrite && !d.Row.Blocked)
+        // decision 80: when every refusal can be allowed by an exception (and nothing else blocks), one click grants them all and takes the stack over; the sentences say what the stack may do then
+        var needs = d.Refusals.Select(f => f.Needs).ToList();
+        var oneClick = d.Blockers.Count == 0 && needs.Count > 0 && needs.All(n => n is not null);
+        if (_canWrite && (!d.Row.Blocked || oneClick))
         {
+            var grants = oneClick ? needs.Select(n => n!).DistinctBy(n => n.Short).ToList() : [];
+            var take = oneClick ? "adopt.take_with" : "adopt.take";
             side.Add(new El(Tag.Section,
                 new El(Tag.Div, new El(Tag.Span, new T("adopt.decide"))).Class("dk-dpanel-h"),
                 new El(Tag.Div,
-                    new Form("/adopt/" + _name,
+                    new Form("/adopt/" + _name, [
                         new HiddenField("seen", d.Seen),
+                        .. oneClick ? new IComponent[] { new HiddenField("with", "1"), new El(Tag.P, new T("adopt.with_intro")), new El(Tag.Ul, [.. grants.Select(g => (IComponent)new El(Tag.Li, DockerApp.Exceptions.ExceptionBodies.Sentence(g)))]) } : [],
                         new FormSelect("kind", "adopt.kind", Form, [new("foreign", "kind.foreign"), new("family", "kind.family"), new("core", "kind.core")], d.Row.Kind).Hint("adopt.kind_hint"),
                         new FormControl("note", "adopt.note", Form, maxLength: 500).Hint("adopt.note_hint"),
-                        new El(Tag.Div, new Button("adopt.take", ButtonKind.Primary) { IconName = "check" }).Class("form-actions")),
+                        new El(Tag.Div, new Button(take, ButtonKind.Primary) { IconName = "check" }).Class("form-actions")]),
                     new El(Tag.P, new T("adopt.way_back")).Class("field-hint")).Class("dk-pad")).Class("panel").Class("dk-decide"));
         }
         else if (d.Row.Blocked) side.Add(new Notice("danger", new T("adopt.cannot")));

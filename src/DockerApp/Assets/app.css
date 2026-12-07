@@ -87,6 +87,10 @@
   .shell-tabs .tab:not([data-nav="/"], [data-nav="/stacks"], [data-nav="/containers"], [data-nav="/updates"], [data-nav="/more"]) { display: none; }
 }
 @media (max-width: 899px) {
+  /* a page whose own place the bar hides (History, Settings, Images, ...) is marked on "More", the way the pages in its Also list are (decision 80) */
+  .shell-tabs:has(.tab[aria-current="page"]:not([data-nav="/"], [data-nav="/stacks"], [data-nav="/containers"], [data-nav="/updates"], [data-nav="/more"])) .tab[data-nav="/more"] { color: var(--accent-ink); font-weight: 600; border-color: var(--accent); background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface); }
+}
+@media (max-width: 899px) {
   /* the labels the base writes but hides in the pill: shown under the icons */
   .pill .tab { width: 64px; height: 54px; align-content: center; gap: 1px; }
   .pill .tab-pill { height: 24px; }

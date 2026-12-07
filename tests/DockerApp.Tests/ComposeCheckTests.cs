@@ -125,9 +125,22 @@ public class ComposeCheckTests
         Assert.Equal(["n:network_driver"], Codes(With("networks", F(("n", F(("driver", "macvlan"))))), allow: EveryGrant));
         Assert.Empty(Codes(F(("services", F()), ("volumes", F(("data", F(("name", "web_data"))))), ("networks", F(("proxy", F(("name", "proxy"), ("external", true)))))), reserved: reserved));
         var named = (string n) => new Dictionary<string, object?> { ["services"] = F(("a", F(("image", "x:1"), ("container_name", n)))) };
-        Assert.Equal(["a:container_name"], Codes(named("julos"), allow: EveryGrant, reserved: reserved));            // a reserved name: no exception
+        Assert.Equal(["a:container_name"], Codes(named("julos"), allow: [new("container_name", "julos")], reserved: reserved));   // a reserved name: no exception, and no grant to ask for
+        Assert.Null(Check(named("julos"), reserved: reserved).Refusals.Single().Needs);
         Assert.Equal(["a:container_name"], Codes(named("mine"), reserved: reserved));
-        Assert.Equal(["a:container_name"], Codes(named("mine"), allow: EveryGrant, reserved: reserved));                   // a name is no kind of exception
+        Assert.Equal(new StackException("container_name", "mine"), Check(named("mine"), reserved: reserved).Refusals.Single().Needs);   // grantable (decision 80)
+        Assert.Equal(["a:container_name"], Codes(named("mine"), allow: EveryGrant, reserved: reserved));                   // only the grant of that very name covers it
+        Assert.Empty(Codes(named("mine"), allow: [new("container_name", "mine")], reserved: reserved));
+    }
+
+    [Fact]
+    public void The_shared_proxy_network_is_joined_even_when_its_name_is_protected_but_a_network_of_a_protected_name_that_is_made_is_not()
+    {
+        string[] reserved = ["proxy", "julos"];
+        var joinProxy = new Dictionary<string, object?> { ["services"] = F(("a", F(("image", "x:1"), ("networks", F(("proxy", null)))))), ["networks"] = F(("proxy", F(("name", "proxy"), ("external", true)))) };
+        Assert.Empty(Codes(joinProxy, reserved: reserved));
+        Assert.Equal(["proxy:network_of_reserved"], Codes(new Dictionary<string, object?> { ["services"] = F(), ["networks"] = F(("proxy", F(("name", "proxy")))) }, reserved: reserved));
+        Assert.Equal(["x:external_not_allowed", "x:network_of_reserved"], Codes(new Dictionary<string, object?> { ["services"] = F(), ["networks"] = F(("x", F(("name", "julos_default"), ("external", true)))) }, reserved: reserved, allow: EveryGrant));
     }
 
     [Fact]
