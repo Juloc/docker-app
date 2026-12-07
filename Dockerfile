@@ -4,6 +4,12 @@
 ARG APP_DIR=src/DockerApp
 ARG BASE_DIR=base
 
+# The Docker CLI and the Compose plugin, from the official images, as static binaries (decision 66: the app runs `docker compose` itself). Versions looked up live on 2026-12-04 (C-17): Docker CLI 29.10.1, Compose 5.8.1;
+# on 2026-12-07 the registry could not be asked from the build chat (the proxy refused), so the pins stand. The Debian packages are NOT used: trixie's Compose is 2.26.1, which has no `config --no-env-resolution`, which the check of
+# a Compose file needs (docs/LESSONS.md 1).
+FROM docker:29.10.1-cli AS dockercli
+FROM docker/compose-bin:v5.8.1 AS compose
+
 # The SDK always runs on the platform of the builder, also when the image is built for arm64: the output is plain .NET.
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG APP_DIR
@@ -20,6 +26,10 @@ RUN dotnet publish ${APP_DIR}/DockerApp.csproj -c Release -o /app -p:SourceRevis
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /app .
+COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=compose /docker-compose /usr/libexec/docker/cli-plugins/docker-compose
+# the build stops if the plugin is not Compose 2.30 or newer or lacks the flag the check of a Compose file needs
+RUN docker compose version | grep -qE 'version v?(2\.(3[0-9]|[4-9][0-9])|[3-9])\.' && docker compose config --help | grep -q -- '--no-env-resolution'
 # BASE_DATA: the folder for the server's own key file; the volume data in the Compose file, so it survives an update (AUTH-04)
 ENV ASPNETCORE_HTTP_PORTS=8080 BASE_DATA=/data
 # Little memory (0.4, measured on caddy: an idle app around 50-65 MB of its own memory): the workstation collector without a background thread,
@@ -27,9 +37,10 @@ ENV ASPNETCORE_HTTP_PORTS=8080 BASE_DATA=/data
 # no dynamic profile-guided optimisation (it keeps extra code and counters for a CPU gain an admin app does not need).
 ENV DOTNET_gcServer=0 DOTNET_gcConcurrent=0 DOTNET_GCConserveMemory=7 DOTNET_GCHeapHardLimit=0xC000000 DOTNET_GCgen0size=0x400000 DOTNET_TieredPGO=0
 # What the Compose file does not say lives here (OPS-02): the user, the owner of the data folder, the health check, the start command.
-# its own user id (10020), not the runtime image's shared one (the deployer lets only this user id in)
+# its own user id (10020), not the runtime image's shared one
 # The Docker socket: 999 is the usual group id of the docker group on a host, so the user joins a group of that number (a stack that knows the real number says it with group_add, as deploy/stack does).
-RUN useradd --uid 10020 --no-create-home --shell /usr/sbin/nologin dockerapp && mkdir /data && chown 10020 /data \
+# /data/stacks: the files of every stack's version (compose.yml and .env, 0600), written before each `docker compose` call
+RUN useradd --uid 10020 --no-create-home --shell /usr/sbin/nologin dockerapp && mkdir -p /data/stacks && chown -R 10020 /data \
  && (getent group 999 >/dev/null || groupadd --gid 999 dockersock) && usermod --append --groups "$(getent group 999 | cut -d: -f1)" dockerapp
 USER 10020
 EXPOSE 8080
