@@ -1,0 +1,360 @@
+using System.Net;
+using System.Text.Json;
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using Base.Web.Settings;
+using DockerApp.Actions;
+using DockerApp.Caddy;
+using DockerApp.Deploy;
+using DockerApp.Install;
+using DockerApp.Stacks;
+using DockerApp.Machine;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace DockerApp.Tests;
+
+/// <summary>A stand-in for Caddy's door of the apps (decision 73): a proposal, a route that is asked for and becomes active, and a removal; it records what it was asked and with which key.</summary>
+internal sealed class FakeCaddy : IAsyncDisposable
+{
+    private readonly WebApplication _app;
+    public readonly List<string> Calls = [];
+    public readonly List<string> Bodies = [];
+    public string? Key;
+    public string RouteAnswer = "active";
+    public string Reason = "";
+    public int Status = 200;
+    public string Address { get; }
+
+    public FakeCaddy()
+    {
+        var b = WebApplication.CreateSlimBuilder();
+        b.Logging.ClearProviders();
+        b.WebHost.UseUrls("http://127.0.0.1:0");
+        _app = b.Build();
+        _app.Run(async c =>
+        {
+            lock (Calls) { Calls.Add(c.Request.Method + " " + c.Request.Path.Value!["/api/apps/v1".Length..]); Key = c.Request.Headers.Authorization.ToString(); }
+            var body = await new StreamReader(c.Request.Body).ReadToEndAsync();
+            if (body.Length > 0) lock (Calls) Bodies.Add(body);
+            if (Status != 200) { c.Response.StatusCode = Status; return; }
+            var path = c.Request.Path.Value!["/api/apps/v1".Length..];
+            c.Response.ContentType = "application/json";
+            if (path.StartsWith("/proposal/")) await c.Response.WriteAsync("{\"host\":\"" + path["/proposal/".Length..] + ".home.example.com\",\"label\":\"" + path["/proposal/".Length..] + "\",\"domain\":\"home.example.com\"}");
+            else if (c.Request.Method == "DELETE") c.Response.StatusCode = 204;
+            else await c.Response.WriteAsync("{\"state\":\"" + RouteAnswer + "\"" + (Reason.Length > 0 ? ",\"reason\":\"" + Reason + "\"" : "") + "}");
+        });
+        _app.Start();
+        Address = _app.Urls.First() + "/api/apps/v1";
+    }
+
+    public ValueTask DisposeAsync() => _app.DisposeAsync();
+}
+
+/// <summary>
+/// Slice 5, the install job against the stand-ins (decision 73): the stand-in engine and Compose, a throwaway shared database server, a stand-in Caddy. A family app and a foreign program are installed, a failure takes back what the job made, a database with a table is
+/// kept, there is no address without Caddy, the AI review says so without an AI, and an exception of the catalog counts only after a person said yes. Needs the test database (BASE_TEST_DB).
+/// </summary>
+public class InstallTests(SharedServer server) : IClassFixture<SharedServer>
+{
+    private const string Digest = "sha256:1111111111111111111111111111111111111111111111111111111111111111";
+    private const string ImageName = "registry.example.com/todo/web";
+    private const string CaddyKey = "cdy_abc123_0123456789abcdefghij0123456789";
+
+    private readonly string _n = Guid.NewGuid().ToString("N")[..4];
+    private string App => "t" + _n + server.Suffix[..5];
+    private string ImageRef => ImageName + "@" + Digest;
+
+    private string Catalog(string extra = "") =>
+        "{\"apps\":[{\"id\":\"" + App + "\",\"versions\":[{\"version\":\"1.0.0\",\"fingerprint\":\"" + Digest + "\"}],\"install\":{\"label\":\"Todo\",\"image\":\"" + ImageName +
+        "\",\"compose\":\"services:\\n  web:\\n    image: {{image}}\\n    environment:\\n      - DB=${DB_CONNECTION}\\n\",\"service\":\"web\",\"port\":8080,\"database\":true,\"reach\":\"home\"" + extra + "}}]}";
+
+    private string Rendered(string name, string image) => "{\"name\":\"" + name + "\",\"services\":{\"web\":{\"image\":\"" + image + "\"}}}";
+
+    private sealed class Rig : IAsyncDisposable
+    {
+        public required AppKit Kit; public required FakeEngine Engine; public required FakeCompose Compose; public required string Data, Owner; public FakeCaddy? Caddy;
+        public InstallDesk Desk => Kit.App.Services.GetRequiredService<InstallDesk>();
+        public NpgsqlDataSource Db => Kit.App.Services.GetRequiredService<NpgsqlDataSource>();
+        public Actor Person = new("person", "Test Owner", null);
+
+        public async ValueTask DisposeAsync()
+        {
+            await Kit.DisposeAsync();
+            Compose.Dispose();
+            await Engine.DisposeAsync();
+            if (Caddy is not null) await Caddy.DisposeAsync();
+            try { Directory.Delete(Data, true); } catch (IOException) { }
+        }
+
+        public async Task<Result<TOut>> CallAsync<TService, TIn, TOut>(TIn input) where TService : Service<TIn, TOut>
+        {
+            await using var scope = Kit.App.Services.CreateAsyncScope();
+            var request = scope.ServiceProvider.GetRequiredService<RequestScope>();
+            request.Enter();
+            await request.ResolveCallerAsync(Owner, TestContext.Current.CancellationToken);
+            return await request.Run(scope.ServiceProvider.GetRequiredService<TService>(), input, TestContext.Current.CancellationToken);
+        }
+
+        public async Task<string> ScalarAsync(string sql) => (await Db.ScalarAsync<object>(sql, default))?.ToString() ?? "";
+
+        public async Task<InstallView> DoneAsync(string id)
+        {
+            for (var i = 0; i < 600; i++)
+            {
+                if (Desk.Find(id) is { Done: true } v) return v;
+                await Task.Delay(25, TestContext.Current.CancellationToken);
+            }
+            throw new TimeoutException("the install did not end");
+        }
+
+        public async Task<InstallView> QuestionAsync(string id)
+        {
+            for (var i = 0; i < 600; i++)
+            {
+                if (Desk.Find(id) is { Question: not null } v) return v;
+                await Task.Delay(25, TestContext.Current.CancellationToken);
+            }
+            throw new TimeoutException("no question came");
+        }
+    }
+
+    private async Task<Rig> StartAsync(string catalog, bool caddy = false)
+    {
+        var engine = new FakeEngine();
+        var compose = new FakeCompose(engine);
+        var data = Directory.CreateTempSubdirectory("installdata").FullName;
+        var file = Path.Combine(data, "catalog.json");
+        File.WriteAllText(file, catalog);
+        var kit = await AppKit.StartAsync(background: false, more: b =>
+        {
+            b.Configuration["DOCKER_CLI"] = compose.Cli;
+            b.Configuration["DOCKER_SOCKET"] = engine.Path;
+            b.Configuration["DOCKER_SELF_ID"] = FakeEngine.SelfId;
+            b.Configuration["DOCKER_HEALTH"] = Path.Combine(data, "health.json");
+            b.Configuration["DOCKER_CATALOG"] = file;
+            b.Configuration["DOCKER_SHARED_DB"] = server.InstallerConnection;
+            b.Configuration["BASE_DATA"] = data;
+            b.Configuration["DOCKER_PROTECTED"] = "julos,caddy";
+            b.Services.AddSingleton(new GuardTiming(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(20), 2, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(20), 0));
+            b.Services.AddSingleton(new InstallTiming(TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(20), TimeSpan.FromSeconds(1)));
+        });
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        var rig = new Rig { Kit = kit, Engine = engine, Compose = compose, Data = data, Owner = owner.Token };
+        if (caddy)
+        {
+            rig.Caddy = new FakeCaddy();
+            await kit.App.Services.GetRequiredService<SettingsStore>().SetInstanceAsync(CaddyClient.AddressKey, JsonSerializer.Serialize(rig.Caddy.Address));
+            await using var tx = await SqlTx.BeginAsync(rig.Db, default);
+            await kit.App.Services.GetRequiredService<CaddyKeyStore>().SetAsync(tx, CaddyKey, default);
+            await tx.CommitAsync(default);
+        }
+        return rig;
+    }
+
+    /// <summary>What the stand-in engine and Compose need for the app to come up: its rendered file and a container that already runs the image.</summary>
+    private void Runs(Rig rig, string name, string image)
+    {
+        rig.Compose.Config(Rendered(name, image), name);
+        rig.Engine.AddProject(name, "web", "running", image: image);
+    }
+
+    [Fact]
+    public async Task A_family_app_is_installed_with_its_database_its_version_one_its_history_and_its_address()
+    {
+        await using var rig = await StartAsync(Catalog(), caddy: true);
+        Runs(rig, App, ImageRef);
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        Assert.Null(error);
+        var cut = await rig.QuestionAsync(id!);                                                                 // the address is asked, with Caddy's proposal
+        Assert.Equal("address", cut.Question!.Key);
+        Assert.Null(rig.Desk.Answer(id!, new InstallAnswer(id!, null, "home", false, false)));
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("ok", view.Outcome);
+        Assert.All(view.Steps, s => Assert.Equal(StepState.Done, s.State));
+        Assert.Equal(App + ".home.example.com", view.Address);
+
+        Assert.Equal("1", await rig.ScalarAsync($"select current_version from stacks where name = '{App}'"));
+        Assert.Equal("family", await rig.ScalarAsync($"select kind from stacks where name = '{App}'"));
+        Assert.Equal(App + ".home.example.com", await rig.ScalarAsync($"select address from stacks where name = '{App}'"));
+        Assert.Equal("1", (await server.SuperScalarAsync<long>($"select count(*) from pg_database where datname = '{DockerApp.Databases.DbNames.Database(App)}'")).ToString());
+        // the image runs only by its fingerprint, and the password is in the sealed settings and nowhere else
+        Assert.Equal(["config", "config", "pull", "up"], rig.Compose.Commands().Take(4));
+        Assert.Contains(ImageRef, rig.Compose.SeenCompose(1) ?? "");
+        var env = rig.Compose.SeenEnv(rig.Compose.Calls().Count) ?? "";
+        var password = env.Split('\n').First(l => l.StartsWith("DB_PASSWORD=")).Split('=', 2)[1];
+        Assert.True(password.Length >= 32);
+        var everything = await rig.ScalarAsync("select coalesce(string_agg(coalesce(target, '') || result, ' '), '') from history") + string.Join(" ", (await rig.Kit.AuditAsync("")).Select(a => a.Detail)) + JsonSerializer.Serialize(view);
+        Assert.DoesNotContain(password, everything);
+        // every step is a line of the history, and the whole is one more
+        var actions = (await rig.ScalarAsync("select string_agg(action, ',' order by id) from history")).Split(',');
+        Assert.Contains("app.install", actions);
+        foreach (var step in InstallRules.CatalogSteps) Assert.Contains("install.step." + step, actions);
+        Assert.Equal(["docker.install.start", "docker.install.done"], (await rig.Kit.AuditAsync("docker.install.")).Select(a => a.Event));
+        // Caddy was asked with the key, for the right upstream, for the home network and unprotected
+        Assert.Contains("PUT /routes/" + App + ".home.example.com", rig.Caddy!.Calls);
+        Assert.Equal("Bearer " + CaddyKey, rig.Caddy.Key);
+        Assert.Contains("\"upstream\":\"web:8080\"", rig.Caddy.Bodies.Single());
+        Assert.Contains("\"reach\":\"home\"", rig.Caddy.Bodies.Single());
+        Assert.Contains("\"protected\":false", rig.Caddy.Bodies.Single());
+    }
+
+    [Fact]
+    public async Task Without_a_key_for_caddy_the_install_works_and_says_there_is_no_address()
+    {
+        await using var rig = await StartAsync(Catalog());
+        Runs(rig, App, ImageRef);
+        var (id, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("ok_no_address", view.Outcome);
+        Assert.Null(view.Address);
+        Assert.Equal("1", await rig.ScalarAsync($"select current_version from stacks where name = '{App}'"));
+        Assert.Equal("", await rig.ScalarAsync($"select coalesce(address, '') from stacks where name = '{App}'"));
+    }
+
+    [Fact]
+    public async Task A_failure_takes_back_the_stack_the_containers_and_an_empty_database()
+    {
+        await using var rig = await StartAsync(Catalog());
+        rig.Compose.Config(Rendered(App, ImageRef), App);                                                      // up changes nothing: the app never runs
+        var (id, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("not_running", view.Outcome);
+        Assert.Contains(view.Steps, s => s.State == StepState.Failed);
+        Assert.Empty(view.Kept);
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+        Assert.False(Directory.Exists(Path.Combine(rig.Data, "stacks", App)));
+        Assert.Equal("0", (await server.SuperScalarAsync<long>($"select count(*) from pg_database where datname = '{DockerApp.Databases.DbNames.Database(App)}'")).ToString());
+        Assert.Equal("0", (await server.SuperScalarAsync<long>($"select count(*) from pg_roles where rolname = '{DockerApp.Databases.DbNames.Database(App)}'")).ToString());
+        Assert.Contains("down", rig.Compose.Commands());
+        Assert.Equal(["docker.install.start", "docker.install.failed"], (await rig.Kit.AuditAsync("docker.install.")).Select(a => a.Event));
+    }
+
+    [Fact]
+    public async Task A_database_that_holds_a_table_is_never_dropped_by_a_rollback()
+    {
+        await using var rig = await StartAsync(Catalog());
+        rig.Compose.Config(Rendered(App, ImageRef), App);
+        rig.Compose.Sleep("up", 1);
+        var (id, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        for (var i = 0; i < 400 && rig.Desk.Find(id!)!.Steps.First(s => s.Key == "start").State != StepState.Run; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+        await server.SuperInAsync(DockerApp.Databases.DbNames.Database(App), "create table made_by_the_app (id int)");
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("not_running", view.Outcome);
+        Assert.Equal(["database"], view.Kept);
+        Assert.Equal("1", (await server.SuperScalarAsync<long>($"select count(*) from pg_database where datname = '{DockerApp.Databases.DbNames.Database(App)}'")).ToString());
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+    }
+
+    [Fact]
+    public async Task An_exception_of_the_catalog_counts_only_after_a_person_said_yes_and_never_through_the_door()
+    {
+        const string extra = ",\"exceptions\":[{\"kind\":\"port\",\"value\":\"8080\"}]";
+        await using var rig = await StartAsync(Catalog(extra));
+        Runs(rig, App, ImageRef);
+        // the store's door never reads the allowance: it asks the person's page, which nobody answers, so the install ends not confirmed
+        var (door, _) = await rig.Desk.StartAsync(new Actor("person", "julos-store", null), null, new InstallRequest(App, null, null, null, true), false, default);
+        var asked = await rig.QuestionAsync(door!);
+        Assert.Equal("exceptions", asked.Question!.Key);
+        Assert.Null(rig.Desk.Answer(door!, new InstallAnswer(door!, null, null, null, false)));
+        Assert.Equal("not_confirmed", (await rig.DoneAsync(door!)).Outcome);
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from stack_exceptions"));
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+        // a person's yes in the browser grants what the entry lists
+        var (id, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        await rig.QuestionAsync(id!);
+        Assert.Null(rig.Desk.Answer(id!, new InstallAnswer(id!, null, null, null, true)));
+        Assert.Equal("ok_no_address", (await rig.DoneAsync(id!)).Outcome);
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from stack_exceptions"));
+    }
+
+    [Fact]
+    public async Task A_foreign_program_is_checked_saved_as_version_one_and_rolled_out_and_a_refused_file_makes_nothing()
+    {
+        await using var rig = await StartAsync(Catalog());
+        const string name = "other-tool";
+        rig.Compose.Config(Rendered(name, "registry.example.com/other:1"), name);
+        rig.Engine.AddProject(name, "web", "running", image: "registry.example.com/other:1");
+        var input = new ForeignInput(name, "services:\n  web:\n    image: registry.example.com/other:1\n", "A=1\n", false);
+        var started = await rig.CallAsync<StartForeign, ForeignInput, InstallStarted>(input);
+        Assert.True(started.Ok, started.Error?.Code);
+        var view = await rig.DoneAsync(started.Value!.Id);
+        Assert.Equal("ok", view.Outcome);
+        Assert.Equal("foreign", await rig.ScalarAsync($"select kind from stacks where name = '{name}'"));
+        Assert.Equal("1", await rig.ScalarAsync($"select current_version from stacks where name = '{name}'"));
+        Assert.Equal(["stack", "check", "start"], view.Steps.Select(s => s.Key));
+        Assert.Equal("0", (await server.SuperScalarAsync<long>("select count(*) from pg_database where datname like 'app\\_other%'")).ToString());
+
+        rig.Compose.Config("{\"name\":\"bad-one\",\"services\":{\"web\":{\"image\":\"x:1\",\"privileged\":true}}}", "bad-one");
+        var bad = await rig.CallAsync<StartForeign, ForeignInput, InstallStarted>(new("bad-one", "services:\n  web:\n    image: x:1\n    privileged: true\n", "", false));
+        var ended = await rig.DoneAsync(bad.Value!.Id);
+        Assert.Equal("unsafe_compose", ended.Outcome);
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from stacks where name = 'bad-one'"));
+    }
+
+    [Fact]
+    public async Task The_review_of_a_foreign_file_says_so_without_an_ai_and_the_person_may_go_on()
+    {
+        await using var rig = await StartAsync(Catalog());
+        rig.Compose.Config(Rendered("other-tool", "registry.example.com/other:1"), "other-tool");
+        var review = await rig.CallAsync<ReviewForeign, ForeignInput, ForeignReview>(new("other-tool", "services:\n  web:\n    image: registry.example.com/other:1\n", "SECRET=hunter2\n", true));
+        Assert.True(review.Ok, review.Error?.Code);
+        Assert.Null(review.Value!.Ai);
+        Assert.NotNull(review.Value.AiCode);                                                                    // ai_off: no hub, no AI; the check stands on its own
+        Assert.Empty(review.Value.Refusals);
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from stacks"));
+    }
+
+    [Fact]
+    public async Task An_uninstall_asks_caddy_to_drop_the_address_stops_the_stack_and_keeps_the_data()
+    {
+        await using var rig = await StartAsync(Catalog(), caddy: true);
+        Runs(rig, App, ImageRef);
+        var (id, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, "todo.home.example.com", "home", false, false), true, default);
+        Assert.Equal("ok", (await rig.DoneAsync(id!)).Outcome);
+        var (gone, error) = await rig.Desk.UninstallAsync(rig.Person, null, App, default);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(gone!);
+        Assert.Equal("ok", view.Outcome);
+        Assert.Contains("DELETE /routes/todo.home.example.com", rig.Caddy!.Calls);
+        Assert.Contains("down", rig.Compose.Commands());
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+        Assert.Contains("database", view.Kept);
+        Assert.Equal("1", (await server.SuperScalarAsync<long>($"select count(*) from pg_database where datname = '{DockerApp.Databases.DbNames.Database(App)}'")).ToString());
+    }
+
+    [Fact]
+    public async Task One_install_at_a_time_a_stack_that_exists_and_a_protected_name_are_refused_before_anything_is_made()
+    {
+        await using var rig = await StartAsync(Catalog());
+        Assert.Equal("protected", (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest("julos", null, null, null, false), true, default)).Error!.Code);
+        Assert.Equal(ErrorKind.NotFound, (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest("nothing-here", null, null, null, false), true, default)).Error!.Kind);
+        Assert.Equal("invalid", (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, "not a host", null, null, false), true, default)).Error!.Code);
+        Assert.Empty(rig.Compose.Commands());
+        rig.Compose.Config(Rendered(App, ImageRef), App);
+        var (first, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        Assert.Equal("install_busy", (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default)).Error!.Code);
+        await rig.DoneAsync(first!);
+    }
+
+    [Fact]
+    public void The_catalog_install_block_is_read_strictly_and_a_foreign_file_is_shown_to_an_ai_without_its_values()
+    {
+        string Json(string block) => "{\"apps\":[{\"id\":\"todo\",\"versions\":[],\"install\":" + block + "}]}";
+        const string good = "{\"image\":\"a/b\",\"compose\":\"services:\\n  w:\\n    image: {{image}}\\n\",\"service\":\"w\",\"port\":80}";
+        Assert.Equal(CatalogState.Ok, CatalogFile.Parse(System.Text.Encoding.UTF8.GetBytes(Json(good))).State);
+        foreach (var bad in new[] { good.Replace("\"port\":80", "\"port\":80,\"typo\":1"), good.Replace("{{image}}", "a/b:1"), good.Replace("a/b\"", "a/b@sha256:1\""), good.Replace("\"port\":80", "\"port\":80,\"protected\":true"), good.Replace("\"port\":80", "\"port\":0") })
+            Assert.Equal(CatalogState.Refused, CatalogFile.Parse(System.Text.Encoding.UTF8.GetBytes(Json(bad))).State);
+        var stripped = ForeignRules.StripValues("services:\n  web:\n    image: x:1\n    environment:\n      - TOKEN=abc123\n      PASS: hunter2\n    ports:\n      - 80:80\n");
+        Assert.DoesNotContain("abc123", stripped);
+        Assert.DoesNotContain("hunter2", stripped);
+        Assert.Contains("TOKEN=" + ForeignRules.Hidden, stripped);
+        Assert.Contains("80:80", stripped);
+    }
+}
