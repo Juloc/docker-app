@@ -15,13 +15,14 @@ namespace Base.Web.Door;
 // Budget: the password hash and the session write are Execute services whose logic owns its connections (the person, the recovery code, the session, the audit line: 6 trips), PERF-02.
 [Budget(Calls = 3, Trips = 6)]
 [Page("/sign-in", PageAttribute.Public, MaxBody = DoorPage.MaxBody)]
-internal sealed class SignInPage(ReadSetupState setupState, SignIn signIn, ReadHubOffer hubOffer, DoorBrand brand, BaseAppOptions options, PasskeySite passkeys) : Page
+internal sealed class SignInPage(ReadSetupState setupState, SignIn signIn, ReadHubOffer hubOffer, ReadRegistration registration, DoorBrand brand, BaseAppOptions options, PasskeySite passkeys) : Page
 {
     private bool _recovery;
     private string? _next;
     private string _hub = "";
     private string? _hubError;
     private string? _goOn;
+    private bool _canRegister;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -36,6 +37,8 @@ internal sealed class SignInPage(ReadSetupState setupState, SignIn signIn, ReadH
         // the name of the hub for the button; a hub that cannot be read is no button, and the own form is all there is
         var offer = await c.Run(hubOffer, default);
         if (offer.Ok) _hub = offer.Value;
+        // a person who has no account can ask for one where the mode of the installation lets a stranger (decision 401)
+        if (options.Registration is not null && await c.Run(registration, default) is { Ok: true } state) _canRegister = state.Value.Open;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -79,6 +82,7 @@ internal sealed class SignInPage(ReadSetupState setupState, SignIn signIn, ReadH
             body.Add(new El(Tag.Div, new T("auth.or")).Class("auth-or").Set(Attr.Role, "separator"));
         }
         body.Add(new Form("/sign-in", [.. fields]) { Layout = "auth-form" });
+        if (_canRegister) body.Add(new El(Tag.Div, new QuietLink("/register", "auth.register")).Class("auth-aside"));
         var card = new AuthCard(brand.Mark, "auth.title", new LocalizedText(brand.Line), problem, 0, 0, [.. body]);
         // the line under the card: a fixed text, the host written encoded (the app's own server made it for this visit)
         page.Door().Title("auth.title").Add(_goOn is null ? card : new El(Tag.Div, card, new El(Tag.P, new Say("auth.go_on", ("host", _goOn))).Class("auth-after")).Class("auth-wrap"));

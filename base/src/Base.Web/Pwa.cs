@@ -172,6 +172,7 @@ internal static class Pwa
     public static string PagesWorker(AppInfo info, string buildId)
     {
         var cache = $"{info.Id}-{info.Version}{(info.Commit is null ? "" : "+" + info.Commit)}-base{info.BaseVersion}-{buildId}";
+        string Json(string x) => JsonSerializer.Serialize(x);
         string Js(IEnumerable<string> xs) => "[" + string.Join(", ", xs.Select(x => "'" + x + "'")) + "]";
         return $$"""
             /* Service worker of {{info.Name}} (made by the base): the app can be installed and says so when there is no network.
@@ -204,6 +205,31 @@ internal static class Pwa
               // a page: always from the network; without one, the page that says there is no connection
               if (req.mode === 'navigate') { e.respondWith(fetch(req).catch(() => caches.match(OFFLINE).then((m) => m || Response.error()))); return; }
               // anything else (a part that arrives later, the colour of the person, the API): the network, never kept
+            });
+
+            // The phone push (decision 403): a message of the server is shown as a notification, always (a browser wants one for every push). What it holds is plain text cut short (invisible and control characters become blanks), and the
+            // link is a path of THIS site only: another origin, a "//host" or a script address is not followed, the person lands on the list of notifications instead. The click brings a window of this site forward or opens one.
+            const APP = {{Json(info.Name)}};
+            const LIST = '{{Base.Ui.Bell.Address}}';
+            const plain = (x, n) => String(x == null ? '' : x).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+            const here = (u) => {
+              if (typeof u !== 'string' || !u) return LIST;
+              try { const x = new URL(u, self.location.origin); return x.origin === self.location.origin ? x.pathname + x.search + x.hash : LIST; } catch { return LIST; }
+            };
+            self.addEventListener('push', (e) => {
+              let m = null;
+              try { m = e.data ? e.data.json() : null; } catch { m = null; }
+              if (!m || typeof m !== 'object') m = {};
+              e.waitUntil(self.registration.showNotification(plain(m.t, 100) || APP, { body: plain(m.b, 300), tag: plain(m.g, 60) || 'push', icon: '/icon-192.png', data: { u: here(m.u) } }));
+            });
+            self.addEventListener('notificationclick', (e) => {
+              e.notification.close();
+              const url = here(e.notification.data && e.notification.data.u);
+              e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+                const open = list.find((c) => new URL(c.url).origin === self.location.origin);
+                if (!open) return self.clients.openWindow(url);
+                return open.focus().then((c) => (c && 'navigate' in c ? c.navigate(url) : c)).catch(() => self.clients.openWindow(url));
+              }));
             });
 
             """;

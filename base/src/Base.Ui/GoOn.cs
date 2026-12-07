@@ -12,10 +12,18 @@ namespace Base.Ui;
 /// </summary>
 public static class GoOn
 {
-    /// <summary>Whether the address may be gone on to: a path of this server, or an absolute https address (http only for this machine) without a control character.</summary>
+    /// <summary>
+    /// Whether the address may be gone on to: a path of this server, or an absolute https address, or an http address to THIS MACHINE (loopback, or a name below <c>localhost</c>, which test apps use side by side: <c>http://&lt;name&gt;.localhost:5001</c>),
+    /// without a control character. A name below localhost must be that whole name (<c>a.localhost</c>, never <c>a.localhost.example</c>) and carry no user and password; any other http host is refused (decision 400).
+    /// </summary>
     public static bool Allowed(string url) =>
         RequestChecks.IsLocalPath(url)
-        || (Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || (u.Scheme == Uri.UriSchemeHttp && u.IsLoopback)) && url.All(c => c >= 0x20 && c != 0x7f));
+        || (Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || (u.Scheme == Uri.UriSchemeHttp && (u.IsLoopback || IsBelowLocalhost(u)))) && url.All(c => c >= 0x20 && c != 0x7f));
+
+    /// <summary>A name of the form <c>label.localhost</c> (labels of letters, digits and dashes), no user and password: the host the parser found, lower case, so <c>a.localhost@evil.example</c> and <c>a.localhost.evil.example</c> are no such name.</summary>
+    private static bool IsBelowLocalhost(Uri u) =>
+        u.UserInfo.Length == 0 && u.HostNameType == UriHostNameType.Dns && u.IdnHost.EndsWith(".localhost", StringComparison.Ordinal)
+        && u.IdnHost[..^".localhost".Length].Split('.').All(l => l.Length > 0 && l.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'));
 
     public static Task WriteAsync(HttpContext ctx, TextSet set, string url)
     {

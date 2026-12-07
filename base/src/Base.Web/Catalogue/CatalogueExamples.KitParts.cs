@@ -39,6 +39,17 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Lists", "Facts", "A list of facts: the name at the left and the value at the right, as the page of a person shows them. The names are text keys; a value is any part, so it may be a badge.", typeof(Facts))]
+    private static IComponent FactsExample()
+    {
+        // show
+        return new Card(null, new Facts(
+            ("people.col.role", new Text("Member")),
+            ("people.col.state", new Badge("catalog.badge.done", "ok")),
+            ("people.col.last", new Text("Today, 09:12"))));
+        // end
+    }
+
     [Example("Lists", "Result box", "The result box: a round mark that is done (green) or neutral, a heading and a line.", typeof(ResultBox))]
     private static IComponent KitResultExample()
     {

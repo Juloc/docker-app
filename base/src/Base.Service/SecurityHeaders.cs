@@ -18,7 +18,14 @@ public static class SecurityHeaders
     public const string FrameSrcKey = "base.frame-src";
 
     /// <summary>The policy of a Desktop page: the origins its host knows, and no others, may be framed (none: nothing). Every origin was checked by <c>DeskFrames.Normalize</c>, so it holds no space or semicolon.</summary>
-    public static string CspFraming(string csp, IReadOnlyList<string> origins) => csp + "; frame-src " + (origins.Count == 0 ? "'none'" : string.Join(' ', origins));
+    public static string CspFraming(string csp, IReadOnlyList<string> origins, bool self = false) =>
+        csp + "; frame-src " + (self ? "'self'" + (origins.Count == 0 ? "" : " ") : origins.Count == 0 ? "'none'" : "") + string.Join(' ', origins);
+
+    /// <summary>Set by server code only (decision 402), never from a request: a Desktop page that frames a widget of its own server gets <c>frame-src 'self'</c>.</summary>
+    public const string FrameSelfKey = "base.frame-self";
+
+    /// <summary>Marks the answer of a widget page (server code only): its own origin may frame it (<c>frame-ancestors 'self'</c>, next to the hub's when the app allows it), nobody else.</summary>
+    public const string WidgetPageKey = "base.widget-page";
 
     public const string Permissions = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 
@@ -33,9 +40,12 @@ public static class SecurityHeaders
         var h = ctx.Response.Headers;
         h["X-Content-Type-Options"] = "nosniff";
         h["Referrer-Policy"] = "no-referrer";
-        if (frameAncestor is null) h["X-Frame-Options"] = "DENY";       // with an allowed ancestor only frame-ancestors speaks (X-Frame-Options cannot name one)
+        var widget = ctx.Items.ContainsKey(WidgetPageKey);
+        if (frameAncestor is null) h["X-Frame-Options"] = widget ? "SAMEORIGIN" : "DENY";       // with an allowed ancestor only frame-ancestors speaks (X-Frame-Options cannot name one)
         var csp = frameAncestor is null ? Csp : CspFramedBy(frameAncestor);
-        if (ctx.Items.TryGetValue(FrameSrcKey, out var frames) && frames is IReadOnlyList<string> origins) csp = CspFraming(csp, origins);
+        // a widget page may be framed by this origin too (the desk of an app that shows its own widgets)
+        if (widget) csp = csp.Replace("frame-ancestors 'none'", "frame-ancestors 'self'", StringComparison.Ordinal).Replace("frame-ancestors " + frameAncestor, "frame-ancestors 'self' " + frameAncestor, StringComparison.Ordinal);
+        if (ctx.Items.TryGetValue(FrameSrcKey, out var frames) && frames is IReadOnlyList<string> origins) csp = CspFraming(csp, origins, ctx.Items.ContainsKey(FrameSelfKey));
         h["Content-Security-Policy"] = csp;
         h["Permissions-Policy"] = Permissions;
         h["Cross-Origin-Opener-Policy"] = "same-origin";

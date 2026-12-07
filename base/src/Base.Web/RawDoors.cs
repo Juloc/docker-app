@@ -57,6 +57,9 @@ public static class RawDoors
         new("POST", PasskeyPaths.RegisterFinish, DoorProof.Session),
         new("POST", PasskeyPaths.ConfirmBegin, DoorProof.Session),
         new("POST", PasskeyPaths.ConfirmFinish, DoorProof.Session),
+        new("POST", PushPaths.Key, DoorProof.Session),
+        new("POST", PushPaths.Subscribe, DoorProof.Session),
+        new("POST", PushPaths.Unsubscribe, DoorProof.Session),
     ];
 
     /// <summary>The two endpoints of the connect protocol, mapped only while the app offers connect (<c>BaseAppOptions.Connect</c>, CONTRACT-03); without it they are not there. Their paths are reserved either way (no own door may lie on them).</summary>
@@ -76,12 +79,36 @@ public static class RawDoors
         new("GET", OutsidePaths.CallbackPattern, DoorProof.State),
     ];
 
-    /// <summary>The raw doors this app maps: always the first list, the connect doors only with <c>BaseAppOptions.Connect</c>, the doors of the outside accounts only with a provider in <c>BaseAppOptions.Outside</c>.</summary>
+    /// <summary>
+    /// The raw doors this app maps: always the first list, the connect doors only with <c>BaseAppOptions.Connect</c>, the doors of the outside accounts only with a provider in <c>BaseAppOptions.Outside</c>, and last the doors the app declares itself
+    /// (<c>BaseAppOptions.RawDoors</c>, decision 400): the one list a test of the host compares with the endpoints it really maps.
+    /// </summary>
     public static IReadOnlyList<RawDoor> Of(BaseAppOptions options) =>
-        [.. All, .. (options.Connect is { Enabled: true } ? Connect : []), .. (options.Outside is { Enabled: true } ? Outside : [])];
+        [.. All, .. (options.Connect is { Enabled: true } ? Connect : []), .. (options.Outside is { Enabled: true } ? Outside : []), .. options.RawDoors];
 
     /// <summary>Every path the base may serve below /api: what no own door and no declared endpoint may lie on, whether the app offers connect or not.</summary>
     public static IEnumerable<string> Reserved => All.Concat(Connect).Select(d => d.Path);
+
+    /// <summary>The same and the paths of the app's own raw doors: an own door of SEC-07 skips the session, so it must not cover one of them (the start is refused).</summary>
+    public static IEnumerable<string> ReservedFor(BaseAppOptions options) => Reserved.Concat(options.RawDoors.Select(d => d.Path)).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly string[] Methods = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+
+    /// <summary>
+    /// Stops the start when an own raw door of the app is not allowed (decision 400): a method of <c>GET POST PUT PATCH DELETE</c> in capitals, a plain path of this server (it starts with <c>/</c>, segments of letters, digits, dash, underscore, dot, a route
+    /// value as a whole segment <c>{name}</c>, no query, no fragment, no space, no empty segment, no trailing slash), and not one the base lists (or one the app lists twice), whatever the case. A door the app maps but does not list is found by the test of the host.
+    /// </summary>
+    public static void Check(BaseAppOptions options)
+    {
+        var taken = All.Concat(Connect).Concat(Outside).Select(d => d.Method + " " + RouteBinding.Shape(d.Path).ToLowerInvariant()).ToHashSet();
+        foreach (var d in options.RawDoors)
+        {
+            if (!Methods.Contains(d.Method, StringComparer.Ordinal)) throw new InvalidOperationException($"The raw door '{d.Method} {d.Path}': the method is one of {string.Join(", ", Methods)}, in capitals.");
+            if (d.Path is not { Length: > 1 } path || path[0] != '/' || path.EndsWith('/') || path.Contains("//") || path.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '/' or '-' or '_' or '.' or '{' or '}')))
+                throw new InvalidOperationException($"The raw door '{d.Method} {d.Path}': the path is a plain path of this server (it starts with /, segments of letters, digits, dash, underscore and dot, a route value is a whole segment {{name}}, no query, no fragment).");
+            if (!taken.Add(d.Method + " " + RouteBinding.Shape(path).ToLowerInvariant())) throw new InvalidOperationException($"The raw door '{d.Method} {d.Path}' is already on the list (the base's, or declared twice).");
+        }
+    }
 
     /// <summary>The largest body any of these takes (a form of a few short fields, or one signed token), as for the sign-in.</summary>
     public const int MaxBody = 4096;

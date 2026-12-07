@@ -21,11 +21,20 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
     /// <summary>What is at a glance: a line or two of the app (the day, what is next). Optional.</summary>
     public IComponent? Glance { get; init; }
 
-    /// <summary>The widgets of the home screen (a phone shows two); each is a part of the app that gives it.</summary>
-    public IReadOnlyList<IComponent> Widgets { get; init; } = [];
+    /// <summary>The widget tiles of the home screen (SHELL-04, decision 402): the person's widgets in a grid of two cells, a 1x1 one cell, a 2x1 and a 2x2 the whole width; the frames of other apps' widgets need <see cref="Origins"/>.</summary>
+    internal List<(WidgetEntry Entry, string Size)> WidgetTiles { get; init; } = [];
+
+    /// <summary>The origins the host lists as programs (the frames of the tiles).</summary>
+    internal IReadOnlyCollection<string> Origins { get; init; } = [];
+
+    /// <summary>There are widgets to choose from: a link under the tiles opens the picker (<c>?widgets=1</c>).</summary>
+    public bool WidgetsAvailable { get; init; }
 
     /// <summary>The name of the person: their initial opens the person menu (<c>person-menu</c>) from the launcher. None: no button (the catalogue).</summary>
     public string? PersonName { get; init; }
+
+    /// <summary>The number of unread notifications (decision 399): the bell beside the person's initial opens the panel <c>d-notices</c>, which stands outside the desk. Negative: no bell (the catalogue's inline launcher).</summary>
+    public int Unread { get; init; } = -1;
 
     /// <summary>Only for the catalogue: the launcher is a box in the page, not the whole screen.</summary>
     public bool Inline { get; init; }
@@ -38,6 +47,12 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
 
         h.Open(Tag.Div); h.Class("l-top"u8);
         h.Open(Tag.Div); h.Class("l-glance"u8); Glance?.Write(ref h); h.Close(Tag.Div);
+        if (Unread >= 0)
+        {
+            h.Open(Tag.Button); h.Class("d-mb"u8); h.Class("l-bell"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, DeskFrame.NoticesId); h.AttrT(Attr.AriaLabel, "notif.bell"); h.AttrT(Attr.Title, "notif.bell");
+            h.Open(Tag.Span); h.Class("d-rel"u8); Icon.Write(ref h, Ic.Bell); Bell.Count(ref h, Unread, "d-cnt"u8); h.Close(Tag.Span);
+            h.Close(Tag.Button);
+        }
         if (PersonName is { } name)
         {
             h.Open(Tag.Button); h.Class("d-mb"u8); h.Class("d-person"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, "person-menu"); h.Set(Attr.AriaHasPopup, "menu"); h.AttrT(Attr.AriaLabel, "shell.person_menu");
@@ -46,11 +61,12 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
         }
         h.Close(Tag.Div);
 
-        if (Widgets.Count > 0)
+        if (WidgetTiles.Count > 0 || WidgetsAvailable)
         {
             h.Open(Tag.Div); h.Class("l-widgets"u8);
-            for (var i = 0; i < Widgets.Count && i < 2; i++) { h.Open(Tag.Div); h.Class("l-widget"u8); Widgets[i].Write(ref h); h.Close(Tag.Div); }
+            global::Base.Ui.WidgetTiles.WriteAll(ref h, WidgetTiles, Origins, action);
             h.Close(Tag.Div);
+            if (WidgetsAvailable) { h.Open(Tag.Div); h.Class("l-wmore"u8); new LinkButton(action + "?widgets=1", "desk.widgets_add", ButtonKind.Quiet) { IconName = Ic.Plus }.Write(ref h); h.Close(Tag.Div); }
         }
 
         // the favourites: the tiles of the grid, with the context menu of an app

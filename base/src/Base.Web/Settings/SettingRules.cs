@@ -79,6 +79,9 @@ public sealed class SettingRules
 
     public SettingRule? Find(SettingScope scope, string key) => _rules.GetValueOrDefault((scope, key));
 
+    /// <summary>The setting of an app that takes people in by itself (<see cref="BaseAppOptions.Registration"/>, decision 401): one of the four words of <see cref="RegistrationWords"/>; the rule is not there for any other app.</summary>
+    public static IReadOnlyList<SettingRule> OfRegistration => [SettingRule.OneOf(RegistrationPolicy.SettingKey, SettingScope.Instance, [.. RegistrationWords.All])];
+
     /// <summary>The settings every app has: language, light or dark, the own colour (0.5.1) and the time zone (1.0) per person, the trusted proxies and the address of the app (for passkeys) for the installation, and those of the AI (<see cref="HubAi.Rules"/>).</summary>
     public static IReadOnlyList<SettingRule> OfTheBase =>
     [

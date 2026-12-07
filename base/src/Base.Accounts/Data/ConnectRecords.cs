@@ -10,6 +10,15 @@ public sealed record ConnectScope(string Key, string TextKey)
 
     /// <summary>The scope <see cref="ToolsKey"/> with the base's own text for the consent page.</summary>
     public static ConnectScope Tools { get; } = new(ToolsKey, "connect.scope.tools");
+
+    /// <summary>
+    /// The scope <c>notify</c> (decision 399, the seam only): a hub that holds it may read the recent notifications this app has for a person, to show the notifications of all apps in one centre grouped by app. Only the name and its text exist: the door that
+    /// answers (a key of this scope and the hub's signed statement for the person, as the tool door has) is not built yet, so an app that lists the scope grants a right nothing uses.
+    /// </summary>
+    public const string NotifyKey = "notify";
+
+    /// <summary>The scope <see cref="NotifyKey"/> with the base's own text for the consent page.</summary>
+    public static ConnectScope Notify { get; } = new(NotifyKey, "connect.scope.notify");
 }
 
 /// <summary>

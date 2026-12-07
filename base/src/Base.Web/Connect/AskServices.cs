@@ -23,7 +23,7 @@ public sealed record AskView(IReadOnlyList<ConnectionRow> Connections);
 internal static class AskRules
 {
     /// <summary>The rights the hub (JulOS) knows and a person may ask for from this app.</summary>
-    public static readonly string[] HubScopes = ["ai", "signin"];
+    public static readonly string[] HubScopes = ["ai", "signin", ConnectScope.NotifyKey];
 
     public const int MaxScopes = 10;
 
@@ -73,7 +73,7 @@ public sealed class ReadConnectAsk : Service<None, AskView>
 /// cannot start one). The granter's address is checked like the hub's (https, http only for this machine); this app's own address must be https or this machine as well, since the granter sends its code back there.
 /// </summary>
 [NoTool("part of the connect flow, guarded by a step-up")]
-public sealed class BeginConnectAsk(AppConnectionStore store, AppInfo info, AppRoles roles, AuditStore audit, HubKeyStore hubKeys) : Service<ConnectStartInput, ConnectStarted>
+public sealed class BeginConnectAsk(AppConnectionStore store, AppInfo info, AppRoles roles, AuditStore audit, HubKeyStore hubKeys, BaseAppOptions options) : Service<ConnectStartInput, ConnectStarted>
 {
     public override ServiceInfo Info => new(Op.Write, BasePermissions.Settings, Area.Admin) { StepUp = "connect.ask", SpendsProof = true };
 
@@ -88,6 +88,12 @@ public sealed class BeginConnectAsk(AppConnectionStore store, AppInfo info, AppR
         if (input.Kind == ConnectionKind.Hub)
         {
             if (input.Scopes.Length == 0 || !input.Scopes.All(s => AskRules.HubScopes.Contains(s, StringComparer.Ordinal))) return ConnectionRules.Wrong("want_signin", "linkto.want", "Ask for at least one right: AI or sign-in.");
+            // messages (decision 404): only an app that sends them asks for the right, and the hub writes only to people who sign in through it, so the two are asked for together
+            if (input.Scopes.Contains(ConnectScope.NotifyKey, StringComparer.Ordinal))
+            {
+                if (!options.SendsHubMessages) return ConnectionRules.Wrong("want_notify", "linkto.want", "Ask for at least one right: AI or sign-in.");
+                if (!input.Scopes.Contains("signin", StringComparer.Ordinal)) return ConnectionRules.Wrong("want_notify", "linkto.notify_needs_signin", "Messages go to people who sign in through the centre: ask for the sign-in as well.");
+            }
         }
         else if (input.Scopes.Length is 0 or > AskRules.MaxScopes || !input.Scopes.All(ConnectRules.ScopeNameOk)) return ConnectionRules.Wrong("scopes", "linkto.scopes", "Name one to ten rights: letters, digits, dot, dash, underscore.");
         if (ConnectRules.IssProblem(ConnectRules.OriginOf(input.Origin)) is not null) return Error.Invalid("connect.insecure", "Connect needs this app to be reached over https.");
@@ -258,7 +264,7 @@ public sealed class FinishConnectAsk(DataSources data, AppConnectionStore store,
 /// client and the AI connection are removed only while each is still what this connect stored (the key by its SHA-256, the sign-in client by its issuer and id, the AI connection by its address and the SHA-256 of its key), so something the administrator set by
 /// hand since is never taken for it. The settings are read and deleted through the same transaction.
 /// </summary>
-public sealed class ConnectionForgetter(DataSources data, ISessionGate gate, HubKeyStore hubKeys, HubSettingsStore hubSettings, HubDirectory directory, AuditStore audit)
+public sealed class ConnectionForgetter(DataSources data, ISessionGate gate, HubKeyStore hubKeys, HubSettingsStore hubSettings, HubDirectory directory, AuditStore audit, TimeProvider clock)
 {
     public const string Purpose = "connect.unlink";
 
@@ -284,6 +290,8 @@ public sealed class ConnectionForgetter(DataSources data, ISessionGate gate, Hub
                 if (row.AiBase is not null && own.Url == row.AiBase && own.Key is not null && ConnectRules.Hash(own.Key) == row.AiKeyHash)
                 { await DeleteAsync(tx, ct, HubKeyStore.AiUrlKey, HubKeyStore.AiInnerUrlKey, HubKeyStore.AiKeyKey); removed.Add("ai"); }
             }
+            // what still waits to be sent to this hub would go to the next one (another hub knows other people): it is dropped with the connection (decision 404)
+            if (row.Kind == ConnectionKind.Hub) await tx.ExecAsync(HubMessageStore.UnlinkSql, ct, clock.GetUtcNow());
             await tx.ExecAsync("delete from app_connections where id = $1", ct, row.Id);
             await audit.AddAsync(tx, caller.Name, "connect.link.unlink", address, $"{row.Kind} {row.Origin} remote={remote}{(removed.Count == 0 ? "" : " forgot=" + string.Join(",", removed))}", ct);
             await tx.CommitAsync(ct);

@@ -95,6 +95,11 @@ internal sealed class PersonPage(ReadPerson read, AppRoles roles) : Page
         var actions = new List<IComponent>();
         if (!p.ViaHub) actions.Add(new LinkButton($"/people/{id}/role", "people.change_role", ButtonKind.Outline) { IconName = Ic.Edit });
         if (p.State == PersonState.Invited) actions.Add(new LinkButton($"/people/{id}/invite", "people.reinvite", ButtonKind.Outline) { IconName = Ic.Refresh });
+        if (p.State == PersonState.Pending)
+        {
+            actions.Add(new LinkButton($"/people/{id}/approve", "people.approve", ButtonKind.Primary) { IconName = Ic.Check });
+            actions.Add(new LinkButton($"/people/{id}/refuse", "people.refuse", ButtonKind.Outline) { IconName = Ic.X });
+        }
         if (!_self && p.State == PersonState.Active) actions.Add(new LinkButton($"/people/{id}/block", "people.block", ButtonKind.Outline) { IconName = Ic.Lock });
         if (!_self && p.State == PersonState.Blocked) actions.Add(new LinkButton($"/people/{id}/unblock", "people.unblock", ButtonKind.Outline) { IconName = Ic.Check });
         actions.Add(new LinkButton($"/people/{id}/history", "people.history", ButtonKind.Outline) { IconName = Ic.Clock });

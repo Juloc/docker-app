@@ -15,11 +15,17 @@ public sealed record SessionIdentity(Guid UserId, string UserName, string[] Role
 
 public sealed record SessionListItem(Guid Id, bool Current, DateTimeOffset CreatedAt, DateTimeOffset LastSeen, string? UserAgent, string? Ip);
 
-public sealed record InviteRow(Guid Id, Guid UserId, DateTimeOffset ExpiresAt);
+public sealed record InviteRow(Guid Id, Guid UserId, DateTimeOffset ExpiresAt, string? CreatedBy = null);
 
 public static class PersonState
 {
     public const string Active = "active", Blocked = "blocked", Invited = "invited";
+
+    /// <summary>A stranger began the registration and has not finished it (decision 401): not listed, cannot sign in, gone after an hour.</summary>
+    public const string Registering = "registering";
+
+    /// <summary>The registration is finished and an administrator has to approve it (decision 401): listed, cannot sign in.</summary>
+    public const string Pending = "pending";
 }
 
 public sealed record UserRow(Guid Id, string Name, string PasswordHash, string TotpSecret, bool TotpConfirmed, long TotpLastStep, string[] Roles, string State = PersonState.Active, string? HubSub = null)

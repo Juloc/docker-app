@@ -148,7 +148,7 @@ public sealed class SettingsSource(BaseAppOptions options, ShellInfo shell) : IS
         foreach (var place in shell.Places)
         {
             var route = place.Path.Split('#')[0];
-            if (!q.Allows(place.Permission) || q.RankOfKey(place.TextKey) is var rank && rank < 0 || !seen.Add(route)) continue;
+            if (!q.Allows(place.Permission) || !place.Passes(q.Caller) || q.RankOfKey(place.TextKey) is var rank && rank < 0 || !seen.Add(route)) continue;
             found.Add((rank, new SearchHit("", route) { TitleKey = place.TextKey, Icon = place.Icon }));
         }
         foreach (var (route, key, icon, permission) in Pages)

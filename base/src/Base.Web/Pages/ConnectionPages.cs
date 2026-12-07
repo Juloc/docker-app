@@ -199,6 +199,15 @@ internal sealed class ConnectionsPage(ReadConnections read, SaveHubSettings save
             new EnterLine("hub.logout_address", _origin + HubPaths.BackChannelLogout),
             new El(Tag.P, new RolesLine(roles)).Class("field-hint")));
 
+        // ---- the messages to people through the hub (decision 404): only for an app that sends them; plain text, no script ----
+        if (_view.Messages is { } messages)
+            page.Add(new Card("hubmsg.title",
+                new Muted("hubmsg.intro"),
+                messages.Connected ? new Notice("ok", new T("hubmsg.state_ready")) : new Notice("warn", new T("hubmsg.state_off")),
+                new El(Tag.P, new Say("hubmsg.waiting", ("count", messages.Waiting.ToString(System.Globalization.CultureInfo.InvariantCulture)))),
+                messages.LastCode is { } code ? new El(Tag.P, new Say("hubmsg.last", ("code", code))) : new Nothing(),
+                messages.Connected ? new Nothing() : new El(Tag.Div, new LinkButton(ConnectAskPage.Address, "hubmsg.connect", ButtonKind.Outline)).Class("form-actions")));
+
         if (pages is not null && !pages.Set.HasFlag(BasePageSet.Ai)) return;     // an app that is itself the AI gateway: no AI through the centre
 
         // ---- the hub for the AI ----

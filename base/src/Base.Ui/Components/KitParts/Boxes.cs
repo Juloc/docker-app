@@ -26,6 +26,24 @@ public sealed class ValuesBox(params ValueLine[] lines) : IComponent
     }
 }
 
+/// <summary>
+/// A list of facts: the name at the left, the value at the right (<c>dl.facts</c>, the markup the base writes for the facts of a person on <c>/people/&lt;id&gt;</c>). The names are text keys, the values are parts, so a value may be a badge or a date. The arguments are
+/// the ones the stopgaps of the apps had (JulOS's <c>Facts</c>), so an app swaps to this part one to one (decision 400, CODE-07).
+/// </summary>
+public sealed class Facts(params (string KeyText, IComponent Value)[] facts) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Dl); h.Class("facts"u8);
+        foreach (var (k, v) in facts)
+        {
+            h.Open(Tag.Dt); h.T(k); h.Close(Tag.Dt);
+            h.Open(Tag.Dd); v.Write(ref h); h.Close(Tag.Dd);
+        }
+        h.Close(Tag.Dl);
+    }
+}
+
 /// <summary>The result box (<c>resbox</c>): a round mark (done, or neutral when it did not work), a heading and a line.</summary>
 public sealed class ResultBox(string icon, bool ok, IComponent title, IComponent text) : IComponent
 {
