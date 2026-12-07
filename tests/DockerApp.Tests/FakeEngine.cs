@@ -42,6 +42,9 @@ internal sealed class FakeEngine : IAsyncDisposable
     /// <summary>The helpers made so far (a removed one stays in the list, with the call that removed it in <see cref="Seen"/>).</summary>
     public List<Helper> Made { get; } = [];
 
+    /// <summary>The files helpers put into volumes: "volume/name" to the text and the owner they were given.</summary>
+    public Dictionary<string, (string Text, string Owner)> Files { get; } = [];
+
     /// <summary>When set, a helper container ends with exit code 1 and writes nothing.</summary>
     public bool HelperFails { get; set; }
 
@@ -53,6 +56,8 @@ internal sealed class FakeEngine : IAsyncDisposable
 
     /// <summary>The names of the volumes now.</summary>
     public string[] VolumeNames() { lock (_volumes) return [.. _volumes.Keys.Order(StringComparer.Ordinal)]; }
+
+    public Dictionary<string, string> VolumeLabels(string name) { lock (_volumes) return new(_volumes[name]); }
 
     public bool HasVolume(string name) { lock (_volumes) return _volumes.ContainsKey(name); }
 
@@ -580,7 +585,9 @@ internal sealed class FakeEngine : IAsyncDisposable
         {
             using var doc = await JsonDocument.ParseAsync(c.Request.Body);
             var made = doc.RootElement.GetProperty("Name").GetString()!;
-            lock (_volumes) _volumes[made] = [];
+            var labels = new Dictionary<string, string>();
+            if (doc.RootElement.TryGetProperty("Labels", out var given) && given.ValueKind == JsonValueKind.Object) foreach (var l in given.EnumerateObject()) labels[l.Name] = l.Value.GetString() ?? "";
+            lock (_volumes) _volumes[made] = labels;
             await Json(c, new { Name = made, Driver = "local" }, 201);
             return;
         }
@@ -650,6 +657,22 @@ internal sealed class FakeEngine : IAsyncDisposable
     private void RunHelper(Helper h)
     {
         var code = 0;
+        if (h.Cmd[2].Contains("cp \"/put/", StringComparison.Ordinal))
+        {
+            // the helper of a file put into a volume: the file is read from the bind mount (mode and owner as asked) and kept as the volume's content
+            var from = System.IO.Path.Combine(h.Mounts.First(m => m.Target == "/put").Source, h.Cmd[3]);
+            var volume = h.Mounts.First(m => m.Target == "/vol").Source;
+            if (HelperFails || !File.Exists(from)) code = 1;
+            else lock (Files) Files[volume + "/" + h.Cmd[4]] = (File.ReadAllText(from), h.Cmd[5]);
+            lock (_helpers) _helpers[h.Id] = h with { Exit = code };
+            return;
+        }
+        if (h.Cmd[2].StartsWith("rm -f", StringComparison.Ordinal))
+        {
+            lock (Files) Files.Remove(h.Mounts.First(m => m.Target == "/vol").Source + "/" + h.Cmd[3]);
+            lock (_helpers) _helpers[h.Id] = h with { Exit = HelperFails ? 1 : 0 };
+            return;
+        }
         var backup = h.Mounts.FirstOrDefault(m => m.Target == "/backup").Source;
         var file = h.Cmd[^1];
         if (HelperFails) code = 1;

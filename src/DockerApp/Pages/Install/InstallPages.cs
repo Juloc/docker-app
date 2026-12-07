@@ -211,3 +211,25 @@ public sealed class UninstallPage(UninstallApp uninstall) : Page
             "/stacks/" + name + "/uninstall", "/stacks/" + name, danger: true, icon: Ic.Trash));
     }
 }
+
+/// <summary>The question before an installed app is renewed from the catalog (decision 79, works without script): the next version of its stack is made and rolled out; the database and the volumes stay. The post starts the job and leads to its page.</summary>
+[Page("/install/{app}/replace", "docker.write", MaxBody = 4096)]
+public sealed class ReinstallPage(StartInstall start) : Page
+{
+    private string _app = "";
+
+    public override ValueTask Load(PageContext c) { _app = c.Route("app") ?? ""; return ValueTask.CompletedTask; }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var result = await c.Run(start, new InstallInput(c.Route("app") ?? "", null, null, null, false, Replace: true));
+        return result.Ok ? PageResult.Redirect("/installs/" + result.Value.Id, "install.started") : Failed(result.Error!);
+    }
+
+    public override void Define(PageBody page)
+    {
+        var name = _app;
+        page.Title("install.reinstall_title").AddDialog(new ConfirmDialog("install.reinstall_title", [new Muted(new TWith("install.reinstall_text", "name", name)), new Muted("install.reinstall_keeps")], "install.reinstall",
+            "/install/" + name + "/replace", "/install", danger: false, icon: "download"));
+    }
+}

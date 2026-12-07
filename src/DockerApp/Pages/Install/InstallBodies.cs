@@ -30,8 +30,9 @@ internal static class InstallBodies
         DenseCol[] columns = [new("install.col.version"), new("install.col.needs", PhoneHide: true), new("install.col.reach", PhoneHide: true), new("col.state")];
         DenseRow Row(CatalogApp a)
         {
-            var go = canWrite && !a.Installed && a.Blocked is null ? new LinkButton("/install/" + a.Id, "install.go", ButtonKind.Tonal) { IconName = "download" } : null;
-            return new DenseRow(go is null ? null : "/install/" + a.Id, new Text(a.Label), [new Text(a.Version ?? "–"), new T(a.Database ? "install.needs.db" : "install.needs.none"), new T("install.reach." + a.Reach), StackTags.Of(StateOf(a))], go, StackTags.Of(StateOf(a)),
+            var go = canWrite && !a.Installed && a.Blocked is null ? new LinkButton("/install/" + a.Id, "install.go", ButtonKind.Tonal) { IconName = "download" }
+                : canWrite && a.Installed && a.Version is not null ? new LinkButton("/install/" + a.Id + "/replace", "install.reinstall", ButtonKind.Tonal) { IconName = "download" } : null;
+            return new DenseRow(go is null || a.Installed ? null : "/install/" + a.Id, new Text(a.Label), [new Text(a.Version ?? "–"), new T(a.Database ? "install.needs.db" : "install.needs.none"), new T("install.reach." + a.Reach), StackTags.Of(StateOf(a))], go, StackTags.Of(StateOf(a)),
                 new Sequence().Add(new Text(a.Version ?? "–")).Add(new Text(" · ")).Add(new T("install.reach." + a.Reach)));
         }
         body.Add(new El(Tag.Section,
@@ -42,7 +43,7 @@ internal static class InstallBodies
 
     private static El Step(StepView s, string kind)
     {
-        var icon = s.Key switch { "catalog" => "list", "database" => "database", "stack" => "file", "check" => "shield", "start" => "bolt", "address" => "globe", "stop" => "power", _ => "trash" };
+        var icon = s.Key switch { "catalog" => "list", "database" => "database", "stack" => "file", "check" => "shield", "start" => "bolt", "address" => "globe", "link" => "key", "stop" => "power", _ => "trash" };
         var (badge, tone) = s.State switch { StepState.Done => ("act.state.done", "ok"), StepState.Run => ("act.state.run", "wait"), StepState.Failed => ("act.state.failed", "danger"), _ => ("act.state.wait", "no") };
         IComponent sub = s.State == StepState.Failed && s.Detail.Length > 0 ? new T(InstallRules.ErrKey(s.Detail))
             : s.Detail.Length > 0 ? new Text(s.Detail)
