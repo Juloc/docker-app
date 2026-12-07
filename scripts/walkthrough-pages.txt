@@ -85,3 +85,6 @@
 # events (slice 7): the settings page (what waits for JulOS, which kinds send a message) and the address of the button "Seen", which leads back to the first page when it is opened without a form; the open events show on the first page and the stack page of "demo" and the events on /history (walked above)
 /settings/events
 /events/1/seen
+# the terminal (slice 9): the page of a container (without Docker it says so) and the settings (a recording is walked by the tests: its address needs a session id)
+/containers/shop-api-1/terminal
+/settings/terminal
