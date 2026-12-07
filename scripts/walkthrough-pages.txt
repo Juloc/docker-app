@@ -40,3 +40,5 @@
 /volumes
 /volumes?q=data
 /container/demo-web-1
+# taking over what runs (slice 2): the list as it looks when Docker does not answer; with projects in them the pages are walked by the tests (AdoptTests) against the stand-in engine, and the one project's page is a 404 here
+/adopt

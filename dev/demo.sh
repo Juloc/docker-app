@@ -28,6 +28,11 @@ catalog = {"apps": [
 ]}
 json.dump(catalog, open(sys.argv[1], "w"))
 PY
+# the take-over (slice 2): the shop project's file lies under an import root (host path /opt/stacks/shop), and a stand-in `docker compose` renders it; demo has no file and is rebuilt from what runs
+mkdir -p "$dir/import/shop" "$dir/cli"
+printf 'services:\n  web:\n    image: registry.example.com/shop/web:1.0\n    ports:\n      - "127.0.0.1:8080:80"\n' >"$dir/import/shop/compose.yml"
+printf '{"name":"shop","services":{"web":{"image":"registry.example.com/shop/web:1.0","ports":[{"mode":"ingress","host_ip":"127.0.0.1","target":80,"published":"8080","protocol":"tcp"}]}}}\n' >"$dir/cli/config-shop.json"
+cp tests/DockerApp.Tests/fake-compose.sh "$dir/cli/docker"; chmod +x "$dir/cli/docker"
 self="$(python3 -c 'import sys; sys.path.insert(0, "dev"); import fake_docker as f; print(f.cid(11)[:12])')"
-export DOCKER_SOCKET="$dir/d.sock" DOCKER_SELF_ID="$self" DOCKER_CATALOG="$dir/catalog.json"
+export DOCKER_SOCKET="$dir/d.sock" DOCKER_SELF_ID="$self" DOCKER_CATALOG="$dir/catalog.json" DOCKER_CLI="$dir/cli/docker" DOCKER_IMPORT_ROOTS="/opt/stacks=$dir/import"
 dev/screenshots.sh "$@"

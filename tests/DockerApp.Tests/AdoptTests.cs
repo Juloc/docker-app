@@ -1,4 +1,5 @@
 using System.Net;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Base.Data;
@@ -432,6 +433,16 @@ public partial class AdoptTests
         Assert.DoesNotContain(@"href=""/adopt/demo""", (await rig.GetAsync("/stacks/demo")).Html);
         var (empty, _) = await rig.GetAsync("/adopt");
         Assert.Contains("Nothing to take over", empty);
+    }
+
+    [Fact]
+    public void A_model_may_list_what_could_be_taken_over_but_neither_read_a_file_nor_take_anything_over()
+    {
+        Assert.NotNull(typeof(ListAdoptable).GetCustomAttribute<Base.Service.ToolAttribute>());
+        Assert.NotNull(typeof(ReadAdoptable).GetCustomAttribute<Base.Service.NoToolAttribute>());               // a file may hold a secret that was written into it
+        Assert.NotNull(typeof(AdoptStack).GetCustomAttribute<Base.Service.NoToolAttribute>());                  // the owner's look-first decision (59)
+        Assert.Equal("docker.write", new AdoptStack(null!, null!, null!, null!, null!, null!).Info.Permission);
+        Assert.Equal("docker.read", new ListAdoptable(null!, null!, null!).Info.Permission);
     }
 
     [Fact]
