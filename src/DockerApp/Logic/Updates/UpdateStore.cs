@@ -1,0 +1,34 @@
+using Base.Data;
+using Npgsql;
+
+namespace DockerApp.Updates;
+
+/// <summary>
+/// The marks of failed updates and the list of what was done lately (slice 6, decision 74): plain SQL, every method takes the read scope or the transaction of the caller and never opens one (SVC-01). The rows are the machine's, not a person's: the
+/// permission of the service is the owner check (DATA-03).
+/// </summary>
+public sealed class UpdateStore
+{
+    /// <summary>The history line that sums up one stack's update (<c>update.run</c>): its result is the fixed code it ended with.</summary>
+    public const string RunAction = "update.run";
+
+    private static UpdateFailure Read(NpgsqlDataReader r) => new(r.GetString(0), r.GetString(1), r.GetString(2), r.GetFieldValue<DateTimeOffset>(3));
+
+    public async ValueTask<List<UpdateFailure>> FailuresAsync(SqlScope sql, CancellationToken ct) =>
+        await sql.QueryAsync("select stack, target, result, failed_at from update_failures order by failed_at desc", Read, ct);
+
+    public async ValueTask<List<UpdateFailure>> FailuresAsync(SqlTx tx, CancellationToken ct) =>
+        await tx.QueryAsync("select stack, target, result, failed_at from update_failures order by failed_at desc", Read, ct);
+
+    public async ValueTask MarkAsync(SqlTx tx, string stack, string target, string result, DateTimeOffset now, CancellationToken ct) =>
+        await tx.ExecAsync("insert into update_failures (stack, target, result, failed_at) values ($1, $2, $3, $4) on conflict (stack, target) do update set result = excluded.result, failed_at = excluded.failed_at", ct, stack, target, result, now);
+
+    /// <summary>A good update of a stack takes every mark of it away.</summary>
+    public async ValueTask ClearAsync(SqlTx tx, string stack, CancellationToken ct) =>
+        await tx.ExecAsync("delete from update_failures where stack = $1", ct, stack);
+
+    /// <summary>The newest updates that were done, newest first: when, which stack, from which words, how it ended and who did it.</summary>
+    public async ValueTask<List<UpdateDone>> DoneAsync(SqlScope sql, int count, CancellationToken ct) =>
+        await sql.QueryAsync("select at, coalesce(stack, ''), target, result, who_kind from history where action = $1 order by id desc limit $2",
+            r => new UpdateDone(r.GetFieldValue<DateTimeOffset>(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetString(3), r.GetString(4)), ct, RunAction, count);
+}

@@ -8,7 +8,7 @@ using DockerApp.Stacks;
 namespace DockerApp;
 
 /// <summary>One version of an app that the catalog names (DESIGN section 3: what the machine's copy holds per version).</summary>
-public sealed record CatalogVersion(string AppId, string Version, string Fingerprint, DateTimeOffset? MayRunFrom, bool Vetoed, bool AllowedNow);
+public sealed record CatalogVersion(string AppId, string Version, string Fingerprint, DateTimeOffset? MayRunFrom, bool Vetoed, bool AllowedNow, string? Notes = null);
 
 /// <summary>The catalog as read: its state and all its versions.</summary>
 public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersion> Versions, IReadOnlyList<CatalogInstall>? InstallList = null)
@@ -31,11 +31,13 @@ public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersio
 /// <summary>
 /// Reads the catalog file of this machine, strictly, once per look. Step D1 has no network: the file is a local one (<c>DOCKER_CATALOG</c>, else <c>catalog.json</c> in the data folder; the example is
 /// <c>docs/catalog.example.json</c>). Later the machine's own copy, written by root, stands here (DESIGN section 3). Valid UTF-8 JSON, at most 256 KiB, every value by its pattern; a file that breaks one
-/// rule is refused as a whole and the page says so. A description, a name or a note is never read: only what a guard would read.
+/// rule is refused as a whole and the page says so. A description or a name is never read: only what a guard would read. The one text of a version that is read is its <c>notes</c> (slice 6, decision 74): at most 600 characters, shown on the Updates page as plain
+/// text and never used by a guard.
 /// </summary>
 public sealed partial class CatalogFile(IConfiguration configuration)
 {
     private const int MaxBytes = 256 * 1024;
+    public const int MaxNotes = 600;
 
     [GeneratedRegex(@"^[a-z][a-z0-9-]{0,31}$")] private static partial Regex AppPattern();
     [GeneratedRegex(@"^\d{1,5}\.\d{1,5}\.\d{1,5}$")] private static partial Regex VersionPattern();
@@ -88,7 +90,13 @@ public sealed partial class CatalogFile(IConfiguration configuration)
                         if (f.ValueKind != JsonValueKind.String || !DateTimeOffset.TryParse(f.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t)) return CatalogData.Refused;
                         from = t;
                     }
-                    found.Add(new CatalogVersion(id, version, fingerprint, from, Flag(v, "vetoed"), Flag(v, "allowed_now")));
+                    string? notes = null;
+                    if (v.TryGetProperty("notes", out var n))
+                    {
+                        notes = n.ValueKind == JsonValueKind.String ? n.GetString() : null;
+                        if (notes is null || notes.Length > MaxNotes || notes.Any(ch => char.IsControl(ch) && ch != '\n')) return CatalogData.Refused;
+                    }
+                    found.Add(new CatalogVersion(id, version, fingerprint, from, Flag(v, "vetoed"), Flag(v, "allowed_now"), notes));
                 }
             }
             return new CatalogData(CatalogState.Ok, found, installs);
