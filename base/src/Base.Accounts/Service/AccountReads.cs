@@ -4,11 +4,11 @@ using Base.Service;
 
 namespace Base.Accounts;
 
-/// <summary>What the page of the account shows: how many recovery codes are left (a number, never the codes, AUTH-07), the devices (this one marked) and the newest entries of the security history.</summary>
-public sealed record AccountView(int RecoveryLeft, IReadOnlyList<SessionListItem> Devices, IReadOnlyList<AuditEntry> History);
+/// <summary>What the page of the account shows: how many recovery codes are left (a number, never the codes, AUTH-07), the devices (this one marked), the newest entries of the security history, the passkeys (never the keys, AUTH-17) and whether the account is local (a person of the hub has no passkeys here).</summary>
+public sealed record AccountView(int RecoveryLeft, IReadOnlyList<SessionListItem> Devices, IReadOnlyList<AuditEntry> History, IReadOnlyList<PasskeyRow> Passkeys, bool Local);
 
 /// <summary>
-/// The one read of the page of the account (design 6, "one page read"): the recovery codes left, the devices and the newest entries of the person's own security history (AUTH-10) travel to the database as ONE batch, so the page is one call and,
+/// The one read of the page of the account (design 6, "one page read"): the recovery codes left, the devices, the passkeys and the newest entries of the person's own security history (AUTH-10) travel to the database as ONE batch, so the page is one call and,
 /// with the trip of the caller, two trips. Only the person's own rows, by the statements themselves (DATA-03): the id and the name are the caller's, never an input. The limit of the history is the page's; the statement clamps it.
 /// </summary>
 [NoTool("a service of the accounts is never a tool (TOOL-04)")]
@@ -22,9 +22,11 @@ public sealed class ReadAccount : Service<int, AccountView>
         var batch = c.Sql.Batch();
         var recovery = batch.Add(UserStore.RecoveryLeftSql, static r => r.GetInt64(0), c.UserId);
         var devices = batch.Add(SessionStore.ListSql, r => SessionStore.ReadItem(r, current), c.UserId);
-        var history = batch.Add(AuditStore.ListForUserSql, AuditStore.Read, c.Caller.Name, Math.Clamp(c.In, 1, 200));
+        var history = batch.Add(AuditStore.ListForUserSql, AuditStore.Read, c.UserId, Math.Clamp(c.In, 1, 200));
+        var passkeys = batch.Add(PasskeyStore.ListSql, PasskeyStore.ReadRow, c.UserId);
+        var local = batch.Add("select hub_sub is null from users where id = $1", static r => r.GetBoolean(0), c.UserId);
         await batch.RunAsync(c.Ct);
-        return new AccountView((int)recovery.Items[0], devices.Items, history.Items);
+        return new AccountView((int)recovery.Items[0], devices.Items, history.Items, passkeys.Items, local.Items is [true]);
     }
 }
 

@@ -46,7 +46,7 @@ public sealed class ErrorPages(TextCatalog texts, Assets assets, ShellInfo? shel
         h.Close(Tag.Main);
         h.Close(Tag.Body);
         h.Close(Tag.Html);
-        PageDocument.WriteHead(new Html(head, set), "error." + key + ".title", null, shell?.AppName, set, caller, assets, uses);
+        PageDocument.WriteHead(new Html(head, set), "error." + key + ".title", null, shell?.AppName, set, caller, assets, uses, look: shell?.Look);
 
         response.ContentType = "text/html; charset=utf-8";
         response.ContentLength = head.WrittenCount + content.WrittenCount;

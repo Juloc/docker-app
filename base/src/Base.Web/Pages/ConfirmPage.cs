@@ -10,7 +10,7 @@ namespace Base.Web.Pages;
 /// the proof then stands for this session for five minutes and the person goes back to where they came from. <c>next</c> is only ever a path of this server; anything else is dropped and the person goes to the start. A wrong proof counts
 /// like a wrong sign-in (AUTH-05) and stands at its field. While a proof of the last five minutes stands, the page leads on at once. A person of the hub without an authenticator here confirms with a fresh sign-in at the hub (AUTH-15): the
 /// button posts to the hub's confirm door (<see cref="HubPaths.Confirm"/>), which sends them there with <c>prompt=login</c> and <c>max_age=0</c>; the callback checks the same person and a fresh <c>auth_time</c>, replaces the old session and leads back to
-/// <c>next</c>. A flow that failed comes back here with <c>?hub_error=&lt;code&gt;</c> and the person is still signed in as before.
+/// <c>next</c>. A flow that failed comes back here with <c>?hub_error=&lt;code&gt;</c> and the person is still signed in as before. A person of this app with a passkey may confirm with it instead (the part "Confirm with a passkey instead", AUTH-17).
 /// A post that was refused for want of a proof comes here with <c>resume</c>, the id of the post the server kept for this session (AUTH-15): after the proof the pipeline runs that post again (<see cref="PageResult.ResumePost"/>) and the person ends where one press
 /// would have taken them. When nothing is kept any more the page says so ("press again") and the way back stays; it never shows nothing. The way of the hub replaces the session, so there the person comes back to <c>next</c> and presses again.
 /// </summary>
@@ -24,7 +24,7 @@ internal sealed class ConfirmPage(ReadStepUp read, ConfirmIdentity confirm, Read
     private string _hub = "";
     private string? _hubError;
     private string _resume = "";            // the id of the kept post, only while it is kept
-    private bool _resumeGone, _fresh;
+    private bool _resumeGone, _fresh, _passkeys;
 
     private static string NextOf(string? value) => RequestChecks.LocalOrNull(value) ?? "/";
 
@@ -38,6 +38,7 @@ internal sealed class ConfirmPage(ReadStepUp read, ConfirmIdentity confirm, Read
         var state = await c.Run(read, default);
         if (!state.Ok) { c.Fail(state.Error!); return; }
         _way = state.Value.Way;
+        _passkeys = state.Value.Passkeys;
         if (state.Value.Fresh && asked.Length == 0) { c.Redirect(_next); return; }
         // confirmed already (in another tab, or the back button) but a post was kept, or was asked for and is gone: the page says which, it does not just move on
         if (state.Value.Fresh) { _fresh = true; return; }
@@ -86,14 +87,14 @@ internal sealed class ConfirmPage(ReadStepUp read, ConfirmIdentity confirm, Read
             const string go = "confirm-continue-form";
             page.AddDialog(new DialogCard("stepup.title", next,
                 [gone, CancelForm(next), _resume.Length > 0 ? new Form("/confirm", new Muted("stepup.resume_ready"), new HiddenField("next", next), new HiddenField("purpose", Form.Value("purpose", _purpose)), new HiddenField("resume", _resume)) { Id = go } : new Nothing()],
-                [], _resume.Length > 0 ? [CancelButton(next), new Button("stepup.continue") { FormId = go, IconName = Ic.Shield }] : [new LinkButton(next, "common.back", ButtonKind.Primary)], size: 's'));
+                [], _resume.Length > 0 ? [CancelButton(next), new Button("stepup.continue") { FormId = go, IconName = Ic.Shield }] : [new LinkButton(next, "common.back", ButtonKind.Primary) { IconName = Ic.Left }], size: 's'));
             return;
         }
         if (_way == StepUpWays.Hub)
         {
             if (_hub.Length == 0)
             {
-                page.AddDialog(new DialogCard("stepup.title", next, [new Muted("stepup.hub_off")], [], [new LinkButton(next, "common.back", ButtonKind.Quiet)], size: 's'));
+                page.AddDialog(new DialogCard("stepup.title", next, [new Muted("stepup.hub_off")], [], [new LinkButton(next, "common.back", ButtonKind.Quiet) { IconName = Ic.Left }], size: 's'));
                 return;
             }
             const string hubForm = "confirm-hub-form";
@@ -103,7 +104,7 @@ internal sealed class ConfirmPage(ReadStepUp read, ConfirmIdentity confirm, Read
                     gone,
                     new Form(HubPaths.Confirm, new Muted(new Say("stepup.hub", ("hub", _hub))), new HiddenField("next", next), new HiddenField("purpose", _purpose)) { Id = hubForm },
                 ],
-                [], [new LinkButton(next, "common.cancel", ButtonKind.Quiet), new Button("stepup.hub_go") { FormId = hubForm, IconName = Ic.Globe, Words = [("hub", _hub)] }], size: 's'));
+                [], [new LinkButton(next, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("stepup.hub_go") { FormId = hubForm, IconName = Ic.Globe, Words = [("hub", _hub)] }], size: 's'));
             return;
         }
         var totp = _way == StepUpWays.Totp;
@@ -119,6 +120,8 @@ internal sealed class ConfirmPage(ReadStepUp read, ConfirmIdentity confirm, Read
                     new Muted(totp ? "stepup.totp" : "stepup.password"),
                     field,
                     new HiddenField("next", next), new HiddenField("purpose", Form.Value("purpose", _purpose)), ResumeField()) { Id = id },
+                // a person with a passkey may confirm with it instead (AUTH-17): shown by script only; a kept post goes on through this very form with an empty proof, else the person goes back to next
+                _passkeys ? new Passkey(PasskeyMode.Confirm) { Next = next, FormId = CurrentResume.Length > 0 ? id : null } : new Nothing(),
                 CancelForm(next),
             ],
             [], [CancelButton(next), new Button("stepup.confirm") { FormId = id, IconName = Ic.Shield }], size: 's'));
@@ -126,7 +129,7 @@ internal sealed class ConfirmPage(ReadStepUp read, ConfirmIdentity confirm, Read
 
     /// <summary>Cancel: a plain link when nothing is kept; when a post is kept it is a button of a small form of its own that drops the post and then goes back.</summary>
     private IComponent CancelButton(string next) =>
-        CurrentResume.Length == 0 ? new LinkButton(next, "common.cancel", ButtonKind.Quiet) : new Button("common.cancel", ButtonKind.Quiet) { FormId = "confirm-cancel-form" };
+        CurrentResume.Length == 0 ? new LinkButton(next, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X } : new Button("common.cancel", ButtonKind.Quiet) { FormId = "confirm-cancel-form", IconName = Ic.X };
 
     /// <summary>The kept post this page shows: the one the address named, or (after a wrong proof) the one the posted form carries.</summary>
     private string CurrentResume => Form.Value("resume", _resume);

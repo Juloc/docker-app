@@ -5,12 +5,16 @@ namespace Base.Accounts;
 
 /// <summary>How the person confirms it is them, and whether a proof of the last five minutes stands (AUTH-15): the way (<c>password</c>, <c>totp</c> or <c>hub</c>) and the end of the proof.</summary>
 [NoTool("a service of the accounts is never a tool (TOOL-04)")]
-public sealed class ReadStepUp(AccountService accounts) : Service<None, StepUpState>
+public sealed class ReadStepUp(AccountService accounts, PasskeyService passkeys) : Service<None, StepUpState>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
-    protected override async ValueTask<Result<StepUpState>> Run(Call<None> c) =>
-        await accounts.StepUpStateAsync(CallerIdentity.Of(c), c.Ct) is { } state ? state : Error.Unauthorized();
+    protected override async ValueTask<Result<StepUpState>> Run(Call<None> c)
+    {
+        if (await accounts.StepUpStateAsync(CallerIdentity.Of(c), c.Ct) is not { } state) return Error.Unauthorized();
+        // a passkey is a way to confirm only for a person who confirms with the password here (a local account), never for one who confirms at the hub
+        return state.Way == StepUpWays.Password && !state.Fresh ? state with { Passkeys = await passkeys.CanConfirmAsync(c.UserId, c.Ct) } : state;
+    }
 }
 
 /// <summary>What the confirm page sends: the proof (the current password, or a code) and what it is for (a short key of the app, written to the history).</summary>

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Base.Accounts;
+using Base.Data;
 using Base.Web.Settings;
 
 namespace Base.Web;
@@ -71,6 +72,16 @@ public sealed class HubSettingsStore(SettingsStore store, SecretBox box)
         await store.SetInstanceAsync(EnabledKey, JsonSerializer.Serialize(enabled), ct);
         if (url != before.Url) await store.DeleteInstanceAsync(NameKey, ct);          // the name belongs to the address it was read from
         await RefreshAsync(ct);
+    }
+
+    /// <summary>The sign-in client a connect made, inside the connect's one transaction (decision 369): address, client id, a new secret, switched on; the name belongs to the address it was read from, so it goes when the address changed.</summary>
+    internal async Task SaveInAsync(SqlTx tx, string url, string clientId, string secret, string? previousUrl, CancellationToken ct)
+    {
+        await SettingsStore.SetInstanceAsync(tx, UrlKey, Json(url), ct);
+        await SettingsStore.SetInstanceAsync(tx, ClientKey, Json(clientId), ct);
+        await SettingsStore.SetInstanceAsync(tx, SecretKey, Json(Convert.ToBase64String(box.Encrypt(secret, SecretOwner))), ct);
+        await SettingsStore.SetInstanceAsync(tx, EnabledKey, JsonSerializer.Serialize(true), ct);
+        if (url != previousUrl) await SettingsStore.DeleteInstanceAsync(tx, NameKey, ct);
     }
 
     /// <summary>Stores a new secret alone (encrypted, as in <see cref="SaveAsync"/>); the address, the client id and the switch stay as they are.</summary>

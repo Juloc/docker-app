@@ -15,7 +15,7 @@ namespace Base.Web.Door;
 // Budget: the password hash and the session write are Execute services whose logic owns its connections (the person, the recovery code, the session, the audit line: 6 trips), PERF-02.
 [Budget(Calls = 3, Trips = 6)]
 [Page("/sign-in", PageAttribute.Public, MaxBody = DoorPage.MaxBody)]
-internal sealed class SignInPage(ReadSetupState setupState, SignIn signIn, ReadHubOffer hubOffer, DoorBrand brand, BaseAppOptions options) : Page
+internal sealed class SignInPage(ReadSetupState setupState, SignIn signIn, ReadHubOffer hubOffer, DoorBrand brand, BaseAppOptions options, PasskeySite passkeys) : Page
 {
     private bool _recovery;
     private string? _next;
@@ -58,7 +58,7 @@ internal sealed class SignInPage(ReadSetupState setupState, SignIn signIn, ReadH
 
         var fields = new List<IComponent>
         {
-            new FormControl("user", "auth.user", Form, maxLength: 100).LabelHidden().Hints("username").Raw().Required().Autofocus(),
+            new FormControl("user", "auth.user", Form, maxLength: 100).LabelHidden().Hints(passkeys.Available ? "username webauthn" : "username").Raw().Required().Autofocus(),      // "webauthn": the browser offers the passkeys of this address in the field
             new FormControl("password", "auth.password", Form, ControlKind.Password).LabelHidden().Hints("current-password").Reveal().Required().NoEcho(),
             code,
             new El(Tag.Div, new QuietLink(other.TrimEnd('?'), recovery ? "auth.use_app" : "auth.use_recovery")).Class("auth-aside"),
@@ -70,6 +70,9 @@ internal sealed class SignInPage(ReadSetupState setupState, SignIn signIn, ReadH
         // a flow of the hub that failed says why in the head of the card; a failed post of the own form says its own words
         var problem = Form.Problem ?? (_hubError is null ? null : new Error(ErrorKind.Invalid, _hubError, ""));
         var body = new List<IComponent>();
+        // a passkey is the first way where the app has an address for it (AUTH-17); the button is shown by script only, so without script the card is the password form and the hub's button as before
+        if (passkeys.Available)
+            body.Add(new Passkey(PasskeyMode.SignIn) { Next = next, DividerKey = _hub.Length > 0 ? "auth.or" : "passkey.or_password" });
         if (_hub.Length > 0)
         {
             body.Add(new Form(HubPaths.Begin, [.. next is null ? [] : new IComponent[] { new HiddenField("next", next) }, new Button("auth.hub", ButtonKind.Neutral) { Wide = true, IconName = Ic.Globe, Words = [("name", _hub)] }]) { Layout = "auth-form" });

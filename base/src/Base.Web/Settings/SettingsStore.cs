@@ -28,6 +28,12 @@ public sealed class SettingsStore(NpgsqlDataSource db)
     public async Task<IReadOnlyDictionary<string, string>> GetInstanceAsync(CancellationToken ct = default) =>
         (await db.QueryAsync(InstanceSql, r => (r.GetString(0), r.GetString(1)), ct)).ToDictionary(x => x.Item1, x => x.Item2);
 
+    /// <summary>The same two writes inside the transaction of a service that must change several settings together (a connect that replaces a key and every copy of it, decision 369).</summary>
+    internal static ValueTask<int> SetInstanceAsync(SqlTx tx, string key, string json, CancellationToken ct) =>
+        tx.ExecAsync("insert into instance_settings (key, value) values ($1, $2::text::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now()", ct, key, json);
+
+    internal static ValueTask<int> DeleteInstanceAsync(SqlTx tx, string key, CancellationToken ct) => tx.ExecAsync("delete from instance_settings where key = $1", ct, key);
+
     public Task SetInstanceAsync(string key, string json, CancellationToken ct = default) =>
         db.ExecAsync("insert into instance_settings (key, value) values ($1, $2::text::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now()", ct, key, json);
 

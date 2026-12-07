@@ -6,19 +6,20 @@ using Base.Ui;
 namespace Base.Web.Pages;
 
 /// <summary>
-/// The account of the signed-in person (0.x: the cards of <c>ui/account.js</c>): the password, the authenticator with the recovery codes left, the devices (this one marked; end one, end all others) and the history of the account as a
+/// The account of the signed-in person (0.x: the cards of <c>ui/account.js</c>): the password, the authenticator with the recovery codes left, the passkeys (<see cref="PasskeysCard"/>), the devices (this one marked; end one, end all others) and the history of the account as a
 /// table. Every change is a page of its own with its own form (<c>/account/password</c>, <c>/account/authenticator</c>, the two device pages): this page only shows and leads there. A person who signed in through the hub has no password or
 /// authenticator here, which the card says. Any signed-in person, whatever the role (<see cref="Permissions.Session"/>).
 /// </summary>
 /// <remarks>One page read: <see cref="ReadAccount"/> sends the recovery codes left, the devices and the history as ONE batch, so the page is one call and two trips (the caller, then the batch), inside the default budget.</remarks>
 [Page("/account", Permissions.Session)]
-internal sealed class AccountPage(ReadAccount read, AppRoles roles) : Page
+internal sealed class AccountPage(ReadAccount read, AppRoles roles, PasskeySite passkeySite) : Page
 {
     private int _recoveryLeft;
     private IReadOnlyList<SessionListItem> _devices = [];
     private IReadOnlyList<AuditEntry> _history = [];
+    private IReadOnlyList<PasskeyRow> _passkeys = [];
     private string _name = "", _role = "";
-    private bool _viaHub;
+    private bool _viaHub, _local;
 
     private static readonly Column<AuditEntry>[] HistoryColumns =
     [
@@ -43,6 +44,8 @@ internal sealed class AccountPage(ReadAccount read, AppRoles roles) : Page
         _recoveryLeft = account.Value.RecoveryLeft;
         _devices = account.Value.Devices;
         _history = account.Value.History;
+        _passkeys = account.Value.Passkeys;
+        _local = account.Value.Local;
     }
 
     public override void Define(PageBody page)
@@ -57,6 +60,8 @@ internal sealed class AccountPage(ReadAccount read, AppRoles roles) : Page
             rows.Add(new ListRow(new Lead(Ic.Shield), new T("account.totp"), new RecoveryLeft(_recoveryLeft), new LinkButton("/account/authenticator", "account.totp_replace", ButtonKind.Outline)));
         }
         page.Add(new HeadedCard("account.security", null, new RowList([.. rows])));
+        // passkeys are for the accounts of this app: a person of the hub signs in and confirms there (AUTH-17)
+        if (_local) page.Add(new PasskeysCard(_passkeys, passkeySite.Available));
 
         var devices = _devices.Select(d => (IComponent)new DeviceRow(d)).ToArray();
         IComponent? others = _devices.Count > 1 ? new LinkButton("/account/devices/end-others", "devices.end_others", ButtonKind.Quiet) : null;

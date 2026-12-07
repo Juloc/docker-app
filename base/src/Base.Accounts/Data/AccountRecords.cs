@@ -14,8 +14,8 @@ public sealed record SetupStart(string Secret, string Uri, string[] Recovery);
 public sealed record TotpStart(string Secret, string Uri);
 
 /// <summary>How the person of a session confirms it is them (AUTH-15): <c>password</c>, <c>totp</c> (a person of the hub with an authenticator here) or <c>hub</c> (a fresh
-/// sign-in at the hub). <c>Fresh</c> is true while a proof of the last <see cref="AccountService.StepUpWindow"/> stands, until <c>Until</c>.</summary>
-public sealed record StepUpState(string Way, bool Fresh, DateTimeOffset? Until);
+/// sign-in at the hub). <c>Fresh</c> is true while a proof of the last <see cref="AccountService.StepUpWindow"/> stands, until <c>Until</c>. <c>Passkeys</c>: the person may confirm with a passkey instead (they have one and this app has an address for them, AUTH-17).</summary>
+public sealed record StepUpState(string Way, bool Fresh, DateTimeOffset? Until, bool Passkeys = false);
 
 /// <summary>The ways of <see cref="StepUpState"/>.</summary>
 public static class StepUpWays

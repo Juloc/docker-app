@@ -37,7 +37,7 @@ public sealed class AiCard(FormState state, AiState ai, string next) : IComponen
                 new FormSwitch("ai_enabled", "ai.enable", state, ai.Enabled, "ai.enable_hint"),
                 new FormControl("ai_limit", "ai.limit", state, ControlKind.Number, start: ai.Limit.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("ai.limit_hint").Range("1", "100").Hints(inputmode: "numeric"),
                 new Muted(new Say("ai.today", ("used", ai.UsedToday.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("limit", ai.Limit.ToString(System.Globalization.CultureInfo.InvariantCulture)))),
-                new El(Tag.Div, new Button("common.save")).Class("form-actions"))).Write(ref h);
+                new El(Tag.Div, new Button("common.save") { IconName = Ic.Check }).Class("form-actions"))).Write(ref h);
     }
 }
 

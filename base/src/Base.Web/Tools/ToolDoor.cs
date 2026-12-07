@@ -433,7 +433,13 @@ internal static class ToolDoor
                 {
                     var runMode = new ToolRunMode(gate.Mode);
                     frame = new ToolWriteFrame(
-                        (tx, answer, bound, token) => new ValueTask(sp.GetRequiredService<AuditStore>().AddToolCallAsync(tx, caller.Name, via, Plain(caller.Client), tool.Name, "ok", scope.Client.Address, runMode.Value, ToolIds.Of(answer, bound), cli, token)),
+                        async (tx, answer, bound, journal, token) =>
+                        {
+                            var made = ToolIds.Of(answer, bound);
+                            var line = await sp.GetRequiredService<AuditStore>().AddToolCallAsync(tx, caller.Name, via, Plain(caller.Client), tool.Name, "ok", scope.Client.Address, runMode.Value, made, cli, token);
+                            // what the call changed, with before and after, and what it deleted, in the same transaction (TOOL-06, decision 375): a rolled-back call leaves neither
+                            await AiChangeWriter.WriteAsync(tx, sp.GetRequiredService<TimeProvider>(), caller, tool, line, journal, made, token);
+                        },
                         BeforeTheWrite(sp, caller, tool, statement, gate, runMode));
                 }
                 run = await tool.Binder.RunAsync(scope, arguments, ct, frame);

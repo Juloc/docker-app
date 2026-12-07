@@ -4,6 +4,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Konscious.Security.Cryptography.Argon2" />
+    <PackageReference Include="Fido2" />
   </ItemGroup>
   <ItemGroup>
     <!-- The numbered SQL scripts of this module travel inside the library (DATA-02) -->

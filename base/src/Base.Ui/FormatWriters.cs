@@ -119,10 +119,13 @@ public static class FormatWriters
     }
 
     /// <summary>The distance from now in words (<c>5 min ago</c>, <c>in 2 hours</c>, <c>yesterday</c>; a week or more: the date). A <c>&lt;time&gt;</c> with the full time as its title.</summary>
-    public static void Ago(this ref Html h, DateTimeOffset at)
+    public static void Ago(this ref Html h, DateTimeOffset at) => h.Ago(at, h.Context.Now);
+
+    /// <summary>The same, measured from the given moment instead of the page's now (a part that is shown with a fixed moment, as the catalogue does).</summary>
+    public static void Ago(this ref Html h, DateTimeOffset at, DateTimeOffset now)
     {
         OpenTime(ref h, at, true);
-        var rel = Format.Relative(at, h.Context.Now, h.Context.Zone);
+        var rel = Format.Relative(at, now, h.Context.Zone);
         switch (rel.Kind)
         {
             case RelativeKind.Now: h.T("fmt.now"); break;

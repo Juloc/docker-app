@@ -9,7 +9,7 @@ namespace Base.Accounts;
 /// First setup, sign-in, sessions and the account of a signed-in person. An answer never tells whether the user name, the password or the code was wrong (AUTH-08).
 /// Every failure counts against the address and the account (AUTH-05); every change of an account is written to the history (AUTH-10).
 /// </summary>
-public sealed class AccountService(UserStore users, SessionStore sessions, PasswordHasher hasher, LoginLimiter limiter, SetupCode setupCode, AuditStore audit,
+public sealed class AccountService(UserStore users, SessionStore sessions, PasswordHasher hasher, LoginLimiter limiter, SetupCode setupCode, EmergencyAccess emergency, AuditStore audit,
     AccountOptions options, TimeProvider clock, ILogger<AccountService> log)
 {
     private static readonly Error LoginFailed = new(ErrorKind.Unauthorized, "auth.failed", "Sign-in failed. Check user name, password and code.");
@@ -17,6 +17,9 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
     private static readonly Error BadInput = Error.Invalid("input", "The input is not valid.");
     private static readonly Error WrongCode = new(ErrorKind.Unauthorized, "totp.wrong", "The code is not right. Check the entry in the app and the clock of the phone; a code works once.");
     private static readonly Error TotpExpired = Error.Invalid("totp.expired", "The new key has expired. Please start again.");
+
+    private static readonly Error EmergencyClosed = Error.NotFound("emergency.closed", "The emergency access is not open.");
+    private static readonly Error WrongEmergencyCode = new(ErrorKind.Forbidden, "emergency.code", "The emergency code is not right. It stands in the log of the server.", new Dictionary<string, string> { ["code"] = "emergency.code" });
 
     private static readonly Error WrongSetupCode = new(ErrorKind.Forbidden, "setup.code", "The setup code is not right. It stands in the server log.", new Dictionary<string, string> { ["code"] = "setup.code" });
 
@@ -27,20 +30,44 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
 
     // ---- First setup: the first account, protected by the code from the server log (AUTH-09) ----
 
-    public async Task<Result<SetupStart>> BeginSetupAsync(string? code, string? user, string? password, string ip, CancellationToken ct = default)
+    public Task<Result<SetupStart>> BeginSetupAsync(string? code, string? user, string? password, string ip, CancellationToken ct = default) =>
+        BeginFirstAdminAsync(emergencyAccess: false, code, user, password, ip, ct);
+
+    public Task<Result<SignedIn>> FinishSetupAsync(string? code, string? user, string? totp, string ip, string? userAgent, CancellationToken ct = default) =>
+        FinishFirstAdminAsync(emergencyAccess: false, code, user, totp, ip, userAgent, ct);
+
+    // ---- Emergency access: a new local administrator, by the code of the log while the window is open (decision 384, AUTH-16) ----
+
+    /// <summary>Is the window of the emergency access open now. The page asks it before anything else: closed, there is no page.</summary>
+    public bool EmergencyOpen => emergency.Current is not null;
+
+    public Task<Result<SetupStart>> BeginEmergencyAsync(string? code, string? user, string? password, string ip, CancellationToken ct = default) =>
+        BeginFirstAdminAsync(emergencyAccess: true, code, user, password, ip, ct);
+
+    public Task<Result<SignedIn>> FinishEmergencyAsync(string? code, string? user, string? totp, string ip, string? userAgent, CancellationToken ct = default) =>
+        FinishFirstAdminAsync(emergencyAccess: true, code, user, totp, ip, userAgent, ct);
+
+    /// <summary>
+    /// The one way a person with a code of the server's log becomes an administrator, for the first setup (AUTH-09) and for the emergency access (AUTH-16): the gate (setup: no account can sign in yet; emergency: the window is open),
+    /// the code, the counting of wrong ones per address, and a NEW local account with the role admin. The two differ only in these places, so they share the rest.
+    /// </summary>
+    private async Task<Result<SetupStart>> BeginFirstAdminAsync(bool emergencyAccess, string? code, string? user, string? password, string ip, CancellationToken ct)
     {
-        if (!await SetupNeededAsync(ct)) return SetupDone;
-        var key = "setup:" + ip;
+        var door = await OpenDoorAsync(emergencyAccess, ct);
+        if (!door.Ok) return door.Error!;
+        var key = LimitKey(emergencyAccess, ip);
         if (limiter.WaitSeconds(key) is > 0 and var wait) return Error.TooMany(wait);
-        if (!setupCode.Matches(code))
+        if (!door.Value.Matches(code))
         {
             limiter.Fail(key);
-            log.LogWarning("Wrong setup code from {Ip}", ip);
-            return WrongSetupCode;
+            log.LogWarning(emergencyAccess ? "Wrong emergency code from {Ip}" : "Wrong setup code from {Ip}", ip);
+            return emergencyAccess ? WrongEmergencyCode : WrongSetupCode;
         }
 
         var name = PasswordPolicy.NormalizeUserName(user);
         if (name is null) return Field("user", "account.name", "User name: 1 to 32 characters of a-z, 0-9, dot, dash and underscore.");
+        // an emergency administrator is always a NEW person: a name that somebody has is refused (a begun, unconfirmed try of the same name is the one thing that is replaced below)
+        if (emergencyAccess && await users.FindByNameAsync(name, ct) is { } existing && !IsUnfinishedTry(existing)) return Field("user", "people.name_taken", "This name is taken.");
         if (PasswordPolicy.Problem(password, name) is { } problem) return Field("password", problem, "The password is not strong enough.");
 
         var secret = Totp.NewSecret();
@@ -49,16 +76,17 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         return new SetupStart(secret, Totp.Uri(options.Issuer, name, secret), plain);
     }
 
-    public async Task<Result<SignedIn>> FinishSetupAsync(string? code, string? user, string? totp, string ip, string? userAgent, CancellationToken ct = default)
+    private async Task<Result<SignedIn>> FinishFirstAdminAsync(bool emergencyAccess, string? code, string? user, string? totp, string ip, string? userAgent, CancellationToken ct)
     {
-        if (!await SetupNeededAsync(ct)) return SetupDone;
-        var key = "setup:" + ip;
+        var door = await OpenDoorAsync(emergencyAccess, ct);
+        if (!door.Ok) return door.Error!;
+        var key = LimitKey(emergencyAccess, ip);
         if (limiter.WaitSeconds(key) is > 0 and var wait) return Error.TooMany(wait);
-        if (!setupCode.Matches(code)) { limiter.Fail(key); return WrongSetupCode; }
+        if (!door.Value.Matches(code)) { limiter.Fail(key); return emergencyAccess ? WrongEmergencyCode : WrongSetupCode; }
 
         var name = PasswordPolicy.NormalizeUserName(user);
         var pending = name is null ? null : await users.FindByNameAsync(name, ct);
-        if (pending is null || pending.TotpConfirmed) return Error.Invalid("setup.order", "Enter user name and password first.");
+        if (pending is null || !IsUnfinishedTry(pending)) return Error.Invalid("setup.order", "Enter user name and password first.");
         var step = Totp.Check(pending.TotpSecret, Clean(totp), pending.TotpLastStep, clock.GetUtcNow());
         if (step is null || !await users.TryAdvanceTotpStepAsync(pending.Id, step.Value, ct))
         {
@@ -67,12 +95,34 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         }
 
         await users.ConfirmAsync(pending.Id, ct);
-        setupCode.MarkUsed();
+        door.Value.MarkUsed();
+        if (emergencyAccess) emergency.Close();
         var token = await sessions.CreateAsync(pending.Id, ip, userAgent, ct, confirmedAt: clock.GetUtcNow());
-        log.LogInformation("First setup finished, account {User} created.", pending.Name);
-        await AuditAsync(pending.Name, "setup.done", ip);
+        if (emergencyAccess)
+        {
+            log.LogWarning("Emergency access used: the administrator {User} was made from {Ip}.", pending.Name, ip);
+            await AuditAsync(pending.Name, "emergency.admin", ip);
+        }
+        else
+        {
+            log.LogInformation("First setup finished, account {User} created.", pending.Name);
+            await AuditAsync(pending.Name, "setup.done", ip);
+        }
         return new SignedIn(pending.Name, pending.Roles, token, RecoveryCodes.Count);
     }
+
+    /// <summary>The code and the gate of one of the two ways: the setup while no account can sign in, the emergency access while its window is open.</summary>
+    private async Task<Result<SetupCode>> OpenDoorAsync(bool emergencyAccess, CancellationToken ct)
+    {
+        if (emergencyAccess) return emergency.Current is { } open ? open : EmergencyClosed;
+        if (!await SetupNeededAsync(ct)) return SetupDone;
+        return setupCode;
+    }
+
+    private static string LimitKey(bool emergencyAccess, string ip) => (emergencyAccess ? "emergency:" : "setup:") + ip;
+
+    /// <summary>A person who began the setup (or the emergency access) and did not finish: active, no authenticator confirmed, not of the hub. The one kind of row a new try replaces.</summary>
+    private static bool IsUnfinishedTry(UserRow row) => row.State == PersonState.Active && !row.TotpConfirmed && row.HubSub is null;
 
     // ---- Sign-in ----
 
@@ -348,5 +398,5 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
 
     public Task<int> RecoveryLeftAsync(SessionIdentity who, CancellationToken ct = default) => users.RecoveryLeftAsync(who.UserId, ct);
 
-    public Task<IReadOnlyList<AuditEntry>> HistoryAsync(SessionIdentity who, int limit = 50, CancellationToken ct = default) => audit.ListForUserAsync(who.UserName, limit, ct);
+    public Task<IReadOnlyList<AuditEntry>> HistoryAsync(SessionIdentity who, int limit = 50, CancellationToken ct = default) => audit.ListForUserAsync(who.UserId, limit, ct);
 }

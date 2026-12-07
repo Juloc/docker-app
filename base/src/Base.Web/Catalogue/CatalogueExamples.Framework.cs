@@ -12,8 +12,8 @@ internal static partial class CatalogueExamples
 
     private static readonly Route[] Plain =
     [
-        new(RouteId(11), "files.example.com", "192.0.2.10:8080", true),
-        new(RouteId(12), "wiki.example.com", "192.0.2.11:3000", true),
+        new(RouteId(11), "files.example", "192.0.2.10:8080", true),
+        new(RouteId(12), "wiki.example", "192.0.2.11:3000", true),
         new(RouteId(13), "old.example.com", "192.0.2.12:80", false),
     ];
 
@@ -64,12 +64,12 @@ internal static partial class CatalogueExamples
         // show
         Route[] tree =
         [
-            new(RouteId(21), "files.example.com", "192.0.2.10:8080", true,
+            new(RouteId(21), "files.example", "192.0.2.10:8080", true,
             [
                 new(RouteId(22), "/static", "192.0.2.10:8081", true),
                 new(RouteId(23), "/api", "192.0.2.10:9000", true, [new(RouteId(24), "/api/v1", "192.0.2.10:9001", true), new(RouteId(25), "/api/v2", "192.0.2.10:9002", true)]),
             ]),
-            new(RouteId(26), "wiki.example.com", "192.0.2.11:3000", true),
+            new(RouteId(26), "wiki.example", "192.0.2.11:3000", true),
             new(RouteId(27), "a-very-long-name-of-a-route.internal.subdomain.example.com", "192.0.2.12:3000", true, [new(RouteId(28), "/a-long-path/that-goes-on-and-on/for-a-while/without-end", "192.0.2.12:3001", true)]),
         ];
         Column<Route>[] columns =
@@ -137,7 +137,7 @@ internal static partial class CatalogueExamples
         return new Table<Route>(Plain, columns, "catalog.empty.title")
         {
             LabelKey = "catalog.p7d.table.label",
-            Active = new TableActive<Route>("table.active", static r => r.On, static r => r.Id, "/base/catalog/", "/active", "/base/catalog") { Has = static r => r.Name != "wiki.example.com" },
+            Active = new TableActive<Route>("table.active", static r => r.On, static r => r.Id, "/base/catalog/", "/active", "/base/catalog") { Has = static r => r.Name != "wiki.example" },
         };
         // end
     }
@@ -162,6 +162,16 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Passkey button", "The button of the passkey ceremony: sign in, add a passkey to the account, or confirm a step instead of typing the password. It is written only where the instance has an address (PasskeySite) and is shown only with script and a browser that has WebAuthn; without them the password way is the page.", typeof(Passkey))]
+    private static IComponent PasskeyExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new Passkey(PasskeyMode.SignIn) { Next = "/", DividerKey = "passkey.or_password" },
+            new Passkey(PasskeyMode.Add) { ConfirmUrl = "/confirm?purpose=passkey.add&next=%2Faccount" }).Class("stack");
+        // end
+    }
+
     [Example("Frame", "Dialog in two columns", "The body of a large dialog (size l, 940 px) in two columns. Wide the columns stand side by side; below 760 px the second stands under the first.", typeof(DialogCard), typeof(DialogCols))]
     private static IComponent DialogColsExample()
     {
@@ -169,10 +179,10 @@ internal static partial class CatalogueExamples
         var state = FormState.Empty;
         return new DialogCard("catalog.p7d.dialog.title", "/base/catalog",
             [new DialogCols(
-                [new FormControl("a", "catalog.p7d.dialog.name", state, start: "files.example.com"), new FormControl("b", "catalog.p7d.dialog.target", state, start: "192.0.2.10:8080")],
+                [new FormControl("a", "catalog.p7d.dialog.name", state, start: "files.example"), new FormControl("b", "catalog.p7d.dialog.target", state, start: "192.0.2.10:8080")],
                 [new FormSwitch("c", "catalog.p7d.dialog.tls", state, true, "catalog.p7d.dialog.tls_hint"), new FormControl("d", "catalog.p7d.dialog.note", state, ControlKind.Multiline)])],
             [],
-            [new LinkButton("/base/catalog", "common.cancel", ButtonKind.Quiet), new Button("common.save")],
+            [new LinkButton("/base/catalog", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save") { IconName = Ic.Check }],
             'l');
         // end
     }
@@ -185,9 +195,9 @@ internal static partial class CatalogueExamples
         var notice = new Notice("warn", new T("catalog.p7d.dialog.notice"),
             new El(Tag.Div, new Button("catalog.p7d.dialog.take", ButtonKind.Tonal) { FormId = id }, new Button("catalog.p7d.dialog.keep", ButtonKind.Tonal) { FormId = id }).Class("cluster"));
         return new DialogCard("catalog.p7d.dialog.title", "/base/catalog",
-            [new Form("/base/catalog", notice, new FormControl("a", "catalog.p7d.dialog.name", FormState.Empty, start: "files.example.com")) { Id = id }],
-            [new Button("catalog.p7d.dialog.pause", ButtonKind.Quiet) { FormId = id }, new LinkButton("/base/catalog", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }],
-            [new LinkButton("/base/catalog", "common.cancel", ButtonKind.Quiet), new Button("common.save") { FormId = id }],
+            [new Form("/base/catalog", notice, new FormControl("a", "catalog.p7d.dialog.name", FormState.Empty, start: "files.example")) { Id = id }],
+            [new Button("catalog.p7d.dialog.pause", ButtonKind.Quiet) { FormId = id, IconName = Ic.Clock }, new LinkButton("/base/catalog", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }],
+            [new LinkButton("/base/catalog", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save") { FormId = id, IconName = Ic.Check }],
             'l');
         // end
     }
@@ -256,6 +266,58 @@ internal static partial class CatalogueExamples
         // show
         var stored = new Dictionary<string, string> { ["proxy.cert_warn_days"] = "30", ["proxy.email"] = "\"ops@example.com\"", ["proxy.hosts"] = "[\"a.example.com\",\"b.example.com\"]" };
         return new SettingsGroup("catalog.p7d.set.title", ProxyFields, stored, FormState.Empty, "/base/catalog");
+        // end
+    }
+
+    [Example("Frame", "Workspace, first state", "The four things that are script by nature (PAGE-01): an app's desktop, a remote picture, a terminal and a file explorer. A page names which one it is in its attribute, [Page(route, permission) { Workspace = Workspace.Terminal }], and writes a WorkspaceStart: the server's first state, which is all a person sees without script. The desktop shows its app grid or links, each app opening in its own tab; the other three a notice that they need script and the links to the server pages around them.", typeof(WorkspaceStart), typeof(WorkspaceLinks), typeof(WorkspaceLink), typeof(Workspace))]
+    private static IComponent WorkspaceStartExample()
+    {
+        // show
+        WorkspaceLink[] apps = [new("https://files.example/", new Text("Files"), NewTab: true), new("https://wiki.example/", new Text("Wiki"), NewTab: true)];
+        WorkspaceLink[] around = [new("/base/catalog", new Text("Settings"))];
+        return new El(Tag.Div,
+            new WorkspaceStart(Workspace.Desktop, new WorkspaceLinks(apps)) { Sample = true },
+            new WorkspaceStart(Workspace.Terminal, links: around) { Sample = true }).Class("stack");
+        // end
+    }
+
+    [Example("Lists", "App grid with a folder", "The apps of a desktop (decision 389, KIT-04): a search field that is a GET form (?q=, filtered on the server, case and accents folded; the name that starts with it first, then a word that starts with it, then anywhere), the favourites on top, then the person's folders and the other apps by name. An app's icon is an image of this server in one shape (AppIcon: the variable --ico-r, a rounded square, a circle on a phone). A folder is a tile whose button opens its apps in the browser's own popover, so it works without script; an app of another address opens in its own tab.", typeof(AppGrid), typeof(AppTile), typeof(AppFolder), typeof(AppIcon), typeof(AppEntry), typeof(DeskState), typeof(DeskFolder))]
+    private static IComponent AppGridExample()
+    {
+        // show
+        AppEntry[] apps =
+        [
+            new("todo", "Todo", "/icon.svg", "/base/catalog"), new("calendar", "Calendar", "/icon.svg", "/base/catalog"), new("files", "Files", "/icon.svg", "https://files.example/"),
+            new("notes", "School notes", "/icon.svg", "/base/catalog", "school"), new("docker", "Docker", "/icon.svg", "/base/catalog"), new("caddy", "Caddy", "/icon.svg", "/base/catalog"),
+        ];
+        var desk = DeskState.Empty with { Favourites = ["todo", "calendar"], Folders = [new DeskFolder("System", ["docker", "caddy"])] };
+        return new AppGrid(apps, desk, null, "/base/catalog");
+        // end
+    }
+
+    [Example("Frame", "Desktop shell: dock, window, launcher", "The desktop shell of a page with Workspace.Desktop (SHELL-03, decision 389; the whole thing is at /base/catalog/desk). From 600 px wide a page is framed by DeskFrame instead of the side menu and the pill: the menu bar, the wallpaper with its windows, and the dock (DeskDock) with the pinned apps at the bottom, left or right as the person chose (DeskState.Dock). A window (DeskWin) is where the desk left it, with its title bar and menu; a phone gets the launcher (Launcher): at a glance, the favourites, the search pill that opens the app drawer, and the recent apps as cards, all of it the browser's own popovers and a GET form, so it works without script. Here the dock and the launcher stand in the flow of the page.", typeof(DeskFrame), typeof(DeskDock), typeof(DeskWin), typeof(Launcher), typeof(DeskWindow))]
+    private static IComponent DeskShellExample()
+    {
+        // show
+        AppEntry[] apps = [new("todo", "Todo", "/icon.svg", "/base/catalog"), new("calendar", "Calendar", "/icon.svg", "/base/catalog"), new("files", "Files", "/icon.svg", "https://files.example/")];
+        var desk = DeskState.Empty with { Pinned = ["todo", "files"], Favourites = ["todo", "calendar"], Windows = [new DeskWindow("todo", "/base/catalog", 0.1, 0.1, 0.5, 0.5, "normal")] };
+        return new El(Tag.Div,
+            new DeskDock(desk.Dock, [apps[0], apps[2]], "/base/catalog") { Inline = true },
+            new DeskWin(apps[0], desk.Windows[0], new Text("The page of the app, with its own shell.")) { Focus = true },
+            new Launcher(desk, apps, "/base/catalog") { Inline = true, Glance = new Text("Mon, 7 Dec, 2 tasks open") }).Class("stack");
+        // end
+    }
+
+    [Example("Actions", "Context menu", "The Menu of an app tile, a dock item, a window's title bar or the desktop, opened where the person points (decision 389 part 5): a right click, a long press on a touch screen (about half a second) or the Menu key / Shift+F10; Escape and a press outside close it. ContextMenu(kind, menu, host) writes the custom element b-context around the host and its existing Menu; kind is app, dock, window or desk. Without script the Menu's own \"⋯\" is there, so nothing needs the script (PAGE-01). The changes of the desk post to the page of the desktop, which hands the fields to ChangeDesk (DeskChange.FromForm).", typeof(ContextMenu))]
+    private static IComponent ContextMenuExample()
+    {
+        // show
+        var app = new AppEntry("todo", "Todo", "/icon.svg", "/base/catalog");
+        var menu = new Menu("desk.app_menu",
+            MenuItem.Link("desk.open", app.Href, Ic.External),
+            MenuItem.Separator(),
+            MenuItem.Post("desk.pin", "/base/catalog", Ic.Grid, false, ("kind", "pin"), ("value", "todo"), ("on", "1")));
+        return new ContextMenu("app", menu, new AppTile(app)) { Class = "d-tile" };
         // end
     }
 }

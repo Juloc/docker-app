@@ -116,7 +116,7 @@ internal static partial class CatalogueExamples
                 SelectInBar = true,
                 Selection = new TableSelection<Spend>("/base/catalog", "spend-bar", static (ref Html h, Spend r) => h.SetValue(Attr.Value, r.Id), new BulkAction("common.delete", "delete", Ic.Trash, ButtonKind.QuietDanger)),
             },
-            new ActionBar(null, null, new DaySelectButton("days-bar"), new LinkButton("/base/catalog", "catalog.btn.primary", ButtonKind.Primary)));
+            new ActionBar(null, null, new DaySelectButton("days-bar"), new LinkButton("/base/catalog", "catalog.btn.primary", ButtonKind.Primary) { IconName = Ic.Check }));
         // end
     }
 

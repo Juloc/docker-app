@@ -1,3 +1,4 @@
+using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
@@ -102,7 +103,7 @@ internal sealed class AiToolPage(ReadFreedTools read, FreeTool free, UnfreeTool 
         if (t is { HasUndo: true }) body.Add(new Muted("aitools.undo_hint"));
         IComponent[] stacked = [new El(Tag.Div, [.. body]).Class("stack")];
         page.Title("aitools.title").AddDialog(new DialogCard("aitools.change_title", AiToolsPage.Address, stacked, [],
-            [new LinkButton(AiToolsPage.Address, "common.cancel", ButtonKind.Quiet), new Button("aitools.save") { FormId = id, IconName = Ic.Check }]));
+            [new LinkButton(AiToolsPage.Address, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("aitools.save") { FormId = id, IconName = Ic.Check }]));
     }
 
     /// <summary>What the person is about to change, as the reference shows what an AI asks for: the words of the tool, and the facts to check in a values box (the tool, how it is now, whether it can be undone).</summary>
@@ -121,15 +122,15 @@ internal sealed class AiToolPage(ReadFreedTools read, FreeTool free, UnfreeTool 
 
 /// <summary>
 /// "What my AI did" (1.3, TOOL-05, TOOL-03), for every signed-in person: their own calls through the tool door, newest first, with the tool, the time, the client and the result. A call that ran in the mode "do it, tell me, let me undo" has an Undo button that runs the
-/// undo of the tool AS THE PERSON in the browser: a normal post with their own session, never the token. It is offered once per call (the first step marks the line, so a second press does nothing), and a failure of the undo takes the mark back. The history holds an id and
+/// undo of the tool AS THE PERSON in the browser: a normal post with their own session, never the token. It is offered once per call (the undo marks the call's changes inside its own transaction, so a second press does nothing, and a failure of the undo leaves no mark), and only while the changes of the call are kept (decision 383). The history holds an id and
 /// never a value (TOOL-05), so the page says which kind of thing was done, not its content.
 /// </summary>
 [Page(AiActivityPage.Address, Permissions.Session, MaxBody = 4096)]
-internal sealed class AiActivityPage(ReadToolActivity read, ClaimToolUndo claim, ReleaseToolUndo release, IServiceProvider services, BaseAppOptions options) : Page
+internal sealed class AiActivityPage(ReadToolActivity read, ReadToolUndo readUndo, IServiceProvider services, BaseAppOptions options) : Page
 {
     public const string Address = "/settings/ai-activity";
 
-    private ToolActivity _activity = new([]);
+    private ToolActivity _activity = new([], []);
 
     /// <summary>The kind of tag a result gets: done is green, a wait for the person is the colour, a refusal is quiet, a failure is red.</summary>
     private static string ResultKind(string result) => result switch
@@ -187,28 +188,167 @@ internal sealed class AiActivityPage(ReadToolActivity read, ClaimToolUndo claim,
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         if (!long.TryParse(form.Get("line"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var line)) return PageResult.Redirect(Address);
-        var claimed = await c.Run(claim, line);
-        if (!claimed.Ok) return PageResult.From(claimed.Error!);
-        // the undo is the person's own act: the service runs as them, with their session and their permission, as from any page (the tool door's token is not here)
-        var catalog = services.GetRequiredService<ToolCatalog>();
-        ToolRun run;
-        try { run = await catalog.ByName[claimed.Value.UndoTool].Binder.RunForPageAsync(c, claimed.Value.Id); }
-        catch (Exception e) when (e is not OperationCanceledException)
+        return await Undo(c, services, readUndo, line);
+    }
+
+    /// <summary>
+    /// Undoes one call from the page, the person's own act: looks at the line (<see cref="ReadToolUndo"/>), then runs the undo service as them, with their session and their permission, as from any page (the tool door's token is not here). The mark "undone" is made INSIDE the
+    /// transaction of the undo (after the AUTH-12 check, before the service), together with the history line, so an undo that fails or throws rolls the mark back with everything else and the person may press again, while a second press, or two at once, finds the call marked and
+    /// does nothing (decision 383). Shared with the page of one change.
+    /// </summary>
+    internal static async ValueTask<PageResult> Undo(PageContext c, IServiceProvider services, ReadToolUndo readUndo, long line)
+    {
+        var found = await c.Run(readUndo, line);
+        if (!found.Ok) return PageResult.From(found.Error!);
+        var undo = found.Value;
+        var clock = services.GetRequiredService<TimeProvider>();
+        var audit = services.GetRequiredService<AuditStore>();
+        var claim = new WriteHooks(Before: async (tx, caller, ct) =>
         {
-            await c.Run(release, line);
-            throw;
-        }
-        if (run.Ok) return PageResult.Redirect(Address, "aiact.undone_saved");
-        await c.Run(release, line);
-        return PageResult.From(run.Error!);
+            if (!await AiChangeStore.ClaimUndoAsync(tx, caller.UserId, line, undo.Tool, undo.Id, clock.GetUtcNow(), ct)) return Error.NotFound("tool.undo_unavailable", "This call cannot be undone (anymore).");
+            await audit.AddAsync(tx, caller.Name, AuditStore.ToolUndoEvent, undo.Ip, $"of={line} tool={undo.Tool}", ct);          // for the history only: the state is on the changes
+            return null;
+        });
+        var run = await services.GetRequiredService<ToolCatalog>().ByName[undo.UndoTool].Binder.RunForPageAsync(c, undo.Id, claim);
+        return run.Ok ? PageResult.Redirect(Address, "aiact.undone_saved") : PageResult.From(run.Error!);
     }
 
     public override void Define(PageBody page)
     {
         page.Title("aiact.title").Sub("aiact.intro");
         page.Add(AiTabs.Bar(options, Address));
-        if (_activity.Rows.Count == 0) { page.Add(new Card(null, new EmptyState(Ic.Activity, "aiact.empty")) { Flush = true }); return; }
-        page.Add(new Card(null, new RowList([.. _activity.Rows.Select(r => (IComponent)new Line(r))])) { Flush = true });
+        if (_activity.Rows.Count == 0 && _activity.Changes.Count == 0) { page.Add(new Card(null, new EmptyState(Ic.Activity, "aiact.empty")) { Flush = true }); return; }
+        if (_activity.Changes.Count > 0)
+        {
+            page.Add(new BlockTitle(new T("aiact.changes")));
+            page.Add(new Card(null, new RowList([.. _activity.Changes.Select(r => (IComponent)new ChangeLine(r))])) { Flush = true });
+        }
+        if (_activity.Rows.Count > 0)
+        {
+            page.Add(new BlockTitle(new T("aiact.calls")));
+            page.Add(new Card(null, new RowList([.. _activity.Rows.Select(r => (IComponent)new Line(r))])) { Flush = true });
+        }
+    }
+
+    /// <summary>The word of a kind of change (<c>aiact.kind.&lt;kind&gt;</c>); a kind the app made up is shown as it is.</summary>
+    internal static void KindWord(ref Html h, string kind) { if (!h.TryT("aiact.kind." + kind)) h.Text(kind); }
+
+    /// <summary>The word of a thing an app changes (<c>aiact.entity.&lt;entity&gt;</c>, a text of the app); without one, the name as the app gave it.</summary>
+    internal static void EntityWord(ref Html h, string entity) { if (!h.TryT("aiact.entity." + entity)) h.Text(entity); }
+
+    internal static string IconOf(string kind) => kind switch { "create" => Ic.Plus, "update" => Ic.Edit, "delete" => Ic.Trash, _ => Ic.Bolt };
+
+    /// <summary>One change as a row that leads to its page: the kind and the thing, when and by which tool, and for a deleted row whether it can still be restored.</summary>
+    private sealed class ChangeLine(AiChangeRow r) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            var title = new Inline<AiChangeRow>(static (ref Html w, AiChangeRow row) => { KindWord(ref w, row.Kind); w.Text(" · "); EntityWord(ref w, row.Entity); }, r);
+            var sub = new Inline<AiChangeRow>(static (ref Html w, AiChangeRow row) => { w.Moment(row.At); w.Text(" · "); AiToolsPage.Title(ref w, row.Tool); }, r);
+            var state = new Inline<AiChangeRow>(static (ref Html w, AiChangeRow row) =>
+            {
+                if (row.ArchiveId is null) return;
+                if (!row.ArchiveKept) Badge.Write(ref w, "aiact.gone", "wait");
+                else if (row.RestoredAt is not null) Badge.Write(ref w, "aiact.restored", "wait");
+                else Badge.Write(ref w, "aiact.restorable", "accent");
+            }, r);
+            new FlatRow(AiChangePage.AddressOf(r.Id), new Lead(IconOf(r.Kind), r.Kind == "delete" ? "d" : null), title, sub, state).Write(ref h);
+        }
+    }
+}
+
+/// <summary>
+/// One change of the person's own AI (TOOL-06): what it was before and what it is now, as the base recorded it inside the write (secrets taken out). For a change of a call that was done and told, Undo; for a deleted row, Restore: each a normal post with the
+/// person's own session, never the token, once (the first step claims the line or the archived row, so a second press does nothing). Another person's change is a 404.
+/// </summary>
+[Page(AiActivityPage.Address + "/changes/{id}", Permissions.Session, MaxBody = 4096)]
+internal sealed class AiChangePage(ReadAiChange read, ReadToolUndo readUndo, ReadAiRestore readRestore, IServiceProvider services) : Page
+{
+    private AiChangeDetail? _detail;
+
+    internal static string AddressOf(long id) => AiActivityPage.Address + "/changes/" + id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static long IdOf(PageContext c) => long.TryParse(c.Route("id"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : 0;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, IdOf(c));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _detail = result.Value;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var found = await c.Run(read, IdOf(c));
+        if (!found.Ok) return PageResult.From(found.Error!);
+        var change = found.Value.Change;
+        var what = form.Get("do");
+        if (what == "undo" && found.Value.CanUndo) return await AiActivityPage.Undo(c, services, readUndo, change.CallLine);
+        if (what != "restore" || change.ArchiveId is not { } archive) return PageResult.Redirect(AiActivityPage.Address);
+        // the archive id comes from the person's own change, never from the form: nobody restores a row by naming it
+        var waiting = await c.Run(readRestore, archive);
+        if (!waiting.Ok) return PageResult.From(waiting.Error!);
+        // the restore is the person's own act: the service runs as them, with their session and permission, as from any page. The claim of the archived row is made INSIDE the transaction of the restore (after the AUTH-12 check, before the service), so a restore that
+        // fails or throws rolls the claim back with everything else, and a second press or two at once finds the row claimed (decision 379)
+        var tool = services.GetRequiredService<ToolCatalog>().ByName[waiting.Value.Tool];
+        var clock = services.GetRequiredService<TimeProvider>();
+        var row = waiting.Value.Row;
+        var claim = new WriteHooks(Before: async (tx, caller, ct) =>
+        {
+            var claimed = await AiChangeStore.ClaimRestoreAsync(tx, caller.UserId, archive, clock.GetUtcNow(), ct);
+            return claimed is null || claimed.Content != row.Json ? Error.NotFound("ai.restore_unavailable", "This item cannot be restored (anymore).") : null;
+        });
+        var done = await c.Run(tool.Restore!, row, claim);
+        return done.Ok ? PageResult.Redirect(AiActivityPage.Address, "aiact.restored_saved") : PageResult.From(done.Error!);
+    }
+
+    /// <summary>The lines of one side: a JSON object as its members, any other value as one line. Null: nothing (a create has no before, a delete no after).</summary>
+    private sealed class Side(string titleKey, string? json) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            var lines = new List<ValueLine>();
+            if (json is null) lines.Add(new ValueLine(new Text(""), new T("aiact.nothing")));
+            else
+            {
+                System.Text.Json.Nodes.JsonNode? node = null;
+                try { node = System.Text.Json.Nodes.JsonNode.Parse(json); } catch (System.Text.Json.JsonException) { /* shown as text */ }
+                if (node is System.Text.Json.Nodes.JsonObject cut && cut["_cut"] is not null) lines.Add(new ValueLine(new Text(""), new T("aiact.cut")));
+                else if (node is System.Text.Json.Nodes.JsonObject members) foreach (var (name, value) in members) lines.Add(new ValueLine(new Text(name), new Text(Show(value))));
+                else lines.Add(new ValueLine(new Text(""), new Text(json)));
+            }
+            new ValuesBox([.. lines]) { Title = new T(titleKey) }.Write(ref h);
+        }
+
+        private static string Show(System.Text.Json.Nodes.JsonNode? value) => value switch
+        {
+            null => "",
+            System.Text.Json.Nodes.JsonValue v when v.TryGetValue<string>(out var s) => s,
+            _ => value.ToJsonString(),
+        };
+    }
+
+    public override void Define(PageBody page)
+    {
+        var d = _detail;
+        var body = new List<IComponent>();
+        var end = new List<IComponent> { new LinkButton(AiActivityPage.Address, "common.close", ButtonKind.Quiet) { IconName = Ic.X } };
+        if (d is not null)
+        {
+            var change = d.Change;
+            body.Add(new ValuesBox(
+                new ValueLine(new T("aiact.fact.tool"), new Inline<string>(AiToolsPage.Title, change.Tool)),
+                new ValueLine(new T("aiact.fact.when"), new Inline<DateTimeOffset>(static (ref Html h, DateTimeOffset at) => h.Moment(at), change.At)),
+                new ValueLine(new T("aiact.fact.kind"), new Inline<string>(AiActivityPage.KindWord, change.Kind)),
+                new ValueLine(new T("aiact.fact.thing"), new Inline<string>(AiActivityPage.EntityWord, change.Entity))));
+            body.Add(new Side("aiact.before", change.Before));
+            body.Add(new Side("aiact.after", change.After));
+            if (change.ArchiveId is not null) body.Add(new Muted(!change.ArchiveKept ? "aiact.gone_hint" : change.RestoredAt is null ? "aiact.restore_hint" : "aiact.restored_hint"));
+            if (d.CanUndo) end.Add(new PostButton(AddressOf(change.Id), "aiact.undo") { Mini = false, Kind = ButtonKind.Quiet, IconName = Ic.Refresh, Fields = [("do", "undo")] });
+            if (change.ArchiveId is not null && change.ArchiveKept && change.RestoredAt is null) end.Add(new PostButton(AddressOf(change.Id), "aiact.restore") { Mini = false, Kind = ButtonKind.Primary, IconName = Ic.Refresh, Fields = [("do", "restore")] });
+        }
+        IComponent[] stacked = [new El(Tag.Div, [.. body]).Class("stack")];
+        page.Title("aiact.title").AddDialog(new DialogCard("aiact.change_title", AiActivityPage.Address, stacked, [], [.. end]));
     }
 }
 

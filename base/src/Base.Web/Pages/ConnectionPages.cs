@@ -190,9 +190,9 @@ internal sealed class ConnectionsPage(ReadConnections read, SaveHubSettings save
                 confirmFirst,
                 hubCheckNotice,
                 new El(Tag.Div,
-                    new Button("common.save") { Name = "do", Value = "hub-save" },
-                    new Button("hub.check", ButtonKind.Outline) { Name = "do", Value = "hub-check", IconName = null },
-                    hub.Url is null ? new Nothing() : new LinkButton(Address + "/hub/remove", "hub.remove", ButtonKind.QuietDanger)).Class("form-actions").Class("reverse"))));
+                    new Button("common.save") { Name = "do", Value = "hub-save", IconName = Ic.Check },
+                    new Button("hub.check", ButtonKind.Outline) { Name = "do", Value = "hub-check", IconName = Ic.CheckCircle },
+                    hub.Url is null ? new Nothing() : new LinkButton(Address + "/hub/remove", "hub.remove", ButtonKind.QuietDanger) { IconName = Ic.Trash }).Class("form-actions").Class("reverse"))));
         page.Add(new Card("hub.enter",
             new EnterLine("hub.return_address", _origin + HubPaths.Callback),
             new EnterLine("hub.signed_out_address", _origin + HubPaths.SignedOut),
@@ -219,9 +219,9 @@ internal sealed class ConnectionsPage(ReadConnections read, SaveHubSettings save
                 confirmFirst,
                 aiCheckNotice,
                 new El(Tag.Div,
-                    new Button("common.save") { Name = "do", Value = "ai-save" },
-                    new Button("conn.check", ButtonKind.Outline) { Name = "do", Value = "ai-check" },
-                    ai.Url is null ? new Nothing() : new LinkButton(Address + "/ai/remove", "conn.remove", ButtonKind.QuietDanger)).Class("form-actions").Class("reverse"))));
+                    new Button("common.save") { Name = "do", Value = "ai-save", IconName = Ic.Check },
+                    new Button("conn.check", ButtonKind.Outline) { Name = "do", Value = "ai-check", IconName = Ic.CheckCircle },
+                    ai.Url is null ? new Nothing() : new LinkButton(Address + "/ai/remove", "conn.remove", ButtonKind.QuietDanger) { IconName = Ic.Trash }).Class("form-actions").Class("reverse"))));
 
         // ---- the AI at an address of its own (1.0.3) ----
         var ownState = !ownOn ? new Notice("", new T("own.state_off")) : !own.KeySet ? new Notice("warn", new T("conn.state_no_key")) : new Notice("ok", new Say("conn.state_ready", ("host", own.Host ?? "")));
@@ -237,9 +237,9 @@ internal sealed class ConnectionsPage(ReadConnections read, SaveHubSettings save
                 confirmFirst,
                 CheckNotice(true),
                 new El(Tag.Div,
-                    new Button("common.save") { Name = "do", Value = "own-save" },
-                    new Button("conn.check", ButtonKind.Outline) { Name = "do", Value = "own-check" },
-                    ownOn ? new LinkButton(Address + "/ai-own/remove", "own.remove", ButtonKind.QuietDanger) : new Nothing()).Class("form-actions").Class("reverse"))));
+                    new Button("common.save") { Name = "do", Value = "own-save", IconName = Ic.Check },
+                    new Button("conn.check", ButtonKind.Outline) { Name = "do", Value = "own-check", IconName = Ic.CheckCircle },
+                    ownOn ? new LinkButton(Address + "/ai-own/remove", "own.remove", ButtonKind.QuietDanger) { IconName = Ic.Trash } : new Nothing()).Class("form-actions").Class("reverse"))));
 
         // ---- the level of the AI ----
         level.TryGetValue(HubAi.CapKey, out var cap);
@@ -253,7 +253,7 @@ internal sealed class ConnectionsPage(ReadConnections read, SaveHubSettings save
                 new FormSelect("ai_effort", "conn.effort", Form, EffortChoices, Plain(effortJson) ?? "") { Dropdown = true },
                 new FormControl("ai_cap", "conn.cap", Form, ControlKind.Number, start: cap ?? "").Hint("conn.cap_hint").Range("1", "1000").Placeholder("conn.cap_placeholder"),
                 new FormSwitch("ai_person_header", "conn.person_header", Form, level.TryGetValue(HubAi.PersonHeaderKey, out var ph) && ph == "true", "conn.person_header_hint"),
-                new El(Tag.Div, new Button("conn.save_level") { Name = "do", Value = "level-save" }).Class("form-actions"))));
+                new El(Tag.Div, new Button("conn.save_level") { Name = "do", Value = "level-save", IconName = Ic.Check }).Class("form-actions"))));
     }
 
     /// <summary>A secret that is stored shows only dots as its placeholder (the field itself stays empty and is never filled from the store).</summary>

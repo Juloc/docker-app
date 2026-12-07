@@ -1,0 +1,147 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Base.Service;
+using Base.Ui;
+using Base.Web.Settings;
+
+namespace Base.Web.Desk;
+
+/// <summary>
+/// The settings of a person's desk (decision 389, OPS-03): the side of the dock, the pinned apps, the favourites, the folders, the widgets, the windows and the switched-on search sources. They follow the PERSON (stored at the account, so a second
+/// device shows the same desk); that is the one place to change should the owner want a layout per device. Registered only for an app that sets <see cref="BaseAppOptions.Desk"/>. Each rule checks and writes a value anew: unknown fields fall away,
+/// counts and lengths are limited, an id has a plain shape (it is checked for its shape only, the desk does not know which apps exist: the grid drops the ones nobody has).
+/// </summary>
+public static partial class DeskRules
+{
+    public const string Dock = "desk.dock", Pinned = "desk.pinned", Favourites = "desk.favourites", Folders = "desk.folders", Widgets = "desk.widgets", Windows = "desk.windows", Sources = "desk.sources";
+
+    public const int MaxPinned = 20, MaxFavourites = 24, MaxFolders = 20, MaxFolderName = 40, MaxFolderApps = 24, MaxWidgets = 12, MaxWindows = 20, MaxSources = 20, MaxHref = 500;
+
+    public static readonly string[] DockSides = ["bottom", "left", "right"];
+    public static readonly string[] WidgetSizes = ["1x1", "2x1", "2x2"];
+    public static readonly string[] WindowStates = ["normal", "min", "max", "left", "right"];
+
+    /// <summary>An id of an app, a widget or a source: lower case, digits, dot, dash and underscore, 1 to 64 characters.</summary>
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9._-]{0,63}$")]
+    private static partial Regex IdShape();
+
+    public static bool IsId(string? s) => s is not null && IdShape().IsMatch(s);
+
+    private static readonly JsonWriterOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>The seven rules, all for a person.</summary>
+    public static IReadOnlyList<SettingRule> All { get; } =
+    [
+        SettingRule.OneOf(Dock, SettingScope.Person, DockSides),
+        new(Pinned, SettingScope.Person, v => IdList(v, MaxPinned)),
+        new(Favourites, SettingScope.Person, v => IdList(v, MaxFavourites)),
+        new(Folders, SettingScope.Person, NormalizeFolders),
+        new(Widgets, SettingScope.Person, NormalizeWidgets),
+        new(Windows, SettingScope.Person, NormalizeWindows),
+        new(Sources, SettingScope.Person, v => IdList(v, MaxSources)),
+    ];
+
+    private static string Write(Action<Utf8JsonWriter> write)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms, Plain)) write(w);
+        return System.Text.Encoding.UTF8.GetString(ms.ToArray());
+    }
+
+    /// <summary>A text without control characters, trimmed, of 1 to <paramref name="max"/> characters.</summary>
+    private static string? Name(JsonElement e, string property, int max) =>
+        e.TryGetProperty(property, out var p) && p.ValueKind == JsonValueKind.String && p.GetString()?.Trim() is { Length: > 0 } s && s.Length <= max && !s.Any(char.IsControl) ? s : null;
+
+    private static string? Id(JsonElement e, string property) =>
+        e.TryGetProperty(property, out var p) && p.ValueKind == JsonValueKind.String && p.GetString() is { } s && IsId(s) ? s : null;
+
+    /// <summary>The ids of an array (at most <paramref name="max"/>, each of the shape of an id, none twice), or null.</summary>
+    private static List<string>? Ids(JsonElement v, int max)
+    {
+        if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() > max) return null;
+        var ids = new List<string>();
+        foreach (var e in v.EnumerateArray())
+            if (e.ValueKind != JsonValueKind.String || e.GetString() is not { } s || !IsId(s) || ids.Contains(s)) return null;
+            else ids.Add(s);
+        return ids;
+    }
+
+    private static string? IdList(JsonElement v, int max) =>
+        Ids(v, max) is { } ids ? Write(w => { w.WriteStartArray(); foreach (var id in ids) w.WriteStringValue(id); w.WriteEndArray(); }) : null;
+
+    private static string? NormalizeFolders(JsonElement v)
+    {
+        if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() > MaxFolders) return null;
+        var folders = new List<(string Name, List<string> Apps)>();
+        foreach (var e in v.EnumerateArray())
+        {
+            if (e.ValueKind != JsonValueKind.Object || Name(e, "name", MaxFolderName) is not { } name) return null;
+            if (!e.TryGetProperty("apps", out var apps) || Ids(apps, MaxFolderApps) is not { } ids) return null;
+            if (folders.Any(f => AppSearch.Fold(f.Name) == AppSearch.Fold(name))) return null;           // two folders of one name are one too many
+            folders.Add((name, ids));
+        }
+        return Write(w =>
+        {
+            w.WriteStartArray();
+            foreach (var (name, apps) in folders)
+            {
+                w.WriteStartObject(); w.WriteString("name", name);
+                w.WriteStartArray("apps"); foreach (var a in apps) w.WriteStringValue(a); w.WriteEndArray();
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        });
+    }
+
+    private static string? NormalizeWidgets(JsonElement v)
+    {
+        if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() > MaxWidgets) return null;
+        var list = new List<(string App, string Widget, string Size)>();
+        foreach (var e in v.EnumerateArray())
+        {
+            if (e.ValueKind != JsonValueKind.Object || Id(e, "app") is not { } app || Id(e, "widget") is not { } widget) return null;
+            if (!e.TryGetProperty("size", out var size) || size.ValueKind != JsonValueKind.String || size.GetString() is not { } s || !WidgetSizes.Contains(s)) return null;
+            list.Add((app, widget, s));
+        }
+        return Write(w =>
+        {
+            w.WriteStartArray();
+            foreach (var (app, widget, size) in list) { w.WriteStartObject(); w.WriteString("app", app); w.WriteString("widget", widget); w.WriteString("size", size); w.WriteEndObject(); }
+            w.WriteEndArray();
+        });
+    }
+
+    /// <summary>The address in a window: a path of this server or the address of an app (http or https, a host, no user), never anything else (a script address, a path that leaves for another site).</summary>
+    private static bool HrefOk(string href) =>
+        href.Length <= MaxHref && !href.Any(char.IsControl)
+        && (RequestChecks.IsLocalPath(href) || (Uri.TryCreate(href, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u.Host.Length > 0 && u.UserInfo.Length == 0));
+
+    private static double? Fraction(JsonElement e, string property) =>
+        e.TryGetProperty(property, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetDouble(out var d) && d is >= 0 and <= 1 ? d : null;
+
+    private static string? NormalizeWindows(JsonElement v)
+    {
+        if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() > MaxWindows) return null;
+        var list = new List<DeskWindow>();
+        foreach (var e in v.EnumerateArray())
+        {
+            if (e.ValueKind != JsonValueKind.Object || Id(e, "app") is not { } app) return null;
+            if (!e.TryGetProperty("href", out var h) || h.ValueKind != JsonValueKind.String || h.GetString() is not { } href || !HrefOk(href)) return null;
+            if (Fraction(e, "x") is not { } x || Fraction(e, "y") is not { } y || Fraction(e, "w") is not { } w || Fraction(e, "h") is not { } hh) return null;
+            if (!e.TryGetProperty("state", out var st) || st.ValueKind != JsonValueKind.String || st.GetString() is not { } state || !WindowStates.Contains(state)) return null;
+            list.Add(new DeskWindow(app, href, x, y, w, hh, state));
+        }
+        return Write(w =>
+        {
+            w.WriteStartArray();
+            foreach (var win in list)
+            {
+                w.WriteStartObject(); w.WriteString("app", win.App); w.WriteString("href", win.Href);
+                w.WriteNumber("x", win.X); w.WriteNumber("y", win.Y); w.WriteNumber("w", win.W); w.WriteNumber("h", win.H); w.WriteString("state", win.State);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        });
+    }
+}

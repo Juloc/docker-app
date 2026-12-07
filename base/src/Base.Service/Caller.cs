@@ -23,7 +23,7 @@ public enum Via { Browser, Token, Hub, Rule }
 /// </summary>
 public sealed record Caller(
     Guid UserId, string Role, string Name, string Language, string Theme, string? Accent, Guid SessionId, string FormToken, bool ViaHub, DateTimeOffset? ConfirmedAt = null, string Zone = Zones.Device, string? DeviceZone = null,
-    Via Via = Via.Browser, string? Client = null, bool Approved = false, bool ReadOnly = false)
+    Via Via = Via.Browser, string? Client = null, bool Approved = false, bool ReadOnly = false, string? Density = null)
 {
     public const string DefaultLanguage = "system", DefaultTheme = "auto";
 }

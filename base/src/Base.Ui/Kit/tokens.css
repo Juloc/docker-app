@@ -2,7 +2,7 @@
  * Tokens of the look: colours, type, spacing, radii, elevation, motion. Everything else in base.css uses only these.
  *
  * The look is "Airy" (the owner's choice of 2026-12-02, base 1.3, decision 354): no lines at all, soft shadows coloured from the accent, calm gradients on fills,
- * a page gradient that drifts slowly, cards (radius 24), inner parts 14 to 16, buttons and the pill fully round, big switches and round ticks, one floating pill at the bottom of a phone.
+ * a flat page (one colour, --bg: no gradient, no blobs, decision 368), cards (radius 24), inner parts 14 to 16, buttons and the pill fully round, big switches and round ticks, one floating pill at the bottom of a phone.
  * Nothing has a border or a divider: space and a soft shadow (--sh) separate things. The font is Inter Tight. The token names of the Material 3 roles are kept, so no page changes.
  *
  * Since decision 356 every part in kit.css is the owner's Family Design page reproduced value by value (52 px buttons, radius 14 fields, a sliding segmented choice, the pill, the sheet); the tokens give its
@@ -14,7 +14,7 @@
  *   :root { --accent-color: #00e5ff; }     any CSS colour: the accent itself (since 0.4.0)
  *   :root { --accent-hue: 152; }           or only an angle on the colour wheel (0 to 360): the look of 0.3
  * EVERY colour token derives from it with relative colour syntax, oklch(from var(--accent-base) L C h), the colour system of base 0.x (finance, Jularr):
- *   - the surfaces (the page, its gradient and blobs, the cards, the fields, the quiet fills --surface-1 to -4, the text) carry only a trace of its hue, light near white and dark near black:
+ *   - the surfaces (the page, the cards, the fields, the quiet fills --surface-1 to -4, the text) carry only a trace of its hue, light near white and dark near black:
  *     lightness is fixed per role and chroma is capped, so ANY colour works and black gives neutral grey surfaces (chroma 0);
  *   - the fill (--accent) is the colour itself, a very light colour (yellow) darkened a little in light (lightness at most 0.8), a very dark one (black) lightened in dark (at least 0.7),
  *     so a fill is always visible; its text (--on-accent) is black or white by luminance (4.5:1 for every colour); --accent-2 is the next colour of the calm gradient of a fill (a little lighter, turned by 6 degrees);
@@ -29,6 +29,9 @@
 /* the font of the look, served by the app itself under the build id (font-src 'self', nothing is asked from another server): Inter Tight, one variable file (upright only, weights 100 to 900);
  * swap shows the system font until it has loaded. SIL OFL 1.1, see THIRD-PARTY.md */
 @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("fonts/InterTightVariable.woff2") format("woff2"); }
+/* Manrope and IBM Plex Sans, the two other faces an app may choose with its look (COLOR-01, Look.Font): one variable file each, Latin; a browser fetches only the face the page uses. SIL OFL 1.1, THIRD-PARTY.md */
+@font-face { font-family: "Manrope"; font-style: normal; font-weight: 200 800; font-display: swap; src: url("fonts/ManropeVariable.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 100 700; font-display: swap; src: url("fonts/IBMPlexSansVariable.woff2") format("woff2"); }
 /* the default accent is the lavender of the look (hue 286): an app that sets none looks like the start app */
 :root {
   color-scheme: light dark;
@@ -38,12 +41,9 @@
   --accent-from-hue: oklch(0.58 0.2 var(--accent-hue));     /* lavender at 286: #7c5ce6 */
   --accent-base: var(--accent-person, var(--accent-color, var(--accent-from-hue)));
 
-  /* ---- surfaces: near white (light) or near black (dark) with a trace of the colour's hue. The page is a soft gradient (--bg to --bg-2, with two blobs of light); --glass is the card, --surface a solid card
+  /* ---- surfaces: near white (light) or near black (dark) with a trace of the colour's hue. The page is flat: one colour, --bg (decision 368); --glass is the card, --surface a solid card
    * colour (dialogs, menus, fields, the knob of a segment), --glass-strong what floats (the pill, the side menu); --surface-1 to -4 are the quiet fills above it (tracks, chips). ---- */
   --bg: light-dark(oklch(from var(--accent-base) 0.985 min(c, 0.008) h), oklch(from var(--accent-base) 0.165 min(c, 0.02) h));
-  --bg-2: light-dark(oklch(from var(--accent-base) 0.965 min(c, 0.014) calc(h + 25)), oklch(from var(--accent-base) 0.19 min(c, 0.026) calc(h + 25)));
-  --blob-1: light-dark(oklch(from var(--accent-base) 0.88 min(c, 0.07) h / 0.32), oklch(from var(--accent-base) 0.4 min(c, 0.1) h / 0.35));
-  --blob-2: light-dark(oklch(from var(--accent-base) 0.9 min(c, 0.06) calc(h - 55) / 0.22), oklch(from var(--accent-base) 0.35 min(c, 0.08) calc(h - 55) / 0.25));
   --surface: light-dark(oklch(from var(--accent-base) 0.995 min(c, 0.004) h), oklch(from var(--accent-base) 0.245 min(c, 0.028) h));
   --surface-1: light-dark(oklch(from var(--accent-base) 0.968 min(c, 0.01) h), oklch(from var(--accent-base) 0.27 min(c, 0.03) h));
   --surface-2: light-dark(oklch(from var(--accent-base) 0.945 min(c, 0.014) h), oklch(from var(--accent-base) 0.3 min(c, 0.03) h));
@@ -118,6 +118,26 @@
   --cat-7: light-dark(oklch(0.84 0.19 128), oklch(0.89 0.18 128)); /* lime */
   --cat-8: light-dark(oklch(0.68 0.19 25), oklch(0.76 0.17 25)); /* coral */
   --cat-9: light-dark(oklch(0.70 0.11 62), oklch(0.78 0.10 65)); /* caramel */
+  /* the fixed dark screens of a log, a terminal and a remote desktop (kit parts 2): dark in light, a little lighter in dark so they show against the page */
+  --log-bg: light-dark(oklch(0.2 0.02 270), oklch(0.27 0.025 270));
+  --screen-bg: light-dark(oklch(0.18 0.02 270), oklch(0.25 0.025 270));
+  --screen-bar: light-dark(oklch(0.24 0.025 270), oklch(0.31 0.03 270));
+  --screen-key: light-dark(oklch(0.32 0.03 270), oklch(0.4 0.035 270));
+  --screen-desk: light-dark(oklch(0.14 0.015 270), oklch(0.2 0.02 270));
+  --log-ink: oklch(0.9 0.01 270);
+  --log-dim: oklch(0.65 0.02 270);
+  --log-info: oklch(0.8 0.12 230);
+  --log-warn: oklch(0.85 0.15 85);
+  --log-warn-text: oklch(0.9 0.08 85);
+  --log-error: oklch(0.75 0.17 25);
+  --log-error-text: oklch(0.85 0.1 25);
+  --screen-ink: oklch(0.92 0.01 270);
+  --screen-wait: oklch(0.82 0.15 85);
+  --screen-ok: oklch(0.8 0.17 150);
+  --screen-fail: oklch(0.72 0.19 25);
+  --screen-key-hover: oklch(0.38 0.035 270);
+  --screen-key-ink: oklch(0.94 0.01 270);
+  --screen-dim: oklch(0.75 0.02 270);
 
   /* ---- the card of the look: near white and a little see-through in light, a solid lifted surface in dark (no muddy see-through boxes); the old names stay (every part uses them) ---- */
   --glass: light-dark(oklch(1 0 0 / 0.8), oklch(from var(--accent-base) 0.215 min(c, 0.024) h));
@@ -127,7 +147,7 @@
   --blur-bar: blur(22px) saturate(150%);
   --scrim: light-dark(oklch(from var(--accent-base) 0.2 min(c, 0.03) h / 0.26), oklch(0 0 0 / 0.55));
   --scrim-block: light-dark(oklch(from var(--accent-base) 0.2 min(c, 0.03) h / 0.42), oklch(from var(--accent-base) calc(l * 0.55) c h / 0.6));       /* behind a blocking dialog (0.5.1): the page is locked, so it is dimmed more */
-  --page-bg: radial-gradient(60vmax 40vmax at 10% -5%, var(--blob-1), transparent 70%), radial-gradient(50vmax 40vmax at 100% 100%, var(--blob-2), transparent 70%), linear-gradient(160deg, var(--bg), var(--bg-2));
+  --page-bg: var(--bg);
 
   /* ---- type: Inter Tight, bundled (no other server); the sizes of the Material 3 scale ---- */
   --font: "Inter Tight", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -151,16 +171,17 @@
   --s7: 48px;
 
   /* ---- radii (Lavender crisp): cards and sheets 24, inner parts 14 to 16, buttons, the pill and chips fully round, tick boxes round ---- */
-  --r-xs: 6px;
-  --r-s: 10px;
-  --r-m: 14px;
-  --r-l: 16px;                   /* inner parts: a row, a tile, a field */
-  --r-xl: 24px;                  /* cards, sheets and dialogs */
-  --r-full: 999px;
-  --r-card: 24px;
-  --r-btn: 999px;                /* buttons are fully round */
-  --r-field: 16px;               /* fields and dropdown buttons */
-  --r-row: 14px;                 /* row buttons */
+  --r-k: 1;                      /* the factor of the look's radius step (data-radius: round 1, soft 0.6, square 0.33); every radius of 6 px or more is written calc(Npx * var(--r-k)) */
+  --r-xs: calc(6px * var(--r-k));
+  --r-s: calc(10px * var(--r-k));
+  --r-m: calc(14px * var(--r-k));
+  --r-l: calc(16px * var(--r-k));                   /* inner parts: a row, a tile, a field */
+  --r-xl: calc(24px * var(--r-k));                  /* cards, sheets and dialogs */
+  --r-full: 999px;               /* a circle or a capsule that stays round in every look */
+  --r-card: calc(24px * var(--r-k));
+  --r-btn: 999px;                /* buttons, chips, segmented choices, tags and the phone pill: fully round, or the look's button radius */
+  --r-field: calc(16px * var(--r-k));               /* fields and dropdown buttons */
+  --r-row: calc(14px * var(--r-k));                 /* row buttons */
 
   /* ---- sizes ---- */
   --touch: 44px;                 /* the smallest target for a finger (MOBILE-01) */
@@ -169,6 +190,8 @@
   --head-h: 56px;
   --pill-h: 64px;                /* the pill of a phone: one floating box, the page leaves room for it */
   --input-h: 44px;               /* fields and dropdowns: as high as a finger needs (B2: was 46) */
+  --row-h: 58px;                 /* the least height of a list row: the density of the look sets it (data-density, at the end of this file) */
+  --pad-card: 8px 18px 10px;     /* the padding of a card: the density sets it too */
 
   /* ---- elevation: nothing has an edge; a card, a button and a tile lie on a soft coloured shadow (--sh), what floats (a menu, a dropdown list, a dialog, a toast) has a deeper one ---- */
   --shadow-1: none;
@@ -179,6 +202,10 @@
   --ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent-ink);     /* the focus: a clear ring, only where the focus is (:focus-visible) */
   --shadow-btn: 0 1px 2px var(--sh-3), 0 8px 22px -14px var(--sh-1);                                   /* a button at rest */
   --shadow-btn-up: 0 2px 4px var(--sh-3), 0 14px 28px -14px var(--sh-1);                               /* and lifted */
+  --shadow-btn-hover: 0 2px 4px oklch(from var(--shc) l c h / 0.08), 0 14px 28px -14px oklch(from var(--shc) l c h / 0.5);     /* a button under the pointer */
+  --shadow-btn-down: 0 1px 2px oklch(from var(--shc) l c h / 0.1), 0 4px 10px -8px oklch(from var(--shc) l c h / 0.5);       /* and pressed */
+  --shadow-btn-go: inset 0 1px 0 oklch(1 0 0 / 0.22), 0 12px 26px -12px oklch(from var(--shc) l c h / 0.65);                  /* the main button and the split's arm */
+  --shadow-btn-danger: 0 1px 2px oklch(0.6 0.2 27 / 0.1), 0 10px 22px -14px var(--danger-glow);                                /* a danger button */
   --shadow-fill: inset 0 1px 0 oklch(1 0 0 / 0.22), 0 2px 6px -2px oklch(from var(--accent) l c h / 0.45), 0 14px 30px -14px oklch(from var(--accent) l c h / 0.7);     /* a button with the colour itself */
   --shadow-3: 0 24px 70px -26px var(--glow);
   --knob-shadow: oklch(0 0 0 / 0.26);                         /* the shadow of a knob (switch, slider) */
@@ -233,3 +260,58 @@
 @media (min-width: 900px) and (not (pointer: coarse)) {
   :root { --control-h: 36px; }
 }
+
+/* ---- the steps of the look (COLOR-01, decision 386): the server writes data-radius, data-density, data-elevation and data-font on <html> of every page; each value sets existing tokens (and --row-h, --pad-card) and nothing else.
+ * Without an attribute, and for round, airy, soft and inter-tight, nothing here changes: the values above are the look of base 1.x. NO lines in any step. ---- */
+:root[data-radius="square"] { --r-k: 0.33; --r-btn: 8px; }
+:root[data-radius="soft"] { --r-k: 0.6; --r-btn: 10px; }
+:root[data-radius="round"] { --r-k: 1; --r-btn: 999px; }
+
+:root[data-density="compact"] { --row-h: 34px; --pad-card: 6px 14px 8px; }
+:root[data-density="normal"] { --row-h: 44px; --pad-card: 7px 16px 9px; }
+:root[data-density="airy"] { --row-h: 58px; --pad-card: 8px 18px 10px; }
+/* a mouse on a wide screen may be denser; a phone (a finger, or a narrow window) never goes below a 48 px row and a 44 px target (MOBILE-01), whatever the look says (compact and normal are both under 48, so the row is the plain 48px there) */
+@media (min-width: 900px) and (not (pointer: coarse)) {
+  :root[data-density="compact"] { --control-h: 32px; --input-h: 36px; }
+  :root[data-density="normal"] { --control-h: 36px; --input-h: 40px; }
+}
+@media (pointer: coarse), (max-width: 600px) {
+  :root[data-density="compact"] { --row-h: 48px; --control-h: max(var(--touch), 32px); --input-h: max(var(--touch), 36px); }
+  :root[data-density="normal"] { --row-h: 48px; --control-h: max(var(--touch), 36px); --input-h: max(var(--touch), 40px); }
+}
+
+/* elevation: none has no shadow at all; soft is the look of base 1.x (the values above); strong is deeper, in light and in dark (the dark ones are black, as decision 361) */
+:root[data-elevation="none"] { --sh: none; --shadow-1: none; --shadow-2: none; --shadow-field: none; --shadow-float: none; --shadow-card: none; --shadow-btn: none; --shadow-btn-up: none; --shadow-btn-hover: none; --shadow-btn-down: none; --shadow-btn-go: none; --shadow-btn-danger: none; --shadow-fill: none; --shadow-3: none; }
+:root[data-elevation="soft"] { --shadow-1: none; }     /* what base 1.x has: the values above stay */
+:root[data-elevation="strong"] {
+  --sh: 0 20px 44px -16px oklch(from var(--shc) l c h / 0.55), 0 3px 10px -3px oklch(from var(--shc) l c h / 0.24);
+  --shadow-2: 0 8px 20px -6px var(--sh-1);
+  --shadow-float: var(--sh), 0 32px 64px -22px light-dark(oklch(from var(--accent-base) 0.42 min(c, 0.14) h / 0.6), oklch(from var(--accent-base) calc(l * 0.55) c h / 0.75));
+  --shadow-btn: 0 2px 4px var(--sh-3), 0 12px 28px -12px var(--sh-1);
+  --shadow-btn-up: 0 4px 8px var(--sh-3), 0 18px 34px -12px var(--sh-1);
+  --shadow-fill: inset 0 1px 0 oklch(1 0 0 / 0.22), 0 4px 10px -2px oklch(from var(--accent) l c h / 0.55), 0 18px 36px -12px oklch(from var(--accent) l c h / 0.8);
+  --shadow-3: 0 30px 80px -24px var(--glow);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-elevation="strong"]:not([data-scheme="light"]) {
+    --sh: inset 0 1px 0 oklch(1 0 0 / 0.06), 0 18px 40px -18px oklch(0 0 0 / 0.6), 0 6px 14px -8px oklch(0 0 0 / 0.4);
+    --shadow-float: var(--sh), 0 32px 64px -24px oklch(0 0 0 / 0.6);
+    --shadow-btn: 0 6px 16px -8px oklch(0 0 0 / 0.42);
+    --shadow-btn-up: 0 8px 20px -8px oklch(0 0 0 / 0.46);
+    --shadow-fill: inset 0 1px 0 oklch(1 0 0 / 0.22), 0 14px 28px -14px oklch(0 0 0 / 0.4);
+    --shadow-3: 0 30px 80px -30px oklch(0 0 0 / 0.4);
+  }
+}
+:root[data-elevation="strong"][data-scheme="dark"] {
+  --sh: inset 0 1px 0 oklch(1 0 0 / 0.06), 0 18px 40px -18px oklch(0 0 0 / 0.6), 0 6px 14px -8px oklch(0 0 0 / 0.4);
+  --shadow-float: var(--sh), 0 32px 64px -24px oklch(0 0 0 / 0.6);
+  --shadow-btn: 0 6px 16px -8px oklch(0 0 0 / 0.42);
+  --shadow-btn-up: 0 8px 20px -8px oklch(0 0 0 / 0.46);
+  --shadow-fill: inset 0 1px 0 oklch(1 0 0 / 0.22), 0 14px 28px -14px oklch(0 0 0 / 0.4);
+  --shadow-3: 0 30px 80px -30px oklch(0 0 0 / 0.4);
+}
+
+/* the font: the three bundled faces (@font-face above); the system faces follow as the fallback */
+:root[data-font="inter-tight"] { --font: "Inter Tight", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+:root[data-font="manrope"] { --font: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+:root[data-font="plex"] { --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }

@@ -33,7 +33,7 @@ internal static class Catalogue
     public static IEnumerable<Type> Required(Assembly ui) =>
         ui.GetExportedTypes().Where(t => !t.IsInterface && (!t.IsAbstract || t.IsSealed) && (t.GetInterfaces().Contains(typeof(IComponent)) || Extra.Contains(t.Name)) && !t.IsAssignableTo(typeof(Attribute)));
 
-    private static readonly HashSet<string> Extra = ["RowAction", "Ic", "IconSprite", "IconSet", "Qr", "AccentPresets", "ErrorPages", "ButtonKind", "ColumnFrom", "RowKind", "ControlKind", "Choice", "NavLink", "FormState", "TableSelection", "BulkAction"];
+    private static readonly HashSet<string> Extra = ["RowAction", "Ic", "IconSprite", "IconSet", "Qr", "AccentPresets", "ErrorPages", "ButtonKind", "ColumnFrom", "RowKind", "ControlKind", "Choice", "NavLink", "FormState", "TableSelection", "BulkAction", "CardVariant", "ListVariant"];
 
     private static readonly Lazy<IReadOnlyList<Entry>> All = new(Build);
 
@@ -157,7 +157,7 @@ internal sealed class CatalogueView(string? only = null) : IComponent
 /// (any role). English only. A sent form of the page comes back to it with a hint, so the forms and the hint can be tried.
 /// </summary>
 [Page("/base/catalog", Permissions.Session)]
-[Budget(Kb = 300)]   // a developer's page: every component, both icon packs (about 190 symbols) and the code of each example; it is not a page of an app's people
+[Budget(Kb = 420)]   // a developer's page: every component, both icon packs (about 190 symbols) and the code of each example; it is not a page of an app's people
 internal sealed class CataloguePage : Page
 {
     private string? _only;
@@ -172,4 +172,50 @@ internal sealed class CataloguePage : Page
 
     // the badges are the catalogue's own example of MenuBadge: a count on the first place and a dot on the second, whatever the app calls them
     public override void Define(PageBody page) => page.Title("catalog.title").Sub("catalog.sub").Badge("/", MenuBadge.Of(3)).Badge("/ask", MenuBadge.Dot).Add(new CatalogueView(_only));
+}
+
+/// <summary>
+/// The demo desk of the catalogue at <c>/base/catalog/desk</c> (SHELL-03, decision 389): a whole desktop shell with two example apps (their addresses are <c>*.example</c>), the widgets, two windows and the launcher of a phone.
+/// It keeps no desk: the side of the dock is a form that comes back with the side in the address, and the other changes (a pin, a favourite) come back unchanged; a real desktop page hands the posted fields to
+/// <c>ChangeDesk</c>. English only, like the catalogue.
+/// </summary>
+[Page("/base/catalog/desk", Permissions.Session, Workspace = Workspace.Desktop)]
+internal sealed class CatalogueDeskPage : Page
+{
+    private const string Path = "/base/catalog/desk";
+    private static readonly AppEntry[] Apps =
+    [
+        new("todo", "Todo", "/icon.svg", Path, "tasks"), new("calendar", "Calendar", "/icon.svg", "https://calendar.example/", "dates"),
+        new("notes", "Notes", "/icon.svg", "https://notes.example/", "school"), new("files", "Files", "/icon.svg", "https://files.example/"),
+        new("docker", "Docker", "/icon.svg", "https://docker.example/"), new("caddy", "Caddy", "/icon.svg", "https://caddy.example/"),
+    ];
+
+    private string _dock = DeskState.DefaultDock;
+    private string? _q;
+
+    public override ValueTask Load(PageContext c) { _dock = DeskDock.Side(c.Query("dock")); _q = c.Query("q"); return ValueTask.CompletedTask; }
+
+    public override ValueTask<PageResult> Post(PageContext c, FormData form) =>
+        ValueTask.FromResult(form.Get("kind") == "dock" && form.Get("value") is "left" or "right" or "bottom" ? PageResult.Redirect(Path + "?dock=" + form.Get("value")) : PageResult.Redirect(Path));
+
+    public override void Define(PageBody page)
+    {
+        var state = DeskState.Empty with
+        {
+            Dock = _dock, Pinned = ["todo", "calendar", "files"], Favourites = ["todo", "calendar", "notes", "files"], Folders = [new DeskFolder("System", ["docker", "caddy"])],
+            Windows = [new DeskWindow("calendar", "https://calendar.example/", 0.06, 0.06, 0.42, 0.5, "normal"), new DeskWindow("todo", Path, 0.2, 0.22, 0.5, 0.58, "normal")],
+        };
+        var tasks = new RowList(new ListRow(null, new Text("Call the dentist"), new Text("Today · 10:00")), new ListRow(null, new Text("Hand in the homework"), new Text("Today · 14:00")),
+            new ListRow(null, new Text("Weekly shopping"), new Text("Today")), new ListRow(null, new Text("Check the electricity bill"), new Text("Yesterday"))) { Variant = ListVariant.Dense };
+        var dates = new RowList(new ListRow(null, new Text("Dentist"), new Text("10:30")), new ListRow(null, new Text("Parents' evening"), new Text("14:00")), new ListRow(null, new Text("Training"), new Text("18:30"))) { Variant = ListVariant.Dense };
+        page.Title("catalog.title").Desktop(new DeskFrame(state, Apps, Path)
+        {
+            Query = _q,
+            Windows = [new DeskWin(Apps[1], state.Windows[0], new El(Tag.Div, new El(Tag.H2, new Text("Next up")), dates).Class("d-demo")), new DeskWin(Apps[0], state.Windows[1], new El(Tag.Div, new El(Tag.H2, new Text("Today")), tasks).Class("d-demo")) { Focus = true }],
+            Widgets = [new El(Tag.Div, new El(Tag.B, new Text("7")), new El(Tag.Span, new Text("tasks open"))).Class("d-big"), new El(Tag.Div, new El(Tag.B, new Text("3")), new El(Tag.Span, new Text("dates today"))).Class("d-big")],
+            Glance = new El(Tag.Div, new El(Tag.B, new Text("Mon, 7 Dec")), new El(Tag.Span, new Text("10:30 Dentist · 7 tasks open"))).Class("d-glance"),
+            NoticeCount = 2,
+            Notices = new El(Tag.Div, new Notice("", new Text("Disk nearly full: 94 % used")), new Notice("", new Text("Backup finished"))).Class("stack"),
+        });
+    }
 }

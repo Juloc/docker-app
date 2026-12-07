@@ -78,6 +78,13 @@ public readonly record struct ServiceInfo
     /// </summary>
     public Type? Preview { get; init; }
 
+    /// <summary>
+    /// The service that puts back what this one deleted (TOOL-06, decision 375), by its type: <c>Restore = typeof(RestoreItem)</c>. A delete through the tool door never removes for good: the delete service archives the row (<see cref="Call{TIn}.Archive"/>) and the person
+    /// restores it from the page "what my AI did" with one button, which runs this service AS THE PERSON in the browser (their own session and permission). The contract, checked at start: a service that changes data and takes an <see cref="AiArchived"/> and answers
+    /// <see cref="None"/>, marked <c>[NoTool]</c> (an AI never restores for itself), and named by a service that is a <c>[Tool]</c> and changes something. The service that names it must archive on every successful tool call, or the call is refused and rolled back.
+    /// </summary>
+    public Type? Restore { get; init; }
+
     /// <summary>The service shows or handles a secret (a key, a password of a connection). It is never a tool (TOOL-04), whatever mark it carries.</summary>
     public bool Secret { get; init; }
 
@@ -140,8 +147,9 @@ public readonly struct Call<TIn>
     private readonly SqlTx? _tx;
     private readonly Caller? _caller;
     private readonly Action? _wrote;
+    private readonly AiChangeJournal? _journal;
 
-    private Call(Call<TIn> from, Action wrote)
+    private Call(Call<TIn> from, Action? wrote, AiChangeJournal? journal)
     {
         In = from.In;
         _caller = from._caller;
@@ -150,6 +158,7 @@ public readonly struct Call<TIn>
         Ct = from.Ct;
         Client = from.Client;
         _wrote = wrote;
+        _journal = journal;
     }
 
     public Call(TIn input, Caller? caller, SqlScope sql, CancellationToken ct, ClientInfo client = default)
@@ -193,7 +202,33 @@ public readonly struct Call<TIn>
     /// <summary>The address key and user agent of the client.</summary>
     public ClientInfo Client { get; }
 
-    internal Call<TIn> WithWrote(Action wrote) => new(this, wrote);
+    internal Call<TIn> WithWrote(Action wrote) => new(this, wrote, _journal);
+
+    /// <summary>The call with the journal of a tool call: set by the framework for a write that runs through the tool door (<see cref="WriteHooks.Journal"/>), never for a page.</summary>
+    internal Call<TIn> WithJournal(AiChangeJournal? journal) => journal is null ? this : new(this, _wrote, journal);
+
+    /// <summary>
+    /// Whether this call is recorded: true only for a write that runs through the tool door (an AI's call). A service skips building the before and after of a change when it is false, so a page's own writes cost nothing and are never recorded (TOOL-06).
+    /// </summary>
+    public bool Recording => _journal is not null;
+
+    /// <summary>
+    /// Tells the base what this write changed (TOOL-06): <c>c.Changed("update", "item", id.ToString(), before, after)</c>. Stored in this transaction beside the history line, shown on "what my AI did". Does nothing when the call is not recorded (<see cref="Recording"/>).
+    /// <paramref name="before"/> and <paramref name="after"/> are what a person needs to see (the fields, not the whole row of a table with secrets); the base takes secrets out in any case.
+    /// </summary>
+    public void Changed(string kind, string entity, string id, System.Text.Json.Nodes.JsonNode? before, System.Text.Json.Nodes.JsonNode? after) => _journal?.Changed(kind, entity, id, before, after);
+
+    /// <summary>
+    /// Keeps a row you are about to delete in the archive of the base (TOOL-06): a delete through the tool door never removes for good. Call it with the whole row (all that the restore service needs to put it back), in the same transaction as the delete (the row may come from <c>delete ... returning</c>).
+    /// The base also records the change <c>delete</c>, so do not call <see cref="Changed"/> for it. Returns false and does nothing when the call is not recorded (a page's delete stays a delete): then delete as before. A service that does this names its restore service in
+    /// <see cref="ServiceInfo.Restore"/>; a tool that names one and archives nothing is refused and rolled back.
+    /// </summary>
+    public bool Archive(string entity, string id, System.Text.Json.Nodes.JsonNode row)
+    {
+        if (_journal is null) return false;
+        _journal.Archived(entity, id, row);
+        return true;
+    }
 
     /// <summary>
     /// An <see cref="Op.Execute"/> service that wrote through its own transaction says so after the commit, so the live listeners hear of it as they do after an <see cref="Op.Write"/> service (which the framework tells itself).

@@ -22,7 +22,7 @@
 set -uo pipefail
 
 # a full disk stopped the whole machine once (LESSONS): nothing heavy starts above 85 % on /
-disk_full() { local used; used=$(df -P / | awk 'NR==2 { sub("%", "", $5); print $5 }'); [ -n "$used" ] && [ "$used" -gt 85 ] && { echo "the disk is ${used} % full: free some room first (no build, browser or test above 85 %)" >&2; return 0; }; return 1; }
+disk_full() { local used; used=$(df -P "$(dirname "$0")" | awk 'NR==2 { v = $(NF-1); sub("%", "", v); print v }'); case "$used" in ""|*[!0-9]*) return 1 ;; esac; [ "$used" -gt 85 ] && { echo "the disk is ${used} % full: free some room first (no build, browser or test above 85 %)" >&2; return 0; }; return 1; }
 if disk_full; then exit 2; fi
 pictures_dir=""; pictures=""
 if [ "${1:-}" = --pictures ]; then
@@ -43,6 +43,14 @@ if [ -z "$chrome" ]; then
   done
 fi
 [ -n "$chrome" ] || chrome="$(ls -1d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux*/chrome 2>/dev/null | tail -n1)"
+# on Windows (Git Bash): the installed Chrome, else Edge (both Chromium)
+if [ -z "$chrome" ]; then
+  for c in "/c/Program Files/Google/Chrome/Application/chrome.exe" "/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" "/c/Program Files/Microsoft/Edge/Application/msedge.exe"; do
+    if [ -x "$c" ]; then chrome="$c"; break; fi
+  done
+fi
+# .NET on Windows starts a program by its Windows path
+[ -n "$chrome" ] && command -v cygpath >/dev/null 2>&1 && chrome="$(cygpath -w "$chrome")"
 [ -n "$chrome" ] || { echo "walkthrough: no Chromium on this machine (WALK_CHROME names one)" >&2; exit 3; }
 command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 || { echo "walkthrough: Docker is not available (the throwaway PostgreSQL needs it)" >&2; exit 3; }
 
@@ -73,6 +81,11 @@ trap cleanup EXIT
 # the browser profile and Chromium's own temporary folders (org.chromium.Chromium.*) live under $work, so the trap removes them whatever happens;
 # $work is short on purpose: Chromium's socket path inside it must stay under the 108 characters of a Unix socket
 export TMPDIR="$work"
+# a path for .NET and Chromium: on Windows (Git Bash) the Windows form with forward slashes, elsewhere the path as it is
+native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+if command -v cygpath >/dev/null 2>&1; then export TMP="$(native "$work")" TEMP="$(native "$work")"; fi
+# the shell walkthrough.cs starts for the seed and the SQL: this one (on Windows "bash" alone would be WSL's)
+export WALK_BASH="$(native "$BASH")"
 
 export DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
 if [ "${WALK_BUILT:-}" != 1 ]; then
@@ -89,7 +102,7 @@ for _ in $(seq 1 120); do docker exec "$pg" pg_isready -U postgres >/dev/null 2>
 
 # the app: from its build, on a free port of this machine, with a data folder and a setup code of this run only
 code="$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-( cd "$project" && BASE_DB="Host=127.0.0.1;Port=$port;Database=postgres;Username=postgres;Password=walk-throwaway" BASE_DATA="$work/data" BASE_SETUP_CODE="$code" \
+( cd "$project" && BASE_DB="Host=127.0.0.1;Port=$port;Database=postgres;Username=postgres;Password=walk-throwaway" BASE_DATA="$(native "$work/data")" BASE_SETUP_CODE="$code" \
     ASPNETCORE_URLS="http://127.0.0.1:0" exec nice -n 10 dotnet "$dll" ${WALK_APP_ARGS:-} ) >"$work/app.log" 2>&1 &
 app_pid=$!
 address=""
@@ -108,7 +121,7 @@ export WALK_IN_BASE="$in_base"          # the behaviours of the start app's own 
 [ -z "$pictures_dir" ] || { out="$pictures_dir"; export WALK_PICTURES="$pictures"; }
 mkdir -p "$out"
 status=0
-WALK_CHROME="$chrome" nice -n 10 dotnet run "$here/walkthrough.cs" -- "$address" "$out" "$code" || status=$?
+WALK_CHROME="$chrome" nice -n 10 dotnet run "$here/walkthrough.cs" -- "$address" "$(native "$out")" "$code" || status=$?
 [ -z "$pictures_dir" ] || exit "$status"           # the README's folder is not pruned
 # keep the last 3 runs
 ls -1dt "$home"/*/ 2>/dev/null | tail -n +4 | xargs -r rm -rf

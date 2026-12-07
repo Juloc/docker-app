@@ -1,0 +1,83 @@
+using Base.Ui;
+
+namespace Base.Web.Catalogue;
+
+/// <summary>
+/// The variants of cards and lists (L2, decision 387): what an app may choose as its default in <c>Look.Cards</c> and <c>Look.Lists</c>, and what a single card, list or table may name for itself. Every example names its variant,
+/// so it shows the same whatever the app's default is. The same rules as in <c>CatalogueExamples.cs</c>: the C# shown is the text between <c>// show</c> and <c>// end</c>.
+/// </summary>
+internal static partial class CatalogueExamples
+{
+    [Example("Frame", "Card variants", "Soft is the card as it was (a light ground on a soft shadow), Flat the quiet fill without a shadow, Open no ground at all (title and content), Fill the accent as the ground with on-accent text, for the one number that matters on a page. The app chooses its default in Look.Cards (data-cards); Variant names a single card's own. No variant has a line.", typeof(CardVariant))]
+    private static IComponent CardVariantsExample()
+    {
+        // show
+        IComponent Body() => new El(Tag.Div,
+            new El(Tag.P, new T("catalog.var.card.text")).Class("muted"),
+            new Meter(61, 100) { LabelKey = "catalog.var.card.meter" });
+        return new El(Tag.Div,
+            new Card("catalog.var.card.soft", Body()) { Variant = CardVariant.Soft },
+            new Card("catalog.var.card.flat", Body()) { Variant = CardVariant.Flat },
+            new Card("catalog.var.card.open", Body()) { Variant = CardVariant.Open },
+            new Card("catalog.var.card.fill", Body()) { Variant = CardVariant.Fill }).Class("stack");
+        // end
+    }
+
+    [Example("Lists", "Dense list", "Low rows (--row-h of the look), the tile is a small status dot in the tone of the row, every second row tinted with the quiet fill instead of a line between them. RowList { Variant = ListVariant.Dense }; the app's default is Look.Lists (data-lists).", typeof(ListVariant))]
+    private static IComponent DenseListExample()
+    {
+        // show
+        return new Card("catalog.var.list.dense",
+            new RowList(
+                new ListRow(new Lead(Ic.Cpu, "c"), new Text("web-server"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok")),
+                new ListRow(new Lead(Ic.Memory, "c"), new Text("database"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok")),
+                new ListRow(new Lead(Ic.Disk, "d"), new Text("backups"), new T("catalog.var.sub.late"), new Badge("catalog.badge.failed", "danger")) { Danger = true },
+                new ListRow(new Lead(Ic.Inbox), new Text("queue"), new T("catalog.var.sub.idle"), new Badge("catalog.badge.new", "wait")),
+                new ListRow(new Lead(Ic.Check, "c"), new Text("report"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok"))
+            ) { Variant = ListVariant.Dense });
+        // end
+    }
+
+    [Example("Lists", "Grouped list", "Rows in groups: a small title and its rows in one block, the groups parted by space only. A RowGroup holds the rows; the RowList says Variant = ListVariant.Group. In a card the block is the quiet fill, on its own it is card-like.", typeof(RowGroup))]
+    private static IComponent GroupedListExample()
+    {
+        // show
+        return new RowList(
+            new RowGroup("catalog.var.group.running",
+                new ListRow(new Lead(Ic.Cpu, "c"), new Text("web-server"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok")),
+                new ListRow(new Lead(Ic.Memory, "c"), new Text("database"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok"))),
+            new RowGroup("catalog.var.group.attention",
+                new ListRow(new Lead(Ic.Disk, "d"), new Text("backups"), new T("catalog.var.sub.late"), new Badge("catalog.badge.failed", "danger")) { Danger = true },
+                new ListRow(new Lead(Ic.Inbox), new Text("queue"), new T("catalog.var.sub.idle"), new Badge("catalog.badge.new", "wait")))
+        ) { Variant = ListVariant.Group };
+        // end
+    }
+
+    [Example("Lists", "List as tiles", "One tile per row in a grid, two columns on a phone: the tile holds the lead and the tag on its first line, the name and the lines under them. For apps, files and pictures, where a person looks more than reads. RowList { Variant = ListVariant.Tiles }.", typeof(ListVariant))]
+    private static IComponent TilesListExample()
+    {
+        // show
+        return new RowList(
+            new ListRow(new Lead(Ic.Cpu, "c"), new Text("web-server"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok")),
+            new ListRow(new Lead(Ic.Memory, "c"), new Text("database"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok")),
+            new ListRow(new Lead(Ic.Disk, "d"), new Text("backups"), new T("catalog.var.sub.late"), new Badge("catalog.badge.failed", "danger")) { Danger = true },
+            new ListRow(new Lead(Ic.Inbox), new Text("queue"), new T("catalog.var.sub.idle"), new Badge("catalog.badge.new", "wait"))
+        ) { Variant = ListVariant.Tiles };
+        // end
+    }
+
+    [Example("Lists", "Table with tinted rows", "Every second row is tinted with the quiet fill instead of a line between rows; Variant = ListVariant.Table (or Dense) on the table, or the app's default Look.Lists. On a phone each row is two lines, and a column that is not needed there drops out (PhoneHide; From = ColumnFrom.M shows a column only on a wide panel).", typeof(ListVariant))]
+    private static IComponent TableZebraExample()
+    {
+        // show
+        Column<Route>[] columns =
+        [
+            new("catalog.p7d.table.name", static (ref Html h, Route r) => h.Text(r.Name)),
+            new("catalog.p7d.table.target", static (ref Html h, Route r) => h.Text(r.Target)),
+            new("catalog.p7d.table.state", static (ref Html h, Route r) => h.Text(r.On ? "Online" : "Off")) { From = ColumnFrom.M, PhoneHide = true },
+        ];
+        Route[] rows = [.. Plain, new(RouteId(14), "blog.example.com", "192.0.2.13:2368", true), new(RouteId(15), "mail.example.com", "192.0.2.14:25", true)];
+        return new Card(null, new Table<Route>(rows, columns, "catalog.empty.title") { LabelKey = "catalog.p7d.table.label", Variant = ListVariant.Table }) { Flush = true };
+        // end
+    }
+}

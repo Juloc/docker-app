@@ -159,6 +159,12 @@ public sealed class Table<TRow> : IComponent
     /// <summary>A row that is off without a switch (greys it and its children).</summary>
     public Func<TRow, bool>? Off { get; init; }
 
+    /// <summary>
+    /// This table's own look (<see cref="ListVariant"/>, written as a class <c>v-table</c> and so on, decision 387): <c>Table</c> and <c>Dense</c> tint every second row (no lines), the others leave it plain; null leaves it to the
+    /// app's default (<c>data-lists</c> on the page).
+    /// </summary>
+    public ListVariant? Variant { get; init; }
+
     /// <summary>What the table is, for a screen reader (a text key).</summary>
     public string? LabelKey { get; init; }
 
@@ -197,12 +203,12 @@ public sealed class Table<TRow> : IComponent
         if (rowLink || Selection is not null)
         {
             h.Use("c/Table.js");
-            h.Open(Tag.BTable); h.Class("panel"u8); h.Class("table-panel"u8);
+            h.Open(Tag.BTable); h.Class("panel"u8); h.Class("table-panel"u8); if (Variant is { } v) h.Class(Look.ListClasses[(int)v]);
             if (rowLink) h.Class("rowlink"u8);
             if (Detail is not null) h.Class("has-folds"u8);
             if (Selection is not null) { h.Class("has-select"u8); h.AttrT(DataSelected, "table.selected"); h.AttrT(DataDone, "table.done"); h.AttrT(DataClear, "table.clear"); h.AttrT(DataAll, "table.select_all"); h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled"); }
         }
-        else { h.Open(Tag.Div); h.Class("panel"u8); h.Class("table-panel"u8); }
+        else { h.Open(Tag.Div); h.Class("panel"u8); h.Class("table-panel"u8); if (Variant is { } v) h.Class(Look.ListClasses[(int)v]); }
         if (Selection is not null)
         {
             // the button that starts choosing exists only with script (Table.css shows it only then), and holds its room from the first paint

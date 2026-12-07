@@ -19,6 +19,18 @@ document.addEventListener('click', (e) => {
   
 });
 
+// Escape on a dialog written as a page (.sheet.as-page, DialogCard): it follows the cross in the head, the link back, exactly as a click on it does. What is open on top closes first: a dropdown, a menu, a popover, a split
+// button, a question; so the state is read before the others have handled the key (capture), and acted on after them (bubble). Nothing while a text is being composed (IME). Without script the page is as it was (PAGE-01).
+let escapeBusy = false;
+document.addEventListener('keydown', (e) => {
+  escapeBusy = e.key === 'Escape' && !!document.querySelector('.dd-list, .menu:popover-open, [popover]:popover-open, details[open], .dialog[open]');
+}, true);
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.altKey || e.ctrlKey || e.metaKey || escapeBusy) return;
+  const back = document.querySelector('.sheet.as-page:not(.cat-demo *) > .sheet-head a[href]');
+  if (back instanceof HTMLElement) back.click();
+});
+
 // The segmented choice made of buttons (.mini): a thumb that slides to the pressed button; the switch that is a button (.sw, role="switch"); the stepper (.step) rolls its number. Markup written for the Family Design page works as it is.
 const place = (m) => {
   const bs = [...m.querySelectorAll(':scope > button')];
@@ -38,8 +50,8 @@ document.addEventListener('click', (e) => {
   if (st) { const s = st.parentElement, n = s.querySelector('b'), bs = s.querySelectorAll(':scope > button'); if (!n) return; const v = Math.max(5, (parseInt(n.textContent) || 0) + (st === bs[0] ? -5 : 5)); n.replaceChildren(); const sp = document.createElement('span'); sp.textContent = String(v); n.append(sp); }
 });
 
-// The eye of a password field (.pw, FormControl.Reveal): a plain button that turns the field to text and back. The button stays hidden until this script has marked its field, so without script the field is the plain password field.
-for (const pw of document.querySelectorAll('.pw')) pw.setAttribute('data-live', '');
+// The eye of a password field (.pw, FormControl.Reveal): a plain button that turns the field to text and back. The button stays hidden until this script has marked the page (data-live on the root), so without script the field is the plain password field.
+document.documentElement.setAttribute('data-live', '');     // on the page, not on each field: a field that comes later (a dialog fetched over the page) has its eye too
 document.addEventListener('click', (e) => {
   const eye = e.target instanceof Element ? e.target.closest('.pw-eye') : null;
   const input = eye ? document.getElementById(eye.getAttribute('aria-controls') || '') : null;
@@ -49,9 +61,8 @@ document.addEventListener('click', (e) => {
   eye.setAttribute('aria-pressed', String(show));
 });
 
-// The recovery codes (.rc, shown once): the Copy button puts the codes on the clipboard, one per line. It stays hidden until this script has marked the box; the Download link is a plain link and needs no script.
+// The recovery codes (.rc, shown once): the Copy button puts the codes on the clipboard, one per line. It stays hidden until this script has marked the page (as the eye above); the Download link is a plain link and needs no script.
 // When the browser refuses the clipboard the codes are selected, so the person can copy them by hand.
-for (const rc of document.querySelectorAll('.rc')) rc.setAttribute('data-live', '');
 document.addEventListener('click', async (e) => {
   const button = e.target instanceof Element ? e.target.closest('.rc-copy') : null;
   const list = button?.closest('.rc')?.querySelector('.codes');

@@ -33,10 +33,10 @@ internal static class HubDoors
 
     private static readonly Error TooLarge = new(ErrorKind.TooLarge, "too_large", "The request is too large.");
 
-    private static Task Refuse(HttpContext ctx) => ctx.RequestServices.GetRequiredService<ErrorPages>().WriteAsync(ctx, Error.Forbidden("request.refused", "Request refused."));
+    internal static Task Refuse(HttpContext ctx) => ctx.RequestServices.GetRequiredService<ErrorPages>().WriteAsync(ctx, Error.Forbidden("request.refused", "Request refused."));
 
     /// <summary>The form of the own page: from this host by headers alone, small, and read once. Null when the request was already answered (refused, too large, unreadable).</summary>
-    private static async Task<IFormCollection?> OwnFormAsync(HttpContext ctx)
+    internal static async Task<IFormCollection?> OwnFormAsync(HttpContext ctx)
     {
         var request = ctx.Request;
         var errors = ctx.RequestServices.GetRequiredService<ErrorPages>();
@@ -50,7 +50,7 @@ internal static class HubDoors
         catch (Exception e) when (e is BadHttpRequestException or InvalidDataException) { await errors.WriteAsync(ctx, Error.Invalid("invalid", "The form could not be read.")); return null; }
     }
 
-    private static string OneOf(IFormCollection form, string name) => form[name].Count == 1 ? form[name][0] ?? "" : "";
+    internal static string OneOf(IFormCollection form, string name) => form[name].Count == 1 ? form[name][0] ?? "" : "";
 
     private static IResult SeeOther(string to) => new Redirect(to);
 
@@ -110,7 +110,7 @@ internal static class HubDoors
         return begun.Ok ? Landing(ctx, begun.Value) : SeeOther(WithQuery(confirmPath, ("hub_error", ShownCode(begun.Error!))));
     }
 
-    private static Task Refuse(HttpContext ctx, Caller caller) => ctx.RequestServices.GetRequiredService<ErrorPages>().WriteAsync(ctx, Error.Forbidden("request.refused", "Request refused."), caller);
+    internal static Task Refuse(HttpContext ctx, Caller caller) => ctx.RequestServices.GetRequiredService<ErrorPages>().WriteAsync(ctx, Error.Forbidden("request.refused", "Request refused."), caller);
 
     // ---- callback ----
 

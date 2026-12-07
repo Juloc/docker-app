@@ -119,10 +119,14 @@ public sealed class FormState
 /// <summary>What a page answers to a post: go to another page, show the form again with its errors, or fail.</summary>
 public sealed class PageResult
 {
-    internal enum Kind { Redirect, ShowAgain, Show, Fail, Resume }
+    internal enum Kind { Redirect, ShowAgain, Show, Fail, Resume, RedirectOut }
 
     internal Kind Which { get; }
     internal string? To { get; }
+
+    /// <summary>For <see cref="Kind.RedirectOut"/>: the address and the hosts the code of the page allows. Checked by the host of the page, which also knows the environment.</summary>
+    internal Uri? Out { get; private init; }
+    internal string[] OutHosts { get; private init; } = [];
     internal int ShowStatus { get; private init; } = StatusCodes.Status200OK;
     internal string? Hint { get; }
     internal (string Name, int Value)[] HintValues { get; private init; } = [];
@@ -204,6 +208,15 @@ public sealed class PageResult
         HintCookie.Encode(hintKey, values ?? [], action);          // refuses a wrong name, number or link now, in the code that made it
         return new(Kind.Redirect, to, hintKey) { HintValues = values ?? [], HintAction = action };
     }
+
+    /// <summary>
+    /// Goes to ANOTHER server after a post, safely (SEC-02): the address is one the server only knew after its own call (the authorization address of a bank), and <paramref name="allowedHosts"/> are the hosts the CODE of the page or service names, never a value
+    /// of the request. Refused, with a 500 and a line in the log (host and path only, never the query or the fragment), when: the address is not absolute; the scheme is not <c>https</c>; it has a user; the host is not exactly one of the allowed hosts (no case, after IDN
+    /// normalisation; no wildcard, no subdomain, no trailing dot); the port is not the default; or the list is empty. Only when the host environment is Development, a loopback host (<c>localhost</c>, <c>127.0.0.1</c>, <c>::1</c>) in the list may use <c>http</c> and any port
+    /// (a fake provider of the developer). The answer is a page that moves on by itself (<see cref="Base.Ui.GoOn"/>, status 200, <c>no-store</c>, the security headers), not a 303: the content policy's <c>form-action 'self'</c> makes a browser refuse a 303 that answers a form
+    /// (decision 239). The session stays as it is.
+    /// </summary>
+    public static PageResult RedirectOut(Uri to, params string[] allowedHosts) => new(Kind.RedirectOut) { Out = to, OutHosts = allowedHosts ?? [] };
 
     /// <summary>The id of the kept post that <see cref="ResumePost"/> runs again.</summary>
     internal string? ResumeId { get; private init; }

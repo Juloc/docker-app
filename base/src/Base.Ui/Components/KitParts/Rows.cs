@@ -1,0 +1,128 @@
+namespace Base.Ui;
+
+/// <summary>The round tile at the start of a row (<c>dot</c>): an icon, in a tone (<c>f</c> folder, <c>c</c> done, <c>d</c> danger, or none).</summary>
+public sealed class Lead(string icon, string? tone = null) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Span); h.Class("dot"u8); if (!string.IsNullOrEmpty(tone)) h.Class(tone); Icon.Write(ref h, icon); h.Close(Tag.Span);
+    }
+}
+
+/// <summary>
+/// One row of a list in a card (<c>row</c>): a round lead (a <see cref="Lead"/> or an <see cref="Avatar"/>), the name, a second line, what stands under them in the text column (<see cref="Extra"/>: meters) and the tags at the right. It is a list item;
+/// <see cref="Href"/> makes the whole row one link, <see cref="Danger"/> tints it red. The tag stays at the right at every width.
+/// </summary>
+public sealed class ListRow(IComponent? lead, IComponent title, IComponent? sub, params IComponent[] end) : IComponent
+{
+    public string? Href { get; init; }
+    public bool Danger { get; init; }
+
+    /// <summary>What stands under the second line, inside the text column (a meter, a line of small numbers).</summary>
+    public IReadOnlyList<IComponent>? Extra { get; init; }
+
+    /// <summary>The same row from the parts the stopgap of docker-app took: an icon name (null for none), the tone of its tile, the address of the whole row, the tint.</summary>
+    public static ListRow Of(string? icon, string tone, IComponent title, IComponent? sub, string? href, bool danger, IEnumerable<IComponent>? extra = null, IEnumerable<IComponent>? tags = null) =>
+        new(icon is null ? null : new Lead(icon, tone), title, sub, tags is null ? [] : [.. tags]) { Href = href, Danger = danger, Extra = extra is null ? null : [.. extra] };
+
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Li);
+        h.Open(Href is null ? Tag.Div : Tag.A); h.Class("row"u8); h.Class("wrap"u8); if (Danger) h.Class("danger"u8); if (Href is not null) h.Set(Attr.Href, Href);
+        lead?.Write(ref h);
+        h.Open(Tag.Div); h.Class("g"u8);
+        h.Open(Tag.Span); h.Class("rn"u8); title.Write(ref h); h.Close(Tag.Span);
+        if (sub is not null) { h.Open(Tag.Span); h.Class("rm"u8); sub.Write(ref h); h.Close(Tag.Span); }
+        if (Extra is not null) foreach (var e in Extra) e.Write(ref h);
+        h.Close(Tag.Div);
+        foreach (var e in end) e.Write(ref h);
+        h.Close(Href is null ? Tag.Div : Tag.A);
+        h.Close(Tag.Li);
+    }
+}
+
+/// <summary>
+/// A list in a card without padding of its own: its rows (<see cref="ListRow"/>, <see cref="AddRow"/>) are lines. <see cref="Variant"/> names this list's own look (<see cref="ListVariant"/>, written as the class <c>v-dense</c> and
+/// so on, decision 387): <c>Dense</c> low rows with a status dot and every second row tinted, <c>Group</c> for a list of <see cref="RowGroup"/>, <c>Tiles</c> one tile per row; null leaves it to the app's default (<c>data-lists</c> on the page).
+/// </summary>
+public sealed class RowList : IComponent
+{
+    private readonly IEnumerable<IComponent> _rows;
+
+    public RowList(params IComponent[] rows) => _rows = rows;
+
+    public RowList(IEnumerable<IComponent> rows) => _rows = rows;
+
+    public ListVariant? Variant { get; init; }
+
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Ul); h.Class("list"u8); if (Variant is { } v) h.Class(Look.ListClasses[(int)v]);
+        foreach (var r in _rows) r.Write(ref h);
+        h.Close(Tag.Ul);
+    }
+}
+
+/// <summary>A group of rows for a <see cref="RowList"/> in the <see cref="ListVariant.Group"/> look: a small title and its rows in one block; the groups are parted by space only (no line).</summary>
+public sealed class RowGroup(string titleKey, params IComponent[] rows) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Li); h.Class("grp"u8);
+        h.Open(Tag.H3); h.Class("grp-title"u8); h.T(titleKey); h.Close(Tag.H3);
+        h.Open(Tag.Ul); h.Class("grp-rows"u8);
+        foreach (var r in rows) r.Write(ref h);
+        h.Close(Tag.Ul);
+        h.Close(Tag.Li);
+    }
+}
+
+/// <summary>The last row of a list: the entry that makes a new row. A normal row with a round plus and an arrow (<c>addrow</c>).</summary>
+public sealed class AddRow(string href, string textKey, string icon = Ic.Plus) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Li);
+        h.Open(Tag.A); h.Class("addrow"u8); h.Set(Attr.Href, href);
+        h.Open(Tag.Span); h.Class("dot"u8); Icon.Write(ref h, icon); h.Close(Tag.Span);
+        h.T(textKey);
+        h.Close(Tag.A);
+        h.Close(Tag.Li);
+    }
+}
+
+/// <summary>The card below a list that leads to the question that deletes the thing (<c>card delrow</c>): a red tile with a bin, a name and a line of what happens, an arrow. A link to the question, never the deletion itself (CONFIRM-01).</summary>
+public sealed class DeleteRow(string href, string titleKey, string? subKey = null) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.A); h.Class("card"u8); h.Class("delrow"u8); h.Set(Attr.Href, href);
+        h.Open(Tag.Span); h.Class("dot"u8); Icon.Write(ref h, Ic.Trash); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("g"u8);
+        h.Open(Tag.Span); h.Class("rn"u8); h.T(titleKey); h.Close(Tag.Span);
+        if (subKey is not null) { h.Open(Tag.Span); h.Class("rm"u8); h.T(subKey); h.Close(Tag.Span); }
+        h.Close(Tag.Span);
+        Icon.Write(ref h, Ic.Right, "chev");
+        h.Close(Tag.A);
+    }
+}
+
+/// <summary>One chip of <see cref="FilterChips"/>: where it leads, its words (a text key), how many it counts, and whether it is the one chosen.</summary>
+public readonly record struct CountChip(string Href, string TextKey, int Count, bool On);
+
+/// <summary>A row of filter chips that say how many each one holds ("All · 14"): links, so the choice lives in the address and works without script. <see cref="Chips"/> cannot put a number after the words of a chip.</summary>
+public sealed class FilterChips(string labelKey, params CountChip[] items) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("chips"u8); h.Class("swipe"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
+        foreach (var c in items)
+        {
+            h.Open(Tag.A); h.Class("chip"u8); if (c.On) h.Class("on"u8);
+            h.Set(Attr.Href, c.Href); if (c.On) h.Set(Attr.AriaCurrent, "true");
+            h.T(c.TextKey); h.Text(" · "); h.Number(c.Count);
+            h.Close(Tag.A);
+        }
+        h.Close(Tag.Div);
+    }
+}

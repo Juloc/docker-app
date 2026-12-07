@@ -12,8 +12,9 @@
 # Logs of a red run stay in ~/.cache/base-check/<app>/ for reading.
 set -uo pipefail
 
-# a full disk stopped the whole machine once (LESSONS): nothing heavy starts above 85 % on /
-disk_full() { local used; used=$(df -P / | awk 'NR==2 { sub("%", "", $5); print $5 }'); [ -n "$used" ] && [ "$used" -gt 85 ] && { echo "the disk is ${used} % full: free some room first (no build, browser or test above 85 %)" >&2; return 0; }; return 1; }
+# a full disk stopped the whole machine once (LESSONS): nothing heavy starts above 85 % on the disk of this folder (the capacity is the field
+# before the mount point, so a file system name with a space, such as Git Bash's "C:/Program Files/Git", is read right)
+disk_full() { local used; used=$(df -P "$(dirname "$0")" | awk 'NR==2 { v = $(NF-1); sub("%", "", v); print v }'); case "$used" in ""|*[!0-9]*) return 1 ;; esac; [ "$used" -gt 85 ] && { echo "the disk is ${used} % full: free some room first (no build, browser or test above 85 %)" >&2; return 0; }; return 1; }
 if disk_full; then exit 2; fi
 here="$(cd "$(dirname "$0")" && pwd)"
 if [ -f "$here/../MANIFEST" ]; then root="$(cd "$here/../.." && pwd)"; is_app=1; else root="$(cd "$here/.." && pwd)"; is_app=0; fi

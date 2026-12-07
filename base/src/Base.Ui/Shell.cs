@@ -18,6 +18,9 @@ public sealed class ShellInfo
     /// </summary>
     public IMenuBadges? Badges { get; init; }
 
+    /// <summary>The look of the app apart from its colour (COLOR-01), written as attributes on <c>&lt;html&gt;</c> of every page.</summary>
+    public Look Look { get; init; } = Look.Default;
+
     public ShellInfo(string appName, Glyph mark, IReadOnlyList<Place> places, bool filledIcons, bool installable = false)
     {
         foreach (var p in places)
@@ -252,9 +255,14 @@ internal static class ShellFrame
         h.Close(Tag.Div);
     }
 
-    private static void PersonMenu(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string next, int current)
+    private static void PersonMenu(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string next, int current) => PersonMenu(ref h, info, scope, caller, next, current, null);
+
+    /// <summary>The desktop shell has the same menu (the person's places, light, language, sign out), set by its own class where the menu bar puts it.</summary>
+    internal static void PersonMenu(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string next, string extraClass) => PersonMenu(ref h, info, scope, caller, next, Current(info, scope, next.Split('?')[0]), extraClass);
+
+    private static void PersonMenu(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string next, int current, string? extraClass)
     {
-        h.Open(Tag.Div); h.Class("menu"u8); h.Set(Attr.Id, MenuId); h.Set(Attr.Popover, ""); h.Set(Attr.Role, "menu");
+        h.Open(Tag.Div); h.Class("menu"u8); if (extraClass is not null) h.Class(extraClass); h.Set(Attr.Id, MenuId); h.Set(Attr.Popover, ""); h.Set(Attr.Role, "menu");
         h.Open(Tag.Div); h.Class("menu-label"u8); h.Text(caller.Name); h.Close(Tag.Div);
         for (var i = 0; i < info.Places.Count; i++)
         {
