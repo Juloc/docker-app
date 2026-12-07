@@ -13,6 +13,7 @@ using DockerApp.Terminal;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
+using Microsoft.Extensions.Logging;
 
 namespace DockerApp.Tests;
 
@@ -218,5 +219,238 @@ public class TerminalTests
         Assert.Equal(["person|Test Owner|terminal.open|demo-web-1", "person|Test Owner|terminal.close|demo-web-1"], (await w.HistoryAsync("terminal.")).Select(h => $"{h.Kind}|{h.Who}|{h.Action}|{h.Target}"));
         Assert.Equal(2L, await w.Kit.ScalarAsync($"select count(*) from history where terminal_id = '{guid}'"));
         Assert.Equal(0L, await w.Kit.ScalarAsync("select count(*) from outbox"));                    // a person's own terminal tells nobody
+    }
+
+    [Fact]
+    public async Task The_same_owner_gets_the_same_terminal_back_and_a_person_and_an_AI_have_one_each()
+    {
+        await using var w = await World.StartAsync();
+        var first = await w.OpenAsync("demo-web-1");
+        var (_, again) = await w.BrowserAsync(HttpMethod.Post, "/api/terminal/open", new { name = "demo-web-1" });
+        Assert.Equal((first, true), (again.GetProperty("id").GetString(), again.GetProperty("resumed").GetBoolean()));
+        Assert.Single(w.Engine.Execs());
+
+        await w.FreeAsync("open_terminal");
+        var (error, text) = await w.ToolAsync("open_terminal", new { name = "demo-web-1" });
+        Assert.False(error, text);
+        var ai = JsonDocument.Parse(text).RootElement.GetProperty("id").GetString()!;
+        Assert.NotEqual(first, ai);
+        Assert.Equal(2, w.Engine.Execs().Length);
+        Assert.Equal(2, w.Hub.Sessions("demo-web-1").Count);
+        Assert.Equal(["ai", "person"], w.Hub.Sessions("demo-web-1").Select(s => s.Owner.Kind).Order());
+    }
+
+    [Fact]
+    public async Task At_most_the_set_number_of_terminals_are_open_and_a_closed_one_makes_room()
+    {
+        await using var w = await World.StartAsync();
+        await w.Kit.ScalarAsync("insert into instance_settings (key, value) values ('terminal.maxSessions', '1'::jsonb) returning 1");
+        var first = await w.OpenAsync("demo-web-1");
+        var (status, body) = await w.BrowserAsync(HttpMethod.Post, "/api/terminal/open", new { name = "demo-db-1" });
+        Assert.Equal((HttpStatusCode.Conflict, "terminal_limit"), (status, body.GetProperty("error").GetString()));
+        Assert.Single(w.Engine.Execs());
+        await w.BrowserAsync(HttpMethod.Post, $"/api/terminal/{first}/close");
+        await w.OpenAsync("demo-db-1");
+    }
+
+    [Fact]
+    public async Task A_protected_a_stopped_an_own_a_hidden_and_an_unknown_container_have_no_terminal_for_a_person_and_for_an_AI()
+    {
+        await using var w = await World.StartAsync();
+        await w.FreeAsync("open_terminal");
+        foreach (var (name, status, code) in new[] { ("caddy-caddy-1", HttpStatusCode.Forbidden, "terminal_protected"), ("docker-app-app-1", HttpStatusCode.Forbidden, "terminal_protected"),
+                     ("shop-api-1", HttpStatusCode.Conflict, "terminal_not_running"), ("hand-made", HttpStatusCode.NotFound, "not_found"), ("nothing-here", HttpStatusCode.NotFound, "not_found"), ("bad name;x", HttpStatusCode.NotFound, "not_found") })
+        {
+            var (got, body) = await w.BrowserAsync(HttpMethod.Post, "/api/terminal/open", new { name });
+            Assert.Equal((status, code), (got, body.GetProperty("error").GetString()));
+            var (error, text) = await w.ToolAsync("open_terminal", new { name });
+            Assert.True(error, name);
+            Assert.Contains(code, text);
+        }
+        Assert.Empty(w.Engine.Execs());                                                              // nothing was made in any of them
+        Assert.Empty(await w.HistoryAsync("terminal."));
+    }
+
+    [Fact]
+    public async Task An_AI_that_opens_one_is_told_to_the_owner_by_the_history_and_the_outbox_and_uses_only_its_own_and_the_owner_may_watch_and_close_it()
+    {
+        await using var w = await World.StartAsync();
+        await w.FreeAsync("open_terminal", "terminal_send", "close_terminal");
+        var (error, text) = await w.ToolAsync("open_terminal", new { name = "demo-web-1" });
+        Assert.False(error, text);
+        var id = JsonDocument.Parse(text).RootElement.GetProperty("id").GetString()!;
+
+        // told: a line of the history by an AI, and a message in the outbox that links to the recording
+        var open = Assert.Single(await w.HistoryAsync("terminal.open"));
+        Assert.Equal(("ai", "Test Owner", "demo-web-1"), (open.Kind, open.Who, open.Target));
+        Assert.Equal("terminal.ai_open|warn|/terminals/" + id + "|demo-web-1", await w.Kit.ScalarAsync("select what || '|' || severity || '|' || link || '|' || subject from outbox"));
+
+        // the AI types and reads: plain text, no escape sequences, from an offset, with a wait
+        var read = await ReadToolAsync(w, id, 0, "demo$");
+        Assert.False((await w.ToolAsync("terminal_send", new { id, data = "colors\r" })).Error);
+        var colours = await ReadToolAsync(w, id, read.Next, "red and green");
+        Assert.DoesNotContain('\u001b', colours.Text);
+        Assert.Equal((false, true), (await w.ToolAsync("terminal_send", new { id, data = new string('x', TerminalRules.MaxInput + 1) })) is (var tooLong, var why) ? (false, why.Contains("terminal_too_long")) : (true, false));
+
+        // the person in the browser reads it too (read only) and cannot type into it; a person's terminal is not found by the AI
+        Assert.Equal(HttpStatusCode.OK, (await w.BrowserAsync(HttpMethod.Get, $"/api/terminal/{id}/output?from=0")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await w.BrowserAsync(HttpMethod.Post, $"/api/terminal/{id}/input", new { data = "rm -rf /\r" })).Status);
+        var mine = await w.OpenAsync("demo-db-1");
+        Assert.True((await w.ToolAsync("terminal_read", new { id = mine })).Error);
+        Assert.True((await w.ToolAsync("terminal_send", new { id = mine, data = "x" })).Error);
+        Assert.True((await w.ToolAsync("close_terminal", new { id = mine })).Error);
+        Assert.DoesNotContain("rm -rf", w.Engine.ExecInput());
+
+        // the owner may end it: the AI's session is closed, recorded, and the history says it ended
+        Assert.Equal(HttpStatusCode.NoContent, (await w.BrowserAsync(HttpMethod.Post, $"/api/terminal/{id}/close")).Status);
+        var close = (await w.HistoryAsync("terminal.close")).Single();
+        Assert.Equal(("ai", "demo-web-1"), (close.Kind, close.Target));
+        Assert.Equal(1L, await w.Kit.ScalarAsync("select count(*) from outbox"));                    // one message for the opening, none for the end
+    }
+
+    private static async Task<(string Text, long Next)> ReadToolAsync(World w, string id, long from, string word)
+    {
+        var seen = "";
+        for (var i = 0; i < 20; i++)
+        {
+            var (error, text) = await w.ToolAsync("terminal_read", new { id, from, wait = 2 });
+            Assert.False(error, text);
+            var read = JsonDocument.Parse(text).RootElement;
+            seen += read.GetProperty("text").GetString();
+            from = read.GetProperty("next").GetInt64();
+            if (seen.Contains(word, StringComparison.Ordinal)) return (seen, from);
+        }
+        throw new TimeoutException("The AI never read '" + word + "': " + seen);
+    }
+
+    [Fact]
+    public async Task A_terminal_tool_that_is_not_freed_asks_and_opens_nothing_and_the_four_are_routine()
+    {
+        await using var w = await World.StartAsync();
+        var (error, text) = await w.ToolAsync("open_terminal", new { name = "demo-web-1" });
+        Assert.True(error);
+        Assert.Contains("approval_needed", text);
+        Assert.Empty(w.Engine.Execs());
+        Assert.Empty(await w.HistoryAsync("terminal."));
+
+        // the four are listed, and none of them is marked destructive: the terminal is routine, its safety is the recording and the message (decision 64)
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/mcp/v1") { Content = new StringContent("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"all\":true}}", Encoding.UTF8, "application/json") };
+        request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + w.Token);
+        var tools = JsonDocument.Parse(await (await w.Kit.Client.SendAsync(request, Ct)).Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("result").GetProperty("tools").EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!);
+        foreach (var name in new[] { "open_terminal", "terminal_send", "terminal_read", "close_terminal" })
+        {
+            Assert.Contains(name, tools.Keys);
+            Assert.False(tools[name].GetProperty("annotations").GetProperty("destructiveHint").GetBoolean(), name);
+        }
+        Assert.True(tools["terminal_read"].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
+        Assert.DoesNotContain("resize_terminal", tools.Keys);                                        // the screen's size is the browser's
+        Assert.DoesNotContain("read_recording", tools.Keys);
+    }
+
+    [Fact]
+    public async Task A_shell_that_ends_by_itself_closes_the_session_with_its_exit_code()
+    {
+        await using var w = await World.StartAsync();
+        var id = await w.OpenAsync("demo-web-1");
+        await w.UntilAsync(id, "demo$");
+        await w.BrowserAsync(HttpMethod.Post, $"/api/terminal/{id}/input", new { data = "exit\r" });
+        JsonElement read = default;
+        for (var i = 0; i < 400 && !(read.ValueKind == JsonValueKind.Object && read.GetProperty("ended").GetBoolean()); i++) { await Task.Delay(25, Ct); read = await w.ReadAsync(id); }
+        Assert.Equal(("ended", 3), (read.GetProperty("reason").GetString(), read.GetProperty("exit").GetInt32()));
+        Assert.Equal((HttpStatusCode.Conflict, "terminal_ended"), await StatusOf(w, HttpMethod.Post, $"/api/terminal/{id}/input", new { data = "x" }));
+        Assert.Equal("ended|3", await w.Kit.ScalarAsync($"select end_reason || '|' || exit_code from terminal_sessions where id = '{Guid.ParseExact(id, "N")}'"));
+        Assert.Single(await w.HistoryAsync("terminal.close"));
+        Assert.Empty(w.Hub.Sessions());
+    }
+
+    private static async Task<(HttpStatusCode, string?)> StatusOf(World w, HttpMethod method, string url, object? body = null)
+    {
+        var (status, json) = await w.BrowserAsync(method, url, body);
+        return (status, json.ValueKind == JsonValueKind.Object && json.TryGetProperty("error", out var e) ? e.GetString() : null);
+    }
+
+    [Fact]
+    public async Task Idle_time_and_the_longest_life_close_a_session_by_the_clock()
+    {
+        await using var w = await World.StartAsync();
+        var clock = new ManualTime(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
+        var sp = w.Kit.App.Services;
+        var hub = new TerminalHub(sp.GetRequiredService<DockerAccess>(), sp.GetRequiredService<TerminalStore>(), sp.GetRequiredService<NpgsqlDataSource>(), sp.GetRequiredService<LiveHub>(), clock, NullLogger<TerminalHub>.Instance);
+        try
+        {
+            var who = new Actor("person", "Test Owner", null);
+            var idle = new TerminalLimits(4, TimeSpan.FromMinutes(5), TimeSpan.FromHours(10), 7);
+            var (info, code) = await hub.OpenAsync(who, "demo-web-1", idle, Ct);
+            Assert.Null(code);
+
+            clock.Advance(TimeSpan.FromMinutes(4));
+            await hub.SweepAsync(Ct);
+            Assert.Single(hub.Sessions());                                                           // 4 minutes: still open
+            Assert.Null(await hub.SendAsync(info!.Id, who, "a", Ct));                                // a key is a sign of life
+            Assert.Equal("a", await UntilTextAsync(hub, info.Id, who, "a"));                         // reading is a sign of life too
+            clock.Advance(TimeSpan.FromMinutes(4));
+            await hub.SweepAsync(Ct);
+            Assert.Single(hub.Sessions());                                                           // 4 minutes after the key
+            clock.Advance(TimeSpan.FromMinutes(2));
+            await hub.SweepAsync(Ct);
+            Assert.Empty(hub.Sessions());                                                            // 6 minutes without a key: closed
+            Assert.Equal("idle", await w.Kit.ScalarAsync($"select end_reason from terminal_sessions where id = '{Guid.ParseExact(info.Id, "N")}'"));
+
+            // the longest life holds whatever happens: a session that is used all the time is closed too
+            var long_ = new TerminalLimits(4, TimeSpan.FromHours(5), TimeSpan.FromMinutes(30), 7);
+            var (busy, _) = await hub.OpenAsync(who, "demo-db-1", long_, Ct);
+            for (var i = 0; i < 6; i++) { clock.Advance(TimeSpan.FromMinutes(4)); Assert.Null(await hub.SendAsync(busy!.Id, who, "x", Ct)); await hub.SweepAsync(Ct); }
+            Assert.Single(hub.Sessions());                                                           // 24 minutes
+            clock.Advance(TimeSpan.FromMinutes(7));
+            await hub.SweepAsync(Ct);
+            Assert.Empty(hub.Sessions());
+            Assert.Equal("too_long", await w.Kit.ScalarAsync($"select end_reason from terminal_sessions where id = '{Guid.ParseExact(busy!.Id, "N")}'"));
+
+            // a recording is kept for the days of the setting after its end, and then removed
+            Assert.Equal(2L, await w.Kit.ScalarAsync("select count(*) from terminal_sessions"));
+            clock.Advance(TimeSpan.FromDays(8));
+            await hub.SweepAsync(Ct);
+            Assert.Equal(0L, await w.Kit.ScalarAsync("select count(*) from terminal_sessions"));
+            Assert.Equal(0L, await w.Kit.ScalarAsync("select count(*) from terminal_frames"));
+        }
+        finally { await hub.CloseAllAsync(); }
+    }
+
+    private static async Task<string> UntilTextAsync(TerminalHub hub, string id, Actor who, string word)
+    {
+        var seen = "";
+        long from = 0;
+        for (var i = 0; i < 400; i++)
+        {
+            var read = (await hub.ReadAsync(id, who, false, from, TimeSpan.Zero, int.MaxValue, Ct))!;
+            seen = TerminalRules.Plain(Encoding.UTF8.GetString(read.Bytes));
+            if (seen.Contains(word, StringComparison.Ordinal)) return word;
+            await Task.Delay(25, Ct);
+        }
+        throw new TimeoutException(seen);
+    }
+
+    [Fact]
+    public async Task The_output_a_session_keeps_is_bounded_and_so_is_its_recording()
+    {
+        await using var w = await World.StartAsync();
+        var id = await w.OpenAsync("demo-web-1");
+        await w.UntilAsync(id, "demo$");
+        for (var i = 0; i < 4; i++) await w.BrowserAsync(HttpMethod.Post, $"/api/terminal/{id}/input", new { data = "big\r" });       // about 3.7 MB in all
+        long next = 0;
+        for (var i = 0; i < 1200 && next < 2_600_000; i++) { await Task.Delay(25, Ct); next = (await w.ReadAsync(id, 0, raw: true)).GetProperty("next").GetInt64(); }
+        Assert.True(next >= 2_600_000, "the shell wrote " + next);
+
+        var late = await w.ReadAsync(id, 0, raw: true);                                              // a reader that comes late gets what is left, and is told
+        Assert.True(late.GetProperty("lost").GetBoolean());
+        Assert.True(Convert.FromBase64String(late.GetProperty("data").GetString()!).Length <= TerminalRules.MaxBuffer);
+        var text = await w.ReadAsync(id, 0);                                                         // a model reads at most 32 KiB
+        Assert.True(text.GetProperty("text").GetString()!.Length <= TerminalRead.TextMax);
+
+        await w.BrowserAsync(HttpMethod.Post, $"/api/terminal/{id}/close");
+        var guid = Guid.ParseExact(id, "N");
+        Assert.Equal(true, await w.Kit.ScalarAsync($"select truncated from terminal_sessions where id = '{guid}'"));
+        Assert.True((long)(await w.Kit.ScalarAsync($"select output_bytes from terminal_sessions where id = '{guid}'"))! > TerminalRules.MaxRecording);
+        Assert.True((long)(await w.Kit.ScalarAsync($"select sum(bytes) from terminal_frames where session_id = '{guid}' and dir = 'o'"))! <= TerminalRules.MaxRecording);
     }
 }
