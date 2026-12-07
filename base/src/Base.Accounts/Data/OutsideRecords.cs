@@ -1,0 +1,26 @@
+namespace Base.Accounts;
+
+// The rows of the outside accounts (decision 367). Layer Data: records only. Every secret in them is opened by the store for server code and never goes into a response, a log or a history.
+
+/// <summary>The installation's OAuth client of one provider, the secret opened. Server code only.</summary>
+public sealed record OutsideClientRow(string ClientId, string ClientSecret);
+
+/// <summary>A flow that is ready to finish: the code came back, the verifier and the code are opened. Only the session that began the flow gets it, once.</summary>
+public sealed record OutsideFlowRow(Guid UserId, string Provider, string Verifier, string RedirectUri, string Code);
+
+public static class OutsideState
+{
+    public const string Connected = "connected", NeedsReconnect = "needs_reconnect";
+}
+
+/// <summary>The connection of a person at a provider with its tokens opened. Server code only (the token worker and the finish step); a token is never shown, logged or put in an address.</summary>
+public sealed record OutsideAccountRow(Guid UserId, string Provider, string Label, string? RefreshToken, string? AccessToken, DateTimeOffset? AccessExpiresAt, string Scopes, string State, string? StateReason, DateTimeOffset ConnectedAt, DateTimeOffset? RejectedAt, long Generation)
+{
+    public bool Usable => State == OutsideState.Connected && RefreshToken is { Length: > 0 };
+}
+
+/// <summary>What a person may be shown of a connection: never a token.</summary>
+public sealed record OutsideAccountView(string Provider, bool Connected, string? Label, string[] Scopes, string State, string? StateReason, DateTimeOffset? ConnectedAt);
+
+/// <summary>A token waiting to be revoked at its provider, opened for the worker.</summary>
+public sealed record OutsideRevokeRow(long Id, Guid UserId, string Provider, string Token, int Attempts);

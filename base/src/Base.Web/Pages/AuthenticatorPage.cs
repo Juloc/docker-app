@@ -60,7 +60,7 @@ internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenti
                     new Muted("setup.recovery_intro"),
                     new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), _codes),
                 ],
-                [], [new LinkButton("/account", "account.codes_saved", ButtonKind.Primary)]));
+                [], [new LinkButton("/account", "account.codes_saved", ButtonKind.Primary) { IconName = Ic.Check }]));
             return;
         }
         if (!_stepTwo && Form.Value("step") != "2")
@@ -72,7 +72,7 @@ internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenti
                         new Muted("account.totp_intro"),
                         new FormControl("current", "account.current", Form, ControlKind.Password).Hints("current-password").Reveal().Required().NoEcho().Autofocus()) { Id = id },
                 ],
-                [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet), new Button("common.next") { FormId = id }]));
+                [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.next") { FormId = id, IconName = Ic.Right }]));
             return;
         }
         var parts = new List<IComponent> { new ProblemNotice(Form.Problem), new HiddenField("step", "2") };
@@ -87,6 +87,6 @@ internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenti
         parts.Add(new FormControl("code", "setup.totp_code", Form).LabelHidden().Code().Required().NoEcho().Autofocus());
         page.AddDialog(new DialogCard("account.totp", "/account",
             [new Form("/account/authenticator", [.. parts]) { Id = id }],
-            [], [new LinkButton("/account/authenticator", "common.back", ButtonKind.Quiet), new Button("account.totp_confirm") { FormId = id }]));
+            [], [new LinkButton("/account/authenticator", "common.back", ButtonKind.Quiet) { IconName = Ic.Left }, new Button("account.totp_confirm") { FormId = id, IconName = Ic.Check }]));
     }
 }

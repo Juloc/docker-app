@@ -23,16 +23,19 @@ internal readonly record struct ToolRun(string Code, JsonNode? Value, Error? Err
 /// (<see cref="Before"/>: the statement is used up, the tool is still freed). <see cref="Written"/> says the line was
 /// written (it is only true when the write then committed: the door reads it with a successful run).
 /// </summary>
-internal sealed class ToolWriteFrame(Func<SqlTx, JsonNode?, Guid?, CancellationToken, ValueTask> after, Func<SqlTx, CancellationToken, ValueTask<Error?>>? before = null)
+internal sealed class ToolWriteFrame(Func<SqlTx, JsonNode?, Guid?, AiChangeJournal, CancellationToken, ValueTask> after, Func<SqlTx, CancellationToken, ValueTask<Error?>>? before = null)
 {
     public bool Written { get; private set; }
+
+    /// <summary>What the service records of this call (<see cref="Call{TIn}.Changed"/>, <see cref="Call{TIn}.Archive"/>, TOOL-06): given to the service through the write's hooks and read by <see cref="after"/> in the same transaction.</summary>
+    public AiChangeJournal Journal { get; } = new();
 
     /// <summary>What is checked inside the transaction after the check that the caller still holds and before the service runs (an <see cref="Error"/> ends the call and rolls back), or null.</summary>
     public Func<SqlTx, CancellationToken, ValueTask<Error?>>? Before { get; } = before;
 
     public async ValueTask AfterAsync(SqlTx tx, JsonNode? answer, Guid? bound, CancellationToken ct)
     {
-        await after(tx, answer, bound, ct);
+        await after(tx, answer, bound, Journal, ct);
         Written = true;
     }
 }
@@ -43,10 +46,10 @@ internal abstract class ToolBinder
     public abstract ValueTask<ToolRun> RunAsync(RequestScope scope, JsonElement arguments, CancellationToken ct, ToolWriteFrame? frame = null);
 
     /// <summary>
-    /// Runs the service for a PAGE with one id as its input (the undo from the page "what my AI did": the person's own session, a normal post). Only for a service whose input is a <see cref="Guid"/>, which the start checked for every undo
+    /// Runs the service for a PAGE with one id as its input (the undo from the page "what my AI did": the person's own session, a normal post), with <paramref name="hooks"/> that run inside its transaction (the claim of the undo, decision 383). Only for a service whose input is a <see cref="Guid"/>, which the start checked for every undo
     /// (<see cref="ServiceInfo.Undo"/>); any other is a mistake of the code.
     /// </summary>
-    public abstract ValueTask<ToolRun> RunForPageAsync(PageContext page, Guid id);
+    public abstract ValueTask<ToolRun> RunForPageAsync(PageContext page, Guid id, WriteHooks? hooks = null);
 }
 
 /// <summary>
@@ -75,10 +78,10 @@ internal sealed class ToolBinder<TIn, TOut>(Service<TIn, TOut> service, ToolShap
         return property is null ? static _ => null : input => property.GetValue(input) as Guid?;
     }
 
-    public override async ValueTask<ToolRun> RunForPageAsync(PageContext page, Guid id)
+    public override async ValueTask<ToolRun> RunForPageAsync(PageContext page, Guid id, WriteHooks? hooks = null)
     {
         if (typeof(TIn) != typeof(Guid)) throw new InvalidOperationException($"{service.GetType().Name} does not take one id.");
-        return Done(await page.Run(service, (TIn)(object)id));
+        return Done(hooks is null ? await page.Run(service, (TIn)(object)id) : await page.Run(service, (TIn)(object)id, hooks));
     }
 
     public override async ValueTask<ToolRun> RunAsync(RequestScope scope, JsonElement arguments, CancellationToken ct, ToolWriteFrame? frame = null)
@@ -109,7 +112,7 @@ internal sealed class ToolBinder<TIn, TOut>(Service<TIn, TOut> service, ToolShap
         // the line of the call is written in the transaction of the write (only a write has one), so the change is never made without it
         if (frame is not null && service.Info.Op == Op.Write)
             scope.NextWrite = new WriteHooks(After: (tx, _, output, c) => frame.AfterAsync(tx, Node(output is TOut o ? o : default), boundId, c),
-                                             Before: frame.Before is { } before ? (tx, _, c) => before(tx, c) : null);
+                                             Before: frame.Before is { } before ? (tx, _, c) => before(tx, c) : null, Journal: frame.Journal);
         return Done(await scope.Run(service, input, ct), boundId);
     }
 }
@@ -117,8 +120,9 @@ internal sealed class ToolBinder<TIn, TOut>(Service<TIn, TOut> service, ToolShap
 /// <summary>One tool: a service marked <c>[Tool]</c> as the door lists it and calls it.</summary>
 /// <param name="UndoTool">The name of the tool that undoes this one (<see cref="ServiceInfo.Undo"/>), null when it names none.</param>
 /// <param name="Arguments">The names of the arguments of the tool (<see cref="ArgumentNames"/>).</param>
+/// <param name="Restore">The service that puts back what this tool deleted (<see cref="ServiceInfo.Restore"/>), null when it names none: a call of this tool must archive (TOOL-06).</param>
 /// <param name="Preview">The binder of the read that previews this tool (<see cref="ServiceInfo.Preview"/>) and the permission it needs, null when it names none.</param>
-internal sealed record ToolEntry(string Name, bool Main, Op Op, Danger Danger, string Permission, Type Service, string ListJson, ToolBinder Binder, string? UndoTool = null, ToolBinder? Preview = null, string? PreviewPermission = null, IReadOnlyList<string>? Arguments = null)
+internal sealed record ToolEntry(string Name, bool Main, Op Op, Danger Danger, string Permission, Type Service, string ListJson, ToolBinder Binder, string? UndoTool = null, ToolBinder? Preview = null, string? PreviewPermission = null, IReadOnlyList<string>? Arguments = null, Service<AiArchived, None>? Restore = null)
 {
     /// <summary>The names the tool takes as arguments (from its input record, <see cref="ToolShape.Fields"/>): the door refuses any other name (decision 352).</summary>
     public IReadOnlyList<string> ArgumentNames => Arguments ?? [];
@@ -206,7 +210,8 @@ internal sealed class ToolCatalog
                 preview = (ToolBinder)Activator.CreateInstance(typeof(ToolBinder<,>).MakeGenericType(pin, pout), previewService, ToolShape.Of(pin))!;
                 previewPermission = previewService.Info.Permission;
             }
-            entries.Add(new ToolEntry(name, ToolMarks.Main(type), info.Op, info.Danger, info.Permission, type, entry.ToJsonString(), binder, undoName, preview, previewPermission, shape.Fields));
+            var restore = info.Restore is { } restoreType ? all.First(s => s.GetType() == restoreType) as Service<AiArchived, None> : null;          // the start checked that it exists and has this shape (ToolMarks.Verify)
+            entries.Add(new ToolEntry(name, ToolMarks.Main(type), info.Op, info.Danger, info.Permission, type, entry.ToJsonString(), binder, undoName, preview, previewPermission, shape.Fields, restore));
         }
         foreach (var (assembly, (lines, used)) in files)
             if (lines.Keys.FirstOrDefault(k => !used.Contains(k)) is { } stale)

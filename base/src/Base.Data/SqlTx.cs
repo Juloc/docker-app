@@ -15,12 +15,19 @@ public sealed class SqlTx : IBatchSender, IAsyncDisposable
     private readonly NpgsqlConnection _conn;
     private NpgsqlTransaction? _tx;
     private long _ticks;
+    private bool _borrowed;
 
     private SqlTx(NpgsqlConnection conn, NpgsqlTransaction tx)
     {
         _conn = conn;
         _tx = tx;
     }
+
+    /// <summary>
+    /// A view of a transaction somebody else owns (a store that opened its own connection and transaction, for example the exchange of connect): the statements run in that transaction and are counted here; it is never committed, rolled back or
+    /// disposed through this view. For a hook that must run in the same transaction as a change the store makes.
+    /// </summary>
+    public static SqlTx Over(NpgsqlConnection conn, NpgsqlTransaction tx) => new(conn, tx) { _borrowed = true };
 
     public int Trips { get; private set; }
     public int Statements { get; private set; }
@@ -87,6 +94,7 @@ public sealed class SqlTx : IBatchSender, IAsyncDisposable
     /// <summary>Ends the transaction with its changes (one trip). Called by the framework.</summary>
     public async ValueTask CommitAsync(CancellationToken ct)
     {
+        if (_borrowed) throw new InvalidOperationException("The transaction belongs to the store that opened it.");
         var start = Stopwatch.GetTimestamp();
         try
         {
@@ -101,6 +109,7 @@ public sealed class SqlTx : IBatchSender, IAsyncDisposable
     /// <summary>Ends the transaction without its changes (one trip). Called by the framework.</summary>
     public async ValueTask RollbackAsync()
     {
+        if (_borrowed) throw new InvalidOperationException("The transaction belongs to the store that opened it.");
         if (_tx is not { } tx) return;
         var start = Stopwatch.GetTimestamp();
         try
@@ -115,6 +124,7 @@ public sealed class SqlTx : IBatchSender, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         // a transaction that is still open here (an exception on the way) is undone by the disposal; it is not counted as a trip of the service
+        if (_borrowed) return;
         if (_tx is { } tx) await tx.DisposeAsync();
         await _conn.DisposeAsync();
     }

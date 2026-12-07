@@ -76,7 +76,7 @@ internal static partial class CatalogueExamples
             {
                 SubKey = "catalog.p7a.fold.sub",
                 Lead = new Ring(3, 4),
-                Actions = [new LinkButton("/base/catalog", "catalog.p7a.fold.action", ButtonKind.Quiet)],
+                Actions = [new LinkButton("/base/catalog", "catalog.p7a.fold.action", ButtonKind.Quiet) { IconName = Ic.Right }],
             },
             new FoldCard("catalog.p7a.fold.title", new El(Tag.P, new T("catalog.p7a.fold.text")).Class("muted")) { Open = true }).Class("stack");
         // end
@@ -126,8 +126,8 @@ internal static partial class CatalogueExamples
         // show
         return new Form("/base/catalog", new SplitButton(
             new SplitChoice("catalog.p7a.split.save_apply", Name: "do", Value: "apply", IconName: Ic.Check),
-            new SplitChoice("catalog.p7a.split.save", Name: "do", Value: "save"),
-            new SplitChoice("catalog.p7a.split.discard", Href: "/base/catalog", Danger: true))) { Layout = "" };
+            new SplitChoice("catalog.p7a.split.save", Name: "do", Value: "save", IconName: Ic.Check),
+            new SplitChoice("catalog.p7a.split.discard", Href: "/base/catalog", IconName: Ic.Trash, Danger: true))) { Layout = "" };
         // end
     }
 

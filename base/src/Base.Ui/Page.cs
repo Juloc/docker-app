@@ -38,6 +38,14 @@ public sealed class PageAttribute : Attribute
     /// </summary>
     public bool NeverFramed { get; init; }
 
+    /// <summary>
+    /// The workspace this page shows, one of the four that are script by nature (PAGE-01, decision 389); none for every other page. A page that shows a <see cref="WorkspaceStart"/> must name it here, and only these pages
+    /// may need script. The answer carries <c>X-Base-Workspace</c> with its name.
+    /// </summary>
+    public Workspace Workspace { get; init; }
+
+    public bool IsWorkspace => Workspace != 0;
+
     /// <summary>The query field that marks a visit as already bounced once.</summary>
     public const string BounceMark = "_bounced";
 
@@ -195,6 +203,15 @@ public sealed class PageContext
         return result;
     }
 
+    /// <summary>
+    /// Runs a write service with work done inside its own transaction (<see cref="WriteHooks"/>: a step that must commit or roll back WITH the service, run after the AUTH-12 check and before the service). A wrong input or a missing permission refuses the call before any of it runs.
+    /// </summary>
+    public ValueTask<Result<TOut>> Run<TIn, TOut>(Service<TIn, TOut> service, TIn input, WriteHooks hooks)
+    {
+        _scope.NextWrite = hooks;
+        return Run(service, input);
+    }
+
     /// <summary>Set when a service refused the call because the session has no fresh proof (see <see cref="StepUpRule"/>); the answer is then a redirect to the confirm page.</summary>
     internal Error? StepUp { get; private set; }
 
@@ -237,6 +254,15 @@ public sealed class PageBody
     internal string LayoutClasses { get; private set; } = "stack";
     internal bool IsDialog { get; private set; }
     internal bool NoHead { get; private set; }
+
+    /// <summary>The desktop shell this page is framed by instead of the SHELL-01 frame (<see cref="DeskFrame"/>, SHELL-03). Only a page that names <c>Workspace.Desktop</c> may; the frame fails the request when it does not.</summary>
+    internal DeskFrame? DesktopFrame { get; private set; }
+
+    public PageBody Desktop(DeskFrame frame)
+    {
+        DesktopFrame = frame;
+        return this;
+    }
 
     /// <summary>The frame of the door: the page is one card in the middle of an empty page (<c>main.auth</c>), as sign-in and setup have always looked.</summary>
     internal bool IsDoor { get; private set; }

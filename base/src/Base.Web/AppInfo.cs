@@ -71,6 +71,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// <summary>The icon pack of the whole app, named once (KIT-01): <c>outline</c> (the default) or <c>filled</c>. The two are never mixed on a page.</summary>
     public string IconPack { get; init; } = "outline";
 
+    /// <summary>
+    /// The look of the app apart from its colour (COLOR-01): the radius, the density, the elevation and the font, each a named value; the server writes them as attributes on <c>&lt;html&gt;</c> of every page and <c>Kit/tokens.css</c> turns them into tokens.
+    /// The default is the "Airy" look of base 1.x. A person may choose their own density on the settings page; it wins over the app's.
+    /// </summary>
+    public Base.Ui.Look Look { get; init; } = Base.Ui.Look.Default;
+
     /// <summary>The colour of the app as an angle on the colour wheel (0 to 359): the same number as <c>--accent-hue</c> in its stylesheet (COLOR-01).</summary>
     public int AccentHue { get; init; } = 250;
 
@@ -111,9 +117,21 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public ConnectOptions? Connect { get; init; }
 
     /// <summary>
+    /// The app has a desk (decision 389): a person's layout of the desktop (dock side, pinned apps, favourites, folders, widgets, windows, search sources) is kept at their account as settings of the person, read by <c>ReadDesk</c> and changed by <c>ChangeDesk</c>
+    /// (<c>POST /api/desk</c>). Allowed only together with <see cref="Connect"/>: the desk shows the apps that are connected, so the start fails without it. Null (the default): no desk setting, no service, no door.
+    /// </summary>
+    public Base.Web.Desk.DeskOptions? Desk { get; init; }
+
+    /// <summary>
     /// The limits of the tool door <c>POST /api/mcp/v1</c> that every app has (TOOL-02, TOOL-05): the requests of a token a minute, the size of an answer and of a request, the tools of a page of the list. The defaults suit an app; a value out of range stops the start.
     /// </summary>
     public ToolDoorOptions Tools { get; init; } = new();
+
+    /// <summary>
+    /// The outside providers the app connects people to (OAuth 2 with PKCE S256, decision 367): Google first (<see cref="OutsideProviders.Google"/>). Null or no provider (the default): the doors <c>/outside/&lt;provider&gt;/connect</c> and <c>/callback</c> and the
+    /// worker that revokes tokens are not there at all. The services and the tables are in every app.
+    /// </summary>
+    public OutsideOptions? Outside { get; init; }
 }
 
 /// <summary>

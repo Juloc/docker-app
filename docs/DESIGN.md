@@ -1,5 +1,7 @@
 # The docker app: design
 
+> **Replaced in part (slice 0a, 2026-12-07):** the app no longer talks to a filter in front of the Docker socket. By DECISIONS 51 and 65 it speaks the Engine API itself (`Integrations/Docker/`), and what the filter ruled (what is shown, what is protected, the log limits, the pinned API version) is C# with tests. Section 4 below describes the filter that was; where it says "the filter" for V1 (4.10), read `DockerAccess` and `DockerEngine`. Plan: [V1-BUILD.md](V1-BUILD.md).
+
 Status: **the design of step D0, reviewed; the owner's answers of 2026-12-02 are in.** Step D1 is built (see `SCOPE.md`), and so is **V1** (section 4.10: the load, the logs, start and stop, and the pages of the UI Designer); the rest is not. Written on 2026-12-02 by the Jularr coordinator chat for the JulOS chief; the paper review it answers is `SECURITY-REVIEW-D0.md`, the scope beside it is `SCOPE.md`. Where a section says "the first draft" or "the JulOS chief settles", the chief's decisions of 2026-12-02 are in `DECISIONS.md`.
 
 It answers three things:
@@ -80,7 +82,7 @@ With a signature, a machine could tell the owner's release from a forged one. Wi
 | veto, allow-now | fingerprints the owner stopped, or let run at once | one fingerprint per line |
 | view | what the guards read | written new after each merge: temp file, sync, rename |
 
-## 4. The filter
+## 4. The filter (replaced by DECISIONS 65: see the note at the top)
 
 ### 4.1 Where it sits
 

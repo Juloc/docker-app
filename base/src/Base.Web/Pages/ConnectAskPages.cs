@@ -90,7 +90,7 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
                 new FormCheck("want_ai", "linkto.want_ai", Form, true),
                 new FormControl("scopes", "linkto.scopes", Form, maxLength: 400).Hint("linkto.scopes_hint").Hints("off").Raw(),
                 confirmFirst,
-                new El(Tag.Div, new Button("linkto.connect") { Name = "do", Value = "start" }).Class("form-actions").Class("reverse"))));
+                new El(Tag.Div, new Button("linkto.connect") { Name = "do", Value = "start", IconName = Ic.Check }).Class("form-actions").Class("reverse"))));
         page.Add(new Card("linkto.list", new Table<ConnectionRow>(_view.Connections, Columns, "linkto.empty") { LabelKey = "linkto.list", Empty = new EmptyState(Ic.Globe, "linkto.empty") }));
     }
 }
@@ -170,7 +170,7 @@ internal sealed class ConnectUnlinkPage(ReadConnectAsk read, UnlinkConnection un
         if (_problem is not null && row is not null)
         {
             question.Add(new Muted("linkto.unlink_unreachable"));
-            question.Add(new LinkButton($"{ConnectAskPage.Address}/{row.Id}/forget", "linkto.forget", ButtonKind.QuietDanger));
+            question.Add(new LinkButton($"{ConnectAskPage.Address}/{row.Id}/forget", "linkto.forget", ButtonKind.QuietDanger) { IconName = Ic.Trash });
         }
         page.Title("linkto.unlink_title").AddDialog(new ConfirmDialog("linkto.unlink_title", [.. question], "linkto.unlink", row is null ? ConnectAskPage.Address : $"{ConnectAskPage.Address}/{row.Id}/unlink", ConnectAskPage.Address, problem: Form.Problem));
     }

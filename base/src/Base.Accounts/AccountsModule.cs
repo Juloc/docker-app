@@ -21,6 +21,7 @@ public static class AccountsModule
         services.AddSingleton(new AccountOptions(issuer));
         services.AddSingleton(new SecretBox(secretKey));
         services.AddSingleton(new SetupCode(fixedSetupCode));
+        services.AddSingleton<EmergencyAccess>();           // closed until a file in the data folder opens it at the start (decision 384)
         services.AddSingleton<UserStore>();
         services.AddSingleton<SessionStore>();
         services.AddSingleton<AccessTokenStore>();
@@ -28,6 +29,11 @@ public static class AccountsModule
         services.AddSingleton<AuditStore>();
         services.AddSingleton<PasswordHasher>();
         services.AddSingleton<LoginLimiter>();
+        services.AddSingleton<PasskeySite>();             // the address passkeys are bound to, the one setting they need (AUTH-17); read at the start, told when it is saved
+        services.AddSingleton<PasskeyThrottle>();
+        services.AddSingleton<IPasskeys, Fido2Passkeys>();
+        services.AddSingleton<PasskeyStore>();
+        services.AddSingleton<PasskeyService>();
         services.AddSingleton(new AppRoles(roles ?? AppRoles.Default));
         services.AddSingleton<InviteStore>();
         services.AddSingleton<AccountService>();
@@ -38,6 +44,7 @@ public static class AccountsModule
         services.AddSingleton<ConnectedApps>();
         services.AddSingleton<AppConnectionStore>();       // the asking half: the connects this app started and what they made (CONTRACT-03)
         services.AddSingleton<AppConnections>();
+        services.AddSingleton<OutsideStore>();            // outside accounts: the clients, the flows, the connections and the queue of tokens to revoke (decision 367)
         services.AddHostedService<SessionPurgeWorker>();
         return services;
     }

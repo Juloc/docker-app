@@ -5,6 +5,7 @@ using Base.Service;
 using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
+using DockerApp.Machine;
 
 namespace DockerApp;
 
@@ -17,11 +18,14 @@ public static class DockerAppHost
     // the app's id is "docker" (DESIGN section 4.3 reserves it); the repository is called docker-app
     public const string AppIdValue = "docker";
 
+    /// <summary>The app's own SQL scripts (<c>Migrations/NNN_name.sql</c>, embedded), in the set named "app" (DATA-02).</summary>
+    public static MigrationSet Migrations => MigrationSet.FromAssembly(typeof(DockerAppHost).Assembly, "app");
+
     /// <summary>The app's definition. The roles and their permissions are the one table of SEC-03; the role "admin" holds every permission and names none.</summary>
     public static BaseAppOptions Options => new(AppIdValue, "Docker", typeof(DockerAppHost).Assembly)
     {
-        // no tables of its own in step D1: what runs is read from the filter, never stored
-        Migrations = [],
+        // the app's own tables (stacks, their versions, the history, the copies; decision 66): the set is named "app"
+        Migrations = [Migrations],
         Description = new Localized("What runs on this machine: every stack and container, its health and the fingerprint of its image.", "Was auf dieser Maschine läuft: jeder Stack und jeder Container, seine Gesundheit und der Fingerabdruck seines Images."),
         Icon = "grid",
         AccentHue = 215,                       // the same as --accent-hue in Assets/app.css (CONTRACT-02)
@@ -58,7 +62,7 @@ public static class DockerAppHost
         app.MapBase();
         // the live pages (DECISIONS 36): the machine, the log of one container, one action; each stream is guarded like a page
         app.MapLiveStream(LiveNames.StreamMachine, "docker.read", _ => LiveNames.Machine);
-        app.MapLiveStream(LiveNames.StreamLogs, "docker.read", c => LiveNames.LogsTopic(c["name"]), [LiveValue.Check("name", FilterClient.NamePattern().IsMatch, optional: false)]);
+        app.MapLiveStream(LiveNames.StreamLogs, "docker.read", c => LiveNames.LogsTopic(c["name"]), [LiveValue.Check("name", EngineNames.IsPlain, optional: false)]);
         app.MapLiveStream(LiveNames.StreamAction, "docker.read", c => LiveNames.ActionTopic(c["id"]), [LiveValue.Check("id", id => id.Length == 32 && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f'), optional: false)]);
         return app;
     }

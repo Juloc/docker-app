@@ -38,6 +38,21 @@ internal static class AskRules
     public static bool OtherHub(ConnectionRow? previous, HubConnection current, string granter) =>
         (previous is not null && previous.Origin != granter) || (current.Url is not null && ConnectRules.OriginOf(current.Url) != granter);
 
+    /// <summary>Whether this app holds the key of the hub that its connection <paramref name="row"/> stored: the row names the hub's origin and the SHA-256 of the key, and the hub settings still hold exactly that key for that address (not one typed by hand since).</summary>
+    public static bool HoldsHubKey(ConnectionRow? row, HubConnection hub, string granter) =>
+        row is { KeyHash: not null } && row.Origin == granter && hub.Url == row.BaseUrl && hub.Key is not null && ConnectRules.Hash(hub.Key) == row.KeyHash;
+
+    /// <summary>Whether this app holds the AI's own key that its connection <paramref name="row"/> stored (address and SHA-256 of the key), still as the connect made it.</summary>
+    public static bool HoldsAiKey(ConnectionRow? row, HubConnection own) =>
+        row is { AiBase: not null, AiKeyHash: not null } && own.Url == row.AiBase && own.Key is not null && ConnectRules.Hash(own.Key) == row.AiKeyHash;
+
+    /// <summary>
+    /// The rights a connection holds after a connect (decision 369): what it held before and the answer's rights that were asked now. When the granter KEPT the key, nothing it held is removed (only unlinking removes a right). When a NEW key was made, a right that
+    /// the granter no longer lists stays gone (a key that was taken back and renewed holds only what the new grant says). Order: what was held first, then what is new.
+    /// </summary>
+    public static string[] Merge(string[] held, string[] answered, string[] askedAndGranted, bool keyKept) =>
+        [.. (keyKept ? held : held.Intersect(answered, StringComparer.Ordinal)).Concat(askedAndGranted).Distinct(StringComparer.Ordinal)];
+
     /// <summary>The host of an address, for a name to show (the granter gives none).</summary>
     public static string NameOf(string origin) => Uri.TryCreate(origin, UriKind.Absolute, out var u) ? u.Authority : origin;
 }
@@ -117,15 +132,25 @@ public sealed class BeginConnectAsk(AppConnectionStore store, AppInfo info, AppR
 /// (RFC 9207: a code is never given to another granter), then exchanges the code server to server and stores what came back. The answer is bound to the granter the person typed: its <c>base</c> and the sign-in client's issuer must be exactly that origin, so
 /// the key, the sign-in and every server call of the hub go where the person saw. Only what was ASKED and GRANTED (the answer's scopes cut to what was asked) is stored: for the hub the key and its address (<c>hub.api_url</c>, <c>hub.app_key</c>), the sign-in
 /// client and the AI's own connection (<c>ai.*</c>; its address may be another origin, the system app <c>ai</c> has its own, so it passes the same address guard, is named in the history and shown to the person); for another app a connection with its key
-/// sealed (<see cref="AppConnections"/>). One hub at a time: a connect to another hub than the stored one is refused. What is stored is written row first (so unlinking can always take it back) and not under the request's cancellation, so a browser that goes
-/// away leaves nothing half done. Every step is a line in the history, never the state, a code, a verifier or a key. Execute: it calls another server and the stores own their statements (a comment for the budget, PERF-02).
+/// sealed (<see cref="AppConnections"/>). One hub at a time: a connect to another hub than the stored one is refused. What is stored is written in ONE transaction (the row, the hub's key, the sign-in client, the AI's connection) and not under the request's cancellation, so a key that was made replaces every copy of the old one at once and a browser that goes
+/// away leaves nothing half done. A granter that KEPT the key (<c>keyKept: true</c>, a reconnect that only added rights, decision 369) points at the key this app already holds: its rights are merged, nothing else changes; when this app holds no such key the
+/// answer is the fixed code <c>key_missing</c> and nothing is stored (the next start then asks for a new key). Every step is a line in the history, never the state, a code, a verifier or a key. Execute: it calls another server and the stores own their statements (a comment for the budget, PERF-02).
 /// </summary>
 [NoTool("part of the connect flow: it stores a key it just received")]
-public sealed class FinishConnectAsk(AppConnectionStore store, ConnectClient client, HubKeyStore hubKeys, HubSettingsStore hubSettings, HubDirectory directory, AuditStore audit) : Service<ConnectBackInput, ConnectDone>
+public sealed class FinishConnectAsk(DataSources data, AppConnectionStore store, ConnectClient client, HubKeyStore hubKeys, HubSettingsStore hubSettings, HubDirectory directory, AuditStore audit) : Service<ConnectBackInput, ConnectDone>
 {
     public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { Danger = Danger.Dangerous };
 
     private static Error Fail(string outcome, string message) => new(ErrorKind.Conflict, ConnectOutcome.Prefix + outcome, message);
+
+    private async Task<string?> HeldKeyAsync(PendingAsk ask, CancellationToken ct)
+    {
+        if (ask.Kind == ConnectionKind.App) return await store.HeldAppKeyAsync(ask.Granter, ct);
+        var row = await store.FindHubAsync(ct);
+        var current = await hubKeys.GetAsync(ct);
+        if (!AskRules.HoldsHubKey(row, current, ask.Granter)) return null;
+        return ask.Want.Contains("ai", StringComparer.Ordinal) && !AskRules.HoldsAiKey(row, hubKeys.OwnFrom(await hubKeys.GetInstanceRowsAsync(ct))) ? null : current.Key;
+    }
 
     protected override async ValueTask<Result<ConnectDone>> Run(Call<ConnectBackInput> c)
     {
@@ -155,7 +180,10 @@ public sealed class FinishConnectAsk(AppConnectionStore store, ConnectClient cli
         if (!ConnectRules.TokenShape(@in.Code)) return await Failed(ConnectOutcome.Invalid, "The answer has no code.", "no code");
         await audit.AddAsync(who, "connect.link.back", ip, $"{ask.Granter} code", c.Ct);
 
-        var exchanged = await client.ExchangeAsync(ask.Granter, @in.Code!, ask.Verifier, ask.ReturnUri, c.Ct);
+        // the key this app holds for this granter, if it holds one it could use, goes with the marker keyKeep=1 as Bearer so the granter may KEEP it (decision 369); with none, the granter makes a fresh key. The hub's AI key counts too: when the
+        // AI is asked for and the AI's own key is not held, a kept key could not be completed here, so none is offered
+        var held = await HeldKeyAsync(ask, c.Ct);
+        var exchanged = await client.ExchangeAsync(ask.Granter, @in.Code!, ask.Verifier, ask.ReturnUri, c.Ct, held);
         if (!exchanged.Ok) return await Failed(ConnectOutcome.Of(exchanged.Error!), exchanged.Error!.Message, $"exchange {ConnectOutcome.Of(exchanged.Error)}");
         var answer = exchanged.Value;
         // the answer is bound to the granter the person typed: where the key and the sign-in go is where the person saw, not where the granter says
@@ -165,53 +193,63 @@ public sealed class FinishConnectAsk(AppConnectionStore store, ConnectClient cli
         if (granted.Length == 0) return await Failed(ConnectOutcome.BadAnswer, "The answer of the other app is not valid.", "none of the asked rights granted");
         var hub = ask.Kind == ConnectionKind.Hub;
         var signin = hub && granted.Contains("signin", StringComparer.Ordinal) ? answer.SignIn : null;
-        var ai = hub && granted.Contains("ai", StringComparer.Ordinal) ? answer.Ai : null;
+        var askedAi = hub && granted.Contains("ai", StringComparer.Ordinal);
+        var ai = askedAi ? answer.Ai : null;
         if (signin is not null && ConnectRules.OriginOf(signin.Issuer) != ask.Granter) return await Failed(ConnectOutcome.BadAnswer, "The answer of the other app is not valid.", "sign-in issuer is not the granter");
         if (ai is not null && ConnectRules.UriProblem(ai.Base) is not null) return await Failed(ConnectOutcome.BadAnswer, "The answer of the other app is not valid.", "AI address not allowed");
 
-        // from here the key exists at the granter and was shown to nobody else: what is stored is not cut short by a browser that goes away
+        // from here the key exists at the granter (or was kept there) and was shown to nobody else: what is stored is not cut short by a browser that goes away. Everything this answer changes (the row of the connection, the hub's key, the sign-in client
+        // and the AI's connection) is written in ONE transaction, so a key that was made replaces every copy of the old one at once and nothing stale is left (decision 369); a failure leaves what was there before.
         var done = CancellationToken.None;
         var name = AskRules.NameOf(answer.Base);
-        string? issuer = null, clientId = null, aiBase = null, aiKeyHash = null, keyHash = null;
-        ConnectionRow? previous = null;
-        if (hub)
-        {
-            previous = await store.FindHubAsync(done);
-            var current = await hubKeys.GetAsync(done);
-            if (AskRules.OtherHub(previous, current, ask.Granter)) return await Failed(ConnectOutcome.OtherHub, "This app is connected to another hub. Unlink it first.", "another hub is connected");
-            keyHash = ConnectRules.Hash(answer.Key);
-            if (signin is not null) { issuer = signin.Issuer; clientId = signin.ClientId; }
-            else if (previous?.SigninIssuer is not null && await hubSettings.GetAsync(done) is { } cfg && cfg.Url == previous.SigninIssuer && cfg.ClientId == previous.SigninClientId)
-            { issuer = previous.SigninIssuer; clientId = previous.SigninClientId; }          // connecting the same hub again keeps what an earlier connect made and is still there
-            if (ai is not null) { aiBase = ai.Base; aiKeyHash = ConnectRules.Hash(ai.Key); }
-        }
-        // the row first: whatever fails after it, unlinking can find and take back what was made
-        await store.SaveAsync(ask.Granter, ask.Kind, name, answer.Base, hub ? null : answer.Key, granted, answer.AppId, issuer, clientId, aiBase, keyHash, aiKeyHash, c.UserId, done);
+        await using var tx = await SqlTx.BeginAsync(data.Write, done);
+        ConnectDone result;
         try
         {
+            var hubRow = (await tx.QueryAsync(AppConnectionStore.HubSql, AppConnectionStore.Read, done)).FirstOrDefault();
+            var sameRow = (await tx.QueryAsync(AppConnectionStore.ByOriginSql, AppConnectionStore.Read, done, ask.Granter)).FirstOrDefault();
+            var rows = (await tx.QueryAsync(Base.Web.Settings.SettingsStore.InstanceSql, r => (Key: r.GetString(0), Json: r.GetString(1)), done)).ToDictionary(r => r.Key, r => r.Json);
+            var current = hubKeys.From(rows);
+            var own = hubKeys.OwnFrom(rows);
+            var cfg = hubSettings.From(rows);
+            if (hub && AskRules.OtherHub(hubRow, current, ask.Granter)) { await tx.RollbackAsync(); return await Failed(ConnectOutcome.OtherHub, "This app is connected to another hub. Unlink it first.", "another hub is connected"); }
+
+            // a granter that KEPT its key (keyKept) points at the key this app already holds: if there is none (or not the one a connect made), nothing is changed and the person is told to connect again, which then asks for a new key
+            var previous = sameRow is not null && sameRow.Kind == ask.Kind ? sameRow : null;
+            var holds = !answer.KeyKept || (hub ? AskRules.HoldsHubKey(previous, current, ask.Granter) : await store.HoldsAppKeyAsync(tx, ask.Granter, done));
+            if (holds && ai is { KeyKept: true } && !AskRules.HoldsAiKey(previous, own)) holds = false;
+            if (!holds)
+            {
+                await tx.RollbackAsync();
+                return await Failed(ConnectOutcome.KeyMissing, "This app holds no key for the other app any more. Connect again: a new key is made.", "key kept by the granter but not held here");
+            }
+
+            var scopes = AskRules.Merge(previous?.Scopes ?? [], answer.Scopes, granted, answer.KeyKept);
+            string? issuer = null, clientId = null, aiBase = null, aiKeyHash = null, keyHash = null;
             if (hub)
             {
-                var current = await hubKeys.GetAsync(done);
-                await hubKeys.SaveAsync(answer.Base, current.Url == answer.Base ? current.InnerUrl : null, answer.Key, done);
-                if (signin is not null)
-                {
-                    await hubSettings.SaveAsync(signin.Issuer, signin.ClientId, signin.ClientSecret, true, done);
-                    directory.Forget();
-                }
-                if (ai is not null) await hubKeys.SaveAiAsync(ai.Base, null, ai.Key, done);
-                // connecting the same hub again without an AI connection: the one an earlier connect made (still as it made it) goes, so AI traffic does not keep going to a host this answer does not name
-                else if (previous?.AiBase is { } old && hubKeys.OwnFrom(await hubKeys.GetInstanceRowsAsync(done)) is { Key: { } oldKey } own && own.Url == old && ConnectRules.Hash(oldKey) == previous.AiKeyHash)
-                    await hubKeys.ClearAiAsync(done);
+                keyHash = answer.KeyKept ? previous!.KeyHash : ConnectRules.Hash(answer.Key!);
+                if (signin is not null) { issuer = signin.Issuer; clientId = signin.ClientId; }
+                else if (previous?.SigninIssuer is not null && cfg.Url == previous.SigninIssuer && cfg.ClientId == previous.SigninClientId)
+                { issuer = previous.SigninIssuer; clientId = previous.SigninClientId; }          // connecting the same hub again keeps what an earlier connect made and is still there
+                if (ai is not null) { aiBase = ai.KeyKept ? previous!.AiBase : ai.Base; aiKeyHash = ai.KeyKept ? previous!.AiKeyHash : ConnectRules.Hash(ai.Key!); }
+                else if ((!askedAi || answer.KeyKept) && previous?.AiBase is not null) { aiBase = previous.AiBase; aiKeyHash = previous.AiKeyHash; }      // a connect for other rights, or a kept key without an AI object, leaves the AI connection an earlier one made as it is
             }
+            await ConnectWriter.WriteAsync(store, hubKeys, hubSettings, tx, new ConnectWrite(ask.Granter, ask.Kind, name, answer, scopes, issuer, clientId, aiBase, keyHash, aiKeyHash, signin, ai, askedAi, previous, current, own, cfg, c.UserId), done);
+            var aiHost = ai is null ? null : AskRules.NameOf(ai.Base);
+            await audit.AddAsync(tx, who, "connect.link.done", ip, $"{ask.Kind} {ask.Granter} scopes={string.Join(",", scopes)}{(signin is null ? "" : " signin")}{(aiHost is null ? "" : " ai=" + aiHost)}{(answer.KeyKept ? " key kept" : " new key")}", done);
+            await tx.CommitAsync(done);
+            result = new ConnectDone(name, ask.Kind, scopes, signin is not null, ai is not null, aiHost);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            await audit.AddAsync(who, "connect.link.failed", ip, $"{ask.Granter} storing stopped halfway; disconnect to clean up", done);
+            await tx.RollbackAsync();
+            await audit.AddAsync(who, "connect.link.failed", ip, $"{ask.Granter} storing failed; nothing was stored", done);
             throw;
         }
-        var aiHost = ai is null ? null : AskRules.NameOf(ai.Base);
-        await audit.AddAsync(who, "connect.link.done", ip, $"{ask.Kind} {ask.Granter} scopes={string.Join(",", granted)}{(signin is null ? "" : " signin")}{(aiHost is null ? "" : " ai=" + aiHost)}", done);
-        return new ConnectDone(name, ask.Kind, granted, signin is not null, ai is not null, aiHost);
+        // the sign-in button reads the hub's settings from memory: tell it, after the commit
+        if (signin is not null) { await hubSettings.RefreshAsync(done); directory.Forget(); }
+        return result;
     }
 }
 

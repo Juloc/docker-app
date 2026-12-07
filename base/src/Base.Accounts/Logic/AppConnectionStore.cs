@@ -33,6 +33,8 @@ public sealed class AppConnectionStore(NpgsqlDataSource db, SecretBox box, TimeP
 
     public const string ListSql = $"select {Columns} from app_connections order by linked_at desc limit 100";
     public const string ByIdSql = $"select {Columns} from app_connections where id = $1";
+    public const string ByOriginSql = $"select {Columns} from app_connections where lower(origin) = lower($1)";
+    public const string HubSql = $"select {Columns} from app_connections where kind = 'hub' order by linked_at desc limit 1";
 
     public static ConnectionRow Read(NpgsqlDataReader r) =>
         new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetFieldValue<string[]>(5), r.TextOrNull(6), r.TextOrNull(7), r.GetFieldValue<DateTimeOffset>(8), r.TextOrNull(9), r.TextOrNull(10), r.TextOrNull(11));
@@ -70,16 +72,28 @@ public sealed class AppConnectionStore(NpgsqlDataSource db, SecretBox box, TimeP
     // ---- what a connect made ----
 
     /// <summary>
-    /// Saves the connection to a granter, or replaces the one of the same origin (connecting again makes a new key). A key of another app is sealed, bound to the origin; the hub's key is null here (it is the hub's setting).
+    /// Saves the connection to a granter, or updates the one of the same origin, inside the transaction of the connect that also writes what belongs to it (decision 369). A key of another app is sealed, bound to the origin; the hub's key is null
+    /// here (it is the hub's setting). <paramref name="key"/> null for another app means the granter KEPT the key: the sealed key that is stored stays as it is (the scopes passed are then the merged ones).
     /// </summary>
-    public async Task SaveAsync(string origin, string kind, string name, string baseUrl, string? key, string[] scopes, string? appId, string? signinIssuer, string? signinClientId, string? aiBase, string? hubKeyHash, string? aiKeyHash, Guid linkedBy, CancellationToken ct)
+    public async Task SaveAsync(SqlTx tx, string origin, string kind, string name, string baseUrl, string? key, string[] scopes, string? appId, string? signinIssuer, string? signinClientId, string? aiBase, string? hubKeyHash, string? aiKeyHash, Guid? linkedBy, CancellationToken ct)
     {
         var sealedKey = key is null ? null : Convert.ToBase64String(box.Encrypt(key, OwnerOf("connection", origin.ToLowerInvariant())));
-        await db.ExecAsync("insert into app_connections (id, origin, kind, name, base_url, key_sealed, scopes, app_id, signin_issuer, signin_client_id, ai_base, key_hash, ai_key_hash, linked_by, linked_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) " +
-            "on conflict (lower(origin)) do update set kind = excluded.kind, name = excluded.name, base_url = excluded.base_url, key_sealed = excluded.key_sealed, scopes = excluded.scopes, app_id = excluded.app_id, " +
+        await tx.ExecAsync("insert into app_connections (id, origin, kind, name, base_url, key_sealed, scopes, app_id, signin_issuer, signin_client_id, ai_base, key_hash, ai_key_hash, linked_by, linked_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) " +
+            "on conflict (lower(origin)) do update set kind = excluded.kind, name = excluded.name, base_url = excluded.base_url, " +
+            "key_sealed = case when excluded.kind = 'app' then coalesce(excluded.key_sealed, case when app_connections.kind = 'app' then app_connections.key_sealed end) end, scopes = excluded.scopes, app_id = excluded.app_id, " +
             "signin_issuer = excluded.signin_issuer, signin_client_id = excluded.signin_client_id, ai_base = excluded.ai_base, key_hash = excluded.key_hash, ai_key_hash = excluded.ai_key_hash, linked_by = excluded.linked_by, linked_at = excluded.linked_at", ct,
             Base.Core.Ids.New(), origin, kind, name, baseUrl, sealedKey, scopes, appId, signinIssuer, signinClientId, aiBase, hubKeyHash, aiKeyHash, linkedBy, clock.GetUtcNow());
     }
+
+    /// <summary>Whether this app holds a key it can open for the connection to another app at this origin (the one a kept key must be). Inside the connect's transaction.</summary>
+    public async Task<bool> HoldsAppKeyAsync(SqlTx tx, string origin, CancellationToken ct)
+    {
+        var row = (await tx.QueryAsync("select origin, key_sealed from app_connections where lower(origin) = lower($1) and kind = 'app'", r => (Origin: r.GetString(0), Sealed: r.TextOrNull(1)), ct, origin)).FirstOrDefault();
+        return Open(row.Origin, row.Sealed) is not null;
+    }
+
+    /// <summary>The key this app holds for the connection to another app at this origin, opened here (null: none). It goes only to that granter, as Bearer with the marker of a reconnect (decision 369).</summary>
+    public async Task<string?> HeldAppKeyAsync(string origin, CancellationToken ct) => (await FindByOriginAsync(origin, ct))?.Key;
 
     /// <summary>The connection to a hub (kind <c>hub</c>), if there is one: at most one hub is connected at a time.</summary>
     public async Task<ConnectionRow?> FindHubAsync(CancellationToken ct) =>

@@ -29,7 +29,7 @@ public sealed class StartAction(ActionRunner runner) : Service<StartActionInput,
         var v = new Validator();
         if (!ActionPlan.Scopes.Contains(input.Scope ?? "")) v.Fail("scope", Validator.NotValid);
         if (!ActionPlan.Verbs.Contains(input.Verb ?? "")) v.Fail("verb", Validator.NotValid);
-        if (!FilterClient.NamePattern().IsMatch(input.Target ?? "")) v.Fail("target", Validator.NotValid);
+        if (!EngineNames.IsPlain(input.Target)) v.Fail("target", Validator.NotValid);
         return v.Error;
     }
 

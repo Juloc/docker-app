@@ -1,0 +1,226 @@
+using DockerApp.Machine;
+
+namespace DockerApp.Docker;
+
+/// <summary>
+/// What the app does with Docker, with the rules of what it may touch (the filter's job before DECISIONS 65, now in C#): it shows containers that carry a family label or a Compose project (<see cref="Protection.IsVisible"/>),
+/// reads their load and logs, and starts and stops them, never one that is protected (<see cref="Protection"/>) and never itself. The logs of protected containers are for a caller who says it may write (<c>trusted</c>; the
+/// app says so only for a person with <c>docker.write</c>, and keeps their feed apart, DECISIONS 39). One writing action runs at a time (<c>busy</c>). The pages, the watchers and the tools use this class; only it uses
+/// <see cref="DockerEngine"/> for them.
+/// </summary>
+public sealed class DockerAccess
+{
+    public const int MaxContainers = 200, MaxStats = 100, StatsAtOnce = 8;
+    public static readonly TimeSpan WriteDeadline = TimeSpan.FromSeconds(150), StartDeadline = TimeSpan.FromSeconds(60);
+
+    private readonly DockerEngine _engine;
+    private readonly IConfiguration _configuration;
+    private readonly ILogger<DockerAccess> _log;
+    private readonly SemaphoreSlim _write = new(1, 1);
+    private volatile IReadOnlySet<string>? _own;
+
+    public DockerAccess(DockerEngine engine, IConfiguration configuration, ILogger<DockerAccess> log)
+    {
+        _engine = engine;
+        _configuration = configuration;
+        _log = log;
+        Protected = Protection.Parse(configuration["DOCKER_PROTECTED"], out var ignored);
+        foreach (var name in ignored) _log.LogWarning("DOCKER_PROTECTED: the name {Name} is not a plain name and is ignored", name);
+    }
+
+    /// <summary>The names no start or stop may touch: <c>DOCKER_PROTECTED</c> (comma separated; the root-owned stack file of the machine sets it). The app's own project is protected by itself, on top of these.</summary>
+    public IReadOnlySet<string> Protected { get; }
+
+    public Task<EngineReply<EngineVersion>> VersionAsync(CancellationToken ct) => _engine.VersionAsync(ct);
+
+    // ---- what is there
+
+    private static string? StackOf(IReadOnlyDictionary<string, string> labels) => labels.TryGetValue("com.docker.compose.project", out var p) && EngineNames.IsPlain(p) ? p : null;
+
+    /// <summary>The containers that are shown (running or not), as Docker lists them.</summary>
+    private async Task<EngineReply<List<ContainerSummary>>> ShownAsync(bool all, CancellationToken ct)
+    {
+        var list = await _engine.ListContainersAsync(all, ct);
+        return list.Ok ? EngineReply<List<ContainerSummary>>.Done([.. list.Value!.Where(c => Protection.IsVisible(c.Labels)).DistinctBy(c => c.FullId).Take(MaxContainers)]) : list.Carry<List<ContainerSummary>>();
+    }
+
+    /// <summary>What a look at one thing that went away, or that Docker answers oddly for, does: it is left out. Anything else (Docker away, a deadline) stops the whole look.</summary>
+    private static bool LeftOut(string code) => code is "not_found" or "refused" or "bad_answer";
+
+    /// <summary>
+    /// The shown containers with their state, health and image fingerprints: the list, one look at each container and one at each of their images. A container that goes away or loses its label between the requests is left out;
+    /// an image that is gone leaves its container without a fingerprint.
+    /// </summary>
+    public async Task<EngineReply<IReadOnlyList<ContainerFacts>>> ContainersAsync(CancellationToken ct)
+    {
+        var shown = await ShownAsync(all: true, ct);
+        if (!shown.Ok) return shown.Carry<IReadOnlyList<ContainerFacts>>();
+        var rows = new List<ContainerFacts>();
+        foreach (var s in shown.Value!)
+        {
+            var one = await _engine.InspectContainerAsync(s.FullId, ct);
+            if (!one.Ok) { if (LeftOut(one.Code)) continue; return one.Carry<IReadOnlyList<ContainerFacts>>(); }
+            rows.Add(one.Value!);
+        }
+        var images = new Dictionary<string, ImageFacts?>();
+        foreach (var id in rows.Select(r => r.ImageId).OfType<string>().Distinct())
+        {
+            var image = await _engine.InspectImageAsync(id, ct);
+            if (!image.Ok && !LeftOut(image.Code)) return image.Carry<IReadOnlyList<ContainerFacts>>();
+            images[id] = image.Ok ? image.Value : null;
+        }
+        return EngineReply<IReadOnlyList<ContainerFacts>>.Done([.. rows.Select(r => r.ImageId is { } id && images.GetValueOrDefault(id) is { } i ? r with { Fingerprints = i.Fingerprints, Version = i.Version } : r)]);
+    }
+
+    /// <summary>The load of every running shown container (at most 100), the machine's cores and memory, and the disk Docker lives on. The counters only grow; the caller makes rates from two looks.</summary>
+    public async Task<EngineReply<LoadReading>> LoadAsync(CancellationToken ct)
+    {
+        var running = await ShownAsync(all: false, ct);
+        if (!running.Ok) return running.Carry<LoadReading>();
+        var rows = new List<RawLoad>();
+        string? stop = null;
+        await Parallel.ForEachAsync(running.Value!.Take(MaxStats), new ParallelOptions { MaxDegreeOfParallelism = StatsAtOnce, CancellationToken = ct }, async (c, token) =>
+        {
+            var one = await _engine.StatsAsync(c.Name, token);
+            lock (rows)
+            {
+                if (one.Ok) rows.Add(one.Value!);
+                else if (!LeftOut(one.Code)) stop ??= one.Code;
+            }
+        });
+        if (stop is not null) return EngineReply<LoadReading>.Failed(stop);
+        var info = await _engine.InfoAsync(ct);
+        if (!info.Ok) return info.Carry<LoadReading>();
+        long total = 0, free = 0;
+        try
+        {
+            var disk = new DriveInfo(_configuration["DOCKER_DISK_PATH"] is { Length: > 0 } path ? path : "/data");
+            (total, free) = (disk.TotalSize, disk.AvailableFreeSpace);
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { }
+        return EngineReply<LoadReading>.Done(new LoadReading(new HostLoad(info.Value!.Cpus, info.Value.MemTotal, total, free), [.. rows.OrderBy(r => r.Name, StringComparer.Ordinal)]));
+    }
+
+    // ---- who is protected
+
+    /// <summary>The names and the project of the app's own container (found once); null when the app cannot tell which container is its own: then nothing is started or stopped and no protected log is read (fail closed).</summary>
+    private async Task<IReadOnlySet<string>?> OwnAsync(CancellationToken ct)
+    {
+        if (_own is { } known) return known;
+        var shown = await ShownAsync(all: true, ct);
+        if (!shown.Ok) return null;
+        var id = Protection.SelfId(_configuration["DOCKER_SELF_ID"], _configuration["HOSTNAME"], Read("/proc/self/cgroup"), Read("/proc/self/mountinfo"));
+        var own = Protection.OwnNames(shown.Value!.Select(c => (c.FullId, c.Name, StackOf(c.Labels))), id);
+        if (own is null) _log.LogWarning("The app's own container was not found among the visible ones (DOCKER_SELF_ID, the hostname or the control group do not name one): no start or stop is allowed");
+        return _own = own;
+    }
+
+    private static string? Read(string path)
+    {
+        try { return File.Exists(path) ? File.ReadAllText(path) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    // ---- logs
+
+    /// <summary>The container of a name among the shown ones; the log of a protected one only when <paramref name="trusted"/>.</summary>
+    private async Task<EngineReply<ContainerSummary>> LogTargetAsync(string name, bool trusted, CancellationToken ct)
+    {
+        var shown = await ShownAsync(all: true, ct);
+        if (!shown.Ok) return shown.Carry<ContainerSummary>();
+        if (shown.Value!.FirstOrDefault(c => c.Name == name) is not { } found) return EngineReply<ContainerSummary>.Failed("not_found");
+        if (trusted) return EngineReply<ContainerSummary>.Done(found);
+        // the log of a protected container (the core's, the app's own project) may hold setup codes
+        if (await OwnAsync(ct) is not { } own) return EngineReply<ContainerSummary>.Failed("self_unknown");
+        return Protection.Covers(Protected, found.Name, StackOf(found.Labels)) || Protection.Covers(own, found.Name, StackOf(found.Labels)) ? EngineReply<ContainerSummary>.Failed("protected") : EngineReply<ContainerSummary>.Done(found);
+    }
+
+    /// <summary>The last lines (1 to 200) of a shown container's log.</summary>
+    public async Task<EngineReply<LogTail>> LogsAsync(string name, int lines, bool trusted, CancellationToken ct)
+    {
+        if (!EngineNames.IsPlain(name) || lines is < 1 or > DockerEngine.MaxLogLines) return EngineReply<LogTail>.Failed("bad_value");
+        var target = await LogTargetAsync(name, trusted, ct);
+        return target.Ok ? await _engine.LogsAsync(target.Value!.FullId, lines, ct) : target.Carry<LogTail>();
+    }
+
+    /// <summary>A log as it grows (see <see cref="DockerEngine.FollowLogsAsync"/>); the rules of <see cref="LogsAsync"/> hold.</summary>
+    public async Task<EngineReply<bool>> FollowAsync(string name, int lines, bool trusted, Action<LogLine> onLine, CancellationToken ct)
+    {
+        if (!EngineNames.IsPlain(name) || lines is < 0 or > DockerEngine.MaxLogLines) return EngineReply<bool>.Failed("bad_value");
+        var target = await LogTargetAsync(name, trusted, ct);
+        return target.Ok ? await _engine.FollowLogsAsync(target.Value!.FullId, lines, onLine, ct) : target.Carry<bool>();
+    }
+
+    // ---- start, stop, restart
+
+    /// <summary>
+    /// Starts, stops or restarts one container (<paramref name="scope"/> "container") or every container of a Compose project ("project"); <paramref name="onProgress"/> gets each step. A stop goes in the reverse order
+    /// of the dependencies, a start in their order. A restart is the stop of what runs, then the start of all: its second half has a time of its own and does not look at the caller, so a caller that leaves cannot leave a
+    /// stack stopped. One at a time (<c>busy</c>). Refused before anything is sent: a name that is no plain name (<c>bad_value</c>), nothing of that name (<c>not_found</c>), a protected container or project
+    /// (<c>protected</c>), an app that does not know which container is its own (<c>self_unknown</c>).
+    /// </summary>
+    public async Task<ActResult> ActAsync(string scope, string verb, string target, Action<ActionProgress> onProgress, CancellationToken ct)
+    {
+        if (scope is not ("container" or "project") || verb is not ("start" or "stop" or "restart") || !EngineNames.IsPlain(target)) return new ActResult("bad_value", []);
+        if (!await _write.WaitAsync(0, CancellationToken.None)) return new ActResult("busy", []);
+        try
+        {
+            var shown = await ContainersAsync(ct);
+            if (!shown.Ok) return new ActResult(shown.Code, []);
+            var chosen = shown.Value!.Where(c => scope == "container" ? c.Name == target : c.Stack == target).ToList();
+            if (chosen.Count == 0) return new ActResult("not_found", []);
+            if (await OwnAsync(ct) is not { } own) return new ActResult("self_unknown", []);
+            if (chosen.Any(c => Protection.Covers(Protected, c.Name, c.Stack) || Protection.Covers(own, c.Name, c.Stack))) return new ActResult("protected", []);
+            var order = Protection.StartOrder(chosen);
+            return await RunAsync(verb != "start", verb != "stop", order, onProgress, ct);
+        }
+        finally { _write.Release(); }
+    }
+
+    private async Task<ActResult> RunAsync(bool stop, bool start, List<ContainerFacts> order, Action<ActionProgress> onProgress, CancellationToken ct)
+    {
+        var failed = new List<string>();
+        string? pending = null;
+        if (stop)
+        {
+            using var command = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            command.CancelAfter(WriteDeadline);
+            foreach (var row in Enumerable.Reverse(order))
+            {
+                var (state, fault) = await StepAsync("stop", row, softly: false, onProgress, command.Token, ct);
+                if (state == "failed") failed.Add(row.Name);
+                if (fault is not null) { pending = fault; break; }                  // a deadline, a caller that left, Docker away: what was stopped is still started
+            }
+            if (pending is not null && !start) return new ActResult(pending, failed);
+        }
+        if (start)
+        {
+            foreach (var row in order)
+            {
+                // the second half of a restart has a call of its own: no deadline of the command, no look at the caller
+                using var own = stop ? new CancellationTokenSource(StartDeadline) : CancellationTokenSource.CreateLinkedTokenSource(ct);
+                if (!stop) own.CancelAfter(WriteDeadline);
+                var (state, fault) = await StepAsync("start", row with { Running = row.Running && !stop }, softly: stop, onProgress, own.Token, ct);
+                if (state == "failed") failed.Add(row.Name);
+                if (fault is not null) { pending ??= fault; break; }
+            }
+        }
+        return new ActResult(pending ?? "ok", failed);
+    }
+
+    /// <summary>
+    /// One start or one stop with its progress lines: "done", "unchanged" or "failed", and the code of a fault that ends the command (null for none). Only the full id of a checked, shown container is ever sent. A container
+    /// that is gone or that Docker refuses is "failed" and the command goes on; with <paramref name="softly"/> (the second half of a restart) every fault is that.
+    /// </summary>
+    private async Task<(string State, string? Fault)> StepAsync(string phase, ContainerFacts row, bool softly, Action<ActionProgress> onProgress, CancellationToken token, CancellationToken caller)
+    {
+        if (row.Running == (phase == "start")) { onProgress(new(phase, row.Name, "unchanged")); return ("unchanged", null); }
+        onProgress(new(phase, row.Name, "begin"));
+        EngineReply<bool> reply;
+        try { reply = phase == "stop" ? await _engine.StopAsync(row.FullId, token) : await _engine.StartAsync(row.FullId, token); }
+        catch (OperationCanceledException) { reply = EngineReply<bool>.Failed(caller.IsCancellationRequested ? "cancelled" : "timeout"); }
+        if (reply.Ok) { var state = reply.Value ? "done" : "unchanged"; onProgress(new(phase, row.Name, state)); return (state, null); }
+        onProgress(new(phase, row.Name, "failed"));
+        return ("failed", reply.Code is "not_found" or "refused" || softly ? null : reply.Code);
+    }
+}

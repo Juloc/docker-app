@@ -1,0 +1,329 @@
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using DockerApp.Machine;
+
+namespace DockerApp.Docker;
+
+/// <summary>
+/// The Docker Engine API over its unix socket (<c>DOCKER_SOCKET</c>, default <c>/var/run/docker.sock</c>): the one door the app has to Docker (DECISIONS 51 and 65). Typed methods, one answer type
+/// (<see cref="EngineReply{T}"/>); nothing throws outward, a failure is a fixed code. No text of a person or of Docker becomes a path or a query unchecked: a name must match <see cref="EngineNames"/> and is escaped, a query
+/// value is escaped, and every answer is read with a size cap (<see cref="MaxAnswer"/>) and a time limit.
+/// <para>
+/// The API version is pinned (<see cref="Api"/>): every request carries <c>/v1.47</c> (Docker 27.0), the oldest version whose answers hold every field the app reads, so an engine that is newer keeps answering the same way
+/// (Docker serves its old API versions on purpose, and a client that asks for a newer one than the engine knows is refused). The engine's own API is asked once, with the unversioned <c>/version</c> that every engine answers;
+/// when it is lower than the pin every call answers <c>api_too_old</c> and a warning is logged, because fields would be missing or different (DECISIONS 65).
+/// </para>
+/// The filter that stood between the app and the socket is gone: this class has no policy of its own (what is shown and what is protected is in <see cref="DockerAccess"/> and <see cref="Protection"/>), only the safety of the
+/// call itself, the log limits (1 to 200 lines, a cache of 3 seconds, 20 uncached reads in 10 seconds) and the wire.
+/// </summary>
+public sealed class DockerEngine : IDisposable
+{
+    /// <summary>The pinned API version, without the <c>v</c>.</summary>
+    public const string Api = "1.47";
+    public const int MaxAnswer = 4 * 1024 * 1024, MaxLogLines = 200, MaxLogBytes = 256 * 1024, StopGraceSeconds = 10;
+    public static readonly TimeSpan ReadLimit = TimeSpan.FromSeconds(15), WriteLimit = TimeSpan.FromSeconds(40), LogLimit = TimeSpan.FromSeconds(10), FollowLimit = TimeSpan.FromSeconds(120);
+    private static readonly TimeSpan LogCache = TimeSpan.FromSeconds(3), LogRateWindow = TimeSpan.FromSeconds(10);
+    private const int LogRate = 20, LogCacheEntries = 64;
+
+    private readonly HttpClient _http;
+    private readonly string _socket;
+    private readonly ILogger<DockerEngine>? _log;
+    private readonly TimeProvider _time;
+    private readonly object _logGate = new();
+    private readonly Dictionary<(string, int), (long At, LogTail Tail)> _logCache = [];
+    private readonly List<long> _logReads = [];
+    private volatile int _compatible;                           // 0 not asked yet, 1 the engine speaks the pinned API or newer, -1 it is older
+
+    public DockerEngine(IConfiguration configuration, ILogger<DockerEngine>? log = null, TimeProvider? time = null)
+    {
+        _socket = configuration["DOCKER_SOCKET"] is { Length: > 0 } p ? p : "/var/run/docker.sock";
+        _log = log;
+        _time = time ?? TimeProvider.System;
+        var handler = new SocketsHttpHandler
+        {
+            ConnectCallback = async (_, ct) =>
+            {
+                var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+                try
+                {
+                    await socket.ConnectAsync(new UnixDomainSocketEndPoint(_socket), ct);
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch { socket.Dispose(); throw; }
+            },
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        };
+        _http = new HttpClient(handler, disposeHandler: true) { BaseAddress = new Uri("http://docker/"), Timeout = Timeout.InfiniteTimeSpan };
+    }
+
+    public string SocketPath => _socket;
+
+    public void Dispose() => _http.Dispose();
+
+    // ---- the wire
+
+    private sealed record Raw(string Code, int Status, byte[] Body, bool Cut = false);
+
+    private static string Query(params (string Name, string Value)[] pairs) =>
+        pairs.Length == 0 ? "" : "?" + string.Join('&', pairs.Select(p => Uri.EscapeDataString(p.Name) + "=" + Uri.EscapeDataString(p.Value)));
+
+    /// <summary>The address of a call with the pinned version in front. Only the version and the ping are asked without it: every engine answers those, whatever its version.</summary>
+    private static string Target(string path, string query = "") => path is "/version" or "/_ping" ? path + query : "/v" + Api + path + query;
+
+    /// <summary>
+    /// One request: the status and the body up to <paramref name="cap"/>, or a code for a socket that does not answer. A body that is longer is <c>bad_answer</c>, except where <paramref name="cutIsOk"/> says a log may be longer
+    /// than is read: then the first part comes back and <see cref="Raw.Cut"/> is set.
+    /// </summary>
+    private async Task<Raw> SendAsync(HttpMethod method, string path, string query, TimeSpan limit, int cap, CancellationToken ct, bool cutIsOk = false)
+    {
+        using var timer = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timer.CancelAfter(limit);
+        try
+        {
+            using var request = new HttpRequestMessage(method, Target(path, query));
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timer.Token);
+            await using var body = await response.Content.ReadAsStreamAsync(timer.Token);
+            using var memory = new MemoryStream();
+            var buffer = new byte[16 * 1024];
+            int n;
+            while ((n = await body.ReadAsync(buffer, timer.Token)) > 0)
+            {
+                if (memory.Length + n > cap)
+                {
+                    if (!cutIsOk) return new Raw("bad_answer", (int)response.StatusCode, []);
+                    memory.Write(buffer, 0, (int)(cap - memory.Length));
+                    return new Raw("ok", (int)response.StatusCode, memory.ToArray(), Cut: true);
+                }
+                memory.Write(buffer, 0, n);
+            }
+            return new Raw("ok", (int)response.StatusCode, memory.ToArray());
+        }
+        catch (Exception e) when (e is HttpRequestException or SocketException or IOException or OperationCanceledException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            if (ct.IsCancellationRequested) throw;
+            return new Raw("unreachable", 0, []);
+        }
+    }
+
+    /// <summary>The code for a status Docker answered with; "ok" for the successes.</summary>
+    private static string Judge(int status) => status switch { 200 or 201 or 204 => "ok", 404 => "not_found", _ => "refused" };
+
+    /// <summary>The engine speaks the pinned API or newer: asked once, and again after a failure to ask. An engine that is older is flagged (a warning, and <c>api_too_old</c> on every call).</summary>
+    private async Task<string?> GateAsync(CancellationToken ct)
+    {
+        if (_compatible > 0) return null;
+        if (_compatible < 0) return "api_too_old";
+        var raw = await SendAsync(HttpMethod.Get, "/version", "", ReadLimit, MaxAnswer, ct);
+        if (raw.Code != "ok") return raw.Code;
+        if (raw.Status != 200) return Judge(raw.Status);
+        try
+        {
+            using var doc = JsonDocument.Parse(raw.Body);
+            return Flag(EngineParse.Version(doc.RootElement).ApiVersion);
+        }
+        catch (JsonException) { return "bad_answer"; }
+    }
+
+    private string? Flag(string? engineApi)
+    {
+        if (engineApi is not null && AtLeast(engineApi, Api)) { _compatible = 1; return null; }
+        _compatible = -1;
+        _log?.LogWarning("The Docker engine speaks API {Engine}, the app needs {Needed} or newer: it asks the engine nothing else until it is restarted", engineApi ?? "?", Api);
+        return "api_too_old";
+    }
+
+    /// <summary>Whether API version <paramref name="have"/> ("1.52") is at least <paramref name="need"/> ("1.47"), compared as numbers.</summary>
+    public static bool AtLeast(string have, string need)
+    {
+        static (int, int) Split(string v) { var p = v.Split('.'); return (p.Length > 0 && int.TryParse(p[0], out var a) ? a : 0, p.Length > 1 && int.TryParse(p[1], out var b) ? b : 0); }
+        return Split(have).CompareTo(Split(need)) >= 0;
+    }
+
+    /// <summary>A JSON answer parsed by <paramref name="read"/>, or a code. The parse sees one document; anything that is not JSON, or that <paramref name="read"/> refuses by throwing, is <c>bad_answer</c>.</summary>
+    private async Task<EngineReply<T>> GetAsync<T>(string path, string query, TimeSpan limit, Func<JsonElement, T?> read, CancellationToken ct) where T : class
+    {
+        if (await GateAsync(ct) is { } gate) return EngineReply<T>.Failed(gate);
+        var raw = await SendAsync(HttpMethod.Get, path, query, limit, MaxAnswer, ct);
+        if (raw.Code != "ok") return EngineReply<T>.Failed(raw.Code);
+        if (Judge(raw.Status) is not "ok" and var code) return EngineReply<T>.Failed(code);
+        try
+        {
+            using var doc = JsonDocument.Parse(raw.Body);
+            return read(doc.RootElement) is { } value ? EngineReply<T>.Done(value) : EngineReply<T>.Failed("bad_answer");
+        }
+        catch (JsonException) { return EngineReply<T>.Failed("bad_answer"); }
+    }
+
+    // ---- reads
+
+    /// <summary>Whether the engine answers its ping with "OK".</summary>
+    public async Task<EngineReply<bool>> PingAsync(CancellationToken ct)
+    {
+        var raw = await SendAsync(HttpMethod.Get, "/_ping", "", ReadLimit, 1024, ct);
+        return raw.Code != "ok" ? EngineReply<bool>.Failed(raw.Code) : raw.Status == 200 && Encoding.ASCII.GetString(raw.Body).Trim() == "OK" ? EngineReply<bool>.Done(true) : EngineReply<bool>.Failed("bad_answer");
+    }
+
+    /// <summary>The engine's version. Asked without the compatibility gate: this is how the gate is shown to a person.</summary>
+    public async Task<EngineReply<EngineVersion>> VersionAsync(CancellationToken ct)
+    {
+        var raw = await SendAsync(HttpMethod.Get, "/version", "", ReadLimit, MaxAnswer, ct);
+        if (raw.Code != "ok") return EngineReply<EngineVersion>.Failed(raw.Code);
+        if (Judge(raw.Status) is not "ok" and var code) return EngineReply<EngineVersion>.Failed(code);
+        try
+        {
+            using var doc = JsonDocument.Parse(raw.Body);
+            return EngineReply<EngineVersion>.Done(EngineParse.Version(doc.RootElement));
+        }
+        catch (JsonException) { return EngineReply<EngineVersion>.Failed("bad_answer"); }
+    }
+
+    public Task<EngineReply<EngineHost>> InfoAsync(CancellationToken ct) => GetAsync("/info", "", ReadLimit, EngineParse.Host, ct);
+
+    /// <summary>The containers (<paramref name="all"/>: the stopped ones too), with their Compose and family labels.</summary>
+    public Task<EngineReply<IReadOnlyList<ContainerSummary>>> ListContainersAsync(bool all, CancellationToken ct) =>
+        GetAsync<IReadOnlyList<ContainerSummary>>("/containers/json", all ? Query(("all", "1")) : "", ReadLimit, j => j.ValueKind == JsonValueKind.Array ? EngineParse.Summaries(j) : null, ct);
+
+    /// <summary>One container by its name or id (a name must be a plain name).</summary>
+    public Task<EngineReply<ContainerFacts>> InspectContainerAsync(string nameOrId, CancellationToken ct) =>
+        EngineNames.IsPlain(nameOrId) ? GetAsync("/containers/" + Uri.EscapeDataString(nameOrId) + "/json", "", ReadLimit, EngineParse.Container, ct) : Task.FromResult(EngineReply<ContainerFacts>.Failed("bad_value"));
+
+    /// <summary>One image by its id (<c>sha256:</c> and 64 hex characters).</summary>
+    public Task<EngineReply<ImageFacts>> InspectImageAsync(string imageId, CancellationToken ct) =>
+        EngineParse.ImageId().IsMatch(imageId) ? GetAsync("/images/" + Uri.EscapeDataString(imageId) + "/json", "", ReadLimit, j => EngineParse.Image(j, imageId), ct) : Task.FromResult(EngineReply<ImageFacts>.Failed("bad_value"));
+
+    public Task<EngineReply<IReadOnlyList<ImageFacts>>> ListImagesAsync(CancellationToken ct) =>
+        GetAsync<IReadOnlyList<ImageFacts>>("/images/json", "", ReadLimit, j => j.ValueKind == JsonValueKind.Array ? EngineParse.Images(j) : null, ct);
+
+    /// <summary>The volumes with their sizes, from <c>/system/df</c> (Docker counts the sizes there; the plain list has none). That call can be slow on a machine with many volumes.</summary>
+    public Task<EngineReply<IReadOnlyList<VolumeSummary>>> ListVolumesAsync(CancellationToken ct) =>
+        GetAsync<IReadOnlyList<VolumeSummary>>("/system/df", "", TimeSpan.FromSeconds(60), j => j.ValueKind == JsonValueKind.Object ? EngineParse.Volumes(j) : null, ct);
+
+    /// <summary>The load of one running container: one sample with the engine's own previous one, so the CPU is a change (this takes the engine about a second).</summary>
+    public Task<EngineReply<RawLoad>> StatsAsync(string nameOrId, CancellationToken ct) =>
+        EngineNames.IsPlain(nameOrId)
+            ? GetAsync("/containers/" + Uri.EscapeDataString(nameOrId) + "/stats", Query(("stream", "false"), ("one-shot", "false")), ReadLimit, j => j.ValueKind == JsonValueKind.Object ? EngineParse.Stats(j, nameOrId) : null, ct)
+            : Task.FromResult(EngineReply<RawLoad>.Failed("bad_value"));
+
+    // ---- logs
+
+    /// <summary>
+    /// The last <paramref name="lines"/> (1 to 200) of a log: at most 256 KiB read and 10 seconds; kept for 3 seconds; at most 20 reads that are not from the cache in 10 seconds, all containers together (then <c>busy</c>).
+    /// A cut stream ends in the middle of a line: that line is left out and <see cref="LogTail.Truncated"/> says so.
+    /// </summary>
+    public async Task<EngineReply<LogTail>> LogsAsync(string nameOrId, int lines, CancellationToken ct)
+    {
+        if (!EngineNames.IsPlain(nameOrId) || lines is < 1 or > MaxLogLines) return EngineReply<LogTail>.Failed("bad_value");
+        if (await GateAsync(ct) is { } gate) return EngineReply<LogTail>.Failed(gate);
+        var now = _time.GetTimestamp();
+        lock (_logGate)
+        {
+            if (_logCache.TryGetValue((nameOrId, lines), out var kept) && _time.GetElapsedTime(kept.At, now) < LogCache) return EngineReply<LogTail>.Done(kept.Tail);
+            _logReads.RemoveAll(t => _time.GetElapsedTime(t, now) >= LogRateWindow);
+            if (_logReads.Count >= LogRate) return EngineReply<LogTail>.Failed("busy");
+            _logReads.Add(now);
+        }
+        var query = Query(("stdout", "1"), ("stderr", "1"), ("tail", lines.ToString()), ("timestamps", "1"));
+        var raw = await SendAsync(HttpMethod.Get, "/containers/" + Uri.EscapeDataString(nameOrId) + "/logs", query, LogLimit, MaxLogBytes, ct, cutIsOk: true);
+        var cut = raw.Cut;
+        if (raw.Code != "ok") return EngineReply<LogTail>.Failed(raw.Code);
+        if (Judge(raw.Status) is not "ok" and var code) return EngineReply<LogTail>.Failed(code);
+        var found = new List<LogLine>();
+        var decoder = new LogDecoder(found.Add);
+        try
+        {
+            decoder.Feed(raw.Body);
+            if (!cut) decoder.Finish();
+        }
+        catch (InvalidDataException) { return EngineReply<LogTail>.Failed("bad_answer"); }
+        var tail = new LogTail(found.Count > lines ? found[^lines..] : found, cut);
+        lock (_logGate)
+        {
+            if (_logCache.Count >= LogCacheEntries) _logCache.Clear();
+            _logCache[(nameOrId, lines)] = (_time.GetTimestamp(), tail);
+        }
+        return EngineReply<LogTail>.Done(tail);
+    }
+
+    /// <summary>
+    /// A log as it grows: <paramref name="onLine"/> gets each line until the engine ends the stream, <see cref="FollowLimit"/> (two minutes) has passed (that is the normal end: the answer is "ok" and the caller asks again), or
+    /// the token is cancelled (the answer is <c>cancelled</c>). The last <paramref name="tail"/> lines (0 to 200) come first.
+    /// </summary>
+    public async Task<EngineReply<bool>> FollowLogsAsync(string nameOrId, int tail, Action<LogLine> onLine, CancellationToken ct)
+    {
+        if (!EngineNames.IsPlain(nameOrId) || tail is < 0 or > MaxLogLines) return EngineReply<bool>.Failed("bad_value");
+        if (await GateAsync(ct) is { } gate) return EngineReply<bool>.Failed(gate);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(FollowLimit);
+        try
+        {
+            var query = Query(("stdout", "1"), ("stderr", "1"), ("follow", "1"), ("tail", tail.ToString()), ("timestamps", "1"));
+            using var request = new HttpRequestMessage(HttpMethod.Get, Target("/containers/" + Uri.EscapeDataString(nameOrId) + "/logs", query));
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (Judge((int)response.StatusCode) is not "ok" and var code) return EngineReply<bool>.Failed(code);
+            await using var body = await response.Content.ReadAsStreamAsync(deadline.Token);
+            var decoder = new LogDecoder(onLine);
+            var buffer = new byte[16 * 1024];
+            int n;
+            while ((n = await body.ReadAsync(buffer, deadline.Token)) > 0) decoder.Feed(buffer.AsSpan(0, n));
+            decoder.Finish();
+            return EngineReply<bool>.Done(true);
+        }
+        catch (InvalidDataException) { return EngineReply<bool>.Failed("bad_answer"); }
+        catch (OperationCanceledException) { return ct.IsCancellationRequested ? EngineReply<bool>.Failed("cancelled") : EngineReply<bool>.Done(true); }
+        catch (Exception e) when (e is HttpRequestException or SocketException or IOException or InvalidOperationException) { return EngineReply<bool>.Failed("unreachable"); }
+    }
+
+    // ---- writes: start, stop, restart of one container
+
+    /// <summary>Starts a container: true when it was started, false when it was running already (Docker's 304).</summary>
+    public Task<EngineReply<bool>> StartAsync(string nameOrId, CancellationToken ct) => ActAsync(nameOrId, "start", "", ct);
+
+    /// <summary>Stops a container: Docker waits <see cref="StopGraceSeconds"/> for it, then kills it. True when it was stopped, false when it was stopped already.</summary>
+    public Task<EngineReply<bool>> StopAsync(string nameOrId, CancellationToken ct) => ActAsync(nameOrId, "stop", Query(("t", StopGraceSeconds.ToString())), ct);
+
+    public Task<EngineReply<bool>> RestartAsync(string nameOrId, CancellationToken ct) => ActAsync(nameOrId, "restart", Query(("t", StopGraceSeconds.ToString())), ct);
+
+    private async Task<EngineReply<bool>> ActAsync(string nameOrId, string verb, string query, CancellationToken ct)
+    {
+        if (!EngineNames.IsPlain(nameOrId)) return EngineReply<bool>.Failed("bad_value");
+        if (await GateAsync(ct) is { } gate) return EngineReply<bool>.Failed(gate);
+        var raw = await SendAsync(HttpMethod.Post, "/containers/" + Uri.EscapeDataString(nameOrId) + "/" + verb, query, WriteLimit, 64 * 1024, ct);
+        if (raw.Code != "ok") return EngineReply<bool>.Failed(raw.Code);
+        return raw.Status switch { 204 or 200 => EngineReply<bool>.Done(true), 304 => EngineReply<bool>.Done(false), 404 => EngineReply<bool>.Failed("not_found"), _ => EngineReply<bool>.Failed("refused") };
+    }
+
+    // ---- events
+
+    /// <summary>
+    /// The engine's events as they happen (restarts, crashes, out-of-memory kills, health changes): <paramref name="onEvent"/> gets each one until the token is cancelled or the engine closes the stream. Nothing here keeps a
+    /// position: the caller passes <paramref name="since"/> after a gap. The answer is "ok" when the stream ended by itself, <c>cancelled</c> when the token did.
+    /// </summary>
+    public async Task<EngineReply<bool>> StreamEventsAsync(DateTimeOffset? since, Action<EngineEvent> onEvent, CancellationToken ct)
+    {
+        if (await GateAsync(ct) is { } gate) return EngineReply<bool>.Failed(gate);
+        try
+        {
+            const string containers = "{\"type\":[\"container\"]}";
+            var query = since is { } s ? Query(("since", s.ToUnixTimeSeconds().ToString()), ("filters", containers)) : Query(("filters", containers));
+            using var request = new HttpRequestMessage(HttpMethod.Get, Target("/events", query));
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (Judge((int)response.StatusCode) is not "ok" and var code) return EngineReply<bool>.Failed(code);
+            await using var body = await response.Content.ReadAsStreamAsync(ct);
+            using var reader = new StreamReader(body, Encoding.UTF8);
+            while (await reader.ReadLineAsync(ct) is { } line)
+            {
+                if (line.Length > 64 * 1024) return EngineReply<bool>.Failed("bad_answer");
+                try
+                {
+                    using var doc = JsonDocument.Parse(line);
+                    if (EngineParse.Event(doc.RootElement) is { } e) onEvent(e);
+                }
+                catch (JsonException) { return EngineReply<bool>.Failed("bad_answer"); }
+            }
+            return EngineReply<bool>.Done(true);
+        }
+        catch (OperationCanceledException) { return EngineReply<bool>.Failed("cancelled"); }
+        catch (Exception e) when (e is HttpRequestException or SocketException or IOException or InvalidOperationException) { return EngineReply<bool>.Failed("unreachable"); }
+    }
+}

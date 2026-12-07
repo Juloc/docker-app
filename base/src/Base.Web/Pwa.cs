@@ -215,7 +215,7 @@ internal static class Pwa
         var name = System.Net.WebUtility.HtmlEncode(o.Name);
         return $$"""
             <!doctype html>
-            <html lang="en">
+            <html lang="en" data-radius="{{Base.Ui.Look.Word(o.Look.Radius)}}" data-density="{{Base.Ui.Look.Word(o.Look.Density)}}" data-elevation="{{Base.Ui.Look.Word(o.Look.Elevation)}}" data-font="{{Base.Ui.Look.Word(o.Look.Font)}}">
             <head>
               <meta charset="utf-8">
               <meta name="viewport" content="width=device-width, initial-scale=1">

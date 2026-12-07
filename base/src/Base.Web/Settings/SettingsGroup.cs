@@ -112,7 +112,7 @@ public sealed class SettingsGroup(string titleKey, IReadOnlyList<SettingField> f
                 _ => Hinted(Holding(new FormControl(f.Key, f.LabelKey, state, ControlKind.Text, f.MaxLength, shown), f), f.HintKey),
             };
         }
-        controls[^1] = new El(Tag.Div, new Button(SaveKey)).Class("form-actions");
+        controls[^1] = new El(Tag.Div, new Button(SaveKey) { IconName = Ic.Check }).Class("form-actions");
         new Card(titleKey, new ProblemNotice(Id is null || state.WasPosted(Id) ? state.Problem : null), new Form(action, controls) { Id = Id }).Write(ref h);
     }
 

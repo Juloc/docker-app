@@ -1,0 +1,62 @@
+namespace DockerApp.Machine;
+
+/// <summary>
+/// What a call to the Docker engine gives back: <see cref="Value"/> when <see cref="Ok"/>, or a fixed <see cref="Code"/> (a short word, never text of Docker). The codes: <c>unreachable</c> (no socket, no answer in time),
+/// <c>bad_answer</c> (not JSON, too big, or not what was asked), <c>not_found</c>, <c>refused</c> (Docker said no), <c>bad_value</c> (a name that is no plain name; nothing was sent), <c>api_too_old</c>,
+/// and of the layer above: <c>busy</c>, <c>protected</c>, <c>self_unknown</c>.
+/// </summary>
+public sealed record EngineReply<T>(string Code, T? Value)
+{
+    public bool Ok => Code == "ok";
+
+    public static EngineReply<T> Done(T value) => new("ok", value);
+
+    public static EngineReply<T> Failed(string code) => new(code, default);
+
+    /// <summary>The same failure for another kind of value.</summary>
+    public EngineReply<U> Carry<U>() => new(Code, default);
+}
+
+/// <summary>The engine's own version and the API it speaks (from <c>/version</c>).</summary>
+public sealed record EngineVersion(string? Version, string? ApiVersion, string? MinApiVersion, string? Os, string? Arch);
+
+/// <summary>The machine as Docker counts it (from <c>/info</c>): cores and memory.</summary>
+public sealed record EngineHost(int Cpus, long MemTotal);
+
+/// <summary>One line of the container list: the checked name and id, the state, and the few labels the app reads (the Compose and family ones).</summary>
+public sealed record ContainerSummary(string FullId, string Name, string State, IReadOnlyDictionary<string, string> Labels);
+
+/// <summary>
+/// One container as the app uses it: fixed fields only, each checked against a pattern (never the environment, the mounts, the ports or the command). The fingerprints and the version come from its image.
+/// </summary>
+public sealed record ContainerFacts(
+    string FullId, string Name, string? Stack, string? Service, string? DependsOn, string? App, string? Image, string? ImageId, string State, bool Running, string Health, int ExitCode, bool OomKilled, int Restarts,
+    string? StartedAt, IReadOnlyList<string> Fingerprints, string? Version)
+{
+    /// <summary>The short id (twelve characters) that <c>docker ps</c> shows and that a container's own hostname is.</summary>
+    public string Id => FullId.Length > 12 ? FullId[..12] : FullId;
+}
+
+/// <summary>An image as the app uses it: its tags, the registry fingerprints, the version label and the size.</summary>
+public sealed record ImageFacts(string Id, IReadOnlyList<string> Tags, IReadOnlyList<string> Fingerprints, string? Version, string? Created, long Size, string? Os, string? Arch);
+
+/// <summary>A volume with its size (from <c>/system/df</c>): the size is -1 when Docker did not count it, the use count likewise.</summary>
+public sealed record VolumeSummary(string Name, string? Driver, long Size, int UseCount);
+
+/// <summary>The last lines of a log, and whether Docker had more than the app was willing to read.</summary>
+public sealed record LogTail(IReadOnlyList<LogLine> Lines, bool Truncated);
+
+/// <summary>One event of the engine (container start, die, oom, health ...): what kind of thing, what happened, which container.</summary>
+public sealed record EngineEvent(string Type, string Action, string? Id, string? Name, DateTimeOffset At);
+
+/// <summary>One step of an action told to its job: the phase (<c>stop</c> or <c>start</c>), the container, and <c>begin</c>, <c>done</c>, <c>unchanged</c> or <c>failed</c>.</summary>
+public sealed record ActionProgress(string Phase, string Name, string State);
+
+/// <summary>The end of an action: <c>ok</c> or a fixed code, and the names of the containers that could not be stopped or started.</summary>
+public sealed record ActResult(string Code, IReadOnlyList<string> Failed)
+{
+    public bool Ok => Code == "ok";
+}
+
+/// <summary>The machine's numbers of one look at the load: its cores, memory and the disk Docker lives on, and every running container's counters.</summary>
+public sealed record LoadReading(HostLoad Host, IReadOnlyList<RawLoad> Containers);

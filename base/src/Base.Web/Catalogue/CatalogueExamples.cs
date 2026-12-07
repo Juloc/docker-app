@@ -49,8 +49,8 @@ internal static partial class CatalogueExamples
     {
         // show
         return new ActionBar("catalog.bar.text", Ic.Info,
-            new LinkButton("/base/catalog", "catalog.btn.quiet", ButtonKind.Quiet),
-            new LinkButton("/base/catalog", "catalog.btn.primary", ButtonKind.Primary));
+            new LinkButton("/base/catalog", "catalog.btn.quiet", ButtonKind.Quiet) { IconName = Ic.X },
+            new LinkButton("/base/catalog", "catalog.btn.primary", ButtonKind.Primary) { IconName = Ic.Check });
         // end
     }
 
@@ -271,22 +271,19 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "List with an add row and a delete row", "A list in a card: rows with a round tile (dot), a title (rn), a second line (rm) and a tag at the right, also on a phone; the entry that makes a new row is a normal row with an arrow (addrow), not a coloured link. The dangerous one is a card of its own in soft red (delrow).", typeof(Card), typeof(Icon))]
+    [Example("Lists", "List with an add row and a delete row", "A list in a card: rows with a round tile (dot), a title (rn), a second line (rm) and a tag at the right, also on a phone; the entry that makes a new row is a normal row with an arrow (addrow), not a coloured link. The dangerous one is a card of its own in soft red (delrow).", typeof(Card), typeof(Icon), typeof(AddRow), typeof(DeleteRow), typeof(RowList))]
     private static IComponent AiryListExample()
     {
         // show
         return new El(Tag.Div,
             new Card("catalog.list.title",
-                new El(Tag.Ul,
+                new RowList(
                     new ListRow(new Lead(Ic.Inbox), new T("catalog.list.first"), new T("catalog.list.first_sub"), new Badge("catalog.badge.new", "wait")),
                     new ListRow(new Lead(Ic.Check, "c"), new T("catalog.list.second"), new T("catalog.list.second_sub"), new Badge("catalog.badge.done", "ok")),
                     new ListRow(new Lead("folder", "f"), new T("catalog.list.third"), new T("catalog.list.third_sub"), new Badge("catalog.badge.failed", "danger")),
-                    new El(Tag.Li, new El(Tag.A, new El(Tag.Span, new Icon(Ic.Plus)).Class("dot"), new T("catalog.list.add")).Class("addrow").Set(Attr.Href, "/base/catalog"))
-                ).Class("list")),
-            new El(Tag.A,
-                new El(Tag.Span, new Icon(Ic.Trash)).Class("dot"),
-                new El(Tag.Span, new El(Tag.Span, new T("catalog.list.delete")).Class("rn"), new El(Tag.Span, new T("catalog.list.delete_sub")).Class("rm")).Class("g"),
-                new Icon(Ic.Right, "chev")).Class("card").Class("delrow").Set(Attr.Href, "/base/catalog")).Class("stack");
+                    new AddRow("/base/catalog", "catalog.list.add")
+                )),
+            new DeleteRow("/base/catalog", "catalog.list.delete", "catalog.list.delete_sub")).Class("stack");
         // end
     }
 
@@ -433,7 +430,7 @@ internal static partial class CatalogueExamples
         return new DialogCard("catalog.dialog.title", "/base/catalog",
             [new Form("/base/catalog", new FormControl("title", "catalog.field.title", FormState.Empty, start: "Buy milk")) { Id = id }],
             [new LinkButton("/base/catalog", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }],
-            [new LinkButton("/base/catalog", "common.cancel", ButtonKind.Quiet), new Button("catalog.dialog.save_more", ButtonKind.Tonal) { FormId = id, FormAction = "/base/catalog?more=1" }, new Button("common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }],
+            [new LinkButton("/base/catalog", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("catalog.dialog.save_more", ButtonKind.Tonal) { FormId = id, FormAction = "/base/catalog?more=1", IconName = Ic.Plus }, new Button("common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }],
             size: 's');
         // end
     }
@@ -442,7 +439,7 @@ internal static partial class CatalogueExamples
     private static IComponent ConfirmExample()
     {
         // show
-        return new Confirm("catalog.confirm.off_title", "catalog.confirm.off_question", "name", "Groceries <weekly>", "catalog.confirm.off", "/base/catalog", "/base/catalog");
+        return new Confirm("catalog.confirm.off_title", "catalog.confirm.off_question", "name", "Groceries <weekly>", "catalog.confirm.off", "/base/catalog", "/base/catalog") { IconName = Ic.XCircle };
         // a delete names the bin: new Confirm(..., "common.delete", action, back) { IconName = Ic.Trash }
         // end
     }
@@ -453,7 +450,7 @@ internal static partial class CatalogueExamples
         // show
         return new ConfirmDialog("catalog.confirm.off_title",
             [new Muted(new El(Tag.Strong, new Text("Groceries <weekly>"))), new Muted("catalog.confirm.off_question2")],
-            "catalog.confirm.off", "/base/catalog", "/base/catalog", danger: true, icon: "") { Id = "confirm-dialog-form" };
+            "catalog.confirm.off", "/base/catalog", "/base/catalog", danger: true, icon: Ic.XCircle) { Id = "confirm-dialog-form" };
         // end
     }
 

@@ -14,7 +14,7 @@ internal sealed class InviteLinkDialog(string name, string link, DateTimeOffset 
     public void Write(ref Html h) =>
         new DialogCard("people.link_title", doneHref,
             [new Muted(new SayAt("people.link_text", "date", expires, ("name", name))), new El(Tag.Div, new LinkField(link)).Class("line")],
-            [], [new LinkButton(doneHref, "people.link_done", ButtonKind.Primary)]).Write(ref h);
+            [], [new LinkButton(doneHref, "people.link_done", ButtonKind.Primary) { IconName = Ic.Check }]).Write(ref h);
 }
 
 /// <summary>Loads the one person a page of the people is about (a 404 when the id is none) so each of those pages need only say what it asks and what it does.</summary>
@@ -90,7 +90,7 @@ internal sealed class PersonAddPage(ReadRoles readRoles, AddPerson add) : Page
         {
             page.AddDialog(new DialogCard("people.link_title", "/people",
                 [new Muted(new SayAt("people.link_text", "date", made.Invite.ExpiresAt, ("name", made.Person.Name))), new El(Tag.Div, new LinkField(_link)).Class("line")],
-                [], [new LinkButton("/people", "people.link_done", ButtonKind.Primary)]));
+                [], [new LinkButton("/people", "people.link_done", ButtonKind.Primary) { IconName = Ic.Check }]));
             return;
         }
         const string id = "add-person-form";
@@ -103,7 +103,7 @@ internal sealed class PersonAddPage(ReadRoles readRoles, AddPerson add) : Page
                     new FormControl("name", "people.name", Form, maxLength: 100).Hint("people.name_hint").Hints("off").Raw().Required().Autofocus(),
                     new RoleSelect("role", Form, _roles, start)) { Id = id },
             ],
-            [], [new LinkButton("/people", "common.cancel", ButtonKind.Quiet), new Button("people.add") { FormId = id, IconName = Ic.Plus }]));
+            [], [new LinkButton("/people", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("people.add") { FormId = id, IconName = Ic.Plus }]));
     }
 }
 
@@ -174,7 +174,7 @@ internal sealed class PersonRolePage(ReadPerson read, ReadPersonWithRoles readWi
                 new Muted(new Say("people.role_of", ("name", p.Name))),
                 new Form($"/people/{p.Id}/role", new RoleSelect("role", Form, _roles, p.Role ?? "")) { Id = id },
             ],
-            [], [new LinkButton($"/people/{p.Id}", "common.cancel", ButtonKind.Quiet), new Button("common.save") { FormId = id }], size: 's'));
+            [], [new LinkButton($"/people/{p.Id}", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save") { FormId = id, IconName = Ic.Check }], size: 's'));
     }
 }
 

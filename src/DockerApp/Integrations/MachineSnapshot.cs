@@ -1,4 +1,5 @@
 using Base.Web;
+using DockerApp.Docker;
 using DockerApp.Machine;
 
 namespace DockerApp;
@@ -25,10 +26,10 @@ public static class LiveNames
 }
 
 /// <summary>
-/// The last look at the machine. The page must answer in milliseconds, and a look takes a handful of requests through the filter to Docker, so a worker (<see cref="MachineWatcher"/>) keeps this fresh
+/// The last look at the machine. The page must answer in milliseconds, and a look takes a handful of requests to Docker, so a worker (<see cref="MachineWatcher"/>) keeps this fresh
 /// and the page only reads it. A failed look keeps the last good stacks and says why it failed. A look that is done tells the live pages (<see cref="LiveNames"/>).
 /// </summary>
-public sealed class MachineSnapshot(FilterClient filter, CatalogFile catalog, TimeProvider time, LiveHub hub)
+public sealed class MachineSnapshot(DockerAccess docker, CatalogFile catalog, TimeProvider time, LiveHub hub)
 {
     private volatile MachineView _current = MachineView.NotRead;
     private readonly SemaphoreSlim _one = new(1, 1);
@@ -40,10 +41,10 @@ public sealed class MachineSnapshot(FilterClient filter, CatalogFile catalog, Ti
         await _one.WaitAsync(ct);
         try
         {
-            var list = await filter.AskAsync(FilterCommand.List, ct);
+            var list = await docker.ContainersAsync(ct);
             if (!list.Ok) { _current = _current with { Error = list.Code }; return; }
-            var versions = await filter.AskAsync(FilterCommand.Versions, ct);
-            _current = MachineBuild.Build(list, versions, catalog.Read(), time.GetUtcNow());
+            var version = await docker.VersionAsync(ct);
+            _current = MachineBuild.Build(list.Value!, version.Value, catalog.Read(), time.GetUtcNow());
         }
         finally
         {

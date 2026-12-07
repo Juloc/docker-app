@@ -1,27 +1,37 @@
 using Base.Core;
 using Base.Service;
+using DockerApp.Machine;
 using DockerApp.Actions;
+using DockerApp.Stacks;
 
 namespace DockerApp.Deploy;
 
-// The deploy tools (docs/DEPLOY-TOOLS.md 4). Every one is a tool for a model (TOOL-01) and none has a step-up (TOOL-04): they are Routine or read, so the owner can free the writes for the chief's key (TOOL-03), and the guards
-// are in the deployer, in the limits of DeployDesk and in the filter. The page action (StartAction) keeps its step-up. The person is the one the key belongs to (TOOL-02).
+// The deploy tools (docs/DEPLOY-TOOLS.md 4, as changed by decision 66). Every one is a tool for a model (TOOL-01) and none has a step-up (TOOL-04): they are Routine or read, so the owner can free the writes for the chief's key (TOOL-03), and the guards
+// are in the Compose check, in the limits of DeployDesk and in the access layer to Docker. The page action (StartAction) keeps its step-up. The person is the one the key belongs to (TOOL-02). The stacks and their versions are rows the machine owns
+// (docs/V1-BUILD.md "Tables"): the permission of the service is the owner check, and no tool ever sees the settings of a version.
 
-/// <summary>The stacks of the stack repository.</summary>
+/// <summary>The stacks the app keeps.</summary>
 [Tool]
-public sealed class ListStacks(DeployDesk desk) : Service<None, StackList>
+public sealed class ListStacks(DeployDesk desk, StackStore stacks) : Service<None, StackList>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
-    protected override async ValueTask<Result<StackList>> Run(Call<None> c) => await desk.ListAsync(c.Caller.Name, c.Ct);
+    protected override async ValueTask<Result<StackList>> Run(Call<None> c) => desk.List(await stacks.ListAsync(c.Sql, c.Ct));
 }
 
-/// <summary>What an update of one stack would change (image references only) and why a real update might be refused.</summary>
+/// <summary>What deploying a version of one stack would change (image references only) and why a real update might be refused.</summary>
 [Tool(Main = true)]
-public sealed class PlanStackUpdate(DeployDesk desk) : Service<StackInput, StackPlan>
+public sealed class PlanStackUpdate(DeployDesk desk, StackStore stacks) : Service<PlanInput, StackPlan>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
-    protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
-    protected override async ValueTask<Result<StackPlan>> Run(Call<StackInput> c) => await desk.PlanAsync(c.Caller.Name, c.In.Stack, c.Ct);
+    protected override Error? Validate(PlanInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
+
+    protected override async ValueTask<Result<StackPlan>> Run(Call<PlanInput> c)
+    {
+        if (desk.Refuse(c.In.Stack) is { } refused) return refused;
+        if (await stacks.FindAsync(c.Sql, c.In.Stack, c.Ct) is not { } row) return Error.NotFound();
+        if ((c.In.Version ?? row.CurrentVersion) is not { } wanted) return Error.Conflict("no_baseline", "This stack has no version that runs yet.");
+        return await stacks.VersionAsync(c.Sql, row.Id, wanted, c.Ct) is { } version ? await desk.PlanAsync(row, version, c.Ct) : Error.NotFound();
+    }
 }
 
 /// <summary>The plain update of a stack.</summary>
@@ -29,26 +39,26 @@ public sealed class PlanStackUpdate(DeployDesk desk) : Service<StackInput, Stack
 public sealed class UpdateStack(DeployDesk desk) : Service<UpdateInput, DeployStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
-    protected override Error? Validate(UpdateInput input) => Checks.Stack(input.Stack) ?? Checks.Commit(input.Commit);
-    protected override async ValueTask<Result<DeployStarted>> Run(Call<UpdateInput> c) => await desk.UpdateAsync(c.Caller.Name, c.Client.Address, c.In.Stack, c.In.Commit, c.Ct);
+    protected override Error? Validate(UpdateInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<UpdateInput> c) => await desk.UpdateAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, false, c.Ct);
 }
 
-/// <summary>The guarded update: a guard container watches the new version and takes it back by itself.</summary>
+/// <summary>The guarded update: the app watches the new version and takes it back by itself.</summary>
 [Tool(Main = true)]
 public sealed class UpdateStackGuarded(DeployDesk desk) : Service<UpdateInput, DeployStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
-    protected override Error? Validate(UpdateInput input) => Checks.Stack(input.Stack) ?? Checks.Commit(input.Commit);
-    protected override async ValueTask<Result<DeployStarted>> Run(Call<UpdateInput> c) => await desk.GuardedAsync(c.Caller.Name, c.Client.Address, c.In.Stack, c.In.Commit, c.In.DumpTaken, c.Ct);
+    protected override Error? Validate(UpdateInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<UpdateInput> c) => await desk.GuardedAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, c.In.DumpTaken, false, c.Ct);
 }
 
-/// <summary>Puts the previous version of a stack back, under a guard.</summary>
+/// <summary>Puts the version before the one that runs back, under a guard.</summary>
 [Tool]
 public sealed class RollbackStack(DeployDesk desk) : Service<StackInput, DeployStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
-    protected override async ValueTask<Result<DeployStarted>> Run(Call<StackInput> c) => await desk.RollbackAsync(c.Caller.Name, c.Client.Address, c.In.Stack, c.Ct);
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<StackInput> c) => await desk.RollbackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct);
 }
 
 /// <summary>How a guarded update stands.</summary>
@@ -57,7 +67,7 @@ public sealed class DeployStatus(DeployDesk desk) : Service<JobInput, DeployStat
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
     protected override Error? Validate(JobInput input) => input.Job is null || input.Job.Length == 32 && input.Job.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f') ? null : Error.Invalid("invalid", "That is not a job id.");
-    protected override async ValueTask<Result<DeployState>> Run(Call<JobInput> c) => await desk.StatusAsync(c.Caller.Name, c.Client.Address, c.In.Job, c.Ct);
+    protected override ValueTask<Result<DeployState>> Run(Call<JobInput> c) => ValueTask.FromResult(desk.Status(c.In.Job));
 }
 
 /// <summary>Starts one container.</summary>
@@ -108,6 +118,6 @@ internal static class ContainerCalls
 internal static class Checks
 {
     public static Error? Stack(string? s) => s is { Length: > 0 and <= 63 } && s[0] is >= 'a' and <= 'z' or >= '0' and <= '9' && s.All(ch => ch is >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '-') ? null : Error.Invalid("invalid", "That is not a stack name.");
-    public static Error? Commit(string? s) => s is null || s.Length == 40 && s.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f') ? null : Error.Invalid("invalid", "That is not a commit.");
-    public static Error? Container(string? s) => FilterClient.NamePattern().IsMatch(s ?? "") ? null : Error.Invalid("invalid", "That is not a container name.");
+    public static Error? Version(int? v) => v is null or >= 1 ? null : Error.Invalid("invalid", "That is not a version.");
+    public static Error? Container(string? s) => EngineNames.IsPlain(s) ? null : Error.Invalid("invalid", "That is not a container name.");
 }

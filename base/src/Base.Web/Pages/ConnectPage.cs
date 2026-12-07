@@ -30,7 +30,7 @@ internal sealed class ConnectPage(ReadConnectedApp readApp, GrantConnect grant, 
     private (ConnectRequest? Request, string? Error) Read(PageContext c)
     {
         string? One(string name) => c.QueryOnce(name);
-        return ConnectRules.Check(One("app"), One("return"), One("want"), One("state"), One("code_challenge"), One("code_challenge_method"), options.Scopes, One("client_id"));
+        return ConnectRules.Check(One("app"), One("return"), One("want"), One("state"), One("code_challenge"), One("code_challenge_method"), options.Scopes, One("client_id"), One("newKey"));
     }
 
     public override async ValueTask Load(PageContext c)
@@ -92,6 +92,8 @@ internal sealed class ConnectPage(ReadConnectedApp readApp, GrantConnect grant, 
         {
             var known = _existing.RevokedAt is null ? "connect.known" : "connect.known_revoked";
             items.Add(new Notice("", new Say(known, ("name", _existing.Name))));
+            // the asking app wants the key renewed: say so, the old key stops (decision 369); without it the key is kept and only the rights grow
+            if (_request.NewKey && _existing.RevokedAt is null) items.Add(new Notice("warn", new T("connect.new_key")));
         }
         items.Add(new ProblemNotice(Form.Problem));
         if (_insecure)
@@ -116,8 +118,8 @@ internal sealed class ConnectPage(ReadConnectedApp readApp, GrantConnect grant, 
             form.Add(new FormSwitch("replace", "connect.replace", Form, false, "connect.replace_hint"));
         }
         form.Add(new El(Tag.Div,
-            new Button(_existing is null ? "connect.allow" : "connect.allow_again") { Name = "do", Value = "allow" },
-            new Button("connect.deny", ButtonKind.Quiet) { Name = "do", Value = "deny" }).Class("form-actions").Class("reverse"));
+            new Button(_existing is null ? "connect.allow" : "connect.allow_again") { Name = "do", Value = "allow", IconName = Ic.Check },
+            new Button("connect.deny", ButtonKind.Quiet) { Name = "do", Value = "deny", IconName = Ic.X }).Class("form-actions").Class("reverse"));
         // posts to this very address, query and all: the request is read again from it, and a step-up that comes back lands on the same page
         items.Add(new Form(_here, [.. form]));
         page.Add(new Card(null, [.. items]));

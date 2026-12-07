@@ -8,13 +8,18 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DockerApp.Tests;
 
 /// <summary>
-/// The actions on a started app with a stand-in filter (DESIGN 4.10): the step-up is asked before anything else is done, the security history gets its lines, a refusal of the filter is the outcome, one action runs at a time, and every
+/// The actions on a started app with a stand-in Docker engine (DESIGN 4.10): the step-up is asked before anything else is done, the security history gets its lines, a refusal is the outcome, one action runs at a time, and every
 /// page of V1 is written without an error. Needs the test database (BASE_TEST_DB).
 /// </summary>
 public class ActionTests
 {
-    private static async Task<AppKit> StartAsync(FakeFilter filter) =>
-        await AppKit.StartAsync(more: b => b.Configuration["DOCKER_FILTER_SOCKET"] = filter.Path);
+    private static async Task<AppKit> StartAsync(FakeEngine engine, string? protectedNames = null) =>
+        await AppKit.StartAsync(more: b =>
+        {
+            b.Configuration["DOCKER_SOCKET"] = engine.Path;
+            b.Configuration["DOCKER_SELF_ID"] = FakeEngine.SelfId;
+            if (protectedNames is not null) b.Configuration["DOCKER_PROTECTED"] = protectedNames;
+        });
 
     /// <summary>Runs a service the way a request does: the person's session, then the order of a call (permission, input, proof, work).</summary>
     private static async Task<Result<ActionId>> StartAsOwner(AppKit kit, string token, StartActionInput input)
@@ -37,8 +42,8 @@ public class ActionTests
         throw new TimeoutException("The action did not end.");
     }
 
-    /// <summary>The lines of the filter that start, stop or restart something (the watchers read from the start of the app; those are no writes).</summary>
-    private static string[] Writes(FakeFilter filter) => [.. filter.SeenCommands().Where(l => l.Contains("\"cmd\":\"container.") || l.Contains("\"cmd\":\"project."))];
+    /// <summary>The requests to the engine that start or stop something (the watchers read from the start of the app; those are no writes).</summary>
+    private static string[] Writes(FakeEngine engine) => engine.Writes();
 
     private static async Task LookAsync(AppKit kit)
     {
@@ -49,15 +54,15 @@ public class ActionTests
     [Fact]
     public async Task An_action_asks_for_a_fresh_proof_first_and_does_nothing_without_it()
     {
-        await using var filter = new FakeFilter();
-        await using var kit = await StartAsync(filter);
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         await LookAsync(kit);
-        filter.Seen.Clear();
+        engine.Clear();
 
         var refused = await StartAsOwner(kit, owner.Token, new StartActionInput("project", "restart", "demo"));
         Assert.Equal(StepUpRule.NeededCode, refused.Error!.Code);
-        Assert.Empty(Writes(filter));                                                           // not a line to the filter that changes anything
+        Assert.Empty(Writes(engine));                                                           // not a request to Docker that changes anything
         Assert.Empty(await kit.AuditAsync("docker.action"));                                    // and not a line in the history
         Assert.Null(kit.App.Services.GetRequiredService<ActionRunner>().Running);
 
@@ -65,27 +70,27 @@ public class ActionTests
         var started = await StartAsOwner(kit, owner.Token, new StartActionInput("project", "restart", "demo"));
         Assert.True(started.Ok, started.Error?.Code);
         await WaitDoneAsync(kit, started.Value.Id);
-        Assert.Contains("{\"cmd\":\"project.restart\",\"project\":\"demo\"}", filter.SeenCommands());
+        Assert.Equal(4, engine.Writes().Length);                                                   // stop two, start two
     }
 
     [Fact]
     public async Task A_wrong_input_is_refused_before_the_proof_is_asked_for_and_a_person_without_the_right_is_refused_first()
     {
-        await using var filter = new FakeFilter();
-        await using var kit = await StartAsync(filter);
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         foreach (var bad in new[] { new StartActionInput("project", "kill", "demo"), new StartActionInput("pod", "stop", "demo"), new StartActionInput("project", "stop", "../etc"), new StartActionInput("project", "stop", ""), new StartActionInput("project", "stop", "a b") })
             Assert.Equal("invalid", (await StartAsOwner(kit, owner.Token, bad)).Error!.Code);       // an invalid input says so: no proof is asked for it
         var nobody = await kit.AddPersonAsync("Test Nobody", "member");
         Assert.Equal(ErrorKind.Forbidden, (await StartAsOwner(kit, nobody.Token, new StartActionInput("project", "stop", "demo"))).Error!.Kind);
-        Assert.Empty(Writes(filter));
+        Assert.Empty(Writes(engine));
     }
 
     [Fact]
     public async Task A_confirmed_action_runs_the_steps_and_leaves_a_line_when_it_starts_and_when_it_ends()
     {
-        await using var filter = new FakeFilter();
-        await using var kit = await StartAsync(filter);
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         await kit.ConfirmAsync(owner.Id);
         await LookAsync(kit);
@@ -106,10 +111,10 @@ public class ActionTests
     }
 
     [Fact]
-    public async Task A_refusal_of_the_filter_is_the_outcome_and_the_history_says_so()
+    public async Task A_protected_container_is_refused_and_the_outcome_says_so_and_the_history_says_so()
     {
-        await using var filter = new FakeFilter { RefuseWrites = "protected" };
-        await using var kit = await StartAsync(filter);
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine, protectedNames: "demo-db-1");
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         await kit.ConfirmAsync(owner.Id);
         await LookAsync(kit);
@@ -125,24 +130,24 @@ public class ActionTests
     [Fact]
     public async Task An_action_for_something_that_is_not_on_the_machine_does_not_start_and_leaves_no_line()
     {
-        await using var filter = new FakeFilter();
-        await using var kit = await StartAsync(filter);
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         await kit.ConfirmAsync(owner.Id);
         await LookAsync(kit);
-        filter.Seen.Clear();
+        engine.Clear();
         Assert.Equal(ErrorKind.NotFound, (await StartAsOwner(kit, owner.Token, new StartActionInput("project", "stop", "nope"))).Error!.Kind);
         Assert.Equal(ErrorKind.NotFound, (await StartAsOwner(kit, owner.Token, new StartActionInput("container", "stop", "nope-1"))).Error!.Kind);
         Assert.Equal(ErrorKind.NotFound, (await StartAsOwner(kit, owner.Token, new StartActionInput("project", "stop", "apps"))).Error!.Kind);       // the stack of the family's own things is no Compose project
-        Assert.Empty(Writes(filter));
+        Assert.Empty(Writes(engine));
         Assert.Empty(await kit.AuditAsync("docker.action"));
     }
 
     [Fact]
     public async Task Only_one_action_runs_at_a_time()
     {
-        await using var filter = new FakeFilter { WriteDelay = TimeSpan.FromMilliseconds(700) };
-        await using var kit = await StartAsync(filter);
+        await using var engine = new FakeEngine { WriteDelay = TimeSpan.FromMilliseconds(700) };
+        await using var kit = await StartAsync(engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         await kit.ConfirmAsync(owner.Id);
         await LookAsync(kit);
@@ -158,8 +163,8 @@ public class ActionTests
     [Fact]
     public async Task An_unhealthy_container_after_a_start_is_a_failed_action()
     {
-        await using var filter = new FakeFilter { Health = "unhealthy" };
-        await using var kit = await StartAsync(filter);
+        await using var engine = new FakeEngine { Health = "unhealthy" };
+        await using var kit = await StartAsync(engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         await kit.ConfirmAsync(owner.Id);
         await LookAsync(kit);
@@ -172,8 +177,8 @@ public class ActionTests
     [Fact]
     public async Task Every_page_of_V1_is_written_with_its_numbers_and_no_text_of_docker_is_markup()
     {
-        await using var filter = new FakeFilter();
-        await using var kit = await StartAsync(filter);
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine);
         var admin = await kit.AddPersonAsync("Test Admin", "admin");
         await kit.ConfirmAsync(admin.Id);
         await LookAsync(kit);
@@ -222,11 +227,11 @@ public class ActionTests
     [Fact]
     public async Task A_person_who_may_not_read_the_app_gets_none_of_its_pages()
     {
-        await using var filter = new FakeFilter();
-        await using var kit = await StartAsync(filter);
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine);
         var nobody = await kit.AddPersonAsync("Test Nobody", "member");
         foreach (var url in new[] { "/", "/stacks/demo", "/containers/demo-web-1", "/updates", "/parts/machine", "/parts/containers/demo-web-1/logs", "/actions/" + new string('0', 32) })
             Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Get(url, nobody.Token), TestContext.Current.CancellationToken)).StatusCode);
-        Assert.DoesNotContain(filter.SeenCommands(), l => l.Contains("\"cmd\":\"logs"));          // nothing of a log is read for a person who may not read
+        Assert.DoesNotContain(engine.Requests(), l => l.Contains("/logs"));          // nothing of a log is read for a person who may not read
     }
 }

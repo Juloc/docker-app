@@ -6,7 +6,7 @@
     <StartupObject>DockerApp.DockerAppProgram</StartupObject>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Migrations\*.sql" LogicalName="migrations/docker-app/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Migrations\*.sql" LogicalName="migrations/app/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" WithCulture="false" />
     <!-- the app's own stylesheet: the base links it after its own files when it exists (COLOR-01: the app's colour is one variable in it) -->
     <EmbeddedResource Include="Assets\app.css" LogicalName="assets/app.css" />

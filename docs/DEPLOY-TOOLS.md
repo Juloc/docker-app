@@ -1,5 +1,7 @@
 # Deploy tools of the docker app: design
 
+> **Replaced (2026-12-07, [DECISIONS 66](DECISIONS.md)).** This page describes the V1 design with a separate deployer container (Python), a stack repository and a restore record in the deployer's volume. The deployer is gone: the app runs `docker compose` itself (`Integrations/Docker/ComposeCli`), keeps stacks and their versions in its own tables, checks a Compose file in C# (`Logic/Stacks/ComposeCheck`) and runs the guard as a task of its own (`DeployDesk`). Read the rules of sections 3 to 7 as the intent; the places (signed jobs, the socket, the repository, `deployer.py`) no longer exist. The tool names and limits stay.
+
 Status: design, V1 built on the branch `claude/deploy-tools` (services and the deployer, no pages; nothing deployed, the stack repo untouched). Second version, 2026-12-03. Owner's decisions: the docker app gets deploy tools on its tool door for the JulOS chief, freed for the chief's key, and **"our Docker app is meant to replace Dockhand"**. So the app deploys stacks itself, and Dockhand can be switched off later. The protected core can never be stopped or updated through the tools.
 
 Read with [DESIGN.md](DESIGN.md) (4 the filter, 7 the core program), [DECISIONS.md](DECISIONS.md) 33 to 39 and `base/RULES.md` TOOL-01 to TOOL-05.

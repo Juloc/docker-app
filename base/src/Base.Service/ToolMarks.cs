@@ -133,6 +133,15 @@ public static class ToolMarks
             if (Types(undo).In != typeof(Guid)) throw new InvalidOperationException($"The undo {undo.Name} of {t.Name} must take one Guid, the id the call of {t.Name} is recorded with.");
             if (!NamesAnId(t)) throw new InvalidOperationException($"The service {t.Name} names an undo but gives no id: it must answer with a Guid (or a record with a Guid Id) or take a Guid (or a record with a Guid Id), so the history can name what was done.");
         }
+        if (info.Restore is { } restore)
+        {
+            if (!IsTool(t)) throw new InvalidOperationException($"The service {t.Name} names a restore but is not a [Tool]: only a tool is archived by the tool door.");
+            if (info.Op != Op.Write) throw new InvalidOperationException($"The service {t.Name} names a restore but is no write: it must archive what it deletes inside its own transaction.");
+            var found = all.FirstOrDefault(s => s.GetType() == restore) ?? throw new InvalidOperationException($"The restore {restore.Name} of {t.Name} is no service of this app.");
+            if (found.Info.Op != Op.Write || found.Info.Area is not (Area.User or Area.Admin)) throw new InvalidOperationException($"The restore {restore.Name} of {t.Name} must be a write service of the area User or Admin (the person runs it from the page, with their own permission).");
+            if (restore.GetCustomAttribute<NoToolAttribute>(false) is null || IsTool(restore)) throw new InvalidOperationException($"The restore {restore.Name} of {t.Name} must be [NoTool]: an AI never restores for itself (TOOL-06).");
+            if (Types(restore) != (typeof(AiArchived), typeof(None))) throw new InvalidOperationException($"The restore {restore.Name} of {t.Name} must be a Service<AiArchived, None>: it takes the archived row and puts it back.");
+        }
         if (info.Preview is { } preview)
         {
             if (info.Op == Op.Read) throw new InvalidOperationException($"The service {t.Name} is a read and names a preview: a read changes nothing.");

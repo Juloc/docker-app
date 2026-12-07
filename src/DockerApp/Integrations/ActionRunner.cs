@@ -1,19 +1,19 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
-using System.Text.Json;
 using Base.Accounts;
 using Base.Web;
 using DockerApp.Actions;
+using DockerApp.Docker;
 using DockerApp.Machine;
 
 namespace DockerApp;
 
 /// <summary>
-/// Runs an action (start, stop or restart of one container or one Compose project) as a background job and keeps it for an hour for its page (DECISIONS 37). One at a time: the filter allows one writing command at a time too. The step-up is
-/// asked by the service that starts it (<c>StartAction</c>), never here. Before anything is sent to the filter a line goes to the security history (who, what), and when the action ends another one says how it ended; a line that cannot be written
+/// Runs an action (start, stop or restart of one container or one Compose project) as a background job and keeps it for an hour for its page (DECISIONS 37). One at a time: the engine layer allows one writing command at a time too. The step-up is
+/// asked by the service that starts it (<c>StartAction</c>), never here. Before anything is sent to Docker a line goes to the security history (who, what), and when the action ends another one says how it ended; a line that cannot be written
 /// stops the action before it starts. The steps are told to the live page of the job (<see cref="LiveNames.RegionAction"/>).
 /// </summary>
-public sealed class ActionRunner(FilterClient filter, MachineSnapshot machine, AuditStore audit, LiveHub hub, TimeProvider time, ILogger<ActionRunner> log, IHostApplicationLifetime lifetime)
+public sealed class ActionRunner(DockerAccess docker, MachineSnapshot machine, AuditStore audit, LiveHub hub, TimeProvider time, ILogger<ActionRunner> log, IHostApplicationLifetime lifetime)
 {
     public const int KeepJobs = 20;
     private static readonly TimeSpan KeepFor = TimeSpan.FromHours(1), Poll = TimeSpan.FromSeconds(2);
@@ -45,11 +45,11 @@ public sealed class ActionRunner(FilterClient filter, MachineSnapshot machine, A
 
     /// <summary>
     /// Starts an action: the id of its job, or a fixed code ("bad_value", "not_found" when no such container or stack is known, "busy" when one is running, "audit" when the line of the security history could not be written). The machine as it was last seen
-    /// names the containers; the filter checks again by itself (and refuses what is protected).
+    /// names the containers; the access layer checks again by itself (and refuses what is protected).
     /// </summary>
     public async Task<(string? Id, string? Code)> StartAsync(string person, string? address, string scope, string verb, string target, CancellationToken ct)
     {
-        if (!ActionPlan.Scopes.Contains(scope) || !ActionPlan.Verbs.Contains(verb) || !FilterClient.NamePattern().IsMatch(target)) return (null, "bad_value");
+        if (!ActionPlan.Scopes.Contains(scope) || !ActionPlan.Verbs.Contains(verb) || !EngineNames.IsPlain(target)) return (null, "bad_value");
         var view = machine.Current;
         IReadOnlyList<string> names = scope == "project"
             ? target == StackMath.Apps ? [] : StackMath.Find(view, target)?.Containers.Select(c => c.Name).ToList() ?? []
@@ -101,9 +101,9 @@ public sealed class ActionRunner(FilterClient filter, MachineSnapshot machine, A
         var stop = lifetime.ApplicationStopping;
         try
         {
-            var answer = await filter.ActAsync(job.Scope, job.Verb, job.Target, p => Progress(job, p), stop);
+            var answer = await docker.ActAsync(job.Scope, job.Verb, job.Target, p => Progress(job, p), stop);
             if (!answer.Ok) { Fail(job, answer.Code); return; }
-            var failed = ActionPlan.FailedOf(answer.Data);
+            var failed = answer.Failed;
             lock (job.Gate) job.Steps = ActionPlan.Finish(job.Steps, failed, job.Names);
             Tell(job);
             if (failed.Count > 0) { Fail(job, "failed", keepSteps: true); return; }
@@ -122,11 +122,10 @@ public sealed class ActionRunner(FilterClient filter, MachineSnapshot machine, A
         }
     }
 
-    private void Progress(Job job, JsonElement p)
+    private void Progress(Job job, ActionProgress p)
     {
-        string Text(string n) => p.TryGetProperty(n, out var x) && x.ValueKind == JsonValueKind.String ? x.GetString()! : "";
-        var (phase, name, state) = (Text("phase"), Text("name"), Text("state"));
-        if (!FilterClient.NamePattern().IsMatch(name)) return;                // a name that is no plain name is not shown
+        var (phase, name, state) = (p.Phase, p.Name, p.State);
+        if (!EngineNames.IsPlain(name)) return;                               // a name that is no plain name is not shown
         lock (job.Gate)
         {
             job.Steps = ActionPlan.Progress(job.Steps, phase, name, state);

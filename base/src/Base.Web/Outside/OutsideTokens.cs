@@ -1,0 +1,85 @@
+using System.Collections.Concurrent;
+using Base.Accounts;
+
+namespace Base.Web;
+
+/// <summary>What <see cref="OutsideTokens.RejectedAsync"/> tells the app after the provider answered 401 to a token.</summary>
+public enum OutsideRejection
+{
+    /// <summary>The token was old (another caller refreshed already) or this is the first 401: ask <see cref="OutsideTokens.AccessTokenAsync"/> for a fresh one and try once more.</summary>
+    Retry,
+
+    /// <summary>A second 401 on a fresh token: the connection is <c>needs_reconnect</c> now and nothing more is tried for this person until they connect again.</summary>
+    Reconnect,
+}
+
+/// <summary>
+/// The access token of a person at a provider, for the workers of an app (decision 367): <c>await tokens.AccessTokenAsync(person, "google", ct)</c>. It is refreshed when it runs out in less than two minutes, one refresh at a time per person and provider (two
+/// calls at once do not both ask the provider). A refresh token the provider refuses (<c>invalid_grant</c>: revoked, unused too long) sets the connection to <c>needs_reconnect</c>; so does a SECOND 401 of the provider on a token made after the first
+/// (<see cref="RejectedAsync"/>). The token goes to server code only: never to a response, a log or an address.
+/// </summary>
+public sealed class OutsideTokens(OutsideStore store, OutsideClient client, OutsideRegistry registry, TimeProvider clock)
+{
+    private readonly ConcurrentDictionary<(Guid, string), SemaphoreSlim> _locks = new();
+
+    /// <summary>
+    /// The access token, or null when there is nothing to use: not connected, <c>needs_reconnect</c>, or the provider is not named by the app. Throws <see cref="OutsideException"/> (class <see cref="OutsideFailure.Unavailable"/> or other) when the provider could not be
+    /// asked right now, so the worker backs off and tries later; the connection stays as it is.
+    /// </summary>
+    public async Task<string?> AccessTokenAsync(Guid userId, string provider, CancellationToken ct)
+    {
+        if (registry.Find(provider) is not { } p) return null;
+        var row = await store.GetAsync(userId, provider, ct);
+        if (row is { State: OutsideState.Connected, RefreshToken: null }) { await store.SetStateAsync(userId, provider, row.Generation, OutsideState.NeedsReconnect, "token_unreadable", ct); return null; }     // sealed under another key: a lost token
+        if (row is not { Usable: true }) return null;
+        if (Fresh(row)) return row.AccessToken;
+        var gate = _locks.GetOrAdd((userId, provider), _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            row = await store.GetAsync(userId, provider, ct);                 // another caller may have refreshed while we waited
+            if (row is not { Usable: true }) return null;
+            if (Fresh(row)) return row.AccessToken;
+            if (await store.GetClientAsync(provider, ct) is not { } cl) { await store.SetStateAsync(userId, provider, row.Generation, OutsideState.NeedsReconnect, "client_missing", ct); return null; }
+            try
+            {
+                var t = await client.RefreshAsync(p, cl.ClientId, cl.ClientSecret, row.RefreshToken!, ct);
+                // kept only while the row is still the connect this refresh began under; a provider that rotates refresh tokens sends a new one, which replaces the old
+                if (await store.SaveAccessAsync(userId, provider, row.Generation, t.AccessToken, clock.GetUtcNow().AddSeconds(t.ExpiresIn), t.RefreshToken, ct)) return t.AccessToken;
+                // a reconnect (or a disconnect) came in while the provider was asked: what this refresh made belongs to the old connect and is not kept; the caller gets what the new one holds
+                return await store.GetAsync(userId, provider, ct) is { Usable: true } now && Fresh(now) ? now.AccessToken : null;
+            }
+            catch (OutsideException e) when (e.Failure == OutsideFailure.InvalidGrant)
+            {
+                await store.SetStateAsync(userId, provider, row.Generation, OutsideState.NeedsReconnect, "invalid_grant", ct);
+                return null;
+            }
+        }
+        finally { gate.Release(); }
+    }
+
+    /// <summary>
+    /// The app tells that the provider answered 401 to <paramref name="rejectedToken"/>. When that token is not the saved one any more, another caller refreshed already: <see cref="OutsideRejection.Retry"/>. The first 401 marks the saved token as run out (the next
+    /// <see cref="AccessTokenAsync"/> refreshes) and says Retry; a second one within ten minutes, on the token made after the first, ends the connection (<see cref="OutsideRejection.Reconnect"/>).
+    /// </summary>
+    public async Task<OutsideRejection> RejectedAsync(Guid userId, string provider, string rejectedToken, CancellationToken ct)
+    {
+        var gate = _locks.GetOrAdd((userId, provider), _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            if (await store.GetAsync(userId, provider, ct) is not { State: OutsideState.Connected } row) return OutsideRejection.Reconnect;
+            if (!string.Equals(row.AccessToken, rejectedToken, StringComparison.Ordinal)) return OutsideRejection.Retry;
+            if (row.RejectedAt is { } first && clock.GetUtcNow() - first < OutsideRules.SecondRejection)
+            {
+                await store.SetStateAsync(userId, provider, row.Generation, OutsideState.NeedsReconnect, "unauthorized", ct);
+                return OutsideRejection.Reconnect;
+            }
+            await store.RejectAccessAsync(userId, provider, row.Generation, ct);
+            return OutsideRejection.Retry;
+        }
+        finally { gate.Release(); }
+    }
+
+    private bool Fresh(OutsideAccountRow row) => row.AccessToken is { Length: > 0 } && row.AccessExpiresAt is { } e && e > clock.GetUtcNow().AddMinutes(2);
+}

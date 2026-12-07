@@ -34,11 +34,12 @@ public sealed class SessionStore(NpgsqlDataSource db)
     internal static readonly string Valid = $"s.created_at > now() - interval '{MaxDays} days' and s.last_seen > now() - interval '{IdleDays} days' and u.state = 'active' and (u.totp_confirmed or u.hub_sub is not null)";
 
     /// <param name="confirmedAt">when the person last proved who they are (AUTH-15): the time of a sign-in with password and code, or the hub's <c>auth_time</c></param>
-    public async Task<string> CreateAsync(Guid userId, string? ip, string? userAgent, CancellationToken ct = default, string? hubSid = null, string? hubHint = null, DateTimeOffset? confirmedAt = null)
+    /// <param name="strength">how the session began: <see cref="PasskeyRules.Password"/> (also the hub, a recovery code, the setup) or <see cref="PasskeyRules.Passkey"/> (AUTH-17)</param>
+    public async Task<string> CreateAsync(Guid userId, string? ip, string? userAgent, CancellationToken ct = default, string? hubSid = null, string? hubHint = null, DateTimeOffset? confirmedAt = null, string strength = PasskeyRules.Password)
     {
         var token = SessionTokens.New();
-        await db.ExecAsync("insert into sessions (id, hash, user_id, created_at, last_seen, rotated_at, user_agent, ip, hub_sid, hub_hint, confirmed_at, form_token) values ($1, $2, $3, now(), now(), now(), $4, $5, $6, $7, $8, $9)", ct,
-            Ids.New(), SessionTokens.Hash(token), userId, userAgent is { Length: > 200 } ? userAgent[..200] : userAgent, ip, hubSid, hubHint, confirmedAt, Ids.Token(32));
+        await db.ExecAsync("insert into sessions (id, hash, user_id, created_at, last_seen, rotated_at, user_agent, ip, hub_sid, hub_hint, confirmed_at, form_token, strength) values ($1, $2, $3, now(), now(), now(), $4, $5, $6, $7, $8, $9, $10)", ct,
+            Ids.New(), SessionTokens.Hash(token), userId, userAgent is { Length: > 200 } ? userAgent[..200] : userAgent, ip, hubSid, hubHint, confirmedAt, Ids.Token(32), strength);
         return token;
     }
 
@@ -97,6 +98,10 @@ public sealed class SessionStore(NpgsqlDataSource db)
 
     public Task<int> DeleteOthersAsync(Guid userId, Guid keepId, CancellationToken ct = default) =>
         db.ExecAsync("delete from sessions where user_id = $1 and id <> $2", ct, userId, keepId);
+
+    /// <summary>Ends the sessions of a person that began with <paramref name="strength"/> except the one named: removing a passkey ends the other passkey sessions, so a stolen device does not stay signed in (AUTH-17).</summary>
+    public Task<int> DeleteByStrengthAsync(Guid userId, string strength, Guid keepId, CancellationToken ct = default) =>
+        db.ExecAsync("delete from sessions where user_id = $1 and strength = $2 and id <> $3", ct, userId, strength, keepId);
 
     public async Task<IReadOnlyList<SessionListItem>> ListAsync(Guid userId, Guid currentId, CancellationToken ct = default) =>
         await db.QueryAsync(ListSql, r => ReadItem(r, currentId), ct, userId);

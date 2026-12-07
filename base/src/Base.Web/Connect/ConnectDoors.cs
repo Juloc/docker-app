@@ -16,7 +16,14 @@ public static class ConnectPaths
 }
 
 /// <summary>The body of the exchange: names follow OAuth (snake case). Anything else in the body is ignored.</summary>
-internal sealed record ConnectTokenBody(string? Code, [property: JsonPropertyName("code_verifier")] string? CodeVerifier, string? Return);
+internal sealed record ConnectTokenBody(string? Code, [property: JsonPropertyName("code_verifier")] string? CodeVerifier, string? Return, JsonElement? KeyKeep = null)
+{
+    /// <summary>
+    /// The compatibility marker <c>keyKeep=1</c> (decision 369): the asking app knows that a granter may keep its key and sends the key it holds as Bearer. Absent (or null) is no marker; <c>"1"</c> or <c>1</c> is the marker; anything else is not a valid request.
+    /// </summary>
+    public (bool Valid, bool Marker) Keep => KeyKeep is not { } k || k.ValueKind == JsonValueKind.Null ? (true, false)
+        : k.ValueKind == JsonValueKind.String && k.GetString() == "1" || k.ValueKind == JsonValueKind.Number && k.GetRawText() == "1" ? (true, true) : (false, false);
+}
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(ConnectTokenBody))]
@@ -26,7 +33,7 @@ internal sealed partial class ConnectJson : JsonSerializerContext;
 /// The two doors of the connect protocol that answer without a session (CONTRACT-03, SEC-03), mapped only for an app that offers connect (<c>BaseAppOptions.Connect</c>), both from the server of another app, so no Origin, no form token and no cookie:
 /// <list type="bullet">
 /// <item><c>POST /api/connect/token</c>: the exchange. The one-time code, its verifier (PKCE S256) and the return address it was bound to are the proof. Wrong tries are counted per address and the address is blocked (<c>429 rate_limited</c> with
-/// <c>Retry-After</c>) BEFORE anything is compared, so a blocked address does not get through even with the right code. <c>200 {appId, scopes, key, base, signin}</c> once; <c>400 invalid_grant</c> for a wrong verifier, a wrong return address, an old or a
+/// <c>Retry-After</c>) BEFORE anything is compared, so a blocked address does not get through even with the right code. <c>200 {appId, scopes, key, base, signin}</c> once, or <c>{appId, scopes, keyKept: true, base, signin}</c> when the asking app sent the marker <c>keyKeep=1</c> and, as Bearer, the live key of this origin (decision 369: the key is kept and rights are added; any other exchange makes a fresh key); <c>400 invalid_grant</c> for a wrong verifier, a wrong return address, an old or a
 /// used code; <c>400 invalid_request</c> for a body that is not one (it does not count against the limit).</item>
 /// <item><c>DELETE /api/connect/me</c>: the app unlinks itself with its key as Bearer: <c>204</c>, the key is revoked; <c>401 invalid_key</c> for any other value (counted per address, in the bucket the app's own doors use for wrong keys).</item>
 /// </list>
@@ -40,7 +47,7 @@ internal static class ConnectDoors
     /// <summary>How many requests of one address may be at the door at the same moment.</summary>
     private const int MaxRunning = 4;
 
-    private static readonly string[] ReservedFields = ["appid", "scopes", "key", "base"];
+    private static readonly string[] ReservedFields = ["appid", "scopes", "key", "keykept", "base"];
 
     public static void MapConnectDoors(this IEndpointRouteBuilder app)
     {
@@ -104,7 +111,16 @@ internal static class ConnectDoors
             await Problem(ctx, StatusCodes.Status400BadRequest, "invalid_request", "Expected {code, code_verifier, return}.");
             return;
         }
-        var result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<RedeemConnect>(), new ConnectRedeemInput(body.Code, body.CodeVerifier, body.Return), ctx.RequestAborted);
+        // a marker that is not exactly 1 is a mistake of the app, like a broken body: invalid_request, nothing is compared, no wrong try is counted
+        var (valid, marker) = body.Keep;
+        if (!valid)
+        {
+            await Problem(ctx, StatusCodes.Status400BadRequest, "invalid_request", "keyKeep: 1, or left out.");
+            return;
+        }
+        // the key the app says it holds travels only in Authorization, and only with the marker; the granter keeps its key only when it is the live key of this origin, else it makes a fresh one
+        var held = marker ? ConnectedApps.BearerOf(ctx.Request) : null;
+        var result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<RedeemConnect>(), new ConnectRedeemInput(body.Code, body.CodeVerifier, body.Return, held), ctx.RequestAborted);
         if (!result.Ok)
         {
             if (result.Error!.Code == "invalid_grant")
@@ -121,8 +137,12 @@ internal static class ConnectDoors
     private static async Task WriteGranted(HttpContext ctx, ConnectRedeemed granted, ConnectOptions options)
     {
         IReadOnlyDictionary<string, JsonNode?>? extra = null;
-        try { extra = options.Extra?.Invoke(granted.App); }
-        catch (Exception e) when (e is not OperationCanceledException) { extra = null; }       // a hook that fails never loses the key the person just allowed: the answer has the fields of the protocol
+        try
+        {
+            extra = options.ExtraForAsync is { } forKeyAsync ? await forKeyAsync(granted.App, !granted.KeyKept, ctx.RequestAborted)
+                : options.ExtraFor is { } forKey ? forKey(granted.App, !granted.KeyKept) : options.Extra?.Invoke(granted.App);
+        }
+        catch (Exception) when (!ctx.RequestAborted.IsCancellationRequested) { extra = null; }       // a hook that fails never loses the key the person just allowed: the answer has the fields of the protocol
 
         ctx.Response.StatusCode = StatusCodes.Status200OK;
         ctx.Response.ContentType = "application/json; charset=utf-8";
@@ -135,7 +155,8 @@ internal static class ConnectDoors
             w.WriteStartArray("scopes");
             foreach (var s in granted.Scopes) w.WriteStringValue(s);
             w.WriteEndArray();
-            w.WriteString("key", granted.Key);
+            // the key only when this exchange made one; a kept key is never sent again (decision 369)
+            if (granted.Key is not null) w.WriteString("key", granted.Key); else w.WriteBoolean("keyKept", true);
             w.WriteString("base", granted.Base);
             var signin = extra is not null && extra.TryGetValue("signin", out var given) ? given : null;
             w.WritePropertyName("signin");
@@ -162,7 +183,15 @@ internal static class ConnectDoors
         if (!limiter.TryBegin(key, MaxRunning)) { await Problem(ctx, StatusCodes.Status429TooManyRequests, "rate_limited", "Too many requests at the same moment. Try again.", 1); return; }
         try
         {
-            var result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<UnlinkConnect>(), ConnectedApps.BearerOf(ctx.Request) ?? "", ctx.RequestAborted);
+            Result<ConnectedApp> result;
+            try { result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<UnlinkConnect>(), ConnectedApps.BearerOf(ctx.Request) ?? "", ctx.RequestAborted); }
+            catch (Exception e) when (!ctx.RequestAborted.IsCancellationRequested)
+            {
+                // the change was undone (a hook of the granter failed): the app is told plainly, and may try again
+                ctx.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("Base.Connect").LogError(e, "Unlinking a connected app failed and was undone.");
+                await Problem(ctx, StatusCodes.Status500InternalServerError, "server_error", "The key could not be taken back. Try again.");
+                return;
+            }
             if (!result.Ok)
             {
                 if (limiter.Wait(key) > TimeSpan.Zero) { await Limited(ctx, key); return; }

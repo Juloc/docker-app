@@ -5,9 +5,9 @@ namespace Base.Service;
 
 /// <summary>
 /// Work done inside the transaction of ONE write service of a request, set through <see cref="RequestScope.NextWrite"/> (decision 352). <see cref="Before"/> runs after the check that the session or token still holds (AUTH-12) and before the service: an <see cref="Error"/> it returns
-/// is the result of the call, the service does not run and the transaction is rolled back. <see cref="After"/> runs when the service succeeded and before the commit, with the caller and the service's output; when it throws, the whole write is rolled back.
+/// is the result of the call, the service does not run and the transaction is rolled back. <see cref="Journal"/> is what the service records through <see cref="Call{TIn}.Changed"/> and <see cref="Call{TIn}.Archive"/> (TOOL-06); <see cref="After"/> runs when the service succeeded and before the commit, with the caller and the service's output; when it throws, the whole write is rolled back.
 /// </summary>
-public sealed record WriteHooks(Func<SqlTx, Caller, object?, CancellationToken, ValueTask>? After = null, Func<SqlTx, Caller, CancellationToken, ValueTask<Error?>>? Before = null);
+public sealed record WriteHooks(Func<SqlTx, Caller, object?, CancellationToken, ValueTask>? After = null, Func<SqlTx, Caller, CancellationToken, ValueTask<Error?>>? Before = null, AiChangeJournal? Journal = null);
 
 /// <summary>
 /// One per request, made by the framework (scoped in DI). It resolves the caller once, owns the request's read scope and counts what the request
@@ -178,7 +178,7 @@ public sealed class RequestScope(DataSources data, ICallerReader callers, ISessi
             else if (caller is not null && hooks?.Before is { } before && await before(tx, caller, ct) is { } refused) result = refused;
             else
             {
-                result = await service.Execute(new Call<TIn>(input, caller, tx, ct, Client));
+                result = await service.Execute(new Call<TIn>(input, caller, tx, ct, Client).WithJournal(hooks?.Journal));
                 // what the caller of this call wants written with the change, in the same transaction (an exception here rolls the change back too)
                 if (result.Ok && caller is not null && hooks?.After is { } after) await after(tx, caller, result.Value, ct);
             }

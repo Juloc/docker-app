@@ -164,7 +164,7 @@ public sealed record PersonWithHistory(PersonListed Person, IReadOnlyList<AuditE
 
 /// <summary>
 /// The page read of the security history of one person (the newest 50 entries, AUTH-10) for the administrator: the person (as the list shows them) and their history travel as ONE batch, so the page is one call and two trips; "no such person"
-/// when the id is none. The history is found by the name inside the statement, so it needs no second round to learn it. Never a secret in it (AUTH-10).
+/// when the id is none. The history is found by the id of the person, never by the name (decision 382). Never a secret in it (AUTH-10).
 /// </summary>
 [NoTool("a service of the accounts is never a tool (TOOL-04)")]
 public sealed class ReadPersonWithHistory(TimeProvider clock) : Service<Guid, PersonWithHistory>

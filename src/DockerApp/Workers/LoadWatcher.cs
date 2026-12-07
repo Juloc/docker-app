@@ -1,7 +1,7 @@
 namespace DockerApp;
 
 /// <summary>
-/// Looks at the load through the filter: every 5 seconds while somebody has looked at a page in the last ten minutes, every minute otherwise (so the ten minutes of the small chart are there when a page is opened). Nothing is written anywhere.
+/// Looks at the load: every 5 seconds while somebody has looked at a page in the last ten minutes, every minute otherwise (so the ten minutes of the small chart are there when a page is opened). Nothing is written anywhere.
 /// </summary>
 public sealed class LoadWatcher(LoadSnapshot snapshot, ILogger<LoadWatcher> log) : BackgroundService
 {

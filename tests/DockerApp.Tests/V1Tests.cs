@@ -1,17 +1,17 @@
 using System.Text.Json;
 using DockerApp.Actions;
+using DockerApp.Docker;
 using DockerApp.Machine;
 using DockerApp.Updates;
-using Microsoft.Extensions.Configuration;
 
 namespace DockerApp.Tests;
 
-/// <summary>The pure logic of V1 (DESIGN 4.10): the load into rates and history, the steps of an action, the rules for stacks and updates, and what the client sends to the filter. No Docker, no database.</summary>
+/// <summary>The pure logic of V1 (DESIGN 4.10): the load into rates and history, the steps of an action, the rules for stacks and updates, and the log decoder. No Docker, no database.</summary>
 public class V1Tests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 3, 12, 0, 0, TimeSpan.Zero);
 
-    private static FilterAnswer Answer(string json) => new(true, "ok", JsonDocument.Parse(json).RootElement.Clone());
+    private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
 
     private static ContainerRow Row(string name, string state = "running", string health = "none", int exit = 0, CatalogHint? catalog = null, DateTimeOffset? started = null, string? image = "x/y:1") =>
         new("id", name, "demo", "svc", null, image, state, state == "running", health, exit, false, 0, started, [], null, catalog ?? CatalogHint.None);
@@ -19,15 +19,14 @@ public class V1Tests
     // ---- the load
 
     [Fact]
-    public void The_filters_stats_become_raw_numbers_and_a_wrong_kind_counts_as_zero()
+    public void Dockers_stats_become_raw_numbers_and_a_wrong_kind_counts_as_zero()
     {
-        var look = LoadMath.Parse(Answer("""{"containers":[{"name":"a","cpu_tenths":153,"mem_used":100,"mem_limit":200,"net_rx":5,"net_tx":6,"io_read":7,"io_write":"x"},{"name":3},"junk"],"host":{"cpus":4,"mem_total":1000,"disk_total":10,"disk_free":4}}"""), Now)!;
-        var a = Assert.Single(look.Containers);
-        Assert.Equal(("a", 153L, 100L, 5L, 6L, 7L, 0L), (a.Name, a.CpuTenths, a.MemUsed, a.NetRx, a.NetTx, a.IoRead, a.IoWrite));
-        Assert.Equal((4, 1000L), (look.Host.Cpus, look.Host.MemTotal));
-        Assert.Equal(60, look.Host.DiskPercent);
-        Assert.Null(LoadMath.Parse(new FilterAnswer(false, "unreachable", default), Now));
-        Assert.Empty(LoadMath.Parse(Answer("""{"containers":"no"}"""), Now)!.Containers);
+        var a = EngineParse.Stats(Json("""{"cpu_stats":{"cpu_usage":{"total_usage":1050000},"system_cpu_usage":11000000,"online_cpus":2},"precpu_stats":{"cpu_usage":{"total_usage":1000000},"system_cpu_usage":10000000},"memory_stats":{"usage":314572800,"limit":1073741824,"stats":{"inactive_file":104857600}},"networks":{"eth0":{"rx_bytes":1000,"tx_bytes":500},"eth1":{"rx_bytes":1,"tx_bytes":"x"}},"blkio_stats":{"io_service_bytes_recursive":[{"op":"read","value":4096},{"op":"Write","value":1024},{"op":"Total","value":5},"junk"]}}"""), "a");
+        Assert.Equal(("a", 100L, 209715200L, 1073741824L, 1001L, 500L, 4096L, 1024L), (a.Name, a.CpuTenths, a.MemUsed, a.MemLimit, a.NetRx, a.NetTx, a.IoRead, a.IoWrite));
+        Assert.Equal(new RawLoad("b", 0, 0, 0, 0, 0, 0, 0), EngineParse.Stats(Json("""{"cpu_stats":"no","memory_stats":{"usage":"x"},"networks":[1]}"""), "b"));
+        // a container that used more than the machine has is the whole machine, never more
+        Assert.Equal(2000L, EngineParse.Stats(Json("""{"cpu_stats":{"cpu_usage":{"total_usage":1500},"system_cpu_usage":1000,"online_cpus":2},"precpu_stats":{"cpu_usage":{"total_usage":0},"system_cpu_usage":0}}"""), "c").CpuTenths);
+        Assert.Equal(60, new HostLoad(4, 1000, 10, 4).DiskPercent);
     }
 
     [Theory]
@@ -142,7 +141,7 @@ public class V1Tests
     }
 
     [Fact]
-    public void The_filters_progress_moves_the_steps_and_a_later_phase_finishes_the_earlier_one()
+    public void The_progress_moves_the_steps_and_a_later_phase_finishes_the_earlier_one()
     {
         var steps = ActionPlan.NewSteps("restart");
         steps = ActionPlan.Progress(steps, "stop", "web-1", "begin");
@@ -161,7 +160,7 @@ public class V1Tests
     }
 
     [Fact]
-    public void The_last_line_of_the_filter_finishes_the_steps_and_marks_the_ones_with_a_failed_container()
+    public void The_last_line_finishes_the_steps_and_marks_the_ones_with_a_failed_container()
     {
         var steps = ActionPlan.Progress(ActionPlan.Progress(ActionPlan.NewSteps("restart"), "stop", "a", "done"), "start", "a", "done");
         var done = ActionPlan.Finish(steps, [], ["a"]);
@@ -169,8 +168,6 @@ public class V1Tests
         var failed = ActionPlan.Finish(steps, ["a"], ["a"]);
         Assert.Equal((StepState.Failed, StepState.Failed), (failed[0].State, failed[1].State));
         Assert.Equal("a, b", ActionPlan.Finish(ActionPlan.NewSteps("stop"), [], ["a", "b"])[0].Detail);                      // nothing reported: the names of the action
-        Assert.Equal(["x", "y"], ActionPlan.FailedOf(JsonDocument.Parse("""{"failed":["x",3,"y"]}""").RootElement));
-        Assert.Empty(ActionPlan.FailedOf(JsonDocument.Parse("""{"failed":"no"}""").RootElement));
     }
 
     [Fact]
@@ -200,81 +197,57 @@ public class V1Tests
     [Theory]
     [InlineData("ok", "ok")]
     [InlineData("protected", "protected")]
-    [InlineData("anything the filter might say", "other")]
+    [InlineData("anything Docker might say", "other")]
     [InlineData("<script>", "other")]
     public void An_outcome_is_a_word_from_a_closed_set(string code, string word) => Assert.Equal(word, ActionPlan.Word(code));
 
-    // ---- what the client sends
+    // ---- the log stream
 
-    private static FilterClient Client(string socket) => new(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["DOCKER_FILTER_SOCKET"] = socket }).Build());
-
-    [Fact]
-    public async Task A_name_that_is_not_a_plain_name_never_reaches_the_filter()
+    private static byte[] Frame(int stream, string text)
     {
-        await using var filter = new FakeFilter();
-        var client = Client(filter.Path);
-        foreach (var bad in new[] { "", "a b", "../x", "x;y", "a\"b", "a\nb", "ok\n", "-x", new string('a', 129), "ä" })
-        {
-            Assert.Equal("bad_value", (await client.ActAsync("container", "stop", bad, _ => { }, default)).Code);
-            Assert.Equal("bad_value", (await client.LogsAsync(bad, 10, false, default)).Code);
-            Assert.Equal("bad_value", (await client.FollowAsync(bad, 10, false, _ => { }, default)).Code);
-        }
-        foreach (var (scope, verb) in new[] { ("pod", "stop"), ("container", "kill"), ("container", "remove"), ("project", "exec"), ("", "") })
-            Assert.Equal("bad_value", (await client.ActAsync(scope, verb, "ok", _ => { }, default)).Code);
-        Assert.Equal("bad_value", (await client.LogsAsync("ok", 0, false, default)).Code);
-        Assert.Equal("bad_value", (await client.LogsAsync("ok", 201, false, default)).Code);
-        Assert.Equal("bad_value", (await client.FollowAsync("ok", 201, false, _ => { }, default)).Code);
-        Assert.Empty(filter.SeenCommands());
+        var data = System.Text.Encoding.UTF8.GetBytes(text);
+        return [(byte)stream, 0, 0, 0, (byte)(data.Length >> 24), (byte)(data.Length >> 16), (byte)(data.Length >> 8), (byte)data.Length, .. data];
+    }
+
+    private static List<LogLine> Decode(Action<LogDecoder> feed, bool finish = true)
+    {
+        var lines = new List<LogLine>();
+        var decoder = new LogDecoder(lines.Add);
+        feed(decoder);
+        if (finish) decoder.Finish();
+        return lines;
     }
 
     [Fact]
-    public async Task The_client_sends_exactly_the_lines_of_the_filters_commands_and_hands_on_the_progress()
+    public void A_framed_log_is_split_by_stream_and_a_line_is_text_with_its_clock_cut_from_the_stamp()
     {
-        await using var filter = new FakeFilter();
-        var client = Client(filter.Path);
-        var progress = new List<string>();
-        var done = await client.ActAsync("project", "restart", "demo", p => progress.Add(p.GetProperty("phase").GetString() + ":" + p.GetProperty("name").GetString() + ":" + p.GetProperty("state").GetString()), default);
-        Assert.True(done.Ok);
-        Assert.Equal(["stop:demo-web-1:begin", "stop:demo-web-1:done", "stop:demo-db-1:begin", "stop:demo-db-1:done", "start:demo-db-1:begin", "start:demo-db-1:done", "start:demo-web-1:begin", "start:demo-web-1:done"], progress);
-        Assert.True((await client.ActAsync("container", "stop", "demo-web-1", _ => { }, default)).Ok);
-        Assert.True((await client.LogsAsync("demo-web-1", 100, false, default)).Ok);
-        var lines = new List<string>();
-        Assert.True((await client.FollowAsync("demo-web-1", 100, false, l => lines.Add(l.GetProperty("m").GetString()!), default)).Ok);
-        Assert.Equal(["live line"], lines);
-        Assert.True((await client.AskAsync(FilterCommand.Stats, default)).Ok);
-        Assert.Equal(["{\"cmd\":\"project.restart\",\"project\":\"demo\"}", "{\"cmd\":\"container.stop\",\"name\":\"demo-web-1\"}", "{\"cmd\":\"logs\",\"name\":\"demo-web-1\",\"lines\":100}",
-            "{\"cmd\":\"logs.follow\",\"name\":\"demo-web-1\",\"lines\":100}", "{\"cmd\":\"stats\"}"], filter.SeenCommands());
-    }
-
-    [Fact]
-    public async Task Only_a_caller_who_may_write_asks_for_the_logs_of_protected_containers()
-    {
-        await using var filter = new FakeFilter();
-        var client = Client(filter.Path);
-        Assert.True((await client.LogsAsync("demo-web-1", 5, true, default)).Ok);
-        Assert.True((await client.FollowAsync("demo-web-1", 5, true, _ => { }, default)).Ok);
-        Assert.True((await client.LogsAsync("demo-web-1", 5, false, default)).Ok);
-        Assert.Equal(["{\"cmd\":\"logs\",\"name\":\"demo-web-1\",\"lines\":5,\"protected_ok\":true}", "{\"cmd\":\"logs.follow\",\"name\":\"demo-web-1\",\"lines\":5,\"protected_ok\":true}",
-            "{\"cmd\":\"logs\",\"name\":\"demo-web-1\",\"lines\":5}"], filter.SeenCommands());
-    }
-
-    [Fact]
-    public async Task A_refusal_of_the_filter_is_its_code_and_nothing_else()
-    {
-        await using var filter = new FakeFilter { RefuseWrites = "protected" };
-        var refused = await Client(filter.Path).ActAsync("project", "stop", "julos", _ => { }, default);
-        Assert.Equal((false, "protected"), (refused.Ok, refused.Code));
-    }
-
-    [Fact]
-    public void A_log_line_is_read_by_kind_and_the_clock_is_cut_from_the_stamp()
-    {
-        var line = LogFeed.ParseLine(JsonDocument.Parse("""{"t":"2026-12-03T10:00:01.5Z","s":"err","m":"<script>alert(1)</script>"}""").RootElement)!;
-        Assert.Equal((true, "<script>alert(1)</script>"), (line.Err, line.Text));                       // it stays text; the page writes it encoded
-        Assert.Equal(new LogLine("", false, ""), LogFeed.ParseLine(JsonDocument.Parse("""{"t":5,"s":null,"m":{"a":1}}""").RootElement));
-        Assert.Null(LogFeed.ParseLine(JsonDocument.Parse("[1]").RootElement));
-        Assert.Equal("10:00:01", MachineBodies.Clock(line.Time));
+        var lines = Decode(d => d.Feed([.. Frame(1, "2026-12-03T10:00:01.5Z <script>alert(1)</script>\n"), .. Frame(2, "2026-12-03T10:00:02.000000000Z \u001b[31mred\u001b[0m\u0007 err\n")]));
+        Assert.Equal(new LogLine("2026-12-03T10:00:01.5Z", false, "<script>alert(1)</script>"), lines[0]);        // it stays text; the page writes it encoded
+        Assert.Equal(new LogLine("2026-12-03T10:00:02.000000000Z", true, "red  err"), lines[1]);                  // no colour code, no control character
+        Assert.Equal("10:00:01", MachineBodies.Clock(lines[0].Time));
         Assert.Equal("", MachineBodies.Clock("nonsense"));
-        Assert.Equal(2, LogFeed.ParseLines(JsonDocument.Parse("""{"lines":[{"m":"a"},{"m":"b"},7]}""").RootElement).Count);
+    }
+
+    [Fact]
+    public void A_frame_may_arrive_in_pieces_and_a_line_may_span_frames()
+    {
+        var all = Frame(1, "a").Concat(Frame(1, "b\nc")).ToArray();
+        var lines = Decode(d => { foreach (var b in all) d.Feed([b]); });                                         // one byte at a time
+        Assert.Equal(["ab", "c"], lines.Select(l => l.Text));
+        Assert.Empty(Decode(d => d.Feed(Frame(1, "ab\nc")[..^1]), finish: false));                                  // a frame that is not whole is not a line
+    }
+
+    [Fact]
+    public void A_log_with_a_terminal_is_plain_text_and_a_long_line_is_cut()
+    {
+        var lines = Decode(d => d.Feed(System.Text.Encoding.UTF8.GetBytes("first line here\n" + new string('x', 900) + "\nrest")));
+        Assert.Equal(["first line here", new string('x', LogDecoder.LineChars), "rest"], lines.Select(l => l.Text));
+    }
+
+    [Fact]
+    public void A_frame_that_claims_to_be_huge_is_refused()
+    {
+        var huge = new byte[] { 1, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 1 };
+        Assert.Throws<InvalidDataException>(() => new LogDecoder(_ => { }).Feed(huge));
     }
 }

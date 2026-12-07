@@ -3,7 +3,7 @@ using DockerApp.Machine;
 
 namespace DockerApp.Databases;
 
-/// <summary>Whether an app still runs, as far as the filter shows (a database is never removed under a running app).</summary>
+/// <summary>Whether an app still runs, as far as the machine look shows (a database is never removed under a running app).</summary>
 public static class RemoveGuard
 {
     /// <summary>The oldest look at the machine that still counts. The service refreshes the look right before it asks, so this only catches a refresh that did not happen.</summary>

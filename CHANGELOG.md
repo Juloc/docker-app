@@ -4,7 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
-- Deploy tools (services only, no page yet): the deployer (second image, `deployer/`) and ten tools for the chief: list, plan, update, guarded update with its own guard, roll back, status, start, stop, restart, logs. Design in `docs/DEPLOY-TOOLS.md`.
+- Deploy tools (services only, no page yet): ten tools for the chief: list, plan, update, guarded update with its own guard, roll back, status, start, stop, restart, logs. The app runs `docker compose` itself (the image carries the Docker CLI and Compose), checks every Compose file against the rules of what a stack may do, keeps stacks and their versions in its own tables (`stacks`, `stack_versions`, `history`, `copies`) and watches a guarded update itself; there is no deployer container any more (`docs/DECISIONS.md` 66).
 
 ## 0.1.1 (2026-12-03)
 

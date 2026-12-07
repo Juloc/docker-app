@@ -26,7 +26,7 @@ public sealed class PeopleService(UserStore users, SessionStore sessions, Invite
     public Task<IReadOnlyList<PersonRow>> ListAsync(CancellationToken ct = default) => users.ListAsync(ct);
 
     public async Task<IReadOnlyList<AuditEntry>?> HistoryAsync(Guid id, CancellationToken ct = default) =>
-        await users.FindByIdAsync(id, ct) is { } u ? await audit.ListForUserAsync(u.Name, 50, ct) : null;
+        await users.FindByIdAsync(id, ct) is { } u ? await audit.ListForUserAsync(u.Id, 50, ct) : null;
 
     // ---- Create and invite ----
 

@@ -7,7 +7,12 @@ namespace Base.Ui;
 internal static class PageDocument
 {
     /// <summary>The always loaded files of the look, in this order: the tokens, the classes of 0.x, the few rules the server's markup needs, and the app's own stylesheet when it has one (COLOR-01: one variable in it).</summary>
-    private const string FontFile = "fonts/InterTightVariable.woff2";
+    private static string FontFile(Font font) => font switch
+    {
+        Font.Manrope => "fonts/ManropeVariable.woff2",
+        Font.Plex => "fonts/IBMPlexSansVariable.woff2",
+        _ => "fonts/InterTightVariable.woff2",
+    };
     private static readonly string[] Always = ["tokens.css", "kit.css"];
 
     /// <summary>
@@ -23,12 +28,17 @@ internal static class PageDocument
     /// <summary>Whether the client asks for a page: a browser's <c>Accept</c> names <c>text/html</c>. A script or a tool that does not keeps the short plain text.</summary>
     public static bool AcceptsHtml(HttpRequest request) => request.Headers.Accept.ToString().Contains("text/html", StringComparison.OrdinalIgnoreCase);
 
-    public static void WriteHead(Html h, string? titleKey, string? titleText, string? appName, TextSet set, Caller? caller, Assets assets, PageUses uses, bool installable = false)
+    public static void WriteHead(Html h, string? titleKey, string? titleText, string? appName, TextSet set, Caller? caller, Assets assets, PageUses uses, bool installable = false, Look? look = null)
     {
         h.Raw("<!doctype html>"u8);
         h.Open(Tag.Html); h.Set(Attr.Lang, set.Language);
         // the person's choice sits on the root element from the first byte, so the page never flashes the wrong light or dark (the 0.x scheme attribute of tokens.css)
         if (caller is { Theme: "light" or "dark" } themed) h.Set(Attr.DataScheme, themed.Theme);
+        // the steps of the look (COLOR-01) sit on the root element too, from the first byte; the person's own density wins over the app's
+        var steps = look ?? Look.Default;
+        h.Set(Attr.DataRadius, Look.Word(steps.Radius)); h.Set(Attr.DataDensity, steps.DensityFor(caller?.Density));
+        h.Set(Attr.DataElevation, Look.Word(steps.Elevation)); h.Set(Attr.DataFont, Look.Word(steps.Font));
+        h.Set(Attr.DataCards, Look.Word(steps.Cards)); h.Set(Attr.DataLists, Look.Word(steps.Lists));     // the default variants of cards and lists (decision 387)
         h.Open(Tag.Head);
         h.Open(Tag.Meta); h.Set(Attr.Charset, "utf-8");
         h.Open(Tag.Meta); h.Set(Attr.NameOf, "viewport"); h.Set(Attr.Content, "width=device-width, initial-scale=1");
@@ -45,9 +55,11 @@ internal static class PageDocument
         }
         // the font of the look is asked for at once, with the stylesheets, not only when the first text has been laid out: it is the exact address tokens.css names, so it is fetched once.
         // A font that comes after the first paint moves the text (a sheet at the bottom of a phone moves with its height); crossorigin is needed for a font, even from the same server.
-        if (assets.Has(FontFile))
+        // only the face the page's look uses (Look.Font); the other two are never fetched
+        var fontFile = FontFile(steps.Font);
+        if (assets.Has(fontFile))
         {
-            h.Open(Tag.Link); h.Set(Attr.Rel, "preload"); h.Set(Attr.As, "font"); h.Set(Attr.Type, "font/woff2"); h.Set(Attr.Crossorigin, "anonymous"); h.Set(Attr.Href, assets.Url(FontFile));
+            h.Open(Tag.Link); h.Set(Attr.Rel, "preload"); h.Set(Attr.As, "font"); h.Set(Attr.Type, "font/woff2"); h.Set(Attr.Crossorigin, "anonymous"); h.Set(Attr.Href, assets.Url(fontFile));
         }
         foreach (var file in Always) Style(ref h, assets, file);
         // a part that names a file the build does not have is a mistake of the code: it stops here, not in the browser as a 404

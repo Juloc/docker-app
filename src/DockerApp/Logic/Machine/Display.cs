@@ -13,8 +13,8 @@ public static class Display
 
     public static string ErrorKey(string code) => code switch
     {
-        "unreachable" => "filter.err.unreachable", "denied" => "filter.err.denied", "docker_unavailable" => "filter.err.docker_unavailable", "docker_refused" => "filter.err.docker_refused",
-        "busy" => "filter.err.busy", "protected" => "filter.err.protected", "self_unknown" => "filter.err.self_unknown", "not_read" => "filter.err.not_read", _ => "filter.err.other",
+        "unreachable" => "engine.err.unreachable", "refused" => "engine.err.refused", "bad_answer" => "engine.err.bad_answer", "api_too_old" => "engine.err.api_too_old", "busy" => "engine.err.busy",
+        "protected" => "engine.err.protected", "self_unknown" => "engine.err.self_unknown", "not_read" => "engine.err.not_read", _ => "engine.err.other",
     };
 
     /// <summary>The image without its fingerprint (that is shown on its own) and without a long registry path: the last two parts.</summary>

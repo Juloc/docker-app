@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# A stand-in for `docker` in the tests (DOCKER_CLI): it records its arguments and answers from files in its own folder, so every test has a folder of its own.
+#   calls.log            one line per call, the arguments separated by the unit separator (0x1f)
+#   seen/<n>.compose|env what the -f and --env-file files held at the n-th call
+#   env.last             the environment of the last call
+#   config.json          what `config` prints (config-<project>.json wins for that project)
+#   ps.json              what `ps` prints
+#   fail-<cmd>           exists: that command prints "boom" to standard error and exits 1
+#   sleep-<cmd>          holds the seconds that command waits before it answers
+#   effects-<cmd>-<k>    for the k-th call of that command (1, 2, ...): lines "container image", told to the stand-in engine (engine.sock names its socket) when the call went well
+dir="$(cd "$(dirname "$0")" && pwd)"
+n=$(( $(cat "$dir/count" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$dir/count"
+args=("$@")
+printf '%s\x1f' "$@" >> "$dir/calls.log"; printf '\n' >> "$dir/calls.log"
+env > "$dir/env.last"
+[ "${args[0]}" = "compose" ] || { echo "not compose" >&2; exit 2; }
+i=1; project=""; file=""; envfile=""
+while [ "$i" -lt "$#" ]; do
+  case "${args[$i]}" in
+    -p) project="${args[$((i+1))]}"; i=$((i+2));;
+    -f) file="${args[$((i+1))]}"; i=$((i+2));;
+    --env-file) envfile="${args[$((i+1))]}"; i=$((i+2));;
+    *) break;;
+  esac
+done
+cmd="${args[$i]}"
+mkdir -p "$dir/seen"
+[ -n "$file" ] && cp "$file" "$dir/seen/$n.compose" 2>/dev/null
+[ -n "$envfile" ] && cp "$envfile" "$dir/seen/$n.env" 2>/dev/null
+[ -f "$dir/sleep-$cmd" ] && sleep "$(cat "$dir/sleep-$cmd")"
+if [ -f "$dir/fail-$cmd" ]; then echo "boom" >&2; exit 1; fi
+k=$(( $(cat "$dir/k-$cmd" 2>/dev/null || echo 0) + 1 )); echo "$k" > "$dir/k-$cmd"
+case "$cmd" in
+  config) if [ -f "$dir/config-$project.json" ]; then cat "$dir/config-$project.json"; else cat "$dir/config.json"; fi;;
+  ps) cat "$dir/ps.json" 2>/dev/null;;
+  pull) echo "Pulling $project";;
+  up) echo "Container $project started";;
+  down) echo "Removed $project";;
+esac
+if [ -f "$dir/effects-$cmd-$k" ] && [ -f "$dir/engine.sock" ]; then
+  while read -r container image; do
+    [ -n "$container" ] && curl -s --unix-socket "$(cat "$dir/engine.sock")" -X POST "http://docker/_fake/image?name=$container&image=$image" >/dev/null
+  done < "$dir/effects-$cmd-$k"
+fi
+exit 0

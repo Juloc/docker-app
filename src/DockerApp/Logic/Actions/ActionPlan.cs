@@ -1,4 +1,3 @@
-using System.Text.Json;
 using DockerApp.Machine;
 
 namespace DockerApp.Actions;
@@ -7,7 +6,7 @@ namespace DockerApp.Actions;
 public enum ContainerHealth { Pending, Ok, Failed }
 
 /// <summary>
-/// The rules of an action, as pure functions: which steps a verb has, how far along it is, how the filter's progress lines and result move the steps, and when a container counts as healthy again. No socket, no clock of its own.
+/// The rules of an action, as pure functions: which steps a verb has, how far along it is, how the progress lines and the result of an action move the steps, and when a container counts as healthy again. No socket, no clock of its own.
 /// </summary>
 public static class ActionPlan
 {
@@ -39,7 +38,7 @@ public static class ActionPlan
     }
 
     /// <summary>
-    /// The steps after one progress line of the filter ({phase, name, state}). A line for a later phase finishes the earlier ones. A name is added to the step's detail once. "failed" marks the step; the rest of its names go on.
+    /// The steps after one progress line ({phase, name, state}). A line for a later phase finishes the earlier ones. A name is added to the step's detail once. "failed" marks the step; the rest of its names go on.
     /// </summary>
     public static IReadOnlyList<StepView> Progress(IReadOnlyList<StepView> steps, string phase, string name, string state)
     {
@@ -55,7 +54,7 @@ public static class ActionPlan
         return next;
     }
 
-    /// <summary>The steps after the filter's last line: the stop and start steps are done (or failed, for a container that could not be stopped or started); a step that was never reached because nothing happened is done too.</summary>
+    /// <summary>The steps after the last line: the stop and start steps are done (or failed, for a container that could not be stopped or started); a step that was never reached because nothing happened is done too.</summary>
     public static IReadOnlyList<StepView> Finish(IReadOnlyList<StepView> steps, IReadOnlyCollection<string> failed, IReadOnlyList<string> names)
     {
         var next = steps.ToList();
@@ -67,10 +66,6 @@ public static class ActionPlan
         }
         return next;
     }
-
-    /// <summary>The names the filter reports as failed in its last line.</summary>
-    public static IReadOnlyList<string> FailedOf(JsonElement data) =>
-        data.ValueKind == JsonValueKind.Object && data.TryGetProperty("failed", out var f) && f.ValueKind == JsonValueKind.Array ? [.. f.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!)] : [];
 
     /// <summary>
     /// Whether the containers of an action are healthy again. One that does not run is a failure (unless it is on its way: "restarting" or "created" wait); one that is unhealthy is a failure; one that is still "starting" or has a health check
@@ -99,6 +94,6 @@ public static class ActionPlan
         return !any || pending ? ContainerHealth.Pending : ContainerHealth.Ok;
     }
 
-    /// <summary>A word for the outcome of the filter's own refusal or failure, from a closed set (the page chooses its text from it).</summary>
-    public static string Word(string code) => code is "protected" or "not_found" or "busy" or "unreachable" or "timeout" or "denied" or "docker_unavailable" or "docker_refused" or "unhealthy" or "failed" or "self_unknown" or "ok" ? code : "other";
+    /// <summary>A word for the outcome of a refusal or a failure, from a closed set (the page chooses its text from it).</summary>
+    public static string Word(string code) => code is "protected" or "not_found" or "busy" or "unreachable" or "timeout" or "cancelled" or "refused" or "bad_answer" or "api_too_old" or "unhealthy" or "failed" or "self_unknown" or "ok" ? code : "other";
 }

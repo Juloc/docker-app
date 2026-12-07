@@ -5,9 +5,9 @@ namespace Base.Ui;
 
 /// <summary>
 /// The one action link a hint may carry ("Done. <u>Undo</u>"): a path of this server and the key of the text of the link. A hint after a redirect is shown once by the next page; the link takes the person to a page of the own
-/// server (an undo page that asks, or a GET that is safe), never to another server.
+/// server (an undo page that asks, or a GET that is safe), never to another server. With <c>Post</c> the action is a button in a small form with the session's token: Undo is one tap, not a page that asks (the page that takes the post checks it as any post).
 /// </summary>
-public readonly record struct HintAction(string Href, string LabelKey);
+public readonly record struct HintAction(string Href, string LabelKey, bool Post = false);
 
 /// <summary>What the hint cookie says once it is read: the text key, the whole numbers for its places (<c>{changed}</c>, <c>{kept}</c>) and the one link, all checked.</summary>
 public sealed record HintData(string Key, (string Name, int Value)[] Values, HintAction? Action);
@@ -48,6 +48,7 @@ public static class HintCookie
             if (!RequestChecks.IsLocalPath(a.Href) || a.Href.Contains('|')) throw new ArgumentException("The link of a hint is a path of this server.", nameof(action));
             if (a.LabelKey.Contains('|')) throw new ArgumentException("A text key has no '|'.", nameof(action));
             sb.Append('|').Append(a.Href).Append('|').Append(a.LabelKey);
+            if (a.Post) sb.Append("|post");
         }
         return sb.ToString();
     }
@@ -72,7 +73,7 @@ public static class HintCookie
             }
         }
         HintAction? action = null;
-        if (parts.Length == 4 && RequestChecks.IsLocalPath(parts[2]) && parts[3].Length > 0) action = new HintAction(parts[2], parts[3]);
+        if ((parts.Length == 4 || (parts.Length == 5 && parts[4] == "post")) && RequestChecks.IsLocalPath(parts[2]) && parts[3].Length > 0) action = new HintAction(parts[2], parts[3], parts.Length == 5 && parts[4] == "post");
         return new HintData(parts[0], [.. values], action);
     }
 }

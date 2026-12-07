@@ -1,0 +1,164 @@
+using Base.Ui;
+
+namespace Base.Web.Catalogue;
+
+/// <summary>
+/// The parts of kit slice 1 (1.4): what apps wrote themselves as stopgaps (CODE-07) and the base now has. Markup and style only, every one works without script. The moments are fixed, so the demo page stays the same from day to day.
+/// The same rules as in <c>CatalogueExamples.cs</c>: the C# shown is the text between <c>// show</c> and <c>// end</c>.
+/// </summary>
+internal static partial class CatalogueExamples
+{
+    [Example("Lists", "Rows with meters, links and tags", "A row is a round tile (Lead), a name, a second line, what stands under them (Extra: a meter) and the tags at the right. Href makes the whole row one link, Danger tints it. ListRow.Of takes the parts a stopgap had: icon, tone, name, second line, address, tint, extra, tags.", typeof(ListRow), typeof(Lead), typeof(RowList), typeof(StartedText), typeof(Counted))]
+    private static IComponent KitRowsExample()
+    {
+        // show
+        var now = new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero);
+        return new Card("catalog.kp.rows",
+            new RowList(
+                ListRow.Of(Ic.Cpu, "", new Text("web-server"), new StartedText(true, now.AddDays(-3)) { Now = now }, "/base/catalog", false,
+                    extra: [new Meter(62, 100) { LabelText = "CPU", Mark = 80 }], tags: [new Badge("catalog.kp.state.running", "ok")]),
+                ListRow.Of(Ic.Disk, "d", new Text("backups"), new LateText("catalog.kp.late"), "/base/catalog", true,
+                    tags: [new StateChip("catalog.kp.state.pending")]),
+                ListRow.Of(Ic.Memory, "f", new Text("cache"), new Counted("catalog.kp.items", 3), null, false,
+                    tags: [new CountdownTag(now.AddMinutes(12)) { Now = now }]),
+                new ListRow(new Lead(Ic.Check, "c"), new Text("report"), new StartedText(false, null), new Badge("catalog.badge.done", "ok")),
+                new AddRow("/base/catalog", "catalog.list.add")));
+        // end
+    }
+
+    [Example("Lists", "Values box and quiet line", "The box of values to check (a small title, a name at the left and the value at the right), the quiet line under it with a small icon, and the small title of a block (ct) for a block outside a card.", typeof(ValuesBox), typeof(ValueLine), typeof(BlockTitle), typeof(QuietLine))]
+    private static IComponent KitValuesExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new BlockTitle(new T("catalog.kp.values")),
+            new ValuesBox(
+                new ValueLine(new Text("Name"), new Text("files.example.com")),
+                new ValueLine(new Text("Size"), new Text("12 MB"))) { Title = new T("catalog.vals.title") },
+            new QuietLine(Ic.Globe, new T("catalog.vals.note")));
+        // end
+    }
+
+    [Example("Lists", "Result box", "The result box: a round mark that is done (green) or neutral, a heading and a line.", typeof(ResultBox))]
+    private static IComponent KitResultExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new ResultBox(Ic.Check, true, new T("catalog.res.title"), new T("catalog.res.text")),
+            new ResultBox(Ic.X, false, new T("catalog.kp.res.no"), new T("catalog.kp.res.no_text")));
+        // end
+    }
+
+    [Example("Lists", "Hero card with a number trio", "The big card of the numbers: a tag and a line over the strip of numbers (one to four, a number may be a link) and a meter under it with a threshold mark. The strip alone is NumberTrio.", typeof(HeroCard), typeof(NumberTrio), typeof(TrioItem))]
+    private static IComponent KitHeroExample()
+    {
+        // show
+        return new HeroCard(new T("catalog.hero.sub"),
+            new NumberTrio(
+                new TrioItem(new Text("18,420"), new Text("Tokens today")),
+                new TrioItem(new Text("212"), new Text("Calls")),
+                new TrioItem(new Text("31 %"), new Text("Quota"), "/base/catalog")))
+        {
+            Mark = new Badge("catalog.hero.badge", "ok"),
+            Foot = new Meter(31, 100) { Bare = true, LabelText = "Quota", Mark = 70 },
+        };
+        // end
+    }
+
+    [Example("Lists", "Filter chips with counts", "Chips that say how many each one holds (All · 14). Links, so the choice lives in the address and works without script.", typeof(FilterChips), typeof(CountChip))]
+    private static IComponent KitCountChipsExample()
+    {
+        // show
+        return new FilterChips("catalog.kp.filter",
+            new CountChip("/base/catalog", "catalog.kp.chip.all", 14, true),
+            new CountChip("/base/catalog?open=1", "catalog.kp.chip.open", 11, false),
+            new CountChip("/base/catalog?late=1", "catalog.kp.chip.late", 2, false));
+        // end
+    }
+
+    [Example("Lists", "Words of time", "A time of day, a date with its time, and a count with its noun (one or other, from the texts). The time is written in the person's language and zone.", typeof(ClockText), typeof(Moment))]
+    private static IComponent KitTimesExample()
+    {
+        // show
+        var at = new DateTimeOffset(2026, 12, 1, 14, 5, 0, TimeSpan.Zero);
+        return new El(Tag.Div,
+            new El(Tag.P, new Text("Clock: "), new ClockText(at)),
+            new El(Tag.P, new Text("Moment: "), new Moment(at)),
+            new El(Tag.P, new Counted("catalog.kp.items", 1), new Text(", "), new Counted("catalog.kp.items", 3))).Class("stack");
+        // end
+    }
+
+    [Example("Lists", "Small bars", "The bars of the last minutes: one per value, the oldest first, the running one marked and named. The height is a class in steps of ten, so a page writes no style; the scale is the highest value, or 10 when all are small.", typeof(Bars))]
+    private static IComponent KitBarsExample()
+    {
+        // show
+        return new Card(null, new Bars([4, 9, 22, 35, 18, 40, 61, 48, 30, 52], "catalog.kp.bars"));
+        // end
+    }
+
+    [Example("Frame", "Title, back link and big head", "The parts of a page's head: the title alone, a title row with a round picture, the way back, a big head with a large tile and tags, and the breadcrumb for a tree of places.", typeof(PageTitle), typeof(TitleRow), typeof(BackLink), typeof(BigHeader), typeof(Breadcrumb), typeof(Crumb))]
+    private static IComponent KitHeadsExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new BackLink("/base/catalog"),
+            new Breadcrumb("catalog.kp.crumbs", new Crumb("/base/catalog", "catalog.kp.crumb.home"), new Crumb("/base/catalog", "catalog.kp.crumb.lists"), new Crumb(null, "catalog.kp.crumb.entry")),
+            new PageTitle("catalog.page.title", null, "catalog.page.sub"),
+            new TitleRow(new Avatar("Mia") { Size = AvatarSize.Head, Cat = 3 }, null, "Mia Example", new Text("Owner"), new Badge("catalog.badge.new", "wait")),
+            new BigHeader(Ic.Bot, "", new Text("Assistant"), new Text("Runs in the background"), new Badge("catalog.hero.badge", "ok"))).Class("stack");
+        // end
+    }
+
+    [Example("Forms", "Two fields, password eye and a wide button", "Two fields side by side, also on a phone. A password field may have an eye (a plain button; the script of the kit turns the field to text, without script the field is a plain password field). The button takes the full width with Wide.", typeof(FieldPair), typeof(FormControl))]
+    private static IComponent KitFieldsExample()
+    {
+        // show
+        var state = FormState.Empty;
+        return new El(Tag.Div,
+            new FieldPair(new FormControl("day", "catalog.kp.date", state, ControlKind.Date), new FormControl("time", "catalog.kp.time", state)),
+            new FormControl("secret", "catalog.kp.password", state, ControlKind.Password).Reveal().NoEcho(),
+            new Button("catalog.kp.wide") { Wide = true }).Class("stack");
+        // end
+    }
+
+    [Example("Lists", "Meter with a threshold mark", "A meter with a thin mark at a value (a limit, where the colour turns). The mark is a class of whole percent from 0 to 100, so no style; a value outside the bar sits at its end.", typeof(Meter))]
+    private static IComponent KitMeterMarkExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new Meter(62, 100) { LabelText = "Processor", Mark = 80 },
+            new Meter(91, 100) { LabelText = "Memory", Tone = "danger", Mark = 80 },
+            new Meter(3.2, 10) { LabelText = "Disk", Text = "3.2 of 10 GB", Mark = 9 }).Class("stack");
+        // end
+    }
+
+    [Example("Messages", "State chip, countdown, late text and tint dot", "Small marks of a state: the chip of a step that is not final (a ring that turns, a check, a cross), the tag that counts down to a moment (calm, amber within the hour, red when passed), the red words of something late (no tag) and the dot in the colour of a calendar.", typeof(StateChip), typeof(CountdownTag), typeof(LateText), typeof(TintDot))]
+    private static IComponent KitMarksExample()
+    {
+        // show
+        var now = new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero);
+        return new El(Tag.Div,
+            new El(Tag.Div, new StateChip("catalog.kp.state.asked"), new StateChip("catalog.kp.state.pending"), new StateChip("catalog.kp.state.done", "ok"), new StateChip("catalog.kp.state.failed", "fail")).Class("elrow"),
+            new El(Tag.Div, new CountdownTag(now.AddHours(5)) { Now = now }, new CountdownTag(now.AddMinutes(12)) { Now = now }, new CountdownTag(now.AddMinutes(-20)) { Now = now }).Class("elrow"),
+            new El(Tag.P, new LateText("catalog.kp.late")),
+            new El(Tag.P, new TintDot(0), new Text(" "), new TintDot(3), new Text(" "), new TintDot(6), new Text(" "), new TintDot(8))).Class("stack");
+        // end
+    }
+
+    [Example("Forms", "Weekday chips", "The days of the week as chips you tick: a checkbox each, posted as a repeated field with 1 (Monday) to 7 (Sunday). Works without script; the names are the short weekdays of the person's language.", typeof(WeekdayChips))]
+    private static IComponent KitWeekdaysExample()
+    {
+        // show
+        return new WeekdayChips("days", "catalog.kp.days", [1, 3, 5]);
+        // end
+    }
+
+    [Example("Icons and marks", "Icons of the machine and the day", "The icons the apps asked for: bot, coin, calendar, book, cpu, memory, disk and trash, drawn on the 24 grid in both packs.", typeof(Icon))]
+    private static IComponent KitIconsExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new Lead(Ic.Bot), new Lead(Ic.Coin), new Lead(Ic.Calendar), new Lead(Ic.Book), new Lead(Ic.Cpu), new Lead(Ic.Memory), new Lead(Ic.Disk), new Lead(Ic.Trash, "d")).Class("elrow");
+        // end
+    }
+}

@@ -35,6 +35,6 @@ internal sealed class PasswordPage(ChangePassword change) : Page
                     new FormControl("next", "account.next", Form, ControlKind.Password).Hint("setup.password_hint").Hints("new-password").Reveal().Required().NoEcho(),
                     new Notice("", new T("account.password_note"))) { Id = id },
             ],
-            [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet), new Button("account.password_save") { FormId = id }]));
+            [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("account.password_save") { FormId = id, IconName = Ic.Check }]));
     }
 }

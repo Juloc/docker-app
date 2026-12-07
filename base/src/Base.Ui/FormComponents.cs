@@ -63,7 +63,7 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
 }
 
 /// <summary>The kind of control of a <see cref="FormControl"/>.</summary>
-public enum ControlKind { Text, Multiline, Password, Number, Date, Search }
+public enum ControlKind { Text, Multiline, Password, Number, Date, Search, Month, Time }
 
 /// <summary>
 /// A field of a form, named FormControl because the rule test of the error codes reads every call of a method ending in Field as an error code: the label ABOVE its control (FORM-01), the control, a hint line and under it the error in words (FORM-02). The value is what the person entered when the
@@ -188,7 +188,7 @@ public sealed class FormControl : IComponent
             if (_reveal) { h.Use("kit.js"); h.Open(Tag.Div); h.Class("input-group"u8); h.Class("pw"u8); }
             h.Open(Tag.Input); h.Class("input"u8); if (_class is not null) h.Class(_class);
             h.Set(Attr.Id, _id); h.Set(Attr.NameOf, _name);
-            h.Set(Attr.Type, _kind switch { ControlKind.Password => "password", ControlKind.Number => "number", ControlKind.Date => "date", ControlKind.Search => "search", _ => "text" });
+            h.Set(Attr.Type, _kind switch { ControlKind.Password => "password", ControlKind.Number => "number", ControlKind.Date => "date", ControlKind.Month => "month", ControlKind.Time => "time", ControlKind.Search => "search", _ => "text" });
             h.Set(Attr.Value, value);
             if (_min is not null) h.Set(Attr.Min, _min);
             if (_max is not null) h.Set(Attr.Max, _max);
@@ -533,7 +533,7 @@ public sealed class Hint : IComponent
         h.Open(Tag.Span); h.Class("toast-text"u8);
         if (_values.Length > 0) h.T(_key, _values); else h.T(_key);
         h.Close(Tag.Span);
-        if (action is { } link) { h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("toast-action"u8); h.Set(Attr.Href, link.Href); h.T(link.LabelKey); h.Close(Tag.A); }
+        if (action is { } link) Toast.WriteAction(ref h, link);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
     }

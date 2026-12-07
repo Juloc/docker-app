@@ -1,7 +1,7 @@
 name: docker
 
-# Builds the three images (the app, the Docker socket filter and the deployer) on a tag vX.Y.Z[-pre.N] only, and pushes them to GHCR. The packages stay PRIVATE (the repository is private, so are
-# its packages); making them public is the owner's decision. The tag must equal <Version> in Directory.Build.props. A tag with a pre-release part (a dash) does not get "latest".
+# Builds the image (the app, with the Docker CLI and Compose inside, DECISIONS 66) on a tag vX.Y.Z[-pre.N] only, and pushes them to GHCR. The package stays PRIVATE (the repository is private, so is
+# its package); making them public is the owner's decision. The tag must equal <Version> in Directory.Build.props. A tag with a pre-release part (a dash) does not get "latest".
 # Actions are pinned by commit, as in the build workflow.
 on:
   push:
@@ -14,21 +14,6 @@ permissions:
 jobs:
   images:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        include:
-          - name: app
-            context: .
-            file: Dockerfile
-            image: ghcr.io/${{ github.repository }}
-          - name: filter
-            context: filter
-            file: filter/Dockerfile
-            image: ghcr.io/${{ github.repository }}-filter
-          - name: deployer
-            context: deployer
-            file: deployer/Dockerfile
-            image: ghcr.io/${{ github.repository }}-deployer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: The tag matches the version
@@ -45,15 +30,15 @@ jobs:
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ${{ matrix.image }}
+          images: ghcr.io/${{ github.repository }}
           tags: |
             type=semver,pattern={{version}}
             type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
-      # The Dockerfiles allow arm64: the app's SDK stage runs on the builder and publishes plain .NET, the filter and the deployer are multi-arch (python slim; the deployer copies the CLI and Compose from multi-arch official images).
+      # The Dockerfile allows arm64: the SDK stage runs on the builder and publishes plain .NET; the CLI and Compose come from multi-arch official images.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.file }}
+          context: .
+          file: Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

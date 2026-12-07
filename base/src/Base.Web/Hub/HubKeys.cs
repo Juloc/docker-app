@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Base.Accounts;
+using Base.Data;
 using Base.Web.Settings;
 
 namespace Base.Web;
@@ -112,6 +113,31 @@ public sealed class HubKeyStore(SettingsStore store, SecretBox box)
         if (innerUrl is null) await store.DeleteInstanceAsync(AiInnerUrlKey, ct); else await store.SetInstanceAsync(AiInnerUrlKey, JsonSerializer.Serialize(innerUrl), ct);
         if (newKey is not null) await store.SetInstanceAsync(AiKeyKey, JsonSerializer.Serialize(Convert.ToBase64String(box.Encrypt(newKey, AiKeyOwner))), ct);
         else if (current.Url != url || current.InnerUrl != innerUrl) await store.DeleteInstanceAsync(AiKeyKey, ct);
+    }
+
+    /// <summary>
+    /// What a connect that MADE a new hub key writes, inside the one transaction that also writes the connection's row, the sign-in client and the AI's connection (decision 369): the address, the optional inner address (null: none) and the key. A key the
+    /// granter KEPT writes nothing here.
+    /// </summary>
+    internal async Task SaveInAsync(SqlTx tx, string url, string? innerUrl, string key, CancellationToken ct)
+    {
+        await SettingsStore.SetInstanceAsync(tx, UrlKey, JsonSerializer.Serialize(url), ct);
+        if (innerUrl is null) await SettingsStore.DeleteInstanceAsync(tx, InnerUrlKey, ct); else await SettingsStore.SetInstanceAsync(tx, InnerUrlKey, JsonSerializer.Serialize(innerUrl), ct);
+        await SettingsStore.SetInstanceAsync(tx, KeyKey, JsonSerializer.Serialize(Convert.ToBase64String(box.Encrypt(key, KeyOwner))), ct);
+    }
+
+    /// <summary>The AI's own connection a connect made (address and key, no inner address), inside the connect's one transaction.</summary>
+    internal async Task SaveAiInAsync(SqlTx tx, string url, string key, CancellationToken ct)
+    {
+        await SettingsStore.SetInstanceAsync(tx, AiUrlKey, JsonSerializer.Serialize(url), ct);
+        await SettingsStore.DeleteInstanceAsync(tx, AiInnerUrlKey, ct);
+        await SettingsStore.SetInstanceAsync(tx, AiKeyKey, JsonSerializer.Serialize(Convert.ToBase64String(box.Encrypt(key, AiKeyOwner))), ct);
+    }
+
+    /// <summary>Forgets the AI's own connection inside a transaction of a connect.</summary>
+    internal static async Task ClearAiInAsync(SqlTx tx, CancellationToken ct)
+    {
+        foreach (var key in new[] { AiUrlKey, AiInnerUrlKey, AiKeyKey }) await SettingsStore.DeleteInstanceAsync(tx, key, ct);
     }
 
     /// <summary>Forgets the AI's own connection: the AI is at the hub again (the hub's rows are not touched).</summary>

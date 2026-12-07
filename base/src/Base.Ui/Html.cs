@@ -10,6 +10,9 @@ public sealed class PageUses
     private readonly List<string> _files = [];
     public IReadOnlyList<string> Files => _files;
     internal void Add(string file) { if (!_files.Contains(file)) _files.Add(file); }
+
+    /// <summary>The workspace the page being written names in its attribute (zero for a page that names none). Set by the pipeline; a part of a test has no collector and checks nothing.</summary>
+    internal Workspace Workspace { get; set; }
 }
 
 /// <summary>
@@ -56,6 +59,16 @@ public ref struct Html
 
     /// <summary>Says that this page needs a file of the look (<c>swatches.css</c>); the head links it. A page without a collector (a test of a part) ignores it.</summary>
     public readonly void Use(string file) => _uses?.Add(file);
+
+    /// <summary>
+    /// Says that this page shows a workspace (PAGE-01): only a page that names this workspace in its <see cref="PageAttribute.Workspace"/> may. Anything else is a fault of the code and fails the request, so
+    /// a page that needs script cannot be made by forgetting. A writer without a collector (a test of a part) checks nothing.
+    /// </summary>
+    public readonly void UseWorkspace(Workspace workspace)
+    {
+        if (_uses is { } u && u.Workspace != workspace)
+            throw new InvalidOperationException($"This page shows the {workspace} workspace without naming it: [Page(route, permission) {{ Workspace = Workspace.{workspace} }}] (PAGE-01).");
+    }
 
     /// <summary>The icon file and the pack of the app (KIT-01).</summary>
     public readonly IconSet Icons { get; }

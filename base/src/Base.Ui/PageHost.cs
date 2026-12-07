@@ -390,6 +390,10 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
 
         switch (result.Which)
         {
+            case PageResult.Kind.RedirectOut:
+                await RedirectOutAsync(ctx, scope, caller, result, t0, t1);
+                return;
+
             case PageResult.Kind.Redirect:
                 if (result.SessionToken is { } session)
                     ctx.Response.Cookies.Append(Cookies.SessionName(app, request.IsHttps), session, Cookies.Options(request, TimeSpan.FromDays(Cookies.SessionDays)));
@@ -466,6 +470,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         using var head = new PooledBuffer(2048);
         var uses = new PageUses();
         foreach (var file in ownFiles) uses.Add(file);
+        uses.Workspace = info.Workspace;
         var icons = new IconSet(assets.Url("icons.svg"), shell?.FilledIcons ?? false);
         var b = new Html(content, set, caller?.FormToken, icons, uses, FormatFor(ctx, caller), page.PostedForm);
         b.Open(Tag.Body);
@@ -476,6 +481,11 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             Hint.Of(hint).Write(ref b);
             foreach (var c in body.Children) c.Write(ref b);
             b.Close(Tag.Main);
+        }
+        else if (caller is not null && shell is not null && body.DesktopFrame is { } desk)
+        {
+            // the desktop shell (SHELL-03) takes the place of the frame below: a page that names Workspace.Desktop; the page's other children are not written (the desktop is its frame)
+            desk.Write(ref b, shell, scope, caller, here);
         }
         else if (caller is not null && shell is not null)
         {
@@ -505,7 +515,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         }
         b.Close(Tag.Body);
         b.Close(Tag.Html);
-        PageDocument.WriteHead(new Html(head, set), body.TitleKey, body.TitleText, shell?.AppName, set, caller, assets, uses, shell?.Installable ?? false);
+        PageDocument.WriteHead(new Html(head, set), body.TitleKey, body.TitleText, shell?.AppName, set, caller, assets, uses, shell?.Installable ?? false, shell?.Look);
         var t3 = Stopwatch.GetTimestamp();
 
         var bytes = head.WrittenCount + content.WrittenCount;
@@ -517,6 +527,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             $"shell;dur={Ms(t0, t1):0.0}, data;dur={Ms(t1, t2):0.0}, render;dur={Ms(t2, t3):0.0}, total;dur={Ms(t0, t3):0.0}");
         SetCountsHeader(response, scope, bytes);
         response.Headers["X-Base-Budget"] = _budgetHeader;
+        if (info.IsWorkspace) response.Headers["X-Base-Workspace"] = WorkspaceStart.Name(info.Workspace);
         response.ContentLength = bytes;
         CheckBudget(scope, bytes);
 
@@ -577,6 +588,25 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         if (back is not null) parts.Add("next=" + Uri.EscapeDataString(back));
         if (resumeId is not null) parts.Add("resume=" + resumeId);              // base64url: nothing to escape
         return parts.Count == 0 ? StepUpRule.ConfirmPath : StepUpRule.ConfirmPath + "?" + string.Join('&', parts);
+    }
+
+    /// <summary>
+    /// The answer of <see cref="PageResult.RedirectOut"/>: checked by <see cref="OutRedirect"/> (with the environment: only Development lets a loopback address use http and any port), then a page that moves on to the normalised address (<see cref="GoOn"/>). A refusal is a mistake of the
+    /// code of the page: it is logged (host and path, never the query or the fragment) and the answer is a 500 that names nothing of the address.
+    /// </summary>
+    private async Task RedirectOutAsync(HttpContext ctx, RequestScope scope, Caller? caller, PageResult result, long t0, long t1)
+    {
+        var development = (ctx.RequestServices.GetService<Microsoft.AspNetCore.Hosting.IWebHostEnvironment>() ?? ctx.RequestServices.GetService<Microsoft.Extensions.Hosting.IHostEnvironment>()) is { } env && Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment(env);
+        var to = result.Out;
+        if (OutRedirect.Refusal(to, result.OutHosts, development) is { } why)
+        {
+            log.LogError("Page {Route} wanted to redirect out to {Target}: refused, {Reason}", info.Route, OutRedirect.ForLog(to), why);
+            await Plain(ctx, new Error(ErrorKind.Failed, "failed", "The redirect was refused."), caller);
+            return;
+        }
+        log.LogInformation("Page {Route} redirects out to {Target}", info.Route, OutRedirect.ForLog(to));
+        SetCounts(ctx, scope, 0, t0, t1);
+        await GoOn.WriteAsync(ctx, SetFor(ctx, caller), to!.AbsoluteUri);
     }
 
     private static void SeeOther(HttpContext ctx, RequestScope scope, string to, long t0, long t1)

@@ -83,6 +83,13 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
             "update users set roles = $2 where id = $1 and not (state = 'active' and 'admin' = any(roles) and (totp_confirmed or hub_sub is not null) and $3 <> 'admin' " +
             "and (select count(*) from users where state = 'active' and 'admin' = any(roles) and (totp_confirmed or hub_sub is not null)) <= 1)", ct, id, new[] { role }, role) == 1;
 
+    /// <summary>
+    /// Sets the one role of a person WITHOUT the guard of <see cref="TrySetRoleAsync"/>: only for the sign-in through the hub, which always decides the role, also for the last administrator (decision 384, AUTH-12).
+    /// Nothing inside the app may call it; a change made in the app goes through <see cref="TrySetRoleAsync"/>.
+    /// </summary>
+    public Task<int> SetRoleByHubAsync(Guid id, string role, CancellationToken ct = default) =>
+        db.ExecAsync("update users set roles = $2 where id = $1", ct, id, new[] { role });
+
     public Task<UserRow?> FindByHubSubAsync(string sub, CancellationToken ct = default) =>
         db.FirstAsync($"select {Columns} from users where hub_sub = $1", Read, ct, sub);
 

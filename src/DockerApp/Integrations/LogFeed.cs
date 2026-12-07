@@ -1,24 +1,24 @@
 using System.Collections.Concurrent;
-using System.Text.Json;
 using Base.Web;
+using DockerApp.Docker;
 
 namespace DockerApp;
 
-/// <summary>One line of a log: when Docker wrote it, whether it came from the error stream, and the text (cut and cleaned by the filter).</summary>
+/// <summary>One line of a log: when Docker wrote it, whether it came from the error stream, and the text (cut and cleaned when it was read).</summary>
 public sealed record LogLine(string Time, bool Err, string Text);
 
-/// <summary>What the page of a container shows of its log: the last lines, whether they are followed live, and a fixed code when the filter could not give them.</summary>
+/// <summary>What the page of a container shows of its log: the last lines, whether they are followed live, and a fixed code when Docker could not give them.</summary>
 public sealed record LogsView(string? Error, IReadOnlyList<LogLine> Lines, bool Live)
 {
     public static readonly LogsView None = new("not_read", [], false);
 }
 
 /// <summary>
-/// The logs of the containers a person is looking at. While a container's page is open (a live stream is listening, or the page was asked for in the last minute) one follower holds the filter's <c>logs.follow</c> and keeps the last 200
-/// lines in memory; a changed log tells the live page (<see cref="LiveNames.RegionLogs"/>). At most two followers run (the filter's own limit); a third page shows the last lines and no more. A follower with nobody listening ends by itself,
+/// The logs of the containers a person is looking at. While a container's page is open (a live stream is listening, or the page was asked for in the last minute) one follower follows the log and keeps the last 200
+/// lines in memory; a changed log tells the live page (<see cref="LiveNames.RegionLogs"/>). At most two followers run (the same limit as before: Docker is asked for two live streams at most); a third page shows the last lines and no more. A follower with nobody listening ends by itself,
 /// and nothing is written anywhere (DECISIONS 36).
 /// </summary>
-public sealed class LogFeed(FilterClient filter, LiveHub hub, TimeProvider time, ILogger<LogFeed> log) : IDisposable
+public sealed class LogFeed(DockerAccess docker, LiveHub hub, TimeProvider time, ILogger<LogFeed> log) : IDisposable
 {
     public const int Keep = 200, First = 100, MaxFollowers = 2;
     private static readonly TimeSpan Idle = TimeSpan.FromSeconds(60), Beat = TimeSpan.FromMilliseconds(500);
@@ -38,15 +38,15 @@ public sealed class LogFeed(FilterClient filter, LiveHub hub, TimeProvider time,
     private readonly ConcurrentDictionary<string, Feed> _feeds = new();
     private readonly CancellationTokenSource _all = new();
 
-    /// <summary>The last lines of a container's log. The first page asks the filter at once (so it is not empty); the follower that keeps it up to date is started when there is room.</summary>
+    /// <summary>The last lines of a container's log. The first page asks Docker at once (so it is not empty); the follower that keeps it up to date is started when there is room.</summary>
     public async Task<LogsView> OpenAsync(string name, bool trusted, CancellationToken ct)
     {
         var key = Key(name, trusted);
         if (!_feeds.TryGetValue(key, out var feed))
         {
-            var answer = await filter.LogsAsync(name, First, trusted, ct);
+            var answer = await docker.LogsAsync(name, First, trusted, ct);
             if (!answer.Ok) return new LogsView(answer.Code, [], false);
-            var first = ParseLines(answer.Data);
+            var first = answer.Value!.Lines;
             feed = Start(name, trusted);
             if (feed is null) return new LogsView(null, first, false);
             lock (feed.Gate) if (feed.Lines.Count == 0) feed.Lines.AddRange(first);       // until the follower's own first lines come
@@ -55,7 +55,7 @@ public sealed class LogFeed(FilterClient filter, LiveHub hub, TimeProvider time,
         lock (feed.Gate) return new LogsView(feed.Error, [.. feed.Lines], true);
     }
 
-    /// <summary>A feed of a person who may read protected logs is a feed of its own: what the filter gave to them is never shown to another.</summary>
+    /// <summary>A feed of a person who may read protected logs is a feed of its own: what Docker gave to them is never shown to another.</summary>
     private static string Key(string name, bool trusted) => trusted ? name + "+" : name;
 
     private readonly object _cap = new();
@@ -75,7 +75,7 @@ public sealed class LogFeed(FilterClient filter, LiveHub hub, TimeProvider time,
         return feed;
     }
 
-    /// <summary>Holds the follow open; when it ends (the filter ends it after two minutes) it asks again, until the feed is stopped. The first lines of every follow replace the old ones.</summary>
+    /// <summary>Holds the follow open; when it ends (Docker is asked for two minutes at a time) it asks again, until the feed is stopped. The first lines of every follow replace the old ones.</summary>
     private async Task FollowAsync(Feed feed)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(feed.Stop.Token, _all.Token);
@@ -85,9 +85,9 @@ public sealed class LogFeed(FilterClient filter, LiveHub hub, TimeProvider time,
             {
                 lock (feed.Gate) feed.Fresh = true;
                 var began = time.GetTimestamp();
-                var answer = await filter.FollowAsync(feed.Name, First, feed.Trusted, line => Add(feed, line), linked.Token);
+                var answer = await docker.FollowAsync(feed.Name, First, feed.Trusted, line => Add(feed, line), linked.Token);
                 lock (feed.Gate) { feed.Error = answer.Ok ? null : answer.Code; feed.Dirty = true; }
-                // a follow that ends at once (the container is stopped, the filter is away) is not asked for again in a tight loop
+                // a follow that ends at once (the container is stopped, Docker is away) is not asked for again in a tight loop
                 if (!answer.Ok) await Task.Delay(TimeSpan.FromSeconds(10), linked.Token);
                 else if (time.GetElapsedTime(began) < TimeSpan.FromSeconds(10)) await Task.Delay(TimeSpan.FromSeconds(5), linked.Token);
             }
@@ -97,10 +97,8 @@ public sealed class LogFeed(FilterClient filter, LiveHub hub, TimeProvider time,
         finally { _feeds.TryRemove(new KeyValuePair<string, Feed>(Key(feed.Name, feed.Trusted), feed)); feed.Stop.Cancel(); }
     }
 
-    private static void Add(Feed feed, JsonElement line)
+    private static void Add(Feed feed, LogLine parsed)
     {
-        var parsed = ParseLine(line);
-        if (parsed is null) return;
         lock (feed.Gate)
         {
             if (feed.Fresh) { feed.Lines.Clear(); feed.Fresh = false; }
@@ -126,24 +124,6 @@ public sealed class LogFeed(FilterClient filter, LiveHub hub, TimeProvider time,
             }
         }
         catch (OperationCanceledException) { }
-    }
-
-    /// <summary>The lines of a <c>logs</c> answer.</summary>
-    public static List<LogLine> ParseLines(JsonElement data)
-    {
-        var lines = new List<LogLine>();
-        if (data.ValueKind == JsonValueKind.Object && data.TryGetProperty("lines", out var list) && list.ValueKind == JsonValueKind.Array)
-            foreach (var l in list.EnumerateArray())
-                if (ParseLine(l) is { } line) lines.Add(line);
-        return lines;
-    }
-
-    /// <summary>One {t, s, m} line; null when it is not one. A wrong kind of field counts as empty, so nothing odd becomes markup (the page writes it as text).</summary>
-    public static LogLine? ParseLine(JsonElement l)
-    {
-        if (l.ValueKind != JsonValueKind.Object) return null;
-        string Text(string n) => l.TryGetProperty(n, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString()! : "";
-        return new LogLine(Text("t"), Text("s") == "err", Text("m"));
     }
 
     public void Dispose() { _all.Cancel(); _all.Dispose(); }

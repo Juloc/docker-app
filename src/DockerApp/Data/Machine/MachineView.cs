@@ -11,7 +11,7 @@ public sealed record CatalogHint(CatalogKind Kind, string? AppId, string? Curren
     public static readonly CatalogHint None = new(CatalogKind.None, null, null, null, null, false);
 }
 
-/// <summary>One container as the filter shows it: fixed fields only (never the environment, the mounts or the command).</summary>
+/// <summary>One container as the app shows it: fixed fields only (never the environment, the mounts or the command).</summary>
 public sealed record ContainerRow(
     string Id, string Name, string? Stack, string? Service, string? App, string? Image, string State, bool Running, string Health, int ExitCode, bool OomKilled, int Restarts,
     DateTimeOffset? StartedAt, IReadOnlyList<string> Fingerprints, string? Version, CatalogHint Catalog)
@@ -22,10 +22,10 @@ public sealed record ContainerRow(
 
 public sealed record StackView(string Name, IReadOnlyList<ContainerRow> Containers);
 
-public sealed record EngineInfo(string? DockerVersion, string? DockerApi, string FilterVersion);
+public sealed record EngineInfo(string? DockerVersion, string? DockerApi);
 
 /// <summary>
-/// What the page shows. <see cref="Error"/> is a fixed code of the filter (or "unreachable", "not_read") when the last look failed; the stacks are then the last good ones (with their own time, <see cref="At"/>),
+/// What the page shows. <see cref="Error"/> is a fixed code of the engine call (or "not_read") when the last look failed; the stacks are then the last good ones (with their own time, <see cref="At"/>),
 /// or none yet.
 /// </summary>
 public sealed record MachineView(string? Error, DateTimeOffset? At, EngineInfo? Engine, IReadOnlyList<StackView> Stacks, CatalogState Catalog)
