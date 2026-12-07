@@ -86,8 +86,29 @@ public static partial class InstallRules
         if (host is null || !IsHost(host)) return "needs_host";
         if (!PlainOrigin(link.Hub)) return "hub";
         if (link.Hub == OriginOf(host)) return "hub";
+        if (link.Inner is not null && !InnerOk(link.Inner, link.Hub, OriginOf(host))) return "hub_inner";
         var code = link.Code;
         return code is { Length: >= 20 and <= 200 } && code.StartsWith(LinkPrefix, StringComparison.Ordinal) && code.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-') ? null : "code";
+    }
+
+    /// <summary>
+    /// The inner address of the hub as the base reads it (decision 406, <c>InstallLink.InnerOk</c>): lowercase ASCII, the form of <c>HubKeys.NormalizeInnerUrl</c> (https to any host, or plain http to this machine, a private address or a name without a dot; an origin only),
+    /// and neither the hub's public address nor the app's own.
+    /// </summary>
+    public static bool InnerOk(string s, string hub, string origin)
+    {
+        if (s.Length is 0 or > 200 || !s.All(c => c is > ' ' and < '\u007f') || s != s.ToLowerInvariant() || s == hub || s == origin) return false;
+        if (!Uri.TryCreate(s, UriKind.Absolute, out var u) || u.UserInfo.Length > 0 || u.Query.Length > 0 || u.Fragment.Length > 0 || u.AbsolutePath != "/" || u.Host.Length == 0 || s != u.GetLeftPart(UriPartial.Authority)) return false;
+        if (u.Scheme == "https") return true;
+        if (u.Scheme != "http") return false;
+        var host = u.Host.Trim('[', ']');
+        if (host == "localhost" || host.EndsWith(".localhost", StringComparison.Ordinal)) return true;
+        if (!System.Net.IPAddress.TryParse(host, out var ip)) return !host.Contains('.');
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        if (System.Net.IPAddress.IsLoopback(ip)) return true;
+        var b = ip.GetAddressBytes();
+        if (ip.IsIPv6Multicast || ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.Equals(System.Net.IPAddress.Any) || ip.Equals(System.Net.IPAddress.IPv6Any)) return false;
+        return b.Length == 4 ? b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168) : (b[0] & 0xfe) == 0xfc && !(b[0] == 0xfd && b[1] == 0x00 && b[2] == 0x0e && b[3] == 0xc2);
     }
 
     public static string OriginOf(string host) => "https://" + host;
@@ -96,8 +117,10 @@ public static partial class InstallRules
         s is { Length: > 8 and <= 200 } && s.All(c => c is > ' ' and < '\u007f') && s == s.ToLowerInvariant() && s.StartsWith("https://", StringComparison.Ordinal)
         && Uri.TryCreate(s, UriKind.Absolute, out var u) && u.Scheme == "https" && u.UserInfo.Length == 0 && u.Query.Length == 0 && u.Fragment.Length == 0 && s == u.GetLeftPart(UriPartial.Authority) && IsHost(u.Host);
 
-    /// <summary>The text of <c>install.json</c>: exactly <c>{hub, origin, code}</c>.</summary>
-    public static string LinkText(HubLink link, string host) => System.Text.Json.JsonSerializer.Serialize(new { hub = link.Hub, origin = OriginOf(host), code = link.Code });
+    /// <summary>The text of <c>install.json</c>: <c>{hub, origin, code}</c>, and <c>hubInner</c> only when it was given.</summary>
+    public static string LinkText(HubLink link, string host) => link.Inner is null
+        ? System.Text.Json.JsonSerializer.Serialize(new { hub = link.Hub, origin = OriginOf(host), code = link.Code })
+        : System.Text.Json.JsonSerializer.Serialize(new { hub = link.Hub, origin = OriginOf(host), code = link.Code, hubInner = link.Inner });
 
     /// <summary>
     /// What a failed install takes back, in the order it does (the last made goes first): the containers if the roll-out started, the database if this job made it and it holds no table (the rest of the plan decides that by looking, see

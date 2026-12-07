@@ -374,6 +374,46 @@ public class InstallTests(SharedServer server) : IClassFixture<SharedServer>
         Assert.Equal("caddy_failed", (await rig.Desk.ProposalAsync(App, default)).Error!.Code);
     }
 
+    [Theory]
+    [InlineData("https://hub-inner.example.com", true)]
+    [InlineData("http://hub:8080", true)]
+    [InlineData("http://192.168.1.5:8080", true)]
+    [InlineData("http://127.0.0.1:8080", true)]
+    [InlineData("http://hub.example.com", false)]            // plain http to a public name
+    [InlineData("http://8.8.8.8", false)]
+    [InlineData("http://169.254.169.254", false)]
+    [InlineData("https://hub.example.com", false)]           // equal to the hub
+    [InlineData("https://todo.home.example.com", false)]     // equal to the app's origin
+    [InlineData("https://hub-inner.example.com/", false)]
+    [InlineData("https://hub-inner.example.com/path", false)]
+    [InlineData("https://user@hub-inner.example.com", false)]
+    [InlineData("https://Hub-Inner.example.com", false)]
+    [InlineData("ftp://hub", false)]
+    [InlineData("hub:8080", false)]
+    public void The_inner_address_of_the_hub_is_checked_like_the_base_does(string inner, bool ok)
+    {
+        var problem = InstallRules.LinkProblem(new HubLink("https://hub.example.com", HubCode, inner), "todo.home.example.com");
+        Assert.Equal(ok ? null : "hub_inner", problem);
+    }
+
+    [Fact]
+    public void Install_json_carries_hubInner_only_when_it_was_given()
+    {
+        Assert.DoesNotContain("hubInner", InstallRules.LinkText(new HubLink("https://hub.example.com", HubCode), "todo.home.example.com"));
+        Assert.Equal("{\"hub\":\"https://hub.example.com\",\"origin\":\"https://todo.home.example.com\",\"code\":\"" + HubCode + "\",\"hubInner\":\"http://hub:8080\"}",
+            InstallRules.LinkText(new HubLink("https://hub.example.com", HubCode, "http://hub:8080"), "todo.home.example.com"));
+    }
+
+    [Fact]
+    public async Task A_bad_inner_address_is_invalid_link_and_nothing_is_made()
+    {
+        await using var rig = await StartAsync(Catalog());
+        var host = App + ".home.example.com";
+        var (_, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, host, null, null, false, null, new HubLink("https://hub.example.com", HubCode, "https://hub.example.com")), true, default);
+        Assert.Equal("invalid_link", error?.Code);
+        Assert.Empty(rig.Compose.Commands());
+    }
+
     [Fact]
     public async Task A_link_to_the_hub_is_written_as_install_json_before_the_first_start_and_its_code_is_nowhere_else()
     {

@@ -11,10 +11,10 @@ public sealed record CatalogInstall(string AppId, string Label, string Image, st
     string DataVolume = "data", int DataUser = 10020);
 
 /// <summary>
-/// The link of a new app to the hub, as JulOS's store hands it over (decision 79): the hub's origin and the one-time code the hub made for this app's address. The code is a secret: it is written once into the app's <c>install.json</c> and nowhere else,
+/// The link of a new app to the hub, as JulOS's store hands it over (decision 79): the hub's origin, optionally the inner address the app's container reaches it by (<c>hubInner</c>, decision 406 of the base) and the one-time code the hub made for this app's address. The code is a secret: it is written once into the app's <c>install.json</c> and nowhere else,
 /// and this record never prints it (a log of the record, an exception, a history line).
 /// </summary>
-public sealed record HubLink(string Hub, string Code)
+public sealed record HubLink(string Hub, string Code, string? Inner = null)
 {
     private bool PrintMembers(System.Text.StringBuilder builder) { builder.Append("Hub = ").Append(Hub).Append(", Code = ***"); return true; }
 }
