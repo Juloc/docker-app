@@ -3,10 +3,32 @@
     {
       "id": "todo",
       "versions": [
-        { "version": "1.4.1", "fingerprint": "sha256:1111111111111111111111111111111111111111111111111111111111111111" },
-        { "version": "1.4.2", "fingerprint": "sha256:2222222222222222222222222222222222222222222222222222222222222222", "may_run_from": "2026-12-05T00:00:00Z" },
-        { "version": "1.5.0", "fingerprint": "sha256:3333333333333333333333333333333333333333333333333333333333333333", "vetoed": true }
-      ]
+        {
+          "version": "1.4.1",
+          "fingerprint": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        {
+          "version": "1.4.2",
+          "fingerprint": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+          "may_run_from": "2026-12-05T00:00:00Z"
+        },
+        {
+          "version": "1.5.0",
+          "fingerprint": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+          "vetoed": true
+        }
+      ],
+      "install": {
+        "label": "Todo",
+        "image": "registry.example.com/family/todo",
+        "compose": "services:\n  web:\n    image: {{image}}\n    restart: unless-stopped\n    environment:\n      - ConnectionStrings__Default=${DB_CONNECTION}\n",
+        "service": "web",
+        "port": 8080,
+        "database": true,
+        "reach": "home",
+        "protected": false,
+        "exceptions": []
+      }
     }
   ]
 }
