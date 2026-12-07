@@ -78,3 +78,21 @@ public sealed record AdoptInput(string Name, string Kind, string Note, string Se
 
 /// <summary>The stack that was taken over and the version it got.</summary>
 public sealed record Adopted(string Name, int Version);
+
+/// <summary>One stack that "Take over all" would take over (decision 81): its fingerprint (what the owner is shown here), the kind, the exceptions it would be granted (short words) and how many warnings it has.</summary>
+public sealed record AdoptAllItem(string Name, string Kind, string Seen, IReadOnlyList<string> Grants, int Warnings);
+
+/// <summary>A stack that "Take over all" leaves out and why: <c>core</c>, <c>refused</c> (a rule no exception can allow, or a check that failed), <c>env_unreadable</c>, <c>file_unreadable</c> or <c>blocked</c>.</summary>
+public sealed record AdoptAllLeft(string Name, string Reason);
+
+/// <summary>What "Take over all" would do: who is taken over and who is left out. <see cref="Error"/> is a fixed code when Docker could not be asked.</summary>
+public sealed record AdoptAllPlan(string? Error, IReadOnlyList<AdoptAllItem> Items, IReadOnlyList<AdoptAllLeft> Left);
+
+/// <summary>The fingerprints the owner was shown on the confirm page, by stack name.</summary>
+public sealed record AdoptAllInput(IReadOnlyDictionary<string, string> Seen);
+
+/// <summary>One stack's end in a take-over of all: <see cref="Code"/> is null when it was taken over, else the code of what stopped it.</summary>
+public sealed record AdoptAllOutcome(string Name, string? Code);
+
+/// <summary>The result list of a take-over of all.</summary>
+public sealed record AdoptAllDone(IReadOnlyList<AdoptAllOutcome> Outcomes);

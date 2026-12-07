@@ -4,6 +4,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+## 0.2.0-dev.5
+
+- 0.2.0-dev.5: "Alle übernehmen" on /adopt (decision 81): a confirm page lists every stack that would be taken over with its exceptions and, apart, the ones left out with the reason (core and protected stacks, rules no exception can allow, unreadable files or settings); one button takes them over one by one and shows a result list. The phone's marked "More" in the bottom bar is readable in dark mode (the filled pill like any current place)
+
 ## 0.2.0-dev.4
 
 - 0.2.0-dev.4: taking over a running stack in one click (decision 80). The shared network `proxy` is no longer refused when a stack joins it; a fixed `container_name` can be allowed as an exception (new kind `container_name`, migration 009); when every refusal of a stack can be allowed, the page offers "Mit diesen Ausnahmen übernehmen": it lists what it allows and grants and takes over in one step (a person in the browser only). The phone's bar marks "More" on History, Settings and every other page whose own place it hides

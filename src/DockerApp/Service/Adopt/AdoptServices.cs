@@ -38,6 +38,40 @@ public sealed class ListAdoptable(AdoptDesk desk, StackStore stacks, ExceptionSt
 }
 
 /// <summary>
+/// What "Take over all" would do (decision 81), from the same look as the list: every stack with no blocker whose refusals are all ones an exception can allow is taken over, with those exceptions; core and shielded stacks (kind core, the protected list,
+/// the app's own), stacks with a rule no exception can allow, and stacks whose file or settings could not be read (never taken over without their settings) are left out with the reason. Holds fingerprints and names only; not a tool, the owner decides.
+/// </summary>
+[NoTool("taking over is the owner's look-first decision (DECISIONS 59, 81)")]
+public sealed class ReadAdoptAll(AdoptDesk desk, StackStore stacks, ExceptionStore exceptions, DockerApp.Docker.DockerAccess docker, MachineSnapshot machine) : Service<None, AdoptAllPlan>
+{
+    public override ServiceInfo Info => new(Op.Read, "docker.write");
+
+    protected override async ValueTask<Result<AdoptAllPlan>> Run(Call<None> c)
+    {
+        var known = (await stacks.ListAsync(c.Sql, c.Ct)).Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
+        var (found, error) = await desk.ListAsync(known, await exceptions.AllAsync(c.Sql, c.Ct), c.Ct);
+        if (error is not null) return new AdoptAllPlan(error, [], []);
+        var shielded = docker.Shielded(machine.Current);
+        var items = new List<AdoptAllItem>();
+        var left = new List<AdoptAllLeft>();
+        foreach (var a in found)
+        {
+            var name = a.Project.Name;
+            string? why =
+                a.Kind == "core" || shielded.Contains(name) ? "core"
+                : a.Notes.Any(n => n.Code == "env_unreadable") ? "env_unreadable"
+                : a.Source is { Rebuilt: true, Reason: "unreadable" } ? "file_unreadable"
+                : a.Blockers.Count > 0 || a.Check is null ? "blocked"
+                : a.Check.Refusals.Any(f => f.Needs is null) ? "refused"
+                : null;
+            if (why is not null) left.Add(new AdoptAllLeft(name, why));
+            else items.Add(new AdoptAllItem(name, a.Kind, a.Seen, [.. a.Check!.Refusals.Select(f => f.Needs!.Short).Distinct()], a.Check.Warnings.Count));
+        }
+        return new AdoptAllPlan(null, items, left);
+    }
+}
+
+/// <summary>
 /// One project as the owner looks at it before taking it over: the file as text, the findings of the check, what blocks, the notes, and the fingerprint of what is shown. The file may hold a secret that was written into it, so this is no tool for a model;
 /// the settings found beside it are never in the answer.
 /// </summary>
