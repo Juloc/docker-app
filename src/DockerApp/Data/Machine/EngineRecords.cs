@@ -20,8 +20,8 @@ public sealed record EngineReply<T>(string Code, T? Value)
 /// <summary>The engine's own version and the API it speaks (from <c>/version</c>).</summary>
 public sealed record EngineVersion(string? Version, string? ApiVersion, string? MinApiVersion, string? Os, string? Arch);
 
-/// <summary>The machine as Docker counts it (from <c>/info</c>): cores and memory.</summary>
-public sealed record EngineHost(int Cpus, long MemTotal);
+/// <summary>The machine as Docker counts it (from <c>/info</c>): cores, memory and its name (the host name Docker reports, when it is a plain name).</summary>
+public sealed record EngineHost(int Cpus, long MemTotal, string? Name = null);
 
 /// <summary>One line of the container list: the checked name and id, the state, and the few labels the app reads (the Compose and family ones).</summary>
 public sealed record ContainerSummary(string FullId, string Name, string State, IReadOnlyDictionary<string, string> Labels);

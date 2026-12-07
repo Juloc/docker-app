@@ -50,7 +50,7 @@ public static partial class EngineParse
     public static EngineVersion Version(JsonElement raw) =>
         new(Text(Str(raw, "Version"), VersionText()), Text(Str(raw, "ApiVersion"), VersionText()), Text(Str(raw, "MinAPIVersion"), VersionText()), Text(Str(raw, "Os"), Word()), Text(Str(raw, "Arch"), Word()));
 
-    public static EngineHost Host(JsonElement raw) => new((int)Num(raw, "NCPU", 0, 4096), Num(raw, "MemTotal", 0, 1L << 50));
+    public static EngineHost Host(JsonElement raw) => new((int)Num(raw, "NCPU", 0, 4096), Num(raw, "MemTotal", 0, 1L << 50), Text(Str(raw, "Name"), EngineNames.Pattern()));
 
     /// <summary>The container list (<c>/containers/json</c>): the ones with a plain name and a full id; the rest are left out. The name is the first of Docker's names without its slash.</summary>
     public static List<ContainerSummary> Summaries(JsonElement list)

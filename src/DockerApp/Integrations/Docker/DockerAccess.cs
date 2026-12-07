@@ -24,6 +24,7 @@ public sealed class DockerAccess
         _engine = engine;
         _configuration = configuration;
         _log = log;
+        _selfId = new(() => Protection.SelfId(_configuration["DOCKER_SELF_ID"], _configuration["HOSTNAME"], Read("/proc/self/cgroup"), Read("/proc/self/mountinfo")));
         Protected = Protection.Parse(configuration["DOCKER_PROTECTED"], out var ignored);
         foreach (var name in ignored) _log.LogWarning("DOCKER_PROTECTED: the name {Name} is not a plain name and is ignored", name);
     }
@@ -101,7 +102,30 @@ public sealed class DockerAccess
         return EngineReply<LoadReading>.Done(new LoadReading(new HostLoad(info.Value!.Cpus, info.Value.MemTotal, total, free), [.. rows.OrderBy(r => r.Name, StringComparer.Ordinal)]));
     }
 
+    /// <summary>The machine's name, the images (count and size) and the volumes with their sizes: the numbers of the status strip. Docker's disk count is slow, so the caller asks rarely.</summary>
+    public async Task<EngineReply<StorageView>> StorageAsync(CancellationToken ct)
+    {
+        var images = await _engine.ListImagesAsync(ct);
+        if (!images.Ok) return images.Carry<StorageView>();
+        var volumes = await _engine.ListVolumesAsync(ct);
+        if (!volumes.Ok) return volumes.Carry<StorageView>();
+        var info = await _engine.InfoAsync(ct);
+        return EngineReply<StorageView>.Done(new StorageView(info.Ok ? info.Value!.Name : null, images.Value!.Count, images.Value.Sum(i => i.Size), volumes.Value!));
+    }
+
     // ---- who is protected
+
+    private readonly Lazy<string?> _selfId;
+
+    /// <summary>
+    /// What the pages treat as shielded: the names and projects of <c>DOCKER_PROTECTED</c> and of the app's own container, found among the containers of the last look (no call to Docker; the id comes from the setting, the hostname or the control
+    /// group). The pages leave out the buttons of these; the actions refuse them as before (<see cref="ActAsync"/>).
+    /// </summary>
+    public IReadOnlySet<string> Shielded(MachineView view)
+    {
+        var own = Protection.OwnNames(view.Stacks.SelectMany(s => s.Containers.Select(c => (c.Id, c.Name, c.Stack))), _selfId.Value);
+        return own is null ? Protected : new HashSet<string>(Protected.Concat(own));
+    }
 
     /// <summary>The names and the project of the app's own container (found once); null when the app cannot tell which container is its own: then nothing is started or stopped and no protected log is read (fail closed).</summary>
     private async Task<IReadOnlySet<string>?> OwnAsync(CancellationToken ct)
@@ -109,7 +133,7 @@ public sealed class DockerAccess
         if (_own is { } known) return known;
         var shown = await ShownAsync(all: true, ct);
         if (!shown.Ok) return null;
-        var id = Protection.SelfId(_configuration["DOCKER_SELF_ID"], _configuration["HOSTNAME"], Read("/proc/self/cgroup"), Read("/proc/self/mountinfo"));
+        var id = _selfId.Value;
         var own = Protection.OwnNames(shown.Value!.Select(c => (c.FullId, c.Name, StackOf(c.Labels))), id);
         if (own is null) _log.LogWarning("The app's own container was not found among the visible ones (DOCKER_SELF_ID, the hostname or the control group do not name one): no start or stop is allowed");
         return _own = own;

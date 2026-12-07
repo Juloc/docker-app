@@ -15,7 +15,7 @@ public sealed record HostLoad(int Cpus, long MemTotal, long DiskTotal, long Disk
 /// <summary>
 /// The last look at the load (kept in memory by <see cref="LoadSnapshot"/>). <see cref="Error"/> is a fixed code when the last look failed; the numbers are then the last good ones, with their own time.
 /// </summary>
-public sealed record LoadView(string? Error, DateTimeOffset? At, HostLoad? Host, IReadOnlyDictionary<string, ContainerLoad> Containers)
+public sealed record LoadView(string? Error, DateTimeOffset? At, HostLoad? Host, IReadOnlyDictionary<string, ContainerLoad> Containers, IReadOnlyDictionary<LoadSeries, SeriesView>? History = null)
 {
     public static readonly LoadView NotRead = new("not_read", null, null, new Dictionary<string, ContainerLoad>());
 

@@ -8,7 +8,7 @@ namespace DockerApp;
 public static class LiveNames
 {
     public const string Machine = "machine", StreamMachine = "/api/live/machine", StreamLogs = "/api/live/logs/{name}", StreamAction = "/api/live/action/{id}";
-    public const string RegionMachine = "machine", RegionStack = "stack", RegionContainer = "cload", RegionLogs = "clogs", RegionAction = "action";
+    public const string RegionMachine = "machine", RegionStack = "stack", RegionStacks = "stacks", RegionContainer = "cload", RegionLogs = "clogs", RegionAction = "action";
 
     public static string LogsTopic(string container) => "logs:" + container;
     public static string ActionTopic(string id) => "action:" + id;
@@ -21,6 +21,7 @@ public static class LiveNames
         if (hub.Subscribers(Machine) == 0) return;
         hub.PublishRegion(Machine, RegionMachine);
         hub.PublishRegion(Machine, RegionStack);
+        hub.PublishRegion(Machine, RegionStacks);
         hub.PublishRegion(Machine, RegionContainer);
     }
 }
@@ -31,8 +32,13 @@ public static class LiveNames
 /// </summary>
 public sealed class MachineSnapshot(DockerAccess docker, CatalogFile catalog, TimeProvider time, LiveHub hub)
 {
+    /// <summary>How often the images and volumes are counted again (Docker's disk count is slow).</summary>
+    private static readonly TimeSpan StorageEvery = TimeSpan.FromMinutes(5);
+
     private volatile MachineView _current = MachineView.NotRead;
     private readonly SemaphoreSlim _one = new(1, 1);
+    private StorageView? _storage;
+    private DateTimeOffset _storageAt = DateTimeOffset.MinValue;
 
     public MachineView Current => _current;
 
@@ -44,7 +50,14 @@ public sealed class MachineSnapshot(DockerAccess docker, CatalogFile catalog, Ti
             var list = await docker.ContainersAsync(ct);
             if (!list.Ok) { _current = _current with { Error = list.Code }; return; }
             var version = await docker.VersionAsync(ct);
-            _current = MachineBuild.Build(list.Value!, version.Value, catalog.Read(), time.GetUtcNow());
+            _current = MachineBuild.Build(list.Value!, version.Value, catalog.Read(), time.GetUtcNow()) with { Storage = _storage };
+            LiveNames.MachineChanged(hub);
+            if (time.GetUtcNow() - _storageAt >= StorageEvery)
+            {
+                _storageAt = time.GetUtcNow();                  // also after a failure: it is tried again in five minutes, not at every look
+                var storage = await docker.StorageAsync(ct);
+                if (storage.Ok) { _storage = storage.Value; _current = _current with { Storage = _storage }; }
+            }
         }
         finally
         {

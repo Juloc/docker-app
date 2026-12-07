@@ -24,11 +24,17 @@ public sealed record StackView(string Name, IReadOnlyList<ContainerRow> Containe
 
 public sealed record EngineInfo(string? DockerVersion, string? DockerApi);
 
+/// <summary>What the status strip says of the machine's stores: its name, the images (count and size) and the volumes with their sizes. Read slowly (Docker's disk count takes long), so it may be older than the rest.</summary>
+public sealed record StorageView(string? Machine, int Images, long ImageBytes, IReadOnlyList<VolumeSummary> Volumes)
+{
+    public long VolumeBytes => Volumes.Where(v => v.Size > 0).Sum(v => v.Size);
+}
+
 /// <summary>
 /// What the page shows. <see cref="Error"/> is a fixed code of the engine call (or "not_read") when the last look failed; the stacks are then the last good ones (with their own time, <see cref="At"/>),
 /// or none yet.
 /// </summary>
-public sealed record MachineView(string? Error, DateTimeOffset? At, EngineInfo? Engine, IReadOnlyList<StackView> Stacks, CatalogState Catalog)
+public sealed record MachineView(string? Error, DateTimeOffset? At, EngineInfo? Engine, IReadOnlyList<StackView> Stacks, CatalogState Catalog, StorageView? Storage = null)
 {
     public static readonly MachineView NotRead = new("not_read", null, null, [], CatalogState.Missing);
 
