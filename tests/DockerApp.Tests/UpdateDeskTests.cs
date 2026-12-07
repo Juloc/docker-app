@@ -1,0 +1,156 @@
+using Base.Core;
+using Base.Data;
+using DockerApp.Actions;
+using DockerApp.Docker;
+using DockerApp.Registry;
+using DockerApp.Stacks;
+using DockerApp.Updates;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace DockerApp.Tests;
+
+/// <summary>
+/// One stack's update (slice 6, decision 74) from the check to the way back, against a fake registry, the stand-in engine and the stand-in Compose: an update that is good, a plain one that does not come up and is taken back, what the window may take and what it
+/// may not, and the mark that a failed target is not tried again by the window while a person's click ignores it. Needs the test database (BASE_TEST_DB).
+/// </summary>
+public class UpdateDeskTests
+{
+    private const string Old = "registry.example.com/demo/web:1.0", New = "registry.example.com/demo/web:1.1", Major = "registry.example.com/demo/web:2.0";
+    private const string ComposeOld = "services:\n  web:\n    image: " + Old + "\n  db:\n    image: postgres:18\n";
+
+    private static string Rendered(string web) => "{\"name\":\"demo\",\"services\":{\"web\":{\"image\":\"" + web + "\"},\"db\":{\"image\":\"postgres:18\"}}}";
+
+    private sealed class Rig : IAsyncDisposable
+    {
+        public required AppKit Kit; public required FakeEngine Engine; public required FakeCompose Compose; public required FakeRegistry Registry; public required string Data;
+        public UpdateDesk Desk => Kit.App.Services.GetRequiredService<UpdateDesk>();
+        public UpdateScanner Scanner => Kit.App.Services.GetRequiredService<UpdateScanner>();
+        public NpgsqlDataSource Db => Kit.App.Services.GetRequiredService<NpgsqlDataSource>();
+        public List<string> Steps { get; } = [];
+
+        public async Task<UpdateOutcome> RunAsync(bool window) => await Desk.UpdateStackAsync(window ? UpdateDesk.Window : new Actor("person", "Test Owner", null), null, "demo", window, (s, st, _) => Steps.Add(s + ":" + st), default);
+
+        public async Task<string> ScalarAsync(string sql) => (await Db.ScalarAsync<object>(sql, default))?.ToString() ?? "";
+
+        public async ValueTask DisposeAsync() { await Kit.DisposeAsync(); Compose.Dispose(); await Engine.DisposeAsync(); await Registry.DisposeAsync(); try { Directory.Delete(Data, true); } catch (IOException) { } }
+    }
+
+    private static async Task<Rig> StartAsync(bool autoUpdate = true, string[]? tags = null)
+    {
+        var engine = new FakeEngine();
+        var compose = new FakeCompose(engine);
+        var registry = new FakeRegistry();
+        registry.Tags["demo/web"] = tags ?? ["1.0", "1.1"];
+        registry.Tags["library/postgres"] = ["18"];
+        registry.Digests["library/postgres:18"] = FakeEngine.Digest(2);                                // the tag has not moved: it is what runs
+        registry.Digests["demo/web:1.0"] = FakeEngine.Digest(1);
+        var data = Directory.CreateTempSubdirectory("updatedata").FullName;
+        Directory.CreateDirectory(Path.Combine(data, "backups"));
+        File.WriteAllText(Path.Combine(data, "health.json"), "{}");
+        var kit = await AppKit.StartAsync(background: false, more: b =>
+        {
+            b.Configuration["DOCKER_CLI"] = compose.Cli;
+            b.Configuration["DOCKER_SOCKET"] = engine.Path;
+            b.Configuration["DOCKER_SELF_ID"] = FakeEngine.SelfId;
+            b.Configuration["DOCKER_HEALTH"] = Path.Combine(data, "health.json");
+            b.Configuration["BASE_DATA"] = data;
+            b.Configuration["DOCKER_PROTECTED"] = "julos,caddy";
+            b.Configuration["DOCKER_BACKUP_DIR"] = Path.Combine(data, "backups");
+            b.Configuration["DOCKER_BACKUP_HOST_DIR"] = Path.Combine(data, "backups");
+            b.Services.AddSingleton(new GuardTiming(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(20), 2, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(20), 0));
+            b.Services.AddSingleton<RegistryRoutes>(registry.Routes);
+        });
+        var rig = new Rig { Kit = kit, Engine = engine, Compose = compose, Registry = registry, Data = data };
+        var store = kit.App.Services.GetRequiredService<StackStore>();
+        await using (var tx = await SqlTx.BeginAsync(rig.Db, default))
+        {
+            var id = await store.CreateAsync(tx, new NewStack("demo", "family"), default);
+            await store.AddVersionAsync(tx, id, new NewVersion(ComposeOld, "", "first", "adopt", "test"), default);
+            await store.SetCurrentAsync(tx, id, 1, default);
+            await tx.CommitAsync(default);
+        }
+        await rig.Db.ExecAsync("update stacks set auto_update = $1 where name = 'demo'", default, autoUpdate);
+        return rig;
+    }
+
+    [Fact]
+    public async Task The_check_finds_the_newer_tag_of_the_same_major_and_a_person_may_take_a_major_one_but_the_window_never()
+    {
+        await using var rig = await StartAsync(tags: ["1.0", "1.1", "2.0", "latest"]);
+        var scan = (await rig.Scanner.ScanAsync(true, default))!;
+        var c = scan.Candidates.Single();
+        Assert.Equal(New, c.NewRef);
+        Assert.Equal("minor", c.Change);
+        Assert.False(c.Major);
+        Assert.Empty(scan.Problems);
+        await using var only2 = await StartAsync(tags: ["1.0", "2.0"]);
+        var major = (await only2.Scanner.ScanAsync(true, default))!.Candidates.Single();
+        Assert.True(major.Major);
+        Assert.NotEmpty(UpdateDesk.Applicable([major], "demo", window: false));
+        Assert.Empty(UpdateDesk.Applicable([major], "demo", window: true));
+    }
+
+    [Fact]
+    public async Task A_registry_that_fails_is_a_problem_of_the_check_and_not_a_candidate()
+    {
+        await using var rig = await StartAsync();
+        rig.Registry.Status = 429;
+        var scan = (await rig.Scanner.ScanAsync(true, default))!;
+        Assert.Empty(scan.Candidates);
+        Assert.All(scan.Problems, p => Assert.Equal("registry_rate_limited", p.Code));
+        Assert.NotEmpty(scan.Problems);
+    }
+
+    [Fact]
+    public async Task An_update_that_comes_up_makes_the_new_version_current_and_leaves_one_line_for_the_whole()
+    {
+        await using var rig = await StartAsync();
+        await rig.Scanner.ScanAsync(true, default);
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        var outcome = await rig.RunAsync(window: true);
+        Assert.True(outcome.Ok, outcome.Code);
+        Assert.Equal("2", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+        Assert.Equal("ok", await rig.ScalarAsync("select result from history where action = 'update.run'"));
+        Assert.Equal("window", await rig.ScalarAsync("select who_kind from history where action = 'update.run'"));
+        Assert.Contains("copy:Done", rig.Steps);
+        // a stack with a database is stopped for its copy and started again: a running database's files are no copy
+        var writes = rig.Engine.Writes();
+        var stop = Array.FindIndex(writes, w => w.Contains("/stop"));
+        var helper = Array.FindIndex(writes, w => w.Contains("containers/create?name=dockerapp-helper"));
+        var start = Array.FindLastIndex(writes, w => w.EndsWith("/start"));
+        Assert.True(stop >= 0 && stop < helper && helper < start, string.Join(" ", writes));
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from update_failures"));
+    }
+
+    [Fact]
+    public async Task An_update_that_does_not_come_up_is_taken_back_marked_and_not_tried_again_by_the_window_but_by_a_click()
+    {
+        await using var rig = await StartAsync();
+        await rig.Scanner.ScanAsync(true, default);
+        rig.Compose.Config(Rendered(New));                                                          // the first up changes nothing: the new image never runs
+        rig.Compose.ConfigAfterUp(1, Rendered(Old));
+        rig.Compose.Effect("up", 2, ("demo-web-1", Old));                                           // the way back makes the old container again
+        var outcome = await rig.RunAsync(window: true);
+        Assert.True(outcome.Code == "rolled_back", outcome.Code + " " + string.Join(",", rig.Compose.Commands()) + " " + string.Join(",", rig.Steps) + " " + await rig.ScalarAsync("select string_agg(action || ':' || result, ' ') from history"));
+        Assert.Contains("back:Done", rig.Steps);
+        Assert.Equal("rolled_back", await rig.ScalarAsync("select result from history where action = 'update.run'"));
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from update_failures where stack = 'demo'"));
+        Assert.Contains(Old, await File.ReadAllTextAsync(Path.Combine(rig.Data, "stacks", "demo", "compose.yml")));
+        Assert.Single(rig.Scanner.Failures);
+        // a person's click is not held by the mark: it is asked of the desk the same way (the hold is the runner's)
+        Assert.False(UpdateRules.Held(rig.Scanner.Failures[0].FailedAt.AddDays(-4), DateTimeOffset.UtcNow));
+        Assert.True(UpdateRules.Held(rig.Scanner.Failures[0].FailedAt, DateTimeOffset.UtcNow));
+    }
+
+    [Fact]
+    public async Task Nothing_to_do_is_said_and_touches_nothing()
+    {
+        await using var rig = await StartAsync(tags: ["1.0"]);
+        await rig.Scanner.ScanAsync(true, default);
+        var outcome = await rig.RunAsync(window: false);
+        Assert.Equal("nothing_to_do", outcome.Code);
+        Assert.Empty(rig.Compose.Commands());
+    }
+}
