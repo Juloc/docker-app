@@ -28,6 +28,9 @@ public enum DoorProof
 
     /// <summary>An access token of a person as a Bearer token: the tool door. The session cookie is never read; wrong tokens are counted per address before anything else (TOOL-02, SEC-07).</summary>
     Bearer,
+
+    /// <summary>The token of a link in the address (the public door of a shared file, FILE-04): no session, no Origin (it is a plain GET from anywhere). The token is shape-checked, then looked up by its hash; wrong tries are counted per address, and everything that does not open is one 404.</summary>
+    Link,
 }
 
 /// <summary>One endpoint of the 1.0 host that is not a page.</summary>
@@ -80,11 +83,23 @@ public static class RawDoors
     ];
 
     /// <summary>
+    /// The doors of the file part (decision 407, FILE-01 to FILE-04), mapped only while the app sets <c>BaseAppOptions.Files</c>; the public door only with <c>FilesOptions.Share</c>. They lie outside <c>/api</c>: the upload and the download are navigations of the person's browser (the
+    /// session cookie is <c>SameSite=Strict</c>), and the public address is a link people send each other.
+    /// </summary>
+    public static IReadOnlyList<RawDoor> Files(FilesOptions options) =>
+    [
+        new("POST", FilePaths.Upload, DoorProof.Session),
+        new("GET", FilePaths.DownloadPattern, DoorProof.Session),
+        new("GET", FilePaths.ThumbPattern, DoorProof.Session),
+        .. (options.Share ? [new RawDoor("GET", FilePaths.PublicPattern, DoorProof.Link)] : Array.Empty<RawDoor>()),
+    ];
+
+    /// <summary>
     /// The raw doors this app maps: always the first list, the connect doors only with <c>BaseAppOptions.Connect</c>, the doors of the outside accounts only with a provider in <c>BaseAppOptions.Outside</c>, and last the doors the app declares itself
     /// (<c>BaseAppOptions.RawDoors</c>, decision 400): the one list a test of the host compares with the endpoints it really maps.
     /// </summary>
     public static IReadOnlyList<RawDoor> Of(BaseAppOptions options) =>
-        [.. All, .. (options.Connect is { Enabled: true } ? Connect : []), .. (options.Outside is { Enabled: true } ? Outside : []), .. options.RawDoors];
+        [.. All, .. (options.Connect is { Enabled: true } ? Connect : []), .. (options.Outside is { Enabled: true } ? Outside : []), .. (options.Files is { } files ? Files(files) : []), .. options.RawDoors];
 
     /// <summary>Every path the base may serve below /api: what no own door and no declared endpoint may lie on, whether the app offers connect or not.</summary>
     public static IEnumerable<string> Reserved => All.Concat(Connect).Select(d => d.Path);
@@ -100,7 +115,7 @@ public static class RawDoors
     /// </summary>
     public static void Check(BaseAppOptions options)
     {
-        var taken = All.Concat(Connect).Concat(Outside).Select(d => d.Method + " " + RouteBinding.Shape(d.Path).ToLowerInvariant()).ToHashSet();
+        var taken = All.Concat(Connect).Concat(Outside).Concat(Files(new FilesOptions())).Select(d => d.Method + " " + RouteBinding.Shape(d.Path).ToLowerInvariant()).ToHashSet();
         foreach (var d in options.RawDoors)
         {
             if (!Methods.Contains(d.Method, StringComparer.Ordinal)) throw new InvalidOperationException($"The raw door '{d.Method} {d.Path}': the method is one of {string.Join(", ", Methods)}, in capitals.");

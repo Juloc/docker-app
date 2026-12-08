@@ -29,8 +29,7 @@ internal sealed class ConnectPage(ReadConnectedApp readApp, GrantConnect grant, 
     /// <summary>The request out of the address of THIS request. A value given twice counts as not given: nobody may hide a second return address behind the first.</summary>
     private (ConnectRequest? Request, string? Error) Read(PageContext c)
     {
-        string? One(string name) => c.QueryOnce(name);
-        return ConnectRules.Check(One("app"), One("return"), One("want"), One("state"), One("code_challenge"), One("code_challenge_method"), options.Scopes, One("client_id"), One("newKey"));
+        return ConnectRules.CheckRequest(options, c.QueryOnce);
     }
 
     public override async ValueTask Load(PageContext c)
@@ -88,6 +87,14 @@ internal sealed class ConnectPage(ReadConnectedApp readApp, GrantConnect grant, 
         };
         if (_request.GivenName is not null) items.Add(new El(Tag.P, new Text(_request.GivenName)).Class("muted"));
         if (_request.ClientId is not null) items.Add(new El(Tag.P, new T("connect.client_id"), new Text(" "), new El(Tag.Code, new Text(_request.ClientId))).Class("muted"));
+        // what the app asks for besides its rights (decision 405): the sign-in addresses and roles of a hub; read-only, the person sees exactly what the granter will be told
+        if (_request.ExtraValues.Count > 0)
+        {
+            items.Add(new El(Tag.P, new T("connect.extras")).Class("muted"));
+            foreach (var extra in options.Extras)
+                if (_request.ExtraValues.TryGetValue(extra.Name, out var value))
+                    items.Add(new El(Tag.P, new T(extra.TextKey), new Text(" "), new El(Tag.Code, new Text(value))).Class("muted"));
+        }
         if (_existing is not null)
         {
             var known = _existing.RevokedAt is null ? "connect.known" : "connect.known_revoked";
