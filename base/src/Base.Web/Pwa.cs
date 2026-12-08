@@ -69,6 +69,15 @@ internal static class Pwa
             hue = o.AccentHue;
             fill = FromOklch(0.483, 0.15, hue);                                  // the light-scheme accent of tokens.css for a hue
         }
+        return Finish(fill, hue);
+    }
+
+    /// <summary>The colours of an icon drawn for an app of another address (the desk's tiles): the light-scheme accent of a hue, or a neutral grey when the hue is not known.</summary>
+    public static ((double R, double G, double B) Fill, (double R, double G, double B) On, (double R, double G, double B) Page) ColoursOfHue(int? hue) =>
+        hue is { } h ? Finish(FromOklch(0.483, 0.15, h), h) : Finish(FromOklch(0.483, 0, 0), 0);
+
+    private static ((double R, double G, double B) Fill, (double R, double G, double B) On, (double R, double G, double B) Page) Finish((double, double, double) fill, double hue)
+    {
         var luminance = 0.2126 * Lin(fill.Item1) + 0.7152 * Lin(fill.Item2) + 0.0722 * Lin(fill.Item3);
         var on = luminance > 0.1795 ? (0.0, 0.0, 0.0) : (1.0, 1.0, 1.0);        // the same threshold as --on-accent
         return (fill, on, FromOklch(0.983, 0.008, hue));

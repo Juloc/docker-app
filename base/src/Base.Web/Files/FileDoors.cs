@@ -67,9 +67,10 @@ internal static class FileDoors
         if (options.Share) app.MapGet(FilePaths.PublicPattern, PublicAsync).ExcludeFromDescription();
     }
 
-    private static ErrorPages Errors(HttpContext ctx) => ctx.RequestServices.GetRequiredService<ErrorPages>();
+    internal static ErrorPages Errors(HttpContext ctx) => ctx.RequestServices.GetRequiredService<ErrorPages>();
 
-    private static async Task<(RequestScope Scope, Caller Caller)?> SessionAsync(HttpContext ctx)
+    /// <summary>The session check of a door that is no page (also the desk's icon door): the caller, or the 401 is already written and null comes back.</summary>
+    internal static async Task<(RequestScope Scope, Caller Caller)?> SessionAsync(HttpContext ctx)
     {
         var scope = ctx.RequestServices.GetRequiredService<RequestScope>();
         scope.Enter();

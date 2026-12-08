@@ -206,3 +206,13 @@ public sealed class HubKeyStore(SettingsStore store, SecretBox box)
     /// <summary>A key as the hub gives it: 8 to 300 characters, no space or control character.</summary>
     public static bool KeyOk(string key) => key.Length is >= 8 and <= 300 && !key.Any(c => char.IsControl(c) || char.IsWhiteSpace(c));
 }
+
+/// <summary>The hub's address and key, read from the settings for <see cref="AppConnections"/> (decision 416): the one key of the one connection to the hub.</summary>
+internal sealed class HubKeySource(HubKeyStore keys) : IHubKeySource
+{
+    public async Task<(string? Url, string? CallUrl, string? Key)> GetAsync(CancellationToken ct)
+    {
+        var hub = await keys.GetAsync(ct);
+        return (hub.Url, hub.CallUrl, hub.Key);
+    }
+}

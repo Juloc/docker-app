@@ -1,0 +1,40 @@
+// <b-pillsel>: the selection state of an action pill (decision 422, CODE-06). It stays hidden until a check box of its form is ticked, then shows "N selected", the bulk actions and a button that clears the choice,
+// and hides the rest of the pill. Without this script the pill keeps its own actions and the bulk buttons stay in the form (PAGE-01). The check boxes are the ones that belong to the form (inside it, or naming it with form="id"); one with data-all is no row.
+class BPillSel extends HTMLElement {
+  #form = null;
+  #onChange = (e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'checkbox' && e.target.form === this.#form) this.#update(); };
+  #onSel = () => this.#update();
+  #onClear = () => {
+    // a 'change' per box: the table (rows marked) listens to it, and so does this pill
+    for (const box of this.#boxes(true)) if (box.checked) { box.checked = false; box.dispatchEvent(new Event('change', { bubbles: true })); }
+    this.#update();
+  };
+
+  connectedCallback() {
+    this.#form = document.getElementById(this.dataset.selectForm);
+    if (!this.#form) return;
+    document.addEventListener('change', this.#onChange);
+    document.addEventListener('b-selection', this.#onSel);
+    this.querySelector('.pill-sel-clear')?.addEventListener('click', this.#onClear);
+    this.#update();
+  }
+
+  disconnectedCallback() {
+    document.removeEventListener('change', this.#onChange);
+    document.removeEventListener('b-selection', this.#onSel);
+    this.querySelector('.pill-sel-clear')?.removeEventListener('click', this.#onClear);
+  }
+
+  #boxes(all = false) {
+    return [...document.querySelectorAll('input[type="checkbox"]')].filter((box) => box.form === this.#form && (all || !box.hasAttribute('data-all')));
+  }
+
+  #update() {
+    const n = this.#boxes().filter((box) => box.checked).length;
+    this.querySelector('.pill-sel-n').textContent = String(n);
+    this.hidden = n === 0;
+    this.closest('.action-pill')?.classList.toggle('selecting', n > 0);
+  }
+}
+
+customElements.define('b-pillsel', BPillSel);

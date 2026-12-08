@@ -67,7 +67,7 @@ public sealed class Tag
     public static readonly Tag Figure = E("figure"), Figcaption = E("figcaption"), BChart = E("b-chart"), BFeed = E("b-feed"), BDays = E("b-days"), BPicker = E("b-picker"), BPanel = E("b-panel"), BDrop = E("b-drop"), BRegion = E("b-region");
 
     // step 7d: the element of a time (a moment the page names, with its machine-readable form)
-    public static readonly Tag Time = E("time"), BCopy = E("b-copy"), BZone = E("b-zone"), BPasskey = E("b-passkey"), BPush = E("b-push");
+    public static readonly Tag Time = E("time"), BCopy = E("b-copy"), BZone = E("b-zone"), BPasskey = E("b-passkey"), BPush = E("b-push"), BPillSel = E("b-pillsel");
 
     // decision 389 part 5: the element that opens the Menu of an app, a dock item, a window or the desktop at the pointer (the Menu inside it works without script)
     public static readonly Tag BContext = E("b-context");

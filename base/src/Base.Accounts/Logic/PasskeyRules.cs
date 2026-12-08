@@ -19,11 +19,13 @@ public static class PasskeyRules
     /// <summary>The passkey doors per address: so many requests a minute (asking for options writes a row, so successes count too, unlike the lock after wrong tries).</summary>
     public const int RequestsPerMinute = 20;
 
-    /// <summary>How a session began (<c>sessions.strength</c>): with password and code (also a recovery code, the hub, the setup), or with a passkey.</summary>
-    public const string Password = "password", Passkey = "passkey";
+    /// <summary>
+    /// How a session began (<c>sessions.strength</c>): with password and code (also a recovery code, the hub, the setup), with a passkey, or with the password and a remembered device in place of the code (AUTH-18).
+    /// </summary>
+    public const string Password = "password", Passkey = "passkey", PasswordDevice = "password+device";
 
     /// <summary>What a challenge is for (<c>passkey_challenges.purpose</c>).</summary>
-    public const string Register = "register", Login = "login", Confirm = "confirm";
+    public const string Register = "register", Login = "login";
 
     /// <summary>The user handle: the 16 bytes of the person's id. Nothing that gives the name away; it belongs to exactly one person and is checked against the owner of the credential id at every sign-in and confirmation.</summary>
     public static byte[] UserHandle(Guid userId) => userId.ToByteArray();

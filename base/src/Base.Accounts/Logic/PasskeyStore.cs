@@ -65,8 +65,7 @@ public sealed class PasskeyStore(NpgsqlDataSource db)
     // ---- challenges ----
 
     /// <summary>
-    /// Stores a challenge (only its hash) and removes the ones that ran out. A new challenge of a sign-in pushes out the oldest when the limit of its address (<paramref name="ip"/>) or of all is reached; it is never refused. A registration and a
-    /// confirmation are bound to the person and the session that asked (<paramref name="userId"/>, <paramref name="sessionId"/>).
+    /// Stores a challenge (only its hash) and removes the ones that ran out. A new challenge of a sign-in pushes out the oldest when the limit of its address (<paramref name="ip"/>) or of all is reached; it is never refused. A registration is bound to the person and the session that asked (<paramref name="userId"/>, <paramref name="sessionId"/>).
     /// </summary>
     public async Task IssueChallengeAsync(byte[] hash, string purpose, Guid? userId, Guid? sessionId, string? ip, DateTimeOffset now, CancellationToken ct = default)
     {

@@ -22,6 +22,9 @@ public sealed class Attachments(string ownerKey, IReadOnlyList<AttachmentEntry> 
     /// <summary>As <see cref="FileDrop.Accept"/>.</summary>
     public string Accept { get; init; } = "";
 
+    /// <summary>Whether a picture asks for its thumbnail (FILE-06). False where the files are made up (the catalogue, which may run in an app without <c>Files</c>, so the door is not there and the request would be a 404).</summary>
+    public bool Thumbs { get; init; } = true;
+
     /// <summary>The id of the file input; two lists on one page need two.</summary>
     public string Id { get; init; } = "attach";
 
@@ -32,7 +35,7 @@ public sealed class Attachments(string ownerKey, IReadOnlyList<AttachmentEntry> 
         else
             content.Add(new RowList(files.Select(f =>
             {
-                return (IComponent)new ListRow(FileMenu.HasThumb(f.MediaType) ? new Avatar { Image = FilePaths.Thumb(f.Id), Square = true } : new Lead("file"), new Text(f.Name), new AttachmentMeta(f), FileMenu.Of(f, CanShare, returnTo));
+                return (IComponent)new ListRow(Thumbs && FileMenu.HasThumb(f.MediaType) ? new Avatar { Image = FilePaths.Thumb(f.Id), Square = true } : new Lead("file"), new Text(f.Name), new AttachmentMeta(f), FileMenu.Of(f, CanShare, returnTo));
             })));
         if (CanUpload)
             content.Add(new FileDrop(FilePaths.Upload, "file") { Id = Id, HintKey = "files.drop_hint", Accept = Accept, Hidden = [("owner", ownerKey), ("return", returnTo)] });

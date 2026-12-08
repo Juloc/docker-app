@@ -113,7 +113,7 @@ internal static partial class CatalogueExamples
             new(Guid.Parse("00000000-0000-7000-8000-00000000a001"), "floor-plan.pdf", 2_400_000, "application/pdf", now.AddDays(-1), Links: 1),
             new(Guid.Parse("00000000-0000-7000-8000-00000000a002"), "front.png", 812_000, "image/png", now.AddDays(-3)),
         ];
-        return new Card("catalog.kp2.attachments", new Attachments("catalog:demo", files, "/base/catalog") { Id = "attach-demo" });
+        return new Card("catalog.kp2.attachments", new Attachments("catalog:demo", files, "/base/catalog") { Id = "attach-demo", Thumbs = false });
         // end
     }
 

@@ -18,6 +18,7 @@ internal static class HubModule
         services.AddSingleton<HubSignIn>();
         services.TryAddSingleton<ConnectClient>(_ => new ConnectClient());      // the asking half of connect (CONTRACT-03); a test registers one with a handler before this
         services.AddSingleton<ConnectionForgetter>();
+        services.AddSingleton<Base.Accounts.IHubKeySource, HubKeySource>();      // the hub's one key for AppConnections.GetAsync (decision 416)
         return services;
     }
 

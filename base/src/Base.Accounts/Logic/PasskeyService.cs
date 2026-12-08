@@ -6,13 +6,13 @@ using Microsoft.Extensions.Logging;
 namespace Base.Accounts;
 
 /// <summary>
-/// Passkeys: register, sign in with one, confirm a step with one, rename and remove (AUTH-17). The WebAuthn check is <see cref="IPasskeys"/>'s; the rules around it stand here: who may do what and when, challenges (once, 5 minutes, bound to the person
-/// and the session that asked), the lock and the throttle, one answer for every failure of a sign-in, and the history. Local accounts only: a person of the hub signs in and confirms at the hub.
+/// Passkeys: register, sign in with one, rename and remove (AUTH-17). The WebAuthn check is <see cref="IPasskeys"/>'s; the rules around it stand here: who may do what and when, challenges (once, 5 minutes, bound to the person
+/// and the session that asked), the lock and the throttle, one answer for every failure of a sign-in, and the history. Local accounts only: a person of the hub signs in at the hub.
 /// </summary>
 public sealed class PasskeyService(IPasskeys keys, PasskeyStore store, UserStore users, SessionStore sessions, AuditStore audit, LoginLimiter limiter, PasskeyThrottle throttle, PasskeySite site,
     TimeProvider clock, ILogger<PasskeyService> log)
 {
-    // a failed sign-in or confirmation says the same whatever was wrong: nothing tells whether the passkey or the person exists (AUTH-08)
+    // a failed sign-in says the same whatever was wrong: nothing tells whether the passkey or the person exists (AUTH-08)
     private static readonly Error Failed = new(ErrorKind.Unauthorized, "passkey.failed", "The passkey was not accepted.");
     private static readonly Error RegisterFailed = Error.Invalid("passkey.failed", "The passkey could not be set up.");
     private static readonly Error Unavailable = new(ErrorKind.Unavailable, "passkey.unavailable", "Passkeys need the address of this app as a host name (Installation settings).");
@@ -40,10 +40,6 @@ public sealed class PasskeyService(IPasskeys keys, PasskeyStore store, UserStore
     /// <summary>Whether the person has a local account (not of the hub): only those have passkeys here.</summary>
     private async Task<UserRow?> LocalPersonAsync(Guid userId, CancellationToken ct) =>
         await users.FindByIdAsync(userId, ct) is { CanSignInLocally: true, HubSub: null } user ? user : null;
-
-    /// <summary>Whether this person has a passkey and may use it here: the confirm page offers the passkey only then.</summary>
-    public async Task<bool> CanConfirmAsync(Guid userId, CancellationToken ct) =>
-        site.Available && await LocalPersonAsync(userId, ct) is not null && await store.AnyAsync(userId, ct);
 
     // ---- rename and remove ----
 
@@ -163,57 +159,6 @@ public sealed class PasskeyService(IPasskeys keys, PasskeyStore store, UserStore
     {
         await AuditAsync(user, "passkey.clone_suspected", ip, $"counter did not grow (stored {stored}); {what}");
         log.LogError("Passkey of {User}: the counter did not grow, a copy is possible. {What} from {Ip}.", user, what, ip);
-    }
-
-    // ---- confirm a step (AUTH-15) ----
-
-    public async Task<Result<PasskeyOptions>> BeginConfirmAsync(SessionIdentity who, string ip, CancellationToken ct)
-    {
-        if (Gate(ip, out var where) is { } refused) return refused;
-        if (await LocalPersonAsync(who.UserId, ct) is null) return LocalOnly;
-        if (Locked("acct:" + who.UserId, "ip:" + ip) is { } locked) return locked;
-        var own = await store.CredentialIdsAsync(who.UserId, ct);
-        if (own.Count == 0) return NoneYet;
-        var (challenge, options) = keys.AssertionOptions(where!, own);
-        await store.IssueChallengeAsync(PasskeyRules.ChallengeHash(challenge), PasskeyRules.Confirm, who.UserId, who.Id, null, clock.GetUtcNow(), ct);
-        return new PasskeyOptions(options);
-    }
-
-    public async Task<Result<PasskeyConfirmed>> FinishConfirmAsync(SessionIdentity who, PasskeyAnswer answer, string ip, CancellationToken ct)
-    {
-        if (Gate(ip, out var where) is { } refused) return refused;
-        string[] lockKeys = ["acct:" + who.UserId, "ip:" + ip];
-        if (Locked(lockKeys) is { } locked) return locked;
-
-        async Task<Error> Refused(string why)
-        {
-            foreach (var k in lockKeys) limiter.Fail(k);
-            log.LogWarning("Confirmation with a passkey refused for {User} from {Ip}: {Why}", who.UserName, ip, why);
-            await AuditAsync(who.UserName, "stepup.failed", ip, "passkey");
-            return Failed;
-        }
-
-        if (Parse(answer.Credential) is not { } p) return await Refused("answer incomplete");
-        var taken = await store.TakeChallengeAsync(PasskeyRules.ChallengeHash(p.Challenge), clock.GetUtcNow(), ct);
-        if (taken is not { Purpose: PasskeyRules.Confirm } || taken.UserId != who.UserId || taken.SessionId != who.Id) return await Refused("challenge unknown, used, expired or foreign");
-        if (await LocalPersonAsync(who.UserId, ct) is null) return await Refused("not a local account");
-        var key = await store.FindByCredentialAsync(p.CredentialId, ct);
-        if (key is null || key.UserId != who.UserId) return await Refused("passkey does not belong to this person");
-        if (p.UserHandle is not null && !PasskeyRules.HandleMatches(p.UserHandle, who.UserId)) return await Refused("user handle does not belong to the owner");
-
-        PasskeyProof proof;
-        try { proof = await keys.VerifyAssertionAsync(where!, answer.Credential, p.Challenge, key.PublicKey, (uint)key.SignCount, PasskeyRules.UserHandle(who.UserId), ct); }
-        catch (PasskeyRejectedException e)
-        {
-            if (e.Clone) await CloneAsync(who.UserName, ip, key.SignCount, "confirmation refused");
-            return await Refused(e.Message);
-        }
-        if (!proof.CredentialId.AsSpan().SequenceEqual(key.CredentialId) || !await store.TouchAsync(key.Id, key.SignCount, proof.Counter, proof.BackedUp, clock.GetUtcNow(), ct)) return await Refused("counter");
-        foreach (var k in lockKeys) limiter.Succeed(k);
-        var now = clock.GetUtcNow();
-        await sessions.SetConfirmedAsync(who.Id, now, ct);
-        await AuditAsync(who.UserName, "stepup.ok", ip, "passkey");
-        return new PasskeyConfirmed(now + StepUpRule.Window);
     }
 
     // ---- the browser's answer: only the fields to look things up; what is believed is what the library checks ----

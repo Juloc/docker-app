@@ -30,14 +30,14 @@ public static class ConnectOutcome
 {
     public const string Ok = "ok", Denied = "denied", Expired = "expired", Mixup = "mixup", Origin = "origin", Invalid = "invalid", InvalidGrant = "invalid_grant", InvalidRequest = "invalid_request", RateLimited = "rate_limited",
         Unreachable = "unreachable", GranterError = "granter_error", BadAnswer = "bad_answer", OtherHub = "other_hub", Unlinked = "unlinked", Forgotten = "forgotten",
-        KeyMissing = "key_missing";
+        KeyMissing = "key_missing", OtherKind = "other_kind";
 
     /// <summary>The start of the code of an error of the asking half: <c>connect.&lt;word&gt;</c>, with its text <c>err.connect.&lt;word&gt;</c>.</summary>
     public const string Prefix = "connect.";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
-        Ok, Denied, Expired, Mixup, Origin, Invalid, InvalidGrant, InvalidRequest, RateLimited, Unreachable, GranterError, BadAnswer, OtherHub, Unlinked, Forgotten, KeyMissing,
+        Ok, Denied, Expired, Mixup, Origin, Invalid, InvalidGrant, InvalidRequest, RateLimited, Unreachable, GranterError, BadAnswer, OtherHub, Unlinked, Forgotten, KeyMissing, OtherKind,
     };
 
     /// <summary>The outcome word of an error of the asking half (<c>connect.&lt;word&gt;</c>), or <c>granter_error</c> for anything else.</summary>

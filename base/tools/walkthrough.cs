@@ -7,7 +7,7 @@
 //
 //   dotnet run walkthrough.cs -- <address> <output folder> [setup code]
 //
-// An app is server pages that work without script. The tool makes its account through the door's own forms (the setup, then a sign-in with a recovery code), walks the door, every place of the menu, the paths of the pages
+// An app is server pages that work without script. The tool makes its account through the door's own forms (the setup, then a sign-in in two steps with a recovery code), walks the door, every place of the menu, the paths of the pages
 // file and one unknown address at 375, 820 and 1440 px, light and dark, once with script and once with script off (PAGE-01), and reads the server time and the counts of every page from its
 // answer headers (PERF-01, PERF-02). A line of the pages file may hold "{{select ...}}": the query runs in the throwaway database (WALK_SQL is the command that runs it) and its answer stands there.
 //
@@ -430,22 +430,25 @@ var skippedBehaviours = new List<string>();
                 if (seed.ExitCode != 0) return "The step after the setup failed (WALK_AFTER_SETUP).";
             }
 
-            // the door with an account: sign out through the person menu's own form, walk it, and sign in again through its form with a recovery code
+            // the door with an account: sign out through the person menu's own form, walk it, and sign in again through its two forms (decision 417): name and password, then a recovery code
             await Navigate("document.querySelector('form[action=\"/sign-out\"] button').click()");
-            if (pictures.Count == 0 && recovery.Count > 0)
-            {
-                await WalkAsync("sign-in", "/sign-in");
-                await WalkAsync("sign-in-recovery", "/sign-in?recovery=1");
-            }
+            if (pictures.Count == 0 && recovery.Count > 0) await WalkAsync("sign-in", "/sign-in");
             await Open(address + "/sign-in");
-            await DoorPicture("sign-in-code", "#f-code", "f-code", "482913");
-            await Behave("the sign-in: the password has an eye, the code is one input that is big and in the middle", expect => DoorFields(expect, "the sign-in", password: true, code: true, codes: false));
+            await Behave("the sign-in, step 1: the password has an eye and there is no code input", expect => DoorFields(expect, "the sign-in", password: true, code: false, codes: false));
             await Behave("the sign-in without script: the password field is the plain password field", expect => DoorNoScript(expect, "/sign-in"));
-            await Open(address + "/sign-in?recovery=1");
-            await Behave("the sign-in with a recovery code: the password has an eye", expect => DoorFields(expect, "the sign-in with a recovery code", password: true, code: false, codes: false));
             if (recovery.Count == 0) return "The setup showed no recovery codes to sign in with.";
-            await Open(address + "/sign-in?recovery=1");
-            await Fill(("user", who), ("password", pass), ("code", recovery[0]));
+            await Open(address + "/sign-in");
+            await Fill(("user", who), ("password", pass));
+            await Navigate("document.querySelector('main form button[type=submit]').click()");
+            // step 2: the pending step's cookie is in the browser now
+            if (pictures.Count == 0) { await WalkAsync("sign-in-code", "/sign-in/code"); await WalkAsync("sign-in-recovery", "/sign-in/code?recovery=1"); }
+            await Open(address + "/sign-in/code");
+            await DoorPicture("sign-in-code", "#f-code", "f-code", "482913");
+            await Behave("the sign-in, step 2: the code is one input that is big and in the middle and there is no password", expect => DoorFields(expect, "the second step", password: false, code: true, codes: false));
+            await Open(address + "/sign-in/code?recovery=1");
+            await Behave("the sign-in with a recovery code: a plain text field and no password", expect => DoorFields(expect, "the second step with a recovery code", password: false, code: false, codes: false));
+            await Open(address + "/sign-in/code?recovery=1");
+            await Fill(("code", recovery[0]));
             await Navigate("document.querySelector('main form button[type=submit]').click()");
             if (!await Shell()) return "The sign-in with a recovery code did not work.";
         }
