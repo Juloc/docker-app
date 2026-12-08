@@ -65,17 +65,8 @@ internal static class DeviceName
 {
     public static (string Browser, string Os, string Icon) Of(string? userAgent)
     {
+        var (browser, os) = DeviceLabels.Parse(userAgent);
         var ua = userAgent ?? "";
-        var os = ua.Contains("Android", StringComparison.Ordinal) ? "Android"
-            : ua.Contains("iPhone", StringComparison.Ordinal) || ua.Contains("iPad", StringComparison.Ordinal) || ua.Contains("iPod", StringComparison.Ordinal) ? "iOS"
-            : ua.Contains("Windows", StringComparison.Ordinal) ? "Windows"
-            : ua.Contains("Mac OS X", StringComparison.Ordinal) || ua.Contains("Macintosh", StringComparison.Ordinal) ? "macOS"
-            : ua.Contains("Linux", StringComparison.Ordinal) || ua.Contains("X11", StringComparison.Ordinal) ? "Linux" : "";
-        var browser = ua.Contains("Firefox/", StringComparison.Ordinal) ? "Firefox"
-            : ua.Contains("Edg/", StringComparison.Ordinal) ? "Edge"
-            : ua.Contains("OPR/", StringComparison.Ordinal) ? "Opera"
-            : ua.Contains("Chrome/", StringComparison.Ordinal) ? "Chrome"
-            : ua.Contains("Safari/", StringComparison.Ordinal) ? "Safari" : "";
         var phone = ua.Contains("Android", StringComparison.Ordinal) || ua.Contains("iPhone", StringComparison.Ordinal) || ua.Contains("iPod", StringComparison.Ordinal) || ua.Contains("Mobile", StringComparison.Ordinal);
         return (browser, os, phone ? Ic.Phone : os.Length > 0 ? Ic.Laptop : Ic.Monitor);
     }

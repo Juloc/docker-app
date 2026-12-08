@@ -25,6 +25,8 @@ public static class AccountsModule
         services.AddSingleton<EmergencyAccess>();           // closed until a file in the data folder opens it at the start (decision 384)
         services.AddSingleton<UserStore>();
         services.AddSingleton<SessionStore>();
+        services.AddSingleton<SignInStepStore>();       // the pending second step of a sign-in (AUTH-06, decision 417)
+        services.AddSingleton<RememberedDeviceStore>();     // the devices a person asked the sign-in to remember for 30 days (AUTH-18, decision 419)
         services.AddSingleton<AccessTokenStore>();
         services.AddSingleton<TokenCallerReader>();       // the reader of the tool door (1.3): NOT the ICallerReader of the app, which stays the session's (SEC-07)
         services.AddSingleton<AuditStore>();
@@ -55,7 +57,7 @@ public static class AccountsModule
 }
 
 /// <summary>Once an hour: removes sessions that have run out and tokens that ended long ago, and forgets old lockout counters.</summary>
-internal sealed class SessionPurgeWorker(SessionStore sessions, AccessTokenStore tokens, LoginLimiter limiter, ILogger<SessionPurgeWorker> log) : BackgroundService
+internal sealed class SessionPurgeWorker(SessionStore sessions, AccessTokenStore tokens, SignInStepStore signInSteps, RememberedDeviceStore devices, LoginLimiter limiter, ILogger<SessionPurgeWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -64,7 +66,7 @@ internal sealed class SessionPurgeWorker(SessionStore sessions, AccessTokenStore
         {
             do
             {
-                try { await sessions.PurgeAsync(stoppingToken); await tokens.PurgeAsync(stoppingToken); limiter.Sweep(); }
+                try { await sessions.PurgeAsync(stoppingToken); await tokens.PurgeAsync(stoppingToken); await signInSteps.PurgeAsync(stoppingToken); await devices.PurgeAsync(stoppingToken); limiter.Sweep(); }
                 catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "Removing old sessions failed; it is tried again in an hour"); }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));

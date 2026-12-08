@@ -9,12 +9,11 @@ namespace Base.Web.Door;
 
 /// <summary>
 /// The doors of the passkey ceremony (AUTH-17): JSON that the script of the page (<c>b-passkey</c>) sends and reads, because the browser's WebAuthn API is script. They are not pages, so they carry the proof of a JSON request instead of the form token (SEC-04):
-/// the own <c>Origin</c> and the header <c>X-Base: 1</c> (a foreign page cannot send it without a preflight, and the app allows none), and for the three that belong to a signed-in person also the session. Sign-in has no session yet: its proof is the own origin,
+/// the own <c>Origin</c> and the header <c>X-Base: 1</c> (a foreign page cannot send it without a preflight, and the app allows none), and for the two that belong to a signed-in person also the session. Sign-in has no session yet: its proof is the own origin,
 /// the throttle per address and the lock after wrong answers. Every door only reads, calls its service through the request scope (permission, step-up and counting as for a page) and writes the answer; the rules are <see cref="PasskeyService"/>'s.
 /// <list type="bullet">
 /// <item><c>login/begin</c>, <c>login/finish</c>: sign in without a user name (the options with an empty list, then the answer). The answer sets the session cookie.</item>
 /// <item><c>register/begin</c>, <c>register/finish</c>: add a passkey. <c>begin</c> asks for a fresh proof (<c>stepup.needed</c> with the purpose <c>passkey.add</c>, which the script leads to the confirm page).</item>
-/// <item><c>confirm/begin</c>, <c>confirm/finish</c>: confirm a step with a passkey instead of the password (AUTH-15).</item>
 /// </list>
 /// The body of a finish is a few KiB (the attestation has no certificate chain: attestation is <c>none</c>); anything over <see cref="MaxBody"/> is refused before it is read.
 /// </summary>
@@ -30,8 +29,6 @@ internal static class PasskeyDoors
         app.MapPost(PasskeyPaths.LoginFinish, ctx => Handle(ctx, person: false, ctx.RequestServices.GetRequiredService<FinishPasskeyLogin>(), SignedIn)).ExcludeFromDescription();
         app.MapPost(PasskeyPaths.RegisterBegin, ctx => Begin<BeginPasskeyRegistration>(ctx, person: true)).ExcludeFromDescription();
         app.MapPost(PasskeyPaths.RegisterFinish, ctx => Handle(ctx, person: true, ctx.RequestServices.GetRequiredService<FinishPasskeyRegistration>(), Added)).ExcludeFromDescription();
-        app.MapPost(PasskeyPaths.ConfirmBegin, ctx => Begin<BeginPasskeyConfirm>(ctx, person: true)).ExcludeFromDescription();
-        app.MapPost(PasskeyPaths.ConfirmFinish, ctx => Handle(ctx, person: true, ctx.RequestServices.GetRequiredService<FinishPasskeyConfirm>(), Confirmed)).ExcludeFromDescription();
     }
 
     // ---- the answers ----
@@ -47,8 +44,6 @@ internal static class PasskeyDoors
     }
 
     private static Task Added(HttpContext ctx, PasskeyAnswer _, PasskeyAdded added) => Json(ctx, JsonSerializer.Serialize(new { id = added.Id, name = added.Name }));
-
-    private static Task Confirmed(HttpContext ctx, PasskeyAnswer _, PasskeyConfirmed done) => Json(ctx, JsonSerializer.Serialize(new { until = done.Until }));
 
     private static Task Json(HttpContext ctx, string json) => JsonDoor.Json(ctx, json);
 

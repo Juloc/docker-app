@@ -25,6 +25,20 @@ lang.system = System
 toast.region = Messages
 bar.actions = Actions
 bar.more = More
+shell.settings_nav = Settings
+shell.back_to_app = Back to the app
+bar.selected = selected
+bar.clear = Clear selection
+settings.group.person = Personal
+settings.group.system = Installation
+settings.sub.appearance = Light or dark, colour, language
+settings.sub.account = Sign-in, devices, passkeys
+settings.sub.ai = Tools, history and access tokens of the AI
+settings.sub.install = Proxies, time zone, address of the app
+settings.sub.connections = Providers and services
+settings.sub.linkto = Connect this app to another one
+settings.sub.connected_apps = Apps that have connected
+settings.sub.outside = Access for outside providers
 table.actions = Actions
 
 # the settings every app has (the person's own appearance), the same words as the 0.x settings page
@@ -89,6 +103,9 @@ table.selected = {n} selected
 table.select_row = Select this row
 table.select_all = Select all rows
 table.clear = Clear the selection
+table.row_menu = More actions for this row
+table.resize = Change the width of this column
+table.shown = {n} shown
 number.strip = Numbers
 
 # the installable app (1.0 step 6a): the offer that a new version waits, in the module that registers the worker
@@ -190,7 +207,6 @@ copy.done = Copied
 copy.failed = Copying is not possible here. The text is selected.
 passkey.sign_in = Sign in with a passkey
 passkey.add = Add a passkey
-passkey.confirm = Confirm with a passkey instead
 passkey.or_password = or with a password
 passkey.name = Name of the passkey
 passkey.default_name = Passkey

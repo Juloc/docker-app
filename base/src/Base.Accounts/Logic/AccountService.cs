@@ -10,9 +10,11 @@ namespace Base.Accounts;
 /// Every failure counts against the address and the account (AUTH-05); every change of an account is written to the history (AUTH-10).
 /// </summary>
 public sealed class AccountService(UserStore users, SessionStore sessions, PasswordHasher hasher, LoginLimiter limiter, SetupCode setupCode, EmergencyAccess emergency, AuditStore audit,
-    AccountOptions options, TimeProvider clock, ILogger<AccountService> log)
+    SignInStepStore steps, RememberedDeviceStore devices, AccountOptions options, TimeProvider clock, ILogger<AccountService> log)
 {
-    private static readonly Error LoginFailed = new(ErrorKind.Unauthorized, "auth.failed", "Sign-in failed. Check user name, password and code.");
+    private static readonly Error LoginFailed = new(ErrorKind.Unauthorized, "auth.failed", "Sign-in failed. Check your entries.");
+    /// <summary>The pending second step is missing, ran out, was used, had its tries used or belongs to another address: the person begins again (the page leads to the first step).</summary>
+    public static readonly Error StepGone = new(ErrorKind.Unauthorized, "auth.step_gone", "The sign-in took too long or was interrupted. Please start again.");
     private static readonly Error SetupDone = Error.Conflict("setup.done", "The setup is already finished.");
     private static readonly Error BadInput = Error.Invalid("input", "The input is not valid.");
     private static readonly Error WrongCode = new(ErrorKind.Unauthorized, "totp.wrong", "The code is not right. Check the entry in the app and the clock of the phone; a code works once.");
@@ -129,15 +131,20 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
     /// <summary>So many sign-ins of one address may be checked at the same time (the password check needs 64 MiB per attempt).</summary>
     public const int MaxLoginsInFlightPerAddress = 3;
 
-    public async Task<Result<SignedIn>> LoginAsync(string? userName, string? password, string? code, string ip, string? userAgent, CancellationToken ct = default)
+    /// <summary>
+    /// The first step of the sign-in: name and password only (AUTH-01, AUTH-05, AUTH-08). A wrong name or password answers the same words and takes as long as ever (the hash is always computed, an unknown name against a dummy); the person's second factor is not
+    /// looked at before the password is right, so the answer never tells whether an account has one. With a right password and an authenticator the answer is a pending step (<see cref="SignInBegun.StepToken"/>, no session yet); the failures of this step count
+    /// as before and the counters are NOT reset here, only by a finished sign-in, so a password that is known gives no way round the limit on codes. The password is never kept.
+    /// </summary>
+    public async Task<Result<SignInBegun>> BeginLoginAsync(string? userName, string? password, string ip, CancellationToken ct = default, string? deviceToken = null, string? userAgent = null)
     {
         var busy = "busy:" + ip;
         if (!limiter.TryBegin(busy, MaxLoginsInFlightPerAddress)) return Error.TooMany(5);
-        try { return await LoginCoreAsync(userName, password, code, ip, userAgent, ct); }
+        try { return await BeginCoreAsync(userName, password, ip, deviceToken, userAgent, ct); }
         finally { limiter.End(busy); }
     }
 
-    private async Task<Result<SignedIn>> LoginCoreAsync(string? userName, string? password, string? code, string ip, string? userAgent, CancellationToken ct)
+    private async Task<Result<SignInBegun>> BeginCoreAsync(string? userName, string? password, string ip, string? deviceToken, string? userAgent, CancellationToken ct)
     {
         var name = PasswordPolicy.NormalizeUserName(userName);
         string[] keys = name is null ? ["ip:" + ip] : ["ip:" + ip, "user:" + name];
@@ -149,15 +156,8 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         // an unknown name is checked against a dummy hash: the answer takes as long as for a known one
         var (passwordOk, needsRehash) = await hasher.VerifyAsync(password, user?.PasswordHash ?? await hasher.DummyHashAsync());
 
-        var secondOk = false; var byRecovery = false;
-        if (user is not null && passwordOk && !string.IsNullOrWhiteSpace(code) && code.Length <= 40)
-        {
-            // the step that spends the code is atomic: the same code works once, also with two requests at the same moment
-            if (RecoveryCodes.LooksLikeRecoveryCode(code)) secondOk = byRecovery = await users.ConsumeRecoveryCodeAsync(user.Id, RecoveryCodes.Hash(code), ct);
-            else if (Totp.Check(user.TotpSecret, Clean(code), user.TotpLastStep, clock.GetUtcNow()) is { } step) secondOk = await users.TryAdvanceTotpStepAsync(user.Id, step, ct);
-        }
-
-        if (user is null || !passwordOk || !secondOk)
+        // a person without a confirmed authenticator has no way in (AUTH-06): it is a failure like any other, never a different answer
+        if (user is null || !passwordOk || !user.TotpConfirmed || user.TotpSecret.Length == 0)
         {
             foreach (var k in keys) limiter.Fail(k);
             log.LogWarning("Sign-in failed for {User} from {Ip}", name ?? "?", ip);
@@ -166,11 +166,83 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         }
 
         if (needsRehash) await users.SetPasswordAsync(user.Id, await hasher.HashAsync(password), endSessions: false, ct);
+        var now = clock.GetUtcNow();
+        // a right password and a remembered device of THIS person (AUTH-18, decision 419): the code is not asked again; the session says so (its strength) and the history too. Only after the password is right, so nothing is told to a guesser.
+        if (await devices.UseAsync(deviceToken, user.Id, now, ct))
+        {
+            limiter.Succeed("user:" + user.Name);
+            var session = await sessions.CreateAsync(user.Id, ip, userAgent, ct, confirmedAt: now, strength: PasskeyRules.PasswordDevice);
+            log.LogInformation("Signed in: {User} from {Ip} (remembered device)", user.Name, ip);
+            await AuditAsync(user.Name, "signin.remembered_device", ip);
+            return new SignInBegun(null, new SignedIn(user.Name, user.Roles, session, await users.RecoveryLeftAsync(user.Id, ct)));
+        }
+        var token = await steps.IssueAsync(user.Id, ip, now, ct);
+        return new SignInBegun(token);
+    }
+
+    /// <summary>Whether the pending step of this cookie is still open for this address (nothing is counted): the page of the second step asks it before it shows the field.</summary>
+    public Task<bool> SignInStepOpenAsync(string? stepToken, string ip, CancellationToken ct = default) =>
+        string.IsNullOrEmpty(stepToken) || stepToken.Length > 100 ? Task.FromResult(false) : steps.IsOpenAsync(stepToken, ip, clock.GetUtcNow(), ct);
+
+    /// <summary>
+    /// The second step: the code (of the authenticator, or a recovery code, AUTH-07) for the pending step of the cookie. A wrong code counts against the address and the person like a wrong password (AUTH-05) and against the step, which allows
+    /// <see cref="SignInStepStore.MaxTries"/> and is then gone (<see cref="StepGone"/>: the person begins again). A step that is missing, ran out, was used or belongs to another address is the same <see cref="StepGone"/>. A right code uses the step up, then
+    /// the session is made as the one-form sign-in made it. The words of a wrong code are those of any failed sign-in (AUTH-08).
+    /// </summary>
+    public async Task<Result<SignedIn>> FinishLoginAsync(string? stepToken, string? code, string ip, string? userAgent, CancellationToken ct = default, bool remember = false)
+    {
+        if (string.IsNullOrEmpty(stepToken) || stepToken.Length > 100) return StepGone;
+        var now = clock.GetUtcNow();
+        // the address first: a lockout of the address stops guessing before a step is even looked at
+        if (limiter.WaitSeconds("ip:" + ip) is > 0 and var ipWait) return Error.TooMany(ipWait);
+        var tried = await steps.TryAsync(stepToken, ip, now, ct);
+        if (tried is null) { limiter.Fail("ip:" + ip); return StepGone; }
+        var user = await users.FindByIdAsync(tried.Value.User, ct);
+        if (user is null || !user.CanSignInLocally) { await steps.DropAsync(stepToken, ct); return StepGone; }
+        string[] keys = ["ip:" + ip, "user:" + user.Name];
+        if (limiter.WaitSeconds(keys) is > 0 and var wait) return Error.TooMany(wait);
+
+        var secondOk = false; var byRecovery = false;
+        if (!string.IsNullOrWhiteSpace(code) && code.Length <= 40)
+        {
+            // the step that spends the code is atomic: the same code works once, also with two requests at the same moment
+            if (RecoveryCodes.LooksLikeRecoveryCode(code)) secondOk = byRecovery = await users.ConsumeRecoveryCodeAsync(user.Id, RecoveryCodes.Hash(code), ct);
+            else if (Totp.Check(user.TotpSecret, Clean(code), user.TotpLastStep, now) is { } step) secondOk = await users.TryAdvanceTotpStepAsync(user.Id, step, ct);
+        }
+        // the step is used up in the same breath: a second request with the same cookie finds nothing
+        if (secondOk && !await steps.UseAsync(stepToken, ip, now, ct)) secondOk = false;
+
+        if (!secondOk)
+        {
+            foreach (var k in keys) limiter.Fail(k);
+            log.LogWarning("Sign-in failed for {User} from {Ip}", user.Name, ip);
+            await AuditAsync(user.Name, "login.failed", ip);
+            // the last try is spent: the step goes with it (the person begins again), it does not wait to run out
+            if (tried.Value.Tries >= SignInStepStore.MaxTries) await steps.DropAsync(stepToken, ct);
+            return LoginFailed;
+        }
+
         limiter.Succeed("user:" + user.Name);
         var token = await sessions.CreateAsync(user.Id, ip, userAgent, ct, confirmedAt: clock.GetUtcNow());
         log.LogInformation("Signed in: {User} from {Ip}{Recovery}", user.Name, ip, byRecovery ? " (recovery code)" : "");
         await AuditAsync(user.Name, "login.ok", ip, byRecovery ? "recovery code" : null);
-        return new SignedIn(user.Name, user.Roles, token, await users.RecoveryLeftAsync(user.Id, ct));
+        // the box "Remember this device for 30 days" (AUTH-18): only after the code was right
+        string? device = null;
+        if (remember)
+        {
+            device = await devices.IssueAsync(user.Id, DeviceLabels.Of(userAgent), clock.GetUtcNow(), ct);
+            await AuditAsync(user.Name, "device.remembered", ip);
+        }
+        return new SignedIn(user.Name, user.Roles, token, await users.RecoveryLeftAsync(user.Id, ct), device);
+    }
+
+    /// <summary>Both steps in one call, for a caller that holds name, password and code together (tests, tools). The page never uses it: it asks for the code only after the password.</summary>
+    public async Task<Result<SignedIn>> LoginAsync(string? userName, string? password, string? code, string ip, string? userAgent, CancellationToken ct = default)
+    {
+        var begun = await BeginLoginAsync(userName, password, ip, ct);
+        if (!begun.Ok) return begun.Error!;
+        if (begun.Value.Done is { } done) return done;
+        return await FinishLoginAsync(begun.Value.StepToken, code, ip, userAgent, ct);
     }
 
     private static string Clean(string? code) => (code ?? "").Replace(" ", "");
@@ -271,11 +343,10 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
 
     // ---- "Confirm it is you" before a dangerous step of an app (AUTH-15) ----
 
-    /// <summary>So long a proof stands for the session it was given in: a sign-in, the password, a code, or a sign-in at the hub of the last five minutes.</summary>
+    /// <summary>So long a confirmation stands for the session it was given in: a sign-in, a press of the button of <c>/confirm</c>, or a sign-in at the hub of the last five minutes.</summary>
     public static readonly TimeSpan StepUpWindow = StepUpRule.Window;     // one rule for the logic and the service framework (1.0 step 6a)
 
     private static readonly Error StepUpNeeded = Error.Forbidden("stepup.needed", "Confirm it is you first.");
-    private static readonly Error StepUpHub = Error.Forbidden("stepup.hub", "Confirm it is you with a new sign-in at the hub.");
 
     private static string StepUpWay(UserRow user) =>
         user.HubSub is null ? StepUpWays.Password : user.TotpConfirmed && user.TotpSecret.Length > 0 ? StepUpWays.Totp : StepUpWays.Hub;
@@ -295,63 +366,25 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
     }
 
     /// <summary>
-    /// The person confirms it is them: with the current password, or (a person of the hub with an authenticator here) a code; a person of the hub without one
-    /// confirms with a fresh sign-in at the hub instead (<c>stepup.hub</c> until then). Failures count per account and per address like a sign-in (AUTH-05);
-    /// success and failure are written to the account's history with the purpose. The proof then stands for this session for <see cref="StepUpWindow"/>.
+    /// The person confirms a dangerous step with a press of one button (decision 418, AUTH-15): no password, no code, no passkey. The confirmation then stands for this session for <see cref="StepUpWindow"/>. The press is written to the account's history
+    /// (<c>stepup.confirmed</c>) with the purpose. The owner's choice, with its risk: a stolen session can confirm; what the press cannot do is be made by the AI, because it is a form of a page that only a session reaches (TOOL-03).
     /// </summary>
     /// <param name="purpose">what it is for, a short key of the app (<c>bank.key</c>); it stands in the history</param>
-    public async Task<Result> ConfirmAsync(SessionIdentity who, string? proof, string ip, string? purpose = null, CancellationToken ct = default)
+    public async Task<Result> ConfirmAsync(SessionIdentity who, string ip, string? purpose = null, CancellationToken ct = default)
     {
         var why = CleanPurpose(purpose);
         if (await users.FindByIdAsync(who.UserId, ct) is not { } user) return Error.Unauthorized();
-        switch (StepUpWay(user))
-        {
-            case StepUpWays.Password:
-            {
-                var verified = await VerifyCurrentAsync(who, proof, ip, ct);
-                if (!verified.Ok)
-                {
-                    if (verified.Error!.Code == "password.current") await AuditAsync(user.Name, "stepup.failed", ip, why);
-                    return verified.Error!;
-                }
-                limiter.Succeed("acct:" + user.Id);
-                break;
-            }
-            case StepUpWays.Totp:
-            {
-                string[] keys = ["acct:" + who.UserId, "ip:" + ip];
-                if (limiter.WaitSeconds(keys) is > 0 and var wait) return Error.TooMany(wait);
-                if (string.IsNullOrWhiteSpace(proof) || proof.Length > 40) return Field("code", "input", "The input is not valid.");
-                var step = Totp.Check(user.TotpSecret, Clean(proof), user.TotpLastStep, clock.GetUtcNow());
-                if (step is null || !await users.TryAdvanceTotpStepAsync(user.Id, step.Value, ct))
-                {
-                    foreach (var k in keys) limiter.Fail(k);
-                    await AuditAsync(user.Name, "stepup.failed", ip, why);
-                    return Field("code", "totp.wrong", "The code is not right.");
-                }
-                limiter.Succeed("acct:" + user.Id);
-                break;
-            }
-            default:
-                // nothing to type here: only the hub can ask this person again (HubSignIn, a flow that confirms)
-                return IsFresh(await sessions.ConfirmedAtAsync(who.Id, ct)) ? Result.Success : StepUpHub;
-        }
         await sessions.SetConfirmedAsync(who.Id, clock.GetUtcNow(), ct);
         log.LogInformation("Confirmed: {User} from {Ip} for {Purpose}", user.Name, ip, why ?? "-");
-        await AuditAsync(user.Name, "stepup.ok", ip, why);
+        await AuditAsync(user.Name, "stepup.confirmed", ip, why);
         return Result.Success;
     }
 
     /// <summary>
-    /// The check before a dangerous step of an app (AUTH-15): with a proof (the password or a code sent with the request) it confirms first; without one it
-    /// passes only while a proof of the last <see cref="StepUpWindow"/> stands for this session, else <c>stepup.needed</c> (403): the page asks with
-    /// <c>confirmIdentity()</c> and tries again.
+    /// The check before a dangerous step of an app (AUTH-15): it passes only while a confirmation of the last <see cref="StepUpWindow"/> stands for this session, else <c>stepup.needed</c> (403): the page leads to <c>/confirm</c>.
     /// </summary>
-    public async Task<Result> RequireConfirmedAsync(SessionIdentity who, string? proof, string ip, string purpose, CancellationToken ct = default)
-    {
-        if (!string.IsNullOrEmpty(proof)) return await ConfirmAsync(who, proof, ip, purpose, ct);
-        return IsFresh(await sessions.ConfirmedAtAsync(who.Id, ct)) ? Result.Success : StepUpNeeded;
-    }
+    public async Task<Result> RequireConfirmedAsync(SessionIdentity who, CancellationToken ct = default) =>
+        IsFresh(await sessions.ConfirmedAtAsync(who.Id, ct)) ? Result.Success : StepUpNeeded;
 
     private static string? CleanPurpose(string? purpose) =>
         purpose is null ? null : new string([.. purpose.Where(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-').Take(60)]) is { Length: > 0 } p ? p : null;
@@ -382,7 +415,10 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
     public async Task<int> LogoutOthersAsync(SessionIdentity who, string ip, CancellationToken ct = default)
     {
         var ended = await sessions.DeleteOthersAsync(who.UserId, who.Id, ct);
+        // "end all other devices" also forgets every remembered device: a device that was signed out must not come back by its cookie (AUTH-18)
+        var forgotten = await devices.ForgetAllAsync(who.UserId, ct);
         if (ended > 0) await AuditAsync(who.UserName, "sessions.ended", ip, ended.ToString());
+        if (forgotten > 0) await AuditAsync(who.UserName, "devices.forgotten", ip, forgotten.ToString());
         return ended;
     }
 
@@ -392,6 +428,22 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         var ended = await sessions.DeleteByIdAsync(who.UserId, sessionId, ct);
         if (ended) await AuditAsync(who.UserName, "session.ended", ip);
         return ended;
+    }
+
+    /// <summary>Forgets one remembered device of the person (AUTH-18). False when it is not one of theirs.</summary>
+    public async Task<bool> ForgetRememberedDeviceAsync(SessionIdentity who, Guid id, string ip, CancellationToken ct = default)
+    {
+        var forgotten = await devices.ForgetAsync(who.UserId, id, ct);
+        if (forgotten) await AuditAsync(who.UserName, "device.forgotten", ip);
+        return forgotten;
+    }
+
+    /// <summary>Forgets every remembered device of the person (AUTH-18) and says how many there were.</summary>
+    public async Task<int> ForgetRememberedDevicesAsync(SessionIdentity who, string ip, CancellationToken ct = default)
+    {
+        var forgotten = await devices.ForgetAllAsync(who.UserId, ct);
+        if (forgotten > 0) await AuditAsync(who.UserName, "devices.forgotten", ip, forgotten.ToString());
+        return forgotten;
     }
 
     public Task<IReadOnlyList<SessionListItem>> ListSessionsAsync(SessionIdentity who, CancellationToken ct = default) => sessions.ListAsync(who.UserId, who.Id, ct);

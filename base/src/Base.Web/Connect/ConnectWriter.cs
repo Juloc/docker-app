@@ -16,17 +16,18 @@ internal sealed record ConnectWrite(string Granter, string Kind, string Name, Co
 /// </summary>
 internal static class ConnectWriter
 {
-    public static async Task WriteAsync(AppConnectionStore store, HubKeyStore hubKeys, HubSettingsStore hubSettings, SqlTx tx, ConnectWrite w, CancellationToken ct)
+    public static async Task<bool> WriteAsync(AppConnectionStore store, HubKeyStore hubKeys, HubSettingsStore hubSettings, SqlTx tx, ConnectWrite w, CancellationToken ct)
     {
         var answer = w.Answer;
         var hub = w.Kind == ConnectionKind.Hub;
-        await store.SaveAsync(tx, w.Granter, w.Kind, w.Name, answer.Base, hub ? null : answer.Key, w.Scopes, answer.AppId, w.Issuer, w.ClientId, w.AiBase, w.KeyHash, w.AiKeyHash, w.LinkedBy, ct);
-        if (!hub) return;
+        if (!await store.SaveAsync(tx, w.Granter, w.Kind, w.Name, answer.Base, hub ? null : answer.Key, w.Scopes, answer.AppId, w.Issuer, w.ClientId, w.AiBase, w.KeyHash, w.AiKeyHash, w.LinkedBy, ct)) return false;      // a row of the other kind stays as it is (decision 416): nothing else is written
+        if (!hub) return true;
         if (!answer.KeyKept) await hubKeys.SaveInAsync(tx, answer.Base, w.Current.Url == answer.Base ? w.Current.InnerUrl : null, answer.Key!, ct);
         if (w.SignIn is not null) await hubSettings.SaveInAsync(tx, w.SignIn.Issuer, w.SignIn.ClientId, w.SignIn.ClientSecret, w.Cfg.Url, ct);
         if (w.Ai is { KeyKept: false }) await hubKeys.SaveAiInAsync(tx, w.Ai.Base, w.Ai.Key!, ct);
         // asking for the AI again without an AI connection in the answer: the one an earlier connect made (still as it made it) goes, so AI traffic does not keep going to a host this answer does not name
         else if (w.AskedAi && w.Ai is null && !answer.KeyKept && w.Previous?.AiBase is { } old && w.Own.Url == old && w.Own.Key is not null && ConnectRules.Hash(w.Own.Key) == w.Previous.AiKeyHash)
             await HubKeyStore.ClearAiInAsync(tx, ct);
+        return true;
     }
 }

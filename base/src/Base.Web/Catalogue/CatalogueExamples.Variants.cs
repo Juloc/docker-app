@@ -66,6 +66,27 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Lists", "Explorer table", "The table as a file explorer (decision 421): a card with a bar on top, dense rows with a tint on every second one, a header that sorts (plain links, ?sort=&dir=, the key checked against what the page declared with TableSort.Parse), check boxes, a \"⋯\" menu per row (one template for all rows) that a right click or a long press opens at the pointer, a foot, and a click on a row that opens its panel beside the table (Panel: fetched by script, ?panel=<id> written by the page without it). The columns can be widened by script, and the widths are kept per Key. Here the example links go back to the catalogue.", typeof(Table<>), typeof(TableSort), typeof(TablePanel<>), typeof(TableMenu<>))]
+    private static IComponent ExplorerExample()
+    {
+        // show
+        Column<Route>[] columns =
+        [
+            new("catalog.p7d.table.name", static (ref Html h, Route r) => h.Text(r.Name)) { Link = static (ref Html h, Route r) => h.SetUrl(Attr.Href, "/base/catalog#", r.Id), SortKey = "name" },
+            new("catalog.p7d.table.target", static (ref Html h, Route r) => h.Text(r.Target)) { SortKey = "target" },
+            new("catalog.p7d.table.state", static (ref Html h, Route r) => h.Text(r.On ? "Online" : "Off")) { From = ColumnFrom.M, PhoneHide = true },
+        ];
+        return new Table<Route>(Plain, columns, "catalog.empty.title")
+        {
+            LabelKey = "catalog.p7d.table.label",
+            Explorer = true,
+            Sort = new TableSort("name", false, "/base/catalog"),
+            Selection = new TableSelection<Route>("/base/catalog", "route", static (ref Html h, Route r) => h.SetValue(Attr.Value, r.Id), new BulkAction("common.delete", "delete", Ic.Trash, ButtonKind.QuietDanger)),
+            RowMenu = new TableMenu<Route>(static r => r.Id, MenuItem.Link("common.edit", "/base/catalog#" + TableMenu<Route>.IdMark, Ic.Edit)),
+        };
+        // end
+    }
+
     [Example("Lists", "Table with tinted rows", "Every second row is tinted with the quiet fill instead of a line between rows; Variant = ListVariant.Table (or Dense) on the table, or the app's default Look.Lists. On a phone each row is two lines, and a column that is not needed there drops out (PhoneHide; From = ColumnFrom.M shows a column only on a wide panel).", typeof(ListVariant))]
     private static IComponent TableZebraExample()
     {
