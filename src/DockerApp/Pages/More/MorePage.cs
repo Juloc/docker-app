@@ -14,11 +14,14 @@ public sealed class MorePage : Page
     public override void Define(PageBody page)
     {
         page.Title("more.title").Sub("more.sub");
+        // the settings are one row: its areas are the list the settings page shows (the person button leads to it as well), so they are not repeated here
         (string Path, string Key, string Icon)[] places =
         [
             ("/images", "nav.images", "file"), ("/volumes", "nav.volumes", "disk"), ("/history", "nav.history", "clock"), ("/databases", "nav.databases", "database"),
-            ("/adopt", "adopt.title", "download"), ("/settings", "settings.title", "sliders"),
+            ("/adopt", "adopt.title", "download"), ("/settings/updates", "settings.title", "sliders"),
         ];
-        page.Add(new Card(null, KitParts.List([.. places.Select(p => KitParts.Row(p.Icon, "", new T(p.Key), null, p.Path, false))])));
+        // the base's compact rows of a list of areas (icon tile, name, arrow), as the phone's list of settings areas
+        page.Add(new El(Tag.Nav, [.. places.Select(p => (IComponent)new El(Tag.A,
+            new El(Tag.Span, new Icon(p.Icon)).Class("area-mark"), new El(Tag.Span, new El(Tag.B, new T(p.Key))).Class("area-text"), new Icon("right")).Class("area-item").Set(Attr.Href, p.Path))]).Class("area-list"));
     }
 }
