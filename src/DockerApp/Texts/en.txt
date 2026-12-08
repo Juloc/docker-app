@@ -128,6 +128,7 @@ act.err.unhealthy = Started, but not healthy after a minute. Look at the log of 
 act.err.failed = At least one container could not be started or stopped.
 act.err.other = The action did not work.
 err.action_busy = Another action is running. Please wait until it is done.
+err.check_busy = A check is already running, or the stacks cannot be read right now. Please try again in a moment.
 err.action_audit = The note in the security history could not be written, so nothing was started.
 
 # updates and backups (V1 only shows)

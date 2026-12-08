@@ -104,6 +104,7 @@ if [ ${#failed[@]} -eq 0 ]; then
   [ "$is_app" -eq 0 ] || step "file rules" rules
   # the base only: an app does not have these scripts. The guard of the major version, a fresh app that builds and is clean, and the move of a 0.x app
   if [ "$is_app" -eq 0 ]; then
+    step "rules index" scripts/rules-index.sh --check
     step "sync guard" scripts/test-sync-guard.sh
     step "new app" scripts/test-new-app.sh
     step "migration" scripts/test-migrate.sh

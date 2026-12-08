@@ -12,13 +12,14 @@ namespace Base.Web.Pages;
 /// </summary>
 /// <remarks>One page read: <see cref="ReadAccount"/> sends the recovery codes left, the devices and the history as ONE batch, so the page is one call and two trips (the caller, then the batch), inside the default budget.</remarks>
 [Page("/account", Permissions.Session)]
-internal sealed class AccountPage(ReadAccount read, AppRoles roles, PasskeySite passkeySite, BaseAppOptions options, Microsoft.AspNetCore.Hosting.IWebHostEnvironment env) : Page
+internal sealed class AccountPage(ReadAccount read, Base.Web.Files.ReadFileUse readFiles, AppRoles roles, PasskeySite passkeySite, BaseAppOptions options, Microsoft.AspNetCore.Hosting.IWebHostEnvironment env) : Page
 {
     private int _recoveryLeft;
     private IReadOnlyList<SessionListItem> _devices = [];
     private IReadOnlyList<AuditEntry> _history = [];
     private IReadOnlyList<PasskeyRow> _passkeys = [];
     private IReadOnlyList<PushDevice> _push = [];
+    private FileUse? _files;
     private string _name = "", _role = "";
     private bool _viaHub, _local;
 
@@ -48,6 +49,12 @@ internal sealed class AccountPage(ReadAccount read, AppRoles roles, PasskeySite 
         _passkeys = account.Value.Passkeys;
         _push = account.Value.Push;
         _local = account.Value.Local;
+        // the space of the file part (decision 407): one more read, only for an app that has it
+        if (options.Files is not null)
+        {
+            var use = await c.Run(readFiles, default);
+            if (use.Ok) _files = use.Value;
+        }
     }
 
     public override void Define(PageBody page)
@@ -67,6 +74,8 @@ internal sealed class AccountPage(ReadAccount read, AppRoles roles, PasskeySite 
         // the phone push is for every signed-in person, also one of the hub (decision 403): the subscription is of the person's id here
         var pushAvailable = PushAvailability.Of(passkeySite, options, env);
         if (PushCard.Shown(_push, pushAvailable)) page.Add(new PushCard(_push, pushAvailable, passkeySite.Available));
+
+        if (_files is { } files) page.Add(new Base.Web.Files.FilesCard(files));
 
         var devices = _devices.Select(d => (IComponent)new DeviceRow(d)).ToArray();
         IComponent? others = _devices.Count > 1 ? new LinkButton("/account/devices/end-others", "devices.end_others", ButtonKind.Quiet) : null;

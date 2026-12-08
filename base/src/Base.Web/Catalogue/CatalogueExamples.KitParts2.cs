@@ -103,6 +103,20 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Lists", "Attachments", "The files that belong to something of an app (decision 407): a dense list of the files of one owner key, each with a menu (open for a picture or a PDF, download, share by link, delete), and under it the upload field. It is links and forms of the file part, so it works without script; with script the field takes dropped files. A page passes it what the service ListFiles gave (one call) and the page to come back to; put it in a Card. The links here lead nowhere: the catalogue has no files.", typeof(Attachments), typeof(AttachmentEntry), typeof(AttachmentMeta), typeof(FileMenu))]
+    private static IComponent KitAttachmentsExample()
+    {
+        // show
+        var now = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        AttachmentEntry[] files =
+        [
+            new(Guid.Parse("00000000-0000-7000-8000-00000000a001"), "floor-plan.pdf", 2_400_000, "application/pdf", now.AddDays(-1), Links: 1),
+            new(Guid.Parse("00000000-0000-7000-8000-00000000a002"), "front.png", 812_000, "image/png", now.AddDays(-3)),
+        ];
+        return new Card("catalog.kp2.attachments", new Attachments("catalog:demo", files, "/base/catalog") { Id = "attach-demo" });
+        // end
+    }
+
     [Example("Lists", "Log", "A log: lines in a fixed-width face on a dark ground, the level of each in a colour and in its word (debug, info, warn, error). It is a log region that does not announce itself. The lines are written by the server; a stream that follows by itself is the live feed.", typeof(LogView), typeof(LogLine))]
     private static IComponent KitLogExample()
     {

@@ -406,7 +406,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Messages", "Notifications", "What the bell opens, the centre of the desk and the page of the notifications: the entries grouped by app, newest first, an unread one with a dot, a warning or a danger tinted, a link in the title, and two small forms per entry (mark as read, dismiss) that work without script. The toast is the short line of a new one; it stays a few seconds and then fades.", typeof(NoticeList), typeof(NoticeToast), typeof(NoticeEntry))]
+    [Example("Messages", "Notifications", "What the bell opens, the centre of the desk and the page of the notifications: the entries grouped by app (on a phone as joined cards), newest first, an unread one with a dot, a warning or a danger tinted, a link in the title, and two small forms per entry (mark as read, dismiss) that work without script. The toast is the short line of a new one; it stays a few seconds and then fades.", typeof(NoticeList), typeof(NoticeToast), typeof(NoticeEntry))]
     private static IComponent NoticeListExample()
     {
         // show
