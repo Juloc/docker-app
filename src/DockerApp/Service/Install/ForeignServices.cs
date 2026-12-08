@@ -4,6 +4,7 @@ using Base.Service;
 using Base.Web;
 using DockerApp.Stacks;
 using Npgsql;
+using DockerApp.Deploy;
 
 namespace DockerApp.Install;
 

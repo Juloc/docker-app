@@ -6,6 +6,7 @@ using Base.Web.Settings;
 using DockerApp.Actions;
 using DockerApp.Machine;
 using DockerApp.Stacks;
+using DockerApp.History;
 
 namespace DockerApp.Updates;
 

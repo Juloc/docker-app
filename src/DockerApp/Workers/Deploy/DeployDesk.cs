@@ -11,7 +11,7 @@ using DockerApp.Machine;
 using DockerApp.Stacks;
 using Npgsql;
 
-namespace DockerApp;
+namespace DockerApp.Deploy;
 
 /// <summary>
 /// What the deploy tools do (decision 66; the deployer's work, moved into the app): keeps the rules of what a tool may touch, takes a stack's version from the tables, checks its Compose file (<see cref="ComposeCheck"/>), writes its files, runs <c>docker compose</c>

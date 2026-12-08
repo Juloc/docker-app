@@ -3,7 +3,7 @@ using Base.Data;
 using DockerApp.Deploy;
 using DockerApp.Stacks;
 
-namespace DockerApp;
+namespace DockerApp.Deploy;
 
 // Slice 4 (decision 72): editing a stack as text or form and putting an old version back. The text is checked as any file is checked (ComposeCheck with the stack's exceptions), shown against the version it starts from, saved as the NEXT version
 // (history is never deleted, a way back is a new version too) and rolled out by the same code as every deploy, so the limits, the guard and the lines of the history are the same ones.

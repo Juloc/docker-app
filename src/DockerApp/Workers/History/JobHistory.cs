@@ -4,7 +4,7 @@ using DockerApp.History;
 using DockerApp.Stacks;
 using Npgsql;
 
-namespace DockerApp;
+namespace DockerApp.History;
 
 /// <summary>
 /// The history lines of the jobs (V1-BUILD "Tables"): a line says "running" before the work starts and its result when it has ended, each in a short transaction of its own (the job runs far longer than any transaction should). A line that cannot be
