@@ -89,6 +89,8 @@
    The wide screen's side list keeps every place but "More". STOPGAP: the base has no place that only a phone shows. */
 @media (max-width: 899px) {
   .shell-tabs .tab:not([data-nav="/"], [data-nav="/stacks"], [data-nav="/containers"], [data-nav="/updates"], [data-nav="/more"]) { display: none; }
+  /* the base fades and pads a row of more than five places (it swipes); here exactly five stay, so the row has no soft edge and no extra room (UI-06: nothing cut off) */
+  .shell-tabs.many .tabs-scroll { padding-inline: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
 }
 @media (max-width: 899px) {
   /* a page whose own place the bar hides (History, Settings, Images, ...) is marked on "More" like the bar's own current place (the filled pill, dark and light alike; decisions 80, 81) */
@@ -96,7 +98,7 @@
 }
 @media (max-width: 899px) {
   /* the labels the base writes but hides in the pill: shown under the icons */
-  .pill .tab { width: 64px; height: 54px; align-content: center; gap: 1px; }
+  .pill .tab { width: 62px; height: 54px; align-content: center; gap: 1px; }
   .pill .tab-pill { height: 24px; }
   .pill .tab > span:last-child { position: static; width: auto; height: auto; margin: 0; clip-path: none; max-width: 62px; font-size: 10.5px; line-height: 1.2; text-overflow: ellipsis; }
 }
@@ -259,7 +261,8 @@
   .shell .tabbar-item[aria-current="page"] { background: none; color: var(--text); font-weight: 600; border-bottom-color: var(--accent-ink); }
   .shell .tabbar-item:hover { color: var(--text); background: none; }
   .shell .dash { gap: 8px; }
-  .shell .dash-main { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: 8px; align-items: start; }
+  .shell .dash-main { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: 8px; align-items: stretch; }
+  .shell .dash-main > .col > :last-child { flex: 1 1 auto; }
   .shell .dash-main > .col { order: 0; gap: 8px; }
   .shell .dash-low { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .shell .dk-log { font-size: 12px; }
@@ -321,3 +324,9 @@
 .dk-edit .textarea { font-family: var(--font-mono); font-size: 12px; line-height: 1.6; min-height: 5.5em; white-space: pre; overflow-x: auto; }
 .dk-edit.dk-text .textarea { min-height: 28rem; }
 .dk-svc + .dk-svc { margin-top: var(--s3); }
+
+/* the one save of a settings area is the action pill (UI-26): the card's own button stays out, Enter in a field still sends the form */
+form#settings > .form-actions { display: none; }
+/* the custom element of a dropdown is inline by default: its field then ends above the button and the next label touches it (base gap, reported) */
+b-dropdown.dd { display: block; }
+b-dropdown.dd { margin-bottom: var(--s3); }

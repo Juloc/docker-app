@@ -48,12 +48,13 @@ public sealed class EventsSettingsPage(ReadInstallationSettings read, Base.Web.R
     public override void Define(PageBody page)
     {
         page.Title("ev.settings.title").Layout("narrow stack");
-        page.Back("/settings");
-        page.Add(new SettingsGroup("ev.settings.card", Fields, _stored, Form, "/settings/events"));
+        page.Add(SettingsPill.Group("ev.settings.card", Fields, _stored, Form, "/settings/events"));
+        page.Add(SettingsPill.Save());
         var waiting = _messages.Waiting.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        page.Add(new Notice(_messages.Connected && _messages.LastCode is null ? "info" : "warn",
-            new Say(_messages.Connected ? "ev.hub.connected" : "ev.hub.off", ("n", waiting))));
-        if (_messages.LastCode is { } code) page.Add(new El(Tag.P, new Say("ev.hub.last", ("code", code))).Class("muted"));
-        page.Add(new El(Tag.P, new T("ev.settings.note")).Class("muted"));
+        // what waits, in one card with its notes as hints (D1: no loose text under a card)
+        var card = new List<IComponent> { new Notice(_messages.Connected && _messages.LastCode is null ? "info" : "warn", new Say(_messages.Connected ? "ev.hub.connected" : "ev.hub.off", ("n", waiting))) };
+        if (_messages.LastCode is { } code) card.Add(new El(Tag.P, new Say("ev.hub.last", ("code", code))).Class("field-hint"));
+        card.Add(new El(Tag.P, new T("ev.settings.note")).Class("field-hint"));
+        page.Add(new Card("ev.hub.card", [.. card]));
     }
 }

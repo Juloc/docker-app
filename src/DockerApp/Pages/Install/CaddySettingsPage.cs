@@ -4,6 +4,7 @@ using Base.Service;
 using Base.Ui;
 using Base.Web.Pages;
 using Base.Web.Settings;
+using DockerApp.Settings;
 using DockerApp.Caddy;
 using static DockerApp.Databases.Answers;
 
@@ -42,9 +43,9 @@ public sealed class CaddySettingsPage(ReadCaddyConnection read, SaveInstallation
     public override void Define(PageBody page)
     {
         page.Title("install.caddy_title").Layout("narrow stack");
-        page.Back("/settings");
         page.Add(new ProblemNotice(Form.Problem));
-        page.Add(new SettingsGroup("install.caddy_card", Fields, _connection.Stored, Form, "/settings/caddy"));
+        page.Add(SettingsPill.Group("install.caddy_card", Fields, _connection.Stored, Form, "/settings/caddy"));
+        page.Add(SettingsPill.Save());
         var actions = new El(Tag.Div, new Button("install.key_save", ButtonKind.Primary) { IconName = "check", Name = "do", Value = "key" }).Class("form-actions");
         if (_connection.KeySet) actions.Add(new Button("install.key_remove", ButtonKind.Danger) { Name = "do", Value = "remove" });
         page.Add(new Card("install.key_card",
