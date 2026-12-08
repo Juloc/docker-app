@@ -121,7 +121,7 @@ public sealed class NoticeToast(NoticeEntry entry) : IComponent
 }
 
 /// <summary>
-/// The bell of the shell on a wide screen and on a phone (SHELL-05): a link to the notifications page with the number of unread ones as a small badge (99 or more shows <c>99+</c>), written on every page from the caller (<see cref="Caller.Unread"/>, counted in the
+/// The bell of the shell, in the head of the page on a wide screen and on a phone (SHELL-05, UI-RULES B7): a link to the notifications page with the number of unread ones as a small badge (99 or more shows <c>99+</c>), written on every page from the caller (<see cref="Caller.Unread"/>, counted in the
 /// statement that found the session, so it costs no trip). <c>b-notify</c> (see <see cref="NotifyHost"/>) keeps the number current over the live channel; without script it is as the page was written.
 /// </summary>
 public static class Bell
@@ -135,16 +135,6 @@ public static class Bell
     {
         h.Open(Tag.A); h.Class("bell"u8); h.Class(extraClass); h.Set(Attr.Href, Address); h.AttrT(Attr.AriaLabel, "notif.bell"); h.AttrT(Attr.Title, "notif.bell");
         Icon.Write(ref h, Ic.Bell);
-        Count(ref h, unread);
-        h.Close(Tag.A);
-    }
-
-    /// <summary>The bell of the menu on the left of a wide screen: a place of the list with its name and the badge at its end.</summary>
-    public static void WriteSide(ref Html h, int unread, bool current)
-    {
-        h.Open(Tag.A); h.Class("nav-item"u8); h.Class("bell"u8); h.Class("side-bell"u8); h.Set(Attr.Href, Address); if (current) h.Set(Attr.AriaCurrent, "page");
-        Icon.Write(ref h, Ic.Bell);
-        h.Open(Tag.Span); h.T("notif.bell"); h.Close(Tag.Span);
         Count(ref h, unread);
         h.Close(Tag.A);
     }
