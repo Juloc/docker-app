@@ -40,6 +40,15 @@ public sealed class FileTile(string name, string? meta = null) : IComponent
 
     public string? Href { get; init; }
 
+    /// <summary>
+    /// A menu of actions at the corner of the picture (open, download, share, delete). A link must not hold a menu, so a tile with a menu is a plain block whose picture, name and second line are the link and whose menu stands over the corner of
+    /// the picture; without script and without style it is still a link and a menu one after the other.
+    /// </summary>
+    public Menu? Actions { get; init; }
+
+    /// <summary>The second line as a part (a size and a date in the formats of the request), in place of the plain text <c>meta</c>.</summary>
+    public IComponent? MetaPart { get; init; }
+
     /// <summary>The ending of a file name in capitals (<c>report.final.pdf</c> gives <c>PDF</c>), at most five characters; nothing when the name has none.</summary>
     public static string EndingOf(string fileName)
     {
@@ -52,22 +61,35 @@ public sealed class FileTile(string name, string? meta = null) : IComponent
     public void Write(ref Html h)
     {
         h.Open(Tag.Li);
-        h.Open(Href is null ? Tag.Div : Tag.A); h.Class("ftile"u8); if (Href is not null) h.Set(Attr.Href, Href);
+        var link = Actions is null ? Href is null ? Tag.Div : Tag.A : Href is null ? Tag.Span : Tag.A;
+        if (Actions is null) h.Open(link); else h.Open(Tag.Div);
+        h.Class("ftile"u8);
+        if (Actions is not null) { h.Class("has-menu"u8); h.Open(link); h.Class("ft-link"u8); }
+        if (Href is not null) h.Set(Attr.Href, Href);
         h.Open(Tag.Span); h.Class("ft-pic"u8); h.Class(Folder ? "folder"u8 : "file"u8); if (!Folder && Thumb is null) h.Class(PartWords.Category(Cat));
         if (Thumb is not null) { h.Open(Tag.Img); h.Set(Attr.Src, Thumb); h.Set(Attr.Alt, ""); h.Set(Attr.Height, "120"); h.Set(Attr.Width, "120"); h.Close(Tag.Img); }
         else if (Folder) Icon.Write(ref h, "folder");
         else { h.Open(Tag.B); h.Text(Ending ?? ""); h.Close(Tag.B); }
         h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("ft-name"u8); h.Text(name); h.Close(Tag.Span);
-        if (meta is not null) { h.Open(Tag.Span); h.Class("ft-meta"u8); h.Text(meta); h.Close(Tag.Span); }
-        h.Close(Href is null ? Tag.Div : Tag.A);
+        if (MetaPart is not null) { h.Open(Tag.Span); h.Class("ft-meta"u8); MetaPart.Write(ref h); h.Close(Tag.Span); }
+        else if (meta is not null) { h.Open(Tag.Span); h.Class("ft-meta"u8); h.Text(meta); h.Close(Tag.Span); }
+        if (Actions is not null)
+        {
+            h.Close(link);
+            h.Open(Tag.Span); h.Class("ft-menu"u8); Actions.Write(ref h); h.Close(Tag.Span);
+            h.Close(Tag.Div);
+        }
+        else h.Close(link);
         h.Close(Tag.Li);
     }
 }
 
 /// <summary>Tiles of files in a grid (<c>fgrid</c>): as many columns as the width allows, two on a phone.</summary>
-public sealed class FileGrid(string labelKey, params FileTile[] tiles) : IComponent
+public sealed class FileGrid(string labelKey, IReadOnlyList<FileTile> tiles) : IComponent
 {
+    public FileGrid(string labelKey, params FileTile[] tiles) : this(labelKey, (IReadOnlyList<FileTile>)tiles) { }
+
     public void Write(ref Html h)
     {
         h.Open(Tag.Ul); h.Class("fgrid"u8); h.AttrT(Attr.AriaLabel, labelKey);

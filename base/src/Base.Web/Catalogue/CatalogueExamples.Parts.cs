@@ -107,6 +107,23 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Lists", "Month grid", "The month as a table: weeks in rows, seven days across, today marked, the days of the neighbouring months quiet. A day with entries shows a few chips and \"+n\" and leads to its place in a list; an empty day leads to \"new entry\" when the page gives one. The month is chosen with the period stepper above it. On a phone the chips give way to a dot with the count. No script.", typeof(MonthGrid), typeof(MonthDay), typeof(MonthChip))]
+    private static IComponent MonthGridExample()
+    {
+        // show
+        var month = Period.Of(PeriodKind.Month, new DateOnly(2026, 11, 1));
+        var days = new Dictionary<DateOnly, MonthDay>
+        {
+            [new(2026, 11, 4)] = new(1, [new("Dentist")], "/base/catalog"),
+            [new(2026, 11, 12)] = new(3, [new("Team lunch"), new("Pick up the parcel", Muted: true), new("Call back")], "/base/catalog"),
+            [new(2026, 11, 26)] = new(2, [new("Training"), new("Birthday")], "/base/catalog"),
+        };
+        return new El(Tag.Div,
+            new PeriodStepper("/base/catalog", month) { Kinds = [PeriodKind.Month] },
+            new Card(null, new MonthGrid("catalog.month.label", month, new DateOnly(2026, 11, 18), days) { Add = static day => "/base/catalog?add=" + day.ToString("yyyy-MM-dd") })).Class("stack");
+        // end
+    }
+
     [Example("Actions", "Menu", "A small menu at a button. It is the browser's own details element, so the button opens and closes it with no script; entries are links, buttons that post, lines and headings. Script only closes it on a press outside.", typeof(Menu), typeof(MenuItem), typeof(MenuKind))]
     private static IComponent MenuExample()
     {

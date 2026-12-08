@@ -116,10 +116,80 @@ public static partial class ConnectRules
         OriginOf(iss) != iss || !Uri.TryCreate(iss, UriKind.Absolute, out var u) ? "the address of this app is not valid."
         : u.Scheme == "https" || (u.Scheme == "http" && IsLoopbackName(u.Host.ToLowerInvariant())) ? null : "this app is reached over plain http; connect needs https.";
 
-    /// <summary>Whether a request that came back from a form or a service is exactly what <see cref="Check"/> makes of its own fields (origin and return belong together, the return is canonical, the want is known).</summary>
-    public static bool IsConsistent(ConnectRequest r, IReadOnlyList<ConnectScope> declared) =>
-        Check(r.GivenName, r.Return, string.Join(",", r.Want), r.State, r.Challenge, "S256", declared, r.ClientId, r.NewKey ? "1" : null).Request is { } rebuilt
-        && rebuilt.GivenName == r.GivenName && rebuilt.ClientId == r.ClientId && rebuilt.NewKey == r.NewKey && rebuilt.Return == r.Return && rebuilt.Origin == r.Origin && rebuilt.State == r.State && rebuilt.Challenge == r.Challenge && rebuilt.Want.SequenceEqual(r.Want);
+    /// <summary>Whether a request that came back from a form or a service is exactly what <see cref="Check"/> makes of its own fields (origin and return belong together, the return is canonical, the want is known). The app declares no extras.</summary>
+    public static bool IsConsistent(ConnectRequest r, IReadOnlyList<ConnectScope> declared) => IsConsistent(r, new ConnectOptions { Scopes = declared });
+
+    /// <summary>As above, with the extras of the options (decision 405): the request's extras are exactly what the rules make of their own values, none is undeclared, and the granter's own check accepts them.</summary>
+    public static bool IsConsistent(ConnectRequest r, ConnectOptions options)
+    {
+        if (Check(r.GivenName, r.Return, string.Join(",", r.Want), r.State, r.Challenge, "S256", options.Scopes, r.ClientId, r.NewKey ? "1" : null).Request is not { } rebuilt
+            || !(rebuilt.GivenName == r.GivenName && rebuilt.ClientId == r.ClientId && rebuilt.NewKey == r.NewKey && rebuilt.Return == r.Return && rebuilt.Origin == r.Origin && rebuilt.State == r.State && rebuilt.Challenge == r.Challenge && rebuilt.Want.SequenceEqual(r.Want)))
+            return false;
+        var (again, problem) = CheckExtras(options.Extras, name => r.ExtraValues.TryGetValue(name, out var v) ? v : null, r.Origin);
+        return problem is null && again.Count == r.ExtraValues.Count && again.All(p => r.ExtraValues.TryGetValue(p.Key, out var v) && v == p.Value) && options.CheckExtras?.Invoke(r.Want, again) is null;
+    }
+
+    // ---- the extras of the request (decision 405) ----
+
+    private static readonly string[] ProtocolNames = ["app", "return", "want", "state", "code_challenge", "code_challenge_method", "client_id", "newkey", "keykeep", "code", "code_verifier", "grant", "origin", "iss", "error"];
+
+    /// <summary>The name of an extra parameter: lower case letters, digits and underscore, starting with a letter, at most 40, and none the protocol itself uses.</summary>
+    public static bool ExtraNameOk(string? name) =>
+        name is { Length: >= 1 and <= 40 } && char.IsAsciiLetterLower(name[0]) && name.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '_') && !ProtocolNames.Contains(name, StringComparer.Ordinal);
+
+    /// <summary>The key of a role in a list of roles: the rule of <see cref="AppRoles"/> (a to z, digits, dash, underscore; at most 24; a letter first).</summary>
+    public static bool RoleKeyOk(string? key) => key is { Length: >= 1 and <= 24 } && char.IsAsciiLetterLower(key[0]) && key.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '_' or '-');
+
+    public const int MaxRolesInExtra = 8;
+
+    /// <summary>
+    /// Checks the declared extras of a request by their kind and gives their canonical values (decision 405). <paramref name="given"/> reads a parameter (null or empty: not given; a parameter that is not declared is never read). An address passes
+    /// <see cref="UriProblem"/> and must have the origin <paramref name="sameOriginAs"/> (the origin of <c>return</c>), and is kept in its <see cref="Canonical"/> form; roles are a comma list of distinct role keys, at most eight. The first fault is the text
+    /// (English, for the error page of the granter); the values read so far are returned beside it.
+    /// </summary>
+    public static (IReadOnlyDictionary<string, string> Values, string? Error) CheckExtras(IReadOnlyList<ConnectExtra> declared, Func<string, string?> given, string sameOriginAs)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var extra in declared)
+        {
+            var raw = given(extra.Name);
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            var (value, problem) = extra.Kind == ConnectExtraKind.Address ? AddressExtra(raw, sameOriginAs) : RolesExtra(raw);
+            if (problem is not null) return (values, $"{extra.Name}: {problem}");
+            values[extra.Name] = value!;
+        }
+        return (values, null);
+    }
+
+    private static (string? Value, string? Problem) AddressExtra(string raw, string sameOriginAs)
+    {
+        if (UriProblem(raw) is { } p) return (null, p);
+        if (OriginOf(raw) != sameOriginAs) return (null, "the same origin as return, nothing else.");
+        var canonical = Canonical(raw)!;
+        return canonical.Length > MaxReturn ? (null, "the address is too long.") : (canonical, null);
+    }
+
+    private static (string? Value, string? Problem) RolesExtra(string raw)
+    {
+        if (raw.Length > 300) return (null, "too long.");
+        var roles = raw.Split(',', StringSplitOptions.TrimEntries);
+        if (roles.Length > MaxRolesInExtra || roles.Any(r => !RoleKeyOk(r))) return (null, $"a comma list of at most {MaxRolesInExtra} role keys (a to z, 0-9, dash, underscore; at most 24).");
+        return roles.Distinct(StringComparer.Ordinal).Count() != roles.Length ? (null, "a role twice.") : (string.Join(',', roles), null);
+    }
+
+    /// <summary>
+    /// The whole check of what an asking app proposes at the consent page: <see cref="Check"/>, then the extras the granter declared, then the granter's own check of them (<see cref="ConnectOptions.CheckExtras"/>). <paramref name="one"/> reads a parameter that
+    /// was given exactly once. The request carries the checked extras; a text on failure, for the error page.
+    /// </summary>
+    public static (ConnectRequest? Request, string? Error) CheckRequest(ConnectOptions options, Func<string, string?> one)
+    {
+        var (request, error) = Check(one("app"), one("return"), one("want"), one("state"), one("code_challenge"), one("code_challenge_method"), options.Scopes, one("client_id"), one("newKey"));
+        if (request is null || options.Extras.Count == 0) return (request, error);
+        var (values, problem) = CheckExtras(options.Extras, one, request.Origin);
+        if (problem is not null) return (null, problem);
+        if (options.CheckExtras?.Invoke(request.Want, values) is { } refused) return (null, refused);
+        return (request with { Extras = values }, null);
+    }
 
     /// <summary>Appends fields to an address (an existing query stays); the values are encoded and a missing value is left out.</summary>
     public static string WithQuery(string uri, params (string Key, string? Value)[] fields)

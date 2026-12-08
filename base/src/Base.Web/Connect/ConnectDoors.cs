@@ -15,8 +15,8 @@ public static class ConnectPaths
     public const string Me = "/api/connect/me";
 }
 
-/// <summary>The body of the exchange: names follow OAuth (snake case). Anything else in the body is ignored.</summary>
-internal sealed record ConnectTokenBody(string? Code, [property: JsonPropertyName("code_verifier")] string? CodeVerifier, string? Return, JsonElement? KeyKeep = null)
+/// <summary>The body of the exchange: names follow OAuth (snake case). Anything else in the body is ignored. <c>grant: "install"</c> with <c>code</c> and <c>origin</c> is the install grant (decision 405).</summary>
+internal sealed record ConnectTokenBody(string? Code, [property: JsonPropertyName("code_verifier")] string? CodeVerifier, string? Return, JsonElement? KeyKeep = null, JsonElement? Grant = null, string? Origin = null)
 {
     /// <summary>
     /// The compatibility marker <c>keyKeep=1</c> (decision 369): the asking app knows that a granter may keep its key and sends the key it holds as Bearer. Absent (or null) is no marker; <c>"1"</c> or <c>1</c> is the marker; anything else is not a valid request.
@@ -105,6 +105,12 @@ internal static class ConnectDoors
             try { body = await JsonSerializer.DeserializeAsync(request.Body, ConnectJson.Default.ConnectTokenBody, ctx.RequestAborted); }
             catch (Exception e) when (e is JsonException or BadHttpRequestException or InvalidDataException) { body = null; }
         }
+        // the install grant has a body of its own: {grant: "install", code, origin}
+        if (body is { Grant: { } grantKind } && grantKind.ValueKind != JsonValueKind.Null)
+        {
+            await InstallAsync(ctx, limiter, key, body);
+            return;
+        }
         // a broken or incomplete request is a mistake of the app, not a guess at a code: invalid_request, and it does not count against the lock
         if (body is not { Code: not null, CodeVerifier: not null, Return: not null })
         {
@@ -120,7 +126,14 @@ internal static class ConnectDoors
         }
         // the key the app says it holds travels only in Authorization, and only with the marker; the granter keeps its key only when it is the live key of this origin, else it makes a fresh one
         var held = marker ? ConnectedApps.BearerOf(ctx.Request) : null;
-        var result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<RedeemConnect>(), new ConnectRedeemInput(body.Code, body.CodeVerifier, body.Return, held), ctx.RequestAborted);
+        Result<ConnectRedeemed> result;
+        try { result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<RedeemConnect>(), new ConnectRedeemInput(body.Code, body.CodeVerifier, body.Return, held), ctx.RequestAborted); }
+        catch (Exception e) when (!ctx.RequestAborted.IsCancellationRequested)
+        {
+            // a hook of the granter failed (OnChanged, OnGranted): the exchange was undone, the code is unused, the app may try again
+            await FailedAsync(ctx, e);
+            return;
+        }
         if (!result.Ok)
         {
             if (result.Error!.Code == "invalid_grant")
@@ -134,6 +147,50 @@ internal static class ConnectDoors
         await WriteGranted(ctx, result.Value, ctx.RequestServices.GetRequiredService<ConnectOptions>());
     }
 
+    private static Task FailedAsync(HttpContext ctx, Exception e)
+    {
+        ctx.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("Base.Connect").LogError(e, "An exchange of connect failed and was undone.");
+        return Problem(ctx, StatusCodes.Status500InternalServerError, "server_error", "The key could not be made. Try again.");
+    }
+
+    // ---- the install grant (decision 405) ----
+
+    private static async Task InstallAsync(HttpContext ctx, LoginLimiter limiter, string key, ConnectTokenBody body)
+    {
+        var options = ctx.RequestServices.GetRequiredService<ConnectOptions>();
+        // not a grant this app takes: a mistake of the caller, nothing is compared and no wrong try is counted
+        if (options.Install is null || body.Grant is not { ValueKind: JsonValueKind.String } kind || kind.GetString() != "install")
+        {
+            await Problem(ctx, StatusCodes.Status400BadRequest, "unsupported_grant_type", "This app takes no such grant.");
+            return;
+        }
+        if (body.Code is null || body.Origin is null)
+        {
+            await Problem(ctx, StatusCodes.Status400BadRequest, "invalid_request", "Expected {grant, code, origin}.");
+            return;
+        }
+        // this app's own address as the request came to it: the fallback for the address the key is meant for (the hook may name it)
+        var requestBase = ConnectRules.OriginOf(ctx.Request.Scheme + "://" + ctx.Request.Host.Value) ?? "";
+        Result<ConnectRedeemed> result;
+        try { result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<InstallConnect>(), new ConnectInstallInput(body.Code, body.Origin, requestBase), ctx.RequestAborted); }
+        catch (Exception e) when (!ctx.RequestAborted.IsCancellationRequested)
+        {
+            await FailedAsync(ctx, e);
+            return;
+        }
+        if (!result.Ok)
+        {
+            if (result.Error!.Code == "invalid_grant")
+            {
+                limiter.Fail(key);
+                await Problem(ctx, StatusCodes.Status400BadRequest, "invalid_grant", "The code is not valid (anymore).");
+            }
+            else await Problem(ctx, StatusCodes.Status400BadRequest, "invalid_request", "Expected {grant, code, origin}.");
+            return;
+        }
+        await WriteGranted(ctx, result.Value, options);
+    }
+
     private static async Task WriteGranted(HttpContext ctx, ConnectRedeemed granted, ConnectOptions options)
     {
         IReadOnlyDictionary<string, JsonNode?>? extra = null;
@@ -143,6 +200,8 @@ internal static class ConnectDoors
                 : options.ExtraFor is { } forKey ? forKey(granted.App, !granted.KeyKept) : options.Extra?.Invoke(granted.App);
         }
         catch (Exception) when (!ctx.RequestAborted.IsCancellationRequested) { extra = null; }       // a hook that fails never loses the key the person just allowed: the answer has the fields of the protocol
+        // what OnGranted answered (made inside the transaction, decision 405) wins over what the hooks after the commit gave
+        if (granted.Extra is { Count: > 0 } inside) extra = (extra ?? new Dictionary<string, JsonNode?>()).Where(p => !inside.ContainsKey(p.Key)).Concat(inside).ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
 
         ctx.Response.StatusCode = StatusCodes.Status200OK;
         ctx.Response.ContentType = "application/json; charset=utf-8";

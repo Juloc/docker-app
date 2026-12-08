@@ -404,3 +404,6 @@ notif.clear = Alle löschen
 notif.mark_read = Als gelesen markieren
 notif.dismiss = Entfernen
 notif.toast_open = Öffnen
+month.more = +{n}
+month.entries.one = {n} Eintrag
+month.entries.other = {n} Einträge

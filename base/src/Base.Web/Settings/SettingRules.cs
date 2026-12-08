@@ -82,6 +82,13 @@ public sealed class SettingRules
     /// <summary>The setting of an app that takes people in by itself (<see cref="BaseAppOptions.Registration"/>, decision 401): one of the four words of <see cref="RegistrationWords"/>; the rule is not there for any other app.</summary>
     public static IReadOnlyList<SettingRule> OfRegistration => [SettingRule.OneOf(RegistrationPolicy.SettingKey, SettingScope.Instance, [.. RegistrationWords.All])];
 
+    /// <summary>The two settings of the file part (decision 407, FILE-01), only for an app that sets <see cref="BaseAppOptions.Files"/>: the largest file and the space of a person, in megabytes. They are changed on <c>/settings/installation</c>.</summary>
+    public static IReadOnlyList<SettingRule> OfFiles =>
+    [
+        SettingRule.Int(FileRules.MaxMbKey, SettingScope.Instance, 1, FileRules.MaxMbLimit),
+        SettingRule.Int(FileRules.QuotaMbKey, SettingScope.Instance, 1, FileRules.QuotaMbLimit),
+    ];
+
     /// <summary>The settings every app has: language, light or dark, the own colour (0.5.1) and the time zone (1.0) per person, the trusted proxies and the address of the app (for passkeys) for the installation, and those of the AI (<see cref="HubAi.Rules"/>).</summary>
     public static IReadOnlyList<SettingRule> OfTheBase =>
     [

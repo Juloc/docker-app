@@ -158,7 +158,17 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// worker that revokes tokens are not there at all. The services and the tables are in every app.
     /// </summary>
     public OutsideOptions? Outside { get; init; }
+
+    /// <summary>
+    /// The file part (decision 407, FILE-01 to FILE-05): files a person keeps in the app, the quota, a download for the owner and a link that shares one file outward (<c>/f/&lt;token&gt;</c>). Null (the default): the doors <c>/files/upload</c>, <c>/files/&lt;id&gt;</c> and
+    /// <c>/f/&lt;token&gt;</c>, the pages <c>/files...</c>, the two settings and the worker that purges are not there at all; the services and the tables are in every app. <see cref="FilesOptions.Share"/> switches the link and its public door off for an app that wants files only inside.
+    /// </summary>
+    public FilesOptions? Files { get; init; }
 }
+
+/// <summary>What an app that uses the file part says about it (<see cref="BaseAppOptions.Files"/>).</summary>
+/// <param name="Share">Whether a person may share a file by link (the public door <c>/f/&lt;token&gt;</c>). Default true; false leaves that door and its pages out, the app's files are only for signed-in owners.</param>
+public sealed record FilesOptions(bool Share = true);
 
 /// <summary>
 /// A path prefix under /api with its own protection (SEC-07). For a request under it the guard asks for no <c>X-Base</c> header and no Origin, never reads the

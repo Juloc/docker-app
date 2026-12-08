@@ -34,6 +34,9 @@ public sealed class FileDrop(string action, string name) : IComponent
     /// <summary>The label of the sending button (a text key).</summary>
     public string SubmitKey { get; init; } = "drop.upload";
 
+    /// <summary>Hidden fields that travel with the post, written after the token and BEFORE the file (an upload door that streams reads them first): the app's owner key, where to return to (the file part, decision 407).</summary>
+    public IReadOnlyList<(string Name, string Value)> Hidden { get; init; } = [];
+
     /// <summary>The id of the input on its page (the label is tied to it); two drops on one page need two.</summary>
     public string Id { get; init; } = "drop";
 
@@ -48,6 +51,7 @@ public sealed class FileDrop(string action, string name) : IComponent
         h.Open(Tag.Form); h.Class("drop-form"u8); h.Set(Attr.Method, "post"); h.Set(Attr.Action, action); h.Set(Enctype, "multipart/form-data");
         // the token comes first: the server can refuse a post before it reads a file
         if (h.FormToken is { } token) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, RequestChecks.TokenField); h.Set(Attr.Value, token); }
+        foreach (var (hiddenName, hiddenValue) in Hidden) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, hiddenName); h.Set(Attr.Value, hiddenValue); }
         h.Open(Tag.BDrop); h.Class("drop"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, titleKey);
         h.AttrT(DataRefused, "drop.refused"); h.AttrT(DataRemove, "drop.remove"); h.AttrT(DataSize, "drop.size_b"); h.AttrT(DataSizeK, "drop.size_k"); h.AttrT(DataSizeM, "drop.size_m");
         h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled");
