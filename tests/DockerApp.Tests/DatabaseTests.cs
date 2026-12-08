@@ -10,6 +10,16 @@ namespace DockerApp.Tests;
 /// The rights of the shared database server (DESIGN 5, step D2), proven on a throwaway PostgreSQL 18 that stands in for the machine's shared server: <c>deploy/shared-db/bootstrap.sql</c> is run on it (with its names
 /// made unique), then the installer makes and removes app databases as the docker app does. The first user of the throwaway server is the test's own superuser (BASE_TEST_DB); the docker app never uses one.
 /// </summary>
+/// <summary>
+/// The classes that use the stand-in server share ONE <see cref="SharedServer"/> and run one after the other: the bootstrap takes the public connect right off <c>postgres</c> and <c>template1</c> and the end gives it back,
+/// so two servers side by side changed the same rows of <c>pg_database</c> at once ("tuple concurrently updated") and one class's end opened what the other class's tests prove closed (TEST-01).
+/// </summary>
+[CollectionDefinition(Name)]
+public sealed class SharedServerCollection : ICollectionFixture<SharedServer>
+{
+    public const string Name = "shared database server";
+}
+
 public sealed class SharedServer : IAsyncLifetime
 {
     public readonly string Suffix = Guid.NewGuid().ToString("N")[..8];
@@ -110,7 +120,8 @@ public sealed class SharedServer : IAsyncLifetime
     private static int _n = 100;
 }
 
-public class DatabaseTests(SharedServer server) : IClassFixture<SharedServer>
+[Collection(SharedServerCollection.Name)]
+public class DatabaseTests(SharedServer server)
 {
     private static async Task<NpgsqlException> Fails(Func<Task> act) => await Assert.ThrowsAnyAsync<NpgsqlException>(act);
 
