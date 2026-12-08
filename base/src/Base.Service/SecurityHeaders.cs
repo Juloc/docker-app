@@ -27,6 +27,16 @@ public static class SecurityHeaders
     /// <summary>Marks the answer of a widget page (server code only): its own origin may frame it (<c>frame-ancestors 'self'</c>, next to the hub's when the app allows it), nobody else.</summary>
     public const string WidgetPageKey = "base.widget-page";
 
+    /// <summary>
+    /// Where a page that declared <c>StyleNonce</c> leaves its nonce for the rest of the request (SEC-02, decision 420): a value only the server's own code writes (128 random bits, new for each answer), never a request.
+    /// It opens <c>style-src-elem</c> (the &lt;style&gt; elements a script makes) for that nonce and nothing else: <c>script-src</c> and the style attributes (<c>style-src-attr</c>, from <c>style-src 'self'</c>) stay as they are.
+    /// </summary>
+    public const string StyleNonceKey = "base.style-nonce";
+
+    public static string NewStyleNonce() => Base64Url(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+
+    private static string Base64Url(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
     public const string Permissions = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 
     /// <summary>Where the middleware keeps the allowed frame ancestor for the rest of the request, so the pages and files that apply the headers again keep it (they know nothing of the hub).</summary>
@@ -46,6 +56,7 @@ public static class SecurityHeaders
         // a widget page may be framed by this origin too (the desk of an app that shows its own widgets)
         if (widget) csp = csp.Replace("frame-ancestors 'none'", "frame-ancestors 'self'", StringComparison.Ordinal).Replace("frame-ancestors " + frameAncestor, "frame-ancestors 'self' " + frameAncestor, StringComparison.Ordinal);
         if (ctx.Items.TryGetValue(FrameSrcKey, out var frames) && frames is IReadOnlyList<string> origins) csp = CspFraming(csp, origins, ctx.Items.ContainsKey(FrameSelfKey));
+        if (ctx.Items.TryGetValue(StyleNonceKey, out var nonce) && nonce is string n) csp = csp.Replace("style-src 'self';", "style-src 'self'; style-src-elem 'self' 'nonce-" + n + "';", StringComparison.Ordinal);
         h["Content-Security-Policy"] = csp;
         h["Permissions-Policy"] = Permissions;
         h["Cross-Origin-Opener-Policy"] = "same-origin";

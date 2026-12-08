@@ -22,6 +22,33 @@ public sealed record DeskOptions
     /// The apps the host knows for this person (decision 398): what the search source <c>apps</c> looks through. The icon is a path of this server. None: that source finds nothing. Held by the host, asked once per search.
     /// </summary>
     public Func<Caller, IReadOnlyList<AppEntry>>? Apps { get; init; }
+
+    /// <summary>
+    /// The real icons of the apps the host lists (decision 414): given an app id, where the app lives and how to draw its icon when its own picture cannot be had; null for an id the host does not know (the door answers 404). Held by the host, never from a request.
+    /// With it the base maps <see cref="DeskPaths.IconPattern"/>, and the host puts <see cref="DeskPaths.Icon"/> into <see cref="AppEntry.IconHref"/>. None: no door.
+    /// </summary>
+    public Func<string, ForeignAppIcon?>? AppIcons { get; init; }
+}
+
+/// <summary>Where an app lives and how to draw its icon when its own cannot be had (<see cref="DeskOptions.AppIcons"/>).</summary>
+/// <param name="Origin">scheme://host[:port] of the app as the host holds it; an internal address (http://todo.example:8080) is fine, it is never taken from a request.</param>
+/// <param name="Icon">The name of an icon of the base's icon file for the drawn fallback; none or an unknown name draws the grid.</param>
+/// <param name="AccentHue">The hue of the app for the drawn fallback; none draws a neutral grey.</param>
+public sealed record ForeignAppIcon(string Origin, string? Icon = null, int? AccentHue = null);
+
+/// <summary>The addresses of the desk that a host app names (the pages of the desk are the base's own).</summary>
+public static class DeskPaths
+{
+    /// <summary>The search page of the desk (exists only with <see cref="BaseAppOptions.Desk"/>).</summary>
+    public const string Search = "/desk/search";
+
+    /// <summary>The route of the icon door: GET, the session (<see cref="DeskOptions.AppIcons"/>).</summary>
+    public const string IconPattern = "/desk/icons/{id}.png";
+
+    /// <summary>The address of an app's icon on THIS server, for <see cref="AppEntry.IconHref"/> (SEC-02: images only from self). The id is lower-case letters, digits and dashes, up to 64.</summary>
+    public static string Icon(string appId) => IsIconId(appId) ? "/desk/icons/" + appId + ".png" : throw new ArgumentException("An app id is a-z, 0-9 and dash, up to 64 characters.", nameof(appId));
+
+    internal static bool IsIconId(string id) => id.Length is > 0 and <= 64 && id.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
 }
 
 /// <summary>Marks a service that exists only for an app that sets <see cref="BaseAppOptions.Desk"/>: its address is not mapped otherwise.</summary>

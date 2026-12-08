@@ -39,6 +39,13 @@ public sealed class PageAttribute : Attribute
     public bool NeverFramed { get; init; }
 
     /// <summary>
+    /// The page's script makes &lt;style&gt; elements (the DOM renderer of a terminal library does): the answer gets a fresh nonce, <c>style-src-elem 'self' 'nonce-…'</c> in its policy and the nonce in
+    /// <c>&lt;meta name="style-nonce"&gt;</c> for the script to put on its elements (SEC-02, decision 420). <c>script-src</c> and style attributes stay as strict as on every other page.
+    /// A page that does not say so has no nonce. The pages that do are listed in a test.
+    /// </summary>
+    public bool StyleNonce { get; init; }
+
+    /// <summary>
     /// The workspace this page shows, one of the four that are script by nature (PAGE-01, decision 389); none for every other page. A page that shows a <see cref="WorkspaceStart"/> must name it here, and only these pages
     /// may need script. The answer carries <c>X-Base-Workspace</c> with its name.
     /// </summary>
@@ -51,7 +58,7 @@ public sealed class PageAttribute : Attribute
 
     /// <summary>
     /// The fields of this page's form that are kept when a post is answered with "confirm it is you first" and shown again when the person comes back (AUTH-15). Nothing is kept unless it is named here: the page says on purpose which fields are
-    /// plain text of the person's own (a name, a note, a host). A password, a control that shows no value (<c>NoEcho</c>) or a hidden field can never be named: the page fails when it is written.
+    /// plain text of the person's own (a name, a note, a host). A password, a control that shows no value (<c>NoEcho</c>) or a hidden field can never be named: the page fails when it is written. An entry that ends with <c>*</c> names every field that starts with it (<c>"want_hub_*"</c>), for fields that come from a list of the app.
     /// </summary>
     public string[] KeepOnStepUp { get; init; } = [];
 
@@ -128,9 +135,11 @@ public sealed class PageContext
     private readonly ResumedPost? _resumed;
     private readonly Dictionary<string, Microsoft.Extensions.Primitives.StringValues>? _resumedQuery;
     private readonly ResumeMemory? _memory;
+    private readonly AppId? _app;
 
-    internal PageContext(RequestScope scope, Caller? caller, Microsoft.AspNetCore.Http.HttpRequest request, CancellationToken ct, ResumedPost? resumed = null, ResumeMemory? memory = null)
+    internal PageContext(RequestScope scope, Caller? caller, Microsoft.AspNetCore.Http.HttpRequest request, CancellationToken ct, ResumedPost? resumed = null, ResumeMemory? memory = null, AppId? app = null)
     {
+        _app = app;
         _scope = scope;
         Caller = caller;
         _request = request;
@@ -144,6 +153,17 @@ public sealed class PageContext
     /// Whether this person's session still keeps the post that the resume id (<c>resume</c> of the confirm page's address) names; false for no id, a wrong one, one of another session, or an old one. Takes nothing and tells nothing else: the kept post is never readable.
     /// </summary>
     public bool ResumeKept(string? id) => Caller is { } c && _memory?.Exists(c.SessionId, id) == true;
+
+    /// <summary>
+    /// The token of the pending second step of a sign-in (the cookie the first step set, <see cref="PageResult.NextStep"/>), or null when the request has none. It only names a step, which the server looks up by its hash and checks (its address, its age, its tries);
+    /// nothing else of a request is read through it.
+    /// </summary>
+    public string? StepToken => _app is { } app && _request.Cookies.TryGetValue(Cookies.StepName(app, _request.IsHttps), out var v) && v.Length is > 0 and <= 100 ? v : null;
+
+    /// <summary>
+    /// The token of a device the person asked the sign-in to remember (the cookie of <see cref="Cookies.DeviceName"/>, AUTH-18), or null when the request has none. It only names a device; the server looks it up by its hash for the person whose password was right.
+    /// </summary>
+    public string? DeviceToken => _app is { } app && _request.Cookies.TryGetValue(Cookies.DeviceName(app, _request.IsHttps), out var v) && v.Length is > 0 and <= 100 ? v : null;
 
     /// <summary>Who asks. Null only on a public page that someone opens without a session.</summary>
     public Caller? Caller { get; }

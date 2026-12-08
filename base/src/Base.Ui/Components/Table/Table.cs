@@ -30,6 +30,59 @@ public sealed class TableSelection<TRow>(string action, string name, RowValue<TR
 
     /// <summary>The id of the form the check boxes and the buttons belong to (the form stands beside the table, because a row may hold forms of its own and forms do not nest).</summary>
     public string FormId => "bulk-" + name;
+
+    /// <summary>The bulk actions as buttons of the form, for the page's action pill: <c>new ActionBar(...) { Pill = true, SelectionForm = sel.FormId, SelectionActions = sel.PillActions() }</c>. The table then shows no bar of its own when the pill is on the page (script).</summary>
+    public IComponent[] PillActions() => [.. actions.Select(a => new Button(a.LabelKey, a.Kind) { IconName = a.Icon, FormId = FormId, Name = ActionField, Value = a.Value })];
+}
+
+/// <summary>
+/// The sort of a table (decision 421): the key of the column the rows are in order of, the way, and the address of the list <b>without</b> its <c>sort</c>, <c>dir</c> and <c>after</c> (the search and the filter stay in it).
+/// A header of a column with a <see cref="Column{TRow}.SortKey"/> is a plain link to that address with <c>sort</c> and <c>dir</c> added, so sorting works without script. <see cref="Parse"/> is the one door for the
+/// two query values: only a key the page declared passes, anything else is the default, so a request can never name a column the server did not offer.
+/// </summary>
+public readonly record struct TableSort(string Key, bool Descending, string Base)
+{
+    public const string SortField = "sort", DirField = "dir";
+
+    /// <summary>The key and the way from the query: <paramref name="sort"/> is kept only when it is one of <paramref name="allowed"/> (compared as written, case sensitive); <paramref name="dir"/> is <c>desc</c> or <c>asc</c>, anything else the default way.</summary>
+    public static (string Key, bool Descending) Parse(string? sort, string? dir, ReadOnlySpan<string> allowed, string defaultKey, bool defaultDescending)
+    {
+        var key = defaultKey;
+        foreach (var a in allowed) if (string.Equals(a, sort, StringComparison.Ordinal)) { key = a; break; }
+        var descending = dir switch { "desc" => true, "asc" => false, _ => defaultDescending };
+        return (key, descending);
+    }
+
+    /// <summary>True when this is the order the list has without any query (so a link to it needs no <c>sort</c>).</summary>
+    public bool IsDefault(string defaultKey, bool defaultDescending) => Key == defaultKey && Descending == defaultDescending;
+}
+
+/// <summary>
+/// The side panel a click on a row opens (decision 421). With script the panel is fetched from <paramref name="Start"/> + the row's id + <paramref name="End"/> (a <see cref="Part"/> that answers a <see cref="SidePanel"/>) and shown beside the
+/// narrowed table, and the address gets <c>?panel=&lt;id&gt;</c> (<see cref="Query"/>) so a reload keeps it. The page answers the same address itself: it reads <c>panel</c>, writes the same <see cref="SidePanel"/> on the page and says
+/// <paramref name="IsOpen"/> for the row that is open, so it works without script (PAGE-01). Without script the row's own link still leads to the row's page.
+/// </summary>
+public readonly record struct TablePanel<TRow>(string Start, string End, Func<TRow, Guid> Id)
+{
+    /// <summary>The name of the query value that holds the id of the open row.</summary>
+    public const string Query = "panel";
+
+    /// <summary>Which row is open now (a static lambda); null: none is marked.</summary>
+    public Func<TRow, bool>? IsOpen { get; init; }
+}
+
+/// <summary>
+/// The menu of a row (decision 421): one list of entries for every row, written ONCE as a template (a menu per row would be most of the page's bytes: PERF-04), with <c>{id}</c> in an address or a value where the row's id belongs and
+/// <c>{here}</c> where the page the person is on belongs (a form's <c>next</c>). Script (Table.js) puts a "⋯" button with this menu in every row and opens it at the pointer on a right click, a long press or the menu key. Without script the
+/// row's title is a link to the row's own page, which has the same actions (PAGE-01: the menu only improves).
+/// </summary>
+public sealed record TableMenu<TRow>(Func<TRow, Guid> Id, params MenuItem[] Items)
+{
+    /// <summary>Where the id of the row stands in an address of an entry.</summary>
+    public const string IdMark = "{id}";
+
+    /// <summary>Where the page the person is on stands in a value (the <c>next</c> field of a form).</summary>
+    public const string HereMark = "{here}";
 }
 
 /// <summary>From which width of its own panel a column shows (a container query, as in 0.x: <c>m</c> 800 px, <c>l</c> 1000 px, <c>xl</c> 1200 px); below 640 px the rows have two lines.</summary>
@@ -48,6 +101,9 @@ public readonly record struct Column<TRow>(string HeaderKey, Cell<TRow> Write)
     public ColumnFrom From { get; init; }
     public bool End { get; init; }
     public bool PhoneHide { get; init; }
+
+    /// <summary>The key of this column in the sort (letters, digits, dashes): its header becomes a link that sorts by it (see <see cref="TableSort"/>). Null: not sortable.</summary>
+    public string? SortKey { get; init; }
 
     /// <summary>On a phone row this column stands on a line of its own under the title (the others share one line, side by side with dots): for a cell that is a sentence or a status with its own parts, so each cell of a row has one line.</summary>
     public bool OwnLine { get; init; }
@@ -168,6 +224,30 @@ public sealed class Table<TRow> : IComponent
     /// <summary>What the table is, for a screen reader (a text key).</summary>
     public string? LabelKey { get; init; }
 
+    /// <summary>
+    /// The explorer look (decision 421; the owner's mockups of 8 December 2026): rows of 34 px with a tint on every second one and no lines, a header that sorts, columns that the person can widen by script, a card around the toolbar, the table and its
+    /// foot, and on a phone two-line rows. It is the same table, so groups, selection and row actions all work in it.
+    /// </summary>
+    public bool Explorer { get; init; }
+
+    /// <summary>Sorting by the header (see <see cref="TableSort"/>): a column with a <see cref="Column{TRow}.SortKey"/> becomes a link. The page sorts the rows (its service asks for the key and the way); the table only draws.</summary>
+    public TableSort? Sort { get; init; }
+
+    /// <summary>Names the table for the widths the person gave its columns (script, kept in the browser): letters, digits and dashes. Without it the widths are not kept.</summary>
+    public string? Key { get; init; }
+
+    /// <summary>The panel a click on a row opens beside the table (see <see cref="TablePanel{TRow}"/>); null: a click follows the row's link.</summary>
+    public TablePanel<TRow>? Panel { get; init; }
+
+    /// <summary>The menu of every row (see <see cref="TableMenu{TRow}"/>): a "⋯" at the end of the row, and a right click, a long press or the menu key opens it at the pointer. Script only; the row's own page has the same actions.</summary>
+    public TableMenu<TRow>? RowMenu { get; init; }
+
+    /// <summary>The bar at the top of an explorer's card: the search, the filters (a <see cref="Toolbar"/> and <see cref="Chips"/>).</summary>
+    public IComponent? Head { get; init; }
+
+    /// <summary>The foot of an explorer's card: what the page says about the rows (how many are shown) and its <see cref="Pager"/>.</summary>
+    public IComponent? Foot { get; init; }
+
     /// <summary>Writes the row buttons of a row (<see cref="RowAction"/>); the column has no header text but "Actions" for a screen reader.</summary>
     public Cell<TRow>? Actions { get; init; }
 
@@ -189,9 +269,11 @@ public sealed class Table<TRow> : IComponent
             h.Close(Tag.Div);
             return;
         }
-        var rowLink = Detail is not null;      // a click on a row with a detail opens it (script), as a click on a row with a link opens the link
+        var rowLink = Detail is not null || Panel is not null;      // a click on a row with a detail opens it (script), as a click on a row with a link opens the link or the panel
         for (var c = 0; c < columns.Length; c++) rowLink |= columns[c].Link is not null;
-        var cells = (Selection is not null ? 1 : 0) + columns.Length + (Actions is not null ? 1 : 0) + (Active is not null ? 1 : 0);
+        var hasActs = Actions is not null || RowMenu is not null;
+        var cells = (Selection is not null ? 1 : 0) + columns.Length + (hasActs ? 1 : 0) + (Active is not null ? 1 : 0);
+        if (Key is not null && !Html.IsRowKey(Key)) throw new ArgumentException("The key of a table is 1 to 60 letters, digits and dashes.", nameof(Key));
         if (Selection is { } choose)
         {
             // the form of the bulk actions stands beside the table: it holds the session's token; the check boxes and the buttons name it with form="..."
@@ -199,16 +281,21 @@ public sealed class Table<TRow> : IComponent
             h.Close(Tag.Form);
         }
         // a click on a row opens the row's link, and rows can be chosen, only with script: <b-table> is the panel itself, so nothing is wrapped and nothing moves (Table.js)
-        var root = rowLink || Selection is not null ? Tag.BTable : Tag.Div;
-        if (rowLink || Selection is not null)
-        {
-            h.Use("c/Table.js");
-            h.Open(Tag.BTable); h.Class("panel"u8); h.Class("table-panel"u8); if (Variant is { } v) h.Class(Look.ListClasses[(int)v]);
-            if (rowLink) h.Class("rowlink"u8);
-            if (Detail is not null) h.Class("has-folds"u8);
-            if (Selection is not null) { h.Class("has-select"u8); h.AttrT(DataSelected, "table.selected"); h.AttrT(DataDone, "table.done"); h.AttrT(DataClear, "table.clear"); h.AttrT(DataAll, "table.select_all"); h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled"); }
-        }
-        else { h.Open(Tag.Div); h.Class("panel"u8); h.Class("table-panel"u8); if (Variant is { } v) h.Class(Look.ListClasses[(int)v]); }
+        var scripted = rowLink || Selection is not null || Explorer || RowMenu is not null;
+        var root = scripted ? Tag.BTable : Tag.Div;
+        if (scripted) h.Use("c/Table.js");
+        if (Panel is not null) h.Use("c/SidePanel.js");
+        h.Open(root); h.Class("panel"u8); h.Class("table-panel"u8);
+        if (Variant is { } v) h.Class(Look.ListClasses[(int)v]);
+        if (Explorer) h.Class("t-explorer"u8);
+        if (rowLink) h.Class("rowlink"u8);
+        if (Detail is not null) h.Class("has-folds"u8);
+        if (Panel is not null) h.Class("has-panel"u8);
+        if (Selection is not null) h.Class("has-select"u8);
+        if (Selection is not null) { h.AttrT(DataSelected, "table.selected"); h.AttrT(DataDone, "table.done"); h.AttrT(DataClear, "table.clear"); h.AttrT(DataAll, "table.select_all"); h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled"); }
+        if (Key is not null) h.Set(DataKey, Key);
+        if (Explorer) h.AttrT(DataResize, "table.resize");
+        if (Explorer) Head?.Write(ref h);
         if (Selection is not null)
         {
             // the button that starts choosing exists only with script (Table.css shows it only then), and holds its room from the first paint
@@ -234,9 +321,21 @@ public sealed class Table<TRow> : IComponent
             if (col.End) h.Class("r"u8);
             if (col.PhoneHide) h.Class("m-hide"u8);
             if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); }
-            h.Set(Attr.Scope, "col"); h.T(col.HeaderKey); h.Close(Tag.Th);
+            if (col.SortKey is { } sortKey && Sort is { } sort)
+            {
+                if (!Html.IsRowKey(sortKey)) throw new ArgumentException("The key of a sort is 1 to 60 letters, digits and dashes.", nameof(columns));
+                var current = sortKey == sort.Key;
+                h.Set(Attr.Scope, "col");
+                if (current) h.Set(AriaSort, sort.Descending ? "descending" : "ascending");
+                // a plain link: the list again, in the order of this column (the other way when it is the column in order now)
+                h.Open(Tag.A); h.Class("t-sort"u8); h.Set(Attr.Href, SortHref(sort, sortKey, current && !sort.Descending ? "desc" : "asc"));
+                h.T(col.HeaderKey); Icon.Write(ref h, Ic.Down);
+                h.Close(Tag.A);
+            }
+            else { h.Set(Attr.Scope, "col"); h.T(col.HeaderKey); }
+            h.Close(Tag.Th);
         }
-        if (Actions is not null)
+        if (hasActs)
         {
             h.Open(Tag.Th); h.Class("c-act"u8); h.Set(Attr.Scope, "col");
             h.Open(Tag.Span); h.Class("sr-only"u8); h.T("table.actions"); h.Close(Tag.Span);
@@ -266,6 +365,14 @@ public sealed class Table<TRow> : IComponent
             }
         }
         h.Close(Tag.Table); h.Close(Tag.Div);
+        if (Explorer && Foot is not null) { h.Open(Tag.Div); h.Class("table-foot"u8); Foot.Write(ref h); h.Close(Tag.Div); }
+        if (RowMenu is { } rowMenu)
+        {
+            // one menu for every row: the script copies it into each row and fills in the id (Table.js); a template is inert, so nothing of it is shown or focused until then
+            h.Open(Tag.Template); h.Class("t-menu"u8);
+            new Menu("table.row_menu", rowMenu.Items).Write(ref h);
+            h.Close(Tag.Template);
+        }
         if (Selection is { } bulk)
         {
             // without script these buttons are how the chosen rows are acted on; with script the bar of the page holds copies of them and the stylesheet hides this row
@@ -280,6 +387,11 @@ public sealed class Table<TRow> : IComponent
         }
         h.Close(root);
     }
+
+    private static readonly Attr AriaSort = Attr.Of("aria-sort"), DataKey = Attr.Data("key"), DataResize = Attr.Data("resize"), DataPanel = Attr.UrlOf("data-panel"), DataId = Attr.Data("id");
+
+    private static string SortHref(TableSort sort, string key, string dir) =>
+        sort.Base + (sort.Base.Contains('?') ? "&" : "?") + TableSort.SortField + "=" + key + "&" + TableSort.DirField + "=" + dir;
 
     private static readonly Attr DataSelected = Attr.Data("selected"), DataDone = Attr.Data("done"), DataClear = Attr.Data("clear"), DataAll = Attr.Data("all"), DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataSelect = Attr.Data("select");
 
@@ -360,6 +472,7 @@ public sealed class Table<TRow> : IComponent
     {
         h.Open(Tag.Tr); h.Class("t-row"u8);
         if (off) h.Class("off"u8);
+        if (Panel is { IsOpen: { } isOpen } && isOpen(row)) h.Class("opened"u8);
         if (level > 0)
         {
             h.Class("t-child"u8);
@@ -370,6 +483,8 @@ public sealed class Table<TRow> : IComponent
             if (l > 1 && a < 1) h.Class("t-end1"u8);
             h.Set(DataLevel, Levels[Math.Min(level, Levels.Length - 1)]);
         }
+        if (Panel is { } panel) { var id = panel.Id(row); h.SetUrl(DataPanel, panel.Start, id, panel.End); h.SetValue(DataId, id); }
+        else if (RowMenu is { } menuOf) h.SetValue(DataId, menuOf.Id(row));
         if (Selection is { } choose)
         {
             h.Open(Tag.Td); h.Class("c-sel"u8);
@@ -404,11 +519,12 @@ public sealed class Table<TRow> : IComponent
             else WriteCell(ref h, col, row, withLink: true);
             h.Close(Tag.Td);
         }
-        if (Actions is not null)
+        if (Actions is not null || RowMenu is not null)
         {
             h.Open(Tag.Td); h.Class("c-act"u8);
             h.Open(Tag.Div); h.Class("t-acts"u8);
-            Actions(ref h, row);
+            Actions?.Invoke(ref h, row);
+            if (RowMenu is not null) { h.Open(Tag.Span); h.Class("t-more"u8); h.Close(Tag.Span); }      // the place of the "⋯", which script fills in
             h.Close(Tag.Div);
             h.Close(Tag.Td);
         }

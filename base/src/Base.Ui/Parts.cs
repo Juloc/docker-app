@@ -24,15 +24,37 @@ public sealed class Notice(string kind, params IComponent[] content) : IComponen
 /// </summary>
 public sealed class Badge(string textKey, string kind = "") : IComponent
 {
-    public void Write(ref Html h) => Write(ref h, textKey, kind);
+    /// <summary>An icon of the one icon file instead of the one of the kind (decision 422); the empty text takes the icon away (the dot of the kind stays).</summary>
+    public string? IconName { get; init; }
+
+    /// <summary>Every badge of this kind has the same width, so a column of badges is even (decision 422).</summary>
+    public bool Fixed { get; init; }
+
+    public void Write(ref Html h) => Write(ref h, textKey, kind, IconName, Fixed);
 
     /// <summary>The class of a kind: the names of 0.x become those of the Family Design (accent is wait, warn is gone, none and tertiary are no).</summary>
     public static string ClassOf(string kind) => kind switch { "" or "tertiary" => "no", "accent" => "wait", "warn" => "gone", _ => kind };
 
-    /// <summary>Straight into the writer, for a cell of a row.</summary>
-    public static void Write(ref Html h, string textKey, string kind)
+    /// <summary>
+    /// The icon a kind has by itself (decision 422, KIT-05): a state is never a colour alone. A neutral badge (no kind, or <c>tertiary</c>) has none, it is a label, not a state; a kind that is not a state (a category colour) has none either.
+    /// </summary>
+    public static string? IconOf(string kind) => kind switch
     {
-        h.Open(Tag.Span); h.Class("badge"u8); h.Class(ClassOf(kind));
+        "ok" => Ic.CheckCircle,
+        "warn" or "gone" => Ic.Alert,
+        "danger" or "fail" => Ic.XCircle,
+        "accent" or "wait" => Ic.Clock,
+        "no" => Ic.Pause,
+        "info" => Ic.Info,
+        _ => null,
+    };
+
+    /// <summary>Straight into the writer, for a cell of a row.</summary>
+    public static void Write(ref Html h, string textKey, string kind, string? icon = null, bool fixedWidth = false)
+    {
+        h.Open(Tag.Span); h.Class("badge"u8); h.Class(ClassOf(kind)); if (fixedWidth) h.Class("fixed"u8);
+        var name = icon ?? IconOf(kind);
+        if (!string.IsNullOrEmpty(name)) Icon.Write(ref h, name);
         h.T(textKey);
         h.Close(Tag.Span);
     }
@@ -54,6 +76,9 @@ public sealed class StateTag(string state) : IComponent
     /// <summary>An icon of the one icon file, instead of the default of the state.</summary>
     public string? Icon { get; init; }
 
+    /// <summary>Every tag has the same width, so a column of tags is even (decision 422).</summary>
+    public bool Fixed { get; init; }
+
     private static (string Kind, string Icon) Of(string state) => state switch
     {
         "ok" => ("ok", Ic.CheckCircle),
@@ -67,7 +92,7 @@ public sealed class StateTag(string state) : IComponent
     public void Write(ref Html h)
     {
         var (kind, icon) = Of(state);
-        h.Open(Tag.Span); h.Class("badge"u8); h.Class(kind);
+        h.Open(Tag.Span); h.Class("badge"u8); h.Class(kind); if (Fixed) h.Class("fixed"u8);
         Base.Ui.Icon.Write(ref h, Icon ?? icon);
         if (Text is not null) h.Text(Text); else h.T(TextKey ?? "state." + state);
         h.Close(Tag.Span);
@@ -165,6 +190,9 @@ public sealed class Tabs(string labelKey, params NavLink[] items) : IComponent
 /// The bar of actions of a page (<c>actionBar()</c> of 0.x): for the main step of a page ("New entry") or something that waits for a decision. The actions are buttons or links; the text and the icon are
 /// optional. On a wide screen it floats at the bottom of the content. On a phone (1.1, Lavender crisp) it has no bar of its own: a page put into the frame of a signed-in person hands it to the pill of the
 /// phone, where the first primary link becomes the "+" and every other action stands in the menu of the "⋯" (<see cref="ShellFrame"/>). Anywhere else it is written in place as before.
+/// With <see cref="Pill"/> (decision 422) it is the page's action pill instead: a round, soft box at the bottom centre of the content (on a phone above the bar of places) that shows ALL its actions as they are, a form's "Discard" and "Save"
+/// (a <see cref="Button"/> with <see cref="Button.FormId"/> sends a form that stands elsewhere on the page). A list's bulk actions are its <see cref="SelectionActions"/>: script turns the pill into "N selected · actions · ✕" while a check box
+/// of the <see cref="SelectionForm"/> is ticked; without script the pill stays as it is and the bulk actions are the buttons of the form itself (PAGE-01).
 /// </summary>
 public sealed class ActionBar(string? textKey, string? iconName, params IComponent[] actions) : IComponent
 {
@@ -172,14 +200,47 @@ public sealed class ActionBar(string? textKey, string? iconName, params ICompone
     internal string? IconName => iconName;
     internal IReadOnlyList<IComponent> Actions => actions;
 
+    /// <summary>The pill mode (decision 422): every action stands in the pill, none is folded into the "+" and "⋯" of the phone.</summary>
+    public bool Pill { get; init; }
+
+    /// <summary>The id of the form whose check boxes choose rows (<see cref="Form.Id"/>): while one is ticked the pill shows <see cref="SelectionActions"/> and the count. Only with <see cref="Pill"/>; it needs script and is hidden without it.</summary>
+    public string? SelectionForm { get; init; }
+
+    /// <summary>The actions of the selection state, buttons that name the form (<see cref="Button.FormId"/>), with their own name and value to tell the bulk step.</summary>
+    public IReadOnlyList<IComponent>? SelectionActions { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Open(Tag.Div); h.Class("action-bar"u8); h.Class("float-bar"u8); h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, textKey ?? "bar.actions");
+        h.Open(Tag.Div); h.Class("action-bar"u8); h.Class("float-bar"u8); if (Pill) h.Class("action-pill"u8); h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, textKey ?? "bar.actions");
         if (iconName is not null) Icon.Write(ref h, iconName);
         if (textKey is not null) { h.Open(Tag.Span); h.Class("action-bar-text"u8); h.T(textKey); h.Close(Tag.Span); }
         foreach (var a in actions) a.Write(ref h);
+        if (Pill && SelectionForm is not null)
+        {
+            // the selection state: written hidden, the script of the pill shows it (a pill that needs script is no part of the page without it)
+            h.Use("c/ActionPill.js");
+            h.Open(Tag.BPillSel); h.Class("pill-sel"u8); h.Set(Attr.Hidden, ""); h.Set(Attr.DataSelectForm, SelectionForm);
+            h.Open(Tag.Span); h.Class("pill-sel-count"u8); h.Set(Attr.AriaLive, "polite");
+            h.Open(Tag.B); h.Class("pill-sel-n"u8); h.Text("0"); h.Close(Tag.B);
+            h.Open(Tag.Span); h.T("bar.selected"); h.Close(Tag.Span);
+            h.Close(Tag.Span);
+            if (SelectionActions is not null) foreach (var a in SelectionActions) a.Write(ref h);
+            h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("pill-sel-clear"u8); h.Set(Attr.Type, "button"); h.AttrT(Attr.AriaLabel, "bar.clear"); h.AttrT(Attr.Title, "bar.clear");
+            Icon.Write(ref h, Ic.X);
+            h.Close(Tag.Button);
+            h.Close(Tag.BPillSel);
+        }
         h.Close(Tag.Div);
     }
+}
+
+/// <summary>
+/// The list of the settings areas a person may open (decision 422): rows with the icon, the name, a line and an arrow, as a phone shows the settings (a wide screen has the same areas in its side menu, so the list is for the phone only
+/// and hidden from 900 px). A page puts it first on its settings page. It is written by the frame, because the places and the person's permissions are the frame's (a page that is no part of a frame writes nothing).
+/// </summary>
+public sealed class SettingsAreas : IComponent
+{
+    public void Write(ref Html h) { }
 }
 
 /// <summary>A link that looks like a button (a way back, a way on that needs no form). <paramref name="href"/> must be an address the writer accepts.</summary>

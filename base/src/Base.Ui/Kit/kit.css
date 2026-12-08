@@ -1177,22 +1177,22 @@ button.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-off
 .text-step-body { flex: 1 1 auto; min-width: 0; padding-top: 2px; }
 
 /* ---------- side panel (0.5.1, finance's coach; sidePanel()): a full sheet on a phone, docked at the right on a wide screen beside a narrower page ---------- */
-:root { --panel-w: 400px; }
+:root { --panel-w: 420px; --panel-gap: var(--s4); }
 .side-panel { position: fixed; z-index: 35; inset: 0; display: flex; flex-direction: column; background: var(--surface); color: var(--text); outline: none; animation: sheet-in var(--dur-l) var(--ease-out); }
-.side-panel-head { display: flex; align-items: center; gap: var(--s2); min-height: var(--head-h); padding: env(safe-area-inset-top, 0px) var(--s2) 0; border-bottom: 1px solid var(--hair); }
+.side-panel-head { display: flex; align-items: center; gap: var(--s2); min-height: var(--head-h); padding: env(safe-area-inset-top, 0px) var(--s2) 0; }
 .side-panel-title { flex: 1 1 auto; min-width: 0; font: 700 var(--text-l)/1.3 var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.side-panel-x { display: none; }
+.side-panel .side-panel-x { display: none; }
 .side-panel-body { position: relative; flex: 1 1 auto; min-height: 0; padding: var(--s4); overflow-y: auto; overscroll-behavior: contain; }
-.side-panel-foot { padding: var(--s3) var(--s4) calc(var(--s3) + env(safe-area-inset-bottom)); border-top: 1px solid var(--hair); }
+.side-panel-foot { padding: var(--s3) var(--s4) calc(var(--s3) + env(safe-area-inset-bottom)); }
 @media (min-width: 900px) {
-  .side-panel { left: auto; width: var(--panel-w); border-left: 1px solid var(--hair); box-shadow: var(--shadow-card); animation-name: fade-in; }
-  .side-panel-back { display: none; }
-  .side-panel-x { display: inline-flex; }
+  .side-panel { inset: var(--panel-gap) var(--panel-gap) var(--panel-gap) auto; width: var(--panel-w); border-radius: var(--r-xl); box-shadow: var(--sh); animation-name: fade-in; }
+  .side-panel .side-panel-back { display: none; }
+  .side-panel .side-panel-x { display: inline-flex; }
   .side-panel-head { padding: 0 var(--s2) 0 var(--s5); }
   .side-panel-body { padding: var(--s4) var(--s5); }
   .side-panel-foot { padding: var(--s3) var(--s5) var(--s4); }
-  body.has-side-panel .shell-body { margin-right: var(--panel-w); }
-  body.has-side-panel :is(.pill-act, .action-bar, .float-bar, .selection-bar) { right: calc(var(--panel-w) + var(--s3)); }
+  body.has-side-panel .shell-body { margin-right: calc(var(--panel-w) + var(--panel-gap)); }
+  body.has-side-panel :is(.pill-act, .action-bar, .float-bar, .selection-bar) { right: calc(var(--panel-w) + var(--panel-gap) + var(--s3)); }
 }
 
 /* ---------- period stepper (0.5.1, finance; periodStepper()): ‹ Nov. 2026 › ---------- */
@@ -2015,9 +2015,22 @@ b-menu { display: contents; }
  * script to narrow the page beside it; here the stylesheet asks for the panel itself with :has(), so the page is narrow from the first paint and nothing moves (SHELL-02). */
 b-panel { display: contents; }
 @media (min-width: 900px) {
-  body:has(.side-panel:not(.held)) .shell-body { margin-right: var(--panel-w); }
-  body:has(.side-panel:not(.held)) :is(.pill-act, .action-bar, .float-bar, .selection-bar) { right: calc(var(--panel-w) + var(--s3)); }
+  body:has(.side-panel:not(.held)) .shell-body { margin-right: calc(var(--panel-w) + var(--panel-gap)); }
+  body:has(.side-panel:not(.held)) :is(.pill-act, .action-bar, .float-bar, .selection-bar) { right: calc(var(--panel-w) + var(--panel-gap) + var(--s3)); }
 }
+/* the inside of a panel (decision 421, the owner's mockup): a title that may wrap, the facts as rows tinted every second one (no line), and the buttons of the foot side by side */
+.side-panel-title { white-space: normal; overflow-wrap: anywhere; font-weight: 650; letter-spacing: -0.015em; }
+.side-panel-body { display: flex; flex-direction: column; gap: var(--s4); }
+.side-panel-body .facts { gap: 0; border-radius: var(--r-m); overflow: hidden; }
+.side-panel-body .facts > dt, .side-panel-body .facts > dd { display: flex; align-items: center; min-height: 32px; margin: 0; padding: 4px var(--s3); font-size: var(--text-s); }
+.side-panel-body .facts > dt { color: var(--text-2); }
+.side-panel-body .facts > dd { font-weight: 550; }
+@media (min-width: 600px) { .side-panel-body .facts > :nth-child(4n+1), .side-panel-body .facts > :nth-child(4n+2) { background: var(--surface-1); } }
+@media (max-width: 599px) { .side-panel-body .facts > :nth-child(4n+1), .side-panel-body .facts > :nth-child(4n+2) { background: var(--surface-1); } .side-panel-body .facts > dt { padding-bottom: 0; } .side-panel-body .facts > dd { padding-top: 0; } }
+.side-panel-foot .cluster { gap: var(--s2); }
+.side-panel-foot .cluster > * { flex: none; }
+@media (min-width: 900px) { .side-panel-foot .cluster { flex-wrap: nowrap; } }
+.side-panel-foot .cluster > :last-child { margin-left: auto; }
 /* a panel held in its box (the catalogue): where it stands in the page, with its own height */
 .side-panel.held { position: relative; inset: auto; z-index: auto; width: auto; height: 22rem; border: 1px solid var(--hair); border-radius: var(--r-l); box-shadow: none; animation: none; overflow: hidden; }
 
@@ -2097,6 +2110,89 @@ b-table { display: block; }
 .table.rich td.c-active > form { display: flex; justify-content: flex-end; }
 .t-ghead > form { display: flex; align-items: center; }
 
+
+/* ---------- Explorer table (decision 421; the owner's mockups of 8 December 2026) ---------- */
+/* The same table with the class t-explorer (Table.Explorer): a card around the bar, the rows and the foot; rows of 34 px, every second one tinted and no line anywhere; a header that sorts (links) and, with script, a grip to widen a
+ * column; the check boxes always there on a wide card; the "⋯" of the row's menu at the end of the row. Under 640 px of its own width the rows are the two lines of every table. Only tokens. */
+.table-panel.t-explorer { display: flex; flex-direction: column; overflow: visible; border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--sh); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.t-explorer .table-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s3) var(--s3) var(--s2); }
+.t-explorer .table-bar .list-bar { flex: 1 1 260px; min-width: 0; max-width: 360px; margin: 0; padding: 0; background: none; box-shadow: none; }
+.t-explorer .table-bar .list-bar-search .input { min-height: 34px; border: 0; border-radius: 11px; background: var(--field); box-shadow: none; font-size: var(--text-s); }
+.t-explorer .table-bar .chips { flex: 0 1 auto; }
+.t-explorer .table-bar .chip { height: 30px; min-height: 0; padding: 0 var(--s3); border: 0; border-radius: var(--r-full); background: var(--surface-1); box-shadow: none; color: var(--text-2); font-size: var(--text-s); }
+.t-explorer .table-bar .chip:hover { background: var(--surface-2); color: var(--text); }
+.t-explorer .table-bar .chip.on { background: var(--accent-soft); color: var(--accent-ink); font-weight: 650; }
+.t-explorer .table-foot { display: flex; align-items: center; padding: var(--s2) var(--s3) var(--s3); color: var(--text-2); font-size: var(--text-xs); }
+.t-explorer .table-foot-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); width: 100%; min-height: 28px; }
+.t-explorer .table-foot-row .pager { margin: 0; }
+.t-explorer .bulk-actions { border-top: 0; }
+.t-explorer .table.rich tr.t-row { animation: none; }
+/* the sorting header: a link, quiet until the pointer is on it, the column in order in the ink of the accent with its arrow */
+.t-explorer .t-sort { display: inline-flex; align-items: center; gap: 5px; color: inherit; text-decoration: none; }
+.t-explorer .t-sort .icon { width: 13px; height: 13px; flex: none; opacity: 0; stroke-width: 2.2; }
+.t-explorer .t-sort:hover { color: var(--text); }
+.t-explorer .t-sort:hover .icon { opacity: 0.4; }
+.t-explorer th[aria-sort] .t-sort { color: var(--accent-ink); }
+.t-explorer th[aria-sort] .t-sort .icon { opacity: 1; }
+.t-explorer th[aria-sort="ascending"] .t-sort .icon { rotate: 180deg; }
+.t-explorer .t-sort:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; border-radius: 4px; }
+@container t-table (min-width: 640px) {
+  .t-explorer .table-wrap { overflow-x: clip; padding: 0 var(--s2); }
+  .t-explorer .table.rich { table-layout: fixed; width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-s); }
+  .t-explorer .table.rich th { position: relative; height: 34px; padding: 0 12px; font: 600 var(--text-xs)/1 var(--font); letter-spacing: 0; text-transform: none; color: var(--text-2); white-space: nowrap; user-select: none; }
+  .t-explorer .table.rich td { height: 34px; padding: 0 12px; border-top: 0; }
+  .t-explorer .table.rich td.c-col, .t-explorer .table.rich td.c-title .t-text { overflow: hidden; text-overflow: ellipsis; }
+  .t-explorer .table.rich td.c-title { overflow: hidden; }
+  .t-explorer .table.rich th.c-title { width: 44%; }
+  .t-explorer .table.rich :is(th, td).c-sel { width: 40px; padding: 0 0 0 14px; }
+  .t-explorer .table.rich :is(th, td).c-act { width: 92px; padding: 0 8px 0 0; }
+  .t-explorer .table.rich :is(th, td).c-active { width: 84px; }
+  .t-explorer .table.rich td.c-title, .t-explorer .table.rich th.c-title { padding-left: 12px; --t-pad: 12px; }
+  .t-explorer .t-name { min-height: 34px; }
+  .t-explorer .table.rich tr.t-row:nth-child(even) > td { background: var(--surface-1); }
+  .t-explorer .table.rich tr.t-row:hover > td { background: var(--surface-2); }
+  .t-explorer .table.rich tr.t-row:is(.opened, .selected) > td { background: var(--accent-soft); }
+  .t-explorer .table.rich tr.t-row > td:first-child { border-radius: 10px 0 0 10px; }
+  .t-explorer .table.rich tr.t-row > td:last-child { border-radius: 0 10px 10px 0; }
+  .t-explorer .table.rich tr.t-row.off > td { color: var(--text-3); }
+  /* the check boxes are always there (the "Select" button is for a phone); the box is dense and square-ish, as in the mockup */
+  b-table.t-explorer.has-select :is(th, td).c-sel { display: table-cell; }
+  .t-explorer .bulk-tools { display: none; }
+  .t-explorer .t-check { width: 18px; height: 18px; margin: 0; border-radius: 6px; background: var(--surface-4); transition: background var(--dur) var(--ease); }
+  .t-explorer .t-check::before { content: none; }
+  .t-explorer .t-check:hover { background: var(--surface-3); }
+  .t-explorer .t-check:checked, .t-explorer .t-check:indeterminate { background: var(--accent-fill); }
+  .t-explorer .t-check::after { width: 5px; height: 9px; border-color: var(--on-accent); }
+  .t-explorer .t-check:indeterminate::after { width: 10px; height: 0; border-color: var(--on-accent); }
+  .t-explorer .t-check:focus-visible { outline: none; box-shadow: var(--ring); }
+  .t-explorer .badge { min-height: 21px; padding: 0 8px; font-size: 0.71rem; }
+  .t-explorer .t-acts { gap: 2px; }
+  .t-explorer .t-acts .btn.sm { min-height: 26px; height: 26px; padding: 0 8px; }
+  .t-explorer .t-acts .btn.sm.icon-only, .t-explorer .t-acts .btn.sm.tick { width: 26px; padding: 0; }
+  .t-explorer .t-more .menu-wrap > summary { width: 26px; height: 26px; min-height: 26px; padding: 0; border-radius: 8px; color: var(--text-3); }
+  /* a grip at the end of a header cell, with script (Table.js): it shows when the pointer is on the header */
+  .t-explorer .t-grip { position: absolute; top: 0; right: -6px; bottom: 0; z-index: 2; width: 12px; cursor: col-resize; touch-action: none; }
+  .t-explorer .t-grip::after { content: ""; position: absolute; top: 50%; left: 5px; width: 3px; height: 16px; margin-top: -8px; border-radius: 2px; background: var(--text-3); opacity: 0; transition: opacity var(--dur) var(--ease); }
+  .t-explorer th:hover .t-grip::after, .t-explorer .t-grip:focus-visible::after { opacity: 0.55; }
+  .t-explorer .t-grip:hover::after, .t-explorer .t-grip.drag::after { opacity: 1; background: var(--accent); }
+  .t-explorer .t-grip:focus-visible { outline: none; }
+}
+@media (hover: hover) and (pointer: fine) {
+  @container t-table (min-width: 640px) {
+    .t-explorer .t-more { opacity: 0; transition: opacity var(--dur) var(--ease); }
+    .t-explorer tr.t-row:is(:hover, :focus-within, .opened) .t-more, .t-explorer .t-more:has(details[open]) { opacity: 1; }
+  }
+}
+/* a table beside an open panel is narrower, so the columns that say From drop out by themselves; the check column and the actions stay */
+@container t-table (max-width: 639px) {
+  .t-explorer .table-bar { padding: var(--s3) var(--s3) var(--s1); }
+  .t-explorer .table-bar .list-bar { flex-basis: 100%; max-width: none; }
+  .t-explorer .t-more, .t-explorer .t-grip { display: none; }
+  .t-explorer .table.rich tr.t-row { border-radius: var(--r-m); margin: 0 var(--s2); padding-inline: var(--s2); }
+  .t-explorer .table.rich tr.t-row:is(.opened, .selected) { background: var(--accent-soft); }
+  .t-explorer .table.rich tr.t-row:hover { background: var(--surface-1); }
+  .t-explorer .table-foot { padding-inline: var(--s4); }
+}
 
 /* ---------- Timeline.css ---------- */
 /* The title of a timeline entry is a <strong> here (0.x wrote a <b>): the same weight and room as base.css gives .timeline-top b */
@@ -2599,16 +2695,16 @@ a.row:hover > .chev { transform: translateX(3px); }
 .sheet::before { content: ""; position: static; display: block; flex: none; width: 40px; height: 4px; margin: 14px auto 0; border-radius: 2px; background: var(--hair-2); opacity: 1; }
 .sheet-head { padding: 10px 14px 0 22px; }
 .sheet-title { font-size: 24px; font-weight: 500; letter-spacing: -0.025em; line-height: 1.15; }
-.sheet-body { padding: 8px 22px 0; }
-.sheet-foot { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin: 0; padding: 24px 22px 28px; border: 0; }
+.sheet-body { padding: 8px 22px 6px; }       /* the room under the last field: the body scrolls, so it clips what sticks out (the focus ring and the lower edge of a field were cut off, decision 417) */
+.sheet-foot { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin: 0; padding: 18px 22px 28px; border: 0; }
 .sheet-foot-start, .sheet-foot-end { display: contents; }
 .sheet-foot .btn, .sheet-foot .btn-split { flex: none; width: 100%; min-width: 0; padding-inline: 16px; }
 @media (min-width: 600px) {
   .sheet { border-radius: calc(28px * var(--r-k)); box-shadow: 0 30px 80px -30px var(--glow); }
   .sheet::before { display: none; }
   .sheet-head { padding: 22px 16px 0 24px; }
-  .sheet-body { padding: 8px 24px 0; }
-  .sheet-foot { padding: 24px 24px 22px; }
+  .sheet-body { padding: 8px 24px 6px; }
+  .sheet-foot { padding: 18px 24px 22px; }
   .sheet-foot .btn, .sheet-foot .btn-split { flex: none; width: 100%; padding-inline: 16px; }
 }
 .sheet.as-page { border-radius: calc(30px * var(--r-k)); box-shadow: var(--sh); border: 0; }
@@ -2706,6 +2802,10 @@ a.row.danger:hover, button.row.danger:hover { background: color-mix(in oklab, va
 .ct { flex: 0 1 auto; }
 .card-head > .ct { flex: 1 1 auto; }
 .pill .tab-pill { width: 20px; height: 20px; }
+/* the names under the icons of the phone's pill (the owner, 8 Dec: icons alone are not enough); many places swipe sideways, the row never wraps */
+.pill .tab { width: auto; min-width: 58px; height: 52px; padding: 5px 8px 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.pill .tab > span:last-child { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; font-size: 11px; line-height: 1.1; font-weight: 500; }
+.pill .shell-tabs { min-width: 0; }
 .switch-text { gap: 0; }
 .switch-text .field-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet.as-page { animation: rise 0.6s var(--spring) backwards; }
@@ -3508,7 +3608,7 @@ b-widgets:defined .wg-grip { display: grid; place-items: center; }
 .wg:has(.menu-wrap[open]) { z-index: 6; }                 /* the open menu reaches over the tiles beside it (each tile is a stacking context of its own) */
 .wg.dragging .wg-frame { pointer-events: none; }
 .wg.drop-before, .wg.drop-after { box-shadow: 0 0 0 3px var(--accent), var(--g-edge), var(--lift-2); }
-.wg-showcase { display: grid; grid-template-columns: repeat(2, 200px); grid-auto-rows: 172px; gap: 16px; padding: 12px; }
+.wg-showcase { display: grid; grid-template-columns: repeat(2, minmax(0, 200px)); grid-auto-rows: 172px; gap: 16px; padding: 12px; }
 .wg-page { box-sizing: border-box; height: 100vh; padding: 14px; overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
 html:has(.wg-page), body:has(.wg-page) { background: transparent; }
 .d-wadd { position: fixed; inset: auto; left: 50%; top: 52px; translate: -50% 0; margin: 0; z-index: 25; border: 0; color: var(--text); background: var(--g-strong); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--g-edge), var(--lift-2); overflow-y: auto; width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 90px); padding: 18px; border-radius: 26px; }
@@ -3795,6 +3895,53 @@ a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
 .files-up .drop-hint { display: none; }
 .files-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
 .files-bar > .capsule { width: auto; flex: 0 1 auto; }
+
+/* ---------- decision 422: the settings menu, the action pill, even tags with icons, the list of areas ---------- */
+/* under the settings the side menu shows the areas: "back to the app" on top, a quiet title over each group (tint and space, no line: decision 387) */
+.nav-label { padding: var(--s4) var(--s3) var(--s1); color: var(--text-2); font: 600 var(--text-label)/1.3 var(--font); letter-spacing: 0.12em; text-transform: uppercase; }
+.nav-back { margin-bottom: var(--s1); color: var(--text); font-weight: 600; }
+.nav-settings { flex: 1 1 auto; }
+/* a phone has no side menu: the settings are the list of areas (.area-list) and the page of an area with its way back in the head; the pill of places has no place there, only the actions of the page */
+@media (max-width: 899px) {
+  .settings-mode .shell-tabs { display: none; }
+  .settings-mode .pill:not(:has(.pill-act)) { display: none; }
+  .settings-mode .action-pill { bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
+}
+.area-list { display: flex; flex-direction: column; gap: 2px; padding: var(--s2); border-radius: var(--r-card); background: var(--surface); }
+.area-item { display: flex; align-items: center; gap: var(--s3); min-height: var(--touch); padding: var(--s2) var(--s3); border-radius: var(--r-l); color: var(--text); text-decoration: none; }
+.area-item:nth-child(even) { background: var(--surface-1); }
+.area-item:hover { background: var(--surface-2); }
+.area-item > .icon { margin-left: auto; color: var(--text-2); }
+.area-mark { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: var(--r-m); background: var(--surface-2); color: var(--text); }
+.area-text { display: flex; flex-direction: column; min-width: 0; font: 400 var(--text-s)/1.3 var(--font); color: var(--text-2); }
+.area-text > b { color: var(--text); font: 600 var(--text-m)/1.3 var(--font); }
+@media (min-width: 900px) { .area-list { display: none; } }
+.cat-demo .area-list { display: flex; }
+
+/* the action pill (ActionBar.Pill): a round soft box at the bottom centre of the content, every action in it; the folded pill of a wide screen stands there too */
+.action-pill { gap: var(--s1); padding: 6px; background: color-mix(in oklab, var(--surface) 97%, transparent); box-shadow: var(--shadow-float); }     /* nearly solid: a row behind it must not show through the words */
+.action-pill .btn { min-height: 46px; border-radius: var(--r-btn); }
+.action-pill .btn.ghost, .action-pill .btn.quiet { border-color: transparent; }
+b-pillsel.pill-sel { display: flex; align-items: center; gap: var(--s1); }
+b-pillsel.pill-sel[hidden] { display: none; }
+.pill-sel-count { padding-inline: var(--s3); font: 600 var(--text-s)/1.3 var(--font); white-space: nowrap; }
+.pill-sel-n { margin-right: 0.35em; }
+.action-pill.selecting > :not(.pill-sel) { display: none; }
+@media (min-width: 900px) {
+  .action-bar, .float-bar, .selection-bar { right: 0; }
+  .action-bar, .float-bar, .selection-bar { left: var(--side-w); }
+  .pill-act { right: 0; left: var(--side-w); margin-inline: auto; border: 0; box-shadow: var(--shadow-float); }
+}
+
+/* page tabs (decision 422): a pill track with the active tab raised, each tab as wide as its words (a few tabs do not stretch over the page); a phone keeps the track as wide as the page and the tabs share it */
+.tabbar { display: inline-flex; grid-auto-columns: auto; min-width: 0; padding: 4px; gap: 2px; }
+.tabbar-item { flex: 1 1 auto; height: 36px; padding: 0 var(--s4); }
+@media (max-width: 599px) { .tabbar { display: flex; width: 100%; } }
+
+/* a tag has an icon of its kind (the colour is never the only sign, KIT-05); .fixed gives every tag of a column one width */
+.badge > .icon { width: 14px; height: 14px; flex: none; stroke-width: 2; }
+.badge.fixed { min-width: 7em; justify-content: center; }
+@container t-table (max-width: 799px) { .t-sub-m .badge.fixed { min-width: 0; } }     /* the second line of a phone row is plain text: no room kept for a column */
 
 /* ---------- the variants of cards and lists (COLOR-01, decision 387) ----------
  * The app's default stands on <html> (data-cards, data-lists); a single card or list names its own as a class (v-flat, v-dense, ...), which wins over the default (the default selectors leave out what has a v- class).

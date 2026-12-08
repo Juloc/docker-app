@@ -5,7 +5,7 @@ using Base.Service;
 namespace Base.Accounts;
 
 /// <summary>What the page of the account shows: how many recovery codes are left (a number, never the codes, AUTH-07), the devices (this one marked), the newest entries of the security history, the passkeys (never the keys, AUTH-17) and whether the account is local (a person of the hub has no passkeys here).</summary>
-public sealed record AccountView(int RecoveryLeft, IReadOnlyList<SessionListItem> Devices, IReadOnlyList<AuditEntry> History, IReadOnlyList<PasskeyRow> Passkeys, bool Local, IReadOnlyList<PushDevice> Push);
+public sealed record AccountView(int RecoveryLeft, IReadOnlyList<SessionListItem> Devices, IReadOnlyList<AuditEntry> History, IReadOnlyList<PasskeyRow> Passkeys, bool Local, IReadOnlyList<PushDevice> Push, IReadOnlyList<RememberedDevice> Remembered);
 
 /// <summary>
 /// The one read of the page of the account (design 6, "one page read"): the recovery codes left, the devices, the passkeys and the newest entries of the person's own security history (AUTH-10) travel to the database as ONE batch, so the page is one call and,
@@ -26,8 +26,9 @@ public sealed class ReadAccount : Service<int, AccountView>
         var passkeys = batch.Add(PasskeyStore.ListSql, PasskeyStore.ReadRow, c.UserId);
         var local = batch.Add("select hub_sub is null from users where id = $1", static r => r.GetBoolean(0), c.UserId);
         var push = batch.Add(PushStore.ListSql, PushStore.ReadDevice, c.UserId);
+        var remembered = batch.Add(RememberedDeviceStore.ListSql, RememberedDeviceStore.ReadRow, c.UserId);
         await batch.RunAsync(c.Ct);
-        return new AccountView((int)recovery.Items[0], devices.Items, history.Items, passkeys.Items, local.Items is [true], push.Items);
+        return new AccountView((int)recovery.Items[0], devices.Items, history.Items, passkeys.Items, local.Items is [true], push.Items, remembered.Items);
     }
 }
 

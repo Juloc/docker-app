@@ -2,7 +2,7 @@
 // as in 0.x) and lets Escape follow the close link. It sends and changes nothing.
 class BPanel extends HTMLElement {
   #onKey = (e) => {
-    if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.dialog[open], .dd-list, .menu')) return;
+    if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.dialog[open], .dd-list, details[open] > .menu')) return;
     this.querySelector('a.side-panel-x')?.click();
   };
 

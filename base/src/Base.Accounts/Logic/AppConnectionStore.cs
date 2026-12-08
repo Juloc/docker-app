@@ -21,6 +21,13 @@ public sealed record PendingAsk(Guid Id, string Granter, string Kind, string[] W
 /// <summary>What an app reads of a connection to another app of the family: where to call (<see cref="Base"/>), the key and the scopes it was given. Returned by <see cref="AppConnections.GetAsync"/>.</summary>
 public sealed record AppConnection(string Origin, string Base, string Key, string[] Scopes);
 
+/// <summary>The hub's address and key as this app's settings hold them (<c>hub.api_url</c>, <c>hub.app_key</c>), for <see cref="AppConnections"/> to hand out when the hub's connection still holds exactly that key. Implemented in Base.Web (the settings live there).</summary>
+public interface IHubKeySource
+{
+    /// <summary>The public address, the address the server calls (the inner one when set) and the opened key; each null when not set.</summary>
+    Task<(string? Url, string? CallUrl, string? Key)> GetAsync(CancellationToken ct);
+}
+
 /// <summary>
 /// The connects this app asked for and what they made (tables <c>connect_asks</c>, <c>app_connections</c>, CONTRACT-03, the asking half). The state enters the database only as a hash and the verifier only sealed with the key that is not in
 /// the database (<see cref="SecretBox"/>, bound to its row), so a copy of the tables opens nothing. An ask lives ten minutes and is taken once: <see cref="TakeAskAsync"/> deletes the row it returns.
@@ -75,14 +82,15 @@ public sealed class AppConnectionStore(NpgsqlDataSource db, SecretBox box, TimeP
     /// Saves the connection to a granter, or updates the one of the same origin, inside the transaction of the connect that also writes what belongs to it (decision 369). A key of another app is sealed, bound to the origin; the hub's key is null
     /// here (it is the hub's setting). <paramref name="key"/> null for another app means the granter KEPT the key: the sealed key that is stored stays as it is (the scopes passed are then the merged ones).
     /// </summary>
-    public async Task SaveAsync(SqlTx tx, string origin, string kind, string name, string baseUrl, string? key, string[] scopes, string? appId, string? signinIssuer, string? signinClientId, string? aiBase, string? hubKeyHash, string? aiKeyHash, Guid? linkedBy, CancellationToken ct)
+    public async Task<bool> SaveAsync(SqlTx tx, string origin, string kind, string name, string baseUrl, string? key, string[] scopes, string? appId, string? signinIssuer, string? signinClientId, string? aiBase, string? hubKeyHash, string? aiKeyHash, Guid? linkedBy, CancellationToken ct)
     {
         var sealedKey = key is null ? null : Convert.ToBase64String(box.Encrypt(key, OwnerOf("connection", origin.ToLowerInvariant())));
-        await tx.ExecAsync("insert into app_connections (id, origin, kind, name, base_url, key_sealed, scopes, app_id, signin_issuer, signin_client_id, ai_base, key_hash, ai_key_hash, linked_by, linked_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) " +
-            "on conflict (lower(origin)) do update set kind = excluded.kind, name = excluded.name, base_url = excluded.base_url, " +
+        // ONE row per origin, never of two kinds (decision 416): the kind is never changed by the upsert, and a row of the other kind is left as it is (false: nothing was written, the caller refuses and rolls back)
+        return await tx.ExecAsync("insert into app_connections (id, origin, kind, name, base_url, key_sealed, scopes, app_id, signin_issuer, signin_client_id, ai_base, key_hash, ai_key_hash, linked_by, linked_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) " +
+            "on conflict (lower(origin)) do update set name = excluded.name, base_url = excluded.base_url, " +
             "key_sealed = case when excluded.kind = 'app' then coalesce(excluded.key_sealed, case when app_connections.kind = 'app' then app_connections.key_sealed end) end, scopes = excluded.scopes, app_id = excluded.app_id, " +
-            "signin_issuer = excluded.signin_issuer, signin_client_id = excluded.signin_client_id, ai_base = excluded.ai_base, key_hash = excluded.key_hash, ai_key_hash = excluded.ai_key_hash, linked_by = excluded.linked_by, linked_at = excluded.linked_at", ct,
-            Base.Core.Ids.New(), origin, kind, name, baseUrl, sealedKey, scopes, appId, signinIssuer, signinClientId, aiBase, hubKeyHash, aiKeyHash, linkedBy, clock.GetUtcNow());
+            "signin_issuer = excluded.signin_issuer, signin_client_id = excluded.signin_client_id, ai_base = excluded.ai_base, key_hash = excluded.key_hash, ai_key_hash = excluded.ai_key_hash, linked_by = excluded.linked_by, linked_at = excluded.linked_at where app_connections.kind = excluded.kind", ct,
+            Base.Core.Ids.New(), origin, kind, name, baseUrl, sealedKey, scopes, appId, signinIssuer, signinClientId, aiBase, hubKeyHash, aiKeyHash, linkedBy, clock.GetUtcNow()) > 0;
     }
 
     /// <summary>Whether this app holds a key it can open for the connection to another app at this origin (the one a kept key must be). Inside the connect's transaction.</summary>
@@ -98,6 +106,9 @@ public sealed class AppConnectionStore(NpgsqlDataSource db, SecretBox box, TimeP
     /// <summary>The connection to a hub (kind <c>hub</c>), if there is one: at most one hub is connected at a time.</summary>
     public async Task<ConnectionRow?> FindHubAsync(CancellationToken ct) =>
         (await db.QueryAsync($"select {Columns} from app_connections where kind = 'hub' order by linked_at desc limit 1", Read, ct)).FirstOrDefault();
+
+    /// <summary>The connection of this origin whatever its kind (one row per origin), if there is one.</summary>
+    public async Task<ConnectionRow?> FindRowByOriginAsync(string origin, CancellationToken ct) => (await db.QueryAsync(ByOriginSql, Read, ct, origin)).FirstOrDefault();
 
     public async Task<ConnectionRow?> FindAsync(Guid id, CancellationToken ct) => (await db.QueryAsync(ByIdSql, Read, ct, id)).FirstOrDefault();
 
@@ -129,10 +140,20 @@ public sealed class AppConnectionStore(NpgsqlDataSource db, SecretBox box, TimeP
 
 /// <summary>
 /// The one small API an app reads a connection to another app of the family through: <c>await connections.GetAsync("https://other.example", ct)</c> gives the address to call, the key and the scopes the connect granted, or null when this app is not
-/// connected to that origin (or the connection is the hub's, whose key is the hub's setting, <c>HubKeyStore</c>). The key is opened here and never leaves the server; send it only to <see cref="AppConnection.Base"/>.
+/// connected to that origin. The key is opened here and never leaves the server; send it only to <see cref="AppConnection.Base"/>. The hub (JulOS) is one connection that carries ALL its rights (decision 416): its key is the hub's setting
+/// (<c>hub.app_key</c>), and <see cref="GetAsync"/> hands it out for the hub's origin only while the stored hub connection still holds exactly that key (the SHA-256 matches; a key or address typed by hand since is not this connection's), with the scopes
+/// the connect granted (<c>ai</c>, <c>signin</c>, <c>notify</c> and the app's declared <c>BaseAppOptions.HubScopes</c>).
 /// </summary>
-public sealed class AppConnections(AppConnectionStore store)
+public sealed class AppConnections(AppConnectionStore store, IHubKeySource? hub = null)
 {
-    public Task<AppConnection?> GetAsync(string origin, CancellationToken ct = default) =>
-        ConnectRules.OriginOf(origin) is { } canonical ? store.FindByOriginAsync(canonical, ct) : Task.FromResult<AppConnection?>(null);
+    public async Task<AppConnection?> GetAsync(string origin, CancellationToken ct = default)
+    {
+        if (ConnectRules.OriginOf(origin) is not { } canonical) return null;
+        if (await store.FindRowByOriginAsync(canonical, ct) is not { } row) return null;
+        if (row.Kind == ConnectionKind.App) return await store.FindByOriginAsync(canonical, ct);
+        if (hub is null || row.KeyHash is null) return null;
+        var (url, callUrl, key) = await hub.GetAsync(ct);
+        if (key is null || url != row.BaseUrl || ConnectRules.Hash(key) != row.KeyHash) return null;
+        return new AppConnection(row.Origin, callUrl ?? url, key, row.Scopes);
+    }
 }

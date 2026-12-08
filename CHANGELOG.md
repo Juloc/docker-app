@@ -4,6 +4,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+## 0.2.0-dev.6
+
+- Base 2.0.0-dev.34 synced: the new look of the base, the sign-in in two steps (name and password, then the code), a confirmation by a button. The app's colour is graphite (dark grey on light, near white on dark).
+
 - Base 2.0.0-dev.26 synced (from dev.20; brings the base's NetVips packages for thumbnails, unused here). The answer "a check is already running" on /updates has its text in German and English (`err.check_busy`, I18N-02).
 
 ## 0.2.0-dev.5

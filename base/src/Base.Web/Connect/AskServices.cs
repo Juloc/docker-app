@@ -27,6 +27,21 @@ internal static class AskRules
 
     public const int MaxScopes = 10;
 
+    /// <summary>The rights a person may ask the hub for in this app (decision 416): the built-in ones and the app's declared <see cref="BaseAppOptions.HubScopes"/>.</summary>
+    public static IEnumerable<string> HubAllowed(BaseAppOptions options) => HubScopes.Concat(options.HubScopes);
+
+    /// <summary>The declared extra rights of the hub: each a scope name, none of the built-in ones, no duplicate, all together at most <see cref="MaxScopes"/>. A wrong list stops the start.</summary>
+    public static void CheckHubScopes(BaseAppOptions options)
+    {
+        var seen = new HashSet<string>(HubScopes, StringComparer.Ordinal);
+        foreach (var scope in options.HubScopes)
+        {
+            if (!ConnectRules.ScopeNameOk(scope)) throw new InvalidOperationException($"BaseAppOptions.HubScopes: '{scope}' is not a scope name (letters, digits, dot, dash, underscore).");
+            if (!seen.Add(scope)) throw new InvalidOperationException($"BaseAppOptions.HubScopes: '{scope}' is a built-in right of the hub or is listed twice.");
+        }
+        if (seen.Count > MaxScopes) throw new InvalidOperationException($"BaseAppOptions.HubScopes: the hub's rights together may be at most {MaxScopes}.");
+    }
+
     /// <summary>The rights asked of another app: a plain list of names (comma, semicolon or space between), each a scope name (<see cref="ConnectRules.ScopeNameOk"/>), at most ten.</summary>
     public static string[] Split(string? text) =>
         [.. (text ?? "").Split([',', ';', ' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal)];
@@ -87,7 +102,9 @@ public sealed class BeginConnectAsk(AppConnectionStore store, AppInfo info, AppR
         if (HubUrl.Normalize(input.Granter) is not { } granter || ConnectRules.UriProblem(granter) is not null) return ConnectionRules.Wrong("granter", "linkto.url", "The address must be https (http only for this machine), without path.");
         if (input.Kind == ConnectionKind.Hub)
         {
-            if (input.Scopes.Length == 0 || !input.Scopes.All(s => AskRules.HubScopes.Contains(s, StringComparer.Ordinal))) return ConnectionRules.Wrong("want_signin", "linkto.want", "Ask for at least one right: AI or sign-in.");
+            // the hub's rights are the built-in ones and the app's declared HubScopes (decision 416): ONE connection to the hub carries them all
+            var allowed = AskRules.HubAllowed(options).ToArray();
+            if (input.Scopes.Length == 0 || !input.Scopes.All(s => allowed.Contains(s, StringComparer.Ordinal))) return ConnectionRules.Wrong("want_signin", "linkto.want", "Ask for at least one right: AI or sign-in.");
             // messages (decision 404): only an app that sends them asks for the right, and the hub writes only to people who sign in through it, so the two are asked for together
             if (input.Scopes.Contains(ConnectScope.NotifyKey, StringComparer.Ordinal))
             {
@@ -105,6 +122,11 @@ public sealed class BeginConnectAsk(AppConnectionStore store, AppInfo info, AppR
         var own = ConnectRules.OriginOf(c.In.Origin)!;
         var granter = ConnectRules.OriginOf(HubUrl.Normalize(c.In.Granter))!;
         if (granter == own) return ConnectionRules.Wrong("granter", "linkto.self", "That is this app itself.");
+        // one row per origin, never of two kinds (decision 416): an address that is connected as the hub is asked there, one that is connected as another app is unlinked first
+        if (await store.FindRowByOriginAsync(granter, c.Ct) is { } known && known.Kind != c.In.Kind)
+            return known.Kind == ConnectionKind.Hub
+                ? ConnectionRules.Wrong("granter", "linkto.is_hub", "This address is connected as the hub. Ask for the rights there.")
+                : ConnectionRules.Wrong("granter", "linkto.is_app", "This address is connected as another app. Unlink it first, then connect as the hub.");
         if (c.In.Kind == ConnectionKind.Hub && AskRules.OtherHub(await store.FindHubAsync(c.Ct), await hubKeys.GetAsync(c.Ct), granter))
             return ConnectionRules.Wrong("granter", "linkto.other_hub", "This app is connected to another hub. Unlink it first.");
         var ret = ConnectRules.Canonical(own + ReturnPath);
@@ -218,6 +240,7 @@ public sealed class FinishConnectAsk(DataSources data, AppConnectionStore store,
             var current = hubKeys.From(rows);
             var own = hubKeys.OwnFrom(rows);
             var cfg = hubSettings.From(rows);
+            if (sameRow is not null && sameRow.Kind != ask.Kind) { await tx.RollbackAsync(); return await Failed(ConnectOutcome.OtherKind, "This address is connected in another way. Unlink it first.", "another kind of connection is stored"); }
             if (hub && AskRules.OtherHub(hubRow, current, ask.Granter)) { await tx.RollbackAsync(); return await Failed(ConnectOutcome.OtherHub, "This app is connected to another hub. Unlink it first.", "another hub is connected"); }
 
             // a granter that KEPT its key (keyKept) points at the key this app already holds: if there is none (or not the one a connect made), nothing is changed and the person is told to connect again, which then asks for a new key
@@ -241,7 +264,9 @@ public sealed class FinishConnectAsk(DataSources data, AppConnectionStore store,
                 if (ai is not null) { aiBase = ai.KeyKept ? previous!.AiBase : ai.Base; aiKeyHash = ai.KeyKept ? previous!.AiKeyHash : ConnectRules.Hash(ai.Key!); }
                 else if ((!askedAi || answer.KeyKept) && previous?.AiBase is not null) { aiBase = previous.AiBase; aiKeyHash = previous.AiKeyHash; }      // a connect for other rights, or a kept key without an AI object, leaves the AI connection an earlier one made as it is
             }
-            await ConnectWriter.WriteAsync(store, hubKeys, hubSettings, tx, new ConnectWrite(ask.Granter, ask.Kind, name, answer, scopes, issuer, clientId, aiBase, keyHash, aiKeyHash, signin, ai, askedAi, previous, current, own, cfg, c.UserId), done);
+            // a row of the other kind that appeared since (a race) is never overwritten: nothing is written, nothing is stored
+            if (!await ConnectWriter.WriteAsync(store, hubKeys, hubSettings, tx, new ConnectWrite(ask.Granter, ask.Kind, name, answer, scopes, issuer, clientId, aiBase, keyHash, aiKeyHash, signin, ai, askedAi, previous, current, own, cfg, c.UserId), done))
+            { await tx.RollbackAsync(); return await Failed(ConnectOutcome.OtherKind, "This address is connected in another way. Unlink it first.", "another kind of connection is stored"); }
             var aiHost = ai is null ? null : AskRules.NameOf(ai.Base);
             await audit.AddAsync(tx, who, "connect.link.done", ip, $"{ask.Kind} {ask.Granter} scopes={string.Join(",", scopes)}{(signin is null ? "" : " signin")}{(aiHost is null ? "" : " ai=" + aiHost)}{(answer.KeyKept ? " key kept" : " new key")}", done);
             await tx.CommitAsync(done);

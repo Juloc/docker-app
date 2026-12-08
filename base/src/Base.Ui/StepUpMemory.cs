@@ -20,6 +20,14 @@ internal sealed class StepUpMemory(TimeProvider? clock = null)
 
     private DateTimeOffset Now => (clock ?? TimeProvider.System).GetUtcNow();
 
+    /// <summary>Whether a field name is on the list: exactly, or by a prefix when an entry ends with <c>*</c> (<c>want_hub_*</c>), for a form whose fields come from the app's own list.</summary>
+    internal static bool Allows(IReadOnlySet<string> allowed, string name)
+    {
+        if (allowed.Contains(name)) return true;
+        foreach (var entry in allowed) if (entry.Length > 1 && entry[^1] == '*' && name.StartsWith(entry.AsSpan(0, entry.Length - 1), StringComparison.Ordinal)) return true;
+        return false;
+    }
+
     /// <summary>Keeps the named fields of a post (and only those), for this session and this page. Nothing is kept when none qualifies.</summary>
     public void Keep(Guid session, string path, IFormCollection form, IReadOnlySet<string> allowed)
     {
@@ -27,7 +35,7 @@ internal sealed class StepUpMemory(TimeProvider? clock = null)
         foreach (var (name, raw) in form)
         {
             if (values.Count >= MaxFields) break;
-            if (!allowed.Contains(name) || name.Length > 100 || raw.Count != 1 || raw[0] is not { } text || text.Length > MaxLength) continue;
+            if (!Allows(allowed, name) || name.Length > 100 || raw.Count != 1 || raw[0] is not { } text || text.Length > MaxLength) continue;
             values[name] = text;
         }
         if (values.Count == 0) return;

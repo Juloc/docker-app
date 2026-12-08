@@ -41,16 +41,21 @@ public sealed class Assets
             {
                 if (!resource.StartsWith("assets/", StringComparison.Ordinal)) continue;
                 var path = resource["assets/".Length..];
+                CheckVendored(path, 0);     // a vendored file of a wrong name or type stops the start, it is not skipped
                 if (ContentTypeOf(path) is null) continue;
                 using var stream = assembly.GetManifestResourceStream(resource)!;
                 using var ms = new MemoryStream();
                 stream.CopyTo(ms);
+                CheckVendored(path, ms.Length);
                 if (!raw.TryAdd(path, ms.ToArray())) throw new InvalidOperationException($"The file '{path}' exists twice.");
             }
 
         if (generated is not null)
             foreach (var (path, bytes) in generated)
+            {
+                CheckVendored(path, bytes.Length);
                 if (!raw.TryAdd(path, bytes)) throw new InvalidOperationException($"The file '{path}' exists twice.");
+            }
 
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var (path, bytes) in raw)
@@ -70,6 +75,24 @@ public sealed class Assets
                 ? new Entry(bytes, Compress(bytes, brotli: true), Compress(bytes, brotli: false), ContentTypeOf(path)!, true)
                 : new Entry(bytes, bytes, bytes, ContentTypeOf(path)!, false);
         }
+    }
+
+    /// <summary>A file of a vendored library (<c>v/&lt;library&gt;/...</c>, decision 420) is at most this large: a browser library is not a data store.</summary>
+    public const int VendoredMaxBytes = 2 * 1024 * 1024;
+
+    /// <summary>
+    /// What a vendored file must be (SEC-02, CODE-06), checked at start so a mistake stops the app and never reaches a browser: a name of letters, digits, <c>.</c>, <c>_</c>, <c>-</c> in 2 to 5 folders (the first is the library), no segment that
+    /// starts with a dot (so no <c>..</c>), only <c>.js</c>, <c>.css</c> and <c>.woff2</c> (no html, no svg, no wasm: <c>script-src</c> has no <c>wasm-unsafe-eval</c>), and at most <see cref="VendoredMaxBytes"/>.
+    /// </summary>
+    internal static void CheckVendored(string path, long length)
+    {
+        if (!path.StartsWith("v/", StringComparison.Ordinal)) return;
+        var parts = path.Split('/');
+        var ok = parts.Length is >= 3 and <= 6 && parts.All(p => p.Length is > 0 and <= 80 && p[0] != '.' && p.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'));
+        if (!ok) throw new InvalidOperationException($"The vendored file '{path}' has a name that is not allowed.");
+        if (!path.EndsWith(".js", StringComparison.Ordinal) && !path.EndsWith(".css", StringComparison.Ordinal) && !path.EndsWith(".woff2", StringComparison.Ordinal))
+            throw new InvalidOperationException($"The vendored file '{path}' is not a .js, .css or .woff2 file.");
+        if (length > VendoredMaxBytes) throw new InvalidOperationException($"The vendored file '{path}' is larger than {VendoredMaxBytes} bytes.");
     }
 
     private static string? ContentTypeOf(string path) =>

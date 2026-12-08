@@ -25,6 +25,20 @@ lang.system = System
 toast.region = Meldungen
 bar.actions = Aktionen
 bar.more = Mehr
+shell.settings_nav = Einstellungen
+shell.back_to_app = Zurück zur App
+bar.selected = ausgewählt
+bar.clear = Auswahl aufheben
+settings.group.person = Persönlich
+settings.group.system = Installation
+settings.sub.appearance = Hell oder dunkel, Farbe, Sprache
+settings.sub.account = Anmeldung, Geräte, Passkeys
+settings.sub.ai = Werkzeuge, Verlauf und Zugangsschlüssel der KI
+settings.sub.install = Proxys, Zeitzone, Adresse der App
+settings.sub.connections = Anbieter und Dienste
+settings.sub.linkto = Diese App mit einer anderen verbinden
+settings.sub.connected_apps = Apps, die sich verbunden haben
+settings.sub.outside = Zugänge für Anbieter von außen
 table.actions = Aktionen
 
 # the settings every app has (the person's own appearance), the same words as the 0.x settings page
@@ -89,6 +103,9 @@ table.selected = {n} ausgewählt
 table.select_row = Diese Zeile auswählen
 table.select_all = Alle Zeilen auswählen
 table.clear = Auswahl aufheben
+table.row_menu = Weitere Aktionen für diese Zeile
+table.resize = Breite dieser Spalte ändern
+table.shown = {n} angezeigt
 number.strip = Zahlen
 
 # die installierbare App (1.0 Schritt 6a): das Angebot, dass eine neue Version bereitsteht, im Modul, das den Worker anmeldet
@@ -190,7 +207,6 @@ copy.done = Kopiert
 copy.failed = Kopieren ist hier nicht möglich. Der Text ist markiert.
 passkey.sign_in = Mit Passkey anmelden
 passkey.add = Passkey hinzufügen
-passkey.confirm = Stattdessen mit Passkey bestätigen
 passkey.or_password = oder mit Passwort
 passkey.name = Name des Passkeys
 passkey.default_name = Passkey
