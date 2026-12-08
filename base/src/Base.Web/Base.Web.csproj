@@ -27,6 +27,9 @@
   <ItemGroup>
     <!-- checks the signed tokens of the central sign-in (CODE-03: signatures are never checked by our own code) -->
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <!-- the thumbnails of pictures (FILE-06, decision 410): libvips decodes in a limited way, only png, jpeg, gif and webp -->
+    <PackageReference Include="NetVips" />
+    <PackageReference Include="NetVips.Native" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Base.Accounts\Base.Accounts.csproj" />

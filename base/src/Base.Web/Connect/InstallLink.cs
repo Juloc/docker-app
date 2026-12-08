@@ -6,8 +6,11 @@ using Microsoft.Extensions.Logging;
 
 namespace Base.Web;
 
-/// <summary>What <c>install.json</c> holds when it is exactly what the installer writes: <c>{hub, origin, code}</c>, each checked (<see cref="InstallRules"/>).</summary>
-internal sealed record InstallFile(string Hub, string Origin, string Code);
+/// <summary>
+/// What <c>install.json</c> holds when it is exactly what the installer writes: <c>{hub, origin, code}</c> and, optionally, <c>hubInner</c> (decision 406), each checked (<see cref="InstallRules"/>). <see cref="HubInner"/> is the address under which THIS
+/// container reaches the hub when it cannot reach the public one (same Docker host, hairpin): used only for the calls of this server, never shown, never a redirect, never an issuer.
+/// </summary>
+internal sealed record InstallFile(string Hub, string Origin, string Code, string? HubInner = null);
 
 /// <summary>The pure checks of the install link (decision 370): no database, no network, no file.</summary>
 internal static class InstallRules
@@ -27,6 +30,13 @@ internal static class InstallRules
         && Uri.TryCreate(s, UriKind.Absolute, out var u) && u.Scheme == "https" && u.UserInfo.Length == 0 && u.Query.Length == 0 && u.Fragment.Length == 0 && s == u.GetLeftPart(UriPartial.Authority)
         && ConnectRules.UriProblem(s) is null;
 
+    /// <summary>
+    /// The inner address of the hub (decision 406): exactly the form the connection stores (<see cref="HubKeyStore.NormalizeInnerUrl"/>: https to any host, or plain http inside the own network only, an origin and nothing else), ASCII and lower case, and not the hub's
+    /// public address nor the app's own. A name is judged again when it is connected to (plain http goes only to what it resolves to inside the own network).
+    /// </summary>
+    public static bool InnerOk(string s, string hub, string origin) =>
+        s.Length <= 200 && s.All(c => c is > ' ' and < '\u007f') && s == s.ToLowerInvariant() && HubKeyStore.NormalizeInnerUrl(s) == s && s != hub && s != origin;
+
     /// <summary>The code of the installer: <c>jos_inst_</c> and 256 random bits in a plain alphabet; the length is bounded, and no other character may stand in a log, a body or a file.</summary>
     public static bool CodeShape(string? code) =>
         code is { Length: >= 20 and <= 200 } && code.StartsWith(CodePrefix, StringComparison.Ordinal) && code.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
@@ -41,16 +51,18 @@ internal static class InstallRules
             var found = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var p in doc.RootElement.EnumerateObject())
             {
-                if (p.Value.ValueKind != JsonValueKind.String || p.Name is not ("hub" or "origin" or "code")) return (null, "not exactly hub, origin and code");
+                if (p.Value.ValueKind != JsonValueKind.String || p.Name is not ("hub" or "origin" or "code" or "hubInner")) return (null, "not exactly hub, origin and code (and hubInner)");
                 if (!found.TryAdd(p.Name, p.Value.GetString()!)) return (null, "a name twice");
             }
-            if (found.Count != 3) return (null, "not exactly hub, origin and code");
+            if (!found.ContainsKey("hub") || !found.ContainsKey("origin") || !found.ContainsKey("code")) return (null, "not exactly hub, origin and code (and hubInner)");
             var (hub, origin, code) = (found["hub"], found["origin"], found["code"]);
             if (!PlainHttpsOrigin(hub)) return (null, "hub is not a lowercase https origin");
             if (!PlainHttpsOrigin(origin)) return (null, "origin is not a lowercase https origin");
             if (hub == origin) return (null, "hub and origin are the same");
             if (!CodeShape(code)) return (null, "code has not the shape of an install code");
-            return (new InstallFile(hub, origin, code), null);
+            found.TryGetValue("hubInner", out var inner);
+            if (inner is not null && !InnerOk(inner, hub, origin)) return (null, "hubInner is not an inner address of the hub");
+            return (new InstallFile(hub, origin, code, inner), null);
         }
         catch (JsonException) { return (null, "not JSON"); }
     }
@@ -134,7 +146,8 @@ public sealed class InstallLink(string dataDir, DataSources data, AppConnectionS
 
         if (await data.Write.ScalarAsync<bool>(TakenSql, ct)) { log.LogWarning("{File} is not used: this app has an account or a connection already.", InstallRules.FileName); return; }
 
-        var exchanged = await client.InstallAsync(file.Hub, file.Code, file.Origin, InstallRules.Limit, ct);
+        // the exchange is a call of this server: it goes to the inner address when the installer gave one (decision 406); the answer is still bound to the public hub below
+        var exchanged = await client.InstallAsync(file.HubInner ?? file.Hub, file.Code, file.Origin, InstallRules.Limit, ct);
         if (!exchanged.Ok)
         {
             var outcome = ConnectOutcome.Of(exchanged.Error!);
@@ -179,8 +192,9 @@ public sealed class InstallLink(string dataDir, DataSources data, AppConnectionS
                 return false;
             }
             var none = new HubConnection(null, null);
+            var current = new HubConnection(answer.Base, null, file.HubInner);         // the inner address becomes the one this server calls the hub by (HubConnection.CallUrl), the public one stays what people and every check use
             var write = new ConnectWrite(file.Hub, ConnectionKind.Hub, AskRules.NameOf(answer.Base), answer, scopes, signin?.Issuer, signin?.ClientId, linkedAi?.Base, ConnectRules.Hash(answer.Key!), linkedAi is null ? null : ConnectRules.Hash(linkedAi.Key!),
-                signin, linkedAi, AskedAi: false, Previous: null, Current: none, Own: none, Cfg: new HubConfig(null, null, null, false, null), LinkedBy: null);
+                signin, linkedAi, AskedAi: false, Previous: null, Current: current, Own: none, Cfg: new HubConfig(null, null, null, false, null), LinkedBy: null);
             await ConnectWriter.WriteAsync(store, hubKeys, hubSettings, tx, write, done);
             await audit.AddAsync(tx, "install", Event, null, $"{file.Hub} scopes={string.Join(",", scopes)}{(signin is null ? "" : " signin")}{(linkedAi is null ? "" : " ai=" + AskRules.NameOf(linkedAi.Base))}", done);
             // the origin the installer named is the default address of the app for passkeys (AUTH-17), in the same transaction; the person can change it on the installation page. Only when it is a host name and no address stands already

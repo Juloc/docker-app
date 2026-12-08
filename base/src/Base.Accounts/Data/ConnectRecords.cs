@@ -21,6 +21,52 @@ public sealed record ConnectScope(string Key, string TextKey)
     public static ConnectScope Notify { get; } = new(NotifyKey, "connect.scope.notify");
 }
 
+/// <summary>How an extra request parameter of connect is checked (decision 405): an address on the same origin as <c>return</c> (https, http only to this machine, no fragment), or a comma list of role keys.</summary>
+public enum ConnectExtraKind { Address, Roles }
+
+/// <summary>
+/// One extra parameter of the connect request that a granter declares (decision 405), for example the sign-in addresses of a hub. The base checks it by its <see cref="Kind"/>, shows it on the consent page under <see cref="TextKey"/>, keeps the checked
+/// value with the one-time code and gives it to <see cref="ConnectOptions.OnGranted"/> when the code is redeemed. A parameter that is not declared is ignored as before. <see cref="Name"/>: lower case letters, digits and underscore, at most 40.
+/// </summary>
+public sealed record ConnectExtra(string Name, ConnectExtraKind Kind, string TextKey)
+{
+    public static ConnectExtra SigninRedirect { get; } = new("signin_redirect", ConnectExtraKind.Address, "connect.extra.signin_redirect");
+    public static ConnectExtra SigninPostLogout { get; } = new("signin_post_logout", ConnectExtraKind.Address, "connect.extra.signin_post_logout");
+    public static ConnectExtra SigninBackchannelLogout { get; } = new("signin_backchannel_logout", ConnectExtraKind.Address, "connect.extra.signin_backchannel_logout");
+    public static ConnectExtra SigninRoles { get; } = new("signin_roles", ConnectExtraKind.Roles, "connect.extra.signin_roles");
+
+    /// <summary>The four extras of the hub's sign-in client (JulOS): <c>signin_redirect</c>, <c>signin_post_logout</c>, <c>signin_backchannel_logout</c> and <c>signin_roles</c>.</summary>
+    public static IReadOnlyList<ConnectExtra> Signin { get; } = [SigninRedirect, SigninPostLogout, SigninBackchannelLogout, SigninRoles];
+}
+
+/// <summary>
+/// What <see cref="ConnectOptions.OnGranted"/> is told, inside the transaction of the exchange: the app as it is after the change, whether this exchange MADE the key (always for an install), how it came (<see cref="Via"/>: <c>consent</c> or <c>install</c>),
+/// the person who allowed it (null for an install), and the checked extras (the ones of the request, or the ones the install hook gave).
+/// </summary>
+public sealed record ConnectGrant(ConnectedApp App, bool KeyMade, string Via, Guid? GrantedBy, IReadOnlyDictionary<string, string> Extras)
+{
+    public const string Consent = "consent", Install = "install";
+}
+
+/// <summary>What the install hook is asked (<see cref="ConnectOptions.Install"/>): the code as the app sent it, the origin the app says it is (a lower case origin and nothing else), the address of the caller, and the live connection of that origin, if there is one.</summary>
+public sealed record ConnectInstallCall(string Code, string Origin, string Ip, ConnectedApp? Existing);
+
+/// <summary>
+/// What an install code stands for, as the granter's hook decides it: the rights (at least one the app declares; the others are dropped), optionally the name, the id at the hub, this app's own public address (<see cref="Base"/>, else the address the request came
+/// to) and the extras (names of <see cref="ConnectOptions.Extras"/> only).
+/// </summary>
+public sealed record ConnectInstallGrant(IReadOnlyList<string> Scopes, string? Name = null, string? ClientId = null, string? Base = null, IReadOnlyDictionary<string, string>? Extras = null);
+
+/// <summary>
+/// The answer of the install hook: a grant, or a refusal. <see cref="Known"/> says the code was one the granter made (so a failed try is worth a line in the history; a code nobody made is not), <see cref="Why"/> a short word for that line, never a value.
+/// A refusal is committed with the hook's own writes (it may burn the code); an exception rolls everything back.
+/// </summary>
+public sealed record ConnectInstallResult(ConnectInstallGrant? Grant, bool Known = false, string? Why = null)
+{
+    public static ConnectInstallResult Granted(ConnectInstallGrant grant) => new(grant, true);
+    public static ConnectInstallResult Refused(bool known = false, string? why = null) => new(null, known, why);
+}
+
 /// <summary>
 /// What an app says about connect (<c>BaseAppOptions.Connect</c>). Without it, <c>/connect</c> and the API under <c>/api/connect</c> are not there at all. The scopes are the app's own and are declared here once; a request names only these.
 /// </summary>
@@ -55,12 +101,35 @@ public sealed record ConnectOptions
     /// </summary>
     public Func<Base.Data.SqlTx, ConnectedApp, IReadOnlyList<string>, IReadOnlyList<string>, CancellationToken, ValueTask>? OnChanged { get; init; }
 
+    /// <summary>Extra parameters of the request this granter takes (decision 405). Checked by the base, shown on the consent page, stored with the code. Empty: no extra is taken.</summary>
+    public IReadOnlyList<ConnectExtra> Extras { get; init; } = [];
+
+    /// <summary>
+    /// The granter's own check of the extras a request carries, after the base's: the scopes asked for and the checked extras. A text (English, shown on the error page of the granter, never a redirect) when they do not fit together, else null;
+    /// a hub says here that <c>signin</c> needs <c>signin_redirect</c> and <c>signin_roles</c>. Pure and quick: it runs on the page, at Allow, and for an install.
+    /// </summary>
+    public Func<IReadOnlyList<string>, IReadOnlyDictionary<string, string>, string?>? CheckExtras { get; init; }
+
+    /// <summary>
+    /// Runs INSIDE the transaction of the exchange (a consent's and an install's), after the key was made and <see cref="OnChanged"/> ran, so what the granter makes beside the key (a sign-in client of a hub) can never differ from the grant. It gets the open
+    /// transaction (not to be committed or rolled back), the <see cref="ConnectGrant"/> and may answer fields of the token answer (<c>signin</c>, its own; the reserved names are ignored, they win over the fields of <see cref="ExtraForAsync"/>).
+    /// When it throws the whole exchange is undone (no key, the code stays unused) and the app is told <c>server_error</c>.
+    /// </summary>
+    public Func<Base.Data.SqlTx, ConnectGrant, CancellationToken, ValueTask<IReadOnlyDictionary<string, System.Text.Json.Nodes.JsonNode?>?>>? OnGranted { get; init; }
+
+    /// <summary>
+    /// The install grant (<c>POST /api/connect/token</c> with <c>grant: "install"</c>, no browser): without it the door refuses the grant. The hook checks and spends the install code the granter made (one time, short lived, bound to the origin; the base stores
+    /// nothing of it), inside the transaction of the exchange, and says what it stands for. Every other rule of the exchange stays: wrong tries are counted per address, the key is always fresh and shown once, <see cref="OnChanged"/> and <see cref="OnGranted"/> run.
+    /// </summary>
+    public Func<Base.Data.SqlTx, ConnectInstallCall, CancellationToken, ValueTask<ConnectInstallResult>>? Install { get; init; }
+
     public bool Enabled => Scopes.Count > 0;
 
     /// <summary>The value of an app that does not offer connect.</summary>
     public static ConnectOptions Off { get; } = new();
 
     public const int MaxScopes = 20;
+    public const int MaxExtras = 8;
 
     /// <summary>Stops the start for a scope that cannot be used: a name that is not a plain word, a text key that is empty, a name twice.</summary>
     public void Check()
@@ -73,6 +142,15 @@ public sealed record ConnectOptions
             if (string.IsNullOrWhiteSpace(s.TextKey)) throw new InvalidOperationException($"Connect: the scope '{s.Key}' has no text key for the consent page.");
             if (!seen.Add(s.Key)) throw new InvalidOperationException($"Connect: the scope '{s.Key}' is declared twice.");
         }
+        if (Extras.Count > MaxExtras) throw new InvalidOperationException($"Connect: at most {MaxExtras} extras.");
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var e in Extras)
+        {
+            if (!ConnectRules.ExtraNameOk(e.Name)) throw new InvalidOperationException($"Connect: the extra '{e.Name}' is not a plain name (lower case letters, digits, underscore; at most 40) or is one the protocol uses.");
+            if (!Enum.IsDefined(e.Kind)) throw new InvalidOperationException($"Connect: the extra '{e.Name}' has no known kind.");
+            if (string.IsNullOrWhiteSpace(e.TextKey)) throw new InvalidOperationException($"Connect: the extra '{e.Name}' has no text key for the consent page.");
+            if (!names.Add(e.Name)) throw new InvalidOperationException($"Connect: the extra '{e.Name}' is declared twice.");
+        }
     }
 }
 
@@ -80,8 +158,13 @@ public sealed record ConnectOptions
 /// What an asking app proposes at <c>GET /connect</c>, after the checks. <see cref="Return"/> is the canonical return address (host in punycode), <see cref="Origin"/> its origin, <see cref="GivenName"/> the app's claim, <see cref="ClientId"/> the id the app
 /// says the hub knows it by (optional, <c>client_id</c>; the tool door compares the hub's <c>azp</c> with it). <see cref="NewKey"/> is <c>newKey=1</c>: the asking app wants the key of its origin renewed; without it a live key is kept (decision 369).
 /// </summary>
-public sealed record ConnectRequest(string? GivenName, string Return, string Origin, string State, string Challenge, string[] Want, string? ClientId = null, bool NewKey = false)
+public sealed record ConnectRequest(string? GivenName, string Return, string Origin, string State, string Challenge, string[] Want, string? ClientId = null, bool NewKey = false, IReadOnlyDictionary<string, string>? Extras = null)
 {
+    /// <summary>The checked extras of the request (decision 405): the canonical values of the parameters the granter declared and the app gave; empty when there are none.</summary>
+    public IReadOnlyDictionary<string, string> ExtraValues => Extras ?? EmptyExtras;
+
+    private static readonly IReadOnlyDictionary<string, string> EmptyExtras = new Dictionary<string, string>();
+
     public string Name => GivenName ?? (Uri.TryCreate(Origin, UriKind.Absolute, out var u) ? u.Authority : Origin);
 }
 
@@ -90,6 +173,9 @@ public sealed record ConnectedApp(Guid Id, string Origin, string Name, string Re
 
 /// <summary>What the person allowed: the request, the scopes ticked, whether a changed return address is accepted, and this app's public address as the browser used it (the <c>iss</c>).</summary>
 public sealed record ConnectGrantInput(ConnectRequest Request, string[] Scopes, bool ReplaceReturn, string Iss);
+
+/// <summary>What the install exchange needs: the code the granter made and the origin the app says it is (<c>POST /api/connect/token</c> with <c>grant: "install"</c>), and this app's own address as the request came to it (the fallback of <see cref="ConnectInstallGrant.Base"/>).</summary>
+public sealed record ConnectInstallInput(string Code, string Origin, string RequestBase);
 
 /// <summary>The one-time code of a grant, and whether the origin was connected before.</summary>
 public sealed record ConnectGranted(string Code, bool Reconnect);
@@ -104,7 +190,7 @@ public sealed record ConnectRedeemInput(string Code, string Verifier, string Ret
 /// What the exchange gives. <see cref="Key"/> is the key, once, in here and nowhere else (the database keeps only its hash), when this exchange MADE one; it is null when the app's live key was KEPT (a reconnect, decision 369): a key is never
 /// given twice. <see cref="Scopes"/> are all the rights the key holds now (what was kept and what was added).
 /// </summary>
-public sealed record ConnectRedeemed(Guid AppId, string[] Scopes, string? Key, string Base, ConnectedApp App)
+public sealed record ConnectRedeemed(Guid AppId, string[] Scopes, string? Key, string Base, ConnectedApp App, IReadOnlyDictionary<string, System.Text.Json.Nodes.JsonNode?>? Extra = null)
 {
     public bool KeyKept => Key is null;
 }

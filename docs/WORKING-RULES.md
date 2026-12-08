@@ -4,7 +4,7 @@ This is the full text of the rules; `CLAUDE.md` is the short version.
 
 # Docker: working rules
 
-Built on the shared base of the app family. base version: **2.0.0-dev.20** (the copy in `base/`).
+Built on the shared base of the app family. base version: **2.0.0-dev.26** (the copy in `base/`).
 
 0. **The owner's ground rules apply on top** (the agent rules: English, the three-part summary, approvals, nothing private, look versions up live, lessons). On the owner's machine they load by themselves from `~/.claude/CLAUDE.md`.
 1. **The rulebook is [base/RULES.md](base/RULES.md).** Every rule there applies here; cite the numbers (`AUTH-03`) in comments and reviews. A SHOULD rule that this app does not follow is written down with its reason in `docs/DECISIONS.md`. How a page, a service and a component are written: [base/GUIDE.md](base/GUIDE.md).
