@@ -128,6 +128,7 @@ act.err.unhealthy = Gestartet, aber nach einer Minute nicht gesund. Schau ins Pr
 act.err.failed = Mindestens ein Container ließ sich nicht starten oder stoppen.
 act.err.other = Die Aktion hat nicht geklappt.
 err.action_busy = Es läuft schon eine andere Aktion. Bitte warte, bis sie fertig ist.
+err.check_busy = Eine Prüfung läuft schon, oder die Stacks lassen sich gerade nicht lesen. Bitte versuch es gleich noch einmal.
 err.action_audit = Der Eintrag im Sicherheitsverlauf konnte nicht geschrieben werden, darum wurde nichts gestartet.
 
 # Updates und Backups (V1 zeigt nur an)

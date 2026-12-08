@@ -67,6 +67,8 @@ public sealed class NoticeList(IReadOnlyList<NoticeEntry> entries, string action
                 h.Open(Tag.Li); h.Class("notice-item"u8); if (e.Level is "danger" or "warn" or "ok") h.Class(e.Level); if (!e.Read) h.Class("unread"u8);
                 h.Open(Tag.Div); h.Class("notice-main"u8);
                 var linked = e.Link is { } l && (RequestChecks.IsLocalPath(l) || l.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+                // the app's name again inside the entry: a phone has no group heading, each card says whose it is (hidden on a wide screen)
+                h.Open(Tag.Span); h.Class("notice-from"u8); h.Text(e.App); h.Close(Tag.Span);
                 if (linked) { h.Open(Tag.A); h.Class("notice-title"u8); h.Set(Attr.Href, e.Link!); if (!RequestChecks.IsLocalPath(e.Link!)) h.NewTab(); }
                 else { h.Open(Tag.B); h.Class("notice-title"u8); }
                 if (!e.Read) { h.Open(Tag.Span); h.Class("sr-only"u8); h.T("notif.unread"); h.Text(": "); h.Close(Tag.Span); }
