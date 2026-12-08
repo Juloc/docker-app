@@ -4,7 +4,7 @@ using Base.Service;
 
 namespace Base.Accounts;
 
-// The services of passkeys (AUTH-17). The ceremony (begin and finish of a registration, a sign-in and a confirmation) is run by the raw doors of the host, which call these; the list, the page of one passkey, the rename and the
+// The services of passkeys (AUTH-17). The ceremony (begin and finish of a registration and of a sign-in) is run by the raw doors of the host, which call these; the list, the page of one passkey, the rename and the
 // removal are the pages' own. All of them are Execute services over PasskeyService (the library check and the lock take their own time and connections, so the framework opens no transaction), or reads on the request's connection.
 
 /// <summary>The options of a sign-in with a passkey, for the person who has no session yet. Public: nobody needs to be signed in, the door checks the own origin and the address is throttled.</summary>
@@ -44,24 +44,6 @@ public sealed class FinishPasskeyRegistration(PasskeyService passkeys) : Service
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
     protected override async ValueTask<Result<PasskeyAdded>> Run(Call<PasskeyAnswer> c) => await passkeys.FinishRegistrationAsync(CallerIdentity.Of(c), c.In, c.Client.Address, c.Ct);
-}
-
-/// <summary>The options for confirming a step with a passkey instead of the password (AUTH-15). It asks for no proof: it is the proof.</summary>
-[NoTool("a service of the accounts is never a tool (TOOL-04)")]
-public sealed class BeginPasskeyConfirm(PasskeyService passkeys) : Service<None, PasskeyOptions>
-{
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
-
-    protected override async ValueTask<Result<PasskeyOptions>> Run(Call<None> c) => await passkeys.BeginConfirmAsync(CallerIdentity.Of(c), c.Client.Address, c.Ct);
-}
-
-/// <summary>Checks the answer; a good one stands for this session for the window of AUTH-15, like the password or a code. A wrong one frees nothing and is written to the history.</summary>
-[NoTool("a service of the accounts is never a tool (TOOL-04)")]
-public sealed class FinishPasskeyConfirm(PasskeyService passkeys) : Service<PasskeyAnswer, PasskeyConfirmed>
-{
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
-
-    protected override async ValueTask<Result<PasskeyConfirmed>> Run(Call<PasskeyAnswer> c) => await passkeys.FinishConfirmAsync(CallerIdentity.Of(c), c.In, c.Client.Address, c.Ct);
 }
 
 /// <summary>One passkey of the person for the page that renames or removes it. Only the person's own: another person's id is "not found", the same answer as an id that does not exist (DATA-03).</summary>

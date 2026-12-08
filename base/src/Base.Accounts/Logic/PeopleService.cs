@@ -8,7 +8,7 @@ namespace Base.Accounts;
 /// One role per person, from the list of the app. Somebody must always be able to administer the app, so the last active admin can neither lose the
 /// role nor be blocked or deleted (AUTH-12). Every change is written to the history of that person, with the name of the admin (AUTH-10).
 /// </summary>
-public sealed class PeopleService(UserStore users, SessionStore sessions, InviteStore invites, PasswordHasher hasher, LoginLimiter limiter, AuditStore audit,
+public sealed class PeopleService(UserStore users, SessionStore sessions, RememberedDeviceStore devices, InviteStore invites, PasswordHasher hasher, LoginLimiter limiter, AuditStore audit,
     AppRoles roles, AccountOptions options, TimeProvider clock, ILogger<PeopleService> log, IRegistrationHook? hook = null)
 {
     // Changes that could leave the app without an admin run one at a time. An app is one container (OPS-01), so a lock in the process is enough.
@@ -75,7 +75,7 @@ public sealed class PeopleService(UserStore users, SessionStore sessions, Invite
             if (person.State == PersonState.Pending) return Error.Conflict("people.pending", "This person waits for approval: approve or refuse first.");
             if (blocked && person.State == PersonState.Active && person.Role == Base.Accounts.Roles.Admin && await users.CountActiveAdminsAsync(ct) <= 1) return LastAdmin;
             await users.SetStateAsync(person.Id, blocked ? PersonState.Blocked : PersonState.Active, ct);
-            if (blocked) await sessions.DeleteAllOfAsync(person.Id, ct);
+            if (blocked) { await sessions.DeleteAllOfAsync(person.Id, ct); await devices.ForgetAllAsync(person.Id, ct); }       // a blocked person is out now, and no remembered device brings them back (AUTH-18)
             if (blocked) await AuditAsync(person.Name, "person.blocked", ip, $"by {actor.UserName}");
             else await AuditAsync(person.Name, "person.unblocked", ip, $"by {actor.UserName}");
             log.LogWarning("People: {Admin} changed the block of {User}, blocked now: {Blocked}", actor.UserName, person.Name, blocked);

@@ -42,7 +42,7 @@ public sealed class FormState
     /// <summary>The names the page keeps across a step-up (<see cref="PageAttribute.KeepOnStepUp"/>); a control with one of these names must be plain text of the person's own.</summary>
     internal IReadOnlySet<string>? Keep { get; set; }
 
-    internal bool IsKept(string name) => Keep is not null && Keep.Contains(name);
+    internal bool IsKept(string name) => Keep is not null && StepUpMemory.Allows(Keep, name);
     private bool _problemRead, _noticeClaimed;
 
     /// <summary>
@@ -136,6 +136,15 @@ public sealed class PageResult
     /// <summary>The value of the session cookie to set with a redirect (a sign-in); never rendered and never logged.</summary>
     internal string? SessionToken { get; private init; }
 
+    /// <summary>The token of the pending second step of a sign-in to put into its cookie with a redirect (<see cref="NextStep"/>); never rendered and never logged.</summary>
+    internal string? StepToken { get; private init; }
+
+    /// <summary>The token of a remembered device to put into its own cookie with a redirect (<see cref="SignedIn"/>, AUTH-18); never rendered and never logged.</summary>
+    internal string? DeviceToken { get; private init; }
+
+    /// <summary>Clear the cookie of the pending second step with this redirect (a sign-in that is finished, or a step that is over).</summary>
+    internal bool ClearStep { get; private init; }
+
     /// <summary>Clear the session cookie with a redirect (a sign-out).</summary>
     internal bool EndSession { get; private init; }
 
@@ -149,12 +158,25 @@ public sealed class PageResult
 
     /// <summary>
     /// A sign-in succeeded: 303 to a page of this server and the session cookie with it. The pipeline owns the cookie (its name, its rules, AUTH-02); the page
-    /// only hands over the value the service returned.
+    /// only hands over the value the service returned. <paramref name="deviceToken"/>: the person asked to remember this device (AUTH-18), which goes into its own cookie.
     /// </summary>
-    public static PageResult SignedIn(string to, string sessionToken, string? hintKey = null) =>
+    public static PageResult SignedIn(string to, string sessionToken, string? hintKey = null, string? deviceToken = null) =>
         RequestChecks.IsLocalPath(to) && !string.IsNullOrEmpty(sessionToken)
-            ? new(Kind.Redirect, to, hintKey) { SessionToken = sessionToken }
+            ? new(Kind.Redirect, to, hintKey) { SessionToken = sessionToken, ClearStep = true, DeviceToken = string.IsNullOrEmpty(deviceToken) ? null : deviceToken }
             : throw new ArgumentException("A sign-in goes to a path of this server and brings a session.", nameof(to));
+
+    /// <summary>
+    /// The password was right and a second step follows (AUTH-06, decision 417): 303 to the page of the code, and the token of the pending step goes into its own cookie (HttpOnly, SameSite=Strict, limited to the sign-in pages, five minutes). No session is made.
+    /// The pipeline owns the cookie; the page only hands over the value the service returned.
+    /// </summary>
+    public static PageResult NextStep(string to, string stepToken) =>
+        RequestChecks.IsLocalPath(to) && !string.IsNullOrEmpty(stepToken)
+            ? new(Kind.Redirect, to) { StepToken = stepToken }
+            : throw new ArgumentException("A step goes to a path of this server and brings a token.", nameof(to));
+
+    /// <summary>The pending second step is over (its tries are used, or it ran out): 303 to a page of this server, with a hint, and the cookie of the step is cleared. No session is made.</summary>
+    public static PageResult StepEnded(string to, string? hintKey = null) =>
+        RequestChecks.IsLocalPath(to) ? new(Kind.Redirect, to, hintKey) { ClearStep = true } : throw new ArgumentException("A redirect goes to a path of this server.", nameof(to));
 
     /// <summary>The session ended: 303 to a page of this server and the session cookie is cleared.</summary>
     public static PageResult SignedOut(string to) =>

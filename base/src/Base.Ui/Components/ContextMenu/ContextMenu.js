@@ -1,8 +1,9 @@
 // <b-context data-context="app|dock|window|desk">: wraps a host and its Menu (<b-menu>). The Menu already works by its "⋯" (PAGE-01); this opens the same list at the pointer on a right click, on a long press
 // (touch, 500 ms) and on the Menu key or Shift+F10, and the list takes the keyboard's focus so Escape closes it (Menu.js). No shadow DOM; the place of the list is set through the style object (the policy allows that).
+import { openMenuAt } from './menu-at.js';
+
 const LONG_PRESS = 500;
 const SLOP = 8;
-const MARGIN = 8;
 
 class BContext extends HTMLElement {
   #timer = 0;
@@ -14,20 +15,7 @@ class BContext extends HTMLElement {
   // is the event for this element and not for a context inside it (a dock item inside the dock), nor for the open list itself
   #mine(e) { return e.target.closest('b-context') === this && !e.target.closest('.menu'); }
 
-  #open(x, y) {
-    const d = this.#details;
-    if (!d) return;
-    for (const other of document.querySelectorAll('b-context > b-menu > details[open]')) if (other !== d) other.open = false;
-    const panel = d.querySelector('.menu');
-    panel.classList.add('at-pointer');
-    d.open = true;
-    const w = panel.offsetWidth;
-    const h = panel.offsetHeight;
-    panel.style.left = Math.max(MARGIN, Math.min(x, innerWidth - w - MARGIN)) + 'px';
-    panel.style.top = Math.max(MARGIN, Math.min(y, innerHeight - h - MARGIN)) + 'px';
-    panel.querySelector('.menu-item')?.focus({ preventScroll: true });
-    d.addEventListener('toggle', () => { if (!d.open) { panel.classList.remove('at-pointer'); panel.style.left = panel.style.top = ''; } }, { once: true });
-  }
+  #open(x, y) { openMenuAt(this.#details, x, y); }
 
   #cancel = () => { clearTimeout(this.#timer); this.#timer = 0; this.#from = null; };
 

@@ -9,9 +9,14 @@ namespace Base.Ui;
 /// side list and in the person menu (the settings). A place with <paramref name="MenuOnly"/> stands only in the person menu (the person's account, the installation): it is not a place to work in, so neither the side list nor the pill of the phone shows it.
 /// A place with <paramref name="Check"/> is shown only to a person it says yes to, besides the permission (an owner-only page that other administrators hold the permission for): it is asked from memory for each page, so it must be quick and read no database;
 /// one that throws hides the place. It only decides what the MENU shows, never who may open the page: the page names its own permission and checks it (SEC-03), and hiding a place is no guard (decision 400).
+/// A place with <paramref name="SettingsGroup"/> (the key of the group's name) is a SETTINGS AREA (decision 422): it is not a place to work in, so neither the side list nor the pill shows it, and it stands in the side menu that replaces the places on every page
+/// under the settings (the foot place and the areas). <paramref name="SubKey"/> is the line under its name in the list of areas a phone shows.
 /// </summary>
-public sealed record Place(string Path, string TextKey, string Icon, string Permission, IReadOnlyList<string>? Also = null, bool Foot = false, bool MenuOnly = false, Func<Caller, bool>? Check = null)
+public sealed record Place(string Path, string TextKey, string Icon, string Permission, IReadOnlyList<string>? Also = null, bool Foot = false, bool MenuOnly = false, Func<Caller, bool>? Check = null, string? SettingsGroup = null, string? SubKey = null)
 {
+    /// <summary>Whether this is a settings area (decision 422).</summary>
+    public bool IsArea => SettingsGroup is not null;
+
     /// <summary>Whether the person passes the place's own check (true when it has none); a check that throws says no.</summary>
     public bool Passes(Caller caller)
     {
@@ -107,8 +112,67 @@ internal static class ShellFrame
     private static string FirstPath(ShellInfo info, RequestScope scope)
     {
         for (var i = 0; i < info.Places.Count; i++)
-            if (Visible(scope, info.Places[i]) && !info.Places[i].Foot && !info.Places[i].MenuOnly) return info.Places[i].Path;
+            if (Visible(scope, info.Places[i]) && !info.Places[i].Foot && !info.Places[i].MenuOnly && !info.Places[i].IsArea) return info.Places[i].Path;
         return "/";
+    }
+
+    /// <summary>
+    /// Whether the page is under the settings (decision 422): its path is one of the foot place (the app's settings), of a settings area or of what counts as one. It does not ask who may open the page (it only decides which menu the frame shows, and the page
+    /// checks its own permission, SEC-03). The foot place at <c>/</c> is no root: it would hold every page.
+    /// </summary>
+    internal static bool InSettings(ShellInfo info, string path)
+    {
+        foreach (var p in info.Places)
+        {
+            if (!(p.IsArea || (p.Foot && !p.MenuOnly))) continue;
+            if (WithoutFragment(p.Path) != "/" && Fits(path, p.Path)) return true;
+            if (p.Also is not null && p.Also.Any(a => WithoutFragment(a) != "/" && Fits(path, a))) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The side menu of the settings (decision 422): "back to the app" on top, then the foot place (the app's own settings) and the areas the person may open, in the order of the places, a small title above each group; the current one is marked.
+    /// </summary>
+    private static void SettingsNav(ref Html h, ShellInfo info, RequestScope scope, string home, int current)
+    {
+        h.Open(Tag.Nav); h.Class("nav"u8); h.Class("nav-settings"u8); h.AttrT(Attr.AriaLabel, "shell.settings_nav");
+        h.Open(Tag.A); h.Class("nav-item"u8); h.Class("nav-back"u8); h.Set(Attr.Href, home);
+        Icon.Write(ref h, Ic.Left);
+        h.Open(Tag.Span); h.T("shell.back_to_app"); h.Close(Tag.Span);
+        h.Close(Tag.A);
+        string? group = null;
+        for (var i = 0; i < info.Places.Count; i++)
+        {
+            var p = info.Places[i];
+            if (!Visible(scope, p) || !(p.IsArea || (p.Foot && !p.MenuOnly))) continue;
+            if (p.SettingsGroup is not null && p.SettingsGroup != group)
+            {
+                group = p.SettingsGroup;
+                h.Open(Tag.Div); h.Class("nav-label"u8); h.T(group); h.Close(Tag.Div);
+            }
+            NavItem(ref h, p, i == current, MenuBadge.None);
+        }
+        h.Close(Tag.Nav);
+    }
+
+    /// <summary>The settings areas the person may open, for the list of areas a page shows (a phone has no side menu): the places with a group, without the person-menu-only filter.</summary>
+    internal static void AreaList(ref Html h, ShellInfo info, RequestScope scope)
+    {
+        h.Open(Tag.Nav); h.Class("area-list"u8); h.AttrT(Attr.AriaLabel, "shell.settings_nav");
+        foreach (var p in info.Places)
+        {
+            if (!p.IsArea || !Visible(scope, p)) continue;
+            h.Open(Tag.A); h.Class("area-item"u8); h.Set(Attr.Href, p.Path);
+            h.Open(Tag.Span); h.Class("area-mark"u8); Icon.Write(ref h, p.Icon); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("area-text"u8);
+            h.Open(Tag.B); h.T(p.TextKey); h.Close(Tag.B);
+            if (p.SubKey is not null) { h.Open(Tag.Span); h.T(p.SubKey); h.Close(Tag.Span); }
+            h.Close(Tag.Span);
+            Icon.Write(ref h, Ic.Right);
+            h.Close(Tag.A);
+        }
+        h.Close(Tag.Nav);
     }
 
     private static void Initial(ref Html h, string name)
@@ -155,22 +219,29 @@ internal static class ShellFrame
     {
         var current = Current(info, scope, path);
         var home = FirstPath(info, scope);
-        h.Open(Tag.Div); h.Class("shell"u8);
+        // under the settings the side menu shows the areas instead of the places (decision 422), and a phone gets a way back to the app on the first screen
+        var settings = InSettings(info, path);
+        if (settings) back ??= home;
+        h.Open(Tag.Div); h.Class("shell"u8); if (settings) h.Class("settings-mode"u8);
         h.Open(Tag.A); h.Class("skip"u8); h.Set(Attr.Href, "#main"); h.T("shell.skip"); h.Close(Tag.A);
 
         // the menu on the left (wide)
         h.Open(Tag.Aside); h.Class("side"u8);
         Brand(ref h, info, home, "brand"u8);
-        h.Open(Tag.Nav); h.Class("nav"u8); h.AttrT(Attr.AriaLabel, "shell.nav");
         var anyFoot = false;
-        for (var i = 0; i < info.Places.Count; i++)
+        if (settings) SettingsNav(ref h, info, scope, home, current);
+        else
         {
-            var p = info.Places[i];
-            if (!Visible(scope, p) || p.MenuOnly) continue;
-            if (p.Foot) { anyFoot = true; continue; }
-            NavItem(ref h, p, i == current, BadgeOf(badges, p, info, caller));
+            h.Open(Tag.Nav); h.Class("nav"u8); h.AttrT(Attr.AriaLabel, "shell.nav");
+            for (var i = 0; i < info.Places.Count; i++)
+            {
+                var p = info.Places[i];
+                if (!Visible(scope, p) || p.MenuOnly || p.IsArea) continue;
+                if (p.Foot) { anyFoot = true; continue; }
+                NavItem(ref h, p, i == current, BadgeOf(badges, p, info, caller));
+            }
+            h.Close(Tag.Nav);
         }
-        h.Close(Tag.Nav);
         if (anyFoot)
         {
             h.Open(Tag.Nav); h.Class("nav"u8); h.Class("nav-foot"u8); h.AttrT(Attr.AriaLabel, "shell.nav");
@@ -218,7 +289,7 @@ internal static class ShellFrame
         for (var i = 0; i < info.Places.Count; i++)
         {
             var p = info.Places[i];
-            if (!Visible(scope, p) || p.MenuOnly) continue;
+            if (!Visible(scope, p) || p.MenuOnly || p.IsArea) continue;
             h.Open(Tag.A); h.Class("tab"u8); h.Set(Attr.Href, p.Path); h.Set(Attr.DataNav, p.Path); if (i == current) h.Set(Attr.AriaCurrent, "page");
             h.Open(Tag.Span); h.Class("tab-pill"u8); Icon.Write(ref h, p.Icon); BadgeOf(badges, p, info, caller).Write(ref h); h.Close(Tag.Span);
             h.Open(Tag.Span); h.T(p.TextKey); h.Close(Tag.Span);
@@ -226,8 +297,11 @@ internal static class ShellFrame
         }
         h.Close(Tag.Div);
         h.Close(Tag.Nav);
-        if (bars is { Count: > 0 }) Actions(ref h, bars);
+        // a bar in pill mode (decision 422) is not folded: it is its own pill below, with every action in it
+        var folded = bars?.Where(b => !b.Pill).ToList();
+        if (folded is { Count: > 0 }) Actions(ref h, folded);
         h.Close(Tag.Div);
+        if (bars is not null) foreach (var bar in bars) if (bar.Pill) bar.Write(ref h);
 
         PersonMenu(ref h, info, scope, caller, next, current);
         NotifyHost.Write(ref h);

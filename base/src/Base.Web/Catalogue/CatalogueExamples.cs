@@ -54,6 +54,26 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Frame", "Action pill", "The page's main actions as a round, soft pill at the bottom centre of the content (on a phone above the bar of places): ActionBar with Pill. Every action stands in it as it is, a button may send a form that stands elsewhere on the page (Button.FormId). SelectionForm and SelectionActions turn it into \"N selected, actions, clear\" while a check box of that form is ticked; without script the pill stays as it is. Here it is held in its box.", typeof(ActionBar))]
+    private static IComponent ActionPillExample()
+    {
+        // show
+        return new ActionBar(null, null,
+            new LinkButton("/base/catalog", "catalog.btn.quiet", ButtonKind.Quiet) { IconName = Ic.X },
+            new LinkButton("/base/catalog", "catalog.btn.primary", ButtonKind.Primary) { IconName = Ic.Check }) { Pill = true };
+        // end
+    }
+
+    [Example("Frame", "List of settings areas", "On a phone the settings are a list of areas (icon, name, a line, an arrow) and an area is a page of its own with a way back; a wide screen has the same areas in the side menu, which the settings switch to (decision 422). A page puts SettingsAreas first on its settings page; the frame writes it from the places that have a SettingsGroup. Here the markup is shown with made-up areas.", typeof(SettingsAreas))]
+    private static IComponent SettingsAreasExample()
+    {
+        // show
+        static IComponent Area(string icon, string title, string sub) =>
+            new El(Tag.A, new El(Tag.Span, new Icon(icon)).Class("area-mark"), new El(Tag.Span, new El(Tag.B, new T(title)), new El(Tag.Span, new T(sub))).Class("area-text"), new Icon(Ic.Right)).Class("area-item").Set(Attr.Href, "/base/catalog");
+        return new El(Tag.Nav, Area(Ic.Eye, "settings.appearance", "settings.sub.appearance"), Area(Ic.Shield, "account.title", "settings.sub.account"), Area(Ic.Sliders, "install.title", "settings.sub.install")).Class("area-list");
+        // end
+    }
+
     [Example("Frame", "Capsule and tabs", "A bar of links to states (capsule) or to pages (tabs). The page says which one is current, so it works without script and after a reload.", typeof(Capsule), typeof(Tabs), typeof(NavLink))]
     private static IComponent CapsuleTabsExample()
     {
@@ -427,7 +447,10 @@ internal static partial class CatalogueExamples
         // show
         return new El(Tag.Div,
             new StateTag("ok"), new StateTag("warn"), new StateTag("blocked"), new StateTag("hidden"), new StateTag("waiting"),
-            new StateTag("ok") { Icon = Ic.Key, TextKey = "catalog.badge.done" }).Class("cluster");
+            new StateTag("ok") { Icon = Ic.Key, TextKey = "catalog.badge.done" },
+            // a badge has the icon of its kind by itself (decision 422), and Fixed gives a column of them one width
+            new Badge("catalog.badge.done", "ok") { Fixed = true }, new Badge("catalog.badge.late", "warn") { Fixed = true },
+            new Badge("catalog.badge.failed", "danger") { Fixed = true }, new Badge("catalog.badge.open", "no") { Fixed = true }).Class("cluster");
         // end
     }
 

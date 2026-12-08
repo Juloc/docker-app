@@ -14,7 +14,7 @@ const withBytes = (list) => (list || []).map((d) => ({ ...d, id: toBytes(d.id) }
 /** The options of a registration as the browser takes them (the challenge, the user id and the ids to exclude are bytes). */
 const creationOptions = (o) => ({ ...o, challenge: toBytes(o.challenge), user: { ...o.user, id: toBytes(o.user.id) }, excludeCredentials: withBytes(o.excludeCredentials) });
 
-/** The options of a sign-in or confirmation as the browser takes them. */
+/** The options of a sign-in as the browser takes them. */
 const requestOptions = (o) => ({ ...o, challenge: toBytes(o.challenge), allowCredentials: withBytes(o.allowCredentials) });
 
 /** The answer of a registration as the server's library reads it. */
@@ -23,7 +23,7 @@ const attestation = (c) => ({
   response: { attestationObject: toText(c.response.attestationObject), clientDataJSON: toText(c.response.clientDataJSON), transports: c.response.getTransports?.() ?? [] },
 });
 
-/** The answer of a sign-in or confirmation as the server's library reads it. */
+/** The answer of a sign-in as the server's library reads it. */
 const assertion = (c) => ({
   id: c.id, rawId: toText(c.rawId), type: c.type, clientExtensionResults: c.getClientExtensionResults(),
   response: {
@@ -116,15 +116,14 @@ class BPasskey extends HTMLElement {
 
   async #finish(got) {
     const answer = await post(this.dataset.finish, { credential: assertion(got), next: this.dataset.next || undefined });
-    if (this.#mode === 'signin') { location.assign(answer.next || '/'); return; }
-    // a confirmation: the kept post of the page goes on with an empty proof (the server sees the proof stands); without one the person goes back
-    const form = this.dataset.form && document.getElementById(this.dataset.form);
-    if (form) { const field = form.querySelector('[name=proof]'); if (field) field.value = ''; form.submit(); return; }          // submit() does not check the required field
-    location.assign(this.dataset.next || '/');
+    location.assign(answer.next || '/');
   }
 
   /** The autofill of the user name field (conditional UI): the browser offers the passkeys of this address in the field, and a pick signs in. */
   async #autofill() {
+    // only where the page has a field that asks for it (the sign-in page writes autocomplete="username webauthn" only while the app has an address): elsewhere, such as the catalogue, nothing is asked of the door, so a page
+    // never meets a 503 passkey.unavailable it did not ask for by a press
+    if (!document.querySelector('input[autocomplete~="webauthn"]')) return;
     if (!window.PublicKeyCredential.isConditionalMediationAvailable || !await window.PublicKeyCredential.isConditionalMediationAvailable()) return;
     this.#conditional = new AbortController();
     const signal = this.#conditional.signal;

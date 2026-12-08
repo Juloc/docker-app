@@ -11,8 +11,8 @@ namespace Base.Web.Pages;
 /// moves on, not a 303, which the content policy refuses for the answer of a form); the key never passes through the browser (the way back, <see cref="ConnectBackPage"/>, exchanges a code server to server). Below the form, what this app is
 /// connected to, each with a link to disconnect. How a connect ended stands in a notice from a fixed list of words (<see cref="ConnectOutcome"/>, in the language of the page), never as a text of the granter. Everything works without script (PAGE-01).
 /// </summary>
-[Page(ConnectAskPage.Address, BasePermissions.Settings, MaxBody = 8192, KeepOnStepUp = ["kind", "granter", "want_ai", "want_signin", "want_notify", "scopes"])]
-internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin, TimeProvider clock, BaseAppOptions options, ShellInfo? shell = null) : Page
+[Page(ConnectAskPage.Address, BasePermissions.Settings, MaxBody = 8192, KeepOnStepUp = ["kind", "granter", "want_ai", "want_signin", "want_notify", "want_hub_*", "scopes"])]
+internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin, TimeProvider clock, BaseAppOptions options, TextCatalog texts, ShellInfo? shell = null) : Page
 {
     public const string Address = "/settings/connect";
 
@@ -54,8 +54,9 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
         var kind = form.Get("kind");
         // messages (decision 404) bring the sign-in with them: the hub writes only to people who sign in through it, so the tick asks for both
         var notify = kind == ConnectionKind.Hub && form.Get("want_notify") == "1";
+        // the app's declared extra rights of the hub (BaseAppOptions.HubScopes, decision 416) are ticks of their own; a tick for a name the app did not declare is not read, and one that is posted anyway is refused by the start
         string[] scopes = kind == ConnectionKind.Hub
-            ? [.. new[] { form.Get("want_ai") == "1" ? "ai" : null, form.Get("want_signin") == "1" || notify ? "signin" : null, notify ? ConnectScope.NotifyKey : null }.OfType<string>()]
+            ? [.. new[] { form.Get("want_ai") == "1" ? "ai" : null, form.Get("want_signin") == "1" || notify ? "signin" : null, notify ? ConnectScope.NotifyKey : null }.OfType<string>(), .. options.HubScopes.Where(s => form.Get("want_hub_" + s) == "1")]
             : AskRules.Split(form.Get("scopes"));
         var started = await c.Run(begin, new ConnectStartInput(form.Get("granter").Trim(), kind, scopes, c.Origin));
         if (!started.Ok)
@@ -67,6 +68,24 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
         }
         return PageResult.GoOn(started.Value.Url);
     }
+
+    private IEnumerable<IComponent> FormParts(IComponent confirmFirst)
+    {
+        yield return new FormSegmented("kind", "linkto.kind", Form, Kinds, ConnectionKind.Hub);
+        yield return new FormControl("granter", "linkto.granter", Form, maxLength: 200).Hint("linkto.granter_hint").Hints("off").Raw();
+        yield return new El(Tag.P, new T("linkto.want_hub")).Class("muted");
+        yield return new FormCheck("want_signin", "linkto.want_signin", Form, true);
+        yield return new FormCheck("want_ai", "linkto.want_ai", Form, true);
+        if (options.SendsHubMessages) yield return new FormCheck("want_notify", "linkto.want_notify", Form, true);
+        // one tick per extra right of the hub (BaseAppOptions.HubScopes, decision 416): the text linkto.want.<name> of the app when it has one (both languages), else the name itself
+        foreach (var scope in options.HubScopes)
+            yield return HasText("linkto.want." + scope) ? new FormCheck("want_hub_" + scope, "linkto.want." + scope, Form, false) : new FormCheck("want_hub_" + scope, "", Form, false) { PlainLabel = scope };
+        yield return new FormControl("scopes", "linkto.scopes", Form, maxLength: 400).Hint("linkto.scopes_hint").Hints("off").Raw();
+        yield return confirmFirst;
+        yield return new El(Tag.Div, new Button("linkto.connect") { Name = "do", Value = "start", IconName = Ic.Check }).Class("form-actions").Class("reverse");
+    }
+
+    private bool HasText(string key) => texts.For("de").Has(key) && texts.For("en").Has(key);
 
     public override void Define(PageBody page)
     {
@@ -84,16 +103,7 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
         page.Add(new Card("linkto.start",
             new Muted("linkto.start_hint"),
             new ProblemNotice(Form.Problem),
-            new Form(Address,
-                new FormSegmented("kind", "linkto.kind", Form, Kinds, ConnectionKind.Hub),
-                new FormControl("granter", "linkto.granter", Form, maxLength: 200).Hint("linkto.granter_hint").Hints("off").Raw(),
-                new El(Tag.P, new T("linkto.want_hub")).Class("muted"),
-                new FormCheck("want_signin", "linkto.want_signin", Form, true),
-                new FormCheck("want_ai", "linkto.want_ai", Form, true),
-                options.SendsHubMessages ? new FormCheck("want_notify", "linkto.want_notify", Form, true) : new Nothing(),
-                new FormControl("scopes", "linkto.scopes", Form, maxLength: 400).Hint("linkto.scopes_hint").Hints("off").Raw(),
-                confirmFirst,
-                new El(Tag.Div, new Button("linkto.connect") { Name = "do", Value = "start", IconName = Ic.Check }).Class("form-actions").Class("reverse"))));
+            new Form(Address, [.. FormParts(confirmFirst)])));
         page.Add(new Card("linkto.list", new Table<ConnectionRow>(_view.Connections, Columns, "linkto.empty") { LabelKey = "linkto.list", Empty = new EmptyState(Ic.Globe, "linkto.empty") }));
     }
 }

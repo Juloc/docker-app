@@ -182,6 +182,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     {
         if (info.NeverFramed) ctx.Items.Remove(Base.Service.SecurityHeaders.FrameKey);
         if (isWidget) ctx.Items[Base.Service.SecurityHeaders.WidgetPageKey] = true;
+        if (info.StyleNonce) ctx.Items[Base.Service.SecurityHeaders.StyleNonceKey] = Base.Service.SecurityHeaders.NewStyleNonce();
         Base.Service.SecurityHeaders.Apply(ctx);
     }
 
@@ -210,7 +211,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         // load: all data, before the first byte is written
         var page = (Page)_make(ctx.RequestServices, null);
         page.Begin(_keep);
-        var pc = new PageContext(scope, caller, ctx.Request, ct, memory: resume);
+        var pc = new PageContext(scope, caller, ctx.Request, ct, memory: resume, app: app);
         await page.Load(pc);
         if (pc.StepUp is { } confirm) { SeeOther(ctx, scope, ConfirmAddress(ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent(), confirm, null), t0, t1); return; }
         if (pc.Error is { } failed) { await Plain(ctx, failed, caller); return; }
@@ -243,7 +244,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         var t1 = Stopwatch.GetTimestamp();
 
         var page = (PartPage)_make(ctx.RequestServices, null);
-        var pc = new PageContext(scope, caller, ctx.Request, ctx.RequestAborted);
+        var pc = new PageContext(scope, caller, ctx.Request, ctx.RequestAborted, app: app);
         await page.Load(pc);
         if (pc.Error is { } failed) { await FragmentFailed(ctx, failed); return; }
         if (pc.RedirectTo is not null) { await FragmentFailed(ctx, Error.NotFound()); return; }
@@ -359,7 +360,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         var ct = ctx.RequestAborted;
         var page = (Page)_make(ctx.RequestServices, null);
         page.Begin(_keep);
-        var pc = new PageContext(scope, caller, request, ct, resumed, resume);
+        var pc = new PageContext(scope, caller, request, ct, resumed, resume, app);
         var result = await page.Post(pc, form);
         if (pc.StepUp is { } confirm)
         {
@@ -401,6 +402,12 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                     ctx.Response.Cookies.Append(Cookies.SessionName(app, request.IsHttps), session, Cookies.Options(request, TimeSpan.FromDays(Cookies.SessionDays)));
                 else if (result.EndSession)
                     ctx.Response.Cookies.Append(Cookies.SessionName(app, request.IsHttps), "", Cookies.Options(request, TimeSpan.Zero));
+                if (result.DeviceToken is { } device)
+                    ctx.Response.Cookies.Append(Cookies.DeviceName(app, request.IsHttps), device, Cookies.DeviceOptions(request, TimeSpan.FromDays(Cookies.DeviceDays)));
+                if (result.StepToken is { } step)
+                    ctx.Response.Cookies.Append(Cookies.StepName(app, request.IsHttps), step, Cookies.StepOptions(request, TimeSpan.FromMinutes(5)));
+                else if (result.ClearStep)
+                    ctx.Response.Cookies.Append(Cookies.StepName(app, request.IsHttps), "", Cookies.StepOptions(request, TimeSpan.Zero));
                 if (result.Hint is { } key && SetFor(ctx, caller).Has(key))
                     ctx.Response.Cookies.Append(Cookies.HintName(app, request.IsHttps), HintCookie.Encode(key, result.HintValues, result.HintAction), Cookies.Options(request, HintAge));
                 if (RequestChecks.IsLocalPath(result.To!)) SeeOther(ctx, scope, result.To!, t0, t1);
@@ -508,6 +515,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             foreach (var c in body.Children)
             {
                 if (c is ActionBar bar) (bars ??= []).Add(bar);
+                else if (c is SettingsAreas) ShellFrame.AreaList(ref b, shell, scope);
                 else c.Write(ref b);
             }
             b.Close(Tag.Div);
@@ -523,7 +531,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         }
         b.Close(Tag.Body);
         b.Close(Tag.Html);
-        PageDocument.WriteHead(new Html(head, set), body.TitleKey, body.TitleText, shell?.AppName, set, caller, assets, uses, shell?.Installable ?? false, shell?.Look);
+        PageDocument.WriteHead(new Html(head, set), body.TitleKey, body.TitleText, shell?.AppName, set, caller, assets, uses, shell?.Installable ?? false, shell?.Look, ctx.Items[Base.Service.SecurityHeaders.StyleNonceKey] as string);
         var t3 = Stopwatch.GetTimestamp();
 
         var bytes = head.WrittenCount + content.WrittenCount;

@@ -10,7 +10,7 @@ namespace Base.Web.Desk;
 [Page(DeskSearchPage.Address, Permissions.Session, MaxBody = 4096)]
 internal sealed class DeskSearchPage(SearchDesk search, ChangeDesk change) : Page
 {
-    public const string Address = "/desk/search";
+    public const string Address = DeskPaths.Search;
 
     private SearchOutput _found = new("", [], []);
 

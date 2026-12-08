@@ -98,7 +98,11 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
         db.InTransactionAsync(async (conn, tx) =>
         {
             await conn.ExecAsync(tx, "update users set password_hash = $2 where id = $1", ct, id, passwordHash);
-            if (endSessions) await conn.ExecAsync(tx, "delete from sessions where user_id = $1 and ($2::uuid is null or id <> $2)", ct, id, keepSession);
+            if (endSessions)
+            {
+                await conn.ExecAsync(tx, "delete from sessions where user_id = $1 and ($2::uuid is null or id <> $2)", ct, id, keepSession);
+                await conn.ExecAsync(tx, "delete from remembered_devices where user_id = $1", ct, id);        // a new password forgets every remembered device (AUTH-18)
+            }
         }, ct);
 
     /// <summary>A new authenticator secret and new recovery codes; ends every session except <paramref name="keepSession"/>.</summary>
@@ -110,6 +114,7 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
             await conn.ExecAsync(tx, "delete from recovery_codes where user_id = $1", ct, id);
             await InsertRecoveryAsync(conn, tx, id, recoveryHashes, ct);
             await conn.ExecAsync(tx, "delete from sessions where user_id = $1 and ($2::uuid is null or id <> $2)", ct, id, keepSession);
+            await conn.ExecAsync(tx, "delete from remembered_devices where user_id = $1", ct, id);            // a new authenticator forgets every remembered device (AUTH-18)
         }, ct);
 
     // ---- Managing people (PeopleService decides; these are the statements) ----

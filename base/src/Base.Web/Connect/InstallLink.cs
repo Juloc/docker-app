@@ -195,7 +195,7 @@ public sealed class InstallLink(string dataDir, DataSources data, AppConnectionS
             var current = new HubConnection(answer.Base, null, file.HubInner);         // the inner address becomes the one this server calls the hub by (HubConnection.CallUrl), the public one stays what people and every check use
             var write = new ConnectWrite(file.Hub, ConnectionKind.Hub, AskRules.NameOf(answer.Base), answer, scopes, signin?.Issuer, signin?.ClientId, linkedAi?.Base, ConnectRules.Hash(answer.Key!), linkedAi is null ? null : ConnectRules.Hash(linkedAi.Key!),
                 signin, linkedAi, AskedAi: false, Previous: null, Current: current, Own: none, Cfg: new HubConfig(null, null, null, false, null), LinkedBy: null);
-            await ConnectWriter.WriteAsync(store, hubKeys, hubSettings, tx, write, done);
+            if (!await ConnectWriter.WriteAsync(store, hubKeys, hubSettings, tx, write, done)) throw new InvalidOperationException("a connection of another kind is stored");      // cannot be: the app is fresh (caught by RunAsync, the app starts fresh)
             await audit.AddAsync(tx, "install", Event, null, $"{file.Hub} scopes={string.Join(",", scopes)}{(signin is null ? "" : " signin")}{(linkedAi is null ? "" : " ai=" + AskRules.NameOf(linkedAi.Base))}", done);
             // the origin the installer named is the default address of the app for passkeys (AUTH-17), in the same transaction; the person can change it on the installation page. Only when it is a host name and no address stands already
             if (PasskeySite.Normalize(file.Origin) is { } address)

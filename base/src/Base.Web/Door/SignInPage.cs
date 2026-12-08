@@ -6,9 +6,10 @@ using Base.Ui;
 namespace Base.Web.Door;
 
 /// <summary>
-/// The sign-in: name, password and code in one form (AUTH-01). A failure shows the same words whatever was wrong (AUTH-08), keeps the name and empties password and code;
-/// a lockout says how long to wait. A recovery code goes in the same field: <c>?recovery=1</c> shows the page with a plain text field instead of the number keyboard (a link, no script).
-/// Success sets the session cookie (the pipeline does it) and leads to <c>next</c> when that is a path of this server, else to the start. A signed-in person goes to the start; while
+/// The sign-in, step 1: name and password only (AUTH-01, decision 417). A failure shows the same words whatever was wrong (AUTH-08), keeps the name and empties the password;
+/// a lockout says how long to wait. A right password makes no session: the server keeps a pending second step (its token only in an HttpOnly cookie, never the password) and leads to <see cref="SignInCodePage"/>, which asks for the code (AUTH-06); only a right password
+/// together with a remembered device of that person (its cookie, AUTH-18) makes the session at once.
+/// <c>next</c> (a path of this server, else the start) travels on to that page. A signed-in person goes to the start; while
 /// no account exists the page leads to the setup. While a hub is switched on and complete (and nobody is signed in) the button "Sign in with <name>" stands on top, as in 0.x (AUTH-13): a form that posts to the hub's begin door
 /// (<see cref="HubPaths.Begin"/>), with the next stop. The own form works whether the hub is there or not; a flow that failed comes back with <c>?hub_error=&lt;code&gt;</c>, and only a code that has a text is shown.
 /// </summary>
@@ -17,7 +18,6 @@ namespace Base.Web.Door;
 [Page("/sign-in", PageAttribute.Public, MaxBody = DoorPage.MaxBody)]
 internal sealed class SignInPage(ReadSetupState setupState, SignIn signIn, ReadHubOffer hubOffer, ReadRegistration registration, DoorBrand brand, BaseAppOptions options, PasskeySite passkeys) : Page
 {
-    private bool _recovery;
     private string? _next;
     private string _hub = "";
     private string? _hubError;
@@ -30,7 +30,6 @@ internal sealed class SignInPage(ReadSetupState setupState, SignIn signIn, ReadH
         var open = await c.Run(setupState, default);
         if (!open.Ok) { c.Fail(open.Error!); return; }
         if (open.Value) { c.Redirect("/setup"); return; }
-        _recovery = c.Query("recovery") == "1";
         _next = RequestChecks.LocalOrNull(c.Query("next"));
         _goOn = HostName.OrNull(options.SignInHost?.Invoke(c.Request));
         _hubError = c.Query("hub_error") is { } code && HubSignIn.IsShown(code) ? code : null;
@@ -43,32 +42,27 @@ internal sealed class SignInPage(ReadSetupState setupState, SignIn signIn, ReadH
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(signIn, new SignInInput(form.Get("user"), form.Get("password"), form.Get("code")));
+        var result = await c.Run(signIn, new SignInInput(form.Get("user"), form.Get("password"), c.DeviceToken));
         if (!result.Ok) return PageResult.Again(result.Error!);
-        var signedIn = result.Value;
-        return PageResult.SignedIn(RequestChecks.LocalOrNull(form.Get("next")) ?? "/", signedIn.Token, signedIn.RecoveryLeft <= 3 ? "auth.recovery_few" : null);
+        var next = RequestChecks.LocalOrNull(form.Get("next"));
+        // the password was right and this person's remembered device came with it (AUTH-18): the session is made, the code is not asked again
+        if (result.Value.Done is { } done) return PageResult.SignedIn(next ?? "/", done.Token, done.RecoveryLeft <= 3 ? "auth.recovery_few" : null);
+        // the password was right: no session yet, the code is asked for on the next page (the password goes no further than this request)
+        return PageResult.NextStep(SignInCodePage.Path + (next is null ? "" : "?next=" + Uri.EscapeDataString(next)), result.Value.StepToken!);
     }
 
     public override void Define(PageBody page)
     {
-        // what was entered (a failed post) wins over what the address said: the mode and the next stop travel in hidden fields
-        var recovery = Form.Value("recovery", _recovery ? "1" : "") == "1";
+        // what was entered (a failed post) wins over what the address said: the next stop travels in a hidden field
         var next = RequestChecks.LocalOrNull(Form.Value("next", _next ?? ""));
-        var other = "/sign-in?" + string.Join('&', new[] { recovery ? null : "recovery=1", next is null ? null : "next=" + Uri.EscapeDataString(next) }.Where(p => p is not null));
-        var code = recovery
-            ? new FormControl("code", "auth.recovery_code", Form, maxLength: 40).LabelHidden("auth.recovery_placeholder").InputClass("code").Hints("one-time-code").Raw().Required().NoEcho()
-            : new FormControl("code", "auth.code", Form).LabelHidden("auth.code_placeholder").Code().Required().NoEcho();
 
         var fields = new List<IComponent>
         {
             new FormControl("user", "auth.user", Form, maxLength: 100).LabelHidden().Hints(passkeys.Available ? "username webauthn" : "username").Raw().Required().Autofocus(),      // "webauthn": the browser offers the passkeys of this address in the field
             new FormControl("password", "auth.password", Form, ControlKind.Password).LabelHidden().Hints("current-password").Reveal().Required().NoEcho(),
-            code,
-            new El(Tag.Div, new QuietLink(other.TrimEnd('?'), recovery ? "auth.use_app" : "auth.use_recovery")).Class("auth-aside"),
         };
         if (next is not null) fields.Add(new HiddenField("next", next));
-        if (recovery) fields.Add(new HiddenField("recovery", "1"));
-        fields.Add(new Button("auth.sign_in") { Wide = true });
+        fields.Add(new Button("auth.next") { Wide = true });
 
         // a flow of the hub that failed says why in the head of the card; a failed post of the own form says its own words
         var problem = Form.Problem ?? (_hubError is null ? null : new Error(ErrorKind.Invalid, _hubError, ""));

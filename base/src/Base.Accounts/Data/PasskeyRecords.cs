@@ -26,9 +26,6 @@ public sealed record PasskeyAnswer(string Credential, string? Name = null, strin
 /// <summary>The passkey that a registration made: what the page of the account shows of it.</summary>
 public sealed record PasskeyAdded(Guid Id, string Name);
 
-/// <summary>Until when a confirmation with a passkey stands.</summary>
-public sealed record PasskeyConfirmed(DateTimeOffset Until);
-
 /// <summary>The input of the two pages that act on one passkey: its id (a route value) and, for a rename, the new name.</summary>
 public sealed record PasskeyRename(Guid Id, string? Name);
 
