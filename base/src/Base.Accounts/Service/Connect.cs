@@ -53,7 +53,7 @@ public sealed class DenyConnect(ConnectOptions options, AuditStore audit) : Serv
 
     /// <summary>The request as the service must see it: it passes the same checks as at the page (a wrong request is not trusted because it came through a form).</summary>
     internal static Error? Check(ConnectOptions options, ConnectRequest r) =>
-        ConnectRules.IsConsistent(r, options.Scopes) ? null : Error.Invalid("invalid", "The request is not valid.");
+        ConnectRules.IsConsistent(r, options) ? null : Error.Invalid("invalid", "The request is not valid.");
 
     protected override Error? Validate(ConnectRequest input) => Check(options, input);
 
@@ -86,6 +86,32 @@ public sealed class RedeemConnect(ConnectStore store, ConnectOptions options) : 
     protected override async ValueTask<Result<ConnectRedeemed>> Run(Call<ConnectRedeemInput> c)
     {
         var result = await store.RedeemAsync(ConnectRules.Hash(c.In.Code), c.In.Verifier, ConnectRules.Canonical(c.In.Return)!, c.Client.Address, c.In.HeldKey, [.. options.Scopes.Select(s => s.Key)], c.Ct);
+        return result.Outcome == ConnectRedeem.Ok ? result.Redeemed! : Error.Invalid("invalid_grant", "The code is not valid (anymore).");
+    }
+}
+
+/// <summary>
+/// The install exchange (<c>POST /api/connect/token</c> with <c>grant: "install"</c>, decision 405): the app the Docker app installs gives the install code and its origin and gets its key once, with no browser and no person. The granter's hook
+/// (<see cref="ConnectOptions.Install"/>) decides what the code stands for; without a hook there is no such grant. No session: the code is the proof, and the door counts wrong tries per address before anything is compared. Execute: the logic owns its
+/// transaction, as for <see cref="RedeemConnect"/>. The history gets <c>connect.installed</c> (the app and its rights, never the code or a key) or, for a code the granter made, <c>connect.failed</c>.
+/// </summary>
+public sealed class InstallConnect(ConnectStore store, ConnectOptions options) : Service<ConnectInstallInput, ConnectRedeemed>
+{
+    public override ServiceInfo Info => ServiceInfo.Public(Op.Execute);
+
+    protected override Error? Validate(ConnectInstallInput input)
+    {
+        var v = new Validator();
+        if (string.IsNullOrEmpty(input.Code) || input.Code.Length > 200) v.Fail("code", Validator.NotValid);
+        // a lower case origin and nothing else: the spelling a browser sends in Origin, so what the hook binds the code to is one thing
+        if (input.Origin is not { Length: > 0 and <= 200 } || ConnectRules.UriProblem(input.Origin) is not null || ConnectRules.OriginOf(input.Origin) != input.Origin) v.Fail("origin", Validator.NotValid);
+        return v.Error;
+    }
+
+    protected override async ValueTask<Result<ConnectRedeemed>> Run(Call<ConnectInstallInput> c)
+    {
+        if (options.Install is null) return Error.Invalid("unsupported_grant_type", "This app takes no install grant.");
+        var result = await store.InstallAsync(c.In, c.Client.Address, [.. options.Scopes.Select(s => s.Key)], c.Ct);
         return result.Outcome == ConnectRedeem.Ok ? result.Redeemed! : Error.Invalid("invalid_grant", "The code is not valid (anymore).");
     }
 }

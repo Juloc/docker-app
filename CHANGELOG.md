@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Base 2.0.0-dev.26 synced (from dev.20; brings the base's NetVips packages for thumbnails, unused here). The answer "a check is already running" on /updates has its text in German and English (`err.check_busy`, I18N-02).
+
 ## 0.2.0-dev.5
 
 - 0.2.0-dev.5: "Alle übernehmen" on /adopt (decision 81): a confirm page lists every stack that would be taken over with its exceptions and, apart, the ones left out with the reason (core and protected stacks, rules no exception can allow, unreadable files or settings); one button takes them over one by one and shows a result list. The phone's marked "More" in the bottom bar is readable in dark mode (the filled pill like any current place)

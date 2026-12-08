@@ -1,0 +1,89 @@
+using System.Globalization;
+
+namespace Base.Ui;
+
+/// <summary>One entry of a day as a chip of the month grid: a short text and whether it is done or past (set quiet).</summary>
+public readonly record struct MonthChip(string Text, bool Muted = false);
+
+/// <summary>
+/// What one day of a <see cref="MonthGrid"/> holds: how many entries there are in all, the first few as chips (the page cuts the list; the grid shows <see cref="MonthGrid.MaxChips"/> of them and "+n"), and where the day leads.
+/// </summary>
+public sealed record MonthDay(int Total, IReadOnlyList<MonthChip> Chips, string? Href = null);
+
+/// <summary>
+/// The month as a grid (decision 413, KIT-02): weeks in rows, seven days across, the person's first day of the week (Monday unless the page says otherwise), today marked, the days of the neighbouring months quiet and empty. Every day that has
+/// entries shows a few chips and a count and is a link (<see cref="MonthDay.Href"/>, usually the anchor of that day in a <see cref="DayList{TRow}"/> beside it); a day without entries is a link to <see cref="Add"/> when the page gives one, so a click
+/// on the day starts a new entry. The month itself is chosen with a <see cref="PeriodStepper"/> above it: the grid is only the picture of the period it is given. It is a real table, so it reads without style or script (PAGE-01); on a phone the chips
+/// give way to the count (a dot with a number) because seven narrow columns cut a title to a letter. The grid writes no style attribute and loads no script. The days are the page's data: one query for the month, passed as a dictionary.
+/// </summary>
+public sealed class MonthGrid(string labelKey, Period month, DateOnly today, IReadOnlyDictionary<DateOnly, MonthDay> days) : IComponent
+{
+    /// <summary>The first column; Monday by default (the base has no setting for the first day of the week yet, so a page that knows the person's choice passes it).</summary>
+    public DayOfWeek FirstDay { get; init; } = DayOfWeek.Monday;
+
+    /// <summary>How many chips a day shows before "+n"; two fit a day of a wide screen.</summary>
+    public int MaxChips { get; init; } = 2;
+
+    /// <summary>The address a day without entries leads to (a new entry for that day); null for no link.</summary>
+    public Func<DateOnly, string>? Add { get; init; }
+
+    private static readonly Attr DataDay = Attr.Data("day");
+
+    public void Write(ref Html h)
+    {
+        var first = month.From;
+        var lead = ((int)first.DayOfWeek - (int)FirstDay + 7) % 7;            // days of the month before in the first row
+        var start = first.AddDays(-lead);
+        var weeks = (lead + (month.To.DayNumber - first.DayNumber + 1) + 6) / 7;
+        h.Open(Tag.Table); h.Class("mgrid"u8); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Open(Tag.Thead); h.Open(Tag.Tr);
+        for (var i = 0; i < 7; i++)
+        {
+            // fmt.weekday.1 is Monday ... 7 is Sunday (ISO), as the formats of the base write them
+            var wd = ((int)FirstDay + i + 6) % 7 + 1;
+            h.Open(Tag.Th); h.Set(Attr.Scope, "col"); h.T("fmt.weekday." + wd.ToString(CultureInfo.InvariantCulture)); h.Close(Tag.Th);
+        }
+        h.Close(Tag.Tr); h.Close(Tag.Thead);
+        h.Open(Tag.Tbody);
+        for (var w = 0; w < weeks; w++)
+        {
+            h.Open(Tag.Tr);
+            for (var i = 0; i < 7; i++) WriteDay(ref h, start.AddDays(w * 7 + i));
+            h.Close(Tag.Tr);
+        }
+        h.Close(Tag.Tbody);
+        h.Close(Tag.Table);
+    }
+
+    private void WriteDay(ref Html h, DateOnly day)
+    {
+        var inMonth = day >= month.From && day <= month.To;
+        days.TryGetValue(day, out var entry);
+        var has = inMonth && entry is { Total: > 0 };
+        var href = !inMonth ? null : has ? entry!.Href : Add?.Invoke(day);
+        h.Open(Tag.Td); h.Class("mg-cell"u8);
+        if (!inMonth) h.Class("out"u8);
+        if (day == today) h.Class("today"u8);
+        if (has) h.Class("has"u8);
+        h.Set(DataDay, day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        h.Open(href is null ? Tag.Div : Tag.A); h.Class("mg-day"u8);
+        if (href is not null) { h.Set(Attr.Href, href); if (day == today) h.Set(Attr.AriaCurrent, "date"); }
+        h.Open(Tag.Span); h.Class("mg-num"u8); h.Number(day.Day); h.Close(Tag.Span);
+        if (has)
+        {
+            h.Open(Tag.Span); h.Class("mg-chips"u8);
+            var shown = Math.Min(MaxChips, entry!.Chips.Count);
+            for (var i = 0; i < shown; i++)
+            {
+                h.Open(Tag.Span); h.Class("mg-chip"u8); if (entry.Chips[i].Muted) h.Class("muted"u8); h.Text(entry.Chips[i].Text); h.Close(Tag.Span);
+            }
+            if (entry.Total > shown) { h.Open(Tag.Span); h.Class("mg-more"u8); h.T("month.more", ("n", entry.Total - shown)); h.Close(Tag.Span); }
+            h.Close(Tag.Span);
+            // the phone's form of the same: one dot with the count (the text is for a screen reader there and everywhere: the cell says how many entries the day has)
+            h.Open(Tag.Span); h.Class("mg-count"u8); h.Number(entry.Total); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("sr-only"u8); h.Plural("month.entries", entry.Total); h.Close(Tag.Span);
+        }
+        h.Close(href is null ? Tag.Div : Tag.A);
+        h.Close(Tag.Td);
+    }
+}

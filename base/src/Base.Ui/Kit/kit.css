@@ -2787,7 +2787,7 @@ div.sheet .block { margin-top: 20px; }
 div.sheet .quiet { animation: up 0.55s var(--spring) 0.48s backwards; }
 .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 24px; animation: up 0.55s var(--spring) 0.54s backwards; }
 .acts .btn { min-width: 0; padding: 0; }
-.done { display: none; }
+div.done { display: none; }     /* the approval sheet's own done block (demo.html); a bare .done hid the done step of FlowSteps */
 .refparts { max-width: 1500px; margin: 0 auto; padding: 0 16px; }
 .fld .rng { display: inline-block; }
 .step > .btn, .step > button { transition: transform 0.25s var(--spring), box-shadow 0.3s, background 0.3s, color 0.3s; }
@@ -3741,6 +3741,61 @@ b-search { display: block; }
 .search-open { display: block; padding: var(--s2) var(--s1) 0; color: var(--text-2); font-size: var(--text-xs); }
 .search-sources { margin-top: var(--s4); }
 
+/* ---------- the month grid (decision 413, MonthGrid): weeks in rows, a soft tile for each day, no lines. A cell is a link when the day has entries (or can get one); the chips show on a wide screen, the count on a phone ---------- */
+.mgrid { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 4px; }
+.mgrid th { padding: 2px 4px 4px; color: var(--text-2); font: 600 var(--text-label)/1.3 var(--font); letter-spacing: 0.08em; text-transform: uppercase; text-align: left; }
+.mg-cell { padding: 0; vertical-align: top; }
+.mg-day { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 88px; padding: 6px 7px 7px; border-radius: calc(12px * var(--r-k)); background: var(--surface-1); color: var(--text); text-decoration: none; transition: background 0.2s; }
+a.mg-day:hover { background: var(--surface-2); }
+a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
+.mg-cell.out .mg-day { background: transparent; color: var(--text-3); }
+.mg-cell.has .mg-day { background: var(--surface-2); }
+.mg-cell.has a.mg-day:hover { background: var(--surface-3); }
+.mg-cell.today .mg-day { background: var(--accent-soft); }
+.mg-num { font: 600 var(--text-s)/1.2 var(--font); font-variant-numeric: tabular-nums; }
+.mg-cell.today .mg-num { display: inline-grid; place-items: center; align-self: flex-start; min-width: 22px; height: 22px; padding: 0 5px; margin: -2px 0 0 -3px; border-radius: var(--r-full); background: var(--accent); color: var(--on-accent); }
+.mg-chips { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mg-chip { display: block; padding: 1px 6px; border-radius: calc(6px * var(--r-k)); background: var(--accent-soft); color: var(--on-accent-soft); font: 500 var(--text-xs)/1.35 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-chip.muted { background: transparent; color: var(--text-3); padding-inline: 0; text-decoration: line-through; }
+.mg-more { padding: 0 6px; color: var(--text-2); font: 500 var(--text-xs)/1.3 var(--font); }
+.mg-count { display: none; }
+/* the grid beside its list: on a wide screen the grid is the left column and stays in view while the list scrolls; below that the grid comes first */
+.mg-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
+@media (min-width: 960px) {
+  .mg-split { grid-template-columns: minmax(0, 5fr) minmax(320px, 3fr); }
+  .mg-split > .mg-sticky { position: sticky; top: var(--s4); }
+}
+/* a phone: seven narrow columns cannot hold a title, so a day is its number and a dot with the count of its entries; the list under the grid has the words */
+@media (max-width: 599px) {
+  .mgrid { border-spacing: 2px; }
+  .mgrid th { padding-inline: 2px; text-align: center; letter-spacing: 0; }
+  .mg-day { min-height: 46px; align-items: center; gap: 2px; padding: 5px 2px; border-radius: calc(10px * var(--r-k)); }
+  .mg-chips { display: none; }
+  .mg-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-full); background: var(--accent-soft); color: var(--on-accent-soft); font: 700 var(--text-label)/1 var(--font); font-variant-numeric: tabular-nums; }
+  .mg-cell.today .mg-num { margin: 0; align-self: auto; }
+}
+
+/* ---------- the page of the files (decision 413): the space and the upload side by side, the tiles with a menu at the corner of the picture ---------- */
+.duo { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
+@media (min-width: 800px) { .duo { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ftile.has-menu { position: relative; }
+.ftile.has-menu:hover { background: var(--surface-2); }
+.ft-link:focus-visible { outline: none; box-shadow: var(--ring); }
+.ft-link { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: inherit; text-decoration: none; border-radius: calc(14px * var(--r-k)); }
+/* the menu button stands over the corner of the picture on a soft ground of its own, so it shows on a photo as on a plain colour */
+.ft-menu { position: absolute; top: 14px; right: 14px; }
+.ft-menu summary.btn { background: color-mix(in oklab, var(--surface) 86%, transparent); backdrop-filter: blur(6px); }
+/* more tiles to a row on a wide screen: a dense grid like a desktop's file view */
+@media (min-width: 960px) { .fgrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
+/* the upload field as one low row (the mark, the words and the two buttons beside each other); the files in it and a refusal take a row of their own */
+.files-up .drop { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: var(--s2) var(--s3); padding: var(--s3) var(--s4); text-align: left; }
+.files-up .drop-mark { width: 40px; height: 40px; }
+.files-up .drop-title { flex: 1 1 8rem; }
+.files-up .drop-files, .files-up .drop-error { flex: 1 1 100%; }
+.files-up .drop-hint { display: none; }
+.files-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
+.files-bar > .capsule { width: auto; flex: 0 1 auto; }
+
 /* ---------- the variants of cards and lists (COLOR-01, decision 387) ----------
  * The app's default stands on <html> (data-cards, data-lists); a single card or list names its own as a class (v-flat, v-dense, ...), which wins over the default (the default selectors leave out what has a v- class).
  * NO lines: no border, no divider, no outline as a decoration. Rows are parted by a tint (--surface-1 on every second row) or by space. Only tokens, no colour value. Soft cards and Rows lists are the look above, so they have no rule here. */
@@ -3825,6 +3880,28 @@ a.notice-title:hover { text-decoration: underline; }
 .d-notices .notice-item { background: color-mix(in oklab, var(--text) 6%, transparent); }
 .d-notices .notice-item.warn { background: var(--warn-soft); }
 .d-notices .notice-item.danger { background: var(--danger-soft); }
+.notice-from { display: none; }
+/* a phone (the mockup of the lock screen): no group heading; each app's entries are cards joined with a 3 px seam, rounded at the ends of the block, the card says "App · time" above its title */
+@media (max-width: 599px) {
+  .notice-app { display: none; }
+  .notice-items { gap: 3px; }
+  .notice-item { padding: 14px 16px 14px var(--s5); border-radius: 10px; background: var(--surface); }
+  .d-notices .notice-item { background: var(--surface); }
+  .notice-item:first-child { border-radius: 28px 28px 10px 10px; }
+  .notice-item:last-child { border-radius: 10px 10px 28px 28px; }
+  .notice-item:only-child { border-radius: 28px; }
+  .notice-item.warn, .d-notices .notice-item.warn { background: var(--warn-soft); }
+  .notice-item.danger, .d-notices .notice-item.danger { background: var(--danger-soft); }
+  .notice-item.ok { background: var(--ok-soft); }
+  .notice-item.unread::before { left: 8px; top: 20px; }
+  .notice-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 0; }
+  .notice-from, .notice-time { display: block; order: -2; color: var(--text-2); font: 500 var(--text-xs)/1.2 var(--font); }
+  .notice-time { order: -1; }
+  .notice-time::before { content: "\00b7"; margin: 0 var(--s1); }
+  .notice-title, .notice-body { flex: 0 0 100%; }
+  .notice-title { font-size: var(--text-m); line-height: 1.25; }
+}
 b-notify.toasts { display: flex; }
 .toast b { font-weight: 650; }
 .toast-demo .toast.hint { animation: none; width: 100%; max-width: 440px; }
+

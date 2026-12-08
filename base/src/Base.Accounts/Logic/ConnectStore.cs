@@ -44,8 +44,9 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
     {
         var now = clock.GetUtcNow();
         await tx.ExecAsync("delete from connect_codes where lower(origin) = lower($1) or expires_at < $2", ct, grant.Request.Origin, now - ConnectRules.CodeRetention);
-        await tx.ExecAsync("insert into connect_codes (hash, origin, name, return_uri, challenge, scopes, user_id, base_url, created_at, expires_at, client_id, new_key) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)", ct,
-            codeHash, grant.Request.Origin, grant.Request.Name, grant.Request.Return, grant.Request.Challenge, grant.Scopes, userId, grant.Iss, now, now + ConnectRules.CodeLifetime, grant.Request.ClientId, grant.Request.NewKey);
+        var extras = grant.Request.ExtraValues.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(grant.Request.ExtraValues);
+        await tx.ExecAsync("insert into connect_codes (hash, origin, name, return_uri, challenge, scopes, user_id, base_url, created_at, expires_at, client_id, new_key, extras) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::text::jsonb)", ct,
+            codeHash, grant.Request.Origin, grant.Request.Name, grant.Request.Return, grant.Request.Challenge, grant.Scopes, userId, grant.Iss, now, now + ConnectRules.CodeLifetime, grant.Request.ClientId, grant.Request.NewKey, extras);
     }
 
     /// <summary>One lock per origin, taken first by everything that changes a grant (the exchange, the revoke, the unlink, the replay): the order is always this lock, then the rows, so a "before" read under it is the state the change really changes.</summary>
@@ -88,8 +89,8 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
             return result;
         }
 
-        string origin, name, ret, challenge, baseUrl; string[] scopes; Guid userId; string? clientId; bool newKey;
-        await using (var cmd = conn.Cmd(tx, "update connect_codes set used = true, used_at = $2 where hash = $1 and not used and expires_at > $2 returning origin, name, return_uri, challenge, scopes, base_url, user_id, client_id, new_key", codeHash, now))
+        string origin, name, ret, challenge, baseUrl; string[] scopes; Guid userId; string? clientId; bool newKey; string? extrasJson;
+        await using (var cmd = conn.Cmd(tx, "update connect_codes set used = true, used_at = $2 where hash = $1 and not used and expires_at > $2 returning origin, name, return_uri, challenge, scopes, base_url, user_id, client_id, new_key, extras::text", codeHash, now))
         await using (var r = await cmd.ExecuteReaderAsync(ct))
         {
             if (!await r.ReadAsync(ct))
@@ -112,7 +113,7 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
                 if (revoked is not null) await NotifyChangedAsync(SqlTx.Over(conn, tx), revoked, revoked.Scopes, [], ct);
                 return await End(new ConnectRedeemResult(ConnectRedeem.Reused, Known: true, Why: "replayed", Revoked: revoked));
             }
-            origin = r.GetString(0); name = r.GetString(1); ret = r.GetString(2); challenge = r.GetString(3); scopes = r.GetFieldValue<string[]>(4); baseUrl = r.GetString(5); userId = r.GetGuid(6); clientId = r.TextOrNull(7); newKey = r.GetBoolean(8);
+            origin = r.GetString(0); name = r.GetString(1); ret = r.GetString(2); challenge = r.GetString(3); scopes = r.GetFieldValue<string[]>(4); baseUrl = r.GetString(5); userId = r.GetGuid(6); clientId = r.TextOrNull(7); newKey = r.GetBoolean(8); extrasJson = r.TextOrNull(9);
         }
         // from here the code is used up, also when it is refused
         if (!string.Equals(canonicalReturn, ret, StringComparison.Ordinal) || !ConnectRules.VerifierMatches(verifier, challenge))
@@ -125,18 +126,43 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
         if (state != "active" || role is null || !permissions.Has(role, BasePermissions.Settings))
             return await End(new ConnectRedeemResult(ConnectRedeem.Invalid, Known: true, Why: "grantor"));
 
-        // ONE statement decides, so two exchanges of one origin at the same moment cannot both rotate the key. The origin has one row. The key is KEPT only when the asking app PROVED it holds it: it sent the marker keyKeep=1 and the live key of this
-        // origin as Bearer (compared through the stored hash), and the code did not ask for a new one (newKey=1). Anything else makes a fresh key. While the key is live and not asked to be renewed the rights only grow: the union of what it held and
-        // what this grant adds, cut to what this app declares now (a dropped scope does not live on). A revoked key, or newKey=1 (a rotation after a suspected leak must be able to narrow), leaves only the rights of this grant.
-        // the rights the origin held before (none when its key was taken back); one lock per origin, so the "before" is the state this exchange really changes
+        // ONE statement decides (see MakeAsync): the key is KEPT only when the asking app PROVED it holds it
         await using (var lk = conn.Cmd(tx, LockSql, origin)) await lk.ExecuteNonQueryAsync(ct);
+        var extras = ReadExtras(extrasJson);
+        var made = await MakeAsync(conn, tx, new Make(origin, name, ret, scopes, userId, baseUrl, clientId, newKey, heldKey, ConnectGrant.Consent, extras), declared, now, ct);
+        // the row of the code keeps the app and the hash of the key THIS code made (null when it made none: a replay of it then takes nothing back)
+        await using (var done = conn.Cmd(tx, "update connect_codes set app_id = $2, key_hash = $3 where hash = $1", codeHash, made.App.Id, made.Key is null ? null : ConnectRules.Hash(made.Key))) await done.ExecuteNonQueryAsync(ct);
+        return await End(new ConnectRedeemResult(ConnectRedeem.Ok, new ConnectRedeemed(made.App.Id, made.App.Scopes, made.Key, baseUrl, made.App, made.Extra), Known: true));
+    }
+
+    private static IReadOnlyDictionary<string, string> ReadExtras(string? json)
+    {
+        if (json is null) return new Dictionary<string, string>();
+        try { return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? []; }
+        catch (System.Text.Json.JsonException) { return new Dictionary<string, string>(); }
+    }
+
+    /// <summary>What a grant makes: one origin, the rights, who allowed it (null for an install), this app's address, the id at the hub, a new key asked for, the key the app proved it holds, and how it came.</summary>
+    private sealed record Make(string Origin, string Name, string Return, string[] Scopes, Guid? GrantedBy, string BaseUrl, string? ClientId, bool NewKey, string? HeldKey, string Via, IReadOnlyDictionary<string, string> Extras);
+
+    private sealed record Made(ConnectedApp App, string? Key, IReadOnlyDictionary<string, System.Text.Json.Nodes.JsonNode?>? Extra);
+
+    /// <summary>
+    /// The write of a grant, the same for a consent and an install, inside the transaction and under the lock of the origin (the caller took it): ONE statement decides, so two exchanges of one origin at the same moment cannot both rotate the key. The origin has one row.
+    /// The key is KEPT only when the asking app PROVED it holds it: it sent the marker keyKeep=1 and the live key of this origin as Bearer (compared through the stored hash), and the code did not ask for a new one (newKey=1). Anything else makes a fresh key. While the key
+    /// is live and not asked to be renewed the rights only grow: the union of what it held and what this grant adds, cut to what this app declares now (a dropped scope does not live on). A revoked key, or newKey=1 (a rotation after a suspected leak must be able to
+    /// narrow), leaves only the rights of this grant. An install is always a new key. Then the hooks: OnChanged when the rights changed, OnGranted always (decision 405); a throw undoes the whole exchange.
+    /// </summary>
+    private async Task<Made> MakeAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Make m, IReadOnlyCollection<string> declared, DateTimeOffset now, CancellationToken ct)
+    {
+        // the rights the origin held before (none when its key was taken back); one lock per origin, so the "before" is the state this exchange really changes
         string[] before = [];
-        await using (var bc = conn.Cmd(tx, "select scopes from connected_apps where lower(origin) = lower($1) and key_hash is not null and revoked_at is null", origin))
+        await using (var bc = conn.Cmd(tx, "select scopes from connected_apps where lower(origin) = lower($1) and key_hash is not null and revoked_at is null", m.Origin))
         await using (var br = await bc.ExecuteReaderAsync(ct))
             if (await br.ReadAsync(ct)) before = br.GetFieldValue<string[]>(0);
         var key = ConnectRules.NewKey();
         var keyHashNew = ConnectRules.Hash(key);
-        var heldHash = heldKey is null ? null : ConnectRules.Hash(heldKey);
+        var heldHash = m.HeldKey is null ? null : ConnectRules.Hash(m.HeldKey);
         ConnectedApp app;
         string? keyHashNow;
         await using (var up = conn.Cmd(tx, $@"insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, granted_by, linked_at, client_id, base_url) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -146,7 +172,7 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
               key_hash = case when connected_apps.key_hash is not null and connected_apps.revoked_at is null and not $11 and connected_apps.key_hash = $12 then connected_apps.key_hash else excluded.key_hash end,
               revoked_at = null
             returning {Columns}, key_hash",
-            Ids.New(), origin, name, ret, scopes, keyHashNew, userId, now, clientId, baseUrl, newKey, heldHash, declared.ToArray()))
+            Ids.New(), m.Origin, m.Name, m.Return, m.Scopes, keyHashNew, m.GrantedBy, now, m.ClientId, m.BaseUrl, m.NewKey, heldHash, declared.ToArray()))
         await using (var ur = await up.ExecuteReaderAsync(ct))
         {
             await ur.ReadAsync(ct);
@@ -154,12 +180,60 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
             keyHashNow = ur.TextOrNull(9);
         }
         var made = keyHashNow == keyHashNew;
+        var over = SqlTx.Over(conn, tx);
         if (options.OnChanged is not null && !before.OrderBy(s => s, StringComparer.Ordinal).SequenceEqual(app.Scopes.OrderBy(s => s, StringComparer.Ordinal), StringComparer.Ordinal))
-            await NotifyChangedAsync(SqlTx.Over(conn, tx), app, before, app.Scopes, ct);
-        // the row of the code keeps the app and the hash of the key THIS code made (null when it made none: a replay of it then takes nothing back)
-        await using (var done = conn.Cmd(tx, "update connect_codes set app_id = $2, key_hash = $3 where hash = $1", codeHash, app.Id, made ? keyHashNew : null)) await done.ExecuteNonQueryAsync(ct);
-        return await End(new ConnectRedeemResult(ConnectRedeem.Ok, new ConnectRedeemed(app.Id, app.Scopes, made ? key : null, baseUrl, app), Known: true));
+            await NotifyChangedAsync(over, app, before, app.Scopes, ct);
+        var extra = options.OnGranted is { } granted ? await granted(over, new ConnectGrant(app, made, m.Via, m.GrantedBy, m.Extras), ct) : null;
+        return new Made(app, made ? key : null, extra);
     }
+
+    /// <summary>
+    /// The install grant (decision 405, CONTRACT-03): the app the Docker app installs asks for its key with an install code of the granter, no browser and no person. One transaction under the lock of the origin: the granter's hook (<see cref="ConnectOptions.Install"/>)
+    /// checks and spends the code and says what it stands for; the key is always a fresh one (an install never keeps an old key, so the app that is installed holds the only live key), made like the consent's, with the same hooks. A refusal of the hook is
+    /// committed with what the hook wrote (a wrong try may burn the code) and has a history line when the code was one the granter made; a hook that throws, or a grant the rules cannot use (no right the app declares, an address that does not pass, an extra that is not declared),
+    /// undoes everything: no key, the code is as it was. The history line names the app and its rights, never the code or a key.
+    /// </summary>
+    public async Task<ConnectRedeemResult> InstallAsync(ConnectInstallInput input, string ip, IReadOnlyCollection<string> declared, CancellationToken ct)
+    {
+        var hook = options.Install ?? throw new InvalidOperationException("Connect: no install hook.");
+        var now = clock.GetUtcNow();
+        await using var conn = await db.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        const string who = "(connect)";
+        await using (var lk = conn.Cmd(tx, LockSql, input.Origin)) await lk.ExecuteNonQueryAsync(ct);
+        ConnectedApp? existing = null;
+        await using (var ec = conn.Cmd(tx, $"select {Columns} from connected_apps where lower(origin) = lower($1) and key_hash is not null and revoked_at is null", input.Origin))
+        await using (var er = await ec.ExecuteReaderAsync(ct))
+            if (await er.ReadAsync(ct)) existing = Read(er);
+        var over = SqlTx.Over(conn, tx);
+        var result = await hook(over, new ConnectInstallCall(input.Code, input.Origin, ip, existing), ct);
+        if (result.Grant is not { } grant)
+        {
+            if (result.Known) await audit.AddAsync(conn, tx, who, "connect.failed", ip, "install: " + ReasonOf(result.Why), ct);
+            await tx.CommitAsync(ct);
+            return new ConnectRedeemResult(ConnectRedeem.Invalid, Known: result.Known, Why: ReasonOf(result.Why));
+        }
+        var scopes = grant.Scopes.Where(declared.Contains).Distinct(StringComparer.Ordinal).ToArray();
+        if (scopes.Length == 0) throw new InvalidOperationException("Connect: the install grant holds no right this app declares.");
+        var name = string.IsNullOrWhiteSpace(grant.Name) ? (Uri.TryCreate(input.Origin, UriKind.Absolute, out var u) ? u.Authority : input.Origin) : grant.Name.Trim();
+        if (ConnectRules.NameProblem(name) is not null) throw new InvalidOperationException("Connect: the name of the install grant is not valid.");
+        if (grant.ClientId is not null && !ConnectRules.ClientIdOk(grant.ClientId)) throw new InvalidOperationException("Connect: the client id of the install grant is not valid.");
+        var baseUrl = grant.Base is null ? input.RequestBase : ConnectRules.OriginOf(grant.Base);
+        if (baseUrl is null || ConnectRules.IssProblem(baseUrl) is not null) throw new InvalidOperationException("Connect: the address of this app for an install is not usable (name it in the grant, it must be https).");
+        var extras = grant.Extras ?? new Dictionary<string, string>();
+        var (checkedExtras, problem) = ConnectRules.CheckExtras(options.Extras, n => extras.TryGetValue(n, out var v) ? v : null, input.Origin);
+        if (problem is not null || checkedExtras.Count != extras.Count || options.CheckExtras?.Invoke(scopes, checkedExtras) is not null)
+            throw new InvalidOperationException("Connect: the extras of the install grant are not valid.");
+
+        // no person allowed it and no return address exists: the origin stands for it (a later consent through the page with another address then needs the person's tick)
+        var made = await MakeAsync(conn, tx, new Make(input.Origin, name, input.Origin, scopes, null, baseUrl, grant.ClientId, NewKey: true, HeldKey: null, ConnectGrant.Install, checkedExtras), declared, now, ct);
+        await audit.AddAsync(conn, tx, who, "connect.installed", ip, $"{made.App.Name} ({made.App.Origin}) scopes={string.Join(",", made.App.Scopes)}", ct);
+        await tx.CommitAsync(ct);
+        return new ConnectRedeemResult(ConnectRedeem.Ok, new ConnectRedeemed(made.App.Id, made.App.Scopes, made.Key, baseUrl, made.App, made.Extra), Known: true);
+    }
+
+    /// <summary>The short word a hook gives for a refusal, as the history may hold it: letters, digits, space, dash, underscore and dot, at most 40; anything else is "refused".</summary>
+    private static string ReasonOf(string? why) => why is { Length: >= 1 and <= 40 } && why.All(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '-' or '_' or '.') ? why : "refused";
 
     private static async Task<ConnectedApp?> Revoke(NpgsqlConnection conn, NpgsqlTransaction tx, string sql, CancellationToken ct, params object?[] args)
     {
