@@ -27,6 +27,8 @@ public static class DockerAppHost
     /// <summary>The app's own SQL scripts (<c>Migrations/NNN_name.sql</c>, embedded), in the set named "app" (DATA-02).</summary>
     public static MigrationSet Migrations => MigrationSet.FromAssembly(typeof(DockerAppHost).Assembly, "app");
 
+    private const string AppGroup = "settings.group.app";
+
     /// <summary>The app's definition. The roles and their permissions are the one table of SEC-03; the role "admin" holds every permission and names none.</summary>
     public static BaseAppOptions Options => new(AppIdValue, "Docker", typeof(DockerAppHost).Assembly)
     {
@@ -50,20 +52,20 @@ public static class DockerAppHost
             new("/updates", "nav.updates", "upload", "docker.read"),
             new("/history", "nav.history", "clock", "docker.read"),
             new("/databases", "nav.databases", "database", "docker.read"),
-            // the phone's bar is five places (app.css hides the others there); this one leads to the rest and stays out of the wide screen's side list
-            // Also: the pages reached through it, so the phone's bar marks "More" on them (the longest path wins, a tie goes to the earlier place: the lists above keep their own pages). /settings itself stays with its own place: a tie there would take the mark from it on the wide screen.
-            new("/more", "nav.more", "more", "docker.read", Also: ["/adopt", "/settings/copies", "/settings/updates", "/settings/events", "/settings/terminal", "/settings/caddy", "/settings/connections", "/settings/installation", "/settings/proxy"]),
-            new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
-            // how long the copies are kept (decision 62); in the person menu only, like the base's own settings pages
-            new("/settings/copies", "copies.settings.title", "disk", BasePermissions.Settings, MenuOnly: true),
-            // the update window (decision 74)
-            new("/settings/updates", "upd.settings.title", "upload", BasePermissions.Settings, MenuOnly: true),
+            // the phone's bar is five places (app.css keeps those five and fits them); this one leads to the rest and stays out of the wide screen's side list
+            // Also: the pages reached through it, so the phone's bar marks "More" on them (the longest path wins).
+            new("/more", "nav.more", "more", "docker.read", Also: ["/adopt"]),
+            // Settings (UI-RULES B3, B6, decision 423): the foot place is the update window, the first of the app's own areas (/settings leads here, so no area is listed twice); the other areas stand in the settings menu
+            // under the app's own group, before System and Me. A foot place that is also MenuOnly stays out of the foot of the side list and in the settings menu.
+            new("/settings/updates", "settings.title", "sliders", BasePermissions.Settings, Foot: true),
             // the events of Docker and their messages (decision 75)
-            new("/settings/events", "ev.settings.title", "alert", BasePermissions.Settings, MenuOnly: true),
+            new("/settings/events", "ev.settings.title", "alert", BasePermissions.Settings, Foot: true, MenuOnly: true, SettingsGroup: AppGroup),
+            // how long the copies are kept (decision 62)
+            new("/settings/copies", "copies.settings.title", "disk", BasePermissions.Settings, Foot: true, MenuOnly: true, SettingsGroup: AppGroup),
             // the terminals: limits and the days a recording is kept (decision 77)
-            new("/settings/terminal", "term.settings.title", "monitor", BasePermissions.Settings, MenuOnly: true),
+            new("/settings/terminal", "term.settings.title", "monitor", BasePermissions.Settings, Foot: true, MenuOnly: true, SettingsGroup: AppGroup),
             // the connection to Caddy for the addresses of installed apps (decision 73)
-            new("/settings/caddy", "install.caddy_title", "globe", BasePermissions.Settings, MenuOnly: true),
+            new("/settings/caddy", "install.caddy_title", "globe", BasePermissions.Settings, Foot: true, MenuOnly: true, SettingsGroup: AppGroup),
         ],
         // the one setting of slice 3a: for how many days a copy of a volume is kept (decision 62, OPS-03)
         Settings = [SettingRule.Int(CopyRules.KeepDaysKey, SettingScope.Instance, CopyRules.MinKeepDays, CopyRules.MaxKeepDays),

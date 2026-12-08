@@ -42,7 +42,7 @@ public sealed class TerminalSettingsPage(ReadInstallationSettings read, SaveInst
     public override void Define(PageBody page)
     {
         page.Title("term.settings.title").Layout("narrow stack");
-        page.Back("/settings");
-        page.Add(new SettingsGroup("term.settings.card", Fields, _stored, Form, "/settings/terminal"));
+        page.Add(SettingsPill.Group("term.settings.card", Fields, _stored, Form, "/settings/terminal"));
+        page.Add(SettingsPill.Save());
     }
 }
