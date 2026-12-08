@@ -25,6 +25,12 @@ Version **0.2.0-dev.6** on `dev` (base 2.0.0-dev.34, graphite accent). Work note
 - Learned: 20 minutes between two guarded updates of one stack; `save_stack_version` needs the RUNNING version as its base (`stale_base`); no tool for the update check (catalog off) or for history lines.
 - 0.2.0-dev.6 runs on the server. One log line about a missing Kerberos library of Npgsql (harmless, not checked whether older).
 
+## Next: the new interface (owner, 2026-12-08: "Umbau alles go")
+
+- The rules are `docs/UI-RULES.md` in the UI Designer repository (dev); read them first. The owner: the interface is still worse than the old manager; the old manager goes off only when it is not.
+- Shell parts are the base's (B1 menu, B3 to B5 settings swap the menu and back at one place, C1 Explorer table, C6 side panel, D2 sticky pill): ask the base thread what it builds and when; do not build them here as stopgaps.
+- Order: mockups computer 1440 light and phone 375 dark of every page by A to D (UI Designer, `designer/src/live/`), shown to the owner without waiting, then build page by page on the base's parts. Pictures: 2 per page.
+
 ## Open
 
 - The owner adopts the stacks (one by one, or with "Alle übernehmen").
