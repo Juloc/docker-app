@@ -174,6 +174,14 @@ public sealed class Chart(string id, IReadOnlyList<ChartSeries> series, IReadOnl
             h.Close(Tag.Figcaption);
         }
 
+        // D6 (decision 425): a chart without a place says so in a short sentence, not as an empty plot with its guides
+        if (n == 0)
+        {
+            h.Open(Tag.P); h.Class("ch-empty"u8); h.T("chart.empty"); h.Close(Tag.P);
+            h.Close(Tag.Figure);
+            return;
+        }
+
         // the legend: what each colour is (plain text; with script the keys become buttons that hide a layer, data-k ties a key to its layer)
         h.Open(Tag.Div); h.Class("ch-legend"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "chart.legend");
         for (var s = 0; s < series.Count; s++)
@@ -187,8 +195,7 @@ public sealed class Chart(string id, IReadOnlyList<ChartSeries> series, IReadOnl
 
         var summaryId = id + "-summary";
         h.Open(Tag.P); h.Class("sr-only"u8); h.Set(Attr.Id, summaryId);
-        if (n == 0) h.T("chart.empty");
-        else WriteSummary(ref h, format, n);
+        WriteSummary(ref h, format, n);
         h.Close(Tag.P);
 
         // the y numbers: the widest of them decides the room at the left (a class, as the script of 0.x measured it)
@@ -201,9 +208,8 @@ public sealed class Chart(string id, IReadOnlyList<ChartSeries> series, IReadOnl
         h.Close(Tag.Div);
         h.Open(Tag.Svg); h.Class("ch-svg"u8); h.Set(Attr.Viewbox, "0 0 100 100"); h.Set(PreserveAspectRatio, "none"); h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false");
         for (var g = 25; g <= 75; g += 25) { h.Open(Tag.Path); h.Class("ch-guide"u8); h.Set(Attr.D, "M0 " + (100 - g) + "H100"); h.Close(Tag.Path); }
-        if (n > 0) WriteLayers(ref h, top, n);
+        WriteLayers(ref h, top, n);
         h.Close(Tag.Svg);
-        if (n == 0) { h.Open(Tag.P); h.Class("ch-empty"u8); h.T("chart.empty"); h.Close(Tag.P); }
         h.Close(Tag.Div);
 
         // the axis: up to five labels at their place on the line; on a phone every second one is dropped by the stylesheet (first, middle and last stay)
@@ -221,7 +227,7 @@ public sealed class Chart(string id, IReadOnlyList<ChartSeries> series, IReadOnl
         }
         h.Close(Tag.Div);
 
-        if (n > 0) WriteData(ref h, format);
+        WriteData(ref h, format);
         h.Close(Tag.BChart);
         h.Close(Tag.Figure);
     }

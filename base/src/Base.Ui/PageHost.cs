@@ -508,7 +508,8 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             var path = ctx.Request.Path.ToString();
             ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.TitleKey, body.TitleText, body.Badges);
             Hint.Of(hint).Write(ref b);
-            if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, body.BackHref, body.ActionList).Write(ref b);
+            // under the settings the way back is ONE (UI-RULES B4): the first line of the side menu on a wide screen, the head's link on a phone; never a second arrow beside the title
+            if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, ShellFrame.InSettings(shell, path) ? null : body.BackHref, body.ActionList).Write(ref b);
             b.Open(Tag.Div); b.Class("page"u8); b.Class(body.LayoutClasses);
             // the action bars of the page do not stay in the page: the pill of the frame carries them (a phone: "+" and "⋯"; wide: the floating bar)
             List<ActionBar>? bars = null;

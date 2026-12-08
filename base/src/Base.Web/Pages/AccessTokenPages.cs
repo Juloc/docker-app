@@ -53,7 +53,7 @@ internal sealed class AccessTokensPage(ListAccessTokens list, BaseAppOptions opt
     public override void Define(PageBody page)
     {
         // anyone signed in sees their own tokens and may take them back; making one needs the permission of the settings (decision 352)
-        page.Title("tokens.title").Sub("tokens.intro");
+        page.Title("tokens.title").Sub("tokens.intro").Layout("narrow stack");
         page.Add(AiTabs.Bar(options, Address));
         if (_tokens.Tokens.Count == 0) { page.Add(new Card(null, _mayMake ? new EmptyState(Ic.Key, "tokens.empty", null, AccessTokensPage.Address + "/new", "tokens.new") : new EmptyState(Ic.Key, "tokens.empty")) { Flush = true }); return; }
         // making a token is the row at the end of the list, as the reference adds an entry (addrow)
