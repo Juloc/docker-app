@@ -61,7 +61,8 @@ internal sealed class FakeCaddy : IAsyncDisposable
 /// Slice 5, the install job against the stand-ins (decision 73): the stand-in engine and Compose, a throwaway shared database server, a stand-in Caddy. A family app and a foreign program are installed, a failure takes back what the job made, a database with a table is
 /// kept, there is no address without Caddy, the AI review says so without an AI, and an exception of the catalog counts only after a person said yes. Needs the test database (BASE_TEST_DB).
 /// </summary>
-public class InstallTests(SharedServer server) : IClassFixture<SharedServer>
+[Collection(SharedServerCollection.Name)]
+public class InstallTests(SharedServer server)
 {
     private const string Digest = "sha256:1111111111111111111111111111111111111111111111111111111111111111";
     private const string ImageName = "registry.example.com/todo/web";
