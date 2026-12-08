@@ -1,6 +1,10 @@
 /* The app's own styles. The look comes from the base (tokens.css, kit.css); here stands only what is special to this app.
  * The colour of the app is ONE variable (COLOR-01): --accent-color, the same as AccentColor in DockerAppHost.cs (black: the surfaces turn neutral grey). No other colour value stands here: only tokens of the kit. */
-:root { --accent-color: #141414; }
+:root { --accent-color: #1f1f1f; }
+/* graphite on light, near white on dark, like Caddy (the owner's choice of 2026-12-08), set per scheme because a relative colour cannot read through light-dark() */
+@media (prefers-color-scheme: dark) { :root { --accent-color: #e8e8e8; } }
+:root[data-scheme="dark"] { --accent-color: #e8e8e8; }
+:root[data-scheme="light"] { --accent-color: #1f1f1f; }
 
 /* ============================================================================================
  * STOPGAPS for the base (CODE-07): a dense admin layer (the agreed look of the UI Designer's third round, docs/V1-BUILD.md).
