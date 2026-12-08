@@ -246,23 +246,26 @@ public sealed class LoadPanel(string titleKey, LoadUnit unit, SeriesView? series
         h.Open(Tag.B); h.T(titleKey); h.Close(Tag.B);
         h.Open(Tag.Span); h.Class("now"u8); if (series is not null) h.Text(Say(ref h, series.Last)); h.Close(Tag.Span);
         h.Close(Tag.Div);
+        // no plot for fewer than two values (UI-29): the short sentence stands instead of an empty line
+        if (series is null || series.Bars.Count(v => v >= 0) < 2)
+        {
+            h.Open(Tag.Div); h.Class("dk-mm"u8); h.Open(Tag.Span); h.T("load.no_history"); h.Close(Tag.Span); h.Close(Tag.Div);
+            h.Close(Tag.Section);
+            return;
+        }
         h.Open(Tag.Div); h.Class("dk-sp"u8); h.Set(Attr.Role, "img"); h.AttrT(Attr.AriaLabel, titleKey);
         // the scale is the highest value of the day, or a tenth of the machine's own scale for per cent, so a quiet machine does not look busy
-        var top = series is null ? 1 : Math.Max(series.Max, unit == LoadUnit.Percent ? 10 : 1);
+        var top = Math.Max(series.Max, unit == LoadUnit.Percent ? 10 : 1);
         for (var i = 0; i < LoadHistory.BarCount; i++)
         {
-            var v = series?.Bars[i] ?? -1;
+            var v = series.Bars[i];
             h.Open(Tag.I); h.Class("s" + (v < 0 ? 0 : (int)Math.Clamp(Math.Round(v / top * 20), 1, 20))); h.Close(Tag.I);
         }
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("dk-mm"u8);
-        if (series is null) { h.Open(Tag.Span); h.T("load.no_history"); h.Close(Tag.Span); }
-        else
-        {
-            h.Open(Tag.Span); h.T("load.min"); h.Text(" "); h.Open(Tag.B); h.Text(Say(ref h, series.Min)); h.Close(Tag.B); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.T("load.avg"); h.Text(" "); h.Open(Tag.B); h.Text(Say(ref h, series.Avg)); h.Close(Tag.B); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.T("load.max"); h.Text(" "); h.Open(Tag.B); h.Text(Say(ref h, series.Max)); h.Close(Tag.B); h.Close(Tag.Span);
-        }
+        h.Open(Tag.Span); h.T("load.min"); h.Text(" "); h.Open(Tag.B); h.Text(Say(ref h, series.Min)); h.Close(Tag.B); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.T("load.avg"); h.Text(" "); h.Open(Tag.B); h.Text(Say(ref h, series.Avg)); h.Close(Tag.B); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.T("load.max"); h.Text(" "); h.Open(Tag.B); h.Text(Say(ref h, series.Max)); h.Close(Tag.B); h.Close(Tag.Span);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("dk-mm"u8); h.Open(Tag.Span); h.T("load.day_ago"); h.Close(Tag.Span); h.Open(Tag.Span); h.T("load.now"); h.Close(Tag.Span); h.Close(Tag.Div);
         h.Close(Tag.Section);

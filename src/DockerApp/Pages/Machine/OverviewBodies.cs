@@ -73,7 +73,7 @@ public static class OverviewBodies
         var table = new El(Tag.Section,
             new El(Tag.Div, new El(Tag.Span, new Say("overview.stacks", ("n", view.Stacks.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)))), new El(Tag.Span).Class("grow"), new El(Tag.A, new T("overview.all_stacks")).Set(Attr.Href, "/stacks")).Class("dk-dpanel-h"),
             canWrite ? BulkBar.For("stacks") : new Text(""),
-            StackTable(view.Stacks, canWrite)).Class("panel").Class("table-panel").Class("ov-list").Class("dk-bulk");
+            StackTable(view.Stacks, canWrite), new EngineLine(view.At, view.Catalog)).Class("panel").Class("table-panel").Class("ov-list").Class("dk-bulk");
         dash.Add(new El(Tag.Div, table, new El(Tag.Div, new LookList(view.Look, view.Needs, canWrite)).Class("col")).Class("dash-main"));
         dash.Add(new El(Tag.Div,
             new LoadPanel("load.cpu", LoadUnit.Percent, view.History.GetValueOrDefault(LoadSeries.Cpu)),

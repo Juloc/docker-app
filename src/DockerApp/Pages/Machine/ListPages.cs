@@ -27,8 +27,7 @@ public sealed class ContainersPage(ReadContainers read) : Page
     {
         page.Title("containers.title").Sub("containers.sub");
         var region = new LiveRegion(LiveNames.RegionContainers, ContainersPart.Address(_state, _query), LiveNames.StreamMachine, ContainerBodies.List(_view, _canWrite));
-        page.Add(new El(Tag.Section, new ListBar("/containers", _query, "containers.search", _state is null ? [] : [("f", _state)], ContainerBodies.StateChips(_view, _state, _query)), _canWrite ? BulkBar.For("containers") : new Text(""), region).Class("panel").Class("table-panel").Class("dk-bulk"));
-        page.Add(new EngineLine(_view.At, _view.Catalog));
+        page.Add(new El(Tag.Section, new ListBar("/containers", _query, "containers.search", _state is null ? [] : [("f", _state)], ContainerBodies.StateChips(_view, _state, _query)), _canWrite ? BulkBar.For("containers") : new Text(""), region, new EngineLine(_view.At, _view.Catalog)).Class("panel").Class("table-panel").Class("dk-bulk"));
     }
 }
 
