@@ -25,11 +25,13 @@ Version **0.2.0-dev.6** on `dev` (base 2.0.0-dev.35, graphite accent). Work note
 - Learned: 20 minutes between two guarded updates of one stack; `save_stack_version` needs the RUNNING version as its base (`stale_base`); no tool for the update check (catalog off) or for history lines.
 - 0.2.0-dev.6 runs on the server. One log line about a missing Kerberos library of Npgsql (harmless, not checked whether older).
 
-## Next: the new interface (owner, 2026-12-08: "Umbau alles go")
+## The new interface (2026-12-09, by the UI rules A to D)
 
-- The rules are `docs/UI-RULES.md` in the UI Designer repository (dev); read them first. The owner: the interface is still worse than the old manager; the old manager goes off only when it is not.
-- Shell parts are the base's (B1 menu, B3 to B5 settings swap the menu and back at one place, C1 Explorer table, C6 side panel, D2 sticky pill): ask the base thread what it builds and when; do not build them here as stopgaps.
-- Order: mockups computer 1440 light and phone 375 dark of every page by A to D (UI Designer, `designer/src/live/`), shown to the owner without waiting, then build page by page on the base's parts. Pictures: 2 per page.
+- Built on base 2.0.0-dev.35 (decisions 82 to 84): the app's settings are areas of the settings menu (group "Docker"); one column and one save in the pill; the More page has the base's list rows; every list is the base's explorer table ("⋯" row menu, side panel on a row click, selection and main action in the pill, all columns in words); stack and container pages have one facts card and the actions in the pill.
+- The lists are no longer live (a redraw would lose ticks and search; decision 83). The overview stays live.
+- Pictures without Docker: `SHOTS_WAIT=25 dev/cloud-shots.sh <folder> <paths>` (fake engine, local PostgreSQL on 5433, Playwright).
+- Base gaps (worked around in `Components/ExplorerParts.cs` and `app.css`, to hand to base): `Column` has no width; `TableMenu`/`TablePanel` take only Guid ids and one menu for all rows; the selection form posts; no live explorer table; `SettingsGroup` cannot leave out its own save; the foot place cannot be an area; `b-dropdown` is inline; chips row and tab bar trip the overhang check at 375; `.page-back` beside the title on wide (B4).
+- Not checked: the walkthrough (no Docker in the cloud), the "⋯" menu and the pill in selection mode with script, Enter in forms with the pill button.
 
 ## Open
 
