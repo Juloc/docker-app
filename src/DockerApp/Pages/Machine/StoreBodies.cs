@@ -1,120 +1,109 @@
-using System.Globalization;
 using Base.Ui;
 
 namespace DockerApp.Machine;
 
-/// <summary>The bodies of the lists of the images and of the volumes: dense on a wide screen, the kit's two-line rows on a phone. An image has a button to fetch it again (a form) and one to remove it (the question first, slice 3b); a volume has one to make a copy and, when nothing uses it, one to delete it, each leading to its question (slices 3a, 3b). Words from the texts, values encoded.</summary>
+/// <summary>The explorer tables of the images and of the volumes (decision 424): the actions of a row are in its "⋯" (an image: fetch again, remove; a volume: make a copy, delete), each leading to its question (slices 3a, 3b); the state is a word. Words from the texts, values encoded.</summary>
 public static class StoreBodies
 {
-    private static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
-
-    private static IComponent Mono(string text) => new El(Tag.Span, new Text(text)).Class("mono");
-
-    /// <summary>The containers (links) that use something, with the first few and a count of the rest; "not used" for none.</summary>
-    private static IComponent Users(IReadOnlyList<UserOf> users, int show = 3)
-    {
-        if (users.Count == 0) return new El(Tag.Span, new T("store.unused")).Class("rm");
-        var all = new Sequence();
-        for (var i = 0; i < users.Count && i < show; i++)
-        {
-            if (i > 0) all.Add(new Text(", "));
-            all.Add(new El(Tag.A, new Text(users[i].Container)).Set(Attr.Href, "/containers/" + users[i].Container));
-        }
-        if (users.Count > show) all.Add(new El(Tag.Span, new Text(" +" + N(users.Count - show))).Class("rm"));
-        return all;
-    }
-
-    private static IComponent StackLinks(IEnumerable<string> stacks)
-    {
-        var all = new Sequence();
-        var first = true;
-        foreach (var s in stacks.Distinct().Order(StringComparer.Ordinal))
-        {
-            if (!first) all.Add(new Text(", "));
-            first = false;
-            all.Add(new El(Tag.A, s == StackMath.Apps ? new T("stack.apps") : new Text(s)).Set(Attr.Href, "/stacks/" + s));
-        }
-        return all;
-    }
-
-    private static IComponent Counted(DateTimeOffset? at) =>
-        at is { } when ? new El(Tag.P, new T("store.counted"), new Text(" "), new AgoText(when)).Class("muted") : new Text("");
-
-    private static IComponent SizeOf(long bytes) => new Written((ref Html h) => bytes >= 0 ? Fmt.Bytes(ref h, bytes) : "–");
-
     // ------------------------------------------------------------------ images
 
-    public static IComponent Images(ImagesView v, bool canWrite)
+    private static string PanelHref(string list, string path) => list + "?" + TablePanel<ImageLine>.Query + "=" + RowIds.Of(path);
+
+    private static void ImageName(ref Html h, ImageLine l)
     {
-        var body = new Sequence();
-        foreach (var p in OverviewBodies.Problems(v.Error, v.Lines.Count > 0, CatalogState.Ok)) body.Add(p);
-        if (v.Lines.Count == 0)
-        {
-            if (v.Error is null) body.Add(new EmptyState(Ic.Search, "images.none", "images.none.text"));
-            return body;
-        }
-        DenseCol[] columns =
-        [
-            new("col.digest", PhoneHide: true), new("col.size", Num: true), new("col.age", PhoneHide: true), new("col.created", PhoneHide: true, Wide: true), new("col.used_by", PhoneHide: true), new("col.flag", PhoneHide: true),
-        ];
-        body.Add(new DenseTable<ImageLine>("images.label", "col.repository", columns, v.Lines, l => ImageRow(l, canWrite), actions: canWrite, tickForm: canWrite ? BulkBar.FormId("images") : null));
-        body.Add(Counted(v.CountedAt));
-        return body;
+        if (l.Dangling) { h.T("images.dangling_name"); return; }
+        h.Text(l.Image.Tags[0]);
+        if (l.Image.Tags.Count > 1) { h.Open(Tag.Span); h.Class("rm"u8); h.Text(" +"); h.Num(l.Image.Tags.Count - 1); h.Close(Tag.Span); }
     }
 
-    private static DenseRow ImageRow(ImageLine l, bool canWrite)
+    // the columns of the images (UI-17, UI-18): the state is a word (in use, unused, dangling); a click on the name opens the panel (an image has no page of its own)
+    private static readonly Column<ImageLine>[] ImageColumns =
+    [
+        new("col.repository", static (ref Html h, ImageLine l) => ImageName(ref h, l)) { Link = static (ref Html h, ImageLine l) => h.Set(Attr.Href, PanelHref("/images", ListPanels.ImagePath(Explorer.Hex(l.Image.Id)))), SortKey = "name" },
+        new("col.state", static (ref Html h, ImageLine l) =>
+        {
+            if (l.Dangling) StateTag.Write(ref h, "warn", "images.dangling");
+            else if (l.UsedBy.Count > 0) StateTag.Write(ref h, "ok", "store.in_use");
+            else StateTag.Write(ref h, "hidden", "store.unused", null, "pause");
+        }),
+        new("col.digest", static (ref Html h, ImageLine l) => { var d = Explorer.Hex(l.Image.Fingerprints.Count > 0 ? l.Image.Fingerprints[0] : l.Image.Id); h.Open(Tag.Span); h.Class("mono"u8); h.Text(d[..Math.Min(12, d.Length)]); h.Close(Tag.Span); }) { From = ColumnFrom.L, PhoneHide = true },
+        new("col.size", static (ref Html h, ImageLine l) => h.Text(Fmt.Bytes(ref h, l.Image.Size))) { End = true, SortKey = "size" },
+        new("col.age", static (ref Html h, ImageLine l) => h.Ago(MachineBuild.Time(l.Image.Created) ?? default)) { From = ColumnFrom.M, PhoneHide = true, SortKey = "age" },
+        new("col.used_by", static (ref Html h, ImageLine l) => UsersText(ref h, l.UsedBy)) { From = ColumnFrom.L, PhoneHide = true },
+    ];
+
+    private static void UsersText(ref Html h, IReadOnlyList<UserOf> users)
     {
-        var i = l.Image;
-        IComponent name = l.Dangling ? new T("images.dangling_name") : new Text(i.Tags[0]);
-        if (!l.Dangling && i.Tags.Count > 1) name = new Sequence().Add(name).Add(new El(Tag.Span, new Text(" +" + N(i.Tags.Count - 1))).Class("rm"));
-        var hex = i.Id.Replace("sha256:", "");
-        var digest = (i.Fingerprints.Count > 0 ? i.Fingerprints[0] : i.Id).Replace("sha256:", "");
-        var created = MachineBuild.Time(i.Created);
-        var flag = l.Dangling ? StackTags.Of(new StackTag("warn", "images.dangling", "alert")) : (IComponent)new Text("");
-        var phoneTag = l.Dangling ? flag : l.UsedBy.Count > 0 ? StackTags.Of(new StackTag("ok", "store.in_use", "check-circle")) : StackTags.Of(new StackTag("off", "store.unused", "pause"));
-        return new DenseRow(null, name, [Mono(digest[..Math.Min(12, digest.Length)]), SizeOf(i.Size), new AgoText(created), created is { } at ? new Moment(at) : new Text("–"), Users(l.UsedBy), flag], canWrite ? new ImageActions(hex, !l.Dangling) : null, phoneTag,
-            new Written((ref Html h) => Fmt.Bytes(ref h, i.Size) + " · " + digest[..Math.Min(8, digest.Length)]), Tick: canWrite ? hex : null);
+        if (users.Count == 0) { h.T("store.unused"); return; }
+        h.Text(string.Join(", ", users.Take(3).Select(u => u.Container)));
+        if (users.Count > 3) { h.Text(" +"); h.Num(users.Count - 3); }
     }
+
+    public static readonly IReadOnlyDictionary<string, Func<ImageLine, IComparable>> ImageSorts = new Dictionary<string, Func<ImageLine, IComparable>>
+    {
+        ["name"] = l => l.Dangling ? "" : l.Image.Tags[0], ["size"] = l => l.Image.Size, ["age"] = l => l.Image.Created ?? "",
+    };
+
+    public static readonly IReadOnlyDictionary<string, string> ImageSortKeys = ImageSorts.Keys.ToDictionary(k => k, k => k);
+
+    private static readonly TableMenu<ImageLine> ImageMenu = new(static l => RowIds.Of(ListPanels.ImagePath(Explorer.Hex(l.Image.Id))),
+        MenuItem.Link("act.pull", "/go/" + TableMenu<ImageLine>.IdMark + "/pull", "download"),
+        MenuItem.Separator(),
+        MenuItem.Link("act.remove", "/go/" + TableMenu<ImageLine>.IdMark + "/remove", Ic.Trash, danger: true));
+
+    public static TableSelection<ImageLine> ImageSelection() => new("/bulk/images/ask", "t", static (ref Html h, ImageLine l) => h.Set(Attr.Value, Explorer.Hex(l.Image.Id)),
+        new BulkAction("act.remove", "remove", Ic.Trash, ButtonKind.QuietDanger), new BulkAction("act.pull", "pull", "download"));
+
+    public static IComponent ImageExplorer(IReadOnlyList<ImageLine> lines, bool canWrite, IComponent empty, Guid? open, IComponent head, IComponent foot, TableSort sort, TableSelection<ImageLine>? selection) =>
+        new Table<ImageLine>(lines, ImageColumns, "images.none")
+        {
+            LabelKey = "images.label", Explorer = true, Key = "images", Head = head, Foot = foot, Sort = sort, Selection = selection, Empty = empty,
+            Panel = new TablePanel<ImageLine>("/panels/images/", "", static l => RowIds.Of(ListPanels.ImagePath(Explorer.Hex(l.Image.Id)))) { IsOpen = l => RowIds.Of(ListPanels.ImagePath(Explorer.Hex(l.Image.Id))) == open },
+            RowMenu = canWrite ? ImageMenu : null,
+        };
 
     // ------------------------------------------------------------------ volumes
 
     /// <summary>A page of the volumes list: a long list is cut after this many rows and goes on with "Next" (a cursor: the name of the last row shown).</summary>
-    private const int VolumePage = 80;
+    public const int VolumePage = 80;
 
-    public static IComponent Volumes(VolumesView v, bool canWrite, string? after = null, string? query = null)
-    {
-        var body = new Sequence();
-        foreach (var p in OverviewBodies.Problems(v.Error, v.Lines.Count > 0, CatalogState.Ok)) body.Add(p);
-        if (v.Space is { Warn: true } space) body.Add(new Notice("warn", new Say("copies.warn", ("percent", N(space.UsedPercent)))));
-        if (v.Lines.Count == 0)
+    private static readonly Column<VolumeLine>[] VolumeColumns =
+    [
+        new("col.name", static (ref Html h, VolumeLine l) => h.Text(l.Volume.Name)) { Link = static (ref Html h, VolumeLine l) => h.Set(Attr.Href, PanelHref("/volumes", ListPanels.VolumePath(l.Volume.Name))), SortKey = "name" },
+        new("col.state", static (ref Html h, VolumeLine l) =>
         {
-            if (v.Error is null) body.Add(new EmptyState(Ic.Search, "volumes.none", "volumes.none.text"));
-            return body;
-        }
-        DenseCol[] columns =
-        [
-            new("col.size", Num: true), new("col.stack", PhoneHide: true), new("col.used_by", PhoneHide: true), new("col.last_copy", PhoneHide: true), new("col.driver", PhoneHide: true, Wide: true), new("col.mountpoint", PhoneHide: true, Wide: true),
-        ];
-        var lines = v.Lines;
-        if (after is not null && lines.ToList().FindIndex(l => l.Volume.Name == after) is >= 0 and var at) lines = [.. lines.Skip(at + 1)];
-        string? next = null;
-        if (lines.Count > VolumePage) { lines = [.. lines.Take(VolumePage)]; next = "/volumes?after=" + Uri.EscapeDataString(lines[^1].Volume.Name) + (string.IsNullOrWhiteSpace(query) ? "" : "&q=" + Uri.EscapeDataString(query)); }
-        body.Add(new DenseTable<VolumeLine>("volumes.label", "col.name", columns, lines, l => VolumeRow(l, canWrite), actions: canWrite, tickForm: canWrite ? BulkBar.FormId("volumes") : null));
-        body.Add(new Pager(next));
-        body.Add(Counted(v.CountedAt));
-        if (canWrite && v.Space is { Configured: false }) body.Add(new El(Tag.P, new T("copies.no_dir")).Class("muted"));
-        return body;
-    }
+            if (l.UsedBy.Count == 0) StateTag.Write(ref h, "hidden", "store.unused", null, "pause"); else StateTag.Write(ref h, "ok", "store.in_use");
+        }),
+        new("col.size", static (ref Html h, VolumeLine l) => { if (l.Volume.Size >= 0) h.Text(Fmt.Bytes(ref h, l.Volume.Size)); else h.Text("–"); }) { End = true, SortKey = "size" },
+        new("col.stack", static (ref Html h, VolumeLine l) => { if (l.Stack is { } s) { if (s == StackMath.Apps) h.T("stack.apps"); else h.Text(s); } else h.Text("–"); }) { From = ColumnFrom.M, PhoneHide = true },
+        new("col.used_by", static (ref Html h, VolumeLine l) => UsersText(ref h, l.UsedBy)) { From = ColumnFrom.L, PhoneHide = true },
+        new("col.last_copy", static (ref Html h, VolumeLine l) => { if (l.LastCopy is { } at) h.Ago(at); else h.Text("–"); }) { From = ColumnFrom.L, PhoneHide = true },
+        new("col.driver", static (ref Html h, VolumeLine l) => h.Text(l.Volume.Driver ?? "–")) { From = ColumnFrom.Xl, PhoneHide = true },
+    ];
 
-    private static DenseRow VolumeRow(VolumeLine l, bool canWrite)
+    public static readonly IReadOnlyDictionary<string, Func<VolumeLine, IComparable>> VolumeSorts = new Dictionary<string, Func<VolumeLine, IComparable>>
     {
-        var vol = l.Volume;
-        var unused = l.UsedBy.Count == 0;
-        var phoneTag = unused ? StackTags.Of(new StackTag("off", "store.unused", "pause")) : (IComponent)StackTags.Of(new StackTag("ok", "store.in_use", "check-circle"));
-        IComponent stack = l.Stack is { } s ? StackLinks([s]) : new Text("–");
-        return new DenseRow(null, new Text(vol.Name),
-            [SizeOf(vol.Size), stack, Users(l.UsedBy), new AgoText(l.LastCopy), vol.Driver is { } d ? new Text(d) : new Text("–"), vol.Mountpoint is { } m ? Mono(m) : new Text("–")],
-            canWrite ? new VolumeActions(vol.Name, l.CanDelete) : null, phoneTag,
-            new Written((ref Html h) => (vol.Size >= 0 ? Fmt.Bytes(ref h, vol.Size) : "–") + (l.Stack is { } st ? " · " + st : "")), Tick: canWrite ? vol.Name : null);
-    }
+        ["name"] = l => l.Volume.Name, ["size"] = l => l.Volume.Size,
+    };
+
+    public static readonly IReadOnlyDictionary<string, string> VolumeSortKeys = VolumeSorts.Keys.ToDictionary(k => k, k => k);
+
+    private static readonly TableMenu<VolumeLine> VolumeMenu = new(static l => RowIds.Of(ListPanels.VolumePath(l.Volume.Name)),
+        MenuItem.Link("act.copy", "/go/" + TableMenu<VolumeLine>.IdMark + "/copy", "copy"),
+        MenuItem.Separator(),
+        MenuItem.Link("act.delete", "/go/" + TableMenu<VolumeLine>.IdMark + "/delete", Ic.Trash, danger: true));
+
+    public static TableSelection<VolumeLine> VolumeSelection() => new("/bulk/volumes/ask", "t", static (ref Html h, VolumeLine l) => h.Set(Attr.Value, l.Volume.Name), new BulkAction("act.copy", "copy", "copy"));
+
+    public static IComponent VolumeExplorer(IReadOnlyList<VolumeLine> lines, bool canWrite, IComponent empty, Guid? open, IComponent head, IComponent foot, TableSort sort, TableSelection<VolumeLine>? selection) =>
+        new Table<VolumeLine>(lines, VolumeColumns, "volumes.none")
+        {
+            LabelKey = "volumes.label", Explorer = true, Key = "volumes", Head = head, Foot = foot, Sort = sort, Selection = selection, Empty = empty,
+            Panel = new TablePanel<VolumeLine>("/panels/volumes/", "", static l => RowIds.Of(ListPanels.VolumePath(l.Volume.Name))) { IsOpen = l => RowIds.Of(ListPanels.VolumePath(l.Volume.Name)) == open },
+            RowMenu = canWrite ? VolumeMenu : null,
+        };
+
+    /// <summary>The line of the foot: when the images or the volumes were last counted.</summary>
+    public static IComponent Counted(DateTimeOffset? at) =>
+        at is { } when ? new El(Tag.P, new T("store.counted"), new Text(" "), new AgoText(when)).Class("muted") : new Text("");
 }

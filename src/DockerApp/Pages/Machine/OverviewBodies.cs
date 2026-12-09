@@ -33,28 +33,48 @@ public static class OverviewBodies
 
     private static IComponent Name(StackLine l) => l.Name == StackMath.Apps ? new T("stack.apps") : new Text(l.Name);
 
-    /// <summary>The stacks as a dense table. <paramref name="canWrite"/> shows the buttons of a row (restart, stop or start) for a person who may write; they stay out of the core's and of the app's own stacks.</summary>
-    public static IComponent StackTable(IReadOnlyList<StackLine> stacks, bool canWrite)
-    {
-        DenseCol[] columns =
-        [
-            new("col.kind"), new("col.state"), new("col.containers", Num: true), new("col.cpu", Num: true, PhoneHide: true), new("col.ram", Num: true, PhoneHide: true),
-            new("col.update", PhoneHide: true), new("col.address", PhoneHide: true, Wide: true),
-        ];
-        return new DenseTable<StackLine>("stacks.label", "col.name", columns, stacks, l => Row(l, canWrite), actions: canWrite, tickForm: canWrite ? BulkBar.FormId("stacks") : null);
-    }
+    private static string Href(StackLine l) => "/stacks/" + Uri.EscapeDataString(l.Name);
 
-    private static DenseRow Row(StackLine l, bool canWrite)
+    // the columns of the stacks (UI-17, UI-18): the name leads to the stack's page and is plain text, the state is a tag in words, the numbers stand to the right; on a phone the second line has the state and how many containers run
+    private static readonly Column<StackLine>[] StackColumns =
+    [
+        new("col.name", static (ref Html h, StackLine l) => { if (l.Name == StackMath.Apps) h.T("stack.apps"); else h.Text(l.Name); }) { Link = static (ref Html h, StackLine l) => h.Set(Attr.Href, Href(l)), SortKey = "name" },
+        new("col.kind", static (ref Html h, StackLine l) => h.T(KindKey(l.Kind))) { From = ColumnFrom.M, PhoneHide = true, SortKey = "kind" },
+        new("col.state", static (ref Html h, StackLine l) => StackTags.Write(ref h, l.Tag)),
+        new("col.containers", static (ref Html h, StackLine l) => { h.Num(l.Running); h.Text("/"); h.Num(l.Total); }) { End = true, SortKey = "containers" },
+        new("col.cpu", static (ref Html h, StackLine l) => h.Text(Fmt.Percent(ref h, l.Cpu))) { End = true, From = ColumnFrom.M, PhoneHide = true, SortKey = "cpu" },
+        new("col.ram", static (ref Html h, StackLine l) => h.Text(Fmt.Bytes(ref h, l.Mem))) { End = true, From = ColumnFrom.M, PhoneHide = true, SortKey = "ram" },
+        new("col.update", static (ref Html h, StackLine l) => new UpdateHint(l.Update).Write(ref h)) { From = ColumnFrom.L, PhoneHide = true },
+        new("col.address", static (ref Html h, StackLine l) => { if (l.Address is { } a) { h.Open(Tag.Span); h.Class("mono"u8); h.Text(a); h.Close(Tag.Span); } }) { From = ColumnFrom.Xl, PhoneHide = true },
+    ];
+
+    public static readonly IReadOnlyDictionary<string, Func<StackLine, IComparable>> StackSorts = new Dictionary<string, Func<StackLine, IComparable>>
     {
-        var count = new Text(l.Running + "/" + l.Total);
-        IComponent address = l.Address is { } a ? new El(Tag.Span, new Text(a)).Class("mono") : new Text("");
-        var mem = new Written((ref Html h) => Fmt.Bytes(ref h, l.Mem));
-        var phoneTag = l.Tag.Kind == "ok" && l.Update is not null ? new UpdateHint(l.Update) : (IComponent)StackTags.Of(l.Tag);
-        return new DenseRow("/stacks/" + l.Name, Name(l),
-            [new El(Tag.Span, new T(KindKey(l.Kind))).Class("dk-kind"), StackTags.Of(l.Tag), count, new Written((ref Html h) => Fmt.Percent(ref h, l.Cpu)), mem, new UpdateHint(l.Update), address],
-            l.CanAct && canWrite ? new RowActions("/stacks/" + l.Name, l.Running > 0) : null, phoneTag,
-            Dots(new T(KindKey(l.Kind)), new Counted("machine.n_containers", l.Total), new Written((ref Html h) => h.Plain("col.ram") + " " + Fmt.Bytes(ref h, l.Mem))), Tick: l.CanAct && canWrite ? l.Name : null);
-    }
+        ["name"] = l => l.Name, ["kind"] = l => l.Kind, ["containers"] = l => l.Running, ["cpu"] = l => l.Cpu, ["ram"] = l => l.Mem,
+    };
+
+    /// <summary>The names the sort keys of the stacks have.</summary>
+    public static readonly IReadOnlyDictionary<string, string> StackSortKeys = StackSorts.Keys.ToDictionary(k => k, k => k);
+
+    private static readonly TableMenu<StackLine> StackMenuRead = new(static l => RowIds.Of(ListPanels.StackPath(l.Name)), MenuItem.Link("row.open", "/go/" + TableMenu<StackLine>.IdMark + "/page", Ic.Eye));
+
+    private static readonly TableMenu<StackLine> StackMenuWrite = new(static l => RowIds.Of(ListPanels.StackPath(l.Name)),
+        MenuItem.Link("row.open", "/go/" + TableMenu<StackLine>.IdMark + "/page", Ic.Eye),
+        MenuItem.Separator(),
+        MenuItem.Link("act.restart", "/go/" + TableMenu<StackLine>.IdMark + "/restart", Ic.Refresh),
+        MenuItem.Link("act.stop", "/go/" + TableMenu<StackLine>.IdMark + "/stop", "power"),
+        MenuItem.Post("act.start", "/go/" + TableMenu<StackLine>.IdMark + "/start", "bolt"));
+
+    /// <summary>The stacks as the base's explorer table (decision 424): the row's actions in the one "⋯", a click on a row opens its panel, the ticked rows are acted on from the pill. Choosing and the bar are the page's own (<paramref name="head"/>, <paramref name="selection"/>).</summary>
+    public static Table<StackLine> StackExplorer(IReadOnlyList<StackLine> stacks, bool canWrite, IComponent empty, Guid? open = null, IComponent? head = null, IComponent? foot = null, TableSort? sort = null, TableSelection<StackLine>? selection = null) => new(stacks, StackColumns, "stacks.none")
+    {
+        LabelKey = "stacks.label", Explorer = true, Key = "stacks", Head = head, Foot = foot, Sort = sort, Selection = selection, Empty = empty,
+        Panel = new TablePanel<StackLine>("/panels/stacks/", "", static l => RowIds.Of(ListPanels.StackPath(l.Name))) { IsOpen = l => RowIds.Of(ListPanels.StackPath(l.Name)) == open },
+        RowMenu = canWrite ? StackMenuWrite : StackMenuRead,
+    };
+
+    public static TableSelection<StackLine> StackSelection() => new("/bulk/stacks/ask", "t", static (ref Html h, StackLine l) => h.Set(Attr.Value, l.Name),
+        new BulkAction("act.restart", "restart", Ic.Refresh), new BulkAction("act.stop", "stop", "power"), new BulkAction("act.start", "start", "bolt")) { Choosable = static l => l.CanAct };
 
     // ------------------------------------------------------------------ the first page
 
@@ -72,8 +92,7 @@ public static class OverviewBodies
         dash.Add(new StatusStrip(view.Strip));
         var table = new El(Tag.Section,
             new El(Tag.Div, new El(Tag.Span, new Say("overview.stacks", ("n", view.Stacks.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)))), new El(Tag.Span).Class("grow"), new El(Tag.A, new T("overview.all_stacks")).Set(Attr.Href, "/stacks")).Class("dk-dpanel-h"),
-            canWrite ? BulkBar.For("stacks") : new Text(""),
-            StackTable(view.Stacks, canWrite), new EngineLine(view.At, view.Catalog)).Class("panel").Class("table-panel").Class("ov-list").Class("dk-bulk");
+            StackExplorer(view.Stacks, canWrite, new EmptyState(Ic.Search, "stacks.none", "stacks.none.text"), foot: new El(Tag.Div, new EngineLine(view.At, view.Catalog)).Class("table-foot-row"))).Class("ov-list");
         dash.Add(new El(Tag.Div, table, new El(Tag.Div, new LookList(view.Look, view.Needs, canWrite)).Class("col")).Class("dash-main"));
         dash.Add(new El(Tag.Div,
             new LoadPanel("load.cpu", LoadUnit.Percent, view.History.GetValueOrDefault(LoadSeries.Cpu)),
@@ -110,20 +129,6 @@ public static class OverviewBodies
         return new FilterChips("stacks.filter", [.. chips]);
     }
 
-    /// <summary>The body of the list under its bar: the notices and the table, or the words that nothing fits.</summary>
-    public static IComponent StackList(OverviewView view, bool canWrite)
-    {
-        var body = new Sequence();
-        foreach (var p in Problems(view.Error, view.Stacks.Count > 0, view.Catalog)) body.Add(p);
-        if (view.Stacks.Count == 0)
-        {
-            body.Add(view.Error is null ? new EmptyState(Ic.Search, "stacks.none", "stacks.none.text") : new Text(""));
-            return body;
-        }
-        body.Add(StackTable(view.Stacks, canWrite));
-        return body;
-    }
-
     // ------------------------------------------------------------------ one stack
 
     private static IComponent Panel(string titleKey, params IComponent[] inner) =>
@@ -143,13 +148,15 @@ public static class OverviewBodies
         if (line.Update is not null) sum.Add(new UpdateHint(line.Update));
         body.Add(sum.Class("dk-sum"));
 
-        DenseCol[] columns = [new("col.image"), new("col.state"), new("col.health", PhoneHide: true), new("col.cpu", Num: true, PhoneHide: true), new("col.ram", Num: true, PhoneHide: true)];
-        var containers = new DenseTable<ContainerRow>("stack.containers", "col.name", columns, d.Stack.Containers, c => ContainerRowOf(c, d, canWrite), actions: canWrite);
+        var canAct = canWrite && !d.Line.Protected && d.Stack.Name != StackMath.Apps;
+        var lines = d.Stack.Containers.Select(c => new ContainerLine(c, d.Stack.Name, Attention.TagOf(c), d.Load.GetValueOrDefault(c.Name), canAct)).ToList();
+        var containers = ContainerBodies.Explorer(lines, d.Host, canWrite && canAct, new EmptyState(Ic.Search, "containers.none", "containers.none.text"), null,
+            new El(Tag.Div, new El(Tag.B, new T("stack.containers"))).Class("table-bar-head"), null, null, null, false, "stack-containers");
         var main = new El(Tag.Div).Class("stack");
         // what needs a look in this stack, when anything does: the containers that are not in order and what Docker told (slice 7)
         var look = d.Stack.Containers.Select(c => (c, r: Attention.ReasonOf(c))).Where(x => x.r is not null).Select(x => new LookItem(d.Stack.Name, x.c, x.r!.Value)).ToList();
         if (look.Count > 0 || d.Needs.Count > 0) main.Add(new LookList(look, d.Needs, canWrite));
-        main.Add(Panel("stack.containers", containers));
+        main.Add(containers);
         if (d.Volumes.Count > 0)
         {
             DenseCol[] vcols = [new("col.size", Num: true), new("col.used_by", Num: true)];
@@ -165,17 +172,6 @@ public static class OverviewBodies
                 : new El(Tag.P, new T("stack.not_adopted")).Class("quiet"))).Class("stack");
         body.Add(new El(Tag.Div, main, side).Class("dk-grid"));
         return body;
-    }
-
-    private static DenseRow ContainerRowOf(ContainerRow c, StackDetail d, bool canWrite)
-    {
-        var load = d.Load.GetValueOrDefault(c.Name);
-        var tag = Attention.TagOf(c);
-        IComponent image = new El(Tag.Span, new Text(Display.ShortImage(c.Image) + (c.Fingerprints.Count > 0 ? "@" + c.Fingerprints[0].Replace("sha256:", "")[..Math.Min(8, c.Fingerprints[0].Replace("sha256:", "").Length)] : ""))).Class("mono");
-        IComponent cpu = load is null ? new Text("–") : new Written((ref Html h) => Fmt.Percent(ref h, StackMath.CpuShare(load, d.Host)));
-        IComponent mem = load is null ? new Text("–") : new Written((ref Html h) => Fmt.Bytes(ref h, load.MemUsed));
-        return new DenseRow("/containers/" + c.Name, new Text(c.Name), [image, StackTags.Of(tag), new T(Display.HealthKey(c.Health)), cpu, mem],
-            canWrite && !d.Line.Protected && d.Stack.Name != StackMath.Apps ? new RowActions("/containers/" + c.Name, c.Running, removable: true) : null, StackTags.Of(tag), new Text(Display.ShortImage(c.Image)));
     }
 
     /// <summary>The last lines of one container's log, as the part of the page that arrives after it.</summary>

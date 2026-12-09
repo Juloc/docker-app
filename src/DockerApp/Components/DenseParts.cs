@@ -51,6 +51,13 @@ public static class StackTags
         return tag.Count > 0 ? new CountedTag(state, tag) : new Base.Ui.StateTag(state) { TextKey = tag.TextKey, Icon = tag.Icon };
     }
 
+    /// <summary>The tag straight into the writer, for a cell of an explorer table: the base's <c>StateTag.Write</c> (one width, a word and an icon), or the counted tag.</summary>
+    public static void Write(ref Html h, StackTag tag)
+    {
+        var state = tag.Kind switch { "ok" => "ok", "warn" => "warn", "danger" => "blocked", _ => "hidden" };
+        if (tag.Count > 0) new CountedTag(state, tag).Write(ref h); else Base.Ui.StateTag.Write(ref h, state, tag.TextKey, null, tag.Icon);
+    }
+
     private sealed class CountedTag(string state, StackTag tag) : IComponent
     {
         public void Write(ref Html h)
@@ -70,25 +77,6 @@ public sealed class UpdateHint(string? latest) : IComponent
     {
         if (latest is null) { h.Open(Tag.Span); h.Class("rm"u8); h.T("table.current"); h.Close(Tag.Span); return; }
         h.Open(Tag.Span); h.Class("dk-up"u8); Icon.Write(ref h, "up"); h.Text(latest); h.Close(Tag.Span);
-    }
-}
-
-/// <summary>
-/// The buttons of a row (restart, and stop or start, and for a stopped container remove). Start is a small icon button that is a form of its own with the session's token (SEC-04) and posts <c>do=start</c> to <paramref name="action"/>, the address of the stack or the
-/// container; restart and stop are links to the page of that address that asks first (<c>/confirm/restart</c>, <c>/confirm/stop</c>: decisions 52 and 53, one click and one question). Works without script. Written for a wide screen; a phone
-/// reaches the actions through the page of the row.
-/// </summary>
-public sealed class RowActions(string action, bool running, bool removable = false) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.Span); h.Class("dk-acts"u8);
-        new LinkButton(action + "/confirm/restart", "act.restart", ButtonKind.Quiet) { IconName = "refresh", IconOnly = true }.Write(ref h);
-        if (running) new LinkButton(action + "/confirm/stop", "act.stop", ButtonKind.Quiet) { IconName = "power", IconOnly = true }.Write(ref h);
-        else PostButton.Write(ref h, action, "act.start", ButtonKind.Quiet, "bolt", true, [("do", "start")]);
-        // a stopped container of its own can be removed (slice 3a: its question names what is lost); a stack's row has no such button
-        if (removable && !running) new LinkButton(action + "/confirm/remove", "act.remove", ButtonKind.Quiet) { IconName = "trash", IconOnly = true }.Write(ref h);
-        h.Close(Tag.Span);
     }
 }
 
@@ -120,27 +108,20 @@ public sealed class AgoText(DateTimeOffset? at) : IComponent
 /// <summary>A column of a <see cref="DenseTable{T}"/>: its header text, whether it is a number (right), whether a phone leaves it out, and whether only a wide screen (1024 px and more) shows it.</summary>
 public readonly record struct DenseCol(string HeaderKey, bool Num = false, bool PhoneHide = false, bool Wide = false);
 
-/// <summary>One row of a <see cref="DenseTable{T}"/>: the link (none: the name stands plain) and name of its first cell, the other cells in the order of the columns, the actions cell, and what a phone shows instead of the cells (a tag at the right and a line of words under the name). A row whose first cell is a time says what it is on a phone in <c>PhoneTitle</c> (the history). <c>Tick</c> is the value of the row's tick box (the name it is chosen by); null leaves the cell empty (a row that no verb of the bar may act on).</summary>
-public sealed record DenseRow(string? Href, IComponent Name, IComponent[] Cells, IComponent? Actions, IComponent? PhoneTag, IComponent? PhoneLine, IComponent? PhoneTitle = null, string? Tick = null);
+/// <summary>One row of a <see cref="DenseTable{T}"/>: the link (none: the name stands plain) and name of its first cell, the other cells in the order of the columns, the actions cell, and what a phone shows instead of the cells (a tag at the right and a line of words under the name). A row whose first cell is a time says what it is on a phone in <c>PhoneTitle</c> (the history).</summary>
+public sealed record DenseRow(string? Href, IComponent Name, IComponent[] Cells, IComponent? Actions, IComponent? PhoneTag, IComponent? PhoneLine, IComponent? PhoneTitle = null);
 
 /// <summary>
 /// A dense table (no data-label on the cells: a phone shows only the two-line row, so they were weight on a long list): small rows, many columns, every second row tinted (no lines). Under 600 px a row is the kit's two-line row: the name with its tag, and one muted line. The first column is the name (a link); the columns that follow are
 /// <paramref name="columns"/>; the last cell is the row's actions. <paramref name="rows"/> are made by <paramref name="make"/>. A STOPGAP (CODE-07).
 /// </summary>
-public sealed class DenseTable<T>(string labelKey, string nameHeaderKey, DenseCol[] columns, IReadOnlyList<T> rows, Func<T, DenseRow> make, bool actions = true, string? tickForm = null) : IComponent
+public sealed class DenseTable<T>(string labelKey, string nameHeaderKey, DenseCol[] columns, IReadOnlyList<T> rows, Func<T, DenseRow> make, bool actions = true) : IComponent
 {
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Class("table-wrap"u8);
         h.Open(Tag.Table); h.Class("table"u8); h.Class("dense"u8); h.Class("cards"u8); h.Class("tight"u8); h.Class("m2t"u8); h.AttrT(Attr.AriaLabel, labelKey);
         h.Open(Tag.Thead); h.Open(Tag.Tr);
-        if (tickForm is not null)
-        {
-            // the box that ticks every row is for script only: it is written hidden, and the script of the list shows it (a box that does nothing without script would only mislead)
-            h.Open(Tag.Th); h.Class("c-sel"u8); h.Class("dk-x"u8); h.Set(Attr.Scope, "col");
-            h.Open(Tag.Input); h.Class("dk-chk"u8); h.Set(Attr.Type, "checkbox"); h.Flag(Attr.Hidden); h.Set(DataAll, ""); h.AttrT(Attr.AriaLabel, "bulk.all");
-            h.Close(Tag.Th);
-        }
         h.Open(Tag.Th); h.Set(Attr.Scope, "col"); h.T(nameHeaderKey); h.Close(Tag.Th);
         foreach (var c in columns)
         {
@@ -153,12 +134,6 @@ public sealed class DenseTable<T>(string labelKey, string nameHeaderKey, DenseCo
         {
             var row = make(item);
             h.Open(Tag.Tr);
-            if (tickForm is not null)
-            {
-                h.Open(Tag.Td); h.Class("c-sel"u8); h.Class("dk-x"u8);
-                if (row.Tick is not null) { h.Open(Tag.Input); h.Class("dk-chk"u8); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, "t"); h.Set(Attr.Value, row.Tick); h.Set(Attr.FormId, tickForm); h.AttrT(Attr.AriaLabel, "bulk.select"); }
-                h.Close(Tag.Td);
-            }
             h.Open(Tag.Td); h.Class("c-name"u8);
             if (row.Href is not null) { h.Open(Tag.A); h.Set(Attr.Href, row.Href); }
             if (row.PhoneTitle is not null) { h.Open(Tag.Span); h.Class("m-orig"u8); row.Name.Write(ref h); h.Close(Tag.Span); }
@@ -184,8 +159,6 @@ public sealed class DenseTable<T>(string labelKey, string nameHeaderKey, DenseCo
         }
         h.Close(Tag.Tbody); h.Close(Tag.Table); h.Close(Tag.Div);
     }
-
-    private static readonly Attr DataAll = Attr.Data("all");
 
     private static void Classes(ref Html h, DenseCol c)
     {
@@ -342,62 +315,5 @@ public sealed class LookList(IReadOnlyList<LookItem> items, NeedList needs, bool
         }
         h.Close(Tag.Ul);
         h.Close(Tag.Section);
-    }
-}
-
-/// <summary>
-/// The bar of the rows that are ticked (slice 3b, decision 70), over a list whose rows have a tick box: it shows on a wide screen once a box is ticked (a rule of <c>Assets/app.css</c> asks the page which boxes are ticked, so it needs no script) with the count and one
-/// button for each verb. The boxes and the buttons belong to a form that only asks (method get): it takes the ticked names to the page <c>/bulk/&lt;kind&gt;</c> that lists every target and what happens before anything is done. A STOPGAP (CODE-07).
-/// </summary>
-public sealed class BulkBar(string kind, params (string Verb, string TextKey, string Icon)[] verbs) : IComponent
-{
-    public static string FormId(string kind) => "bulk-" + kind;
-
-    /// <summary>The bar of a list: the verbs of its kind (<see cref="DockerApp.Batches.BulkRules.Verbs"/>) with their words and icons.</summary>
-    public static BulkBar For(string kind) => kind switch
-    {
-        "images" => new BulkBar(kind, ("remove", "act.remove", "trash"), ("pull", "act.pull", "download")),
-        "volumes" => new BulkBar(kind, ("copy", "act.copy", "copy")),
-        "updates" => new BulkBar(kind, ("update", "upd.now", "upload")),
-        _ => new BulkBar(kind, ("restart", "act.restart", "refresh"), ("stop", "act.stop", "power"), ("start", "act.start", "bolt")),
-    };
-
-    public void Write(ref Html h)
-    {
-        h.Use("p/Ticks.js");
-        new Form(kind == "updates" ? "/updates/run" : "/bulk/" + kind) { Id = FormId(kind), Get = true, Layout = "" }.Write(ref h);
-        h.Open(Tag.Div); h.Class("dk-sel"u8); h.Set(Attr.Role, "toolbar"); h.AttrT(Attr.AriaLabel, "bulk.label");
-        h.Open(Tag.Span); h.Class("dk-sel-n"u8); h.Open(Tag.B); h.Close(Tag.B); h.Text(" "); h.T("bulk.selected"); h.Close(Tag.Span);
-        foreach (var (verb, key, icon) in verbs)
-        {
-            h.Open(Tag.Button); h.Class("btn"u8); h.Class("sm"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.FormId, FormId(kind)); h.Set(Attr.NameOf, "do"); h.Set(Attr.Value, verb);
-            Icon.Write(ref h, icon); h.T(key);
-            h.Close(Tag.Button);
-        }
-        h.Close(Tag.Div);
-    }
-}
-
-/// <summary>The buttons of an image's row (slice 3b): fetch it again (a small form of its own, only for an image that has a tag) and remove it (a link to the question). Written for a wide screen, like <see cref="RowActions"/>.</summary>
-public sealed class ImageActions(string hex, bool tagged) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.Span); h.Class("dk-acts"u8);
-        if (tagged) PostButton.Write(ref h, "/images/" + hex + "/confirm/pull", "act.pull", ButtonKind.Quiet, "download", true);
-        new LinkButton("/images/" + hex + "/confirm/remove", "act.remove", ButtonKind.Quiet) { IconName = "trash", IconOnly = true }.Write(ref h);
-        h.Close(Tag.Span);
-    }
-}
-
-/// <summary>The buttons of a volume's row (slice 3b): make a copy (always) and delete it (only while no container uses it and it is not protected). Both lead to their question.</summary>
-public sealed class VolumeActions(string name, bool deletable) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.Span); h.Class("dk-acts"u8);
-        new LinkButton("/volumes/" + name + "/confirm/copy", "act.copy", ButtonKind.Quiet) { IconName = "copy", IconOnly = true }.Write(ref h);
-        if (deletable) new LinkButton("/volumes/" + name + "/confirm/delete", "act.delete", ButtonKind.Quiet) { IconName = "trash", IconOnly = true }.Write(ref h);
-        h.Close(Tag.Span);
     }
 }

@@ -207,7 +207,7 @@ public class ActionTests
         Assert.Contains("data-region=\"machine\"", machine);
         Assert.Contains("class=\"dk-strip\"", machine);
         Assert.Contains("href=\"/stacks\"", machine);
-        Assert.Contains("data-region=\"stacks\"", await Page("/stacks"));
+        Assert.Contains("t-explorer", await Page("/stacks"));                       // the list is the base's explorer table
         Assert.Contains("href=\"/containers/shop-api-1\"", await Page("/stacks/shop"));
         var stack = await Page("/stacks/demo");
         Assert.Contains("href=\"/containers/demo-db-1\"", stack);
@@ -226,7 +226,7 @@ public class ActionTests
         await Page("/actions/not-an-id", HttpStatusCode.NotFound);
         Assert.Contains("data-region=\"clogs\"", container);
         // the parts the live regions ask for answer on their own
-        foreach (var part in new[] { "/parts/machine", "/parts/stacks", "/parts/stacks/demo", "/parts/stacks/demo/logs", "/parts/containers/demo-web-1/load", "/parts/containers/demo-web-1/logs", "/parts/actions/" + id })
+        foreach (var part in new[] { "/parts/machine", "/panels/stacks/" + DockerApp.RowIds.Of("/stacks/demo"), "/parts/stacks/demo", "/parts/stacks/demo/logs", "/parts/containers/demo-web-1/load", "/parts/containers/demo-web-1/logs", "/parts/actions/" + id })
             Assert.Contains("class=\"", await Page(part));
     }
 
@@ -236,7 +236,7 @@ public class ActionTests
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine);
         var nobody = await kit.AddPersonAsync("Test Nobody", "member");
-        foreach (var url in new[] { "/", "/stacks", "/stacks/demo", "/containers/demo-web-1", "/containers", "/images", "/volumes", "/updates", "/parts/machine", "/parts/stacks", "/parts/stacks/demo/logs", "/parts/containers/demo-web-1/logs", "/actions/" + new string('0', 32) })
+        foreach (var url in new[] { "/", "/stacks", "/stacks/demo", "/containers/demo-web-1", "/containers", "/images", "/volumes", "/updates", "/parts/machine", "/panels/stacks/" + DockerApp.RowIds.Of("/stacks/demo"), "/parts/stacks/demo/logs", "/parts/containers/demo-web-1/logs", "/actions/" + new string('0', 32) })
             Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Get(url, nobody.Token), TestContext.Current.CancellationToken)).StatusCode);
         Assert.DoesNotContain(engine.Requests(), l => l.Contains("/logs"));          // nothing of a log is read for a person who may not read
     }

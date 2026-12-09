@@ -40,44 +40,56 @@ public static class ContainerBodies
             new CountChip(Href("look"), "chip.look", v.Counts.Look, state == "look"));
     }
 
-    public static IComponent Table(IReadOnlyList<ContainerLine> lines, HostLoad? host, bool canWrite)
+    // the columns of the containers (UI-17, UI-18): the name leads to the container's page; the stack is plain text (C2); the state is a tag in words (the health and the ports are in the panel)
+    private static Column<ContainerLine>[] Columns(HostLoad? host, bool withStack) =>
+    [
+        new("col.name", static (ref Html h, ContainerLine l) => h.Text(l.Row.Name)) { Link = static (ref Html h, ContainerLine l) => h.Set(Attr.Href, "/containers/" + Uri.EscapeDataString(l.Row.Name)), SortKey = "name" },
+        new("col.stack", static (ref Html h, ContainerLine l) => { if (l.Stack == StackMath.Apps) h.T("stack.apps"); else h.Text(l.Stack); }) { From = withStack ? ColumnFrom.M : ColumnFrom.Xl, PhoneHide = true, SortKey = "stack" },
+        new("col.state", static (ref Html h, ContainerLine l) => StackTags.Write(ref h, l.Tag)) { SortKey = "state" },
+        new("col.image", static (ref Html h, ContainerLine l) => { h.Open(Tag.Span); h.Class("mono"u8); h.Text(ImageText(l.Row)); h.Close(Tag.Span); }) { From = ColumnFrom.L, PhoneHide = true },
+        new("col.cpu", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Percent(ref h, StackMath.CpuShare(l.Load, host))); }) { End = true, From = ColumnFrom.L, PhoneHide = true },
+        new("col.ram", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Bytes(ref h, l.Load.MemUsed)); }) { End = true, From = ColumnFrom.L, PhoneHide = true },
+        new("col.uptime", static (ref Html h, ContainerLine l) => { if (l.Row.Running) h.Ago(l.Row.StartedAt ?? default); else h.Text("–"); }) { From = ColumnFrom.Xl, PhoneHide = true },
+    ];
+
+    public static readonly IReadOnlyDictionary<string, Func<ContainerLine, IComparable>> Sorts = new Dictionary<string, Func<ContainerLine, IComparable>>
     {
-        DenseCol[] columns =
-        [
-            new("col.stack", PhoneHide: true), new("col.image", PhoneHide: true, Wide: true), new("col.state"), new("col.health", PhoneHide: true), new("col.cpu", Num: true, PhoneHide: true), new("col.ram", Num: true, PhoneHide: true),
-            new("col.ports", PhoneHide: true, Wide: true), new("col.uptime", PhoneHide: true, Wide: true),
-        ];
-        return new DenseTable<ContainerLine>("containers.label", "col.name", columns, lines, l => Row(l, host, canWrite), actions: canWrite, tickForm: canWrite ? BulkBar.FormId("containers") : null);
+        ["name"] = l => l.Row.Name, ["stack"] = l => l.Stack, ["state"] = l => l.Row.State,
+    };
+
+    public static readonly IReadOnlyDictionary<string, string> SortKeys = Sorts.Keys.ToDictionary(k => k, k => k);
+
+    private static string Go(string what) => "/go/" + TableMenu<ContainerLine>.IdMark + "/" + what;
+
+    private static readonly TableMenu<ContainerLine> MenuRead = new(static l => RowIds.Of(ListPanels.ContainerPath(l.Row.Name)), MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("container.tab_logs", Go("logs"), "list"));
+
+    private static readonly TableMenu<ContainerLine> MenuWrite = new(static l => RowIds.Of(ListPanels.ContainerPath(l.Row.Name)),
+        MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("container.tab_logs", Go("logs"), "list"),
+        MenuItem.Separator(),
+        MenuItem.Link("act.restart", Go("restart"), Ic.Refresh), MenuItem.Link("act.stop", Go("stop"), "power"), MenuItem.Post("act.start", Go("start"), "bolt"),
+        MenuItem.Separator(),
+        MenuItem.Link("act.remove", Go("remove"), Ic.Trash, danger: true));
+
+    public static TableSelection<ContainerLine> Selection() => new("/bulk/containers/ask", "t", static (ref Html h, ContainerLine l) => h.Set(Attr.Value, l.Row.Name),
+        new BulkAction("act.restart", "restart", Ic.Refresh), new BulkAction("act.stop", "stop", "power"), new BulkAction("act.start", "start", "bolt")) { Choosable = static l => l.CanAct };
+
+    /// <summary>The containers as the base's explorer table (decision 424).</summary>
+    public static IComponent Explorer(ContainersView v, bool canWrite, IComponent empty, Guid? open, IComponent head, IComponent foot, TableSort sort, TableSelection<ContainerLine>? selection) =>
+        Explorer(v.Lines, v.Host, canWrite, empty, open, head, foot, sort, selection, true, "containers");
+
+    /// <summary>The same table for the containers of one stack (no stack column), under its own key.</summary>
+    public static IComponent Explorer(IReadOnlyList<ContainerLine> lines, HostLoad? host, bool canWrite, IComponent empty, Guid? open, IComponent? head, IComponent? foot, TableSort? sort, TableSelection<ContainerLine>? selection, bool withStack, string key)
+    {
+        return new Table<ContainerLine>(lines, Columns(host, withStack), "containers.none")
+        {
+            LabelKey = "containers.label", Explorer = true, Key = key, Head = head, Foot = foot, Sort = sort, Selection = selection, Empty = empty,
+            Panel = new TablePanel<ContainerLine>("/panels/containers/", "", static l => RowIds.Of(ListPanels.ContainerPath(l.Row.Name))) { IsOpen = l => RowIds.Of(ListPanels.ContainerPath(l.Row.Name)) == open },
+            RowMenu = canWrite ? MenuWrite : MenuRead,
+        };
     }
 
     private static IComponent StackLink(string stack) =>
         new El(Tag.A, stack == StackMath.Apps ? new T("stack.apps") : new Text(stack)).Set(Attr.Href, "/stacks/" + stack);
-
-    private static DenseRow Row(ContainerLine l, HostLoad? host, bool canWrite)
-    {
-        var c = l.Row;
-        IComponent cpu = l.Load is null ? new Text("–") : new Written((ref Html h) => Fmt.Percent(ref h, StackMath.CpuShare(l.Load, host)));
-        IComponent mem = l.Load is null ? new Text("–") : new Written((ref Html h) => Fmt.Bytes(ref h, l.Load.MemUsed));
-        var ports = PortsText(c.Ports);
-        return new DenseRow("/containers/" + c.Name, new Text(c.Name),
-            [StackLink(l.Stack), Mono(ImageText(c)), StackTags.Of(l.Tag), new T(Display.HealthKey(c.Health)), cpu, mem, ports.Length > 0 ? Mono(ports) : new Text("–"), c.Running ? new AgoText(c.StartedAt) : new Text("–")],
-            l.CanAct && canWrite ? new RowActions("/containers/" + c.Name, c.Running, removable: true) : null, StackTags.Of(l.Tag),
-            new El(Tag.Span, new Text(l.Stack == StackMath.Apps ? "" : l.Stack + " · "), new Text(Display.ShortImage(c.Image))), Tick: l.CanAct && canWrite ? c.Name : null);
-    }
-
-    /// <summary>The body of the list under its bar: the notices and the table, or the words that nothing fits.</summary>
-    public static IComponent List(ContainersView v, bool canWrite)
-    {
-        var body = new Sequence();
-        foreach (var p in OverviewBodies.Problems(v.Error, v.Lines.Count > 0, v.Catalog)) body.Add(p);
-        if (v.Lines.Count == 0)
-        {
-            if (v.Error is null) body.Add(new EmptyState(Ic.Search, "containers.none", "containers.none.text"));
-            return body;
-        }
-        body.Add(Table(v.Lines, v.Host, canWrite));
-        return body;
-    }
 
     // ------------------------------------------------------------------ the page of one container
 

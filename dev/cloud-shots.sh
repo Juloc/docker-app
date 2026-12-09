@@ -54,6 +54,7 @@ for _ in $(seq 60); do curl -fsS "$addr/api/health" >/dev/null 2>&1 && break; sl
 psqlc -d docker_shots <scripts/walkthrough-seed.sql >/dev/null
 
 mkdir -p "$out"
+sleep "${SHOTS_WAIT:-0}"   # the first look at the fake Docker takes a moment: SHOTS_WAIT=25 for pages with rows
 ADDR="$addr" OUT="$out" WALK_USER=walk WALK_PASS='walk-throwaway-pw-1' WALK_RECOVERY=walkwalkwalk-0001 \
   node dev/cloud-shots.mjs "$@"
 echo "cloud-shots: pictures and report.txt in $out"
