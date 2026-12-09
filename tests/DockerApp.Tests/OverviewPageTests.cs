@@ -62,11 +62,12 @@ public partial class OverviewPageTests
         Assert.Contains(">demo<", home);                                        // a stack of the machine, as a row
         Assert.Contains("badge ok", home);                                   // its state as a tag
         Assert.Contains("dk-strip", home);                                      // the strip of numbers
-        Assert.Contains("dk-sp", home);                                         // the day of the load
+        Assert.Contains("dk-chart", home);                                       // the day of the load
         Assert.Contains("ml-need", home);                                       // the demo web container is unhealthy: it needs a look
         Assert.Contains("/containers/demo-web-1", home);
-        Assert.Contains("/stacks/demo/confirm/stop", home);                      // the buttons of a row: a stop asks first, on a page of its own
-        Assert.Matches(@"action=""/stacks/shop""", home);                       // the stopped stack's start is a form of its own to the stack's page
+        Assert.Contains("t-menu", home);                                        // the row's actions are in its one "⋯" (a template, written once)
+        Assert.Contains("/go/{id}/stop", home);                                 // a stop asks first, on a page of its own: the menu leads there
+        Assert.Contains("/go/{id}/start", home);                                // and a start is a form of the menu
         Assert.DoesNotContain("/stacks/caddy/confirm", home);                   // the core's stack is protected: no buttons
         Assert.DoesNotContain("/stacks/docker-app/confirm", home);              // and neither the app's own
         Assert.Contains(@"name=""_token""", home);                              // each button carries the form token (SEC-04)
