@@ -76,9 +76,6 @@
   .m2-x { display: block; grid-column: 1 / 3; margin: 0; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: var(--text-xs); }
   /* the bar over a list: the search over the whole width; the chips wrap (a strip that scrolls hides its end) */
   .dk-search { flex: 1 1 100%; }
-  /* the buttons over a list: small, side by side */
-  .dk-top { justify-content: flex-start; }
-  .dk-top .btn { min-height: 36px; padding: 0 12px; font-size: var(--text-s); width: auto; }
   /* the head of a panel may take two lines: its hint goes under the title, whole */
   .dk-dpanel-h { flex-wrap: wrap; }
   .dk-dpanel-h .rm { flex: 1 1 100%; order: 3; font-weight: 400; }
@@ -86,7 +83,6 @@
   .dk-grid > .dk-first { order: -1; }
   .dk-first > .dk-decide { order: -1; }
 }
-.dk-top { display: flex; flex-wrap: wrap; gap: var(--s2); justify-content: flex-end; }
 /* the bottom bar of a phone is a fixed set of five on every page (the base's pill shows every place and scrolls to the current one, so its set changed from page to page); the rest is on /more.
    The wide screen's side list keeps every place but "More". STOPGAP: the base has no place that only a phone shows. */
 @media (max-width: 899px) {
@@ -358,7 +354,7 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th { width: 180px; }
 .t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th + th { width: 112px; }
 .t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th + th + th { width: 80px; }
-.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th + th + th + th { width: 200px; }
+.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th + th + th + th { width: 280px; }
 .t-explorer[data-key="updates"] .table.rich th.c-title { width: auto; }
 .t-explorer[data-key="updates"] .table.rich th.c-title + th { width: 116px; }
 .t-explorer[data-key="updates"] .table.rich th.c-title + th + th { width: 150px; }

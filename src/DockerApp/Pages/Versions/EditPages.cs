@@ -126,15 +126,15 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
         {
             var parts = new List<IComponent> { basis };
             for (var i = 0; i < f.Services.Count; i++) parts.Add(ServiceCard(i, f.Services[i]));
-            parts.Add(new El(Tag.Div, new Button("edit.check", ButtonKind.Primary) { IconName = "check", Name = "do", Value = "check_form" }, cancel).Class("form-actions"));
-            return new El(Tag.Div, tabs, new El(Tag.Div, new Form("/stacks/" + _name + "/edit", [.. parts])).Class("dk-edit")).Class("stack");
+            _pill = [cancel, new Button("edit.check", ButtonKind.Primary) { FormId = "edit-form", IconName = "check", Name = "do", Value = "check_form" }];
+            return new El(Tag.Div, tabs, new El(Tag.Div, new Form("/stacks/" + _name + "/edit", [.. parts]) { Id = "edit-form" }).Class("dk-edit")).Class("stack");
         }
         var intro = f.Why is not null ? new Notice("info", new T("edit.text_only"), new Text(" "), new T("edit.why." + f.Why)) : (IComponent)new Text("");
         var box = new El(Tag.Section,
             new El(Tag.Div, new El(Tag.Span, new TWith("edit.file_of", "version", f.Row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)))).Class("dk-dpanel-h"),
             new El(Tag.Div,
-                new Form("/stacks/" + _name + "/edit?tab=text", basis, new FormControl("compose", "edit.text_label", Form, ControlKind.Multiline, NewVersion.MaxCompose, _draft ?? f.Compose).LabelHidden().Hint("edit.text_hint"),
-                    new El(Tag.Div, new Button("edit.check", ButtonKind.Primary) { IconName = "check", Name = "do", Value = "check_text" }, cancel).Class("form-actions"))).Class("dk-pad").Class("dk-edit").Class("dk-text")).Class("panel");
+                new Form("/stacks/" + _name + "/edit?tab=text", basis, new FormControl("compose", "edit.text_label", Form, ControlKind.Multiline, NewVersion.MaxCompose, _draft ?? f.Compose).LabelHidden().Hint("edit.text_hint")) { Id = "edit-text" }).Class("dk-pad").Class("dk-edit").Class("dk-text")).Class("panel");
+        _pill = [cancel, new Button("edit.check", ButtonKind.Primary) { FormId = "edit-text", IconName = "check", Name = "do", Value = "check_text" }];
         return new El(Tag.Div, tabs, intro, box).Class("stack");
     }
 
@@ -144,18 +144,18 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
         IComponent diff = p.Added + p.Removed == 0 ? new El(Tag.Div, KitParts.Quiet("info", new T("edit.no_change"))).Class("dk-pad") : new DiffBox(p.Diff, "edit.diff_label");
         var main = new El(Tag.Div, new El(Tag.Section, head, diff).Class("panel").Class("table-panel"), VersionBodies.Check(p, _name, true)).Class("stack");
         var form = new List<IComponent> { new HiddenField("base", p.BaseVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)), new HiddenField("compose", p.Compose) };
-        var actions = new El(Tag.Div).Class("form-actions");
+        // the buttons are the pill's and name the form: put it back (the edit again) and, when the check passed, save and roll out
+        List<IComponent> pill = [new Button("edit.back", ButtonKind.Quiet) { FormId = "edit-review", IconName = "left", Name = "do", Value = "back" }];
         if (p.Ok)
         {
             form.Add(new FormControl("note", "adopt.note", Form, maxLength: 500).Hint("edit.note_hint"));
             if (p.NeedsDump) form.Add(new FormCheck("dump", "edit.dump_taken", Form));
-            actions.Add(new Button("edit.save_roll", ButtonKind.Primary) { IconName = "check", Name = "do", Value = "save" });
+            pill.Add(new Button("edit.save_roll", ButtonKind.Primary) { FormId = "edit-review", IconName = "check", Name = "do", Value = "save" });
         }
-        actions.Add(new Button("edit.back", ButtonKind.Quiet) { IconName = "left", Name = "do", Value = "back" });
-        form.Add(actions);
+        _pill = [.. pill];
         var side = new El(Tag.Div, VersionBodies.Effects(p),
             new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("edit.decide"))).Class("dk-dpanel-h"),
-                new El(Tag.Div, new Form("/stacks/" + _name + "/edit", [.. form]), new El(Tag.P, new T("edit.way_back")).Class("field-hint")).Class("dk-pad")).Class("panel")).Class("stack");
+                new El(Tag.Div, new Form("/stacks/" + _name + "/edit", [.. form]) { Id = "edit-review" }, new El(Tag.P, new T("edit.way_back")).Class("field-hint")).Class("dk-pad")).Class("panel")).Class("stack");
         return new El(Tag.Div, main, side).Class("dk-grid");
     }
 
@@ -165,5 +165,8 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
         page.Add(new ProblemNotice(Form.Problem));
         if (_saved is { } s) page.Add(new Notice("danger", new TWith("edit.saved_not_started", "n", s.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)), new Text(" "), new T("err." + s.DeployError)));
         page.Add(_preview is not null ? Review(_preview) : Editor());
+        if (_pill is not null) page.Add(new ActionBar(null, null, _pill) { Pill = true });
     }
+
+    private IComponent[]? _pill;
 }

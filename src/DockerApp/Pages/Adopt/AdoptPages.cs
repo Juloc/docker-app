@@ -91,7 +91,7 @@ public sealed class AdoptPage(ListAdoptable read) : Page
     {
         page.Title("adopt.title").Sub("adopt.sub").Back("/stacks");
         page.Add(new Notice("info", new T("adopt.intro")));
-        if (_canWrite && _list.Rows.Count > 0) page.Add(new El(Tag.Div, new LinkButton("/adopt/all", "adopt.all", ButtonKind.Primary) { IconName = "check" }).Class("dk-top"));
+        if (_canWrite && _list.Rows.Count > 0) page.Add(new ActionBar(null, null, new LinkButton("/adopt/all", "adopt.all", ButtonKind.Primary) { IconName = "check" }) { Pill = true });
         page.Add(AdoptBodies.List(_list));
     }
 }
@@ -149,12 +149,12 @@ public sealed class AdoptOnePage(ReadAdoptable read, AdoptStack adopt) : Page
                         new HiddenField("seen", d.Seen),
                         .. oneClick ? new IComponent[] { new HiddenField("with", "1"), new El(Tag.P, new T("adopt.with_intro")), new El(Tag.Ul, [.. grants.Select(g => (IComponent)new El(Tag.Li, DockerApp.Exceptions.ExceptionBodies.Sentence(g)))]) } : [],
                         new FormSelect("kind", "adopt.kind", Form, [new("foreign", "kind.foreign"), new("family", "kind.family"), new("core", "kind.core")], d.Row.Kind).Hint("adopt.kind_hint"),
-                        new FormControl("note", "adopt.note", Form, maxLength: 500).Hint("adopt.note_hint"),
-                        new El(Tag.Div, new Button(take, ButtonKind.Primary) { IconName = "check" }).Class("form-actions")]),
+                        new FormControl("note", "adopt.note", Form, maxLength: 500).Hint("adopt.note_hint")]) { Id = "adopt-one" },
                     new El(Tag.P, new T("adopt.way_back")).Class("field-hint")).Class("dk-pad")).Class("panel").Class("dk-decide"));
         }
         else if (d.Row.Blocked) side.Add(new Notice("danger", new T("adopt.cannot")));
         page.Add(new El(Tag.Div, main, side).Class("dk-grid"));
+        if (_canWrite && (!d.Row.Blocked || oneClick)) page.Add(new ActionBar(null, null, new Button(oneClick ? "adopt.take_with" : "adopt.take", ButtonKind.Primary) { FormId = "adopt-one", IconName = "check" }) { Pill = true });
     }
 }
 
@@ -201,7 +201,7 @@ public sealed class AdoptAllPage(ReadAdoptAll read, AdoptStack adopt) : Page
             page.Add(new Notice(ok == done.Count ? "ok" : "warn", new Say("adopt.all.result", ("ok", Num(ok)), ("n", Num(done.Count)))));
             page.Add(Panel("adopt.all.results", [.. done.Select(o => (IComponent)new El(Tag.Li, new Icon(o.Code is null ? "check-circle" : "alert"),
                 new El(Tag.Div, new El(Tag.B, new Text(o.Name)), new Text(" "), o.Code is null ? new T("adopt.all.taken") : new T("err." + o.Code)).Class("t")).Class(o.Code is null ? "a" : "d"))]));
-            page.Add(new El(Tag.Div, new LinkButton("/stacks", "adopt.all.to_stacks", ButtonKind.Primary)).Class("dk-top"));
+            page.Add(new ActionBar(null, null, new LinkButton("/stacks", "adopt.all.to_stacks", ButtonKind.Primary) { IconName = Ic.Right }) { Pill = true });
             return;
         }
         if (_plan.Error is { } e) page.Add(new Notice("danger", new T(Display.ErrorKey(e))));
@@ -216,8 +216,8 @@ public sealed class AdoptAllPage(ReadAdoptAll read, AdoptStack adopt) : Page
                 new Say("adopt.all.will", ("n", Num(_plan.Items.Count)))));
             page.Add(new Form("/adopt/all", [
                 .. _plan.Items.Select(i => (IComponent)new HiddenField("seen_" + i.Name, i.Seen)),
-                new El(Tag.P, new T("adopt.all.confirm_text")),
-                new El(Tag.Div, new Button("adopt.all.go", ButtonKind.Primary) { IconName = "check" }).Class("form-actions")]));
+                new El(Tag.P, new T("adopt.all.confirm_text"))]) { Id = "adopt-all" });
+            page.Add(new ActionBar(null, null, new LinkButton("/adopt", "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("adopt.all.go", ButtonKind.Primary) { FormId = "adopt-all", IconName = "check" }) { Pill = true });
         }
         if (_plan.Left.Count > 0)
             page.Add(Panel(null, [.. _plan.Left.Select(l => (IComponent)new El(Tag.Li, new Icon("info"),
