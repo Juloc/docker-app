@@ -1,6 +1,6 @@
 # State: hand-over
 
-Version **0.2.0-dev.7** on `dev` (base 2.0.0-dev.35, graphite accent). Work notes and decisions live in `docs/`; this page is the start of the next session.
+Version **0.2.0-dev.7** on `dev` (base 2.0.0-dev.35; the test branch `claude/project-thread-gqkph5` is on base 2.0.0-dev.47, graphite accent). Work notes and decisions live in `docs/`; this page is the start of the next session.
 
 ## Done
 
@@ -32,6 +32,13 @@ Version **0.2.0-dev.7** on `dev` (base 2.0.0-dev.35, graphite accent). Work note
 - Pictures without Docker: `SHOTS_WAIT=25 dev/cloud-shots.sh <folder> <paths>` (fake engine, local PostgreSQL on 5433, Playwright).
 - Base gaps (worked around in `Components/ExplorerParts.cs` and `app.css`, to hand to base): `Column` has no width; `TableMenu`/`TablePanel` take only Guid ids and one menu for all rows; the selection form posts; no live explorer table; `SettingsGroup` cannot leave out its own save; the foot place cannot be an area; `b-dropdown` is inline; chips row and tab bar trip the overhang check at 375; `.page-back` beside the title on wide (B4).
 - Not checked: the walkthrough (no Docker in the cloud), the "⋯" menu and the pill in selection mode with script, Enter in forms with the pill button.
+
+## Test branch: the new stacks list (a living mockup, not for dev)
+
+- `/stacks` is one explorer table (`Pages/Machine/StacksTable.cs`): a row per stack and, folded open by `?open=a,b`, a row per container in the same columns; seven fixed action places (Logs, Terminal, Edit, Restart, Update, Stop or Start, Delete) with `RowAction.Gap`; the right-click menu has the same actions; chips All, Running, Stopped, Notes; the note is the pure `StackHints` (tested).
+- Dropped on purpose: the tick boxes and the selection pill of this list (the row actions replace them; `/bulk/stacks` stays), the kind chips (the Kind column says it).
+- Stopgaps to hand to the base (CODE-07): the fold (the base's `TableGroup` head has no values under the columns and `Children` are always shown, so the fold is a link and the page gives only open stacks children); seven action places (the base's table knows three to five: `c-act` width in `app.css`); a one-menu-for-all-rows limit (the "⋯" menu of a container row also offers Edit and Update, which lead to its page); the pill of the page is hidden on a wide screen where the same buttons stand in the bar; nine pixel widths in `app.css` because `Column.Width` knows only 128 and 192 px.
+- Not checked: the walkthrough, the right-click menu with script, a person who may only read, widths between 640 and 1200 px.
 
 ## Open
 

@@ -11,40 +11,76 @@ namespace DockerApp.Machine;
 public sealed class StacksPage(ReadOverview read) : Page
 {
     private OverviewView _view = OverviewView.NotRead, _all = OverviewView.NotRead;
-    private string? _kind, _query;
+    private string? _show, _query, _host;
     private bool _canWrite;
     private (string Key, bool Descending) _sort = ("name", false);
-    private Guid? _open;
+    private Guid? _panel;
+    private IReadOnlySet<string> _open = new HashSet<string>();
+
+    /// <summary>The chips of the list: all, running, stopped and the ones with a note. Anything else in the address is all.</summary>
+    public static string? ParseShow(string? text) => text is "running" or "stopped" or "hints" ? text : null;
+
+    public static bool Matches(StackLine l, string? show) => show switch { "running" => l.Running > 0, "stopped" => l.Running == 0, "hints" => l.Hint is not null, _ => true };
 
     public override async ValueTask Load(PageContext c)
     {
         _canWrite = c.Allows("docker.write");
-        _kind = OverviewBuild.ParseKind(c.Query("f"));
+        _show = ParseShow(c.Query("f"));
         _query = c.Query("q") is { Length: > 0 and <= 80 } q ? q : null;
-        _sort = Explorer.ParseSort(c, OverviewBodies.StackSortKeys, "name");
-        // the chips count the stacks of the word searched, whatever the kind; so the list is the counted ones cut to the kind here, and one read serves both
+        _sort = Explorer.ParseSort(c, StacksTable.SortKeys, "name");
+        _open = (c.Query("open") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(50).ToHashSet(StringComparer.Ordinal);
+        _host = Uri.TryCreate(c.Origin, UriKind.Absolute, out var origin) ? origin.Host : null;
+        // the chips count the stacks of the word searched, whatever the chip; so the list is the counted ones cut to the chip here, and one read serves both
         var result = await c.Run(read, new StackFilter(null, _query));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _all = result.Value;
-        var rows = _kind is null ? _all.Stacks : [.. _all.Stacks.Where(s => s.Kind == _kind)];
-        _view = _all with { Stacks = Explorer.Sorted(rows, _sort.Key, _sort.Descending, OverviewBodies.StackSorts) };
-        if (Guid.TryParse(c.Query(TablePanel<StackLine>.Query), out var id)) _open = id;
+        var rows = _show is null ? _all.Stacks : [.. _all.Stacks.Where(s => Matches(s, _show))];
+        _view = _all with { Stacks = rows };
+        if (Guid.TryParse(c.Query(TablePanel<StackEntry>.Query), out var id)) _panel = id;
     }
 
-    private string Here(bool withSort = true) => Explorer.Address("/stacks", ("f", _kind), ("q", _query), ("sort", withSort && _sort != ("name", false) ? _sort.Key : null), ("dir", withSort && _sort != ("name", false) ? (_sort.Descending ? "desc" : "asc") : null));
+    private string Here(bool withSort = true, string? open = null) => Explorer.Address("/stacks", ("f", _show), ("q", _query), ("open", open ?? (_open.Count > 0 ? string.Join(',', _open.Order(StringComparer.Ordinal)) : null)),
+        ("sort", withSort && _sort != ("name", false) ? _sort.Key : null), ("dir", withSort && _sort != ("name", false) ? (_sort.Descending ? "desc" : "asc") : null));
+
+    private string FoldHref(string name)
+    {
+        var next = _open.Contains(name) ? _open.Where(o => o != name) : _open.Append(name);
+        return Here(true, string.Join(',', next.Order(StringComparer.Ordinal)) is { Length: > 0 } list ? list : "");
+    }
 
     public override void Define(PageBody page)
     {
         page.Title("stacks.title").Sub("stacks.sub");
         foreach (var p in OverviewBodies.Problems(_view.Error, _view.Stacks.Count > 0, _view.Catalog)) page.Add(p);
         List<(string, string)> keep = [];
-        if (_kind is not null) keep.Add(("f", _kind));
+        if (_show is not null) keep.Add(("f", _show));
+        if (_open.Count > 0) keep.Add(("open", string.Join(',', _open.Order(StringComparer.Ordinal))));
         if (_sort != ("name", false)) { keep.Add(("sort", _sort.Key)); keep.Add(("dir", _sort.Descending ? "desc" : "asc")); }
-        var head = Explorer.Head("stacks.search", "/stacks", _query, "stacks.search", keep, OverviewBodies.KindChips(_all, _view.Stacks, _kind, _query));
+        var head = Explorer.Head("stacks.search", "/stacks", _query, "stacks.search", keep, ShowChips(), _canWrite ? new El(Tag.Div, ButtonList()).Class("cluster").Class("stk-buttons") : null);
         var empty = new EmptyState(Ic.Search, "stacks.none", "stacks.none.text");
-        var selection = _canWrite ? OverviewBodies.StackSelection() : null;
-        page.Add(OverviewBodies.StackExplorer(_view.Stacks, _canWrite, empty, _open, head, Explorer.Foot(_view.Stacks.Count, null, new EngineLine(_view.At, _view.Catalog)), new TableSort(_sort.Key, _sort.Descending, Here(false)), selection));
-        if (_open is { } open && _view.Stacks.FirstOrDefault(s => RowIds.Of(ListPanels.StackPath(s.Name)) == open) is { } line) page.Add(ListPanels.Stack(line, _canWrite, Here()));
-        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/install", "stacks.install", ButtonKind.Primary) { IconName = "download" }, new LinkButton("/foreign/add", "install.foreign", ButtonKind.Quiet) { IconName = "plus", IconOnly = true }) { Pill = true, SelectionForm = selection!.FormId, SelectionActions = selection.PillActions() });
+        var rows = Explorer.Sorted([.. _view.Stacks.Select(s => new StackEntry(s))], _sort.Key, _sort.Descending, StacksTable.Sorts);
+        page.Add(StacksTable.Build(rows, _canWrite, empty, _open, FoldHref, _host ?? "localhost", _panel, head, Explorer.Foot(_view.Stacks.Count, null, new EngineLine(_view.At, _view.Catalog)), new TableSort(_sort.Key, _sort.Descending, Here(false)), Here()));
+        if (_canWrite) page.Add(new ActionBar(null, null, ButtonList()));
+        if (_panel is { } open && _view.Stacks.FirstOrDefault(s => RowIds.Of(ListPanels.StackPath(s.Name)) == open) is { } line) page.Add(ListPanels.Stack(line, _canWrite, Here()));
     }
+
+    private IComponent ShowChips()
+    {
+        string Href(string? f) => Explorer.Address("/stacks", ("f", f), ("q", _query), ("open", _open.Count > 0 ? string.Join(',', _open.Order(StringComparer.Ordinal)) : null));
+        var s = _all.Stacks;
+        return new FilterChips("stacks.filter",
+            new CountChip(Href(null), "chip.all", s.Count, _show is null),
+            new CountChip(Href("running"), "chip.running", s.Count(l => Matches(l, "running")), _show == "running"),
+            new CountChip(Href("stopped"), "chip.stopped", s.Count(l => Matches(l, "stopped")), _show == "stopped"),
+            new CountChip(Href("hints"), "chip.hints", s.Count(l => Matches(l, "hints")), _show == "hints"));
+    }
+
+    /// <summary>The buttons of the page: only pages that exist (install, the updates, the clean-up). On a wide screen they stand at the right of the bar; on a phone the page's bar hands them to the pill (the first primary one is its "+").</summary>
+    private static IComponent[] ButtonList() =>
+    [
+        new LinkButton("/install", "stacks.install", ButtonKind.Primary) { IconName = "download" },
+        new LinkButton("/updates", "stacks.updates_check", ButtonKind.Quiet) { IconName = Ic.Refresh },
+        new LinkButton("/updates/run", "stacks.updates_all", ButtonKind.Quiet) { IconName = "up" },
+        new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = "trash" },
+    ];
 }

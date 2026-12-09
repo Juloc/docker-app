@@ -20,7 +20,9 @@ public static class OverviewBuild
         var kind = row?.Kind ?? (stack.Name == StackMath.Apps ? "family" : covered ? "core" : "foreign");
         var sum = load.Sum(stack.Name, stack.Containers.Select(c => c.Name));
         var newer = stack.Containers.Select(c => c.Catalog).FirstOrDefault(c => c.Kind == CatalogKind.Newer)?.Latest;
-        return new StackLine(stack.Name, kind, Attention.TagOf(stack), stack.Containers.Count(c => c.Running), stack.Containers.Count, StackMath.CpuShare(sum, load.Host), sum.MemUsed, newer, row?.Address, row is not null, covered);
+        var kids = stack.Containers.Select(c => { var l = load.Containers.GetValueOrDefault(c.Name); return new StackKid(c, Attention.TagOf(c), l, l is null ? 0 : StackMath.CpuShare(l, load.Host), StackHints.OfContainer(c)); }).ToList();
+        return new StackLine(stack.Name, kind, Attention.TagOf(stack), stack.Containers.Count(c => c.Running), stack.Containers.Count, StackMath.CpuShare(sum, load.Host), sum.MemUsed, newer, row?.Address, row is not null, covered, kids,
+            StackHints.OfStack(stack, newer is not null, row is not null, covered));
     }
 
     public static IReadOnlyList<StackLine> Lines(MachineView view, LoadView load, IReadOnlyList<StackRow> rows, IReadOnlySet<string> protectedNames, string? kind = null, string? query = null)

@@ -386,3 +386,25 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 
 /* the foot of a side panel: its buttons in a row that wraps, from the left (on a phone four buttons do not fit in one line) */
 .side-panel-foot .cluster.between { justify-content: flex-start; flex-wrap: wrap; gap: var(--s2) var(--s3); }
+
+/* the stacks list (decisions S1 to S3): the chevron that folds a stack open is a link, a folded-open container is set in a little; the buttons stand at the right of the bar */
+.stk-fold { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 6px; border-radius: 8px; color: var(--text-2); vertical-align: middle; }
+.stk-fold:hover { background: var(--surface-3); }
+.stk-fold .icon { width: 18px; height: 18px; }
+.stk-kid { display: inline-block; width: 34px; }
+.stk-hint { white-space: nowrap; color: var(--text-2); }
+.table-bar-head .stk-buttons { margin-left: auto; flex-wrap: nowrap; }
+@media (max-width: 639px) { .table-bar-head .stk-buttons { display: none; } }
+@media (min-width: 640px) { body:has(b-table[data-key="stacks-list"]) .shell > .pill { display: none; } }   /* the same buttons stand in the bar on a wide screen; the base hands the page's bar to its pill on both */
+/* seven fixed places of a row's actions (UI-19): 7 x 28 px, 6 gaps of 4 px and the cell's padding; the base's table knows three to five. Base gap, reported. */
+.t-explorer[data-key="stacks-list"] .table.rich.rich :is(th, td).c-act { width: 228px; }
+/* the widths of the stacks list in pixels, counted from the name (the base's Narrow and Medium are 128 and 192 and do not fit nine columns and seven places at 1440): name, state (the fixed tag), kind, containers, CPU, RAM, update, note, address */
+.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(1) { width: 176px; }
+.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(2) { width: 168px; }
+.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(3) { width: 112px; }
+.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(4) { width: 88px; }
+.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(5) { width: 64px; }
+.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(6) { width: 80px; }
+.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(7) { width: 76px; }
+.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(8) { width: 124px; }
+.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(9) { width: auto; }

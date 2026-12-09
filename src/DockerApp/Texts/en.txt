@@ -1386,3 +1386,14 @@ adopt.all.taken = Taken over
 adopt.all.to_stacks = To the stacks
 row.open = Open page
 versions.earlier = Earlier
+
+col.hint = Note
+chip.hints = Notes
+stacks.fold = Show or hide the containers
+stacks.updates_check = Check for updates
+stacks.updates_all = Update all
+hint.update = Update available
+hint.not_adopted = Not taken over
+hint.floating = No fixed version
+hint.dev = Dev build
+hint.no_health = No health check
