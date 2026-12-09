@@ -56,6 +56,8 @@ img, svg { display: block; max-width: 100%; }
 .icon.filled .f { fill: currentColor; }                 /* the pack "filled" (0.5.1, KIT-01): the lines inside an area are cut out by a mask in icons.js */
 .icon.brand { fill: currentColor; stroke: none; }        /* a brand logo is a filled shape in one colour */
 .icon.l { width: 1.5em; height: 1.5em; }
+/* an icon beside words in a table cell, a paragraph or a link of one sits in the line (the kit's svg is a block): centred on the text, 8 px before it (decision 427); buttons, menu items and chips lay out their own icons */
+:where(td, p, li) a:not(.btn, .menu-item, .chip) > .icon, :where(td, p) > .icon { display: inline-block; vertical-align: middle; margin-inline-end: var(--s2); }
 
 /* ---------- layout helpers (no inline styles: the content policy forbids them) ---------- */
 .stack { display: flex; flex-direction: column; gap: var(--s3); }
@@ -909,6 +911,10 @@ a.chip:hover, button.chip:hover { background: var(--surface-1); }
 .table.rich .c-sel { width: 44px; padding-right: 0; }
 .table.rich .c-act { width: 1%; text-align: right; }
 .t-acts, .t-acts-m { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.t-acts { flex-wrap: nowrap; }
+.t-acts > * { flex: none; }
+.t-gap { display: block; flex: none; width: 34px; height: 1px; }     /* the empty place of an action a row lacks (RowAction.Gap, UI-19): one small icon button wide and high */
+.table.rich td.c-act > b-menu > details > summary { display: none; }     /* a row menu without its "⋯" (TableMenu.Button = false): only the pointer opens it */
 .t-acts-m { display: none; }
 .btn.sm.quiet.danger-ink { color: var(--danger); }
 .table.rich .c-active { width: 1%; }
@@ -975,7 +981,7 @@ a.chip:hover, button.chip:hover { background: var(--surface-1); }
   /* the main action is its icon on a phone (MOBILE-02): a text button took 90 px or more of the row and cut the first line of the row (a long address) short; the text stays for a screen reader, the title says it to a long press */
   .t-acts .btn.sm:not(.quiet) { padding: 0; min-width: var(--control-h); justify-content: center; }
   .t-acts .btn.sm:not(.quiet) .btn-text { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .t-acts .btn.quiet { display: none; }     /* on a phone only the main action of a row stays beside it (0.x: the rest in a menu; here they are reached on the row's own page, MOBILE-02) */
+  .t-acts .btn.quiet, .t-acts .t-gap { display: none; }     /* on a phone only the main action of a row stays beside it (0.x: the rest in a menu; here they are reached on the row's own page, MOBILE-02) */
   .t-acts-m { display: inline-flex; }
   .table.rich tr.t-row.off > td:not(.c-active):not(.c-sel) > * { opacity: 0.45; }
   .table.rich tr.t-detail > td { padding: 4px 14px 14px; }
@@ -2147,6 +2153,9 @@ b-table { display: block; }
   .t-explorer .table.rich :is(th, td).c-sel { width: 40px; padding: 0 0 0 14px; }
   .t-explorer .table.rich :is(th, td).c-act { width: 92px; padding: 0 8px 0 0; }
   .t-explorer .table.rich :is(th, td).c-active { width: 84px; }
+  .t-explorer .table.rich th.c-w-n { width: 8rem; }     /* Column.Width (decision 431): a fixed width, also for the title; the Auto columns share the rest */
+  .t-explorer .table.rich th.c-w-m { width: 12rem; }
+  .t-explorer .table.rich th.c-state { width: calc(9rem + 24px); }     /* a state column (Column.State) is as wide as the fixed tag plus the cell's padding (decision 429) */
   .t-explorer .table.rich td.c-title, .t-explorer .table.rich th.c-title { padding-left: 12px; --t-pad: 12px; }
   .t-explorer .t-name { min-height: 34px; }
   .t-explorer .table.rich tr.t-row:nth-child(even) > td { background: var(--surface-1); }
@@ -2208,13 +2217,44 @@ b-table { display: block; }
 .t-explorer .table-bar .chips.swipe.more-left { -webkit-mask-image: linear-gradient(90deg, transparent, black 24px, black calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, transparent, black 24px, black calc(100% - 24px), transparent); }
 .t-explorer .table-bar .chip { flex: none; white-space: nowrap; }
 .t-explorer .t-select { display: none; flex: none; }
-.table-status { display: flex; flex: none; align-items: center; gap: var(--s3); margin-left: auto; color: var(--text-2); font-size: var(--text-s); white-space: nowrap; }
-.table-status .btn.sm { min-height: 32px; }
+.table-status { display: flex; flex: none; align-items: center; gap: var(--s3); margin-left: auto; color: var(--text-2); font-size: var(--text-s); white-space: nowrap; height: 32px; }
+/* the status is as high as a small button from the start, and any button in it (the action, or one a deferred status brings with its text) takes that height, so nothing that arrives pushes the bar down (SHELL-02, found by Caddy); its width is TextCh, which counts the button too */
+.table-status .btn { min-height: 32px; height: 32px; padding-block: 0; font-size: var(--text-s); }
+/* a Deferred in the status text is sized to the line it sits in (decision 432): no box, no padding, one short skeleton as high as the text, so no page needs a rule of its own for it */
+.table-status-text b-deferred { display: inline-block; vertical-align: middle; }
+.table-status-text .deferred-box { display: block; height: auto; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.table-status-text .deferred-box .skeleton { width: 10ch; height: 1em; }
+.table-status-text .deferred-box .skeleton:not(:first-child) { display: none; }
+.table-status-text .deferred-hold { display: inline; height: auto; padding: 0; border: 0; background: none; }
+.table-status-text .deferred-note { display: none; }
+/* a reserved width of the text (TableStatus.TextCh): the room is there before the text is, the text stands against the action (SHELL-02) */
+.table-status-text[class*="tsw-"] { display: inline-flex; align-items: center; justify-content: flex-end; min-height: 32px; text-align: right; }
+.table-status-text[class*="tsw-"] .deferred-box .skeleton { margin-left: auto; }
+.tsw-4 { min-width: 4ch; }
+.tsw-8 { min-width: 8ch; }
+.tsw-12 { min-width: 12ch; }
+.tsw-16 { min-width: 16ch; }
+.tsw-20 { min-width: 20ch; }
+.tsw-24 { min-width: 24ch; }
+.tsw-28 { min-width: 28ch; }
+.tsw-32 { min-width: 32ch; }
+.tsw-36 { min-width: 36ch; }
+.tsw-40 { min-width: 40ch; }
+.tsw-44 { min-width: 44ch; }
+.tsw-48 { min-width: 48ch; }
+.tsw-52 { min-width: 52ch; }
+.tsw-56 { min-width: 56ch; }
+.tsw-60 { min-width: 60ch; }
+.table-status-text .deferred-link { display: inline; padding: 0; font: inherit; }
 @media (scripting: enabled) { @container t-table (max-width: 639px) { .t-explorer .t-select { display: inline-flex; margin-left: auto; } .t-explorer .t-select + .table-status { margin-left: 0; } } }
 @container t-table (max-width: 639px) {
   .t-explorer .table-bar .list-bar { flex: 1 1 100%; max-width: none; }
-  .t-explorer .table-bar .chips.swipe { flex: 1 1 0; }
-  .table-status { flex: 1 1 100%; justify-content: space-between; margin-left: 0; }
+  /* the chips swipe: room at both ends as wide as the soft edge, so at rest and at the end no chip is under the fade, and in between both edges fade (nothing sets .more-left, so the left edge is part of the mask itself); the row reaches the card's edge (decision 432) */
+  .t-explorer .table-bar .chips.swipe { flex: 1 1 0; margin-inline: calc(-1 * var(--s3)) 0; padding-inline: var(--s3) var(--s5);
+    -webkit-mask-image: linear-gradient(90deg, transparent, black var(--s3), black calc(100% - var(--s5)), transparent); mask-image: linear-gradient(90deg, transparent, black var(--s3), black calc(100% - var(--s5)), transparent); }
+  .table-status { flex: 1 1 100%; min-width: 0; justify-content: space-between; margin-left: 0; }
+  /* on its own line the status text takes what the action leaves: the room is held by the line, so TextCh never makes the page wider than a phone (MOBILE-02, found by Caddy) */
+  .table-status-text[class*="tsw-"] { flex: 1 1 auto; min-width: 0; overflow: hidden; }
 }
 /* a small switch inside a table: the row is 34 px, so the switch is 36 by 20 and has no margin or padding of a form's switch (FormSwitch in a cell does the same); the target stays the row's height */
 .table.rich .switch { min-height: 0; margin: 0; padding: 0; gap: 0; justify-content: flex-end; }
@@ -2241,6 +2281,15 @@ b-table { display: block; }
 .t-explorer .table.rich tr.t-group.off > td { color: var(--text-3); }
 .t-explorer .table.rich tr.t-group .t-acts .menu-wrap > summary, .t-explorer .table.rich tr.t-group .t-acts .btn.sm { width: 28px; height: 28px; min-height: 0; padding: 0; }
 .t-explorer .table.rich tr.t-group .t-acts .icon { width: 18px; height: 18px; }
+/* fixed places of the row actions (UI-19, RowAction.Gap): in rows and group heads every icon button and every gap is one slot wide, and the head's cell ends where the rows' cell ends, so the same icon stands exactly above the same icon */
+.t-explorer .t-acts { --t-slot: 28px; }
+.t-explorer .table.rich :is(tr.t-row, tr.t-group) .t-acts > :is(.btn.sm.icon-only, .t-gap), .t-explorer .table.rich :is(tr.t-row, tr.t-group) .t-acts > form > .btn.sm.icon-only { width: var(--t-slot); min-width: var(--t-slot); }
+.t-explorer .table.rich tr.t-group > td.c-act { padding: 0 8px 0 0; }
+.t-explorer .table.rich :is(tr.t-row, tr.t-group) .t-acts > *, .t-explorer .table.rich :is(tr.t-row, tr.t-group) .t-acts > form > .btn.sm { margin: 0; }
+/* the column is as wide as its slots (a fixed table layout does not grow it): 3, 4 or 5 slots of 28 px, 4 px apart, and the cell's 8 px */
+.t-explorer .table.rich:has(.t-acts > :nth-child(3)) :is(th, td).c-act { width: 100px; }
+.t-explorer .table.rich:has(.t-acts > :nth-child(4)) :is(th, td).c-act { width: 132px; }
+.t-explorer .table.rich:has(.t-acts > :nth-child(5)) :is(th, td).c-act { width: 164px; }
 /* a child row (a tree) is a row with one more step of indent: no block, no corner, no colour of its own beyond the zebra */
 .t-explorer .table.rich tr.t-child > td { --t-own: transparent; background: transparent !important; box-shadow: none !important; }
 .t-explorer .table.rich tr.t-child:nth-child(even) > td { --t-own: var(--surface-1); background: var(--surface-1) !important; }
@@ -2263,6 +2312,7 @@ b-table { display: block; }
   .t-explorer .table.rich tr.t-row:has(.t-acts .btn.sm:is(.tick, .done)) td.c-act { margin: 0; }
   .t-explorer .t-text, .t-explorer .t-sub-m { overflow-wrap: normal; word-break: normal; hyphens: none; }
   .t-explorer .t-sub-m > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .t-explorer .t-sub-m > span.c-state { flex: none; }     /* the state of a phone row is never cut to dots; the other parts shrink first (decision 430) */
   .t-explorer .t-sub-m code, .t-explorer .t-sub-m .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .t-explorer .table.rich tr.t-group { display: flex; align-items: center; margin: var(--s4) var(--s2) 0; padding-inline: var(--s2); }
   .t-explorer .table.rich tr.t-group:first-child { margin-top: 0; }
@@ -3999,11 +4049,17 @@ a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
 .cat-demo .area-list { display: flex; }
 
 /* the action pill (ActionBar.Pill): a round soft box at the bottom centre of the content, every action in it; the folded pill of a wide screen stands there too */
-.action-pill { gap: var(--s1); padding: 6px; background: color-mix(in oklab, var(--surface) 97%, transparent); box-shadow: var(--shadow-float); }     /* nearly solid: a row behind it must not show through the words */
+.action-pill { flex-wrap: wrap; justify-content: center; gap: var(--s1); padding: 6px; background: color-mix(in oklab, var(--surface) 97%, transparent); box-shadow: var(--shadow-float); }     /* nearly solid: a row behind it must not show through the words */
 .action-pill .btn { min-height: 46px; border-radius: var(--r-btn); }
 .action-pill .btn.ghost, .action-pill .btn.quiet { border-color: transparent; }
-b-pillsel.pill-sel { display: flex; align-items: center; gap: var(--s1); }
+b-pillsel.pill-sel { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--s1); min-width: 0; }     /* more actions than room: the pill wraps to a second row, never cut or sticking out (UI-06) */
 b-pillsel.pill-sel[hidden] { display: none; }
+/* without script the pill shows the bulk actions beside its own, no count and no clear button (UI-25); the table's buttons under it are hidden then */
+@media (scripting: none) {
+  b-pillsel.pill-sel[hidden] { display: flex !important; }     /* must beat the kit's global [hidden] { display: none !important } */
+  b-pillsel.pill-sel .pill-sel-count, b-pillsel.pill-sel .pill-sel-clear { display: none; }
+  :root:has(b-pillsel .btn:not(.pill-sel-clear)) .bulk-actions { display: none; }
+}
 .pill-sel-count { padding-inline: var(--s3); font: 600 var(--text-s)/1.3 var(--font); white-space: nowrap; }
 .pill-sel-n { margin-right: 0.35em; }
 .action-pill.selecting > :not(.pill-sel) { display: none; }
@@ -4020,8 +4076,15 @@ b-pillsel.pill-sel[hidden] { display: none; }
 
 /* a tag has an icon of its kind (the colour is never the only sign, KIT-05); .fixed gives every tag of a column one width */
 .badge > .icon { width: 14px; height: 14px; flex: none; stroke-width: 2; }
-.badge.fixed { min-width: 7em; justify-content: center; }
-@container t-table (max-width: 799px) { .t-sub-m .badge.fixed { min-width: 0; } }     /* the second line of a phone row is plain text: no room kept for a column */
+.badge.fixed { box-sizing: border-box; width: 9rem; max-width: 100%; justify-content: center; overflow: hidden; }     /* one width wide enough for the longest word of a state column ("Fehlgeschlagen"); a longer word is cut, never wrapped, never wider (UI-06, UI-08) */
+@container t-table (max-width: 799px) { .t-sub-m .badge.fixed { width: auto; } }     /* the second line of a phone row is plain text: no room kept for a column */
+
+/* InfoTip (decision 436, UI-RULES D7): the (i) beside a field opens its help as a popover under it, right edges together; the button is its anchor (a popover's invoker) */
+.info-tip { inset: auto; position-area: bottom span-left; margin: var(--s2) 0 0 var(--s3); max-width: min(360px, calc(100vw - var(--s6))); padding: var(--s3) var(--s4); border: 0; border-radius: var(--r-card); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--text-s); line-height: 1.45; }
+/* a form in one line (Layout = "line", UI-RULES D7): the field takes the room, and a button beside it is exactly as high as the field, so top and bottom are level */
+form.line > .field { flex: 1 1 auto; min-width: 0; }
+form.line > .btn { height: var(--input-h); min-height: 0; }
+form.line > .btn.icon-only { width: var(--input-h); min-width: 0; }
 
 /* ---------- the variants of cards and lists (COLOR-01, decision 387) ----------
  * The app's default stands on <html> (data-cards, data-lists); a single card or list names its own as a class (v-flat, v-dense, ...), which wins over the default (the default selectors leave out what has a v- class).
@@ -4199,3 +4262,4 @@ button.area-item > .icon:first-child { margin-left: 0; box-sizing: content-box; 
 /* D6: a chart or a spark without data is a short sentence, not an empty plot */
 .ch-empty { position: static; display: block; padding: var(--s4) 0; }
 .spark-empty { color: var(--text-2); font-size: var(--text-xs); }
+
