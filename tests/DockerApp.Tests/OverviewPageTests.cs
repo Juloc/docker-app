@@ -75,13 +75,15 @@ public partial class OverviewPageTests
         var (list, listResponse) = await GetAsync(kit, "/stacks", owner.Token);
         KeepsItsBudget("/stacks", listResponse);
         Assert.Contains(">shop<", list);
-        var (foreign, _) = await GetAsync(kit, "/stacks?f=foreign&q=sh", owner.Token);
+        var (foreign, _) = await GetAsync(kit, "/stacks?q=sh", owner.Token);
         Assert.Contains(">shop<", foreign);
-        Assert.DoesNotContain(">demo<", foreign);                                // the word searched and the kind both cut the list
+        Assert.DoesNotContain(">demo<", foreign);                                // the word searched and the chip both cut the list
         Assert.DoesNotContain(">caddy<", foreign);
-        var (core, _) = await GetAsync(kit, "/stacks?f=core", owner.Token);
-        Assert.Contains(">caddy<", core);
-        Assert.DoesNotContain(">shop<", core);
+        var (stopped, _) = await GetAsync(kit, "/stacks?f=stopped", owner.Token);
+        Assert.DoesNotContain(">caddy<", stopped);                              // a stack that runs is not in "Stopped"
+        var (open, _) = await GetAsync(kit, "/stacks?open=demo", owner.Token);
+        Assert.Contains(">demo-web-1<", open);                                  // a stack folded open shows its containers in the same table
+        Assert.DoesNotContain(">demo-web-1<", list);
         var (none, noneResponse) = await GetAsync(kit, "/stacks?q=" + new string('x', 81), owner.Token);
         Assert.Equal(HttpStatusCode.OK, noneResponse.StatusCode);               // a search that is too long is left out, not an error page
         Assert.Contains(">shop<", none);

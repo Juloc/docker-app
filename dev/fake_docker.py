@@ -45,6 +45,12 @@ CONTAINERS = [
     # the app's own container (its hostname is the short id; dev/demo.sh gives that id as DOCKER_SELF_ID): its whole project is protected
     (11, "/filter-1", {"com.docker.compose.project": "filterstack", "com.docker.compose.service": "filter"}, "registry.example.com/filter@" + digest(11), 11, "running", "healthy"),
     (9, "/app-notes-g2", {"io.julos.kind": "app", "io.julos.app": "notes", "io.julos.gen": "2"}, "registry.example.com/notes@" + digest(9), 9, "running", "healthy"),
+    # more stacks for the stacks list (a floating tag, a stopped stack, a dev build, one that runs without a health check)
+    (12, "/blog-web-1", {"com.docker.compose.project": "blog", "com.docker.compose.service": "web"}, "registry.example.com/blog/web:latest", 5, "running", None),
+    (13, "/blog-db-1", {"com.docker.compose.project": "blog", "com.docker.compose.service": "db"}, "postgres:18", 2, "running", "healthy"),
+    (14, "/media-app-1", {"com.docker.compose.project": "media", "com.docker.compose.service": "app"}, "registry.example.com/media/app:3.2.1", 5, "exited", None),
+    (15, "/lab-api-1", {"com.docker.compose.project": "lab", "com.docker.compose.service": "api"}, "registry.example.com/lab/api:0.2.0-dev.7", 5, "running", "healthy"),
+    (16, "/wiki-app-1", {"com.docker.compose.project": "wiki", "com.docker.compose.service": "app"}, "registry.example.com/wiki/app:2.4.0", 5, "running", "healthy"),
     # not ours to show: no label of the family and no Compose project; it holds a secret in its environment
     (5, "/hand-made", {}, "alpine:3", 5, "running", None),
     # a name that is not a plain name
@@ -187,7 +193,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                             "State": state, "Config": {"Image": image, "Labels": labels, "Env": ["PASSWORD=" + SECRET, "DB_HOST=postgres", "MAIL_KEY=" + SECRET], "Cmd": ["run", SECRET], "User": "1000",
                                                        "Healthcheck": {"Test": ["CMD-SHELL", "curl -f http://localhost/health"], "Interval": 30000000000, "Timeout": 5000000000, "Retries": 3}},
                                             "HostConfig": {"RestartPolicy": {"Name": "unless-stopped"}, "Binds": ["/etc:/host-etc"], "Privileged": True, "NetworkMode": "demo_default", "CapAdd": ["NET_ADMIN"],
-                                                           "PortBindings": {"8080/tcp": [{"HostIp": "", "HostPort": str(18000 + n)}]} if n in (1, 7) else {}},
+                                                           "PortBindings": {"8080/tcp": [{"HostIp": "", "HostPort": str(18000 + n)}]} if n in (1, 7, 12, 16) else {}},
                                             "Mounts": [{"Type": "volume", "Name": {1: "demo_data", 7: "shop_db", 8: "shop_db"}[n], "Source": "/var/lib/docker/volumes/x/_data", "Destination": "/data", "RW": True},
                                                        {"Type": "bind", "Source": "/etc", "Destination": "/host-etc", "RW": False}] if n in (1, 7, 8) else [{"Type": "bind", "Source": "/etc", "Destination": "/host-etc", "RW": False}],
                                             "NetworkSettings": {"Networks": {"demo_default": {"IPAddress": "172.18.0.%d" % (n + 1)}, "proxy": {"IPAddress": "172.19.0.%d" % (n + 1)}}}})

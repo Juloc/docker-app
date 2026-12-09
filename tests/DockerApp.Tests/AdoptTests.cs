@@ -420,7 +420,7 @@ public partial class AdoptTests
         Assert.Matches(@"Stacks found that are not taken over yet: \d+\.", home);
         Assert.Contains(@"href=""/adopt""", home);
         var (list, _) = await rig.GetAsync("/stacks");
-        Assert.Matches(@"Not taken over · \d+", list);
+        Assert.Contains("Not taken over", list);                                      // the note of a stack that runs and is not kept (the list has no chip for it any more)
         var (stack, _) = await rig.GetAsync("/stacks/demo");
         Assert.Contains(@"href=""/adopt/demo""", stack);
         Assert.Contains("Not taken over.", stack);
@@ -429,7 +429,7 @@ public partial class AdoptTests
         foreach (var name in new[] { "notes", "bad", "gone", "tasks", "demo", "shop", "caddy", "docker-app" })
             await rig.Db.ExecAsync("insert into stacks (id, name, kind) values ($1, $2, 'foreign')", default, Guid.NewGuid(), name);
         Assert.DoesNotContain("notice warn slim", (await rig.GetAsync("/")).Html);
-        Assert.DoesNotContain("Not taken over ·", (await rig.GetAsync("/stacks")).Html);
+        Assert.DoesNotContain("Not taken over", (await rig.GetAsync("/stacks")).Html);
         Assert.DoesNotContain(@"href=""/adopt/demo""", (await rig.GetAsync("/stacks/demo")).Html);
         var (empty, _) = await rig.GetAsync("/adopt");
         Assert.Contains("Nothing to take over", empty);

@@ -39,7 +39,7 @@ public sealed class GoPage(DockerApp.Actions.StartAction start) : Page
     private static readonly Dictionary<string, string> Ends = new()
     {
         ["page"] = "", ["restart"] = "/confirm/restart", ["stop"] = "/confirm/stop", ["remove"] = "/confirm/remove", ["pull"] = "/confirm/pull", ["copy"] = "/confirm/copy", ["delete"] = "/confirm/delete",
-        ["versions"] = "?tab=versions", ["logs"] = "?tab=logs", ["remove-db"] = "/remove", ["run"] = "", ["restore"] = "/restore",
+        ["versions"] = "?tab=versions", ["logs"] = "?tab=logs", ["terminal"] = "/terminal", ["edit"] = "/edit", ["remove-db"] = "/remove", ["run"] = "", ["restore"] = "/restore",
     };
 
     private static string? Resolve(PageContext c) => Guid.TryParse(c.Route("id"), out var id) ? RowIds.PathOf(id) : null;
@@ -49,6 +49,11 @@ public sealed class GoPage(DockerApp.Actions.StartAction start) : Page
         if (Resolve(c) is not { } path || !Ends.TryGetValue(c.Route("what") ?? "", out var end)) { c.Fail(Error.NotFound()); return ValueTask.CompletedTask; }
         // an update of a stack: the question page of the updates, with this stack ticked
         if (c.Route("what") == "run" && path.StartsWith("/stacks/", StringComparison.Ordinal)) { c.Redirect("/updates/run?t=" + Uri.EscapeDataString(path["/stacks/".Length..])); return ValueTask.CompletedTask; }
+        // one menu serves stack rows and container rows of the stacks list (the base's menu is one for all rows): what a kind of row does not have leads to its own page, and a stack's "remove" is its uninstall page
+        var isStack = path.StartsWith("/stacks/", StringComparison.Ordinal);
+        var what = c.Route("what");
+        if (isStack && what == "terminal" || !isStack && what is "edit" or "run") end = "";
+        else if (isStack && what == "remove") end = "/uninstall";
         c.Redirect(path + end);
         return ValueTask.CompletedTask;
     }
@@ -118,10 +123,13 @@ public static class Explorer
     }
 
     /// <summary>The content of the one bar of the table (C4): the search, which asks and keeps the filter and the sort, and the chips.</summary>
-    public static IComponent Head(string labelKey, string action, string? query, string placeholderKey, IReadOnlyList<(string, string)> keep, IComponent? chips) =>
-        chips is null
-            ? new El(Tag.Div, new Toolbar(labelKey, action) { SearchValue = query ?? "", SearchPlaceholderKey = placeholderKey, Keep = keep }).Class("table-bar-head")
-            : new El(Tag.Div, new Toolbar(labelKey, action) { SearchValue = query ?? "", SearchPlaceholderKey = placeholderKey, Keep = keep }, chips).Class("table-bar-head");
+    public static IComponent Head(string labelKey, string action, string? query, string placeholderKey, IReadOnlyList<(string, string)> keep, IComponent? chips, IComponent? buttons = null)
+    {
+        var parts = new List<IComponent> { new Toolbar(labelKey, action) { SearchValue = query ?? "", SearchPlaceholderKey = placeholderKey, Keep = keep } };
+        if (chips is not null) parts.Add(chips);
+        if (buttons is not null) parts.Add(buttons);
+        return new El(Tag.Div, [.. parts]).Class("table-bar-head");
+    }
 
     /// <summary>The foot of the card: how many rows are shown, the pager where there is one, and a line of the page's own (when Docker was last asked).</summary>
     public static IComponent Foot(int shown, string? next = null, IComponent? line = null) =>
