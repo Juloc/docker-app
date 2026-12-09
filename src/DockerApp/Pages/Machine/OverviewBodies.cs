@@ -138,41 +138,59 @@ public static class OverviewBodies
 
     private static IComponent Unknown() => new El(Tag.Span, new T("stack.unknown")).Class("rm");
 
-    /// <summary>The body of the page of a stack, under its tabs: the line of its state, its containers and volumes, and at the side its address, its database and its version. The log comes after it, as a deferred part of the page.</summary>
+    /// <summary>The facts of a stack in one card, label and value in a row each (zebra, one edge): what kind it is, its state, how many containers, what update waits, its address, its database and its version.</summary>
+    private static IComponent StackFacts(StackDetail d)
+    {
+        var line = d.Line;
+        List<El> rows =
+        [
+            Kv("col.kind", new T(KindKey(line.Kind))),
+            Kv("col.state", StackTags.Of(line.Tag)),
+            Kv("col.containers", new Written((ref Html h) => { h.Num(line.Running); h.Text(" / "); h.Num(line.Total); return ""; })),
+        ];
+        if (line.Update is not null) rows.Add(Kv("col.update", new UpdateHint(line.Update)));
+        rows.Add(Kv("stack.address", d.Row?.Address is { } a ? new El(Tag.Span, new Text(a)).Class("mono") : Unknown()));
+        rows.Add(Kv("stack.database", d.Row?.Database is { } db ? new Text(db) : Unknown()));
+        IComponent version = d.Row is { CurrentVersion: { } v } ? new Say("stack.version_n", ("n", v.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+            : d.Row is null && d.Stack.Name != StackMath.Apps ? new El(Tag.Span, new T("stack.not_adopted"), new Text(" · "), new El(Tag.A, new T("stack.take_over")).Set(Attr.Href, "/adopt/" + d.Stack.Name))
+            : Unknown();
+        rows.Add(Kv("stack.version", version));
+        return new El(Tag.Section, KitParts.Title(new T("stack.facts")), new El(Tag.Div, [.. rows]).Class("dk-kvs")).Class("card").Class("pad").Class("stack").Class("s");
+    }
+
+    /// <summary>The body of the page of a stack, under its tabs: the facts of the stack (and what needs a look, beside them when anything does), its containers with all their columns, and its volumes. The log comes after it, as a deferred part of the page.</summary>
     public static IComponent StackBody(StackDetail d, bool canWrite)
     {
         var body = new Sequence();
         foreach (var p in Problems(d.Error, true, CatalogState.Ok)) body.Add(p);
-        var line = d.Line;
-        var sum = new El(Tag.Div, new El(Tag.Span, new T(KindKey(line.Kind))).Class("dk-kind"), StackTags.Of(line.Tag), new El(Tag.Span, new Counted("machine.n_containers", line.Total)).Class("rm"));
-        if (line.Update is not null) sum.Add(new UpdateHint(line.Update));
-        body.Add(sum.Class("dk-sum"));
 
         var canAct = canWrite && !d.Line.Protected && d.Stack.Name != StackMath.Apps;
         var lines = d.Stack.Containers.Select(c => new ContainerLine(c, d.Stack.Name, Attention.TagOf(c), d.Load.GetValueOrDefault(c.Name), canAct)).ToList();
         var containers = ContainerBodies.Explorer(lines, d.Host, canWrite && canAct, new EmptyState(Ic.Search, "containers.none", "containers.none.text"), null,
             new El(Tag.Div, new El(Tag.B, new T("stack.containers"))).Class("table-bar-head"), null, null, null, false, "stack-containers");
-        var main = new El(Tag.Div).Class("stack");
         // what needs a look in this stack, when anything does: the containers that are not in order and what Docker told (slice 7)
         var look = d.Stack.Containers.Select(c => (c, r: Attention.ReasonOf(c))).Where(x => x.r is not null).Select(x => new LookItem(d.Stack.Name, x.c, x.r!.Value)).ToList();
-        if (look.Count > 0 || d.Needs.Count > 0) main.Add(new LookList(look, d.Needs, canWrite));
-        main.Add(containers);
+        var hasLook = look.Count > 0 || d.Needs.Count > 0;
+        var top = new El(Tag.Div, StackFacts(d)).Class("dk-head-row");
+        if (hasLook) top.Add(new LookList(look, d.Needs, canWrite)); else top.Class("solo");
+        body.Add(top);
+        body.Add(containers);
         if (d.Volumes.Count > 0)
-        {
-            DenseCol[] vcols = [new("col.size", Num: true), new("col.used_by", Num: true)];
-            main.Add(Panel("stack.volumes", new DenseTable<VolumeSummary>("stack.volumes", "col.name", vcols, d.Volumes, v => new DenseRow(null, new Text(v.Name),
-                [new Written((ref Html h) => v.Size >= 0 ? Fmt.Bytes(ref h, v.Size) : "–"), new Text(v.UseCount >= 0 ? v.UseCount.ToString(System.Globalization.CultureInfo.InvariantCulture) : "–")], null, null,
-                new Written((ref Html h) => v.Size >= 0 ? Fmt.Bytes(ref h, v.Size) : "–")), actions: false)));
-        }
-        var side = new El(Tag.Div,
-            Panel("stack.address", d.Row?.Address is { } a ? KitParts.Values(Kv("stack.address", new El(Tag.Span, new Text(a)).Class("mono"))) : new El(Tag.P, new T("stack.no_address")).Class("quiet")),
-            Panel("stack.database", d.Row?.Database is { } db ? KitParts.Values(Kv("stack.database", new Text(db))) : new El(Tag.P, new T("stack.no_database")).Class("quiet")),
-            Panel("stack.version", d.Row is { CurrentVersion: { } v } ? KitParts.Values(Kv("stack.version", new Say("stack.version_n", ("n", v.ToString(System.Globalization.CultureInfo.InvariantCulture)))))
-                : d.Row is null && d.Stack.Name != StackMath.Apps ? new El(Tag.P, new Icon("alert"), new T("stack.not_adopted"), new Text(" · "), new El(Tag.A, new T("stack.take_over")).Set(Attr.Href, "/adopt/" + d.Stack.Name)).Class("quiet")
-                : new El(Tag.P, new T("stack.not_adopted")).Class("quiet"))).Class("stack");
-        body.Add(new El(Tag.Div, main, side).Class("dk-grid"));
+            body.Add(new Table<VolumeSummary>(d.Volumes, VolumeColumns, "stack.volumes")
+            {
+                LabelKey = "stack.volumes", Explorer = true, Key = "stack-volumes", Head = new El(Tag.Div, new El(Tag.B, new T("stack.volumes"))).Class("table-bar-head"),
+            });
         return body;
     }
+
+    // the volumes of a stack: the name leads to the volume's panel on the list of the volumes, the size and the number of its users stand to the right
+    private static readonly Column<VolumeSummary>[] VolumeColumns =
+    [
+        new("col.name", static (ref Html h, VolumeSummary v) => h.Text(v.Name)) { Link = static (ref Html h, VolumeSummary v) => h.Set(Attr.Href, "/volumes?" + TablePanel<VolumeSummary>.Query + "=" + RowIds.Of(ListPanels.VolumePath(v.Name))) },
+        new("col.state", static (ref Html h, VolumeSummary v) => { if (v.UseCount == 0) StateTag.Write(ref h, "hidden", "store.unused", null, "pause"); else StateTag.Write(ref h, "ok", "store.in_use"); }),
+        new("col.size", static (ref Html h, VolumeSummary v) => { if (v.Size >= 0) h.Text(Fmt.Bytes(ref h, v.Size)); else h.Text("–"); }) { End = true },
+        new("col.used_by", static (ref Html h, VolumeSummary v) => { if (v.UseCount >= 0) h.Num(v.UseCount); else h.Text("–"); }) { End = true, PhoneHide = true },
+    ];
 
     /// <summary>The last lines of one container's log, as the part of the page that arrives after it.</summary>
     public static IComponent LogBox(string name, LogsView logs)

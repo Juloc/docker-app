@@ -38,12 +38,15 @@ public static class ListPanels
             ("col.update", new UpdateHint(l.Update)),
         };
         if (l.Address is { } address) facts.Add(("col.address", Mono(address)));
-        var buttons = new List<IComponent> { Open(path) };
-        if (canWrite && l.CanAct)
+        var open = Open(path);
+        var buttons = new List<IComponent>();
+        var canAct = canWrite && l.CanAct;
+        if (canAct && l.Running == 0) { buttons.Add(new PostButton(path, "act.start") { Kind = ButtonKind.Primary, Mini = false, IconName = "bolt", Fields = [("do", "start")] }); open = new LinkButton(path, "row.open", ButtonKind.Quiet) { IconName = Ic.Eye }; }
+        buttons.Add(open);
+        if (canAct && l.Running > 0)
         {
             buttons.Add(new LinkButton(path + "/confirm/restart", "act.restart", ButtonKind.Quiet) { IconName = Ic.Refresh });
-            if (l.Running > 0) buttons.Add(new LinkButton(path + "/confirm/stop", "act.stop", ButtonKind.Quiet) { IconName = "power" });
-            else buttons.Add(new PostButton(path, "act.start") { Kind = ButtonKind.Quiet, Mini = false, IconName = "bolt", Fields = [("do", "start")] });
+            buttons.Add(new LinkButton(path + "/confirm/stop", "act.stop", ButtonKind.Quiet) { IconName = "power" });
         }
         return new SidePanel(closeHref, new FactList(facts)) { Title = l.Name == StackMath.Apps ? null : l.Name, TitleKey = l.Name == StackMath.Apps ? "stack.apps" : null, Foot = Explorer.PanelFoot([.. buttons]) };
     }
@@ -70,13 +73,17 @@ public static class ListPanels
             facts.Add(("col.cpu", new Written((ref Html h) => Fmt.Percent(ref h, StackMath.CpuShare(load, host)))));
             facts.Add(("col.ram", Size(load.MemUsed)));
         }
-        var buttons = new List<IComponent> { Open(path) };
+        // the action that fits comes first: a stopped container is started (and the page is the quiet one), a running one is opened, restarted or stopped
+        var open = Open(path);
+        var buttons = new List<IComponent>();
+        var canAct = canWrite && l.CanAct;
+        if (canAct && !c.Running) { buttons.Add(new PostButton(path, "act.start") { Kind = ButtonKind.Primary, Mini = false, IconName = "bolt", Fields = [("do", "start")] }); open = new LinkButton(path, "row.open", ButtonKind.Quiet) { IconName = Ic.Eye }; }
+        buttons.Add(open);
         buttons.Add(new LinkButton(path + "?tab=logs", "container.tab_logs", ButtonKind.Quiet) { IconName = "list" });
-        if (canWrite && l.CanAct)
+        if (canAct && c.Running)
         {
             buttons.Add(new LinkButton(path + "/confirm/restart", "act.restart", ButtonKind.Quiet) { IconName = Ic.Refresh });
-            if (c.Running) buttons.Add(new LinkButton(path + "/confirm/stop", "act.stop", ButtonKind.Quiet) { IconName = "power" });
-            else buttons.Add(new PostButton(path, "act.start") { Kind = ButtonKind.Quiet, Mini = false, IconName = "bolt", Fields = [("do", "start")] });
+            buttons.Add(new LinkButton(path + "/confirm/stop", "act.stop", ButtonKind.Quiet) { IconName = "power" });
         }
         return new SidePanel(closeHref, new FactList(facts)) { Title = c.Name, Foot = Explorer.PanelFoot([.. buttons]) };
     }

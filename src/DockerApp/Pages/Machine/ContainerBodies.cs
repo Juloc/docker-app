@@ -40,17 +40,36 @@ public static class ContainerBodies
             new CountChip(Href("look"), "chip.look", v.Counts.Look, state == "look"));
     }
 
-    // the columns of the containers (UI-17, UI-18): the name leads to the container's page; the stack is plain text (C2); the state is a tag in words (the health and the ports are in the panel)
-    private static Column<ContainerLine>[] Columns(HostLoad? host, bool withStack) =>
-    [
-        new("col.name", static (ref Html h, ContainerLine l) => h.Text(l.Row.Name)) { Link = static (ref Html h, ContainerLine l) => h.Set(Attr.Href, "/containers/" + Uri.EscapeDataString(l.Row.Name)), SortKey = "name" },
-        new("col.stack", static (ref Html h, ContainerLine l) => { if (l.Stack == StackMath.Apps) h.T("stack.apps"); else h.Text(l.Stack); }) { From = withStack ? ColumnFrom.M : ColumnFrom.Xl, PhoneHide = true, SortKey = "stack" },
-        new("col.state", static (ref Html h, ContainerLine l) => StackTags.Write(ref h, l.Tag)) { SortKey = "state" },
-        new("col.image", static (ref Html h, ContainerLine l) => { h.Open(Tag.Span); h.Class("mono"u8); h.Text(ImageText(l.Row)); h.Close(Tag.Span); }) { From = ColumnFrom.L, PhoneHide = true },
-        new("col.cpu", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Percent(ref h, StackMath.CpuShare(l.Load, host))); }) { End = true, From = ColumnFrom.L, PhoneHide = true },
-        new("col.ram", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Bytes(ref h, l.Load.MemUsed)); }) { End = true, From = ColumnFrom.L, PhoneHide = true },
-        new("col.uptime", static (ref Html h, ContainerLine l) => { if (l.Row.Running) h.Ago(l.Row.StartedAt ?? default); else h.Text("–"); }) { From = ColumnFrom.Xl, PhoneHide = true },
-    ];
+    // the columns of the containers (UI-17, UI-18, the owner's C2: more information, in words): the name leads to the container's page; the stack is plain text; the state and the health are tags in words; the widths are in app.css
+    // (a column of a table written for this key); the name, the stack, the state, the health and the load stay beside an open panel, the image and the memory from 800 px, the ports from 1000 px, the start from 1200 px
+    private static Column<ContainerLine>[] Columns(HostLoad? host, bool withStack)
+    {
+        var columns = new List<Column<ContainerLine>>
+        {
+            new("col.name", static (ref Html h, ContainerLine l) => h.Text(l.Row.Name)) { Link = static (ref Html h, ContainerLine l) => h.Set(Attr.Href, "/containers/" + Uri.EscapeDataString(l.Row.Name)), SortKey = "name" },
+        };
+        if (withStack) columns.Add(new("col.stack", static (ref Html h, ContainerLine l) => { if (l.Stack == StackMath.Apps) h.T("stack.apps"); else h.Text(l.Stack); }) { SortKey = "stack" });
+        columns.Add(new("col.state", static (ref Html h, ContainerLine l) => StackTags.Write(ref h, l.Tag)) { SortKey = "state" });
+        columns.Add(new("col.health", static (ref Html h, ContainerLine l) => HealthCell(ref h, l.Row.Health)) { PhoneHide = true });
+        columns.Add(new("col.image", static (ref Html h, ContainerLine l) => { h.Open(Tag.Span); h.Class("mono"u8); h.Text(ImageText(l.Row)); h.Close(Tag.Span); }) { From = ColumnFrom.M, PhoneHide = true });
+        columns.Add(new("col.ports", static (ref Html h, ContainerLine l) => { if (PortsText(l.Row.Ports, 2) is { Length: > 0 } t) { h.Open(Tag.Span); h.Class("mono"u8); h.Text(t); h.Close(Tag.Span); } else h.Text("–"); }) { From = ColumnFrom.L, PhoneHide = true });
+        columns.Add(new("col.cpu", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Percent(ref h, StackMath.CpuShare(l.Load, host))); }) { End = true, PhoneHide = true });
+        columns.Add(new("col.ram", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Bytes(ref h, l.Load.MemUsed)); }) { End = true, From = ColumnFrom.M, PhoneHide = true });
+        columns.Add(new("col.uptime", static (ref Html h, ContainerLine l) => { if (l.Row.Running) h.Ago(l.Row.StartedAt ?? default); else h.Text("–"); }) { From = ColumnFrom.Xl, PhoneHide = true });
+        return [.. columns];
+    }
+
+    /// <summary>The health as a tag in words; a container without a check says so in plain words.</summary>
+    private static void HealthCell(ref Html h, string health)
+    {
+        switch (health)
+        {
+            case "healthy": StateTag.Write(ref h, "ok", "health.healthy", null, "check-circle"); break;
+            case "unhealthy": StateTag.Write(ref h, "blocked", "health.unhealthy", null, "alert"); break;
+            case "starting": StateTag.Write(ref h, "warn", "health.starting", null, "refresh"); break;
+            default: h.T("health.none"); break;
+        }
+    }
 
     public static readonly IReadOnlyDictionary<string, Func<ContainerLine, IComparable>> Sorts = new Dictionary<string, Func<ContainerLine, IComparable>>
     {
@@ -121,7 +140,7 @@ public static class ContainerBodies
         foreach (var v in p.Volumes)
             lines.Add(Kv("container.volume", new El(Tag.Span, new Text(v.Name), new Text(" · "), new Written((ref Html h) => v.Size >= 0 ? Fmt.Bytes(ref h, v.Size) : "–"))));
         var card = new List<IComponent> { KitParts.Title(new T("container.facts")) };
-        card.AddRange(lines);
+        card.Add(Rows(lines));
         if (p.Load is { } load && c.Running)
         {
             var limit = load.MemLimit > 0 ? load.MemLimit : Math.Max(p.Host?.MemTotal ?? 0, load.MemUsed);

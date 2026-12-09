@@ -29,6 +29,7 @@ public static class StoreBodies
         new("col.digest", static (ref Html h, ImageLine l) => { var d = Explorer.Hex(l.Image.Fingerprints.Count > 0 ? l.Image.Fingerprints[0] : l.Image.Id); h.Open(Tag.Span); h.Class("mono"u8); h.Text(d[..Math.Min(12, d.Length)]); h.Close(Tag.Span); }) { From = ColumnFrom.L, PhoneHide = true },
         new("col.size", static (ref Html h, ImageLine l) => h.Text(Fmt.Bytes(ref h, l.Image.Size))) { End = true, SortKey = "size" },
         new("col.age", static (ref Html h, ImageLine l) => h.Ago(MachineBuild.Time(l.Image.Created) ?? default)) { From = ColumnFrom.M, PhoneHide = true, SortKey = "age" },
+        new("col.created", static (ref Html h, ImageLine l) => { if (MachineBuild.Time(l.Image.Created) is { } at) h.At(at); else h.Text("–"); }) { From = ColumnFrom.L, PhoneHide = true },
         new("col.used_by", static (ref Html h, ImageLine l) => UsersText(ref h, l.UsedBy)) { From = ColumnFrom.L, PhoneHide = true },
     ];
 
@@ -79,6 +80,7 @@ public static class StoreBodies
         new("col.used_by", static (ref Html h, VolumeLine l) => UsersText(ref h, l.UsedBy)) { From = ColumnFrom.L, PhoneHide = true },
         new("col.last_copy", static (ref Html h, VolumeLine l) => { if (l.LastCopy is { } at) h.Ago(at); else h.Text("–"); }) { From = ColumnFrom.L, PhoneHide = true },
         new("col.driver", static (ref Html h, VolumeLine l) => h.Text(l.Volume.Driver ?? "–")) { From = ColumnFrom.Xl, PhoneHide = true },
+        new("col.mountpoint", static (ref Html h, VolumeLine l) => { if (l.Volume.Mountpoint is { } m) { h.Open(Tag.Span); h.Class("mono"u8); h.Text(m); h.Close(Tag.Span); } else h.Text("–"); }) { From = ColumnFrom.Xl, PhoneHide = true },
     ];
 
     public static readonly IReadOnlyDictionary<string, Func<VolumeLine, IComparable>> VolumeSorts = new Dictionary<string, Func<VolumeLine, IComparable>>
