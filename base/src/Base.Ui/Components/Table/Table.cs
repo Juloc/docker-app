@@ -85,6 +85,11 @@ public sealed record TableMenu<TRow>(Func<TRow, Guid> Id, params MenuItem[] Item
     public const string HereMark = "{here}";
 }
 
+/// <summary>
+/// What the app says at the right end of an explorer's one bar (decision 424): a short status (<c>"26 changes"</c>, a <see cref="Say"/> or any component) and, beside it, one action (<c>"Review"</c>) as a link. Plain text and a link, no card of its own.
+/// </summary>
+public readonly record struct TableStatus(IComponent Text, string? ActionHref = null, string? ActionKey = null);
+
 /// <summary>From which width of its own panel a column shows (a container query, as in 0.x: <c>m</c> 800 px, <c>l</c> 1000 px, <c>xl</c> 1200 px); below 640 px the rows have two lines.</summary>
 public enum ColumnFrom { Always, M, L, Xl }
 
@@ -242,8 +247,14 @@ public sealed class Table<TRow> : IComponent
     /// <summary>The menu of every row (see <see cref="TableMenu{TRow}"/>): a "⋯" at the end of the row, and a right click, a long press or the menu key opens it at the pointer. Script only; the row's own page has the same actions.</summary>
     public TableMenu<TRow>? RowMenu { get; init; }
 
-    /// <summary>The bar at the top of an explorer's card: the search, the filters (a <see cref="Toolbar"/> and <see cref="Chips"/>).</summary>
+    /// <summary>
+    /// What goes into the ONE bar at the top of an explorer's card (decision 424): the search and the filters (a <see cref="Toolbar"/> and <see cref="Chips"/>), written as they are, with no wrapper of their own: the table writes the bar
+    /// (<c>table-bar</c>), puts the "Select" toggle of a phone in it and <see cref="Status"/> at its right end. On a phone the search stands alone on the first line and the chips swipe on the second, with a soft edge where there is more.
+    /// </summary>
     public IComponent? Head { get; init; }
+
+    /// <summary>A status with one action at the right end of the bar (<see cref="TableStatus"/>), for example "26 changes" and "Review"; null: none.</summary>
+    public TableStatus? Status { get; init; }
 
     /// <summary>The foot of an explorer's card: what the page says about the rows (how many are shown) and its <see cref="Pager"/>.</summary>
     public IComponent? Foot { get; init; }
@@ -271,8 +282,11 @@ public sealed class Table<TRow> : IComponent
         }
         var rowLink = Detail is not null || Panel is not null;      // a click on a row with a detail opens it (script), as a click on a row with a link opens the link or the panel
         for (var c = 0; c < columns.Length; c++) rowLink |= columns[c].Link is not null;
-        var hasActs = Actions is not null || RowMenu is not null;
-        var cells = (Selection is not null ? 1 : 0) + columns.Length + (hasActs ? 1 : 0) + (Active is not null ? 1 : 0);
+        // the end columns exist when the rows have them or when a group's head does: a group's buttons and switch stand in the same columns as the rows' ones (decision 424)
+        _acts = Actions is not null || RowMenu is not null; _switch = Active is not null;
+        if (_groups is not null) foreach (var g in _groups) { _acts |= g.Actions is not null; _switch |= g.Active is not null; }
+        var hasActs = _acts;
+        var cells = (Selection is not null ? 1 : 0) + columns.Length + (hasActs ? 1 : 0) + (_switch ? 1 : 0);
         if (Key is not null && !Html.IsRowKey(Key)) throw new ArgumentException("The key of a table is 1 to 60 letters, digits and dashes.", nameof(Key));
         if (Selection is { } choose)
         {
@@ -295,8 +309,8 @@ public sealed class Table<TRow> : IComponent
         if (Selection is not null) { h.AttrT(DataSelected, "table.selected"); h.AttrT(DataDone, "table.done"); h.AttrT(DataClear, "table.clear"); h.AttrT(DataAll, "table.select_all"); h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled"); }
         if (Key is not null) h.Set(DataKey, Key);
         if (Explorer) h.AttrT(DataResize, "table.resize");
-        if (Explorer) Head?.Write(ref h);
-        if (Selection is not null)
+        if (Explorer && (Head is not null || Status is not null)) WriteBar(ref h);
+        if (Selection is not null && !Explorer)
         {
             // the button that starts choosing exists only with script (Table.css shows it only then), and holds its room from the first paint
             h.Open(Tag.Div); h.Class("bulk-tools"u8);
@@ -341,9 +355,9 @@ public sealed class Table<TRow> : IComponent
             h.Open(Tag.Span); h.Class("sr-only"u8); h.T("table.actions"); h.Close(Tag.Span);
             h.Close(Tag.Th);
         }
-        if (Active is { } sw)
+        if (_switch)
         {
-            h.Open(Tag.Th); h.Class("c-active"u8); h.Set(Attr.Scope, "col"); h.T(sw.LabelKey); h.Close(Tag.Th);
+            h.Open(Tag.Th); h.Class("c-active"u8); h.Set(Attr.Scope, "col"); h.T(Active?.LabelKey ?? "table.active"); h.Close(Tag.Th);
         }
         h.Close(Tag.Tr); h.Close(Tag.Thead);
         var previous = 0;
@@ -388,6 +402,27 @@ public sealed class Table<TRow> : IComponent
         h.Close(root);
     }
 
+    /// <summary>The one bar of an explorer: the page's search and chips, the "Select" toggle (script only, a phone's way to choose rows) and the status at the right end.</summary>
+    private void WriteBar(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("table-bar"u8);
+        Head?.Write(ref h);
+        if (Selection is not null)
+        {
+            // exists only with script (kit.css shows it only then, and only where the rows are two lines); it stands in the bar so it never floats alone
+            h.Open(Tag.Button); h.Class("btn"u8); h.Class("sm"u8); h.Class("quiet"u8); h.Class("t-select"u8); h.Set(Attr.Type, "button"); h.Set(Attr.AriaPressed, "false"); h.Flag(DataSelect); h.T("table.select"); h.Close(Tag.Button);
+        }
+        if (Status is { } status)
+        {
+            h.Open(Tag.Div); h.Class("table-status"u8);
+            h.Open(Tag.Span); h.Class("table-status-text"u8); status.Text.Write(ref h); h.Close(Tag.Span);
+            if (status.ActionHref is not null && status.ActionKey is not null)
+            { h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Set(Attr.Href, status.ActionHref); h.T(status.ActionKey); h.Close(Tag.A); }
+            h.Close(Tag.Div);
+        }
+        h.Close(Tag.Div);
+    }
+
     private static readonly Attr AriaSort = Attr.Of("aria-sort"), DataKey = Attr.Data("key"), DataResize = Attr.Data("resize"), DataPanel = Attr.UrlOf("data-panel"), DataId = Attr.Data("id");
 
     private static string SortHref(TableSort sort, string key, string dir) =>
@@ -401,24 +436,40 @@ public sealed class Table<TRow> : IComponent
     /// <summary>
     /// The head of a group: the fold button (a check box inside a label, so it needs no id and no script), the title, the count, what the page puts at the right, and the switch. A group that is off greys its title.
     /// </summary>
-    private static void WriteGroupHead(ref Html h, TableGroup<TRow> group, int cells)
+    private bool _acts, _switch;      // the end columns of this write: set by Write, read by the heads and the rows
+
+    private void WriteGroupHead(ref Html h, TableGroup<TRow> group, int cells)
     {
+        // the head has the cells of the rows' own columns at its right end, so a group's buttons and switch stand in the same columns as the switch and the "⋯" of its rows (decision 424, C5)
+        var hasActs = _acts;
+        var tail = (hasActs ? 1 : 0) + (_switch ? 1 : 0);
         h.Open(Tag.Tr); h.Class("t-group"u8); if (group.Off) h.Class("off"u8); if (group.Open && group.Rows.Count > 0) h.Class("t-open"u8);
-        h.Open(Tag.Td); h.Set(Attr.Colspan, cells < Levels.Length ? Levels[cells] : "9");
+        var lead = cells - tail;
+        h.Open(Tag.Td); h.Class("c-gname"u8); h.Set(Attr.Colspan, lead < Levels.Length ? Levels[lead] : "9");
         h.Open(Tag.Div); h.Class("t-ghead"u8);
         FoldButton(ref h, group.Open, group.Title);
         h.Open(Tag.Span); h.Class("t-gname"u8); h.Text(group.Title); h.Close(Tag.Span);
         if (group.Count is { } count) { h.Open(Tag.Span); h.Class("t-gcount"u8); h.Number(count); h.Close(Tag.Span); }
-        h.Open(Tag.Span); h.Class("grow"u8); h.Close(Tag.Span);
-        group.Actions?.Invoke(ref h);
-        if (group.Active is { } sw)
+        h.Close(Tag.Div); h.Close(Tag.Td);
+        if (hasActs)
         {
-            Form.Begin(ref h, sw.Action, "");
-            h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "next"); h.Set(Attr.Value, sw.Next);
-            SwitchButton(ref h, sw.On, sw.LabelKey);
-            h.Close(Tag.Form);
+            h.Open(Tag.Td); h.Class("c-act"u8); h.Open(Tag.Div); h.Class("t-acts"u8);
+            group.Actions?.Invoke(ref h);
+            h.Close(Tag.Div); h.Close(Tag.Td);
         }
-        h.Close(Tag.Div); h.Close(Tag.Td); h.Close(Tag.Tr);
+        if (_switch)
+        {
+            h.Open(Tag.Td); h.Class("c-active"u8);
+            if (group.Active is { } sw)
+            {
+                Form.Begin(ref h, sw.Action, "");
+                h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "next"); h.Set(Attr.Value, sw.Next);
+                SwitchButton(ref h, sw.On, sw.LabelKey);
+                h.Close(Tag.Form);
+            }
+            h.Close(Tag.Td);
+        }
+        h.Close(Tag.Tr);
     }
 
     /// <summary>The fold button of a group or a row with a detail: a label around a check box (checked: open) and the chevron. Without script the browser toggles it, and Table.css shows or hides what it governs.</summary>
@@ -519,19 +570,20 @@ public sealed class Table<TRow> : IComponent
             else WriteCell(ref h, col, row, withLink: true);
             h.Close(Tag.Td);
         }
-        if (Actions is not null || RowMenu is not null)
+        if (_acts)
         {
             h.Open(Tag.Td); h.Class("c-act"u8);
             h.Open(Tag.Div); h.Class("t-acts"u8);
             Actions?.Invoke(ref h, row);
-            if (RowMenu is not null) { h.Open(Tag.Span); h.Class("t-more"u8); h.Close(Tag.Span); }      // the place of the "⋯", which script fills in
+            // the place of the "⋯", which script fills in (a link per row would cost 300 bytes a row, PERF-04): without script the row's title is the link to the row's own page, which has the same actions
+            if (RowMenu is not null) { h.Open(Tag.Span); h.Class("t-more"u8); h.Close(Tag.Span); }
             h.Close(Tag.Div);
             h.Close(Tag.Td);
         }
-        if (Active is { } sw)
+        if (_switch)
         {
             h.Open(Tag.Td); h.Class("c-active"u8);
-            if (sw.Has is not { } has || has(row))
+            if (Active is { } sw && (sw.Has is not { } has || has(row)))
             {
                 if (sw.Key is { } key) Form.Begin(ref h, "", sw.Start, key(row), sw.End); else Form.Begin(ref h, "", sw.Start, sw.Id(row), sw.End);
                 h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "next"); h.Set(Attr.Value, sw.Next);

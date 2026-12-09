@@ -61,7 +61,7 @@ internal sealed class AccountPage(ReadAccount read, Base.Web.Files.ReadFileUse r
 
     public override void Define(PageBody page)
     {
-        page.Title("account.title");
+        page.Title("account.title").Layout("narrow stack");
         var rows = new List<IComponent> { new ListRow(new Initial(_name), new Text(_name), new RoleName(roles, _role)) };
         if (_viaHub)
             rows.Add(new El(Tag.Li, new El(Tag.Div, new Notice("", new T("account.via_hub"))).Class("row")));

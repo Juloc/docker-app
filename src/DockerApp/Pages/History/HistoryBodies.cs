@@ -23,70 +23,90 @@ public static class HistoryBodies
         new Chip(Address("actions", stack), "history.chip.actions", filter == "actions"),
         new Chip(Address("errors", stack), "history.chip.errors", filter == "errors"));
 
-    private static (string Icon, string Key) Doer(HistoryLine l) => l.WhoKind switch
-    {
-        "ai" => ("bot", "history.who.ai"),
-        "window" => ("clock", "history.who.window"),
-        "docker" => ("cpu", "history.who.docker"),
-        _ => ("user", "history.who.person"),
-    };
+    private static string DoerKey(HistoryLine l) => l.WhoKind switch { "ai" => "history.who.ai", "window" => "history.who.window", "docker" => "history.who.docker", _ => "history.who.person" };
 
-    private static IComponent Who(HistoryLine l)
+    private static void WhoText(ref Html h, HistoryLine l)
     {
-        var (icon, key) = Doer(l);
-        IComponent name = l.WhoKind switch
+        switch (l.WhoKind)
         {
-            "ai" => new El(Tag.Span, new T(key), new Text(l.Chat is { Length: > 0 } chat ? ": " + chat : l.WhoId.Length > 0 ? ": " + l.WhoId : "")),
-            "person" => new Text(l.WhoId),
-            _ => new T(key),
-        };
-        return new El(Tag.Span, new Icon(icon), name).Class("dk-who");
+            case "ai": h.T("history.who.ai"); if (l.Chat is { Length: > 0 } chat) h.Text(": " + chat); else if (l.WhoId.Length > 0) h.Text(": " + l.WhoId); break;
+            case "person": h.Text(l.WhoId); break;
+            default: h.T(DoerKey(l)); break;
+        }
     }
 
-    private static IComponent What(HistoryLine l)
+    private static void WhatText(ref Html h, HistoryLine l)
     {
-        IComponent action = HistoryRules.HasText(l.Action) ? new T("history.action." + l.Action) : new El(Tag.Span, new Text(l.Action)).Class("mono");
+        if (HistoryRules.HasText(l.Action)) h.T("history.action." + l.Action); else { h.Open(Tag.Span); h.Class("mono"u8); h.Text(l.Action); h.Close(Tag.Span); }
         // an event of Docker that came again inside the repeat window is one line that counts (slice 7)
-        if (l.Times > 1) action = new Sequence().Add(action).Add(new Text(" ×" + l.Times.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        return l.Target is { Length: > 0 } target && target != l.Stack
-            ? new Sequence().Add(action).Add(new Text(" ")).Add(new El(Tag.Span, new Text(target)).Class("mono"))
-            : action;
+        if (l.Times > 1) { h.Text(" ×"); h.Num(l.Times); }
+        if (l.Target is { Length: > 0 } target && target != l.Stack) { h.Text(" "); h.Open(Tag.Span); h.Class("mono"u8); h.Text(target); h.Close(Tag.Span); }
     }
 
-    private static IComponent Result(HistoryLine l, DateTimeOffset now) => HistoryRules.State(l.Result, l.At, now) switch
+    private static void ResultTag(ref Html h, HistoryLine l, DateTimeOffset now)
     {
-        "danger" => StackTags.Of(new StackTag("danger", "history.result." + HistoryRules.Word(l.Result, l.At, now), "x-circle")),
-        "warn" => StackTags.Of(new StackTag("warn", "history.result.running", "refresh")),
-        _ => StackTags.Of(new StackTag("ok", "history.result.ok", "check-circle")),
-    };
-
-    private static IComponent Copy(HistoryLine l, bool canWrite)
-    {
-        if (l.Action is "terminal.open" or "terminal.close") return l.TerminalId is { } id && canWrite ? new LinkButton("/terminals/" + id.ToString("N"), "history.recording", ButtonKind.Tonal) { IconName = "play" } : new El(Tag.Span, new T("history.recording_gone")).Class("rm");
-        if (l.CopyId is null) return new Text("–");
-        if (l.CanUndo && canWrite) return new LinkButton("/copies/" + l.CopyId.Value.ToString("N") + "/restore", "history.undo", ButtonKind.Tonal) { IconName = "left" };
-        return new El(Tag.Span, new T(l.UndoState switch { "done" => "history.copy.done", "expired" => "history.copy.expired", _ => l.CopyUsable ? "history.copy.kept" : "history.copy.gone" })).Class("rm");
-    }
-
-    public static IComponent Table(HistoryPageView v, DateTimeOffset now, bool canWrite)
-    {
-        DenseCol[] columns = [new("col.who"), new("col.what"), new("col.stack", PhoneHide: true), new("col.result"), new("col.copy")];
-        return new DenseTable<HistoryLine>("history.label", "col.time", columns, v.Lines, l =>
+        switch (HistoryRules.State(l.Result, l.At, now))
         {
-            var tag = Result(l, now);
-            IComponent stack = l.Stack is { } s ? new El(Tag.A, new Text(s)).Set(Attr.Href, "/stacks/" + s) : new Text("–");
-            return new DenseRow(null, new Moment(l.At), [Who(l), What(l), stack, tag, Copy(l, canWrite)], null, tag,
-                new El(Tag.Span, new Moment(l.At), new Text(" · " + (l.Stack is { } st ? st + " · " : "")), l.WhoKind == "person" ? new Text(l.WhoId) : new T(Doer(l).Key)), What(l));
-        }, actions: false);
+            case "danger": StateTag.Write(ref h, "blocked", "history.result." + HistoryRules.Word(l.Result, l.At, now), null, "x-circle"); break;
+            case "warn": StateTag.Write(ref h, "waiting", "history.result.running", null, "refresh"); break;
+            default: StateTag.Write(ref h, "ok", "history.result.ok"); break;
+        }
     }
 
-    /// <summary>The body: the filter chips, the table or the words that nothing is there, and the link to the next lines.</summary>
-    public static IComponent Body(HistoryPageView v, DateTimeOffset now, bool canWrite, Func<string, string>? nextAddress = null)
+    /// <summary>What the copy of a line says, in words (the action itself, undo or the recording, is in the line's panel).</summary>
+    private static string CopyKey(HistoryLine l)
     {
-        var body = new Sequence();
-        if (v.Lines.Count == 0) { body.Add(new EmptyState(Ic.Search, "history.none", v.Filter == "errors" ? "history.none.errors" : "history.none.text")); return body; }
-        body.Add(Table(v, now, canWrite));
-        body.Add(new Pager(v.Next is null ? null : nextAddress is null ? Address(v.Filter, v.Stack, v.Next) : nextAddress(v.Next)));
-        return body;
+        if (l.Action is "terminal.open" or "terminal.close") return l.TerminalId is not null ? "history.recording" : "history.recording_gone";
+        if (l.CopyId is null) return "";
+        if (l.CanUndo) return "history.copy.kept";
+        return l.UndoState switch { "done" => "history.copy.done", "expired" => "history.copy.expired", _ => l.CopyUsable ? "history.copy.kept" : "history.copy.gone" };
+    }
+
+    private static string Path(HistoryLine l) => "/history/" + l.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>The panel of a line: who did what to which stack, how it ended, and the way to undo it or to look at the recording (UI-22).</summary>
+    public static SidePanel Panel(HistoryLine l, DateTimeOffset now, bool canWrite, string closeHref)
+    {
+        var facts = new List<(string, IComponent)>
+        {
+            ("col.time", new Moment(l.At)),
+            ("col.who", new Written((ref Html h) => { WhoText(ref h, l); return ""; })),
+            ("col.what", new Written((ref Html h) => { WhatText(ref h, l); return ""; })),
+            ("col.result", new Written((ref Html h) => { ResultTag(ref h, l, now); return ""; })),
+        };
+        if (l.Stack is { } s) facts.Insert(3, ("col.stack", new El(Tag.A, new Text(s)).Set(Attr.Href, "/stacks/" + s)));
+        if (CopyKey(l) is { Length: > 0 } copy) facts.Add(("col.copy", new T(copy)));
+        var buttons = new List<IComponent>();
+        if (canWrite && l.Action is "terminal.open" or "terminal.close" && l.TerminalId is { } id) buttons.Add(new LinkButton("/terminals/" + id.ToString("N"), "history.recording", ButtonKind.Primary) { IconName = "play" });
+        else if (canWrite && l.CopyId is { } copyId && l.CanUndo) buttons.Add(new LinkButton("/copies/" + copyId.ToString("N") + "/restore", "history.undo", ButtonKind.Primary) { IconName = "left" });
+        return new SidePanel(closeHref, new FactList(facts)) { TitleKey = "actlog.title", Foot = buttons.Count > 0 ? Explorer.PanelFoot([.. buttons]) : null };
+    }
+
+    /// <summary>The lines as the base's explorer table (decision 424): what was done leads to the line's panel (on the history page), the who, what and result are words, the copy is a word and its action stands in the panel. <paramref name="head"/> is the one bar (the chips).</summary>
+    public static IComponent Body(HistoryPageView v, DateTimeOffset now, bool canWrite, IComponent? head, Func<string, string>? nextAddress = null, bool panel = false, Guid? open = null)
+    {
+        if (v.Lines.Count == 0)
+        {
+            var empty = new EmptyState(Ic.Search, "history.none", v.Filter == "errors" ? "history.none.errors" : "history.none.text");
+            return head is null ? empty : new Sequence().Add(new El(Tag.Div, head).Class("stack")).Add(empty);
+        }
+        var listAddress = Address(v.Filter, v.Stack, null);
+        // the first column is the title of a phone row: what was done leads to the line's panel; the time and the result stand in its second line
+        Column<HistoryLine>[] columns =
+        [
+            panel ? new("col.what", static (ref Html h, HistoryLine l) => WhatText(ref h, l)) { Link = (ref Html h, HistoryLine l) => h.Set(Attr.Href, listAddress + (listAddress.Contains('?') ? "&" : "?") + TablePanel<HistoryLine>.Query + "=" + RowIds.Of(Path(l))) }
+                  : new("col.what", static (ref Html h, HistoryLine l) => WhatText(ref h, l)),
+            new("col.result", (ref Html h, HistoryLine l) => ResultTag(ref h, l, now)),
+            new("col.time", static (ref Html h, HistoryLine l) => h.At(l.At)),
+            new("col.who", static (ref Html h, HistoryLine l) => WhoText(ref h, l)) { From = ColumnFrom.M, PhoneHide = true },
+            new("col.stack", static (ref Html h, HistoryLine l) => h.Text(l.Stack ?? "–")) { From = ColumnFrom.M, PhoneHide = true },
+            new("col.copy", static (ref Html h, HistoryLine l) => { if (CopyKey(l) is { Length: > 0 } k) h.T(k); else h.Text("–"); }) { From = ColumnFrom.L, PhoneHide = true },
+        ];
+        var next = v.Next is null ? null : nextAddress is null ? Address(v.Filter, v.Stack, v.Next) : nextAddress(v.Next);
+        return new Table<HistoryLine>(v.Lines, columns, "history.none")
+        {
+            LabelKey = "history.label", Explorer = true, Key = panel ? "history" : "history-stack", Head = head, Foot = Explorer.Foot(v.Lines.Count, next),
+            Panel = panel ? new TablePanel<HistoryLine>("/panels/history/", "", static l => RowIds.Of(Path(l))) { IsOpen = l => RowIds.Of(Path(l)) == open } : null,
+        };
     }
 }

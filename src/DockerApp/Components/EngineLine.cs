@@ -3,7 +3,7 @@ using DockerApp.Machine;
 
 namespace DockerApp;
 
-/// <summary>The quiet line under the pages: when the last look at Docker was, and what is known of the catalog. Words from the texts, values encoded.</summary>
+/// <summary>The small foot of a list's panel (UI-RULES D1: no loose text under the cards): when the last look at Docker was, and what is known of the catalog. Words from the texts, values encoded.</summary>
 public sealed class EngineLine(DateTimeOffset? at, CatalogState catalog) : IComponent
 {
     public void Write(ref Html h)

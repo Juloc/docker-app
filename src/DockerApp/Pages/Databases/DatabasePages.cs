@@ -12,26 +12,22 @@ public sealed class DatabasesPage(ReadDatabases read) : Page
     private DatabasesView _view = DatabasesView.NotRead;
     private bool _canWrite;
 
-    private static readonly Column<DatabaseRow>[] Columns = Make(false), ColumnsWrite = Make(true);
+    private static string Path(DatabaseRow r) => "/databases/" + r.App;
 
-    private static Column<DatabaseRow>[] Make(bool write)
-    {
-        var columns = new List<Column<DatabaseRow>>
-        {
-            new("db.col.app", static (ref Html h, DatabaseRow r) => h.Text(r.App)),
-            new("db.col.database", static (ref Html h, DatabaseRow r) => { h.Open(Tag.Span); h.Class("mono"u8); h.Text(r.Database.Length == 0 ? "–" : r.Database); h.Close(Tag.Span); }) { From = ColumnFrom.M },
-            new("db.col.size", static (ref Html h, DatabaseRow r) => h.Bytes(r.SizeBytes)) { End = true },
-            new("db.col.connections", static (ref Html h, DatabaseRow r) =>
-            {
-                h.Num(r.Connections); h.Text(" / "); if (r.ConnectionLimit < 0) h.Text("∞"); else h.Num(r.ConnectionLimit);
-            }) { End = true },
-            new("db.col.statement", static (ref Html h, DatabaseRow r) => h.Text(r.Statement ?? "–")) { From = ColumnFrom.L, End = true },
-        };
-        if (write) columns.Add(new("db.col.remove", static (ref Html h, DatabaseRow r) => h.T("db.remove")) { Link = static (ref Html h, DatabaseRow r) => h.SetUrl(Attr.Href, "/databases/", r.App, "/remove"), PhoneHide = true });
-        return [.. columns];
-    }
+    private static readonly Column<DatabaseRow>[] Columns =
+    [
+        new("db.col.app", static (ref Html h, DatabaseRow r) => h.Text(r.App)) { Link = static (ref Html h, DatabaseRow r) => h.Set(Attr.Href, "/databases?" + TablePanel<DatabaseRow>.Query + "=" + RowIds.Of(Path(r))) },
+        new("db.col.database", static (ref Html h, DatabaseRow r) => { h.Open(Tag.Span); h.Class("mono"u8); h.Text(r.Database.Length == 0 ? "–" : r.Database); h.Close(Tag.Span); }) { From = ColumnFrom.M, PhoneHide = true },
+        new("db.col.size", static (ref Html h, DatabaseRow r) => h.Bytes(r.SizeBytes)) { End = true },
+        new("db.col.connections", static (ref Html h, DatabaseRow r) => { h.Num(r.Connections); h.Text(" / "); if (r.ConnectionLimit < 0) h.Text("∞"); else h.Num(r.ConnectionLimit); }) { End = true },
+        new("db.col.statement", static (ref Html h, DatabaseRow r) => h.Text(r.Statement ?? "–")) { From = ColumnFrom.L, PhoneHide = true, End = true },
+    ];
+
+    private static readonly TableMenu<DatabaseRow> Menu = new(static r => RowIds.Of(Path(r)), MenuItem.Link("db.remove", "/go/" + TableMenu<DatabaseRow>.IdMark + "/remove-db", Ic.Trash, danger: true));
 
     private static string ErrorKey(string code) => code switch { "unreachable" => "db.err.unreachable", "refused" => "db.err.refused", "setting" => "db.err.setting", _ => "db.err.not_read" };
+
+    private Guid? _open;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -39,21 +35,63 @@ public sealed class DatabasesPage(ReadDatabases read) : Page
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
+        if (Guid.TryParse(c.Query(TablePanel<DatabaseRow>.Query), out var id)) _open = id;
+    }
+
+    /// <summary>The facts of a database and its way to be removed, in the side panel (UI-22).</summary>
+    public static SidePanel Panel(DatabaseRow r, bool canWrite)
+    {
+        var facts = new List<(string, IComponent)>
+        {
+            ("db.col.database", new El(Tag.Span, new Text(r.Database.Length == 0 ? "–" : r.Database)).Class("mono")),
+            ("db.col.size", new Written((ref Html h) => Fmt.Bytes(ref h, r.SizeBytes))),
+            ("db.col.connections", new Text(r.Connections + " / " + (r.ConnectionLimit < 0 ? "∞" : r.ConnectionLimit.ToString(System.Globalization.CultureInfo.InvariantCulture)))),
+            ("db.col.statement", new Text(r.Statement ?? "–")),
+        };
+        return new SidePanel("/databases", new FactList(facts)) { Title = r.App, Foot = canWrite ? Explorer.PanelFoot(new LinkButton("/databases/" + r.App + "/remove", "db.remove", ButtonKind.QuietDanger) { IconName = Ic.Trash }) : null };
     }
 
     public override void Define(PageBody page)
     {
         page.Title("db.title").Sub("db.sub");
-        if (_canWrite && _view.Configured) page.Add(new ActionBar(null, null, new LinkButton("/databases/new", "db.new", ButtonKind.Primary)));
         if (_view.Error is { } error) page.Add(new Notice(_view.Databases.Count == 0 ? "danger" : "warn", new T(ErrorKey(error))));
         if (!_view.Configured && _view.Error is null)
         {
             page.Add(new EmptyState(Ic.Monitor, "db.none", "db.none.text"));
             return;
         }
-        page.Add(new Card(null, new Table<DatabaseRow>(_view.Databases, _canWrite ? ColumnsWrite : Columns, "db.empty")) { Flush = true });
-        if (_view.Server is { } server) page.Add(new El(Tag.P, new TWith("db.server", "server", server)).Class("muted"));
+        var foot = _view.Server is { } server ? new El(Tag.Div, new Say("table.shown", ("n", _view.Databases.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))), new TWith("db.server", "server", server)).Class("table-foot-row") : null;
+        var open = _open;
+        page.Add(new Table<DatabaseRow>(_view.Databases, Columns, "db.empty")
+        {
+            LabelKey = "db.title", Explorer = true, Key = "databases", Foot = foot,
+            Panel = new TablePanel<DatabaseRow>("/panels/databases/", "", static r => RowIds.Of(Path(r))) { IsOpen = r => RowIds.Of(Path(r)) == open },
+            RowMenu = _canWrite ? Menu : null,
+        });
+        if (_open is { } id && _view.Databases.FirstOrDefault(r => RowIds.Of(Path(r)) == id) is { } row) page.Add(Panel(row, _canWrite));
+        if (_canWrite && _view.Configured) page.Add(new ActionBar(null, null, new LinkButton("/databases/new", "db.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true });
     }
+}
+
+/// <summary>The panel of a database as the answer to a click on a row (script); the same service and permission as the list.</summary>
+[Part("/panels/databases/{id}", "docker.read")]
+public sealed class DatabasePanelPart(ReadDatabases read) : Part
+{
+    private DatabaseRow? _row;
+    private bool _canWrite;
+
+    public override string? TitleKey => "db.title";
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _canWrite = c.Allows("docker.write");
+        var result = await c.Run(read, default);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        if (!Guid.TryParse(c.Route("id"), out var id) || result.Value.Databases.FirstOrDefault(r => RowIds.Of("/databases/" + r.App) == id) is not { } row) { c.Fail(Error.NotFound()); return; }
+        _row = row;
+    }
+
+    public override IComponent Define() => DatabasesPage.Panel(_row!, _canWrite);
 }
 
 internal static class Answers
@@ -89,17 +127,18 @@ public sealed class DatabaseNewPage(MakeDatabase make) : Page
                 new El(Tag.P, new TWith("db.made_text", "database", made.Database)).Class("muted"),
                 new El(Tag.P, new TWith("db.user_is", "user", made.Role)).Class("muted"),
                 new CopyText(made.Password, "db.password_copy"),
-                new El(Tag.P, new T("db.password_once")).Class("muted"),
-                new El(Tag.Div, new LinkButton("/databases", "db.done", ButtonKind.Primary) { IconName = "check" }).Class("form-actions")));
+                new El(Tag.P, new T("db.password_once")).Class("muted")));
+            page.Add(new ActionBar(null, null, new LinkButton("/databases", "db.done", ButtonKind.Primary) { IconName = "check" }) { Pill = true });
             return;
         }
-        page.Add(new Card("db.new",
+        page.Add(new Card(null,
             new ProblemNotice(Form.Problem),
             new Form("/databases/new",
                 new FormControl("app", "db.app", Form, maxLength: 32, start: "").Required().Hint("db.app_hint").Hints("off").Raw(),
                 new FormControl("connections", "db.connections", Form, ControlKind.Number, start: DbLimits.Default.Connections.ToString()).Range("2", "100").Hint("db.connections_hint"),
-                new FormControl("statement", "db.statement", Form, ControlKind.Number, start: DbLimits.Default.StatementSeconds.ToString()).Range("1", "3600").Hint("db.statement_hint"),
-                new El(Tag.Div, new Button("db.make", ButtonKind.Primary) { IconName = "check" }).Class("form-actions"))));
+                new FormControl("statement", "db.statement", Form, ControlKind.Number, start: DbLimits.Default.StatementSeconds.ToString()).Range("1", "3600").Hint("db.statement_hint")) { Id = "db-new" }));
+        // the one main action is the pill's (UI-25, UI-26); its button names the form, so it works without script
+        page.Add(new ActionBar(null, null, new LinkButton("/databases", "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("db.make", ButtonKind.Primary) { FormId = "db-new", IconName = "check" }) { Pill = true });
     }
 }
 
@@ -128,11 +167,11 @@ public sealed class DatabaseRemovePage(ReadDatabases read, RemoveDatabase remove
     public override void Define(PageBody page)
     {
         page.Title("db.remove_title").Back("/databases").Layout("narrow stack");
-        page.Add(new Card("db.remove_title",
+        page.Add(new Card(null,
             new ProblemNotice(Form.Problem),
             new Notice("danger", new TWith("db.remove_text", "database", _row is { Database.Length: > 0 } ? _row.Database : _row?.Role ?? _app)),
             new Form("/databases/" + _app + "/remove",
-                new FormControl("typed", "db.typed", Form, maxLength: 32, start: "").Required().Hint("db.typed_hint").Hints("off").Raw(),
-                new El(Tag.Div, new LinkButton("/databases", "common.cancel", ButtonKind.Tonal) { IconName = "x" }, new Button("db.remove", ButtonKind.Danger)).Class("form-actions"))));
+                new FormControl("typed", "db.typed", Form, maxLength: 32, start: "").Required().Hint("db.typed_hint").Hints("off").Raw()) { Id = "db-remove" }));
+        page.Add(new ActionBar(null, null, new LinkButton("/databases", "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("db.remove", ButtonKind.Danger) { FormId = "db-remove", IconName = Ic.Trash }) { Pill = true });
     }
 }

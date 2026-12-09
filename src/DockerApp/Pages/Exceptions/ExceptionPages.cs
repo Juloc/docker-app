@@ -71,7 +71,7 @@ public sealed class ExceptionNewPage(GrantException grant) : Page
     public override void Define(PageBody page)
     {
         var need = _need!;
-        page.Title("exceptions.new.title").Sub("exceptions.new.sub").Back(ExceptionBodies.BackAddress(_name, _from));
+        page.Title("exceptions.new.title").Sub("exceptions.new.sub").Back(ExceptionBodies.BackAddress(_name, _from)).Layout("narrow stack");
         page.Add(new ProblemNotice(Form.Problem));
         var fields = new List<IComponent> { new HiddenField("kind", need.Kind), new HiddenField("value", need.Value), new HiddenField("target", need.Target ?? ""), new HiddenField("from", _from) };
         if (need.ReadOnly) fields.Add(new HiddenField("ro", "1"));
@@ -79,10 +79,10 @@ public sealed class ExceptionNewPage(GrantException grant) : Page
         fields.Add(new El(Tag.P, new T("exceptions.risk." + need.Kind)).Class("quiet"));
         if (need.Kind == "bind_mount") fields.Add(new FormCheck("below", "exceptions.below", Form));
         fields.Add(new FormControl("note", "adopt.note", Form, maxLength: 500).Hint("exceptions.note_hint"));
-        fields.Add(new El(Tag.Div, new Button("exceptions.allow", ButtonKind.Primary) { IconName = "check" }, new LinkButton(ExceptionBodies.BackAddress(_name, _from), "common.cancel", ButtonKind.Quiet) { IconName = "x" }).Class("form-actions"));
         page.Add(new El(Tag.Section,
             new El(Tag.Div, new El(Tag.Span, new TWith("exceptions.for", "name", _name))).Class("dk-dpanel-h"),
-            new El(Tag.Div, new Form(ExceptionBodies.AskAddress(_name, need, _from), [.. fields])).Class("dk-pad")).Class("panel"));
+            new El(Tag.Div, new Form(ExceptionBodies.AskAddress(_name, need, _from), [.. fields]) { Id = "exception-new" }).Class("dk-pad")).Class("panel"));
+        page.Add(new ActionBar(null, null, new LinkButton(ExceptionBodies.BackAddress(_name, _from), "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("exceptions.allow", ButtonKind.Primary) { FormId = "exception-new", IconName = "check" }) { Pill = true });
     }
 }
 

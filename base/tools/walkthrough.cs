@@ -187,6 +187,8 @@ var skippedBehaviours = new List<string>();
         if (!r.Script && r.DeferredNoLink > 0) Fault($"{r.DeferredNoLink} deferred part(s) show no plain link without script (PAGE-01)");
         foreach (var form in r.FormsWithoutSubmit.Distinct()) Fault($"the form '{form}' has no way to be sent without script (PAGE-01)");
         if (r.FillCards > 1) Fault($"{r.FillCards} cards have the accent fill, at most one per page (decision 387)");
+        foreach (var x in r.Sticking.Distinct()) Fault($"sticks out: {x} px (UI-06)");
+        if (r.BadRows.Count > 0) Fault($"{r.BadRows.Count} explorer row(s) are {string.Join("/", r.BadRows.Distinct().Order())} px high, not 32 to 36 (UI-17)");
         foreach (var b in r.ButtonsWithoutIcon.Distinct()) Fault($"the button '{b}' in an action row has no icon at its start (KIT-03)");
         foreach (var x in r.Console.Distinct()) Fault("console: " + x);
         foreach (var x in r.Requests.Distinct()) Fault("request: " + x);
@@ -337,12 +339,50 @@ var skippedBehaviours = new List<string>();
                     .map((b) => b.textContent.trim().slice(0, 30));
                   // decision 387: at most one card with the accent fill on a page (its own v-fill, or every plain card when the app's default is fill); the delete row is no card of this kind
                   const fills = document.documentElement.dataset.cards === 'fill' ? document.querySelectorAll('.card:not(.delrow):not([class*="v-"]), .card.v-fill').length : document.querySelectorAll('.card.v-fill').length;
+                  // UI-06 (A6): nothing visibly reaches outside the nearest box that has a background, a border or round corners (a card, a row, a panel, a pill), nor outside the window;
+                  // what sits in a scroller (overflow other than visible), a popover, a fixed or sticky part, a picture, the screen-reader class or a hidden part is left out
+                  const boxCache = new WeakMap();
+                  const isBox = (cs) => (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') || parseFloat(cs.borderTopWidth) > 0 || parseFloat(cs.borderLeftWidth) > 0 || cs.borderTopLeftRadius !== '0px';
+                  const nameOf = (e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + [...e.classList].slice(0, 2).map((c) => '.' + c).join('');
+                  const outside = [];
+                  const reach = (e) => {
+                    const q = e.getBoundingClientRect();
+                    if (q.width === 0 || q.height === 0) return null;
+                    const cs = getComputedStyle(e);
+                    if (cs.visibility === 'hidden' || cs.display === 'none' || cs.opacity === '0' || cs.position === 'fixed' || cs.position === 'sticky' || e.classList.contains('sr-only') || e.matches(':popover-open, [hidden], [inert]')) return null;
+                    let box = null;
+                    for (let p = e.parentElement; p; p = p.parentElement) {
+                      const ps = getComputedStyle(p);
+                      if (ps.display === 'contents') continue;
+                      if (ps.overflowX !== 'visible' || ps.overflowY !== 'visible' || ps.position === 'fixed' || ps.transform !== 'none' || p.matches(':popover-open, .sr-only') || (ps.display === 'none')) return null;
+                      if (p === document.body || p === d) break;
+                      if (!box && isBox(ps)) box = p;
+                    }
+                    let miss = 0;
+                    if (q.right > w + 1) miss = Math.round(q.right - w); else if (q.left < -1) miss = Math.round(-q.left);
+                    if (box) {
+                      const b = box.getBoundingClientRect();
+                      if (b.width > 0) {
+                        const m = Math.max(q.right - b.right, b.left - q.left, q.bottom - b.bottom, b.top - q.top);
+                        if (m > 1.5 && q.right <= w + 1) return nameOf(e) + ' out of ' + nameOf(box) + ' by ' + Math.round(m);
+                      }
+                    }
+                    return miss > 0 ? nameOf(e) + ' out of the window by ' + miss : null;
+                  };
+                  for (const e of document.body.querySelectorAll('*')) {
+                    if (e.closest('svg') && e.tagName.toLowerCase() !== 'svg') continue;
+                    if (['SCRIPT', 'STYLE', 'TEMPLATE', 'OPTION', 'TR', 'TBODY', 'THEAD', 'COL', 'COLGROUP'].includes(e.tagName) || e.closest('template, b-switch, dialog:not([open])')) continue;
+                    const x = reach(e);
+                    if (x) { outside.push(x); if (outside.length >= 6) break; }
+                  }
+                  // UI-C1: rows of an explorer table are 32 to 36 px high on a wide window
+                  const tall = w >= 1000 ? [...document.querySelectorAll('.t-explorer tr.t-row')].filter((tr) => tr.getBoundingClientRect().height > 0).map((tr) => Math.round(tr.getBoundingClientRect().height)).filter((h) => h < 32 || h > 36) : [];
                   const parts = [...document.querySelectorAll('b-deferred')];
                   const deferred = { total: parts.length, srcs: parts.map((e) => e.dataset.src),
                     pending: parts.filter((e) => e.dataset.state !== 'done' && e.dataset.state !== 'failed').length, failed: parts.filter((e) => e.dataset.state === 'failed').length,
                     noLink: parts.filter((e) => { const a = e.querySelector('a.deferred-link'); if (!a) return true; const b = a.getBoundingClientRect(); return b.width === 0 || b.height === 0; }).length };
                   return JSON.stringify({ width: Math.max(d.scrollWidth, document.body ? document.body.scrollWidth : 0), view: w, shift: window.__shift || 0, shiftInfo: (window.__shiftInfo || []).join(' | ') + ' || font: ' + performance.getEntriesByType('resource').filter((e) => e.name.includes('.woff2')).map((e) => Math.round(e.startTime) + '-' + Math.round(e.responseEnd)).join(',') + ' paint: ' + performance.getEntriesByType('paint').map((e) => e.name + '@' + Math.round(e.startTime)).join(','), tables: loose, height: Math.max(d.scrollHeight, window.innerHeight),
-                    fills, content: main.innerText.trim().length, title: document.title.trim().length > 0 && !!heading && heading.innerText.trim().length > 0, unsent, bare, deferred });
+                    fills, outside, rowHeights: tall, content: main.innerText.trim().length, title: document.title.trim().length > 0 && !!heading && heading.innerText.trim().length > 0, unsent, bare, deferred });
                 })()
                 """))!;
             current = null;
@@ -352,6 +392,8 @@ var skippedBehaviours = new List<string>();
             r.Shift = (double)m["shift"]!;
             if ((r.Shift > ShiftLimit && Environment.GetEnvironmentVariable("WALK_SHIFTINFO") == "1") || Environment.GetEnvironmentVariable("WALK_SHIFTINFO") == "all") Console.Error.WriteLine($"shift {page} {view.Name} {r.Shift:0.000}: {(string)m["shiftInfo"]!}");
             r.FillCards = (int)m["fills"]!;
+            r.Sticking.AddRange(m["outside"]!.AsArray().Select(n => (string)n!));
+            r.BadRows.AddRange(m["rowHeights"]!.AsArray().Select(n => (int)n!));
             r.HasContent = (int)m["content"]! > 0;
             r.HasTitle = (bool)m["title"]!;
             r.FormsWithoutSubmit.AddRange(m["unsent"]!.AsArray().Select(n => (string)n!));
@@ -430,7 +472,8 @@ var skippedBehaviours = new List<string>();
                 if (seed.ExitCode != 0) return "The step after the setup failed (WALK_AFTER_SETUP).";
             }
 
-            // the door with an account: sign out through the person menu's own form, walk it, and sign in again through its two forms (decision 417): name and password, then a recovery code
+            // the door with an account: sign out through the form that ends the settings menu (decision 423), walk it, and sign in again through its two forms (decision 417): name and password, then a recovery code
+            await Open(address + "/settings");
             await Navigate("document.querySelector('form[action=\"/sign-out\"] button').click()");
             if (pictures.Count == 0 && recovery.Count > 0) await WalkAsync("sign-in", "/sign-in");
             await Open(address + "/sign-in");
@@ -1246,6 +1289,9 @@ sealed class View(string page, string name, int width)
     public List<string> ButtonsWithoutIcon { get; } = [];
     /// <summary>How many cards have the accent fill (decision 387): more than one is a fault, the fill is for the one number that matters.</summary>
     public int FillCards { get; set; }
+    /// <summary>Parts that stick out of their box or the window (UI-06) and the heights of explorer rows outside 32 to 36 px on a wide window (UI-17).</summary>
+    public List<string> Sticking { get; } = [];
+    public List<int> BadRows { get; } = [];
     /// <summary>The deferred parts of the page (step 5): how many, how many had not arrived when the page was at rest, how many failed, how many have no plain link, and their addresses.</summary>
     public int Deferred { get; set; }
     public int DeferredPending { get; set; }

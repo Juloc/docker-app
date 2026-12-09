@@ -2187,11 +2187,91 @@ b-table { display: block; }
 @container t-table (max-width: 639px) {
   .t-explorer .table-bar { padding: var(--s3) var(--s3) var(--s1); }
   .t-explorer .table-bar .list-bar { flex-basis: 100%; max-width: none; }
-  .t-explorer .t-more, .t-explorer .t-grip { display: none; }
+  .t-explorer .t-grip { display: none; }
   .t-explorer .table.rich tr.t-row { border-radius: var(--r-m); margin: 0 var(--s2); padding-inline: var(--s2); }
   .t-explorer .table.rich tr.t-row:is(.opened, .selected) { background: var(--accent-soft); }
   .t-explorer .table.rich tr.t-row:hover { background: var(--surface-1); }
   .t-explorer .table-foot { padding-inline: var(--s4); }
+}
+
+/* ---------- Table refinement (decision 424; the owner's UI rules C1 to C7, A4 to A7) ----------
+ * One bar above the rows (search, chips, "Select", the app's status), a small switch and one "⋯" in a row, a group as a header row of the same columns, one indent step of 16 px, no box inside a box, and a phone row of two lines that never
+ * breaks a word. Spacing only from the steps 4, 8, 12, 16, 24 and 32 px; only tokens for colour. */
+.t-explorer { --t-step: 16px; }
+.table-bar-head, .t-explorer .table-bar > .table-bar { display: contents; }     /* the page's own wrapper of search and chips adds no box of its own (an older page that wrote the bar itself nests one: the same) */
+/* the bar: one row on a wide card; the search, the chips (they swipe, with a soft edge where there is more) and, at the right end, the status */
+.t-explorer .table-bar { flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s3) var(--s3) var(--s2); }
+.t-explorer .table-bar .list-bar { flex: 1 1 240px; max-width: 320px; }
+.t-explorer .table-bar .list-bar-search .input { min-height: var(--input-h); }
+.t-explorer .table-bar .chips.swipe { position: relative; flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; max-width: 100%; margin: 0; padding: var(--s1) var(--s5) var(--s1) 0; overflow-x: auto; overflow-y: hidden; --fade-r: 24px;
+  -webkit-mask-image: linear-gradient(90deg, black calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, black calc(100% - 24px), transparent); }
+.t-explorer .table-bar .chips.swipe.more-left { -webkit-mask-image: linear-gradient(90deg, transparent, black 24px, black calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, transparent, black 24px, black calc(100% - 24px), transparent); }
+.t-explorer .table-bar .chip { flex: none; white-space: nowrap; }
+.t-explorer .t-select { display: none; flex: none; }
+.table-status { display: flex; flex: none; align-items: center; gap: var(--s3); margin-left: auto; color: var(--text-2); font-size: var(--text-s); white-space: nowrap; }
+.table-status .btn.sm { min-height: 32px; }
+@media (scripting: enabled) { @container t-table (max-width: 639px) { .t-explorer .t-select { display: inline-flex; margin-left: auto; } .t-explorer .t-select + .table-status { margin-left: 0; } } }
+@container t-table (max-width: 639px) {
+  .t-explorer .table-bar .list-bar { flex: 1 1 100%; max-width: none; }
+  .t-explorer .table-bar .chips.swipe { flex: 1 1 0; }
+  .table-status { flex: 1 1 100%; justify-content: space-between; margin-left: 0; }
+}
+/* a small switch inside a table: the row is 34 px, so the switch is 36 by 20 and has no margin or padding of a form's switch (FormSwitch in a cell does the same); the target stays the row's height */
+.table.rich .switch { min-height: 0; margin: 0; padding: 0; gap: 0; justify-content: flex-end; }
+.table.rich .switch .sw { width: 36px; height: 20px; border-radius: 10px; }
+.table.rich .switch .sw::after { top: 2px; left: 2px; width: 16px; height: 16px; box-shadow: 0 1px 3px oklch(0 0 0 / 0.28); }
+.table.rich .switch:active .sw::after { width: 16px; }
+.table.rich .switch input:checked + .sw::after, .table.rich .switch[aria-checked="true"] > .sw::after, .table.rich .switch:active input:checked + .sw::after, .table.rich .switch[aria-checked="true"]:active > .sw::after { width: 16px; transform: translateX(16px); }
+.table.rich .switch input:checked + .sw, .table.rich .switch[aria-checked="true"] > .sw { animation: none; box-shadow: none; }
+.table.rich .switch .switch-text { display: none; }
+.t-ghead > form { display: flex; align-items: center; }
+/* small icon buttons and the "⋯" of a row */
+.t-explorer .t-acts { gap: var(--s1); }
+.t-explorer .t-more { display: inline-flex; }
+.t-explorer .t-more .btn, .t-explorer .t-more .menu-wrap > summary { width: 28px; height: 28px; min-height: 0; min-width: 0; padding: 0; border-radius: var(--r-s, 8px); color: var(--text-2); }
+.t-explorer .t-more .icon { width: 18px; height: 18px; }
+/* groups: a header row of the same columns as the rows (name and count over the first columns, the group's buttons in the buttons' column, its switch in the switch column), no box, no background; the rows below stand one step of 16 px in */
+.t-explorer .table.rich tr.t-group > td { height: 34px; padding: 0 var(--s3); border: 0; background: none; font-weight: 650; }
+.t-explorer .table.rich tr.t-group > td.c-gname { padding-left: var(--s3); overflow: hidden; }
+.t-explorer .table.rich tbody.t-grp + tbody.t-grp > tr.t-group > td { height: 50px; padding-top: var(--s4); border: 0; }
+.t-explorer .t-ghead { gap: 0; }
+.t-explorer .t-ghead .t-fold, .t-explorer .t-ghead .t-fold-gap { width: 28px; height: 28px; margin: 0 var(--s1) 0 0; }
+.t-explorer .t-ghead .t-gname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t-explorer .t-gcount { flex: none; margin-left: var(--s2); color: var(--text-3); font-weight: 500; font-size: var(--text-xs); }
+.t-explorer .table.rich tr.t-group.off > td { color: var(--text-3); }
+.t-explorer .table.rich tr.t-group .t-acts .menu-wrap > summary, .t-explorer .table.rich tr.t-group .t-acts .btn.sm { width: 28px; height: 28px; min-height: 0; padding: 0; }
+.t-explorer .table.rich tr.t-group .t-acts .icon { width: 18px; height: 18px; }
+/* a child row (a tree) is a row with one more step of indent: no block, no corner, no colour of its own beyond the zebra */
+.t-explorer .table.rich tr.t-child > td { --t-own: transparent; background: transparent !important; box-shadow: none !important; }
+.t-explorer .table.rich tr.t-child:nth-child(even) > td { --t-own: var(--surface-1); background: var(--surface-1) !important; }
+.t-explorer .table.rich tr.t-child > td::before, .t-explorer .table.rich tr.t-child > td::after { display: none; }
+.t-explorer .table.rich tr.t-child:hover > td { background: var(--surface-2) !important; }
+.t-explorer .table.rich tr.t-child:is(.opened, .selected) > td { background: var(--accent-soft) !important; }
+/* a state tag in a column of its own: the same width for every state (StateTag { Fixed = true }); in a row it is as high as the row's text */
+.t-explorer td.c-col .badge { vertical-align: middle; }
+/* the phone: two lines, the name above (one line, ends in dots, never breaks a word), the most important fact under it, the switch and "⋯" at the right */
+@container t-table (max-width: 639px) {
+  /* six places in a row: the box to choose with, a tick (the app's one inline action), the title, a main action, the "⋯", the switch; an empty place has no width */
+  .t-explorer .table.rich tr.t-row, .t-explorer .table.rich tr.t-row:has(.t-acts .btn.sm:is(.tick, .done)) { grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; grid-template-areas: none; padding-block: var(--s2); }
+  .t-explorer .table.rich tr.t-row > td.c-sel { grid-area: 1 / 1; }
+  .t-explorer .table.rich tr.t-row > td.c-title { grid-area: 1 / 3; }
+  .t-explorer .table.rich tr.t-row > td.c-act, .t-explorer .table.rich tr.t-row .t-acts { display: contents; }
+  .t-explorer .table.rich tr.t-row .t-acts > form:has(.btn.sm:is(.tick, .done)) { grid-area: 1 / 2; }
+  .t-explorer .table.rich tr.t-row .t-acts > :not(.t-more, form:has(.btn.sm:is(.tick, .done))) { grid-area: 1 / 4; }
+  .t-explorer .table.rich tr.t-row .t-more { grid-area: 1 / 5; }
+  .t-explorer .table.rich tr.t-row > td.c-active { grid-area: 1 / 6; margin-left: var(--s2); }
+  .t-explorer .table.rich tr.t-row:has(.t-acts .btn.sm:is(.tick, .done)) td.c-act { margin: 0; }
+  .t-explorer .t-text, .t-explorer .t-sub-m { overflow-wrap: normal; word-break: normal; hyphens: none; }
+  .t-explorer .t-sub-m > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .t-explorer .t-sub-m code, .t-explorer .t-sub-m .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .t-explorer .table.rich tr.t-group { display: flex; align-items: center; margin: var(--s4) var(--s2) 0; padding-inline: var(--s2); }
+  .t-explorer .table.rich tr.t-group:first-child { margin-top: 0; }
+  .t-explorer .table.rich tr.t-group > td, .t-explorer .table.rich tr.t-group > td.c-gname { display: block; height: auto; min-height: 36px; padding: 0; border: 0; }
+  .t-explorer .table.rich tr.t-group > td.c-gname { flex: 1 1 0; min-width: 0; }
+  .t-explorer .table.rich tr.t-group > td.c-act { flex: none; width: auto; }
+  .t-explorer .table.rich tr.t-group > td.c-active { flex: none; width: auto; margin-left: var(--s2); }
+  .t-explorer .table.rich tr.t-group > td:empty { display: none; }
+  .t-explorer .t-more .btn, .t-explorer .t-more .menu-wrap > summary { width: 36px; height: 36px; }
 }
 
 /* ---------- Timeline.css ---------- */
@@ -4052,3 +4132,70 @@ b-notify.toasts { display: flex; }
 .toast b { font-weight: 650; }
 .toast-demo .toast.hint { animation: none; width: 100%; max-width: 440px; }
 
+
+/* ---------- decision 423: one way back, the person is a link to the settings, the bell in the head, the sign-out last (UI-RULES B3 to B7, D5) ---------- */
+.person, .person-button { color: inherit; text-decoration: none; }
+/* the first line of the settings menu is the way back ("‹ app name"), the last the sign-out; both are rows of the menu, so they share its left edge (A5) */
+.nav-settings .nav-back { margin-bottom: var(--s2); }
+.nav-settings form { display: block; margin-top: var(--s4); }
+.nav-signout { cursor: pointer; font: inherit; }
+/* a phone: the way back at the left, the title of the page beside it */
+.shell-head.has-back .shell-title { display: block; flex: 0 1 auto; min-width: 0; }
+.area-list { gap: var(--s1); padding: var(--s1); }
+.area-item:nth-child(even) { background: none; }
+.area-item { min-height: var(--touch); padding: var(--s2) var(--s3); gap: var(--s3); font: 400 var(--text-m)/1.3 var(--font); }
+.area-mark { width: 32px; height: 32px; border-radius: var(--r-m); }
+.area-mark .icon { width: 16px; height: 16px; }
+.area-text > b { font: 500 var(--text-m)/1.3 var(--font); }
+.area-text { font: 400 var(--text-s)/1.3 var(--font); }
+button.area-item { width: 100%; border: 0; background: none; cursor: pointer; text-align: left; }
+button.area-item > .icon:first-child { margin-left: 0; box-sizing: content-box; width: 16px; height: 16px; padding: 0 var(--s2); color: var(--text-2); }     /* as wide as the icon tile of a row, so the words share one edge (A5) */
+.area-list form { display: block; margin-top: var(--s2); }
+@media (min-width: 900px) {
+  /* a wide screen has no bar, but the bell stands at the top right of the page head, as on the phone (B7): the head is a slim row that holds only the bell */
+  .shell-head { display: flex; justify-content: flex-end; min-height: var(--touch); padding: var(--s2) var(--s6) 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; position: static; }
+  .shell-head > :not(.head-bell), .shell-head.has-back .shell-title { display: none; }
+  .shell-main { padding-top: var(--s2); }
+}
+
+/* ---------- decision 425: pages (UI-RULES A3 to A6, A9, B4, D1, D3 to D6): one title, the bell in the title's row, soft edges, one column of settings, a grid of cards ---------- */
+/* B4 on a phone: where the head carries the title (a page with the way back: settings areas and deep pages) the page does not write it again; its second line and its actions stay.
+   A top-level place keeps the app's name in the head and its own big title in the page. */
+@media (max-width: 899px) {
+  .shell-body:has(> .shell-head.has-back) .shell-main .page-head .page-title { display: none; }
+  .shell-body:has(> .shell-head.has-back) .shell-main .page-head:not(:has(.page-sub, .page-actions)) { display: none; }
+}
+/* the bell on a wide screen stands in the row of the page title, at its right end; the head takes no room of its own, and the title's row leaves it room */
+@media (min-width: 900px) {
+  .shell-body { position: relative; }
+  .shell-head { position: absolute; top: calc(var(--s5) + var(--s1)); right: var(--s6); min-height: 0; padding: 0; z-index: 20; }
+  .shell-main { padding-top: var(--s5); }
+  .shell-main .page-head { min-height: var(--touch); padding-right: calc(var(--touch) + var(--s2)); }
+  .shell-main:not(:has(.page-head)) { padding-right: calc(var(--s6) + var(--touch)); }
+}
+/* A6: a row that swipes sideways never ends in a hard cut: a soft edge, and room at the ends so the first and the last entry are clear of it */
+.shell-tabs.many .tabs-scroll { padding-inline: var(--s5); -webkit-mask-image: linear-gradient(90deg, transparent, black var(--s5), black calc(100% - var(--s5)), transparent); mask-image: linear-gradient(90deg, transparent, black var(--s5), black calc(100% - var(--s5)), transparent); }
+@media (max-width: 599px) {
+  :is(.swipe, .chips.swipe, .capsule.swipe) { padding-inline-end: var(--s5); --fade-r: var(--s5); }
+}
+/* A5, A9: one edge and three sizes inside a card: heading, label, field, hint and rows start at one left edge; the hint of a switch is as small as every hint; a notice is small text */
+.field > label, .field-label { margin-inline: 0; padding-inline: 0; }
+.field-hint, .switch-text .field-hint { padding-inline: 0; font-size: var(--text-xs); }
+.card .notice { font-size: var(--text-xs); }
+/* D4: settings are one column, about 720 px wide, the cards stacked */
+.page.narrow { max-width: 720px; }
+/* D3: a card of a settings page that holds a form of its own has its buttons small, at the card's right end; the page's one save is the pill */
+.page.narrow .card .form-actions { justify-content: flex-end; }
+.page.narrow .card .form-actions.reverse { justify-content: flex-start; }
+.page.narrow .card .btn:not(.icon-only) { height: 36px; min-height: 36px; min-width: 0; padding-inline: var(--s3); }
+/* D1: cards in a row are as high as the row and filled; the grid has no holes (a card may be a whole row, or two rows high) */
+.page.columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); columns: auto; align-items: stretch; }
+.page.columns > * { margin-bottom: 0; }
+@media (min-width: 1200px) {
+  .page.columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .page.columns > .wide { grid-column: 1 / -1; }
+  .page.columns > .tall { grid-row: span 2; }
+}
+/* D6: a chart or a spark without data is a short sentence, not an empty plot */
+.ch-empty { position: static; display: block; padding: var(--s4) 0; }
+.spark-empty { color: var(--text-2); font-size: var(--text-xs); }

@@ -23,9 +23,8 @@ public sealed class MachinePage(ReadOverview read) : Page
     public override void Define(PageBody page)
     {
         page.Title("overview.title").Sub("overview.sub");
-        if (_canWrite) page.Action(new LinkButton("/cleanup", "cleanup.link", ButtonKind.Tonal) { IconName = "trash" });
         page.Add(new LiveRegion(LiveNames.RegionMachine, MachinePart.Address, LiveNames.StreamMachine, OverviewBodies.Overview(_view, _canWrite)));
-        page.Add(new EngineLine(_view.At, _view.Catalog));
+        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/cleanup", "cleanup.link", ButtonKind.Primary) { IconName = "trash" }) { Pill = true });
     }
 }
 

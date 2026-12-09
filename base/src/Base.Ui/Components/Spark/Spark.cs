@@ -27,6 +27,8 @@ public sealed class Spark(IReadOnlyList<double> values) : IComponent
     {
         if (Tone is not ("" or "ok" or "warn" or "danger")) throw new ArgumentException("A spark has no tone '" + Tone + "' (empty, ok, warn or danger).", nameof(Tone));
         var line = Line(values, Min, out var area);
+        // D6 (decision 425): no value, no empty line: a short sentence instead
+        if (line.Length == 0) { h.Open(Tag.Span); h.Class("spark-empty"u8); h.T("spark.empty"); h.Close(Tag.Span); return; }
         h.Open(Tag.Svg); h.Class("spark"u8); if (Tone.Length > 0) h.Class(Tone); if (Cat is { } cat) h.Class(PartWords.Category(cat));
         h.Set(Attr.Viewbox, "0 0 100 32"); h.Set(PreserveAspect, "none"); h.Set(Attr.Focusable, "false");
         var named = PartWords.Has(LabelKey, Label);
