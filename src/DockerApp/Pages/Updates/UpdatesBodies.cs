@@ -57,45 +57,93 @@ public static class UpdatesBodies
 
     private static IComponent Change(UpdateCandidate c) => new T("upd.change." + c.Change);
 
-    public static IComponent Table(UpdatesView v, bool canWrite)
+    private static string Path(UpdateRow r) => "/stacks/" + r.Candidate.Stack;
+
+    private static string Name(UpdateCandidate c) => c.Stack + (c.Service == c.Stack ? "" : " · " + c.Service);
+
+    /// <summary>Whether a person may start this update from here: it is ready (or held, failed, major), the app may rewrite it and it waits for nothing.</summary>
+    public static bool May(UpdateRow r) => r.State is "ready" or "major" or "held" or "failed" && !r.Candidate.Core && r.Candidate.Rewritable && r.Candidate.MayRunFrom is null;
+
+    // the columns of the updates (UI-17, UI-18): the stack leads to its page, the state is a tag with the line that says why under it, the notes stand last
+    private static readonly Column<UpdateRow>[] Columns =
+    [
+        new("col.stack", static (ref Html h, UpdateRow r) => h.Text(Name(r.Candidate))) { Link = static (ref Html h, UpdateRow r) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack)) },
+        new("col.state", static (ref Html h, UpdateRow r) => { StackTags.Write(ref h, TagOf(r)); }),
+        new("col.from_to", static (ref Html h, UpdateRow r) => { h.Open(Tag.Span); h.Class("mono"u8); h.Text(r.Candidate.From + " → " + r.Candidate.To); h.Close(Tag.Span); }) { OwnLine = false },
+        new("col.change", static (ref Html h, UpdateRow r) => h.T("upd.change." + r.Candidate.Change)) { From = ColumnFrom.M, PhoneHide = true },
+        new("col.kind", static (ref Html h, UpdateRow r) => h.T("kind." + r.Candidate.Kind)) { From = ColumnFrom.L, PhoneHide = true },
+        new("col.notes", static (ref Html h, UpdateRow r) => Note(r).Write(ref h)) { From = ColumnFrom.L, PhoneHide = true },
+    ];
+
+    private static string Go(string what) => "/go/" + TableMenu<UpdateRow>.IdMark + "/" + what;
+
+    private static readonly TableMenu<UpdateRow> MenuRead = new(static r => RowIds.Of(Path(r)), MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("versions.title", Go("versions"), "left"));
+
+    private static readonly TableMenu<UpdateRow> MenuWrite = new(static r => RowIds.Of(Path(r)),
+        MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("versions.title", Go("versions"), "left"),
+        MenuItem.Separator(),
+        MenuItem.Link("upd.now_one", Go("run"), "upload"));
+
+    /// <summary>The panel of an update: the facts and the way to update it now.</summary>
+    public static SidePanel Panel(UpdateRow r, bool canWrite)
+    {
+        var c = r.Candidate;
+        var facts = new List<(string, IComponent)>
+        {
+            ("col.state", new Sequence().Add(StackTags.Of(TagOf(r))).Add(new Text(" ")).Add(Note(r))),
+            ("col.from_to", Mono(c.From + " → " + c.To)),
+            ("col.change", Change(c)),
+            ("col.kind", new T("kind." + c.Kind)),
+        };
+        if (!string.IsNullOrEmpty(c.Notes) || c.NotesUrl is not null) facts.Add(("col.notes", NotesCell(c)));
+        var buttons = new List<IComponent> { new LinkButton("/stacks/" + c.Stack, "row.open", ButtonKind.Quiet) { IconName = Ic.Eye } };
+        if (canWrite && May(r)) buttons.Insert(0, new LinkButton("/updates/run?t=" + Uri.EscapeDataString(c.Stack), "upd.now_one", ButtonKind.Primary) { IconName = "upload" });
+        return new SidePanel("/updates", new FactList(facts)) { Title = Name(c), Foot = Explorer.PanelFoot([.. buttons]) };
+    }
+
+    public static IComponent Table(UpdatesView v, bool canWrite, Guid? open, TableSelection<UpdateRow>? selection)
     {
         if (v.Rows.Count == 0)
             return new EmptyState(Ic.CheckCircle, v.CheckedAt is null ? "upd.never" : "upd.none", v.CheckedAt is null ? "upd.never.text" : "upd.none.text");
-        DenseCol[] columns = [new("col.kind", PhoneHide: true), new("col.change", PhoneHide: true), new("col.from_to"), new("col.state"), new("col.notes", PhoneHide: true, Wide: true)];
-        var ticked = new HashSet<string>(StringComparer.Ordinal);
-        var rows = v.Rows;
-        return new DenseTable<UpdateRow>("upd.label", "col.stack", columns, rows, r => Row(r, canWrite, ticked), actions: canWrite, tickForm: canWrite ? BulkBar.FormId("updates") : null);
-    }
-
-    private static DenseRow Row(UpdateRow r, bool canWrite, HashSet<string> ticked)
-    {
-        var c = r.Candidate;
-        var may = canWrite && r.State is "ready" or "major" or "held" or "failed" && !c.Core && c.Rewritable && c.MayRunFrom is null;
-        var tick = may && ticked.Add(c.Stack) ? c.Stack : null;
-        var fromTo = Mono(c.From + " → " + c.To);
-        IComponent name = new Text(c.Stack + (c.Service == c.Stack ? "" : " · " + c.Service));
-        var note = Note(r);
-        return new DenseRow("/stacks/" + c.Stack, name,
-            [new El(Tag.Span, new T("kind." + c.Kind)).Class("dk-kind"), Change(c), fromTo, new Sequence().Add(StackTags.Of(TagOf(r))).Add(note), NotesCell(c)],
-            may ? new El(Tag.Span, new LinkButton("/updates/run?t=" + Uri.EscapeDataString(c.Stack), "upd.now_one", ButtonKind.Quiet) { IconName = "upload" }).Class("dk-acts") : null,
-            StackTags.Of(TagOf(r)), Mono(c.From + " → " + c.To), Tick: tick);
-    }
-
-    public static IComponent Done(UpdatesView v)
-    {
-        var panel = new El(Tag.Section).Class("panel").Class("table-panel");
-        panel.Add(new El(Tag.Div, new El(Tag.Span, new T("upd.done_title"))).Class("dk-dpanel-h"));
-        if (v.Done.Count == 0) { panel.Add(new El(Tag.P, new T("upd.done_none")).Class("muted")); return panel; }
-        DenseCol[] columns = [new("col.stack"), new("col.from_to", PhoneHide: true), new("col.state"), new("col.who", PhoneHide: true)];
-        panel.Add(new DenseTable<UpdateDone>("upd.done_label", "col.time", columns, v.Done, d =>
+        return new Table<UpdateRow>(v.Rows, Columns, "upd.none")
         {
-            var ok = !HistoryRules.Failures.Contains(d.Result) && d.Result != "running";
-            var tag = StackTags.Of(d.Result == "running" ? new StackTag("warn", "act.state.run", "refresh") : ok ? new StackTag("ok", "act.state.done", "check-circle") : new StackTag("danger", "upd.state.failed", "alert"));
-            return new DenseRow("/stacks/" + d.Stack, new AgoText(d.At), [new Text(d.Stack), Mono(d.Target ?? ""), new Sequence().Add(tag).Add(ok || d.Result == "running" ? new Text("") : new El(Tag.Span, new T("upd.err." + (HasText(d.Result) ? d.Result : "other"))).Class("rm")), new T("history.who." + d.WhoKind)],
-                ok ? new LinkButton("/stacks/" + d.Stack + "?tab=versions", "upd.back", ButtonKind.Quiet) { IconName = "left" } : null, tag, new Written((ref Html h) => h.Plain("col.stack") + " " + d.Stack), PhoneTitle: new Text(d.Stack));
-        }));
-        return panel;
+            LabelKey = "upd.label", Explorer = true, Key = "updates", Selection = selection, Status = new TableStatus(new Say("upd.count", ("n", N(v.Rows.Count)))),
+            Panel = new TablePanel<UpdateRow>("/panels/updates/", "", static r => RowIds.Of(Path(r))) { IsOpen = r => RowIds.Of(Path(r)) == open },
+            RowMenu = canWrite ? MenuWrite : MenuRead,
+        };
     }
+
+    /// <summary>The ticks of the updates: only an update that may be started from here, and one per stack.</summary>
+    public static TableSelection<UpdateRow> Selection(UpdatesView v)
+    {
+        var chosen = new HashSet<UpdateRow>();
+        var stacks = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var r in v.Rows) if (May(r) && stacks.Add(r.Candidate.Stack)) chosen.Add(r);
+        return new("/bulk/updates/ask", "t", static (ref Html h, UpdateRow r) => h.Set(Attr.Value, r.Candidate.Stack), new BulkAction("upd.now", "update", "upload")) { Choosable = r => chosen.Contains(r) };
+    }
+
+    private static readonly Column<UpdateDone>[] DoneColumns =
+    [
+        new("col.time", static (ref Html h, UpdateDone d) => h.Ago(d.At)) { Link = static (ref Html h, UpdateDone d) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(d.Stack)) },
+        new("col.stack", static (ref Html h, UpdateDone d) => h.Text(d.Stack)),
+        new("col.state", static (ref Html h, UpdateDone d) =>
+        {
+            if (d.Result == "running") StateTag.Write(ref h, "waiting", "act.state.run", null, "refresh");
+            else if (HistoryRules.Failures.Contains(d.Result)) StateTag.Write(ref h, "warn", "upd.state.failed");
+            else StateTag.Write(ref h, "ok", "act.state.done");
+        }),
+        new("col.from_to", static (ref Html h, UpdateDone d) => { h.Open(Tag.Span); h.Class("mono"u8); h.Text(d.Target ?? ""); h.Close(Tag.Span); }) { From = ColumnFrom.M, PhoneHide = true },
+        new("col.who", static (ref Html h, UpdateDone d) => h.T("history.who." + d.WhoKind)) { From = ColumnFrom.L, PhoneHide = true },
+    ];
+
+    private static readonly TableMenu<UpdateDone> DoneMenu = new(static d => RowIds.Of("/stacks/" + d.Stack), MenuItem.Link("row.open", "/go/" + TableMenu<UpdateDone>.IdMark + "/page", Ic.Eye), MenuItem.Link("upd.back", "/go/" + TableMenu<UpdateDone>.IdMark + "/versions", "left"));
+
+    public static IComponent Done(UpdatesView v) => new Table<UpdateDone>(v.Done, DoneColumns, "upd.done_none")
+    {
+        LabelKey = "upd.done_label", Explorer = true, Key = "updates-done", RowMenu = DoneMenu,
+        Head = new El(Tag.Div, new El(Tag.B, new T("upd.done_title"))).Class("table-bar-head"),
+        Empty = new Card(null, new El(Tag.P, new T("upd.done_none")).Class("muted")),
+    };
 
     public static IComponent Side(UpdatesView v)
     {

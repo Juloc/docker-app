@@ -338,7 +338,11 @@ public class CopyTests
         var html = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Contains("orphan", html);
-        Assert.Contains("/copies/", html);                                                        // the undo of the deletion just made
+        // the undo of the deletion just made stands in the panel of its line (a click on the row; the title's link writes it without script)
+        var undoOffered = false;
+        foreach (System.Text.RegularExpressions.Match line in System.Text.RegularExpressions.Regex.Matches(html, "href=\"(/history\\?panel=[0-9a-f-]+)\"").Take(6))
+            undoOffered |= (await (await kit.Client.SendAsync(kit.Get(line.Groups[1].Value, owner.Token), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Contains("/copies/", StringComparison.Ordinal);
+        Assert.True(undoOffered, "the newest line has its undo in the panel");
         var next = System.Text.RegularExpressions.Regex.Match(html, "href=\"(/history\\?[^\"]*c=[^\"]+)\"");
         Assert.True(next.Success, "a long list has a way to the next page");
         var second = await kit.Client.SendAsync(kit.Get(System.Net.WebUtility.HtmlDecode(next.Groups[1].Value), owner.Token), TestContext.Current.CancellationToken);

@@ -396,8 +396,11 @@ public partial class VersionTests
         var (tab, tabResponse) = await rig.GetAsync("/stacks/demo?tab=versions");
         KeepsItsBudget("/stacks/demo?tab=versions", tabResponse);
         Assert.Contains("Runs now", tab);
-        Assert.Contains("/stacks/demo/versions/1/restore", tab);
-        Assert.DoesNotContain("/stacks/demo/versions/2/restore", tab);                                           // the one that runs has no "put back"
+        Assert.Contains("/stacks/demo/versions/1", tab);                                                         // the number leads to the version's page
+        var (panel1, _) = await rig.GetAsync("/stacks/demo?tab=versions&panel=" + DockerApp.RowIds.Of("/stacks/demo/versions/1"));                      // the row's panel has the way to put it back
+        Assert.Contains("/stacks/demo/versions/1/restore", panel1);
+        var (panel2, _) = await rig.GetAsync("/stacks/demo?tab=versions&panel=" + DockerApp.RowIds.Of("/stacks/demo/versions/2"));
+        Assert.DoesNotContain("/stacks/demo/versions/2/restore", panel2);                                        // the one that runs has no "put back"
         Assert.Contains("/stacks/demo/edit", tab);
         Assert.DoesNotContain("TOPSECRET", tab);
 
