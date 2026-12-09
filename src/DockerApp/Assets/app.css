@@ -45,6 +45,10 @@
 /* two columns on a wide screen (main and side), one on a phone */
 .dk-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
 .dk-grid > .stack { min-width: 0; gap: var(--s3); }
+/* the head of a stack's page: its facts and what needs a look, side by side on a wide screen and of one height; the facts alone are no wider than a column */
+.dk-head-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: stretch; }
+.dk-head-row > * { min-width: 0; }
+@media (min-width: 900px) { .dk-head-row:not(.solo) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } .dk-head-row.solo { grid-template-columns: minmax(0, 560px); } }
 .dk-sum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 @media (min-width: 900px) { .dk-grid { grid-template-columns: minmax(0, 1fr) 320px; } }
 
@@ -180,7 +184,9 @@
 .dk-grid .card > .kv { margin: 0; }
 .dk-grid .card > .meter-row { margin-top: 6px; }
 .dk-kvs { display: flex; flex-direction: column; padding: 0 8px 8px; }
-.dk-kvs > .kv { display: flex; justify-content: space-between; gap: 8px; padding: 3px 6px; border-radius: 3px; font-size: var(--text-s); }
+/* in a card the rows reach out by their own padding, so the text stands on the card's edge as its title does (UI-05) */
+.card > .dk-kvs { margin-inline: calc(var(--s2) * -1); padding: 0; }
+.dk-kvs > .kv { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; padding: 3px 8px; border-radius: 3px; font-size: var(--text-s); }
 .dk-kvs > .kv:nth-child(even) { background: color-mix(in oklab, var(--text) 6%, transparent); }
 .dk-kvs > .kv .k { color: var(--text-2); }
 
@@ -303,10 +309,84 @@ form#settings > .form-actions { display: none; }
 b-dropdown.dd { display: block; }
 b-dropdown.dd { margin-bottom: var(--s3); }
 
-/* the explorer tables (decision 424): a state tag is as wide as its words, whatever width the table gave its column (base gap: the tag is cut in a narrow column), and the foot wraps on a phone */
-.t-explorer .table.rich td.c-col:has(> .badge) { overflow: visible; }
+/* the explorer tables (decision 424): the foot wraps on a phone */
 .t-explorer .table-foot-row { flex-wrap: wrap; }
 .t-explorer .table-foot-row > :first-child { white-space: nowrap; }
+
+/* the columns of the explorer tables (decision 84): a fixed width for every column but the title, which takes the rest and ends in dots; the widths include the cell's padding of 24 px, so a date, a number, a state tag or a stack name is never cut at 1440 px.
+ * Base gap: a column has no width of its own, the table shares the rest equally. The columns are counted from the title (th.c-title + th + th ...), the check and the action column stand outside the count. */
+.t-explorer[data-key="containers"] .table.rich th.c-title { width: auto; }
+.t-explorer[data-key="containers"] .table.rich th.c-title + th { width: 140px; }
+.t-explorer[data-key="containers"] .table.rich th.c-title + th + th { width: 116px; }
+.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th { width: 116px; }
+.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th { width: 176px; }
+.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th { width: 128px; }
+.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th + th { width: 64px; }
+.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th + th + th { width: 80px; }
+.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th + th + th + th { width: 112px; }
+.t-explorer[data-key="stack-containers"] .table.rich th.c-title { width: auto; }
+.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th { width: 116px; }
+.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th { width: 116px; }
+.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th { width: 176px; }
+.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th + th { width: 128px; }
+.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th + th + th { width: 64px; }
+.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th + th + th + th { width: 80px; }
+.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th + th + th + th + th { width: 112px; }
+.t-explorer[data-key="stacks"] .table.rich th.c-title { width: auto; }
+.t-explorer[data-key="stacks"] .table.rich th.c-title + th { width: 112px; }
+.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th { width: 116px; }
+.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th { width: 96px; }
+.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th + th { width: 64px; }
+.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th + th + th { width: 80px; }
+.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th + th + th + th { width: 144px; }
+.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th + th + th + th + th { width: 220px; }
+.t-explorer[data-key="stack-volumes"] .table.rich th.c-title { width: auto; }
+.t-explorer[data-key="stack-volumes"] .table.rich th.c-title + th { width: 116px; }
+.t-explorer[data-key="stack-volumes"] .table.rich th.c-title + th + th { width: 100px; }
+.t-explorer[data-key="stack-volumes"] .table.rich th.c-title + th + th + th { width: 100px; }
+.t-explorer[data-key="images"] .table.rich th.c-title { width: auto; }
+.t-explorer[data-key="images"] .table.rich th.c-title + th { width: 116px; }
+.t-explorer[data-key="images"] .table.rich th.c-title + th + th { width: 128px; }
+.t-explorer[data-key="images"] .table.rich th.c-title + th + th + th { width: 88px; }
+.t-explorer[data-key="images"] .table.rich th.c-title + th + th + th + th { width: 112px; }
+.t-explorer[data-key="images"] .table.rich th.c-title + th + th + th + th + th { width: 144px; }
+.t-explorer[data-key="images"] .table.rich th.c-title + th + th + th + th + th + th { width: 200px; }
+.t-explorer[data-key="volumes"] .table.rich th.c-title { width: auto; }
+.t-explorer[data-key="volumes"] .table.rich th.c-title + th { width: 116px; }
+.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th { width: 88px; }
+.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th { width: 128px; }
+.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th { width: 180px; }
+.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th + th { width: 112px; }
+.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th + th + th { width: 80px; }
+.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th + th + th + th { width: 200px; }
+.t-explorer[data-key="updates"] .table.rich th.c-title { width: auto; }
+.t-explorer[data-key="updates"] .table.rich th.c-title + th { width: 116px; }
+.t-explorer[data-key="updates"] .table.rich th.c-title + th + th { width: 150px; }
+.t-explorer[data-key="updates"] .table.rich th.c-title + th + th + th { width: 120px; }
+.t-explorer[data-key="updates"] .table.rich th.c-title + th + th + th + th { width: 100px; }
+.t-explorer[data-key="updates"] .table.rich th.c-title + th + th + th + th + th { width: 220px; }
+.t-explorer[data-key="updates-done"] .table.rich th.c-title { width: 140px; }
+.t-explorer[data-key="updates-done"] .table.rich th.c-title + th { width: auto; }
+.t-explorer[data-key="updates-done"] .table.rich th.c-title + th + th { width: 116px; }
+.t-explorer[data-key="updates-done"] .table.rich th.c-title + th + th + th { width: 160px; }
+.t-explorer[data-key="updates-done"] .table.rich th.c-title + th + th + th + th { width: 100px; }
+.t-explorer[data-key="history"] .table.rich th.c-title { width: auto; }
+.t-explorer[data-key="history"] .table.rich th.c-title + th { width: 116px; }
+.t-explorer[data-key="history"] .table.rich th.c-title + th + th { width: 150px; }
+.t-explorer[data-key="history"] .table.rich th.c-title + th + th + th { width: 110px; }
+.t-explorer[data-key="history"] .table.rich th.c-title + th + th + th + th { width: 130px; }
+.t-explorer[data-key="history"] .table.rich th.c-title + th + th + th + th + th { width: 140px; }
+.t-explorer[data-key="versions"] .table.rich th.c-title { width: 96px; }
+.t-explorer[data-key="versions"] .table.rich th.c-title + th { width: 116px; }
+.t-explorer[data-key="versions"] .table.rich th.c-title + th + th { width: 120px; }
+.t-explorer[data-key="versions"] .table.rich th.c-title + th + th + th { width: 130px; }
+.t-explorer[data-key="versions"] .table.rich th.c-title + th + th + th + th { width: auto; }
+.t-explorer[data-key="versions"] .table.rich th.c-title + th + th + th + th + th { width: 180px; }
+.t-explorer[data-key="databases"] .table.rich th.c-title { width: auto; }
+.t-explorer[data-key="databases"] .table.rich th.c-title + th { width: 130px; }
+.t-explorer[data-key="databases"] .table.rich th.c-title + th + th { width: 88px; }
+.t-explorer[data-key="databases"] .table.rich th.c-title + th + th + th { width: 110px; }
+.t-explorer[data-key="databases"] .table.rich th.c-title + th + th + th + th { width: 160px; }
 
 /* the foot of a side panel: its buttons in a row that wraps, from the left (on a phone four buttons do not fit in one line) */
 .side-panel-foot .cluster.between { justify-content: flex-start; flex-wrap: wrap; gap: var(--s2) var(--s3); }

@@ -69,7 +69,6 @@ public sealed class StackPage(ReadStackDetail read, ReadHistory readHistory, Rea
         if (apps) page.Title("stack.apps"); else page.TitleOf(_name);
         page.Sub(apps ? "stack.sub_apps" : "stack.sub").Back("/stacks");
         page.Add(new ProblemNotice(Form.Problem));
-        if (_canWrite && _detail!.Line.CanAct) page.Add(ActionButtons.Write("/stacks/" + _name, "stack.actions_note", _detail.Row is { Kind: "family" or "foreign" }));
         var tabs = new List<NavLink> { new("/stacks/" + _name, "stack.tab_overview", Current: _tab == "overview") };
         if (_canWrite) tabs.Add(new("/stacks/" + _name + "/edit", "stack.tab_edit"));
         tabs.Add(new("/stacks/" + _name + "?tab=versions", "stack.tab_versions", Current: _tab == "versions"));
@@ -91,22 +90,24 @@ public sealed class StackPage(ReadStackDetail read, ReadHistory readHistory, Rea
         }
         page.Add(new LiveRegion(LiveNames.RegionStack, StackPart.Address(_name), LiveNames.StreamMachine, OverviewBodies.StackBody(_detail!, _canWrite)));
         if (_detail!.Stack.Containers.Count > 0) page.Add(new Deferred(StackLogsPart.Address(_name), 320));
+        if (_canWrite && _detail.Line.CanAct) page.Add(ActionButtons.Pill("/stacks/" + _name, _detail.Line.Running, _detail.Line.Total, _detail.Row is { Kind: "family" or "foreign" }));
     }
 }
 
-/// <summary>The three actions of a stack as one row of buttons, and the line that says what they do. Start posts to the page it stands on; restart and stop lead to the page that asks first.</summary>
+/// <summary>
+/// The actions of a stack in the action pill (UI-25): the one that fits what runs now first and as the main one (a stack that runs: restart; one that does not: start), then the others. Start posts to the page it stands on; restart and stop
+/// lead to the page that asks first (no loose line of words: the question page says what they do).
+/// </summary>
 public static class ActionButtons
 {
-    public static IComponent Write(string action, string noteKey, bool uninstall = false)
+    public static IComponent Pill(string action, int running, int total, bool uninstall)
     {
-        List<IComponent> row =
-        [
-            new LinkButton(action + "/confirm/restart", "act.restart", ButtonKind.Primary) { IconName = "refresh" },
-            new PostButton(action, "act.start") { Kind = ButtonKind.Tonal, Mini = false, IconName = "bolt", Fields = [("do", "start")] },
-            new LinkButton(action + "/confirm/stop", "act.stop", ButtonKind.Danger) { IconName = "power" },
-        ];
-        if (uninstall) row.Add(new LinkButton(action + "/uninstall", "install.uninstall", ButtonKind.Quiet) { IconName = "trash" });
-        return new El(Tag.Div, new El(Tag.Div, [.. row]).Class("chips"), KitParts.Quiet(Ic.Check, new T(noteKey))).Class("stack");
+        var restart = new LinkButton(action + "/confirm/restart", "act.restart", running > 0 ? ButtonKind.Primary : ButtonKind.Quiet) { IconName = "refresh" };
+        var start = new PostButton(action, "act.start") { Kind = running == 0 ? ButtonKind.Primary : ButtonKind.Quiet, Mini = false, IconName = "bolt", Fields = [("do", "start")] };
+        var stop = new LinkButton(action + "/confirm/stop", "act.stop", ButtonKind.Quiet) { IconName = "power" };
+        List<IComponent> row = running == 0 ? [start] : running < total ? [restart, start, stop] : [restart, stop];
+        if (uninstall) row.Add(new LinkButton(action + "/uninstall", "install.uninstall", ButtonKind.QuietDanger) { IconName = "trash", IconOnly = true });
+        return new ActionBar(null, null, [.. row]) { Pill = true };
     }
 }
 
