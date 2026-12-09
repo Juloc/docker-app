@@ -61,6 +61,24 @@ public sealed class Badge(string textKey, string kind = "") : IComponent
 }
 
 /// <summary>
+/// The (i) beside a field and its help in a popover (UI-RULES D7, decision 433; taken over from the To-Do app, CODE-07): what a field would otherwise explain in a line under it. A popover of the platform: it opens on a
+/// press (also without script), closes on a press elsewhere or Esc, and stands under the button, right edges together. <paramref name="id"/> is unique on the page.
+/// </summary>
+public sealed class InfoTip(string id, string textKey) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("info-tip-btn"u8); h.Set(Attr.Type, "button");
+        h.Set(Attr.PopoverTarget, id); h.AttrT(Attr.AriaLabel, "infotip.label"); h.AttrT(Attr.Title, "infotip.label");
+        Icon.Write(ref h, Ic.Info);
+        h.Close(Tag.Button);
+        h.Open(Tag.Div); h.Class("info-tip"u8); h.Set(Attr.Id, id); h.Set(Attr.Popover, ""); h.Set(Attr.Role, "tooltip");
+        h.T(textKey);
+        h.Close(Tag.Div);
+    }
+}
+
+/// <summary>
 /// The state of an entry in a list as a soft tag with an icon (decision 397): <c>ok</c> (check in a circle), <c>warn</c> (alert), <c>blocked</c> (lock, danger), <c>hidden</c> (eye crossed, quiet) or <c>waiting</c> (clock).
 /// It is a <see cref="Badge"/> with an icon in it (no dot), so the colour is never the only sign; the colours are the badge's, from the tokens. The words default to <c>state.&lt;state&gt;</c>;
 /// <see cref="TextKey"/> or <see cref="Text"/> replace them, <see cref="Icon"/> replaces the icon. A number or a different shape of state is a <see cref="Badge"/> or a <see cref="StateChip"/>.

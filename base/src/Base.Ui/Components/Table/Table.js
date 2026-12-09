@@ -78,7 +78,8 @@ class BTable extends HTMLElement {
     const tpl = this.querySelector('template.t-menu');
     if (!tpl) return;
     for (const row of this.querySelectorAll('tbody tr.t-row[data-id]')) {
-      const slot = row.querySelector('td.c-act .t-more');
+      // without a "⋯" button (TableMenu.Button = false) the menu stands hidden in the cell: only the pointer, the long press and the menu key open it
+      const slot = row.querySelector('td.c-act .t-more') ?? row.querySelector('td.c-act');
       if (!slot) continue;
       const copy = tpl.content.cloneNode(true);
       for (const el of copy.querySelectorAll('*')) for (const a of el.attributes) if (a.value.includes('{id}')) a.value = a.value.replaceAll('{id}', row.dataset.id);

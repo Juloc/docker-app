@@ -97,6 +97,7 @@ catalog.field.date = Date
 catalog.field.note = Note
 catalog.field.search = Search the entries
 catalog.field.hint = A number from 0 to 100.
+catalog.line.tip = A few words are enough; the details go on the page of the entry.
 catalog.field.note_hint = At most {n} characters.
 catalog.field.list = List
 catalog.field.home = Home
