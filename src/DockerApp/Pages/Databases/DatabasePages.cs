@@ -127,17 +127,18 @@ public sealed class DatabaseNewPage(MakeDatabase make) : Page
                 new El(Tag.P, new TWith("db.made_text", "database", made.Database)).Class("muted"),
                 new El(Tag.P, new TWith("db.user_is", "user", made.Role)).Class("muted"),
                 new CopyText(made.Password, "db.password_copy"),
-                new El(Tag.P, new T("db.password_once")).Class("muted"),
-                new El(Tag.Div, new LinkButton("/databases", "db.done", ButtonKind.Primary) { IconName = "check" }).Class("form-actions")));
+                new El(Tag.P, new T("db.password_once")).Class("muted")));
+            page.Add(new ActionBar(null, null, new LinkButton("/databases", "db.done", ButtonKind.Primary) { IconName = "check" }) { Pill = true });
             return;
         }
-        page.Add(new Card("db.new",
+        page.Add(new Card(null,
             new ProblemNotice(Form.Problem),
             new Form("/databases/new",
                 new FormControl("app", "db.app", Form, maxLength: 32, start: "").Required().Hint("db.app_hint").Hints("off").Raw(),
                 new FormControl("connections", "db.connections", Form, ControlKind.Number, start: DbLimits.Default.Connections.ToString()).Range("2", "100").Hint("db.connections_hint"),
-                new FormControl("statement", "db.statement", Form, ControlKind.Number, start: DbLimits.Default.StatementSeconds.ToString()).Range("1", "3600").Hint("db.statement_hint"),
-                new El(Tag.Div, new Button("db.make", ButtonKind.Primary) { IconName = "check" }).Class("form-actions"))));
+                new FormControl("statement", "db.statement", Form, ControlKind.Number, start: DbLimits.Default.StatementSeconds.ToString()).Range("1", "3600").Hint("db.statement_hint")) { Id = "db-new" }));
+        // the one main action is the pill's (UI-25, UI-26); its button names the form, so it works without script
+        page.Add(new ActionBar(null, null, new LinkButton("/databases", "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("db.make", ButtonKind.Primary) { FormId = "db-new", IconName = "check" }) { Pill = true });
     }
 }
 
@@ -166,11 +167,11 @@ public sealed class DatabaseRemovePage(ReadDatabases read, RemoveDatabase remove
     public override void Define(PageBody page)
     {
         page.Title("db.remove_title").Back("/databases").Layout("narrow stack");
-        page.Add(new Card("db.remove_title",
+        page.Add(new Card(null,
             new ProblemNotice(Form.Problem),
             new Notice("danger", new TWith("db.remove_text", "database", _row is { Database.Length: > 0 } ? _row.Database : _row?.Role ?? _app)),
             new Form("/databases/" + _app + "/remove",
-                new FormControl("typed", "db.typed", Form, maxLength: 32, start: "").Required().Hint("db.typed_hint").Hints("off").Raw(),
-                new El(Tag.Div, new LinkButton("/databases", "common.cancel", ButtonKind.Tonal) { IconName = "x" }, new Button("db.remove", ButtonKind.Danger)).Class("form-actions"))));
+                new FormControl("typed", "db.typed", Form, maxLength: 32, start: "").Required().Hint("db.typed_hint").Hints("off").Raw()) { Id = "db-remove" }));
+        page.Add(new ActionBar(null, null, new LinkButton("/databases", "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("db.remove", ButtonKind.Danger) { FormId = "db-remove", IconName = Ic.Trash }) { Pill = true });
     }
 }

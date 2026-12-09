@@ -54,15 +54,16 @@ public sealed class ForeignAddPage(ReviewForeign review, StartForeign start) : P
     {
         page.Title("foreign.title").Sub("foreign.sub").Back("/install");
         page.Add(new ProblemNotice(Form.Problem));
-        var actions = new El(Tag.Div, new Button("foreign.check", ButtonKind.Primary) { IconName = "check", Name = "do", Value = "review" }).Class("form-actions");
-        if (_review is { Refusals.Count: 0 }) actions.Add(new Button("foreign.install", ButtonKind.Tonal) { IconName = "download", Name = "do", Value = "install" });
-        actions.Add(new LinkButton("/install", "common.cancel", ButtonKind.Quiet) { IconName = "x" });
+        // the main action is the pill's: the check first, and (when the check found nothing to refuse) the install; the buttons name the form
+        List<IComponent> pill = [new LinkButton("/install", "common.cancel", ButtonKind.Quiet) { IconName = "x" }];
+        if (_review is { Refusals.Count: 0 }) pill.Add(new Button("foreign.install", ButtonKind.Primary) { FormId = "foreign-add", IconName = "download", Name = "do", Value = "install" });
+        pill.Add(new Button("foreign.check", _review is { Refusals.Count: 0 } ? ButtonKind.Quiet : ButtonKind.Primary) { FormId = "foreign-add", IconName = "check", Name = "do", Value = "review" });
         var form = new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("foreign.file"))).Class("dk-dpanel-h"),
             new El(Tag.Div, new Form("/foreign/add",
                 new FormControl("name", "foreign.name", Form, maxLength: 63, start: "").Required().Hint("foreign.name_hint").Hints("off").Raw(),
                 new FormControl("compose", "foreign.compose", Form, ControlKind.Multiline, NewVersion.MaxCompose, "").Required().Hint("foreign.compose_hint"),
-                new FormControl("env", "foreign.env", Form, ControlKind.Multiline, NewVersion.MaxEnv, "").Hint("foreign.env_hint"),
-                actions)).Class("dk-pad").Class("dk-edit").Class("dk-text")).Class("panel");
+                new FormControl("env", "foreign.env", Form, ControlKind.Multiline, NewVersion.MaxEnv, "").Hint("foreign.env_hint")) { Id = "foreign-add" }).Class("dk-pad").Class("dk-edit").Class("dk-text")).Class("panel");
         page.Add(_review is { } r ? new El(Tag.Div, form, Result(r)).Class("stack") : form);
+        page.Add(new ActionBar(null, null, [.. pill]) { Pill = true });
     }
 }
