@@ -4,6 +4,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+## 0.2.0-dev.7
+
+- The new interface by the UI rules A to D (base 2.0.0-dev.35): the app's settings are areas of the settings menu, every list is the base's explorer table with a row menu and a side panel, stack and container pages have one facts card and their actions in the pill.
+
 ## 0.2.0-dev.6
 
 - Base 2.0.0-dev.34 synced: the new look of the base, the sign-in in two steps (name and password, then the code), a confirmation by a button. The app's colour is graphite (dark grey on light, near white on dark).
