@@ -95,10 +95,12 @@
   .shell-tabs:has(.tab[aria-current="page"]:not([data-nav="/"], [data-nav="/stacks"], [data-nav="/containers"], [data-nav="/updates"], [data-nav="/more"])) .tab[data-nav="/more"] { border: 0; background: var(--accent-fill); color: var(--on-accent); font-weight: 600; box-shadow: var(--shadow-btn-go); }
 }
 @media (max-width: 899px) {
-  /* the labels the base writes but hides in the pill: shown under the icons */
-  .pill .tab { width: 62px; height: 54px; align-content: center; gap: 1px; }
+  /* the labels the base writes but hides in the pill: shown under the icons. The five places share the room the page's actions leave (up to 62 px each), so a page with the "+" and "..." never lays them over a place */
+  .pill .tab { flex: 1 1 0; min-width: 0; max-width: 62px; width: auto; height: 54px; align-content: center; gap: 1px; }
   .pill .tab-pill { height: 24px; }
-  .pill .tab > span:last-child { position: static; width: auto; height: auto; margin: 0; clip-path: none; max-width: 62px; font-size: 10.5px; line-height: 1.2; text-overflow: ellipsis; }
+  .pill-act { margin-left: 0; padding-left: 4px; gap: 2px; }
+  .pill-act .btn { width: 40px; min-width: 40px; min-height: 40px; }
+  .pill .tab > span:last-child { position: static; width: auto; height: auto; margin: 0; clip-path: none; max-width: 100%; font-size: 9.5px; line-height: 1.2; text-overflow: ellipsis; }
 }
 @media (min-width: 900px) { .side .nav-item[href="/more"] { display: none; } }
 .dk-bar .chips.swipe { flex-wrap: wrap; overflow: visible; padding: 0; margin: 0; -webkit-mask-image: none; mask-image: none; }

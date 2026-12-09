@@ -38,7 +38,8 @@ for (const v of views) {
     const res = await page.goto(ADDR + p, { waitUntil: 'load' }).catch((e) => ({ status: () => 'ERR ' + e.message.split('\n')[0] }));
     await page.waitForTimeout(250);
     const signedOut = /\/sign-in/.test(page.url()) && !p.startsWith('/sign-in');
-    await page.screenshot({ path: `${OUT}/${slug(p)}-${v.name}.png`, fullPage: true });
+    await page.evaluate(() => { window.scrollTo(0, 0); document.querySelectorAll('*').forEach((e) => { if (e.scrollTop) e.scrollTop = 0; }); }); await page.waitForTimeout(150);
+    await page.screenshot({ path: `${OUT}/${slug(p)}-${v.name}.png`, fullPage: v.viewport.width > 600 });  // the phone at the top of the viewport: a scrolled full-page shot draws the sticky head over the title
     let wide = [];
     if (v.viewport.width === 375) {
       wide = await page.evaluate(() => {
@@ -48,6 +49,10 @@ for (const v of views) {
           const r = e.getBoundingClientRect();
           if (r.width && (r.right > w + 1 || r.left < -1) && !e.closest('[hidden],[aria-hidden=true]') && getComputedStyle(e).position !== 'fixed') out.push(e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/)[0] : '') + ' right=' + Math.round(r.right));
         }
+        // the pill: no place may overlap another place or the page's actions
+        const box = [...document.querySelectorAll('.pill .tab:not([style*="none"]), .pill .pill-act > *')].filter((e) => e.offsetWidth).map((e) => [e, e.getBoundingClientRect()]);
+        for (let i = 0; i < box.length; i++) for (let j = i + 1; j < box.length; j++) { const a = box[i][1], b = box[j][1]; if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.push('pill overlap ' + (box[i][0].textContent.trim().slice(0, 12) || box[i][0].className) + ' / ' + (box[j][0].textContent.trim().slice(0, 12) || box[j][0].className)); }
+        for (const [e, r] of box) if (r.right > w + 1) out.push('pill part past the edge ' + e.className);
         return out.slice(0, 5);
       });
     }
