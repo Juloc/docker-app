@@ -359,7 +359,7 @@ public sealed class PageBody
         return this;
     }
 
-    /// <summary>The layout classes of the page: <c>stack</c> (the default), <c>narrow stack</c> (a form, a detail: lines stay readable), <c>columns</c> (cards side by side, the settings).</summary>
+    /// <summary>The layout classes of the page: <c>stack</c> (the default), <c>narrow stack</c> (a form, a detail: lines stay readable), <c>columns</c> (a grid of cards, two rows high where a card is <see cref="Card.Tall"/>, a whole row where it is <see cref="Card.Wide"/>: an overview; settings are <c>narrow stack</c>, one column of 720 px).</summary>
     public PageBody Layout(string classes)
     {
         LayoutClasses = classes;

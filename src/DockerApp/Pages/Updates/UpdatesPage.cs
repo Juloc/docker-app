@@ -14,6 +14,7 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check) : Page
 {
     private UpdatesView _view = UpdatesView.NotRead;
     private bool _canWrite;
+    private Guid? _open;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -21,6 +22,7 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check) : Page
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
+        if (Guid.TryParse(c.Query(TablePanel<UpdateRow>.Query), out var id)) _open = id;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -36,12 +38,12 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check) : Page
         page.Title("upd.title").Sub("upd.sub");
         if (_view.Running is { } run) page.Add(new El(Tag.Div, new Icon("refresh"), new El(Tag.Div, new T(run.Window ? "upd.running_window" : "upd.running")).Class("notice-text"), new LinkButton("/updates/runs/" + run.Id, "upd.see_run", ButtonKind.Tonal)).Class("notice").Class("info").Class("slim").Set(Attr.Role, "note"));
         foreach (var p in _view.Problems.Take(5)) page.Add(new Notice("warn", new El(Tag.Span, new T("upd.problem"), new Text(" " + p.Stack + " (" + p.Image + "): "), new T("upd.err." + p.Code))));
-        var table = new El(Tag.Section,
-            new El(Tag.Div, new El(Tag.Span, new Say("upd.count", ("n", N(_view.Rows.Count)))), new El(Tag.Span).Class("grow"), _canWrite ? new PostButton("/updates", "upd.fetch") { IconName = "refresh", Mini = true, Kind = ButtonKind.Tonal } : new Text("")).Class("dk-dpanel-h"),
-            _canWrite && _view.Rows.Count > 0 ? BulkBar.For("updates") : new Text(""),
-            UpdatesBodies.Table(_view, _canWrite)).Class("panel").Class("table-panel").Class("dk-bulk");
-        var left = new El(Tag.Div, table, UpdatesBodies.Done(_view)).Class("stack");
+        var selection = _canWrite && _view.Rows.Count > 0 ? UpdatesBodies.Selection(_view) : null;
+        var left = new El(Tag.Div, UpdatesBodies.Table(_view, _canWrite, _open, selection), UpdatesBodies.Done(_view)).Class("stack");
         page.Add(new El(Tag.Div, left, UpdatesBodies.Side(_view)).Class("dk-grid"));
+        if (_open is { } id && _view.Rows.FirstOrDefault(r => RowIds.Of("/stacks/" + r.Candidate.Stack) == id) is { } row) page.Add(UpdatesBodies.Panel(row, _canWrite));
+        // "Fetch the newest" asks the registries now (a form that posts to this page); the ticked updates are the pill's selection
+        if (_canWrite) page.Add(new ActionBar(null, null, new PostButton("/updates", "upd.fetch") { IconName = "refresh", Kind = ButtonKind.Primary }) { Pill = true, SelectionForm = selection?.FormId, SelectionActions = selection?.PillActions() });
     }
 }
 
@@ -136,4 +138,25 @@ public sealed class UpdateRunPart(ReadUpdateRun read) : Part
     }
 
     public override IComponent Define() => UpdatesBodies.Run(_run);
+}
+
+/// <summary>The panel of an update as the answer to a click on a row (script); the same service and permission as the list.</summary>
+[Part("/panels/updates/{id}", "docker.read")]
+public sealed class UpdatePanelPart(ReadUpdates read) : Part
+{
+    private UpdateRow? _row;
+    private bool _canWrite;
+
+    public override string? TitleKey => "upd.title";
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _canWrite = c.Allows("docker.write");
+        var result = await c.Run(read, default);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        if (!Guid.TryParse(c.Route("id"), out var id) || result.Value.Rows.FirstOrDefault(r => RowIds.Of("/stacks/" + r.Candidate.Stack) == id) is not { } row) { c.Fail(Base.Core.Error.NotFound()); return; }
+        _row = row;
+    }
+
+    public override IComponent Define() => UpdatesBodies.Panel(_row!, _canWrite);
 }

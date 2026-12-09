@@ -19,7 +19,7 @@ public sealed class UpdatesSettingsPage(ReadInstallationSettings read, SaveInsta
         SettingField.Switch(UpdateRules.WindowOnKey, "upd.set.on", false, "upd.set.on_hint"),
         SettingField.OneOf(UpdateRules.WindowDaysKey, "upd.set.days", [.. UpdateRules.DayWords.Select(w => new Choice(w, "upd.day." + w))], "all"),
         SettingField.Number(UpdateRules.WindowStartKey, "upd.set.start", 0, 23, UpdateRules.DefaultStart, "upd.set.start_hint"),
-        SettingField.Number(UpdateRules.WindowHoursKey, "upd.set.hours", 1, UpdateRules.MaxHours, UpdateRules.DefaultHours),
+        SettingField.Number(UpdateRules.WindowHoursKey, "upd.set.hours", 1, UpdateRules.MaxHours, UpdateRules.DefaultHours, "upd.set.hours_hint"),
         SettingField.Number(UpdateRules.CheckHoursKey, "upd.set.check", 1, UpdateRules.MaxCheckHours, UpdateRules.DefaultCheckHours, "upd.set.check_hint"),
     ];
     private IReadOnlyDictionary<string, string> _stored = new Dictionary<string, string>();
@@ -42,8 +42,7 @@ public sealed class UpdatesSettingsPage(ReadInstallationSettings read, SaveInsta
     public override void Define(PageBody page)
     {
         page.Title("upd.settings.title").Layout("narrow stack");
-        page.Back("/settings");
-        page.Add(new SettingsGroup("upd.settings.card", Fields, _stored, Form, "/settings/updates"));
-        page.Add(new El(Tag.P, new T("upd.settings.core_note")).Class("muted"));
+        page.Add(SettingsPill.Group("upd.settings.card", Fields, _stored, Form, "/settings/updates"));
+        page.Add(SettingsPill.Save());
     }
 }

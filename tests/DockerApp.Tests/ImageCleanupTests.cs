@@ -169,11 +169,13 @@ public class ImageCleanupTests
         await kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
 
         var list = await BodyAsync(kit, "/images", owner.Token);
-        Assert.Contains("form=\"bulk-images\"", list);                                              // a tick box of a row names the form that only asks
+        Assert.Contains("form=\"bulk-t\"", list);                                              // a tick box of a row names the form that only asks
         Assert.Contains("name=\"t\"", list);
         Assert.Contains("value=\"" + Hex(FakeEngine.UnusedId) + "\"", list);
-        Assert.Contains("/images/" + Hex(FakeEngine.UnusedId) + "/confirm/remove", list);
-        Assert.Contains("/images/" + Hex(FakeEngine.UnusedId) + "/confirm/pull", list);
+        Assert.Contains("/go/{id}/remove", list);                                                       // the row's "⋯" leads to the question
+        var panel = await BodyAsync(kit, "/images?panel=" + DockerApp.RowIds.Of("/images/" + Hex(FakeEngine.UnusedId)), owner.Token);
+        Assert.Contains("/images/" + Hex(FakeEngine.UnusedId) + "/confirm/remove", panel);              // and so does the panel of the row
+        Assert.Contains("/images/" + Hex(FakeEngine.UnusedId) + "/confirm/pull", panel);
         Assert.Contains("href=\"/cleanup\"", list);
 
         var ask = await BodyAsync(kit, "/images/" + Hex(FakeEngine.UnusedId) + "/confirm/remove", owner.Token);
@@ -192,7 +194,7 @@ public class ImageCleanupTests
         Assert.False(engine.HasImage(FakeEngine.UnusedId));
 
         var reader = await kit.AddPersonAsync("Test Reader", "member");
-        Assert.DoesNotContain("form=\"bulk-images\"", await BodyAsync(kit, "/images", reader.Token));      // a person who may only read has no boxes and no buttons
+        Assert.DoesNotContain("form=\"bulk-t\"", await BodyAsync(kit, "/images", reader.Token));      // a person who may only read has no boxes and no buttons
         Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Post("/images/" + Hex(FakeEngine.TwoTagsId) + "/confirm/remove", reader.Token), TestContext.Current.CancellationToken)).StatusCode);
     }
 
@@ -455,14 +457,13 @@ public class ImageCleanupTests
         await LookAsync(kit);
         await kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
 
-        foreach (var (url, form) in new[] { ("/", "bulk-stacks"), ("/stacks", "bulk-stacks"), ("/containers", "bulk-containers"), ("/images", "bulk-images"), ("/volumes", "bulk-volumes") })
+        foreach (var (url, kind) in new[] { ("/stacks", "stacks"), ("/containers", "containers"), ("/images", "images"), ("/volumes", "volumes") })
         {
             var html = await BodyAsync(kit, url, owner.Token);
-            Assert.Contains("id=\"" + form + "\"", html);                                       // the form that only asks (method get)
-            Assert.Contains("method=\"get\"", html);
-            Assert.Contains("form=\"" + form + "\"", html);
-            Assert.Contains("class=\"dk-sel\"", html.Replace("class=\"dk-sel\" ", "class=\"dk-sel\""));
-            Assert.DoesNotContain("form=\"" + form + "\"", await BodyAsync(kit, url, reader.Token));
+            Assert.Contains("id=\"bulk-t\"", html);                                            // the form of the base's table beside the list
+            Assert.Contains("action=\"/bulk/" + kind + "/ask\"", html);                         // it leads to the page that asks first
+            Assert.Contains("form=\"bulk-t\"", html);
+            Assert.DoesNotContain("form=\"bulk-t\"", await BodyAsync(kit, url, reader.Token));
         }
         // the rows that nothing may act on have no box: the core's stack
         var stacks = await BodyAsync(kit, "/stacks", owner.Token);

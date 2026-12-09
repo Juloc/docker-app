@@ -47,19 +47,6 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
         page.TitleOf(_name).Back("/containers");
         page.Sub(v.Stack == StackMath.Apps ? "container.sub_apps" : "container.sub");
         page.Add(new ProblemNotice(Form.Problem));
-        if (_canWrite && v.CanAct)
-        {
-            if (v.Row.Running)
-            {
-                page.Action(new LinkButton("/containers/" + _name + "/confirm/restart", "act.restart", ButtonKind.Tonal) { IconName = "refresh" });
-                page.Action(new LinkButton("/containers/" + _name + "/confirm/stop", "act.stop", ButtonKind.Tonal) { IconName = "power" });
-            }
-            else
-            {
-                page.Action(new PostButton("/containers/" + _name, "act.start") { Kind = ButtonKind.Primary, Mini = false, IconName = "bolt", Fields = [("do", "start")] });
-                page.Action(new LinkButton("/containers/" + _name + "/confirm/remove", "act.remove", ButtonKind.Tonal) { IconName = "trash" });
-            }
-        }
         var tabs = new List<NavLink>
         {
             new(TabHref(_name, "overview"), "container.tab_overview", Current: _tab == "overview"),
@@ -80,7 +67,13 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
             "load" => new LiveRegion(LiveNames.RegionContainerLoad, ContainerFactsPart.Address(_name, main: true), LiveNames.StreamMachine, ContainerBodies.LoadTab(v)),
             _ => ContainerBodies.OverviewTab(v),
         };
-        page.Add(new El(Tag.Div, new El(Tag.Div, main).Class("stack"), new El(Tag.Div, facts).Class("stack")).Class("dk-grid"));
+        // the facts come first on a phone and stand at the right on a computer (dk-first)
+        page.Add(new El(Tag.Div, new El(Tag.Div, main).Class("stack"), new El(Tag.Div, facts).Class("stack").Class("dk-first")).Class("dk-grid"));
+        // the actions are the pill (UI-25), the one that fits what the container does now first: a running one is restarted or stopped, a stopped one is started or removed
+        if (_canWrite && v.CanAct)
+            page.Add(new ActionBar(null, null, v.Row.Running
+                ? [new LinkButton("/containers/" + _name + "/confirm/restart", "act.restart", ButtonKind.Primary) { IconName = "refresh" }, new LinkButton("/containers/" + _name + "/confirm/stop", "act.stop", ButtonKind.Quiet) { IconName = "power" }]
+                : [new PostButton("/containers/" + _name, "act.start") { Kind = ButtonKind.Primary, Mini = false, IconName = "bolt", Fields = [("do", "start")] }, new LinkButton("/containers/" + _name + "/confirm/remove", "act.remove", ButtonKind.QuietDanger) { IconName = "trash" }]) { Pill = true });
     }
 }
 

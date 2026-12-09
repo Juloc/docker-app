@@ -43,7 +43,7 @@ internal sealed class AiToolsPage(ReadFreedTools read, BaseAppOptions options) :
 
     public override void Define(PageBody page)
     {
-        page.Title("aitools.title").Sub("aitools.intro");
+        page.Title("aitools.title").Sub("aitools.intro").Layout("narrow stack");
         page.Add(AiTabs.Bar(options, AiToolsPage.Address));
         if (_tools.Tools.Count == 0) { page.Add(new Card(null, new EmptyState(Ic.Bolt, "aitools.empty")) { Flush = true }); return; }
         page.Add(new Card(null, new RowList([.. _tools.Tools.Select(t => (IComponent)new ToolRow(t))])) { Flush = true });

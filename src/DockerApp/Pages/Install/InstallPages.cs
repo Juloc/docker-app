@@ -30,7 +30,7 @@ public sealed class InstallListPage(ReadCatalogApps read) : Page
     {
         page.Title("install.heading").Sub("install.sub").Back("/stacks");
         page.Add(InstallBodies.Catalog(_list, _canWrite));
-        if (_canWrite) page.Add(new El(Tag.Div, new LinkButton("/foreign/add", "install.foreign", ButtonKind.Tonal) { IconName = "plus" }).Class("dk-top"));
+        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/foreign/add", "install.foreign", ButtonKind.Primary) { IconName = "plus" }) { Pill = true });
     }
 }
 
@@ -94,10 +94,10 @@ public sealed partial class InstallConfirmPage(ReadInstallPlan read, StartInstal
             fields.Add(new El(Tag.Ul, [.. p.Exceptions.Select(x => (IComponent)new El(Tag.Li, new Text(x.Short)).Class("mono"))]).Class("mini-list"));
             fields.Add(new FormCheck("allow", "install.allow", Form));
         }
-        fields.Add(new El(Tag.Div, new Button("install.start", ButtonKind.Primary) { IconName = "download" }, new LinkButton("/install", "common.cancel", ButtonKind.Quiet) { IconName = "x" }).Class("form-actions"));
         page.Add(new El(Tag.Div,
             new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("install.what"))).Class("dk-dpanel-h"), new El(Tag.Div, facts).Class("dk-pad")).Class("panel"),
-            new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("install.decide"))).Class("dk-dpanel-h"), new El(Tag.Div, new Form("/install/" + _app, [.. fields])).Class("dk-pad")).Class("panel")).Class("dk-grid"));
+            new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("install.decide"))).Class("dk-dpanel-h"), new El(Tag.Div, new Form("/install/" + _app, [.. fields]) { Id = "install-go" }).Class("dk-pad")).Class("panel")).Class("dk-grid"));
+        page.Add(new ActionBar(null, null, new LinkButton("/install", "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("install.start", ButtonKind.Primary) { FormId = "install-go", IconName = "download" }) { Pill = true });
     }
 }
 
@@ -177,7 +177,8 @@ public sealed class InstallAnswerPage(ReadInstall read, AnswerInstall answer) : 
             page.Add(new Card("install.exceptions_title",
                 new Notice("warn", new TWith("install.exceptions_text", "app", _job.App)),
                 new El(Tag.Ul, [.. q.Exceptions.Select(x => (IComponent)new El(Tag.Li, new Text(x.Short)).Class("mono"))]).Class("mini-list"),
-                new Form("/installs/" + _job.Id + "/answer", new El(Tag.Div, new Button("install.allow_go", ButtonKind.Primary) { IconName = "check", Name = "do", Value = "yes" }, new Button("install.deny", ButtonKind.Danger) { Name = "do", Value = "no" }, back).Class("form-actions"))));
+                new Form("/installs/" + _job.Id + "/answer") { Id = "install-answer" }));
+            page.Add(new ActionBar(null, null, back, new Button("install.deny", ButtonKind.Quiet) { FormId = "install-answer", Name = "do", Value = "no" }, new Button("install.allow_go", ButtonKind.Primary) { FormId = "install-answer", IconName = "check", Name = "do", Value = "yes" }) { Pill = true });
             return;
         }
         page.Add(new Card("install.address_title",
@@ -185,8 +186,8 @@ public sealed class InstallAnswerPage(ReadInstall read, AnswerInstall answer) : 
             new Form("/installs/" + _job.Id + "/answer",
                 new FormControl("host", "install.host_field", Form, maxLength: 253, start: q.Host ?? "").Required().Hints("off").Raw(),
                 new FormSegmented("reach", "install.reach", Form, [new("home", "install.reach.home"), new("internet", "install.reach.internet")], "home"),
-                new FormCheck("guard", "install.guard", Form),
-                new El(Tag.Div, new Button("install.fits", ButtonKind.Primary) { IconName = "check", Name = "do", Value = "address" }, new Button("install.no_address_button", ButtonKind.Tonal) { Name = "do", Value = "none" }, back).Class("form-actions"))));
+                new FormCheck("guard", "install.guard", Form)) { Id = "install-answer" }));
+        page.Add(new ActionBar(null, null, back, new Button("install.no_address_button", ButtonKind.Quiet) { FormId = "install-answer", Name = "do", Value = "none" }, new Button("install.fits", ButtonKind.Primary) { FormId = "install-answer", IconName = "check", Name = "do", Value = "address" }) { Pill = true });
     }
 }
 

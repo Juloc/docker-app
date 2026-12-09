@@ -21,27 +21,68 @@ internal static class VersionBodies
     public static IComponent Note(string note) =>
         note.StartsWith("rollback:", StringComparison.Ordinal) ? new TWith("versions.note_rollback", "n", note[9..]) : note.Length == 0 ? new Text("–") : new Text(note);
 
-    private static IComponent Tag_(VersionRow r) => r.Current ? StackTags.Of(new StackTag("ok", "versions.current", "check-circle")) : new Text("");
-
     public static string Address(string stack, int version, string? tail = null) => "/stacks/" + stack + "/versions/" + version.ToString(System.Globalization.CultureInfo.InvariantCulture) + (tail ?? "");
 
-    private static DenseRow Row(string stack, VersionRow r, bool canWrite)
+    private static string Short(string image) => image.Length > 28 ? image[..28] : image;
+
+    private static void WhoText(ref Html h, VersionRow r)
     {
-        var acts = new El(Tag.Span, new LinkButton(Address(stack, r.Version), "versions.see", ButtonKind.Quiet) { IconName = "right" }).Class("dk-acts");
-        if (canWrite && !r.Current) acts.Add(new LinkButton(Address(stack, r.Version, "/restore"), "versions.restore", ButtonKind.Quiet) { IconName = "refresh" });
-        var n = r.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return new DenseRow(Address(stack, r.Version), new Text(n),
-            [new AgoText(r.At), Who(r), Note(r.Note), r.Image is null ? new Text("–") : new El(Tag.Span, new Text(DenseShort(r.Image))).Class("mono")],
-            acts, Tag_(r), new Sequence().Add(new AgoText(r.At)).Add(new Text(" · ")).Add(Who(r)), new Sequence().Add(new Text(n)));
+        switch (r.AuthorKind)
+        {
+            case "person": h.Text(r.AuthorId); break;
+            case "ai": h.T("versions.who.ai"); if (r.AuthorId.Length > 0) h.Text(" " + r.AuthorId); break;
+            case "window": h.T("versions.who.window"); break;
+            default: h.T("versions.who.adopt"); break;
+        }
     }
 
-    private static string DenseShort(string image) => image.Length > 28 ? image[..28] : image;
-
-    public static IComponent List(VersionList list, bool canWrite)
+    private static void NoteText(ref Html h, VersionRow r)
     {
-        var head = new El(Tag.Div, new El(Tag.Span, new T("versions.title")), new El(Tag.Span).Class("grow"), new El(Tag.Span, new T("versions.hint")).Class("rm")).Class("dk-dpanel-h");
-        DenseCol[] columns = [new("versions.col.when"), new("versions.col.who", PhoneHide: true), new("versions.col.note"), new("versions.col.image", PhoneHide: true)];
-        return new El(Tag.Section, head, new DenseTable<VersionRow>("versions.label", "versions.col.version", columns, list.Rows, r => Row(list.Stack, r, canWrite), actions: true)).Class("panel").Class("table-panel");
+        if (r.Note.StartsWith("rollback:", StringComparison.Ordinal)) h.Text(h.Plain("versions.note_rollback").Replace("{n}", r.Note[9..], StringComparison.Ordinal));
+        else h.Text(r.Note.Length == 0 ? "–" : r.Note);
+    }
+
+    private static string Path(string stack, VersionRow r) => Address(stack, r.Version);
+
+    private static string Go(string what) => "/go/" + TableMenu<VersionRow>.IdMark + "/" + what;
+
+    /// <summary>The panel of a version: when, who, the note and the image, and the way to look at it or to put it back (UI-22).</summary>
+    public static SidePanel Panel(string stack, VersionRow r, bool canWrite, string closeHref)
+    {
+        var facts = new List<(string, IComponent)>
+        {
+            ("versions.col.when", new AgoText(r.At)),
+            ("versions.col.who", new Written((ref Html h) => { WhoText(ref h, r); return ""; })),
+            ("versions.col.note", Note(r.Note)),
+            ("versions.col.image", r.Image is null ? new Text("–") : new El(Tag.Span, new Text(Short(r.Image))).Class("mono")),
+        };
+        var buttons = new List<IComponent> { new LinkButton(Address(stack, r.Version), "versions.see", ButtonKind.Quiet) { IconName = Ic.Eye } };
+        if (canWrite && !r.Current) buttons.Insert(0, new LinkButton(Address(stack, r.Version, "/restore"), "versions.restore", ButtonKind.Primary) { IconName = "refresh" });
+        return new SidePanel(closeHref, new FactList(facts)) { Title = r.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), Foot = Explorer.PanelFoot([.. buttons]) };
+    }
+
+    /// <summary>The versions of a stack as the base's explorer table (decision 424): the version leads to its page, "Runs now" is a word, "⋯" has look and put back, a click opens the panel.</summary>
+    public static IComponent List(VersionList list, bool canWrite, Guid? open = null)
+    {
+        var stack = list.Stack;
+        Column<VersionRow>[] columns =
+        [
+            new("versions.col.version", static (ref Html h, VersionRow r) => h.Num(r.Version)) { Link = (ref Html h, VersionRow r) => h.Set(Attr.Href, Address(stack, r.Version)) },
+            new("col.state", static (ref Html h, VersionRow r) => { if (r.Current) StateTag.Write(ref h, "ok", "versions.current"); else StateTag.Write(ref h, "hidden", "versions.earlier", null, "clock"); }),
+            new("versions.col.when", static (ref Html h, VersionRow r) => h.Ago(r.At)),
+            new("versions.col.who", static (ref Html h, VersionRow r) => WhoText(ref h, r)) { From = ColumnFrom.M, PhoneHide = true },
+            new("versions.col.note", static (ref Html h, VersionRow r) => NoteText(ref h, r)) { From = ColumnFrom.M, PhoneHide = true },
+            new("versions.col.image", static (ref Html h, VersionRow r) => { if (r.Image is null) h.Text("–"); else { h.Open(Tag.Span); h.Class("mono"u8); h.Text(Short(r.Image)); h.Close(Tag.Span); } }) { From = ColumnFrom.L, PhoneHide = true },
+        ];
+        TableMenu<VersionRow> menu = new(r => RowIds.Of(Path(stack, r)), MenuItem.Link("versions.see", Go("page"), Ic.Eye), MenuItem.Link("versions.restore", Go("restore"), "refresh"));
+        TableMenu<VersionRow> menuRead = new(r => RowIds.Of(Path(stack, r)), MenuItem.Link("versions.see", Go("page"), Ic.Eye));
+        var head = new El(Tag.Div, new El(Tag.B, new T("versions.title")), new El(Tag.Span, new T("versions.hint")).Class("rm")).Class("table-bar-head");
+        return new Table<VersionRow>(list.Rows, columns, "versions.title")
+        {
+            LabelKey = "versions.label", Explorer = true, Key = "versions", Head = head,
+            Panel = new TablePanel<VersionRow>("/panels/versions/" + stack + "/", "", r => RowIds.Of(Path(stack, r))) { IsOpen = r => RowIds.Of(Path(stack, r)) == open },
+            RowMenu = canWrite ? menu : menuRead,
+        };
     }
 
     /// <summary>What the check said about a new text: refusals (each with "allow as an exception" where one could), what an exception allows, warnings.</summary>

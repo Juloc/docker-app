@@ -89,12 +89,18 @@ public sealed class StateTag(string state) : IComponent
         _ => throw new ArgumentException("A state tag has no state '" + state + "' (ok, warn, blocked, hidden or waiting).", nameof(state)),
     };
 
-    public void Write(ref Html h)
+    public void Write(ref Html h) => Write(ref h, state, TextKey, Text, Icon, Fixed);
+
+    /// <summary>
+    /// The tag straight into the writer, for a cell of a table (a <c>static</c> lambda makes no object per row, decision 424): <c>StateTag.Write(ref h, "ok", "items.state.done")</c>. Every tag has the same width by default, so a column of them is even
+    /// (A8); the state is a word with an icon in a column of its own, never only a dot (C2).
+    /// </summary>
+    public static void Write(ref Html h, string state, string? textKey = null, string? text = null, string? icon = null, bool even = true)
     {
-        var (kind, icon) = Of(state);
-        h.Open(Tag.Span); h.Class("badge"u8); h.Class(kind); if (Fixed) h.Class("fixed"u8);
-        Base.Ui.Icon.Write(ref h, Icon ?? icon);
-        if (Text is not null) h.Text(Text); else h.T(TextKey ?? "state." + state);
+        var (kind, defaultIcon) = Of(state);
+        h.Open(Tag.Span); h.Class("badge"u8); h.Class(kind); if (even) h.Class("fixed"u8);
+        Base.Ui.Icon.Write(ref h, icon ?? defaultIcon);
+        if (text is not null) h.Text(text); else h.T(textKey ?? "state." + state);
         h.Close(Tag.Span);
     }
 }
@@ -130,9 +136,17 @@ public sealed class Card(string? titleKey, params IComponent[] children) : IComp
     public bool Flush { get; init; }
     public CardVariant? Variant { get; init; }
 
+    /// <summary>On a page of the layout <c>columns</c> (a grid): the card takes the whole row (decision 425).</summary>
+    public bool Wide { get; init; }
+
+    /// <summary>On a page of the layout <c>columns</c>: the card stands as high as two rows, so a column of two cards beside it ends level (decision 425).</summary>
+    public bool Tall { get; init; }
+
     public void Write(ref Html h)
     {
         h.Open(Tag.Section); h.Class("card"u8); if (!Flush) h.Class("pad"u8); h.Class(Flush ? "flush"u8 : "stack"u8);
+        if (Wide) h.Class("wide"u8);
+        if (Tall) h.Class("tall"u8);
         if (Variant is { } v) h.Class(Look.CardClasses[(int)v]);
         if (titleKey is not null) { h.Open(Tag.H2); h.Class("ct"u8); h.T(titleKey); h.Close(Tag.H2); }
         foreach (var c in children) c.Write(ref h);

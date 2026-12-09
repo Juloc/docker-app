@@ -482,7 +482,11 @@ public class TerminalTests
         var recording = Html(await Get("/terminals/" + id));
         Assert.Contains("got: hello", recording);
         Assert.Contains("Test Owner", recording);
-        Assert.Contains("/terminals/" + id, Html(await Get("/history")));
+        // the way to the recording stands in the panel of the line (the title of a row writes it without script)
+        var lines = System.Text.RegularExpressions.Regex.Matches(Html(await Get("/history")), "href=\"(/history\\?panel=[0-9a-f-]+)\"").Select(m => m.Groups[1].Value).Take(6).ToList();
+        var recordingLinked = false;
+        foreach (var line in lines) recordingLinked |= Html(await Get(line)).Contains("/terminals/" + id, StringComparison.Ordinal);
+        Assert.True(recordingLinked, "a line of the history leads to the recording");
         Assert.Equal(HttpStatusCode.Forbidden, (await Get("/settings/terminal")).StatusCode);            // the settings are the administrator's
         var admin = await w.Kit.AddPersonAsync("Test Admin", "admin");
         Assert.Equal(HttpStatusCode.OK, (await w.Kit.Client.SendAsync(w.Kit.Get("/settings/terminal", admin.Token), Ct)).StatusCode);

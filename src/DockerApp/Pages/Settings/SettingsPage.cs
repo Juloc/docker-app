@@ -1,24 +1,22 @@
+using Base.Accounts;
 using Base.Service;
 using Base.Ui;
 using Base.Web.Pages;
 
 namespace DockerApp.Settings;
 
-/// <summary>The settings of the app: the base's appearance card (light or dark, colour, language). The account, the people, the installation and the sign-in through the centre are pages of the base. Any signed-in person may change their own.</summary>
+/// <summary>
+/// The old address of the settings: the app's own settings are areas of the settings menu (UI-RULES B3, decision 423), the first of them is the update window, so this address only leads there. The look of the person is the base's area Appearance,
+/// so nothing is kept here twice. Whoever may not change the installation's settings goes to the account.
+/// </summary>
 [Page("/settings", Permissions.Session, MaxBody = 4096)]
 public sealed class SettingsPage : Page
 {
-    private Caller _caller = null!;
-
     public override ValueTask Load(PageContext c)
     {
-        _caller = c.Caller!;
+        c.Redirect(c.Allows(BasePermissions.Settings) ? "/settings/updates" : "/account");
         return ValueTask.CompletedTask;
     }
 
-    public override void Define(PageBody page)
-    {
-        page.Title("settings.title").Layout("columns");
-        page.Add(AppearanceCard.For(_caller, Form, "/settings"));
-    }
+    public override void Define(PageBody page) { }
 }
