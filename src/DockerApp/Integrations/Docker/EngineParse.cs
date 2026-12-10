@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using DockerApp.Adopt;
 using DockerApp.Machine;
+using DockerApp.Networks;
 
 namespace DockerApp.Docker;
 
@@ -338,6 +339,27 @@ public static partial class EngineParse
 
     /// <summary>What a build-cache prune says it gave back (<c>SpaceReclaimed</c>).</summary>
     public static long Reclaimed(JsonElement raw) => Num(raw, "SpaceReclaimed");
+
+    [GeneratedRegex(@"^[0-9a-fA-F:.]{2,45}(/[0-9]{1,3})?\z")] private static partial Regex AddressText();
+
+    /// <summary>
+    /// One network from <c>GET /networks/{id}</c>: the id, the name, the driver, the first address range, whether it is internal, the Compose project and the containers on it with their address. A network without a plain name or a full id is
+    /// null; a container that is not one is left out. The labels other than Compose's and every option are dropped.
+    /// </summary>
+    public static NetworkFacts? Network(JsonElement raw)
+    {
+        if (raw.ValueKind != JsonValueKind.Object || Text(Str(raw, "Id"), ContainerId()) is not { } id || Text(Str(raw, "Name"), EngineNames.Pattern()) is not { } name) return null;
+        var subnet = Arr(Obj(raw, "IPAM"), "Config").Select(c => Text(Str(c, "Subnet"), AddressText())).FirstOrDefault(s => s is not null);
+        var members = new List<NetworkMember>();
+        if (Obj(raw, "Containers") is { ValueKind: JsonValueKind.Object } containers)
+            foreach (var c in containers.EnumerateObject())
+                if (Text(Str(c.Value, "Name"), EngineNames.Pattern()) is { } member) members.Add(new NetworkMember(member, Text(Str(c.Value, "IPv4Address"), AddressText())));
+        return new NetworkFacts(id, name, Text(Str(raw, "Driver"), Word()), subnet, Flag(raw, "Internal"), Text(Str(Obj(raw, "Labels"), "com.docker.compose.project"), EngineNames.Pattern()), [.. members.OrderBy(m => m.Name, StringComparer.Ordinal)]);
+    }
+
+    /// <summary>The ids of the networks from <c>GET /networks</c>.</summary>
+    public static List<string> NetworkIds(JsonElement list) =>
+        list.ValueKind == JsonValueKind.Array ? [.. list.EnumerateArray().Select(n => Text(Str(n, "Id"), ContainerId())).OfType<string>()] : [];
 
     /// <summary>One volume from <c>GET /volumes/{name}</c>: its name and the Compose project recorded on it.</summary>
     public static VolumeFacts? Volume(JsonElement raw) =>

@@ -94,3 +94,7 @@
 # the logs (decision 86): the chooser with the first container that runs, and one chosen
 /logs
 /logs?c=demo-web-1
+# the networks (decision 87), as they look when Docker does not answer; with networks in them they are walked by the tests (NetworkTests) and by dev/cloud-shots.sh
+/networks
+/networks?q=demo
+/networks/new
