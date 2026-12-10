@@ -19,7 +19,16 @@ internal static class VersionBodies
 
     /// <summary>The note as the person wrote it, or in words for the notes the app writes itself (<c>rollback:N</c>).</summary>
     public static IComponent Note(string note) =>
-        note.StartsWith("rollback:", StringComparison.Ordinal) ? new TWith("versions.note_rollback", "n", note[9..]) : note.Length == 0 ? new Text("–") : new Text(note);
+        note.StartsWith("rollback:", StringComparison.Ordinal) ? new TWith("versions.note_rollback", "n", note[9..]) : EnvNote(note) is { } env ? env : note.Length == 0 ? new Text("–") : new Text(note);
+
+    // a change of the settings names the variable, never its value (decision 89)
+    private static IComponent? EnvNote(string note)
+    {
+        if (!note.StartsWith("env:", StringComparison.Ordinal)) return null;
+        var space = note.IndexOf(' ');
+        var op = space < 0 ? note[4..] : note[4..space];
+        return op is "add" or "set" or "remove" or "create" ? new TWith("versions.note_env_" + op, "name", space < 0 ? "" : note[(space + 1)..]) : null;
+    }
 
     public static string Address(string stack, int version, string? tail = null) => "/stacks/" + stack + "/versions/" + version.ToString(System.Globalization.CultureInfo.InvariantCulture) + (tail ?? "");
 
@@ -39,6 +48,7 @@ internal static class VersionBodies
     private static void NoteText(ref Html h, VersionRow r)
     {
         if (r.Note.StartsWith("rollback:", StringComparison.Ordinal)) h.Text(h.Plain("versions.note_rollback").Replace("{n}", r.Note[9..], StringComparison.Ordinal));
+        else if (EnvNote(r.Note) is { } env) env.Write(ref h);
         else h.Text(r.Note.Length == 0 ? "–" : r.Note);
     }
 
