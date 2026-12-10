@@ -360,16 +360,22 @@ internal sealed class Inline<T>(Inline<T>.Writer write, T value) : IComponent
     public void Write(ref Html h) => write(ref h, value);
 }
 
-/// <summary>The three pages of a person about their AI, one bar of tabs over them (the person menu has one entry, "AI", and the pages are its tabs). The tokens tab is there only where the app shows the settings pages, which map that page.</summary>
-internal static class AiTabs
+/// <summary>
+/// The pages of a person about their AI, one bar of tabs over them (the person menu has one entry, "AI", and the pages are its tabs). The tokens tab is there only where the app shows the settings pages, which map that page.
+/// An app's own tab (<see cref="BaseAppOptions.AiTab"/>) stands first; its page writes this bar too, with its own address as <paramref name="current"/> (decision 439).
+/// </summary>
+public static class AiTabs
 {
+    /// <summary>The bar of tabs of the AI area, <paramref name="current"/> marked.</summary>
     public static IComponent Bar(BaseAppOptions options, string current)
     {
-        var items = new List<NavLink>
+        var items = new List<NavLink>();
+        if (options.AiTab is { } tab) items.Add(new NavLink(tab.Path, tab.TextKey, current == tab.Path, tab.Icon));
+        items.AddRange(new List<NavLink>
         {
             new(AiToolsPage.Address, "aimenu.tools", current == AiToolsPage.Address, Ic.Bolt),
             new(AiActivityPage.Address, "aimenu.activity", current == AiActivityPage.Address, Ic.Activity),
-        };
+        });
         if (options.BaseApp.HasFlag(BasePageSet.Settings)) items.Add(new NavLink(AccessTokensPage.Address, "aimenu.tokens", current == AccessTokensPage.Address, Ic.Key));
         return new Tabs("aimenu.title", [.. items]);
     }

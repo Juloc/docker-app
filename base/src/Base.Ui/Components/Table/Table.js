@@ -6,6 +6,8 @@
 //     header get a grip to widen them, and the widths are kept in this browser (localStorage, by data-key of the table).
 //  4. Choosing several rows (0.x selection.mode 'button'): the check boxes are hidden until "Select" is pressed; a bar shows how many are chosen and holds copies of the bulk buttons; Escape or "Done"
 //     ends it. The check boxes and the buttons belong to a form beside the table, so the action is a normal form POST: this script never sends anything.
+//  5. (decision 439, from the To-Do app) Shift and a click on a check box chooses the whole range from the last box clicked, as a file explorer does; a right click on a CHOSEN row while more than one row is chosen opens the
+//     menu of the selection instead of the row's own: its items are the page's bulk buttons (the same form, name and value), so the same post runs. Without script the bulk buttons are the way (PAGE-01).
 // The words (the count, "Done", the labels) come from data- attributes written by the server.
 import { h, icon, word, fragment } from './dom.js';
 import { openMenuAt } from './menu-at.js';
@@ -28,6 +30,8 @@ class BTable extends HTMLElement {
     this.#clear();
   };
 
+  #last = null;
+  #bulk = null;
   #timer = 0;
   #from = null;
   #swallow = false;
@@ -42,6 +46,7 @@ class BTable extends HTMLElement {
 
   connectedCallback() {
     this.addEventListener('click', this.#onClick);
+    this.addEventListener('click', this.#range);
     this.addEventListener('contextmenu', this.#contextmenu);
     this.addEventListener('keydown', this.#menuKey);
     this.addEventListener('pointerdown', this.#pointerdown);
@@ -58,6 +63,7 @@ class BTable extends HTMLElement {
 
   disconnectedCallback() {
     this.removeEventListener('click', this.#onClick);
+    this.removeEventListener('click', this.#range);
     this.removeEventListener('contextmenu', this.#contextmenu);
     this.removeEventListener('keydown', this.#menuKey);
     this.removeEventListener('pointerdown', this.#pointerdown);
@@ -69,6 +75,7 @@ class BTable extends HTMLElement {
     document.removeEventListener('click', this.#onDoc);
     document.removeEventListener('keydown', this.#onKey);
     this.#cancel();
+    this.#closeBulk();
     this.#run?.abort();
     this.#closeBar();
   }
@@ -100,11 +107,63 @@ class BTable extends HTMLElement {
   #contextmenu = (e) => {
     const row = e.target.closest('tr.t-row');
     if (!row || !this.contains(row) || e.target.closest('.menu')) return;
+    if (this.#bulkMenu(row, e)) return;
     const details = this.#rowMenu(row);
     if (!details) return;
     e.preventDefault();
     if (e.clientX === 0 && e.clientY === 0) { const r = row.getBoundingClientRect(); this.#open(details, r.left + 24, r.bottom); } else this.#open(details, e.clientX, e.clientY);
   };
+
+  // ---- several rows chosen: shift-click chooses a range, a right click on a chosen row opens the menu of the selection (5.)
+  #range = (e) => {
+    const box = e.target instanceof Element ? e.target.closest('tbody input.t-check') : null;
+    if (!box || !this.contains(box)) return;
+    const boxes = this.#boxes();
+    if (e.shiftKey && this.#last && this.#last !== box && boxes.includes(this.#last)) {
+      const [from, to] = [boxes.indexOf(this.#last), boxes.indexOf(box)].sort((a, b) => a - b);
+      for (let i = from; i <= to; i++) boxes[i].checked = box.checked;
+      this.#changed();
+    }
+    this.#last = box;
+  };
+
+  // the bulk buttons of the selection's form: the page's pill (ActionBar.SelectionForm) or the table's own bulk bar, once each
+  #bulkButtons(form) {
+    const seen = new Set(), out = [];
+    const all = form ? [...document.querySelectorAll('button[form][name]')].filter((b) => b.getAttribute('form') === form && !b.closest('b-table tbody, .menu, .selection-bar')) : [];
+    for (const b of all.length ? all : [...this.querySelectorAll('.bulk-actions button[name]')]) {
+      const k = b.name + '=' + b.value;
+      if (!seen.has(k)) { seen.add(k); out.push(b); }
+    }
+    return out;
+  }
+
+  #bulkMenu(row, e) {
+    const mine = row.querySelector('input.t-check');
+    const chosen = this.#boxes().filter((b) => b.checked);
+    if (!mine?.checked || chosen.length < 2) return false;
+    const buttons = this.#bulkButtons(mine.getAttribute('form'));
+    if (!buttons.length) return false;
+    e.preventDefault();
+    this.#closeBulk();
+    const items = buttons.map((b) => {
+      const item = h('button', { class: 'menu-item' + (b.classList.contains('dgo') || b.classList.contains('danger') ? ' danger' : ''), type: 'submit', role: 'menuitem', name: b.name, value: b.value });
+      const form = b.getAttribute('form'); if (form) item.setAttribute('form', form);
+      const ic = b.querySelector('.icon'); if (ic) item.append(ic.cloneNode(true));
+      item.append(h('span', { class: 'grow' }, b.textContent.trim()));
+      return item;
+    });
+    const summary = h('summary', { hidden: '' });
+    const details = h('details', { class: 'menu-wrap' }, summary, h('div', { class: 'menu', role: 'menu' }, ...items));
+    this.#bulk = h('b-menu', { class: 't-bulk-menu' }, details);
+    document.body.append(this.#bulk);
+    details.addEventListener('toggle', () => { if (!details.open) this.#closeBulk(); });
+    const x = e.clientX || row.getBoundingClientRect().left + 24, y = e.clientY || row.getBoundingClientRect().bottom;
+    openMenuAt(details, x, y);
+    return true;
+  }
+
+  #closeBulk() { const m = this.#bulk; this.#bulk = null; if (m) setTimeout(() => m.remove()); }
 
   #menuKey = (e) => {
     if (!(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;

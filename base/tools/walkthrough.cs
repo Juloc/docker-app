@@ -581,7 +581,7 @@ var skippedBehaviours = new List<string>();
     }
 
     // a real click: the mouse moves to the element, presses and releases (so a handler on the row, the button or the box sees what a person's click does)
-    async Task Click(string selector, int index = 0, bool navigates = false)
+    async Task Click(string selector, int index = 0, bool navigates = false, string button = "left", int modifiers = 0)
     {
         // a dialog page rises with a spring for 0.6 s: a click measured while it moves lands beside the button (the cause of the eye of 'f-current' that "did not hide again"): wait until nothing animates
         for (var i = 0; i < 40 && await Eval("document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity)") == "true"; i++) await Task.Delay(100);
@@ -595,7 +595,7 @@ var skippedBehaviours = new List<string>();
             Touch();
         }
         foreach (var type in new[] { "mouseMoved", "mousePressed", "mouseReleased" })
-            await cdp.Send("Input.dispatchMouseEvent", new JsonObject { ["type"] = type, ["x"] = x, ["y"] = y, ["button"] = type == "mouseMoved" ? "none" : "left", ["clickCount"] = type == "mouseMoved" ? 0 : 1 });
+            await cdp.Send("Input.dispatchMouseEvent", new JsonObject { ["type"] = type, ["x"] = x, ["y"] = y, ["button"] = type == "mouseMoved" ? "none" : button, ["clickCount"] = type == "mouseMoved" ? 0 : 1, ["modifiers"] = modifiers });
         if (navigates) await Rest(began); else await Task.Delay(150);
     }
 
@@ -923,6 +923,26 @@ var skippedBehaviours = new List<string>();
             var sent = JsonNode.Parse(await Eval("JSON.stringify([...document.querySelectorAll('input[name=id]')].map((b) => b.value).sort())"))!.AsArray().Select(n => (string)n!).ToArray();
             expect(chosen.Length == 2 && sent.SequenceEqual(chosen), "the confirmation page does not hold exactly the chosen rows");
             expect(await Eval("document.querySelector('input[name=confirm]') !== null") == "true", "the confirmation page asks nothing (no confirm field)");
+        });
+
+        await BehaveOwn("several rows: shift and a click chooses the range, a right click on a chosen row opens the menu of the selection (wide)", async expect =>
+        {
+            // decision 439
+            await Open(address + "/");
+            if (await Eval("(document.querySelector('[data-select]')?.getBoundingClientRect().height ?? 0) > 0") == "true") await Click("[data-select]");      // an explorer's boxes are always there
+            await Click("tbody input.t-check", 0);
+            await Click("tbody input.t-check", 2, modifiers: 8);
+            expect(await Eval("document.querySelectorAll('tbody input.t-check:checked').length") == "3", "shift and a click did not choose the three rows of the range");
+            await Click("tbody tr.t-row td.c-title", 1, button: "right");
+            expect(await Eval("document.querySelector('.t-bulk-menu .menu')?.getBoundingClientRect().height > 0") == "true", "a right click on a chosen row did not open the menu of the selection");
+            expect(await Eval("document.querySelector('.t-bulk-menu .menu button[name=do][value=delete]')?.getAttribute('form') === document.querySelector('tbody input.t-check').getAttribute('form')") == "true", "the menu of the selection does not hold the bulk button of the selection's form");
+            await Press("Escape");
+            expect(await Eval("document.querySelector('.t-bulk-menu details[open]') === null") == "true", "Escape did not close the menu of the selection");
+            await Click("tbody input.t-check", 1);
+            await Click("tbody input.t-check", 2);
+            await Click("tbody tr.t-row td.c-title", 0, button: "right");
+            expect(await Eval("document.querySelector('.t-bulk-menu details[open]') === null") == "true", "with one row chosen the right click opened the menu of the selection");
+            await Press("Escape");
         });
 
         await SetView(375, 812);
