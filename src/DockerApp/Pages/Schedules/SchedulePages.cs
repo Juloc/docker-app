@@ -33,8 +33,8 @@ internal static class ScheduleWords
     /// <summary>The state of a schedule as a tag: on, paused, or on but the last run failed.</summary>
     public static void State(ref Html h, ScheduleLine l)
     {
-        if (l.Row.Paused) StateTag.Write(ref h, "waiting", "sch.state.paused");
-        else if (l.Last is { Failed: true }) StateTag.Write(ref h, "blocked", "sch.state.error");
+        if (l.Row.Paused) StateTag.Write(ref h, "waiting", "sch.state.paused", icon: "pause");
+        else if (l.Last is { Failed: true }) StateTag.Write(ref h, "blocked", "sch.state.error", icon: "alert");
         else StateTag.Write(ref h, "ok", "sch.state.active");
     }
 
