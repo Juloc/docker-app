@@ -1,7 +1,4 @@
-/* Once, at load, and only an improvement (PAGE-01): the pill scrolls so your place is in the middle; a whole number of a number box counts up. No listener. */
-const pill = document.querySelector('.tabs-scroll');
-const here = pill?.querySelector('[aria-current="page"]');
-if (pill && here) pill.scrollLeft = Math.max(0, here.offsetLeft + here.offsetWidth / 2 - pill.clientWidth / 2);
+/* Once, at load, and only an improvement (PAGE-01): a whole number of a number box counts up. No listener. (The pill of the phone always starts at its first place, decision 444: no script moves it.) */
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
   for (const el of document.querySelectorAll('.trio b')) {
     const to = el.childElementCount === 0 && /^\d{1,9}$/.test(el.textContent) ? +el.textContent : 0;

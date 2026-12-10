@@ -68,7 +68,7 @@ internal static partial class CatalogueExamples
 
     private static string StateOf(Route r) { if (r.On) return "ok"; return "hidden"; }
 
-    [Example("Lists", "Explorer table", "The table as a file explorer (decision 421, 423): a card with ONE bar on top (the search, the filter chips that swipe on a phone, \"Select\" on a phone, and at the right end a status with one action: Status = new TableStatus(...)), dense rows with a tint on every second one, a header that sorts (plain links, ?sort=&dir=, the key checked against what the page declared with TableSort.Parse), check boxes, groups as a header row in the same columns as the rows (name and count, the switch of the group above the switches of its rows, one indent step), the state as a tag with icon and word in a column of its own (StateTag.Write), small switches, one \"⋯\" menu per row (one template for all rows; a link to the row's page without script) that a right click or a long press opens at the pointer, a foot, and a click on a row that opens its panel beside the table (Panel: fetched by script, ?panel=<id> written by the page without it). The columns can be widened by script, and the widths are kept per Key. Here the example links go back to the catalogue.", typeof(Table<>), typeof(TableSort), typeof(TablePanel<>), typeof(TableMenu<>), typeof(TableStatus), typeof(StateTag), Wide = true)]
+    [Example("Lists", "Explorer table", "The table as a file explorer (decision 421, 423): a card with ONE bar on top (the search, the filter chips that swipe on a phone, \"Select\" on a phone, and at the right end a status with one action: Status = new TableStatus(...)), dense rows with a tint on every second one, a header that sorts (plain links, ?sort=&dir=, the key checked against what the page declared with TableSort.Parse), check boxes, groups as a header row in the same columns as the rows (name and count, the switch of the group above the switches of its rows, one indent step), the state as a tag with icon and word in a column of its own (StateTag.Write), small switches, one \"⋯\" menu per row (one template for all rows; a link to the row's page without script) that a right click or a long press opens at the pointer, a foot, and a click on a row that opens its panel beside the table (Panel: fetched by script, ?panel=<id> written by the page without it). The columns can be widened by script, and the widths are kept per Key; a right click on the header hides or shows a column marked Hideable (Hidden: off at first), kept per Key too. Here the example links go back to the catalogue.", typeof(Table<>), typeof(TableSort), typeof(TablePanel<>), typeof(TableMenu<>), typeof(TableStatus), typeof(StateTag), Wide = true)]
     private static IComponent ExplorerExample()
     {
         // show
@@ -76,8 +76,8 @@ internal static partial class CatalogueExamples
         Column<Route>[] columns =
         [
             new("catalog.p7d.table.name", static (ref Html h, Route r) => h.Text(r.Name)) { Link = static (ref Html h, Route r) => h.SetUrl(Attr.Href, "/base/catalog#", r.Id), SortKey = "name" },
-            new("catalog.p7d.table.target", static (ref Html h, Route r) => { h.Open(Tag.Code); h.Text(r.Target); h.Close(Tag.Code); }) { SortKey = "target" },
-            new("catalog.p7d.table.state", static (ref Html h, Route r) => StateTag.Write(ref h, StateOf(r), r.On ? "catalog.p7d.table.online" : "catalog.p7d.table.off")) { From = ColumnFrom.M, State = true },
+            new("catalog.p7d.table.target", static (ref Html h, Route r) => { h.Open(Tag.Code); h.Text(r.Target); h.Close(Tag.Code); }) { SortKey = "target", Hideable = true },
+            new("catalog.p7d.table.state", static (ref Html h, Route r) => StateTag.Write(ref h, StateOf(r), r.On ? "catalog.p7d.table.online" : "catalog.p7d.table.off")) { From = ColumnFrom.M, State = true, Hideable = true },
         ];
         TableGroup<Route>[] groups =
         [

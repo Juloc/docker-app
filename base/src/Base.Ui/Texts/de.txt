@@ -105,6 +105,7 @@ table.select_all = Alle Zeilen auswählen
 table.clear = Auswahl aufheben
 table.row_menu = Weitere Aktionen für diese Zeile
 table.resize = Breite dieser Spalte ändern
+table.columns = Spalten ein- und ausblenden
 table.shown = {n} angezeigt
 number.strip = Zahlen
 
