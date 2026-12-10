@@ -119,6 +119,7 @@ public sealed class NetworksPage(ReadNetworks read) : Page
 public sealed class NetworkPage(ReadNetworks read) : Page
 {
     private NetworkLine _line = null!;
+    private string? _error;      // Docker did not answer: the page says so in words instead of a bare failure
     private bool _canWrite;
 
     public override async ValueTask Load(PageContext c)
@@ -126,7 +127,7 @@ public sealed class NetworkPage(ReadNetworks read) : Page
         _canWrite = c.Allows("docker.write");
         var result = await c.Run(read, new NetworkFilter(null, c.Route("name")));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        if (result.Value.Error is { } error) { c.Fail(Error.Conflict("docker_unreachable", error)); return; }
+        if (result.Value.Error is { } error) { _error = error; return; }
         _line = result.Value.Lines[0];
     }
 
@@ -138,6 +139,7 @@ public sealed class NetworkPage(ReadNetworks read) : Page
 
     public override void Define(PageBody page)
     {
+        if (_error is not null) { page.Title("net.title").Back("/networks"); page.Add(new Notice("warn", new T(Display.ErrorKey(_error)))); return; }
         var n = _line.Network;
         page.TitleOf(n.Name).Back("/networks");
         page.Sub(_line.Predefined ? "net.sub_predefined" : n.Stack is not null ? "net.sub_stack" : "net.sub_own");
@@ -188,12 +190,13 @@ public sealed class NetworkNewPage(CreateNetwork create) : Page
 public sealed class NetworkConfirmPage(ReadNetworks read, RemoveNetwork remove) : Page
 {
     private NetworkLine _line = null!;
+    private string? _error;
 
     public override async ValueTask Load(PageContext c)
     {
         var result = await c.Run(read, new NetworkFilter(null, c.Route("name")));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        if (result.Value.Error is { } error) { c.Fail(Error.Conflict("docker_unreachable", error)); return; }
+        if (result.Value.Error is { } error) { _error = error; return; }
         _line = result.Value.Lines[0];
     }
 
@@ -205,6 +208,7 @@ public sealed class NetworkConfirmPage(ReadNetworks read, RemoveNetwork remove) 
 
     public override void Define(PageBody page)
     {
+        if (_error is not null) { page.Title("net.confirm.title").Back("/networks"); page.Add(new Notice("warn", new T(Display.ErrorKey(_error)))); return; }
         var n = _line.Network;
         var back = NetworkTable.Path(n.Name);
         var question = new List<IComponent> { new Muted(new TWith("net.confirm.text", "name", n.Name)) };

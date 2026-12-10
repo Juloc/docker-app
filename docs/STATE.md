@@ -64,6 +64,16 @@ Version **0.2.0-dev.7** on `dev` (base 2.0.0-dev.35; the test branch `claude/pro
 
 - Live lists (base decision 446), gaps of the base's part: a cell is plain text (no markup: "used / limit" and "down / up" are one text, a tag has the state's own icon), `PublishCell` is per topic and the text is in the topic's language (so the app has a topic per list and language and a worker), a listener keeps 64 events (the worker sends in pieces of 40), no row that comes or goes (the app keeps a small notice). The note column of the stacks list stays static (it needs the database and the update scan).
 
+## Test branch: networks, pause, the settings tab and logs of several containers (10 Dec, owner's decisions 2, 10, 11 of 9 Dec; decisions 87 to 90)
+
+- **Networks (87):** `/networks` (place after Volumes, under "More" on a phone): explorer table with Name, Art, Adressbereich, Container, which ones ("+N" is the full list on the network's page), Zugang tag, a short explanation on top; `/networks/{name}` lists its containers as links; make (`/networks/new`: name, internal) and delete (question page) are jobs like the images' (history `network.create/remove`). Delete is refused for bridge/host/none, one with containers, a protected one. Tools: `list_networks` (read), `create_network`, `remove_network` (dangerous). A network is read live at each visit (not in the snapshot).
+- **Pause (88):** "Pause" and "Weiter" for a container (engine verbs, guard, question page, history like stop); the state tag is "Pausiert" (was "Angehalten" in German: renamed). Tools `pause_container`/`unpause_container` have no Undo (the base contract needs a service of one id).
+- **Settings tab (89):** tab "Umgebung" on `/stacks/{name}/edit` (`?tab=env`): Name / Wert / actions from the `.env` of the running version; a secret-looking name is dots, "zeigen" opens that one name (`&show=NAME`); add, change, remove and "make the file" are small pages; each is the next version, rolled out like a file edit. A value is in the sealed version only (note and history say `env:add NAME`). Not tools (`[NoTool]`). A file with a multi-line value is text only.
+- **Logs of several containers (90):** `/logs?c=a&c=b` (check boxes, up to 8): last lines merged by time with "name | " in front; not followed live (one container is live as before).
+- `dev/cloud-shots.sh`: `SHOTS_ADOPT=shop` takes that stack over first, `SHOTS_ENV=1` also makes its `.env` with two made-up variables (the roll-out makes it slow: about 4 minutes).
+- Base gaps to hand over (CODE-07): `LogLine` has no source field (a coloured name prefix column is not possible, the name is plain text in the line); `LiveLog` follows one stream only (a merged live view needs it); `DenseTable` (stopgap) hides its action cell on a phone, so the env rows carry their actions in the phone line.
+- Not checked: a real Docker (real networks with many containers, a real `.env` with comments and quotes in the wild, a pause of a container with a health check), the right-click menus, widths between 640 and 1200 px, the env pages without script in a browser (tested by posts only), a person who may only read, `base/tools/check.sh` (not run here: no browser for its walkthrough; `dotnet test` was: only the known PostgreSQL 18 test fails).
+
 ## Open
 
 - The owner adopts the stacks (one by one, or with "Alle übernehmen").

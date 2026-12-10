@@ -319,6 +319,13 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th + th { width: 64px; }
 .t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th + th + th { width: 80px; }
 .t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th + th + th + th { width: 112px; }
+.t-explorer[data-key="networks"] .table.rich th.c-title { width: auto; }
+.t-explorer[data-key="networks"] .table.rich th.c-title + th { width: 92px; }
+.t-explorer[data-key="networks"] .table.rich th.c-title + th + th { width: 168px; }
+.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th { width: 100px; }
+.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th + th { width: 240px; }
+.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th + th + th { width: 128px; }
+.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th + th + th + th { width: 76px; }
 .t-explorer[data-key="stack-containers"] .table.rich th.c-title { width: auto; }
 .t-explorer[data-key="stack-containers"] .table.rich th.c-title + th { width: 116px; }
 .t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th { width: 116px; }
