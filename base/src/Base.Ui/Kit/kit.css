@@ -2633,6 +2633,14 @@ a.chip.on:hover, button.chip.on:hover { background: var(--accent-soft); color: v
 .badge.no { background-color: var(--accent-soft); color: var(--text-2); box-shadow: none; }
 .badge.no::before { opacity: 0.5; }
 .badge:has(.icon)::before, .t-sub-m .badge::before, .badge.cat-soft::before { display: none; }
+/* a state tag is strong, with a slight shadow in its own colour (the owner, 9 Dec: "the colours must be stronger, maybe a minimally coloured shadow"; decision 437) */
+.badge.ok { background-color: color-mix(in oklab, var(--ok) 24%, transparent); }
+.badge.danger, .badge.fail { background-color: color-mix(in oklab, var(--danger) 22%, transparent); }
+.badge.warn { background-color: color-mix(in oklab, var(--warn) 26%, transparent); }
+.badge.gone { background-color: color-mix(in oklab, var(--amber) 24%, transparent); }
+.badge.wait, .badge.accent { background-color: color-mix(in oklab, var(--accent-ink) 20%, transparent); color: var(--accent-ink); }
+.badge:is(.ok, .danger, .fail, .warn, .gone, .wait, .accent) { box-shadow: 0 2px 8px -3px color-mix(in oklab, currentColor 50%, transparent); }
+.t-sub-m .badge:is(.ok, .danger, .fail, .warn, .gone, .wait, .accent) { box-shadow: none; }     /* the second line of a phone row is plain coloured text */
 .t-sub-m .badge { background-image: none; }
 
 /* ---- rows of a list in a card: a round tile (.dot), the name (.rn) and its second line (.rm) in .g, a tag at the right; a row that acts is a soft tint under the finger or the mouse ---- */
