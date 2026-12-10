@@ -418,32 +418,39 @@ b-dropdown.dd { margin-bottom: var(--s3); }
   .stk-fold { width: 40px; height: 40px; margin-block: -6px; margin-left: -8px; margin-right: 2px; }
 }
 
-/* the containers list (owner's decisions 1 and 2): thirteen columns and nine fixed places at 1440 px, so the cells are set close, the state tag is narrower than the base's and the row buttons are smaller; the two-part cells (the pair of
- * ↓ and ↑, RAM and its limit) never break; the image ends in dots, never at the front. Base gap: a column has no width of its own (reported), so they are counted from the name; the actions (14th) and the phone row are as the stacks list. */
-.t-explorer[data-key="containers-list"] .table.rich { font-size: 12px; }
-.t-explorer[data-key="containers-list"] .table.rich :is(th, td) { padding-inline: 3px; white-space: nowrap; }
-.t-explorer[data-key="containers-list"] .table.rich :is(th, td):first-child { padding-left: 8px; }
-.t-explorer[data-key="containers-list"] .table.rich.rich th.c-state { width: 92px; }
-.t-explorer[data-key="containers-list"] .badge.fixed { width: 84px; }
-.t-explorer[data-key="containers-list"] .table.rich.rich :is(th, td).c-act { width: 212px; }
-.t-explorer[data-key="containers-list"] .t-acts { --t-slot: 22px; gap: 0; }
-.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(1) { width: auto; }
-.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(2) { width: 84px; }
-.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(4) { width: 112px; }
-.t-explorer[data-key="containers-list"] .table.rich td:nth-child(4) .badge.fixed { width: 102px; }
-.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(5) { width: 46px; }
-.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(6) { width: 56px; }
-.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(7) { width: 38px; }
-.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(8) { width: 76px; }
-.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(9) { width: 88px; }
-.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(10) { width: 74px; }
-.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(11) { width: 72px; }
-.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(12) { width: 54px; }
-.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(13) { width: 80px; }
+/* the containers list (owner's decisions 1 and 2): fourteen columns that all stay. Every column has a real width and 16 px stand between two cells; when the card is narrower than their sum the TABLE scrolls inside its card (like a desktop
+ * explorer), the name stays on the left and the actions on the right, the page never scrolls sideways. Base gap, reported: a column has no width of its own beyond 8 and 12 rem, so they are counted from the name (the same stopgap as the stacks list). */
+@container t-table (min-width: 640px) {
+  .t-explorer[data-key="containers-list"] .table-wrap { overflow-x: auto; overscroll-behavior-x: contain; padding: 0; }     /* no gutter: a sticky cell sits at the very edge, the gutter is in the cells' padding */
+  .t-explorer[data-key="containers-list"] .table.rich { min-width: 2000px; font-variant-numeric: tabular-nums; }
+  .t-explorer[data-key="containers-list"] .table.rich :is(th, td) { padding-inline: 8px; white-space: nowrap; }
+  .t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-title { padding-left: 20px; }
+  .t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-act { padding-right: 16px; }
+  /* the sort mark of a right-aligned head stands left of the word, so the word ends exactly above the numbers */
+  .t-explorer[data-key="containers-list"] .table.rich th.r .t-sort { position: relative; }
+  .t-explorer[data-key="containers-list"] .table.rich th.r .t-sort .icon { position: absolute; right: 100%; margin-right: 3px; }
+  .t-explorer[data-key="containers-list"] .table.rich :is(th, td):is(.c-title, .c-act) { position: sticky; z-index: 3; background: var(--surface); }
+  .t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-title { left: 0; }
+  .t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-act { right: 0; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich :is(th, td).c-act { width: 292px; }
+  .t-explorer[data-key="containers-list"] .badge.fixed { width: 108px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(1) { width: auto; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(2) { width: 176px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(3), .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(4) { width: 124px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(5) { width: 92px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(6) { width: 100px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(7) { width: 72px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(8) { width: 156px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(9), .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(10) { width: 176px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(11) { width: 124px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(12) { width: 108px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(13) { width: 152px; }
+}
 .t-explorer[data-key="containers-list"] .cl-img { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .t-explorer[data-key="containers-list"] .cl-pair { white-space: nowrap; }
 .t-explorer[data-key="containers-list"] .cl-more { color: var(--text-2); }
 .t-explorer[data-key="containers-list"] td.c-title a { overflow: hidden; text-overflow: ellipsis; }
+.t-explorer[data-key="containers-list"] td:nth-child(13) a { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 @container t-table (min-width: 640px) { .t-explorer[data-key="containers-list"] .t-more { display: none; } }
 @container t-table (max-width: 639px) { .t-explorer[data-key="containers-list"] .t-acts > :not(.t-more) { display: none; } }
 

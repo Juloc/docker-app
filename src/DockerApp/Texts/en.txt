@@ -1403,8 +1403,8 @@ uptime.d = {n} d
 col.runtime = Uptime
 col.restarts = Restarts
 col.ram_limit = RAM / Limit
-col.net = Net ↓↑ /s
-col.disk_io = Disk r/w /s
+col.net = Net
+col.disk_io = Disk
 col.ip = IP
 
 brief.counts = Numbers at a glance

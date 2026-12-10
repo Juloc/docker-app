@@ -32,11 +32,11 @@ public static class ContainersTable
         h.Open(Tag.Span); h.Class("cl-img"u8); h.Set(Attr.Title, c.Image); h.Text(name); h.Close(Tag.Span);
     }
 
-    /// <summary>A size scaled for a narrow cell, the unit one letter: <c>131M</c>, <c>4,2k</c>.</summary>
-    private static string Size(ref Html h, double bytes)
+    /// <summary>A size in words a person reads: <c>410 MB</c>, <c>4,2 kB/s</c> (the person's decimal sign, the unit after a space).</summary>
+    private static string Size(ref Html h, double bytes, bool perSecond = false)
     {
         var (value, unit) = ContainerCells.Scale(bytes);
-        return Fmt.Number(ref h, value, unit != "B" && value < 10 ? 1 : 0) + unit[..1];
+        return Fmt.Number(ref h, value, unit != "B" && value < 10 ? 1 : 0) + " " + unit + (perSecond ? "/s" : "");
     }
 
     private static void Pair(ref Html h, string first, string second) { h.Open(Tag.Span); h.Class("cl-pair"u8); h.Text(first); h.Text(" "); h.Text(second); h.Close(Tag.Span); }
@@ -48,7 +48,7 @@ public static class ContainersTable
             case "healthy": StateTag.Write(ref h, "ok", "health.healthy", null, "check-circle"); break;
             case "unhealthy": StateTag.Write(ref h, "blocked", "health.unhealthy", null, "alert"); break;
             case "starting": StateTag.Write(ref h, "warn", "health.starting", null, "refresh"); break;
-            default: h.T("health.none"); break;
+            default: StateTag.Write(ref h, "hidden", "health.none", null, Ic.Minus); break;
         }
     }
 
@@ -65,32 +65,31 @@ public static class ContainersTable
     private static Column<ContainerLine>[] Columns(HostLoad? host, string address) =>
     [
         new("col.name", static (ref Html h, ContainerLine l) => h.Text(l.Row.Name)) { Link = static (ref Html h, ContainerLine l) => h.Set(Attr.Href, "/containers/" + Uri.EscapeDataString(l.Row.Name)), SortKey = "name" },
-        new("col.image", static (ref Html h, ContainerLine l) => ImageCell(ref h, l.Row)) { From = ColumnFrom.M, PhoneHide = true, SortKey = "image" },
+        new("col.image", static (ref Html h, ContainerLine l) => ImageCell(ref h, l.Row)) { PhoneHide = true, SortKey = "image" },
         new("col.state", static (ref Html h, ContainerLine l) => StackTags.Write(ref h, l.Tag)) { State = true, SortKey = "state" },
-        new("col.health", static (ref Html h, ContainerLine l) => Healthy(ref h, l.Row.Health)) { From = ColumnFrom.L, PhoneHide = true, SortKey = "health" },
+        new("col.health", static (ref Html h, ContainerLine l) => Healthy(ref h, l.Row.Health)) { PhoneHide = true, SortKey = "health" },
         new("col.runtime", static (ref Html h, ContainerLine l) =>
         {
             if (ContainerCells.Uptime(l.Row.Running, l.Row.StartedAt, h.Context.Now) is { } up) h.T(up.Key, "n", up.N.ToString(CultureInfo.InvariantCulture)); else h.Text("–");
-        }) { End = true, From = ColumnFrom.M, SortKey = "uptime" },
-        new("col.restarts", static (ref Html h, ContainerLine l) => h.Num(l.Row.Restarts)) { End = true, From = ColumnFrom.Xl, PhoneHide = true, SortKey = "restarts" },
-        new("col.cpu", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Percent(ref h, StackMath.CpuShare(l.Load, host))); }) { End = true, From = ColumnFrom.M, PhoneHide = true, SortKey = "cpu" },
+        }) { End = true, SortKey = "uptime" },
+        new("col.restarts", static (ref Html h, ContainerLine l) => h.Num(l.Row.Restarts)) { End = true, PhoneHide = true, SortKey = "restarts" },
+        new("col.cpu", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Percent(ref h, StackMath.CpuShare(l.Load, host))); }) { End = true, PhoneHide = true, SortKey = "cpu" },
         new("col.ram_limit", static (ref Html h, ContainerLine l) =>
         {
             if (l.Load is null) { h.Text("–"); return; }
             h.Text(Size(ref h, l.Load.MemUsed));
-            if (ContainerCells.HasMemoryLimit(l.Row)) { h.Open(Tag.Span); h.Class("cl-more"u8); h.Text("/" + Size(ref h, l.Row.MemLimit)); h.Close(Tag.Span); }
-            else { h.Open(Tag.Span); h.Class("cl-more"u8); h.Text("/–"); h.Close(Tag.Span); }
-        }) { End = true, From = ColumnFrom.M, PhoneHide = true, SortKey = "ram" },
-        new("col.net", static (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else Pair(ref h, "↓" + Size(ref h, l.Load.NetIn), "↑" + Size(ref h, l.Load.NetOut)); }) { From = ColumnFrom.Xl, PhoneHide = true, SortKey = "net" },
-        new("col.disk_io", static (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else Pair(ref h, "r" + Size(ref h, l.Load.DiskRead), "w" + Size(ref h, l.Load.DiskWrite)); }) { From = ColumnFrom.Xl, PhoneHide = true },
-        new("col.ip", static (ref Html h, ContainerLine l) => { if (l.Row.Ip is { } ip) h.Text(ip); else h.Text("–"); }) { From = ColumnFrom.Xl, PhoneHide = true, SortKey = "ip" },
-        new("col.ports", (ref Html h, ContainerLine l) => Ports(ref h, l.Row, address)) { From = ColumnFrom.L, PhoneHide = true },
+            if (ContainerCells.HasMemoryLimit(l.Row)) { h.Open(Tag.Span); h.Class("cl-more"u8); h.Text(" / " + Size(ref h, l.Row.MemLimit)); h.Close(Tag.Span); }
+        }) { End = true, PhoneHide = true, SortKey = "ram" },
+        new("col.net", static (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else Pair(ref h, "↓ " + Size(ref h, l.Load.NetIn, true), "↑ " + Size(ref h, l.Load.NetOut, true)); }) { End = true, PhoneHide = true, SortKey = "net" },
+        new("col.disk_io", static (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else Pair(ref h, "↓ " + Size(ref h, l.Load.DiskRead, true), "↑ " + Size(ref h, l.Load.DiskWrite, true)); }) { End = true, PhoneHide = true },
+        new("col.ip", static (ref Html h, ContainerLine l) => { if (l.Row.Ip is { } ip) h.Text(ip); else h.Text("–"); }) { PhoneHide = true, SortKey = "ip" },
+        new("col.ports", (ref Html h, ContainerLine l) => Ports(ref h, l.Row, address)) { PhoneHide = true },
         new("col.stack", static (ref Html h, ContainerLine l) =>
         {
-            h.Open(Tag.A); h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(l.Stack));
+            h.Open(Tag.A); h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(l.Stack)); h.Set(Attr.Title, l.Stack);
             if (l.Stack == StackMath.Apps) h.T("stack.apps"); else h.Text(l.Stack);
             h.Close(Tag.A);
-        }) { From = ColumnFrom.M, SortKey = "stack" },
+        }) { SortKey = "stack" },
     ];
 
     private static string Go(string what) => "/go/" + TableMenu<ContainerLine>.IdMark + "/" + what;
