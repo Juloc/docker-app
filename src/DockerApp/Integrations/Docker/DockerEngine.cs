@@ -227,6 +227,10 @@ public sealed partial class DockerEngine : IDisposable
     public Task<EngineReply<IReadOnlyList<VolumeSummary>>> ListVolumesAsync(CancellationToken ct) =>
         GetAsync<IReadOnlyList<VolumeSummary>>("/system/df", "", TimeSpan.FromSeconds(60), j => j.ValueKind == JsonValueKind.Object ? EngineParse.Volumes(j) : null, ct);
 
+    /// <summary>The volumes with their sizes and the two other sizes of the machine's disk (the containers' own layers, the build cache), all from one <c>/system/df</c>.</summary>
+    public Task<EngineReply<StoreCount>> ListStoresAsync(CancellationToken ct) =>
+        GetAsync("/system/df", "", TimeSpan.FromSeconds(60), j => j.ValueKind == JsonValueKind.Object ? EngineParse.Stores(j) : null, ct);
+
     /// <summary>The load of one running container: one sample with the engine's own previous one, so the CPU is a change (this takes the engine about a second).</summary>
     public Task<EngineReply<RawLoad>> StatsAsync(string nameOrId, CancellationToken ct) =>
         EngineNames.IsPlain(nameOrId)

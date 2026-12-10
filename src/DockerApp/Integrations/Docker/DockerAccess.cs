@@ -136,10 +136,10 @@ public sealed partial class DockerAccess
     {
         var images = await _engine.ListImagesAsync(ct);
         if (!images.Ok) return images.Carry<StorageView>();
-        var volumes = await _engine.ListVolumesAsync(ct);
-        if (!volumes.Ok) return volumes.Carry<StorageView>();
+        var stores = await _engine.ListStoresAsync(ct);
+        if (!stores.Ok) return stores.Carry<StorageView>();
         var info = await _engine.InfoAsync(ct);
-        return EngineReply<StorageView>.Done(new StorageView(info.Ok ? info.Value!.Name : null, images.Value!.Count, images.Value.Sum(i => i.Size), volumes.Value!, images.Value));
+        return EngineReply<StorageView>.Done(new StorageView(info.Ok ? info.Value!.Name : null, images.Value!.Count, images.Value.Sum(i => i.Size), stores.Value!.Volumes, images.Value, null, stores.Value.ContainerBytes, stores.Value.CacheBytes));
     }
 
     /// <summary>The settings of one shown container (the names of its environment, never a value). Any caller who may read may see them: nothing in them is a secret.</summary>
