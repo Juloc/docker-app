@@ -65,31 +65,31 @@ public static class ContainersTable
     private static Column<ContainerLine>[] Columns(HostLoad? host, string address) =>
     [
         new("col.name", static (ref Html h, ContainerLine l) => h.Text(l.Row.Name)) { Link = static (ref Html h, ContainerLine l) => h.Set(Attr.Href, "/containers/" + Uri.EscapeDataString(l.Row.Name)), SortKey = "name" },
-        new("col.image", static (ref Html h, ContainerLine l) => ImageCell(ref h, l.Row)) { PhoneHide = true, SortKey = "image" },
-        new("col.state", static (ref Html h, ContainerLine l) => StackTags.Write(ref h, l.Tag)) { State = true, SortKey = "state" },
-        new("col.health", static (ref Html h, ContainerLine l) => Healthy(ref h, l.Row.Health)) { PhoneHide = true, SortKey = "health" },
+        new("col.image", static (ref Html h, ContainerLine l) => ImageCell(ref h, l.Row)) { Hideable = true, PhoneHide = true, SortKey = "image" },
+        new("col.state", static (ref Html h, ContainerLine l) => StackTags.Write(ref h, l.Tag)) { Hideable = true, State = true, SortKey = "state" },
+        new("col.health", static (ref Html h, ContainerLine l) => Healthy(ref h, l.Row.Health)) { Hideable = true, PhoneHide = true, SortKey = "health" },
         new("col.runtime", static (ref Html h, ContainerLine l) =>
         {
             if (ContainerCells.Uptime(l.Row.Running, l.Row.StartedAt, h.Context.Now) is { } up) h.T(up.Key, "n", up.N.ToString(CultureInfo.InvariantCulture)); else h.Text("–");
-        }) { End = true, SortKey = "uptime" },
-        new("col.restarts", static (ref Html h, ContainerLine l) => h.Num(l.Row.Restarts)) { End = true, PhoneHide = true, SortKey = "restarts" },
-        new("col.cpu", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Percent(ref h, StackMath.CpuShare(l.Load, host))); }) { End = true, PhoneHide = true, SortKey = "cpu" },
+        }) { Hideable = true, End = true, SortKey = "uptime" },
+        new("col.restarts", static (ref Html h, ContainerLine l) => h.Num(l.Row.Restarts)) { Hideable = true, End = true, PhoneHide = true, SortKey = "restarts" },
+        new("col.cpu", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Percent(ref h, StackMath.CpuShare(l.Load, host))); }) { Hideable = true, End = true, PhoneHide = true, SortKey = "cpu" },
         new("col.ram_limit", static (ref Html h, ContainerLine l) =>
         {
             if (l.Load is null) { h.Text("–"); return; }
             h.Text(Size(ref h, l.Load.MemUsed));
             if (ContainerCells.HasMemoryLimit(l.Row)) { h.Open(Tag.Span); h.Class("cl-more"u8); h.Text(" / " + Size(ref h, l.Row.MemLimit)); h.Close(Tag.Span); }
-        }) { End = true, PhoneHide = true, SortKey = "ram" },
-        new("col.net", static (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else Pair(ref h, "↓ " + Size(ref h, l.Load.NetIn, true), "↑ " + Size(ref h, l.Load.NetOut, true)); }) { End = true, PhoneHide = true, SortKey = "net" },
-        new("col.disk_io", static (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else Pair(ref h, "↓ " + Size(ref h, l.Load.DiskRead, true), "↑ " + Size(ref h, l.Load.DiskWrite, true)); }) { End = true, PhoneHide = true },
-        new("col.ip", static (ref Html h, ContainerLine l) => { if (l.Row.Ip is { } ip) h.Text(ip); else h.Text("–"); }) { PhoneHide = true, SortKey = "ip" },
-        new("col.ports", (ref Html h, ContainerLine l) => Ports(ref h, l.Row, address)) { PhoneHide = true },
+        }) { Hideable = true, End = true, PhoneHide = true, SortKey = "ram" },
+        new("col.net", static (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else Pair(ref h, "↓ " + Size(ref h, l.Load.NetIn, true), "↑ " + Size(ref h, l.Load.NetOut, true)); }) { Hideable = true, End = true, PhoneHide = true, SortKey = "net" },
+        new("col.disk_io", static (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else Pair(ref h, "↓ " + Size(ref h, l.Load.DiskRead, true), "↑ " + Size(ref h, l.Load.DiskWrite, true)); }) { Hideable = true, End = true, PhoneHide = true },
+        new("col.ip", static (ref Html h, ContainerLine l) => { if (l.Row.Ip is { } ip) h.Text(ip); else h.Text("–"); }) { Hideable = true, PhoneHide = true, SortKey = "ip" },
+        new("col.ports", (ref Html h, ContainerLine l) => Ports(ref h, l.Row, address)) { Hideable = true, PhoneHide = true },
         new("col.stack", static (ref Html h, ContainerLine l) =>
         {
             h.Open(Tag.A); h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(l.Stack)); h.Set(Attr.Title, l.Stack);
             if (l.Stack == StackMath.Apps) h.T("stack.apps"); else h.Text(l.Stack);
             h.Close(Tag.A);
-        }) { SortKey = "stack" },
+        }) { Hideable = true, SortKey = "stack" },
     ];
 
     private static string Go(string what) => "/go/" + TableMenu<ContainerLine>.IdMark + "/" + what;
