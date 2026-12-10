@@ -4,8 +4,8 @@ namespace DockerApp.Machine;
 
 /// <summary>
 /// The list of the stacks as the base's explorer table (decision 424): one bar with the search and the chips of the kinds (in the address, so it works without script), sortable headers, the row's actions in the one "⋯", a click on a row opens its panel
-/// (<c>?panel=&lt;id&gt;</c>), the ticked rows are acted on from the pill, and the pill holds "Install an app" and "Add a foreign program". Drawn once with the page: the table is not a live region any more, because a redraw would lose a ticked row
-/// and the typed search (the base has no live explorer table yet, noted in docs/DECISIONS.md).
+/// (<c>?panel=&lt;id&gt;</c>), the ticked rows are acted on from the pill, and the pill holds "Install an app" and "Add a foreign program". Live by VALUES only (decision 85): the cells that change are
+/// asked again as one small part and set in place, so no redraw loses a tick, the typed search or the open stacks.
 /// </summary>
 [Page("/stacks", "docker.read")]
 public sealed class StacksPage(ReadOverview read) : Page
@@ -20,6 +20,9 @@ public sealed class StacksPage(ReadOverview read) : Page
     /// <summary>The chips of the list: all, running, stopped and the ones with a note. Anything else in the address is all.</summary>
     public static string? ParseShow(string? text) => text is "running" or "stopped" or "hints" ? text : null;
 
+    /// <summary>The names in <c>?open=a,b</c>: the stacks that are folded open (at most 50).</summary>
+    public static IReadOnlySet<string> ParseOpen(string? text) => (text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(50).ToHashSet(StringComparer.Ordinal);
+
     public static bool Matches(StackLine l, string? show) => show switch { "running" => l.Running > 0, "stopped" => l.Running == 0, "hints" => l.Hint is not null, _ => true };
 
     public override async ValueTask Load(PageContext c)
@@ -28,7 +31,7 @@ public sealed class StacksPage(ReadOverview read) : Page
         _show = ParseShow(c.Query("f"));
         _query = c.Query("q") is { Length: > 0 and <= 80 } q ? q : null;
         _sort = Explorer.ParseSort(c, StacksTable.SortKeys, "name");
-        _open = (c.Query("open") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(50).ToHashSet(StringComparer.Ordinal);
+        _open = ParseOpen(c.Query("open"));
         _host = Uri.TryCreate(c.Origin, UriKind.Absolute, out var origin) ? origin.Host : null;
         // the chips count the stacks of the word searched, whatever the chip; so the list is the counted ones cut to the chip here, and one read serves both
         var result = await c.Run(read, new StackFilter(null, _query));
@@ -60,6 +63,7 @@ public sealed class StacksPage(ReadOverview read) : Page
         var empty = new EmptyState(Ic.Search, "stacks.none", "stacks.none.text");
         var rows = Explorer.Sorted([.. _view.Stacks.Select(s => new StackEntry(s))], _sort.Key, _sort.Descending, StacksTable.Sorts);
         page.Add(StacksTable.Build(rows, _canWrite, empty, _open, FoldHref, _host ?? "localhost", _panel, head, Explorer.Foot(_view.Stacks.Count, null, new EngineLine(_view.At, _view.Catalog)), new TableSort(_sort.Key, _sort.Descending, Here(false)), Here()));
+        page.Add(new LiveNotice(Explorer.Address(StacksLivePart.Address, ("f", _show), ("q", _query), ("open", _open.Count > 0 ? string.Join(',', _open.Order(StringComparer.Ordinal)) : null)), LiveNames.RegionStacksList, Here()));
         if (_canWrite) page.Add(new ActionBar(null, null, ButtonList()));
         if (_panel is { } open && _view.Stacks.FirstOrDefault(s => RowIds.Of(ListPanels.StackPath(s.Name)) == open) is { } line) page.Add(ListPanels.Stack(line, _canWrite, Here()));
     }

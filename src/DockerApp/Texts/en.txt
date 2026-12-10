@@ -1,6 +1,7 @@
 # The texts of the docker app (V1: what runs, a stack, a container, an action, updates). The same keys stand in de.txt.
 nav.updates = Updates
 chip.all = All
+live.changed = List changed – reload
 machine.n_containers.one = {n} container
 machine.n_containers.other = {n} containers
 machine.no_fingerprint = no fingerprint
