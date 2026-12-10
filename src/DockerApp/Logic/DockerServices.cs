@@ -7,6 +7,7 @@ using DockerApp.Install;
 using DockerApp.Registry;
 using DockerApp.Stacks;
 using DockerApp.Terminal;
+using DockerApp.Schedules;
 using DockerApp.Updates;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using DockerApp.Cleanup;
@@ -67,6 +68,10 @@ public static class DockerServices
         services.AddSingleton<UpdateDesk>();
         services.AddSingleton<UpdateRunner>();
         services.AddHostedService<UpdateWindow>();
+        // decision 91: the schedules and the clock that runs them
+        services.AddSingleton<ScheduleStore>();
+        services.AddSingleton<ScheduleDesk>();
+        services.AddHostedService<ScheduleWatcher>();
         services.AddSingleton<ImportFiles>();
         services.AddSingleton<AdoptDesk>();
         services.AddSingleton<SharedDb>();

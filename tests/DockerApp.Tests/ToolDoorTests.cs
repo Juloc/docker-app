@@ -123,16 +123,17 @@ public class ToolDoorTests
         var all = await w.ToolsAsync(all: true);
         foreach (var name in new[] { "read_machine", "list_stacks", "plan_stack_update", "update_stack", "update_stack_guarded", "rollback_stack", "deploy_status", "start_container", "stop_container", "restart_container", "container_logs",
                      "remove_container", "delete_volume", "restore_volume_copy", "copy_volume", "pull_image", "remove_image", "read_stack_versions", "preview_stack_text", "save_stack_version", "restore_stack_version", "list_adoptable",
-                     "read_databases", "read_catalog_apps", "read_install", "list_networks", "create_network", "remove_network", "pause_container", "unpause_container" }) Assert.Contains(name, all.Keys);
+                     "read_databases", "read_catalog_apps", "read_install", "list_networks", "create_network", "remove_network", "pause_container", "unpause_container",
+                     "list_schedules", "run_schedule", "set_schedule_paused", "delete_schedule" }) Assert.Contains(name, all.Keys);
 
         // what the model is warned about: the ones that lose something with no copy and no undo (a network is made again by hand)
         var destructive = all.Where(t => t.Value.GetProperty("annotations").GetProperty("destructiveHint").GetBoolean()).Select(t => t.Key).Order().ToArray();
-        Assert.Equal(["remove_container", "remove_image", "remove_network"], destructive);
-        Assert.All(new[] { "read_machine", "list_stacks", "container_logs", "read_install", "list_networks" }, n => Assert.True(all[n].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean()));
+        Assert.Equal(["delete_schedule", "remove_container", "remove_image", "remove_network"], destructive);
+        Assert.All(new[] { "read_machine", "list_stacks", "container_logs", "read_install", "list_networks", "list_schedules" }, n => Assert.True(all[n].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean()));
 
         // no tool for: skipping a copy, the exceptions, a person's answers, installing and removing apps, taking over a stack, the settings of a stack, a file of a version, the history, the terminal-less page actions
         foreach (var never in new[] { "delete_volume_by_person", "grant_exception", "remove_exception", "read_exceptions", "adopt_stack", "read_adoptable", "install_app", "start_install", "uninstall_app", "answer_install", "add_foreign_app",
-                     "read_stack_file", "read_stack_version", "preview_stack_form", "start_action", "read_logs", "read_history", "cleanup", "run_cleanup", "grant_database_password", "drop_database" })
+                     "read_stack_file", "read_stack_version", "preview_stack_form", "start_action", "read_logs", "read_history", "cleanup", "run_cleanup", "grant_database_password", "drop_database", "save_schedule" })
             Assert.DoesNotContain(never, all.Keys);
 
         // only the main ones are listed without asking for all of them
