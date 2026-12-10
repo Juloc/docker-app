@@ -23,7 +23,7 @@ public static class HistoryBodies
         new Chip(Address("actions", stack), "history.chip.actions", filter == "actions"),
         new Chip(Address("errors", stack), "history.chip.errors", filter == "errors"));
 
-    private static string DoerKey(HistoryLine l) => l.WhoKind switch { "ai" => "history.who.ai", "window" => "history.who.window", "docker" => "history.who.docker", _ => "history.who.person" };
+    private static string DoerKey(HistoryLine l) => l.WhoKind switch { "ai" => "history.who.ai", "window" => "history.who.window", "docker" => "history.who.docker", "schedule" => "history.who.schedule", _ => "history.who.person" };
 
     private static void WhoText(ref Html h, HistoryLine l)
     {
@@ -31,6 +31,7 @@ public static class HistoryBodies
         {
             case "ai": h.T("history.who.ai"); if (l.Chat is { Length: > 0 } chat) h.Text(": " + chat); else if (l.WhoId.Length > 0) h.Text(": " + l.WhoId); break;
             case "person": h.Text(l.WhoId); break;
+            case "schedule": h.T("history.who.schedule"); h.Text(": " + DockerApp.Schedules.ScheduleDesk.NameOf(l.WhoId)); break;
             default: h.T(DoerKey(l)); break;
         }
     }

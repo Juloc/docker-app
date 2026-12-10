@@ -14,6 +14,7 @@ internal static class VersionBodies
         "person" => new El(Tag.Span, new Icon("user"), new Text(r.AuthorId)).Class("dk-who"),
         "ai" => new El(Tag.Span, new Icon("bot"), new T("versions.who.ai"), new Text(r.AuthorId.Length > 0 ? " " + r.AuthorId : "")).Class("dk-who"),
         "window" => new El(Tag.Span, new Icon("clock"), new T("versions.who.window")).Class("dk-who"),
+        "schedule" => new El(Tag.Span, new Icon("calendar"), new T("versions.who.schedule"), new Text(": " + DockerApp.Schedules.ScheduleDesk.NameOf(r.AuthorId))).Class("dk-who"),
         _ => new El(Tag.Span, new Icon("download"), new T("versions.who.adopt")).Class("dk-who"),
     };
 
@@ -41,6 +42,7 @@ internal static class VersionBodies
             case "person": h.Text(r.AuthorId); break;
             case "ai": h.T("versions.who.ai"); if (r.AuthorId.Length > 0) h.Text(" " + r.AuthorId); break;
             case "window": h.T("versions.who.window"); break;
+            case "schedule": h.T("versions.who.schedule"); h.Text(": " + DockerApp.Schedules.ScheduleDesk.NameOf(r.AuthorId)); break;
             default: h.T("versions.who.adopt"); break;
         }
     }

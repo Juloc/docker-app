@@ -101,3 +101,13 @@
 /networks
 /networks?q=demo
 /networks/new
+# the schedules (decision 91): the list, a search, the form, and a schedule's page with its question pages and its form
+/schedules
+/schedules?q=demo
+/schedules/new
+/schedules/00000000-0000-7000-8000-0000000000a1
+/schedules/00000000-0000-7000-8000-0000000000a4
+/schedules/00000000-0000-7000-8000-0000000000a5
+/schedules/00000000-0000-7000-8000-0000000000a1/edit
+/schedules/00000000-0000-7000-8000-0000000000a1/confirm/run
+/schedules/00000000-0000-7000-8000-0000000000a1/confirm/delete
