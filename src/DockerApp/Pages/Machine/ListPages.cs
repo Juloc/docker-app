@@ -3,28 +3,27 @@ using Base.Ui;
 namespace DockerApp.Machine;
 
 /// <summary>
-/// The list of all containers as the base's explorer table (decision 424): one bar with the search and the chips All, Running, Stopped and Needs a look (in the address, so it works without script), sortable headers, the "⋯" of a row, a panel on a click
-/// (<c>?panel=&lt;id&gt;</c>), and the ticked rows acted on from the pill. One service reads it from memory. Not a live region (a redraw would lose a ticked row and the typed search).
+/// The list of all containers as ONE explorer table (<see cref="ContainersTable"/>; the owner's decisions of 9 Dec 2026): one bar with the search, the chips All, Running, Stopped and Needs a look (in the address, so it works without script) and the buttons
+/// of the updates and the clean-up at the right; sortable heads; fixed places for nine row actions; a click on the name opens the whole page of the container. One service reads it from memory. Not a live region (a redraw would lose the typed search).
 /// </summary>
 [Page("/containers", "docker.read")]
 public sealed class ContainersPage(ReadContainers read) : Page
 {
     private ContainersView _view = ContainersView.NotRead;
-    private string? _state, _query;
+    private string? _state, _query, _host;
     private bool _canWrite;
     private (string Key, bool Descending) _sort = ("name", false);
-    private Guid? _open;
 
     public override async ValueTask Load(PageContext c)
     {
         _canWrite = c.Allows("docker.write");
         _state = ListBuild.ParseState(c.Query("f"));
         _query = c.Query("q") is { Length: > 0 and <= 80 } q ? q : null;
-        _sort = Explorer.ParseSort(c, ContainerBodies.SortKeys, "name");
+        _sort = Explorer.ParseSort(c, ContainersTable.SortKeys, "name");
+        _host = Uri.TryCreate(c.Origin, UriKind.Absolute, out var origin) ? origin.Host : null;
         var result = await c.Run(read, new ContainerFilter(_state, _query));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = result.Value with { Lines = Explorer.Sorted(result.Value.Lines, _sort.Key, _sort.Descending, ContainerBodies.Sorts) };
-        if (Guid.TryParse(c.Query(TablePanel<ContainerLine>.Query), out var id)) _open = id;
+        _view = result.Value with { Lines = Explorer.Sorted(result.Value.Lines, _sort.Key, _sort.Descending, ContainersTable.Sorts) };
     }
 
     private string Here(bool withSort = true) => Explorer.Address("/containers", ("f", _state), ("q", _query), ("sort", withSort && _sort != ("name", false) ? _sort.Key : null), ("dir", withSort && _sort != ("name", false) ? (_sort.Descending ? "desc" : "asc") : null));
@@ -36,11 +35,18 @@ public sealed class ContainersPage(ReadContainers read) : Page
         List<(string, string)> keep = [];
         if (_state is not null) keep.Add(("f", _state));
         if (_sort != ("name", false)) { keep.Add(("sort", _sort.Key)); keep.Add(("dir", _sort.Descending ? "desc" : "asc")); }
-        var head = Explorer.Head("containers.search", "/containers", _query, "containers.search", keep, ContainerBodies.StateChips(_view, _state, _query));
-        var selection = _canWrite ? ContainerBodies.Selection() : null;
-        page.Add(ContainerBodies.Explorer(_view, _canWrite, new EmptyState(Ic.Search, "containers.none", "containers.none.text"), _open, head, Explorer.Foot(_view.Lines.Count, null, new EngineLine(_view.At, _view.Catalog)), new TableSort(_sort.Key, _sort.Descending, Here(false)), selection));
-        if (_open is { } open && _view.Lines.FirstOrDefault(l => RowIds.Of(ListPanels.ContainerPath(l.Row.Name)) == open) is { } line) page.Add(ListPanels.Container(line, _view.Host, _canWrite, Here()));
+        var head = Explorer.Head("containers.search", "/containers", _query, "containers.search", keep, ContainerBodies.StateChips(_view, _state, _query), _canWrite ? new El(Tag.Div, ButtonList()).Class("cluster").Class("stk-buttons") : null);
+        page.Add(ContainersTable.Build(_view, _canWrite, new EmptyState(Ic.Search, "containers.none", "containers.none.text"), _host ?? "localhost", head, Explorer.Foot(_view.Lines.Count, null, new EngineLine(_view.At, _view.Catalog)), new TableSort(_sort.Key, _sort.Descending, Here(false)), Here()));
+        if (_canWrite) page.Add(new ActionBar(null, null, ButtonList()));
     }
+
+    /// <summary>The buttons of the page: only pages that exist. On a wide screen they stand at the right of the bar; on a phone the page's bar hands them to the pill.</summary>
+    private static IComponent[] ButtonList() =>
+    [
+        new LinkButton("/updates", "stacks.updates_check", ButtonKind.Quiet) { IconName = Ic.Refresh },
+        new LinkButton("/updates/run", "stacks.updates_all", ButtonKind.Quiet) { IconName = "up" },
+        new LinkButton("/cleanup", "cleanup.link", ButtonKind.Primary) { IconName = "trash" },
+    ];
 }
 
 /// <summary>The list of the images as the base's explorer table: a search, sortable headers, the state in words, "⋯" with fetch again and remove, a panel on a click, and the pill with "Clean up" and the actions of the ticked images. The images are counted every five minutes, and the foot says when.</summary>

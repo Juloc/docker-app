@@ -1399,3 +1399,14 @@ hint.not_adopted = Nicht übernommen
 hint.floating = Keine feste Version
 hint.dev = dev-Build
 hint.no_health = Kein Health-Check
+
+uptime.s = {n} Sek.
+uptime.m = {n} Min.
+uptime.h = {n} Std.
+uptime.d = {n} Tg.
+col.runtime = Laufzeit
+col.restarts = Neustarts
+col.ram_limit = RAM / Limit
+col.net = Netz ↓↑ /s
+col.disk_io = Disk r/w /s
+col.ip = IP

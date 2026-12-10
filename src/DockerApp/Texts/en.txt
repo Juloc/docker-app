@@ -1399,3 +1399,14 @@ hint.not_adopted = Not taken over
 hint.floating = No fixed version
 hint.dev = Dev build
 hint.no_health = No health check
+
+uptime.s = {n} sec
+uptime.m = {n} min
+uptime.h = {n} h
+uptime.d = {n} d
+col.runtime = Uptime
+col.restarts = Restarts
+col.ram_limit = RAM / Limit
+col.net = Net ↓↑ /s
+col.disk_io = Disk r/w /s
+col.ip = IP

@@ -34,7 +34,7 @@ public static class RowIds
 /// <c>start</c> that starts the container or the stack. An id this process has not written is 404. Both only lead to a page or a service that asks the permission itself.
 /// </summary>
 [Page("/go/{id}/{what}", "docker.read", MaxBody = 4096)]
-public sealed class GoPage(DockerApp.Actions.StartAction start) : Page
+public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot machine) : Page
 {
     private static readonly Dictionary<string, string> Ends = new()
     {
@@ -52,6 +52,8 @@ public sealed class GoPage(DockerApp.Actions.StartAction start) : Page
         // one menu serves stack rows and container rows of the stacks list (the base's menu is one for all rows): what a kind of row does not have leads to its own page, and a stack's "remove" is its uninstall page
         var isStack = path.StartsWith("/stacks/", StringComparison.Ordinal);
         var what = c.Route("what");
+        // a container's "edit" is the edit page of its stack (the containers list has it in its fixed places)
+        if (!isStack && what == "edit" && DockerApp.Machine.StackMath.FindContainer(machine.Current, path["/containers/".Length..]) is { } found && found.Stack.Name != DockerApp.Machine.StackMath.Apps) { c.Redirect("/stacks/" + Uri.EscapeDataString(found.Stack.Name) + "/edit"); return ValueTask.CompletedTask; }
         if (isStack && what == "terminal" || !isStack && what is "edit" or "run") end = "";
         else if (isStack && what == "remove") end = "/uninstall";
         c.Redirect(path + end);

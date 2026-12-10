@@ -27,6 +27,8 @@ await pg.goto(ADDR + '/sign-in/code?recovery=1');
 await pg.fill('input[name=code]', WALK_RECOVERY);
 await Promise.all([pg.waitForNavigation(), pg.click('main form button[type=submit]')]);
 if (/\/sign-in/.test(pg.url())) { console.error((await pg.innerText("main")).slice(0,300)); console.error('cloud-shots: sign-in failed at ' + pg.url()); process.exit(2); }
+// the load of the machine is read only once a page has asked for it, and a rate needs two looks: with SHOTS_WARM=<seconds> every page is visited once first
+if (Number(process.env.SHOTS_WARM)) { for (const p of paths) await pg.goto(ADDR + p).catch(() => {}); await pg.waitForTimeout(Number(process.env.SHOTS_WARM) * 1000); }
 const state = await first.storageState();
 await first.close();
 
