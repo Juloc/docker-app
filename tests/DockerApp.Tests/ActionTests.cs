@@ -208,9 +208,13 @@ public class ActionTests
         Assert.Contains("class=\"dk-strip\"", machine);
         Assert.Contains("href=\"/stacks\"", machine);
         Assert.Contains("t-explorer", await Page("/stacks"));                       // the list is the base's explorer table
-        Assert.Contains("href=\"/containers/shop-api-1\"", await Page("/stacks/shop"));
+        Assert.Contains("href=\"/containers/shop-api-1?from=stack\"", await Page("/stacks/shop"));
+        // a container opened from its stack goes back to that stack; opened from the list it goes back to the list
+        static string Head(string html) => html[html.IndexOf("shell-head", StringComparison.Ordinal)..][..500];
+        Assert.Contains("href=\"/stacks/shop\"", Head(await Page("/containers/shop-api-1?from=stack")));
+        Assert.Contains("href=\"/containers\"", Head(await Page("/containers/shop-api-1")));
         var stack = await Page("/stacks/demo");
-        Assert.Contains("href=\"/containers/demo-db-1\"", stack);
+        Assert.Contains("href=\"/containers/demo-db-1?from=stack\"", stack);
         Assert.Contains("href=\"/stacks/demo/confirm/restart\"", stack);
         var container = await Page("/containers/demo-web-1");
         Assert.Contains("href=\"/containers/demo-web-1/confirm/stop\"", container);

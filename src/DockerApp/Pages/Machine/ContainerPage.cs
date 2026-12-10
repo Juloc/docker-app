@@ -18,12 +18,14 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
     private bool _canWrite;
     private string _name = "", _tab = "overview";
     private string? _query;
+    private bool _fromStack;
 
     public override async ValueTask Load(PageContext c)
     {
         _name = c.Route("name") ?? "";
         _canWrite = c.Allows("docker.write");
         _tab = ContainerIn.ParseTab(c.Query("tab"));
+        _fromStack = c.Query("from") == "stack";
         _query = _tab == "logs" && c.Query("q") is { Length: > 0 and <= 80 } q ? q : null;
         var result = await c.Run(read, new ContainerIn(_name, _tab, _query, _canWrite));
         if (!result.Ok) { c.Fail(result.Error!); return; }
@@ -39,12 +41,12 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
         return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
     }
 
-    public static string TabHref(string name, string tab) => tab == "overview" ? "/containers/" + name : "/containers/" + name + "?tab=" + tab;
+    private string TabHref(string name, string tab) => "/containers/" + name + (tab == "overview" ? (_fromStack ? ContainerBodies.FromStack : "") : "?tab=" + tab + (_fromStack ? "&from=stack" : ""));
 
     public override void Define(PageBody page)
     {
         var v = _view!;
-        page.TitleOf(_name).Back("/containers");
+        page.TitleOf(_name).Back(_fromStack ? "/stacks/" + Uri.EscapeDataString(v.Stack) : "/containers");
         page.Sub(v.Stack == StackMath.Apps ? "container.sub_apps" : "container.sub");
         page.Add(new ProblemNotice(Form.Problem));
         var tabs = new List<NavLink>

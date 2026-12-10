@@ -44,7 +44,7 @@ public static class StacksTable
     [
         new("col.name", (ref Html h, StackEntry e) =>
         {
-            if (e.Kid is { } k) { h.Open(Tag.Span); h.Class("stk-kid"u8); h.Close(Tag.Span); h.Open(Tag.A); h.Set(Attr.Href, "/containers/" + Uri.EscapeDataString(k.Row.Name)); h.Text(k.Row.Name); h.Close(Tag.A); return; }
+            if (e.Kid is { } k) { h.Open(Tag.Span); h.Class("stk-kid"u8); h.Close(Tag.Span); h.Open(Tag.A); h.Set(Attr.Href, "/containers/" + Uri.EscapeDataString(k.Row.Name) + ContainerBodies.FromStack); h.Text(k.Row.Name); h.Close(Tag.A); return; }
             var open = isOpen(e.Stack.Name);
             h.Open(Tag.A); h.Class("stk-fold"u8); h.Set(Attr.Href, foldHref(e.Stack.Name)); h.AttrT(Attr.AriaLabel, "stacks.fold");
             Icon.Write(ref h, open ? Ic.Down : "right"); h.Close(Tag.A);
@@ -75,8 +75,8 @@ public static class StacksTable
     private static TableMenu<StackEntry> Menu(bool canWrite) => canWrite
         ? new(Id, MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("container.tab_logs", Go("logs"), "list"), MenuItem.Link("container.tab_terminal", Go("terminal"), "monitor"), MenuItem.Link("stack.tab_edit", Go("edit"), "edit"),
             MenuItem.Separator(), MenuItem.Link("act.restart", Go("restart"), Ic.Refresh), MenuItem.Link("upd.now", Go("run"), "up"), MenuItem.Link("act.stop", Go("stop"), "power"), MenuItem.Post("act.start", Go("start"), "bolt"),
-            MenuItem.Separator(), MenuItem.Link("act.remove", Go("remove"), Ic.Trash, danger: true)) { Button = false }
-        : new(Id, MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("container.tab_logs", Go("logs"), "list")) { Button = false };
+            MenuItem.Separator(), MenuItem.Link("act.remove", Go("remove"), Ic.Trash, danger: true))
+        : new(Id, MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("container.tab_logs", Go("logs"), "list"));
 
     /// <summary>The seven places of a row, in this order, whatever the row is (UI-19): the same icon stands exactly above the same icon.</summary>
     private static void Slots(ref Html h, StackEntry e, bool canWrite, string here)
