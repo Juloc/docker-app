@@ -33,6 +33,28 @@ internal sealed class FakeEngine : IAsyncDisposable
     /// <summary>The volumes of the machine by name (mutable: a delete removes, a create adds). "demo_data" is mounted by a container; "orphan" is not.</summary>
     private readonly Dictionary<string, Dictionary<string, string>> _volumes = new() { ["demo_data"] = new() { ["com.docker.compose.project"] = "demo" }, ["orphan"] = [] };
 
+    /// <summary>A network of the machine (decision 87): its driver, address range, whether it is internal, its Compose project label and the numbers of the containers on it.</summary>
+    public sealed record Net(string Name, string Driver, string? Subnet, bool Internal, string? Project, int[] Members);
+
+    private readonly List<Net> _nets =
+    [
+        new("bridge", "bridge", "172.17.0.0/16", false, null, []), new("host", "host", null, false, null, []), new("none", "null", null, false, null, []),
+        new("demo_default", "bridge", "172.18.1.0/24", false, "demo", [1, 2]), new("db-intern", "bridge", "172.18.9.0/24", true, null, [2]), new("shop_default", "bridge", "172.18.2.0/24", false, "shop", []),
+        new("docker-app_default", "bridge", "172.18.3.0/24", false, "docker-app", [4]), new("caddy_default", "bridge", "172.18.4.0/24", false, "caddy", [5]),
+    ];
+
+    /// <summary>The names of the networks now.</summary>
+    public string[] NetworkNames() { lock (_nets) return [.. _nets.Select(n => n.Name)]; }
+
+    public bool HasNetworkNamed(string name) { lock (_nets) return _nets.Any(n => n.Name == name); }
+
+    public Net? NetworkOf(string name) { lock (_nets) return _nets.FirstOrDefault(n => n.Name == name); }
+
+    /// <summary>A network a test adds (nothing on it unless <paramref name="members"/> says).</summary>
+    public void AddNetwork(string name, bool isInternal = false, params int[] members) { lock (_nets) _nets.Add(new(name, "bridge", "172.30.0.0/24", isInternal, null, members)); }
+
+    private static string NetworkId(string name) => Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes("network-" + name))).ToLowerInvariant();
+
     /// <summary>A helper container of a copy: what it was made with, and its exit code once it ran.</summary>
     public sealed record Helper(string Id, string Name, string Image, string[] Cmd, (string Type, string Source, string Target, bool ReadOnly)[] Mounts, bool NoNetwork, bool ReadonlyRootfs, int? Exit);
 
@@ -368,7 +390,7 @@ internal sealed class FakeEngine : IAsyncDisposable
                 Image = ImageOf(b), Labels = b.Labels, Env = clean ? new[] { "TOKEN=" + Secret, "MODE=prod", "PATH=/usr/bin" } : new[] { "SECRET=" + Secret, "DB_HOST=postgres-host-value", "EMPTY" }, User = clean ? "" : "1000:1000",
                 Healthcheck = clean ? null : new { Test = new[] { "CMD-SHELL", "curl -f http://localhost/health" }, Interval = 30_000_000_000L, Timeout = 5_000_000_000L, Retries = 3 },
             },
-            State = new { Status = state, Running = state == "running", ExitCode = 0, OOMKilled = false, StartedAt = state == "running" ? DateTimeOffset.UtcNow.AddMinutes(-5).ToString("o") : "0001-01-01T00:00:00Z", Health = HealthOf(b) is { } h ? new { Status = h } : null },
+            State = new { Status = state, Running = state is "running" or "paused", Paused = state == "paused", ExitCode = 0, OOMKilled = false, StartedAt = state is "running" or "paused" ? DateTimeOffset.UtcNow.AddMinutes(-5).ToString("o") : "0001-01-01T00:00:00Z", Health = HealthOf(b) is { } h ? new { Status = h } : null },
             HostConfig = new
             {
                 RestartPolicy = new { Name = clean ? "unless-stopped" : "always" }, NetworkMode = clean ? project + "_default" : "demo_default", Privileged = false, CapAdd = clean ? Array.Empty<string>() : new[] { "NET_ADMIN" },
@@ -477,6 +499,23 @@ internal sealed class FakeEngine : IAsyncDisposable
                     }
                     return;
             }
+            if (path == "/networks")
+            {
+                object[] list;
+                lock (_nets) list = [.. _nets.Select(n => (object)new { Id = NetworkId(n.Name), Name = n.Name, Driver = n.Driver, Containers = new { } })];
+                await Json(c, list);
+                return;
+            }
+            if (parts is ["networks", var netId])
+            {
+                Net? net;
+                lock (_nets) net = _nets.FirstOrDefault(n => NetworkId(n.Name) == netId);
+                if (net is null) { await Json(c, new { message = "no such network" }, 404); return; }
+                var containers = net.Members.Select(m => _boxes[m]).ToDictionary(b => ContainerId(b.N), b => (object)new { Name = b.Name, IPv4Address = "172.18.0." + (b.N + 1) + "/24", Secret });
+                await Json(c, new { Id = netId, Name = net.Name, Driver = net.Driver, Internal = net.Internal, Labels = net.Project is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["com.docker.compose.project"] = net.Project },
+                    IPAM = new { Config = net.Subnet is null ? Array.Empty<object>() : new object[] { new { Subnet = net.Subnet, Gateway = "172.18.0.1" } } }, Containers = containers });
+                return;
+            }
             if (parts is ["volumes", var vname])
             {
                 Dictionary<string, string>? labels;
@@ -552,7 +591,7 @@ internal sealed class FakeEngine : IAsyncDisposable
             c.Response.StatusCode = 200;
             return;
         }
-        if (c.Request.Method == "POST" && parts is ["containers", var cid, var verb and ("start" or "stop" or "restart")] && HelperOf(cid) is null)
+        if (c.Request.Method == "POST" && parts is ["containers", var cid, var verb and ("start" or "stop" or "restart" or "pause" or "unpause")] && HelperOf(cid) is null)
         {
             if (Find(Uri.UnescapeDataString(cid)) is not { } target) { await Json(c, new { message = "no such container" }, 404); return; }
             if (WriteDelay > TimeSpan.Zero) await Task.Delay(WriteDelay);
@@ -560,6 +599,8 @@ internal sealed class FakeEngine : IAsyncDisposable
             lock (_state)
             {
                 var running = _state[target.N] == "running";
+                if (verb == "pause" && !running || verb == "unpause" && _state[target.N] != "paused") { c.Response.StatusCode = 409; return; }
+                if (verb is "pause" or "unpause") { _state[target.N] = verb == "pause" ? "paused" : "running"; c.Response.StatusCode = 204; return; }
                 if (verb == "start" && running || verb == "stop" && !running) { c.Response.StatusCode = 304; return; }
                 _state[target.N] = verb == "stop" ? "exited" : "running";
             }
@@ -589,6 +630,31 @@ internal sealed class FakeEngine : IAsyncDisposable
             if (doc.RootElement.TryGetProperty("Labels", out var given) && given.ValueKind == JsonValueKind.Object) foreach (var l in given.EnumerateObject()) labels[l.Name] = l.Value.GetString() ?? "";
             lock (_volumes) _volumes[made] = labels;
             await Json(c, new { Name = made, Driver = "local" }, 201);
+            return;
+        }
+        if (c.Request.Method == "POST" && path == "/networks/create")
+        {
+            using var doc = await JsonDocument.ParseAsync(c.Request.Body);
+            var made = doc.RootElement.GetProperty("Name").GetString()!;
+            var isInternal = doc.RootElement.TryGetProperty("Internal", out var flag) && flag.ValueKind == JsonValueKind.True;
+            lock (_nets)
+            {
+                if (_nets.Any(n => n.Name == made)) { c.Response.StatusCode = 409; return; }
+                _nets.Add(new(made, "bridge", "172.31." + _nets.Count + ".0/24", isInternal, null, []));
+            }
+            await Json(c, new { Id = NetworkId(made), Warning = "" }, 201);
+            return;
+        }
+        if (c.Request.Method == "DELETE" && parts is ["networks", var nid])
+        {
+            lock (_nets)
+            {
+                if (_nets.FirstOrDefault(n => NetworkId(n.Name) == nid) is not { } gone) { c.Response.StatusCode = 404; return; }
+                if (gone.Name is "bridge" or "host" or "none") { c.Response.StatusCode = 403; return; }
+                if (gone.Members.Length > 0) { c.Response.StatusCode = 409; return; }
+                _nets.Remove(gone);
+            }
+            c.Response.StatusCode = 204;
             return;
         }
         if (c.Request.Method == "POST" && path == "/containers/create")

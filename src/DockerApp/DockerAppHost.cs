@@ -51,6 +51,8 @@ public static class DockerAppHost
             new("/logs", "nav.logs", "book", "docker.read"),
             new("/images", "nav.images", "file", "docker.read"),
             new("/volumes", "nav.volumes", "disk", "docker.read"),
+            // the networks (decision 87, owner's decision 11 of 9 Dec 2026); on a phone it is reached through "More"
+            new("/networks", "nav.networks", "globe", "docker.read"),
             new("/updates", "nav.updates", "upload", "docker.read"),
             new("/history", "nav.history", "clock", "docker.read"),
             new("/databases", "nav.databases", "database", "docker.read"),

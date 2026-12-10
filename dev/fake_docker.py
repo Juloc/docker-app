@@ -1,7 +1,7 @@
 """A fake Docker API on a unix socket, for a look at the app without a real Docker (dev/demo.sh). Made-up data only.
 
-It records every request it gets. It answers GET, and POST only for the start and stop of a container (recorded in `posts`, and the container's state changes);
-any other method, or a POST to another path, is answered 405 and counted in `violations`.
+It records every request it gets. It answers GET, and POST only for the start, stop, pause and unpause of a container (recorded in `posts`, and the container's state changes),
+the making of a network and, with DELETE, the removal of a network (recorded in `posts` as `network-create` and `network-remove`); any other method, or a POST to another path, is answered 405 and counted in `violations`.
 """
 import hashlib
 import http.server
@@ -57,6 +57,24 @@ CONTAINERS = [
     (6, "/bad name;x", {"com.docker.compose.project": "demo"}, "alpine:3", 5, "running", None),
 ]
 SECRET = "hunter2-not-a-real-secret"
+
+
+def nid(n):
+    return hashlib.sha256(("network-%d" % n).encode()).hexdigest()
+
+
+# (n, name, driver, subnet, internal, labels, container numbers on it): Docker's own three, the proxy network, one per stack, an internal one for databases and two that nothing is on
+NETWORKS = [
+    (1, "bridge", "bridge", "172.17.0.0/16", False, {}, []),
+    (2, "host", "host", None, False, {}, []),
+    (3, "none", "null", None, False, {}, []),
+    (4, "proxy", "bridge", "172.19.0.0/16", False, {}, [1, 3, 7, 9, 12, 16]),
+    (5, "demo_default", "bridge", "172.18.1.0/24", False, {"com.docker.compose.project": "demo"}, [1, 2]),
+    (6, "shop_default", "bridge", "172.18.2.0/24", False, {"com.docker.compose.project": "shop"}, [4, 7, 8]),
+    (7, "db-intern", "bridge", "172.18.9.0/24", True, {}, [2, 8, 13]),
+    (8, "backup_default", "bridge", "172.18.10.0/24", False, {"com.docker.compose.project": "backup"}, []),
+    (9, "old-test_default", "bridge", "172.18.11.0/24", False, {"com.docker.compose.project": "old-test"}, []),
+]
 # containers that have a memory limit of their own (the others may take the whole machine)
 MEM_LIMIT = {1: 512 * 2 ** 20, 2: 2 ** 30, 7: 512 * 2 ** 20, 8: 2 ** 30, 9: 256 * 2 ** 20, 13: 2 ** 30, 16: 512 * 2 ** 20}
 
@@ -85,12 +103,37 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.server.fake.violations.append((self.command, self.path))
         self._send(405, {"message": "not allowed"})
 
-    do_PUT = do_DELETE = do_PATCH = do_HEAD = do_OPTIONS = _not_allowed
+    do_PUT = do_PATCH = do_HEAD = do_OPTIONS = _not_allowed
+
+    def do_DELETE(self):
+        fake = self.server.fake
+        url = urllib.parse.urlsplit(self.path)
+        m = re.fullmatch(r"/v1\.47/networks/([0-9a-f]{64})", url.path)
+        if not m:
+            return self._not_allowed()
+        net = next((n for n in fake.networks if nid(n[0]) == m.group(1)), None)
+        if net is None:
+            return self._send(404, {"message": "no such network"})
+        if net[1] in ("bridge", "host", "none"):
+            return self._send(403, {"message": "operation not supported for pre-defined networks"})
+        if net[6]:
+            return self._send(409, {"message": "network has active endpoints"})
+        fake.networks.remove(net)
+        fake.posts.append(("network-remove", net[0], ""))
+        self._send(204, b"", "text/plain")
 
     def do_POST(self):
         fake = self.server.fake
         url = urllib.parse.urlsplit(self.path)
-        m = re.fullmatch(r"/v1\.47/containers/([0-9a-f]{64})/(start|stop)", url.path)
+        if url.path == "/v1.47/networks/create":
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))) or b"{}")
+            if any(n[1] == body.get("Name") for n in fake.networks):
+                return self._send(409, {"message": "network with name already exists"})
+            number = max(n[0] for n in fake.networks) + 1
+            fake.networks.append((number, body["Name"], body.get("Driver", "bridge"), "172.20.%d.0/24" % number, bool(body.get("Internal")), {}, []))
+            fake.posts.append(("network-create", number, body["Name"] + (" internal" if body.get("Internal") else "")))
+            return self._send(201, {"Id": nid(number), "Warning": ""})
+        m = re.fullmatch(r"/v1\.47/containers/([0-9a-f]{64})/(start|stop|pause|unpause)", url.path)
         if not m:
             return self._not_allowed()
         n = next((c[0] for c in CONTAINERS if cid(c[0]) == m.group(1)), None)
@@ -101,7 +144,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             time.sleep(fake.post_delay)          # a real stop takes seconds; the pictures of an action that runs need it
         if fake.fail_posts:
             return self._send(500, {"message": "boom"})
-        running = fake.status_of(n) == "running"
+        status = fake.status_of(n)
+        if m.group(2) == "pause":
+            if status != "running":
+                return self._send(409, {"message": "container is not running"})
+            fake.set_status(n, "paused")
+            return self._send(204, b"", "text/plain")
+        if m.group(2) == "unpause":
+            if status != "paused":
+                return self._send(409, {"message": "container is not paused"})
+            fake.set_status(n, "running")
+            return self._send(204, b"", "text/plain")
+        running = status == "running"
         if (m.group(2) == "start") == running:
             return self._send(304, b"", "text/plain")
         fake.set_status(n, "running" if m.group(2) == "start" else "exited")
@@ -193,7 +247,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if path == "/containers/" + cid(n) + "/json":
                     if cid(n) in fake.broken:
                         return self._send(500, {"message": "odd"})
-                    state = {"Status": status, "Running": status == "running", "ExitCode": 0 if status == "running" else 3, "OOMKilled": False,
+                    state = {"Status": status, "Running": status in ("running", "paused"), "Paused": status == "paused", "ExitCode": 0 if status in ("running", "paused") else 3, "OOMKilled": False,
                              "StartedAt": "2026-12-01T08:00:00.123456789Z", "FinishedAt": "0001-01-01T00:00:00Z"}
                     if health:
                         state["Health"] = {"Status": health, "Log": [{"Output": SECRET}]}
@@ -209,6 +263,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                                        {"Type": "bind", "Source": "/etc", "Destination": "/host-etc", "RW": False}] if n in (1, 7, 8) else [{"Type": "bind", "Source": "/etc", "Destination": "/host-etc", "RW": False}],
                                             "NetworkSettings": {"Networks": {"demo_default": {"IPAddress": "172.18.0.%d" % (n + 1)}, "proxy": {"IPAddress": "172.19.0.%d" % (n + 1)}}}})
             return self._send(404, {"message": "no such container"})
+        if path == "/networks":
+            return self._send(200, [{"Id": nid(n[0]), "Name": n[1], "Driver": n[2], "Containers": {}} for n in fake.networks])
+        m = re.fullmatch(r"/networks/([0-9a-f]{64})", path)
+        if m:
+            net = next((n for n in fake.networks if nid(n[0]) == m.group(1)), None)
+            if net is None:
+                return self._send(404, {"message": "no such network"})
+            members = {cid(c[0]): {"Name": c[1].lstrip("/"), "IPv4Address": "172.18.%d.%d/24" % (net[0], c[0] + 1), "Secret": SECRET} for c in CONTAINERS if c[0] in net[6]}
+            return self._send(200, {"Id": nid(net[0]), "Name": net[1], "Driver": net[2], "Internal": net[4], "Labels": net[5], "Options": {"secret": SECRET},
+                                    "IPAM": {"Config": [{"Subnet": net[3], "Gateway": "172.18.0.1"}] if net[3] else []}, "Containers": members})
         if path == "/images/json":
             return self._send(200, [{"Id": iid(n), "RepoTags": ["demo:%d" % n], "Size": 1000 * 2 ** 20 * n, "Created": 1_700_000_000} for n in range(1, 12)] + [{"Id": iid(99), "RepoTags": None, "Size": 300 * 2 ** 20, "Created": 1_700_500_000}])
         if path == "/system/df":
@@ -245,6 +309,7 @@ class FakeDocker:
         self.violations = []
         self.broken = set()                  # container ids whose inspect answers 500
         self.states = {}                     # container number -> status after a start or stop
+        self.networks = list(NETWORKS)       # the networks now (a made one is added, a removed one goes)
         self.posts = []                      # (start or stop, container number, query) of every POST that was allowed
         self.fail_posts = False              # start and stop answer 500
         self.post_delay = float(os.environ.get("FAKE_DOCKER_POST_DELAY", "0"))      # seconds every start and stop takes
