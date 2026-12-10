@@ -412,12 +412,11 @@ public partial class AdoptTests
     }
 
     [Fact]
-    public async Task The_banner_the_chip_and_the_link_on_a_stack_lead_to_the_take_over_and_go_when_all_are_taken()
+    public async Task The_line_the_note_and_the_link_on_a_stack_lead_to_the_take_over_and_go_when_all_are_taken()
     {
         await using var rig = await StartAsync();
         var (home, _) = await rig.GetAsync("/");
-        Assert.Contains("notice warn slim", home);
-        Assert.Matches(@"Stacks found that are not taken over yet: \d+\.", home);
+        Assert.Matches(@"\d+ stacks run but are not kept here", home);                   // a line of "must be done" with its one button
         Assert.Contains(@"href=""/adopt""", home);
         var (list, _) = await rig.GetAsync("/stacks");
         Assert.Contains("Not taken over", list);                                      // the note of a stack that runs and is not kept (the list has no chip for it any more)
@@ -425,10 +424,10 @@ public partial class AdoptTests
         Assert.Contains(@"href=""/adopt/demo""", stack);
         Assert.Contains("Not taken over.", stack);
 
-        // when every stack is in the table the banner, the chip and the link are gone
+        // when every stack is in the table the line, the note and the link are gone
         foreach (var name in new[] { "notes", "bad", "gone", "tasks", "demo", "shop", "caddy", "docker-app" })
             await rig.Db.ExecAsync("insert into stacks (id, name, kind) values ($1, $2, 'foreign')", default, Guid.NewGuid(), name);
-        Assert.DoesNotContain("notice warn slim", (await rig.GetAsync("/")).Html);
+        Assert.DoesNotContain("not kept here", (await rig.GetAsync("/")).Html);
         Assert.DoesNotContain("Not taken over", (await rig.GetAsync("/stacks")).Html);
         Assert.DoesNotContain(@"href=""/adopt/demo""", (await rig.GetAsync("/stacks/demo")).Html);
         var (empty, _) = await rig.GetAsync("/adopt");

@@ -118,8 +118,6 @@
 .dk-strip .v { font: 600 13px/1.25 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dk-strip .v.d { color: var(--danger); }
 .dk-strip .v .u { font-weight: 400; color: var(--text-2); font-size: 11px; }
-.dash-main { display: flex; flex-direction: column; gap: var(--s3); align-items: stretch; }
-.dash-main > .col { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; order: -1; }
 .dash-low { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
 @media (max-width: 599px) {
   .dk-strip > div.dk-d { display: none; }
@@ -260,10 +258,8 @@
   .shell .tabbar-item[aria-current="page"] { background: none; color: var(--text); font-weight: 600; border-bottom-color: var(--accent-ink); }
   .shell .tabbar-item:hover { color: var(--text); background: none; }
   .shell .dash { gap: 8px; }
-  .shell .dash-main { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: 8px; align-items: stretch; }
-  .shell .dash-main > .col > :last-child { flex: 1 1 auto; }
-  .shell .dash-main > .col { order: 0; gap: 8px; }
   .shell .dash-low { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .shell :is(.dash-two, .dash-three) { gap: 8px; }
   .shell .dk-log { font-size: 12px; }
 }
 /* the kit draws the empty frame of the phone's pill as a bubble on a wide screen; there it is only a frame */
@@ -448,3 +444,25 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .t-explorer[data-key="containers-list"] td.c-title a { overflow: hidden; text-overflow: ellipsis; }
 @container t-table (min-width: 640px) { .t-explorer[data-key="containers-list"] .t-more { display: none; } }
 @container t-table (max-width: 639px) { .t-explorer[data-key="containers-list"] .t-acts > :not(.t-more) { display: none; } }
+
+/* the first page (owner's decision 7): the counters (five boxes: the base's strip holds four), the two lists side by side and the three panels of space and users; each stacks on a phone */
+.trio.n5 { grid-template-columns: repeat(5, 1fr); }
+@media (max-width: 599px) { .trio.n5 { grid-template-columns: repeat(3, 1fr); gap: 12px 8px; } }
+.brief-counts { padding: 10px 16px; }
+.brief-counts .trio { margin: 0; }
+.brief-counts .trio b.danger { color: var(--danger); }
+.brief-counts .trio b.warn { color: var(--warn); }
+.dash-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); align-items: start; }
+.dash-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); align-items: start; }
+@media (max-width: 899px) { .dash-two, .dash-three { grid-template-columns: minmax(0, 1fr); } }
+.brief-h { margin: var(--s2) 0 calc(var(--s2) * -1); font-size: 13px; font-weight: 700; }
+.ml-brief li { grid-template-columns: 14px minmax(0, 1fr) auto; min-height: 44px; }
+.ml-brief .t { display: flex; flex-direction: column; min-width: 0; }
+.ml-brief .t .who { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ml-brief .t span { color: var(--text-2); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ml-brief .btn { white-space: nowrap; }
+.brief-more { padding-top: 8px; }
+.brief-meters { display: flex; flex-direction: column; gap: var(--s2); padding: 4px 14px 14px; }
+.ml-top li, .ml-recent li { grid-template-columns: minmax(0, 1fr) auto; min-height: 32px; }
+.ml-top b, .ml-recent .when { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.ml-recent .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

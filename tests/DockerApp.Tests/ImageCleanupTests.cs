@@ -457,7 +457,7 @@ public class ImageCleanupTests
         await LookAsync(kit);
         await kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
 
-        foreach (var (url, kind) in new[] { ("/containers", "containers"), ("/images", "images"), ("/volumes", "volumes") })
+        foreach (var (url, kind) in new[] { ("/images", "images"), ("/volumes", "volumes") })
         {
             var html = await BodyAsync(kit, url, owner.Token);
             Assert.Contains("id=\"bulk-t\"", html);                                            // the form of the base's table beside the list
@@ -465,8 +465,9 @@ public class ImageCleanupTests
             Assert.Contains("form=\"bulk-t\"", html);
             Assert.DoesNotContain("form=\"bulk-t\"", await BodyAsync(kit, url, reader.Token));
         }
-        // the stacks list has no boxes any more (the test branch of the new stacks list: the seven places of a row act instead); the question page of /bulk/stacks stays
+        // the stacks and the containers lists have no boxes any more (the test branch: the fixed places of a row act instead); the question pages of /bulk/stacks and /bulk/containers stay
         Assert.DoesNotContain("id=\"bulk-t\"", await BodyAsync(kit, "/stacks", owner.Token));
+        Assert.DoesNotContain("id=\"bulk-t\"", await BodyAsync(kit, "/containers", owner.Token));
         Assert.Contains("href=\"/cleanup\"", await BodyAsync(kit, "/", owner.Token));
     }
 

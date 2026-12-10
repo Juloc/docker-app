@@ -201,9 +201,7 @@ public class ActionTests
         }
 
         var machine = await Page("/");
-        Assert.Contains("demo", machine);
-        Assert.Contains("shop", machine);
-        Assert.Contains("href=\"/stacks/demo\"", machine);
+        Assert.Contains("href=\"/containers?f=running\"", machine);                  // the counters lead to the lists they count
         Assert.Contains("data-region=\"machine\"", machine);
         Assert.Contains("class=\"dk-strip\"", machine);
         Assert.Contains("href=\"/stacks\"", machine);

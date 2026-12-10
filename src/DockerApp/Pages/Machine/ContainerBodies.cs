@@ -92,9 +92,6 @@ public static class ContainerBodies
         MenuItem.Separator(),
         MenuItem.Link("act.remove", Go("remove"), Ic.Trash, danger: true));
 
-    public static TableSelection<ContainerLine> Selection() => new("/bulk/containers/ask", "t", static (ref Html h, ContainerLine l) => h.Set(Attr.Value, l.Row.Name),
-        new BulkAction("act.restart", "restart", Ic.Refresh), new BulkAction("act.stop", "stop", "power"), new BulkAction("act.start", "start", "bolt")) { Choosable = static l => l.CanAct };
-
     /// <summary>The containers as the base's explorer table (decision 424).</summary>
     public static IComponent Explorer(ContainersView v, bool canWrite, IComponent empty, Guid? open, IComponent head, IComponent foot, TableSort sort, TableSelection<ContainerLine>? selection) =>
         Explorer(v.Lines, v.Host, canWrite, empty, open, head, foot, sort, selection, true, "containers");
