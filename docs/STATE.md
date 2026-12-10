@@ -1,6 +1,6 @@
 # State: hand-over
 
-Version **0.2.0-dev.7** on `dev` (base 2.0.0-dev.35; the test branch `claude/project-thread-gqkph5` is on base 2.0.0-dev.47, graphite accent). Work notes and decisions live in `docs/`; this page is the start of the next session.
+Version **0.2.0-dev.7** on `dev` (base 2.0.0-dev.35; the test branch `claude/project-thread-gqkph5` is on base 2.0.0-dev.58, graphite accent). Work notes and decisions live in `docs/`; this page is the start of the next session.
 
 ## Done
 
@@ -28,9 +28,9 @@ Version **0.2.0-dev.7** on `dev` (base 2.0.0-dev.35; the test branch `claude/pro
 ## The new interface (2026-12-09, by the UI rules A to D)
 
 - Built on base 2.0.0-dev.35 (decisions 82 to 84): the app's settings are areas of the settings menu (group "Docker"); one column and one save in the pill; the More page has the base's list rows; every list is the base's explorer table ("⋯" row menu, side panel on a row click, selection and main action in the pill, all columns in words); stack and container pages have one facts card and the actions in the pill.
-- The lists are live by VALUES only (decision 85, replaces the "not live" of decision 83): cells are set in place, rows are never redrawn; a changed row set shows "List changed - reload".
+- The lists are live by VALUES only, with the base's `Table.Live` (decision 85): cells are set in place by the `CellWatcher`, rows are never redrawn; a changed number of containers shows "List changed - reload".
 - Pictures without Docker: `SHOTS_WAIT=25 dev/cloud-shots.sh <folder> <paths>` (fake engine, local PostgreSQL on 5433, Playwright).
-- Base gaps (worked around in `Components/ExplorerParts.cs` and `app.css`, to hand to base): `Column` has no width; `TableMenu`/`TablePanel` take only Guid ids and one menu for all rows; the selection form posts; no live explorer table (stopgap: `Components/LiveCells.cs`, `Pages/Machine/LiveParts.cs`, `LiveValues.js`, decision 85); `SettingsGroup` cannot leave out its own save; the foot place cannot be an area; `b-dropdown` is inline; chips row and tab bar trip the overhang check at 375; `.page-back` beside the title on wide (B4).
+- Base gaps (worked around in `Components/ExplorerParts.cs` and `app.css`, to hand to base): `Column` has no width; `TableMenu`/`TablePanel` take only Guid ids and one menu for all rows; the selection form posts; `SettingsGroup` cannot leave out its own save; the foot place cannot be an area; `b-dropdown` is inline; chips row and tab bar trip the overhang check at 375; `.page-back` beside the title on wide (B4).
 - Not checked: the walkthrough (no Docker in the cloud), the "⋯" menu and the pill in selection mode with script, Enter in forms with the pill button.
 
 ## Test branch: the new stacks list (a living mockup, not for dev)
@@ -56,11 +56,13 @@ Version **0.2.0-dev.7** on `dev` (base 2.0.0-dev.35; the test branch `claude/pro
 
 ## Test branch: live logs and the place "Logs" (10 Dec, owner's decision 10 of 9 Dec, decision 86)
 
-- `/logs` (menu place after Containers; on a phone under "More") is a container chooser and the live log of that container, with the terminal link beside it for a person who may write; the Logs tab of a container uses the same part. Lines come as the event `log` (JSON `t`, `text`, `level`), follow only at the end, Pause counts the waiting lines, search filters in the page, the times switch is remembered, Download is a plain link to `/api/logs/{name}/download` (the last up to 10000 lines, `text/plain` attachment).
-- Stopgap to hand to the base (CODE-07, base decision 447): `Components/LiveLog.cs`, `.js`, `.css` in exactly the base's shape (`new LiveLog(labelKey, firstLines, stream)`, `Max`, `DownloadHref`); swapping is a rename. The raw door of the download (`LogDoors`) is the app's; the base may offer one for a text attachment.
+- `/logs` (menu place after Containers; on a phone under "More") is a container chooser and the live log of that container, with the terminal link beside it for a person who may write; the Logs tab of a container uses the same part. Lines come as the event `log` (`LiveHub.PublishLog`), follow only at the end, Pause counts the waiting lines, search filters in the page, the times switch is remembered, Download is a plain link to `/api/logs/{name}/download` (the last up to 10000 lines, `text/plain` attachment).
+- The log is the base's `LiveLog` (base decision 447; the app's stopgap is gone). The raw door of the download (`LogDoors`) is the app's; the base may offer one for a text attachment. Gaps of the base's part: no marker of the last line, so a line published between the page's first paint and the stream's opening is missed (never doubled); the clock of a line is UTC because the stream knows the language, not the zone.
 - Changed behaviour: the container's Logs tab no longer redraws a region and has no `?q=` in its address (the search is in the part, in the page); the part `/parts/containers/{name}/logs` is gone. A feed of a person who may write has its own stream `/api/live/logs-all/{name}`.
 - `dev/fake_docker.py` writes a line every second per followed log when `FAKE_DOCKER_TICK=1` (a few warnings and errors), for the pictures and a look in the browser.
 - Not checked: a real Docker (a container that writes much, a log of 10000 lines), the right-click menu, a person who may only read (the app has no such role: tested with a member who has no permission), widths between 640 and 1200 px.
+
+- Live lists (base decision 446), gaps of the base's part: a cell is plain text (no markup: "used / limit" and "down / up" are one text, a tag has the state's own icon), `PublishCell` is per topic and the text is in the topic's language (so the app has a topic per list and language and a worker), a listener keeps 64 events (the worker sends in pieces of 40), no row that comes or goes (the app keeps a small notice). The note column of the stacks list stays static (it needs the database and the update scan).
 
 ## Open
 
