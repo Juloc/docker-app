@@ -1,5 +1,5 @@
 // <b-log>: a log that follows the app's live stream (CODE-06, decision 447). The server wrote the first lines (LogView), so without script it is the plain log. With script: each event "log" of the stream (stream.js, one connection per address)
-// is ONE line {t, text, level}; it is written as the server writes a line (span.ll, the level as its word from data- attributes, every value as text) and appended at the bottom. The box scrolls along only while it stands at the bottom.
+// is ONE line {t, text, level}, or {at, text, level} with the moment, written in the person's zone; it is written as the server writes a line (span.ll, the level as its word from data- attributes, every value as text) and appended at the bottom. The box scrolls along only while it stands at the bottom.
 // Pause keeps the lines in a queue (counted) until resume; the search hides the lines in the page that do not hold its words; the times switch is kept in this browser; lines beyond data-max drop off at the top.
 import { h, icon, word } from './dom.js';
 import { subscribe } from './stream.js';
@@ -53,8 +53,9 @@ class BLog extends HTMLElement {
     try { v = JSON.parse(data); } catch { return; }
     if (!v || typeof v.text !== 'string') return;
     const level = LEVELS.includes(v.level) ? v.level : 'info';
+    const time = typeof v.at === 'string' ? this.#clock(v.at) : (typeof v.t === 'string' ? v.t : '');
     const line = h('span', { class: 'll ll-' + level },
-      typeof v.t === 'string' && v.t ? h('span', { class: 'll-t', text: v.t }) : null,
+      time ? h('span', { class: 'll-t', text: time }) : null,
       h('span', { class: 'll-l', text: word(this, 'l' + level) }),
       h('span', { class: 'll-x', text: v.text }));
     if (this.#paused) {
@@ -64,6 +65,18 @@ class BLog extends HTMLElement {
       return;
     }
     this.#append([line]);
+  }
+
+  // a moment (ISO, UTC) as hours, minutes and seconds in the person's zone (data-zone, the zone the page was written in; decision 448)
+  #format = null;
+  #clock(at) {
+    const when = new Date(at);
+    if (Number.isNaN(when.getTime())) return '';
+    if (!this.#format) {
+      const opts = { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' };
+      try { this.#format = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { ...opts, timeZone: this.dataset.zone || undefined }); } catch { this.#format = new Intl.DateTimeFormat(undefined, opts); }
+    }
+    return this.#format.format(when);
   }
 
   pause() { this.#paused = true; this.#paint(); }

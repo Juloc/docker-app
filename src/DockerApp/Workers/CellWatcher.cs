@@ -85,7 +85,7 @@ public sealed class CellWatcher(MachineSnapshot machine, LoadSnapshot load, Text
         for (var i = 0; i < changed.Count; i++)
         {
             if (i > 0 && i % 40 == 0) await Task.Delay(50, ct);
-            hub.PublishCell(topic, changed[i].Row, changed[i].Col, changed[i].Value.Text, changed[i].Value.State);
+            hub.PublishCell(topic, changed[i].Row, changed[i].Col, changed[i].Value.Text, changed[i].Value.State, changed[i].Value.State is null ? null : changed[i].Value.Icon);
         }
     }
 

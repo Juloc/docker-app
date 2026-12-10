@@ -176,7 +176,7 @@ public class LiveLogTests
         var lines = got.Select(e => System.Text.Json.JsonDocument.Parse(e.Data).RootElement).ToList();
         Assert.Equal(["ready <b>now</b> 1", "a warning ", "live line"], lines.Select(l => l.GetProperty("text").GetString()));
         Assert.Equal(["info", "error", "info"], lines.Select(l => l.GetProperty("level").GetString()));
-        Assert.All(lines, l => Assert.Matches(@"^\d\d:\d\d:\d\d$", l.GetProperty("t").GetString()));      // the clock of the line, as Docker wrote it (UTC)
+        Assert.All(lines, l => Assert.Matches(@"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$", l.GetProperty("at").GetString()));      // the moment of the line (base decision 448): each person's page writes it in their zone
         Assert.False(trusted.Reader.TryRead(out _));                                  // what a person who may read protected logs gets goes to their own topic only
     }
 }

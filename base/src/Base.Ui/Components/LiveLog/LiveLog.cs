@@ -24,7 +24,7 @@ public sealed class LiveLog(string labelKey, IReadOnlyList<LogLine> lines) : ICo
     public string? DownloadHref { get; init; }
 
     private static readonly Attr DataStream = Attr.UrlOf("data-stream"), DataMax = Attr.Data("max"), DataWaiting = Attr.Data("waiting"), DataPause = Attr.Data("pause"), DataResume = Attr.Data("resume"),
-        DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataDebug = Attr.Data("ldebug"), DataInfo = Attr.Data("linfo"), DataWarn = Attr.Data("lwarn"), DataError = Attr.Data("lerror");
+        DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataDebug = Attr.Data("ldebug"), DataInfo = Attr.Data("linfo"), DataWarn = Attr.Data("lwarn"), DataError = Attr.Data("lerror"), DataZone = Attr.Data("zone");
 
     public void Write(ref Html h)
     {
@@ -38,7 +38,7 @@ public sealed class LiveLog(string labelKey, IReadOnlyList<LogLine> lines) : ICo
         {
             h.Set(DataStream, Stream!); h.Set(DataMax, Max.ToString(System.Globalization.CultureInfo.InvariantCulture));
             h.AttrT(DataWaiting, "feed.waiting"); h.AttrT(DataPause, "feed.pause"); h.AttrT(DataResume, "feed.resume"); h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled");
-            h.AttrT(DataDebug, "log.level.debug"); h.AttrT(DataInfo, "log.level.info"); h.AttrT(DataWarn, "log.level.warn"); h.AttrT(DataError, "log.level.error");
+            h.AttrT(DataDebug, "log.level.debug"); h.AttrT(DataInfo, "log.level.info"); h.AttrT(DataWarn, "log.level.warn"); h.AttrT(DataError, "log.level.error"); h.Set(DataZone, h.Context.Zone.Id);
         }
         h.Open(Tag.Div); h.Class("log-bar"u8);
         if (live) { h.Open(Tag.Span); h.Class("live-dot"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span); }
