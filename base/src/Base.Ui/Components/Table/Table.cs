@@ -149,7 +149,19 @@ public readonly record struct Column<TRow>(string HeaderKey, Cell<TRow> Write)
 
     /// <summary>Hidden until the person shows it with the header's menu (a column that is <see cref="Hideable"/> and off at first); without script it stays hidden. Not the first column.</summary>
     public bool Hidden { get; init; }
+
+    /// <summary>
+    /// The name of this column in the live stream of the table (<see cref="Table{TRow}.Live"/>, decision 446): a-z, 0-9, dot, dash, underscore, 1 to 40. Its cells carry <c>data-live</c>, and an event <c>cell</c> of the stream for this row and
+    /// column puts its new words (or the new state of a <see cref="StateTag"/>) into the cell; nothing else of the table changes.
+    /// </summary>
+    public string? LiveKey { get; init; }
 }
+
+/// <summary>
+/// The live stream of a table (decision 446, from the Docker app; the owner's choice for its lists: values change, ticks, search, sort, open groups and the scroll stay). <paramref name="Stream"/> is the app's stream address (the same as a
+/// <see cref="LiveRegion"/> or <see cref="LiveFeed"/> of the page: one connection per address); <paramref name="Id"/> names a row (written as <c>data-id</c>). The server sends <c>LiveHub.PublishCell(topic, row, col, text, state)</c>.
+/// </summary>
+public sealed record TableLive<TRow>(string Stream, Func<TRow, string> Id);
 
 /// <summary>Writes a piece of a group's head (the buttons at its right: add, a menu) straight into the writer.</summary>
 public delegate void GroupCell(ref Html h);
@@ -293,6 +305,9 @@ public sealed class Table<TRow> : IComponent
     /// <summary>Writes the row buttons of a row (<see cref="RowAction"/>); the column has no header text but "Actions" for a screen reader. Write every action of the column in the same order in every row, and a <see cref="RowAction.Gap"/> where a row lacks one: the same icon then stands exactly above the same icon in every row (UI-19). A group head writes its actions at the places of the rows' same actions (a Gap before them).</summary>
     public Cell<TRow>? Actions { get; init; }
 
+    /// <summary>The live values of the cells (<see cref="TableLive{TRow}"/>, decision 446): the columns with a <see cref="Column{TRow}.LiveKey"/> follow the stream; null: nothing is live.</summary>
+    public TableLive<TRow>? Live { get; init; }
+
     /// <summary>Choosing several rows and acting on them together (see <see cref="TableSelection{TRow}"/>); null for a table whose rows are not chosen.</summary>
     public TableSelection<TRow>? Selection { get; init; }
 
@@ -333,7 +348,9 @@ public sealed class Table<TRow> : IComponent
             if (c == 0) throw new ArgumentException("The first column of a table is its title and cannot be hidden.", nameof(columns));
             hideable = true;
         }
-        var scripted = rowLink || Selection is not null || Explorer || RowMenu is not null || hideable;
+        for (var c = 0; c < columns.Length; c++)
+            if (columns[c].LiveKey is { } liveKey && !LiveRegion.IsName(liveKey)) throw new ArgumentException("The live key of a column is 1 to 40 characters of a-z, 0-9, dot, dash, underscore.", nameof(columns));
+        var scripted = rowLink || Selection is not null || Explorer || RowMenu is not null || hideable || Live is not null;
         var root = scripted ? Tag.BTable : Tag.Div;
         if (scripted) h.Use("c/Table.js");
         if (Panel is not null) h.Use("c/SidePanel.js");
@@ -344,10 +361,13 @@ public sealed class Table<TRow> : IComponent
         if (Detail is not null) h.Class("has-folds"u8);
         if (Panel is not null) h.Class("has-panel"u8);
         if (Selection is not null) h.Class("has-select"u8);
-        if (Selection is not null) { h.AttrT(DataSelected, "table.selected"); h.AttrT(DataDone, "table.done"); h.AttrT(DataClear, "table.clear"); h.AttrT(DataAll, "table.select_all"); h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled"); }
+        if (Selection is not null) { h.AttrT(DataSelected, "table.selected"); h.AttrT(DataDone, "table.done"); h.AttrT(DataClear, "table.clear"); h.AttrT(DataAll, "table.select_all"); }
         if (Key is not null) h.Set(DataKey, Key);
+        if (Live is { } live) h.Set(DataStream, live.Stream);
         if (Explorer) h.AttrT(DataResize, "table.resize");
-        if (hideable) { h.AttrT(DataCols, "table.columns"); if (Selection is null) { h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled"); } }
+        if (hideable) h.AttrT(DataCols, "table.columns");
+        // the icons a script draws (the selection bar, the tick of the columns menu, the icon of a live state tag) come from the one icon file
+        if (Selection is not null || hideable || Live is not null) { h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled"); }
         if (Explorer && (Head is not null || Status is not null)) WriteBar(ref h);
         if (Selection is not null && !Explorer)
         {
@@ -467,7 +487,7 @@ public sealed class Table<TRow> : IComponent
         h.Close(Tag.Div);
     }
 
-    private static readonly Attr AriaSort = Attr.Of("aria-sort"), DataKey = Attr.Data("key"), DataResize = Attr.Data("resize"), DataPanel = Attr.UrlOf("data-panel"), DataId = Attr.Data("id"), DataCols = Attr.Data("cols"), DataCol = Attr.Data("col");
+    private static readonly Attr AriaSort = Attr.Of("aria-sort"), DataKey = Attr.Data("key"), DataResize = Attr.Data("resize"), DataPanel = Attr.UrlOf("data-panel"), DataId = Attr.Data("id"), DataCols = Attr.Data("cols"), DataCol = Attr.Data("col"), DataLive = Attr.Data("live"), DataStream = Attr.UrlOf("data-stream");
 
     private static string SortHref(TableSort sort, string key, string dir) =>
         sort.Base + (sort.Base.Contains('?') ? "&" : "?") + TableSort.SortField + "=" + key + "&" + TableSort.DirField + "=" + dir;
@@ -600,6 +620,7 @@ public sealed class Table<TRow> : IComponent
         }
         if (panelOf is { } panel) { var id = panel.Id(row); h.SetUrl(DataPanel, panel.Start, id, panel.End); h.SetValue(DataId, id); }
         else if (RowMenu is { } menuOf) h.SetValue(DataId, menuOf.Id(row));
+        else if (Live is { } liveOf) h.Set(DataId, liveOf.Id(row));
         if (Selection is { } choose)
         {
             h.Open(Tag.Td); h.Class("c-sel"u8);
@@ -620,6 +641,7 @@ public sealed class Table<TRow> : IComponent
             if (c > 0) h.Class("m-hide"u8);
             if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); }
             if (col.Hidden) h.Class("t-hid"u8);
+            if (Live is not null && col.LiveKey is { } cellKey) h.Set(DataLive, cellKey);
             if (c == 0)
             {
                 h.Open(Tag.Div); h.Class("t-name"u8);
@@ -679,6 +701,7 @@ public sealed class Table<TRow> : IComponent
                 if (opened) { h.Close(Tag.Div); opened = false; }
                 h.Open(Tag.Div); h.Class("t-sub-m"u8); h.Class("t-own"u8);
                 h.Open(Tag.Span);
+                if (Live is not null && columns[c].LiveKey is { } ownKey) h.Set(DataLive, ownKey);
                 WriteCell(ref h, columns[c], row, withLink: false);
                 h.Close(Tag.Span);
                 h.Close(Tag.Div);
@@ -687,6 +710,7 @@ public sealed class Table<TRow> : IComponent
             if (!opened) { h.Open(Tag.Div); h.Class("t-sub-m"u8); opened = true; }
             h.Open(Tag.Span);
             if (columns[c].State) h.Class("c-state"u8);     // the tag keeps its word; the other parts give way (decision 430)
+            if (Live is not null && columns[c].LiveKey is { } subKey) h.Set(DataLive, subKey);
             WriteCell(ref h, columns[c], row, withLink: false);
             h.Close(Tag.Span);
         }
