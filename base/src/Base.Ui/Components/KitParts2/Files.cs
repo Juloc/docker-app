@@ -103,7 +103,7 @@ public readonly record struct LogLine(string Level, string Text, string? Time = 
 
 /// <summary>
 /// A log (<c>logv</c>): lines in a fixed-width face on a dark ground, the level of each in its colour and in its word, so colour is not the only signal; long lines wrap. It is a <c>log</c> region that does not announce itself (a screen reader
-/// reads it when asked). The lines are written by the server: the first lines of a page, or the answer of a call that fetches more. (A stream of lines that follow by themselves is the <see cref="LiveFeed"/>; a log that appends has no part of its own yet.)
+/// reads it when asked). The lines are written by the server: the first lines of a page, or the answer of a call that fetches more. (A log that follows a stream and appends its lines is the <see cref="LiveLog"/>, decision 447.)
 /// </summary>
 public sealed class LogView(string labelKey, IReadOnlyList<LogLine> lines) : IComponent
 {

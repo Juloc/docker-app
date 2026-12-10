@@ -45,6 +45,22 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Parts with script", "Live log", "The log (LogView) with a bar: the title and the download of the whole log (DownloadHref, a plain link). With a Stream and script it appends each event log ({t, text, level}, LiveHub.PublishLog) at the bottom and scrolls along only while it stands at the bottom; the bar gets a search that filters the lines, a switch for the times (kept in this browser) and pause, which counts the lines that wait. This example has no stream, so it shows the plain state.", typeof(LiveLog))]
+    private static IComponent LiveLogExample()
+    {
+        // show
+        LogLine[] lines =
+        [
+            new("info", "proxy started on :443", "14:02:11"),
+            new("warn", "certificate for files.example.com expires in 9 days", "14:02:12"),
+            new("info", "GET /app 200 12ms", "14:02:15"),
+            new("error", "upstream 192.0.2.7:8080 refused the connection, retrying in 5 s", "14:02:19"),
+        ];
+        return new LiveLog("catalog.live.log.label", lines) { TitleKey = "catalog.live.log.title", DownloadHref = "/base/catalog" };
+        // a log that follows events: new LiveLog(label, lines) { Stream = "/api/live/x", DownloadHref = "/x/log.txt" } and, on the server, live.PublishLog(topic, text, "14:02:20", "warn")
+        // end
+    }
+
     [Example("Parts with script", "Live region", "A piece of the page that is asked for again when the live stream names it. The page writes the piece as it is at load, so without script that is the page. With script the element follows the page's stream (one connection per address, shared with a live feed) and, when the event region names it (LiveHub.PublishRegion), asks the part again, keeps what is equal, replaces what changed and glows; it never empties itself, so nothing moves. This example has no stream, so it shows the plain state.", typeof(LiveRegion))]
     private static IComponent LiveRegionExample()
     {
