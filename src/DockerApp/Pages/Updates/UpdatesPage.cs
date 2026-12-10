@@ -15,10 +15,12 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check) : Page
     private UpdatesView _view = UpdatesView.NotRead;
     private bool _canWrite;
     private Guid? _open;
+    private bool _justChecked;
 
     public override async ValueTask Load(PageContext c)
     {
         _canWrite = c.Allows("docker.write");
+        _justChecked = c.Query("checked") == "1";
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
@@ -28,7 +30,7 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check) : Page
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var result = await c.Run(check, default);
-        return result.Ok ? PageResult.Redirect("/updates", "upd.checked") : PageResult.Again(result.Error!);
+        return result.Ok ? PageResult.Redirect("/updates?checked=1") : PageResult.Again(result.Error!);
     }
 
     private static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
@@ -36,6 +38,8 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check) : Page
     public override void Define(PageBody page)
     {
         page.Title("upd.title").Sub("upd.sub");
+        // the answer of "Fetch the newest" stays on the page as a line of its own (not a toast that is gone): what the check found, and when it was
+        if (_justChecked) page.Add(new Notice(_view.Rows.Count > 0 ? "info" : "ok", _view.Rows.Count > 0 ? new Say("upd.checked_n", ("n", N(_view.Rows.Count))) : new T("upd.checked_none")));
         if (_view.Running is { } run) page.Add(new El(Tag.Div, new Icon("refresh"), new El(Tag.Div, new T(run.Window ? "upd.running_window" : "upd.running")).Class("notice-text"), new LinkButton("/updates/runs/" + run.Id, "upd.see_run", ButtonKind.Tonal)).Class("notice").Class("info").Class("slim").Set(Attr.Role, "note"));
         foreach (var p in _view.Problems.Take(5)) page.Add(new Notice("warn", new El(Tag.Span, new T("upd.problem"), new Text(" " + p.Stack + " (" + p.Image + "): "), new T("upd.err." + p.Code))));
         var selection = _canWrite && _view.Rows.Count > 0 ? UpdatesBodies.Selection(_view) : null;
@@ -43,6 +47,8 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check) : Page
         page.Add(new El(Tag.Div, left, UpdatesBodies.Side(_view)).Class("dk-grid"));
         if (_open is { } id && _view.Rows.FirstOrDefault(r => RowIds.Of("/stacks/" + r.Candidate.Stack) == id) is { } row) page.Add(UpdatesBodies.Panel(row, _canWrite));
         // "Fetch the newest" asks the registries now (a form that posts to this page); the ticked updates are the pill's selection
+        // UpdatesPage.js turns the button into "Check is running…" the moment it is pressed (the registries answer in a few seconds); the word is written here (I18N-01)
+        if (_canWrite) page.Add(new El(Tag.Span, new T("upd.busy")).Class("upd-busy").Set(Attr.Hidden, ""));
         if (_canWrite) page.Add(new ActionBar(null, null, new PostButton("/updates", "upd.fetch") { IconName = "refresh", Kind = ButtonKind.Primary }) { Pill = true, SelectionForm = selection?.FormId, SelectionActions = selection?.PillActions() });
     }
 }

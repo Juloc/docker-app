@@ -56,7 +56,9 @@ for (const v of views) {
         return out.slice(0, 5);
       });
     }
-    report.push(`${v.name.padEnd(13)} ${String(res.status()).padEnd(4)} ${p}${signedOut ? '  SIGNED OUT' : ''}${wide.length ? '  STICKS OUT: ' + wide.join('; ') : ''}`);
+    // the action pill sticks to the very bottom (UI-RULES D2): the gap between its lower edge and the viewport's, for the pill of a phone (places and actions) and for the pill of actions
+    const gap = await page.evaluate(() => [...document.querySelectorAll('.pill, .pill-act, .action-bar')].filter((e) => e.offsetWidth && getComputedStyle(e).position === 'fixed').map((e) => e.className.split(' ')[0] + ' gap=' + Math.round(innerHeight - e.getBoundingClientRect().bottom)).join(', '));
+    report.push(`${v.name.padEnd(13)} ${String(res.status()).padEnd(4)} ${p}${signedOut ? '  SIGNED OUT' : ''}${gap ? '  [' + gap + ']' : ''}${wide.length ? '  STICKS OUT: ' + wide.join('; ') : ''}`);
   }
   await ctx.close();
 }

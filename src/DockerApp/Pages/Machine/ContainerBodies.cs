@@ -42,11 +42,14 @@ public static class ContainerBodies
 
     // the columns of the containers (UI-17, UI-18, the owner's C2: more information, in words): the name leads to the container's page; the stack is plain text; the state and the health are tags in words; the widths are in app.css
     // (a column of a table written for this key); the name, the stack, the state, the health and the load stay beside an open panel, the image and the memory from 800 px, the ports from 1000 px, the start from 1200 px
+    /// <summary>A container opened from its stack's page says so, so that the way back on its page leads to the stack and not to the list of containers.</summary>
+    public const string FromStack = "?from=stack";
+
     private static Column<ContainerLine>[] Columns(HostLoad? host, bool withStack)
     {
         var columns = new List<Column<ContainerLine>>
         {
-            new("col.name", static (ref Html h, ContainerLine l) => h.Text(l.Row.Name)) { Link = static (ref Html h, ContainerLine l) => h.Set(Attr.Href, "/containers/" + Uri.EscapeDataString(l.Row.Name)), SortKey = "name" },
+            new("col.name", static (ref Html h, ContainerLine l) => h.Text(l.Row.Name)) { Link = (ref Html h, ContainerLine l) => h.Set(Attr.Href, "/containers/" + Uri.EscapeDataString(l.Row.Name) + (withStack ? "" : FromStack)), SortKey = "name" },
         };
         if (withStack) columns.Add(new("col.stack", static (ref Html h, ContainerLine l) => { if (l.Stack == StackMath.Apps) h.T("stack.apps"); else h.Text(l.Stack); }) { SortKey = "stack" });
         columns.Add(new("col.state", static (ref Html h, ContainerLine l) => StackTags.Write(ref h, l.Tag)) { SortKey = "state" });

@@ -410,3 +410,13 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(7) { width: 76px; }
 .t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(8) { width: 124px; }
 .t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(9) { width: auto; }
+/* the pill of actions sticks to the very bottom of the viewport on every page (UI-RULES D2): nearer to the edge than the base's 24 px on a wide screen, and on a phone it sits directly on the bar of places */
+@media (min-width: 900px) { .action-bar, .float-bar, .selection-bar, .pill-act { bottom: var(--s3); } }
+@media (max-width: 899px) { .action-bar, .float-bar, .selection-bar { bottom: calc(var(--pill-h) + var(--s3) + var(--s2) + env(safe-area-inset-bottom)); } }
+/* the stacks list: the seven places of a row are for the wide table; the "⋯" of the row is for the phone (the base's two-line row keeps only that button), so one is hidden on each side of 640 px */
+@container t-table (min-width: 640px) { .t-explorer[data-key="stacks-list"] .t-more { display: none; } }
+@container t-table (max-width: 639px) {
+  .t-explorer[data-key="stacks-list"] .t-acts > :not(.t-more) { display: none; }
+  /* the chevron that folds a stack open is a real tap target on a phone */
+  .stk-fold { width: 40px; height: 40px; margin-block: -6px; margin-left: -8px; margin-right: 2px; }
+}
