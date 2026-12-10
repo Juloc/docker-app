@@ -15,7 +15,7 @@ namespace DockerApp.Versions;
 /// </summary>
 // the text of a file is up to 700 lines, shown in the box and again in the difference: more than the default 100 kB of HTML; a file is sent back whole (MaxBody)
 [Page("/stacks/{name}/edit", "docker.write", MaxBody = 700_000), Budget(Kb = 300)]
-public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewForm, PreviewStackText previewText, SaveStackVersion save) : Page
+public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewForm, PreviewStackText previewText, SaveStackVersion save, ReadStackEnv readEnv) : Page
 {
     public const string Mask = "••••";
     private static readonly string[] Rules = ["", "no", "always", "unless-stopped", "on-failure"];
@@ -25,11 +25,23 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
     private EditPreview? _preview;
     private SaveResult? _saved;
     private bool _forceText;
+    private EnvView? _env;
+    private string? _show;
     private string? _draft;         // the text the person was working on, when a step leads back to the editor
 
     public override async ValueTask Load(PageContext c)
     {
         _name = c.Route("name") ?? "";
+        if (c.Query("tab") == "env")
+        {
+            // the settings are read on their own: one read of the version, not two (the page's budget)
+            _tab = "env";
+            _show = c.Query("show");
+            var env = await c.Run(readEnv, new StackEnvIn(_name, _show));
+            if (!env.Ok) { c.Fail(env.Error!); return; }
+            _env = env.Value;
+            return;
+        }
         var result = await c.Run(read, new StackName(_name));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _file = result.Value;
@@ -118,10 +130,15 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
 
     private IComponent Editor()
     {
-        var f = _file!;
-        var tabs = new Tabs("edit.tabs", new NavLink("/stacks/" + _name + "/edit", "edit.tab_form", Current: _tab == "form"), new NavLink("/stacks/" + _name + "/edit?tab=text", "edit.tab_text", Current: _tab == "text")) { Small = true };
-        var basis = new HiddenField("base", f.Row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var tabs = new Tabs("edit.tabs", new NavLink("/stacks/" + _name + "/edit", "edit.tab_form", Current: _tab == "form"), new NavLink("/stacks/" + _name + "/edit?tab=text", "edit.tab_text", Current: _tab == "text"), new NavLink("/stacks/" + _name + "/edit?tab=env", "edit.tab_env", Current: _tab == "env")) { Small = true };
         var cancel = new LinkButton("/stacks/" + _name, "common.cancel", ButtonKind.Quiet) { IconName = "x" };
+        if (_tab == "env")
+        {
+            _pill = _env is { Exists: true, Why: null } ? [cancel, new LinkButton("/stacks/" + _name + "/env/new", "env.new", ButtonKind.Primary) { IconName = "plus" }] : [cancel];
+            return new El(Tag.Div, tabs, EnvTab.Body(_env!, _show)).Class("stack");
+        }
+        var f = _file!;
+        var basis = new HiddenField("base", f.Row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (_tab == "form")
         {
             var parts = new List<IComponent> { basis };
