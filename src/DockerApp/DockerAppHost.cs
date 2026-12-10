@@ -54,6 +54,8 @@ public static class DockerAppHost
             // the networks (decision 87, owner's decision 11 of 9 Dec 2026); on a phone it is reached through "More"
             new("/networks", "nav.networks", "globe", "docker.read"),
             new("/updates", "nav.updates", "upload", "docker.read"),
+            // the schedules (decision 91, owner's decision 11 of 9 Dec 2026); on a phone it is reached through "More"
+            new("/schedules", "nav.schedules", "calendar", "docker.read"),
             new("/history", "nav.history", "clock", "docker.read"),
             new("/databases", "nav.databases", "database", "docker.read"),
             // the phone's bar is five places (app.css keeps those five and fits them); this one leads to the rest and stays out of the wide screen's side list

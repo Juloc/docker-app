@@ -326,6 +326,15 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th + th { width: 240px; }
 .t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th + th + th { width: 128px; }
 .t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th + th + th + th { width: 76px; }
+/* the schedules (decision 91): the name with a line of what it does under it, then when, last, next, state and the five places */
+.t-explorer[data-key="schedules"] .table.rich th.c-title { width: auto; }
+.t-explorer[data-key="schedules"] .table.rich th.c-title + th { width: 188px; }
+.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th { width: 176px; }
+.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th + th { width: 152px; }
+.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th + th + th { width: 128px; }
+.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th + th + th + th { width: 196px; }
+.sch-sub { display: block; color: var(--text-2); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sch-why { color: var(--danger); }
 .t-explorer[data-key="stack-containers"] .table.rich th.c-title { width: auto; }
 .t-explorer[data-key="stack-containers"] .table.rich th.c-title + th { width: 116px; }
 .t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th { width: 116px; }

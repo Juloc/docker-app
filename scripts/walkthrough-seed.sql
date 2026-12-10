@@ -49,3 +49,32 @@ insert into history (at, who_kind, who_id, action, stack, target, result, times,
   (now() - interval '20 minutes', 'docker', '', 'event.crash', 'demo', 'demo-web-1', 'crashed', 3, null, null),
   (now() - interval '2 hours', 'docker', '', 'event.oom', 'demo', 'demo-db-1', 'oom', 1, null, null),
   (now() - interval '1 day', 'docker', '', 'event.unhealthy', 'demo', 'demo-web-1', 'unhealthy', 1, now() - interval '20 hours', 'ines');
+
+-- schedules (decision 91): six made-up schedules (one paused, one whose last runs failed) with their last runs, so the list, a schedule's page and its forms are walked with rows. The runs lie at the times the schedules name (in UTC, the
+-- installation's zone until a person sets another), computed from now, so the pictures read right on any day; the next runs lie ahead, so the clock runs none of them.
+create function pg_temp.run_at(freq text, wd int, md int, h int, m int, back boolean, skip int default 0) returns timestamptz language sql as $$
+  select ts from (
+    select (date_trunc('day', now() at time zone 'UTC') + g * interval '1 day' + make_time(h, m, 0)) at time zone 'UTC' as ts from generate_series(-70, 70) g
+  ) x
+  where (freq = 'daily' or (freq = 'weekly' and extract(dow from ts at time zone 'UTC') = wd) or (freq = 'monthly' and extract(day from ts at time zone 'UTC') = md))
+    and (case when back then ts <= now() else ts > now() end)
+  order by case when back then ts end desc, case when not back then ts end asc
+  offset skip limit 1
+$$;
+insert into schedules (id, name, kind, target, freq, weekday, month_day, hour, minute, paused, created_by, next_run_at, next_zone) values
+  ('00000000-0000-7000-8000-0000000000a1', 'Sonntags aufräumen', 'cleanup_images', null, 'weekly', 0, null, 3, 0, false, 'ines', pg_temp.run_at('weekly', 0, null, 3, 0, false), 'UTC'),
+  ('00000000-0000-7000-8000-0000000000a2', 'Nach Updates suchen', 'check_updates', null, 'daily', null, null, 6, 0, false, 'ines', pg_temp.run_at('daily', null, null, 6, 0, false), 'UTC'),
+  ('00000000-0000-7000-8000-0000000000a3', 'Stack demo neu starten', 'restart_stack', 'demo', 'weekly', 1, null, 4, 0, false, 'noor', pg_temp.run_at('weekly', 1, null, 4, 0, false), 'UTC'),
+  ('00000000-0000-7000-8000-0000000000a4', 'Datenbank-Container starten', 'restart_container', 'demo-db-1', 'daily', null, null, 1, 0, false, 'noor', pg_temp.run_at('daily', null, null, 1, 0, false), 'UTC'),
+  ('00000000-0000-7000-8000-0000000000a5', 'Update für Stack demo', 'update_stack', 'demo', 'weekly', 3, null, 3, 30, true, 'ines', null, null),
+  ('00000000-0000-7000-8000-0000000000a6', 'Monatsanfang aufräumen', 'cleanup_images', null, 'monthly', null, 1, 5, 0, false, 'ines', pg_temp.run_at('monthly', null, 1, 5, 0, false), 'UTC');
+insert into schedule_runs (schedule_id, started_at, finished_at, result, by_hand, freed) values
+  ('00000000-0000-7000-8000-0000000000a1', pg_temp.run_at('weekly', 0, null, 3, 0, true), pg_temp.run_at('weekly', 0, null, 3, 0, true) + interval '12 seconds', 'ok', false, 22548578304),
+  ('00000000-0000-7000-8000-0000000000a1', pg_temp.run_at('weekly', 0, null, 3, 0, true, 1), pg_temp.run_at('weekly', 0, null, 3, 0, true, 1) + interval '9 seconds', 'ok', false, 1073741824),
+  ('00000000-0000-7000-8000-0000000000a2', pg_temp.run_at('daily', null, null, 6, 0, true), pg_temp.run_at('daily', null, null, 6, 0, true) + interval '4 seconds', 'ok', false, null),
+  ('00000000-0000-7000-8000-0000000000a2', pg_temp.run_at('daily', null, null, 6, 0, true, 1), pg_temp.run_at('daily', null, null, 6, 0, true, 1) + interval '5 seconds', 'ok', false, null),
+  ('00000000-0000-7000-8000-0000000000a2', pg_temp.run_at('daily', null, null, 6, 0, true, 2) + interval '2 hours', pg_temp.run_at('daily', null, null, 6, 0, true, 2) + interval '2 hours 4 seconds', 'ok', true, null),
+  ('00000000-0000-7000-8000-0000000000a3', pg_temp.run_at('weekly', 1, null, 4, 0, true), pg_temp.run_at('weekly', 1, null, 4, 0, true) + interval '8 seconds', 'ok', false, null),
+  ('00000000-0000-7000-8000-0000000000a4', pg_temp.run_at('daily', null, null, 1, 0, true), pg_temp.run_at('daily', null, null, 1, 0, true) + interval '1 second', 'not_running', false, null),
+  ('00000000-0000-7000-8000-0000000000a4', pg_temp.run_at('daily', null, null, 1, 0, true, 1), pg_temp.run_at('daily', null, null, 1, 0, true, 1) + interval '1 second', 'not_running', false, null),
+  ('00000000-0000-7000-8000-0000000000a6', pg_temp.run_at('monthly', null, 1, 5, 0, true), pg_temp.run_at('monthly', null, 1, 5, 0, true) + interval '14 seconds', 'ok', false, 3221225472);
