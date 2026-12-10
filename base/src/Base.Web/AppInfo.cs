@@ -119,6 +119,18 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// </summary>
     public bool Installable { get; init; } = true;
 
+    /// <summary>The frame of the app's pages (decision 438): <see cref="AppFrame.Menu"/> (the side menu on a wide screen and the pill of places on a phone, SHELL-01) or <see cref="AppFrame.TopBar"/> (no menu: one bar at the top with the app, a slot of the page, the bell, a gear to the settings and the person; for an app that is one workspace, the Files app). Under the settings both keep the menu of the areas.</summary>
+    public Base.Ui.AppFrame Frame { get; init; } = Base.Ui.AppFrame.Menu;
+
+    /// <summary>
+    /// The app's own tab of the person's AI area (decision 439, from the To-Do app): it stands first in the tab bar over the base's AI pages, and the area's entry ("AI") leads to it, so the app's AI
+    /// switches and the base's pages are ONE area. The app's page writes the same bar with <see cref="AiTabs.Bar"/> and is no place of its own. Null (default): the base's pages alone.
+    /// </summary>
+    public AiAppTab? AiTab { get; init; }
+
+    /// <summary>The base's own settings areas that need an administrator's permission carry the tag "Admin" (decision 441), as the app marks its own with <c>Place.TagKey = "shell.tag_admin"</c>. Default false: no tags.</summary>
+    public bool TagAdminAreas { get; init; }
+
     /// <summary>
     /// Which of the base's own pages the app shows (1.0): by default all of them. A page the app does not show is not there (404) and not in its menu. The pages of the door and the confirm page that a step with a step-up leads to are always there.
     /// </summary>
@@ -135,6 +147,20 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// allow that one origin as frame ancestor (SEC-01, SEC-02); otherwise nobody may frame the app. Declared in code, so the answer belongs to a version.
     /// </summary>
     public bool Embeddable { get; init; }
+
+    /// <summary>
+    /// The app runs vendored WebAssembly in the browser (an Argon2 library, say, also inside a Web Worker its own server serves): every answer of the app then has <c>script-src 'self' 'wasm-unsafe-eval'</c> (SEC-02, decision 450). Nothing else changes: never
+    /// <c>'unsafe-eval'</c>, never <c>'unsafe-inline'</c>. A worker's script gets the policy of ITS answer, so this is the app's, not a page's. Off by default.
+    /// </summary>
+    public bool AllowWasm { get; init; }
+
+    /// <summary>
+    /// Extra origins the browser may connect to (<c>fetch</c>, WebSocket) beside the app itself, e.g. the owner's own password server that a vault in the browser talks to directly (SEC-02, decision 450). Asked for EVERY request, so the app returns a value it
+    /// holds in memory (cached from its settings), never one that does I/O. Each entry goes through <see cref="Base.Service.SecurityHeaders.ConnectOrigin"/>: an absolute <c>https</c> origin (a single <c>/</c> after it is fine), no user, no path, query or fragment,
+    /// no wildcard; written lower case, the default port left out, an international host in punycode. What is not such an origin is dropped, none twice, at most <see cref="Base.Service.SecurityHeaders.MaxConnectOrigins"/> (10). The function is the app's own code
+    /// and never a request value; if it throws, the answer has no extra origin (fail closed; logged once). Null (the default): <c>connect-src 'self'</c>.
+    /// </summary>
+    public Func<IServiceProvider, IReadOnlyList<string>>? ConnectSources { get; init; }
 
     /// <summary>
     /// The app offers to connect other apps to itself (CONTRACT-03, the granting half of the connect protocol): an app of the family asks at <c>GET /connect</c>, an administrator allows it there (with a fresh proof), and the asking app's server fetches its
@@ -267,3 +293,6 @@ public sealed record AppInfo(string Id, string Name, string Version, string? Com
         return reader.ReadToEnd().Trim();
     }
 }
+
+/// <summary>The app's own tab in the AI area (<see cref="BaseAppOptions.AiTab"/>): its page's address, the key of its words and its icon.</summary>
+public sealed record AiAppTab(string Path, string TextKey, string Icon);

@@ -29,6 +29,10 @@ public sealed class EventMessages(TextCatalog texts)
     public HubMessage AiOpenedTerminal(string container, Guid session) =>
         Make(Terminal.TerminalRules.AiOpenedMessage, texts, Terminal.TerminalRules.AiOpenedMessage, Plain(container, 63), "/terminals/" + session.ToString("N"), Terminal.TerminalRules.AiOpenedMessage + ":" + session.ToString("N"));
 
+    /// <summary>The message that a run of a schedule failed (decision 91): the schedule's name (in the place the texts call {container}) and the path of its page. One waiting message for each schedule.</summary>
+    public HubMessage ScheduleFailed(string name, Guid id) =>
+        Make("schedule_failed", texts, "schedule_failed", Plain(name, 50), "/schedules/" + id.ToString("D"), "schedule_failed:" + id.ToString("N"));
+
     private HubMessage Make(string kind, TextCatalog catalog, string key, string container, string href, string dedupe) =>
         new(Cut(Slug(kind), Kind), Cut(Text(catalog, "msg." + key + ".title", container), Title), Cut(Text(catalog, "msg." + key + ".body", container), Body), Audience, Cut(href, Href), Cut(dedupe, Dedupe));
 

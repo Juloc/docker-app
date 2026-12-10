@@ -2,9 +2,9 @@ namespace Base.Ui;
 
 /// <summary>
 /// A chip: a link that says where choosing (or leaving) it leads. <paramref name="On"/> is a state of the page, read from its own address, so it shows the same after a reload. The words are a key or,
-/// for a word from data, a text.
+/// for a word from data, a text. <paramref name="Count"/> is the number of entries behind it, written small after the words (decision 439, from the To-Do app's NumberChips).
 /// </summary>
-public readonly record struct Chip(string Href, string? TextKey, bool On = false, string? Text = null, string? IconName = null, bool Add = false);
+public readonly record struct Chip(string Href, string? TextKey, bool On = false, string? Text = null, string? IconName = null, bool Add = false, int? Count = null);
 
 /// <summary>
 /// A row of filter chips (<c>chips()</c> of 0.x): wraps on a wide screen, one row you swipe on a phone. Every chip is a link, so it works without script and the choice lives in the address; the chosen
@@ -13,9 +13,13 @@ public readonly record struct Chip(string Href, string? TextKey, bool On = false
 /// </summary>
 public sealed class Chips(string labelKey, params Chip[] items) : IComponent
 {
+    /// <summary>The label is also written as a small word in front of the chips ("Kind", "Area"), for a bar with several groups (decision 439). A screen reader reads it once, from the group.</summary>
+    public bool ShowLabel { get; init; }
+
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Class("chips"u8); h.Class("swipe"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
+        if (ShowLabel) { h.Open(Tag.Span); h.Class("chips-label"u8); h.Set(Attr.AriaHidden, "true"); h.T(labelKey); h.Close(Tag.Span); }
         for (var i = 0; i < items.Length; i++)
         {
             ref readonly var c = ref items[i];
@@ -23,6 +27,7 @@ public sealed class Chips(string labelKey, params Chip[] items) : IComponent
             h.Set(Attr.Href, c.Href); if (c.On) h.Set(Attr.AriaCurrent, "true");
             if (c.IconName is not null) Icon.Write(ref h, c.IconName);
             PartWords.Put(ref h, c.TextKey, c.Text);
+            if (c.Count is { } n) { h.Open(Tag.Span); h.Class("chip-count"u8); h.Number(n); h.Close(Tag.Span); }
             h.Close(Tag.A);
         }
         h.Close(Tag.Div);

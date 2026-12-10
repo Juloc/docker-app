@@ -95,10 +95,12 @@
   .shell-tabs:has(.tab[aria-current="page"]:not([data-nav="/"], [data-nav="/stacks"], [data-nav="/containers"], [data-nav="/updates"], [data-nav="/more"])) .tab[data-nav="/more"] { border: 0; background: var(--accent-fill); color: var(--on-accent); font-weight: 600; box-shadow: var(--shadow-btn-go); }
 }
 @media (max-width: 899px) {
-  /* the labels the base writes but hides in the pill: shown under the icons */
-  .pill .tab { width: 62px; height: 54px; align-content: center; gap: 1px; }
+  /* the labels the base writes but hides in the pill: shown under the icons. The five places share the room the page's actions leave (up to 62 px each), so a page with the "+" and "..." never lays them over a place */
+  .pill .tab { flex: 1 1 0; min-width: 0; max-width: 62px; width: auto; height: 54px; align-content: center; gap: 1px; }
   .pill .tab-pill { height: 24px; }
-  .pill .tab > span:last-child { position: static; width: auto; height: auto; margin: 0; clip-path: none; max-width: 62px; font-size: 10.5px; line-height: 1.2; text-overflow: ellipsis; }
+  .pill-act { margin-left: 0; padding-left: 4px; gap: 2px; }
+  .pill-act .btn { width: 40px; min-width: 40px; min-height: 40px; }
+  .pill .tab > span:last-child { position: static; width: auto; height: auto; margin: 0; clip-path: none; max-width: 100%; font-size: 9.5px; line-height: 1.2; text-overflow: ellipsis; }
 }
 @media (min-width: 900px) { .side .nav-item[href="/more"] { display: none; } }
 .dk-bar .chips.swipe { flex-wrap: wrap; overflow: visible; padding: 0; margin: 0; -webkit-mask-image: none; mask-image: none; }
@@ -116,8 +118,6 @@
 .dk-strip .v { font: 600 13px/1.25 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dk-strip .v.d { color: var(--danger); }
 .dk-strip .v .u { font-weight: 400; color: var(--text-2); font-size: 11px; }
-.dash-main { display: flex; flex-direction: column; gap: var(--s3); align-items: stretch; }
-.dash-main > .col { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; order: -1; }
 .dash-low { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
 @media (max-width: 599px) {
   .dk-strip > div.dk-d { display: none; }
@@ -258,10 +258,8 @@
   .shell .tabbar-item[aria-current="page"] { background: none; color: var(--text); font-weight: 600; border-bottom-color: var(--accent-ink); }
   .shell .tabbar-item:hover { color: var(--text); background: none; }
   .shell .dash { gap: 8px; }
-  .shell .dash-main { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: 8px; align-items: stretch; }
-  .shell .dash-main > .col > :last-child { flex: 1 1 auto; }
-  .shell .dash-main > .col { order: 0; gap: 8px; }
   .shell .dash-low { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .shell :is(.dash-two, .dash-three) { gap: 8px; }
   .shell .dk-log { font-size: 12px; }
 }
 /* the kit draws the empty frame of the phone's pill as a bubble on a wide screen; there it is only a frame */
@@ -308,6 +306,7 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 /* the explorer tables (decision 424): the foot wraps on a phone */
 .t-explorer .table-foot-row { flex-wrap: wrap; }
 .t-explorer .table-foot-row > :first-child { white-space: nowrap; }
+.t-explorer .table-foot-row > p.muted { flex: 1 1 12rem; min-width: 0; margin: 0; text-align: right; }   /* a long line of the engine (German) wraps instead of leaving the card on a phone */
 
 /* the columns of the explorer tables (decision 84): a fixed width for every column but the title, which takes the rest and ends in dots; the widths include the cell's padding of 24 px, so a date, a number, a state tag or a stack name is never cut at 1440 px.
  * Base gap: a column has no width of its own, the table shares the rest equally. The columns are counted from the title (th.c-title + th + th ...), the check and the action column stand outside the count. */
@@ -320,6 +319,23 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th + th { width: 64px; }
 .t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th + th + th { width: 80px; }
 .t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th + th + th + th { width: 112px; }
+.t-explorer[data-key="networks"] .table.rich th.c-title { width: auto; }
+.t-explorer[data-key="networks"] .table.rich th.c-title + th { width: 92px; }
+.t-explorer[data-key="networks"] .table.rich th.c-title + th + th { width: 168px; }
+.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th { width: 100px; }
+.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th + th { width: 240px; }
+.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th + th + th { width: 128px; }
+.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th + th + th + th { width: 76px; }
+/* the schedules (decision 91): the name with a line of what it does under it, then when, last, next, state and the five places */
+.t-explorer[data-key="schedules"] .table.rich th.c-title { width: auto; }
+.t-explorer[data-key="schedules"] .table.rich th.c-title + th { width: 188px; }
+.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th { width: 176px; }
+.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th + th { width: 152px; }
+.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th + th + th { width: 128px; }
+.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th + th + th + th { width: 196px; }
+.t-explorer[data-key="schedules"] .table.rich td { height: auto; padding-block: var(--s2); }   /* two lines need air above and below (UI-RULES: no touching text) */
+.sch-sub { display: block; margin-top: 2px; font-size: var(--text-s); line-height: 1.35; color: var(--text-2); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sch-why { color: var(--danger); }
 .t-explorer[data-key="stack-containers"] .table.rich th.c-title { width: auto; }
 .t-explorer[data-key="stack-containers"] .table.rich th.c-title + th { width: 116px; }
 .t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th { width: 116px; }
@@ -386,3 +402,109 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 
 /* the foot of a side panel: its buttons in a row that wraps, from the left (on a phone four buttons do not fit in one line) */
 .side-panel-foot .cluster.between { justify-content: flex-start; flex-wrap: wrap; gap: var(--s2) var(--s3); }
+
+/* the stacks list (decisions S1 to S3): the chevron that folds a stack open is a link, a folded-open container is set in a little; the buttons stand at the right of the bar */
+.stk-fold { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 6px; border-radius: 8px; color: var(--text-2); vertical-align: middle; }
+.stk-fold:hover { background: var(--surface-3); }
+.stk-fold .icon { width: 18px; height: 18px; }
+.stk-kid { display: inline-block; width: 34px; }
+.stk-hint { white-space: nowrap; color: var(--text-2); }
+.table-bar-head .stk-buttons { margin-left: auto; flex-wrap: nowrap; }
+@media (max-width: 639px) { .table-bar-head .stk-buttons { display: none; } }
+@media (min-width: 640px) { body:has(b-table[data-key="stacks-list"]) .shell > .pill, body:has(b-table[data-key="containers-list"]) .shell > .pill { display: none; } }   /* the same buttons stand in the bar on a wide screen; the base hands the page's bar to its pill on both */
+/* seven fixed places of a row's actions (UI-19): 7 x 28 px, 6 gaps of 4 px and the cell's padding; the base's table knows three to five. Base gap, reported. */
+.t-explorer[data-key="stacks-list"] .table.rich.rich :is(th, td).c-act { width: 228px; }
+/* the widths of the stacks list in pixels, counted from the name (the base's Narrow and Medium are 128 and 192 and do not fit nine columns and seven places at 1440): name, state (the fixed tag), kind, containers, CPU, RAM, update, note, address */
+.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(1) { width: 176px; }
+.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(2) { width: 168px; }
+.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(3) { width: 112px; }
+.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(4) { width: 88px; }
+.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(5) { width: 64px; }
+.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(6) { width: 80px; }
+.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(7) { width: 76px; }
+.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(8) { width: 124px; }
+.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(9) { width: auto; }
+/* the pill of actions sticks to the very bottom of the viewport on every page (UI-RULES D2): nearer to the edge than the base's 24 px on a wide screen, and on a phone it sits directly on the bar of places */
+@media (min-width: 900px) { .action-bar, .float-bar, .selection-bar, .pill-act { bottom: var(--s3); } }
+@media (max-width: 899px) { .action-bar, .float-bar, .selection-bar { bottom: calc(var(--pill-h) + var(--s3) + var(--s2) + env(safe-area-inset-bottom)); } }
+/* the stacks list: the seven places of a row are for the wide table; the "⋯" of the row is for the phone (the base's two-line row keeps only that button), so one is hidden on each side of 640 px */
+@container t-table (min-width: 640px) { .t-explorer[data-key="stacks-list"] .t-more { display: none; } }
+@container t-table (max-width: 639px) {
+  .t-explorer[data-key="stacks-list"] .t-acts > :not(.t-more) { display: none; }
+  /* the chevron that folds a stack open is a real tap target on a phone */
+  .stk-fold { width: 40px; height: 40px; margin-block: -6px; margin-left: -8px; margin-right: 2px; }
+}
+
+/* the containers list (owner's decisions 1 and 2): fourteen columns that all stay. Every column has a real width and 16 px stand between two cells; when the card is narrower than their sum the TABLE scrolls inside its card (like a desktop
+ * explorer), the name stays on the left and the actions on the right, the page never scrolls sideways. Base gap, reported: a column has no width of its own beyond 8 and 12 rem, so they are counted from the name (the same stopgap as the stacks list). */
+@container t-table (min-width: 640px) {
+  .t-explorer[data-key="containers-list"] .table-wrap { overflow-x: auto; overscroll-behavior-x: contain; padding: 0; }     /* no gutter: a sticky cell sits at the very edge, the gutter is in the cells' padding */
+  .t-explorer[data-key="containers-list"] .table.rich { min-width: 2000px; font-variant-numeric: tabular-nums; }
+  .t-explorer[data-key="containers-list"] .table.rich :is(th, td) { padding-inline: 8px; white-space: nowrap; }
+  .t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-title { padding-left: 20px; }
+  .t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-act { padding-right: 16px; }
+  /* the sort mark of a right-aligned head stands left of the word, so the word ends exactly above the numbers */
+  .t-explorer[data-key="containers-list"] .table.rich th.r .t-sort { position: relative; }
+  .t-explorer[data-key="containers-list"] .table.rich th.r .t-sort .icon { position: absolute; right: 100%; margin-right: 3px; }
+  .t-explorer[data-key="containers-list"] .table.rich :is(th, td):is(.c-title, .c-act) { position: sticky; z-index: 3; background: var(--surface); }
+  .t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-title { left: 0; }
+  .t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-act { right: 0; }
+  .t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-act { box-shadow: -14px 0 12px -10px color-mix(in srgb, var(--text) 45%, transparent); }   /* the frozen edge shows that the columns go on below it (owner, 10 Dec: all columns, sideways scroll) */
+  .t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-title { box-shadow: 14px 0 12px -10px color-mix(in srgb, var(--text) 45%, transparent); }
+  .t-explorer[data-key="containers-list"] .table.rich.rich :is(th, td).c-act { width: 292px; }
+  .t-explorer[data-key="containers-list"] .badge.fixed { width: 108px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(1) { width: auto; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(2) { width: 176px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(3), .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(4) { width: 124px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(5) { width: 92px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(6) { width: 100px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(7) { width: 72px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(8) { width: 156px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(9), .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(10) { width: 176px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(11) { width: 124px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(12) { width: 108px; }
+  .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(13) { width: 152px; }
+}
+.t-explorer[data-key="containers-list"] .cl-img { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.t-explorer[data-key="containers-list"] [data-live="net"], .t-explorer[data-key="containers-list"] [data-live="disk"] { white-space: nowrap; }
+.t-explorer[data-key="containers-list"] .cl-more { color: var(--text-2); }
+.t-explorer[data-key="containers-list"] td.c-title a { overflow: hidden; text-overflow: ellipsis; }
+.t-explorer[data-key="containers-list"] td:nth-child(13) a { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+@container t-table (min-width: 640px) { .t-explorer[data-key="containers-list"] .t-more { display: none; } }
+@container t-table (max-width: 639px) { .t-explorer[data-key="containers-list"] .t-acts > :not(.t-more) { display: none; } }
+
+/* the first page (owner's decision 7): the counters (five boxes: the base's strip holds four), the two lists side by side and the three panels of space and users; each stacks on a phone */
+.trio.n5 { grid-template-columns: repeat(5, 1fr); }
+@media (max-width: 599px) { .trio.n5 { grid-template-columns: repeat(3, 1fr); gap: 12px 8px; } }
+.brief-counts { padding: 10px 16px; }
+.brief-counts .trio { margin: 0; }
+.brief-counts .trio b.danger { color: var(--danger); }
+.brief-counts .trio b.warn { color: var(--warn); }
+.dash-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); align-items: start; }
+.dash-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); align-items: start; }
+@media (max-width: 899px) { .dash-two, .dash-three { grid-template-columns: minmax(0, 1fr); } }
+.brief-h { margin: var(--s2) 0 calc(var(--s2) * -1); font-size: 13px; font-weight: 700; }
+.ml-brief li { grid-template-columns: 14px minmax(0, 1fr) auto; min-height: 44px; }
+.ml-brief .t { display: flex; flex-direction: column; min-width: 0; }
+.ml-brief .t .who { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ml-brief .t span { color: var(--text-2); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ml-brief .btn { white-space: nowrap; }
+.brief-more { padding-top: 8px; }
+.brief-meters { display: flex; flex-direction: column; gap: var(--s2); padding: 4px 14px 14px; }
+.ml-top li, .ml-recent li { grid-template-columns: minmax(0, 1fr) auto; min-height: 32px; }
+.ml-top b, .ml-recent .when { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.ml-recent .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash > .table-foot-row { font-size: 12px; color: var(--text-2); }   /* the engine's line under the strip of the first page is a small note, not text of the page */
+
+/* the notice "list changed" (the base's live table changes values only, decision 446): fixed, hidden until the script shows it, and takes no room in the page */
+.live-changed { position: fixed; z-index: 55; left: 0; right: 0; bottom: calc(var(--pill-h) + var(--s3) * 2 + env(safe-area-inset-bottom)); margin: 0 auto; width: fit-content; max-width: calc(100% - 2 * var(--s3)); padding: var(--s2) var(--s4); background: var(--text); border-radius: var(--r-m); box-shadow: var(--shadow-2); font-size: var(--text-s); visibility: hidden; }
+.live-changed.on { visibility: visible; }
+.live-changed a { color: var(--bg); font-weight: 600; }
+
+/* The logs page (decision 86): the chooser and the links of the container above the live log; on a phone they wrap and the log takes the whole width */
+.dk-logs-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); margin-bottom: var(--s3); }
+.dk-logs-pick { display: flex; flex: 1 1 24rem; flex-direction: column; gap: var(--s2); min-width: 0; }
+.dk-logs-set { border: 0; margin: 0; padding: 0; min-width: 0; }
+.dk-logs-checks { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); max-height: 9rem; overflow: auto; }
+.dk-logs-go { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
+.dk-logs-links { display: flex; flex-wrap: wrap; gap: var(--s2); }

@@ -3,8 +3,8 @@ namespace DockerApp.Machine;
 /// <summary>The filter of the container list: a state (<c>running</c>, <c>stopped</c>, <c>look</c>; anything else is all) and a word in the name, the stack or the image. Both come from the address, so the page works without script.</summary>
 public sealed record ContainerFilter(string? State = null, string? Query = null);
 
-/// <summary>One container as a row of the list: the row, the stack it is in, its tag, its load, and whether the buttons of a row may be shown for it (not for the core's, the app's own or the family's loose containers).</summary>
-public sealed record ContainerLine(ContainerRow Row, string Stack, StackTag Tag, ContainerLoad? Load, bool CanAct);
+/// <summary>One container as a row of the list: the row, the stack it is in, its tag, its load, and whether the buttons of a row may be shown for it (not for the core's, the app's own or the family's loose containers), and whether the app keeps its stack (only then the stack can be edited).</summary>
+public sealed record ContainerLine(ContainerRow Row, string Stack, StackTag Tag, ContainerLoad? Load, bool CanAct, bool Adopted = false);
 
 /// <summary>How many containers each chip holds (for the word searched, whatever the state).</summary>
 public sealed record ContainerCounts(int All, int Running, int Stopped, int Look);

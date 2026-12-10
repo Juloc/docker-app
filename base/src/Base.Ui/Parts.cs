@@ -61,6 +61,24 @@ public sealed class Badge(string textKey, string kind = "") : IComponent
 }
 
 /// <summary>
+/// The (i) beside a field and its help in a popover (UI-RULES D7, decision 433; taken over from the To-Do app, CODE-07): what a field would otherwise explain in a line under it. A popover of the platform: it opens on a
+/// press (also without script), closes on a press elsewhere or Esc, and stands under the button, right edges together. <paramref name="id"/> is unique on the page.
+/// </summary>
+public sealed class InfoTip(string id, string textKey) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("info-tip-btn"u8); h.Set(Attr.Type, "button");
+        h.Set(Attr.PopoverTarget, id); h.AttrT(Attr.AriaLabel, "infotip.label"); h.AttrT(Attr.Title, "infotip.label");
+        Icon.Write(ref h, Ic.Info);
+        h.Close(Tag.Button);
+        h.Open(Tag.Div); h.Class("info-tip"u8); h.Set(Attr.Id, id); h.Set(Attr.Popover, ""); h.Set(Attr.Role, "tooltip");
+        h.T(textKey);
+        h.Close(Tag.Div);
+    }
+}
+
+/// <summary>
 /// The state of an entry in a list as a soft tag with an icon (decision 397): <c>ok</c> (check in a circle), <c>warn</c> (alert), <c>blocked</c> (lock, danger), <c>hidden</c> (eye crossed, quiet) or <c>waiting</c> (clock).
 /// It is a <see cref="Badge"/> with an icon in it (no dot), so the colour is never the only sign; the colours are the badge's, from the tokens. The words default to <c>state.&lt;state&gt;</c>;
 /// <see cref="TextKey"/> or <see cref="Text"/> replace them, <see cref="Icon"/> replaces the icon. A number or a different shape of state is a <see cref="Badge"/> or a <see cref="StateChip"/>.
@@ -328,10 +346,17 @@ public sealed class PageHead(string? titleKey, string? titleText, string? subKey
 /// </summary>
 public sealed class DialogCard(string titleKey, string closeHref, IComponent[] body, IComponent[] start, IComponent[] end, char size = 'm') : IComponent
 {
+    /// <summary>
+    /// The dialog stands over the page it was asked from (decision 439, from the To-Do app): a window in the middle on a computer, a sheet from below on a phone, the page dimmed behind it. The page writes it
+    /// as part of itself (e.g. the list at <c>/items?new=task</c>), so it works without script, and closing is the link back. False (default): the dialog is the page.
+    /// </summary>
+    public bool Over { get; init; }
+
     public void Write(ref Html h)
     {
         h.Use("kit.js");        // Escape follows the cross of the head (DIALOG-01)
-        h.Open(Tag.Dialog); h.Class("sheet"u8); h.Class("as-page"u8);
+        if (Over) { h.Open(Tag.Div); h.Class("sheet-scrim"u8); h.Close(Tag.Div); }
+        h.Open(Tag.Dialog); h.Class("sheet"u8); if (!Over) h.Class("as-page"u8);
         if (size == 's') h.Class("size-s"u8); else if (size == 'l') h.Class("size-l"u8);
         h.Set(Attr.AriaLabelledBy, "sheet-title"); h.Flag(Attr.Open);
         h.Open(Tag.Div); h.Class("sheet-head"u8);

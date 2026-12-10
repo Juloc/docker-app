@@ -11,7 +11,7 @@ public static partial class StackNames
     public static bool IsValid(string? name) => name is not null && Pattern().IsMatch(name);
 
     public static readonly string[] Kinds = ["family", "foreign", "core"];
-    public static readonly string[] Authors = ["person", "ai", "window", "adopt"];
+    public static readonly string[] Authors = ["person", "ai", "window", "adopt", "schedule"];
 }
 
 /// <summary>A stack as the table holds it.</summary>

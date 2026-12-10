@@ -22,7 +22,17 @@ public sealed class LoadSnapshot(DockerAccess docker, TimeProvider time, LiveHub
     public LoadView Current => _current;
 
     /// <summary>A page that shows the load says so: the worker then looks every 5 seconds.</summary>
-    public void Touch() => Interlocked.Exchange(ref _touched, time.GetUtcNow().UtcTicks);
+    public void Touch()
+    {
+        var wasWatched = Watched;
+        Interlocked.Exchange(ref _touched, time.GetUtcNow().UtcTicks);
+        if (!wasWatched) { try { _wake.Release(); } catch (SemaphoreFullException) { } }                   // the first look after a quiet time: the worker looks now, not at the end of its minute
+    }
+
+    private readonly SemaphoreSlim _wake = new(0, 1);
+
+    /// <summary>The worker's wait: ends after <paramref name="span"/>, or at once when a page starts watching.</summary>
+    public async Task WaitAsync(TimeSpan span, CancellationToken ct) => await _wake.WaitAsync(span, ct);
 
     /// <summary>Whether a page asked within the last ten minutes.</summary>
     public bool Watched => Interlocked.Read(ref _touched) is var t and > 0 && time.GetUtcNow().UtcTicks - t < TimeSpan.FromMinutes(10).Ticks;

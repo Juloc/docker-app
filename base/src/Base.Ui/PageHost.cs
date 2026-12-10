@@ -506,7 +506,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         {
             // the frame of every page of a signed-in person (SHELL-01): it reads nothing, everything it shows came with the caller
             var path = ctx.Request.Path.ToString();
-            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.TitleKey, body.TitleText, body.Badges);
+            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.TitleKey, body.TitleText, body.Badges, body.TopSlot);
             Hint.Of(hint).Write(ref b);
             // under the settings the way back is ONE (UI-RULES B4): the first line of the side menu on a wide screen, the head's link on a phone; never a second arrow beside the title
             if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, ShellFrame.InSettings(shell, path) ? null : body.BackHref, body.ActionList).Write(ref b);

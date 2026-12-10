@@ -38,7 +38,7 @@ Words as in the system plan: *fingerprint* is the exact digest of an image, *bun
 - **Guest programs** come after the family's apps (step D8). **Apps made here** (5.20) and **the update advisor** (5.19) belong to the `ai` app.
 - **A new main version of the database server** (5.15: a plan of its own).
 - **Looking at a restored copy before the swap** (5.16: it needs a temporary sign-in).
-- **Machine packages and Docker's own update** (step 2.1), and **the agent's own update** with its way back.
+- **Machine packages, the kernel, Docker's own update and the agent's own update** (step 2.1): never here. The owner's choice of 2026-12-10: the machine app (Rechner) does them, and the JulOS agent becomes the machine app's agent. This app does Docker's containers, stacks and apps only.
 - **The proxy's work.** The docker app asks the proxy app for an address and builds nothing of it. **The store pages in JulOS's "Apps" app** stay JulOS's and link to this app.
 - **Anything but Linux with systemd and Docker.**
 

@@ -146,6 +146,18 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Field, help and button in one line", "A form with Layout = \"line\": the field takes the room and its button is exactly as high, top and bottom level (UI-RULES D7). The example goes into the placeholder; a longer explanation is not a line under the field but the (i) beside it, whose text opens as a popover (InfoTip; also without script).", typeof(InfoTip))]
+    private static IComponent LineFormExample()
+    {
+        // show
+        return new Form("/base/catalog",
+            new FormControl("title", "catalog.field.title", FormState.Empty, maxLength: 100).LabelHidden("catalog.field.title_ph"),
+            new InfoTip("catalog-line-tip", "catalog.line.tip"),
+            new HiddenField("next", "/base/catalog"),
+            new Button("common.save")) { Layout = "line" };
+        // end
+    }
+
     [Example("Forms", "A field in error", "A wrong field shows what was entered, its error in words with a mark, and, on a real page, the first one asks for the focus (FORM-02; this example does not, or it would scroll the catalogue to itself). Every wrong field of one post shows at once.", typeof(FormState))]
     private static IComponent FieldErrorExample()
     {

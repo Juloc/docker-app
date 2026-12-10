@@ -40,7 +40,7 @@ public static class HistoryRules
     public static readonly string[] KnownActions =
     [
         "container.start", "container.stop", "container.restart", "container.remove", "stack.start", "stack.stop", "stack.restart", "stack.adopt", "volume.delete", "volume.restore", "volume.copy", "image.pull", "image.remove", "cleanup.run",
-        "stack.update", "stack.rollback", "stack.exception_grant", "stack.exception_remove", "update.run", "update.copy", "update.version", "update.core_request",
+        "stack.update", "stack.rollback", "stack.env", "stack.exception_grant", "stack.exception_remove", "update.run", "update.copy", "update.version", "update.core_request", "updates.check",
         "terminal.open", "terminal.close", "event.crash", "event.oom", "event.unhealthy", "event.restart_loop", "app.install", "app.reinstall", "app.uninstall", "install.step.catalog", "install.step.database", "install.step.stack", "install.step.check", "install.step.link", "install.step.start", "install.step.address", "install.step.stop", "install.step.forget",
     ];
 

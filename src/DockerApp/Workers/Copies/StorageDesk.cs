@@ -106,6 +106,24 @@ public sealed class StorageDesk(DockerAccess docker, VolumeCopies copies, CopySt
         return new(reply.Ok ? "ok" : reply.Code);
     }
 
+    /// <summary>Makes a network (decision 87): the name is checked again, a name that is taken is <c>exists</c>.</summary>
+    public async Task<StorageResult> CreateNetworkAsync(string name, bool isInternal, Action<ActionProgress> progress, CancellationToken ct)
+    {
+        progress(new("create", name, "begin"));
+        var reply = await docker.CreateNetworkAsync(name, isInternal, ct);
+        progress(new("create", name, reply.Ok ? "done" : "failed"));
+        return new(reply.Ok ? "ok" : reply.Code);
+    }
+
+    /// <summary>Removes a network that nothing is on (decision 87): Docker's own, one with a container and one of a protected project are refused by the access layer.</summary>
+    public async Task<StorageResult> RemoveNetworkAsync(string name, Action<ActionProgress> progress, CancellationToken ct)
+    {
+        progress(new("remove", name, "begin"));
+        var reply = await docker.RemoveNetworkAsync(name, ct);
+        progress(new("remove", name, reply.Ok ? "done" : "failed"));
+        return new(reply.Ok ? "ok" : reply.Code);
+    }
+
     /// <summary>Puts a copy back as a volume of the name it had (the undo of a deletion): the copy must be there and the name free.</summary>
     public async Task<StorageResult> RestoreAsync(Guid copyId, Action<ActionProgress> progress, CancellationToken ct)
     {

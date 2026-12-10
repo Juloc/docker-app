@@ -8,12 +8,17 @@ namespace DockerApp;
 public static class LiveNames
 {
     public const string StreamTerminal = "/api/live/terminal/{id}";
-    public const string Machine = "machine", StreamMachine = "/api/live/machine", StreamLogs = "/api/live/logs/{name}", StreamAction = "/api/live/action/{id}", StreamBatch = "/api/live/batch/{id}", StreamInstall = "/api/live/install/{id}", StreamUpdate = "/api/live/update/{id}";
-    public const string RegionMachine = "machine", RegionStack = "stack", RegionContainer = "cload", RegionContainerLoad = "cmain", RegionLogs = "clogs", RegionAction = "action", RegionBatch = "batch", RegionInstall = "install", RegionUpdate = "update";
+    public const string Machine = "machine", StreamMachine = "/api/live/machine", StreamContainerCells = "/api/live/cells/containers", StreamStackCells = "/api/live/cells/stacks", StreamLogs = "/api/live/logs/{name}", StreamLogsAll = "/api/live/logs-all/{name}", StreamAction = "/api/live/action/{id}", StreamBatch = "/api/live/batch/{id}", StreamInstall = "/api/live/install/{id}", StreamUpdate = "/api/live/update/{id}";
+    public const string RegionMachine = "machine", RegionStack = "stack", RegionContainer = "cload", RegionContainerLoad = "cmain", RegionAction = "action", RegionBatch = "batch", RegionInstall = "install", RegionUpdate = "update";
+
+    /// <summary>The topic of the live cells of a list (base decision 446): one per list and language, because the words of a cell are written in the person's language and a listener keeps at most 64 events (<see cref="LiveHub"/>).</summary>
+    public static string CellsTopic(string list, string language) => "cells:" + list + ":" + language;
+    public static readonly string[] Languages = ["de", "en"];
 
     public static string TerminalTopic(string id) => "terminal:" + id;
     public static string TerminalStream(string id) => "/api/live/terminal/" + id;
-    public static string LogsTopic(string container) => "logs:" + container;
+    /// <summary>The topic of a container's log lines. A person who may read protected logs listens on a topic of their own: what Docker gave them is never sent to another (the same rule as the feed's key).</summary>
+    public static string LogsTopic(string container, bool trusted = false) => (trusted ? "logs+:" : "logs:") + container;
     public static string ActionTopic(string id) => "action:" + id;
     public static string BatchTopic(string id) => "batch:" + id;
     public static string InstallTopic(string id) => "install:" + id;
@@ -21,7 +26,7 @@ public static class LiveNames
     public static string UpdateTopic(string id) => "update:" + id;
     public static string UpdateStream(string id) => "/api/live/update/" + id;
     public static string BatchStream(string id) => "/api/live/batch/" + id;
-    public static string LogsStream(string container) => "/api/live/logs/" + container;
+    public static string LogsStream(string container, bool trusted = false) => (trusted ? "/api/live/logs-all/" : "/api/live/logs/") + container;
     public static string ActionStream(string id) => "/api/live/action/" + id;
 
     /// <summary>Tells the pages that follow the machine that the numbers or the states changed.</summary>

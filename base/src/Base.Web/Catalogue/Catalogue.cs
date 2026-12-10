@@ -12,6 +12,9 @@ internal sealed class ExampleAttribute(string group, string title, string note, 
     public string Title => title;
     public string Note => note;
     public Type[] Covers => covers;
+
+    /// <summary>The demo gets the whole width and the code stands under it: a part that is laid out by the width of its own panel (a table) must show its wide layout (decision 432).</summary>
+    public bool Wide { get; set; }
 }
 
 /// <summary>
@@ -20,7 +23,7 @@ internal sealed class ExampleAttribute(string group, string title, string note, 
 /// </summary>
 internal static class Catalogue
 {
-    internal sealed record Entry(string Group, string Id, string Title, string Note, Type[] Covers, Func<IComponent> Make, string Code);
+    internal sealed record Entry(string Group, string Id, string Title, string Note, Type[] Covers, Func<IComponent> Make, string Code, bool Wide = false);
 
     /// <summary>The groups, in the order the page shows them.</summary>
     public static readonly string[] Groups = ["Frame", "Actions", "Forms", "Lists", "Messages", "Dialogs", "Icons and marks", "Parts with script", "Building blocks"];
@@ -52,7 +55,7 @@ internal static class Catalogue
             .OrderBy(x => Array.IndexOf(Groups, x.Attr!.Group) is var g && g >= 0 ? g : throw new InvalidOperationException($"The group '{x.Attr.Group}' is not in the list of groups."))
             .ThenBy(x => x.Method.MetadataToken)
             .Select(x => new Entry(x.Attr!.Group, Slug(x.Attr.Title), x.Attr.Title, x.Attr.Note, x.Attr.Covers,
-                () => (IComponent)x.Method.Invoke(null, null)!, CodeOf(source, x.Method.Name)))
+                () => (IComponent)x.Method.Invoke(null, null)!, CodeOf(source, x.Method.Name), x.Attr.Wide))
             .ToArray();
         var twice = found.GroupBy(e => e.Id).FirstOrDefault(g => g.Count() > 1);
         return twice is null ? found : throw new InvalidOperationException($"Two examples have the title '{twice.First().Title}'.");
@@ -128,7 +131,7 @@ internal sealed class CatalogueView(string? only = null) : IComponent
 
     private static void Entry(ref Html h, Catalogue.Entry e, bool linked)
     {
-        h.Open(Tag.Section); h.Class("cat-item"u8); h.Set(Attr.Id, "c-" + e.Id);
+        h.Open(Tag.Section); h.Class("cat-item"u8); if (e.Wide) h.Class("wide"u8); h.Set(Attr.Id, "c-" + e.Id);
         h.Open(Tag.H3); h.Class("cat-title"u8);
         if (linked) { h.Open(Tag.A); h.Set(Attr.Href, "/base/catalog?only=" + e.Id); h.Text(e.Title); h.Close(Tag.A); } else h.Text(e.Title);
         h.Close(Tag.H3);

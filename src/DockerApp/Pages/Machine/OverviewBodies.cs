@@ -20,64 +20,12 @@ public static class OverviewBodies
 
     private static string KindKey(string kind) => kind switch { "family" => "kind.family", "core" => "kind.core", _ => "kind.foreign" };
 
-    private static IComponent Dots(params IComponent[] parts)
-    {
-        var all = new Sequence();
-        for (var i = 0; i < parts.Length; i++)
-        {
-            if (i > 0) all.Add(new Text(" · "));
-            all.Add(parts[i]);
-        }
-        return all;
-    }
-
-    private static IComponent Name(StackLine l) => l.Name == StackMath.Apps ? new T("stack.apps") : new Text(l.Name);
-
-    private static string Href(StackLine l) => "/stacks/" + Uri.EscapeDataString(l.Name);
-
-    // the columns of the stacks (UI-17, UI-18): the name leads to the stack's page and is plain text, the state is a tag in words, the numbers stand to the right; on a phone the second line has the state and how many containers run
-    private static readonly Column<StackLine>[] StackColumns =
-    [
-        new("col.name", static (ref Html h, StackLine l) => { if (l.Name == StackMath.Apps) h.T("stack.apps"); else h.Text(l.Name); }) { Link = static (ref Html h, StackLine l) => h.Set(Attr.Href, Href(l)), SortKey = "name" },
-        new("col.kind", static (ref Html h, StackLine l) => h.T(KindKey(l.Kind))) { From = ColumnFrom.M, PhoneHide = true, SortKey = "kind" },
-        new("col.state", static (ref Html h, StackLine l) => StackTags.Write(ref h, l.Tag)),
-        new("col.containers", static (ref Html h, StackLine l) => { h.Num(l.Running); h.Text("/"); h.Num(l.Total); }) { End = true, SortKey = "containers" },
-        new("col.cpu", static (ref Html h, StackLine l) => h.Text(Fmt.Percent(ref h, l.Cpu))) { End = true, From = ColumnFrom.M, PhoneHide = true, SortKey = "cpu" },
-        new("col.ram", static (ref Html h, StackLine l) => h.Text(Fmt.Bytes(ref h, l.Mem))) { End = true, From = ColumnFrom.M, PhoneHide = true, SortKey = "ram" },
-        new("col.update", static (ref Html h, StackLine l) => new UpdateHint(l.Update).Write(ref h)) { From = ColumnFrom.L, PhoneHide = true },
-        new("col.address", static (ref Html h, StackLine l) => { if (l.Address is { } a) { h.Open(Tag.Span); h.Class("mono"u8); h.Text(a); h.Close(Tag.Span); } }) { From = ColumnFrom.Xl, PhoneHide = true },
-    ];
-
-    public static readonly IReadOnlyDictionary<string, Func<StackLine, IComparable>> StackSorts = new Dictionary<string, Func<StackLine, IComparable>>
-    {
-        ["name"] = l => l.Name, ["kind"] = l => l.Kind, ["containers"] = l => l.Running, ["cpu"] = l => l.Cpu, ["ram"] = l => l.Mem,
-    };
-
-    /// <summary>The names the sort keys of the stacks have.</summary>
-    public static readonly IReadOnlyDictionary<string, string> StackSortKeys = StackSorts.Keys.ToDictionary(k => k, k => k);
-
-    private static readonly TableMenu<StackLine> StackMenuRead = new(static l => RowIds.Of(ListPanels.StackPath(l.Name)), MenuItem.Link("row.open", "/go/" + TableMenu<StackLine>.IdMark + "/page", Ic.Eye));
-
-    private static readonly TableMenu<StackLine> StackMenuWrite = new(static l => RowIds.Of(ListPanels.StackPath(l.Name)),
-        MenuItem.Link("row.open", "/go/" + TableMenu<StackLine>.IdMark + "/page", Ic.Eye),
-        MenuItem.Separator(),
-        MenuItem.Link("act.restart", "/go/" + TableMenu<StackLine>.IdMark + "/restart", Ic.Refresh),
-        MenuItem.Link("act.stop", "/go/" + TableMenu<StackLine>.IdMark + "/stop", "power"),
-        MenuItem.Post("act.start", "/go/" + TableMenu<StackLine>.IdMark + "/start", "bolt"));
-
-    /// <summary>The stacks as the base's explorer table (decision 424): the row's actions in the one "⋯", a click on a row opens its panel, the ticked rows are acted on from the pill. Choosing and the bar are the page's own (<paramref name="head"/>, <paramref name="selection"/>).</summary>
-    public static Table<StackLine> StackExplorer(IReadOnlyList<StackLine> stacks, bool canWrite, IComponent empty, Guid? open = null, IComponent? head = null, IComponent? foot = null, TableSort? sort = null, TableSelection<StackLine>? selection = null) => new(stacks, StackColumns, "stacks.none")
-    {
-        LabelKey = "stacks.label", Explorer = true, Key = "stacks", Head = head, Foot = foot, Sort = sort, Selection = selection, Empty = empty,
-        Panel = new TablePanel<StackLine>("/panels/stacks/", "", static l => RowIds.Of(ListPanels.StackPath(l.Name))) { IsOpen = l => RowIds.Of(ListPanels.StackPath(l.Name)) == open },
-        RowMenu = canWrite ? StackMenuWrite : StackMenuRead,
-    };
-
-    public static TableSelection<StackLine> StackSelection() => new("/bulk/stacks/ask", "t", static (ref Html h, StackLine l) => h.Set(Attr.Value, l.Name),
-        new BulkAction("act.restart", "restart", Ic.Refresh), new BulkAction("act.stop", "stop", "power"), new BulkAction("act.start", "start", "bolt")) { Choosable = static l => l.CanAct };
-
     // ------------------------------------------------------------------ the first page
 
+    /// <summary>
+    /// The first page (the owner's words: "an overview of how it runs and what runs badly and where something must be done"): the machine's facts, the counters, two lists side by side (must be done, risky; stacked on a phone), then the load of
+    /// the day, the disk by kind and the biggest users (the last things that happened follow as a part of their own). The stacks have their own page.
+    /// </summary>
     public static IComponent Overview(OverviewView view, bool canWrite)
     {
         var body = new Sequence();
@@ -87,47 +35,25 @@ public static class OverviewBodies
             if (view.Error is null) body.Add(new EmptyState(Ic.Monitor, "machine.empty", "machine.empty.text"));
             return body;
         }
+        var brief = view.Brief ?? Briefing.Empty;
         var dash = new El(Tag.Div).Class("dash");
-        if (NotAdopted(view.Stacks) is > 0 and var open) dash.Add(AdoptBanner(open));
         dash.Add(new StatusStrip(view.Strip));
-        var table = new El(Tag.Section,
-            new El(Tag.Div, new El(Tag.Span, new Say("overview.stacks", ("n", view.Stacks.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)))), new El(Tag.Span).Class("grow"), new El(Tag.A, new T("overview.all_stacks")).Set(Attr.Href, "/stacks")).Class("dk-dpanel-h"),
-            StackExplorer(view.Stacks, canWrite, new EmptyState(Ic.Search, "stacks.none", "stacks.none.text"), foot: new El(Tag.Div, new EngineLine(view.At, view.Catalog)).Class("table-foot-row"))).Class("ov-list");
-        dash.Add(new El(Tag.Div, table, new El(Tag.Div, new LookList(view.Look, view.Needs, canWrite)).Class("col")).Class("dash-main"));
+        dash.Add(new El(Tag.Div, new EngineLine(view.At, view.Catalog)).Class("table-foot-row"));
+        dash.Add(new BriefCounters(brief.Counts));
+        dash.Add(new El(Tag.Div, new BriefList("brief.todo.title", "brief.todo.none", brief.Todo, canWrite), new BriefList("brief.risk.title", "brief.risk.none", brief.Risks, canWrite)).Class("dash-two"));
+        dash.Add(new El(Tag.H2, new T("brief.load.title")).Class("brief-h"));
         dash.Add(new El(Tag.Div,
             new LoadPanel("load.cpu", LoadUnit.Percent, view.History.GetValueOrDefault(LoadSeries.Cpu)),
             new LoadPanel("load.memory", LoadUnit.Size, view.History.GetValueOrDefault(LoadSeries.Memory)),
             new LoadPanel("load.disk_io", LoadUnit.Rate, view.History.GetValueOrDefault(LoadSeries.DiskIo)),
             new LoadPanel("load.network", LoadUnit.Rate, view.History.GetValueOrDefault(LoadSeries.Network))).Class("dash-low"));
+        dash.Add(new El(Tag.Div, new DiskSplitPanel(brief.Disk), new TopPanel("brief.top.cpu", brief.TopCpu, true), new TopPanel("brief.top.ram", brief.TopRam, false)).Class("dash-three"));
         body.Add(dash);
         return body;
     }
 
     /// <summary>How many stacks run that the app does not keep yet (the family's loose containers are no stack).</summary>
     public static int NotAdopted(IReadOnlyList<StackLine> stacks) => stacks.Count(s => !s.Adopted && s.Name != StackMath.Apps);
-
-    /// <summary>The slim banner of the first page: stacks were found that are not taken over, and where to take them over (slice 2, decision 59).</summary>
-    private static IComponent AdoptBanner(int n) =>
-        new El(Tag.Div, new Icon("alert"), new El(Tag.Div, new Say("adopt.banner", ("n", n.ToString(System.Globalization.CultureInfo.InvariantCulture)))).Class("notice-text"),
-            new LinkButton("/adopt", "adopt.take", ButtonKind.Primary)).Class("notice").Class("warn").Class("slim").Set(Attr.Role, "note");
-
-    // ------------------------------------------------------------------ the list of the stacks
-
-    /// <summary>The chips of the kinds, with how many stacks each holds (for the word searched), and the one chosen.</summary>
-    public static IComponent KindChips(OverviewView all, IReadOnlyList<StackLine> shown, string? kind, string? query)
-    {
-        string Href(string? k) => Chips.Pick("/stacks", "f", k) + (string.IsNullOrWhiteSpace(query) ? "" : (k is null ? "?" : "&") + "q=" + Uri.EscapeDataString(query.Trim()));
-        var chips = new List<CountChip>
-        {
-            new(Href(null), "chip.all", all.Stacks.Count, kind is null),
-            new(Href("family"), "kind.family", all.Stacks.Count(s => s.Kind == "family"), kind == "family"),
-            new(Href("foreign"), "kind.foreign", all.Stacks.Count(s => s.Kind == "foreign"), kind == "foreign"),
-            new(Href("core"), "kind.core", all.Stacks.Count(s => s.Kind == "core"), kind == "core"),
-        };
-        // the stacks that run but are not taken over: a chip that leads to the page that takes them over (slice 2)
-        if (NotAdopted(all.Stacks) is > 0 and var open) chips.Add(new CountChip("/adopt", "chip.not_adopted", open, false));
-        return new FilterChips("stacks.filter", [.. chips]);
-    }
 
     // ------------------------------------------------------------------ one stack
 

@@ -73,7 +73,7 @@ public static class ActionBody
         return body;
     }
 
-    private static string Word(string s) => s is "stop" or "start" or "copy" or "remove" or "restore" or "pull" or "layer" or "begin" or "done" or "unchanged" or "failed" ? s : "other";
+    private static string Word(string s) => s is "stop" or "start" or "copy" or "remove" or "restore" or "pull" or "create" or "pause" or "unpause" or "layer" or "begin" or "done" or "unchanged" or "failed" ? s : "other";
 
     /// <summary>Where the button at the end of an action leads: back to what it was about (a removed container and a deleted volume are no more, so the list).</summary>
     private static string Back(ActionView job) => job.Scope switch
@@ -81,6 +81,7 @@ public static class ActionBody
         "project" => "/stacks/" + job.Target,
         "container" => job.Verb == "remove" && job.Succeeded ? "/containers" : "/containers/" + job.Target,
         "image" or "cleanup" => "/images",
+        "network" => job.Verb == "remove" && job.Succeeded ? "/networks" : "/networks/" + job.Target,
         _ => "/volumes",
     };
 
@@ -88,7 +89,7 @@ public static class ActionBody
 
     private static El Step(StepView s)
     {
-        var (icon, key) = s.Key switch { "stop" => ("power", "act.step.stop"), "start" => ("bolt", "act.step.start"), "copy" => ("download", "act.step.copy"), "remove" => ("trash", "act.step.remove"), "restore" => ("left", "act.step.restore"), "pull" => ("download", "act.step.pull"), "images" => ("trash", "act.step.images"), "containers" => ("trash", "act.step.containers"), "cache" => ("trash", "act.step.cache"), _ => ("check-circle", "act.step.health") };
+        var (icon, key) = s.Key switch { "stop" => ("power", "act.step.stop"), "start" => ("bolt", "act.step.start"), "copy" => ("download", "act.step.copy"), "remove" => ("trash", "act.step.remove"), "restore" => ("left", "act.step.restore"), "pull" => ("download", "act.step.pull"), "create" => ("plus", "act.step.create"), "pause" => ("pause", "act.step.pause"), "unpause" => ("play", "act.step.unpause"), "images" => ("trash", "act.step.images"), "containers" => ("trash", "act.step.containers"), "cache" => ("trash", "act.step.cache"), _ => ("check-circle", "act.step.health") };
         var (badge, kind) = s.State switch { StepState.Done => ("act.state.done", "ok"), StepState.Run => ("act.state.run", "wait"), StepState.Failed => ("act.state.failed", "danger"), _ => ("act.state.wait", "no") };
         IComponent sub = s.Detail.Length > 0 ? new Text(s.Detail) : new T(s.State == StepState.Wait ? "act.waiting_for_start" : "act.step.no_names");
         return KitParts.Row(icon, s.State == StepState.Failed ? "d" : "", new T(key), sub, null, false, null, [new Badge(badge, kind)]);

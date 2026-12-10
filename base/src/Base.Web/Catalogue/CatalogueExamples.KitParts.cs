@@ -87,6 +87,26 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Lists", "Chips with a label and numbers", "Chips with ShowLabel write their group's label in front (for a bar with several groups), and a chip's Count stands small after its words, also for words from data (decision 439).", typeof(Chips), typeof(Chip))]
+    private static IComponent KitLabelChipsExample()
+    {
+        // show
+        return new Chips("catalog.kp.filter",
+            new Chip("/base/catalog", "catalog.kp.chip.all", true, Count: 14),
+            new Chip("/base/catalog?area=home", null, Text: "Home", Count: 9),
+            new Chip("/base/catalog?area=work", null, Text: "Work", Count: 5)) { ShowLabel = true };
+        // end
+    }
+
+    [Example("Lists", "Twelve months", "One square per month, the oldest first: a month that was done is filled and holds the first letter of who did it most. No colour for a person; a screen reader hears one sentence (decision 439).", typeof(MonthSquares), typeof(MonthSquare))]
+    private static IComponent KitMonthSquaresExample()
+    {
+        // show
+        var first = new DateOnly(2026, 1, 1);
+        return new MonthSquares([.. Enumerable.Range(0, 12).Select(i => new MonthSquare(first.AddMonths(i), i % 3 == 1 ? 0 : 1, i % 2 == 0 ? "Alex" : "Sam"))]);
+        // end
+    }
+
     [Example("Lists", "Words of time", "A time of day, a date with its time, and a count with its noun (one or other, from the texts). The time is written in the person's language and zone.", typeof(ClockText), typeof(Moment))]
     private static IComponent KitTimesExample()
     {

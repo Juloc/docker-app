@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using DockerApp.Adopt;
 using DockerApp.Machine;
+using DockerApp.Networks;
 
 namespace DockerApp.Docker;
 
@@ -87,8 +88,14 @@ public static partial class EngineParse
         return new ContainerFacts(id, name, Label(labels, "com.docker.compose.project", EngineNames.Pattern()), Label(labels, "com.docker.compose.service", EngineNames.Pattern()),
             Label(labels, "com.docker.compose.depends_on", DependsOnText()), Label(labels, "io.julos.app", EngineNames.Pattern()), Text(Str(config, "Image"), Reference()), Text(Str(raw, "Image"), ImageId()),
             status is not null && States.Contains(status) ? status : "unknown", Flag(state, "Running"), health is not null && Healths.Contains(health) ? health : "none",
-            (int)Num(state, "ExitCode", 0, 65535), Flag(state, "OOMKilled"), (int)Num(raw, "RestartCount", 0, 1_000_000_000), Text(Str(state, "StartedAt"), Stamp()), [], null, PortMaps(raw), MountsOf(raw).Where(m => m.Kind == "volume" && m.Source is not null).Select(m => m.Source!).Distinct().ToList());
+            (int)Num(state, "ExitCode", 0, 65535), Flag(state, "OOMKilled"), (int)Num(raw, "RestartCount", 0, 1_000_000_000), Text(Str(state, "StartedAt"), Stamp()), [], null, PortMaps(raw), MountsOf(raw).Where(m => m.Kind == "volume" && m.Source is not null).Select(m => m.Source!).Distinct().ToList(),
+            FirstAddress(raw), Num(Obj(raw, "HostConfig"), "Memory", 0, 1L << 50));
     }
+
+    /// <summary>The first address a container has on a network (the one a person would use to reach it from this machine); null when it has none (stopped, or host network).</summary>
+    private static string? FirstAddress(JsonElement raw) =>
+        Obj(Obj(raw, "NetworkSettings"), "Networks") is { ValueKind: JsonValueKind.Object } nets
+            ? nets.EnumerateObject().Select(n => Text(Str(n.Value, "IPAddress"), HostAddress())).FirstOrDefault(a => a is not null) : null;
 
     [GeneratedRegex(@"^[0-9]{1,5}/(tcp|udp|sctp)\z")] private static partial Regex PortKey();
     [GeneratedRegex(@"^[0-9A-Fa-f:.\[\]]{1,60}\z")] private static partial Regex HostAddress();
@@ -294,6 +301,10 @@ public static partial class EngineParse
         return rows;
     }
 
+    /// <summary>What the machine's disk holds besides images and volumes, from the same <c>/system/df</c>: what the containers wrote into their own layers and the whole build cache (a field of another kind counts as nothing).</summary>
+    public static StoreCount Stores(JsonElement df) =>
+        new(Volumes(df), Arr(df, "Containers").Sum(c => Math.Max(0, Num(c, "SizeRw"))), Arr(df, "BuildCache").Sum(b => Num(b, "Size")));
+
     /// <summary>The disk count (<c>/system/df</c>) for the clean-up: images with the containers that use them, every container, the layers' size and the build cache. Fields of another kind count as missing.</summary>
     public static DiskUsage? Usage(JsonElement df)
     {
@@ -328,6 +339,27 @@ public static partial class EngineParse
 
     /// <summary>What a build-cache prune says it gave back (<c>SpaceReclaimed</c>).</summary>
     public static long Reclaimed(JsonElement raw) => Num(raw, "SpaceReclaimed");
+
+    [GeneratedRegex(@"^[0-9a-fA-F:.]{2,45}(/[0-9]{1,3})?\z")] private static partial Regex AddressText();
+
+    /// <summary>
+    /// One network from <c>GET /networks/{id}</c>: the id, the name, the driver, the first address range, whether it is internal, the Compose project and the containers on it with their address. A network without a plain name or a full id is
+    /// null; a container that is not one is left out. The labels other than Compose's and every option are dropped.
+    /// </summary>
+    public static NetworkFacts? Network(JsonElement raw)
+    {
+        if (raw.ValueKind != JsonValueKind.Object || Text(Str(raw, "Id"), ContainerId()) is not { } id || Text(Str(raw, "Name"), EngineNames.Pattern()) is not { } name) return null;
+        var subnet = Arr(Obj(raw, "IPAM"), "Config").Select(c => Text(Str(c, "Subnet"), AddressText())).FirstOrDefault(s => s is not null);
+        var members = new List<NetworkMember>();
+        if (Obj(raw, "Containers") is { ValueKind: JsonValueKind.Object } containers)
+            foreach (var c in containers.EnumerateObject())
+                if (Text(Str(c.Value, "Name"), EngineNames.Pattern()) is { } member) members.Add(new NetworkMember(member, Text(Str(c.Value, "IPv4Address"), AddressText())));
+        return new NetworkFacts(id, name, Text(Str(raw, "Driver"), Word()), subnet, Flag(raw, "Internal"), Text(Str(Obj(raw, "Labels"), "com.docker.compose.project"), EngineNames.Pattern()), [.. members.OrderBy(m => m.Name, StringComparer.Ordinal)]);
+    }
+
+    /// <summary>The ids of the networks from <c>GET /networks</c>.</summary>
+    public static List<string> NetworkIds(JsonElement list) =>
+        list.ValueKind == JsonValueKind.Array ? [.. list.EnumerateArray().Select(n => Text(Str(n, "Id"), ContainerId())).OfType<string>()] : [];
 
     /// <summary>One volume from <c>GET /volumes/{name}</c>: its name and the Compose project recorded on it.</summary>
     public static VolumeFacts? Volume(JsonElement raw) =>

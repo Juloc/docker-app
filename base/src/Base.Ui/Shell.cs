@@ -17,6 +17,18 @@ public sealed record Place(string Path, string TextKey, string Icon, string Perm
     /// <summary>Whether this is a settings area (decision 422).</summary>
     public bool IsArea => SettingsGroup is not null;
 
+    /// <summary>
+    /// The foot place is not written as an entry of the settings menu (decision 439, from the To-Do app): for an app whose settings page only leads to its areas, where "Settings" would stand twice.
+    /// Its pages still count as the settings, and the person menu and the gear still lead to it.
+    /// </summary>
+    public bool NotInSettingsMenu { get; init; }
+
+    /// <summary>
+    /// The key of a small tag after the place's name in the settings menu and the phone's list of areas (decision 441, the Files app's approved mockup): "Admin" (<c>shell.tag_admin</c>) on an area only
+    /// administrators see. Words, no colour. Null: none.
+    /// </summary>
+    public string? TagKey { get; init; }
+
     /// <summary>Whether the person passes the place's own check (true when it has none); a check that throws says no.</summary>
     public bool Passes(Caller caller)
     {
@@ -26,6 +38,9 @@ public sealed record Place(string Path, string TextKey, string Icon, string Perm
     }
 }
 
+/// <summary>The frame of an app's pages (decision 438). <see cref="Menu"/>: the places in the side menu (wide) and the pill (phone), SHELL-01. <see cref="TopBar"/>: no menu of places; one bar at the top on every width with the app, the page's slot (<see cref="PageBody.TopBarSlot"/>), the bell, a gear to the settings (the foot place, for whom may see it) and the person. Under the settings both keep the menu of the areas.</summary>
+public enum AppFrame { Menu, TopBar }
+
 /// <summary>What the shell knows of the app, made once at start: its name, its mark (the app's icon), the places of its menu and its icon pack.</summary>
 public sealed class ShellInfo
 {
@@ -33,6 +48,9 @@ public sealed class ShellInfo
     /// The app's badges for the places of the menu on EVERY page (<see cref="IMenuBadges"/>), asked of the app's own memory for each place the person may open; a badge a page gives itself wins. Null: only the pages' own.
     /// </summary>
     public IMenuBadges? Badges { get; init; }
+
+    /// <summary>The frame of the pages (decision 438): the menu of places, or the top bar without one.</summary>
+    public AppFrame Frame { get; init; } = AppFrame.Menu;
 
     /// <summary>The look of the app apart from its colour (COLOR-01), written as attributes on <c>&lt;html&gt;</c> of every page.</summary>
     public Look Look { get; init; } = Look.Default;
@@ -142,11 +160,18 @@ internal static class ShellFrame
         Icon.Write(ref h, Ic.Left);
         h.Open(Tag.Span); h.Text(info.AppName); h.Close(Tag.Span);
         h.Close(Tag.A);
+        // the app's own settings (the foot place) first, without a group title, then the areas in their groups (decision 440: a foot place listed among the areas fell into a group)
+        for (var i = 0; i < info.Places.Count; i++)
+        {
+            var p = info.Places[i];
+            if (p.IsArea || !p.Foot || p.MenuOnly || p.NotInSettingsMenu || !Visible(scope, p)) continue;
+            NavItem(ref h, p, i == current, MenuBadge.None);
+        }
         string? group = null;
         for (var i = 0; i < info.Places.Count; i++)
         {
             var p = info.Places[i];
-            if (!Visible(scope, p) || !(p.IsArea || (p.Foot && !p.MenuOnly))) continue;
+            if (!p.IsArea || !Visible(scope, p)) continue;
             if (p.SettingsGroup is not null && p.SettingsGroup != group)
             {
                 group = p.SettingsGroup;
@@ -181,13 +206,16 @@ internal static class ShellFrame
     internal static void AreaList(ref Html h, ShellInfo info, RequestScope scope)
     {
         h.Open(Tag.Nav); h.Class("area-list"u8); h.AttrT(Attr.AriaLabel, "shell.settings_nav");
+        string? group = null;
         foreach (var p in info.Places)
         {
             if (!p.IsArea || !Visible(scope, p)) continue;
+            // the group's title over its areas, as the side menu has it (decision 440)
+            if (p.SettingsGroup != group) { group = p.SettingsGroup; h.Open(Tag.Div); h.Class("nav-label"u8); h.T(group!); h.Close(Tag.Div); }
             h.Open(Tag.A); h.Class("area-item"u8); h.Set(Attr.Href, p.Path);
             h.Open(Tag.Span); h.Class("area-mark"u8); Icon.Write(ref h, p.Icon); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("area-text"u8);
-            h.Open(Tag.B); h.T(p.TextKey); h.Close(Tag.B);
+            h.Open(Tag.B); h.T(p.TextKey); if (p.TagKey is not null) { h.Open(Tag.Span); h.Class("badge"u8); h.Class("nav-tag"u8); h.T(p.TagKey); h.Close(Tag.Span); } h.Close(Tag.B);
             if (p.SubKey is not null) { h.Open(Tag.Span); h.T(p.SubKey); h.Close(Tag.Span); }
             h.Close(Tag.Span);
             Icon.Write(ref h, Ic.Right);
@@ -232,25 +260,29 @@ internal static class ShellFrame
         h.Open(Tag.A); h.Class("nav-item"u8); h.Set(Attr.Href, p.Path); h.Set(Attr.DataNav, p.Path); if (current) h.Set(Attr.AriaCurrent, "page");
         Icon.Write(ref h, p.Icon);
         h.Open(Tag.Span); h.T(p.TextKey); h.Close(Tag.Span);
+        if (p.TagKey is not null) { h.Open(Tag.Span); h.Class("badge"u8); h.Class("nav-tag"u8); h.T(p.TagKey); h.Close(Tag.Span); }
         badge.Write(ref h);
         h.Close(Tag.A);
     }
 
     /// <summary>Everything before the content of the page: the skip link, the side menu, the head, and the opening of <c>main</c>.</summary>
-    public static void Begin(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, List<(string Path, MenuBadge Badge)>? badges = null)
+    public static void Begin(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, List<(string Path, MenuBadge Badge)>? badges = null, IComponent? slot = null)
     {
         var current = Current(info, scope, path);
         var home = FirstPath(info, scope);
         // under the settings the side menu shows the areas instead of the places (decision 422), and a phone gets a way back to the app on the first screen
         var settings = InSettings(info, path);
         if (settings) back ??= home;
-        h.Open(Tag.Div); h.Class("shell"u8); if (settings) h.Class("settings-mode"u8);
+        var top = info.Frame == AppFrame.TopBar;
+        h.Open(Tag.Div); h.Class("shell"u8); if (settings) h.Class("settings-mode"u8); if (top) h.Class("topbar"u8);
         h.Open(Tag.A); h.Class("skip"u8); h.Set(Attr.Href, "#main"); h.T("shell.skip"); h.Close(Tag.A);
+        // the top bar (decision 438) stands above everything on every width, so under the settings the menu of the areas stands below it
+        if (top) TopBar(ref h, info, scope, caller, path, back, titleKey, titleText, home, settings, slot);
 
-        // the menu on the left (wide); under the settings its first line is the way back to the app and takes the place of the brand
-        h.Open(Tag.Aside); h.Class("side"u8);
+        // the menu on the left (wide); under the settings its first line is the way back to the app and takes the place of the brand. An app with the top bar has no menu of places
+        if (!top || settings) h.Open(Tag.Aside); if (!top || settings) h.Class("side"u8);
         if (settings) SettingsNav(ref h, info, scope, home, current);
-        else
+        else if (!top)
         {
             Brand(ref h, info, home, "brand"u8);
             var anyFoot = false;
@@ -275,10 +307,17 @@ internal static class ShellFrame
             h.Close(Tag.A);
             h.Close(Tag.Nav);
         }
-        h.Close(Tag.Aside);
+        if (!top || settings) h.Close(Tag.Aside);
 
         // the body: the head (phone), then the page
         h.Open(Tag.Div); h.Class("shell-body"u8);
+        if (!top) Head(ref h, info, scope, caller, back, titleKey, titleText, home);
+        h.Open(Tag.Main); h.Class("shell-main"u8); h.Set(Attr.Id, "main"); h.Set(Attr.Tabindex, "-1");
+    }
+
+    /// <summary>The head of a phone in the menu frame: the way back or the brand, the title, the bell, the person.</summary>
+    private static void Head(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string? back, string? titleKey, string? titleText, string home)
+    {
         h.Open(Tag.Header); h.Class("shell-head"u8); if (back is not null) h.Class("has-back"u8);
         if (back is not null) new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true }.Write(ref h);
         Brand(ref h, info, home, "head-brand"u8);
@@ -289,7 +328,45 @@ internal static class ShellFrame
         Initial(ref h, caller.Name);
         h.Close(Tag.A);
         h.Close(Tag.Header);
-        h.Open(Tag.Main); h.Class("shell-main"u8); h.Set(Attr.Id, "main"); h.Set(Attr.Tabindex, "-1");
+    }
+
+    /// <summary>
+    /// The top bar of an app with <see cref="AppFrame.TopBar"/> (decision 438), on every width: the way back (a phone, under the settings or on a deep page), the app's name, the page's title (a phone with a way back),
+    /// the page's slot, then the bell, a gear to the settings (the foot place, shown to whom may see it) and the person (a link to the account, decision 423).
+    /// </summary>
+    private static void Gear(ref Html h, string href, Place foot, bool settings, ReadOnlySpan<byte> only)
+    {
+        h.Open(Tag.A); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("top-gear"u8); if (!only.IsEmpty) h.Class(only);
+        h.Set(Attr.Href, href); h.AttrT(Attr.AriaLabel, foot.TextKey); h.AttrT(Attr.Title, foot.TextKey);
+        if (settings) h.Set(Attr.AriaCurrent, "page");
+        Icon.Write(ref h, foot.Icon);
+        h.Close(Tag.A);
+    }
+
+    private static void TopBar(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, string home, bool settings, IComponent? slot)
+    {
+        h.Open(Tag.Header); h.Class("shell-head"u8); h.Class("top-bar"u8); if (back is not null) h.Class("has-back"u8);
+        if (back is not null) new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true }.Write(ref h);
+        Brand(ref h, info, home, "head-brand"u8);
+        h.Open(Tag.Div); h.Class("shell-title"u8); h.Set(Attr.AriaHidden, "true"); if (titleKey is not null) h.T(titleKey); else if (titleText is not null) h.Text(titleText); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("top-slot"u8); if (!settings) slot?.Write(ref h); h.Close(Tag.Div);
+        Bell.Write(ref h, caller.Unread, "head-bell");
+        for (var i = 0; i < info.Places.Count; i++)
+        {
+            var p = info.Places[i];
+            if (!p.Foot || p.MenuOnly || p.IsArea || !Visible(scope, p)) continue;
+            // a phone's gear opens the list of areas (the foot place); a wide screen's opens the first area at once, its menu holds the rest (decision 440)
+            Place? first = null;
+            foreach (var a in info.Places) if (a.IsArea && Visible(scope, a)) { first = a; break; }
+            Gear(ref h, p.Path, p, settings, first is null ? null : "phone-only"u8);
+            if (first is not null) Gear(ref h, first.Path, p, settings, "wide-only"u8);
+            break;
+        }
+        var account = PersonHref(info, scope);
+        h.Open(Tag.A); h.Class("person-button"u8); h.Set(Attr.Href, account); h.AttrT(Attr.AriaLabel, "shell.account"); if (Fits(path, account)) h.Set(Attr.AriaCurrent, "page");
+        Initial(ref h, caller.Name);
+        h.Close(Tag.A);
+        h.Close(Tag.Header);
     }
 
     /// <summary>Everything after the content: the end of <c>main</c>, the bar of the phone with every place, and the person menu.</summary>
@@ -301,6 +378,17 @@ internal static class ShellFrame
 
         // the pill (phone): ONE floating box with every place, swiped sideways, and at its end the "+" and the "⋯" of the page. On a wide screen the box is only a frame: the places stand in the side list,
         // and what the page wants to do floats at the bottom as the bar of actions. The places are a plain list of links, the "⋯" a popover: nothing in it needs script (PAGE-01).
+        var folded = bars?.Where(b => !b.Pill).ToList();
+        if (info.Frame == AppFrame.TopBar)
+        {
+            // the top bar (decision 438) has no places in a pill: only the page's actions float at the bottom, as in the menu frame on a wide screen
+            if (folded is { Count: > 0 }) { h.Open(Tag.Div); h.Class("pill"u8); Actions(ref h, folded); h.Close(Tag.Div); }
+            if (bars is not null) foreach (var bar in bars) if (bar.Pill) bar.Write(ref h);
+            NotifyHost.Write(ref h);
+            ZoneReporter.Write(ref h, caller);
+            h.Close(Tag.Div);
+            return;
+        }
         h.Use("c/Dock.js");
         h.Open(Tag.Div); h.Class("pill"u8);
         // more places than fit the phone's pill swipe sideways: the row then has a soft edge at its cut (A6, decision 425)
@@ -320,7 +408,6 @@ internal static class ShellFrame
         h.Close(Tag.Div);
         h.Close(Tag.Nav);
         // a bar in pill mode (decision 422) is not folded: it is its own pill below, with every action in it
-        var folded = bars?.Where(b => !b.Pill).ToList();
         if (folded is { Count: > 0 }) Actions(ref h, folded);
         h.Close(Tag.Div);
         if (bars is not null) foreach (var bar in bars) if (bar.Pill) bar.Write(ref h);

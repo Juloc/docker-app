@@ -14,7 +14,7 @@ public sealed class LoadWatcher(LoadSnapshot snapshot, ILogger<LoadWatcher> log)
             try { await snapshot.RefreshAsync(stop); }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
             catch (Exception e) { log.LogWarning(e, "Looking at the load failed"); }
-            try { await Task.Delay(snapshot.Watched ? Watched : Idle, stop); }
+            try { await snapshot.WaitAsync(snapshot.Watched ? Watched : Idle, stop); }
             catch (OperationCanceledException) { return; }
         }
     }

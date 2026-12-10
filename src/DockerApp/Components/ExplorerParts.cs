@@ -31,15 +31,15 @@ public static class RowIds
 
 /// <summary>
 /// Leads the "⋯" menu of a row on: <c>/go/&lt;id&gt;/&lt;what&gt;</c> is a GET that goes to the row's path with a fixed ending (<c>page</c>, <c>restart</c>, <c>stop</c>, <c>remove</c>, <c>pull</c>, <c>copy</c>, <c>delete</c>, <c>versions</c>, <c>run</c>), or a POST of
-/// <c>start</c> that starts the container or the stack. An id this process has not written is 404. Both only lead to a page or a service that asks the permission itself.
+/// <c>start</c> that starts the container or the stack (or of <c>unpause</c> that lets a paused container go on). An id this process has not written is 404. Both only lead to a page or a service that asks the permission itself.
 /// </summary>
 [Page("/go/{id}/{what}", "docker.read", MaxBody = 4096)]
-public sealed class GoPage(DockerApp.Actions.StartAction start) : Page
+public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot machine) : Page
 {
     private static readonly Dictionary<string, string> Ends = new()
     {
-        ["page"] = "", ["restart"] = "/confirm/restart", ["stop"] = "/confirm/stop", ["remove"] = "/confirm/remove", ["pull"] = "/confirm/pull", ["copy"] = "/confirm/copy", ["delete"] = "/confirm/delete",
-        ["versions"] = "?tab=versions", ["logs"] = "?tab=logs", ["remove-db"] = "/remove", ["run"] = "", ["restore"] = "/restore",
+        ["page"] = "", ["restart"] = "/confirm/restart", ["pause"] = "/confirm/pause", ["stop"] = "/confirm/stop", ["remove"] = "/confirm/remove", ["pull"] = "/confirm/pull", ["copy"] = "/confirm/copy", ["delete"] = "/confirm/delete",
+        ["versions"] = "?tab=versions", ["logs"] = "?tab=logs", ["terminal"] = "/terminal", ["edit"] = "/edit", ["remove-db"] = "/remove", ["run"] = "", ["restore"] = "/restore",
     };
 
     private static string? Resolve(PageContext c) => Guid.TryParse(c.Route("id"), out var id) ? RowIds.PathOf(id) : null;
@@ -49,6 +49,13 @@ public sealed class GoPage(DockerApp.Actions.StartAction start) : Page
         if (Resolve(c) is not { } path || !Ends.TryGetValue(c.Route("what") ?? "", out var end)) { c.Fail(Error.NotFound()); return ValueTask.CompletedTask; }
         // an update of a stack: the question page of the updates, with this stack ticked
         if (c.Route("what") == "run" && path.StartsWith("/stacks/", StringComparison.Ordinal)) { c.Redirect("/updates/run?t=" + Uri.EscapeDataString(path["/stacks/".Length..])); return ValueTask.CompletedTask; }
+        // one menu serves stack rows and container rows of the stacks list (the base's menu is one for all rows): what a kind of row does not have leads to its own page, and a stack's "remove" is its uninstall page
+        var isStack = path.StartsWith("/stacks/", StringComparison.Ordinal);
+        var what = c.Route("what");
+        // a container's "edit" is the edit page of its stack (the containers list has it in its fixed places)
+        if (!isStack && what == "edit" && DockerApp.Machine.StackMath.FindContainer(machine.Current, path["/containers/".Length..]) is { } found && found.Stack.Name != DockerApp.Machine.StackMath.Apps) { c.Redirect("/stacks/" + Uri.EscapeDataString(found.Stack.Name) + "/edit"); return ValueTask.CompletedTask; }
+        if (isStack && what == "terminal" || !isStack && what is "edit" or "run") end = "";
+        else if (isStack && what == "remove") end = "/uninstall";
         c.Redirect(path + end);
         return ValueTask.CompletedTask;
     }
@@ -56,11 +63,13 @@ public sealed class GoPage(DockerApp.Actions.StartAction start) : Page
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         if (!c.Allows("docker.write")) return PageResult.From(Error.Forbidden());
-        if (Resolve(c) is not { } path || c.Route("what") != "start") return PageResult.From(Error.NotFound());
+        if (Resolve(c) is not { } path || c.Route("what") is not ("start" or "unpause")) return PageResult.From(Error.NotFound());
         var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var scope = parts is [{ } kind, _] ? kind switch { "containers" => "container", "stacks" => "project", _ => null } : null;
         if (scope is null) return PageResult.From(Error.NotFound());
-        var result = await c.Run(start, new DockerApp.Actions.StartActionInput(scope, "start", parts[1]));
+        var verb = c.Route("what")!;
+        if (verb == "unpause" && scope != "container") return PageResult.From(Error.NotFound());
+        var result = await c.Run(start, new DockerApp.Actions.StartActionInput(scope, verb, parts[1]));
         return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : PageResult.Again(result.Error!);
     }
 
@@ -118,10 +127,13 @@ public static class Explorer
     }
 
     /// <summary>The content of the one bar of the table (C4): the search, which asks and keeps the filter and the sort, and the chips.</summary>
-    public static IComponent Head(string labelKey, string action, string? query, string placeholderKey, IReadOnlyList<(string, string)> keep, IComponent? chips) =>
-        chips is null
-            ? new El(Tag.Div, new Toolbar(labelKey, action) { SearchValue = query ?? "", SearchPlaceholderKey = placeholderKey, Keep = keep }).Class("table-bar-head")
-            : new El(Tag.Div, new Toolbar(labelKey, action) { SearchValue = query ?? "", SearchPlaceholderKey = placeholderKey, Keep = keep }, chips).Class("table-bar-head");
+    public static IComponent Head(string labelKey, string action, string? query, string placeholderKey, IReadOnlyList<(string, string)> keep, IComponent? chips, IComponent? buttons = null)
+    {
+        var parts = new List<IComponent> { new Toolbar(labelKey, action) { SearchValue = query ?? "", SearchPlaceholderKey = placeholderKey, Keep = keep } };
+        if (chips is not null) parts.Add(chips);
+        if (buttons is not null) parts.Add(buttons);
+        return new El(Tag.Div, [.. parts]).Class("table-bar-head");
+    }
 
     /// <summary>The foot of the card: how many rows are shown, the pager where there is one, and a line of the page's own (when Docker was last asked).</summary>
     public static IComponent Foot(int shown, string? next = null, IComponent? line = null) =>
