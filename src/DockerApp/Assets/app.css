@@ -333,7 +333,8 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .t-explorer[data-key="schedules"] .table.rich th.c-title + th + th + th { width: 152px; }
 .t-explorer[data-key="schedules"] .table.rich th.c-title + th + th + th + th { width: 128px; }
 .t-explorer[data-key="schedules"] .table.rich th.c-title + th + th + th + th + th { width: 196px; }
-.sch-sub { display: block; color: var(--text-2); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t-explorer[data-key="schedules"] .table.rich td { height: auto; padding-block: var(--s2); }   /* two lines need air above and below (UI-RULES: no touching text) */
+.sch-sub { display: block; margin-top: 2px; font-size: var(--text-s); line-height: 1.35; color: var(--text-2); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sch-why { color: var(--danger); }
 .t-explorer[data-key="stack-containers"] .table.rich th.c-title { width: auto; }
 .t-explorer[data-key="stack-containers"] .table.rich th.c-title + th { width: 116px; }
