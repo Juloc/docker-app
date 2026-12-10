@@ -39,18 +39,15 @@ public static class ContainersTable
         return Fmt.Number(ref h, value, unit != "B" && value < 10 ? 1 : 0) + " " + unit + (perSecond ? "/s" : "");
     }
 
-    private static void Pair(ref Html h, string first, string second) { h.Open(Tag.Span); h.Class("cl-pair"u8); h.Text(first); h.Text(" "); h.Text(second); h.Close(Tag.Span); }
+    private static string Pair(string first, string second) => first + " " + second;
 
-    private static void Healthy(ref Html h, string health)
+    private static LiveText Healthy(ref Html h, string health) => health switch
     {
-        switch (health)
-        {
-            case "healthy": StateTag.Write(ref h, "ok", "health.healthy", null, "check-circle"); break;
-            case "unhealthy": StateTag.Write(ref h, "blocked", "health.unhealthy", null, "alert"); break;
-            case "starting": StateTag.Write(ref h, "warn", "health.starting", null, "refresh"); break;
-            default: StateTag.Write(ref h, "hidden", "health.none", null, Ic.Minus); break;
-        }
-    }
+        "healthy" => new(LiveText.Words(ref h, "health.healthy"), "ok"),
+        "unhealthy" => new(LiveText.Words(ref h, "health.unhealthy"), "blocked"),
+        "starting" => new(LiveText.Words(ref h, "health.starting"), "warn"),
+        _ => new(LiveText.Words(ref h, "health.none"), "hidden"),
+    };
 
     private static void Ports(ref Html h, ContainerRow c, string host)
     {
@@ -62,57 +59,47 @@ public static class ContainersTable
         if (ports.Count > 1) { h.Open(Tag.Span); h.Class("cl-more"u8); h.Text(" +" + (ports.Count - 1).ToString(CultureInfo.InvariantCulture)); h.Close(Tag.Span); }
     }
 
-    /// <summary>The values of a row that change while the page is open (the ids of <c>data-live</c>); the others (name, image, address, ports, stack) never change under a person's eyes.</summary>
-    public static readonly string[] LiveColumns = ["state", "health", "runtime", "restarts", "cpu", "ram", "net", "disk"];
+    /// <summary>The values of a row that change while the page is open: the columns with a live key (the same ids the watcher publishes, <see cref="LiveKeys"/>); the others (name, image, address, ports, stack) never change under a person's eyes.</summary>
+    public static readonly string[] LiveKeys = ["state", "health", "runtime", "restarts", "cpu", "ram", "net", "disk"];
 
-    /// <summary>The row key of a container in <c>data-live</c> (the list of the stacks has container rows too, and a stack may be named like a container).</summary>
-    public static string LiveKey(ContainerRow c) => "c/" + c.Name;
+    /// <summary>The id of a row in the live stream: what the table writes as <c>data-id</c> (the id of its menu and panel).</summary>
+    public static string LiveId(ContainerLine l) => Id(l).ToString();
 
     /// <summary>
-    /// One live cell, written ONLY here: the table writes it into its row and <see cref="ContainersLivePart"/> writes it again for the live update, so the text of both is the same by construction.
-    /// // stopgap: belongs in base (CODE-07): the base has no live explorer table; see <see cref="LiveCells"/>.
+    /// The words of one live cell, made ONLY here: the table writes them into its row and the watcher (<see cref="DockerApp.CellWatcher"/>) publishes the same value, so the text of both is the same by construction (base decision 446).
     /// </summary>
-    public static void LiveCell(ref Html h, string col, ContainerLine l, HostLoad? host)
+    public static LiveText Cell(ref Html h, string col, ContainerLine l, HostLoad? host)
     {
         switch (col)
         {
-            case "state": StackTags.Write(ref h, l.Tag); break;
-            case "health": Healthy(ref h, l.Row.Health); break;
-            case "runtime":
-                if (ContainerCells.Uptime(l.Row.Running, l.Row.StartedAt, h.Context.Now) is { } up) h.T(up.Key, "n", up.N.ToString(CultureInfo.InvariantCulture)); else h.Text("–");
-                break;
-            case "restarts": h.Num(l.Row.Restarts); break;
-            case "cpu": if (l.Load is null) h.Text("–"); else h.Text(Fmt.Percent(ref h, StackMath.CpuShare(l.Load, host))); break;
+            case "state": return LiveText.Tag(ref h, l.Tag);
+            case "health": return Healthy(ref h, l.Row.Health);
+            case "runtime": return ContainerCells.Uptime(l.Row.Running, l.Row.StartedAt, h.Context.Now) is { } up ? new(LiveText.Words(ref h, up.Key, up.N)) : LiveText.None;
+            case "restarts": return new(Fmt.Number(ref h, l.Row.Restarts, 0));
+            case "cpu": return l.Load is null ? LiveText.None : new(Fmt.Percent(ref h, StackMath.CpuShare(l.Load, host)));
             case "ram":
-                if (l.Load is null) { h.Text("–"); break; }
-                h.Text(Size(ref h, l.Load.MemUsed));
-                if (ContainerCells.HasMemoryLimit(l.Row)) { h.Open(Tag.Span); h.Class("cl-more"u8); h.Text(" / " + Size(ref h, l.Row.MemLimit)); h.Close(Tag.Span); }
-                break;
-            case "net": if (l.Load is null) h.Text("–"); else Pair(ref h, "↓ " + Size(ref h, l.Load.NetIn, true), "↑ " + Size(ref h, l.Load.NetOut, true)); break;
-            case "disk": if (l.Load is null) h.Text("–"); else Pair(ref h, "↓ " + Size(ref h, l.Load.DiskRead, true), "↑ " + Size(ref h, l.Load.DiskWrite, true)); break;
+                if (l.Load is null) return LiveText.None;
+                return new(ContainerCells.HasMemoryLimit(l.Row) ? Size(ref h, l.Load.MemUsed) + " / " + Size(ref h, l.Row.MemLimit) : Size(ref h, l.Load.MemUsed));
+            case "net": return l.Load is null ? LiveText.None : new(Pair("↓ " + Size(ref h, l.Load.NetIn, true), "↑ " + Size(ref h, l.Load.NetOut, true)));
+            case "disk": return l.Load is null ? LiveText.None : new(Pair("↓ " + Size(ref h, l.Load.DiskRead, true), "↑ " + Size(ref h, l.Load.DiskWrite, true)));
             default: throw new ArgumentOutOfRangeException(nameof(col), col, "not a live column");
         }
     }
 
-    private static void Live(ref Html h, string col, ContainerLine l, HostLoad? host)
-    {
-        LiveCells.Open(ref h, LiveKey(l.Row), col);
-        LiveCell(ref h, col, l, host);
-        LiveCells.Close(ref h);
-    }
+    private static void Live(ref Html h, string col, ContainerLine l, HostLoad? host) => Cell(ref h, col, l, host).Write(ref h);
 
     private static Column<ContainerLine>[] Columns(HostLoad? host, string address) =>
     [
         new("col.name", static (ref Html h, ContainerLine l) => h.Text(l.Row.Name)) { Link = static (ref Html h, ContainerLine l) => h.Set(Attr.Href, "/containers/" + Uri.EscapeDataString(l.Row.Name)), SortKey = "name" },
         new("col.image", static (ref Html h, ContainerLine l) => ImageCell(ref h, l.Row)) { Hideable = true, PhoneHide = true, SortKey = "image" },
-        new("col.state", (ref Html h, ContainerLine l) => Live(ref h, "state", l, host)) { Hideable = true, State = true, SortKey = "state" },
-        new("col.health", (ref Html h, ContainerLine l) => Live(ref h, "health", l, host)) { Hideable = true, PhoneHide = true, SortKey = "health" },
-        new("col.runtime", (ref Html h, ContainerLine l) => Live(ref h, "runtime", l, host)) { Hideable = true, End = true, SortKey = "uptime" },
-        new("col.restarts", (ref Html h, ContainerLine l) => Live(ref h, "restarts", l, host)) { Hideable = true, End = true, PhoneHide = true, SortKey = "restarts" },
-        new("col.cpu", (ref Html h, ContainerLine l) => Live(ref h, "cpu", l, host)) { Hideable = true, End = true, PhoneHide = true, SortKey = "cpu" },
-        new("col.ram_limit", (ref Html h, ContainerLine l) => Live(ref h, "ram", l, host)) { Hideable = true, End = true, PhoneHide = true, SortKey = "ram" },
-        new("col.net", (ref Html h, ContainerLine l) => Live(ref h, "net", l, host)) { Hideable = true, End = true, PhoneHide = true, SortKey = "net" },
-        new("col.disk_io", (ref Html h, ContainerLine l) => Live(ref h, "disk", l, host)) { Hideable = true, End = true, PhoneHide = true },
+        new("col.state", (ref Html h, ContainerLine l) => Live(ref h, "state", l, host)) { LiveKey = "state", Hideable = true, State = true, SortKey = "state" },
+        new("col.health", (ref Html h, ContainerLine l) => Live(ref h, "health", l, host)) { LiveKey = "health", Hideable = true, PhoneHide = true, SortKey = "health" },
+        new("col.runtime", (ref Html h, ContainerLine l) => Live(ref h, "runtime", l, host)) { LiveKey = "runtime", Hideable = true, End = true, SortKey = "uptime" },
+        new("col.restarts", (ref Html h, ContainerLine l) => Live(ref h, "restarts", l, host)) { LiveKey = "restarts", Hideable = true, End = true, PhoneHide = true, SortKey = "restarts" },
+        new("col.cpu", (ref Html h, ContainerLine l) => Live(ref h, "cpu", l, host)) { LiveKey = "cpu", Hideable = true, End = true, PhoneHide = true, SortKey = "cpu" },
+        new("col.ram_limit", (ref Html h, ContainerLine l) => Live(ref h, "ram", l, host)) { LiveKey = "ram", Hideable = true, End = true, PhoneHide = true, SortKey = "ram" },
+        new("col.net", (ref Html h, ContainerLine l) => Live(ref h, "net", l, host)) { LiveKey = "net", Hideable = true, End = true, PhoneHide = true, SortKey = "net" },
+        new("col.disk_io", (ref Html h, ContainerLine l) => Live(ref h, "disk", l, host)) { LiveKey = "disk", Hideable = true, End = true, PhoneHide = true },
         new("col.ip", static (ref Html h, ContainerLine l) => { if (l.Row.Ip is { } ip) h.Text(ip); else h.Text("–"); }) { Hideable = true, PhoneHide = true, SortKey = "ip" },
         new("col.ports", (ref Html h, ContainerLine l) => Ports(ref h, l.Row, address)) { Hideable = true, PhoneHide = true },
         new("col.stack", static (ref Html h, ContainerLine l) =>
@@ -154,7 +141,7 @@ public static class ContainersTable
         new(v.Lines, Columns(v.Host, host), "containers.none")
         {
             LabelKey = "containers.label", Explorer = true, Key = "containers-list", Head = head, Foot = foot, Sort = sort, Empty = empty,
-            RowMenu = Menu(canWrite),
+            RowMenu = Menu(canWrite), Live = new TableLive<ContainerLine>(LiveNames.StreamContainerCells, LiveId),
             Actions = (ref Html h, ContainerLine l) => Slots(ref h, l, canWrite, here),
         };
 }

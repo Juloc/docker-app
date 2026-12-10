@@ -63,7 +63,7 @@ public sealed class StacksPage(ReadOverview read) : Page
         var empty = new EmptyState(Ic.Search, "stacks.none", "stacks.none.text");
         var rows = Explorer.Sorted([.. _view.Stacks.Select(s => new StackEntry(s))], _sort.Key, _sort.Descending, StacksTable.Sorts);
         page.Add(StacksTable.Build(rows, _canWrite, empty, _open, FoldHref, _host ?? "localhost", _panel, head, Explorer.Foot(_view.Stacks.Count, null, new EngineLine(_view.At, _view.Catalog)), new TableSort(_sort.Key, _sort.Descending, Here(false)), Here()));
-        page.Add(new LiveNotice(Explorer.Address(StacksLivePart.Address, ("f", _show), ("q", _query), ("open", _open.Count > 0 ? string.Join(',', _open.Order(StringComparer.Ordinal)) : null)), LiveNames.RegionStacksList, Here()));
+        page.Add(new LiveRows(LiveNames.StreamStackCells, _all.Strip.Total, Here()));
         if (_canWrite) page.Add(new ActionBar(null, null, ButtonList()));
         if (_panel is { } open && _view.Stacks.FirstOrDefault(s => RowIds.Of(ListPanels.StackPath(s.Name)) == open) is { } line) page.Add(ListPanels.Stack(line, _canWrite, Here()));
     }

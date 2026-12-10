@@ -3,41 +3,38 @@ using Base.Ui;
 namespace DockerApp;
 
 /// <summary>
-/// Value-only live updates of an explorer table (the owner's decision of 9 Dec 2026, replacing "the lists are not live" of decision 83). A value that changes is written inside <c>&lt;span data-live="row:column"&gt;</c>; the live script asks
-/// <see cref="LiveCellList"/> (the same writers, so the same texts) when the machine stream says the machine changed, and replaces only the children of a span whose value differs. The rows, the ticks, the typed search, the sort, the open stacks and the
-/// scroll stay as they are; when the ROWS differ (one came, one went) the script shows <see cref="LiveNotice"/> instead of redrawing.
-/// // stopgap: belongs in base (CODE-07): the base has no live explorer table (told to the base chief, docs/STATE.md).
+/// The words of one live cell of an explorer table (base decision 446, <c>Table.Live</c>): the plain text and, for a state tag, its state. The table writes it into the cell (<see cref="Write"/>) and the watcher sends the same value as
+/// <c>LiveHub.PublishCell</c>, so the first paint and the update are the same words by construction. The base's script sets a cell as text, so a live cell is plain words, never markup (SEC-05).
 /// </summary>
-public static class LiveCells
+public readonly record struct LiveText(string Text, string? State = null)
 {
-    private static readonly Attr DataLive = Attr.Data("live");
-
-    /// <summary>Opens the span of one live cell; <paramref name="row"/> is the key of the row (a made-up shape like <c>c/web-1</c>, never free markup) and <paramref name="column"/> the id of the value.</summary>
-    public static void Open(ref Html h, string row, string column) { h.Open(Tag.Span); h.Set(DataLive, row + ":" + column); }
-
-    public static void Close(ref Html h) => h.Close(Tag.Span);
-}
-
-public delegate void LiveWriter(ref Html h);
-
-/// <summary>The answer of a live part: every live cell of the rows the page shows, each in its span, nothing else. The script compares it with the page by the span's key.</summary>
-public sealed class LiveCellList(LiveWriter write) : IComponent
-{
-    public void Write(ref Html h) { h.Open(Tag.Div); h.Set(Attr.Data("live-values"), "1"); write(ref h); h.Close(Tag.Div); }
-}
-
-/// <summary>
-/// The hook of the script and the notice "list changed, reload" (hidden until the script shows it; it takes no room in the page, so nothing jumps). The data- attributes say where to ask (<paramref name="src"/>, with the same filter as the page),
-/// which stream and which region to follow.
-/// </summary>
-public sealed class LiveNotice(string src, string region, string reload) : IComponent
-{
-    private static readonly Attr DataFeed = Attr.Data("live-feed"), DataSrc = Attr.UrlOf("data-src"), DataStream = Attr.UrlOf("data-stream"), DataRegion = Attr.Data("region");
+    public static readonly LiveText None = new("–");
 
     public void Write(ref Html h)
     {
-        h.Use("p/LiveValues.js");
-        h.Open(Tag.P); h.Class("live-changed"u8); h.Set(DataFeed, "1"); h.Set(DataSrc, src); h.Set(DataStream, LiveNames.StreamMachine); h.Set(DataRegion, region); h.Set(Attr.Role, "status");
+        if (State is null) h.Text(Text); else StateTag.Write(ref h, State, null, Text);
+    }
+
+    /// <summary>The words of a text key with its number in the person's language ("{n}" is replaced), for a cell that is plain text.</summary>
+    public static string Words(ref Html h, string key, long n = 0) => h.Plain(key).Replace("{n}", n.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+
+    /// <summary>The state tag of a stack or a container: the base's state for its kind and the words (with the count of "restarted 3 times").</summary>
+    public static LiveText Tag(ref Html h, DockerApp.Machine.StackTag tag) =>
+        new(Words(ref h, tag.TextKey, tag.Count), tag.Kind switch { "ok" => "ok", "warn" => "warn", "danger" => "blocked", _ => "hidden" });
+}
+
+/// <summary>
+/// The notice "list changed, reload" (base decision 446 sends only values of cells, so a container that came or went is the page's to say): hidden until the stream's event <c>rows</c> carries another number of containers than the page was written
+/// with. It takes no room in the page until it shows (fixed), so nothing jumps.
+/// </summary>
+public sealed class LiveRows(string stream, int containers, string reload) : IComponent
+{
+    private static readonly Attr DataRows = Attr.Data("rows"), DataStream = Attr.UrlOf("data-stream");
+
+    public void Write(ref Html h)
+    {
+        h.Use("p/LiveRows.js");
+        h.Open(Tag.P); h.Class("live-changed"u8); h.Set(DataRows, containers.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Set(DataStream, stream); h.Set(Attr.Role, "status");
         h.Open(Tag.A); h.Set(Attr.Href, reload); h.T("live.changed"); h.Close(Tag.A);
         h.Close(Tag.P);
     }

@@ -92,9 +92,9 @@ public partial class ContainerPageTests
         Assert.Contains("demo_data", overview);                           // its volume
         Assert.Contains("href=\"/containers/demo-web-1?tab=logs\"", overview);   // the tabs are links
         var (logs, _) = await GetAsync(kit, "/containers/demo-web-1?tab=logs", owner.Token);
-        Assert.Contains("<dk-livelog", logs);                              // the live log: the first lines are in the page, so it works without script
+        Assert.Contains("<b-log", logs);                              // the live log: the first lines are in the page, so it works without script
         Assert.Contains("a warning", logs);
-        Assert.Contains("data-level=\"error\"", logs);              // a line of the error stream is an error
+        Assert.Contains("ll-error", logs);              // a line of the error stream is an error
         Assert.Contains("href=\"/api/logs/demo-web-1/download\"", logs);   // the download is a plain link
         var all = logs;
         Assert.Contains("ready &lt;b&gt;now&lt;/b&gt;", all);            // a line is text, never markup

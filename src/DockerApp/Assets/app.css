@@ -449,7 +449,7 @@ b-dropdown.dd { margin-bottom: var(--s3); }
   .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(13) { width: 152px; }
 }
 .t-explorer[data-key="containers-list"] .cl-img { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
-.t-explorer[data-key="containers-list"] .cl-pair { white-space: nowrap; }
+.t-explorer[data-key="containers-list"] [data-live="net"], .t-explorer[data-key="containers-list"] [data-live="disk"] { white-space: nowrap; }
 .t-explorer[data-key="containers-list"] .cl-more { color: var(--text-2); }
 .t-explorer[data-key="containers-list"] td.c-title a { overflow: hidden; text-overflow: ellipsis; }
 .t-explorer[data-key="containers-list"] td:nth-child(13) a { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
@@ -479,8 +479,7 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .ml-recent .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dash > .table-foot-row { font-size: 12px; color: var(--text-2); }   /* the engine's line under the strip of the first page is a small note, not text of the page */
 
-/* value-only live lists (decision 85; stopgap: belongs in base, CODE-07): a live value sits in a span that adds no box of its own; the notice "list changed" is fixed, hidden until the script shows it, and takes no room in the page */
-[data-live] { display: contents; }
+/* the notice "list changed" (the base's live table changes values only, decision 446): fixed, hidden until the script shows it, and takes no room in the page */
 .live-changed { position: fixed; z-index: 55; left: 0; right: 0; bottom: calc(var(--pill-h) + var(--s3) * 2 + env(safe-area-inset-bottom)); margin: 0 auto; width: fit-content; max-width: calc(100% - 2 * var(--s3)); padding: var(--s2) var(--s4); background: var(--text); border-radius: var(--r-m); box-shadow: var(--shadow-2); font-size: var(--text-s); visibility: hidden; }
 .live-changed.on { visibility: visible; }
 .live-changed a { color: var(--bg); font-weight: 600; }
