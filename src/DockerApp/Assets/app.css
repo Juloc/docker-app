@@ -306,6 +306,7 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 /* the explorer tables (decision 424): the foot wraps on a phone */
 .t-explorer .table-foot-row { flex-wrap: wrap; }
 .t-explorer .table-foot-row > :first-child { white-space: nowrap; }
+.t-explorer .table-foot-row > p.muted { flex: 1 1 12rem; min-width: 0; margin: 0; text-align: right; }   /* a long line of the engine (German) wraps instead of leaving the card on a phone */
 
 /* the columns of the explorer tables (decision 84): a fixed width for every column but the title, which takes the rest and ends in dots; the widths include the cell's padding of 24 px, so a date, a number, a state tag or a stack name is never cut at 1440 px.
  * Base gap: a column has no width of its own, the table shares the rest equally. The columns are counted from the title (th.c-title + th + th ...), the check and the action column stand outside the count. */
@@ -428,7 +429,8 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .t-explorer[data-key="containers-list"] .t-acts { --t-slot: 22px; gap: 0; }
 .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(1) { width: auto; }
 .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(2) { width: 84px; }
-.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(4) { width: 84px; }
+.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(4) { width: 112px; }
+.t-explorer[data-key="containers-list"] .table.rich td:nth-child(4) .badge.fixed { width: 102px; }
 .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(5) { width: 46px; }
 .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(6) { width: 56px; }
 .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(7) { width: 38px; }
@@ -466,3 +468,4 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .ml-top li, .ml-recent li { grid-template-columns: minmax(0, 1fr) auto; min-height: 32px; }
 .ml-top b, .ml-recent .when { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text-2); white-space: nowrap; }
 .ml-recent .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash > .table-foot-row { font-size: 12px; color: var(--text-2); }   /* the engine's line under the strip of the first page is a small note, not text of the page */
