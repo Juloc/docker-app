@@ -74,6 +74,15 @@ Version **0.2.0-dev.7** on `dev` (base 2.0.0-dev.35; the test branch `claude/pro
 - Base gaps to hand over (CODE-07): `LogLine` has no source field (a coloured name prefix column is not possible, the name is plain text in the line); `LiveLog` follows one stream only (a merged live view needs it); `DenseTable` (stopgap) hides its action cell on a phone, so the env rows carry their actions in the phone line.
 - Not checked: a real Docker (real networks with many containers, a real `.env` with comments and quotes in the wild, a pause of a container with a health check), the right-click menus, widths between 640 and 1200 px, the env pages without script in a browser (tested by posts only), a person who may only read, `base/tools/check.sh` (not run here: no browser for its walkthrough; `dotnet test` was: only the known PostgreSQL 18 test fails).
 
+## Test branch: schedules "Zeitpläne" and the networks fix (10 Dec, owner's decision 11 of 9 Dec; decision 91)
+
+- `/schedules` (menu place after Updates, under "More" on a phone): explorer table What / When (plain words) / Last run / Next run / State, a schedule's page with its last runs, a form (name, task, stack or container, how often, weekday or day, time), questions for run now and delete, pause and resume as one post. Kinds: clean up unused images (never volumes), look for updates, restart a stack, restart a container, install the updates of a stack (the update window's path: copy, guard, way back; no new major version, only auto-update stacks). Nothing is left out. Details and reasons: decision 91.
+- The clock is `ScheduleWatcher` (every minute) and `ScheduleDesk`; runs are rows of `schedule_runs` (the last 50 of each); the history line says "Zeitplan: <name>" (`who_kind` `schedule`, also as author of a stack version). A run that is late by at most an hour is made up, a later one is skipped. A failed run is a message to the administrators. The time zone is the base's installation zone (`Zones.Default`, unset means UTC): the owner sets it in the settings; no zone is in the code.
+- Tools: `list_schedules`, `run_schedule`, `set_schedule_paused`, `delete_schedule` (dangerous). A model cannot make or change a schedule.
+- Fix: on `/networks` "New network" stood twice (bar and pill); only the pill now.
+- Pictures: `SHOTS_LOCALE=de-DE SHOTS_WAIT=25 SHOTS_WARM=20 dev/cloud-shots.sh <folder> /schedules <schedule page> /networks`; the six schedules and their runs are in `scripts/walkthrough-seed.sql` (times computed from now), the pages in `scripts/walkthrough-pages.txt`.
+- Not checked: a real Docker (a real restart or clean-up at night, a long update through the guard), a real change of the clocks on the server (only the pure rule is tested), the right-click and "⋯" menus with script, a person who may only read (the app has no such role; markup only), widths between 640 and 1200 px, `base/tools/check.sh` (no browser for its walkthrough here), the zone setting of the base (only UTC was run).
+
 ## Open
 
 - The owner adopts the stacks (one by one, or with "Alle übernehmen").
