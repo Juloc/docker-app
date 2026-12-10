@@ -322,6 +322,12 @@ public sealed partial class DockerEngine : IDisposable
     /// <summary>Stops a container: Docker waits <see cref="StopGraceSeconds"/> for it, then kills it. True when it was stopped, false when it was stopped already.</summary>
     public Task<EngineReply<bool>> StopAsync(string nameOrId, CancellationToken ct) => ActAsync(nameOrId, "stop", Query(("t", StopGraceSeconds.ToString())), ct);
 
+    /// <summary>Freezes the processes of a container (the engine's pause): true when it was paused. A container that does not run is refused (409).</summary>
+    public Task<EngineReply<bool>> PauseAsync(string nameOrId, CancellationToken ct) => ActAsync(nameOrId, "pause", "", ct);
+
+    /// <summary>Lets a paused container go on.</summary>
+    public Task<EngineReply<bool>> UnpauseAsync(string nameOrId, CancellationToken ct) => ActAsync(nameOrId, "unpause", "", ct);
+
     public Task<EngineReply<bool>> RestartAsync(string nameOrId, CancellationToken ct) => ActAsync(nameOrId, "restart", Query(("t", StopGraceSeconds.ToString())), ct);
 
     private async Task<EngineReply<bool>> ActAsync(string nameOrId, string verb, string query, CancellationToken ct)

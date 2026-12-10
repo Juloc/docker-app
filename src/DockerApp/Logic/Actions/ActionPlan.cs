@@ -10,7 +10,13 @@ public enum ContainerHealth { Pending, Ok, Failed }
 /// </summary>
 public static class ActionPlan
 {
-    public static readonly string[] Verbs = ["start", "stop", "restart"];
+    public static readonly string[] Verbs = ["start", "stop", "restart", "pause", "unpause"];
+
+    /// <summary>Pause and its way back freeze and thaw one container: they are for a container, never a whole project (decision 88).</summary>
+    public static bool IsPause(string verb) => verb is "pause" or "unpause";
+
+    /// <summary>Whether a scope and a verb go together: a project is started, stopped or restarted, never paused.</summary>
+    public static bool Fits(string scope, string verb) => Scopes.Contains(scope) && Verbs.Contains(verb) && !(scope == "project" && IsPause(verb));
     public static readonly string[] Scopes = ["container", "project"];
 
     /// <summary>How long a container may take to become healthy after it was started.</summary>
@@ -37,6 +43,8 @@ public static class ActionPlan
         "copy" => ["copy"],
         "pull" => ["pull"],
         "create" => ["create"],
+        "pause" => ["pause"],
+        "unpause" => ["unpause"],
         _ => ["stop", "start", "health"],
     };
 
@@ -118,5 +126,5 @@ public static class ActionPlan
 
     /// <summary>A word for the outcome of a refusal or a failure, from a closed set (the page chooses its text from it).</summary>
     public static string Word(string code) => code is "protected" or "not_found" or "busy" or "unreachable" or "timeout" or "cancelled" or "refused" or "bad_answer" or "api_too_old" or "unhealthy" or "failed" or "self_unknown" or "ok"
-        or "container_running" or "in_use" or "predefined" or "name_taken" or "disk_full" or "no_backup_dir" or "copy_failed" or "restore_failed" or "exists" or "expired" or "no_tag" ? code : "other";
+        or "container_running" or "in_use" or "predefined" or "name_taken" or "not_running" or "disk_full" or "no_backup_dir" or "copy_failed" or "restore_failed" or "exists" or "expired" or "no_tag" ? code : "other";
 }

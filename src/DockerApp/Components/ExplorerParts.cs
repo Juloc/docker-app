@@ -31,14 +31,14 @@ public static class RowIds
 
 /// <summary>
 /// Leads the "⋯" menu of a row on: <c>/go/&lt;id&gt;/&lt;what&gt;</c> is a GET that goes to the row's path with a fixed ending (<c>page</c>, <c>restart</c>, <c>stop</c>, <c>remove</c>, <c>pull</c>, <c>copy</c>, <c>delete</c>, <c>versions</c>, <c>run</c>), or a POST of
-/// <c>start</c> that starts the container or the stack. An id this process has not written is 404. Both only lead to a page or a service that asks the permission itself.
+/// <c>start</c> that starts the container or the stack (or of <c>unpause</c> that lets a paused container go on). An id this process has not written is 404. Both only lead to a page or a service that asks the permission itself.
 /// </summary>
 [Page("/go/{id}/{what}", "docker.read", MaxBody = 4096)]
 public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot machine) : Page
 {
     private static readonly Dictionary<string, string> Ends = new()
     {
-        ["page"] = "", ["restart"] = "/confirm/restart", ["stop"] = "/confirm/stop", ["remove"] = "/confirm/remove", ["pull"] = "/confirm/pull", ["copy"] = "/confirm/copy", ["delete"] = "/confirm/delete",
+        ["page"] = "", ["restart"] = "/confirm/restart", ["pause"] = "/confirm/pause", ["stop"] = "/confirm/stop", ["remove"] = "/confirm/remove", ["pull"] = "/confirm/pull", ["copy"] = "/confirm/copy", ["delete"] = "/confirm/delete",
         ["versions"] = "?tab=versions", ["logs"] = "?tab=logs", ["terminal"] = "/terminal", ["edit"] = "/edit", ["remove-db"] = "/remove", ["run"] = "", ["restore"] = "/restore",
     };
 
@@ -63,11 +63,13 @@ public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         if (!c.Allows("docker.write")) return PageResult.From(Error.Forbidden());
-        if (Resolve(c) is not { } path || c.Route("what") != "start") return PageResult.From(Error.NotFound());
+        if (Resolve(c) is not { } path || c.Route("what") is not ("start" or "unpause")) return PageResult.From(Error.NotFound());
         var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var scope = parts is [{ } kind, _] ? kind switch { "containers" => "container", "stacks" => "project", _ => null } : null;
         if (scope is null) return PageResult.From(Error.NotFound());
-        var result = await c.Run(start, new DockerApp.Actions.StartActionInput(scope, "start", parts[1]));
+        var verb = c.Route("what")!;
+        if (verb == "unpause" && scope != "container") return PageResult.From(Error.NotFound());
+        var result = await c.Run(start, new DockerApp.Actions.StartActionInput(scope, verb, parts[1]));
         return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : PageResult.Again(result.Error!);
     }
 

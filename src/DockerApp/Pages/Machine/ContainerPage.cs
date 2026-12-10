@@ -9,7 +9,7 @@ namespace DockerApp.Machine;
 /// <summary>
 /// One container, in tabs that are real links (<c>?tab=</c>, so it works without script): Overview (ports, networks, mounts, the labels of Compose), Logs (the last 200 lines, the newest on top, followed live, a word to look for in the
 /// address), Settings (what it was started with; every value of the environment is dots) and Load (the numbers of the moment and ten minutes of processor). The facts at the side are a live region and the log follows its own stream (DECISIONS 36). Start is one click;
-/// a stop and a restart are asked once on the page of their own (<see cref="ContainerConfirmPage"/>, DECISIONS 67). One service reads the page.
+/// a stop, a pause and a restart are asked once on the page of their own (<see cref="ContainerConfirmPage"/>, DECISIONS 67). One service reads the page.
 /// </summary>
 [Page("/containers/{name}", "docker.read", MaxBody = 4096)]
 public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
@@ -34,7 +34,7 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var name = c.Route("name") ?? "";
-        if (form.Get("do") is "stop" or "restart") return PageResult.Redirect("/containers/" + name + "/confirm/" + form.Get("do"));
+        if (form.Get("do") is "stop" or "restart" or "pause") return PageResult.Redirect("/containers/" + name + "/confirm/" + form.Get("do"));
         var result = await c.Run(start, new StartActionInput("container", form.Get("do"), name));
         return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
     }
@@ -55,7 +55,7 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
             new(TabHref(_name, "load"), "container.tab_load", Current: _tab == "load"),
         };
         // the terminal is a workspace page of its own (decision 77): the tab leads there; it is offered for a running container that may be acted on, to a person who may write
-        if (_canWrite && v.CanAct && v.Row.Running) tabs.Add(new("/containers/" + _name + "/terminal", "container.tab_terminal"));
+        if (_canWrite && v.CanAct && v.Row.State == "running") tabs.Add(new("/containers/" + _name + "/terminal", "container.tab_terminal"));
         page.Add(new Tabs("container.tabs", [.. tabs]) { Small = true });
         var facts = new LiveRegion(LiveNames.RegionContainer, ContainerFactsPart.Address(_name), LiveNames.StreamMachine, ContainerBodies.Facts(v));
         IComponent main = _tab switch
@@ -69,8 +69,10 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
         page.Add(new El(Tag.Div, new El(Tag.Div, main).Class("stack"), new El(Tag.Div, facts).Class("stack").Class("dk-first")).Class("dk-grid"));
         // the actions are the pill (UI-25), the one that fits what the container does now first: a running one is restarted or stopped, a stopped one is started or removed
         if (_canWrite && v.CanAct)
-            page.Add(new ActionBar(null, null, v.Row.Running
-                ? [new LinkButton("/containers/" + _name + "/confirm/restart", "act.restart", ButtonKind.Primary) { IconName = "refresh" }, new LinkButton("/containers/" + _name + "/confirm/stop", "act.stop", ButtonKind.Quiet) { IconName = "power" }]
+            page.Add(new ActionBar(null, null, v.Row.State == "paused"
+                ? [new PostButton("/containers/" + _name, "act.unpause") { Kind = ButtonKind.Primary, Mini = false, IconName = "play", Fields = [("do", "unpause")] }, new LinkButton("/containers/" + _name + "/confirm/stop", "act.stop", ButtonKind.Quiet) { IconName = "power" }]
+                : v.Row.Running
+                ? [new LinkButton("/containers/" + _name + "/confirm/restart", "act.restart", ButtonKind.Primary) { IconName = "refresh" }, new LinkButton("/containers/" + _name + "/confirm/pause", "act.pause", ButtonKind.Quiet) { IconName = "pause" }, new LinkButton("/containers/" + _name + "/confirm/stop", "act.stop", ButtonKind.Quiet) { IconName = "power" }]
                 : [new PostButton("/containers/" + _name, "act.start") { Kind = ButtonKind.Primary, Mini = false, IconName = "bolt", Fields = [("do", "start")] }, new LinkButton("/containers/" + _name + "/confirm/remove", "act.remove", ButtonKind.QuietDanger) { IconName = "trash" }]) { Pill = true });
     }
 }
@@ -109,7 +111,7 @@ public sealed class ContainerConfirmPage(ReadContainer read, StartAction start, 
     {
         _name = c.Route("name") ?? "";
         _verb = c.Route("verb") ?? "";
-        if (_verb is not ("stop" or "restart" or "remove")) { c.Fail(Error.NotFound()); return; }
+        if (_verb is not ("stop" or "restart" or "pause" or "remove")) { c.Fail(Error.NotFound()); return; }
         var result = await c.Run(read, new ContainerIn(_name, "load", null, false));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
@@ -118,7 +120,7 @@ public sealed class ContainerConfirmPage(ReadContainer read, StartAction start, 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var verb = c.Route("verb");
-        if (verb is not ("stop" or "restart" or "remove")) return Answers.Failed(Error.NotFound());
+        if (verb is not ("stop" or "restart" or "pause" or "remove")) return Answers.Failed(Error.NotFound());
         var name = c.Route("name") ?? "";
         var result = verb == "remove" ? await c.Run(remove, new DockerApp.Deploy.ContainerInput(name)) : await c.Run(start, new StartActionInput("container", verb, name));
         return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
@@ -144,7 +146,7 @@ public sealed class ContainerConfirmPage(ReadContainer read, StartAction start, 
             return;
         }
         page.Title("confirm." + _verb + ".title").AddDialog(new ConfirmDialog("confirm." + _verb + ".title", [new Muted(new TWith("confirm." + _verb + ".container", "name", _name))], "act." + _verb,
-            action, back, danger: _verb == "stop", icon: _verb == "stop" ? "power" : Ic.Refresh));
+            action, back, danger: _verb == "stop", icon: _verb == "stop" ? "power" : _verb == "pause" ? "pause" : Ic.Refresh));
     }
 }
 

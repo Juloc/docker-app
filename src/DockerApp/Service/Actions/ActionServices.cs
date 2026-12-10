@@ -5,7 +5,7 @@ using DockerApp.Machine;
 
 namespace DockerApp.Actions;
 
-/// <summary>What to do (<c>start</c>, <c>stop</c> or <c>restart</c>) to what (<c>container</c> or <c>project</c>, by name).</summary>
+/// <summary>What to do (<c>start</c>, <c>stop</c>, <c>restart</c>, and for a container <c>pause</c> or <c>unpause</c>) to what (<c>container</c> or <c>project</c>, by name).</summary>
 public sealed record StartActionInput(string Scope, string Verb, string Target);
 
 /// <summary>The id of a job.</summary>
@@ -28,7 +28,7 @@ public sealed class StartAction(ActionRunner runner) : Service<StartActionInput,
     {
         var v = new Validator();
         if (!ActionPlan.Scopes.Contains(input.Scope ?? "")) v.Fail("scope", Validator.NotValid);
-        if (!ActionPlan.Verbs.Contains(input.Verb ?? "")) v.Fail("verb", Validator.NotValid);
+        if (!ActionPlan.Verbs.Contains(input.Verb ?? "") || ActionPlan.IsPause(input.Verb ?? "") && input.Scope != "container") v.Fail("verb", Validator.NotValid);
         if (!EngineNames.IsPlain(input.Target)) v.Fail("target", Validator.NotValid);
         return v.Error;
     }

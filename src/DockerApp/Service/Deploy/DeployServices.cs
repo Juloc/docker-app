@@ -97,6 +97,24 @@ public sealed class RestartContainer(DeployDesk desk) : Service<ContainerInput, 
     protected override async ValueTask<Result<ActionId>> Run(Call<ContainerInput> c) => await ContainerCalls.Run(desk, c, "restart");
 }
 
+/// <summary>Pauses one running container (decision 88). Nothing is lost and unpause_container is the way back, so it is routine like stop (no Undo mark: the base wants an id, a container has its name).</summary>
+[Tool]
+public sealed class PauseContainer(DeployDesk desk) : Service<ContainerInput, ActionId>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(ContainerInput input) => Checks.Container(input.Name);
+    protected override async ValueTask<Result<ActionId>> Run(Call<ContainerInput> c) => await ContainerCalls.Run(desk, c, "pause");
+}
+
+/// <summary>Lets one paused container go on.</summary>
+[Tool]
+public sealed class UnpauseContainer(DeployDesk desk) : Service<ContainerInput, ActionId>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(ContainerInput input) => Checks.Container(input.Name);
+    protected override async ValueTask<Result<ActionId>> Run(Call<ContainerInput> c) => await ContainerCalls.Run(desk, c, "unpause");
+}
+
 /// <summary>The last lines of one container's log.</summary>
 [Tool]
 public sealed class ContainerLogs(DeployDesk desk) : Service<LogsInput, LogLines>

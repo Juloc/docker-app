@@ -7,7 +7,7 @@ namespace DockerApp.Machine;
 /// The containers list as ONE explorer table (the owner's decisions 1, 2, 5 and 8 of 9 Dec 2026): every value stands under its head (name, image, state, health, uptime, restarts, CPU, RAM and its limit, network, disk, address, ports, stack) and
 /// the nine row actions stand in fixed places (UI-19): Logs, Terminal, Files, View, Edit, Restart, Pause, Stop or Start, Delete. A row that lacks one writes a <see cref="RowAction.Gap"/>; the right-click menu has the same actions. A click on the name
 /// leads to the whole page of the container (decision 9), a port is a link that opens the container on this machine in a new tab (decision 8). A value the app does not know yet is "–".
-/// // TODO (owner's decision 2): "Files" (a file view of the container) and "Pause" (the engine's pause and unpause) do not exist yet; their places are gaps until they do.
+/// // TODO (owner's decision 2): "Files" (a file view of the container) does not exist yet; its place is a gap until it does. Pause and "Weiter" (decision 88) share the place of Pause.
 /// // TODO (owner's decision 1): the columns cannot be hidden by a right click on the head, the base's table has no such thing yet (reported to the base chief, docs/STATE.md).
 /// </summary>
 public static class ContainersTable
@@ -114,7 +114,7 @@ public static class ContainersTable
 
     private static TableMenu<ContainerLine> Menu(bool canWrite) => canWrite
         ? new(Id, MenuItem.Link("container.tab_logs", Go("logs"), "list"), MenuItem.Link("container.tab_terminal", Go("terminal"), "monitor"), MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("stack.tab_edit", Go("edit"), "edit"),
-            MenuItem.Separator(), MenuItem.Link("act.restart", Go("restart"), Ic.Refresh), MenuItem.Link("act.stop", Go("stop"), "power"), MenuItem.Post("act.start", Go("start"), "bolt"),
+            MenuItem.Separator(), MenuItem.Link("act.restart", Go("restart"), Ic.Refresh), MenuItem.Link("act.pause", Go("pause"), "pause"), MenuItem.Post("act.unpause", Go("unpause"), "play"), MenuItem.Link("act.stop", Go("stop"), "power"), MenuItem.Post("act.start", Go("start"), "bolt"),
             MenuItem.Separator(), MenuItem.Link("act.remove", Go("remove"), Ic.Trash, danger: true))
         : new(Id, MenuItem.Link("container.tab_logs", Go("logs"), "list"), MenuItem.Link("row.open", Go("page"), Ic.Eye));
 
@@ -125,12 +125,15 @@ public static class ContainersTable
         var canAct = canWrite && l.CanAct;
         var running = l.Row.Running;
         RowAction.Link(ref h, "/go/", id, "/logs", "container.tab_logs", "list");
-        if (canAct && running) RowAction.Link(ref h, "/go/", id, "/terminal", "container.tab_terminal", "monitor"); else RowAction.Gap(ref h);
+        if (canAct && l.Row.State == "running") RowAction.Link(ref h, "/go/", id, "/terminal", "container.tab_terminal", "monitor"); else RowAction.Gap(ref h);
         RowAction.Gap(ref h);                                                                                  // Files: does not exist yet
         RowAction.Link(ref h, "/go/", id, "/page", "row.open", Ic.Eye);
         if (canAct && l.Adopted) RowAction.Link(ref h, "/go/", id, "/edit", "stack.tab_edit", "edit"); else RowAction.Gap(ref h);
         if (canAct && running) RowAction.Link(ref h, "/go/", id, "/restart", "act.restart", Ic.Refresh); else RowAction.Gap(ref h);
-        RowAction.Gap(ref h);                                                                                  // Pause: no engine call yet
+        // Pause (decision 88): a running container is paused after a question, a paused one goes on with one click; the place is empty for a stopped one
+        if (canAct && l.Row.State == "running") RowAction.Link(ref h, "/go/", id, "/pause", "act.pause", "pause");
+        else if (canAct && l.Row.State == "paused") RowAction.Post(ref h, "/go/", id, "/unpause", "act.unpause", "play", RowKind.Quiet, "do", "unpause", here);
+        else RowAction.Gap(ref h);
         if (!canAct) RowAction.Gap(ref h);
         else if (running) RowAction.Link(ref h, "/go/", id, "/stop", "act.stop", "power", RowKind.Quiet);
         else RowAction.Post(ref h, "/go/", id, "/start", "act.start", "bolt", RowKind.Quiet, "do", "start", here);

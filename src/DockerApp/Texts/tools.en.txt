@@ -33,3 +33,5 @@ close_terminal = Closes a terminal you opened and ends its shell. The recording 
 list_networks = Lists the networks of this machine: name, driver, address range, whether it is internal (no way out) or one of Docker's own, and the names of the containers on it. Read only; no id and no container address is in the answer.
 create_network = Makes a new empty network of the bridge driver; set internal true for a network with no way out. Refused for a name that is taken or that Docker uses itself (bridge, host, none). Answers with an action id.
 remove_network = Removes one network that no container is on. Refused for bridge, host and none, for a network with a container on it and for a protected one. Dangerous: it runs only after the person approved exactly this call; it cannot be freed. Answers with an action id.
+pause_container = Pauses one running container that is not protected: its processes are frozen, its memory stays. Undo with unpause_container. Answers with an action id.
+unpause_container = Lets one paused container go on. Answers with an action id.
