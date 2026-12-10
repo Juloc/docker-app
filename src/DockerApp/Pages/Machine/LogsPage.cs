@@ -9,7 +9,9 @@ public static class LogBodies
     public static IComponent Box(string name, LogsView logs, bool trusted)
     {
         if (logs.Error is { } error) return new Notice("warn", new T(Display.ErrorKey(error)));
-        var live = new LiveLog("livelog.label", logs.Lines, logs.Live ? LiveNames.LogsStream(name, trusted) : null) { DownloadHref = LogDoors.DownloadHref(name) };
+        // the base's LiveLog (decision 447): the first lines in the base's LogLine (level, text, the clock of the line as Docker wrote it)
+        var lines = logs.Lines.Select(l => new Base.Ui.LogLine(LogEvents.Level(l), l.Text, MachineBodies.Clock(l.Time))).ToList();
+        var live = new LiveLog("livelog.label", lines) { Stream = logs.Live ? LiveNames.LogsStream(name, trusted) : null, DownloadHref = LogDoors.DownloadHref(name) };
         return new El(Tag.Section, live).Class("panel").Class("table-panel");
     }
 }

@@ -8,8 +8,12 @@ namespace DockerApp;
 public static class LiveNames
 {
     public const string StreamTerminal = "/api/live/terminal/{id}";
-    public const string Machine = "machine", StreamMachine = "/api/live/machine", StreamLogs = "/api/live/logs/{name}", StreamLogsAll = "/api/live/logs-all/{name}", StreamAction = "/api/live/action/{id}", StreamBatch = "/api/live/batch/{id}", StreamInstall = "/api/live/install/{id}", StreamUpdate = "/api/live/update/{id}";
-    public const string RegionMachine = "machine", RegionStack = "stack", RegionContainer = "cload", RegionContainerLoad = "cmain", RegionAction = "action", RegionBatch = "batch", RegionInstall = "install", RegionUpdate = "update", RegionContainersList = "lv-containers", RegionStacksList = "lv-stacks";
+    public const string Machine = "machine", StreamMachine = "/api/live/machine", StreamContainerCells = "/api/live/cells/containers", StreamStackCells = "/api/live/cells/stacks", StreamLogs = "/api/live/logs/{name}", StreamLogsAll = "/api/live/logs-all/{name}", StreamAction = "/api/live/action/{id}", StreamBatch = "/api/live/batch/{id}", StreamInstall = "/api/live/install/{id}", StreamUpdate = "/api/live/update/{id}";
+    public const string RegionMachine = "machine", RegionStack = "stack", RegionContainer = "cload", RegionContainerLoad = "cmain", RegionAction = "action", RegionBatch = "batch", RegionInstall = "install", RegionUpdate = "update";
+
+    /// <summary>The topic of the live cells of a list (base decision 446): one per list and language, because the words of a cell are written in the person's language and a listener keeps at most 64 events (<see cref="LiveHub"/>).</summary>
+    public static string CellsTopic(string list, string language) => "cells:" + list + ":" + language;
+    public static readonly string[] Languages = ["de", "en"];
 
     public static string TerminalTopic(string id) => "terminal:" + id;
     public static string TerminalStream(string id) => "/api/live/terminal/" + id;
@@ -33,8 +37,6 @@ public static class LiveNames
         hub.PublishRegion(Machine, RegionStack);
         hub.PublishRegion(Machine, RegionContainer);
         hub.PublishRegion(Machine, RegionContainerLoad);
-        hub.PublishRegion(Machine, RegionContainersList);
-        hub.PublishRegion(Machine, RegionStacksList);
     }
 }
 

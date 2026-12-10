@@ -121,6 +121,9 @@ public static class DockerAppHost
         app.MapLogDoors();      // GET /api/logs/{name}/download: the recent log as a file (a raw door, LogDoors.Doors)
         // the live pages (DECISIONS 36): the machine, the log of one container, one action; each stream is guarded like a page
         app.MapLiveStream(LiveNames.StreamMachine, "docker.read", _ => LiveNames.Machine);
+        // the values of the lists' cells, in the person's language (CellWatcher)
+        app.MapLiveStream(LiveNames.StreamContainerCells, "docker.read", c => LiveNames.CellsTopic("containers", c.Language), []);
+        app.MapLiveStream(LiveNames.StreamStackCells, "docker.read", c => LiveNames.CellsTopic("stacks", c.Language), []);
         app.MapLiveStream(LiveNames.StreamLogs, "docker.read", c => LiveNames.LogsTopic(c["name"]), [LiveValue.Check("name", EngineNames.IsPlain, optional: false)]);
         // the same lines for a person who may read the logs of protected containers: a topic of its own (docker.write), see LogFeed
         app.MapLiveStream(LiveNames.StreamLogsAll, "docker.write", c => LiveNames.LogsTopic(c["name"], trusted: true), [LiveValue.Check("name", EngineNames.IsPlain, optional: false)]);

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Json;
 using DockerApp.Machine;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,19 +19,6 @@ public class LiveLogTests
         Assert.Equal("warn", LogEvents.Level(new LogLine("t", false, "level=WARN")));
         Assert.Equal("info", LogEvents.Level(new LogLine("t", false, "GET /errors 200")));
         Assert.Equal("info", LogEvents.Level(new LogLine("t", false, "")));
-    }
-
-    [Fact]
-    public void The_event_is_json_with_the_time_the_text_and_the_level_and_markup_is_escaped()
-    {
-        var json = LogEvents.Json(new LogLine("2026-12-03T10:00:01.000000000Z", false, "WARN <b>\"x\"</b> & more\u2028"));
-        using var doc = JsonDocument.Parse(json);
-        Assert.Equal(["t", "text", "level"], doc.RootElement.EnumerateObject().Select(p => p.Name).ToArray());
-        Assert.Equal("2026-12-03T10:00:01.000000000Z", doc.RootElement.GetProperty("t").GetString());
-        Assert.Equal("WARN <b>\"x\"</b> & more\u2028", doc.RootElement.GetProperty("text").GetString());
-        Assert.Equal("warn", doc.RootElement.GetProperty("level").GetString());
-        Assert.DoesNotContain("<", json);                                   // never a tag on the wire, so a script that set it as markup would still get none
-        Assert.DoesNotContain("\n", json);                                  // one SSE line
     }
 
     [Fact]
@@ -82,20 +68,20 @@ public class LiveLogTests
         Assert.Contains("<option value=\"demo-web-1\" selected", page);
         Assert.Contains("<option value=\"demo-db-1\"", page);
         Assert.DoesNotContain("value=\"hand-made\"", page);                           // not ours to show
-        Assert.Contains("<dk-livelog", page);
-        Assert.Contains("<li class=\"dk-lg-line\"", page);                           // the first lines are in the page
+        Assert.Contains("<b-log", page);                                              // the base's live log
+        Assert.Contains("class=\"logv\"", page);                                      // the first lines are in the page
         Assert.Contains("ready &lt;b&gt;now&lt;/b&gt;", page);                       // a line is text, never markup
         Assert.DoesNotContain("ready <b>now</b>", page);
         Assert.Contains("href=\"/api/logs/demo-web-1/download\"", page);              // the download is a plain link
         Assert.Contains("href=\"/containers/demo-web-1/terminal\"", page);            // the terminal beside the log (the owner may write)
         Assert.Contains("data-stream=\"/api/live/logs-all/demo-web-1\"", page);        // a person who may write listens to the stream that carries protected logs too
-        Assert.Contains("/p/LiveLog", page);                                          // the script and the style of the part are linked
+        Assert.Contains("c/LiveLog", page);                                           // the script of the base's part is linked
         var counts = response.Headers.GetValues("X-Base-Counts").Single();
         Assert.Matches(@"calls=[0-3], trips=[0-3],", counts);
 
         var (start, startResponse) = await GetAsync(kit, "/logs", owner.Token);        // no container named: one is chosen
         Assert.Equal(HttpStatusCode.OK, startResponse.StatusCode);
-        Assert.Contains("<dk-livelog", start);
+        Assert.Contains("<b-log", start);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/logs?c=nope", owner.Token)).Response.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/logs?c=hand-made", owner.Token)).Response.StatusCode);
         Assert.Contains("href=\"/logs\"", (await GetAsync(kit, "/stacks", owner.Token)).Body);   // the place in the menu
@@ -153,10 +139,10 @@ public class LiveLogTests
         limit.CancelAfter(TimeSpan.FromSeconds(10));
         while (got.Count < 3) got.Add(await mine.Reader.ReadAsync(limit.Token));
         Assert.All(got, e => Assert.Equal("log", e.Name));
-        var lines = got.Select(e => JsonSerializer.Deserialize<LogEvent>(e.Data)!).ToList();
-        Assert.Equal(["ready <b>now</b> 1", "a warning ", "live line"], lines.Select(l => l.Text));
-        Assert.Equal(["info", "error", "info"], lines.Select(l => l.Level));
-        Assert.Equal(lines.Select(l => l.T).Order(StringComparer.Ordinal), lines.Select(l => l.T));       // in the order Docker wrote them
+        var lines = got.Select(e => System.Text.Json.JsonDocument.Parse(e.Data).RootElement).ToList();
+        Assert.Equal(["ready <b>now</b> 1", "a warning ", "live line"], lines.Select(l => l.GetProperty("text").GetString()));
+        Assert.Equal(["info", "error", "info"], lines.Select(l => l.GetProperty("level").GetString()));
+        Assert.All(lines, l => Assert.Matches(@"^\d\d:\d\d:\d\d$", l.GetProperty("t").GetString()));      // the clock of the line, as Docker wrote it (UTC)
         Assert.False(trusted.Reader.TryRead(out _));                                  // what a person who may read protected logs gets goes to their own topic only
     }
 }

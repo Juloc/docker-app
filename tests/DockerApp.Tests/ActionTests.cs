@@ -226,7 +226,7 @@ public class ActionTests
         await Page("/containers/nope", HttpStatusCode.NotFound);
         await Page("/actions/" + new string('0', 32), HttpStatusCode.NotFound);
         await Page("/actions/not-an-id", HttpStatusCode.NotFound);
-        Assert.Contains("<dk-livelog", container);                                                  // the log is the live log; it follows its own stream, not a region
+        Assert.Contains("<b-log", container);                                                  // the log is the live log; it follows its own stream, not a region
         Assert.Contains("data-stream=\"/api/live/logs", container);
         Assert.Contains("href=\"/api/logs/demo-web-1/download\"", container);
         // the parts the live regions ask for answer on their own

@@ -39,38 +39,28 @@ public static class StacksTable
 
     private static void Hint(ref Html h, string? key) { if (key is not null) { h.Open(Tag.Span); h.Class("stk-hint"u8); h.T(key); h.Close(Tag.Span); } }
 
-    /// <summary>The values of a row that change while the page is open (the ids of <c>data-live</c>).</summary>
-    public static readonly string[] LiveColumns = ["state", "containers", "cpu", "ram", "hint"];
+    /// <summary>The live keys of this list (its own stream: a container is a row of the containers list too, with the same row id, and its words there are not the same).</summary>
+    public static readonly string[] LiveKeys = ["state", "containers", "cpu", "ram"];
 
-    /// <summary>The row key in <c>data-live</c>: a stack or, under it, one of its containers (a stack may be named like a container).</summary>
-    public static string LiveKey(StackEntry e) => e.Kid is { } k ? "c/" + k.Row.Name : "s/" + e.Stack.Name;
+    /// <summary>The id of a row in the live stream: what the table writes as <c>data-id</c> (the id of its menu and panel).</summary>
+    public static string LiveId(StackEntry e) => Id(e).ToString();
 
     /// <summary>
-    /// One live cell, written ONLY here: the table writes it into its row and <see cref="StacksLivePart"/> writes it again for the live update, so the text of both is the same by construction.
-    /// // stopgap: belongs in base (CODE-07): the base has no live explorer table; see <see cref="LiveCells"/>.
+    /// The words of one live cell, made ONLY here: the table writes them into its row and the watcher (<see cref="DockerApp.CellWatcher"/>) publishes the same value, so the text of both is the same by construction (base decision 446).
     /// </summary>
-    public static void LiveCell(ref Html h, string col, StackEntry e)
+    public static LiveText Cell(ref Html h, string key, StackEntry e)
     {
-        switch (col)
+        switch (key)
         {
-            case "state": StackTags.Write(ref h, e.Kid?.Tag ?? e.Stack.Tag); break;
-            case "containers":
-                if (e.Kid is { } k) h.T(Display.HealthKey(k.Row.Health));
-                else { h.Num(e.Stack.Running); h.Text("/"); h.Num(e.Stack.Total); }
-                break;
-            case "cpu": if (e.Kid is { } c) { if (c.Load is null) h.Text("–"); else h.Text(Fmt.Percent(ref h, c.Cpu)); } else h.Text(Fmt.Percent(ref h, e.Stack.Cpu)); break;
-            case "ram": if (e.Kid is { } r) { if (r.Load is null) h.Text("–"); else h.Text(Fmt.Bytes(ref h, r.Load.MemUsed)); } else h.Text(Fmt.Bytes(ref h, e.Stack.Mem)); break;
-            case "hint": Hint(ref h, e.Kid is { } q ? q.Hint : e.Stack.Hint); break;
-            default: throw new ArgumentOutOfRangeException(nameof(col), col, "not a live column");
+            case "state": return LiveText.Tag(ref h, e.Kid?.Tag ?? e.Stack.Tag);
+            case "containers": return e.Kid is { } k ? new(LiveText.Words(ref h, Display.HealthKey(k.Row.Health))) : new(Fmt.Number(ref h, e.Stack.Running, 0) + "/" + Fmt.Number(ref h, e.Stack.Total, 0));
+            case "cpu": return e.Kid is { } c ? c.Load is null ? LiveText.None : new(Fmt.Percent(ref h, c.Cpu)) : new(Fmt.Percent(ref h, e.Stack.Cpu));
+            case "ram": return e.Kid is { } r ? r.Load is null ? LiveText.None : new(Fmt.Bytes(ref h, r.Load.MemUsed)) : new(Fmt.Bytes(ref h, e.Stack.Mem));
+            default: throw new ArgumentOutOfRangeException(nameof(key), key, "not a live column");
         }
     }
 
-    private static void Live(ref Html h, string col, StackEntry e)
-    {
-        LiveCells.Open(ref h, LiveKey(e), col);
-        LiveCell(ref h, col, e);
-        LiveCells.Close(ref h);
-    }
+    private static void Live(ref Html h, string key, StackEntry e) => Cell(ref h, key, e).Write(ref h);
 
     /// <summary>The columns. <paramref name="foldHref"/> is the address a chevron leads to (the list with this stack opened or closed), <paramref name="isOpen"/> says which are open.</summary>
     private static Column<StackEntry>[] Columns(Func<string, string> foldHref, Func<string, bool> isOpen, string host) =>
@@ -85,13 +75,13 @@ public static class StacksTable
             if (e.Stack.Name == StackMath.Apps) h.T("stack.apps"); else h.Text(e.Stack.Name);
             h.Close(Tag.A);
         }) { SortKey = "name" },
-        new("col.state", static (ref Html h, StackEntry e) => Live(ref h, "state", e)) { Hideable = true, State = true, SortKey = "state" },
+        new("col.state", static (ref Html h, StackEntry e) => Live(ref h, "state", e)) { LiveKey = "state", Hideable = true, State = true, SortKey = "state" },
         new("col.kind", static (ref Html h, StackEntry e) => { if (e.Kid is { } k) Mono(ref h, NameTag(k.Row.Image)); else h.T(KindKey(e.Stack.Kind)); }) { Hideable = true, From = ColumnFrom.M, SortKey = "kind" },
-        new("col.containers", static (ref Html h, StackEntry e) => Live(ref h, "containers", e)) { Hideable = true, SortKey = "containers" },
-        new("col.cpu", static (ref Html h, StackEntry e) => Live(ref h, "cpu", e)) { Hideable = true, End = true, From = ColumnFrom.Xl, PhoneHide = true, SortKey = "cpu" },
-        new("col.ram", static (ref Html h, StackEntry e) => Live(ref h, "ram", e)) { Hideable = true, End = true, From = ColumnFrom.Xl, PhoneHide = true, SortKey = "ram" },
+        new("col.containers", static (ref Html h, StackEntry e) => Live(ref h, "containers", e)) { LiveKey = "containers", Hideable = true, SortKey = "containers" },
+        new("col.cpu", static (ref Html h, StackEntry e) => Live(ref h, "cpu", e)) { LiveKey = "cpu", Hideable = true, End = true, From = ColumnFrom.Xl, PhoneHide = true, SortKey = "cpu" },
+        new("col.ram", static (ref Html h, StackEntry e) => Live(ref h, "ram", e)) { LiveKey = "ram", Hideable = true, End = true, From = ColumnFrom.Xl, PhoneHide = true, SortKey = "ram" },
         new("col.update", static (ref Html h, StackEntry e) => { if (e.Kid is null) new UpdateHint(e.Stack.Update).Write(ref h); }) { Hideable = true, From = ColumnFrom.L, PhoneHide = true },
-        new("col.hint", static (ref Html h, StackEntry e) => Live(ref h, "hint", e)) { Hideable = true, From = ColumnFrom.L },
+        new("col.hint", static (ref Html h, StackEntry e) => Hint(ref h, e.Kid is { } q ? q.Hint : e.Stack.Hint)) { Hideable = true, From = ColumnFrom.L },
         new("col.address", (ref Html h, StackEntry e) =>
         {
             if (e.Kid is { } k) { PortLink(ref h, k.Row, host); return; }
@@ -133,7 +123,7 @@ public static class StacksTable
             LabelKey = "stacks.label", Explorer = true, Key = "stacks-list", Head = head, Foot = foot, Sort = sort, Empty = empty,
             Children = e => e.Kid is null && open.Contains(e.Stack.Name) && e.Stack.Kids is { Count: > 0 } kids ? [.. kids.Select(k => new StackEntry(e.Stack, k))] : null,
             Panel = new TablePanel<StackEntry>("/panels/stacks/", "", Id) { IsOpen = e => Id(e) == panel, Has = static e => e.Kid is null },
-            RowMenu = Menu(canWrite),
+            RowMenu = Menu(canWrite), Live = new TableLive<StackEntry>(LiveNames.StreamStackCells, LiveId),
             Actions = (ref Html h, StackEntry e) => Slots(ref h, e, canWrite, here),
         };
 }
