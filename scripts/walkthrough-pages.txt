@@ -91,3 +91,6 @@
 # the terminal (slice 9): the page of a container (without Docker it says so) and the settings (a recording is walked by the tests: its address needs a session id)
 /containers/shop-api-1/terminal
 /settings/terminal
+# the logs (decision 86): the chooser with the first container that runs, and one chosen
+/logs
+/logs?c=demo-web-1

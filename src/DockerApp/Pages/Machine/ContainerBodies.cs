@@ -250,16 +250,8 @@ public static class ContainerBodies
 
     // ------------------------------------------------------------------ the log
 
-    /// <summary>The level of a log line as a short word and a class: the error stream is an error; else a word of the line ("ERROR", "WARN") says it; else none.</summary>
-    public static (string Class, string Word) Level(LogLine l)
-    {
-        // a word that programs write for a level (upper case, or level=error, or in brackets); a plain word in a request line ("/errors") is no level
-        var t = l.Text;
-        if (l.Err || t.Contains("ERROR", StringComparison.Ordinal) || t.Contains("FATAL", StringComparison.Ordinal) || t.Contains("FEHLER", StringComparison.Ordinal) || t.Contains("PANIC", StringComparison.Ordinal)
-            || t.Contains("level=error", StringComparison.OrdinalIgnoreCase) || t.Contains("[error]", StringComparison.OrdinalIgnoreCase) || t.Contains("[err]", StringComparison.OrdinalIgnoreCase)) return ("e", "ERROR");
-        if (t.Contains("WARN", StringComparison.Ordinal) || t.Contains("level=warn", StringComparison.OrdinalIgnoreCase) || t.Contains("[warn", StringComparison.OrdinalIgnoreCase)) return ("w", "WARN");
-        return ("x", "");
-    }
+    /// <summary>The level of a log line as a short word and a class (the rule is <see cref="LogEvents.Level"/>).</summary>
+    public static (string Class, string Word) Level(LogLine l) => LogEvents.Level(l) switch { "error" => ("e", "ERROR"), "warn" => ("w", "WARN"), _ => ("x", "") };
 
     /// <summary>The last lines of a log, the newest on top, in a box of a fixed height (nothing moves when it fills, SHELL-02). Text is encoded; a line is never markup.</summary>
     public static IComponent Log(string name, LogsView logs, string? query)

@@ -8,7 +8,7 @@ namespace DockerApp.Machine;
 
 /// <summary>
 /// One container, in tabs that are real links (<c>?tab=</c>, so it works without script): Overview (ports, networks, mounts, the labels of Compose), Logs (the last 200 lines, the newest on top, followed live, a word to look for in the
-/// address), Settings (what it was started with; every value of the environment is dots) and Load (the numbers of the moment and ten minutes of processor). The facts at the side and the log are live regions (DECISIONS 36). Start is one click;
+/// address), Settings (what it was started with; every value of the environment is dots) and Load (the numbers of the moment and ten minutes of processor). The facts at the side are a live region and the log follows its own stream (DECISIONS 36). Start is one click;
 /// a stop and a restart are asked once on the page of their own (<see cref="ContainerConfirmPage"/>, DECISIONS 67). One service reads the page.
 /// </summary>
 [Page("/containers/{name}", "docker.read", MaxBody = 4096)]
@@ -17,7 +17,6 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
     private ContainerPageView? _view;
     private bool _canWrite;
     private string _name = "", _tab = "overview";
-    private string? _query;
     private bool _fromStack;
 
     public override async ValueTask Load(PageContext c)
@@ -26,8 +25,7 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
         _canWrite = c.Allows("docker.write");
         _tab = ContainerIn.ParseTab(c.Query("tab"));
         _fromStack = c.Query("from") == "stack";
-        _query = _tab == "logs" && c.Query("q") is { Length: > 0 and <= 80 } q ? q : null;
-        var result = await c.Run(read, new ContainerIn(_name, _tab, _query, _canWrite));
+        var result = await c.Run(read, new ContainerIn(_name, _tab, null, _canWrite));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
     }
@@ -62,9 +60,7 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
         var facts = new LiveRegion(LiveNames.RegionContainer, ContainerFactsPart.Address(_name), LiveNames.StreamMachine, ContainerBodies.Facts(v));
         IComponent main = _tab switch
         {
-            "logs" => new El(Tag.Section,
-                new ListBar("/containers/" + _name, _query, "container.logs_search", [("tab", "logs")], null),
-                new LiveRegion(LiveNames.RegionLogs, ContainerLogsPart.Address(_name, _query), LiveNames.LogsStream(_name), ContainerBodies.Log(_name, v.Logs ?? LogsView.None, _query))).Class("panel").Class("table-panel"),
+            "logs" => LogBodies.Box(_name, v.Logs ?? LogsView.None, _canWrite),
             "settings" => ContainerBodies.SettingsTab(v),
             "load" => new LiveRegion(LiveNames.RegionContainerLoad, ContainerFactsPart.Address(_name, main: true), LiveNames.StreamMachine, ContainerBodies.LoadTab(v)),
             _ => ContainerBodies.OverviewTab(v),
@@ -97,28 +93,6 @@ public sealed class ContainerFactsPart(ReadContainer read) : Part
     }
 
     public override IComponent Define() => _main ? ContainerBodies.LoadTab(_view!) : ContainerBodies.Facts(_view!);
-}
-
-/// <summary>The log of a container on its own address; <c>q</c> keeps the lines with that word.</summary>
-[Part("/parts/containers/{name}/logs", "docker.read")]
-public sealed class ContainerLogsPart(ReadLogs readLogs) : Part
-{
-    private LogsView _logs = LogsView.None;
-    private string _name = "";
-    private string? _query;
-
-    public static string Address(string name, string? query = null) => "/parts/containers/" + name + "/logs" + (string.IsNullOrWhiteSpace(query) ? "" : "?q=" + Uri.EscapeDataString(query));
-
-    public override async ValueTask Load(PageContext c)
-    {
-        _name = c.Route("name") ?? "";
-        _query = c.Query("q") is { Length: > 0 and <= 80 } q ? q : null;
-        var logs = await c.Run(readLogs, new LogsIn(_name, c.Allows("docker.write")));
-        if (!logs.Ok) { c.Fail(logs.Error!); return; }
-        _logs = ReadContainer.Filter(logs.Value, _query);
-    }
-
-    public override IComponent Define() => ContainerBodies.Log(_name, _logs, _query);
 }
 
 /// <summary>

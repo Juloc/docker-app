@@ -12,6 +12,8 @@
     <EmbeddedResource Include="Assets\app.css" LogicalName="assets/app.css" />
     <!-- the files beside a page or a part of the app (Pages/Items/ItemsPage.css, ItemsPage.js): found by the name of the class and linked exactly when that page is shown (design 5.2) -->
     <EmbeddedResource Include="Pages\**\*.css;Pages\**\*.js" LogicalName="assets/p/%(Filename)%(Extension)" />
+    <!-- the same for a part of the app that a page uses through h.Use("p/LiveLog.js") (Components/LiveLog.css, LiveLog.js) -->
+    <EmbeddedResource Include="Components\*.css;Components\*.js" LogicalName="assets/p/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\base\src\Base.Ui\Base.Ui.csproj" />

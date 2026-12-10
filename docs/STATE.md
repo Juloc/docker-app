@@ -54,6 +54,14 @@ Version **0.2.0-dev.7** on `dev` (base 2.0.0-dev.35; the test branch `claude/pro
 - Not checked: the walkthrough, the right-click menu with script, a person who may only read (tested by the markup only), widths between 640 and 1300 px (below 1200 px the table drops columns by the base's breakpoints), real Docker (a stopped container's address, a host-network container).
 - Look fix of 2026-12-10 (owner: "komplett verbuggt"): all fourteen columns stay, each with a real width and 16 px between cells; when the card is narrower the TABLE scrolls inside the card, the name sticks left and the nine action places right (stopgap in `app.css`, last containers block; base gap: no sticky columns and `.t-explorer .table-wrap` clips; to hand to base, CODE-07). Values: "410 MB / 512 MB", "↓ 26 kB/s ↑ 11 kB/s" (disk with the same arrows), a single "–"; health is a tag in every state ("Keine Prüfung" neutral); the German tag text `state.tag.unhealthy` and `strip.unhealthy` are German now. The sort mark of a right-aligned head stands left of the word (stopgap, base gap). `dev/cloud-shots.sh` takes `SHOTS_WIDE=1` (1920 px) and `SHOTS_SCROLL=1` (a sideways-scrolling table also shown scrolled).
 
+## Test branch: live logs and the place "Logs" (10 Dec, owner's decision 10 of 9 Dec, decision 86)
+
+- `/logs` (menu place after Containers; on a phone under "More") is a container chooser and the live log of that container, with the terminal link beside it for a person who may write; the Logs tab of a container uses the same part. Lines come as the event `log` (JSON `t`, `text`, `level`), follow only at the end, Pause counts the waiting lines, search filters in the page, the times switch is remembered, Download is a plain link to `/api/logs/{name}/download` (the last up to 10000 lines, `text/plain` attachment).
+- Stopgap to hand to the base (CODE-07, base decision 447): `Components/LiveLog.cs`, `.js`, `.css` in exactly the base's shape (`new LiveLog(labelKey, firstLines, stream)`, `Max`, `DownloadHref`); swapping is a rename. The raw door of the download (`LogDoors`) is the app's; the base may offer one for a text attachment.
+- Changed behaviour: the container's Logs tab no longer redraws a region and has no `?q=` in its address (the search is in the part, in the page); the part `/parts/containers/{name}/logs` is gone. A feed of a person who may write has its own stream `/api/live/logs-all/{name}`.
+- `dev/fake_docker.py` writes a line every second per followed log when `FAKE_DOCKER_TICK=1` (a few warnings and errors), for the pictures and a look in the browser.
+- Not checked: a real Docker (a container that writes much, a log of 10000 lines), the right-click menu, a person who may only read (the app has no such role: tested with a member who has no permission), widths between 640 and 1200 px.
+
 ## Open
 
 - The owner adopts the stacks (one by one, or with "Alle übernehmen").
