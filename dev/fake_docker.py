@@ -134,9 +134,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _stats(self, n):
         return {"read": "2026-12-03T10:00:00Z", "secret": SECRET,
-                "cpu_stats": {"cpu_usage": {"total_usage": 1050000}, "system_cpu_usage": 11000000, "online_cpus": 2},
+                "cpu_stats": {"cpu_usage": {"total_usage": 1000000 + 50000 * (1 + int(time.time() / 4) % 6)}, "system_cpu_usage": 11000000, "online_cpus": 2},
                 "precpu_stats": {"cpu_usage": {"total_usage": 1000000}, "system_cpu_usage": 10000000, "online_cpus": 2},
-                "memory_stats": {"usage": (150 + 40 * n) * 2 ** 20, "limit": MEM_LIMIT.get(n, 8 * 2 ** 30), "stats": {"inactive_file": 100 * 2 ** 20}},
+                "memory_stats": {"usage": (150 + 40 * n + 7 * (int(time.time() / 4) % 9)) * 2 ** 20, "limit": MEM_LIMIT.get(n, 8 * 2 ** 30), "stats": {"inactive_file": 100 * 2 ** 20}},
                 # the counters grow with the clock, so two looks have a rate (a container n moves about n * 3 kB a second)
                 "networks": {"eth0": {"rx_bytes": 1000 * n + int(time.time() * 3000 * n), "tx_bytes": 500 * n + int(time.time() * 1200 * n)}, "eth1": {"rx_bytes": 1, "tx_bytes": 2}},
                 "blkio_stats": {"io_service_bytes_recursive": [{"major": 8, "minor": 0, "op": "read", "value": 4096 * n + int(time.time() * 700 * n)}, {"major": 8, "minor": 0, "op": "Write", "value": 1024 * n + int(time.time() * 90 * n * n)}, {"op": "Total", "value": 5}]}}
