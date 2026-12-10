@@ -14,7 +14,7 @@ public sealed record CatalogHint(CatalogKind Kind, string? AppId, string? Curren
 /// <summary>One container as the app shows it: fixed fields only (never the environment, the mounts or the command).</summary>
 public sealed record ContainerRow(
     string Id, string Name, string? Stack, string? Service, string? App, string? Image, string State, bool Running, string Health, int ExitCode, bool OomKilled, int Restarts,
-    DateTimeOffset? StartedAt, IReadOnlyList<string> Fingerprints, string? Version, CatalogHint Catalog, string? ImageId = null, IReadOnlyList<PortMap>? Ports = null, IReadOnlyList<string>? Volumes = null)
+    DateTimeOffset? StartedAt, IReadOnlyList<string> Fingerprints, string? Version, CatalogHint Catalog, string? ImageId = null, IReadOnlyList<PortMap>? Ports = null, IReadOnlyList<string>? Volumes = null, string? Ip = null, long MemLimit = 0)
 {
     /// <summary>Nothing to look at: it runs and is not unhealthy, or it was stopped on purpose (exit code 0). A crash, an out-of-memory kill, a restart loop, a pause and an unhealthy check are to be looked at.</summary>
     public bool Fine => !OomKilled && Health != "unhealthy" && (State == "running" || State == "exited" && ExitCode == 0);
@@ -25,7 +25,7 @@ public sealed record StackView(string Name, IReadOnlyList<ContainerRow> Containe
 public sealed record EngineInfo(string? DockerVersion, string? DockerApi);
 
 /// <summary>What the status strip says of the machine's stores: its name, the images (count and size) and the volumes with their sizes. Read slowly (Docker's disk count takes long), so it may be older than the rest.</summary>
-public sealed record StorageView(string? Machine, int Images, long ImageBytes, IReadOnlyList<VolumeSummary> Volumes, IReadOnlyList<ImageFacts>? ImageList = null, DateTimeOffset? At = null)
+public sealed record StorageView(string? Machine, int Images, long ImageBytes, IReadOnlyList<VolumeSummary> Volumes, IReadOnlyList<ImageFacts>? ImageList = null, DateTimeOffset? At = null, long ContainerBytes = 0, long CacheBytes = 0)
 {
     public long VolumeBytes => Volumes.Where(v => v.Size > 0).Sum(v => v.Size);
 }
