@@ -16,8 +16,8 @@ public static class StackHints
         return colon > name.LastIndexOf('/') && colon >= 0 ? name[(colon + 1)..] : null;
     }
 
-    /// <summary>The image has no fixed version: no tag, or <c>latest</c>.</summary>
-    public static bool Floating(string? image) => image is { Length: > 0 } && TagOf(image) is null or "latest";
+    /// <summary>The image has no fixed version: no tag, or <c>latest</c>, and no fingerprint that pins it (a reference with <c>@sha256:</c> is fixed to one build).</summary>
+    public static bool Floating(string? image) => image is { Length: > 0 } && !image.Contains("@sha256:", StringComparison.Ordinal) && TagOf(image) is null or "latest";
 
     /// <summary>The image is a build of a branch under work (a tag with <c>dev</c> in it, as <c>0.2.0-dev.7</c>).</summary>
     public static bool DevBuild(string? image) => TagOf(image) is { } t && t.Contains("dev", StringComparison.OrdinalIgnoreCase);
