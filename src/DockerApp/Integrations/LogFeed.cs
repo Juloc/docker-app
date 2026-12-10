@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Base.Web;
 using DockerApp.Docker;
+using DockerApp.Machine;
 
 namespace DockerApp;
 
@@ -15,13 +16,13 @@ public sealed record LogsView(string? Error, IReadOnlyList<LogLine> Lines, bool 
 
 /// <summary>
 /// The logs of the containers a person is looking at. While a container's page is open (a live stream is listening, or the page was asked for in the last minute) one follower follows the log and keeps the last 200
-/// lines in memory; a changed log tells the live page (<see cref="LiveNames.RegionLogs"/>). At most two followers run (the same limit as before: Docker is asked for two live streams at most); a third page shows the last lines and no more. A follower with nobody listening ends by itself,
+/// lines in memory; each new line is published as the event <c>log</c> on the container's topic (<see cref="LogEvents"/>, base decision 447), so a page that follows it appends the line. At most two followers run (the same limit as before: Docker is asked for two live streams at most); a third page shows the last lines and no more. A follower with nobody listening ends by itself,
 /// and nothing is written anywhere (DECISIONS 36).
 /// </summary>
 public sealed class LogFeed(DockerAccess docker, LiveHub hub, TimeProvider time, ILogger<LogFeed> log) : IDisposable
 {
     public const int Keep = 200, First = 100, MaxFollowers = 2;
-    private static readonly TimeSpan Idle = TimeSpan.FromSeconds(60), Beat = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan Idle = TimeSpan.FromSeconds(60), Beat = TimeSpan.FromSeconds(5);
 
     private sealed class Feed(string name, bool trusted)
     {
@@ -31,7 +32,8 @@ public sealed class LogFeed(DockerAccess docker, LiveHub hub, TimeProvider time,
         public readonly List<LogLine> Lines = [];
         public readonly CancellationTokenSource Stop = new();
         public long Touched;
-        public bool Dirty, Fresh = true;
+        public bool Fresh = true;
+        public string Published = "";               // the time of the last line sent to the live pages; only followed by the one follower of the feed
         public string? Error;
     }
 
@@ -53,6 +55,18 @@ public sealed class LogFeed(DockerAccess docker, LiveHub hub, TimeProvider time,
         }
         Interlocked.Exchange(ref feed.Touched, time.GetUtcNow().UtcTicks);
         lock (feed.Gate) return new LogsView(feed.Error, [.. feed.Lines], true);
+    }
+
+    /// <summary>
+    /// The last lines of several containers as one log (decision 90): each is asked once and merged by time (<see cref="LogMerge"/>), nothing is followed, so it takes none of the two followers. A container Docker will not give
+    /// (gone, protected for this person) is left out; when none can be read the answer is the first one's code.
+    /// </summary>
+    public async Task<LogsView> MergedAsync(IReadOnlyList<string> names, bool trusted, CancellationToken ct)
+    {
+        var answers = await Task.WhenAll(names.Select(async n => (Name: n, Answer: await docker.LogsAsync(n, First, trusted, ct))));
+        var read = answers.Where(a => a.Answer.Ok).ToList();
+        if (read.Count == 0) return new LogsView(answers.Length == 0 ? "not_found" : answers[0].Answer.Code, [], false);
+        return new LogsView(null, LogMerge.Merge(read.Select(a => (a.Name, a.Answer.Value!.Lines))), false);
     }
 
     /// <summary>A feed of a person who may read protected logs is a feed of its own: what Docker gave to them is never shown to another.</summary>
@@ -86,7 +100,7 @@ public sealed class LogFeed(DockerAccess docker, LiveHub hub, TimeProvider time,
                 lock (feed.Gate) feed.Fresh = true;
                 var began = time.GetTimestamp();
                 var answer = await docker.FollowAsync(feed.Name, First, feed.Trusted, line => Add(feed, line), linked.Token);
-                lock (feed.Gate) { feed.Error = answer.Ok ? null : answer.Code; feed.Dirty = true; }
+                lock (feed.Gate) feed.Error = answer.Ok ? null : answer.Code;
                 // a follow that ends at once (the container is stopped, Docker is away) is not asked for again in a tight loop
                 if (!answer.Ok) await Task.Delay(TimeSpan.FromSeconds(10), linked.Token);
                 else if (time.GetElapsedTime(began) < TimeSpan.FromSeconds(10)) await Task.Delay(TimeSpan.FromSeconds(5), linked.Token);
@@ -97,18 +111,23 @@ public sealed class LogFeed(DockerAccess docker, LiveHub hub, TimeProvider time,
         finally { _feeds.TryRemove(new KeyValuePair<string, Feed>(Key(feed.Name, feed.Trusted), feed)); feed.Stop.Cancel(); }
     }
 
-    private static void Add(Feed feed, LogLine parsed)
+    private void Add(Feed feed, LogLine parsed)
     {
         lock (feed.Gate)
         {
             if (feed.Fresh) { feed.Lines.Clear(); feed.Fresh = false; }
             feed.Lines.Add(parsed);
             if (feed.Lines.Count > Keep) feed.Lines.RemoveRange(0, feed.Lines.Count - Keep);
-            feed.Dirty = true;
         }
+        // a follow that starts again repeats the last lines (Docker's tail): only a line newer than the last one sent goes out, so a page never gets one twice. Docker's time has a fixed width, so the text order is the time order.
+        if (parsed.Time.Length > 0 && string.CompareOrdinal(parsed.Time, feed.Published) <= 0) return;
+        if (parsed.Time.Length > 0) feed.Published = parsed.Time;
+        // base decision 448: the time goes as a moment, the page shows it in the person's zone
+        if (DateTimeOffset.TryParse(parsed.Time, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at)) hub.PublishLog(LiveNames.LogsTopic(feed.Name, feed.Trusted), parsed.Text, at, LogEvents.Level(parsed));
+        else hub.PublishLog(LiveNames.LogsTopic(feed.Name, feed.Trusted), parsed.Text, null, LogEvents.Level(parsed));
     }
 
-    /// <summary>Tells the live page about new lines (at most twice a second) and stops the feed when nobody has looked or listened for a minute.</summary>
+    /// <summary>Stops the feed when nobody has looked or listened for a minute.</summary>
     private async Task WatchAsync(Feed feed)
     {
         try
@@ -116,11 +135,8 @@ public sealed class LogFeed(DockerAccess docker, LiveHub hub, TimeProvider time,
             using var timer = new PeriodicTimer(Beat);
             while (await timer.WaitForNextTickAsync(feed.Stop.Token))
             {
-                bool dirty;
-                lock (feed.Gate) { dirty = feed.Dirty; feed.Dirty = false; }
-                if (dirty) hub.PublishRegion(LiveNames.LogsTopic(feed.Name), LiveNames.RegionLogs);
                 var silent = time.GetUtcNow().UtcTicks - Interlocked.Read(ref feed.Touched) > Idle.Ticks;
-                if (silent && hub.Subscribers(LiveNames.LogsTopic(feed.Name)) == 0) { feed.Stop.Cancel(); return; }
+                if (silent && hub.Subscribers(LiveNames.LogsTopic(feed.Name, feed.Trusted)) == 0) { feed.Stop.Cancel(); return; }
             }
         }
         catch (OperationCanceledException) { }

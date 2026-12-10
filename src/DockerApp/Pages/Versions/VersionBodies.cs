@@ -14,12 +14,22 @@ internal static class VersionBodies
         "person" => new El(Tag.Span, new Icon("user"), new Text(r.AuthorId)).Class("dk-who"),
         "ai" => new El(Tag.Span, new Icon("bot"), new T("versions.who.ai"), new Text(r.AuthorId.Length > 0 ? " " + r.AuthorId : "")).Class("dk-who"),
         "window" => new El(Tag.Span, new Icon("clock"), new T("versions.who.window")).Class("dk-who"),
+        "schedule" => new El(Tag.Span, new Icon("calendar"), new T("versions.who.schedule"), new Text(": " + DockerApp.Schedules.ScheduleDesk.NameOf(r.AuthorId))).Class("dk-who"),
         _ => new El(Tag.Span, new Icon("download"), new T("versions.who.adopt")).Class("dk-who"),
     };
 
     /// <summary>The note as the person wrote it, or in words for the notes the app writes itself (<c>rollback:N</c>).</summary>
     public static IComponent Note(string note) =>
-        note.StartsWith("rollback:", StringComparison.Ordinal) ? new TWith("versions.note_rollback", "n", note[9..]) : note.Length == 0 ? new Text("–") : new Text(note);
+        note.StartsWith("rollback:", StringComparison.Ordinal) ? new TWith("versions.note_rollback", "n", note[9..]) : EnvNote(note) is { } env ? env : note.Length == 0 ? new Text("–") : new Text(note);
+
+    // a change of the settings names the variable, never its value (decision 89)
+    private static IComponent? EnvNote(string note)
+    {
+        if (!note.StartsWith("env:", StringComparison.Ordinal)) return null;
+        var space = note.IndexOf(' ');
+        var op = space < 0 ? note[4..] : note[4..space];
+        return op is "add" or "set" or "remove" or "create" ? new TWith("versions.note_env_" + op, "name", space < 0 ? "" : note[(space + 1)..]) : null;
+    }
 
     public static string Address(string stack, int version, string? tail = null) => "/stacks/" + stack + "/versions/" + version.ToString(System.Globalization.CultureInfo.InvariantCulture) + (tail ?? "");
 
@@ -32,6 +42,7 @@ internal static class VersionBodies
             case "person": h.Text(r.AuthorId); break;
             case "ai": h.T("versions.who.ai"); if (r.AuthorId.Length > 0) h.Text(" " + r.AuthorId); break;
             case "window": h.T("versions.who.window"); break;
+            case "schedule": h.T("versions.who.schedule"); h.Text(": " + DockerApp.Schedules.ScheduleDesk.NameOf(r.AuthorId)); break;
             default: h.T("versions.who.adopt"); break;
         }
     }
@@ -39,6 +50,7 @@ internal static class VersionBodies
     private static void NoteText(ref Html h, VersionRow r)
     {
         if (r.Note.StartsWith("rollback:", StringComparison.Ordinal)) h.Text(h.Plain("versions.note_rollback").Replace("{n}", r.Note[9..], StringComparison.Ordinal));
+        else if (EnvNote(r.Note) is { } env) env.Write(ref h);
         else h.Text(r.Note.Length == 0 ? "–" : r.Note);
     }
 

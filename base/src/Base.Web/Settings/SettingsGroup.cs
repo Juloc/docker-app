@@ -76,8 +76,16 @@ public sealed class SettingsGroup(string titleKey, IReadOnlyList<SettingField> f
     /// </summary>
     public string? Id { get; init; }
 
+    /// <summary>False: the group has no Save button of its own (the page's action pill saves it: <c>new Button(key) { FormId = group.Id }</c>, so give the group an <see cref="Id"/>). The default is a button in the card.</summary>
+    public bool Save { get; init; } = true;
+
+    /// <summary>False: the fields stand in the form without a card or a title (a page that wraps the form itself). The default is a card with the title.</summary>
+    public bool Card { get; init; } = true;
+
     /// <summary>What a field shows when it is drawn: the stored value, else its default (the JSON of a text is decoded; anything unreadable falls back to the default).</summary>
-    internal string Shown(SettingField field)
+    internal string Shown(SettingField field) => Shown(stored, field);
+
+    internal static string Shown(IReadOnlyDictionary<string, string> stored, SettingField field)
     {
         if (!stored.TryGetValue(field.Key, out var json)) return field.Default;
         try
@@ -96,24 +104,29 @@ public sealed class SettingsGroup(string titleKey, IReadOnlyList<SettingField> f
         catch (JsonException) { return field.Default; }
     }
 
+    /// <summary>The control of one field, as every group and <see cref="SettingsForm"/> draws it.</summary>
+    internal static IComponent Control(SettingField f, IReadOnlyDictionary<string, string> stored, FormState state)
+    {
+        var shown = Shown(stored, f);
+        return f.Kind switch
+        {
+            SettingKind.Switch => new FormSwitch(f.Key, f.LabelKey, state, shown == "true", f.HintKey),
+            SettingKind.Choice => Hinted(new FormSelect(f.Key, f.LabelKey, state, f.Choices, shown) { Dropdown = f.Choices.Length > 4 }, f.HintKey),
+            SettingKind.Number => Hinted(Holding(new FormControl(f.Key, f.LabelKey, state, ControlKind.Number, start: shown).Range(f.Min.ToString(CultureInfo.InvariantCulture), f.Max == int.MaxValue ? null : f.Max.ToString(CultureInfo.InvariantCulture)).Hints(inputmode: "numeric"), f), f.HintKey),
+            SettingKind.List => Hinted(Holding(new FormControl(f.Key, f.LabelKey, state, ControlKind.Multiline, 0, shown), f), f.HintKey),
+            _ => Hinted(Holding(new FormControl(f.Key, f.LabelKey, state, ControlKind.Text, f.MaxLength, shown), f), f.HintKey),
+        };
+    }
+
     public void Write(ref Html h)
     {
-        var controls = new IComponent[fields.Count + 1];
-        for (var i = 0; i < fields.Count; i++)
-        {
-            var f = fields[i];
-            var shown = Shown(f);
-            controls[i] = f.Kind switch
-            {
-                SettingKind.Switch => new FormSwitch(f.Key, f.LabelKey, state, shown == "true", f.HintKey),
-                SettingKind.Choice => Hinted(new FormSelect(f.Key, f.LabelKey, state, f.Choices, shown) { Dropdown = f.Choices.Length > 4 }, f.HintKey),
-                SettingKind.Number => Hinted(Holding(new FormControl(f.Key, f.LabelKey, state, ControlKind.Number, start: shown).Range(f.Min.ToString(CultureInfo.InvariantCulture), f.Max == int.MaxValue ? null : f.Max.ToString(CultureInfo.InvariantCulture)).Hints(inputmode: "numeric"), f), f.HintKey),
-                SettingKind.List => Hinted(Holding(new FormControl(f.Key, f.LabelKey, state, ControlKind.Multiline, 0, shown), f), f.HintKey),
-                _ => Hinted(Holding(new FormControl(f.Key, f.LabelKey, state, ControlKind.Text, f.MaxLength, shown), f), f.HintKey),
-            };
-        }
-        controls[^1] = new El(Tag.Div, new Button(SaveKey) { IconName = Ic.Check }).Class("form-actions");
-        new Card(titleKey, new ProblemNotice(Id is null || state.WasPosted(Id) ? state.Problem : null), new Form(action, controls) { Id = Id }).Write(ref h);
+        var controls = new List<IComponent>(fields.Count + 1);
+        foreach (var f in fields) controls.Add(Control(f, stored, state));
+        if (Save) controls.Add(new El(Tag.Div, new Button(SaveKey) { IconName = Ic.Check }).Class("form-actions"));
+        var problem = new ProblemNotice(Id is null || state.WasPosted(Id) ? state.Problem : null);
+        var form = new Form(action, controls.ToArray()) { Id = Id };
+        if (Card) new Card(titleKey, problem, form).Write(ref h);
+        else { problem.Write(ref h); form.Write(ref h); }
     }
 
     private static FormControl Holding(FormControl control, SettingField f) =>
@@ -186,5 +199,58 @@ public sealed class SettingsGroup(string titleKey, IReadOnlyList<SettingField> f
         }
         if (wrong.Count > 0) return (null, new Error(ErrorKind.Invalid, "invalid", "Please check the marked fields.", wrong));
         return (new SaveSettingsInput(changes), null);
+    }
+}
+
+/// <summary>One card of a <see cref="SettingsForm"/>: a title (a text key) and its fields; <see cref="NoteKey"/> is a short line under the card (a hint that belongs to the group, not to a field).
+/// The note may hold words of the data (<see cref="NoteWords"/>, as <see cref="Say"/>) and end in one link to a page of this app (<see cref="NoteLinkKey"/> is the text of the link, <see cref="NoteHref"/> its path; a path that is not of this server writes no link).</summary>
+public sealed record SettingsSection(string TitleKey, IReadOnlyList<SettingField> Fields)
+{
+    public string? NoteKey { get; init; }
+    public (string Name, string Value)[] NoteWords { get; init; } = [];
+    public string? NoteLinkKey { get; init; }
+    public string? NoteHref { get; init; }
+
+    internal IComponent Note()
+    {
+        var text = new Say(NoteKey!, NoteWords);
+        if (NoteLinkKey is null || !RequestChecks.IsLocalPath(NoteHref)) return new El(Tag.P, text).Class("field-hint");
+        return new El(Tag.P, text, new Text(" "), new El(Tag.A, new T(NoteLinkKey)).Set(Attr.Href, NoteHref!)).Class("field-hint");
+    }
+}
+
+/// <summary>
+/// Several groups of settings under ONE form (UI-26, UI-27): a card for each <see cref="SettingsSection"/>, the field names are the setting keys, so <see cref="SettingsGroup.Read(FormData, IReadOnlyList{SettingField})"/> takes the fields of all sections at once
+/// (<c>sections.SelectMany(s => s.Fields)</c>). With <see cref="Save"/> false the page's action pill saves it: <c>new ActionBar { Pill = true, ... new Button("common.save") { FormId = SettingsForm.DefaultId } }</c>; without script the pill is still a button of the page.
+/// </summary>
+/// <param name="sections">The cards, in the order shown.</param>
+/// <param name="stored">The stored settings by key as JSON (the read service's answer).</param>
+/// <param name="state">The state of the form of the page.</param>
+/// <param name="action">Where the form posts.</param>
+public sealed class SettingsForm(IReadOnlyList<SettingsSection> sections, IReadOnlyDictionary<string, string> stored, FormState state, string action) : IComponent
+{
+    public const string DefaultId = "settings-form";
+
+    /// <summary>The id of the form, which the pill's button names with <c>FormId</c>.</summary>
+    public string Id { get; init; } = DefaultId;
+
+    /// <summary>False (the default): no button in the form, the page's action pill saves. True: one Save button at the end of the form.</summary>
+    public bool Save { get; init; }
+
+    /// <summary>The key of the text of the button that saves (when <see cref="Save"/>).</summary>
+    public string SaveKey { get; init; } = "common.save";
+
+    public void Write(ref Html h)
+    {
+        var parts = new List<IComponent>(sections.Count * 2 + 2) { new ProblemNotice(state.Problem) };
+        foreach (var section in sections)
+        {
+            var controls = new List<IComponent>(section.Fields.Count);
+            foreach (var f in section.Fields) controls.Add(SettingsGroup.Control(f, stored, state));
+            parts.Add(new Card(section.TitleKey, new El(Tag.Div, controls.ToArray()).Class("stack")));
+            if (section.NoteKey is not null) parts.Add(section.Note());
+        }
+        if (Save) parts.Add(new El(Tag.Div, new Button(SaveKey) { IconName = Ic.Check }).Class("form-actions"));
+        new Form(action, parts.ToArray()) { Id = Id }.Write(ref h);
     }
 }

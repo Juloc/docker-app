@@ -29,7 +29,7 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
     {
         public required string Id, Scope, Verb, Target, Person;
         public required Actor Actor;
-        public bool Copy = true;
+        public bool Copy = true, Internal;
         public Guid? CopyId, CopyMade;
         public long? Freed;
         public IReadOnlyList<string>? Groups;
@@ -43,7 +43,7 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
         public DateTimeOffset? Finished;
         public string? Outcome;
 
-        public ActionView View() { lock (Gate) return new ActionView(Id, Scope, Verb, Target, Person, Names, Steps, [.. Log], Started, Finished, Outcome, CopyMade, Freed, Label); }
+        public ActionView View() { lock (Gate) return new ActionView(Id, Scope, Verb, Target, Person, Names, Steps, [.. Log], Started, Finished, Outcome, CopyMade, Freed, Label, HistoryId); }
     }
 
     private readonly ConcurrentDictionary<string, Job> _jobs = new();
@@ -65,7 +65,7 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
     {
         var (scope, verb, target) = (spec.Scope, spec.Verb, spec.Target);
         var removal = ActionPlan.IsStorage(scope, verb);
-        if (!removal && (!ActionPlan.Scopes.Contains(scope) || !ActionPlan.Verbs.Contains(verb)) || !EngineNames.IsPlain(target)) return (null, "bad_value");
+        if (!removal && !ActionPlan.Fits(scope, verb) || !EngineNames.IsPlain(target)) return (null, "bad_value");
         if (verb == "restore" && spec.CopyId is null) return (null, "bad_value");
         var view = machine.Current;
         string? stack = null;
@@ -105,7 +105,7 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
         lock (_start)
         {
             if (Running is not null) return (null, "busy");
-            job = new Job { Id = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(), Scope = scope, Verb = verb, Target = target, Person = actor.Id, Actor = actor, Names = names, Started = time.GetUtcNow(), Steps = scope == "cleanup" ? ActionPlan.CleanupSteps(spec.Groups!) : ActionPlan.NewSteps(verb, spec.Copy), Copy = spec.Copy, CopyId = spec.CopyId, Groups = spec.Groups, Label = label };
+            job = new Job { Id = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(), Scope = scope, Verb = verb, Target = target, Person = actor.Id, Actor = actor, Names = names, Started = time.GetUtcNow(), Steps = scope == "cleanup" ? ActionPlan.CleanupSteps(spec.Groups!) : ActionPlan.NewSteps(verb, spec.Copy), Copy = spec.Copy, Internal = spec.Internal, CopyId = spec.CopyId, Groups = spec.Groups, Label = label };
             _jobs[job.Id] = job;                              // taken before the line is written, so a second press finds it busy
         }
         var person = actor.Id;
@@ -145,7 +145,7 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
     public static string HistoryAction(string scope, string verb) => scope switch { "project" => "stack." + verb, "copy" => "volume.restore", _ => scope + "." + verb };
 
     private static string Detail(Job job, string? outcome) =>
-        job.Verb + " " + job.Scope + " " + job.Target + (job is { Verb: "delete", Copy: false } ? " (no copy)" : "") + (job.Freed is { } freed ? " (freed " + freed + " bytes)" : "") + (outcome is null ? "" : ": " + outcome + (job.Finished is { } f ? " (" + (int)Math.Round((f - job.Started).TotalSeconds) + " s)" : ""));
+        job.Verb + " " + job.Scope + " " + job.Target + (job is { Verb: "delete", Copy: false } ? " (no copy)" : "") + (job is { Scope: "network", Verb: "create", Internal: true } ? " (internal)" : "") + (job.Freed is { } freed ? " (freed " + freed + " bytes)" : "") + (outcome is null ? "" : ": " + outcome + (job.Finished is { } f ? " (" + (int)Math.Round((f - job.Started).TotalSeconds) + " s)" : ""));
 
     private async Task RunAsync(Job job, string? address)
     {
@@ -159,7 +159,7 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
             lock (job.Gate) job.Steps = ActionPlan.Finish(job.Steps, failed, job.Names);
             Tell(job);
             if (failed.Count > 0) { Fail(job, "failed", keepSteps: true); return; }
-            if (job.Verb != "stop" && !await WaitHealthyAsync(job, stop)) return;
+            if (job.Verb is "start" or "restart" && !await WaitHealthyAsync(job, stop)) return;
             Finish(job, "ok");
         }
         catch (OperationCanceledException) { Fail(job, "unreachable"); }
@@ -180,6 +180,7 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
         StorageResult result;
         if (job.Scope == "container") result = new((await storage.RemoveContainerAsync(job.Target, p => Progress(job, p), stop)).Code);
         else if (job.Scope == "image") result = job.Verb == "pull" ? await storage.PullImageAsync(job.Target, p => Progress(job, p), stop) : await storage.RemoveImageAsync(job.Target, p => Progress(job, p), stop);
+        else if (job.Scope == "network") result = job.Verb == "create" ? await storage.CreateNetworkAsync(job.Target, job.Internal, p => Progress(job, p), stop) : await storage.RemoveNetworkAsync(job.Target, p => Progress(job, p), stop);
         else if (job.Scope == "cleanup")
         {
             var run = await cleanup.RunAsync(job.Groups!, (key, state, detail) => SetStep(job, key, state, detail), stop);

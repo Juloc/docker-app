@@ -19,3 +19,23 @@ public sealed record StackFile(string Stack, string Kind, VersionRow Row, string
 
 /// <summary>What the form sends: the version the edit starts from and, for each service, what it wants (a field left null is not touched).</summary>
 public sealed record StackFormInput(string Stack, int? BaseVersion, IReadOnlyList<ServiceEdit> Edits);
+
+// ---- the settings of a stack (decision 89)
+
+/// <summary>A stack, the variable whose value may be shown (the one named in the address; every other secret stays masked) and, for the page of one variable, its name.</summary>
+public sealed record StackEnvIn(string Stack, string? Show = null, string? Name = null);
+
+/// <summary>
+/// A variable as the page shows it. <see cref="Value"/> is null for one that looks like a secret (the name has PASSWORD, SECRET, KEY, TOKEN and the like in it) unless the person asked to see exactly this one: the service never hands a secret's value to
+/// a page that did not ask. <see cref="Secret"/> says it is masked or could be.
+/// </summary>
+public sealed record EnvRow(string Name, string? Value, bool Secret, bool Shown);
+
+/// <summary>The settings of the version that runs: whether there is a file at all, why it cannot be edited here (<c>multiline</c>), and its variables.</summary>
+public sealed record EnvView(string Stack, int Version, bool Exists, string? Why, IReadOnlyList<EnvRow> Rows, bool Guarded);
+
+/// <summary>One change of the settings: <c>add</c> a new variable, <c>set</c> a value of one that exists, <c>remove</c> one, or <c>create</c> the file. The value is never kept anywhere but in the sealed version.</summary>
+public sealed record EnvSaveInput(string Stack, string Op, string Name, string? Value, int? BaseVersion)
+{
+    public static readonly string[] Ops = ["add", "set", "remove", "create"];
+}

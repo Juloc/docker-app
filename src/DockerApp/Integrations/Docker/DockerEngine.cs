@@ -22,7 +22,7 @@ public sealed partial class DockerEngine : IDisposable
 {
     /// <summary>The pinned API version, without the <c>v</c>.</summary>
     public const string Api = "1.47";
-    public const int MaxEventLine = 64 * 1024, MaxAnswer = 4 * 1024 * 1024, MaxLogLines = 200, MaxLogBytes = 256 * 1024, StopGraceSeconds = 10;
+    public const int MaxEventLine = 64 * 1024, MaxAnswer = 4 * 1024 * 1024, MaxLogLines = 200, MaxLogBytes = 256 * 1024, MaxDownloadLines = 10000, MaxDownloadBytes = 8 * 1024 * 1024, StopGraceSeconds = 10;
     public static readonly TimeSpan ReadLimit = TimeSpan.FromSeconds(15), WriteLimit = TimeSpan.FromSeconds(40), LogLimit = TimeSpan.FromSeconds(10), FollowLimit = TimeSpan.FromSeconds(120);
     private static readonly TimeSpan LogCache = TimeSpan.FromSeconds(3), LogRateWindow = TimeSpan.FromSeconds(10);
     private const int LogRate = 20, LogCacheEntries = 64;
@@ -227,6 +227,10 @@ public sealed partial class DockerEngine : IDisposable
     public Task<EngineReply<IReadOnlyList<VolumeSummary>>> ListVolumesAsync(CancellationToken ct) =>
         GetAsync<IReadOnlyList<VolumeSummary>>("/system/df", "", TimeSpan.FromSeconds(60), j => j.ValueKind == JsonValueKind.Object ? EngineParse.Volumes(j) : null, ct);
 
+    /// <summary>The volumes with their sizes and the two other sizes of the machine's disk (the containers' own layers, the build cache), all from one <c>/system/df</c>.</summary>
+    public Task<EngineReply<StoreCount>> ListStoresAsync(CancellationToken ct) =>
+        GetAsync("/system/df", "", TimeSpan.FromSeconds(60), j => j.ValueKind == JsonValueKind.Object ? EngineParse.Stores(j) : null, ct);
+
     /// <summary>The load of one running container: one sample with the engine's own previous one, so the CPU is a change (this takes the engine about a second).</summary>
     public Task<EngineReply<RawLoad>> StatsAsync(string nameOrId, CancellationToken ct) =>
         EngineNames.IsPlain(nameOrId)
@@ -239,20 +243,27 @@ public sealed partial class DockerEngine : IDisposable
     /// The last <paramref name="lines"/> (1 to 200) of a log: at most 256 KiB read and 10 seconds; kept for 3 seconds; at most 20 reads that are not from the cache in 10 seconds, all containers together (then <c>busy</c>).
     /// A cut stream ends in the middle of a line: that line is left out and <see cref="LogTail.Truncated"/> says so.
     /// </summary>
-    public async Task<EngineReply<LogTail>> LogsAsync(string nameOrId, int lines, CancellationToken ct)
+    public Task<EngineReply<LogTail>> LogsAsync(string nameOrId, int lines, CancellationToken ct) => ReadLogsAsync(nameOrId, lines, MaxLogLines, MaxLogBytes, LogLimit, true, ct);
+
+    /// <summary>
+    /// The recent log for a file the person downloads: up to <see cref="MaxDownloadLines"/> lines, at most 8 MiB read and 30 seconds; never kept, but counted in the same rate as every log read (then <c>busy</c>).
+    /// </summary>
+    public Task<EngineReply<LogTail>> RecentLogsAsync(string nameOrId, int lines, CancellationToken ct) => ReadLogsAsync(nameOrId, lines, MaxDownloadLines, MaxDownloadBytes, TimeSpan.FromSeconds(30), false, ct);
+
+    private async Task<EngineReply<LogTail>> ReadLogsAsync(string nameOrId, int lines, int maxLines, int maxBytes, TimeSpan limit, bool cached, CancellationToken ct)
     {
-        if (!EngineNames.IsPlain(nameOrId) || lines is < 1 or > MaxLogLines) return EngineReply<LogTail>.Failed("bad_value");
+        if (!EngineNames.IsPlain(nameOrId) || lines < 1 || lines > maxLines) return EngineReply<LogTail>.Failed("bad_value");
         if (await GateAsync(ct) is { } gate) return EngineReply<LogTail>.Failed(gate);
         var now = _time.GetTimestamp();
         lock (_logGate)
         {
-            if (_logCache.TryGetValue((nameOrId, lines), out var kept) && _time.GetElapsedTime(kept.At, now) < LogCache) return EngineReply<LogTail>.Done(kept.Tail);
+            if (cached && _logCache.TryGetValue((nameOrId, lines), out var kept) && _time.GetElapsedTime(kept.At, now) < LogCache) return EngineReply<LogTail>.Done(kept.Tail);
             _logReads.RemoveAll(t => _time.GetElapsedTime(t, now) >= LogRateWindow);
             if (_logReads.Count >= LogRate) return EngineReply<LogTail>.Failed("busy");
             _logReads.Add(now);
         }
         var query = Query(("stdout", "1"), ("stderr", "1"), ("tail", lines.ToString()), ("timestamps", "1"));
-        var raw = await SendAsync(HttpMethod.Get, "/containers/" + Uri.EscapeDataString(nameOrId) + "/logs", query, LogLimit, MaxLogBytes, ct, cutIsOk: true);
+        var raw = await SendAsync(HttpMethod.Get, "/containers/" + Uri.EscapeDataString(nameOrId) + "/logs", query, limit, maxBytes, ct, cutIsOk: true);
         var cut = raw.Cut;
         if (raw.Code != "ok") return EngineReply<LogTail>.Failed(raw.Code);
         if (Judge(raw.Status) is not "ok" and var code) return EngineReply<LogTail>.Failed(code);
@@ -265,11 +276,12 @@ public sealed partial class DockerEngine : IDisposable
         }
         catch (InvalidDataException) { return EngineReply<LogTail>.Failed("bad_answer"); }
         var tail = new LogTail(found.Count > lines ? found[^lines..] : found, cut);
-        lock (_logGate)
-        {
-            if (_logCache.Count >= LogCacheEntries) _logCache.Clear();
-            _logCache[(nameOrId, lines)] = (_time.GetTimestamp(), tail);
-        }
+        if (cached)
+            lock (_logGate)
+            {
+                if (_logCache.Count >= LogCacheEntries) _logCache.Clear();
+                _logCache[(nameOrId, lines)] = (_time.GetTimestamp(), tail);
+            }
         return EngineReply<LogTail>.Done(tail);
     }
 
@@ -309,6 +321,12 @@ public sealed partial class DockerEngine : IDisposable
 
     /// <summary>Stops a container: Docker waits <see cref="StopGraceSeconds"/> for it, then kills it. True when it was stopped, false when it was stopped already.</summary>
     public Task<EngineReply<bool>> StopAsync(string nameOrId, CancellationToken ct) => ActAsync(nameOrId, "stop", Query(("t", StopGraceSeconds.ToString())), ct);
+
+    /// <summary>Freezes the processes of a container (the engine's pause): true when it was paused. A container that does not run is refused (409).</summary>
+    public Task<EngineReply<bool>> PauseAsync(string nameOrId, CancellationToken ct) => ActAsync(nameOrId, "pause", "", ct);
+
+    /// <summary>Lets a paused container go on.</summary>
+    public Task<EngineReply<bool>> UnpauseAsync(string nameOrId, CancellationToken ct) => ActAsync(nameOrId, "unpause", "", ct);
 
     public Task<EngineReply<bool>> RestartAsync(string nameOrId, CancellationToken ct) => ActAsync(nameOrId, "restart", Query(("t", StopGraceSeconds.ToString())), ct);
 

@@ -31,7 +31,7 @@ public sealed record ContainerSummary(string FullId, string Name, string State, 
 /// </summary>
 public sealed record ContainerFacts(
     string FullId, string Name, string? Stack, string? Service, string? DependsOn, string? App, string? Image, string? ImageId, string State, bool Running, string Health, int ExitCode, bool OomKilled, int Restarts,
-    string? StartedAt, IReadOnlyList<string> Fingerprints, string? Version, IReadOnlyList<PortMap>? Ports = null, IReadOnlyList<string>? VolumeNames = null)
+    string? StartedAt, IReadOnlyList<string> Fingerprints, string? Version, IReadOnlyList<PortMap>? Ports = null, IReadOnlyList<string>? VolumeNames = null, string? Ip = null, long MemLimit = 0)
 {
     /// <summary>The short id (twelve characters) that <c>docker ps</c> shows and that a container's own hostname is.</summary>
     public string Id => FullId.Length > 12 ? FullId[..12] : FullId;
@@ -103,3 +103,6 @@ public sealed record DfContainer(string Name, string State, string? Stack, strin
 /// big machine, so it is asked only for the clean-up.
 /// </summary>
 public sealed record DiskUsage(IReadOnlyList<DfImage> Images, IReadOnlyList<DfContainer> Containers, long LayersSize, int CacheCount, long CacheUnused, long CacheTotal);
+
+/// <summary>What one <c>/system/df</c> gives for the stores: the volumes with their sizes, what the containers wrote into their own layers and the size of the build cache.</summary>
+public sealed record StoreCount(IReadOnlyList<VolumeSummary> Volumes, long ContainerBytes, long CacheBytes);
