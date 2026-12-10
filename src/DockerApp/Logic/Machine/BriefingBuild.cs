@@ -102,6 +102,6 @@ public static class BriefingBuild
     /// <summary>The disk by kind; null when Docker's count has not been read yet.</summary>
     public static DiskSplit? Disk(StorageView? s) => s is null ? null : new DiskSplit(s.ImageBytes, s.ContainerBytes, s.VolumeBytes, s.CacheBytes);
 
-    public static Briefing Make(MachineView view, LoadView load, NeedList needs, int? openUpdates, int notAdopted, IReadOnlyList<History.HistoryLine> recent) =>
-        new(Counts(view, openUpdates), Todo(view, needs, notAdopted), Risks(view, load.Host), Top(load, true), Top(load, false), Disk(view.Storage), recent);
+    public static Briefing Make(MachineView view, LoadView load, NeedList needs, int? openUpdates, int notAdopted) =>
+        new(Counts(view, openUpdates), Todo(view, needs, notAdopted), Risks(view, load.Host), Top(load, true), Top(load, false), Disk(view.Storage));
 }

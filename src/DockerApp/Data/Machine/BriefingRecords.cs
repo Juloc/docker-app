@@ -1,5 +1,3 @@
-using DockerApp.History;
-
 namespace DockerApp.Machine;
 
 /// <summary>
@@ -20,8 +18,8 @@ public sealed record DiskSplit(long Images, long Containers, long Volumes, long 
     public long Total => Images + Containers + Volumes + Cache;
 }
 
-/// <summary>What the first page tells beyond the stacks: the counters, what must be done, what is risky, who uses the most, where the disk goes and the last things that happened.</summary>
-public sealed record Briefing(BriefCounts Counts, IReadOnlyList<BriefLine> Todo, IReadOnlyList<BriefLine> Risks, IReadOnlyList<TopUse> TopCpu, IReadOnlyList<TopUse> TopRam, DiskSplit? Disk, IReadOnlyList<HistoryLine> Recent)
+/// <summary>What the first page tells beyond the stacks: the counters, what must be done, what is risky, who uses the most, and where the disk goes.</summary>
+public sealed record Briefing(BriefCounts Counts, IReadOnlyList<BriefLine> Todo, IReadOnlyList<BriefLine> Risks, IReadOnlyList<TopUse> TopCpu, IReadOnlyList<TopUse> TopRam, DiskSplit? Disk)
 {
-    public static readonly Briefing Empty = new(new BriefCounts(0, 0, 0, 0, null), [], [], [], [], null, []);
+    public static readonly Briefing Empty = new(new BriefCounts(0, 0, 0, 0, null), [], [], [], [], null);
 }

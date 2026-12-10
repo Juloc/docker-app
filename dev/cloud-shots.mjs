@@ -34,7 +34,7 @@ await first.close();
 
 const report = [];
 for (const v of views) {
-  const ctx = await browser.newContext({ viewport: v.viewport, colorScheme: v.scheme, storageState: state, locale: 'en-US' });
+  const ctx = await browser.newContext({ viewport: v.viewport, colorScheme: v.scheme, storageState: state, locale: process.env.SHOTS_LOCALE || 'en-US' });
   const page = await ctx.newPage();
   for (const p of paths) {
     const res = await page.goto(ADDR + p, { waitUntil: 'load' }).catch((e) => ({ status: () => 'ERR ' + e.message.split('\n')[0] }));

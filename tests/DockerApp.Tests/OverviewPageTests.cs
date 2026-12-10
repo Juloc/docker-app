@@ -59,18 +59,18 @@ public partial class OverviewPageTests
         var (home, homeResponse) = await GetAsync(kit, "/", owner.Token);
         Assert.Equal(HttpStatusCode.OK, homeResponse.StatusCode);
         KeepsItsBudget("/", homeResponse);
-        Assert.Contains(">demo<", home);                                        // a stack of the machine, as a row
-        Assert.Contains("badge ok", home);                                   // its state as a tag
         Assert.Contains("dk-strip", home);                                      // the strip of numbers
+        Assert.Contains("brief-counts", home);                                  // the five counters
+        Assert.Contains("/containers?f=look", home);                            // the broken ones lead to the list of those
         Assert.Contains("dk-chart", home);                                       // the day of the load
-        Assert.Contains("ml-need", home);                                       // the demo web container is unhealthy: it needs a look
-        Assert.Contains("/containers/demo-web-1", home);
-        Assert.Contains("t-menu", home);                                        // the row's actions are in its one "⋯" (a template, written once)
-        Assert.Contains("/go/{id}/stop", home);                                 // a stop asks first, on a page of its own: the menu leads there
-        Assert.Contains("/go/{id}/start", home);                                // and a start is a form of the menu
-        Assert.DoesNotContain("/stacks/caddy/confirm", home);                   // the core's stack is protected: no buttons
-        Assert.DoesNotContain("/stacks/docker-app/confirm", home);              // and neither the app's own
-        Assert.Contains(@"name=""_token""", home);                              // each button carries the form token (SEC-04)
+        Assert.Contains("ml-brief", home);                                      // the demo web container is unhealthy: it must be looked at, a line with one button
+        Assert.Contains("/containers/demo-web-1?tab=logs", home);
+        Assert.Contains("brief-list", home);
+        Assert.Contains("/parts/recent", home);                                 // the last lines of the history arrive after the page, in a box of a fixed height
+        Assert.Contains("dh-280", home);
+        var (recent, recentResponse) = await GetAsync(kit, "/parts/recent", owner.Token);
+        Assert.Equal(HttpStatusCode.OK, recentResponse.StatusCode);
+        Assert.Contains("<section class=\"panel\">", recent);                    // a panel of its own, with its one sentence when nothing happened yet
 
         var (list, listResponse) = await GetAsync(kit, "/stacks", owner.Token);
         KeepsItsBudget("/stacks", listResponse);

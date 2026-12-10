@@ -24,6 +24,7 @@ public sealed class MachinePage(ReadOverview read) : Page
     {
         page.Title("overview.title").Sub("overview.sub");
         page.Add(new LiveRegion(LiveNames.RegionMachine, MachinePart.Address, LiveNames.StreamMachine, OverviewBodies.Overview(_view, _canWrite)));
+        if (_view.Stacks.Count > 0) page.Add(new Deferred(RecentPart.Address, 280));
         if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/cleanup", "cleanup.link", ButtonKind.Primary) { IconName = "trash" }) { Pill = true });
     }
 }
