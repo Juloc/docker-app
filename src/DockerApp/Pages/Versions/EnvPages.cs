@@ -30,11 +30,16 @@ internal static class EnvTab
             !r.Secret ? Mono(r.Value ?? "")
             : r.Shown ? new El(Tag.Span, Mono(r.Value ?? ""), new Text(" "), new LinkButton(Back(v.Stack), "env.hide", ButtonKind.Quiet) { IconName = "eye-off" })
             : new El(Tag.Span, Mono(Dots), new Text(" "), new LinkButton(Back(v.Stack) + "&show=" + Uri.EscapeDataString(r.Name), "env.show", ButtonKind.Quiet) { IconName = "eye" });
-        DenseRow Row(EnvRow r) => new(null, Mono(r.Name), [Value(r)],
-            new El(Tag.Span,
-                new LinkButton(Path(v.Stack, "/" + Uri.EscapeDataString(r.Name) + "/edit"), "env.change", ButtonKind.Quiet) { IconName = "edit" },
-                new LinkButton(Path(v.Stack, "/" + Uri.EscapeDataString(r.Name) + "/remove"), "env.remove", ButtonKind.Quiet) { IconName = "trash" }),
-            null, r.Secret && !r.Shown ? new Text(Dots) : Mono(r.Value ?? ""));
+        // a phone shows only the name and one line under it, so the value and the ways to show, change and remove it stand in that line
+        DenseRow Row(EnvRow r)
+        {
+            var change = Path(v.Stack, "/" + Uri.EscapeDataString(r.Name) + "/edit");
+            var remove = Path(v.Stack, "/" + Uri.EscapeDataString(r.Name) + "/remove");
+            return new(null, Mono(r.Name), [Value(r)],
+                new El(Tag.Span, new LinkButton(change, "env.change", ButtonKind.Quiet) { IconName = "edit" }, new LinkButton(remove, "env.remove", ButtonKind.Quiet) { IconName = "trash" }),
+                null,
+                new El(Tag.Span, Value(r), new Text(" "), new LinkButton(change, "env.change", ButtonKind.Quiet) { IconName = "edit", IconOnly = true }, new LinkButton(remove, "env.remove", ButtonKind.Quiet) { IconName = "trash", IconOnly = true }));
+        }
         var panel = new El(Tag.Section,
             new El(Tag.Div, new El(Tag.Span, new Say("env.head", ("n", v.Rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))))).Class("dk-dpanel-h"),
             v.Rows.Count == 0 ? new El(Tag.Div, new Muted("env.empty")).Class("dk-pad") : new DenseTable<EnvRow>("env.label", "env.col.name", columns, v.Rows, Row)).Class("panel").Class("table-panel");

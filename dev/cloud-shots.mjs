@@ -28,6 +28,20 @@ await pg.goto(ADDR + '/sign-in/code?recovery=1');
 await pg.fill('input[name=code]', WALK_RECOVERY);
 await Promise.all([pg.waitForNavigation(), pg.click('main form button[type=submit]')]);
 if (/\/sign-in/.test(pg.url())) { console.error((await pg.innerText("main")).slice(0,300)); console.error('cloud-shots: sign-in failed at ' + pg.url()); process.exit(2); }
+// SHOTS_ADOPT=shop: take that stack over first (its pages need a version in the database)
+if (process.env.SHOTS_ADOPT) { await pg.goto(ADDR + '/adopt/' + process.env.SHOTS_ADOPT); const take = pg.locator('button[form=adopt-one]').first(); if (await take.count()) await Promise.all([pg.waitForNavigation().catch(() => {}), take.click()]); await pg.waitForTimeout(3000);
+  // SHOTS_ENV=1: make the .env of that stack and put two made-up variables in it (a throwaway secret, a plain port), so the tab Umgebung has rows
+  if (process.env.SHOTS_ENV) {
+    pg.setDefaultTimeout(120000);
+    const press = async (sel) => { const b = pg.locator(sel).first(); if (await b.count()) await Promise.all([pg.waitForNavigation({ timeout: 120000 }).catch(() => {}), b.click({ noWaitAfter: true })]); };
+    await pg.goto(ADDR + '/stacks/' + process.env.SHOTS_ADOPT + '/env/create'); await press('main form button[type=submit], dialog form button[type=submit], form button[type=submit]'); await pg.waitForTimeout(2500);
+    for (const [name, value] of [['APP_PORT', '8080'], ['DB_PASSWORD', 'demo-throwaway-1']]) {
+      await pg.goto(ADDR + '/stacks/' + process.env.SHOTS_ADOPT + '/env/new');
+      await pg.fill('input[name=name]', name); await pg.fill('input[name=value]', value);
+      await press('button[form=env-new]'); await pg.waitForTimeout(2500);
+    }
+  }
+}
 // the load of the machine is read only once a page has asked for it, and a rate needs two looks: with SHOTS_WARM=<seconds> every page is visited once first
 if (Number(process.env.SHOTS_WARM)) { for (const p of paths) await pg.goto(ADDR + p).catch(() => {}); await pg.waitForTimeout(Number(process.env.SHOTS_WARM) * 1000); }
 const state = await first.storageState();
