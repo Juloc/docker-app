@@ -1,6 +1,6 @@
 # State: hand-over
 
-Version **0.2.0-dev.7** on `dev` (base 2.0.0-dev.35; the test branch `claude/project-thread-gqkph5` is on base 2.0.0-dev.58, graphite accent). Work notes and decisions live in `docs/`; this page is the start of the next session.
+Version **0.2.0-dev.8** on `dev` (base 2.0.0-dev.59, graphite accent). Work notes and decisions live in `docs/`; this page is the start of the next session.
 
 ## Done
 

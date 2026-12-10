@@ -4,6 +4,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+## 0.2.0-dev.8
+
+- The interface the owner chose on 9 and 10 December, after Dockhand (base 2.0.0-dev.59): stacks fold open to their containers; the containers list has all of Dockhand's columns (sideways scroll, hide a column by a right click on its head) and nine row icons; lists are live by values; an overview of what runs, what runs badly and what to do; live logs with pause, search, times and download, and a Logs place for several containers; networks, environment variables of a stack, pause and resume, and schedules (decisions 85 to 91). A row click opens the whole page.
+
 ## 0.2.0-dev.7
 
 - The new interface by the UI rules A to D (base 2.0.0-dev.35): the app's settings are areas of the settings menu, every list is the base's explorer table with a row menu and a side panel, stack and container pages have one facts card and their actions in the pill.
