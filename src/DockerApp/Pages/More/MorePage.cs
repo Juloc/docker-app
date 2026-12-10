@@ -17,7 +17,7 @@ public sealed class MorePage : Page
         // the settings are one row: its areas are the list the settings page shows (the person button leads to it as well), so they are not repeated here
         (string Path, string Key, string Icon)[] places =
         [
-            ("/images", "nav.images", "file"), ("/volumes", "nav.volumes", "disk"), ("/history", "nav.history", "clock"), ("/databases", "nav.databases", "database"),
+            ("/logs", "nav.logs", "book"), ("/images", "nav.images", "file"), ("/volumes", "nav.volumes", "disk"), ("/history", "nav.history", "clock"), ("/databases", "nav.databases", "database"),
             ("/adopt", "adopt.title", "download"), ("/settings/updates", "settings.title", "sliders"),
         ];
         // the base's compact rows of a list of areas (icon tile, name, arrow), as the phone's list of settings areas

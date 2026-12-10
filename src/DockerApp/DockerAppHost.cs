@@ -47,6 +47,8 @@ public static class DockerAppHost
             new("/", "nav.overview", "home", "docker.read"),
             new("/stacks", "nav.stacks", "list", "docker.read"),
             new("/containers", "nav.containers", "cpu", "docker.read"),
+            // the live log of any container (owner's decision 10 of 9 Dec 2026); on a phone it is reached through "More"
+            new("/logs", "nav.logs", "book", "docker.read"),
             new("/images", "nav.images", "file", "docker.read"),
             new("/volumes", "nav.volumes", "disk", "docker.read"),
             new("/updates", "nav.updates", "upload", "docker.read"),
@@ -91,6 +93,8 @@ public static class DockerAppHost
         // JulOS's store connects with the scope "install" and calls the door /api/install/v1 (docs/INSTALL-CONTRACT.md, SEC-07, CONTRACT-03)
         // the messages to the administrators (events, an AI's terminal) go through the base's outbox to the hub (decision 78, CONTRACT-04)
         SendsHubMessages = true,
+        // the one endpoint that is neither a page nor a service: the download of a log as a text file (docker.read, checked in the door)
+        RawDoors = LogDoors.Doors,
         Connect = new ConnectOptions { Scopes = [new(StoreDoor.Scope, "connect.scope.install")] },
         Doors = [new ApiDoor(StoreDoor.Prefix, ctx => ctx.RequestServices.GetRequiredService<ConnectedApps>().PassAsync(ctx, StoreDoor.Scope), 4096)],
         // the owner of the family and the administrator; the centre sends one of these two keys as the role (AUTH-13)
@@ -114,9 +118,12 @@ public static class DockerAppHost
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
+        app.MapLogDoors();      // GET /api/logs/{name}/download: the recent log as a file (a raw door, LogDoors.Doors)
         // the live pages (DECISIONS 36): the machine, the log of one container, one action; each stream is guarded like a page
         app.MapLiveStream(LiveNames.StreamMachine, "docker.read", _ => LiveNames.Machine);
         app.MapLiveStream(LiveNames.StreamLogs, "docker.read", c => LiveNames.LogsTopic(c["name"]), [LiveValue.Check("name", EngineNames.IsPlain, optional: false)]);
+        // the same lines for a person who may read the logs of protected containers: a topic of its own (docker.write), see LogFeed
+        app.MapLiveStream(LiveNames.StreamLogsAll, "docker.write", c => LiveNames.LogsTopic(c["name"], trusted: true), [LiveValue.Check("name", EngineNames.IsPlain, optional: false)]);
         app.MapLiveStream(LiveNames.StreamAction, "docker.read", c => LiveNames.ActionTopic(c["id"]), [LiveValue.Check("id", id => id.Length == 32 && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f'), optional: false)]);
         app.MapLiveStream(LiveNames.StreamBatch, "docker.read", c => LiveNames.BatchTopic(c["id"]), [LiveValue.Check("id", id => id.Length == 32 && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f'), optional: false)]);
         app.MapLiveStream(LiveNames.StreamUpdate, "docker.read", c => LiveNames.UpdateTopic(c["id"]), [LiveValue.Check("id", id => id.Length == 32 && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f'), optional: false)]);

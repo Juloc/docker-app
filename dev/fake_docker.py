@@ -131,6 +131,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.flush()
         if fake.follow_hold:
             time.sleep(fake.follow_hold)
+        # FAKE_DOCKER_TICK=1: a live container writes a line every second (with the real clock, so each line is newer than the last), a few of them warnings and errors
+        while os.environ.get("FAKE_DOCKER_TICK"):
+            time.sleep(1)
+            k = int(time.time())
+            now = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + ".%09dZ" % (time.time() % 1 * 1e9)
+            text, stream = ("WARN slow request %d ms" % (k % 900), 1) if k % 7 == 0 else ("ERROR upstream refused tick %d" % k, 2) if k % 11 == 0 else ("tick %d: request handled in %d ms" % (k, k % 90), 1)
+            self.wfile.write(self._frame(stream, now + " " + text + "\n"))
+            self.wfile.flush()
 
     def _stats(self, n):
         return {"read": "2026-12-03T10:00:00Z", "secret": SECRET,

@@ -205,6 +205,14 @@ public sealed partial class DockerAccess
         return target.Ok ? await _engine.LogsAsync(target.Value!.FullId, lines, ct) : target.Carry<LogTail>();
     }
 
+    /// <summary>The recent log (1 to 10000 lines) of a shown container for a file; the rules of <see cref="LogsAsync"/> hold.</summary>
+    public async Task<EngineReply<LogTail>> RecentLogsAsync(string name, int lines, bool trusted, CancellationToken ct)
+    {
+        if (!EngineNames.IsPlain(name) || lines is < 1 or > DockerEngine.MaxDownloadLines) return EngineReply<LogTail>.Failed("bad_value");
+        var target = await LogTargetAsync(name, trusted, ct);
+        return target.Ok ? await _engine.RecentLogsAsync(target.Value!.FullId, lines, ct) : target.Carry<LogTail>();
+    }
+
     /// <summary>A log as it grows (see <see cref="DockerEngine.FollowLogsAsync"/>); the rules of <see cref="LogsAsync"/> hold.</summary>
     public async Task<EngineReply<bool>> FollowAsync(string name, int lines, bool trusted, Action<LogLine> onLine, CancellationToken ct)
     {

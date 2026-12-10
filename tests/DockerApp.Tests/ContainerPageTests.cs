@@ -91,12 +91,12 @@ public partial class ContainerPageTests
         Assert.Contains("/srv/config", overview);                         // its mount
         Assert.Contains("demo_data", overview);                           // its volume
         Assert.Contains("href=\"/containers/demo-web-1?tab=logs\"", overview);   // the tabs are links
-        var (logs, _) = await GetAsync(kit, "/containers/demo-web-1?tab=logs&q=warning", owner.Token);
-        Assert.Contains("data-region=\"clogs\"", logs);
-        Assert.Contains("dk-log", logs);
-        Assert.Contains("a warning", logs);                               // the filtered line, as plain text of the page (no script needed)
-        Assert.DoesNotContain("ready &lt;b&gt;now", logs);                // the other lines are cut by the word
-        var (all, _) = await GetAsync(kit, "/containers/demo-web-1?tab=logs", owner.Token);
+        var (logs, _) = await GetAsync(kit, "/containers/demo-web-1?tab=logs", owner.Token);
+        Assert.Contains("<dk-livelog", logs);                              // the live log: the first lines are in the page, so it works without script
+        Assert.Contains("a warning", logs);
+        Assert.Contains("data-level=\"error\"", logs);              // a line of the error stream is an error
+        Assert.Contains("href=\"/api/logs/demo-web-1/download\"", logs);   // the download is a plain link
+        var all = logs;
         Assert.Contains("ready &lt;b&gt;now&lt;/b&gt;", all);            // a line is text, never markup
         Assert.DoesNotContain("ready <b>now</b>", all);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/containers/nope", owner.Token)).Response.StatusCode);
@@ -123,7 +123,7 @@ public partial class ContainerPageTests
         Assert.DoesNotContain(">orphan<", (await GetAsync(kit, "/volumes?q=demo", owner.Token)).Html);
 
         // the parts that the live regions ask for answer on their own
-        foreach (var part in new[] { "/panels/containers/" + DockerApp.RowIds.Of("/containers/demo-web-1"), "/parts/containers/demo-web-1/load", "/parts/containers/demo-web-1/load?view=load", "/parts/containers/demo-web-1/logs?q=ready" })
+        foreach (var part in new[] { "/panels/containers/" + DockerApp.RowIds.Of("/containers/demo-web-1"), "/parts/containers/demo-web-1/load", "/parts/containers/demo-web-1/load?view=load" })
             Assert.Contains("class=\"", (await GetAsync(kit, part, owner.Token)).Html);
     }
 

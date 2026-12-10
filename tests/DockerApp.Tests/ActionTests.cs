@@ -226,9 +226,11 @@ public class ActionTests
         await Page("/containers/nope", HttpStatusCode.NotFound);
         await Page("/actions/" + new string('0', 32), HttpStatusCode.NotFound);
         await Page("/actions/not-an-id", HttpStatusCode.NotFound);
-        Assert.Contains("data-region=\"clogs\"", container);
+        Assert.Contains("<dk-livelog", container);                                                  // the log is the live log; it follows its own stream, not a region
+        Assert.Contains("data-stream=\"/api/live/logs", container);
+        Assert.Contains("href=\"/api/logs/demo-web-1/download\"", container);
         // the parts the live regions ask for answer on their own
-        foreach (var part in new[] { "/parts/machine", "/panels/stacks/" + DockerApp.RowIds.Of("/stacks/demo"), "/parts/stacks/demo", "/parts/stacks/demo/logs", "/parts/containers/demo-web-1/load", "/parts/containers/demo-web-1/logs", "/parts/actions/" + id })
+        foreach (var part in new[] { "/parts/machine", "/panels/stacks/" + DockerApp.RowIds.Of("/stacks/demo"), "/parts/stacks/demo", "/parts/stacks/demo/logs", "/parts/containers/demo-web-1/load", "/parts/actions/" + id })
             Assert.Contains("class=\"", await Page(part));
     }
 
@@ -238,7 +240,7 @@ public class ActionTests
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine);
         var nobody = await kit.AddPersonAsync("Test Nobody", "member");
-        foreach (var url in new[] { "/", "/stacks", "/stacks/demo", "/containers/demo-web-1", "/containers", "/images", "/volumes", "/updates", "/parts/machine", "/panels/stacks/" + DockerApp.RowIds.Of("/stacks/demo"), "/parts/stacks/demo/logs", "/parts/containers/demo-web-1/logs", "/actions/" + new string('0', 32) })
+        foreach (var url in new[] { "/", "/stacks", "/stacks/demo", "/containers/demo-web-1", "/containers", "/images", "/volumes", "/updates", "/parts/machine", "/panels/stacks/" + DockerApp.RowIds.Of("/stacks/demo"), "/parts/stacks/demo/logs", "/actions/" + new string('0', 32) })
             Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Get(url, nobody.Token), TestContext.Current.CancellationToken)).StatusCode);
         Assert.DoesNotContain(engine.Requests(), l => l.Contains("/logs"));          // nothing of a log is read for a person who may not read
     }
