@@ -43,7 +43,7 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
         public DateTimeOffset? Finished;
         public string? Outcome;
 
-        public ActionView View() { lock (Gate) return new ActionView(Id, Scope, Verb, Target, Person, Names, Steps, [.. Log], Started, Finished, Outcome, CopyMade, Freed, Label); }
+        public ActionView View() { lock (Gate) return new ActionView(Id, Scope, Verb, Target, Person, Names, Steps, [.. Log], Started, Finished, Outcome, CopyMade, Freed, Label, HistoryId); }
     }
 
     private readonly ConcurrentDictionary<string, Job> _jobs = new();

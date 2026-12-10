@@ -14,7 +14,7 @@ public sealed record ActionLine(DateTimeOffset At, string Phase, string Name, st
 /// a caller except the target and the container names, which passed the pattern for a name (<c>EngineNames</c>).
 /// </summary>
 public sealed record ActionView(string Id, string Scope, string Verb, string Target, string Person, IReadOnlyList<string> Names, IReadOnlyList<StepView> Steps, IReadOnlyList<ActionLine> Log,
-    DateTimeOffset Started, DateTimeOffset? Finished, string? Outcome, Guid? CopyId = null, long? Freed = null, string? Label = null)
+    DateTimeOffset Started, DateTimeOffset? Finished, string? Outcome, Guid? CopyId = null, long? Freed = null, string? Label = null, long? HistoryId = null)
 {
     public bool Done => Outcome is not null;
     public bool Succeeded => Outcome == "ok";
