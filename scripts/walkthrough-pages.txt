@@ -68,6 +68,8 @@
 # editing and versions (slice 4): the edit page as a form and as text (the check needs Compose, which the walkthrough does not have, so the review is walked by the tests), the versions tab, one version with its difference and the question that puts one back
 /stacks/demo/edit
 /stacks/demo/edit?tab=text
+/stacks/demo/edit?tab=env
+/stacks/demo/env/new
 /stacks/demo?tab=versions
 /stacks/demo/versions/1
 /stacks/demo/versions/3
@@ -94,6 +96,7 @@
 # the logs (decision 86): the chooser with the first container that runs, and one chosen
 /logs
 /logs?c=demo-web-1
+/logs?c=demo-web-1&c=demo-db-1
 # the networks (decision 87), as they look when Docker does not answer; with networks in them they are walked by the tests (NetworkTests) and by dev/cloud-shots.sh
 /networks
 /networks?q=demo

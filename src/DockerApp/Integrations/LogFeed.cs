@@ -57,6 +57,18 @@ public sealed class LogFeed(DockerAccess docker, LiveHub hub, TimeProvider time,
         lock (feed.Gate) return new LogsView(feed.Error, [.. feed.Lines], true);
     }
 
+    /// <summary>
+    /// The last lines of several containers as one log (decision 90): each is asked once and merged by time (<see cref="LogMerge"/>), nothing is followed, so it takes none of the two followers. A container Docker will not give
+    /// (gone, protected for this person) is left out; when none can be read the answer is the first one's code.
+    /// </summary>
+    public async Task<LogsView> MergedAsync(IReadOnlyList<string> names, bool trusted, CancellationToken ct)
+    {
+        var answers = await Task.WhenAll(names.Select(async n => (Name: n, Answer: await docker.LogsAsync(n, First, trusted, ct))));
+        var read = answers.Where(a => a.Answer.Ok).ToList();
+        if (read.Count == 0) return new LogsView(answers.Length == 0 ? "not_found" : answers[0].Answer.Code, [], false);
+        return new LogsView(null, LogMerge.Merge(read.Select(a => (a.Name, a.Answer.Value!.Lines))), false);
+    }
+
     /// <summary>A feed of a person who may read protected logs is a feed of its own: what Docker gave to them is never shown to another.</summary>
     private static string Key(string name, bool trusted) => trusted ? name + "+" : name;
 

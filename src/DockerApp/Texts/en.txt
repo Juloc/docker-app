@@ -1593,3 +1593,5 @@ aitool.pause_container.title = Pause a container
 aitool.pause_container.text = Freezes a running container that is not protected. "Resume" undoes it.
 aitool.unpause_container.title = Resume a container
 aitool.unpause_container.text = Lets a paused container go on.
+logs.pick_hint = Choose up to {n} containers. With several, their last lines are shown by time, one under the other, with the name in front.
+logs.merged_note = Several containers: the last lines of each, ordered by time. This view does not follow live; choose one container to follow.
