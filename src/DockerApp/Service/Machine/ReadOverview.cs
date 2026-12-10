@@ -2,7 +2,9 @@ using Base.Core;
 using Base.Service;
 using DockerApp.Docker;
 using DockerApp.Events;
+using DockerApp.History;
 using DockerApp.Stacks;
+using DockerApp.Updates;
 
 namespace DockerApp.Machine;
 
@@ -14,7 +16,7 @@ public sealed record StackFilter(string? Kind = null, string? Query = null, bool
 /// here asks Docker. A page that shows the load says so, and the worker then looks every 5 seconds (DECISIONS 35).
 /// </summary>
 [NoTool("it only feeds the pages")]
-public sealed class ReadOverview(MachineSnapshot machine, LoadSnapshot load, StackStore stacks, DockerAccess docker, EventStore events, TimeProvider time) : Service<StackFilter, OverviewView>
+public sealed class ReadOverview(MachineSnapshot machine, LoadSnapshot load, StackStore stacks, DockerAccess docker, EventStore events, UpdateScanner scanner, HistoryStore history, TimeProvider time) : Service<StackFilter, OverviewView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
 
@@ -32,7 +34,13 @@ public sealed class ReadOverview(MachineSnapshot machine, LoadSnapshot load, Sta
         load.Touch();
         var view = machine.Current;
         var built = OverviewBuild.Overview(view, load.Current, await stacks.ListAsync(c.Sql, c.Ct), docker.Shielded(view), OverviewBuild.ParseKind(c.In.Kind), c.In.Query);
-        return c.In.Needs ? built with { Needs = await NeedsAsync(events, c.Sql, built.Look, time.GetUtcNow(), c.Ct) } : built;
+        if (!c.In.Needs) return built;
+        // the first page: what must be done and what is risky, with the last lines of the history (three trips in all: the stacks, the open events, the history)
+        var needs = await NeedsAsync(events, c.Sql, built.Look, time.GetUtcNow(), c.Ct);
+        var recent = (await history.PageAsync(c.Sql, new HistoryIn(Limit: 6), "all", c.Ct)).Lines;
+        var found = scanner.Current;
+        var brief = BriefingBuild.Make(view, load.Current, needs, found.Made ? found.Candidates.Count : null, OverviewBodies.NotAdopted(built.Stacks), recent);
+        return built with { Needs = needs, Brief = brief };
     }
 }
 
