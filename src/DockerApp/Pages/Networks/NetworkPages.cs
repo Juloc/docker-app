@@ -107,8 +107,8 @@ public sealed class NetworksPage(ReadNetworks read) : Page
         if (_view.Error is { } error) { page.Add(new Notice("danger", new T(Display.ErrorKey(error)))); return; }
         List<(string, string)> keep = [];
         if (_sort != ("name", false)) { keep.Add(("sort", _sort.Key)); keep.Add(("dir", _sort.Descending ? "desc" : "asc")); }
-        var buttons = _canWrite ? new El(Tag.Div, new LinkButton("/networks/new", "net.new", ButtonKind.Primary) { IconName = Ic.Plus }).Class("cluster").Class("stk-buttons") : null;
-        var head = Explorer.Head("net.search", "/networks", _query, "net.search", keep, null, buttons);
+        // "New network" is the action pill's, not the bar's (it stood twice)
+        var head = Explorer.Head("net.search", "/networks", _query, "net.search", keep, null);
         page.Add(NetworkTable.Build(_view.Lines, _canWrite, new EmptyState(Ic.Search, "net.none", "net.none.text"), head, Explorer.Foot(_view.Lines.Count, null, new El(Tag.Span, new SayAt("net.read_at", "when", _view.At)).Class("muted")), new TableSort(_sort.Key, _sort.Descending, Here(false))));
         if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/networks/new", "net.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true });
     }
