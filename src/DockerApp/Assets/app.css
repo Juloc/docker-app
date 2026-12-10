@@ -432,6 +432,8 @@ b-dropdown.dd { margin-bottom: var(--s3); }
   .t-explorer[data-key="containers-list"] .table.rich :is(th, td):is(.c-title, .c-act) { position: sticky; z-index: 3; background: var(--surface); }
   .t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-title { left: 0; }
   .t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-act { right: 0; }
+  .t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-act { box-shadow: -14px 0 12px -10px color-mix(in srgb, var(--text) 45%, transparent); }   /* the frozen edge shows that the columns go on below it (owner, 10 Dec: all columns, sideways scroll) */
+  .t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-title { box-shadow: 14px 0 12px -10px color-mix(in srgb, var(--text) 45%, transparent); }
   .t-explorer[data-key="containers-list"] .table.rich.rich :is(th, td).c-act { width: 292px; }
   .t-explorer[data-key="containers-list"] .badge.fixed { width: 108px; }
   .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(1) { width: auto; }
