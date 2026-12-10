@@ -2,6 +2,7 @@ using Base.Core;
 using Base.Service;
 using DockerApp.Copies;
 using DockerApp.Docker;
+using DockerApp.Stacks;
 
 namespace DockerApp.Machine;
 
@@ -10,17 +11,19 @@ namespace DockerApp.Machine;
 /// nothing here asks Docker. A page that shows the load says so, and the worker then looks every 5 seconds (DECISIONS 35).
 /// </summary>
 [NoTool("it only feeds the pages")]
-public sealed class ReadContainers(MachineSnapshot machine, LoadSnapshot load, DockerAccess docker) : Service<ContainerFilter, ContainersView>
+public sealed class ReadContainers(MachineSnapshot machine, LoadSnapshot load, DockerAccess docker, StackStore stacks) : Service<ContainerFilter, ContainersView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
 
     protected override Error? Validate(ContainerFilter input) => input.Query is { Length: > 80 } ? Error.Invalid("invalid", "That search is too long.") : null;
 
-    protected override ValueTask<Result<ContainersView>> Run(Call<ContainerFilter> c)
+    protected override async ValueTask<Result<ContainersView>> Run(Call<ContainerFilter> c)
     {
         load.Touch();
         var view = machine.Current;
-        return ValueTask.FromResult<Result<ContainersView>>(ListBuild.Containers(view, load.Current, docker.Shielded(view), ListBuild.ParseState(c.In.State), c.In.Query));
+        // the stacks the app keeps: only their stack can be edited (one read of the request's connection)
+        var adopted = (await stacks.ListAsync(c.Sql, c.Ct)).Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
+        return ListBuild.Containers(view, load.Current, docker.Shielded(view), ListBuild.ParseState(c.In.State), c.In.Query, adopted);
     }
 }
 
