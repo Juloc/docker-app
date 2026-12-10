@@ -23,7 +23,7 @@ Version **0.2.0-dev.8** on `dev` (base 2.0.0-dev.59, graphite accent). Work note
 - A health row in `health.json` and `DOCKER_HEALTH_CONNECT` on the server (the probe goes through the proxy); old image, back to the newest, both guarded and healthy.
 - A failing health check: the guard put the old version back by itself (`bad_update`, `way_back`, `rolled_back`) after about 7 minutes. End state as before.
 - Learned: 20 minutes between two guarded updates of one stack; `save_stack_version` needs the RUNNING version as its base (`stale_base`); no tool for the update check (catalog off) or for history lines.
-- 0.2.0-dev.6 ran on the server (0.2.0-dev.7 since 2026-12-09). One log line about a missing Kerberos library of Npgsql (harmless, not checked whether older).
+- 0.2.0-dev.6 ran on the server (0.2.0-dev.7 since 2026-12-09, 0.2.0-dev.8 since 2026-12-10; the way back is the stack file's copy docker-compose.yml.0.2.0-dev.7.bak). One log line about a missing Kerberos library of Npgsql (harmless, not checked whether older).
 
 ## The new interface (2026-12-09, by the UI rules A to D)
 
