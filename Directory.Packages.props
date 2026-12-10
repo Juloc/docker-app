@@ -11,6 +11,8 @@
     <!-- Passkeys (AUTH-17): Fido2 checks WebAuthn (MIT). It brings Fido2.Models and NSec (libsodium, native) with it (CBOR and the HTTP client come with .NET itself); those are pinned too (transitive pinning), so a new version comes only by a change here. Exactly 4.3.3: 5.x is still a preview. -->
     <PackageVersion Include="Fido2" Version="4.3.3" />
     <PackageVersion Include="Fido2.Models" Version="4.3.3" />
+    <!-- security fix (base 2.0.0-dev.54, base PR 14): a HIGH advisory on the version Fido2 brings; pinned transitively -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="NSec.Cryptography" Version="25.4.0" />
     <PackageVersion Include="libsodium" Version="1.0.20.1" />
     <!-- Thumbnails of pictures (FILE-06), brought by the base since 2.0.0-dev.23: NetVips (MIT) and NetVips.Native (libvips, LGPL-2.1); the same exact versions as the base. -->

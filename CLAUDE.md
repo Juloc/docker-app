@@ -1,6 +1,6 @@
 # Docker: working rules
 
-Built on the shared base of the app family. base version: **2.0.0-dev.48** (the copy in `base/`).
+Built on the shared base of the app family. base version: **2.0.0-dev.54** (the copy in `base/`).
 
 **Before any work in this repository read `docs/WORKING-RULES.md` (the full rules and the map) and `docs/STATE.md`. Look rules up by number in `base/RULES-INDEX.md` when it exists, else `grep -n 'RULE-ID' base/RULES.md`; never read RULES.md, GUIDE.md or DECISIONS.md whole.**
 

@@ -275,6 +275,16 @@ public sealed class PageBody
     internal bool IsDialog { get; private set; }
     internal bool NoHead { get; private set; }
 
+    /// <summary>What the page puts into the top bar of an app with <see cref="AppFrame.TopBar"/> (decision 438), between the app's name and the bell: its tabs, a path. Ignored by the menu frame.</summary>
+    internal IComponent? TopSlot { get; private set; }
+
+    /// <summary>Puts a part into the top bar of an app with <see cref="AppFrame.TopBar"/> (decision 438), between the app's name and the bell; the menu frame ignores it.</summary>
+    public PageBody TopBarSlot(IComponent part)
+    {
+        TopSlot = part;
+        return this;
+    }
+
     /// <summary>The desktop shell this page is framed by instead of the SHELL-01 frame (<see cref="DeskFrame"/>, SHELL-03). Only a page that names <c>Workspace.Desktop</c> may; the frame fails the request when it does not.</summary>
     internal DeskFrame? DesktopFrame { get; private set; }
 

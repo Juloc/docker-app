@@ -346,10 +346,17 @@ public sealed class PageHead(string? titleKey, string? titleText, string? subKey
 /// </summary>
 public sealed class DialogCard(string titleKey, string closeHref, IComponent[] body, IComponent[] start, IComponent[] end, char size = 'm') : IComponent
 {
+    /// <summary>
+    /// The dialog stands over the page it was asked from (decision 439, from the To-Do app): a window in the middle on a computer, a sheet from below on a phone, the page dimmed behind it. The page writes it
+    /// as part of itself (e.g. the list at <c>/items?new=task</c>), so it works without script, and closing is the link back. False (default): the dialog is the page.
+    /// </summary>
+    public bool Over { get; init; }
+
     public void Write(ref Html h)
     {
         h.Use("kit.js");        // Escape follows the cross of the head (DIALOG-01)
-        h.Open(Tag.Dialog); h.Class("sheet"u8); h.Class("as-page"u8);
+        if (Over) { h.Open(Tag.Div); h.Class("sheet-scrim"u8); h.Close(Tag.Div); }
+        h.Open(Tag.Dialog); h.Class("sheet"u8); if (!Over) h.Class("as-page"u8);
         if (size == 's') h.Class("size-s"u8); else if (size == 'l') h.Class("size-l"u8);
         h.Set(Attr.AriaLabelledBy, "sheet-title"); h.Flag(Attr.Open);
         h.Open(Tag.Div); h.Class("sheet-head"u8);

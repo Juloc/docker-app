@@ -277,5 +277,5 @@ internal sealed class FileLinkRevokePage(RevokeFileLink revoke) : Page
 internal sealed class FilesCard(FileUse use) : IComponent
 {
     public void Write(ref Html h) =>
-        new Card("files.account", new FileMeter(use), new El(Tag.Div, new LinkButton(FilePaths.List, "files.open_page", ButtonKind.Outline)).Class("form-actions")).Write(ref h);
+        new Card("files.account", new FileMeter(use), new El(Tag.Div, new LinkButton(FilePaths.List, "files.open_page", ButtonKind.Outline) { IconName = Ic.Folder }).Class("form-actions")).Write(ref h);
 }

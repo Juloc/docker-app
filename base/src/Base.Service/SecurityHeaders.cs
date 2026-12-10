@@ -37,6 +37,47 @@ public static class SecurityHeaders
 
     private static string Base64Url(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
+    /// <summary>
+    /// Set by the middleware from <c>BaseAppOptions.AllowWasm</c> (SEC-02, decision 450): a value only the app's own code writes, never a request. The policy then says <c>script-src 'self' 'wasm-unsafe-eval'</c>: WebAssembly may be compiled,
+    /// and nothing else changes (never <c>'unsafe-eval'</c>, never <c>'unsafe-inline'</c>).
+    /// </summary>
+    public const string WasmKey = "base.allow-wasm";
+
+    /// <summary>Set by the middleware from <c>BaseAppOptions.ConnectSources</c> (SEC-02, decision 450): the origins (already through <see cref="CleanConnect"/>) that follow <c>connect-src 'self'</c>, an <c>IReadOnlyList&lt;string&gt;</c> only the app's own code makes, never a request.</summary>
+    public const string ConnectKey = "base.connect-src";
+
+    /// <summary>At most this many extra origins in <c>connect-src</c>.</summary>
+    public const int MaxConnectOrigins = 10;
+
+    /// <summary>
+    /// The origins of a list the app gave for <c>connect-src</c>, each through <see cref="ConnectOrigin"/>, none twice, the first <see cref="MaxConnectOrigins"/>; what is no origin is dropped.
+    /// </summary>
+    public static IReadOnlyList<string> CleanConnect(IEnumerable<string?>? given)
+    {
+        var list = new List<string>();
+        foreach (var g in given ?? [])
+        {
+            if (ConnectOrigin(g) is { } origin && !list.Contains(origin)) list.Add(origin);
+            if (list.Count == MaxConnectOrigins) break;
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// The origin as <c>connect-src</c> writes it (<c>https://name.example.com[:port]</c>, lower case, the default port left out, an international host in punycode), or null: only <c>https</c>, an absolute address, no user, no path but a single <c>/</c>,
+    /// no query, no fragment, no wildcard, no character that could end or widen a source (space, semicolon, comma, quote, backslash).
+    /// </summary>
+    public static string? ConnectOrigin(string? given)
+    {
+        if (string.IsNullOrEmpty(given) || given.Length > 255 || given.Any(c => c <= ' ' || c >= 127 && c <= 159 || c == ';' || c == ',' || c == '\'' || c == '"' || c == '\\' || c == '*' || c == '?' || c == '#' || c == '@' || c == '%')) return null;
+        if (!Uri.TryCreate(given, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.UserInfo.Length > 0 || uri.Host.Length == 0) return null;
+        var rest = given[(uri.Scheme.Length + 3)..];       // a Uri turns "https://a.example" into the path "/", so the text decides
+        if (rest.Contains('/') && (rest.IndexOf('/') != rest.Length - 1)) return null;
+        var host = uri.IdnHost.ToLowerInvariant();
+        var text = "https://" + host + (uri.IsDefaultPort ? "" : ":" + uri.Port.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return System.Text.RegularExpressions.Regex.IsMatch(text, @"^https://[a-z0-9.\-\[\]:]+$") ? text : null;
+    }
+
     public const string Permissions = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 
     /// <summary>Where the middleware keeps the allowed frame ancestor for the rest of the request, so the pages and files that apply the headers again keep it (they know nothing of the hub).</summary>
@@ -57,6 +98,8 @@ public static class SecurityHeaders
         if (widget) csp = csp.Replace("frame-ancestors 'none'", "frame-ancestors 'self'", StringComparison.Ordinal).Replace("frame-ancestors " + frameAncestor, "frame-ancestors 'self' " + frameAncestor, StringComparison.Ordinal);
         if (ctx.Items.TryGetValue(FrameSrcKey, out var frames) && frames is IReadOnlyList<string> origins) csp = CspFraming(csp, origins, ctx.Items.ContainsKey(FrameSelfKey));
         if (ctx.Items.TryGetValue(StyleNonceKey, out var nonce) && nonce is string n) csp = csp.Replace("style-src 'self';", "style-src 'self'; style-src-elem 'self' 'nonce-" + n + "';", StringComparison.Ordinal);
+        if (ctx.Items.ContainsKey(WasmKey)) csp = csp.Replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';", StringComparison.Ordinal);
+        if (ctx.Items.TryGetValue(ConnectKey, out var connect) && connect is IReadOnlyList<string> { Count: > 0 } extra) csp = csp.Replace("connect-src 'self';", "connect-src 'self' " + string.Join(' ', extra) + ";", StringComparison.Ordinal);
         h["Content-Security-Policy"] = csp;
         h["Permissions-Policy"] = Permissions;
         h["Cross-Origin-Opener-Policy"] = "same-origin";
