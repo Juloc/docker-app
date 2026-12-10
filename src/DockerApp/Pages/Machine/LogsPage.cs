@@ -10,17 +10,31 @@ public static class LogBodies
     {
         if (logs.Error is { } error) return new Notice("warn", new T(Display.ErrorKey(error)));
         // the base's LiveLog (decision 447): the first lines in the base's LogLine (level, text, the clock of the line as Docker wrote it)
-        var lines = logs.Lines.Select(l => new Base.Ui.LogLine(LogEvents.Level(l), l.Text, MachineBodies.Clock(l.Time))).ToList();
-        var live = new LiveLog("livelog.label", lines) { Stream = logs.Live ? LiveNames.LogsStream(name, trusted) : null, DownloadHref = LogDoors.DownloadHref(name) };
-        return new El(Tag.Section, live).Class("panel").Class("table-panel");
+        return new El(Tag.Section, new ZonedLog(logs, logs.Live ? LiveNames.LogsStream(name, trusted) : null, LogDoors.DownloadHref(name))).Class("panel").Class("table-panel");
     }
 
     /// <summary>The merged lines of several containers (decision 90): the base's log box without a stream (the lines carry their container's name) and without a download.</summary>
     public static IComponent Merged(LogsView logs)
     {
         if (logs.Error is { } error) return new Notice("warn", new T(Display.ErrorKey(error)));
-        var lines = logs.Lines.Select(l => new Base.Ui.LogLine(LogEvents.Level(l), l.Text, MachineBodies.Clock(l.Time))).ToList();
-        return new El(Tag.Section, new LiveLog("livelog.label", lines)).Class("panel").Class("table-panel");
+        return new El(Tag.Section, new ZonedLog(logs, null, null)).Class("panel").Class("table-panel");
+    }
+}
+
+/// <summary>The base's LiveLog with the first lines' clock in the person's zone, as the live lines are (base decision 448): the zone is known only while writing.</summary>
+internal sealed class ZonedLog(LogsView logs, string? stream, string? download) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        var zone = h.Context.Zone;
+        var lines = logs.Lines.Select(l => new Base.Ui.LogLine(LogEvents.Level(l), l.Text, ClockIn(l.Time, zone))).ToList();
+        new LiveLog("livelog.label", lines) { Stream = stream, DownloadHref = download }.Write(ref h);
+    }
+
+    private static string ClockIn(string stamp, TimeZoneInfo zone)
+    {
+        if (!DateTimeOffset.TryParse(stamp, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at)) return MachineBodies.Clock(stamp);
+        return TimeZoneInfo.ConvertTime(at, zone).ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);   // with seconds, as the live lines (base decision 448)
     }
 }
 

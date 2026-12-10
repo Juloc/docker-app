@@ -10,7 +10,7 @@
 //     menu of the selection instead of the row's own: its items are the page's bulk buttons (the same form, name and value), so the same post runs. Without script the bulk buttons are the way (PAGE-01).
 //  6. (decision 445, the owner's wish of 9 December 2026) A right click or the menu key on the header opens the menu of the columns the person may hide (Column.Hideable, data-col on the header cell): a tick for each, a click
 //     hides or shows it. Kept in this browser by data-key of the table, beside the widths. A group's head spans the columns a name spans one shorter per hidden one; a column that shows only from a width has a cell of its own there.
-//  7. (decision 446, from the Docker app) Live values: a table with data-stream follows the page's live stream (stream.js, one connection per address) for the event "cell" ({row, col, text, state}) and puts the new words, or the
+//  7. (decision 446, from the Docker app) Live values: a table with data-stream follows the page's live stream (stream.js, one connection per address) for the event "cell" ({row, col, text, state, icon}) and puts the new words, or the
 //     new state tag, into the cells of that row (data-id) and column (data-live), in the wide cell and in the phone row's second line. Nothing else changes: ticks, search, sort, open groups and the scroll stay.
 // The words (the count, "Done", the labels) come from data- attributes written by the server.
 import { h, icon, word, fragment } from './dom.js';
@@ -412,7 +412,7 @@ class BTable extends HTMLElement {
           if (!badge) { badge = h('span', { class: 'badge fixed' }); cell.replaceChildren(badge); }
           badge.classList.remove(...KINDS);
           badge.classList.add(state[0]);
-          badge.replaceChildren(icon(this, state[1]), document.createTextNode(v.text));
+          badge.replaceChildren(icon(this, typeof v.icon === 'string' && /^[a-z0-9-]{1,40}$/.test(v.icon) ? v.icon : state[1]), document.createTextNode(v.text));     // the app's own icon of the state, as StateTag(Icon = ...) (decision 448)
         } else {
           const target = cell.querySelector(':scope > a') ?? cell;     // a cell that is the row's link keeps its link
           if (target.textContent !== v.text) target.textContent = v.text;

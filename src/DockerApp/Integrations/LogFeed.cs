@@ -122,7 +122,9 @@ public sealed class LogFeed(DockerAccess docker, LiveHub hub, TimeProvider time,
         // a follow that starts again repeats the last lines (Docker's tail): only a line newer than the last one sent goes out, so a page never gets one twice. Docker's time has a fixed width, so the text order is the time order.
         if (parsed.Time.Length > 0 && string.CompareOrdinal(parsed.Time, feed.Published) <= 0) return;
         if (parsed.Time.Length > 0) feed.Published = parsed.Time;
-        hub.PublishLog(LiveNames.LogsTopic(feed.Name, feed.Trusted), parsed.Text, MachineBodies.Clock(parsed.Time) is { Length: > 0 } clock ? clock : null, LogEvents.Level(parsed));
+        // base decision 448: the time goes as a moment, the page shows it in the person's zone
+        if (DateTimeOffset.TryParse(parsed.Time, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at)) hub.PublishLog(LiveNames.LogsTopic(feed.Name, feed.Trusted), parsed.Text, at, LogEvents.Level(parsed));
+        else hub.PublishLog(LiveNames.LogsTopic(feed.Name, feed.Trusted), parsed.Text, null, LogEvents.Level(parsed));
     }
 
     /// <summary>Stops the feed when nobody has looked or listened for a minute.</summary>

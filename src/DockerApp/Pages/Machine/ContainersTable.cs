@@ -43,10 +43,10 @@ public static class ContainersTable
 
     private static LiveText Healthy(ref Html h, string health) => health switch
     {
-        "healthy" => new(LiveText.Words(ref h, "health.healthy"), "ok"),
-        "unhealthy" => new(LiveText.Words(ref h, "health.unhealthy"), "blocked"),
-        "starting" => new(LiveText.Words(ref h, "health.starting"), "warn"),
-        _ => new(LiveText.Words(ref h, "health.none"), "hidden"),
+        "healthy" => new(LiveText.Words(ref h, "health.healthy"), "ok", "check-circle"),
+        "unhealthy" => new(LiveText.Words(ref h, "health.unhealthy"), "blocked", "alert"),
+        "starting" => new(LiveText.Words(ref h, "health.starting"), "warn", "refresh"),
+        _ => new(LiveText.Words(ref h, "health.none"), "hidden", Ic.Minus),
     };
 
     private static void Ports(ref Html h, ContainerRow c, string host)

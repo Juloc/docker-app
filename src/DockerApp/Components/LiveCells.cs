@@ -3,16 +3,16 @@ using Base.Ui;
 namespace DockerApp;
 
 /// <summary>
-/// The words of one live cell of an explorer table (base decision 446, <c>Table.Live</c>): the plain text and, for a state tag, its state. The table writes it into the cell (<see cref="Write"/>) and the watcher sends the same value as
+/// The words of one live cell of an explorer table (base decision 446, <c>Table.Live</c>): the plain text and, for a state tag, its state and the app's icon (base decision 448). The table writes it into the cell (<see cref="Write"/>) and the watcher sends the same value as
 /// <c>LiveHub.PublishCell</c>, so the first paint and the update are the same words by construction. The base's script sets a cell as text, so a live cell is plain words, never markup (SEC-05).
 /// </summary>
-public readonly record struct LiveText(string Text, string? State = null)
+public readonly record struct LiveText(string Text, string? State = null, string? Icon = null)
 {
     public static readonly LiveText None = new("–");
 
     public void Write(ref Html h)
     {
-        if (State is null) h.Text(Text); else StateTag.Write(ref h, State, null, Text);
+        if (State is null) h.Text(Text); else StateTag.Write(ref h, State, null, Text, Icon);
     }
 
     /// <summary>The words of a text key with its number in the person's language ("{n}" is replaced), for a cell that is plain text.</summary>
@@ -20,7 +20,7 @@ public readonly record struct LiveText(string Text, string? State = null)
 
     /// <summary>The state tag of a stack or a container: the base's state for its kind and the words (with the count of "restarted 3 times").</summary>
     public static LiveText Tag(ref Html h, DockerApp.Machine.StackTag tag) =>
-        new(Words(ref h, tag.TextKey, tag.Count), tag.Kind switch { "ok" => "ok", "warn" => "warn", "danger" => "blocked", _ => "hidden" });
+        new(Words(ref h, tag.TextKey, tag.Count), tag.Kind switch { "ok" => "ok", "warn" => "warn", "danger" => "blocked", _ => "hidden" }, tag.Icon);
 }
 
 /// <summary>
