@@ -13,6 +13,7 @@ const slug = (p) => (p === '/' ? 'start' : p.replace(/^\//, '').replace(/[^a-zA-
 const views = [
   { name: 'pc-hell', viewport: { width: 1440, height: 900 }, scheme: 'light' },
   { name: 'handy-dunkel', viewport: { width: 375, height: 812 }, scheme: 'dark' },
+  ...(process.env.SHOTS_WIDE ? [{ name: 'pc1920-hell', viewport: { width: 1920, height: 1080 }, scheme: 'light' }] : []),   // SHOTS_WIDE=1: a wide screen too
 ];
 
 const browser = await chromium.launch();
@@ -42,6 +43,7 @@ for (const v of views) {
     const signedOut = /\/sign-in/.test(page.url()) && !p.startsWith('/sign-in');
     await page.evaluate(() => { window.scrollTo(0, 0); document.querySelectorAll('*').forEach((e) => { if (e.scrollTop) e.scrollTop = 0; }); }); await page.waitForTimeout(150);
     await page.screenshot({ path: `${OUT}/${slug(p)}-${v.name}.png`, fullPage: v.viewport.width > 600 });  // the phone at the top of the viewport: a scrolled full-page shot draws the sticky head over the title
+    if (process.env.SHOTS_SCROLL && v.viewport.width > 600 && await page.evaluate(() => { const w = document.querySelector('.table-wrap'); if (!w || w.scrollWidth <= w.clientWidth) return false; w.scrollLeft = w.scrollWidth; return true; })) await page.screenshot({ path: `${OUT}/${slug(p)}-${v.name}-scrolled.png` });   // SHOTS_SCROLL=1: a table that scrolls sideways is shown scrolled to its end too
     let wide = [];
     if (v.viewport.width === 375) {
       wide = await page.evaluate(() => {
