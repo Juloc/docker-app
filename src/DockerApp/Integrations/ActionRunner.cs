@@ -65,7 +65,7 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
     {
         var (scope, verb, target) = (spec.Scope, spec.Verb, spec.Target);
         var removal = ActionPlan.IsStorage(scope, verb);
-        if (!removal && (!ActionPlan.Scopes.Contains(scope) || !ActionPlan.Verbs.Contains(verb)) || !EngineNames.IsPlain(target)) return (null, "bad_value");
+        if (!removal && !ActionPlan.Fits(scope, verb) || !EngineNames.IsPlain(target)) return (null, "bad_value");
         if (verb == "restore" && spec.CopyId is null) return (null, "bad_value");
         var view = machine.Current;
         string? stack = null;
@@ -159,7 +159,7 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
             lock (job.Gate) job.Steps = ActionPlan.Finish(job.Steps, failed, job.Names);
             Tell(job);
             if (failed.Count > 0) { Fail(job, "failed", keepSteps: true); return; }
-            if (job.Verb != "stop" && !await WaitHealthyAsync(job, stop)) return;
+            if (job.Verb is "start" or "restart" && !await WaitHealthyAsync(job, stop)) return;
             Finish(job, "ok");
         }
         catch (OperationCanceledException) { Fail(job, "unreachable"); }

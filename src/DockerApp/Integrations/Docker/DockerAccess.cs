@@ -231,7 +231,7 @@ public sealed partial class DockerAccess
     /// </summary>
     public async Task<ActResult> ActAsync(string scope, string verb, string target, Action<ActionProgress> onProgress, CancellationToken ct)
     {
-        if (scope is not ("container" or "project") || verb is not ("start" or "stop" or "restart") || !EngineNames.IsPlain(target)) return new ActResult("bad_value", []);
+        if (scope is not ("container" or "project") || verb is not ("start" or "stop" or "restart" or "pause" or "unpause") || scope == "project" && verb is "pause" or "unpause" || !EngineNames.IsPlain(target)) return new ActResult("bad_value", []);
         if (!await _write.WaitAsync(0, CancellationToken.None)) return new ActResult("busy", []);
         try
         {
@@ -241,10 +241,32 @@ public sealed partial class DockerAccess
             if (chosen.Count == 0) return new ActResult("not_found", []);
             if (await OwnAsync(ct) is not { } own) return new ActResult("self_unknown", []);
             if (chosen.Any(c => Protection.Covers(Protected, c.Name, c.Stack) || Protection.Covers(own, c.Name, c.Stack))) return new ActResult("protected", []);
+            if (verb is "pause" or "unpause") return await PauseStepAsync(verb, chosen[0], onProgress, ct);
             var order = Protection.StartOrder(chosen);
             return await RunAsync(verb != "start", verb != "stop", order, onProgress, ct);
         }
         finally { _write.Release(); }
+    }
+
+    /// <summary>
+    /// Pauses or unpauses ONE shown, unprotected container (decision 88), with its progress lines. Only a container that runs is paused (a stopped one is <c>not_running</c>; one that is paused already is "unchanged"); only a paused one is
+    /// unpaused (a running one is "unchanged", a stopped one <c>not_running</c>). Docker's own refusal is "failed".
+    /// </summary>
+    private async Task<ActResult> PauseStepAsync(string verb, ContainerFacts row, Action<ActionProgress> onProgress, CancellationToken ct)
+    {
+        var from = verb == "pause" ? "running" : "paused";
+        var already = verb == "pause" ? "paused" : "running";
+        if (row.State == already) { onProgress(new(verb, row.Name, "unchanged")); return new ActResult("ok", []); }
+        if (row.State != from) return new ActResult("not_running", []);
+        onProgress(new(verb, row.Name, "begin"));
+        using var command = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        command.CancelAfter(WriteDeadline);
+        EngineReply<bool> reply;
+        try { reply = verb == "pause" ? await _engine.PauseAsync(row.FullId, command.Token) : await _engine.UnpauseAsync(row.FullId, command.Token); }
+        catch (OperationCanceledException) { reply = EngineReply<bool>.Failed(ct.IsCancellationRequested ? "cancelled" : "timeout"); }
+        if (reply.Ok) { onProgress(new(verb, row.Name, reply.Value ? "done" : "unchanged")); return new ActResult("ok", []); }
+        onProgress(new(verb, row.Name, "failed"));
+        return reply.Code is "not_found" or "refused" ? new ActResult("ok", [row.Name]) : new ActResult(reply.Code, [row.Name]);
     }
 
     private async Task<ActResult> RunAsync(bool stop, bool start, List<ContainerFacts> order, Action<ActionProgress> onProgress, CancellationToken ct)
