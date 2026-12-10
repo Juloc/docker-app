@@ -51,14 +51,14 @@ public static class ContainerBodies
         {
             new("col.name", static (ref Html h, ContainerLine l) => h.Text(l.Row.Name)) { Link = (ref Html h, ContainerLine l) => h.Set(Attr.Href, "/containers/" + Uri.EscapeDataString(l.Row.Name) + (withStack ? "" : FromStack)), SortKey = "name" },
         };
-        if (withStack) columns.Add(new("col.stack", static (ref Html h, ContainerLine l) => { if (l.Stack == StackMath.Apps) h.T("stack.apps"); else h.Text(l.Stack); }) { SortKey = "stack" });
-        columns.Add(new("col.state", static (ref Html h, ContainerLine l) => StackTags.Write(ref h, l.Tag)) { SortKey = "state" });
-        columns.Add(new("col.health", static (ref Html h, ContainerLine l) => HealthCell(ref h, l.Row.Health)) { PhoneHide = true });
-        columns.Add(new("col.image", static (ref Html h, ContainerLine l) => { h.Open(Tag.Span); h.Class("mono"u8); h.Text(ImageText(l.Row)); h.Close(Tag.Span); }) { From = ColumnFrom.M, PhoneHide = true });
-        columns.Add(new("col.ports", static (ref Html h, ContainerLine l) => { if (PortsText(l.Row.Ports, 2) is { Length: > 0 } t) { h.Open(Tag.Span); h.Class("mono"u8); h.Text(t); h.Close(Tag.Span); } else h.Text("–"); }) { From = ColumnFrom.L, PhoneHide = true });
-        columns.Add(new("col.cpu", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Percent(ref h, StackMath.CpuShare(l.Load, host))); }) { End = true, PhoneHide = true });
-        columns.Add(new("col.ram", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Bytes(ref h, l.Load.MemUsed)); }) { End = true, From = ColumnFrom.M, PhoneHide = true });
-        columns.Add(new("col.uptime", static (ref Html h, ContainerLine l) => { if (l.Row.Running) h.Ago(l.Row.StartedAt ?? default); else h.Text("–"); }) { From = ColumnFrom.Xl, PhoneHide = true });
+        if (withStack) columns.Add(new("col.stack", static (ref Html h, ContainerLine l) => { if (l.Stack == StackMath.Apps) h.T("stack.apps"); else h.Text(l.Stack); }) { Hideable = true, SortKey = "stack" });
+        columns.Add(new("col.state", static (ref Html h, ContainerLine l) => StackTags.Write(ref h, l.Tag)) { Hideable = true, SortKey = "state" });
+        columns.Add(new("col.health", static (ref Html h, ContainerLine l) => HealthCell(ref h, l.Row.Health)) { Hideable = true, PhoneHide = true });
+        columns.Add(new("col.image", static (ref Html h, ContainerLine l) => { h.Open(Tag.Span); h.Class("mono"u8); h.Text(ImageText(l.Row)); h.Close(Tag.Span); }) { Hideable = true, From = ColumnFrom.M, PhoneHide = true });
+        columns.Add(new("col.ports", static (ref Html h, ContainerLine l) => { if (PortsText(l.Row.Ports, 2) is { Length: > 0 } t) { h.Open(Tag.Span); h.Class("mono"u8); h.Text(t); h.Close(Tag.Span); } else h.Text("–"); }) { Hideable = true, From = ColumnFrom.L, PhoneHide = true });
+        columns.Add(new("col.cpu", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Percent(ref h, StackMath.CpuShare(l.Load, host))); }) { Hideable = true, End = true, PhoneHide = true });
+        columns.Add(new("col.ram", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Bytes(ref h, l.Load.MemUsed)); }) { Hideable = true, End = true, From = ColumnFrom.M, PhoneHide = true });
+        columns.Add(new("col.uptime", static (ref Html h, ContainerLine l) => { if (l.Row.Running) h.Ago(l.Row.StartedAt ?? default); else h.Text("–"); }) { Hideable = true, From = ColumnFrom.Xl, PhoneHide = true });
         return [.. columns];
     }
 

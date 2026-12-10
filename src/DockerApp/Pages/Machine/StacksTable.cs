@@ -52,22 +52,22 @@ public static class StacksTable
             if (e.Stack.Name == StackMath.Apps) h.T("stack.apps"); else h.Text(e.Stack.Name);
             h.Close(Tag.A);
         }) { SortKey = "name" },
-        new("col.state", static (ref Html h, StackEntry e) => StackTags.Write(ref h, e.Kid?.Tag ?? e.Stack.Tag)) { State = true, SortKey = "state" },
-        new("col.kind", static (ref Html h, StackEntry e) => { if (e.Kid is { } k) Mono(ref h, NameTag(k.Row.Image)); else h.T(KindKey(e.Stack.Kind)); }) { From = ColumnFrom.M, SortKey = "kind" },
+        new("col.state", static (ref Html h, StackEntry e) => StackTags.Write(ref h, e.Kid?.Tag ?? e.Stack.Tag)) { Hideable = true, State = true, SortKey = "state" },
+        new("col.kind", static (ref Html h, StackEntry e) => { if (e.Kid is { } k) Mono(ref h, NameTag(k.Row.Image)); else h.T(KindKey(e.Stack.Kind)); }) { Hideable = true, From = ColumnFrom.M, SortKey = "kind" },
         new("col.containers", static (ref Html h, StackEntry e) =>
         {
             if (e.Kid is { } k) h.T(Display.HealthKey(k.Row.Health));
             else { h.Num(e.Stack.Running); h.Text("/"); h.Num(e.Stack.Total); }
-        }) { SortKey = "containers" },
-        new("col.cpu", static (ref Html h, StackEntry e) => { if (e.Kid is { } k) { if (k.Load is null) h.Text("–"); else h.Text(Fmt.Percent(ref h, k.Cpu)); } else h.Text(Fmt.Percent(ref h, e.Stack.Cpu)); }) { End = true, From = ColumnFrom.Xl, PhoneHide = true, SortKey = "cpu" },
-        new("col.ram", static (ref Html h, StackEntry e) => { if (e.Kid is { } k) { if (k.Load is null) h.Text("–"); else h.Text(Fmt.Bytes(ref h, k.Load.MemUsed)); } else h.Text(Fmt.Bytes(ref h, e.Stack.Mem)); }) { End = true, From = ColumnFrom.Xl, PhoneHide = true, SortKey = "ram" },
-        new("col.update", static (ref Html h, StackEntry e) => { if (e.Kid is null) new UpdateHint(e.Stack.Update).Write(ref h); }) { From = ColumnFrom.L, PhoneHide = true },
-        new("col.hint", static (ref Html h, StackEntry e) => Hint(ref h, e.Kid is { } k ? k.Hint : e.Stack.Hint)) { From = ColumnFrom.L },
+        }) { Hideable = true, SortKey = "containers" },
+        new("col.cpu", static (ref Html h, StackEntry e) => { if (e.Kid is { } k) { if (k.Load is null) h.Text("–"); else h.Text(Fmt.Percent(ref h, k.Cpu)); } else h.Text(Fmt.Percent(ref h, e.Stack.Cpu)); }) { Hideable = true, End = true, From = ColumnFrom.Xl, PhoneHide = true, SortKey = "cpu" },
+        new("col.ram", static (ref Html h, StackEntry e) => { if (e.Kid is { } k) { if (k.Load is null) h.Text("–"); else h.Text(Fmt.Bytes(ref h, k.Load.MemUsed)); } else h.Text(Fmt.Bytes(ref h, e.Stack.Mem)); }) { Hideable = true, End = true, From = ColumnFrom.Xl, PhoneHide = true, SortKey = "ram" },
+        new("col.update", static (ref Html h, StackEntry e) => { if (e.Kid is null) new UpdateHint(e.Stack.Update).Write(ref h); }) { Hideable = true, From = ColumnFrom.L, PhoneHide = true },
+        new("col.hint", static (ref Html h, StackEntry e) => Hint(ref h, e.Kid is { } k ? k.Hint : e.Stack.Hint)) { Hideable = true, From = ColumnFrom.L },
         new("col.address", (ref Html h, StackEntry e) =>
         {
             if (e.Kid is { } k) { PortLink(ref h, k.Row, host); return; }
             if (e.Stack.Address is { } a) { h.Open(Tag.A); h.Set(Attr.Href, "https://" + a); h.NewTab(); h.Class("mono"u8); h.Text(a); h.Close(Tag.A); }
-        }) { From = ColumnFrom.Xl, PhoneHide = true },
+        }) { Hideable = true, From = ColumnFrom.Xl, PhoneHide = true },
     ];
 
     private static string Go(string what) => "/go/" + TableMenu<StackEntry>.IdMark + "/" + what;
