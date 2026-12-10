@@ -14,17 +14,26 @@ public static class LogBodies
         var live = new LiveLog("livelog.label", lines) { Stream = logs.Live ? LiveNames.LogsStream(name, trusted) : null, DownloadHref = LogDoors.DownloadHref(name) };
         return new El(Tag.Section, live).Class("panel").Class("table-panel");
     }
+
+    /// <summary>The merged lines of several containers (decision 90): the base's log box without a stream (the lines carry their container's name) and without a download.</summary>
+    public static IComponent Merged(LogsView logs)
+    {
+        if (logs.Error is { } error) return new Notice("warn", new T(Display.ErrorKey(error)));
+        var lines = logs.Lines.Select(l => new Base.Ui.LogLine(LogEvents.Level(l), l.Text, MachineBodies.Clock(l.Time))).ToList();
+        return new El(Tag.Section, new LiveLog("livelog.label", lines)).Class("panel").Class("table-panel");
+    }
 }
 
 /// <summary>
-/// The logs (owner's decision 10 of 9 Dec 2026): one place in the menu for the live log of any container, like Dockhand. A chooser (a plain form that sends <c>?c=</c>, so it works without script; the script sends it on a change) and the
-/// live log of that container, with the terminal one link beside. Without <c>?c=</c> the first container that needs a look, else the first one that runs. One service reads the list, one the log (the same as the container's page).
+/// The logs (owner's decision 10 of 9 Dec 2026): one place in the menu for the live log of any container, like Dockhand. A list of check boxes in a plain form that sends <c>?c=a&amp;c=b</c> (so it works without script). One container: its live
+/// log, with the terminal one link beside, as before. Several (decision 90, up to <see cref="LogMerge.MaxContainers"/>): their last lines merged by time, each line with its container's name in front, not followed live. Without <c>?c=</c> the first
+/// container that needs a look, else the first one that runs.
 /// </summary>
 [Page("/logs", "docker.read", MaxBody = 4096)]
-public sealed class LogsPage(ReadContainers list, ReadLogs readLogs) : Page
+public sealed class LogsPage(ReadContainers list, ReadLogs readLogs, ReadMergedLogs readMerged) : Page
 {
     private ContainersView _view = ContainersView.NotRead;
-    private ContainerLine? _chosen;
+    private List<ContainerLine> _chosen = [];
     private LogsView _logs = LogsView.None;
     private bool _canWrite;
 
@@ -35,33 +44,54 @@ public sealed class LogsPage(ReadContainers list, ReadLogs readLogs) : Page
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
         var lines = _view.Lines.OrderBy(l => l.Row.Name, StringComparer.Ordinal).ToList();
-        var asked = c.Query("c");
-        _chosen = asked is { Length: > 0 and <= 100 }
-            ? lines.FirstOrDefault(l => l.Row.Name == asked)
-            : lines.FirstOrDefault(l => !l.Row.Fine && l.Row.Running) ?? lines.FirstOrDefault(l => l.Row.Running) ?? lines.FirstOrDefault();
-        if (asked is { Length: > 0 } && _chosen is null) { c.Fail(Base.Core.Error.NotFound()); return; }
+        var asked = LogMerge.Names(c.Query("c"));
+        if (asked.Count > 0)
+        {
+            _chosen = [.. asked.Select(n => lines.FirstOrDefault(l => l.Row.Name == n)).OfType<ContainerLine>()];
+            if (_chosen.Count == 0) { c.Fail(Base.Core.Error.NotFound()); return; }
+        }
+        else if ((lines.FirstOrDefault(l => !l.Row.Fine && l.Row.Running) ?? lines.FirstOrDefault(l => l.Row.Running) ?? lines.FirstOrDefault()) is { } first) _chosen = [first];
         _view = _view with { Lines = lines };
-        if (_chosen is null) return;
-        var logs = await c.Run(readLogs, new LogsIn(_chosen.Row.Name, _canWrite));
+        if (_chosen.Count == 0) return;
+        var logs = _chosen.Count == 1
+            ? await c.Run(readLogs, new LogsIn(_chosen[0].Row.Name, _canWrite))
+            : await c.Run(readMerged, new MergedLogsIn([.. _chosen.Select(l => l.Row.Name)], _canWrite));
         if (logs.Ok) _logs = logs.Value;
+    }
+
+    private IComponent Chooser()
+    {
+        var on = _chosen.Select(l => l.Row.Name).ToHashSet(StringComparer.Ordinal);
+        var boxes = _view.Lines.Select(l =>
+        {
+            var box = new El(Tag.Input).Set(Attr.Type, "checkbox").Set(Attr.NameOf, "c").Set(Attr.Value, l.Row.Name);
+            if (on.Contains(l.Row.Name)) box.Flag(Attr.Checked);
+            return (IComponent)new El(Tag.Label, box, new El(Tag.Span, new Text(l.Row.Name))).Class("check").Class("dk-logs-check");
+        });
+        var go = new El(Tag.Button, new T("logs.show")).Class("btn").Class("sm").Class("primary").Set(Attr.Type, "submit");
+        return new El(Tag.Form,
+            new El(Tag.Div, new El(Tag.Span, new T("logs.choose")).Class("sr-only"), new El(Tag.Div, [.. boxes]).Class("dk-logs-checks")).Class("dk-logs-set"),
+            new El(Tag.Div, new Muted(new Say("logs.pick_hint", ("n", LogMerge.MaxContainers.ToString(System.Globalization.CultureInfo.InvariantCulture)))), go).Class("dk-logs-go"))
+            .Set(Attr.Method, "get").Set(Attr.Action, "/logs").Class("dk-logs-pick");
     }
 
     public override void Define(PageBody page)
     {
         page.Title("logs.title").Sub("logs.sub");
         foreach (var p in OverviewBodies.Problems(_view.Error, _view.Lines.Count > 0, _view.Catalog)) page.Add(p);
-        if (_chosen is null) { page.Add(new EmptyState(Ic.Search, "logs.none", "logs.none.text")); return; }
-        var name = _chosen.Row.Name;
-        var pick = new El(Tag.Select, [.. _view.Lines.Select(l => (IComponent)(l.Row.Name == name
-            ? new El(Tag.Option, new Text(l.Row.Name)).Set(Attr.Value, l.Row.Name).Set(Attr.Selected, "selected")
-            : new El(Tag.Option, new Text(l.Row.Name)).Set(Attr.Value, l.Row.Name)))]).Class("input").Set(Attr.NameOf, "c").Set(Attr.Id, "logs-pick").Set(Attr.Data("logs-pick"), "1");
-        var go = new El(Tag.Button, new T("logs.show")).Class("btn").Class("sm").Class("quiet").Set(Attr.Type, "submit");
-        var chooser = new El(Tag.Form, new El(Tag.Label, new T("logs.choose")).Set(Attr.For, "logs-pick").Class("sr-only"), pick, go)
-            .Set(Attr.Method, "get").Set(Attr.Action, "/logs").Class("dk-logs-pick");
-        var links = new List<IComponent> { new LinkButton("/containers/" + name, "logs.open", ButtonKind.Quiet) { IconName = "list" } };
-        // the terminal beside the log (owner's decision): for a person who may write, on a container that runs and may be acted on
-        if (_canWrite && _chosen.CanAct && _chosen.Row.Running) links.Add(new LinkButton("/containers/" + name + "/terminal", "container.tab_terminal", ButtonKind.Quiet) { IconName = "monitor" });
-        page.Add(new El(Tag.Div, chooser, new El(Tag.Div, [.. links]).Class("dk-logs-links")).Class("dk-logs-head"));
-        page.Add(LogBodies.Box(name, _logs, _canWrite));
+        if (_chosen.Count == 0) { page.Add(new EmptyState(Ic.Search, "logs.none", "logs.none.text")); return; }
+        var links = new List<IComponent>();
+        if (_chosen.Count == 1)
+        {
+            var one = _chosen[0];
+            var name = one.Row.Name;
+            links.Add(new LinkButton("/containers/" + name, "logs.open", ButtonKind.Quiet) { IconName = "list" });
+            // the terminal beside the log (owner's decision): for a person who may write, on a container that runs and may be acted on
+            if (_canWrite && one.CanAct && one.Row.Running) links.Add(new LinkButton("/containers/" + name + "/terminal", "container.tab_terminal", ButtonKind.Quiet) { IconName = "monitor" });
+        }
+        page.Add(new El(Tag.Div, Chooser(), new El(Tag.Div, [.. links]).Class("dk-logs-links")).Class("dk-logs-head"));
+        if (_chosen.Count == 1) { page.Add(LogBodies.Box(_chosen[0].Row.Name, _logs, _canWrite)); return; }
+        page.Add(new Muted("logs.merged_note"));
+        page.Add(LogBodies.Merged(_logs));
     }
 }

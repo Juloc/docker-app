@@ -51,6 +51,30 @@ public class LiveLogTests
         return (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), response);
     }
 
+    [Fact]
+    public void Several_logs_are_merged_by_time_with_the_name_in_front_and_only_the_newest_stay()
+    {
+        var merged = LogMerge.Merge([
+            ("b", [new LogLine("2026-12-10T10:00:02Z", false, "b2"), new LogLine("2026-12-10T10:00:04Z", true, "b4")]),
+            ("a", [new LogLine("2026-12-10T10:00:01Z", false, "a1"), new LogLine("2026-12-10T10:00:02Z", false, "a2")])]);
+        Assert.Equal(["a │ a1", "a │ a2", "b │ b2", "b │ b4"], merged.Select(l => l.Text));       // equal times: by name
+        Assert.True(merged[3].Err);                                                                  // a line keeps its stream
+        var many = Enumerable.Range(0, 400).Select(i => new LogLine("2026-12-10T10:00:00." + i.ToString("D3") + "Z", false, "n" + i)).ToList();
+        var cut = LogMerge.Merge([("x", many)]);
+        Assert.Equal(LogMerge.Max, cut.Count);
+        Assert.Equal("x │ n399", cut[^1].Text);
+        Assert.Equal("x │ n100", cut[0].Text);
+    }
+
+    [Fact]
+    public void The_names_of_the_query_are_plain_once_each_and_at_most_eight()
+    {
+        Assert.Equal(["a", "b"], LogMerge.Names("a,b,a"));
+        Assert.Equal(["a"], LogMerge.Names("a,../x, ,a b"));
+        Assert.Empty(LogMerge.Names(null));
+        Assert.Equal(LogMerge.MaxContainers, LogMerge.Names(string.Join(',', Enumerable.Range(0, 20).Select(i => "c" + i))).Count);
+    }
+
     private static async Task LookAsync(AppKit kit) =>
         await kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
 
@@ -65,8 +89,8 @@ public class LiveLogTests
         var (page, response) = await GetAsync(kit, "/logs?c=demo-web-1", owner.Token);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("method=\"get\" action=\"/logs\"", page);               // the chooser is a plain form: it works without script
-        Assert.Contains("<option value=\"demo-web-1\" selected", page);
-        Assert.Contains("<option value=\"demo-db-1\"", page);
+        Assert.Matches("<input [^>]*name=\"c\" value=\"demo-web-1\" checked", page);       // the chosen container is ticked, the others can be
+        Assert.Contains("name=\"c\" value=\"demo-db-1\"", page);
         Assert.DoesNotContain("value=\"hand-made\"", page);                           // not ours to show
         Assert.Contains("<b-log", page);                                              // the base's live log
         Assert.Contains("class=\"logv\"", page);                                      // the first lines are in the page
@@ -82,6 +106,16 @@ public class LiveLogTests
         var (start, startResponse) = await GetAsync(kit, "/logs", owner.Token);        // no container named: one is chosen
         Assert.Equal(HttpStatusCode.OK, startResponse.StatusCode);
         Assert.Contains("<b-log", start);
+
+        // several containers (decision 90): merged, each line with its container's name, not followed
+        var (many, manyResponse) = await GetAsync(kit, "/logs?c=demo-web-1&c=demo-db-1", owner.Token);
+        Assert.Equal(HttpStatusCode.OK, manyResponse.StatusCode);
+        Assert.Contains("demo-web-1 │ ", many);
+        Assert.Contains("demo-db-1 │ ", many);
+        Assert.DoesNotContain("<b-log", many);                                        // nothing follows
+        Assert.DoesNotContain("/api/logs/", many);                                    // no download of a mix
+        Assert.Matches(@"calls=[0-3], trips=[0-3],", manyResponse.Headers.GetValues("X-Base-Counts").Single());
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/logs?c=nope&c=nada", owner.Token)).Response.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/logs?c=nope", owner.Token)).Response.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/logs?c=hand-made", owner.Token)).Response.StatusCode);
         Assert.Contains("href=\"/logs\"", (await GetAsync(kit, "/stacks", owner.Token)).Body);   // the place in the menu

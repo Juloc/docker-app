@@ -1593,3 +1593,5 @@ aitool.pause_container.title = Einen Container pausieren
 aitool.pause_container.text = Hält einen laufenden Container an, der nicht geschützt ist. „Weiter“ macht es rückgängig.
 aitool.unpause_container.title = Einen Container fortsetzen
 aitool.unpause_container.text = Lässt einen pausierten Container weiterlaufen.
+logs.pick_hint = Wähle bis zu {n} Container. Bei mehreren stehen ihre letzten Zeilen nach Zeit geordnet untereinander, mit dem Namen davor.
+logs.merged_note = Mehrere Container: die letzten Zeilen jedes Containers, nach Zeit geordnet. Diese Ansicht folgt nicht live; zum Mitlesen wähle einen Container.

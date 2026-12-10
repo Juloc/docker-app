@@ -486,7 +486,8 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 
 /* The logs page (decision 86): the chooser and the links of the container above the live log; on a phone they wrap and the log takes the whole width */
 .dk-logs-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); margin-bottom: var(--s3); }
-.dk-logs-pick { display: flex; flex: 1 1 16rem; align-items: center; gap: var(--s2); min-width: 0; }
-.dk-logs-pick select { flex: 1 1 auto; min-width: 0; max-width: 24rem; }
+.dk-logs-pick { display: flex; flex: 1 1 24rem; flex-direction: column; gap: var(--s2); min-width: 0; }
+.dk-logs-set { border: 0; margin: 0; padding: 0; min-width: 0; }
+.dk-logs-checks { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); max-height: 9rem; overflow: auto; }
+.dk-logs-go { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
 .dk-logs-links { display: flex; flex-wrap: wrap; gap: var(--s2); }
-@media (scripting: enabled) { .dk-logs-pick .btn { display: none; } }
