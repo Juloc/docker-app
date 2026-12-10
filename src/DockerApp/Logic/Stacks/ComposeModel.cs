@@ -91,6 +91,12 @@ public sealed partial class ComposeModel
 
     public IReadOnlyList<ServiceModel> Services => [.. _services.Select(Model)];
 
+    /// <summary>The text of one service as the file has it, without comments and empty lines and without trailing blanks: what two versions are compared by (<see cref="ComposeDiff"/>). Null when the file has no such service.</summary>
+    public string? ServiceBlock(string name) =>
+        _services.FirstOrDefault(s => s.Name == name) is { } s
+            ? string.Join('\n', Enumerable.Range(s.Start, s.End - s.Start + 1).Where(i => Content(_lines[i])).Select(i => _lines[i].TrimEnd()))
+            : null;
+
     public static bool IsSecretName(string name) => SecretWord().IsMatch(name);
 
     private static ServiceModel Model(Service s) => new(s.Name,

@@ -33,9 +33,25 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
     public Task<ComposeResult> PullAsync(string project, string file, string? envFile, Action<string>? line, CancellationToken ct) =>
         RunAsync(project, file, envFile, ["pull"], PullLimit, line, ct);
 
-    /// <summary><c>up -d</c>; with <paramref name="forceRecreate"/> every container is made again (the way back). Never <c>--remove-orphans</c>: what the file does not name is not ours to remove.</summary>
+    /// <summary><c>up -d</c>; with <paramref name="forceRecreate"/> every container is made again. Never <c>--remove-orphans</c>: what the file does not name is not ours to remove.</summary>
     public Task<ComposeResult> UpAsync(string project, string file, string? envFile, bool forceRecreate, Action<string>? line, CancellationToken ct) =>
         RunAsync(project, file, envFile, forceRecreate ? ["up", "-d", "--force-recreate"] : ["up", "-d"], UpLimit, line, ct);
+
+    /// <summary>
+    /// The way back (decision 92): only <paramref name="forceServices"/> are made again. Null or empty: a plain <c>up -d</c> (what is unchanged is not touched, what the file changed converges by itself).
+    /// Else two calls: first <c>up -d --force-recreate --no-deps &lt;services&gt;</c> (those and nothing they depend on, so a shared database stays up), then a plain <c>up -d</c> so that every other service the file names
+    /// is there and in step with the file (the first call alone starts only the named ones; a plain <c>up -d</c> leaves the containers just made alone). The first call failing ends it. A name that is not a Compose service name fails before any call.
+    /// </summary>
+    public async Task<ComposeResult> UpAsync(string project, string file, string? envFile, IReadOnlyList<string>? forceServices, Action<string>? line, CancellationToken ct)
+    {
+        if (forceServices is not { Count: > 0 }) return await UpAsync(project, file, envFile, false, line, ct);
+        if (forceServices.Any(n => !ServiceName.IsMatch(n))) return ComposeResult.Failed("failed");
+        string[] force = ["up", "-d", "--force-recreate", "--no-deps", .. forceServices];
+        var first = await RunAsync(project, file, envFile, force, UpLimit, line, ct);
+        return first.Ok ? await UpAsync(project, file, envFile, false, line, ct) : first;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ServiceName = new(@"^[a-zA-Z0-9][a-zA-Z0-9._-]*\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     public Task<ComposeResult> DownAsync(string project, string file, string? envFile, Action<string>? line, CancellationToken ct) =>
         RunAsync(project, file, envFile, ["down"], DownLimit, line, ct);

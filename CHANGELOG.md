@@ -4,6 +4,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+## 0.2.0-dev.9
+
+- The way back of a stack (the previous version, and the guard's own) makes again only the services that differ between the two versions; a service that did not change, like a shared database, keeps running.
+
 ## 0.2.0-dev.8
 
 - The interface the owner chose on 9 and 10 December, after Dockhand (base 2.0.0-dev.59): stacks fold open to their containers; the containers list has all of Dockhand's columns (sideways scroll, hide a column by a right click on its head) and nine row icons; lists are live by values; an overview of what runs, what runs badly and what to do; live logs with pause, search, times and download, and a Logs place for several containers; networks, environment variables of a stack, pause and resume, and schedules (decisions 85 to 91). A row click opens the whole page.

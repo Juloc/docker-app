@@ -94,4 +94,21 @@ public class ComposeCliTests
         Assert.Contains("DOCKER_HOST=unix:///run/x.sock", env);
         Assert.Contains("HOME=/tmp/composecli-env/home", env);
     }
+
+    [Fact]
+    public async Task The_way_back_makes_only_the_named_services_again_and_then_brings_the_rest_up_with_a_plain_up()
+    {
+        using var fake = new FakeCompose();
+        var cli = Make(fake);
+        await cli.UpAsync("web", "/s/web/compose.yml", null, ["julos", "a.b-c_1"], null, default);
+        await cli.UpAsync("web", "/s/web/compose.yml", null, [], null, default);
+        await cli.UpAsync("web", "/s/web/compose.yml", null, (IReadOnlyList<string>?)null, null, default);
+        var bad = await cli.UpAsync("web", "/s/web/compose.yml", null, ["ok", "--rm; x"], null, default);
+        Assert.False(bad.Ok);
+        Assert.Equal("up -d --force-recreate --no-deps julos a.b-c_1", fake.Rest(0));
+        Assert.Equal("up -d", fake.Rest(1));
+        Assert.Equal("up -d", fake.Rest(2));
+        Assert.Equal("up -d", fake.Rest(3));
+        Assert.Equal(4, fake.Calls().Count);
+    }
 }
