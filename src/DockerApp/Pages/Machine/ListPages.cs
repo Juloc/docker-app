@@ -4,7 +4,7 @@ namespace DockerApp.Machine;
 
 /// <summary>
 /// The list of all containers as ONE explorer table (<see cref="ContainersTable"/>; the owner's decisions of 9 Dec 2026): one bar with the search, the chips All, Running, Stopped and Needs a look (in the address, so it works without script) and the buttons
-/// of the updates and the clean-up at the right; sortable heads; fixed places for nine row actions; a click on the name opens the whole page of the container. One service reads it from memory. Not a live region (a redraw would lose the typed search).
+/// of the updates and the clean-up at the right; sortable heads; fixed places for nine row actions; a click on the name opens the whole page of the container. One service reads it from memory. Live by values only (decision 85): see <see cref="LiveCells"/>.
 /// </summary>
 [Page("/containers", "docker.read")]
 public sealed class ContainersPage(ReadContainers read) : Page
@@ -37,6 +37,7 @@ public sealed class ContainersPage(ReadContainers read) : Page
         if (_sort != ("name", false)) { keep.Add(("sort", _sort.Key)); keep.Add(("dir", _sort.Descending ? "desc" : "asc")); }
         var head = Explorer.Head("containers.search", "/containers", _query, "containers.search", keep, ContainerBodies.StateChips(_view, _state, _query), _canWrite ? new El(Tag.Div, ButtonList()).Class("cluster").Class("stk-buttons") : null);
         page.Add(ContainersTable.Build(_view, _canWrite, new EmptyState(Ic.Search, "containers.none", "containers.none.text"), _host ?? "localhost", head, Explorer.Foot(_view.Lines.Count, null, new EngineLine(_view.At, _view.Catalog)), new TableSort(_sort.Key, _sort.Descending, Here(false)), Here()));
+        page.Add(new LiveNotice(Explorer.Address(ContainersLivePart.Address, ("f", _state), ("q", _query)), LiveNames.RegionContainersList, Here()));
         if (_canWrite) page.Add(new ActionBar(null, null, ButtonList()));
     }
 

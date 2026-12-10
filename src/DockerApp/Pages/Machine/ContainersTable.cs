@@ -62,26 +62,57 @@ public static class ContainersTable
         if (ports.Count > 1) { h.Open(Tag.Span); h.Class("cl-more"u8); h.Text(" +" + (ports.Count - 1).ToString(CultureInfo.InvariantCulture)); h.Close(Tag.Span); }
     }
 
+    /// <summary>The values of a row that change while the page is open (the ids of <c>data-live</c>); the others (name, image, address, ports, stack) never change under a person's eyes.</summary>
+    public static readonly string[] LiveColumns = ["state", "health", "runtime", "restarts", "cpu", "ram", "net", "disk"];
+
+    /// <summary>The row key of a container in <c>data-live</c> (the list of the stacks has container rows too, and a stack may be named like a container).</summary>
+    public static string LiveKey(ContainerRow c) => "c/" + c.Name;
+
+    /// <summary>
+    /// One live cell, written ONLY here: the table writes it into its row and <see cref="ContainersLivePart"/> writes it again for the live update, so the text of both is the same by construction.
+    /// // stopgap: belongs in base (CODE-07): the base has no live explorer table; see <see cref="LiveCells"/>.
+    /// </summary>
+    public static void LiveCell(ref Html h, string col, ContainerLine l, HostLoad? host)
+    {
+        switch (col)
+        {
+            case "state": StackTags.Write(ref h, l.Tag); break;
+            case "health": Healthy(ref h, l.Row.Health); break;
+            case "runtime":
+                if (ContainerCells.Uptime(l.Row.Running, l.Row.StartedAt, h.Context.Now) is { } up) h.T(up.Key, "n", up.N.ToString(CultureInfo.InvariantCulture)); else h.Text("–");
+                break;
+            case "restarts": h.Num(l.Row.Restarts); break;
+            case "cpu": if (l.Load is null) h.Text("–"); else h.Text(Fmt.Percent(ref h, StackMath.CpuShare(l.Load, host))); break;
+            case "ram":
+                if (l.Load is null) { h.Text("–"); break; }
+                h.Text(Size(ref h, l.Load.MemUsed));
+                if (ContainerCells.HasMemoryLimit(l.Row)) { h.Open(Tag.Span); h.Class("cl-more"u8); h.Text(" / " + Size(ref h, l.Row.MemLimit)); h.Close(Tag.Span); }
+                break;
+            case "net": if (l.Load is null) h.Text("–"); else Pair(ref h, "↓ " + Size(ref h, l.Load.NetIn, true), "↑ " + Size(ref h, l.Load.NetOut, true)); break;
+            case "disk": if (l.Load is null) h.Text("–"); else Pair(ref h, "↓ " + Size(ref h, l.Load.DiskRead, true), "↑ " + Size(ref h, l.Load.DiskWrite, true)); break;
+            default: throw new ArgumentOutOfRangeException(nameof(col), col, "not a live column");
+        }
+    }
+
+    private static void Live(ref Html h, string col, ContainerLine l, HostLoad? host)
+    {
+        LiveCells.Open(ref h, LiveKey(l.Row), col);
+        LiveCell(ref h, col, l, host);
+        LiveCells.Close(ref h);
+    }
+
     private static Column<ContainerLine>[] Columns(HostLoad? host, string address) =>
     [
         new("col.name", static (ref Html h, ContainerLine l) => h.Text(l.Row.Name)) { Link = static (ref Html h, ContainerLine l) => h.Set(Attr.Href, "/containers/" + Uri.EscapeDataString(l.Row.Name)), SortKey = "name" },
         new("col.image", static (ref Html h, ContainerLine l) => ImageCell(ref h, l.Row)) { Hideable = true, PhoneHide = true, SortKey = "image" },
-        new("col.state", static (ref Html h, ContainerLine l) => StackTags.Write(ref h, l.Tag)) { Hideable = true, State = true, SortKey = "state" },
-        new("col.health", static (ref Html h, ContainerLine l) => Healthy(ref h, l.Row.Health)) { Hideable = true, PhoneHide = true, SortKey = "health" },
-        new("col.runtime", static (ref Html h, ContainerLine l) =>
-        {
-            if (ContainerCells.Uptime(l.Row.Running, l.Row.StartedAt, h.Context.Now) is { } up) h.T(up.Key, "n", up.N.ToString(CultureInfo.InvariantCulture)); else h.Text("–");
-        }) { Hideable = true, End = true, SortKey = "uptime" },
-        new("col.restarts", static (ref Html h, ContainerLine l) => h.Num(l.Row.Restarts)) { Hideable = true, End = true, PhoneHide = true, SortKey = "restarts" },
-        new("col.cpu", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Percent(ref h, StackMath.CpuShare(l.Load, host))); }) { Hideable = true, End = true, PhoneHide = true, SortKey = "cpu" },
-        new("col.ram_limit", static (ref Html h, ContainerLine l) =>
-        {
-            if (l.Load is null) { h.Text("–"); return; }
-            h.Text(Size(ref h, l.Load.MemUsed));
-            if (ContainerCells.HasMemoryLimit(l.Row)) { h.Open(Tag.Span); h.Class("cl-more"u8); h.Text(" / " + Size(ref h, l.Row.MemLimit)); h.Close(Tag.Span); }
-        }) { Hideable = true, End = true, PhoneHide = true, SortKey = "ram" },
-        new("col.net", static (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else Pair(ref h, "↓ " + Size(ref h, l.Load.NetIn, true), "↑ " + Size(ref h, l.Load.NetOut, true)); }) { Hideable = true, End = true, PhoneHide = true, SortKey = "net" },
-        new("col.disk_io", static (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else Pair(ref h, "↓ " + Size(ref h, l.Load.DiskRead, true), "↑ " + Size(ref h, l.Load.DiskWrite, true)); }) { Hideable = true, End = true, PhoneHide = true },
+        new("col.state", (ref Html h, ContainerLine l) => Live(ref h, "state", l, host)) { Hideable = true, State = true, SortKey = "state" },
+        new("col.health", (ref Html h, ContainerLine l) => Live(ref h, "health", l, host)) { Hideable = true, PhoneHide = true, SortKey = "health" },
+        new("col.runtime", (ref Html h, ContainerLine l) => Live(ref h, "runtime", l, host)) { Hideable = true, End = true, SortKey = "uptime" },
+        new("col.restarts", (ref Html h, ContainerLine l) => Live(ref h, "restarts", l, host)) { Hideable = true, End = true, PhoneHide = true, SortKey = "restarts" },
+        new("col.cpu", (ref Html h, ContainerLine l) => Live(ref h, "cpu", l, host)) { Hideable = true, End = true, PhoneHide = true, SortKey = "cpu" },
+        new("col.ram_limit", (ref Html h, ContainerLine l) => Live(ref h, "ram", l, host)) { Hideable = true, End = true, PhoneHide = true, SortKey = "ram" },
+        new("col.net", (ref Html h, ContainerLine l) => Live(ref h, "net", l, host)) { Hideable = true, End = true, PhoneHide = true, SortKey = "net" },
+        new("col.disk_io", (ref Html h, ContainerLine l) => Live(ref h, "disk", l, host)) { Hideable = true, End = true, PhoneHide = true },
         new("col.ip", static (ref Html h, ContainerLine l) => { if (l.Row.Ip is { } ip) h.Text(ip); else h.Text("–"); }) { Hideable = true, PhoneHide = true, SortKey = "ip" },
         new("col.ports", (ref Html h, ContainerLine l) => Ports(ref h, l.Row, address)) { Hideable = true, PhoneHide = true },
         new("col.stack", static (ref Html h, ContainerLine l) =>

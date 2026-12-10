@@ -1,6 +1,7 @@
 # Die Texte der Docker-App (V1: was läuft, Stack, Container, Aktion, Updates). Dieselben Schlüssel stehen in en.txt.
 nav.updates = Updates
 chip.all = Alle
+live.changed = Liste geändert – neu laden
 machine.n_containers.one = {n} Container
 machine.n_containers.other = {n} Container
 machine.no_fingerprint = kein Fingerabdruck

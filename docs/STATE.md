@@ -28,9 +28,9 @@ Version **0.2.0-dev.7** on `dev` (base 2.0.0-dev.35; the test branch `claude/pro
 ## The new interface (2026-12-09, by the UI rules A to D)
 
 - Built on base 2.0.0-dev.35 (decisions 82 to 84): the app's settings are areas of the settings menu (group "Docker"); one column and one save in the pill; the More page has the base's list rows; every list is the base's explorer table ("⋯" row menu, side panel on a row click, selection and main action in the pill, all columns in words); stack and container pages have one facts card and the actions in the pill.
-- The lists are no longer live (a redraw would lose ticks and search; decision 83). The overview stays live.
+- The lists are live by VALUES only (decision 85, replaces the "not live" of decision 83): cells are set in place, rows are never redrawn; a changed row set shows "List changed - reload".
 - Pictures without Docker: `SHOTS_WAIT=25 dev/cloud-shots.sh <folder> <paths>` (fake engine, local PostgreSQL on 5433, Playwright).
-- Base gaps (worked around in `Components/ExplorerParts.cs` and `app.css`, to hand to base): `Column` has no width; `TableMenu`/`TablePanel` take only Guid ids and one menu for all rows; the selection form posts; no live explorer table; `SettingsGroup` cannot leave out its own save; the foot place cannot be an area; `b-dropdown` is inline; chips row and tab bar trip the overhang check at 375; `.page-back` beside the title on wide (B4).
+- Base gaps (worked around in `Components/ExplorerParts.cs` and `app.css`, to hand to base): `Column` has no width; `TableMenu`/`TablePanel` take only Guid ids and one menu for all rows; the selection form posts; no live explorer table (stopgap: `Components/LiveCells.cs`, `Pages/Machine/LiveParts.cs`, `LiveValues.js`, decision 85); `SettingsGroup` cannot leave out its own save; the foot place cannot be an area; `b-dropdown` is inline; chips row and tab bar trip the overhang check at 375; `.page-back` beside the title on wide (B4).
 - Not checked: the walkthrough (no Docker in the cloud), the "⋯" menu and the pill in selection mode with script, Enter in forms with the pill button.
 
 ## Test branch: the new stacks list (a living mockup, not for dev)

@@ -9,7 +9,7 @@ public static class LiveNames
 {
     public const string StreamTerminal = "/api/live/terminal/{id}";
     public const string Machine = "machine", StreamMachine = "/api/live/machine", StreamLogs = "/api/live/logs/{name}", StreamAction = "/api/live/action/{id}", StreamBatch = "/api/live/batch/{id}", StreamInstall = "/api/live/install/{id}", StreamUpdate = "/api/live/update/{id}";
-    public const string RegionMachine = "machine", RegionStack = "stack", RegionContainer = "cload", RegionContainerLoad = "cmain", RegionLogs = "clogs", RegionAction = "action", RegionBatch = "batch", RegionInstall = "install", RegionUpdate = "update";
+    public const string RegionMachine = "machine", RegionStack = "stack", RegionContainer = "cload", RegionContainerLoad = "cmain", RegionLogs = "clogs", RegionAction = "action", RegionBatch = "batch", RegionInstall = "install", RegionUpdate = "update", RegionContainersList = "lv-containers", RegionStacksList = "lv-stacks";
 
     public static string TerminalTopic(string id) => "terminal:" + id;
     public static string TerminalStream(string id) => "/api/live/terminal/" + id;
@@ -32,6 +32,8 @@ public static class LiveNames
         hub.PublishRegion(Machine, RegionStack);
         hub.PublishRegion(Machine, RegionContainer);
         hub.PublishRegion(Machine, RegionContainerLoad);
+        hub.PublishRegion(Machine, RegionContainersList);
+        hub.PublishRegion(Machine, RegionStacksList);
     }
 }
 
