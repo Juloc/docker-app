@@ -329,8 +329,9 @@ public class DeployTests
         var result = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2, true));
         Assert.True(result.Error is null, result.Error?.Code);
         Assert.Equal("rolled_back", await rig.FinishedAsync(result.Value!.Job));
-        Assert.Equal(["config", "pull", "up", "up"], rig.Compose.Commands());
-        Assert.Equal("up -d --force-recreate", rig.Compose.Rest(3));
+        Assert.Equal(["config", "pull", "up", "up", "up"], rig.Compose.Commands());
+        Assert.Equal("up -d --force-recreate --no-deps web", rig.Compose.Rest(3));                                  // only web differs: db is not made again
+        Assert.Equal("up -d", rig.Compose.Rest(4));
         Assert.Equal(ComposeOld, rig.Compose.SeenCompose(4));                                                       // the previous version's file, laid down again
         Assert.Equal("", rig.Compose.SeenEnv(4));
         Assert.Equal("1", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
@@ -388,7 +389,9 @@ public class DeployTests
         Assert.True(result.Error is null, result.Error?.Code);
         Assert.Equal(1, result.Value!.Version);
         Assert.Equal("ok", await rig.FinishedAsync(result.Value.Job));
-        Assert.Equal("up -d --force-recreate", rig.Compose.Rest(2));
+        Assert.Equal(["config", "pull", "up", "up"], rig.Compose.Commands());
+        Assert.Equal("up -d --force-recreate --no-deps web", rig.Compose.Rest(2));                                  // the way back: only web differs, db keeps running
+        Assert.Equal("up -d", rig.Compose.Rest(3));
         Assert.Equal(ComposeOld, rig.Compose.SeenCompose(2));
         Assert.Equal("1", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
         Assert.Equal("stack.rollback|ok", await rig.ScalarAsync("select action || '|' || result from history"));

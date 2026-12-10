@@ -242,7 +242,10 @@ public sealed partial class DeployDesk(
             var paths = files.Write(stack, target.Compose, target.Env);
             var pulled = await compose.PullAsync(stack, paths.Compose, paths.Env, null, ct);
             if (!pulled.Ok) return await Failed(ComposeFailure(pulled), line);
-            var up = await compose.UpAsync(stack, paths.Compose, paths.Env, mode == Mode.Rollback, null, ct);
+            // the way back makes again only what differs from what runs now (decision 92); null (a file we cannot read) is all, as before
+            var up = mode == Mode.Rollback
+                ? await WayBackUpAsync(stack, paths, current!, target, ct)
+                : await compose.UpAsync(stack, paths.Compose, paths.Env, false, null, ct);
             if (!up.Ok) return await Failed(ComposeFailure(up), line);
             var digests = running.Rows.Where(r => r.Service is not null && r.Fingerprints.Count > 0).GroupBy(r => r.Service!).ToDictionary(g => g.Key, g => g.First().Fingerprints[0]);
 
@@ -271,6 +274,14 @@ public sealed partial class DeployDesk(
         }
         finally { _one.Release(); }
     }
+
+    /// <summary>
+    /// The way back (decision 92): from <paramref name="running"/> to <paramref name="back"/>, only the services that differ are made again. When the two versions cannot be compared (a file the small parser does not read) every container is made again, as the way back always did.
+    /// </summary>
+    private Task<ComposeResult> WayBackUpAsync(string stack, StackPaths paths, StackVersion running, StackVersion back, CancellationToken ct) =>
+        ComposeDiff.ToRecreate(running.Compose, running.Env, back.Compose, back.Env) is { } services
+            ? compose.UpAsync(stack, paths.Compose, paths.Env, services, null, ct)
+            : compose.UpAsync(stack, paths.Compose, paths.Env, true, null, ct);
 
     private bool HasNoRoom()
     {
@@ -346,7 +357,7 @@ public sealed partial class DeployDesk(
             {
                 w.State.Log.Add("{\"guard\": \"bad_update\", \"action\": \"way_back\"}");
                 var back = files.Write(w.Stack, w.Old.Compose, w.Old.Env);
-                var up = await compose.UpAsync(w.Stack, back.Compose, back.Env, true, null, stop);
+                var up = await WayBackUpAsync(w.Stack, back, w.Target, w.Old, stop);
                 if (!up.Ok) { w.State.Log.Add("{\"guard\": \"rollback_failed\", \"step\": \"compose\"}"); result = "rollback_failed"; }
                 else if (await WatchAsync(w.Stack, w.OldImages, w.Health, timing.BackWait, stop)) { w.State.Log.Add("{\"guard\": \"rolled_back\"}"); result = "rolled_back"; }
                 else { w.State.Log.Add("{\"guard\": \"rollback_failed\", \"step\": \"health\"}"); result = "rollback_failed"; }
