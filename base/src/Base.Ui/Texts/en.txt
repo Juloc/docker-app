@@ -105,6 +105,7 @@ table.select_all = Select all rows
 table.clear = Clear the selection
 table.row_menu = More actions for this row
 table.resize = Change the width of this column
+table.columns = Show and hide columns
 table.shown = {n} shown
 number.strip = Numbers
 

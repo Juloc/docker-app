@@ -8,6 +8,8 @@
 //     ends it. The check boxes and the buttons belong to a form beside the table, so the action is a normal form POST: this script never sends anything.
 //  5. (decision 439, from the To-Do app) Shift and a click on a check box chooses the whole range from the last box clicked, as a file explorer does; a right click on a CHOSEN row while more than one row is chosen opens the
 //     menu of the selection instead of the row's own: its items are the page's bulk buttons (the same form, name and value), so the same post runs. Without script the bulk buttons are the way (PAGE-01).
+//  6. (decision 445, the owner's wish of 9 December 2026) A right click or the menu key on the header opens the menu of the columns the person may hide (Column.Hideable, data-col on the header cell): a tick for each, a click
+//     hides or shows it. Kept in this browser by data-key of the table, beside the widths. A group's head spans the columns a name spans one shorter per hidden one; a column that shows only from a width has a cell of its own there.
 // The words (the count, "Done", the labels) come from data- attributes written by the server.
 import { h, icon, word, fragment } from './dom.js';
 import { openMenuAt } from './menu-at.js';
@@ -59,6 +61,7 @@ class BTable extends HTMLElement {
     this.#fillMenus();
     if (this.classList.contains('has-panel')) document.addEventListener('click', this.#onDoc);
     if (this.classList.contains('t-explorer') && this.dataset.resize) this.#startResizing();
+    if (this.dataset.cols) this.#startColumns();
   }
 
   disconnectedCallback() {
@@ -76,6 +79,7 @@ class BTable extends HTMLElement {
     document.removeEventListener('keydown', this.#onKey);
     this.#cancel();
     this.#closeBulk();
+    this.#closeCols();
     this.#run?.abort();
     this.#closeBar();
   }
@@ -105,6 +109,7 @@ class BTable extends HTMLElement {
   #rowMenu(row) { return row?.querySelector('td.c-act b-menu > details'); }
 
   #contextmenu = (e) => {
+    if (this.#colMenu(e)) return;
     const row = e.target.closest('tr.t-row');
     if (!row || !this.contains(row) || e.target.closest('.menu')) return;
     if (this.#bulkMenu(row, e)) return;
@@ -167,6 +172,7 @@ class BTable extends HTMLElement {
 
   #menuKey = (e) => {
     if (!(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
+    if (this.#colMenu(e)) return;
     const row = e.target.closest('tr.t-row');
     if (!row || e.target.closest('.menu')) return;
     const details = this.#rowMenu(row);
@@ -381,6 +387,71 @@ class BTable extends HTMLElement {
       th.append(grip);
     });
   }
+
+  // ---- the columns the person may hide (6.)
+  #cols = null;
+  #colsKey() { return this.dataset.key ? 'b-table-cols:' + this.dataset.key : null; }
+
+  #startColumns() {
+    const key = this.#colsKey();
+    let saved = {};
+    try { saved = key ? JSON.parse(localStorage.getItem(key) || '{}') : {}; } catch { saved = {}; }
+    for (const th of this.querySelectorAll('thead th[data-col]')) {
+      const hide = saved[th.dataset.col];
+      if (typeof hide === 'boolean' && hide !== th.classList.contains('t-hid')) this.#setHidden(th, hide);
+    }
+  }
+
+  #setHidden(th, hide) {
+    if (th.classList.contains('t-hid') === hide) return;
+    const col = th.dataset.col;
+    const at = [...th.parentElement.children].indexOf(th);
+    th.classList.toggle('t-hid', hide);
+    for (const tr of this.querySelectorAll('tbody tr')) {
+      if (tr.classList.contains('t-row')) { tr.children[at]?.classList.toggle('t-hid', hide); continue; }
+      if (!tr.classList.contains('t-group')) continue;
+      // a group's head: the empty cell of a column that shows from a width, else the name's span
+      const own = [...tr.children].find((td) => td.dataset.col === col);
+      if (own) { own.classList.toggle('t-hid', hide); continue; }
+      const name = tr.querySelector('td.c-gname');
+      if (name) name.colSpan = Math.max(1, name.colSpan + (hide ? -1 : 1));
+    }
+  }
+
+  #colMenu(e) {
+    if (!(e.target instanceof Element) || !e.target.closest('thead') || !this.contains(e.target)) return false;
+    const heads = [...this.querySelectorAll('thead th[data-col]')];
+    if (!heads.length) return false;
+    e.preventDefault();
+    this.#closeCols();
+    const items = heads.map((th) => {
+      const shown = !th.classList.contains('t-hid');
+      const label = (th.querySelector('.t-sort') ?? th).textContent.trim();
+      const item = h('button', { class: 'menu-item', type: 'button', role: 'menuitemcheckbox', 'aria-checked': String(shown) }, shown ? icon(this, 'check') : h('span', { class: 'icon', 'aria-hidden': 'true' }), h('span', { class: 'grow', text: label }));
+      item.addEventListener('click', () => {
+        this.#setHidden(th, shown);
+        const key = this.#colsKey();
+        if (key) {
+          let saved = {};
+          try { saved = JSON.parse(localStorage.getItem(key) || '{}'); } catch { saved = {}; }
+          saved[th.dataset.col] = shown;
+          try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* a full or closed store: for this visit only */ }
+        }
+        details.open = false;
+      });
+      return item;
+    });
+    const details = h('details', { class: 'menu-wrap' }, h('summary', { hidden: '' }), h('div', { class: 'menu', role: 'menu', 'aria-label': this.dataset.cols }, ...items));
+    this.#cols = h('b-menu', { class: 't-cols-menu' }, details);
+    document.body.append(this.#cols);
+    details.addEventListener('toggle', () => { if (!details.open) this.#closeCols(); });
+    let x = e.clientX, y = e.clientY;
+    if (!x && !y) { const r = (e.target.closest('th') ?? e.target).getBoundingClientRect(); x = r.left + 12; y = r.bottom; }
+    openMenuAt(details, x, y);
+    return true;
+  }
+
+  #closeCols() { const m = this.#cols; this.#cols = null; if (m) setTimeout(() => m.remove()); }
 
   #closeBar() {
     if (this.#bar) { this.#bar.remove(); this.#bar = null; this.#text = null; }

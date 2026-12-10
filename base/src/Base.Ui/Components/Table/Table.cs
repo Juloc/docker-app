@@ -140,6 +140,15 @@ public readonly record struct Column<TRow>(string HeaderKey, Cell<TRow> Write)
     /// first column; the default is one line with an ellipsis, so a row keeps two lines.
     /// </summary>
     public bool Wrap { get; init; }
+
+    /// <summary>
+    /// The person may hide this column and show it again (decision 445, the owner's wish of 9 December 2026: as in a file explorer): a right click or the menu key on the header opens a menu with a tick for each such column. Kept in this
+    /// browser by the table's <see cref="Table{TRow}.Key"/> (as the widths are); without script every column shows as the server wrote it. Not the first column.
+    /// </summary>
+    public bool Hideable { get; init; }
+
+    /// <summary>Hidden until the person shows it with the header's menu (a column that is <see cref="Hideable"/> and off at first); without script it stays hidden. Not the first column.</summary>
+    public bool Hidden { get; init; }
 }
 
 /// <summary>Writes a piece of a group's head (the buttons at its right: add, a menu) straight into the writer.</summary>
@@ -317,7 +326,14 @@ public sealed class Table<TRow> : IComponent
             h.Close(Tag.Form);
         }
         // a click on a row opens the row's link, and rows can be chosen, only with script: <b-table> is the panel itself, so nothing is wrapped and nothing moves (Table.js)
-        var scripted = rowLink || Selection is not null || Explorer || RowMenu is not null;
+        var hideable = false;
+        for (var c = 0; c < columns.Length; c++)
+        {
+            if (!columns[c].Hideable && !columns[c].Hidden) continue;
+            if (c == 0) throw new ArgumentException("The first column of a table is its title and cannot be hidden.", nameof(columns));
+            hideable = true;
+        }
+        var scripted = rowLink || Selection is not null || Explorer || RowMenu is not null || hideable;
         var root = scripted ? Tag.BTable : Tag.Div;
         if (scripted) h.Use("c/Table.js");
         if (Panel is not null) h.Use("c/SidePanel.js");
@@ -331,6 +347,7 @@ public sealed class Table<TRow> : IComponent
         if (Selection is not null) { h.AttrT(DataSelected, "table.selected"); h.AttrT(DataDone, "table.done"); h.AttrT(DataClear, "table.clear"); h.AttrT(DataAll, "table.select_all"); h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled"); }
         if (Key is not null) h.Set(DataKey, Key);
         if (Explorer) h.AttrT(DataResize, "table.resize");
+        if (hideable) { h.AttrT(DataCols, "table.columns"); if (Selection is null) { h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled"); } }
         if (Explorer && (Head is not null || Status is not null)) WriteBar(ref h);
         if (Selection is not null && !Explorer)
         {
@@ -359,6 +376,8 @@ public sealed class Table<TRow> : IComponent
             if (col.State && c > 0) h.Class("c-state"u8);
             if (col.Width == ColumnWidth.Narrow) h.Class("c-w-n"u8); else if (col.Width == ColumnWidth.Medium) h.Class("c-w-m"u8);
             if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); }
+            if (col.Hidden) h.Class("t-hid"u8);
+            if (col.Hideable || col.Hidden) h.Set(DataCol, c.ToString(System.Globalization.CultureInfo.InvariantCulture));
             if (col.SortKey is { } sortKey && Sort is { } sort)
             {
                 if (!Html.IsRowKey(sortKey)) throw new ArgumentException("The key of a sort is 1 to 60 letters, digits and dashes.", nameof(columns));
@@ -448,7 +467,7 @@ public sealed class Table<TRow> : IComponent
         h.Close(Tag.Div);
     }
 
-    private static readonly Attr AriaSort = Attr.Of("aria-sort"), DataKey = Attr.Data("key"), DataResize = Attr.Data("resize"), DataPanel = Attr.UrlOf("data-panel"), DataId = Attr.Data("id");
+    private static readonly Attr AriaSort = Attr.Of("aria-sort"), DataKey = Attr.Data("key"), DataResize = Attr.Data("resize"), DataPanel = Attr.UrlOf("data-panel"), DataId = Attr.Data("id"), DataCols = Attr.Data("cols"), DataCol = Attr.Data("col");
 
     private static string SortHref(TableSort sort, string key, string dir) =>
         sort.Base + (sort.Base.Contains('?') ? "&" : "?") + TableSort.SortField + "=" + key + "&" + TableSort.DirField + "=" + dir;
@@ -479,6 +498,8 @@ public sealed class Table<TRow> : IComponent
         // the name spans only the columns that are always there; each column that shows only from a width gets an empty cell of its own with the same class,
         // so a container query hides it with the column and the buttons and the switch stay in the last visible cells at every width (decision 432)
         var lead = cells - tail - FromColumns();
+        // a column hidden at first (Column.Hidden) that the name spans makes the span one shorter; one that shows only from a width has an empty cell of its own, hidden with it (the script does the same when the person hides or shows one)
+        for (var c = 1; c < columns.Length; c++) if (columns[c].Hidden && columns[c].From == ColumnFrom.Always) lead--;
         h.Open(Tag.Td); h.Class("c-gname"u8); h.Set(Attr.Colspan, lead < Levels.Length ? Levels[lead] : "9");
         h.Open(Tag.Div); h.Class("t-ghead"u8);
         FoldButton(ref h, group.Open, group.Title);
@@ -489,7 +510,9 @@ public sealed class Table<TRow> : IComponent
         {
             var from = FromClass(columns[c].From);
             if (from.IsEmpty) continue;
-            h.Open(Tag.Td); h.Class(from); h.Close(Tag.Td);
+            h.Open(Tag.Td); h.Class(from); if (columns[c].Hidden) h.Class("t-hid"u8);
+            if (columns[c].Hideable || columns[c].Hidden) h.Set(DataCol, c.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            h.Close(Tag.Td);
         }
         if (hasActs)
         {
@@ -596,6 +619,7 @@ public sealed class Table<TRow> : IComponent
             // on a two-line row the other columns stand in the second line of the first cell, so their own cells are hidden there
             if (c > 0) h.Class("m-hide"u8);
             if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); }
+            if (col.Hidden) h.Class("t-hid"u8);
             if (c == 0)
             {
                 h.Open(Tag.Div); h.Class("t-name"u8);
@@ -649,7 +673,7 @@ public sealed class Table<TRow> : IComponent
         var opened = false;
         for (var c = 1; c < columns.Length; c++)
         {
-            if (columns[c].PhoneHide) continue;
+            if (columns[c].PhoneHide || columns[c].Hidden) continue;     // a column hidden at first stays out of a phone row (the header's menu is for a wide table)
             if (columns[c].OwnLine)
             {
                 if (opened) { h.Close(Tag.Div); opened = false; }

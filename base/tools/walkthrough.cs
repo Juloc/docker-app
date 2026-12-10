@@ -798,10 +798,10 @@ var skippedBehaviours = new List<string>();
     {
         // the head of a phone lies over the page's text once the page scrolled (found when looking at step 5: the app name stood on top of a row). It must be a glass surface from the first byte, with no script:
         // the check reads the colour of the head while the page is scrolled and wants it mostly opaque, and takes one more picture of a long page scrolled down. Tried against the see-through head first.
-        // the pill of a phone holds every place and is swiped sideways: the place you are in must stand inside its visible box on every page (1.0.1, found by an app with eight places: nothing scrolled the
-        // current one into view). CSS does it (scroll-initial-target, Chromium); a browser without it starts at the left, which this check cannot see: it runs in Chromium.
+        // the pill of a phone holds every place and is swiped sideways; it starts at its first place on every page, so the places never jump from page to page (decision 444, the owner's choice of 10 Dec; it
+        // replaces 1.0.1's "the current place is scrolled into view")
         await SetView(375, 812);
-        await Behave("the current place stands inside the pill of a phone, whichever place it is", async expect =>
+        await Behave("the pill of a phone starts at its first place on every page", async expect =>
         {
             await Open(address + "/");
             var hrefs = (await Q("[...document.querySelectorAll('.shell-tabs .tab')].map(a => a.getAttribute('href'))")) as JsonArray;
@@ -812,16 +812,8 @@ var skippedBehaviours = new List<string>();
             {
                 await Open(address + href);
                 await Task.Delay(150);
-                var box = await Q("""
-                    (() => {
-                      const s = document.querySelector('.shell-tabs .tabs-scroll'), t = s?.querySelector('.tab[aria-current="page"]');
-                      if (!t) return null;
-                      const a = s.getBoundingClientRect(), b = t.getBoundingClientRect();
-                      return { left: b.left - a.left, right: a.right - b.right, places: s.querySelectorAll('.tab').length };
-                    })()
-                    """);
-                if (box is null) continue;       // a page that is not one of the places (no current tab) has nothing to check
-                if ((double)box["left"]! < -1 || (double)box["right"]! < -1) worst = $"{href}: the current place lies outside the pill (left {(double)box["left"]!:0}, right {(double)box["right"]!:0} px; {box["places"]} places)";
+                var left = await Eval("String(Math.round(document.querySelector('.shell-tabs .tabs-scroll')?.scrollLeft ?? 0))");
+                if (left != "0") worst = $"{href}: the pill is scrolled by {left} px";
             }
             expect(worst.Length == 0, worst);
             await Shot("pill-current-phone");
@@ -943,6 +935,24 @@ var skippedBehaviours = new List<string>();
             await Click("tbody tr.t-row td.c-title", 0, button: "right");
             expect(await Eval("document.querySelector('.t-bulk-menu details[open]') === null") == "true", "with one row chosen the right click opened the menu of the selection");
             await Press("Escape");
+        });
+
+        await BehaveOwn("a right click on a table's header hides and shows a column the person may hide (wide)", async expect =>
+        {
+            // decision 445: the catalogue's explorer table marks its target and state columns Hideable
+            await Open(address + "/base/catalog");
+            const string table = "b-table[data-cols]";
+            expect(await Eval($"document.querySelectorAll('{table} thead th[data-col]').length >= 2") == "true", "the explorer of the catalogue has no column the person may hide");
+            await Click($"{table} thead th.c-title", 0, button: "right");
+            expect(await Eval("document.querySelectorAll('.t-cols-menu .menu [role=menuitemcheckbox][aria-checked=true]').length >= 2") == "true", "a right click on the header did not open the menu of the columns with a tick each");
+            await Click(".t-cols-menu .menu [role=menuitemcheckbox]", 0);
+            expect(await Eval($"getComputedStyle(document.querySelector('{table} thead th[data-col]')).display === 'none' && [...document.querySelectorAll('{table} tbody tr.t-row')].every((r) => getComputedStyle(r.children[[...r.closest('table').querySelectorAll('thead th')].indexOf(r.closest('table').querySelector('thead th[data-col]'))]).display === 'none')") == "true", "the column is not hidden in the header and every row");
+            expect(await Eval($"[...document.querySelectorAll('{table} table')].every((t) => t.scrollWidth <= t.parentElement.clientWidth + 1)") == "true", "the table is wider than its card after a column was hidden");
+            await Click($"{table} thead th.c-title", 0, button: "right");
+            expect(await Eval("document.querySelector('.t-cols-menu .menu [role=menuitemcheckbox]')?.getAttribute('aria-checked')") == "false", "the hidden column has a tick in the menu");
+            await Click(".t-cols-menu .menu [role=menuitemcheckbox]", 0);
+            expect(await Eval($"getComputedStyle(document.querySelector('{table} thead th[data-col]')).display !== 'none'") == "true", "the column did not come back");
+            await Shot("table-columns-wide");
         });
 
         await SetView(375, 812);

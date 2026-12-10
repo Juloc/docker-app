@@ -126,8 +126,7 @@ body:has(:is(textarea, [contenteditable]:not([contenteditable="false"]), input:n
 .tabs-scroll::-webkit-scrollbar { display: none; }
 .tabs-scroll > :first-child { margin-inline-start: auto; }
 .tabs-scroll > :last-child { margin-inline-end: auto; }     /* a few places stand in the middle, many scroll */
-/* the place you are in is brought to the middle when the pill is first laid out: no script in a browser that has scroll-initial-target, Dock.js in the others */
-.tab[aria-current="page"] { scroll-initial-target: nearest; }
+/* the pill of the phone always starts at its first place, on every page, so the places never jump between pages; more places are swiped (decision 444, the owner's choice of 10 Dec) */
 .tab:active { scale: 0.92; }
 .tab > span:last-child { max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab .icon { width: 22px; height: 22px; stroke-width: 1.7; }
@@ -694,7 +693,7 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .tabbar-item .icon { width: 18px; height: 18px; }
 .tabbar-item:hover, .capsule-item:hover { color: var(--text); background: none; }
 .tabbar-item[aria-current="page"], .tabbar-item[aria-selected="true"], .capsule-item[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
-.tabbar-item[aria-current="page"] { scroll-initial-target: nearest; }     /* a row of tabs that scrolls opens at the current one, with no script (as .tab) */
+.tabbar-item[aria-current="page"] { scroll-initial-target: nearest; }     /* a row of tabs that scrolls opens at the current one, with no script */
 .tabbar-item:focus-visible, .capsule-item:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
 .tabbar-count { min-width: 20px; padding: 2px 6px; border-radius: calc(8px * var(--r-k)); background: color-mix(in oklab, currentColor 12%, transparent); font-size: 11px; text-align: center; }
 .tabbar.s .tabbar-item { min-height: 30px; padding: 0 var(--s3); font-size: 12px; }
@@ -933,6 +932,8 @@ a.chip:hover, button.chip:hover { background: var(--surface-1); }
  * shows only from 800, 1000 or 1200 px of the panel's width. */
 .table-panel { container: t-table / inline-size; }
 @container t-table (max-width: 799px) { .table.rich .t-from-m { display: none; } }
+/* a column the person hid with the header's menu, or one hidden at first (Column.Hideable / Hidden, decision 445) */
+.table.rich .t-hid { display: none; }
 @container t-table (max-width: 999px) { .table.rich .t-from-l { display: none; } }
 @container t-table (max-width: 1199px) { .table.rich .t-from-xl { display: none; } }
 @container t-table (max-width: 639px) {
