@@ -437,6 +437,7 @@ internal sealed class FakeEngine : IAsyncDisposable
 
     private async Task Handle(HttpContext c)
     {
+        if (c.Request.Method == "POST" && c.Request.Path == "/_fake/project") { AddProject(c.Request.Query["project"]!, c.Request.Query["service"]!, "running", image: c.Request.Query["image"]!); c.Response.StatusCode = 204; return; }
         if (c.Request.Method == "POST" && c.Request.Path == "/_fake/image") { SetImage(c.Request.Query["name"]!, c.Request.Query["image"]!); c.Response.StatusCode = 204; return; }
         var line = c.Request.Method + " " + c.Request.Path + c.Request.QueryString;
         lock (Seen) Seen.Add(line);

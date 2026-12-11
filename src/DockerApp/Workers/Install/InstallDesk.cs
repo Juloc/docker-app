@@ -72,8 +72,11 @@ public sealed class InstallDesk(CatalogFile catalog, SharedDb shared, DatabaseSn
         var data = catalog.Read();
         var now = time.GetUtcNow();
         var dbOk = shared.Source is not null;
-        return new CatalogList([.. data.Installs.Select(i => new CatalogApp(i.AppId, i.Label, data.InstallVersion(i.AppId, now)?.Version, installed.Contains(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
-            InstallRules.Blocker(data, i, installed.Contains(i.AppId), dbOk, now))).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
+        // a Compose project of the app's name that runs here but is not kept (installed by hand) counts as installed too (decision 105): an install would take over its containers
+        var live = machine.Current.Stacks.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
+        bool Has(string app) => installed.Contains(app) || live.Contains(app);
+        return new CatalogList([.. data.Installs.Select(i => new CatalogApp(i.AppId, i.Label, data.InstallVersion(i.AppId, now)?.Version, Has(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
+            InstallRules.Blocker(data, i, Has(i.AppId), dbOk, now))).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
     }
 
     /// <summary>Caddy's proposal for an app's address with the catalog's defaults for it (decision 79). Without a key for Caddy there is no proposal and no guess: <c>caddy_not_connected</c>.</summary>
@@ -125,6 +128,13 @@ public sealed class InstallDesk(CatalogFile catalog, SharedDb shared, DatabaseSn
             if (present.Kind != "family" || present.CurrentVersion is null) return (null, Error.Conflict("protected", "This stack was not installed from the catalog."));
         }
         else if (present is not null) return (null, Error.Conflict("exists", "A stack of this name exists already."));
+        else
+        {
+            // a Compose project of this name that the app does not keep (installed by hand) would be taken over by the install's "up" (decision 105); an unread machine is read first
+            if (machine.Current.At is null) await machine.RefreshAsync(ct);
+            if (machine.Current.At is null) return (null, Error.Conflict("unreachable", "Docker could not be asked whether this app runs here already."));
+            if (machine.Current.Stacks.Any(s => s.Name == request.App)) return (null, Error.Conflict("exists", "A stack of this name exists already."));
+        }
         var job = New(actor, client, "install", request.App, request with { AllowExceptions = request.AllowExceptions && fromBrowser });
         return await RegisterAsync(job, request.Replace ? RunReinstallAsync : RunInstallAsync);
     }

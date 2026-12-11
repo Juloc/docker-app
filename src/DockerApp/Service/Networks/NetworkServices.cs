@@ -13,7 +13,7 @@ namespace DockerApp.Networks;
 /// asked (one list and one look at each network), so this is an Execute read, not a database one. A word cuts the list by name, address range or container; a name gives that one network.
 /// </summary>
 [NoTool("it only feeds the pages; a model has list_networks")]
-public sealed class ReadNetworks(DockerAccess docker, MachineSnapshot machine) : Service<NetworkFilter, NetworksView>
+public sealed class ReadNetworks(DockerAccess docker, MachineSnapshot machine, TimeProvider time) : Service<NetworkFilter, NetworksView>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.read");
 
@@ -29,10 +29,10 @@ public sealed class ReadNetworks(DockerAccess docker, MachineSnapshot machine) :
         var shielded = docker.Shielded(view);
         var lines = all.Value!.Select(n => new NetworkLine(n, [.. n.Members.Select(m => new NetworkUser(m.Name, m.Address, shown.Contains(m.Name)))], NetworkRules.IsPredefined(n.Name),
             NetworkRules.CanDelete(n, Protection.Covers(shielded, n.Name, n.Stack)))).ToList();
-        if (c.In.Name is not null) return lines.FirstOrDefault(l => l.Network.Name == c.In.Name) is { } one ? new NetworksView([one], null, DateTimeOffset.UtcNow) : Error.NotFound();
+        if (c.In.Name is not null) return lines.FirstOrDefault(l => l.Network.Name == c.In.Name) is { } one ? new NetworksView([one], null, time.GetUtcNow()) : Error.NotFound();
         if (c.In.Query is { Length: > 0 } q)
             lines = [.. lines.Where(l => l.Network.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || l.Network.Subnet?.Contains(q, StringComparison.OrdinalIgnoreCase) == true || l.Users.Any(u => u.Name.Contains(q, StringComparison.OrdinalIgnoreCase)))];
-        return new NetworksView(lines, null, DateTimeOffset.UtcNow);
+        return new NetworksView(lines, null, time.GetUtcNow());
     }
 }
 

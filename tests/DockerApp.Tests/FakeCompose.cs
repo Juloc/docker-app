@@ -35,6 +35,10 @@ internal sealed class FakeCompose : IDisposable
     public void Effect(string command, int k, params (string Container, string Image)[] images) =>
         File.WriteAllLines(System.IO.Path.Combine(_dir.FullName, $"effects-{command}-{k}"), images.Select(i => i.Container + " " + i.Image));
 
+    /// <summary>After the k-th successful call of a command, the stand-in engine has a new running container of this project (as a real `up` makes it).</summary>
+    public void Creates(string command, int k, string project, string service, string image) =>
+        File.WriteAllText(System.IO.Path.Combine(_dir.FullName, $"creates-{command}-{k}"), $"{project} {service} {image}\n");
+
     /// <summary>Every call, in order, as its arguments.</summary>
     public List<string[]> Calls()
     {
