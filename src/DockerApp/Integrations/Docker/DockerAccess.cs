@@ -5,7 +5,7 @@ namespace DockerApp.Docker;
 
 /// <summary>
 /// What the app does with Docker, with the rules of what it may touch (the filter's job before DECISIONS 65, now in C#): it shows containers that carry a family label or a Compose project (<see cref="Protection.IsVisible"/>),
-/// reads their load and logs, and starts and stops them, never one that is protected (<see cref="Protection"/>) and never itself. The logs of protected containers are for a caller who says it may write (<c>trusted</c>; the
+/// reads their load and logs, and starts and stops them under the rules of <see cref="Guard"/> (decision 100: a tool never touches a protected one (<see cref="Protection"/>); a person may, with a yes for the core, and never stops the app itself). The logs of protected containers are for a caller who says it may write (<c>trusted</c>; the
 /// app says so only for a person with <c>docker.write</c>, and keeps their feed apart, DECISIONS 39). One writing action runs at a time (<c>busy</c>). The pages, the watchers and the tools use this class; only it uses
 /// <see cref="DockerEngine"/> for them.
 /// </summary>
@@ -161,9 +161,13 @@ public sealed partial class DockerAccess
     /// </summary>
     public IReadOnlySet<string> Shielded(MachineView view)
     {
-        var own = Protection.OwnNames(view.Stacks.SelectMany(s => s.Containers.Select(c => (c.Id, c.Name, c.Stack))), _selfId.Value);
+        var own = OwnOf(view);
         return own is null ? Protected : new HashSet<string>(Protected.Concat(own));
     }
+
+    /// <summary>The names and the project of the app's own container among the containers of a look (no call to Docker); null when they cannot be told.</summary>
+    public IReadOnlySet<string>? OwnOf(MachineView view) =>
+        Protection.OwnNames(view.Stacks.SelectMany(s => s.Containers.Select(c => (c.Id, c.Name, c.Stack))), _selfId.Value);
 
     /// <summary>The names and the project of the app's own container (found once); null when the app cannot tell which container is its own: then nothing is started or stopped and no protected log is read (fail closed).</summary>
     private async Task<IReadOnlySet<string>?> OwnAsync(CancellationToken ct)
@@ -185,7 +189,7 @@ public sealed partial class DockerAccess
 
     // ---- logs
 
-    /// <summary>The container of a name among the shown ones; the log of a protected one only when <paramref name="trusted"/>.</summary>
+    /// <summary>The container of a name among the shown ones; the log of a protected one (the core's, the app's own) only when <paramref name="trusted"/> (<see cref="Guard.LogRefusal"/>).</summary>
     private async Task<EngineReply<ContainerSummary>> LogTargetAsync(string name, bool trusted, CancellationToken ct)
     {
         var shown = await ShownAsync(all: true, ct);
@@ -194,7 +198,7 @@ public sealed partial class DockerAccess
         if (trusted) return EngineReply<ContainerSummary>.Done(found);
         // the log of a protected container (the core's, the app's own project) may hold setup codes
         if (await OwnAsync(ct) is not { } own) return EngineReply<ContainerSummary>.Failed("self_unknown");
-        return Protection.Covers(Protected, found.Name, StackOf(found.Labels)) || Protection.Covers(own, found.Name, StackOf(found.Labels)) ? EngineReply<ContainerSummary>.Failed("protected") : EngineReply<ContainerSummary>.Done(found);
+        return Guard.LogRefusal(Guard.StandingOf(Protected, own, found.Name, StackOf(found.Labels)), trusted) is { } code ? EngineReply<ContainerSummary>.Failed(code) : EngineReply<ContainerSummary>.Done(found);
     }
 
     /// <summary>The last lines (1 to 200) of a shown container's log.</summary>
@@ -226,10 +230,11 @@ public sealed partial class DockerAccess
     /// <summary>
     /// Starts, stops or restarts one container (<paramref name="scope"/> "container") or every container of a Compose project ("project"); <paramref name="onProgress"/> gets each step. A stop goes in the reverse order
     /// of the dependencies, a start in their order. A restart is the stop of what runs, then the start of all: its second half has a time of its own and does not look at the caller, so a caller that leaves cannot leave a
-    /// stack stopped. One at a time (<c>busy</c>). Refused before anything is sent: a name that is no plain name (<c>bad_value</c>), nothing of that name (<c>not_found</c>), a protected container or project
-    /// (<c>protected</c>), an app that does not know which container is its own (<c>self_unknown</c>).
+    /// stack stopped. One at a time (<c>busy</c>). Refused before anything is sent: a name that is no plain name (<c>bad_value</c>), nothing of that name (<c>not_found</c>), an app that does not know which container is its
+    /// own (<c>self_unknown</c>), and what the guard says (<see cref="Guard.Refusal"/>): <c>protected</c> for a caller that is no person's click (the default), <c>self_stop</c> and <c>confirm_core</c> for a person.
+    /// The app's own container is restarted by Docker itself (it cannot start itself again once it has stopped), after the others.
     /// </summary>
-    public async Task<ActResult> ActAsync(string scope, string verb, string target, Action<ActionProgress> onProgress, CancellationToken ct)
+    public async Task<ActResult> ActAsync(string scope, string verb, string target, Action<ActionProgress> onProgress, CancellationToken ct, Asker by = default)
     {
         if (scope is not ("container" or "project") || verb is not ("start" or "stop" or "restart" or "pause" or "unpause") || scope == "project" && verb is "pause" or "unpause" || !EngineNames.IsPlain(target)) return new ActResult("bad_value", []);
         if (!await _write.WaitAsync(0, CancellationToken.None)) return new ActResult("busy", []);
@@ -240,12 +245,39 @@ public sealed partial class DockerAccess
             var chosen = shown.Value!.Where(c => scope == "container" ? c.Name == target : c.Stack == target).ToList();
             if (chosen.Count == 0) return new ActResult("not_found", []);
             if (await OwnAsync(ct) is not { } own) return new ActResult("self_unknown", []);
-            if (chosen.Any(c => Protection.Covers(Protected, c.Name, c.Stack) || Protection.Covers(own, c.Name, c.Stack))) return new ActResult("protected", []);
+            var standing = chosen.Max(c => Guard.StandingOf(Protected, own, c.Name, c.Stack));
+            if (Guard.Refusal(standing, verb, by) is { } refused) return new ActResult(refused, []);
             if (verb is "pause" or "unpause") return await PauseStepAsync(verb, chosen[0], onProgress, ct);
             var order = Protection.StartOrder(chosen);
+            if (verb == "restart" && standing == Standing.Self && _selfId.Value is { } selfId && order.Any(r => Protection.IsSelf(r.FullId, selfId)))
+            {
+                var others = order.Where(r => !Protection.IsSelf(r.FullId, selfId)).ToList();
+                var first = others.Count > 0 ? await RunAsync(true, true, others, onProgress, ct) : new ActResult("ok", []);
+                if (!first.Ok) return first;
+                var me = order.First(r => Protection.IsSelf(r.FullId, selfId));
+                onProgress(new("stop", me.Name, "begin"));
+                var again = await _engine.RestartAsync(me.FullId, ct);       // Docker stops and starts it: the app itself ends with this call
+                onProgress(new("stop", me.Name, again.Ok ? "done" : "failed"));
+                return again.Ok ? new ActResult("ok", []) : new ActResult(again.Code, [me.Name]);
+            }
             return await RunAsync(verb != "start", verb != "stop", order, onProgress, ct);
         }
         finally { _write.Release(); }
+    }
+
+    /// <summary>
+    /// What the guard says about an action, asked before a job is made (a question must not start a job): null when it may go on (or when there is nothing to judge: Docker away, nothing of that name; the action itself says so), else the code of
+    /// <see cref="Guard.Refusal"/> or <c>self_unknown</c>. The action asks the same again when it runs.
+    /// </summary>
+    public async Task<string?> RefusalAsync(string scope, string verb, string target, Asker by, CancellationToken ct)
+    {
+        if (!EngineNames.IsPlain(target)) return null;
+        var shown = await ShownAsync(all: true, ct);
+        if (!shown.Ok) return null;
+        var chosen = shown.Value!.Where(c => scope == "container" ? c.Name == target : StackOf(c.Labels) == target).ToList();
+        if (chosen.Count == 0) return null;
+        if (await OwnAsync(ct) is not { } own) return "self_unknown";
+        return Guard.Refusal(chosen.Max(c => Guard.StandingOf(Protected, own, c.Name, StackOf(c.Labels))), verb, by);
     }
 
     /// <summary>

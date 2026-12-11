@@ -15,7 +15,7 @@ public static class HistoryRules
 
     public static readonly string[] Failures =
     [
-        "failed", "unhealthy", "protected", "not_found", "busy", "unreachable", "timeout", "cancelled", "refused", "bad_answer", "api_too_old", "self_unknown", "audit", "conflict",
+        "failed", "unhealthy", "protected", "not_found", "busy", "unreachable", "timeout", "cancelled", "refused", "bad_answer", "api_too_old", "self_unknown", "self_stop", "confirm_core", "confirm_down", "file_unreachable", "audit", "conflict",
         "in_use", "unsafe_compose", "not_confirmed", "db_exists", "db_not_configured", "not_running", "no_version", "install_busy", "container_running", "disk_full", "no_backup_dir", "copy_failed", "restore_failed", "exists", "expired", "no_tag", "interrupted", "other",
         "crashed", "oom", "restart_loop", "rolled_back", "rollback_failed", "guard_error", "stop_failed", "text_only", "needs_dump", "not_healthy", "julos_in_use", "no_request_folder",
     ];
