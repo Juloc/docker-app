@@ -10,12 +10,12 @@ namespace DockerApp.Deploy;
 // are in the Compose check, in the limits of DeployDesk and in the access layer to Docker. The page action (StartAction) keeps its step-up. The person is the one the key belongs to (TOOL-02). The stacks and their versions are rows the machine owns
 // (docs/V1-BUILD.md "Tables"): the permission of the service is the owner check, and no tool ever sees the settings of a version.
 
-/// <summary>The stacks the app keeps.</summary>
+/// <summary>Every Compose project of the machine merged with the stacks the app keeps, and how far the app reaches each (decision 101).</summary>
 [Tool(Main = true)]
 public sealed class ListStacks(DeployDesk desk, StackStore stacks) : Service<None, StackList>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
-    protected override async ValueTask<Result<StackList>> Run(Call<None> c) => desk.List(await stacks.ListAsync(c.Sql, c.Ct));
+    protected override async ValueTask<Result<StackList>> Run(Call<None> c) => await desk.ListAsync(await stacks.ListAsync(c.Sql, c.Ct), c.Ct);
 }
 
 /// <summary>What deploying a version of one stack would change (image references only) and why a real update might be refused. It takes the input of the updates (the dump flag is ignored) so it is their preview: a refusal for lack of an approval carries this answer (TOOL-03).</summary>

@@ -1,9 +1,14 @@
 namespace DockerApp.Deploy;
 
-/// <summary>One stack, as the deploy tools list it: its kind, whether it is protected (no tool changes it), whether a health row is set (then only the guarded update changes it), the version that runs, and what runs of it.</summary>
-public sealed record StackSummary(string Name, string Kind, bool Protected, bool HasHealth, int? Version, int Containers, bool Healthy);
+/// <summary>
+/// One Compose project or kept stack, as the deploy tools list it: its kind (core, family, foreign), whether it is protected (no tool changes it), whether a health row is set (then only the guarded update changes it), the version that runs (a kept stack),
+/// and what runs of it. <c>Kept</c> says whether the app keeps its file; <c>State</c> is running, partial, stopped or absent; <c>Running</c> of <c>Total</c> containers; <c>ConfigFiles</c> are the files it was started with (at most ten); <c>Reach</c> is
+/// <c>kept</c>, <c>in_place</c> (the app reads its files where they are) or <c>engine_only</c> (only pull and down by the engine; no update).
+/// </summary>
+public sealed record StackSummary(string Name, string Kind, bool Protected, bool HasHealth, int? Version, int Containers, bool Healthy,
+    bool Kept = true, string State = "absent", int Running = 0, int Total = 0, IReadOnlyList<string>? ConfigFiles = null, string Reach = "kept");
 
-/// <summary>The stacks the app keeps.</summary>
+/// <summary>Every Compose project of the machine and every stack the app keeps (at most 200).</summary>
 public sealed record StackList(IReadOnlyList<StackSummary> Stacks);
 
 /// <summary>One service whose image reference changes: the references only, never an environment value, a mount or a command.</summary>
