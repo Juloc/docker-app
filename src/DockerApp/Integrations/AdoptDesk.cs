@@ -67,8 +67,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
 
     // ---- one project
 
-    private string KindFor(FoundProject p) =>
-        Core.Names.Contains(p.Name) || docker.Protected.Contains(p.Name) ? "core" : p.FamilyLabel ? "family" : "foreign";
+    private string KindFor(FoundProject p) => StackReach.KindOf(p.Name, docker.Protected, p.FamilyLabel);
 
     /// <summary>The fingerprint of the image every service runs now (the first one a container has), from the last look at the machine.</summary>
     private IReadOnlyDictionary<string, string> DigestsOf(FoundProject p) =>
