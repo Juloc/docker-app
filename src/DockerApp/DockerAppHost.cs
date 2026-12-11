@@ -43,18 +43,17 @@ public static class DockerAppHost
         // the menu: what runs, and the settings at the foot (and in the person menu). Signing in goes through the centre (JulOS): /settings/connect, as in every app of the family.
         Places =
         [
-            // the menu after the owner's choice "by things" (docs/V1-BUILD.md): History follows with the slice that makes its page
-            new("/", "nav.overview", "home", "docker.read"),
+            // the menu is Docker-native (owner's decision 11 Dec 2026): what runs (stacks, containers, images, volumes, networks), then what is done with it; the first page is the stacks (the old briefing is gone, its numbers are the strip of /stacks)
             new("/stacks", "nav.stacks", "list", "docker.read"),
             new("/containers", "nav.containers", "cpu", "docker.read"),
-            // the live log of any container (owner's decision 10 of 9 Dec 2026); on a phone it is reached through "More"
-            new("/logs", "nav.logs", "book", "docker.read"),
             new("/images", "nav.images", "file", "docker.read"),
             new("/volumes", "nav.volumes", "disk", "docker.read"),
-            // the networks (decision 87, owner's decision 11 of 9 Dec 2026); on a phone it is reached through "More"
+            // the networks (decision 87); on a phone it is reached through "More"
             new("/networks", "nav.networks", "globe", "docker.read"),
             new("/updates", "nav.updates", "upload", "docker.read"),
-            // the schedules (decision 91, owner's decision 11 of 9 Dec 2026); on a phone it is reached through "More"
+            // the live log of any container (owner's decision 10 of 9 Dec 2026)
+            new("/logs", "nav.logs", "book", "docker.read"),
+            // the schedules (decision 91)
             new("/schedules", "nav.schedules", "calendar", "docker.read"),
             new("/history", "nav.history", "clock", "docker.read"),
             new("/databases", "nav.databases", "database", "docker.read"),
