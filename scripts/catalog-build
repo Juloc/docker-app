@@ -43,8 +43,10 @@ class Net:
     def token(self, path):
         q = urllib.parse.urlencode({"service": "ghcr.io", "scope": "repository:%s:pull" % path})
         st, _, body = self.get("https://ghcr.io/token?" + q)
+        if st in (401, 403, 404):
+            return None                                  # not published yet or not public: the app is skipped with a note
         if st != 200:
-            raise Refused("no anonymous token for %s (is the image public?) status %s" % (path, st))
+            raise Refused("anonymous token for %s: status %s" % (path, st))
         return json.loads(body)["token"]
 
     def tags(self, path, token):
@@ -69,8 +71,10 @@ class Net:
 
     def install(self, repo, tag):
         st, _, body = self.get("https://raw.githubusercontent.com/%s/v%s/store/install.json" % (repo, tag))
+        if st == 404:
+            return None                                  # this version predates the store: it is skipped, not refused
         if st != 200:
-            raise Refused("no store/install.json in %s at v%s (status %s)" % (repo, tag, st))
+            raise Refused("store/install.json of %s at v%s: status %s" % (repo, tag, st))
         return json.loads(body)
 
 
@@ -83,23 +87,33 @@ def build(sources, existing, net):
             raise Refused("bad source entry %r (id as in the catalog, image on ghcr.io)" % (src,))
         path = image[len("ghcr.io/"):]
         token = net.token(path)
+        if token is None:
+            print("%s: no public image %s (not published yet?), skipped" % (aid, image), file=sys.stderr)
+            continue
         tags = sorted({t for t in net.tags(path, token) if VERSION.match(t)}, key=order)
         if not tags:
             print("%s: no version tags yet, skipped" % aid, file=sys.stderr)
             continue
         app = apps.get(aid) or {"id": aid, "versions": []}
         known = {v["version"]: v for v in app["versions"]}
-        added = []
+        added, install = [], None
         for t in tags:
+            block = net.install(repo, t)
+            if block is None:
+                print("%s %s: no store/install.json at this tag, skipped" % (aid, t), file=sys.stderr)
+                continue
+            if block.get("image") != image:
+                raise Refused("%s %s: store/install.json names the image %r, the sources say %r" % (aid, t, block.get("image"), image))
+            install = block                              # the tags run oldest to newest: the last one that has a block wins
             d = net.digest(path, t, token)
             if t in known:
                 if known[t]["fingerprint"] != d:
                     raise Refused("%s %s: the registry says %s, the catalog says %s. A version never changes: refused." % (aid, t, d, known[t]["fingerprint"]))
             else:
                 added.append({"version": t, "fingerprint": d})
-        install = net.install(repo, tags[-1])
-        if install.get("image") != image:
-            raise Refused("%s: store/install.json names the image %r, the sources say %r" % (aid, install.get("image"), image))
+        if install is None:
+            print("%s: no tag has a store/install.json yet, skipped" % aid, file=sys.stderr)
+            continue
         app["install"] = install
         app["versions"] = sorted(app["versions"] + added, key=lambda v: order(v["version"]))
         if aid not in apps:
@@ -128,6 +142,8 @@ class Fake:
 
     def install(self, repo, tag):
         name = repo.split("/")[1]
+        if tag == "0.1.0-dev.1" and name == "todo": return None             # an old tag that predates store/install.json
+        if name == "school-notes" and tag.startswith("9"): return None
         return {"label": name.title(), "image": "ghcr.io/juloc/" + name, "compose": "services:\n  %s:\n    image: {{image}}\n    restart: unless-stopped\n" % name,
                 "service": name, "port": 8080, "reach": "home"}
 
@@ -135,7 +151,9 @@ class Fake:
 def selftest(out_path):
     sources = {"apps": [{"id": "todo", "repo": "Juloc/todo", "image": "ghcr.io/juloc/todo"}, {"id": "school-notes", "repo": "Juloc/school-notes", "image": "ghcr.io/juloc/school-notes"}]}
     out = build(sources, {"apps": []}, Fake())
-    assert [v["version"] for v in out["apps"][0]["versions"]] == ["0.1.0-dev.1", "0.1.0-dev.2", "0.1.0"]
+    assert [v["version"] for v in out["apps"][0]["versions"]] == ["0.1.0-dev.2", "0.1.0"]     # dev.1 has no install.json: skipped
+    only_old = build({"apps": [{"id": "x", "repo": "Juloc/x", "image": "ghcr.io/juloc/x"}]}, {"apps": []}, type("N", (Fake,), {"tags": lambda self, p, t: ["0.1.0-dev.1"], "install": lambda self, r, t: None})())
+    assert only_old["apps"] == []                                                              # no tag with a block: the app is skipped
     assert build(sources, json.loads(json.dumps(out)), Fake()) == out          # a second run adds nothing
     bad = json.loads(json.dumps(out))
     bad["apps"][0]["versions"][0]["fingerprint"] = "sha256:" + "9" * 64

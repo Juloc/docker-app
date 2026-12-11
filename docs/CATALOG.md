@@ -12,9 +12,9 @@ The catalog (`/data/catalog.json`, read by `CatalogFile`; see `catalog.example.j
 
 1. asks `ghcr.io` anonymously (token endpoint, then the tag list) for the tags and keeps only version tags;
 2. reads each tag's digest with a HEAD request on the manifest (`Docker-Content-Digest`; for a multi-arch image that is the index's digest, which a pull by digest needs);
-3. reads `store/install.json` of the newest tag from `raw.githubusercontent.com` at `v<version>`; its `image` must equal the sources' `image`.
+3. reads `store/install.json` of each tag from `raw.githubusercontent.com` at `v<version>` (its `image` must equal the sources' `image`). A tag without it (404) predates the store and is skipped with a note; the app's `install` block is the one of the newest tag that has one, and an app with no such tag, or whose image is not public yet (token 401, 403 or 404), is skipped with a note.
 
-It merges with an existing catalog given as the argument: versions are only ever added; everything else (`vetoed`, `may_run_from`, `notes`, apps not in the sources) stays. A version whose digest differs from the catalog, a digest that stands for two versions, a missing digest or `install.json`, or a network error is a refusal: the reason on stderr, exit code 1, nothing written.
+It merges with an existing catalog given as the argument: versions are only ever added; everything else (`vetoed`, `may_run_from`, `notes`, apps not in the sources) stays. A version whose digest differs from the catalog, a digest that stands for two versions, a missing digest, or any other error than those 404/403 answers (network, 5xx) is a refusal: the reason on stderr, exit code 1, nothing written.
 
 ```
 scripts/catalog-build --out catalog.new.json /data/catalog.json    # merge into a copy

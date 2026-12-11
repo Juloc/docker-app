@@ -111,7 +111,7 @@ public class MachineTests
             Assert.True(run.ExitCode == 0, err);
             var data = CatalogFile.Parse(File.ReadAllBytes(outFile));
             Assert.Equal(CatalogState.Ok, data.State);
-            Assert.Equal(["0.1.0-dev.1", "0.1.0-dev.2", "0.1.0", "0.2.0-dev.1"], data.Versions.Select(v => v.Version));
+            Assert.Equal(["0.1.0-dev.2", "0.1.0", "0.2.0-dev.1"], data.Versions.Select(v => v.Version));
             Assert.Equal(["todo", "school-notes"], data.InstallList!.Select(i => i.AppId));
             Assert.Equal("ghcr.io/juloc/todo", data.InstallList![0].Image);
         }

@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- `scripts/catalog-build` takes only versions whose tag has `store/install.json` and skips the others with a note.
+
 - Catalog versions may be dev versions (`X.Y.Z-dev.N`, marked pre-release in the store; a release is preferred for installs). `scripts/catalog-build` makes the catalog from the public images (docs/CATALOG.md).
 - The proxy is told the container (`<app>-<service>-1`), not the bare service name, so it cannot reach another stack's service of the same name.
 - An uninstall no longer reports a failed address when Caddy answers 202 to the route delete.
