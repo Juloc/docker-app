@@ -406,7 +406,7 @@ public sealed class InstallDesk(CatalogFile catalog, SharedDb shared, DatabaseSn
         if (job.Reach == "none" || job.Host is null) { job.AddressOutcome = "ok_no_address"; await EndAsync(job, "address", ""); return; }
         var reach = InstallRules.Reach(job.Reach, entry);
         var guarded = InstallRules.IsProtected(job.Protected, reach, entry);
-        var put = await caddy.PutRouteAsync(job.Host, InstallRules.Upstream(entry), reach, guarded, stop);
+        var put = await caddy.PutRouteAsync(job.Host, InstallRules.Upstream(job.App, entry), reach, guarded, stop);
         if (!put.Ok) { job.AddressOutcome = "address_failed"; await FailStepAsync(job, "address", put.Error!.Code); return; }
         var state = put.Value;
         var end = time.GetUtcNow() + timing.AddressWait;

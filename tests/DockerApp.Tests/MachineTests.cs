@@ -93,6 +93,50 @@ public class MachineTests
         Assert.True(CatalogFile.Order("2.0.0") > CatalogFile.Order("1.99999.99999"));
     }
 
+    [Fact]
+    public void The_catalog_builders_output_is_accepted_by_the_real_parser()
+    {
+        // scripts/catalog-build with a fake registry (no network): dev and release versions, the install block of each app
+        string? root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "scripts", "catalog-build"))) root = Path.GetDirectoryName(root);
+        if (root is null || !File.Exists("/usr/bin/python3")) return;                                       // no python3 here: the builder's own check cannot run
+        var outFile = Path.Combine(Path.GetTempPath(), "catalog-build-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("/usr/bin/python3") { RedirectStandardError = true, UseShellExecute = false };
+            foreach (var a in new[] { "-I", Path.Combine(root, "scripts", "catalog-build"), "--selftest", outFile }) start.ArgumentList.Add(a);
+            using var run = System.Diagnostics.Process.Start(start)!;
+            var err = run.StandardError.ReadToEnd();
+            run.WaitForExit();
+            Assert.True(run.ExitCode == 0, err);
+            var data = CatalogFile.Parse(File.ReadAllBytes(outFile));
+            Assert.Equal(CatalogState.Ok, data.State);
+            Assert.Equal(["0.1.0-dev.1", "0.1.0-dev.2", "0.1.0", "0.2.0-dev.1"], data.Versions.Select(v => v.Version));
+            Assert.Equal(["todo", "school-notes"], data.InstallList!.Select(i => i.AppId));
+            Assert.Equal("ghcr.io/juloc/todo", data.InstallList![0].Image);
+        }
+        finally { File.Delete(outFile); }
+    }
+
+    [Fact]
+    public void A_dev_version_is_read_ordered_before_its_release_and_marked_as_a_pre_release()
+    {
+        Assert.True(CatalogFile.Order("0.5.0-dev.2") > CatalogFile.Order("0.5.0-dev.1"));
+        Assert.True(CatalogFile.Order("0.5.0-dev.10") > CatalogFile.Order("0.5.0-dev.9"));
+        Assert.True(CatalogFile.Order("0.5.0-dev.99999") < CatalogFile.Order("0.5.0"));
+        Assert.True(CatalogFile.Order("0.5.0-dev.1") > CatalogFile.Order("0.4.9"));
+        Assert.True(CatalogFile.Order("0.6.0-dev.1") > CatalogFile.Order("0.5.0"));
+        Assert.True(CatalogFile.IsPreRelease("0.5.0-dev.1"));
+        Assert.False(CatalogFile.IsPreRelease("0.5.0"));
+        var catalog = CatalogFile.Parse(Encoding.UTF8.GetBytes(CatalogJson(V("0.5.0-dev.1", Fp1) + "," + V("0.5.0", Fp2) + "," + V("0.6.0-dev.1", "sha256:" + new string('c', 64)))));
+        Assert.Equal(CatalogState.Ok, catalog.State);
+        Assert.Equal("0.5.0", catalog.InstallVersion("todo", Now)!.Version);                       // a release is preferred to a newer dev version
+        var only = CatalogFile.Parse(Encoding.UTF8.GetBytes(CatalogJson(V("0.5.0-dev.1", Fp1) + "," + V("0.5.0-dev.2", Fp2))));
+        Assert.Equal("0.5.0-dev.2", only.InstallVersion("todo", Now)!.Version);
+        foreach (var bad in new[] { "0.5.0-dev", "0.5.0-dev.", "0.5.0-rc.1", "0.5.0-dev.1.2", "0.5.0-dev.123456", "0.5.0-" })
+            Assert.Equal(CatalogState.Refused, CatalogFile.Parse(Encoding.UTF8.GetBytes(CatalogJson(V(bad, Fp1)))).State);
+    }
+
     [Theory]
     [InlineData("""{"apps":[{"id":"todo","versions":[{"version":"1.0.0","fingerprint":"sha256:abc"}]}]}""")]                                  // a fingerprint that is none
     [InlineData("""{"apps":[{"id":"Todo","versions":[]}]}""")]                                                                              // an id that is none

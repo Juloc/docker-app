@@ -30,6 +30,8 @@ internal sealed class FakeCaddy : IAsyncDisposable
     public string RouteAnswer = "active";
     public string Reason = "";
     public int Status = 200;
+    /// <summary>What a DELETE of a route answers: the real Caddy says 202 (the route is removing).</summary>
+    public int DeleteStatus = 202;
     public string Address { get; }
 
     public FakeCaddy()
@@ -47,7 +49,7 @@ internal sealed class FakeCaddy : IAsyncDisposable
             var path = c.Request.Path.Value!["/api/apps/v1".Length..];
             c.Response.ContentType = "application/json";
             if (path.StartsWith("/proposal/")) await c.Response.WriteAsync("{\"host\":\"" + path["/proposal/".Length..] + ".home.example.com\",\"label\":\"" + path["/proposal/".Length..] + "\",\"domain\":\"home.example.com\"}");
-            else if (c.Request.Method == "DELETE") c.Response.StatusCode = 204;
+            else if (c.Request.Method == "DELETE") c.Response.StatusCode = DeleteStatus;
             else await c.Response.WriteAsync("{\"state\":\"" + RouteAnswer + "\"" + (Reason.Length > 0 ? ",\"reason\":\"" + Reason + "\"" : "") + "}");
         });
         _app.Start();
@@ -211,7 +213,7 @@ public class InstallTests(SharedServer server)
         // Caddy was asked with the key, for the right upstream, for the home network and unprotected
         Assert.Contains("PUT /routes/" + App + ".home.example.com", rig.Caddy!.Calls);
         Assert.Equal("Bearer " + CaddyKey, rig.Caddy.Key);
-        Assert.Contains("\"upstream\":\"web:8080\"", rig.Caddy.Bodies.Single());
+        Assert.Contains("\"upstream\":\"" + App + "-web-1:8080\"", rig.Caddy.Bodies.Single());
         Assert.Contains("\"reach\":\"home\"", rig.Caddy.Bodies.Single());
         Assert.Contains("\"protected\":false", rig.Caddy.Bodies.Single());
     }
@@ -334,6 +336,7 @@ public class InstallTests(SharedServer server)
         var view = await rig.DoneAsync(gone!);
         Assert.Equal("ok", view.Outcome);
         Assert.Contains("DELETE /routes/todo.home.example.com", rig.Caddy!.Calls);
+        Assert.Empty(view.Warnings);                                                                            // Caddy's 202 (removing) is an answer of success, not address_kept
         Assert.Contains("down", rig.Compose.Commands());
         Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
         Assert.Contains("database", view.Kept);

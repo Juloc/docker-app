@@ -958,6 +958,7 @@ install.no_caddy = Caddy is not connected, so an install gets no address. Connec
 install.catalog.missing = The catalog file is missing.
 install.catalog.refused = The catalog file was refused: it breaks a rule of its form.
 install.col.version = Version
+install.prerelease = pre-release
 install.col.needs = Needs
 install.col.reach = Reached from
 install.needs.db = Database
