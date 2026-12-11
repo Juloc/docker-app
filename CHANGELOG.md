@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- System apps: the catalog can mark an app `system` (`catalog/sources.json`, carried by `scripts/catalog-build`; docs/CATALOG.md), and the app refuses to uninstall or reinstall one (`system_app`); an update stays allowed.
+
 - `scripts/catalog-build` takes only versions whose tag has `store/install.json` and skips the others with a note.
 
 - Catalog versions may be dev versions (`X.Y.Z-dev.N`, marked pre-release in the store; a release is preferred for installs). `scripts/catalog-build` makes the catalog from the public images (docs/CATALOG.md).

@@ -5,7 +5,7 @@
   scripts/catalog-build --selftest OUT_FILE      (a fake registry; for the tests, no network)
 
 Only the standard library. Versions are only ever added; a version whose digest differs from the catalog is refused loudly
-(exit 1, nothing written). Everything else of the existing catalog (vetoed, may_run_from, other apps, notes) stays as it is.
+(exit 1, nothing written). The key "system" of a source (an app the machine's own system consists of: it is updated, never removed or reinstalled) is carried to the app's entry, replacing what the catalog had. Everything else of the existing catalog (vetoed, may_run_from, other apps, notes) stays as it is.
 """
 import json, os, re, sys, tempfile, urllib.error, urllib.parse, urllib.request
 
@@ -83,8 +83,8 @@ def build(sources, existing, net):
     ids = [a["id"] for a in existing.get("apps", [])]
     for src in sources["apps"]:
         aid, repo, image = src["id"], src["repo"], src["image"]
-        if not APP.match(aid) or not image.startswith("ghcr.io/"):
-            raise Refused("bad source entry %r (id as in the catalog, image on ghcr.io)" % (src,))
+        if not APP.match(aid) or not image.startswith("ghcr.io/") or not isinstance(src.get("system", False), bool):
+            raise Refused("bad source entry %r (id as in the catalog, image on ghcr.io, system true or false)" % (src,))
         path = image[len("ghcr.io/"):]
         token = net.token(path)
         if token is None:
@@ -115,6 +115,10 @@ def build(sources, existing, net):
             print("%s: no tag has a store/install.json yet, skipped" % aid, file=sys.stderr)
             continue
         app["install"] = install
+        if src.get("system"):                            # a system app (decision 106): set by the owner in the sources, never guessed; absent means false
+            app["system"] = True
+        else:
+            app.pop("system", None)
         app["versions"] = sorted(app["versions"] + added, key=lambda v: order(v["version"]))
         if aid not in apps:
             ids.append(aid)
@@ -163,6 +167,15 @@ def selftest(out_path):
         pass
     else:
         raise SystemExit("selftest: a changed digest was not refused")
+    marked = build({"apps": [dict(sources["apps"][0], system=True), sources["apps"][1]]}, json.loads(json.dumps(out)), Fake())
+    assert marked["apps"][0]["system"] is True and "system" not in marked["apps"][1]          # the mark of the source is carried; absent stays absent
+    assert "system" not in build(sources, marked, Fake())["apps"][0]                           # and the source's value replaces the catalog's
+    try:
+        build({"apps": [dict(sources["apps"][0], system="yes")]}, {"apps": []}, Fake())
+    except Refused:
+        pass
+    else:
+        raise SystemExit("selftest: a system mark that is not true or false was not refused")
     kept = json.loads(json.dumps(out))
     kept["apps"][0]["versions"][0]["vetoed"] = True
     assert build(sources, kept, Fake())["apps"][0]["versions"][0]["vetoed"] is True      # what the owner set stays
