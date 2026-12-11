@@ -15,7 +15,7 @@ public static class HistoryRules
 
     public static readonly string[] Failures =
     [
-        "failed", "unhealthy", "protected", "not_found", "busy", "unreachable", "timeout", "cancelled", "refused", "bad_answer", "api_too_old", "self_unknown", "self_stop", "confirm_core", "confirm_down", "file_unreachable", "audit", "conflict",
+        "failed", "unhealthy", "protected", "not_found", "busy", "unreachable", "timeout", "cancelled", "refused", "bad_answer", "api_too_old", "self_unknown", "self_stop", "confirm_core", "confirm_down", "confirm_forget", "has_containers", "file_unreachable", "audit", "conflict",
         "in_use", "unsafe_compose", "not_confirmed", "db_exists", "db_not_configured", "not_running", "no_version", "install_busy", "container_running", "disk_full", "no_backup_dir", "copy_failed", "restore_failed", "exists", "expired", "no_tag", "interrupted", "other",
         "crashed", "oom", "restart_loop", "rolled_back", "rollback_failed", "guard_error", "stop_failed", "text_only", "needs_dump", "not_healthy", "julos_in_use", "no_request_folder",
     ];
@@ -40,7 +40,7 @@ public static class HistoryRules
     public static readonly string[] KnownActions =
     [
         "container.start", "container.stop", "container.restart", "container.remove", "stack.start", "stack.stop", "stack.restart", "stack.adopt", "volume.delete", "volume.restore", "volume.copy", "image.pull", "image.remove", "cleanup.run",
-        "stack.update", "stack.rollback", "stack.env", "stack.exception_grant", "stack.exception_remove", "update.run", "update.copy", "update.version", "update.core_request", "updates.check",
+        "stack.update", "stack.pull", "stack.down", "stack.forget", "stack.rollback", "stack.env", "stack.exception_grant", "stack.exception_remove", "update.run", "update.copy", "update.version", "update.core_request", "updates.check",
         "terminal.open", "terminal.close", "event.crash", "event.oom", "event.unhealthy", "event.restart_loop", "app.install", "app.reinstall", "app.uninstall", "install.step.catalog", "install.step.database", "install.step.stack", "install.step.check", "install.step.link", "install.step.start", "install.step.address", "install.step.stop", "install.step.forget",
     ];
 

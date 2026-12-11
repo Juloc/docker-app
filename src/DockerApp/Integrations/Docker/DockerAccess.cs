@@ -181,6 +181,9 @@ public sealed partial class DockerAccess
         return _own = own;
     }
 
+    /// <summary>The names and the project of the app's own container (found once, one call to Docker); null when the app cannot tell which container is its own (fail closed).</summary>
+    public Task<IReadOnlySet<string>?> OwnNamesAsync(CancellationToken ct) => OwnAsync(ct);
+
     private static string? Read(string path)
     {
         try { return File.Exists(path) ? File.ReadAllText(path) : null; }

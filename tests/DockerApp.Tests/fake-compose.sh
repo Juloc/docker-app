@@ -19,7 +19,8 @@ i=1; project=""; file=""; envfile=""
 while [ "$i" -lt "$#" ]; do
   case "${args[$i]}" in
     -p) project="${args[$((i+1))]}"; i=$((i+2));;
-    -f) file="${args[$((i+1))]}"; i=$((i+2));;
+    -f) [ -z "$file" ] && file="${args[$((i+1))]}"; i=$((i+2));;
+    --project-directory) i=$((i+2));;
     --env-file) envfile="${args[$((i+1))]}"; i=$((i+2));;
     *) break;;
   esac

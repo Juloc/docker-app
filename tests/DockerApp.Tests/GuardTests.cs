@@ -83,4 +83,15 @@ public class GuardTests
         Assert.Equal("protected", Guard.TerminalRefusal(Standing.Self, person: true));
         Assert.Null(Guard.TerminalRefusal(Standing.Other, person: false));
     }
+
+    [Fact]
+    public void Forgetting_a_stack_always_asks_and_is_never_for_the_app_itself_or_a_tool()
+    {
+        Assert.Equal("confirm_forget", Guard.Refusal(Standing.Other, "forget", Asker.Click(false)));
+        Assert.Null(Guard.Refusal(Standing.Other, "forget", Asker.Click(true)));
+        Assert.Equal("confirm_core", Guard.Refusal(Standing.Core, "forget", Asker.Click(false)));
+        Assert.Equal("self_stop", Guard.Refusal(Standing.Self, "forget", Asker.Click(true)));
+        Assert.Equal("confirm_forget", Guard.Refusal(Standing.Other, "forget", new Asker(false, true)));
+        Assert.True(Guard.IsQuestion("confirm_forget"));
+    }
 }

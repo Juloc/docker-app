@@ -20,9 +20,9 @@ public readonly record struct Asker(bool Person, bool Confirmed = false)
 /// <summary>
 /// The guard (decision 100), as pure functions. It replaces "protected means refused" for a person's click: the core and the app itself are still guarded, but a person may change them when it is safe or when the person confirms. The rules:
 /// <list type="bullet">
-/// <item>The app's own stack and containers (<see cref="Standing.Self"/>): a person may start, restart and pull, and read the logs; stop, down, pause, remove and update by Compose are refused (<c>self_stop</c>; the update keeps its own
+/// <item>The app's own stack and containers (<see cref="Standing.Self"/>): a person may start, restart and pull, and read the logs; stop, down, pause, remove, forget and update by Compose are refused (<c>self_stop</c>; the update keeps its own
 /// code <c>self_update_by_core_program</c>), because the app cannot bring itself back.</item>
-/// <item>A core stack (<see cref="Standing.Core"/>): a person's stop, down, pause, remove and update need one confirmation (<c>confirm_core</c>); start, restart, pull and unpause do not.</item>
+/// <item>A core stack (<see cref="Standing.Core"/>): a person's stop, down, pause, remove, update and forget need one confirmation (<c>confirm_core</c>); start, restart, pull and unpause do not.</item>
 /// <item>Every other stack: no question, except <c>down</c> (it removes the containers), which always needs the confirmation (<c>confirm_down</c>).</item>
 /// <item>A tool (not a person's click) keeps today's rule: core and self are refused (<c>protected</c>), and it cannot confirm a <c>down</c>.</item>
 /// </list>
@@ -31,10 +31,10 @@ public readonly record struct Asker(bool Person, bool Confirmed = false)
 public static class Guard
 {
     /// <summary>The verbs of the guard: the ones of an action (<c>start</c>, <c>stop</c>, <c>restart</c>, <c>pause</c>, <c>unpause</c>) and of the stack calls (<c>pull</c>, <c>update</c>, <c>down</c>, <c>remove</c>).</summary>
-    public static readonly string[] Verbs = ["start", "stop", "restart", "pause", "unpause", "pull", "update", "down", "remove"];
+    public static readonly string[] Verbs = ["start", "stop", "restart", "pause", "unpause", "pull", "update", "down", "remove", "forget"];
 
-    private static readonly string[] CoreAsks = ["stop", "down", "pause", "remove", "update"];
-    private static readonly string[] SelfRefuses = ["stop", "down", "pause", "remove"];
+    private static readonly string[] CoreAsks = ["stop", "down", "pause", "remove", "update", "forget"];
+    private static readonly string[] SelfRefuses = ["stop", "down", "pause", "remove", "forget"];
 
     /// <summary>The standing of a container (its name and its Compose project) given the protected names and the names of the app's own container and project (null: not known).</summary>
     public static Standing StandingOf(IReadOnlySet<string> protectedNames, IReadOnlySet<string>? own, string name, string? stack) =>
@@ -58,6 +58,7 @@ public static class Guard
             case Standing.Core:
                 return CoreAsks.Contains(verb) && !by.Confirmed ? "confirm_core" : null;
             default:
+                if (verb == "forget") return by.Person && by.Confirmed ? null : "confirm_forget";
                 return verb == "down" && !(by.Person && by.Confirmed) ? "confirm_down" : null;
         }
     }
@@ -69,5 +70,5 @@ public static class Guard
     public static string? TerminalRefusal(Standing standing, bool person) => standing == Standing.Self || standing == Standing.Core && !person ? "protected" : null;
 
     /// <summary>Whether a code is one that asks a question (the caller shows the page and calls again with <see cref="Asker.Confirmed"/>).</summary>
-    public static bool IsQuestion(string? code) => code is "confirm_core" or "confirm_down";
+    public static bool IsQuestion(string? code) => code is "confirm_core" or "confirm_down" or "confirm_forget";
 }

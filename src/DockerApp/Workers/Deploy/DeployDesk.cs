@@ -107,8 +107,10 @@ public sealed partial class DeployDesk(
     // ---- updates
 
     /// <summary>The plain update: deploys a version of the stack (the one that runs, when none is named: "fetch the images again") and waits until the containers run. A stack with a health row takes the guarded update only (<c>use_guarded</c>).</summary>
-    public async Task<Result<DeployStarted>> UpdateAsync(Actor actor, string? address, string stack, int? version, bool byClick, CancellationToken ct) =>
-        await RunAsync(actor, address, stack, "update_stack", Mode.Plain, version, false, byClick, ct);
+    public async Task<Result<DeployStarted>> UpdateAsync(Actor actor, string? address, string stack, int? version, bool byClick, CancellationToken ct, bool confirmed = false) =>
+        version is null && StackNames.IsValid(stack) && !await IsKeptAsync(stack, ct)
+            ? await UpdateUnkeptAsync(actor, address, stack, byClick, confirmed, ct)                    // not kept: in place, or refused (decision 102)
+            : await RunAsync(actor, address, stack, "update_stack", Mode.Plain, version, false, byClick, ct);
 
     /// <summary>
     /// Rolls out a version that an edit or a way back to an old version has just saved (slice 4, decision 72): a stack with a health row takes it under the guard (which puts the running version back when the new one is not good), any other plainly.
