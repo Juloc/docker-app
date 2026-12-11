@@ -89,6 +89,7 @@ Version **0.2.0-dev.10** on `dev` (base 2.0.0-dev.59, graphite accent). Work not
 - Two stacks are left out because their `.env` is readable by root only (paperless, matgate). The owner's choice is pending.
 - Access tokens stay read only by default until the AI levels in JulOS replace the tool freeing (owner, 2026-12-08).
 - Then stop the old manager. It is kept for 14 days; removing it needs the owner's yes.
+- A one-click install refuses an app whose project already runs here by hand (decision 105): the owner adopts it instead of installing it.
 - Base gaps: a phone-only flag for `Place` (the bottom bar needs it), and `Chips` with counts.
 
 ## Tests and known failures
