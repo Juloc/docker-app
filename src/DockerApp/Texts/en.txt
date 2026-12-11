@@ -1114,6 +1114,7 @@ err.install_busy = Another install is running. Please wait until it is done.
 err.install_audit = The note in the security history could not be written, so nothing was started.
 err.no_question = The install asks nothing now.
 err.not_found = That is not there (any more).
+err.request.refused = This request was refused. Reload the page and try again.
 err.unreachable = Docker or the database does not answer.
 err.caddy_not_connected = Caddy is not connected.
 err.caddy_unreachable = Caddy does not answer.

@@ -1114,6 +1114,7 @@ err.install_busy = Eine andere Installation läuft. Bitte warte, bis sie fertig 
 err.install_audit = Der Vermerk im Sicherheitsverlauf ließ sich nicht schreiben, darum wurde nichts gestartet.
 err.no_question = Die Installation fragt gerade nichts.
 err.not_found = Das gibt es nicht (mehr).
+err.request.refused = Diese Anfrage wurde abgelehnt. Lade die Seite neu und versuche es noch einmal.
 err.unreachable = Docker oder die Datenbank antwortet nicht.
 err.caddy_not_connected = Caddy ist nicht verbunden.
 err.caddy_unreachable = Caddy antwortet nicht.
