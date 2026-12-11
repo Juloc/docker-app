@@ -41,7 +41,7 @@ public sealed record InstallView(string Id, string Kind, string App, string Pers
 }
 
 /// <summary>An app of the catalog that can be installed, as the list shows it.</summary>
-public sealed record CatalogApp(string Id, string Label, string? Version, bool Installed, bool Database, string Reach, bool Protected, int ExceptionCount, string? Blocked);
+public sealed record CatalogApp(string Id, string Label, string? Version, bool Installed, bool Database, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool System = false);
 
 public sealed record CatalogList(IReadOnlyList<CatalogApp> Apps, string State, bool CaddyConnected, bool DatabaseConfigured);
 

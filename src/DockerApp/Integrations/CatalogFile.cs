@@ -11,13 +11,18 @@ namespace DockerApp;
 public sealed record CatalogVersion(string AppId, string Version, string Fingerprint, DateTimeOffset? MayRunFrom, bool Vetoed, bool AllowedNow, string? Notes = null);
 
 /// <summary>The catalog as read: its state and all its versions.</summary>
-public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersion> Versions, IReadOnlyList<CatalogInstall>? InstallList = null)
+public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersion> Versions, IReadOnlyList<CatalogInstall>? InstallList = null, IReadOnlySet<string>? SystemList = null)
 {
     public static readonly CatalogData Missing = new(CatalogState.Missing, []);
     public static readonly CatalogData Refused = new(CatalogState.Refused, []);
 
     /// <summary>What the entries say about installing (slice 5, decision 73); an app without an <c>install</c> block is not here.</summary>
     public IReadOnlyList<CatalogInstall> Installs { get; } = InstallList ?? [];
+
+    /// <summary>The apps the catalog marks <c>system</c> (decision 106), with or without an install block: they are updated, never removed or reinstalled.</summary>
+    public IReadOnlySet<string> SystemApps { get; } = SystemList ?? new HashSet<string>();
+
+    public bool IsSystem(string app) => SystemApps.Contains(app);
 
     public CatalogInstall? InstallOf(string app) => Installs.FirstOrDefault(i => i.AppId == app);
 
@@ -69,9 +74,15 @@ public sealed partial class CatalogFile(IConfiguration configuration)
             var found = new List<CatalogVersion>();
             var seen = new HashSet<string>();
             var installs = new List<CatalogInstall>();
+            var system = new HashSet<string>(StringComparer.Ordinal);
             foreach (var app in apps.EnumerateArray())
             {
                 if (app.ValueKind != JsonValueKind.Object || Text(app, "id") is not { } id || !AppPattern().IsMatch(id) || !app.TryGetProperty("versions", out var versions) || versions.ValueKind != JsonValueKind.Array) return CatalogData.Refused;
+                if (app.TryGetProperty("system", out var mark))
+                {
+                    if (mark.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return CatalogData.Refused;   // true or false, nothing else (decision 106)
+                    if (mark.ValueKind == JsonValueKind.True) system.Add(id);
+                }
                 if (app.TryGetProperty("install", out var install))
                 {
                     if (ParseInstall(id, install) is not { } made) return CatalogData.Refused;
@@ -99,7 +110,7 @@ public sealed partial class CatalogFile(IConfiguration configuration)
                     found.Add(new CatalogVersion(id, version, fingerprint, from, Flag(v, "vetoed"), Flag(v, "allowed_now"), notes));
                 }
             }
-            return new CatalogData(CatalogState.Ok, found, installs);
+            return new CatalogData(CatalogState.Ok, found, installs, system);
         }
         catch (JsonException) { return CatalogData.Refused; }
     }
