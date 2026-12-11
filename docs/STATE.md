@@ -1,6 +1,6 @@
 # State: hand-over
 
-Version **0.2.0-dev.8** on `dev` (base 2.0.0-dev.59, graphite accent). Work notes and decisions live in `docs/`; this page is the start of the next session.
+Version **0.2.0-dev.10** on `dev` (base 2.0.0-dev.59, graphite accent). Work notes and decisions live in `docs/`; this page is the start of the next session.
 
 ## Done
 
