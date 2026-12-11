@@ -203,11 +203,17 @@ public class EventTests
 
     private static DateTimeOffset Now() => DateTimeOffset.UtcNow;
 
+    /// <summary>
+    /// The time of an event that a script of the stand-in engine says. The follower drops what is older than its start minus 5 seconds (what happened before the app started is not an alarm), and a test takes its time before the app is started: on a busy
+    /// machine the start took longer than that, the events were dropped and the test waited out its 15 seconds (the flaky EventTests). So a script says a time a minute ahead: always "after the start", whatever the load.
+    /// </summary>
+    private static DateTimeOffset Scripted() => DateTimeOffset.UtcNow.AddMinutes(1);
+
     [Fact]
     public async Task A_crash_is_a_line_of_docker_in_the_history_with_a_message_that_waits_and_a_repeat_only_counts()
     {
         await using var fake = new FakeEngine();
-        var now = Now();
+        var now = Scripted();
         fake.EventScripts.Enqueue([FakeEngine.Event("die", "demo-web-1", 1, now, exit: 2), FakeEngine.Event("die", "demo-web-1", 1, now.AddSeconds(1), exit: 2), FakeEngine.Hold]);
         await using var kit = await StartAsync(fake);
         Assert.True(await UntilAsync(async () => Convert.ToInt32(await kit.ScalarAsync("select coalesce(max(times), 0) from history where action = 'event.crash'")) == 2));
@@ -223,7 +229,7 @@ public class EventTests
     public async Task A_stop_by_anybody_and_the_work_of_the_app_leave_no_line_and_a_later_crash_still_does()
     {
         await using var fake = new FakeEngine();
-        var now = Now();
+        var now = Scripted();
         await using var kit = await StartAsync(fake);
         var own = kit.App.Services.GetRequiredService<OwnWork>();
         var job = own.Began("shop", null);
@@ -241,7 +247,7 @@ public class EventTests
     public async Task An_out_of_memory_kill_is_one_line_and_not_also_a_crash()
     {
         await using var fake = new FakeEngine();
-        var now = Now();
+        var now = Scripted();
         fake.EventScripts.Enqueue([FakeEngine.Event("oom", "demo-db-1", 2, now), FakeEngine.Event("die", "demo-db-1", 2, now, exit: 137), FakeEngine.Event("health_status: unhealthy", "demo-web-1", 1, now), FakeEngine.Hold]);
         await using var kit = await StartAsync(fake);
         Assert.True(await UntilAsync(async () => await CountAsync(kit, "action = 'event.unhealthy'") == 1));
@@ -253,10 +259,12 @@ public class EventTests
     public async Task A_container_that_keeps_ending_is_a_crash_with_a_count_and_one_restart_loop()
     {
         await using var fake = new FakeEngine();
-        var now = Now();
+        var now = Scripted();
         fake.EventScripts.Enqueue([.. Enumerable.Range(0, 4).Select(i => FakeEngine.Event("die", "demo-web-1", 1, now.AddSeconds(i), exit: 1)), FakeEngine.Hold]);
         await using var kit = await StartAsync(fake);
         Assert.True(await UntilAsync(async () => Convert.ToInt32(await kit.ScalarAsync("select coalesce(max(times), 0) from history where action = 'event.crash'")) == 4));
+        // the crash line is counted before the loop line of the same ending is: wait for the last thing the script makes (the fourth ending, the second count of the loop), then look
+        Assert.True(await UntilAsync(async () => Convert.ToInt32(await kit.ScalarAsync("select coalesce(max(times), 0) from history where action = 'event.restart_loop'")) == 2));
         Assert.Equal(1, await CountAsync(kit, "action = 'event.crash'"));
         Assert.Equal(1, await CountAsync(kit, "action = 'event.restart_loop'"));
         Assert.Equal(2, Convert.ToInt32(await kit.ScalarAsync("select times from history where action = 'event.restart_loop'")));     // the third and the fourth ending
@@ -281,7 +289,7 @@ public class EventTests
     public async Task A_lost_stream_is_found_again_from_where_it_stopped_and_what_was_seen_is_not_counted_twice()
     {
         await using var fake = new FakeEngine();
-        var now = Now();
+        var now = Scripted();
         fake.EventScripts.Enqueue([FakeEngine.Event("die", "demo-web-1", 1, now, exit: 1)]);                       // the stream ends
         fake.EventScripts.Enqueue([FakeEngine.Event("die", "demo-web-1", 1, now, exit: 1), FakeEngine.Event("die", "demo-db-1", 2, now.AddSeconds(2), exit: 1), FakeEngine.Hold]);    // the same second again, then a new one
         await using var kit = await StartAsync(fake);
@@ -296,7 +304,7 @@ public class EventTests
     public async Task A_stream_with_a_line_that_is_no_json_ends_and_the_next_one_goes_on()
     {
         await using var fake = new FakeEngine();
-        var now = Now();
+        var now = Scripted();
         fake.EventScripts.Enqueue(["not json at all"]);
         fake.EventScripts.Enqueue([new string('x', EngineLimits), FakeEngine.Hold]);            // a line over the limit
         fake.EventScripts.Enqueue([FakeEngine.Event("oom", "demo-db-1", 2, now), FakeEngine.Hold]);
@@ -311,7 +319,7 @@ public class EventTests
     public async Task Each_new_line_queues_one_message_in_its_own_transaction_the_same_waiting_one_is_not_queued_twice_and_a_long_name_is_cut_to_the_limits()
     {
         await using var fake = new FakeEngine();
-        fake.EventScripts.Enqueue([FakeEngine.Event("die", "demo-web-1", 1, Now(), exit: 1), FakeEngine.Event("oom", "demo-db-1", 2, Now()), FakeEngine.Hold]);
+        fake.EventScripts.Enqueue([FakeEngine.Event("die", "demo-web-1", 1, Scripted(), exit: 1), FakeEngine.Event("oom", "demo-db-1", 2, Scripted()), FakeEngine.Hold]);
         await using var kit = await StartAsync(fake);
         Assert.True(await UntilAsync(async () => Convert.ToInt64(await kit.ScalarAsync("select count(*) from hub_messages")) == 2));
         Assert.Equal(["event.crash|/containers/demo-web-1", "event.oom|/containers/demo-db-1"], (await kit.ScalarAsync("select string_agg(kind || '|' || href, ',' order by id) from hub_messages") as string)!.Split(','));
@@ -420,7 +428,7 @@ public class EventTests
     public async Task The_events_show_in_the_history_with_their_count_and_the_settings_page_says_what_waits()
     {
         await using var fake = new FakeEngine();
-        fake.EventScripts.Enqueue([FakeEngine.Event("die", "demo-web-1", 1, Now(), exit: 1), FakeEngine.Event("die", "demo-web-1", 1, Now(), exit: 1), FakeEngine.Hold]);
+        fake.EventScripts.Enqueue([FakeEngine.Event("die", "demo-web-1", 1, Scripted(), exit: 1), FakeEngine.Event("die", "demo-web-1", 1, Scripted(), exit: 1), FakeEngine.Hold]);
         await using var kit = await StartAsync(fake);
         var admin = await kit.AddPersonAsync("Test Admin", "admin");
         Assert.True(await UntilAsync(async () => Convert.ToInt32(await kit.ScalarAsync("select coalesce(max(times), 0) from history where action = 'event.crash'")) == 2));
