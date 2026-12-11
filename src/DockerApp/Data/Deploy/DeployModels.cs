@@ -17,6 +17,12 @@ public sealed record ImageChange(string Service, string Old, string New);
 /// <summary>What deploying a version of a stack would change, and whether a version runs now.</summary>
 public sealed record StackPlan(int Version, IReadOnlyList<ImageChange> Changes, bool Baseline);
 
+/// <summary>What a pull or a down did: the stack, the verb, how far the app reached it (<c>kept</c>, <c>in_place</c>, <c>engine_only</c>) and how many containers or images it worked on.</summary>
+public sealed record StackDone(string Stack, string Verb, string Reach, int Count);
+
+/// <summary>The input of a person's pull, update or down: the stack, and the yes to the guard's question (<c>confirm_core</c>, <c>confirm_down</c>).</summary>
+public sealed record StackCallInput(string Stack, bool Confirmed = false);
+
 /// <summary>The input of the tools that take one stack (the way back).</summary>
 public sealed record StackInput(string Stack);
 

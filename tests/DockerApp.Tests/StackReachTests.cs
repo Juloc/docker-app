@@ -35,11 +35,15 @@ public class StackReachTests
     }
 
     [Fact]
-    public void The_kind_and_the_state_of_a_project_follow_fixed_rules()
+    public void The_kind_the_state_and_the_image_to_pull_of_a_project_follow_fixed_rules()
     {
         var listed = new HashSet<string> { "extra" };
         Assert.Equal(["core", "core", "family", "foreign"], new[] { StackReach.KindOf("caddy", listed, false), StackReach.KindOf("extra", listed, false), StackReach.KindOf("mine", listed, true), StackReach.KindOf("paper", listed, false) });
         Assert.Equal(["absent", "running", "stopped", "partial"], new[] { StackReach.StateOf(0, 0), StackReach.StateOf(2, 2), StackReach.StateOf(0, 2), StackReach.StateOf(1, 2) });
+        Assert.Equal(("registry.example.com/a/b:1.0", "registry.exa"), DeployDesk.PullTarget("registry.example.com/a/b:1.0"));
+        Assert.Equal("postgres:latest", DeployDesk.PullTarget("postgres")!.Value.Reference);
+        Assert.Null(DeployDesk.PullTarget("postgres@sha256:" + new string('a', 64)));
+        Assert.Null(DeployDesk.PullTarget(null));
     }
 
     // ---- with the app
@@ -93,6 +97,8 @@ public class StackReachTests
             await tx.CommitAsync(default);
         }
 
+        public async Task<string> ScalarAsync(string sql) => (await Kit.App.Services.GetRequiredService<Npgsql.NpgsqlDataSource>().ScalarAsync<object>(sql, default))?.ToString() ?? "";
+
         public async Task<string> HistoryAsync(string action) =>
             (await Kit.App.Services.GetRequiredService<Npgsql.NpgsqlDataSource>().ScalarAsync<object>("select string_agg(result, ',' order by id) from history where action = $1", default, action))?.ToString() ?? "";
 
@@ -141,5 +147,89 @@ public class StackReachTests
         Assert.Equal(("core", true, "engine_only"), (list["caddy"].Kind, list["caddy"].Protected, list["caddy"].Reach));                      // a core stack with no file in sight
         Assert.Equal("stopped", list["shop"].State);
         Assert.All(list.Values, s => Assert.DoesNotContain("secret", string.Join(" ", s.ConfigFiles ?? []), StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task A_refusal_of_the_lint_blocks_an_update_in_place_and_a_clean_file_is_pulled_and_started_where_it_lies()
+    {
+        await using var rig = await StartAsync();
+        var dir = rig.Project("paper", inReach: true);
+        rig.Compose.Config(Refused, "paper");
+        var refused = await rig.RunAsync<UpdateStack, UpdateInput, DeployStarted>(new("paper"), Via.Token);
+        Assert.Equal("unsafe_compose", refused.Error!.Code);
+        Assert.Contains("build", refused.Error.Message);
+        Assert.DoesNotContain(rig.Compose.Calls(), c => c.Contains("pull") || c.Contains("up"));                                              // nothing ran
+
+        rig.Compose.Config(Clean, "paper");
+        var done = await rig.RunAsync<UpdateStack, UpdateInput, DeployStarted>(new("paper"), Via.Token);
+        Assert.True(done.Ok, done.Error?.Code);
+        var calls = rig.Compose.Calls();
+        var pull = Assert.Single(calls, c => c.Contains("pull"));
+        Assert.Equal(["compose", "-p", "paper", "-f", dir + "/compose.yaml", "--project-directory", dir, "pull"], pull);
+        Assert.Single(calls, c => c.Contains("up") && c.Contains("--project-directory"));
+        Assert.Equal("ok", await rig.HistoryAsync("stack.update"));                                                                       // the refused call wrote no line, the update did
+    }
+
+    [Fact]
+    public async Task A_project_out_of_reach_is_pulled_and_taken_down_by_the_engine_and_never_updated()
+    {
+        await using var rig = await StartAsync();
+        rig.Project("faraway", inReach: false);
+
+        var update = await rig.RunAsync<UpdateStackByPerson, StackCallInput, DeployStarted>(new("faraway"), Via.Browser);
+        Assert.Equal("file_unreachable", update.Error!.Code);
+        Assert.Empty(rig.Compose.Calls());
+
+        var pulled = await rig.RunAsync<PullStack, StackCallInput, StackDone>(new("faraway"), Via.Browser);
+        Assert.Equal(("pull", "engine_only", 1), (pulled.Value!.Verb, pulled.Value.Reach, pulled.Value.Count));
+        Assert.Contains(rig.Engine.Writes(), w => w.Contains("/images/create"));
+        Assert.Empty(rig.Compose.Calls());
+
+        Assert.Equal("confirm_down", (await rig.RunAsync<DownStack, StackCallInput, StackDone>(new("faraway"), Via.Browser)).Error!.Code);     // a down always asks
+        Assert.True(rig.Engine.HasContainer("faraway-web-1"));
+        var down = await rig.RunAsync<DownStack, StackCallInput, StackDone>(new("faraway", Confirmed: true), Via.Browser);
+        Assert.True(down.Ok, down.Error?.Code);
+        Assert.False(rig.Engine.HasContainer("faraway-web-1"));                                                                           // stopped, then removed
+        Assert.Equal("ok,ok", await rig.HistoryAsync("stack.pull") + "," + await rig.HistoryAsync("stack.down"));
+    }
+
+    [Fact]
+    public async Task The_core_asks_for_a_down_the_app_itself_is_never_taken_down_and_a_tool_or_an_unknown_name_gets_nothing()
+    {
+        await using var rig = await StartAsync();
+        Assert.Equal("confirm_core", (await rig.RunAsync<DownStack, StackCallInput, StackDone>(new("caddy"), Via.Browser)).Error!.Code);
+        Assert.Equal("self_stop", (await rig.RunAsync<DownStack, StackCallInput, StackDone>(new("docker-app", Confirmed: true), Via.Browser)).Error!.Code);
+        Assert.Equal("self_update_by_core_program", (await rig.RunAsync<UpdateStackByPerson, StackCallInput, DeployStarted>(new("docker-app", Confirmed: true), Via.Browser)).Error!.Code);
+        Assert.Equal("protected", (await rig.RunAsync<DownStack, StackCallInput, StackDone>(new("caddy", Confirmed: true), Via.Token)).Error!.Code);      // a yes of a tool is none
+        Assert.Equal("protected", (await rig.RunAsync<UpdateStack, UpdateInput, DeployStarted>(new("caddy"), Via.Token)).Error!.Code);
+        Assert.Equal(ErrorKind.NotFound, (await rig.RunAsync<PullStack, StackCallInput, StackDone>(new("nothing-here"), Via.Browser)).Error!.Kind);
+        Assert.True(rig.Engine.HasContainer("caddy-caddy-1") && rig.Engine.HasContainer("docker-app-app-1"));
+        Assert.Empty(rig.Engine.Writes());
+        var core = await rig.RunAsync<DownStack, StackCallInput, StackDone>(new("caddy", Confirmed: true), Via.Browser);              // with the yes of a person it goes
+        Assert.True(core.Ok, core.Error?.Code);
+        Assert.False(rig.Engine.HasContainer("caddy-caddy-1"));
+    }
+
+    [Fact]
+    public async Task A_kept_stack_without_containers_is_forgotten_after_a_yes_and_never_while_a_container_is_left_or_for_the_app_itself()
+    {
+        await using var rig = await StartAsync();
+        await rig.SeedKeptAsync("ghost");                                                               // kept, and nothing of it runs
+        await rig.SeedKeptAsync("demo");                                                                // kept, and its containers are there
+        await rig.SeedKeptAsync("docker-app");
+
+        Assert.Equal("confirm_forget", (await rig.RunAsync<ForgetStack, StackCallInput, StackDone>(new("ghost"), Via.Browser)).Error!.Code);
+        Assert.Equal("person_only", (await rig.RunAsync<ForgetStack, StackCallInput, StackDone>(new("ghost", Confirmed: true), Via.Token)).Error!.Code);
+        Assert.Equal("has_containers", (await rig.RunAsync<ForgetStack, StackCallInput, StackDone>(new("demo", Confirmed: true), Via.Browser)).Error!.Code);
+        Assert.Equal("self_stop", (await rig.RunAsync<ForgetStack, StackCallInput, StackDone>(new("docker-app", Confirmed: true), Via.Browser)).Error!.Code);
+        Assert.Equal(ErrorKind.NotFound, (await rig.RunAsync<ForgetStack, StackCallInput, StackDone>(new("paper", Confirmed: true), Via.Browser)).Error!.Kind);   // not kept
+        Assert.Equal("3", await rig.ScalarAsync("select count(*) from stacks"));
+
+        var done = await rig.RunAsync<ForgetStack, StackCallInput, StackDone>(new("ghost", Confirmed: true), Via.Browser);
+        Assert.True(done.Ok, done.Error?.Code);
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from stacks where name = 'ghost'"));
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from stack_versions v where not exists (select 1 from stacks s where s.id = v.stack_id)"));
+        Assert.Equal("ok", await rig.HistoryAsync("stack.forget"));                                       // the line stays
+        Assert.Equal("2", await rig.ScalarAsync("select count(*) from stacks"));
     }
 }

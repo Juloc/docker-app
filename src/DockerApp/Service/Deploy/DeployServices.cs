@@ -139,3 +139,41 @@ internal static class Checks
     public static Error? Version(int? v) => v is null or >= 1 ? null : Error.Invalid("invalid", "That is not a version.");
     public static Error? Container(string? s) => EngineNames.IsPlain(s) ? null : Error.Invalid("invalid", "That is not a container name.");
 }
+
+// ---- a person's calls on a stack that need no take-over (decision 102)
+
+/// <summary>Fetches the images of a stack again: from the app's file, from its files where they are, or by the engine (decision 102). A person's click; a model has update_stack.</summary>
+[NoTool("a person's click on the stack; a model has update_stack")]
+public sealed class PullStack(DeployDesk desk) : Service<StackCallInput, StackDone>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(StackCallInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<StackDone>> Run(Call<StackCallInput> c) => await desk.PullAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, c.Ct);
+}
+
+/// <summary>Takes a stack down: its containers stop and are removed. Always asks (<c>confirmed</c> after the question page). A person's click only.</summary>
+[NoTool("it removes containers: a person's click after a question")]
+public sealed class DownStack(DeployDesk desk) : Service<StackCallInput, StackDone>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(StackCallInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<StackDone>> Run(Call<StackCallInput> c) => await desk.DownAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, c.In.Confirmed, c.Ct);
+}
+
+/// <summary>The plain update of a stack by a person's click: a kept stack as the tool does, any other in place when its files are in reach (<c>file_unreachable</c> when not); a core stack after the yes (<c>confirmed</c>).</summary>
+[NoTool("a person's click on the stack; a model has update_stack")]
+public sealed class UpdateStackByPerson(DeployDesk desk) : Service<StackCallInput, DeployStarted>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(StackCallInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<StackCallInput> c) => await desk.UpdateAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, null, c.Caller.Via == Via.Browser, c.Ct, c.In.Confirmed);
+}
+
+/// <summary>Makes the app forget a kept stack that has no container left (its row, versions and files; the history stays). Needs the yes (<c>confirmed</c>). A person's click only.</summary>
+[NoTool("it drops the app's file and versions of a stack: a person's click after a question")]
+public sealed class ForgetStack(DeployDesk desk) : Service<StackCallInput, StackDone>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(StackCallInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<StackDone>> Run(Call<StackCallInput> c) => await desk.ForgetAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, c.In.Confirmed, c.Ct);
+}
