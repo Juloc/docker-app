@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Installs from the catalog no longer pull an image that is already on the machine (`pull_policy: missing`), and the data volume made for `install.json` belongs to the app's user, so a private image installs and the app can write its data.
+
 ## 0.2.0-dev.9
 
 - The way back of a stack (the previous version, and the guard's own) makes again only the services that differ between the two versions; a service that did not change, like a shared database, keeps running.

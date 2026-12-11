@@ -416,6 +416,19 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
+    public void The_install_text_never_pulls_an_image_that_is_present_and_the_helper_gives_a_new_volume_to_the_app()
+    {
+        CatalogInstall Entry(string compose) => new("a", "A", "ghcr.io/example/a", compose, "web", 80, false, "home", false, []);
+        const string fp = "sha256:0123";
+        Assert.Equal("services:\n  web:\n    image: ghcr.io/example/a@sha256:0123\n    pull_policy: missing\n    restart: always\n", InstallRules.Render(Entry("services:\n  web:\n    image: {{image}}\n    restart: always\n"), fp));
+        Assert.Equal("services:\n  web:\n    image: \"ghcr.io/example/a@sha256:0123\"\n    pull_policy: missing\n", InstallRules.Render(Entry("services:\n  web:\n    image: \"{{image}}\"\n"), fp));       // quoted
+        Assert.Equal("services:\n  web:\n    image: ghcr.io/example/a@sha256:0123\n    pull_policy: always\n", InstallRules.Render(Entry("services:\n  web:\n    image: {{image}}\n    pull_policy: always\n"), fp));   // the entry's own choice stays
+        Assert.Contains("pull_policy: missing", InstallRules.Render(Entry("services:\n  web:\n    image: {{image}}"), fp));
+        Assert.Contains("chown \"$2\" /vol; chmod 755 /vol", VolumeCopies.PutCommand(true));
+        Assert.DoesNotContain(" /vol;", VolumeCopies.PutCommand(false).Replace("\"/vol/$1\"", ""));      // an existing volume keeps its owner
+    }
+
+    [Fact]
     public async Task A_link_to_the_hub_is_written_as_install_json_before_the_first_start_and_its_code_is_nowhere_else()
     {
         await using var rig = await StartAsync(Catalog());
@@ -431,6 +444,7 @@ public class InstallTests(SharedServer server)
         var (text, owner) = rig.Engine.Files[App + "_data/install.json"];
         Assert.Equal("{\"hub\":\"https://hub.example.com\",\"origin\":\"https://" + host + "\",\"code\":\"" + HubCode + "\"}", text);
         Assert.Equal("10020", owner);
+        Assert.Contains(rig.Engine.Made, h => h.Cmd.Length > 2 && h.Cmd[2].Contains("chown \"$2\" /vol;", StringComparison.Ordinal));          // the volume was made here: its root goes to the app too
         Assert.Equal(App, rig.Engine.VolumeLabels(App + "_data")["com.docker.compose.project"]);
         Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(rig.Data, "backups")));                        // the temporary file is gone
         // the code is in no helper's command, no line of history, no audit line, no answer, no compose file or setting

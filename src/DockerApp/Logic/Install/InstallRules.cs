@@ -40,7 +40,16 @@ public static partial class InstallRules
     public static bool IsProtected(bool? asked, string reach, CatalogInstall entry) => reach == "internet" && (asked ?? entry.Protected);
 
     /// <summary>The Compose text of an install: the entry's text with the image written as its name and the fingerprint of the version (an image is only ever run by its fingerprint, DESIGN T4).</summary>
-    public static string Render(CatalogInstall entry, string fingerprint) => entry.Compose.Replace(ImageWord, entry.Image + "@" + fingerprint);
+    public static string Render(CatalogInstall entry, string fingerprint)
+    {
+        var text = entry.Compose;
+        // A fingerprint never changes, so an image that is already on the machine is never pulled again: `pull_policy: missing` after the image line (a private image that is there must not fail on a registry that refuses a pull). A text that sets a pull policy itself is left as it is.
+        if (!text.Contains("pull_policy", StringComparison.Ordinal))
+            text = ImageLine().Replace(text, "$0\n$1pull_policy: missing");
+        return text.Replace(ImageWord, entry.Image + "@" + fingerprint);
+    }
+
+    [GeneratedRegex(@"^([ \t]+)image:[ \t]*[""']?\{\{image\}\}[""']?[ \t]*(?=\r?$)", RegexOptions.Multiline)] private static partial Regex ImageLine();
 
     /// <summary>What the proxy is told: the service name and port inside the stack's network.</summary>
     public static string Upstream(CatalogInstall entry) => entry.Service + ":" + entry.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
