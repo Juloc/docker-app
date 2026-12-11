@@ -51,8 +51,10 @@ public static partial class InstallRules
 
     [GeneratedRegex(@"^([ \t]+)image:[ \t]*[""']?\{\{image\}\}[""']?[ \t]*(?=\r?$)", RegexOptions.Multiline)] private static partial Regex ImageLine();
 
-    /// <summary>What the proxy is told: the service name and port inside the stack's network.</summary>
-    public static string Upstream(CatalogInstall entry) => entry.Service + ":" + entry.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>
+    /// What the proxy is told: the container Compose makes for the service (<c>&lt;project&gt;-&lt;service&gt;-1</c>; the project is the app's name) and the port. A bare service name is not unique on the shared proxy network, where many stacks have a service of the same name.
+    /// </summary>
+    public static string Upstream(string app, CatalogInstall entry) => app + "-" + entry.Service + "-1:" + entry.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
     /// The settings an app gets for its database, the .env text of version 1 (sealed by the store). The Compose text of the entry refers to them as <c>${DB_CONNECTION}</c> and the like. Values are plain words (a generated password is hexadecimal), so no

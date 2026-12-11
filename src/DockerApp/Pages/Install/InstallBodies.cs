@@ -17,6 +17,9 @@ internal static class InstallBodies
         : a.Blocked is { } why ? new("warn", "install.state.blocked." + why, "alert")
         : new("off", "install.state.available", "download");
 
+    /// <summary>The version of a catalog app; a pre-release (<c>X.Y.Z-dev.N</c>) says so.</summary>
+    public static IComponent Version(CatalogApp a) => CatalogFile.IsPreRelease(a.Version) ? new Sequence().Add(new Text(a.Version!)).Add(new Text(" · ")).Add(new T("install.prerelease")) : new Text(a.Version ?? "–");
+
     public static IComponent Catalog(CatalogList list, bool canWrite)
     {
         var body = new Sequence();
@@ -32,8 +35,8 @@ internal static class InstallBodies
         {
             var go = canWrite && !a.Installed && a.Blocked is null ? new LinkButton("/install/" + a.Id, "install.go", ButtonKind.Tonal) { IconName = "download" }
                 : canWrite && a.Installed && a.Version is not null ? new LinkButton("/install/" + a.Id + "/replace", "install.reinstall", ButtonKind.Tonal) { IconName = "download" } : null;
-            return new DenseRow(go is null || a.Installed ? null : "/install/" + a.Id, new Text(a.Label), [new Text(a.Version ?? "–"), new T(a.Database ? "install.needs.db" : "install.needs.none"), new T("install.reach." + a.Reach), StackTags.Of(StateOf(a))], go, StackTags.Of(StateOf(a)),
-                new Sequence().Add(new Text(a.Version ?? "–")).Add(new Text(" · ")).Add(new T("install.reach." + a.Reach)));
+            return new DenseRow(go is null || a.Installed ? null : "/install/" + a.Id, new Text(a.Label), [Version(a), new T(a.Database ? "install.needs.db" : "install.needs.none"), new T("install.reach." + a.Reach), StackTags.Of(StateOf(a))], go, StackTags.Of(StateOf(a)),
+                new Sequence().Add(Version(a)).Add(new Text(" · ")).Add(new T("install.reach." + a.Reach)));
         }
         body.Add(new El(Tag.Section,
             new El(Tag.Div, new El(Tag.Span, new Say("install.found", ("n", N(list.Apps.Count))))).Class("dk-dpanel-h"),

@@ -30,9 +30,9 @@ The key is the one of a Caddy connection of the kind "Installation" (made by the
 | Call | Meaning |
 |---|---|
 | `GET /proposal/{appId}` | `{ host, label, domain }`: the name Caddy would give the app (the person may change the label) |
-| `PUT /routes/{host}` | `{ upstream: "service:port", reach: "home"\|"internet", protected: bool }`; idempotent by host; answers `{ state, reason? }` |
+| `PUT /routes/{host}` | `{ upstream: "<app>-<service>-1:port", reach: "home"\|"internet", protected: bool }`; idempotent by host; answers `{ state, reason? }` |
 | `GET /routes/{host}` | `state` is `asked`, `cert_pending`, `active`, `refused` (with a `reason` code) or `removing`; polled until `active` |
-| `DELETE /routes/{host}` | drops the route (an uninstall); a host that is gone is fine |
+| `DELETE /routes/{host}` | drops the route (an uninstall); Caddy answers `202` (state `removing`, the apply follows); `200`, `204` and `404` (a host that is gone) are fine too |
 
 Defaults of `reach` and `protected` come from the catalog entry (missing: `home`, `false`); `protected` is allowed for `internet` only. Failures are fixed codes: `caddy_not_connected`, `caddy_unreachable`, `caddy_unauthorized`, `caddy_rate_limited`, `caddy_bad_answer`, `caddy_failed`, `caddy_refused`.
 

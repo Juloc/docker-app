@@ -1,0 +1,192 @@
+#!/usr/bin/env -S python3 -I
+"""Builds the catalog (docs/CATALOG.md): the public images of the apps, their digests and their install blocks.
+
+  scripts/catalog-build [--sources catalog/sources.json] [--out FILE] [EXISTING_CATALOG]
+  scripts/catalog-build --selftest OUT_FILE      (a fake registry; for the tests, no network)
+
+Only the standard library. Versions are only ever added; a version whose digest differs from the catalog is refused loudly
+(exit 1, nothing written). Everything else of the existing catalog (vetoed, may_run_from, other apps, notes) stays as it is.
+"""
+import json, os, re, sys, tempfile, urllib.error, urllib.parse, urllib.request
+
+VERSION = re.compile(r"^(\d{1,5})\.(\d{1,5})\.(\d{1,5})(-dev\.(\d{1,5}))?$")
+APP = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
+DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+ACCEPT = ", ".join(["application/vnd.oci.image.index.v1+json", "application/vnd.docker.distribution.manifest.list.v2+json",
+                    "application/vnd.oci.image.manifest.v1+json", "application/vnd.docker.distribution.manifest.v2+json"])
+
+
+class Refused(Exception):
+    pass
+
+
+def order(v):
+    """The order of CatalogFile.Order: a dev version sorts before its release."""
+    m = VERSION.match(v)
+    core = int(m[1]) * 10**10 + int(m[2]) * 10**5 + int(m[3])
+    return core * 10**6 + (int(m[5]) if m[4] else 999999)
+
+
+class Net:
+    """The real network: anonymous reads of a public registry and of public raw files."""
+
+    def get(self, url, headers=None, method="GET"):
+        req = urllib.request.Request(url, headers=headers or {}, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.status, dict(r.headers), r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, dict(e.headers), b""
+        except (urllib.error.URLError, OSError) as e:
+            raise Refused("network: %s: %s" % (url, e))
+
+    def token(self, path):
+        q = urllib.parse.urlencode({"service": "ghcr.io", "scope": "repository:%s:pull" % path})
+        st, _, body = self.get("https://ghcr.io/token?" + q)
+        if st != 200:
+            raise Refused("no anonymous token for %s (is the image public?) status %s" % (path, st))
+        return json.loads(body)["token"]
+
+    def tags(self, path, token):
+        out, url = [], "https://ghcr.io/v2/%s/tags/list?n=1000" % path
+        while url:
+            st, h, body = self.get(url, {"Authorization": "Bearer " + token})
+            if st != 200:
+                raise Refused("tag list of %s: status %s" % (path, st))
+            out += json.loads(body).get("tags") or []
+            link = {k.lower(): v for k, v in h.items()}.get("link", "")
+            m = re.search(r'<([^>]+)>;\s*rel="next"', link)
+            url = urllib.parse.urljoin("https://ghcr.io", m[1]) if m else None
+        return out
+
+    def digest(self, path, tag, token):
+        """The digest of the tag as the registry gives it: for a multi-arch image the index's, which is what a pull by digest needs."""
+        st, h, _ = self.get("https://ghcr.io/v2/%s/manifests/%s" % (path, tag), {"Authorization": "Bearer " + token, "Accept": ACCEPT}, "HEAD")
+        d = {k.lower(): v for k, v in h.items()}.get("docker-content-digest")
+        if st != 200 or not d or not DIGEST.match(d):
+            raise Refused("no digest for %s:%s (status %s)" % (path, tag, st))
+        return d
+
+    def install(self, repo, tag):
+        st, _, body = self.get("https://raw.githubusercontent.com/%s/v%s/store/install.json" % (repo, tag))
+        if st != 200:
+            raise Refused("no store/install.json in %s at v%s (status %s)" % (repo, tag, st))
+        return json.loads(body)
+
+
+def build(sources, existing, net):
+    apps = {a["id"]: a for a in existing.get("apps", [])}
+    ids = [a["id"] for a in existing.get("apps", [])]
+    for src in sources["apps"]:
+        aid, repo, image = src["id"], src["repo"], src["image"]
+        if not APP.match(aid) or not image.startswith("ghcr.io/"):
+            raise Refused("bad source entry %r (id as in the catalog, image on ghcr.io)" % (src,))
+        path = image[len("ghcr.io/"):]
+        token = net.token(path)
+        tags = sorted({t for t in net.tags(path, token) if VERSION.match(t)}, key=order)
+        if not tags:
+            print("%s: no version tags yet, skipped" % aid, file=sys.stderr)
+            continue
+        app = apps.get(aid) or {"id": aid, "versions": []}
+        known = {v["version"]: v for v in app["versions"]}
+        added = []
+        for t in tags:
+            d = net.digest(path, t, token)
+            if t in known:
+                if known[t]["fingerprint"] != d:
+                    raise Refused("%s %s: the registry says %s, the catalog says %s. A version never changes: refused." % (aid, t, d, known[t]["fingerprint"]))
+            else:
+                added.append({"version": t, "fingerprint": d})
+        install = net.install(repo, tags[-1])
+        if install.get("image") != image:
+            raise Refused("%s: store/install.json names the image %r, the sources say %r" % (aid, install.get("image"), image))
+        app["install"] = install
+        app["versions"] = sorted(app["versions"] + added, key=lambda v: order(v["version"]))
+        if aid not in apps:
+            ids.append(aid)
+        apps[aid] = app
+        print("%s: %d new version(s)%s" % (aid, len(added), (" (" + ", ".join(v["version"] for v in added) + ")") if added else ""), file=sys.stderr)
+    seen = {}
+    for a in apps.values():
+        for v in a["versions"]:
+            if v["fingerprint"] in seen:
+                raise Refused("the digest %s stands for %s %s and %s: refused" % (v["fingerprint"], a["id"], v["version"], seen[v["fingerprint"]]))
+            seen[v["fingerprint"]] = "%s %s" % (a["id"], v["version"])
+    result = dict(existing)
+    result["apps"] = [apps[i] for i in ids]
+    return result
+
+
+class Fake:
+    """A registry in a dictionary, for --selftest."""
+
+    def token(self, path): return "t"
+
+    def tags(self, path, token): return ["latest", "0.1.0-dev.1", "0.1.0-dev.2", "sha-abc", "0.1.0"] if path.endswith("/todo") else ["0.2.0-dev.1"]
+
+    def digest(self, path, tag, token): return "sha256:" + {"0.1.0-dev.1": "a", "0.1.0-dev.2": "b", "0.1.0": "c", "0.2.0-dev.1": "d"}[tag] * 64
+
+    def install(self, repo, tag):
+        name = repo.split("/")[1]
+        return {"label": name.title(), "image": "ghcr.io/juloc/" + name, "compose": "services:\n  %s:\n    image: {{image}}\n    restart: unless-stopped\n" % name,
+                "service": name, "port": 8080, "reach": "home"}
+
+
+def selftest(out_path):
+    sources = {"apps": [{"id": "todo", "repo": "Juloc/todo", "image": "ghcr.io/juloc/todo"}, {"id": "school-notes", "repo": "Juloc/school-notes", "image": "ghcr.io/juloc/school-notes"}]}
+    out = build(sources, {"apps": []}, Fake())
+    assert [v["version"] for v in out["apps"][0]["versions"]] == ["0.1.0-dev.1", "0.1.0-dev.2", "0.1.0"]
+    assert build(sources, json.loads(json.dumps(out)), Fake()) == out          # a second run adds nothing
+    bad = json.loads(json.dumps(out))
+    bad["apps"][0]["versions"][0]["fingerprint"] = "sha256:" + "9" * 64
+    try:
+        build(sources, bad, Fake())
+    except Refused:
+        pass
+    else:
+        raise SystemExit("selftest: a changed digest was not refused")
+    kept = json.loads(json.dumps(out))
+    kept["apps"][0]["versions"][0]["vetoed"] = True
+    assert build(sources, kept, Fake())["apps"][0]["versions"][0]["vetoed"] is True      # what the owner set stays
+    with open(out_path, "w") as f:
+        f.write(json.dumps(out, indent=2) + "\n")
+    return 0
+
+
+def main(argv):
+    args = argv[1:]
+    if args[:1] == ["--selftest"]:
+        return selftest(args[1])
+    sources_path, out_path, existing_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "catalog", "sources.json"), None, None
+    while args:
+        a = args.pop(0)
+        if a == "--sources": sources_path = args.pop(0)
+        elif a == "--out": out_path = args.pop(0)
+        elif a.startswith("-"):
+            print(__doc__, file=sys.stderr)
+            return 2
+        else: existing_path = a
+    try:
+        with open(sources_path) as f:
+            sources = json.load(f)
+        existing = {"apps": []}
+        if existing_path and os.path.exists(existing_path):
+            with open(existing_path) as f:
+                existing = json.load(f)
+        result = build(sources, existing, Net())
+    except Refused as e:
+        print("REFUSED: %s\nNothing was written." % e, file=sys.stderr)
+        return 1
+    text = json.dumps(result, indent=2) + "\n"
+    if out_path:
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(out_path)))
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+        os.replace(tmp, out_path)
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

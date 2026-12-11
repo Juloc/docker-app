@@ -123,13 +123,13 @@ public sealed class CaddyClient(NpgsqlDataSource db, CaddyKeyStore keys, Setting
         return Route(await CallAsync(HttpMethod.Get, "/routes/" + host, null, ct), host);
     }
 
-    /// <summary>The route is not needed any more. A host that is gone is fine (Caddy answers the same).</summary>
+    /// <summary>The route is not needed any more. Caddy answers 202 (the route is "removing", the apply follows); a host that is gone is fine (404).</summary>
     public async Task<Result<None>> DeleteRouteAsync(string host, CancellationToken ct)
     {
         if (!InstallRules.IsHost(host)) return Error.Invalid("invalid", "That is not a host name.");
         var r = await CallAsync(HttpMethod.Delete, "/routes/" + host, null, ct);
         if (!r.Ok) return r.Error!;
-        return r.Value.Status is 200 or 204 or 404 ? default(None) : Error.Conflict("caddy_failed", "Caddy could not do that.");
+        return r.Value.Status is 200 or 202 or 204 or 404 ? default(None) : Error.Conflict("caddy_failed", "Caddy could not do that.");
     }
 
     private static Result<RouteState> Route(Result<(int Status, JsonElement? Json)> r, string host)

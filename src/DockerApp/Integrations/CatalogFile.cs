@@ -25,7 +25,7 @@ public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersio
     /// The version an install takes: the newest that is not vetoed and may run now (the machine's view says <c>allowed_now</c>; a plain catalog says <c>may_run_from</c>; a version with neither is taken as old enough, the first line and the catalog come from the same place, DESIGN 3).
     /// </summary>
     public CatalogVersion? InstallVersion(string app, DateTimeOffset now) =>
-        Versions.Where(v => v.AppId == app && !v.Vetoed && (v.AllowedNow || v.MayRunFrom is null || v.MayRunFrom <= now)).OrderByDescending(v => CatalogFile.Order(v.Version)).FirstOrDefault();
+        Versions.Where(v => v.AppId == app && !v.Vetoed && (v.AllowedNow || v.MayRunFrom is null || v.MayRunFrom <= now)).OrderBy(v => CatalogFile.IsPreRelease(v.Version)).ThenByDescending(v => CatalogFile.Order(v.Version)).FirstOrDefault();
 }
 
 /// <summary>
@@ -40,7 +40,7 @@ public sealed partial class CatalogFile(IConfiguration configuration)
     public const int MaxNotes = 600;
 
     [GeneratedRegex(@"^[a-z][a-z0-9-]{0,31}$")] private static partial Regex AppPattern();
-    [GeneratedRegex(@"^\d{1,5}\.\d{1,5}\.\d{1,5}$")] private static partial Regex VersionPattern();
+    [GeneratedRegex(@"^\d{1,5}\.\d{1,5}\.\d{1,5}(-dev\.\d{1,5})?$")] private static partial Regex VersionPattern();
     [GeneratedRegex(@"^sha256:[0-9a-f]{64}$")] private static partial Regex FingerprintPattern();
 
     public string Path => configuration["DOCKER_CATALOG"] is { Length: > 0 } p ? p : System.IO.Path.Combine(configuration["BASE_DATA"] is { Length: > 0 } d ? d : "data", "catalog.json");
@@ -164,10 +164,15 @@ public sealed partial class CatalogFile(IConfiguration configuration)
     private static string? Text(JsonElement o, string name) => o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
     private static bool Flag(JsonElement o, string name) => o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.True;
 
-    /// <summary>"1.4.2" to a comparable number; the patterns above keep every part below 100000.</summary>
-    public static long Order(string version)
+    /// <summary>"1.4.2" or "1.5.0-dev.3" to a comparable number; the patterns above keep every part below 100000. A dev version sorts before its release (and after every older release).</summary>
+    public static decimal Order(string version)
     {
-        var p = version.Split('.');
-        return long.Parse(p[0]) * 10_000_000_000L + long.Parse(p[1]) * 100_000L + long.Parse(p[2]);
+        var dash = version.IndexOf('-');
+        var p = (dash < 0 ? version : version[..dash]).Split('.');
+        var core = long.Parse(p[0]) * 10_000_000_000L + long.Parse(p[1]) * 100_000L + long.Parse(p[2]);
+        return core * 1_000_000m + (dash < 0 ? 999_999m : long.Parse(version[(version.LastIndexOf('.') + 1)..]));
     }
+
+    /// <summary>A pre-release version (<c>X.Y.Z-dev.N</c>): the store marks it.</summary>
+    public static bool IsPreRelease(string? version) => version is not null && version.Contains('-', StringComparison.Ordinal);
 }

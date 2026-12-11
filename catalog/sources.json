@@ -1,0 +1,11 @@
+{
+  "apps": [
+    { "id": "todo", "repo": "Juloc/todo", "image": "ghcr.io/juloc/todo" },
+    { "id": "remote", "repo": "Juloc/remote", "image": "ghcr.io/juloc/remote" },
+    { "id": "calendar", "repo": "Juloc/calendar", "image": "ghcr.io/juloc/calendar" },
+    { "id": "finance", "repo": "Juloc/finance", "image": "ghcr.io/juloc/finance" },
+    { "id": "school-notes", "repo": "Juloc/school-notes", "image": "ghcr.io/juloc/school-notes" },
+    { "id": "pages", "repo": "Juloc/pages", "image": "ghcr.io/juloc/pages" },
+    { "id": "files", "repo": "Juloc/files", "image": "ghcr.io/juloc/files" }
+  ]
+}

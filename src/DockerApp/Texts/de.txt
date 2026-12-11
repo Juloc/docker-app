@@ -958,6 +958,7 @@ install.no_caddy = Caddy ist nicht verbunden, darum bekommt eine Installation ke
 install.catalog.missing = Die Katalogdatei fehlt.
 install.catalog.refused = Die Katalogdatei wurde abgelehnt: sie verletzt eine Regel ihrer Form.
 install.col.version = Version
+install.prerelease = Vorabversion
 install.col.needs = Braucht
 install.col.reach = Erreichbar von
 install.needs.db = Datenbank

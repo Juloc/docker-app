@@ -1,0 +1,27 @@
+# The catalog and its builder
+
+The catalog (`/data/catalog.json`, read by `CatalogFile`; see `catalog.example.json` and `INSTALL-CONTRACT.md`) lists the apps, their versions by image fingerprint and the `install` block of each app. The app images are built by GitHub Actions and are public on `ghcr.io/juloc/<app>` (owner's decision of 2026-12-11); each app repository holds `store/install.json` (the `install` block) and a release workflow that pushes `ghcr.io/juloc/<app>:<version>` on a tag `v<version>`.
+
+## Versions
+
+`X.Y.Z` (a release) or `X.Y.Z-dev.N` (a pre-release, made by a dev release). A dev version sorts after every older release and before its own release (`0.5.0-dev.9` < `0.5.0`). An install takes the newest version that is not vetoed and may run now, preferring a release to any dev version; an app with only dev versions installs the newest dev version. The store marks a pre-release in the version column.
+
+## The builder
+
+`scripts/catalog-build` (bash-free: Python 3 standard library only, started with `python3 -I`) reads `catalog/sources.json` (a list of `{id, repo, image}`) and, for each app:
+
+1. asks `ghcr.io` anonymously (token endpoint, then the tag list) for the tags and keeps only version tags;
+2. reads each tag's digest with a HEAD request on the manifest (`Docker-Content-Digest`; for a multi-arch image that is the index's digest, which a pull by digest needs);
+3. reads `store/install.json` of the newest tag from `raw.githubusercontent.com` at `v<version>`; its `image` must equal the sources' `image`.
+
+It merges with an existing catalog given as the argument: versions are only ever added; everything else (`vetoed`, `may_run_from`, `notes`, apps not in the sources) stays. A version whose digest differs from the catalog, a digest that stands for two versions, a missing digest or `install.json`, or a network error is a refusal: the reason on stderr, exit code 1, nothing written.
+
+```
+scripts/catalog-build --out catalog.new.json /data/catalog.json    # merge into a copy
+scripts/catalog-build > catalog.json                               # first catalog, to stdout
+scripts/catalog-build --selftest out.json                          # fake registry, no network (the unit test runs this and the real parser over the result)
+```
+
+## From the result to the machine
+
+Read the diff of `catalog.new.json` against the current file (new versions only), copy it to the machine as `/data/catalog.json` (the file named by `DOCKER_CATALOG`, mode readable by the app) and open the Install page: the app reads the file at every request and says `refused` if the real parser does not accept it. A version is vetoed by hand with `"vetoed": true` on its line; the builder keeps that.
