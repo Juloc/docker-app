@@ -112,6 +112,16 @@ public class InstallTests(SharedServer server)
             return await request.Run(scope.ServiceProvider.GetRequiredService<TService>(), input, TestContext.Current.CancellationToken);
         }
 
+        /// <summary>A call of a Door service as the store makes it: the door's own check has passed (no person, no session); the check itself is the base's.</summary>
+        public async Task<Result<TOut>> DoorAsync<TService, TIn, TOut>(TIn input) where TService : Service<TIn, TOut>
+        {
+            await using var scope = Kit.App.Services.CreateAsyncScope();
+            var request = scope.ServiceProvider.GetRequiredService<RequestScope>();
+            request.Enter();
+            request.MarkDoorPassed();
+            return await request.Run(scope.ServiceProvider.GetRequiredService<TService>(), input, TestContext.Current.CancellationToken);
+        }
+
         public async Task<string> ScalarAsync(string sql) => (await Db.ScalarAsync<object>(sql, default))?.ToString() ?? "";
 
         public async Task<InstallView> DoneAsync(string id)
@@ -586,6 +596,57 @@ public class InstallTests(SharedServer server)
         var list = (await rig.CallAsync<ReadCatalogApps, None, CatalogList>(new None())).Value!;
         Assert.False(list.Apps.Single(a => a.Id == App).Installed);
         Assert.Null(list.Apps.Single(a => a.Id == App).Blocked);
+    }
+
+    private string SystemCatalog() => Catalog().Replace("\"versions\"", "\"system\":true,\"versions\"");
+
+    [Fact]
+    public void The_catalog_reader_takes_the_system_mark_of_an_entry_with_or_without_an_install_block_and_nothing_but_true_or_false()
+    {
+        CatalogData Read(string entry) => CatalogFile.Parse(System.Text.Encoding.UTF8.GetBytes("{\"apps\":[{\"id\":\"julos\",\"versions\":[]" + entry + "}]}"));
+        const string block = ",\"install\":{\"image\":\"a/b\",\"compose\":\"services:\\n  w:\\n    image: {{image}}\\n\",\"service\":\"w\",\"port\":80}";
+        Assert.True(Read(",\"system\":true").IsSystem("julos"));                                                // no install block: a system app all the same
+        Assert.True(Read(",\"system\":true" + block).IsSystem("julos"));
+        Assert.Equal(CatalogState.Ok, Read(",\"system\":false").State);
+        Assert.False(Read(",\"system\":false").IsSystem("julos"));
+        Assert.False(Read("").IsSystem("julos"));                                                                // absent means false
+        Assert.Single(Read(",\"system\":true" + block).Installs);
+        foreach (var bad in new[] { ",\"system\":\"yes\"", ",\"system\":1", ",\"system\":null", ",\"system\":true,\"system\":true" })
+            Assert.Equal(CatalogState.Refused, Read(bad).State);
+        Assert.Equal(CatalogState.Refused, Read(block.Replace("\"port\":80", "\"port\":80,\"typo\":1")).State);     // an unknown key of the install block still refuses the catalog
+        Assert.Equal(CatalogState.Refused, Read(",\"system\":true" + block.Replace("\"port\":80", "\"port\":80,\"system\":true")).State);   // the mark is not part of the install block
+    }
+
+    [Fact]
+    public async Task The_list_and_the_door_list_carry_the_system_mark()
+    {
+        await using var rig = await StartAsync(SystemCatalog());
+        Assert.True((await rig.CallAsync<ReadCatalogApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App).System);
+        Assert.True((await rig.DoorAsync<DoorListApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App).System);
+        await using var plain = await StartAsync(Catalog());
+        Assert.False((await plain.DoorAsync<DoorListApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App).System);
+    }
+
+    [Fact]
+    public async Task A_system_app_installs_as_any_app_but_is_never_removed_or_reinstalled_and_nothing_starts()
+    {
+        await using var rig = await StartAsync(SystemCatalog());
+        Runs(rig, App, ImageRef);
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);        // not installed yet: a normal install
+        Assert.Null(error);
+        Assert.Equal("ok_no_address", (await rig.DoneAsync(id!)).Outcome);
+        var calls = rig.Compose.Calls().Count;
+        var audits = await rig.ScalarAsync("select count(*) from history");
+        Assert.Equal("system_app", (await rig.CallAsync<UninstallApp, AppName, InstallStarted>(new AppName(App))).Error!.Code);
+        Assert.Equal("system_app", (await rig.DoorAsync<DoorUninstall, AppName, InstallStarted>(new AppName(App))).Error!.Code);
+        Assert.Equal("system_app", (await rig.Desk.UninstallAsync(rig.Person, null, App, default)).Error!.Code);
+        Assert.Equal("system_app", (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, null, null, true), true, default)).Error!.Code);
+        Assert.Equal("system_app", (await rig.DoorAsync<DoorStartInstall, DoorStartInput, InstallStarted>(new DoorStartInput(App, null, null, null, null, true))).Error!.Code);
+        Assert.Equal(calls, rig.Compose.Calls().Count);                                                                                         // no compose command
+        Assert.Null(rig.Desk.Running);                                                                                                          // and no job
+        Assert.Equal("1", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+        Assert.Equal(audits, await rig.ScalarAsync("select count(*) from history"));
+        Assert.Equal("system_app", InstallRules.KnownCodes.Single(c => c == "system_app"));
     }
 
     [Fact]
