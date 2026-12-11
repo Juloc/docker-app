@@ -113,7 +113,8 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
         var volume = project + "_" + volumeKey;
         var exists = await docker.VolumeExistsAsync(volume, ct);
         if (!exists.Ok) return exists.Code;
-        if (!exists.Value)
+        var created = !exists.Value;
+        if (created)
         {
             var made = await docker.CreateVolumeAsync(volume, ct, new Dictionary<string, string> { ["com.docker.compose.project"] = project, ["com.docker.compose.volume"] = volumeKey });
             if (!made.Ok) return made.Code;
@@ -126,7 +127,7 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
             if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;       // 0600 from the first byte
             await using (var stream = new FileStream(path, options))
                 await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(text), ct);
-            HelperSpec spec = new(ImageRef, ["sh", "-c", "set -e; umask 077; cp \"/put/$0\" \"/vol/$1\"; chown \"$2\" \"/vol/$1\"; chmod 600 \"/vol/$1\"", temp, fileName, owner.ToString(System.Globalization.CultureInfo.InvariantCulture)],
+            HelperSpec spec = new(ImageRef, ["sh", "-c", PutCommand(created), temp, fileName, owner.ToString(System.Globalization.CultureInfo.InvariantCulture)],
                 [new HelperMount("volume", volume, "/vol", false), new HelperMount("bind", host, "/put", true)]);
             var code = Code(await docker.RunHelperAsync(HelperName(), ImageName, ImageTag, spec, ct));
             return code == "failed" ? "copy_failed" : code;
@@ -138,6 +139,13 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
         }
         finally { Discard(path); }
     }
+
+    /// <summary>
+    /// The helper's shell line of <see cref="PutFileAsync"/>. A volume this call made is given to the owner as a whole (mode 0755, as the image's own folder would have it): once it holds a file, Docker no longer copies the image's folder and its owner into it at the first
+    /// start, and the app (not root) could not write there. A volume that already existed is never touched except for the one file.
+    /// </summary>
+    public static string PutCommand(bool volumeCreated) =>
+        "set -e; umask 077; cp \"/put/$0\" \"/vol/$1\"; chown \"$2\" \"/vol/$1\"; chmod 600 \"/vol/$1\"" + (volumeCreated ? "; chown \"$2\" /vol; chmod 755 /vol" : "");
 
     /// <summary>Takes one file out of a volume again (a failed install must not leave its code behind); a file that is not there is fine.</summary>
     public async Task<string> DeleteFileAsync(string project, string volumeKey, string fileName, CancellationToken ct)
