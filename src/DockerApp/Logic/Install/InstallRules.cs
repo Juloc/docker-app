@@ -34,6 +34,9 @@ public static partial class InstallRules
     /// <summary>A full host name in lower case, with at least one dot, no port, no wildcard, at most 253 characters (what Caddy takes as a name).</summary>
     public static bool IsHost(string? host) => host is { Length: <= 253 } && HostPattern().IsMatch(host);
 
+    /// <summary>A form field left empty (no field is shown when Caddy is not connected) means no answer: null, never the empty word that the check refuses (F29).</summary>
+    public static string? Asked(string? field) => string.IsNullOrWhiteSpace(field) ? null : field.Trim();
+
     public static string Reach(string? asked, CatalogInstall entry) => asked is "home" or "internet" ? asked : entry.Reach;
 
     /// <summary>Protection by the proxy's sign-in is for an address on the internet only; a home address is never protected.</summary>
