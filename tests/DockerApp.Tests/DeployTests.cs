@@ -432,8 +432,10 @@ public class DeployTests
         await using var rig = await StartAsync(Health);
         await rig.SeedAsync();
         var first = await rig.CallAsync<ListStacks, None, StackList>(new None());
-        var row = Assert.Single(first.Value!.Stacks);
+        var row = Assert.Single(first.Value!.Stacks, s => s.Name == "demo");                                                        // the live projects of the machine are listed too (decision 101)
         Assert.Equal(("demo", "family", false, true, 1), (row.Name, row.Kind, row.Protected, row.HasHealth, row.Version));
+        Assert.Equal(["caddy", "demo", "docker-app", "shop"], first.Value.Stacks.Select(s => s.Name));
+        Assert.Equal([false, true, false, false], first.Value.Stacks.Select(s => s.Kept));
         for (var i = 1; i < 6; i++) Assert.Null((await rig.CallAsync<ListStacks, None, StackList>(new None())).Error);
         Assert.Equal(ErrorKind.TooMany, (await rig.CallAsync<ListStacks, None, StackList>(new None())).Error!.Kind);
         Assert.Empty(rig.Compose.Commands());

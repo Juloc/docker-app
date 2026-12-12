@@ -29,6 +29,17 @@ public sealed class ImportFiles(IConfiguration configuration, ILogger<ImportFile
         }
     }
 
+    /// <summary>
+    /// Whether a path that is the SAME on the host and in the container (an import root of the form <c>/x=/x</c>) is really there under its root: its real place, after every symbolic link, lies under the real place of the root (decision 101).
+    /// A file or a folder that is missing, or a link that leads out, is not reachable.
+    /// </summary>
+    public bool Reachable(string? path)
+    {
+        if (Roots.Count == 0 || ImportPaths.Map(Roots, path) is not { } place || place.InContainer != ImportPaths.Clean(path)) return false;
+        if (RealPath(place.Root.Container) is not { } root || RealPath(place.InContainer) is not { } real) return false;
+        return real == root || real.StartsWith(root.TrimEnd('/') + "/", StringComparison.Ordinal);
+    }
+
     public ImportRead Read(string? hostPath, int maxBytes)
     {
         if (Roots.Count == 0) return new ImportRead("no_roots");

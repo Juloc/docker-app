@@ -440,7 +440,7 @@ public partial class AdoptTests
         Assert.NotNull(typeof(ListAdoptable).GetCustomAttribute<Base.Service.ToolAttribute>());
         Assert.NotNull(typeof(ReadAdoptable).GetCustomAttribute<Base.Service.NoToolAttribute>());               // a file may hold a secret that was written into it
         Assert.NotNull(typeof(AdoptStack).GetCustomAttribute<Base.Service.NoToolAttribute>());                  // the owner's look-first decision (59)
-        Assert.Equal("docker.write", new AdoptStack(null!, null!, null!, null!, null!, null!, null!, null!).Info.Permission);
+        Assert.Equal("docker.write", new AdoptStack(null!).Info.Permission);
         Assert.Equal("docker.read", new ListAdoptable(null!, null!, null!, null!).Info.Permission);
     }
 
@@ -456,5 +456,38 @@ public partial class AdoptTests
         Assert.Contains("Docker does not answer", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var posted = await kit.Client.SendAsync(kit.Post("/adopt/notes", owner.Token, ("kind", "foreign"), ("note", ""), ("seen", new string('a', 32))), TestContext.Current.CancellationToken);
         Assert.NotEqual(HttpStatusCode.SeeOther, posted.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_core_stack_is_taken_over_only_by_a_person_never_the_app_itself_and_the_edit_path_can_do_it_by_itself()
+    {
+        await using var rig = await StartAsync();
+        var desk = rig.Kit.App.Services.GetRequiredService<AdoptDesk>();
+        var ct = TestContext.Current.CancellationToken;
+        var person = new Actor("person", "Test Owner", null);
+
+        async Task<Base.Core.Result<Adopted>> TakeAsync(string name, bool byPerson, bool automatic)
+        {
+            await using var tx = await SqlTx.BeginAsync(rig.Db, ct);
+            var result = await desk.TakeOverAsync(tx, byPerson ? person : new Actor("ai", "tool", "chat"), byPerson, new AdoptInput(name, "core", "", new string('0', 32)), automatic, ct);
+            if (result.Ok) await tx.CommitAsync(ct);
+            return result;
+        }
+
+        Assert.Equal("protected", (await TakeAsync("docker-app", true, false)).Error!.Code);                  // the app's own stack: never, not even by a person
+        Assert.Equal("protected", (await TakeAsync("docker-app", true, true)).Error!.Code);
+        Assert.Equal("person_only", (await TakeAsync("caddy", false, false)).Error!.Code);                     // a core stack: not by a tool
+        Assert.NotEqual("person_only", (await TakeAsync("caddy", true, false)).Error?.Code);                  // by a person it goes on to the look (the file may still be refused)
+        Assert.NotEqual("protected", (await TakeAsync("caddy", true, false)).Error?.Code);
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from stacks where name = 'docker-app'", default));
+
+        // the edit path: no fingerprint, the kind the look proposes
+        await using (var tx = await SqlTx.BeginAsync(rig.Db, ct))
+        {
+            var taken = await desk.TakeOverForEditAsync(tx, person, true, "notes", ct);
+            Assert.True(taken.Ok, taken.Error?.Code);
+            await tx.CommitAsync(ct);
+        }
+        Assert.Equal(("foreign", 1), (await rig.Db.QueryAsync("select kind, current_version from stacks where name = 'notes'", r => (r.GetString(0), r.GetInt32(1)), default)).Single());
     }
 }

@@ -18,6 +18,8 @@ internal static class Jobs
     {
         "busy" => Error.Conflict("action_busy", "Another action is running."),
         "not_found" => Error.NotFound(),
+        "confirm_core" => Error.Conflict("confirm_core", "This is part of the core of the machine: it needs a yes first."),
+        "confirm_down" => Error.Conflict("confirm_down", "Taking a stack down removes its containers: it needs a yes first."),
         "audit" => Error.Conflict("action_audit", "The note of this action could not be written, so it did not start."),
         _ => Error.Invalid("invalid", "That cannot be done."),
     };

@@ -4,7 +4,7 @@ namespace DockerApp.Machine;
 
 /// <summary>
 /// The rules of what the app may touch, as pure functions (they were the filter's before the app spoke to Docker itself, DECISIONS 65). What is shown: a container with a family label or a Compose project. What is protected:
-/// the names and Compose projects of <c>DOCKER_PROTECTED</c> (the machine's core) and the app's own project, found by the app's own container id; their start and stop are refused, and their logs are for people who may write.
+/// the names and Compose projects of <c>DOCKER_PROTECTED</c> (the machine's core) and the app's own project, found by the app's own container id; <see cref="Guard"/> says what a person, a tool or a schedule may do to them (decision 100), and their logs are for people who may write.
 /// Protection fails closed: when the app cannot tell which container is its own, it changes nothing (DECISIONS 39).
 /// </summary>
 public static partial class Protection

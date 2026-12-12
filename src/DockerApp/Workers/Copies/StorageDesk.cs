@@ -22,7 +22,7 @@ public sealed record StorageResult(string Code, Guid? CopyId = null)
 /// </summary>
 public sealed class StorageDesk(DockerAccess docker, VolumeCopies copies, CopyStore store, HistoryLog history, MachineSnapshot machine, NpgsqlDataSource db, SettingsStore settings, TimeProvider time, ILogger<StorageDesk> log)
 {
-    public Task<ActResult> RemoveContainerAsync(string name, Action<ActionProgress> progress, CancellationToken ct) => docker.RemoveContainerAsync(name, progress, ct);
+    public Task<ActResult> RemoveContainerAsync(string name, Action<ActionProgress> progress, CancellationToken ct, Asker by = default) => docker.RemoveContainerAsync(name, progress, ct, by);
 
     public async Task<int> KeepDaysAsync(CancellationToken ct) => CopyRules.KeepDays(await settings.GetInstanceAsync(ct));
 
