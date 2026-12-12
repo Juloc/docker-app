@@ -4,6 +4,12 @@ import { subscribe } from '../c/stream.js';
 import { fragment } from '../c/dom.js';
 
 const list = document.querySelector('.stk');
+
+// the note of an action that came back here is in the address (ran, res, job, stack): shown once, then taken out so a reload or a copied link does not repeat it
+{
+  const u = new URL(location.href);
+  if (u.searchParams.has('ran')) { for (const k of ['ran', 'res', 'job', 'stack']) u.searchParams.delete(k); history.replaceState(null, '', u); }
+}
 const STATES = { ok: 'ok', warn: 'warn', blocked: 'bad', hidden: 'neu' };
 const KINDS = ['ok', 'warn', 'bad', 'neu'];
 
@@ -113,10 +119,24 @@ if (list?.dataset.stream) {
 // --- "group by tag" is remembered by the browser, as the person's choice; the address wins
 const KEY = 'docker-stacks-group';
 const url = new URL(location.href);
-const set = document.querySelector('.stk-group');
-if (set) {
+for (const set of document.querySelectorAll('.stk-group')) {
   set.addEventListener('click', (e) => { const a = e.target instanceof Element ? e.target.closest('[data-group-set]') : null; if (a) try { localStorage.setItem(KEY, a.dataset.groupSet); } catch { /* private mode */ } });
+}
+if (document.querySelector('.stk-group')) {
   let saved = null;
   try { saved = localStorage.getItem(KEY); } catch { /* private mode */ }
   if (!url.searchParams.has('group') && saved === 'tag') { url.searchParams.set('group', 'tag'); location.replace(url); }
+}
+
+// --- a phone: the search is an icon that opens the field (without script the field is simply shown)
+const top = document.querySelector('.stk-top');
+const find = top?.querySelector('.stk-find-btn');
+if (top && find) {
+  top.classList.add('js');
+  if (new URL(location.href).searchParams.get('q')) top.classList.add('find-open');
+  find.addEventListener('click', () => {
+    const open = top.classList.toggle('find-open');
+    find.setAttribute('aria-expanded', String(open));
+    if (open) top.querySelector('input')?.focus();
+  });
 }

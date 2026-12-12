@@ -22,7 +22,7 @@ public sealed class ActionPage(ReadAction read) : Page
 
     public override void Define(PageBody page)
     {
-        page.WithoutHead().Layout("narrow stack");
+        page.Title("act.tab").WithoutHead().Layout("narrow stack");   // the tab says "Job", not only the app (F10)
         page.Add(new LiveRegion(LiveNames.RegionAction, ActionPart.Address(_job.Id), LiveNames.ActionStream(_job.Id), ActionBody.Write(_job)));
     }
 }

@@ -105,6 +105,7 @@ public static class DockerAppHost
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),
             new("owner", new Localized("Owner", "Eigentümer"), ["docker.read", "docker.write"]),
+            new("viewer", new Localized("Viewer", "Betrachter"), ["docker.read"]),
         ],
     };
 

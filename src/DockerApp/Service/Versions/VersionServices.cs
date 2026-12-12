@@ -1,9 +1,11 @@
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using DockerApp.Actions;
 using DockerApp.Deploy;
 using DockerApp.Machine;
 using DockerApp.Stacks;
+using Npgsql;
 
 namespace DockerApp.Versions;
 
@@ -12,6 +14,15 @@ namespace DockerApp.Versions;
 
 internal static class VersionBuild
 {
+    /// <summary>What runs of a live stack that the app does not keep, for the read-only page and the first edit (F32). Null when the stack is kept, not live, or the caller is no person in the browser (a tool never edits a stack that is not kept).</summary>
+    public static async Task<Unkept?> UnkeptAsync<T>(AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions, Call<T> c, string name, bool personOnly)
+    {
+        if (personOnly && c.Caller.Via != Via.Browser) return null;
+        if (await stacks.FindAsync(c.Sql, name, c.Ct) is not null) return null;
+        var (look, error) = await adopt.OneAsync(name, await exceptions.GrantsAsync(c.Sql, name, c.Ct), c.Ct);
+        return error is null && look is not null ? new Unkept(look.Compose, look.Env, look.Kind, look.Source.Rebuilt) : null;
+    }
+
     public static VersionRow Row(StackVersion v, int? current) =>
         new(v.Version, v.CreatedAt, v.AuthorKind, v.AuthorId, v.Note, v.Version == current, v.Digests.Values.OrderBy(x => x, StringComparer.Ordinal).FirstOrDefault());
 }
@@ -52,14 +63,20 @@ public sealed class ReadStackVersion(StackStore stacks, DeployDesk desk) : Servi
 
 /// <summary>The file a stack is edited from (the version that runs) and the form of it. For the page: a file is shown whole.</summary>
 [NoTool("the file of a version can hold a secret that was written into it; a model reads a stack through list_stacks, read_stack_versions and preview_stack_text")]
-public sealed class ReadStackFile(StackStore stacks, DeployDesk desk) : Service<StackName, StackFile>
+public sealed class ReadStackFile(StackStore stacks, DeployDesk desk, AdoptDesk adopt, ExceptionStore exceptions) : Service<StackName, StackFile>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
     protected override Error? Validate(StackName input) => Checks.Stack(input.Name);
 
     protected override async ValueTask<Result<StackFile>> Run(Call<StackName> c)
     {
-        if (await stacks.FindAsync(c.Sql, c.In.Name, c.Ct) is not { } row) return Error.NotFound();
+        if (await stacks.FindAsync(c.Sql, c.In.Name, c.Ct) is not { } row)
+        {
+            // a live stack that is not kept (F32): what runs now, read from its file or rebuilt from the containers; the first edit takes it over
+            if (await VersionBuild.UnkeptAsync(adopt, stacks, exceptions, c, c.In.Name, personOnly: false) is not { } look) return Error.NotFound();
+            var model = ComposeModel.Parse(look.Compose);
+            return new StackFile(c.In.Name, look.Kind, new VersionRow(0, default, "adopt", "", "", true, null), look.Compose, model.Why, model.Model?.Services ?? [], false, Kept: false, Rebuilt: look.Rebuilt);
+        }
         if (row.CurrentVersion is not { } cv || await stacks.VersionAsync(c.Sql, row.Id, cv, c.Ct) is not { } version) return Error.Conflict("no_baseline", "This stack has no version that runs yet.");
         var parsed = ComposeModel.Parse(version.Compose);
         return new StackFile(row.Name, row.Kind, VersionBuild.Row(version, cv), version.Compose, parsed.Why, parsed.Model?.Services ?? [], desk.HasHealthRow(row.Name));
@@ -68,35 +85,53 @@ public sealed class ReadStackFile(StackStore stacks, DeployDesk desk) : Service<
 
 /// <summary>Looks at a new text of a stack's file: the check, the images that would change, the difference to the version that runs. Changes nothing.</summary>
 [Tool(Main = true)]
-public sealed class PreviewStackText(DeployDesk desk) : Service<StackTextInput, EditPreview>
+public sealed class PreviewStackText(DeployDesk desk, AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions) : Service<StackTextInput, EditPreview>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(StackTextInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.BaseVersion);
-    protected override async ValueTask<Result<EditPreview>> Run(Call<StackTextInput> c) => await desk.PreviewAsync(c.In.Stack, c.In.Compose, c.In.BaseVersion, c.Caller.Via == Via.Browser, c.Ct);
+    protected override async ValueTask<Result<EditPreview>> Run(Call<StackTextInput> c) => await desk.PreviewAsync(c.In.Stack, c.In.Compose, c.In.BaseVersion, c.Caller.Via == Via.Browser, c.Ct, await VersionBuild.UnkeptAsync(adopt, stacks, exceptions, c, c.In.Stack, personOnly: true));
 }
 
 /// <summary>The same for the form: what its fields come to as text, then the look at that text. A wrong field answers with the field's name (every wrong one at once).</summary>
 [NoTool("the form is the page's: a model sends the whole file to PreviewStackText")]
-public sealed class PreviewStackForm(DeployDesk desk) : Service<StackFormInput, EditPreview>
+public sealed class PreviewStackForm(DeployDesk desk, AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions) : Service<StackFormInput, EditPreview>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(StackFormInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.BaseVersion);
 
     protected override async ValueTask<Result<EditPreview>> Run(Call<StackFormInput> c)
     {
-        var text = await desk.FormToTextAsync(c.In.Stack, c.In.BaseVersion, c.In.Edits, c.Ct);
-        return text.Ok ? await desk.PreviewAsync(c.In.Stack, text.Value!, c.In.BaseVersion, c.Caller.Via == Via.Browser, c.Ct) : text.Error!;
+        var unkept = await VersionBuild.UnkeptAsync(adopt, stacks, exceptions, c, c.In.Stack, personOnly: true);
+        var text = await desk.FormToTextAsync(c.In.Stack, c.In.BaseVersion, c.In.Edits, c.Ct, unkept);
+        return text.Ok ? await desk.PreviewAsync(c.In.Stack, text.Value!, c.In.BaseVersion, c.Caller.Via == Via.Browser, c.Ct, unkept) : text.Error!;
     }
 }
 
 /// <summary>Saves a new text as the next version and rolls it out (under the guard when the stack has a health check). The settings of the running version stay as they are. The version stays saved even when the roll-out does not go.</summary>
 [Tool(Main = true)]
-public sealed class SaveStackVersion(DeployDesk desk) : Service<StackSaveInput, SaveResult>
+public sealed class SaveStackVersion(DeployDesk desk, AdoptDesk adopt, StackStore stacks, NpgsqlDataSource db) : Service<StackSaveInput, SaveResult>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(StackSaveInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.BaseVersion);
-    protected override async ValueTask<Result<SaveResult>> Run(Call<StackSaveInput> c) =>
-        await desk.SaveAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Compose, null, (c.In.Note ?? "").Trim(), c.In.BaseVersion, c.In.DumpTaken, c.Caller.Via == Via.Browser, "stack.edit", c.Ct);
+    protected override async ValueTask<Result<SaveResult>> Run(Call<StackSaveInput> c)
+    {
+        var basis = c.In.BaseVersion;
+        // the first save of a live stack that is not kept takes it over as it runs (decision 103), then saves the next version; only a person in the browser
+        if (c.Caller.Via == Via.Browser)
+        {
+            bool kept;
+            await using (var look = await SqlTx.BeginAsync(db, c.Ct)) kept = await stacks.FindAsync(look, c.In.Stack, c.Ct) is not null;
+            if (!kept)
+            {
+                await using var tx = await SqlTx.BeginAsync(db, c.Ct);
+                var taken = await adopt.TakeOverForEditAsync(tx, Actor.Of(c.Caller), true, c.In.Stack, c.Ct);
+                if (!taken.Ok) return taken.Error!;
+                await tx.CommitAsync(c.Ct);
+                basis = null;
+            }
+        }
+        return await desk.SaveAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Compose, null, (c.In.Note ?? "").Trim(), basis, c.In.DumpTaken, c.Caller.Via == Via.Browser, "stack.edit", c.Ct);
+    }
 }
 
 /// <summary>Puts an old version back as a new version and rolls it out. History is never deleted.</summary>

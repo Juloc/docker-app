@@ -15,7 +15,7 @@ internal static class InstallBodies
     public static StackTag StateOf(CatalogApp a) =>
         a.Installed ? new("ok", "install.state.installed", "check-circle")
         : a.Blocked is { } why ? new("warn", "install.state.blocked." + why, "alert")
-        : new("off", "install.state.available", "download");
+        : new("off", "install.state.available", "check-circle");
 
     /// <summary>The version of a catalog app; a pre-release (<c>X.Y.Z-dev.N</c>) says so.</summary>
     public static IComponent Version(CatalogApp a) => CatalogFile.IsPreRelease(a.Version) ? new Sequence().Add(new Text(a.Version!)).Add(new Text(" · ")).Add(new T("install.prerelease")) : new Text(a.Version ?? "–");
@@ -35,7 +35,7 @@ internal static class InstallBodies
         {
             var go = canWrite && !a.Installed && a.Blocked is null ? new LinkButton("/install/" + a.Id, "install.go", ButtonKind.Tonal) { IconName = "download" }
                 : canWrite && a.Installed && a.Version is not null ? new LinkButton("/install/" + a.Id + "/replace", "install.reinstall", ButtonKind.Tonal) { IconName = "download" } : null;
-            IComponent label = a.System ? new Sequence().Add(new Text(a.Label)).Add(new Text(" ")).Add(new El(Tag.Span, new T("install.system")).Class("stk-tag")) : new Text(a.Label);
+            IComponent label = a.System ? new Sequence().Add(new Text(a.Label)).Add(new Text(" ")).Add(new El(Tag.Span, new T("install.system")).Class("stk-tag").Class("tg-core")) : new Text(a.Label);
             return new DenseRow(go is null || a.Installed ? null : "/install/" + a.Id, label, [Version(a), new T(a.Database ? "install.needs.db" : "install.needs.none"), new T("install.reach." + a.Reach), StackTags.Of(StateOf(a))], go, StackTags.Of(StateOf(a)),
                 new Sequence().Add(Version(a)).Add(new Text(" · ")).Add(new T("install.reach." + a.Reach)));
         }

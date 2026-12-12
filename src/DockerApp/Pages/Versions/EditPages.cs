@@ -29,6 +29,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
     private string? _show;
     private string? _draft;         // the text the person was working on, when a step leads back to the editor
     private StackLine? _head;
+    private bool _unkeptEnv;
     private DockerApp.Stacks.ExceptionList? _exceptions;
 
     public override async ValueTask Load(PageContext c)
@@ -42,6 +43,8 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
             _tab = "env";
             _show = c.Query("show");
             var env = await c.Run(readEnv, new StackEnvIn(_name, _show));
+            // a live stack that is not kept has no settings of the app's yet (F32): the tab says so, the first save of the file takes it over
+            if (!env.Ok && env.Error!.Code == "not_found" && _head is not null) { _tab = "env"; _unkeptEnv = true; return; }
             if (!env.Ok) { c.Fail(env.Error!); return; }
             _env = env.Value;
             return;
@@ -49,7 +52,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
         var result = await c.Run(read, new StackName(_name));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _file = result.Value;
-        _head = heads.Of(_name, _file.Kind, _file.Row.Version);
+        _head = _file.Kept ? heads.Of(_name, _file.Kind, _file.Row.Version) : heads.Of(_name, null, null);
         var held = await c.Run(readExceptions, new StackName(_name));
         if (held.Ok) _exceptions = held.Value;
         _tab = _forceText || c.Query("tab") == "text" || _file.Why is not null ? "text" : "form";
@@ -142,17 +145,19 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
         var cancel = new LinkButton("/stacks/" + _name + "?tab=versions", "common.cancel", ButtonKind.Quiet) { IconName = "x" };
         if (_tab == "env")
         {
+            if (_unkeptEnv) { _pill = [cancel]; return new El(Tag.Div, new EmptyState(Ic.Key, "env.unkept", "env.unkept.text")).Class("stack"); }
             _pill = _env is { Exists: true, Why: null } ? [cancel, new LinkButton("/stacks/" + _name + "/env/new", "env.new", ButtonKind.Primary) { IconName = "plus" }] : [cancel];
             return new El(Tag.Div, EnvTab.Body(_env!, _show)).Class("stack");
         }
         var f = _file!;
-        var basis = new HiddenField("base", f.Row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var basis = new HiddenField("base", f.Kept ? f.Row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture) : "");   // a stack that is not kept has no version yet: the first save takes it over
+        IComponent source = f.Kept ? new Text("") : new Notice("info", new T(f.Rebuilt ? "edit.unkept_rebuilt" : "edit.unkept_file"));
         if (_tab == "form")
         {
             var parts = new List<IComponent> { basis };
             for (var i = 0; i < f.Services.Count; i++) parts.Add(ServiceCard(i, f.Services[i]));
             _pill = [cancel, new Button("edit.check", ButtonKind.Primary) { FormId = "edit-form", IconName = "check", Name = "do", Value = "check_form" }];
-            return new El(Tag.Div, tabs, new El(Tag.Div, new Form("/stacks/" + _name + "/edit", [.. parts]) { Id = "edit-form" }).Class("dk-edit"), Exceptions()).Class("stack");
+            return new El(Tag.Div, tabs, source, new El(Tag.Div, new Form("/stacks/" + _name + "/edit", [.. parts]) { Id = "edit-form" }).Class("dk-edit"), Exceptions()).Class("stack");
         }
         var intro = f.Why is not null ? new Notice("info", new T("edit.text_only"), new Text(" "), new T("edit.why." + f.Why)) : (IComponent)new Text("");
         var box = new El(Tag.Section,
@@ -160,7 +165,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
             new El(Tag.Div,
                 new Form("/stacks/" + _name + "/edit?tab=text", basis, new FormControl("compose", "edit.text_label", Form, ControlKind.Multiline, NewVersion.MaxCompose, _draft ?? f.Compose).LabelHidden().Hint("edit.text_hint")) { Id = "edit-text" }).Class("dk-pad").Class("dk-edit").Class("dk-text")).Class("panel");
         _pill = [cancel, new Button("edit.check", ButtonKind.Primary) { FormId = "edit-text", IconName = "check", Name = "do", Value = "check_text" }];
-        return new El(Tag.Div, tabs, intro, box, Exceptions()).Class("stack");
+        return new El(Tag.Div, tabs, source, intro, box, Exceptions()).Class("stack");
     }
 
     /// <summary>What the stack may do beyond the rules (the old tab "Exceptions"): a part of Compose now.</summary>
