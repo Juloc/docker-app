@@ -173,6 +173,28 @@ public partial class OverviewPageTests
     }
 
     [Fact]
+    public async Task The_stacks_list_has_an_updates_chip_and_update_all_and_no_separate_check_button()
+    {
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+
+        foreach (var url in new[] { "/stacks", "/containers" })
+        {
+            var (html, _) = await GetAsync(kit, url, owner.Token);
+            Assert.DoesNotContain("Check for updates", html);                  // C7: no second way into the check on the lists
+            Assert.DoesNotContain("Updates prüfen", html);
+            Assert.Contains("href=\"/updates/run\"", html);                   // "Update all" stays in the bar
+        }
+        var (list, _) = await GetAsync(kit, "/stacks", owner.Token);
+        Assert.Contains("href=\"/stacks?f=update\"", list);                   // the chip "Updates"
+        var (filtered, filteredResponse) = await GetAsync(kit, "/stacks?f=update", owner.Token);
+        Assert.Equal(HttpStatusCode.OK, filteredResponse.StatusCode);
+        Assert.Contains("aria-current=\"true\"", filtered);
+    }
+
+    [Fact]
     public async Task A_look_that_failed_says_so_and_the_pages_still_answer()
     {
         await using var engine = new FakeEngine();

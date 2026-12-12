@@ -136,7 +136,6 @@ public sealed class StacksPage(ReadOverview read) : Page
         if (_open.Count > 0) keep.Add(("open", string.Join(',', _open.Order(StringComparer.Ordinal))));
         new Toolbar("stacks.search", "/stacks") { SearchValue = _query ?? "", SearchPlaceholderKey = "stacks.search", Keep = keep }.Write(ref h);
         GroupLinks(ref h, "stk-group");
-        if (_canWrite) { new LinkButton("/updates", "stacks.updates_check", ButtonKind.Primary) { IconName = "download" }.Write(ref h); }
         h.Close(Tag.Div);
         // a phone has no floating bar here: the same three places as one small row under the head (CSS shows it under 640 px only)
         if (_canWrite)
