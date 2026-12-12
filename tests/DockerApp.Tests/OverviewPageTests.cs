@@ -120,6 +120,35 @@ public partial class OverviewPageTests
         Assert.NotEqual(HttpStatusCode.OK, (await GetAsync(kit, "/stacks/bad%20name?tab=versions", owner.Token)).Response.StatusCode);
     }
 
+    [GeneratedRegex(@"aria-label=""([^""]+)""")]
+    private static partial Regex Labels();
+
+    /// <summary>The words of the buttons of one block of a page (from the class named to its end), in order.</summary>
+    private static string[] ButtonsOf(string html, string marker)
+    {
+        var at = html.IndexOf(marker, StringComparison.Ordinal);
+        Assert.True(at >= 0, marker);
+        var end = html.IndexOf("</dl>", at, StringComparison.Ordinal);
+        var block = html[at..(end < 0 ? html.Length : end)];
+        return [.. Labels().Matches(block).Select(m => m.Groups[1].Value)];
+    }
+
+    [Fact]
+    public async Task The_sheet_and_the_head_of_a_stack_show_the_same_actions_in_the_same_order()
+    {
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+
+        var (sheet, _) = await GetAsync(kit, "/stacks?open=demo&sheet=s%3Ademo", owner.Token);
+        var (page, _) = await GetAsync(kit, "/stacks/demo", owner.Token);
+        var inSheet = ButtonsOf(sheet, "stk-sgrid");
+        var inHead = ButtonsOf(page, "stk-pa-row");
+        Assert.True(inSheet.Length > 6, "the sheet has the whole set");
+        Assert.Equal(inSheet, inHead.Take(inSheet.Length).ToArray());
+    }
+
     [Fact]
     public async Task A_look_that_failed_says_so_and_the_pages_still_answer()
     {

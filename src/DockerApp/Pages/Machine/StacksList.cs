@@ -353,7 +353,7 @@ public static class StacksMarkup
         // the same actions in the same order as the "..." sheet of the list (owner's C1): one set, written by one place
         h.Open(Tag.Div); h.Class("stk-pa-row");
         if (line is { } l)
-            foreach (var a in StackRules.StackActions(l, canWrite).Where(a => a.Act is RowAct.Restart or RowAct.Stop or RowAct.Start or RowAct.Update or RowAct.Down or RowAct.Logs)) Act(ref h, a, l, null, "stk-ha", true, null, here);
+            foreach (var a in StackRules.StackActions(l, canWrite)) Act(ref h, a, l, null, "stk-ha", true, null, here);
         h.Close(Tag.Div);
         h.Open(Tag.Nav); h.Class("stk-tabs"); h.AttrT(Attr.AriaLabel, "stack.tabs");
         TabLink(ref h, tab, "sk.tab.overview", here, "overview");
