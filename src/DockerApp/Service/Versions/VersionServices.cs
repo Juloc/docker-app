@@ -19,9 +19,19 @@ internal static class VersionBuild
     {
         if (personOnly && c.Caller.Via != Via.Browser) return null;
         if (await stacks.FindAsync(c.Sql, name, c.Ct) is not null) return null;
-        var (look, error) = await adopt.OneAsync(name, await exceptions.GrantsAsync(c.Sql, name, c.Ct), c.Ct);
-        return error is null && look is not null ? new Unkept(look.Compose, look.Env, look.Kind, look.Source.Rebuilt) : null;
+        return Of(await adopt.OneAsync(name, await exceptions.GrantsAsync(c.Sql, name, c.Ct), c.Ct));
     }
+
+    /// <summary>The same for an execute service, which has no c.Sql: it reads on its own connection.</summary>
+    public static async Task<Unkept?> UnkeptAsync<T>(AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions, NpgsqlDataSource db, Call<T> c, string name, bool personOnly)
+    {
+        if (personOnly && c.Caller.Via != Via.Browser) return null;
+        await using var sql = await SqlTx.BeginAsync(db, c.Ct);
+        if (await stacks.FindAsync(sql, name, c.Ct) is not null) return null;
+        return Of(await adopt.OneAsync(name, await exceptions.GrantsAsync(sql, name, c.Ct), c.Ct));
+    }
+
+    private static Unkept? Of((DockerApp.Adopt.Analysis? Item, string? Error) r) => r.Error is null && r.Item is not null ? new Unkept(r.Item.Compose, r.Item.Env, r.Item.Kind, r.Item.Source.Rebuilt) : null;
 
     public static VersionRow Row(StackVersion v, int? current) =>
         new(v.Version, v.CreatedAt, v.AuthorKind, v.AuthorId, v.Note, v.Version == current, v.Digests.Values.OrderBy(x => x, StringComparer.Ordinal).FirstOrDefault());
@@ -85,23 +95,23 @@ public sealed class ReadStackFile(StackStore stacks, DeployDesk desk, AdoptDesk 
 
 /// <summary>Looks at a new text of a stack's file: the check, the images that would change, the difference to the version that runs. Changes nothing.</summary>
 [Tool(Main = true)]
-public sealed class PreviewStackText(DeployDesk desk, AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions) : Service<StackTextInput, EditPreview>
+public sealed class PreviewStackText(DeployDesk desk, AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions, NpgsqlDataSource db) : Service<StackTextInput, EditPreview>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(StackTextInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.BaseVersion);
-    protected override async ValueTask<Result<EditPreview>> Run(Call<StackTextInput> c) => await desk.PreviewAsync(c.In.Stack, c.In.Compose, c.In.BaseVersion, c.Caller.Via == Via.Browser, c.Ct, await VersionBuild.UnkeptAsync(adopt, stacks, exceptions, c, c.In.Stack, personOnly: true));
+    protected override async ValueTask<Result<EditPreview>> Run(Call<StackTextInput> c) => await desk.PreviewAsync(c.In.Stack, c.In.Compose, c.In.BaseVersion, c.Caller.Via == Via.Browser, c.Ct, await VersionBuild.UnkeptAsync(adopt, stacks, exceptions, db, c, c.In.Stack, personOnly: true));
 }
 
 /// <summary>The same for the form: what its fields come to as text, then the look at that text. A wrong field answers with the field's name (every wrong one at once).</summary>
 [NoTool("the form is the page's: a model sends the whole file to PreviewStackText")]
-public sealed class PreviewStackForm(DeployDesk desk, AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions) : Service<StackFormInput, EditPreview>
+public sealed class PreviewStackForm(DeployDesk desk, AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions, NpgsqlDataSource db) : Service<StackFormInput, EditPreview>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(StackFormInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.BaseVersion);
 
     protected override async ValueTask<Result<EditPreview>> Run(Call<StackFormInput> c)
     {
-        var unkept = await VersionBuild.UnkeptAsync(adopt, stacks, exceptions, c, c.In.Stack, personOnly: true);
+        var unkept = await VersionBuild.UnkeptAsync(adopt, stacks, exceptions, db, c, c.In.Stack, personOnly: true);
         var text = await desk.FormToTextAsync(c.In.Stack, c.In.BaseVersion, c.In.Edits, c.Ct, unkept);
         return text.Ok ? await desk.PreviewAsync(c.In.Stack, text.Value!, c.In.BaseVersion, c.Caller.Via == Via.Browser, c.Ct, unkept) : text.Error!;
     }
@@ -117,7 +127,7 @@ public sealed class SaveStackVersion(DeployDesk desk, AdoptDesk adopt, StackStor
     {
         var basis = c.In.BaseVersion;
         // the first save of a live stack that is not kept takes it over as it runs (decision 103), then saves the next version; only a person in the browser
-        if (c.Caller.Via == Via.Browser)
+        if (c.Caller.Via == Via.Browser && c.In.Stack != ComposeContext.SelfStack)
         {
             bool kept;
             await using (var look = await SqlTx.BeginAsync(db, c.Ct)) kept = await stacks.FindAsync(look, c.In.Stack, c.Ct) is not null;
