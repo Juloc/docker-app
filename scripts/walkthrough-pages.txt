@@ -62,7 +62,7 @@
 /bulk/stacks?do=restart&t=demo
 /bulk/containers?do=stop&t=demo-web-1
 # exceptions per stack (slice 3c): the tab, the question that allows one (what a refusal needs is in the address) and the question that takes one back; without Docker no stack is found, so these are the tab lists the two made-up rows of the seed
-/stacks/demo?tab=exceptions
+/stacks/demo/edit#exceptions
 /stacks/demo/exceptions/new?kind=port&value=81
 /stacks/demo/exceptions/new?kind=bind_mount&value=%2Fsrv%2Fdemo&target=%2Fdata
 /stacks/demo/exceptions/00000000-0000-7000-8000-0000000000f1/remove
