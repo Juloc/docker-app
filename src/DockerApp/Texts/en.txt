@@ -1800,7 +1800,6 @@ install.system = System
 exceptions.say.network = The stack may join the existing network {value} of the machine and talk to everything on it.
 exceptions.risk.network = Every program on that network can reach the stack, and the stack can reach all of them. If it is the network of another stack, you open a door into that stack.
 sk.act.take_in = Take into the store
-takein.title = Take {app} into the store?
 takein.sub = The same app, the same data, from now on the store's version
 takein.what = What happens
 takein.what_text = The store's version of {app} ({version}) replaces the containers of the one that was installed by hand. Its data stays: the volumes are kept, and a copy is made of each one first.

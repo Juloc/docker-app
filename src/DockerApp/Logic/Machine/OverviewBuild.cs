@@ -13,7 +13,7 @@ public static class OverviewBuild
     /// <summary>The filter of the stack list: all, or one kind (anything else is all).</summary>
     public static string? ParseKind(string? text) => text is "family" or "foreign" or "core" ? text : null;
 
-    public static StackLine Line(StackView stack, LoadView load, IReadOnlyList<StackRow> rows, IReadOnlySet<string> protectedNames, IReadOnlySet<string>? own = null, StorageView? storage = null)
+    public static StackLine Line(StackView stack, LoadView load, IReadOnlyList<StackRow> rows, IReadOnlySet<string> protectedNames, IReadOnlySet<string>? own = null, StorageView? storage = null, IReadOnlySet<string>? installable = null)
     {
         var row = rows.FirstOrDefault(r => r.Name == stack.Name);
         var covered = stack.Name != StackMath.Apps && stack.Containers.Any(c => Protection.Covers(protectedNames, c.Name, stack.Name));
@@ -23,7 +23,8 @@ public static class OverviewBuild
         var newer = stack.Containers.Select(c => c.Catalog).FirstOrDefault(c => c.Kind == CatalogKind.Newer)?.Latest;
         var kids = stack.Containers.Select(c => { var l = load.Containers.GetValueOrDefault(c.Name); return new StackKid(c, Attention.TagOf(c), l, l is null ? 0 : StackMath.CpuShare(l, load.Host), StackHints.OfContainer(c), own is not null && own.Contains(c.Name)); }).ToList();
         return new StackLine(stack.Name, kind, Attention.TagOf(stack), stack.Containers.Count(c => c.Running), stack.Containers.Count, StackMath.CpuShare(sum, load.Host), sum.MemUsed, newer, row?.Address, row is not null, covered, kids,
-            StackHints.OfStack(stack, newer is not null, row is not null, covered), isOwn, FootOf(stack.Name, row, storage));
+            StackHints.OfStack(stack, newer is not null, row is not null, covered), isOwn, FootOf(stack.Name, row, storage),
+            TakeIn: !isOwn && stack.Name != StackMath.Apps && kind != "family" && installable is not null && installable.Contains(stack.Name));
     }
 
     private static StackFoot FootOf(string name, StackRow? row, StorageView? storage)
@@ -32,9 +33,9 @@ public static class OverviewBuild
         return new StackFoot(row?.CurrentVersion, volumes.Count, volumes.Where(v => v.Size > 0).Sum(v => v.Size));
     }
 
-    public static IReadOnlyList<StackLine> Lines(MachineView view, LoadView load, IReadOnlyList<StackRow> rows, IReadOnlySet<string> protectedNames, string? kind = null, string? query = null, IReadOnlySet<string>? own = null)
+    public static IReadOnlyList<StackLine> Lines(MachineView view, LoadView load, IReadOnlyList<StackRow> rows, IReadOnlySet<string> protectedNames, string? kind = null, string? query = null, IReadOnlySet<string>? own = null, IReadOnlySet<string>? installable = null)
     {
-        var lines = view.Stacks.Select(s => Line(s, load, rows, protectedNames, own, view.Storage)).Where(l => kind is null || l.Kind == kind);
+        var lines = view.Stacks.Select(s => Line(s, load, rows, protectedNames, own, view.Storage, installable)).Where(l => kind is null || l.Kind == kind);
         if (!string.IsNullOrWhiteSpace(query)) lines = lines.Where(l => l.Name.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase));
         return [.. lines];
     }
@@ -51,8 +52,8 @@ public static class OverviewBuild
             view.Storage?.Images, view.Storage?.ImageBytes, view.Storage?.Volumes.Count, view.Storage?.VolumeBytes);
     }
 
-    public static OverviewView Overview(MachineView view, LoadView load, IReadOnlyList<StackRow> rows, IReadOnlySet<string> protectedNames, string? kind = null, string? query = null, IReadOnlySet<string>? own = null) =>
-        new(view.Error ?? (view.At is null ? "not_read" : null), view.At, Strip(view, load), Lines(view, load, rows, protectedNames, kind, query, own), Attention.Of(view),
+    public static OverviewView Overview(MachineView view, LoadView load, IReadOnlyList<StackRow> rows, IReadOnlySet<string> protectedNames, string? kind = null, string? query = null, IReadOnlySet<string>? own = null, IReadOnlySet<string>? installable = null) =>
+        new(view.Error ?? (view.At is null ? "not_read" : null), view.At, Strip(view, load), Lines(view, load, rows, protectedNames, kind, query, own, installable), Attention.Of(view),
             load.History ?? new Dictionary<LoadSeries, SeriesView>(), view.Catalog, Events.NeedList.Empty);
 
     /// <summary>The volumes of a stack: Compose names them <c>project_name</c>. Docker's list has no label for it, so this goes by the name.</summary>

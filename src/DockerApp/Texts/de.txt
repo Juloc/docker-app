@@ -1800,7 +1800,6 @@ install.system = System
 exceptions.say.network = Der Stack darf dem bestehenden Netzwerk {value} der Maschine beitreten und alles darin erreichen.
 exceptions.risk.network = Jedes Programm in diesem Netzwerk kann den Stack erreichen, und der Stack alle anderen. Ist es das Netzwerk eines anderen Stacks, öffnest du eine Tür in diesen Stack.
 sk.act.take_in = In den Store übernehmen
-takein.title = {app} in den Store übernehmen?
 takein.sub = Dieselbe App, dieselben Daten, ab jetzt die Version des Stores
 takein.what = Was passiert
 takein.what_text = Die Version des Stores von {app} ({version}) ersetzt die Container der von Hand installierten. Ihre Daten bleiben: die Volumes bleiben erhalten, und von jedem wird vorher eine Kopie gemacht.

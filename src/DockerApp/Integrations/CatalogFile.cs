@@ -31,6 +31,9 @@ public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersio
     /// <summary>For the refusals (uninstall, reinstall): marked by the catalog or one of the fixed names.</summary>
     public bool IsSystem(string app) => SystemApps.Contains(app) || FallbackSystemApps.Contains(app);
 
+    /// <summary>The names of the apps that have an install block (the entry "Take into the store" is offered only for these).</summary>
+    public IReadOnlySet<string> InstallNames() => Installs.Select(i => i.AppId).ToHashSet(StringComparer.Ordinal);
+
     public CatalogInstall? InstallOf(string app) => Installs.FirstOrDefault(i => i.AppId == app);
 
     /// <summary>

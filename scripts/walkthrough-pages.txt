@@ -82,6 +82,7 @@
 /installs/0000000000000000000000000000000a
 /installs/0000000000000000000000000000000a/answer
 /stacks/demo/uninstall
+/stacks/demo/take-over
 /install/demo/replace
 # updates (slice 6): the list (the check is kept in memory, so it shows "not checked yet" here), the question without a choice, a run that is not there, the window's settings
 /updates
