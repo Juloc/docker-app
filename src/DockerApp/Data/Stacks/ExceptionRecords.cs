@@ -6,11 +6,11 @@ namespace DockerApp.Stacks;
 /// <summary>
 /// One thing a stack may do although the check refuses it (decision 71). The same record says what a refusal NEEDS (<see cref="Below"/> false) and what the owner GRANTED. <see cref="Value"/> is, by <see cref="Kind"/>: the host path of a
 /// <c>bind_mount</c> (with <see cref="Target"/>, the path in the container, and <see cref="ReadOnly"/>), the name of a <c>cap_add</c> (upper case, without <c>CAP_</c>), the path of a <c>device</c>, the value of a <c>security_opt</c>, the host
-/// <c>port</c>, the <c>network_mode</c> <c>host</c>, the path of the Docker <c>socket</c>, or a fixed <c>container_name</c> (decision 80).
+/// <c>port</c>, the <c>network_mode</c> <c>host</c>, the path of the Docker <c>socket</c>, a fixed <c>container_name</c> (decision 80), or the name of an existing external <c>network</c> the stack joins (decision 118).
 /// </summary>
 public sealed record StackException(string Kind, string Value, string? Target = null, bool ReadOnly = false, bool Below = false)
 {
-    public static readonly string[] Kinds = ["bind_mount", "cap_add", "device", "security_opt", "port", "network_mode", "socket", "container_name"];
+    public static readonly string[] Kinds = ["bind_mount", "cap_add", "device", "security_opt", "port", "network_mode", "socket", "container_name", "network"];
 
     /// <summary>The words of the kind, for a text key and for the history.</summary>
     public string Short => Kind + " " + Value + (Target is null ? "" : " -> " + Target) + (ReadOnly ? " ro" : Kind == "bind_mount" ? " rw" : "") + (Below ? " and below" : "");
@@ -61,6 +61,9 @@ public sealed partial record NewException(string Stack, string Kind, string Valu
                 break;
             case "container_name":
                 if (!ContainerName().IsMatch(value)) v.Fail("value", Validator.NotValid);
+                break;
+            case "network":
+                if (!ContainerName().IsMatch(value) || !ComposeCheck.NetworkGrantable(value)) v.Fail("value", Validator.NotValid);
                 break;
             case "network_mode":
                 if (value != "host") v.Fail("value", Validator.NotValid);

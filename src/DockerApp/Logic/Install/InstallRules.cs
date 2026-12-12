@@ -22,6 +22,8 @@ public static partial class InstallRules
         "caddy_bad_answer", "caddy_failed", "caddy_refused", "install_failed", "compose_unavailable", "compose_unreadable", "deploy_busy", "deploy_audit", "deploy_failed", "protected", "use_guarded", "no_baseline", "needs_dump", "unpinned", "not_healthy",
         "no_space", "nothing_to_do", "unsafe_compose", "no_health", "tool_failed", "not_running", "self_update_by_core_program", "db_exists", "db_failed", "db_not_configured", "db_setting", "person_only", "invalid", "too_many", "ai_off", "ai_unavailable",
         "ai_limit", "ai_used_up", "ai_failed", "timeout", "system_app",
+        // taking a running stack into the store (decision 117)
+        "self", "not_in_catalog", "unreachable_file", "already_store", "database_take_over", "volume_missing", "env_missing", "failed_way_back", "confirm_take_over", "copy_failed", "disk_full", "self_stop", "docker_unavailable", "stop_failed",
     ];
 
     public static string ErrKey(string? code) => "err." + (code is not null && KnownCodes.Contains(code) ? code : "install_failed");
@@ -83,7 +85,7 @@ public static partial class InstallRules
     /// <summary>The steps of a job, all waiting. An install that carries a link to the hub has one more, <c>link</c>, before the start; a reinstall has its own short list.</summary>
     public static IReadOnlyList<StepView> NewSteps(string kind, bool foreign, bool link = false, bool replace = false)
     {
-        var keys = kind == "uninstall" ? UninstallSteps : foreign ? ForeignSteps : replace ? ReinstallSteps : CatalogSteps;
+        var keys = kind == "take_over" ? TakeIntoStoreRules.Steps : kind == "uninstall" ? UninstallSteps : foreign ? ForeignSteps : replace ? ReinstallSteps : CatalogSteps;
         if (link) keys = [.. keys.TakeWhile(k => k != "start"), LinkStep, .. keys.SkipWhile(k => k != "start")];
         return [.. keys.Select(k => new StepView(k, StepState.Wait, ""))];
     }

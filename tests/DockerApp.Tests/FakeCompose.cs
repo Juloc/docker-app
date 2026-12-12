@@ -29,6 +29,9 @@ internal sealed class FakeCompose : IDisposable
 
     public void Fail(string command) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, "fail-" + command), "");
 
+    /// <summary>The next call of the command fails, the one after it goes well.</summary>
+    public void FailOnce(string command) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, "fail-once-" + command), "");
+
     public void Sleep(string command, int seconds) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, "sleep-" + command), seconds.ToString());
 
     /// <summary>After the k-th successful call of a command, the containers run these images.</summary>

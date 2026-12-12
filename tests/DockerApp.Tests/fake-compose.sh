@@ -7,6 +7,7 @@
 #   config-after-up-<k>.json   what `config` prints once k `up` calls have been made (it wins over the two above)
 #   ps.json              what `ps` prints
 #   fail-<cmd>           exists: that command prints "boom" to standard error and exits 1
+#   fail-once-<cmd>      exists: the next call of that command fails like fail-<cmd> and the file is taken away (a later call goes well)
 #   sleep-<cmd>          holds the seconds that command waits before it answers
 #   creates-<cmd>-<k>    for the k-th call of that command, when it went well: lines "project service image", containers the stand-in engine gets made (as `up` makes them)
 #   effects-<cmd>-<k>    for the k-th call of that command (1, 2, ...): lines "container image", told to the stand-in engine (engine.sock names its socket) when the call went well
@@ -31,6 +32,7 @@ mkdir -p "$dir/seen"
 [ -n "$file" ] && cp "$file" "$dir/seen/$n.compose" 2>/dev/null
 [ -n "$envfile" ] && cp "$envfile" "$dir/seen/$n.env" 2>/dev/null
 [ -f "$dir/sleep-$cmd" ] && sleep "$(cat "$dir/sleep-$cmd")"
+if [ -f "$dir/fail-once-$cmd" ]; then rm -f "$dir/fail-once-$cmd"; echo "boom" >&2; exit 1; fi
 if [ -f "$dir/fail-$cmd" ]; then echo "boom" >&2; exit 1; fi
 k=$(( $(cat "$dir/k-$cmd" 2>/dev/null || echo 0) + 1 )); echo "$k" > "$dir/k-$cmd"
 case "$cmd" in

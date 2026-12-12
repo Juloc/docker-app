@@ -57,7 +57,7 @@ public static class StacksMarkup
     {
         RowAct.Logs => new("sk.act.logs", "book"), RowAct.Terminal => new("container.tab_terminal", "monitor"), RowAct.Restart => new("act.restart", "refresh"), RowAct.Stop => new("act.stop", "power"), RowAct.Start => new("act.start", "play"),
         RowAct.Pause => new("act.pause", "pause"), RowAct.Resume => new("act.unpause", "play"), RowAct.Update => new("sk.act.update", "up"), RowAct.Down => new("sk.act.down", "down"), RowAct.Pull => new("act.pull", "download"), RowAct.Forget => new("sk.act.forget", "trash"), RowAct.Compose => new("sk.act.compose", "file"),
-        RowAct.Env => new("sk.act.env", "sliders"), RowAct.Versions => new("sk.act.versions", "clock"), RowAct.Exceptions => new("sk.act.exceptions", "alert"), RowAct.Adopt => new("sk.act.adopt", "download"),
+        RowAct.Env => new("sk.act.env", "sliders"), RowAct.Versions => new("sk.act.versions", "clock"), RowAct.Exceptions => new("sk.act.exceptions", "alert"), RowAct.Adopt => new("sk.act.adopt", "download"), RowAct.TakeIn => new("sk.act.take_in", "download"),
         RowAct.Inspect => new("sk.act.inspect", "info"), _ => new("sk.act.stats", "activity"),
     };
 
@@ -84,6 +84,7 @@ public static class StacksMarkup
                 RowAct.Versions => ("/stacks/" + n + "?tab=versions", null),
                 RowAct.Exceptions => ("/stacks/" + n + "?tab=compose#exceptions", null),
                 RowAct.Adopt => ("/adopt/" + n, null),
+                RowAct.TakeIn => ("/stacks/" + n + "/take-over", null),
                 _ => ("/stacks/" + n, null),
             };
         }
