@@ -8,6 +8,7 @@
 #   ps.json              what `ps` prints
 #   fail-<cmd>           exists: that command prints "boom" to standard error and exits 1
 #   sleep-<cmd>          holds the seconds that command waits before it answers
+#   creates-<cmd>-<k>    for the k-th call of that command, when it went well: lines "project service image", containers the stand-in engine gets made (as `up` makes them)
 #   effects-<cmd>-<k>    for the k-th call of that command (1, 2, ...): lines "container image", told to the stand-in engine (engine.sock names its socket) when the call went well
 dir="$(cd "$(dirname "$0")" && pwd)"
 n=$(( $(cat "$dir/count" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$dir/count"
@@ -19,7 +20,8 @@ i=1; project=""; file=""; envfile=""
 while [ "$i" -lt "$#" ]; do
   case "${args[$i]}" in
     -p) project="${args[$((i+1))]}"; i=$((i+2));;
-    -f) file="${args[$((i+1))]}"; i=$((i+2));;
+    -f) [ -z "$file" ] && file="${args[$((i+1))]}"; i=$((i+2));;
+    --project-directory) i=$((i+2));;
     --env-file) envfile="${args[$((i+1))]}"; i=$((i+2));;
     *) break;;
   esac
@@ -42,5 +44,10 @@ if [ -f "$dir/effects-$cmd-$k" ] && [ -f "$dir/engine.sock" ]; then
   while read -r container image; do
     [ -n "$container" ] && curl -s --unix-socket "$(cat "$dir/engine.sock")" -X POST "http://docker/_fake/image?name=$container&image=$image" >/dev/null
   done < "$dir/effects-$cmd-$k"
+fi
+if [ -f "$dir/creates-$cmd-$k" ] && [ -f "$dir/engine.sock" ]; then
+  while read -r cproject cservice cimage; do
+    [ -n "$cproject" ] && curl -s --unix-socket "$(cat "$dir/engine.sock")" -X POST "http://docker/_fake/project?project=$cproject&service=$cservice&image=$cimage" >/dev/null
+  done < "$dir/creates-$cmd-$k"
 fi
 exit 0

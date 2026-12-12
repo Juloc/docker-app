@@ -22,7 +22,7 @@ namespace DockerApp.Deploy;
 /// </summary>
 public sealed partial class DeployDesk(
     ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, HistoryLog history, NpgsqlDataSource db, HealthFile healthFile, HealthProbe probe, GuardTiming timing,
-    DockerAccess docker, ActionRunner actions, MachineSnapshot machine, AuditStore audit, IHostApplicationLifetime lifetime, TimeProvider time, ILogger<DeployDesk> log)
+    DockerAccess docker, ImportFiles import, ActionRunner actions, MachineSnapshot machine, AuditStore audit, IHostApplicationLifetime lifetime, TimeProvider time, ILogger<DeployDesk> log)
 {
     public const string StartEvent = "deploy.start", AcceptedEvent = "deploy.accepted", OkEvent = "deploy.ok", FailedEvent = "deploy.failed", RolledBackEvent = "deploy.rolled_back", RollbackFailedEvent = "deploy.rollback_failed";
     public static readonly TimeSpan GuardedGap = TimeSpan.FromMinutes(20), AfterWayBack = TimeSpan.FromMinutes(60);
@@ -94,14 +94,6 @@ public sealed partial class DeployDesk(
 
     // ---- reads
 
-    public Result<StackList> List(IReadOnlyList<StackRow> rows)
-    {
-        if (_limits.TryTake("list", ListsPerMinute, TimeSpan.FromMinutes(1)) is { } wait) return Error.TooMany(wait);
-        var withHealth = Health().Keys.ToHashSet();
-        var view = machine.Current;
-        return new StackList([.. rows.Select(r => new StackSummary(r.Name, r.Kind, Protected.Contains(r.Name) || r.Kind == "core", withHealth.Contains(r.Name), r.CurrentVersion, StackMath.Find(view, r.Name)?.Containers.Count ?? 0, StackMath.Find(view, r.Name)?.Containers.All(x => x.Fine) ?? false))]);
-    }
-
     /// <summary>What deploying <paramref name="target"/> would change: the image of each service as the file says, against what runs now. Changes nothing.</summary>
     public async Task<Result<StackPlan>> PlanAsync(StackRow row, StackVersion target, CancellationToken ct)
     {
@@ -115,8 +107,10 @@ public sealed partial class DeployDesk(
     // ---- updates
 
     /// <summary>The plain update: deploys a version of the stack (the one that runs, when none is named: "fetch the images again") and waits until the containers run. A stack with a health row takes the guarded update only (<c>use_guarded</c>).</summary>
-    public async Task<Result<DeployStarted>> UpdateAsync(Actor actor, string? address, string stack, int? version, bool byClick, CancellationToken ct) =>
-        await RunAsync(actor, address, stack, "update_stack", Mode.Plain, version, false, byClick, ct);
+    public async Task<Result<DeployStarted>> UpdateAsync(Actor actor, string? address, string stack, int? version, bool byClick, CancellationToken ct, bool confirmed = false) =>
+        version is null && StackNames.IsValid(stack) && !await IsKeptAsync(stack, ct)
+            ? await UpdateUnkeptAsync(actor, address, stack, byClick, confirmed, ct)                    // not kept: in place, or refused (decision 102)
+            : await RunAsync(actor, address, stack, "update_stack", Mode.Plain, version, false, byClick, ct);
 
     /// <summary>
     /// Rolls out a version that an edit or a way back to an old version has just saved (slice 4, decision 72): a stack with a health row takes it under the guard (which puts the running version back when the new one is not good), any other plainly.

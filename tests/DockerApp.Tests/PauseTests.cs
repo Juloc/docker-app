@@ -95,8 +95,9 @@ public class PauseTests
         engine.Clear();
 
         Assert.Equal("not_running", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/shop-api-1/confirm/pause", owner.Token), TestContext.Current.CancellationToken)));
-        Assert.Equal("protected", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/caddy-caddy-1/confirm/pause", owner.Token), TestContext.Current.CancellationToken)));
-        Assert.Equal("protected", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/docker-app-app-1/confirm/pause", owner.Token), TestContext.Current.CancellationToken)));
+        // the core asks first (decision 100): the page sends no yes, so no job is made and nothing is sent; the app itself is refused as a job
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await kit.Client.SendAsync(kit.Post("/containers/caddy-caddy-1/confirm/pause", owner.Token), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal("self_stop", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/docker-app-app-1/confirm/pause", owner.Token), TestContext.Current.CancellationToken)));
         Assert.Empty(engine.Writes());                                                              // nothing was sent to Docker
 
         // a person who may only read cannot, and a pause of a whole stack is no verb

@@ -13,7 +13,7 @@ public sealed record ComposeResult(string Code, int ExitCode, string Output, IRe
 }
 
 /// <summary>
-/// <c>docker compose</c> as a child process (decision 66): an argument list, never a shell line, so no text of a person becomes a command; <c>-p &lt;project&gt; -f &lt;file&gt;</c> and, where the stack has settings, <c>--env-file &lt;file&gt;</c>.
+/// <c>docker compose</c> as a child process (decision 66): an argument list, never a shell line, so no text of a person becomes a command; <c>-p &lt;project&gt; -f &lt;file&gt;</c> and, where the stack has settings, <c>--env-file &lt;file&gt;</c>. For a project that is not kept (decision 101) the files stay where they are: one <c>-f</c> for each and <c>--project-directory</c> (<see cref="InPlace"/>).
 /// The program is <c>DOCKER_CLI</c> (default <c>docker</c>). The child gets a small environment of its own (not the app's: the connection string of the database stays here): <c>PATH</c>, <c>HOME</c> and <c>DOCKER_CONFIG</c> in the data folder
 /// (where the owner puts the registry login), and <c>DOCKER_HOST</c> when <c>DOCKER_SOCKET</c> says another socket. Every command has a time limit; its output goes line by line to a callback (the job page shows it); nothing throws outward.
 /// The names are the caller's to check: a project is a stack name (<c>^[a-z0-9][a-z0-9_-]{0,62}</c>), a file is a path this app made.
@@ -60,12 +60,33 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
     public Task<ComposeResult> PsAsync(string project, string file, string? envFile, CancellationToken ct) =>
         RunAsync(project, file, envFile, ["ps", "--all", "--format", "json"], PsLimit, null, ct);
 
-    private async Task<ComposeResult> RunAsync(string project, string file, string? envFile, string[] command, TimeSpan limit, Action<string>? line, CancellationToken ct)
+    /// <summary>Where a project's files are read in place (decision 101): every config file it was started with and its working folder, all paths clean and absolute (<see cref="DockerApp.Adopt.ImportPaths.Clean"/>). Compose reads them, never writes.</summary>
+    public sealed record InPlace(IReadOnlyList<string> Files, string Directory);
+
+    /// <summary>The rendered file of a project in place (<c>config --format json --no-env-resolution</c>).</summary>
+    public Task<ComposeResult> ConfigAsync(string project, InPlace where, CancellationToken ct) =>
+        RunAsync(project, where.Files, where.Directory, null, ["config", "--format", "json", "--no-env-resolution"], ConfigLimit, null, ct);
+
+    public Task<ComposeResult> PullAsync(string project, InPlace where, Action<string>? line, CancellationToken ct) =>
+        RunAsync(project, where.Files, where.Directory, null, ["pull"], PullLimit, line, ct);
+
+    /// <summary><c>up -d</c> of a project in place; never <c>--remove-orphans</c>.</summary>
+    public Task<ComposeResult> UpAsync(string project, InPlace where, Action<string>? line, CancellationToken ct) =>
+        RunAsync(project, where.Files, where.Directory, null, ["up", "-d"], UpLimit, line, ct);
+
+    public Task<ComposeResult> DownAsync(string project, InPlace where, Action<string>? line, CancellationToken ct) =>
+        RunAsync(project, where.Files, where.Directory, null, ["down"], DownLimit, line, ct);
+
+    private Task<ComposeResult> RunAsync(string project, string file, string? envFile, string[] command, TimeSpan limit, Action<string>? line, CancellationToken ct) =>
+        RunAsync(project, [file], null, envFile, command, limit, line, ct);
+
+    private async Task<ComposeResult> RunAsync(string project, IReadOnlyList<string> files, string? projectDirectory, string? envFile, string[] command, TimeSpan limit, Action<string>? line, CancellationToken ct)
     {
         var start = new ProcessStartInfo(Program) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
         start.ArgumentList.Add("compose");
         start.ArgumentList.Add("-p"); start.ArgumentList.Add(project);
-        start.ArgumentList.Add("-f"); start.ArgumentList.Add(file);
+        foreach (var file in files) { start.ArgumentList.Add("-f"); start.ArgumentList.Add(file); }
+        if (projectDirectory is not null) { start.ArgumentList.Add("--project-directory"); start.ArgumentList.Add(projectDirectory); }
         if (envFile is not null) { start.ArgumentList.Add("--env-file"); start.ArgumentList.Add(envFile); }
         foreach (var word in command) start.ArgumentList.Add(word);
         Environment(start);

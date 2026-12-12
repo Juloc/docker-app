@@ -30,6 +30,7 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
         public required string Id, Scope, Verb, Target, Person;
         public required Actor Actor;
         public bool Copy = true, Internal;
+        public Asker By;
         public Guid? CopyId, CopyMade;
         public long? Freed;
         public IReadOnlyList<string>? Groups;
@@ -101,11 +102,14 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
             if (names.Count == 0) return (null, "not_found");
             stack = scope == "project" ? target : StackMath.FindContainer(view, target)?.Stack.Name is { } s && s != StackMath.Apps ? s : null;
         }
+        var by = new Asker(actor.Kind == "person", actor.Kind == "person" && spec.Confirmed);
+        // a question of the guard is answered before a job is made (the page asks, then calls again with Confirmed); every other refusal is the outcome of a job, with its lines in the history
+        if (scope is "container" or "project" && await docker.RefusalAsync(scope, verb, target, by, ct) is { } question && Guard.IsQuestion(question)) return (null, question);
         Job job;
         lock (_start)
         {
             if (Running is not null) return (null, "busy");
-            job = new Job { Id = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(), Scope = scope, Verb = verb, Target = target, Person = actor.Id, Actor = actor, Names = names, Started = time.GetUtcNow(), Steps = scope == "cleanup" ? ActionPlan.CleanupSteps(spec.Groups!) : ActionPlan.NewSteps(verb, spec.Copy), Copy = spec.Copy, Internal = spec.Internal, CopyId = spec.CopyId, Groups = spec.Groups, Label = label };
+            job = new Job { Id = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(), Scope = scope, Verb = verb, Target = target, Person = actor.Id, Actor = actor, Names = names, Started = time.GetUtcNow(), Steps = scope == "cleanup" ? ActionPlan.CleanupSteps(spec.Groups!) : ActionPlan.NewSteps(verb, spec.Copy), Copy = spec.Copy, Internal = spec.Internal, By = by, CopyId = spec.CopyId, Groups = spec.Groups, Label = label };
             _jobs[job.Id] = job;                              // taken before the line is written, so a second press finds it busy
         }
         var person = actor.Id;
@@ -153,7 +157,7 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
         try
         {
             if (ActionPlan.IsStorage(job.Scope, job.Verb)) { await RunStorageAsync(job, stop); return; }
-            var answer = await docker.ActAsync(job.Scope, job.Verb, job.Target, p => Progress(job, p), stop);
+            var answer = await docker.ActAsync(job.Scope, job.Verb, job.Target, p => Progress(job, p), stop, job.By);
             if (!answer.Ok) { Fail(job, answer.Code); return; }
             var failed = answer.Failed;
             lock (job.Gate) job.Steps = ActionPlan.Finish(job.Steps, failed, job.Names);
@@ -178,7 +182,7 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
     private async Task RunStorageAsync(Job job, CancellationToken stop)
     {
         StorageResult result;
-        if (job.Scope == "container") result = new((await storage.RemoveContainerAsync(job.Target, p => Progress(job, p), stop)).Code);
+        if (job.Scope == "container") result = new((await storage.RemoveContainerAsync(job.Target, p => Progress(job, p), stop, job.By)).Code);
         else if (job.Scope == "image") result = job.Verb == "pull" ? await storage.PullImageAsync(job.Target, p => Progress(job, p), stop) : await storage.RemoveImageAsync(job.Target, p => Progress(job, p), stop);
         else if (job.Scope == "network") result = job.Verb == "create" ? await storage.CreateNetworkAsync(job.Target, job.Internal, p => Progress(job, p), stop) : await storage.RemoveNetworkAsync(job.Target, p => Progress(job, p), stop);
         else if (job.Scope == "cleanup")
