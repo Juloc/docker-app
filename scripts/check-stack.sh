@@ -32,15 +32,15 @@ for s in $(awk '/^  [a-z0-9_-]+:/ { n = $1; sub(/:.*/, "", n); print n }' "$f" |
 done
 service app | grep -qE '^\s+- /var/run/docker.sock:/var/run/docker.sock$' || bad SEC-01 "the app does not mount the Docker socket"
 service app | grep -qE '^\s+group_add: \["999"\]$' || bad SEC-01 "the app's group is not the docker group's"
-# nothing else of the host is mounted into the app (the stacks' files and the registry login live in the data volume), except the stack folders to be taken over (decision 68): each READ ONLY at /import/<n>, and the backup folder (decision 69) at /backup, once
-[ "$(service app | grep -E '^\s+- /' | grep -cvE '^\s+- /var/run/docker.sock:/var/run/docker.sock$|^\s+- /[A-Za-z0-9_./-]+:/import/[0-9]+:ro$|^\s+- /[A-Za-z0-9_./-]+:/backup$')" -eq 0 ] || bad SEC-01 "the app mounts a path of the host besides the Docker socket, read only stack folders at /import/<n> and the backup folder at /backup"
+# nothing else of the host is mounted into the app (the stacks' files and the registry login live in the data volume), except the stack folders to be taken over (decision 68): each READ ONLY at /import/<n> or at its own path (/x:/x:ro, so compose runs in place, decision 101), and the backup folder (decision 69) at /backup, once
+[ "$(service app | grep -E '^\s+- /' | grep -vE '^\s+- /var/run/docker.sock:/var/run/docker.sock$|^\s+- /[A-Za-z0-9_./-]+:/import/[0-9]+:ro$|^\s+- /[A-Za-z0-9_./-]+:/backup$' | sed -E 's/^\s+- //' | awk -F: '!($1 == $2 && $3 == "ro")' | grep -c .)" -eq 0 ] || bad SEC-01 "the app mounts a path of the host besides the Docker socket, read only stack folders at /import/<n> and the backup folder at /backup"
 [ "$(service app | grep -cE '^\s+- /[A-Za-z0-9_./-]+:/backup$')" -le 1 ] || bad SEC-01 "the backup folder is mounted more than once"
 service app | grep -qE ':/backup$' && ! service app | grep -qE 'DOCKER_BACKUP_DIR: "/backup"' && bad OPS-02 "the backup folder is mounted but DOCKER_BACKUP_DIR does not name it"
 ! service app | grep -E '^\s+- /' | grep -E ':/import/' | grep -qvE ':ro$' || bad SEC-01 "a stack folder is not mounted read only"
 [ "$(service app | grep -cE '^\s+- /var/run/docker.sock:')" -eq 1 ] || bad SEC-01 "the app does not mount the Docker socket once"
 roots="$(service app | sed -n 's|^\s*DOCKER_IMPORT_ROOTS: "\(.*\)"$|\1|p')"
-mounts="$(service app | sed -n 's|^\s*- /[^:]*:\(/import/[0-9]*\):ro$|\1|p' | sort)"
-named="$(printf '%s' "$roots" | tr ',' '\n' | sed -n 's|^[^=]*=\(/import/[0-9]*\)$|\1|p' | sort)"
+mounts="$( { service app | sed -n 's|^\s*- /[^:]*:\(/import/[0-9]*\):ro$|\1|p'; service app | sed -E -n 's|^\s*- (/[A-Za-z0-9_./-]+):(/[A-Za-z0-9_./-]+):ro$|\1 \2|p' | awk '$1 == $2 { print $2 }'; } | sort)"
+named="$(printf '%s' "$roots" | tr ',' '\n' | awk -F= '$2 ~ /^\/import\/[0-9]+$/ || $1 == $2 { print $2 }' | sort)"
 [ "$mounts" = "$named" ] || bad SEC-01 "DOCKER_IMPORT_ROOTS and the read only mounts at /import/<n> do not name the same folders"
 ! service db | grep -qE 'docker.sock' || bad SEC-01 "the database mounts the Docker socket"
 [ "$(top volumes | grep -cE '^  [a-z0-9_-]+:$')" -le 2 ] || bad OPS-01 "the stack file has more than two volumes (data and db)"
