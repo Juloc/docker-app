@@ -27,7 +27,7 @@ const setOpen = async (block, open) => {
       here.searchParams.delete('sheet');
       const url = new URL(kids.dataset.kids, location.href);
       url.searchParams.set('h', here.pathname + here.search);
-      const res = await fetch(url, { headers: { Accept: 'text/html' }, credentials: 'same-origin' });
+      const res = await fetch(url, { headers: { 'X-Base-Part': '1', Accept: 'text/html' }, credentials: 'same-origin' });
       if (res.ok) kids.replaceChildren(fragment(await res.text()));
     } catch { /* the chevron's link still works */ }
   }
@@ -63,7 +63,7 @@ async function openSheet(key) {
   url.searchParams.set('s', key);
   url.searchParams.set('h', here.pathname + here.search);
   try {
-    const res = await fetch(url, { headers: { Accept: 'text/html' }, credentials: 'same-origin' });
+    const res = await fetch(url, { headers: { 'X-Base-Part': '1', Accept: 'text/html' }, credentials: 'same-origin' });
     if (!res.ok) { location.href = new URL('?sheet=' + encodeURIComponent(key), here); return; }
     closeSheet();
     sheet = document.createElement('div');

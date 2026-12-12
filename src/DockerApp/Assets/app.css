@@ -515,7 +515,8 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .stk-facts > div:last-child { border: 0; }
 .stk-facts dt { color: var(--text-2); }
 .stk-facts dd { margin: 0; font-weight: 600; text-align: right; }
-@media (min-width: 640px) { .stk-sheet { max-width: 560px; inset: auto auto 50% 50%; transform: translate(-50%, 50%); border-radius: var(--r-xl); } }
+/* wide: a dialog in the middle, fully inside the window (head with name and close always visible); a phone keeps the bottom sheet */
+@media (min-width: 640px) { .stk-sheet { inset: 0; margin: auto; width: min(560px, calc(100% - 32px)); height: fit-content; max-height: calc(100dvh - 32px); border-radius: var(--r-xl); } }
 @media (min-width: 640px) { body:has(.stk) .shell > .pill { display: none; } }
 /* a phone: the same cells as cards (the approved mockup) */
 @media (max-width: 639px) {
