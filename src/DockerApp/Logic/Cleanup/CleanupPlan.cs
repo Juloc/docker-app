@@ -24,10 +24,14 @@ public static class CleanupPlan
     /// What a clean-up would remove. <paramref name="usedByMachine"/> is the images the containers of the last look at the machine use: when it is given, an image is unused by the SAME rule the Images page shows (no container uses it), so
     /// the two pages agree (user test F38); without it the engine's own count of the disk usage decides.
     /// </summary>
-    public static CleanupView Preview(DiskUsage df, IReadOnlySet<string> visible, IReadOnlySet<string> adopted, IReadOnlySet<string> shielded, IReadOnlySet<string>? usedByMachine = null)
+    public static CleanupView Preview(DiskUsage df, IReadOnlySet<string> visible, IReadOnlySet<string> adopted, IReadOnlySet<string> shielded, IReadOnlySet<string>? usedByMachine = null, IReadOnlyList<ImageFacts>? imageList = null)
     {
         var used = usedByMachine ?? df.Containers.Select(c => c.ImageId).OfType<string>().ToHashSet();
-        var images = df.Images.Where(i => (usedByMachine is not null || i.Containers <= 0) && !used.Contains(i.Id))
+        // the images of the Images page (the same list and the same rule), when the machine has been looked at; else the engine's disk usage
+        var candidates = imageList is not null && usedByMachine is not null
+            ? imageList.Select(i => new DfImage(i.Id, i.Tags, i.Size, 0)).ToList()
+            : [.. df.Images];
+        var images = candidates.Where(i => (usedByMachine is not null || i.Containers <= 0) && !used.Contains(i.Id))
             .Select(i => new CleanupImage(i.Id, i.Tags.Count > 0 ? i.Tags[0] : ShortId(i.Id), Math.Max(0, i.Size), i.Tags.Count == 0, i.Tags))
             .OrderByDescending(i => i.Size).ThenBy(i => i.Name, StringComparer.Ordinal).ToList();
         var stopped = df.Containers.Where(c => Stopped(c.State) && visible.Contains(c.Name) && !DockerApp.Machine.Protection.Covers(shielded, c.Name, c.Stack))

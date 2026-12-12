@@ -14,13 +14,16 @@ public sealed class SettingsPage : Page
 {
     public override ValueTask Load(PageContext c)
     {
-        c.Redirect(c.Allows(BasePermissions.Settings) ? "/settings/updates" : "/account");
+        if (!c.Allows(BasePermissions.Settings)) c.Redirect("/account");
         return ValueTask.CompletedTask;
     }
 
     public override void Define(PageBody page)
     {
         page.Title("settings.title").Layout("narrow dk-settings");
+        // the app's own first settings page (the foot place) is no "area" of the base's list: it stands first, as in the wide side menu
+        page.Add(new El(Tag.Nav, new El(Tag.A,
+            new El(Tag.Span, new Icon("sliders")).Class("area-mark"), new El(Tag.Span, new El(Tag.B, new T("upd.settings.title"))).Class("area-text"), new Icon("right")).Class("area-item").Set(Attr.Href, "/settings/updates")).Class("area-list"));
         page.Add(new SettingsAreas());
     }
 }

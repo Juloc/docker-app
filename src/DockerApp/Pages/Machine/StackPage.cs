@@ -185,7 +185,7 @@ public sealed class StackConfirmPage(ReadStackDetail read, StartAction start, Up
     }
 
     public override void Define(PageBody page) =>
-        page.Title("confirm." + _verb + ".title").AddDialog(new ConfirmDialog("confirm." + _verb + ".title", [new Muted(new TWith("confirm." + _verb + ".stack", "name", _name))], _verb == "down" ? "sk.act.down" : _verb == "forget" ? "sk.act.forget" : _verb == "update" ? "sk.act.update" : "act." + _verb,
+        page.Title("confirm." + _verb + ".title").Back("/stacks").AddDialog(new ConfirmDialog("confirm." + _verb + ".title", [new Muted(new TWith("confirm." + _verb + ".stack", "name", _name))], _verb == "down" ? "sk.act.down" : _verb == "forget" ? "sk.act.forget" : _verb == "update" ? "sk.act.update" : "act." + _verb,
             "/stacks/" + _name + "/confirm/" + _verb, "/stacks", danger: _verb is "stop" or "down" or "forget", icon: _verb == "stop" ? "power" : _verb is "down" or "forget" ? Ic.Trash : _verb == "update" ? "download" : Ic.Refresh));
 }
 

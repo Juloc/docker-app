@@ -22,7 +22,7 @@ public sealed class CleanupDesk(DockerAccess docker, MachineSnapshot machine, Np
     {
         var df = await docker.DiskUsageAsync(ct);
         if (!df.Ok) return CleanupView.NotRead with { Error = df.Code };
-        return CleanupPlan.Preview(df.Value!, VisibleNames(), adopted, docker.Shielded(machine.Current), UsedImages());
+        return CleanupPlan.Preview(df.Value!, VisibleNames(), adopted, docker.Shielded(machine.Current), UsedImages(), machine.Current.Storage?.ImageList);
     }
 
     private HashSet<string> VisibleNames() => [.. machine.Current.Stacks.SelectMany(s => s.Containers.Select(c => c.Name))];
@@ -52,7 +52,7 @@ public sealed class CleanupDesk(DockerAccess docker, MachineSnapshot machine, Np
         catch (NpgsqlException e) { dbError = e; adopted = []; }
         // a database that cannot answer means "which stacks are kept" is not known: the containers of stacks are not removed then (fail closed)
         if (dbError is not null) { log.LogError(dbError, "The stacks of the app could not be read, so no container is removed by the clean-up"); groups = [.. groups.Where(g => g is not (CleanupPlan.Containers or CleanupPlan.Stacked))]; }
-        var view = CleanupPlan.Preview(before.Value!, VisibleNames(), adopted, docker.Shielded(machine.Current), UsedImages());
+        var view = CleanupPlan.Preview(before.Value!, VisibleNames(), adopted, docker.Shielded(machine.Current), UsedImages(), machine.Current.Storage?.ImageList);
         var (images, containers) = CleanupPlan.Selected(view, groups);
         long freedContainers = 0, freedCache = 0;
         int removed = 0, skipped = 0;

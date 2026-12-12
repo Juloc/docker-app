@@ -46,7 +46,7 @@ public sealed class ContainersPage(ReadContainers read) : Page
     [
         new LinkButton("/updates", "stacks.updates_check", ButtonKind.Quiet) { IconName = Ic.Refresh },
         new LinkButton("/updates/run", "stacks.updates_all", ButtonKind.Quiet) { IconName = "up" },
-        new LinkButton("/cleanup", "cleanup.link", ButtonKind.Primary) { IconName = "trash" },
+        new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = "trash" },
     ];
 }
 

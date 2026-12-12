@@ -161,7 +161,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
         }
         var intro = f.Why is not null ? new Notice("info", new T("edit.text_only"), new Text(" "), new T("edit.why." + f.Why)) : (IComponent)new Text("");
         var box = new El(Tag.Section,
-            new El(Tag.Div, new El(Tag.Span, new TWith("edit.file_of", "version", f.Row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)))).Class("dk-dpanel-h"),
+            new El(Tag.Div, new El(Tag.Span, f.Kept ? (IComponent)new TWith("edit.file_of", "version", f.Row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)) : new T("edit.file_running"))).Class("dk-dpanel-h"),
             new El(Tag.Div,
                 new Form("/stacks/" + _name + "/edit?tab=text", basis, new FormControl("compose", "edit.text_label", Form, ControlKind.Multiline, NewVersion.MaxCompose, _draft ?? f.Compose).LabelHidden().Hint("edit.text_hint")) { Id = "edit-text" }).Class("dk-pad").Class("dk-edit").Class("dk-text")).Class("panel");
         _pill = [cancel, new Button("edit.check", ButtonKind.Primary) { FormId = "edit-text", IconName = "check", Name = "do", Value = "check_text" }];
