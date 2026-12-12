@@ -37,7 +37,7 @@ public sealed class TerminalPage(ReadTerminalPage read) : Page
             page.Add(new WorkspaceLinks([new WorkspaceLink(back, new T("term.back"))]));
             return;
         }
-        page.Add(new WorkspaceStart(Workspace.Terminal, links: [new WorkspaceLink(back, new T("term.back")), new WorkspaceLink("/containers/" + _name + "?tab=logs", new T("container.tab_logs")), new WorkspaceLink("/history", new T("nav.history"))]));
+        page.Add(new WorkspaceStart(Workspace.Terminal, links: [new WorkspaceLink(back, new T("term.back")), new WorkspaceLink("/logs?c=" + Uri.EscapeDataString(_name), new T("container.tab_logs")), new WorkspaceLink("/history", new T("nav.history"))]));
         page.Add(new TerminalScreen(_name));
     }
 }

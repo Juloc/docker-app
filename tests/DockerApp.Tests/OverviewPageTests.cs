@@ -150,6 +150,29 @@ public partial class OverviewPageTests
     }
 
     [Fact]
+    public async Task Every_logs_button_leads_to_the_one_logs_view_with_the_containers_chosen()
+    {
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+
+        foreach (var url in new[] { "/stacks?open=demo", "/stacks?open=demo&sheet=s%3Ademo", "/stacks?open=demo&sheet=c%3Ademo-web-1", "/stacks/demo", "/containers", "/containers/demo-web-1", "/containers/demo-web-1/terminal", "/parts/stacks-list/demo?h=%2Fstacks" })
+        {
+            var (html, response) = await GetAsync(kit, url, owner.Token);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.DoesNotContain("?tab=logs", html);                          // the container page's Logs tab is gone: no button leads to it
+        }
+        var (stack, _) = await GetAsync(kit, "/stacks/demo", owner.Token);
+        Assert.Matches(@"href=""/logs\?c=demo-[a-z0-9-]+(&amp;c=demo-[a-z0-9-]+)*""", stack);   // a stack's Logs: its containers chosen
+        var (one, oneResponse) = await GetAsync(kit, "/logs?c=demo-web-1", owner.Token);
+        Assert.Equal(HttpStatusCode.OK, oneResponse.StatusCode);
+        Assert.Contains("<b-log", one);
+        var (several, _) = await GetAsync(kit, "/logs?c=demo-web-1&c=demo-db-1", owner.Token);
+        Assert.Contains("dk-logs-pick", several);                                                  // the same page, the choice made
+    }
+
+    [Fact]
     public async Task A_look_that_failed_says_so_and_the_pages_still_answer()
     {
         await using var engine = new FakeEngine();
