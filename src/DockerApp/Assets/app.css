@@ -649,3 +649,4 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .stk-tabs a { padding: 9px 14px; font-size: 14px; font-weight: 600; color: var(--text-2); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .stk-tabs a.on { color: var(--text); border-bottom-color: var(--text); }
 .stk-sgrid a, .stk-pa, .stk-chips a, .stk-group a, .stk-chip, .stk-acts a { text-decoration: none; }
+.stk-pt .dot.ok { background: var(--ok); } .stk-pt .dot.warn { background: var(--warn); } .stk-pt .dot.bad { background: var(--danger); }
