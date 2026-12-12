@@ -36,6 +36,7 @@
 # containers, images and volumes (slice 1b), as they look when Docker does not answer; with containers in them they are walked by the tests (ContainerPageTests) and by dev/demo.sh
 /containers
 /containers?f=look&q=demo
+/containers?sheet=c%3Ademo-web-1
 /images
 /images?q=postgres
 /more
@@ -49,6 +50,7 @@
 /history
 /history?f=actions
 /history?f=errors
+/stacks/demo
 /stacks/demo?tab=history
 /volumes/orphan/confirm/delete
 /containers/shop-api-1/confirm/remove
@@ -88,6 +90,7 @@
 /updates
 /updates/run
 /updates/runs/0000000000000000000000000000000a
+/updates?edit=window
 /settings/updates
 # events (slice 7): the settings page (what waits for JulOS, which kinds send a message) and the address of the button "Seen", which leads back to the first page when it is opened without a form; the open events show on the first page and the stack page of "demo" and the events on /history (walked above)
 /settings/events

@@ -6,7 +6,7 @@ Version **0.2.0-dev.12** on `dev` (base 2.0.0-dev.59, graphite accent). Work not
 
 - Menu is Docker-native (Stacks, Containers, Images, Volumes, Networks, then Updates, Logs, Schedules, History, Databases); `/` leads to `/stacks`. Decisions 110 to 115.
 - `/stacks` is one grid for desktop and phone: strip, chips (state and tags), group by tag, rows that fold open (`?open=a,b`), a sheet for the "..." menu (`?sheet=s:name` or `c:name`). Code: `Pages/Machine/StacksList.cs`, `StacksList.js`, `Logic/Machine/StackRules.cs`.
-- A stack's page is the head plus Compose, Env (editor), Versions, History; containers are on the list.
+- A stack's page opens on its overview (containers, facts); tabs Overview, Compose, Env (editor), Versions, History; its head and the sheet show the same actions (decisions 125, 126). The container's "..." is the same sheet, its page is Settings (128), logs are one view (129), the update window is edited on /updates (127), the lists have an Updates chip and no check button (130). Open: C10 (the adopt page) is NOT moved, see docs/USER-TEST-2026-12-12.md.
 - The button is the confirmation; only a core stop and any Down ask once. Waits for branch `all-stacks` (`Confirmed`, `OwnOf`, `ForgetStack`); stopgap `DockerAccess.SelfNames`.
 - Gone with the old overview: the briefing lines ("needs a look") are on no page now; `BriefingBuild` stays as pure logic. Not done: stack Pull, Down verb, Vergessen, file path in the foot line.
 
