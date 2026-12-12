@@ -79,7 +79,7 @@ public sealed class InstallDesk(CatalogFile catalog, SharedDb shared, DatabaseSn
         var live = machine.Current.Stacks.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
         bool Has(string app) => installed.Contains(app) || live.Contains(app);
         return new CatalogList([.. data.Installs.Select(i => new CatalogApp(i.AppId, i.Label, data.InstallVersion(i.AppId, now)?.Version, Has(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
-            InstallRules.Blocker(data, i, Has(i.AppId), dbOk, now), data.IsSystem(i.AppId))).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
+            InstallRules.Blocker(data, i, Has(i.AppId), dbOk, now), data.IsMarked(i.AppId))).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
     }
 
     /// <summary>Caddy's proposal for an app's address with the catalog's defaults for it (decision 79). Without a key for Caddy there is no proposal and no guess: <c>caddy_not_connected</c>.</summary>
