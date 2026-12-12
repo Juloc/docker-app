@@ -39,7 +39,6 @@
 /containers?sheet=c%3Ademo-web-1
 /images
 /images?q=postgres
-/more
 /volumes
 /volumes?q=data
 /container/demo-web-1

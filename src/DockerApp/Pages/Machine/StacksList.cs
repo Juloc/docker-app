@@ -349,10 +349,10 @@ public static class StacksMarkup
         }
         else { h.Open(Tag.H1); h.Class("stk-h1"); h.Text(name); h.Close(Tag.H1); }
         h.Close(Tag.Div);
-        // the same actions in the same order as the "..." sheet of the list (owner's C1): one set, written by one place
+        // the same actions in the same order as the "..." sheet of the list (owner's C1): one set, written by one place; Compose, Env and Versions are this page's tabs, so the head leaves them out (never two ways on one page)
         h.Open(Tag.Div); h.Class("stk-pa-row");
         if (line is { } l)
-            foreach (var a in StackRules.StackActions(l, canWrite)) Act(ref h, a, l, null, "stk-ha", true, null, here);
+            foreach (var a in StackRules.StackActions(l, canWrite).Where(a => a.Act is not (RowAct.Compose or RowAct.Env or RowAct.Versions))) Act(ref h, a, l, null, "stk-ha", true, null, here);
         h.Close(Tag.Div);
         h.Open(Tag.Nav); h.Class("stk-tabs"); h.AttrT(Attr.AriaLabel, "stack.tabs");
         TabLink(ref h, tab, "sk.tab.overview", here, "overview");

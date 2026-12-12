@@ -44,7 +44,7 @@ public static class DockerAppHost
         Places =
         [
             // the menu is Docker-native (owner's decision 11 Dec 2026): what runs (stacks, containers, images, volumes, networks), then what is done with it; the first page is the stacks (the old briefing is gone, its numbers are the strip of /stacks)
-            new("/stacks", "nav.stacks", "list", "docker.read"),
+            new("/stacks", "nav.stacks", "list", "docker.read", Also: ["/adopt"]),
             new("/containers", "nav.containers", "cpu", "docker.read"),
             new("/images", "nav.images", "file", "docker.read"),
             new("/volumes", "nav.volumes", "disk", "docker.read"),
@@ -57,9 +57,7 @@ public static class DockerAppHost
             new("/schedules", "nav.schedules", "calendar", "docker.read"),
             new("/history", "nav.history", "clock", "docker.read"),
             new("/databases", "nav.databases", "database", "docker.read"),
-            // the phone's bar is five places (app.css keeps those five and fits them); this one leads to the rest and stays out of the wide screen's side list
-            // Also: the pages reached through it, so the phone's bar marks "More" on them (the longest path wins).
-            new("/more", "nav.more", "more", "docker.read", Also: ["/adopt"]),
+            // the phone's bar is the base's: four places and its "More" menu with the rest (base 2.0.0-dev.70, decision 477); the app's own /more page is gone (owner's C8)
             // Settings (UI-RULES B3, B6, decision 423): the foot place is the events' settings, the first of the app's own areas (/settings leads here, so no area is listed twice); the other areas stand in the settings menu
             // under the app's own group, before System and Me. The update window is no area any more: its card on the Updates page is the one place (owner's C5, decision 127).
             new("/settings/events", "settings.title", "sliders", BasePermissions.Settings, Foot: true, Also: ["/settings"]),

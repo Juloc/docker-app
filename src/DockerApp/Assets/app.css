@@ -83,26 +83,14 @@
   .dk-grid > .dk-first { order: -1; }
   .dk-first > .dk-decide { order: -1; }
 }
-/* the bottom bar of a phone is a fixed set of five on every page (the base's pill shows every place and scrolls to the current one, so its set changed from page to page); the rest is on /more.
-   The wide screen's side list keeps every place but "More". STOPGAP: the base has no place that only a phone shows. */
 @media (max-width: 899px) {
-  .shell-tabs .tab:not([data-nav="/stacks"], [data-nav="/containers"], [data-nav="/images"], [data-nav="/volumes"], [data-nav="/more"]) { display: none; }
-  /* the base fades and pads a row of more than five places (it swipes); here exactly five stay, so the row has no soft edge and no extra room (UI-06: nothing cut off) */
-  .shell-tabs.many .tabs-scroll { padding-inline: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
-}
-@media (max-width: 899px) {
-  /* a page whose own place the bar hides (History, Settings, Images, ...) is marked on "More" like the bar's own current place (the filled pill, dark and light alike; decisions 80, 81) */
-  .shell-tabs:has(.tab[aria-current="page"]:not([data-nav="/stacks"], [data-nav="/containers"], [data-nav="/images"], [data-nav="/volumes"], [data-nav="/more"])) .tab[data-nav="/more"] { border: 0; background: var(--accent-fill); color: var(--on-accent); font-weight: 600; box-shadow: var(--shadow-btn-go); }
-}
-@media (max-width: 899px) {
-  /* the labels the base writes but hides in the pill: shown under the icons. The five places share the room the page's actions leave (up to 62 px each), so a page with the "+" and "..." never lays them over a place */
+  /* the labels the base writes but hides in the pill: shown under the icons. The four places and "More" share the room the page's actions leave (up to 62 px each), so a page with the "+" and "..." never lays them over a place */
   .pill .tab { flex: 1 1 0; min-width: 0; max-width: 62px; width: auto; height: 54px; align-content: center; gap: 1px; }
   .pill .tab-pill { height: 24px; }
   .pill-act { margin-left: 0; padding-left: 4px; gap: 2px; }
   .pill-act .btn { width: 40px; min-width: 40px; min-height: 40px; }
   .pill .tab > span:last-child { position: static; width: auto; height: auto; margin: 0; clip-path: none; max-width: 100%; font-size: 9.5px; line-height: 1.2; text-overflow: ellipsis; }
 }
-@media (min-width: 900px) { .side .nav-item[href="/more"] { display: none; } }
 .dk-bar .chips.swipe { flex-wrap: wrap; overflow: visible; padding: 0; margin: 0; -webkit-mask-image: none; mask-image: none; }
 
 /* a slim banner over the dashboard: one line with its button */
@@ -654,8 +642,9 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .stk-ha { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 999px; border: 0; font: inherit; font-size: 13px; font-weight: 600; background: var(--surface-2); color: var(--text); text-decoration: none; cursor: pointer; }
 .stk-ha .icon { width: 16px; height: 16px; }
 .stk-ha[aria-disabled="true"], .stk-ha.off { opacity: 0.4; cursor: default; }
-.stk-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--hair); }
-.stk-tabs a { padding: 9px 14px; font-size: 14px; font-weight: 600; color: var(--text-2); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.stk-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--hair); overflow-x: auto; scrollbar-width: none; }
+.stk-tabs a { white-space: nowrap; flex: none; padding: 9px 14px; font-size: 14px; font-weight: 600; color: var(--text-2); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+@media (max-width: 639px) { .stk-tabs a { padding: 9px 10px; } }
 .stk-tabs a.on { color: var(--text); border-bottom-color: var(--text); }
 .stk-sgrid a, .stk-pa, .stk-chips a, .stk-group a, .stk-chip, .stk-acts a { text-decoration: none; }
 .stk-pt .dot.ok { background: var(--ok); } .stk-pt .dot.warn { background: var(--warn); } .stk-pt .dot.bad { background: var(--danger); }

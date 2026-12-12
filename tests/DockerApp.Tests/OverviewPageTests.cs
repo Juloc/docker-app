@@ -146,7 +146,11 @@ public partial class OverviewPageTests
         var inSheet = ButtonsOf(sheet, "stk-sgrid");
         var inHead = ButtonsOf(page, "stk-pa-row");
         Assert.True(inSheet.Length > 6, "the sheet has the whole set");
-        Assert.Equal(inSheet, inHead.Take(inSheet.Length).ToArray());
+        // the page's own tabs (Compose, Env, Versions) are not repeated in its head: the rest is the sheet's set in the sheet's order
+        string[] tabs = ["Compose", "Env", "Versionen"];
+        var expected = inSheet.Where(b => !tabs.Contains(b)).ToArray();
+        Assert.Equal(expected, inHead.Take(expected.Length).ToArray());
+        Assert.DoesNotContain(inHead, b => tabs.Contains(b));
     }
 
     [Fact]
