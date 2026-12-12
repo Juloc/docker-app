@@ -65,7 +65,7 @@ public sealed partial class InstallConfirmPage(ReadInstallPlan read, StartInstal
             if (!Label().IsMatch(label)) { var v = new Validator(); v.Fail("label", Validator.NotValid); return Failed(v.Error!); }
             host = label + "." + domain;
         }
-        var result = await c.Run(start, new InstallInput(_app, host, form.Get("reach"), form.Get("guard") == "1", form.Get("allow") == "1"));
+        var result = await c.Run(start, new InstallInput(_app, host, InstallRules.Asked(form.Get("reach")), form.Get("guard") == "1", form.Get("allow") == "1"));
         return result.Ok ? PageResult.Redirect("/installs/" + result.Value.Id, "install.started") : Failed(result.Error!);
     }
 
@@ -162,7 +162,7 @@ public sealed class InstallAnswerPage(ReadInstall read, AnswerInstall answer) : 
     {
         var id = c.Route("id") ?? "";
         var no = form.Get("do") is "no" or "none";
-        var result = await c.Run(answer, new InstallAnswer(id, no ? null : form.Get("host").Trim().ToLowerInvariant(), form.Get("do") == "none" ? "none" : form.Get("reach"), form.Get("guard") == "1", form.Get("do") == "yes"));
+        var result = await c.Run(answer, new InstallAnswer(id, no ? null : form.Get("host").Trim().ToLowerInvariant(), form.Get("do") == "none" ? "none" : InstallRules.Asked(form.Get("reach")), form.Get("guard") == "1", form.Get("do") == "yes"));
         return result.Ok ? PageResult.Redirect("/installs/" + id, "install.answered") : Failed(result.Error!);
     }
 
