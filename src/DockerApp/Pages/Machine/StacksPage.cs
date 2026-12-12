@@ -117,6 +117,15 @@ public sealed class StacksPage(ReadOverview read) : Page
         h.Close(Tag.Span);
         if (_canWrite) { new LinkButton("/updates", "stacks.updates_check", ButtonKind.Primary) { IconName = "download" }.Write(ref h); }
         h.Close(Tag.Div);
+        // a phone has no floating bar here: the same three places as one small row under the head (CSS shows it under 640 px only)
+        if (_canWrite)
+        {
+            h.Open(Tag.Div); h.Class("stk-qa");
+            new LinkButton("/install", "stacks.install", ButtonKind.Quiet) { IconName = "download" }.Write(ref h);
+            new LinkButton("/updates/run", "stacks.updates_all", ButtonKind.Quiet) { IconName = "up" }.Write(ref h);
+            new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = "trash" }.Write(ref h);
+            h.Close(Tag.Div);
+        }
     }
 
     private void Strip(ref Html h, StackCounts counts)

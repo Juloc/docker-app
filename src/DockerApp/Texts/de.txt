@@ -278,8 +278,6 @@ aitool.restart_container.text = Stoppt und startet einen Container, der nicht ge
 # die neuen Seiten (Übersicht, Stacks, ein Stack)
 nav.overview = Übersicht
 nav.stacks = Stacks
-overview.title = Übersicht
-overview.sub = Was auf dieser Maschine läuft, auf einen Blick.
 stacks.title = Stacks
 stacks.sub = Was auf dieser Maschine als Stack läuft.
 stacks.label = Stacks
@@ -657,7 +655,7 @@ aitool.restore_volume_copy.text = Legt ein gelöschtes Volume aus seiner Kopie w
 err.copy_required = Ohne Kopie kann nur eine Person löschen.
 
 # Teil 3b: Images, Aufräumen, mehrere auf einmal (Entscheidung 70)
-act.pull = Holen
+act.pull = Pull
 act.copy = Kopie machen
 cleanup.link = Aufräumen
 cleanup.title = Aufräumen
@@ -1798,3 +1796,4 @@ confirm.update.title = Core-Stack aktualisieren?
 confirm.update.stack = {name} gehört zum Kern. Seine Container werden mit den neuen Images neu gemacht.
 confirm.forget.title = Diesen Stack vergessen?
 confirm.forget.stack = Die App löscht ihre Datei und die Versionen von {name}. Der Verlauf bleibt. Der Stack hat keinen Container mehr.
+install.system = System
