@@ -145,9 +145,11 @@ public static class UpdatesBodies
         Empty = new Card(null, new El(Tag.P, new T("upd.done_none")).Class("muted")),
     };
 
-    public static IComponent Side(UpdatesView v)
+    public static IComponent Side(UpdatesView v, IComponent? editor = null, bool canEdit = false)
     {
         var w = v.Window;
+        // the card of the window opens in place to edit (owner's C5): the form takes its place, with a way back
+        if (editor is not null) return new El(Tag.Div, new El(Tag.Div, editor, new LinkButton("/updates", "common.cancel", ButtonKind.Quiet) { IconName = "x" }).Class("stack"), Core(v)).Class("stack");
         var window = new El(Tag.Section, KitParts.Title(new T("upd.window")), new Sequence().Add(
             KitParts.Kv(new T("upd.k.window"), new T(w.On ? "upd.on" : "upd.off")))).Class("card").Class("pad").Class("stack").Class("s");
         if (w.On)
@@ -160,12 +162,13 @@ public static class UpdatesBodies
         window.Add(KitParts.Kv(new T("upd.k.before"), new T("upd.always_copy")));
         window.Add(KitParts.Kv(new T("upd.k.after"), new T("upd.way_back")));
         window.Add(new El(Tag.P, new T(w.On ? "upd.window_on_text" : "upd.window_off_text")).Class("field-hint"));
-        window.Add(new LinkButton("/settings/updates", "upd.change", ButtonKind.Tonal));
-        var core = new El(Tag.Section, KitParts.Title(new T("upd.core")),
-            KitParts.Kv(new T("upd.k.julos"), new T(!v.JulosKnown ? "upd.julos.unknown" : v.JulosInUse ? "upd.julos.in_use" : "upd.julos.free")),
-            new El(Tag.P, new T("upd.core_text")).Class("field-hint")).Class("card").Class("pad").Class("stack").Class("s");
-        return new El(Tag.Div, window, core).Class("stack");
+        if (canEdit) window.Add(new LinkButton("/updates?edit=window", "upd.change", ButtonKind.Tonal));
+        return new El(Tag.Div, window, Core(v)).Class("stack");
     }
+
+    private static IComponent Core(UpdatesView v) => new El(Tag.Section, KitParts.Title(new T("upd.core")),
+        KitParts.Kv(new T("upd.k.julos"), new T(!v.JulosKnown ? "upd.julos.unknown" : v.JulosInUse ? "upd.julos.in_use" : "upd.julos.free")),
+        new El(Tag.P, new T("upd.core_text")).Class("field-hint")).Class("card").Class("pad").Class("stack").Class("s");
 
     private static string DayWord(WindowSettings w) => UpdateRules.DayWords.FirstOrDefault(word => word != "all" && UpdateRules.DaysOf(word).SetEquals(w.Days)) ?? "all";
 

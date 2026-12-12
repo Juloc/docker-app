@@ -1266,7 +1266,6 @@ upd.err.no_space = There is not enough free disk space.
 upd.err.julos_in_use = JulOS is in use: waits for the next night.
 upd.err.no_request_folder = The request for the core program could not be written.
 upd.err.other = The update failed.
-upd.settings.title = Update window
 upd.settings.card = Automatic updates
 upd.set.on = Update by itself in the window
 upd.set.on_hint = With a copy first and a way back.

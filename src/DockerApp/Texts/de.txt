@@ -1266,7 +1266,6 @@ upd.err.no_space = Es ist nicht genug Platz auf der Platte frei.
 upd.err.julos_in_use = JulOS wird benutzt: wartet auf die nächste Nacht.
 upd.err.no_request_folder = Die Anfrage an das Kernprogramm konnte nicht geschrieben werden.
 upd.err.other = Das Update ist fehlgeschlagen.
-upd.settings.title = Update-Fenster
 upd.settings.card = Automatische Updates
 upd.set.on = Im Fenster von selbst aktualisieren
 upd.set.on_hint = Mit Kopie vorher und Weg zurück.

@@ -1,5 +1,9 @@
 using System.Globalization;
+using Base.Accounts;
+using Base.Service;
 using Base.Ui;
+using Base.Web.Pages;
+using Base.Web.Settings;
 using DockerApp.Actions;
 using DockerApp.Machine;
 
@@ -7,11 +11,24 @@ namespace DockerApp.Updates;
 
 /// <summary>
 /// Updates (slice 6, decision 74): what has a newer image, from where to where, with the notes, in which state; the button "Update now" of a row and the ticks for several (they lead to a question that names the copies); "Fetch the newest" asks the registries now; the update
-/// window with its next start; and what was done lately. The look of the agreed mockup: a dense table, no dividing lines, the state as the base's tag. The check itself runs by itself (<see cref="UpdateRunner.TickAsync"/>); this page changes nothing but a check.
+/// window with its next start, which its card opens in place to edit (<c>?edit=window</c>, the one place of the window: owner's C5); and what was done lately. The look of the agreed mockup: a dense table, no dividing lines, the state as the base's tag. The check itself runs by itself (<see cref="UpdateRunner.TickAsync"/>); this page changes nothing but a check.
 /// </summary>
 [Page("/updates", "docker.read", MaxBody = 4096)]
-public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check) : Page
+public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check, ReadInstallationSettings readSettings, SaveInstallationSettings saveSettings, SettingRules rules) : Page
 {
+    /// <summary>The fields of the update window: on or off, which days, from which hour and for how many hours (in the installation's time zone), and how often the registries are asked. The rule of each setting is the check; a wrong value stands at its field.</summary>
+    public static readonly SettingField[] WindowFields =
+    [
+        SettingField.Switch(UpdateRules.WindowOnKey, "upd.set.on", false, "upd.set.on_hint"),
+        SettingField.OneOf(UpdateRules.WindowDaysKey, "upd.set.days", [.. UpdateRules.DayWords.Select(w => new Choice(w, "upd.day." + w))], "all"),
+        SettingField.Number(UpdateRules.WindowStartKey, "upd.set.start", 0, 23, UpdateRules.DefaultStart, "upd.set.start_hint"),
+        SettingField.Number(UpdateRules.WindowHoursKey, "upd.set.hours", 1, UpdateRules.MaxHours, UpdateRules.DefaultHours, "upd.set.hours_hint"),
+        SettingField.Number(UpdateRules.CheckHoursKey, "upd.set.check", 1, UpdateRules.MaxCheckHours, UpdateRules.DefaultCheckHours, "upd.set.check_hint"),
+    ];
+
+    public const string WindowForm = "window";
+    private bool _edit, _canEdit;
+    private IReadOnlyDictionary<string, string> _stored = new Dictionary<string, string>();
     private UpdatesView _view = UpdatesView.NotRead;
     private bool _canWrite;
     private Guid? _open;
@@ -25,10 +42,28 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check) : Page
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
         if (Guid.TryParse(c.Query(TablePanel<UpdateRow>.Query), out var id)) _open = id;
+        // the card of the window opens in place for a person who may change the installation's settings
+        _canEdit = c.Allows(BasePermissions.Settings);
+        _edit = _canEdit && c.Query("edit") == WindowForm;
+        if (_edit)
+        {
+            var settings = await c.Run(readSettings, default);
+            if (!settings.Ok) { c.Fail(settings.Error!); return; }
+            _stored = settings.Value;
+        }
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
+        // the form of the window card: its own save (the service asks for the permission of the settings itself)
+        if (c.Query("edit") == WindowForm)
+        {
+            await Load(c);
+            var (input, error) = SettingsGroup.Read(form, WindowFields, rules, SettingScope.Instance);
+            if (error is not null) return PageResult.Again(error);
+            var saved = await c.Run(saveSettings, input!);
+            return saved.Ok ? PageResult.Redirect("/updates", "settings.saved") : PageResult.Again(saved.Error!);
+        }
         var result = await c.Run(check, default);
         return result.Ok ? PageResult.Redirect("/updates?checked=1") : PageResult.Again(result.Error!);
     }
@@ -44,7 +79,8 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check) : Page
         foreach (var p in _view.Problems.Take(5)) page.Add(new Notice("warn", new El(Tag.Span, new T("upd.problem"), new Text(" " + p.Stack + " (" + p.Image + "): "), new T("upd.err." + p.Code))));
         var selection = _canWrite && _view.Rows.Count > 0 ? UpdatesBodies.Selection(_view) : null;
         var left = new El(Tag.Div, UpdatesBodies.Table(_view, _canWrite, _open, selection), UpdatesBodies.Done(_view)).Class("stack");
-        page.Add(new El(Tag.Div, left, UpdatesBodies.Side(_view)).Class("dk-grid"));
+        IComponent? editor = _edit ? new SettingsGroup("upd.settings.card", WindowFields, _stored, Form, "/updates?edit=" + WindowForm) { Id = WindowForm } : null;
+        page.Add(new El(Tag.Div, left, UpdatesBodies.Side(_view, editor, _canEdit)).Class("dk-grid"));
         if (_open is { } id && _view.Rows.FirstOrDefault(r => RowIds.Of("/stacks/" + r.Candidate.Stack) == id) is { } row) page.Add(UpdatesBodies.Panel(row, _canWrite));
         // "Fetch the newest" asks the registries now (a form that posts to this page); the ticked updates are the pill's selection
         // UpdatesPage.js turns the button into "Check is running…" the moment it is pressed (the registries answer in a few seconds); the word is written here (I18N-01)

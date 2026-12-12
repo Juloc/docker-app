@@ -195,6 +195,42 @@ public partial class OverviewPageTests
     }
 
     [Fact]
+    public async Task The_update_window_is_edited_only_on_the_updates_page_and_the_old_address_leads_there()
+    {
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        var admin = await kit.AddPersonAsync("Test Admin", "admin");
+        await LookAsync(kit);
+
+        // whoever may change the installation's settings: the card has "Change", opens in place, saves there
+        var (card, _) = await GetAsync(kit, "/updates", admin.Token);
+        Assert.Contains("href=\"/updates?edit=window\"", card);
+        var (open, openResponse) = await GetAsync(kit, "/updates?edit=window", admin.Token);
+        Assert.Equal(HttpStatusCode.OK, openResponse.StatusCode);
+        Assert.Contains(DockerApp.Updates.UpdateRules.WindowOnKey, open);
+        Assert.Contains("action=\"/updates?edit=window\"", open);
+        var saved = await kit.Client.SendAsync(kit.Post("/updates?edit=window", admin.Token, (DockerApp.Updates.UpdateRules.WindowOnKey, "1"), (DockerApp.Updates.UpdateRules.WindowDaysKey, "all"), (DockerApp.Updates.UpdateRules.WindowStartKey, "2"), (DockerApp.Updates.UpdateRules.WindowHoursKey, "3"), (DockerApp.Updates.UpdateRules.CheckHoursKey, "6")), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.SeeOther, saved.StatusCode);
+        Assert.Equal("/updates", saved.Headers.Location!.OriginalString);
+        var wrong = await kit.Client.SendAsync(kit.Post("/updates?edit=window", admin.Token, (DockerApp.Updates.UpdateRules.WindowOnKey, "1"), (DockerApp.Updates.UpdateRules.WindowStartKey, "99")), TestContext.Current.CancellationToken);
+        Assert.NotEqual(HttpStatusCode.SeeOther, wrong.StatusCode);                // a wrong value stays at its field and saves nothing
+
+        // the old address of the settings leads to the card
+        var (_, old) = await GetAsync(kit, "/settings/updates", admin.Token);
+        Assert.Equal(HttpStatusCode.SeeOther, old.StatusCode);
+        Assert.Equal("/updates?edit=window", old.Headers.Location!.OriginalString);
+
+        // a person without the settings' permission has no "Change", no form, and a post is refused (the guard is unchanged)
+        var (plain, _) = await GetAsync(kit, "/updates", owner.Token);
+        Assert.DoesNotContain("edit=window", plain);
+        var (closed, _) = await GetAsync(kit, "/updates?edit=window", owner.Token);
+        Assert.DoesNotContain(DockerApp.Updates.UpdateRules.WindowOnKey, closed);
+        var refused = await kit.Client.SendAsync(kit.Post("/updates?edit=window", owner.Token, (DockerApp.Updates.UpdateRules.WindowOnKey, "1")), TestContext.Current.CancellationToken);
+        Assert.NotEqual(HttpStatusCode.SeeOther, refused.StatusCode);
+    }
+
+    [Fact]
     public async Task A_look_that_failed_says_so_and_the_pages_still_answer()
     {
         await using var engine = new FakeEngine();

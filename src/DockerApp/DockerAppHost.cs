@@ -60,11 +60,9 @@ public static class DockerAppHost
             // the phone's bar is five places (app.css keeps those five and fits them); this one leads to the rest and stays out of the wide screen's side list
             // Also: the pages reached through it, so the phone's bar marks "More" on them (the longest path wins).
             new("/more", "nav.more", "more", "docker.read", Also: ["/adopt"]),
-            // Settings (UI-RULES B3, B6, decision 423): the foot place is the update window, the first of the app's own areas (/settings leads here, so no area is listed twice); the other areas stand in the settings menu
-            // under the app's own group, before System and Me. A foot place that is also MenuOnly stays out of the foot of the side list and in the settings menu.
-            new("/settings/updates", "settings.title", "sliders", BasePermissions.Settings, Foot: true, Also: ["/settings"]),
-            // the events of Docker and their messages (decision 75)
-            new("/settings/events", "ev.settings.title", "alert", BasePermissions.Settings, Foot: true, MenuOnly: true, SettingsGroup: AppGroup),
+            // Settings (UI-RULES B3, B6, decision 423): the foot place is the events' settings, the first of the app's own areas (/settings leads here, so no area is listed twice); the other areas stand in the settings menu
+            // under the app's own group, before System and Me. The update window is no area any more: its card on the Updates page is the one place (owner's C5, decision 127).
+            new("/settings/events", "settings.title", "sliders", BasePermissions.Settings, Foot: true, Also: ["/settings"]),
             // how long the copies are kept (decision 62)
             new("/settings/copies", "copies.settings.title", "disk", BasePermissions.Settings, Foot: true, MenuOnly: true, SettingsGroup: AppGroup),
             // the terminals: limits and the days a recording is kept (decision 77)
