@@ -468,7 +468,7 @@ public class ImageCleanupTests
         // the stacks and the containers lists have no boxes any more (the test branch: the fixed places of a row act instead); the question pages of /bulk/stacks and /bulk/containers stay
         Assert.DoesNotContain("id=\"bulk-t\"", await BodyAsync(kit, "/stacks", owner.Token));
         Assert.DoesNotContain("id=\"bulk-t\"", await BodyAsync(kit, "/containers", owner.Token));
-        Assert.Contains("href=\"/cleanup\"", await BodyAsync(kit, "/", owner.Token));
+        Assert.Contains("href=\"/cleanup\"", await BodyAsync(kit, "/stacks", owner.Token));
     }
 
     // ------------------------------------------------------------------ a copy that stays

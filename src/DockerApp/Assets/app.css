@@ -403,36 +403,156 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 /* the foot of a side panel: its buttons in a row that wraps, from the left (on a phone four buttons do not fit in one line) */
 .side-panel-foot .cluster.between { justify-content: flex-start; flex-wrap: wrap; gap: var(--s2) var(--s3); }
 
-/* the stacks list (decisions S1 to S3): the chevron that folds a stack open is a link, a folded-open container is set in a little; the buttons stand at the right of the bar */
-.stk-fold { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 6px; border-radius: 8px; color: var(--text-2); vertical-align: middle; }
-.stk-fold:hover { background: var(--surface-3); }
-.stk-fold .icon { width: 18px; height: 18px; }
-.stk-kid { display: inline-block; width: 34px; }
-.stk-hint { white-space: nowrap; color: var(--text-2); }
-.table-bar-head .stk-buttons { margin-left: auto; flex-wrap: nowrap; }
-@media (max-width: 639px) { .table-bar-head .stk-buttons { display: none; } }
-@media (min-width: 640px) { body:has(b-table[data-key="stacks-list"]) .shell > .pill, body:has(b-table[data-key="containers-list"]) .shell > .pill { display: none; } }   /* the same buttons stand in the bar on a wide screen; the base hands the page's bar to its pill on both */
-/* seven fixed places of a row's actions (UI-19): 7 x 28 px, 6 gaps of 4 px and the cell's padding; the base's table knows three to five. Base gap, reported. */
-.t-explorer[data-key="stacks-list"] .table.rich.rich :is(th, td).c-act { width: 228px; }
-/* the widths of the stacks list in pixels, counted from the name (the base's Narrow and Medium are 128 and 192 and do not fit nine columns and seven places at 1440): name, state (the fixed tag), kind, containers, CPU, RAM, update, note, address */
-.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(1) { width: 176px; }
-.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(2) { width: 168px; }
-.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(3) { width: 112px; }
-.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(4) { width: 88px; }
-.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(5) { width: 64px; }
-.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(6) { width: 80px; }
-.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(7) { width: 76px; }
-.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(8) { width: 124px; }
-.t-explorer[data-key="stacks-list"] .table.rich.rich th:nth-child(9) { width: auto; }
+@media (min-width: 640px) { body:has(b-table[data-key="containers-list"]) .shell > .pill { display: none; } }   /* the same buttons stand in the bar on a wide screen; the base hands the page's bar to its pill on both */
 /* the pill of actions sticks to the very bottom of the viewport on every page (UI-RULES D2): nearer to the edge than the base's 24 px on a wide screen, and on a phone it sits directly on the bar of places */
 @media (min-width: 900px) { .action-bar, .float-bar, .selection-bar, .pill-act { bottom: var(--s3); } }
 @media (max-width: 899px) { .action-bar, .float-bar, .selection-bar { bottom: calc(var(--pill-h) + var(--s3) + var(--s2) + env(safe-area-inset-bottom)); } }
-/* the stacks list: the seven places of a row are for the wide table; the "⋯" of the row is for the phone (the base's two-line row keeps only that button), so one is hidden on each side of 640 px */
-@container t-table (min-width: 640px) { .t-explorer[data-key="stacks-list"] .t-more { display: none; } }
-@container t-table (max-width: 639px) {
-  .t-explorer[data-key="stacks-list"] .t-acts > :not(.t-more) { display: none; }
-  /* the chevron that folds a stack open is a real tap target on a phone */
-  .stk-fold { width: 40px; height: 40px; margin-block: -6px; margin-left: -8px; margin-right: 2px; }
+/* ============================================================================================
+ * The stacks list (owner's decision of 11 Dec 2026, the approved mockup): rows of cells in a grid, the same cells as columns on a wide screen and as cards under 640 px. A stack row opens its containers below it
+ * in the same columns. Colours only through the kit's tokens (COLOR-01). STOPGAP until base has a grid table with rows that fold open and a bottom sheet filled by a part (CODE-07).
+ * ============================================================================================ */
+.stk-top { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 4px 0 6px; }
+.stk-h1 { margin: 0; font: 650 var(--text-xxl)/1.1 var(--font-head); letter-spacing: -0.02em; }
+.stk-count { font: 600 13px/1 var(--font); background: var(--surface-3); padding: 5px 9px; border-radius: 10px; }
+.stk-top .grow { flex: 1 1 0; }
+.stk-top .list-bar { margin: 0; width: 240px; max-width: 100%; }
+.stk-top .list-bar-search { background: var(--surface); border-radius: 999px; }
+.stk-group { display: inline-flex; align-items: center; gap: 4px; background: var(--surface); border-radius: 999px; padding: 4px 6px 4px 14px; font-size: 14px; white-space: nowrap; }
+.stk-group a { padding: 4px 10px; border-radius: 999px; color: var(--text-2); }
+.stk-group a.on { background: var(--surface-3); color: var(--text); font-weight: 600; }
+.stk-strip { display: flex; flex-wrap: wrap; gap: 6px 26px; margin: 14px 2px 10px; font-size: 13px; color: var(--text-2); }
+.stk-strip b { font: 650 16px/1 var(--font); color: var(--text); margin-right: 3px; font-variant-numeric: tabular-nums; }
+.stk-strip b.warn { color: var(--on-warn-soft); }
+.stk-strip b.bad { color: var(--danger); }
+.stk-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.stk-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 7px 12px; border-radius: 999px; background: var(--surface); color: var(--text); white-space: nowrap; }
+.stk-chip.on { background: var(--text); color: var(--bg); font-weight: 600; }
+.stk-chip .stk-tag { margin: 0; }
+.stk-chips .vs { width: 1px; height: 20px; background: var(--hair-2); margin: 0 4px; }
+.stk-tag { font: 600 11px/1 var(--font); padding: 4px 7px; border-radius: 8px; margin-left: 6px; letter-spacing: 0.01em; white-space: nowrap; }
+.tg-core { background: color-mix(in oklab, var(--text) 12%, transparent); color: var(--text); }
+.tg-app { background: var(--secondary-soft); color: var(--on-secondary-soft); }
+.tg-foreign { color: var(--text-2); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text) 22%, transparent); }
+.tg-update { background: var(--warn-soft); color: var(--on-warn-soft); }
+.stk-card { container: stk / inline-size; background: var(--surface); border-radius: 20px; overflow: hidden; }
+.stk { --stk-cols: minmax(190px, 1.7fr) minmax(104px, 1.1fr) 84px 104px 60px 68px minmax(96px, 0.9fr) minmax(100px, 1fr) minmax(88px, 0.9fr) 156px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.stk .num { text-align: right; }
+.stk .mut, .stk-card .mut { color: var(--text-3); }
+.stk-head, .stk-row { display: grid; grid-template-columns: var(--stk-cols); align-items: center; column-gap: 8px; padding: 0 10px; }
+.stk-head { font: 600 11px/1 var(--font); color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; padding-block: 12px 10px; border-bottom: 1px solid var(--hair); }
+.stk-head .c-act { text-align: right; }
+.stk-row { min-height: 42px; border-bottom: 1px solid var(--hair); position: relative; }
+.stk-row > * { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stk-row.s { cursor: pointer; }
+.stk-s.open > .stk-row.s { background: var(--surface-1); }
+.stk-s.open > .stk-row.s .stk-nm { font-weight: 700; }
+.stk-row.s:hover { background: var(--surface-1); }
+.stk-row.k { min-height: 38px; background: color-mix(in oklab, var(--surface-1) 55%, var(--surface)); cursor: default; }
+.stk-row .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; background: var(--text-3); }
+.stk-row .dot.ok { background: var(--ok); } .stk-row .dot.warn { background: var(--warn); } .stk-row .dot.bad { background: var(--danger); }
+.stk-row.s > .dot { display: none; }
+.stk-row.k > .dot { grid-column: 1; grid-row: 1; justify-self: start; margin-left: 30px; }
+.stk-row.k > .c-name { grid-column: 1; grid-row: 1; padding-left: 49px; }
+.stk-row .c-name { display: flex; align-items: center; gap: 0; }
+.stk-nm { font-weight: 600; font-size: 14px; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.stk-row.k .stk-nm { font-weight: 500; font-size: 13px; }
+.stk-row .kimg { display: none; }
+.stk-chev { display: grid; place-items: center; width: 24px; height: 24px; margin-left: 0; border-radius: 8px; color: var(--text-3); grid-column: 1; grid-row: 1; justify-self: start; }
+.stk-chev .icon { width: 16px; height: 16px; transition: transform var(--dur-m) var(--ease-out); }
+.stk-s.open > .stk-row .stk-chev .icon { transform: rotate(90deg); }
+.stk-row.s > .c-name { grid-column: 1; grid-row: 1; padding-left: 28px; }
+.stk-row .st { font: 600 11.5px/1 var(--font); padding: 4px 8px; border-radius: 8px; display: inline-block; }
+.stk-row .st.ok { background: var(--ok-soft); color: var(--on-ok-soft); }
+.stk-row .st.warn { background: var(--warn-soft); color: var(--on-warn-soft); }
+.stk-row .st.bad { background: var(--danger-soft); color: var(--on-danger-soft); }
+.stk-row .st.neu { background: var(--surface-2); color: var(--text-2); }
+.stk-row .c-cpu { display: grid; justify-items: end; }
+.stk-bar { display: block; height: 3px; border-radius: 2px; background: var(--surface-3); width: 30px; margin-top: 3px; position: relative; overflow: hidden; }
+.stk-bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(var(--w, 0) * 5%); background: var(--text-2); border-radius: 2px; }
+.stk-bar.w0 { --w: 0; } .stk-bar.w1 { --w: 1; } .stk-bar.w2 { --w: 2; } .stk-bar.w3 { --w: 3; } .stk-bar.w4 { --w: 4; } .stk-bar.w5 { --w: 5; } .stk-bar.w6 { --w: 6; } .stk-bar.w7 { --w: 7; } .stk-bar.w8 { --w: 8; } .stk-bar.w9 { --w: 9; } .stk-bar.w10 { --w: 10; }
+.stk-bar.w11 { --w: 11; } .stk-bar.w12 { --w: 12; } .stk-bar.w13 { --w: 13; } .stk-bar.w14 { --w: 14; } .stk-bar.w15 { --w: 15; } .stk-bar.w16 { --w: 16; } .stk-bar.w17 { --w: 17; } .stk-bar.w18 { --w: 18; } .stk-bar.w19 { --w: 19; } .stk-bar.w20 { --w: 20; }
+.stk-ports { display: flex; gap: 4px; align-items: center; }
+.stk-port { font: 600 11.5px/1 var(--font); padding: 4px 7px; border-radius: 7px; background: var(--surface-2); color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+.stk-more, .stk-none { color: var(--text-3); }
+.stk-row .c-act { overflow: visible; }
+.stk-acts { display: flex; justify-content: flex-end; align-items: center; gap: 0; }
+.stk-f { display: contents; margin: 0; }
+.ab { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--text-2); background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
+.ab .icon { width: 16px; height: 16px; }
+.ab:hover { background: var(--surface-3); color: var(--text); }
+.ab.off { opacity: 0.28; cursor: not-allowed; }
+.ab.gap { cursor: default; }
+.ab.gap:hover { background: none; }
+.stk-up.hi .ab { background: var(--warn-soft); color: var(--on-warn-soft); }
+.stk-kids { display: none; }
+.stk-s.open > .stk-kids { display: block; }
+.stk-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 0; padding: 10px 12px; background: var(--surface-1); font-size: 12.5px; border-bottom: 1px solid var(--hair); }
+.stk-foot .facts { flex: 1 1 auto; min-width: 0; }
+.stk-foot .sep { margin: 0 10px; color: var(--text-3); }
+.stk-foot .links { display: flex; gap: 16px; margin-left: auto; }
+.stk-foot .links a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; color: var(--text); }
+.stk-grp { display: flex; align-items: center; gap: 8px; padding: 12px 14px 6px; font-weight: 600; background: var(--surface); border-bottom: 1px solid var(--hair); }
+.stk-grp .stk-tag { margin: 0; }
+.stk-grp .n { color: var(--text-3); font-weight: 400; }
+.stk-pacts, .stk-row .c-line { display: none; }
+.stk-foot-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin: 10px 4px 0; font-size: 12.5px; }
+.stk-foot-line p { margin: 0; }
+.stk-foot-line .muted { color: var(--text-3); }
+/* in between: a narrower card gives up the columns that tell the least */
+@container stk (max-width: 1099px) { .stk { --stk-cols: minmax(170px, 1.7fr) 84px 104px 60px 68px minmax(96px, 0.9fr) minmax(88px, 0.9fr) 156px; } .stk .c-img, .stk .c-up { display: none; } }
+@container stk (max-width: 859px) { .stk { --stk-cols: minmax(150px, 1.7fr) 84px 68px minmax(96px, 0.9fr) 156px; } .stk .c-health, .stk .c-net, .stk .c-ports { display: none; } }
+/* the sheet of a row */
+.stk-sheet .sheet-head .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text-3); flex: none; }
+.stk-sheet .sheet-head .dot.ok { background: var(--ok); } .stk-sheet .sheet-head .dot.warn { background: var(--warn); } .stk-sheet .sheet-head .dot.bad { background: var(--danger); }
+.stk-sheet .sheet-title { flex: 0 1 auto; }
+.stk-sheet .sheet-head .mono { margin-left: auto; }
+.stk-sgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.stk-sa { display: grid; justify-items: center; align-content: center; gap: 6px; padding: 12px 2px; border-radius: 14px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 12px; border: 0; cursor: pointer; text-align: center; min-width: 0; }
+.stk-sa .icon { width: 18px; height: 18px; }
+.stk-sa.off { opacity: 0.4; cursor: not-allowed; }
+.stk-facts { margin: 12px 0 0; background: var(--surface-1); border-radius: 16px; padding: 2px 14px; }
+.stk-facts > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; font-size: 13.5px; border-bottom: 1px solid var(--hair); }
+.stk-facts > div:last-child { border: 0; }
+.stk-facts dt { color: var(--text-2); }
+.stk-facts dd { margin: 0; font-weight: 600; text-align: right; }
+@media (min-width: 640px) { .stk-sheet { max-width: 560px; inset: auto auto 50% 50%; transform: translate(-50%, 50%); border-radius: var(--r-xl); } }
+@media (min-width: 640px) { body:has(.stk) .shell > .pill { display: none; } }
+/* a phone: the same cells as cards (the approved mockup) */
+@media (max-width: 639px) {
+  .stk-top { gap: 8px; }
+  .stk-top .list-bar { width: 100%; order: 5; }
+  .stk-top .stk-group { order: 6; }
+  .stk-top .btn { display: none; }
+  .stk-strip { gap: 4px 14px; font-size: 12px; }
+  .stk-strip b { font-size: 14px; }
+  .stk-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .stk-chip { flex: none; }
+  .stk-card { border-radius: 20px; }
+  .stk-head, .stk-foot { display: none; }
+  .stk-row, .stk-row.k { grid-template-columns: 12px minmax(0, 1fr) auto auto; grid-template-areas: "dot name acts chev" "dot line acts chev"; column-gap: 10px; row-gap: 2px; padding: 10px 8px 10px 14px; min-height: 0; }
+  .stk-row.k { grid-template-areas: "dot name acts" "dot line acts" "dot l3 acts"; grid-template-columns: 12px minmax(0, 1fr) auto; padding-left: 26px; background: color-mix(in oklab, var(--surface-1) 55%, var(--surface)); }
+  .stk-row.s > .dot, .stk-row.k > .dot { display: inline-block; grid-area: dot; grid-column: auto; grid-row: auto; margin: 0; align-self: center; }
+  .stk-row.s > .c-name, .stk-row.k > .c-name { grid-area: name; grid-column: auto; grid-row: auto; padding: 0; overflow: hidden; }
+  .stk-row .c-img, .stk-row .c-state, .stk-row .c-health, .stk-row .c-up, .stk-row .c-cpu, .stk-row .c-mem, .stk-row .c-net, .stk-row .c-ports { display: none; }
+  .stk-row .c-line { display: block; grid-area: line; font-size: 12.5px; color: var(--text-2); }
+  .stk-row .c-line .st { background: none; padding: 0; color: inherit; font-weight: 400; font-size: inherit; }
+  .stk-row .c-line.l3 { grid-area: l3; }
+  .stk-row .c-act { grid-area: acts; }
+  .stk-row .stk-chev { grid-area: chev; grid-column: auto; grid-row: auto; width: 30px; height: 36px; justify-self: end; }
+  .stk-row .stk-chev .icon { transform: rotate(90deg); }
+  .stk-s.open > .stk-row .stk-chev .icon { transform: rotate(-90deg); }
+  .stk-row .kimg { display: inline; margin-left: 8px; overflow: hidden; text-overflow: ellipsis; }
+  .stk-nm, .stk-row.k .stk-nm { font-size: 15.5px; }
+  .stk-row .c-name > .stk-tag { flex: none; }
+  .stk-acts > * { display: none; }
+  .stk-acts > .q-more, .stk-row.s:not(.stopped) .stk-acts > .q-run, .stk-row.s.stopped .stk-acts > .q-stopped, .stk-row.k .stk-acts > .q-logs { display: inline-grid; }
+  .stk-acts .ab { width: 34px; height: 34px; border-radius: 50%; background: var(--surface-2); color: var(--text); margin-left: 8px; }
+  .stk-pacts { display: flex; gap: 6px; padding: 8px 10px 10px; background: var(--surface-1); }
+  .stk-pacts .stk-f { display: contents; }
+  .stk-pa { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: 4px; font-size: 11.5px; background: var(--surface); border-radius: 12px; padding: 8px 2px; color: var(--text); border: 0; font-family: inherit; }
+  .stk-pa .icon { width: 17px; height: 17px; }
+  .stk-pa.off { opacity: 0.4; }
+  .stk-sgrid { grid-template-columns: repeat(4, 1fr); }
 }
 
 /* the containers list (owner's decisions 1 and 2): fourteen columns that all stay. Every column has a real width and 16 px stand between two cells; when the card is narrower than their sum the TABLE scrolls inside its card (like a desktop

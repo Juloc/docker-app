@@ -14,8 +14,8 @@ namespace DockerApp.Versions;
 /// (the .env text) are never shown here and stay as they are; a secret in the environment of the file is shown as dots and kept unless a new value is typed.
 /// </summary>
 // the text of a file is up to 700 lines, shown in the box and again in the difference: more than the default 100 kB of HTML; a file is sent back whole (MaxBody)
-[Page("/stacks/{name}/edit", "docker.write", MaxBody = 700_000), Budget(Kb = 300)]
-public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewForm, PreviewStackText previewText, SaveStackVersion save, ReadStackEnv readEnv) : Page
+[Page("/stacks/{name}/edit", "docker.write", MaxBody = 700_000), Budget(Kb = 300, Trips = 4)]   // the head and the exceptions card of the stack page are on this page too (one more trip than a plain editor)
+public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewForm, PreviewStackText previewText, SaveStackVersion save, ReadStackEnv readEnv, StackHeads heads, DockerApp.Exceptions.ReadExceptions readExceptions) : Page
 {
     public const string Mask = "••••";
     private static readonly string[] Rules = ["", "no", "always", "unless-stopped", "on-failure"];
@@ -28,10 +28,14 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
     private EnvView? _env;
     private string? _show;
     private string? _draft;         // the text the person was working on, when a step leads back to the editor
+    private StackLine? _head;
+    private DockerApp.Stacks.ExceptionList? _exceptions;
 
     public override async ValueTask Load(PageContext c)
     {
         _name = c.Route("name") ?? "";
+        // the head of the stack's page (its state and actions): from the last look at the machine, no call and no trip; a stack that is not shown has only its name
+        _head = heads.Of(_name, null, null);
         if (c.Query("tab") == "env")
         {
             // the settings are read on their own: one read of the version, not two (the page's budget)
@@ -45,6 +49,9 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
         var result = await c.Run(read, new StackName(_name));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _file = result.Value;
+        _head = heads.Of(_name, _file.Kind, _file.Row.Version);
+        var held = await c.Run(readExceptions, new StackName(_name));
+        if (held.Ok) _exceptions = held.Value;
         _tab = _forceText || c.Query("tab") == "text" || _file.Why is not null ? "text" : "form";
     }
 
@@ -130,12 +137,13 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
 
     private IComponent Editor()
     {
-        var tabs = new Tabs("edit.tabs", new NavLink("/stacks/" + _name + "/edit", "edit.tab_form", Current: _tab == "form"), new NavLink("/stacks/" + _name + "/edit?tab=text", "edit.tab_text", Current: _tab == "text"), new NavLink("/stacks/" + _name + "/edit?tab=env", "edit.tab_env", Current: _tab == "env")) { Small = true };
-        var cancel = new LinkButton("/stacks/" + _name, "common.cancel", ButtonKind.Quiet) { IconName = "x" };
+        // Compose is one of the four tabs of the stack's page; its own two ways (the form, the text) are a small switch, and Env is a tab of the stack's page
+        var tabs = new Tabs("edit.tabs", new NavLink("/stacks/" + _name + "/edit", "edit.tab_form", Current: _tab == "form"), new NavLink("/stacks/" + _name + "/edit?tab=text", "edit.tab_text", Current: _tab == "text")) { Small = true };
+        var cancel = new LinkButton("/stacks/" + _name + "?tab=versions", "common.cancel", ButtonKind.Quiet) { IconName = "x" };
         if (_tab == "env")
         {
             _pill = _env is { Exists: true, Why: null } ? [cancel, new LinkButton("/stacks/" + _name + "/env/new", "env.new", ButtonKind.Primary) { IconName = "plus" }] : [cancel];
-            return new El(Tag.Div, tabs, EnvTab.Body(_env!, _show)).Class("stack");
+            return new El(Tag.Div, EnvTab.Body(_env!, _show)).Class("stack");
         }
         var f = _file!;
         var basis = new HiddenField("base", f.Row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -144,7 +152,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
             var parts = new List<IComponent> { basis };
             for (var i = 0; i < f.Services.Count; i++) parts.Add(ServiceCard(i, f.Services[i]));
             _pill = [cancel, new Button("edit.check", ButtonKind.Primary) { FormId = "edit-form", IconName = "check", Name = "do", Value = "check_form" }];
-            return new El(Tag.Div, tabs, new El(Tag.Div, new Form("/stacks/" + _name + "/edit", [.. parts]) { Id = "edit-form" }).Class("dk-edit")).Class("stack");
+            return new El(Tag.Div, tabs, new El(Tag.Div, new Form("/stacks/" + _name + "/edit", [.. parts]) { Id = "edit-form" }).Class("dk-edit"), Exceptions()).Class("stack");
         }
         var intro = f.Why is not null ? new Notice("info", new T("edit.text_only"), new Text(" "), new T("edit.why." + f.Why)) : (IComponent)new Text("");
         var box = new El(Tag.Section,
@@ -152,8 +160,11 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
             new El(Tag.Div,
                 new Form("/stacks/" + _name + "/edit?tab=text", basis, new FormControl("compose", "edit.text_label", Form, ControlKind.Multiline, NewVersion.MaxCompose, _draft ?? f.Compose).LabelHidden().Hint("edit.text_hint")) { Id = "edit-text" }).Class("dk-pad").Class("dk-edit").Class("dk-text")).Class("panel");
         _pill = [cancel, new Button("edit.check", ButtonKind.Primary) { FormId = "edit-text", IconName = "check", Name = "do", Value = "check_text" }];
-        return new El(Tag.Div, tabs, intro, box).Class("stack");
+        return new El(Tag.Div, tabs, intro, box, Exceptions()).Class("stack");
     }
+
+    /// <summary>What the stack may do beyond the rules (the old tab "Exceptions"): a part of Compose now.</summary>
+    private IComponent Exceptions() => _exceptions is null ? new Text("") : new El(Tag.Div, DockerApp.Exceptions.ExceptionBodies.List(_exceptions, true)).Set(Attr.Id, "exceptions");
 
     private IComponent Review(EditPreview p)
     {
@@ -178,7 +189,8 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
 
     public override void Define(PageBody page)
     {
-        page.TitleOf(_name).Sub(_preview is null ? "edit.sub" : "edit.review_sub").Back(_preview is null ? "/stacks/" + _name : "/stacks/" + _name + "/edit");
+        if (_preview is null) page.TitleOf(_name).WithoutHead(); else page.TitleOf(_name).Sub(_preview is null ? "edit.sub" : "edit.review_sub").Back(_preview is null ? "/stacks/" + _name + "?tab=versions" : "/stacks/" + _name + "/edit");
+        if (_preview is null) page.Add(new Raw((ref Html h) => StacksMarkup.Header(ref h, _name, _head, true, _tab == "env" ? "env" : "compose")));
         page.Add(new ProblemNotice(Form.Problem));
         if (_saved is { } s) page.Add(new Notice("danger", new TWith("edit.saved_not_started", "n", s.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)), new Text(" "), new T("err." + s.DeployError)));
         page.Add(_preview is not null ? Review(_preview) : Editor());

@@ -32,7 +32,7 @@ public sealed class ReadOverview(MachineSnapshot machine, LoadSnapshot load, Sta
     {
         load.Touch();
         var view = machine.Current;
-        var built = OverviewBuild.Overview(view, load.Current, await stacks.ListAsync(c.Sql, c.Ct), docker.Shielded(view), OverviewBuild.ParseKind(c.In.Kind), c.In.Query);
+        var built = OverviewBuild.Overview(view, load.Current, await stacks.ListAsync(c.Sql, c.Ct), docker.Shielded(view), OverviewBuild.ParseKind(c.In.Kind), c.In.Query, docker.SelfNames(view));
         if (!c.In.Needs) return built;
         // the first page: what must be done and what is risky (the last lines of the history come as a part of their own, to keep the trips)
         var needs = await NeedsAsync(events, c.Sql, built.Look, time.GetUtcNow(), c.Ct);
@@ -60,7 +60,7 @@ public sealed class ReadStackDetail(MachineSnapshot machine, LoadSnapshot load, 
         if (StackMath.Find(view, c.In.Name) is not { } stack) return Error.NotFound();
         var rows = await stacks.ListAsync(c.Sql, c.Ct);
         var now = load.Current;
-        return new StackDetail(view.Error, OverviewBuild.Line(stack, now, rows, docker.Shielded(view)), stack, now.Containers, now.Host, OverviewBuild.VolumesOf(stack.Name, view.Storage), rows.FirstOrDefault(r => r.Name == stack.Name),
+        return new StackDetail(view.Error, OverviewBuild.Line(stack, now, rows, docker.Shielded(view), docker.SelfNames(view), view.Storage), stack, now.Containers, now.Host, OverviewBuild.VolumesOf(stack.Name, view.Storage), rows.FirstOrDefault(r => r.Name == stack.Name),
             c.In.WithNeeds ? (await ReadOverview.NeedsAsync(events, c.Sql, Attention.Of(view), time.GetUtcNow(), c.Ct)).Of(stack.Name == StackMath.Apps ? null : stack.Name) : NeedList.Empty);
     }
 }

@@ -28,6 +28,7 @@ public static class DockerServices
         services.AddSingleton<LoadSnapshot>();
         services.AddHostedService<LoadWatcher>();
         services.AddSingleton<CellWatcher>();
+        services.AddSingleton<DockerApp.Machine.StackHeads>();
         services.AddHostedService(p => p.GetRequiredService<CellWatcher>());
         services.AddSingleton<LogFeed>();
         services.AddSingleton<ActionRunner>();

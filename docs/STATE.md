@@ -2,6 +2,14 @@
 
 Version **0.2.0-dev.8** on `dev` (base 2.0.0-dev.59, graphite accent). Work notes and decisions live in `docs/`; this page is the start of the next session.
 
+## Stacks UI (branch `stacks-ui`, owner's mockup of 11 Dec 2026)
+
+- Menu is Docker-native (Stacks, Containers, Images, Volumes, Networks, then Updates, Logs, Schedules, History, Databases); `/` leads to `/stacks`. Decisions 110 to 115.
+- `/stacks` is one grid for desktop and phone: strip, chips (state and tags), group by tag, rows that fold open (`?open=a,b`), a sheet for the "..." menu (`?sheet=s:name` or `c:name`). Code: `Pages/Machine/StacksList.cs`, `StacksList.js`, `Logic/Machine/StackRules.cs`.
+- A stack's page is the head plus Compose, Env (editor), Versions, History; containers are on the list.
+- The button is the confirmation; only a core stop and any Down ask once. Waits for branch `all-stacks` (`Confirmed`, `OwnOf`, `ForgetStack`); stopgap `DockerAccess.SelfNames`.
+- Gone with the old overview: the briefing lines ("needs a look") are on no page now; `BriefingBuild` stays as pure logic. Not done: stack Pull, Down verb, Vergessen, file path in the foot line.
+
 ## Done
 
 - V1 slices 0 to 9 are built (plan and slices: `docs/V1-BUILD.md`; decisions 57 to 81 in `docs/DECISIONS.md`).

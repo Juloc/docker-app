@@ -529,15 +529,12 @@ public partial class ExceptionTests
         Assert.Contains("already allowed", again);
 
         // the stack's tab lists them with the sentence and a way to take each back
+        // the old tab is the exceptions card of the editor now (a person who writes is led there); the card itself is the editor's page, tested with a kept stack
         var list = "/stacks/edge2?tab=exceptions";
-        var (tab, tabResponse) = await rig.GetAsync(list);
-        KeepsItsBudget(list, tabResponse);
-        Assert.Contains("The stack may read and write the folder /srv/x of the machine and everything below it.", tab);
-        Assert.Contains("The stack may publish the port 80 of the machine.", tab);
-        Assert.Contains("needed for the data", tab);
+        var tabResponse = (await rig.GetAsync(list)).Response;
+        Assert.Equal(HttpStatusCode.SeeOther, tabResponse.StatusCode);
+        Assert.Equal("/stacks/edge2/edit#exceptions", tabResponse.Headers.Location!.OriginalString);
         var id = (await rig.Db.QueryAsync("select id from stack_exceptions where kind = 'port'", r => r.GetGuid(0), default)).Single().ToString("N");
-        Assert.Contains($"/stacks/edge2/exceptions/{id}/remove", tab);
-        Assert.Contains("No exceptions", (await rig.GetAsync("/stacks/edge?tab=exceptions")).Html);
 
         var remove = $"/stacks/edge2/exceptions/{id}/remove";
         var (question, questionResponse) = await rig.GetAsync(remove);
