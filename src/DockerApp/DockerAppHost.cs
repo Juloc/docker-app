@@ -58,15 +58,16 @@ public static class DockerAppHost
             new("/history", "nav.history", "clock", "docker.read"),
             new("/databases", "nav.databases", "database", "docker.read"),
             // the phone's bar is the base's: four places and its "More" menu with the rest (base 2.0.0-dev.70, decision 477); the app's own /more page is gone (owner's C8)
-            // Settings (UI-RULES B3, B6, decision 423): the foot place is the events' settings, the first of the app's own areas (/settings leads here, so no area is listed twice); the other areas stand in the settings menu
-            // under the app's own group, before System and Me. The update window is no area any more: its card on the Updates page is the one place (owner's C5, decision 127).
-            new("/settings/events", "settings.title", "sliders", BasePermissions.Settings, Foot: true, Also: ["/settings"]),
+            // Settings (UI-12, base 2.0.0-dev.71): the foot place is the one settings page in the app's own menu (the personal areas first, then Administration); the app's own areas are listed there under its own group and each leads back to /settings
+            new("/settings", "settings.title", "sliders", BasePermissions.Settings, Foot: true),
+            // what messages the events send (decision 75)
+            new("/settings/events", "ev.settings.title", "alert", BasePermissions.Settings, SettingsGroup: AppGroup),
             // how long the copies are kept (decision 62)
-            new("/settings/copies", "copies.settings.title", "disk", BasePermissions.Settings, Foot: true, MenuOnly: true, SettingsGroup: AppGroup),
+            new("/settings/copies", "copies.settings.title", "disk", BasePermissions.Settings, SettingsGroup: AppGroup),
             // the terminals: limits and the days a recording is kept (decision 77)
-            new("/settings/terminal", "term.settings.title", "monitor", BasePermissions.Settings, Foot: true, MenuOnly: true, SettingsGroup: AppGroup),
+            new("/settings/terminal", "term.settings.title", "monitor", BasePermissions.Settings, SettingsGroup: AppGroup),
             // the connection to Caddy for the addresses of installed apps (decision 73)
-            new("/settings/caddy", "install.caddy_title", "globe", BasePermissions.Settings, Foot: true, MenuOnly: true, SettingsGroup: AppGroup),
+            new("/settings/caddy", "install.caddy_title", "globe", BasePermissions.Settings, SettingsGroup: AppGroup),
         ],
         // the one setting of slice 3a: for how many days a copy of a volume is kept (decision 62, OPS-03)
         Settings = [SettingRule.Int(CopyRules.KeepDaysKey, SettingScope.Instance, CopyRules.MinKeepDays, CopyRules.MaxKeepDays),
