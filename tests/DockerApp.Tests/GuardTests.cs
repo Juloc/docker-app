@@ -94,4 +94,17 @@ public class GuardTests
         Assert.Equal("confirm_forget", Guard.Refusal(Standing.Other, "forget", new Asker(false, true)));
         Assert.True(Guard.IsQuestion("confirm_forget"));
     }
+
+    [Fact]
+    public void Taking_a_stack_into_the_store_asks_once_for_every_stack_the_core_too_and_is_never_for_the_app_itself_or_a_tool()
+    {
+        Assert.Equal("confirm_take_over", Guard.Refusal(Standing.Other, "take_over", Asker.Click(false)));
+        Assert.Null(Guard.Refusal(Standing.Other, "take_over", Asker.Click(true)));
+        Assert.Equal("confirm_take_over", Guard.Refusal(Standing.Core, "take_over", Asker.Click(false)));
+        Assert.Null(Guard.Refusal(Standing.Core, "take_over", Asker.Click(true)));                        // the same one yes, not a second question
+        Assert.Equal("self_stop", Guard.Refusal(Standing.Self, "take_over", Asker.Click(true)));
+        Assert.Equal("confirm_take_over", Guard.Refusal(Standing.Other, "take_over", new Asker(false, true)));    // a tool cannot say yes
+        Assert.Equal("protected", Guard.Refusal(Standing.Core, "take_over", Asker.Tool));
+        Assert.True(Guard.IsQuestion("confirm_take_over"));
+    }
 }
