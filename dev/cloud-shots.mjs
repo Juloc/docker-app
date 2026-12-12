@@ -13,6 +13,7 @@ const slug = (p) => (p === '/' ? 'start' : p.replace(/^\//, '').replace(/[^a-zA-
 const views = [
   { name: 'pc-hell', viewport: { width: 1440, height: 900 }, scheme: 'light' },
   { name: 'handy-dunkel', viewport: { width: 375, height: 812 }, scheme: 'dark' },
+  ...(process.env.SHOTS_ALL ? [{ name: 'pc-dunkel', viewport: { width: 1440, height: 900 }, scheme: 'dark' }, { name: 'handy-hell', viewport: { width: 375, height: 812 }, scheme: 'light' }] : []),   // SHOTS_ALL=1: the other scheme of both sizes too
   ...(process.env.SHOTS_WIDE ? [{ name: 'pc1920-hell', viewport: { width: 1920, height: 1080 }, scheme: 'light' }] : []),   // SHOTS_WIDE=1: a wide screen too
 ];
 
