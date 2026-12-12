@@ -85,7 +85,7 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check, ReadInstal
         // "Fetch the newest" asks the registries now (a form that posts to this page); the ticked updates are the pill's selection
         // UpdatesPage.js turns the button into "Check is running…" the moment it is pressed (the registries answer in a few seconds); the word is written here (I18N-01)
         if (_canWrite) page.Add(new El(Tag.Span, new T("upd.busy")).Class("upd-busy").Set(Attr.Hidden, ""));
-        if (_canWrite) page.Add(new ActionBar(null, null, new PostButton("/updates", "upd.fetch") { IconName = "refresh", Kind = ButtonKind.Primary }) { Pill = true, SelectionForm = selection?.FormId, SelectionActions = selection?.PillActions() });
+        if (_canWrite) page.Add(new ActionBar(null, null, new PostButton("/updates", "upd.fetch") { IconName = "refresh", Kind = ButtonKind.Primary }) { Pill = true, InHeadWide = true, SelectionForm = selection?.FormId, SelectionActions = selection?.PillActions() });
     }
 }
 

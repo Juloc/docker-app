@@ -111,7 +111,7 @@ public static class ContainersTable
     ];
 
     /// <summary>The nine places of a row in this order, whatever the row is (UI-19): the same icon stands exactly above the same icon.</summary>
-    private static void Slots(ref Html h, ContainerLine l, bool canWrite, string here)
+    private static void Slots(ref Html h, ContainerLine l, bool canWrite, string here, Func<ContainerLine, (StackLine Line, StackKid Kid)?> kid)
     {
         var id = Id(l);
         var canAct = canWrite && l.CanAct;
@@ -130,17 +130,16 @@ public static class ContainersTable
         else if (running) RowAction.Link(ref h, "/go/", id, "/stop", "act.stop", "power", RowKind.Quiet);
         else RowAction.Post(ref h, "/go/", id, "/start", "act.start", "bolt", RowKind.Quiet, "do", "start", here);
         if (canAct) RowAction.Link(ref h, "/go/", id, "/remove", "act.remove", Ic.Trash, RowKind.Danger); else RowAction.Gap(ref h);
-        // the "..." opens the same sheet as a stack's (owner's C3): every action of the container and its facts; no menu of its own
-        var key = "c:" + l.Row.Name;
-        h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("quiet"u8); h.Class("icon-only"u8); h.Class("cl-sheet"u8); h.Set(Attr.Href, Explorer.Address(here, ("sheet", key))); h.Set(Attr.Data("sheet"), key);
-        h.AttrT(Attr.AriaLabel, "sk.act.more"); h.AttrT(Attr.Title, "sk.act.more"); Icon.Write(ref h, "more"); h.Close(Tag.A);
+        // the "..." is the base's row menu with every action of the container, the same list as in the stacks list (C12): next to its button on a wide screen, a sheet from below on a phone (the base's own look inside its explorer table);
+        // a question opens as a dialog. The core's stop still asks first (the same rules as the stacks list).
+        if (kid(l) is { } found) StacksMarkup.RowMenu(ref h, found.Line, found.Kid, here, StackRules.KidActions(found.Line, found.Kid, canWrite), "t-more cl-sheet");
     }
 
-    public static Table<ContainerLine> Build(ContainersView v, bool canWrite, IComponent empty, string host, IComponent head, IComponent foot, TableSort sort, string here) =>
+    public static Table<ContainerLine> Build(ContainersView v, bool canWrite, IComponent empty, string host, IComponent head, IComponent foot, TableSort sort, string here, Func<ContainerLine, (StackLine Line, StackKid Kid)?> kid) =>
         new(v.Lines, Columns(v.Host, host), "containers.none")
         {
             LabelKey = "containers.label", Explorer = true, Key = "containers-list", Head = head, Foot = foot, Sort = sort, Empty = empty,
             Live = new TableLive<ContainerLine>(LiveNames.StreamContainerCells, LiveId),
-            Actions = (ref Html h, ContainerLine l) => Slots(ref h, l, canWrite, here),
+            Actions = (ref Html h, ContainerLine l) => Slots(ref h, l, canWrite, here, kid),
         };
 }

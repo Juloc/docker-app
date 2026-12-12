@@ -30,7 +30,7 @@ public sealed class InstallListPage(ReadCatalogApps read) : Page
     {
         page.Title("install.heading").Sub("install.sub").Back("/stacks");
         page.Add(InstallBodies.Catalog(_list, _canWrite));
-        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/foreign/add", "install.foreign", ButtonKind.Primary) { IconName = "plus" }) { Pill = true });
+        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/foreign/add", "install.foreign", ButtonKind.Primary) { IconName = "plus" }) { Pill = true, InHeadWide = true });
     }
 }
 

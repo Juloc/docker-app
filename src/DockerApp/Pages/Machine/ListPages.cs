@@ -13,8 +13,14 @@ public sealed class ContainersPage(ReadContainers read, StackHeads heads) : Page
     private string? _state, _query, _host;
     private bool _canWrite;
     private (string Key, bool Descending) _sort = ("name", false);
-    private ListCtx _ctx = null!;
-    private (StackLine Line, StackKid? Kid)? _sheet;
+    private readonly Dictionary<string, StackLine?> _stacks = [];
+
+    /// <summary>The stack line and the container line of a row, for its menu (one look at the machine per stack, no call).</summary>
+    private (StackLine Line, StackKid Kid)? Kid(ContainerLine l)
+    {
+        if (!_stacks.TryGetValue(l.Stack, out var stack)) _stacks[l.Stack] = stack = heads.Of(l.Stack, null, null);
+        return stack?.Kids?.FirstOrDefault(k => k.Row.Name == l.Row.Name) is { } kid ? (stack, kid) : null;
+    }
 
     public override async ValueTask Load(PageContext c)
     {
@@ -26,10 +32,8 @@ public sealed class ContainersPage(ReadContainers read, StackHeads heads) : Page
         var result = await c.Run(read, new ContainerFilter(_state, _query));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value with { Lines = Explorer.Sorted(result.Value.Lines, _sort.Key, _sort.Descending, ContainersTable.Sorts) };
-        _ctx = StacksPage.Ctx(c, Here(), new HashSet<string>());
-        // the sheet of a row ("c:name"): the same sheet as in the stacks list, made from the last look at the machine (no call)
-        if (c.Query("sheet") is { Length: > 2 } key && key.StartsWith("c:", StringComparison.Ordinal) && _view.Lines.FirstOrDefault(l => l.Row.Name == key[2..]) is { } line && heads.Of(line.Stack, null, null) is { } stack)
-            _sheet = StacksPage.FindSheet([stack], key);
+        // the old address of a container's sheet leads to the container's page (C12)
+        if (StacksPage.OldSheetTarget(c.Query("sheet")) is { } target) c.Redirect(target);
     }
 
     private string Here(bool withSort = true) => Explorer.Address("/containers", ("f", _state), ("q", _query), ("sort", withSort && _sort != ("name", false) ? _sort.Key : null), ("dir", withSort && _sort != ("name", false) ? (_sort.Descending ? "desc" : "asc") : null));
@@ -41,12 +45,11 @@ public sealed class ContainersPage(ReadContainers read, StackHeads heads) : Page
         List<(string, string)> keep = [];
         if (_state is not null) keep.Add(("f", _state));
         if (_sort != ("name", false)) { keep.Add(("sort", _sort.Key)); keep.Add(("dir", _sort.Descending ? "desc" : "asc")); }
-        var head = Explorer.Head("containers.search", "/containers", _query, "containers.search", keep, ContainerBodies.StateChips(_view, _state, _query), _canWrite ? new El(Tag.Div, ButtonList()).Class("cluster").Class("stk-buttons") : null);
-        page.Add(ContainersTable.Build(_view, _canWrite, new EmptyState(Ic.Search, "containers.none", "containers.none.text"), _host ?? "localhost", head, Explorer.Foot(_view.Lines.Count, null, new EngineLine(_view.At, _view.Catalog)), new TableSort(_sort.Key, _sort.Descending, Here(false)), Here()));
+        var head = Explorer.Head("containers.search", "/containers", _query, "containers.search", keep, ContainerBodies.StateChips(_view, _state, _query), null);
+        page.Add(ContainersTable.Build(_view, _canWrite, new EmptyState(Ic.Search, "containers.none", "containers.none.text"), _host ?? "localhost", head, Explorer.Foot(_view.Lines.Count, null, new EngineLine(_view.At, _view.Catalog)), new TableSort(_sort.Key, _sort.Descending, Here(false)), Here(), Kid));
         page.Add(new LiveRows(LiveNames.StreamContainerCells, _view.Counts.All, Here()));
         page.Add(new Raw((ref Html h) => h.Use("p/StacksList.js")));
-        if (_sheet is { } found) page.Add(new SheetView(found.Line, found.Kid, _ctx, Here()));
-        if (_canWrite) page.Add(new ActionBar(null, null, ButtonList()));
+        if (_canWrite) page.Add(new ActionBar(null, null, ButtonList()) { InHeadWide = true });
     }
 
     /// <summary>The buttons of the page: only pages that exist. On a wide screen they stand at the right of the bar; on a phone the page's bar hands them to the pill.</summary>
@@ -90,7 +93,7 @@ public sealed class ImagesPage(ReadImages read) : Page
         var selection = _canWrite ? StoreBodies.ImageSelection() : null;
         page.Add(StoreBodies.ImageExplorer(_view.Lines, _canWrite, new EmptyState(Ic.Search, "images.none", "images.none.text"), _open, head, Explorer.Foot(_view.Lines.Count, null, StoreBodies.Counted(_view.CountedAt)), new TableSort(_sort.Key, _sort.Descending, Here(false)), selection));
         if (_open is { } open && _view.Lines.FirstOrDefault(l => RowIds.Of(ListPanels.ImagePath(Explorer.Hex(l.Image.Id))) == open) is { } line) page.Add(ListPanels.Image(line, _canWrite, Here()));
-        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/cleanup", "cleanup.link", ButtonKind.Primary) { IconName = "trash" }) { Pill = true, SelectionForm = selection!.FormId, SelectionActions = selection.PillActions() });
+        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/cleanup", "cleanup.link", ButtonKind.Primary) { IconName = "trash" }) { Pill = true, InHeadWide = true, SelectionForm = selection!.FormId, SelectionActions = selection.PillActions() });
     }
 }
 

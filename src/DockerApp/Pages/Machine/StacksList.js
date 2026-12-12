@@ -1,4 +1,4 @@
-// The stacks list: a row opens its containers at once, the live values are set in place, the sheet of a row comes over the list, and the choice "group by tag" is remembered.
+// The stacks list: a row opens its containers at once, the live values are set in place, and the choice "group by tag" is remembered.
 // Without script the chevron, the "⋯" and the group links are plain links to the same list. No text of ours lives here (I18N-01).
 import { subscribe } from '../c/stream.js';
 import { fragment } from '../c/dom.js';
@@ -30,7 +30,6 @@ const setOpen = async (block, open) => {
   if (open && !kids.firstElementChild && kids.dataset.kids) {
     try {
       const here = new URL(location.href);
-      here.searchParams.delete('sheet');
       const url = new URL(kids.dataset.kids, location.href);
       url.searchParams.set('h', here.pathname + here.search);
       const res = await fetch(url, { headers: { 'X-Base-Part': '1', Accept: 'text/html' }, credentials: 'same-origin' });
@@ -49,50 +48,11 @@ if (list) {
     const row = target.closest('.stk-row.s');
     if (!row) return;
     // the name, a port, a button, a form: their own way; everything else on the row, and the chevron, opens it
-    if (!chev && target.closest('a, button, input, form, .ab')) return;
+    if (!chev && target.closest('a, button, input, form, summary, .menu, .ab')) return;
     e.preventDefault();
     const block = row.parentElement;
     setOpen(block, !block.classList.contains('open'));
   });
-}
-
-// --- the sheet: the part is fetched and put over the list (the kit's .sheet, open); its close link closes it here
-let sheet = null;
-const closeSheet = () => { sheet?.remove(); sheet = null; const url = new URL(location.href); if (url.searchParams.has('sheet')) { url.searchParams.delete('sheet'); history.replaceState(null, '', url); } };
-async function openSheet(key) {
-  const here = new URL(location.href);
-  here.searchParams.delete('sheet');
-  const url = new URL('/parts/stacks-sheet', location.href);
-  url.searchParams.set('s', key);
-  url.searchParams.set('h', here.pathname + here.search);
-  try {
-    const res = await fetch(url, { headers: { 'X-Base-Part': '1', Accept: 'text/html' }, credentials: 'same-origin' });
-    if (!res.ok) { location.href = new URL('?sheet=' + encodeURIComponent(key), here); return; }
-    closeSheet();
-    sheet = document.createElement('div');
-    sheet.className = 'stk-sheetbox';
-    sheet.replaceChildren(fragment(await res.text()));
-    document.body.append(sheet);
-  } catch { location.href = new URL('?sheet=' + encodeURIComponent(key), here); }
-}
-document.addEventListener('click', (e) => {
-  const t = e.target instanceof Element ? e.target : null;
-  if (!t) return;
-  // the sheet of a row ("⋯"), in the stacks list, on a stack's page and on the containers list
-  const more = t.closest('[data-sheet]');
-  if (more && !t.closest('.stk-sheetbox') && !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); openSheet(more.dataset.sheet); return; }
-  if (t.closest('.stk-sheetbox [data-sheet-close]') || t.closest('.stk-sheetbox .sheet-scrim')) { e.preventDefault(); closeSheet(); }
-});
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet) closeSheet(); });
-// a sheet that the page itself wrote (the address names it): its close is the link back; with script it just closes
-const own = document.querySelector('.stk-sheet');
-if (own && !own.closest('.stk-sheetbox')) {
-  const box = document.createElement('div');
-  box.className = 'stk-sheetbox';
-  own.previousElementSibling?.classList.contains('sheet-scrim') && box.append(own.previousElementSibling);
-  box.append(own);
-  document.body.append(box);
-  sheet = box;
 }
 
 // --- live values: the stream's event "cell" sets the words of a cell of a row (data-id) and column (data-live)

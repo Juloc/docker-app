@@ -58,23 +58,8 @@ internal static class VersionBodies
 
     private static string Go(string what) => "/go/" + TableMenu<VersionRow>.IdMark + "/" + what;
 
-    /// <summary>The panel of a version: when, who, the note and the image, and the way to look at it or to put it back (UI-22).</summary>
-    public static SidePanel Panel(string stack, VersionRow r, bool canWrite, string closeHref)
-    {
-        var facts = new List<(string, IComponent)>
-        {
-            ("versions.col.when", new AgoText(r.At)),
-            ("versions.col.who", new Written((ref Html h) => { WhoText(ref h, r); return ""; })),
-            ("versions.col.note", Note(r.Note)),
-            ("versions.col.image", r.Image is null ? new Text("–") : new El(Tag.Span, new Text(Short(r.Image))).Class("mono")),
-        };
-        var buttons = new List<IComponent> { new LinkButton(Address(stack, r.Version), "versions.see", ButtonKind.Quiet) { IconName = Ic.Eye } };
-        if (canWrite && !r.Current) buttons.Insert(0, new LinkButton(Address(stack, r.Version, "/restore"), "versions.restore", ButtonKind.Primary) { IconName = "refresh" });
-        return new SidePanel(closeHref, new FactList(facts)) { Title = r.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), Foot = Explorer.PanelFoot([.. buttons]) };
-    }
-
-    /// <summary>The versions of a stack as the base's explorer table (decision 424): the version leads to its page, "Runs now" is a word, "⋯" has look and put back, a click opens the panel.</summary>
-    public static IComponent List(VersionList list, bool canWrite, Guid? open = null)
+    /// <summary>The versions of a stack as the base's explorer table (decision 424): the version leads to its page, "Runs now" is a word, "⋯" has look and put back, a click on the row opens the version's own page (UI-22 is gone).</summary>
+    public static IComponent List(VersionList list, bool canWrite)
     {
         var stack = list.Stack;
         Column<VersionRow>[] columns =
@@ -92,7 +77,6 @@ internal static class VersionBodies
         return new Table<VersionRow>(list.Rows, columns, "versions.title")
         {
             LabelKey = "versions.label", Explorer = true, Key = "versions", Head = head,
-            Panel = new TablePanel<VersionRow>("/panels/versions/" + stack + "/", "", r => RowIds.Of(Path(stack, r))) { IsOpen = r => RowIds.Of(Path(stack, r)) == open },
             RowMenu = canWrite ? menu : menuRead,
         };
     }

@@ -252,7 +252,7 @@ public class ActionTests
         Assert.Contains("data-stream=\"/api/live/logs", container);
         Assert.Contains("href=\"/api/logs/demo-web-1/download\"", container);
         // the parts the live regions ask for answer on their own
-        foreach (var part in new[] { "/parts/stacks-list/demo", "/parts/stacks-sheet?s=s%3Ademo", "/parts/containers/demo-web-1/load", "/parts/actions/" + id })
+        foreach (var part in new[] { "/parts/stacks-list/demo", "/parts/containers/demo-web-1/load", "/parts/actions/" + id })
             Assert.Contains("class=\"", await Page(part));
     }
 
@@ -262,7 +262,7 @@ public class ActionTests
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine);
         var nobody = await kit.AddPersonAsync("Test Nobody", "member");
-        foreach (var url in new[] { "/", "/stacks", "/stacks/demo", "/containers/demo-web-1", "/containers", "/images", "/volumes", "/updates", "/stacks/demo?tab=history", "/parts/stacks-list/demo", "/parts/stacks-sheet?s=c%3Ademo-web-1", "/actions/" + new string('0', 32) })
+        foreach (var url in new[] { "/", "/stacks", "/stacks/demo", "/containers/demo-web-1", "/containers", "/images", "/volumes", "/updates", "/stacks/demo?tab=history", "/parts/stacks-list/demo", "/actions/" + new string('0', 32) })
             Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Get(url, nobody.Token), TestContext.Current.CancellationToken)).StatusCode);
         Assert.DoesNotContain(engine.Requests(), l => l.Contains("/logs"));          // nothing of a log is read for a person who may not read
     }

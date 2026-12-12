@@ -325,7 +325,7 @@ public partial class AdoptTests
         Assert.All(rig.Compose.Commands(), c => Assert.Equal("config", c));
         var (stack, _) = await rig.GetAsync("/stacks/notes?tab=versions");
         Assert.Contains("/stacks/notes/versions/1", stack);
-        Assert.DoesNotContain("/adopt/notes", (await rig.GetAsync("/stacks?sheet=s%3Anotes")).Html);
+        Assert.DoesNotContain("/adopt/notes", (await rig.GetAsync("/stacks")).Html);
         Assert.DoesNotContain(">notes<", (await rig.GetAsync("/adopt")).Html);                                  // gone from the list
     }
 
@@ -415,8 +415,8 @@ public partial class AdoptTests
     public async Task The_line_the_note_and_the_link_on_a_stack_lead_to_the_take_over_and_go_when_all_are_taken()
     {
         await using var rig = await StartAsync();
-        // the sheet of a stack that runs and is not kept leads to the take over; when every stack is in the table the link is gone
-        var sheet = "/stacks?sheet=s%3Ademo";
+        // the row menu of a stack that runs and is not kept leads to the take over; when every stack is in the table the link is gone
+        var sheet = "/stacks";
         var (before, _) = await rig.GetAsync(sheet);
         Assert.Contains(@"href=""/adopt/demo""", before);
         foreach (var name in new[] { "notes", "bad", "gone", "tasks", "demo", "shop", "caddy", "docker-app" })

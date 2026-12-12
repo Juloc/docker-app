@@ -15,7 +15,7 @@ public sealed record ListCtx(bool CanWrite, string Host, string Here, Func<strin
 /// </summary>
 public static class StacksMarkup
 {
-    private static readonly Attr AriaExpanded = Attr.Of("aria-expanded"), DataId = Attr.Data("id"), DataLive = Attr.Data("live"), DataName = Attr.Data("name"), DataStream = Attr.UrlOf("data-stream"), DataSheet = Attr.Data("sheet"),
+    private static readonly Attr AriaExpanded = Attr.Of("aria-expanded"), DataId = Attr.Data("id"), DataLive = Attr.Data("live"), DataName = Attr.Data("name"), DataStream = Attr.UrlOf("data-stream"),
         DataFold = Attr.UrlOf("data-fold"), DataKids = Attr.UrlOf("data-kids"), AriaDisabled = Attr.Of("aria-disabled");
 
     private static string N(long n) => n.ToString(CultureInfo.InvariantCulture);
@@ -118,7 +118,9 @@ public static class StacksMarkup
         var (url, fields) = Target(a.Act, a.Mode, s, k);
         if (fields is null)
         {
-            h.Open(Tag.A); h.Class(cls); if (wrap is not null) h.Class(wrap); h.Set(Attr.Href, url); h.AttrT(Attr.Title, look.Label); h.AttrT(Attr.AriaLabel, look.Label);
+            h.Open(Tag.A); h.Class(cls); if (wrap is not null) h.Class(wrap); h.Set(Attr.Href, url);
+            if (url.Contains("/confirm/", StringComparison.Ordinal)) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }   // a question opens as the base's dialog over this page (C2); without script it is its own page
+            h.AttrT(Attr.Title, look.Label); h.AttrT(Attr.AriaLabel, look.Label);
             Icn(ref h, look.Icon); if (labelled) { h.Open(Tag.Span); h.T(look.Label); h.Close(Tag.Span); }
             h.Close(Tag.A);
             return;
@@ -136,14 +138,31 @@ public static class StacksMarkup
 
     private static void Gap(ref Html h) { h.Open(Tag.Span); h.Class("ab"); h.Class("gap"); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span); }
 
-    private static void More(ref Html h, string sheetKey, string here)
+    /// <summary>
+    /// The "..." of a row: the base's row menu (a menu next to its button on a wide screen, a sheet from below on a phone; C12) with every action of the row. A question opens as the base's dialog; an action that is not possible stays out and
+    /// its reason stands at the foot of the menu (F34). The phone's sheet look is app.css's (the base has it only inside its explorer table).
+    /// // stopgap until base's row menu stands outside the explorer table (CODE-07, C-14): reported to the base chief chat.
+    /// </summary>
+    public static void RowMenu(ref Html h, StackLine s, StackKid? k, string here, IReadOnlyList<ActionSlot> acts, string wrap = "stk-more q-more")
     {
-        h.Open(Tag.A); h.Class("ab"); h.Class("q-more"); h.Set(Attr.Href, Explorer.Address(here, ("sheet", sheetKey))); h.Set(DataSheet, sheetKey); h.AttrT(Attr.Title, "sk.act.more"); h.AttrT(Attr.AriaLabel, "sk.act.more");
-        Icn(ref h, "more"); h.Close(Tag.A);
+        var items = new List<MenuItem>();
+        foreach (var a in acts.Where(a => a.Mode != ActMode.Disabled))
+        {
+            var look = LookOf(a.Act);
+            var (url, fields) = Target(a.Act, a.Mode, s, k);
+            var danger = a.Act is RowAct.Down or RowAct.Forget;
+            if (fields is null) items.Add(MenuItem.Link(look.Label, url, look.Icon, danger, dialog: url.Contains("/confirm/", StringComparison.Ordinal)));
+            else items.Add(MenuItem.Post(look.Label, url, look.Icon, danger, k is null ? fields.Append(("h", here)).ToArray() : fields));
+        }
+        var why = acts.Where(a => a.Mode == ActMode.Disabled && a.Reason is not null).Select(a => a.Reason!).Distinct().ToList();
+        if (why.Count > 0) { items.Add(MenuItem.Separator()); items.AddRange(why.Select(MenuItem.Heading)); }
+        h.Open(Tag.Span); foreach (var cls in wrap.Split(' ')) h.Class(cls);
+        new Menu("sk.act.more", [.. items]) { IconName = "more" }.Write(ref h);
+        h.Close(Tag.Span);
     }
 
     /// <summary>The icons of a row's last cell: five places (a stack: Logs, Restart, Stop or Start, Update, "⋯"; a container: Logs, Terminal, Restart, Stop or Start, "⋯"); a place the row lacks is empty, so the icons stay under each other.</summary>
-    private static void Icons(ref Html h, StackLine s, StackKid? k, ListCtx c, string sheetKey)
+    private static void Icons(ref Html h, StackLine s, StackKid? k, ListCtx c)
     {
         var acts = k is null ? StackRules.StackActions(s, c.CanWrite) : StackRules.KidActions(s, k, c.CanWrite);
         ActionSlot? Of(params RowAct[] any) => acts.FirstOrDefault(a => any.Contains(a.Act));
@@ -161,7 +180,7 @@ public static class StacksMarkup
             var restart = Of(RowAct.Restart); if (restart is not null) Act(ref h, restart, s, k, "ab", false); else Gap(ref h);
             var stop = Of(RowAct.Stop, RowAct.Start); if (stop is not null) Act(ref h, stop, s, k, "ab", false); else Gap(ref h);
         }
-        More(ref h, sheetKey, c.Here);
+        RowMenu(ref h, s, k, c.Here, acts);
         h.Close(Tag.Div);
     }
 
@@ -219,7 +238,6 @@ public static class StacksMarkup
     public static void Stack(ref Html h, StackLine s, ListCtx c, bool open)
     {
         var e = new StackEntry(s);
-        var sheetKey = "s:" + s.Name;
         h.Open(Tag.Div); h.Class("stk-s"); if (open) h.Class("open"); h.Set(DataName, s.Name);
         h.Open(Tag.Div); h.Class("stk-row"); h.Class("s"); if (s.Running == 0) h.Class("stopped"); h.Set(Attr.Role, "row"); h.Set(DataId, StackCells.LiveId(e)); h.Set(AriaExpanded, open ? "true" : "false"); h.Set(DataFold, c.FoldHref(s.Name));
         h.Open(Tag.Span); h.Class("dot"); h.Class(Dot(s.Tag)); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
@@ -236,7 +254,7 @@ public static class StacksMarkup
         h.Open(Tag.Div); h.Class("c-mem"); h.Class("num"); h.Set(Attr.Role, "cell"); Live(ref h, "ram", e); h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("c-net"); h.Class("num"); h.Set(Attr.Role, "cell"); Live(ref h, "net", e); h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("c-ports"); h.Set(Attr.Role, "cell"); Ports(ref h, s, null, c.Host); h.Close(Tag.Div);
-        h.Open(Tag.Div); h.Class("c-act"); h.Set(Attr.Role, "cell"); Icons(ref h, s, null, c, sheetKey); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("c-act"); h.Set(Attr.Role, "cell"); Icons(ref h, s, null, c); h.Close(Tag.Div);
         // the second line of a phone's card: "3/3 containers · CPU · RAM · :ports"
         h.Open(Tag.Div); h.Class("c-line"); h.Set(Attr.AriaHidden, "true");
         Live(ref h, "ready", e); h.Text(" "); h.T("sk.containers"); h.Text(" · "); Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e); PortsLine(ref h, s, null);
@@ -288,7 +306,7 @@ public static class StacksMarkup
         h.Open(Tag.Div); h.Class("c-mem"); h.Class("num"); h.Set(Attr.Role, "cell"); Live(ref h, "ram", e); h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("c-net"); h.Class("num"); h.Set(Attr.Role, "cell"); Live(ref h, "net", e); h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("c-ports"); h.Set(Attr.Role, "cell"); Ports(ref h, s, k, c.Host); h.Close(Tag.Div);
-        h.Open(Tag.Div); h.Class("c-act"); h.Set(Attr.Role, "cell"); Icons(ref h, s, k, c, "c:" + k.Row.Name); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("c-act"); h.Set(Attr.Role, "cell"); Icons(ref h, s, k, c); h.Close(Tag.Div);
         // a phone's card: two number lines
         h.Open(Tag.Div); h.Class("c-line"); h.Set(Attr.AriaHidden, "true");
         Live(ref h, "cpu", e); h.Text(" · "); Live(ref h, "ram", e); h.Text(" · "); Live(ref h, "net", e);
@@ -398,35 +416,6 @@ public static class StacksMarkup
 
 
     private static void FactRow(ref Html h, string key, string value) { h.Open(Tag.Div); h.Open(Tag.Dt); h.T(key); h.Close(Tag.Dt); h.Open(Tag.Dd); h.Text(value); h.Close(Tag.Dd); h.Close(Tag.Div); }
-
-    /// <summary>
-    /// The sheet of a row (a phone's "⋯", and the wide screen's too): every action of the row as a grid of buttons, then the facts of the row (status, CPU and memory, network, ports, address). The kit's <c>.sheet</c> dialog, open; its close is a link back
-    /// to the list (works without script). <paramref name="closeHref"/> is the list without the sheet.
-    /// </summary>
-    public static void Sheet(ref Html h, StackLine s, StackKid? k, ListCtx c, string closeHref)
-    {
-        var e = new StackEntry(s, k);
-        var acts = k is null ? StackRules.StackActions(s, c.CanWrite) : StackRules.KidActions(s, k, c.CanWrite);
-        h.Use("kit.js");
-        h.Open(Tag.Div); h.Class("sheet-scrim"); h.Close(Tag.Div);
-        h.Open(Tag.Dialog); h.Class("sheet"); h.Class("stk-sheet"); h.Set(Attr.AriaLabelledBy, "sheet-title"); h.Flag(Attr.Open);
-        h.Open(Tag.Div); h.Class("sheet-head");
-        h.Open(Tag.Span); h.Class("dot"); h.Class(Dot(k?.Tag ?? s.Tag)); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
-        h.Open(Tag.H1); h.Class("sheet-title"); h.Set(Attr.Id, "sheet-title"); if (k is null && s.Name == StackMath.Apps) h.T("stack.apps"); else h.Text(k?.Row.Name ?? s.Name); h.Close(Tag.H1);
-        if (k is not null) { h.Open(Tag.Span); h.Class("mono"); h.Class("mut"); h.Text(Image(k)); h.Close(Tag.Span); }
-        h.Open(Tag.A); h.Class("btn"); h.Class("quiet"); h.Class("icon-only"); h.Set(Attr.Href, closeHref); h.Set(Attr.Data("sheet-close"), ""); h.AttrT(Attr.AriaLabel, "common.close"); h.AttrT(Attr.Title, "common.close"); Icn(ref h, "x"); h.Close(Tag.A);
-        h.Close(Tag.Div);
-        h.Open(Tag.Div); h.Class("sheet-body");
-        h.Open(Tag.Div); h.Class("stk-sgrid");
-        foreach (var a in acts) Act(ref h, a, s, k, "stk-sa", true, null, c.Here);
-        h.Close(Tag.Div);
-        // a greyed action says why in plain sight (a tooltip does not exist on a phone, F34)
-        foreach (var why in acts.Where(a => a.Mode == ActMode.Disabled && a.Reason is not null).Select(a => a.Reason!).Distinct())
-        { h.Open(Tag.P); h.Class("stk-why"); Icn(ref h, "info"); h.Open(Tag.Span); h.T(why); h.Close(Tag.Span); h.Close(Tag.P); }
-        Facts(ref h, s, k, e);
-        h.Close(Tag.Div);
-        h.Close(Tag.Dialog);
-    }
 }
 
 /// <summary>A component written straight into the writer (the parts of this list are markup with classes of app.css; each is one small method above).</summary>
@@ -464,12 +453,6 @@ public sealed class KidsView(StackLine s, ListCtx ctx) : IComponent
     public void Write(ref Html h) => StacksMarkup.Kids(ref h, s, ctx);
 }
 
-/// <summary>The sheet of one row (a stack, or a container when <paramref name="kid"/> is set), written as the page's own element when the address names it and as a part for the script.</summary>
-public sealed class SheetView(StackLine s, StackKid? kid, ListCtx ctx, string closeHref) : IComponent
-{
-    public void Write(ref Html h) => StacksMarkup.Sheet(ref h, s, kid, ctx, closeHref);
-}
-
 /// <summary>The part of an open stack: <c>/parts/stacks-list/{name}?h=&lt;address of the list&gt;</c>.</summary>
 [Part("/parts/stacks-list/{name}", "docker.read")]
 public sealed class StackKidsPart(ReadOverview read) : Part
@@ -487,26 +470,4 @@ public sealed class StackKidsPart(ReadOverview read) : Part
     }
 
     public override IComponent Define() => new KidsView(_line!, _ctx);
-}
-
-/// <summary>The part of a sheet: <c>/parts/stacks-sheet?s=s:name</c> (a stack) or <c>s=c:name</c> (a container).</summary>
-[Part("/parts/stacks-sheet", "docker.read")]
-public sealed class StackSheetPart(ReadOverview read) : Part
-{
-    private StackLine? _line;
-    private StackKid? _kid;
-    private ListCtx _ctx = null!;
-    private string _close = "/stacks";
-
-    public override async ValueTask Load(PageContext c)
-    {
-        var result = await c.Run(read, new StackFilter());
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        _close = StacksPage.SafeHere(c.Query("h"));
-        _ctx = StacksPage.Ctx(c, _close, new HashSet<string>());
-        if (StacksPage.FindSheet(result.Value.Stacks, c.Query("s")) is not { } found) { c.Fail(Base.Core.Error.NotFound()); return; }
-        (_line, _kid) = found;
-    }
-
-    public override IComponent Define() => new SheetView(_line!, _kid, _ctx, _close);
 }
