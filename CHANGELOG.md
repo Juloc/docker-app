@@ -5,7 +5,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## Unreleased
 
 - User test, the "confusing" items C1, C3, C4, C5, C7, C11 (decisions 125 to 130): a stack's page opens on an overview of what runs (Compose is its own tab); the sheet and the stack page show the same actions in the same order; a container's "..." opens the stack's sheet and its page is Settings with Logs and Terminal as links; every Logs button leads to the one logs view; the update window is edited on the Updates page; the lists lose "Check for updates" and have an Updates chip.
-- Built on base 2.0.0-dev.70: the calm phone bar with one title and ⋮ (Notifications, Settings, Account, Sign out), the pill with four places and "More" as a small menu, menus that stay on screen.
+- Built on base 2.0.0-dev.71 (before: 2.0.0-dev.70): the calm phone bar with one title and ⋮ (Notifications, Settings, Account, Sign out), the pill with four places and "More" as a small menu, menus that stay on screen.
 
 - A hand-installed stack that runs can be taken into the store with its volumes: "Take into the store" in the stack's sheet and page head leads to a question page (volumes kept, containers replaced, downtime, exceptions to allow, optional address). One confirmed job keeps the running file as version 1, stops it, copies every volume, starts the store's version and, if anything fails after the stop, starts version 1 again by itself (decision 117).
 - New exception kind `network`: a person can allow a stack to join one named existing network (decision 118).

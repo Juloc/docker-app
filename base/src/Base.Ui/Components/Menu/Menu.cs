@@ -5,11 +5,11 @@ public enum MenuKind { Link, Post, Separator, Heading }
 /// <summary>
 /// One line of a <see cref="Menu"/>: a link, a button that posts (a small form), a line between groups, or a heading. Make them with <see cref="Link"/>, <see cref="Post"/>, <see cref="Separator"/> and <see cref="Heading"/>.
 /// </summary>
-public readonly record struct MenuItem(MenuKind Kind, string? TextKey = null, string? Target = null, string? IconName = null, bool Danger = false, bool Current = false, string? Text = null, (string Name, string Value)[]? Fields = null)
+public readonly record struct MenuItem(MenuKind Kind, string? TextKey = null, string? Target = null, string? IconName = null, bool Danger = false, bool Current = false, string? Text = null, (string Name, string Value)[]? Fields = null, bool Dialog = false)
 {
     /// <summary>A link. <paramref name="current"/> marks the choice the page is on (a check mark and <c>aria-current</c>); <paramref name="text"/> is words from data and is used when no key is given.</summary>
-    public static MenuItem Link(string? textKey, string href, string? icon = null, bool danger = false, bool current = false, string? text = null) =>
-        new(MenuKind.Link, textKey, href, icon, danger, current, text);
+    public static MenuItem Link(string? textKey, string href, string? icon = null, bool danger = false, bool current = false, string? text = null, bool dialog = false) =>
+        new(MenuKind.Link, textKey, href, icon, danger, current, text, null, dialog);
 
     /// <summary>A button that posts to <paramref name="action"/> (with the session's token), with the given hidden fields.</summary>
     public static MenuItem Post(string textKey, string action, string? icon = null, bool danger = false, params (string Name, string Value)[] fields) =>
@@ -62,7 +62,7 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
                 case MenuKind.Separator: h.Open(Tag.Div); h.Class("menu-sep"u8); h.Set(Attr.Role, "separator"); h.Close(Tag.Div); break;
                 case MenuKind.Heading: h.Open(Tag.Div); h.Class("menu-label"u8); h.T(it.TextKey!); h.Close(Tag.Div); break;
                 case MenuKind.Link:
-                    h.Open(Tag.A); Look(ref h, it); h.Set(Attr.Href, it.Target!); if (it.Current) h.Set(Attr.AriaCurrent, "true");
+                    h.Open(Tag.A); Look(ref h, it); h.Set(Attr.Href, it.Target!); if (it.Dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); } if (it.Current) h.Set(Attr.AriaCurrent, "true");
                     Inside(ref h, it);
                     h.Close(Tag.A);
                     break;

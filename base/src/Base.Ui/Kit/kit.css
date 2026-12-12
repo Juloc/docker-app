@@ -2397,7 +2397,9 @@ b-table { display: block; }
 /* ---------- the line after an action ("Saved") ----------
  * A toast of 0.x goes away by a timer. Without script the stylesheet takes the line away after a few seconds, and it never takes a click from the page behind it. */
 .toast.hint { animation: sheet-in var(--dur-m) var(--ease-out), hint-away 0.3s linear 6s forwards; }
-.toast.hint.has-action { animation: sheet-in var(--dur-m) var(--ease-out), hint-away 0.3s linear 12s forwards; }
+.toast.hint.has-action { animation: sheet-in var(--dur-m) var(--ease-out), hint-away 0.3s linear 8s forwards; }
+/* the line waits while a pointer is on it or a key has focus in it (decision 484: a person who reaches for Undo is not too late); it takes no script */
+.toast.hint:hover, .toast.hint:focus-within { animation-play-state: paused; }
 .toast-action { flex: 0 0 auto; }
 @keyframes hint-away { 99% { opacity: 0; visibility: visible; } to { opacity: 0; visibility: hidden; pointer-events: none; } }
 
@@ -4450,3 +4452,46 @@ html { scroll-padding-top: calc(var(--s3) + env(safe-area-inset-top, 0px)); }
 
 /* ---- decision 482: neighbouring options never touch: a gap of 2 px above and below each (a margin, so the hover and selected fill stays inside) ---- */
 .dd-option, .menu-item { margin-block: calc(var(--s1) / 2); }
+
+/* ---- decision 490 (K16, A19): the foot of a dialog is ONE row on every width: Delete set apart at the left, then Cancel, the main button last at the right ---- */
+@media (min-width: 600px) {
+  .sheet-foot { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s2); }
+  .sheet-foot-start, .sheet-foot-end { display: flex; align-items: center; gap: var(--s2); }
+  .sheet-foot-start { flex: none; margin-inline-end: auto; }
+  .sheet-foot-end { flex: 0 1 auto; flex-wrap: nowrap; margin-inline-start: auto; }
+  .sheet-foot .btn, .sheet-foot .btn-split { flex: none; width: auto; min-width: 0; white-space: nowrap; }
+}
+
+/* ---- decision 486 (P2): the actions of an entry's own page are one row; the last one (Delete) stands apart at the right ---- */
+.actions-row { flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.actions-row > form { display: contents; }
+.actions-row > :last-child, .actions-row > form:last-child > .btn { margin-inline-start: auto; }
+
+/* ---- decision 487 (UI-14): the person at the foot of the side menu opens a small menu above it: Account, Look, Sign out ---- */
+button.person { cursor: pointer; color: inherit; font: inherit; }
+.menu.foot-menu { position: fixed; inset: auto auto calc(var(--touch) + var(--s5)) var(--s3); margin: 0; width: min(260px, calc(var(--side-w) - var(--s5))); }
+@media (max-width: 899px) { .menu.foot-menu { display: none; } }
+
+/* ---- decision 488 (UI-12, A23): the Save and Cancel of a settings form appear only once something has changed ---- */
+.action-bar.unchanged { display: none; }
+@media (min-width: 900px) { .area-list { display: flex; } .area-list form:has(.nav-signout) { display: none; } }
+
+/* ---- decision 489 (P1, P6): the page's own actions stand in the page head on a computer; the bar floats only while rows are chosen ---- */
+.page-actions-wide { display: none; }
+@media (min-width: 900px) {
+  .page-actions-wide { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); flex: 0 1 auto; margin-inline-start: auto; }
+  .action-bar.in-head-wide:not(.selecting) { display: none; }
+}
+
+/* ---- decision 490 (round 1 follow-up): a dialog that is a page has no cross of its own on a phone and no empty band above its first field; the bar's arrow leads back ---- */
+@media (max-width: 599px) {
+  .sheet.as-page > .sheet-head { padding: 0; min-height: 0; }
+  .sheet.as-page > .sheet-head > a { display: none; }
+}
+
+/* ---- decision 489 (Docker C12): a row's "⋯" menu stands under its own button on every width; on a phone it is a sheet from the bottom, never at the list's top left ---- */
+@media (max-width: 599px) {
+  .t-explorer .t-more .menu-wrap[open] > .menu { position: fixed; inset: auto 0 0 0 !important; width: auto; max-width: none; margin: 0; z-index: 60; translate: none !important; padding: var(--s3) var(--s3) calc(var(--s4) + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; animation: sheet-in var(--dur-m) var(--ease-out); }
+  .t-explorer:has(.t-more .menu-wrap[open]) { position: relative; z-index: 70; }     /* above the pill: the table is a stacking context of its own */
+  .t-explorer .t-more .menu-wrap[open]::after { content: ""; position: fixed; inset: 0; z-index: 59; background: var(--scrim); }
+}

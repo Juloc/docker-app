@@ -71,7 +71,7 @@ public static class FileMenu
         items.Add(MenuItem.Link("files.download", FilePaths.Download(f.Id), "download"));
         if (canShare) items.Add(MenuItem.Link("files.share", FilePaths.Share(f.Id, returnTo), Ic.Globe));
         items.Add(MenuItem.Separator());
-        items.Add(MenuItem.Link("files.delete", FilePaths.Delete(f.Id, returnTo), Ic.Trash, danger: true));
+        items.Add(MenuItem.Post("files.delete", FilePaths.Delete(f.Id, returnTo), Ic.Trash, true));
         return new Menu("files.actions", [.. items]);
     }
 }

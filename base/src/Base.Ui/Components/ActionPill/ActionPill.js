@@ -38,3 +38,26 @@ class BPillSel extends HTMLElement {
 }
 
 customElements.define('b-pillsel', BPillSel);
+
+// <b-changed data-select-form="id"> inside an action bar (decision 488, UI-12): the bar of Save and Cancel appears only once something in that form has changed. Without this script the bar stays, so the page keeps all its buttons (PAGE-01).
+class BChanged extends HTMLElement {
+  #form = null;
+  #bar = null;
+  #show = () => this.#bar.classList.remove('unchanged');
+
+  connectedCallback() {
+    this.#form = document.getElementById(this.dataset.selectForm);
+    this.#bar = this.closest('.action-bar');
+    if (!this.#form || !this.#bar) return;
+    this.#bar.classList.add('unchanged');
+    this.#form.addEventListener('input', this.#show);
+    this.#form.addEventListener('change', this.#show);
+  }
+
+  disconnectedCallback() {
+    this.#form?.removeEventListener('input', this.#show);
+    this.#form?.removeEventListener('change', this.#show);
+  }
+}
+
+customElements.define('b-changed', BChanged);

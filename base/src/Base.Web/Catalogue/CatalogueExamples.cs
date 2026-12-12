@@ -498,7 +498,7 @@ internal static partial class CatalogueExamples
 
     // ---- Dialogs ----
 
-    [Example("Dialogs", "Dialog page", "A dialog is a page of its own address: head, body and foot. Delete stands bottom left, cancel and the main action bottom right; a button outside the form names it with FormId, and a secondary one may send the form to an address of its own (FormAction; the form's token travels with it). On a phone the foot is fixed (held here).", typeof(DialogCard))]
+    [Example("Dialogs", "Dialog page", "A dialog is a page of its own address: head, body and foot. Delete stands bottom left, cancel and the main action bottom right; a button outside the form names it with FormId, and a secondary one may send the form to an address of its own (FormAction; the form's token travels with it). On a phone the foot is fixed (held here). A link to a dialog page marked Dialog = true (LinkButton, MenuItem.Link(dialog: true), TableSelection.Dialog) opens this card as a modal dialog over the page with script, and the form posts by fetch; without script it is a page (decision 483). Delete is a danger button set apart at the left of the one-row foot (decision 490).", typeof(DialogCard))]
     private static IComponent DialogExample()
     {
         // show
@@ -511,7 +511,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Dialogs", "Confirm", "The question before something that cannot be undone. The button names the action, never just OK; the question may hold a word of the page itself, encoded. The caller names the icon (IconName): the bin for a delete, none for Switch off or Block (a danger button has none by default).", typeof(Confirm))]
+    [Example("Dialogs", "Confirm", "The question before something that cannot be undone. The button names the action, never just OK; the question may hold a word of the page itself, encoded. The caller names the icon (IconName): the bin for a delete, none for Switch off or Block (a danger button has none by default). A title and a question may name the thing: TitleValues, QuestionValues (\"Delete 3 entries for good?\", decision 485). A step that can be undone asks nothing: it goes to the bin and the toast has Undo.", typeof(Confirm))]
     private static IComponent ConfirmExample()
     {
         // show

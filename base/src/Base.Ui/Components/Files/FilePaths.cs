@@ -27,6 +27,8 @@ public static class FilePaths
     /// <summary>The question before a file is deleted.</summary>
     public static string Delete(Guid id, string? returnTo = null) => $"/files/{id}/delete" + Return(returnTo);
 
+    public static string Restore(Guid id, string? returnTo = null) => $"/files/{id}/restore" + Return(returnTo);
+
     private static string Return(string? returnTo) => string.IsNullOrEmpty(returnTo) ? "" : "?return=" + Uri.EscapeDataString(returnTo);
 
     public static string RevokeLink(Guid link) => $"/files/links/{link}/revoke";

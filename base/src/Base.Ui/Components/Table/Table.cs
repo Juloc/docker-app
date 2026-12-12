@@ -28,6 +28,9 @@ public sealed class TableSelection<TRow>(string action, string name, RowValue<TR
     /// <summary>Which rows can be chosen (a static lambda); null: every row. A row that cannot be has no check box, only its empty cell, which keeps its room (a row of a plan that is only shown, a built-in entry).</summary>
     public Func<TRow, bool>? Choosable { get; init; }
 
+    /// <summary>The answer of the action is a dialog page (a question): with script it opens over the list (<c>DialogHost.js</c>, decision 483), without it is a page.</summary>
+    public bool Dialog { get; init; }
+
     /// <summary>The id of the form the check boxes and the buttons belong to (the form stands beside the table, because a row may hold forms of its own and forms do not nest).</summary>
     public string FormId => "bulk-" + name;
 
@@ -337,7 +340,7 @@ public sealed class Table<TRow> : IComponent
         if (Selection is { } choose)
         {
             // the form of the bulk actions stands beside the table: it holds the session's token; the check boxes and the buttons name it with form="..."
-            Form.Begin(ref h, choose.Action, "", choose.FormId);
+            Form.Begin(ref h, choose.Action, "", choose.FormId, dialog: choose.Dialog);
             h.Close(Tag.Form);
         }
         // a click on a row opens the row's link, and rows can be chosen, only with script: <b-table> is the panel itself, so nothing is wrapped and nothing moves (Table.js)

@@ -21,8 +21,8 @@ public static class FileRules
     /// <summary>The days a new link lives when nobody chose, the least and the most (FILE-04).</summary>
     public const int DefaultLinkDays = 7, MaxLinkDays = 90, MaxLinkDownloads = 10_000;
 
-    /// <summary>How long a deleted file stays before the bytes go (a person who deleted by mistake asks the administrator within a day).</summary>
-    public static readonly TimeSpan PurgeAfter = TimeSpan.FromDays(1);
+    /// <summary>How long a deleted file stays in the bin before the bytes go (decision 484): the Undo of the toast and a person who deleted by mistake have this long.</summary>
+    public static readonly TimeSpan PurgeAfter = Base.Data.Bin.Keep;
 
     public static long Bytes(int mb) => mb * 1024L * 1024L;
 
@@ -113,6 +113,9 @@ public static class FileStore
     /// <summary>Soft-deletes a file of the person; its links stop opening at once (the door joins the file). False: no such live file of theirs.</summary>
     public static async ValueTask<bool> DeleteAsync(SqlTx tx, Guid person, Guid id, DateTimeOffset now, CancellationToken ct) =>
         await tx.ExecAsync("update files set deleted_at = $3 where id = $1 and user_id = $2 and deleted_at is null", ct, id, person, now) == 1;
+
+    /// <summary>Takes a file of the person out of the bin (the Undo of the toast), within <see cref="FileRules.PurgeAfter"/>; its links open again. False: no such file of theirs, or it is live, or too old.</summary>
+    public static ValueTask<bool> RestoreAsync(SqlTx tx, Guid person, Guid id, DateTimeOffset now, CancellationToken ct) => Base.Data.Bin.RestoreAsync(tx, "files", id, person, now, ct);
 
     /// <summary>Makes a link of a live file of the person. Null: no such file, or it has <see cref="FileRules.MaxLinksPerFile"/> live links already.</summary>
     public static async ValueTask<Guid?> AddLinkAsync(SqlTx tx, Guid person, Guid file, byte[] hash, DateTimeOffset now, DateTimeOffset expires, int? maxDownloads, CancellationToken ct)

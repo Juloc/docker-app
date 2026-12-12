@@ -674,27 +674,32 @@ var skippedBehaviours = new List<string>();
             await Open(address + "/account/authenticator");
             await DoorFields(expect, "new authenticator, step 1", password: true, code: false, codes: false);
             await Fill(("current", walkPass));
-            await Navigate("document.querySelector('[name=current]').form.requestSubmit()");
+            // the card of the account is a dialog page (decision 483): its post answers with the next card, which replaces the content in place, no navigation
+            await Eval("document.querySelector('[name=current]').form.requestSubmit()");
+            await Until("document.querySelector('code.secret') !== null");
             var secret = (await Eval("(document.querySelector('code.secret') || { textContent: '' }).textContent")).Replace(" ", "").Trim();
             expect(secret.Length > 0, "new authenticator: step 2 shows no key");
             if (secret.Length == 0) return;
             await DoorFields(expect, "new authenticator, step 2", password: false, code: true, codes: false);
             await Fill(("code", Totp.Hotp(Base32.Decode(secret), TimeProvider.System.GetUtcNow().ToUnixTimeSeconds() / Totp.StepSeconds)));
-            await Navigate("document.querySelector('[name=code]').form.requestSubmit()");
+            await Eval("document.querySelector('[name=code]').form.requestSubmit()");
+            await Until("document.querySelector('.codes span') !== null");
             await DoorFields(expect, "the new recovery codes", password: false, code: false, codes: true);
         });
         await Behave("an invitation: the password has an eye, then a code input and recovery codes with a download that holds them all", async expect =>
         {
             await Open(address + "/people/new");
             await Fill(("name", "invited"));
-            await Navigate("document.querySelector('[name=name]').form.requestSubmit()");
+            await Eval("document.querySelector('[name=name]').form.requestSubmit()");      // a dialog page answers with the next card in place, no navigation
+            await Until("/\\/invite\\/[A-Za-z0-9_-]+/.test(document.body.innerText)");
             var token = (await Eval("(document.body.innerText.match(/\\/invite\\/([A-Za-z0-9_-]+)/) || [])[1] || ''"));
             expect(token.Length > 0, "an invitation: the people page showed no invitation link");
             if (token.Length == 0) return;
             await Open(address + "/invite/" + token);
             await DoorFields(expect, "the invitation, step 1", password: true, code: false, codes: false);
             await Fill(("password", walkPass + "x"));
-            await Navigate("document.querySelector('[name=password]').form.requestSubmit()");
+            await Eval("document.querySelector('[name=password]').form.requestSubmit()");
+            await Until("document.querySelector('input.code') !== null");
             await DoorFields(expect, "the invitation, step 2", password: false, code: true, codes: true);
         });
     }
@@ -851,14 +856,27 @@ var skippedBehaviours = new List<string>();
         });
         await SetView(1440, 900);
 
-        await BehaveOwn("a click anywhere on a row opens its side panel (wide)", async expect =>
+        await BehaveOwn("a click anywhere on a row opens the entry's own page (wide)", async expect =>
         {
             await Open(address + "/");
             var href = (string?)(await Q("document.querySelector('tbody tr.t-row td.c-title a')?.getAttribute('href') ?? null"));
             expect(href is not null, "the list has no row with a link");
-            await Click("tbody tr.t-row td.c-col.t-from-m", 0);        // the cell of the creation time: not a link, not a button (decisions 399, 421: the explorer opens the row's side panel, the address gets panel=)
-            expect(await Until("location.search.includes('panel=') && document.querySelector('b-panel') !== null", 4000), $"the click on the row did not open the side panel (address {await Eval("location.pathname + location.search")})");
-            expect(await Eval("location.pathname") == "/", "the click on the row left the list page");
+            await Click("tbody tr.t-row td.c-col.t-from-m", 0);        // the cell of the creation time: not a link, not a button (decision 486: a row opens the item's own page, there is no side panel)
+            expect(await Until($"location.pathname === {System.Text.Json.JsonSerializer.Serialize(href)}", 4000), $"the click on the row did not open the entry's page (address {await Eval("location.pathname + location.search")})");
+            expect(await Eval("document.querySelector('b-panel') === null") == "true", "a side panel was opened");
+        });
+
+        // a dialog over the page (decision 483): the link opens the card over the list, Escape closes it, the list stays where it was
+        await BehaveOwn("a link to a dialog opens it over the page with script; Escape closes it and the list stays (wide)", async expect =>
+        {
+            await Open(address + "/");
+            await Click("a[href='/items/new']", 0);
+            expect(await Until("document.querySelector('dialog.sheet.blocking[open]') !== null", 4000), "the dialog did not open over the list");
+            expect(await Eval("location.pathname") == "/", "the dialog changed the page's address");
+            expect(await Eval("document.querySelector('dialog.sheet.blocking .sheet-title')?.textContent?.trim() ?? ''") != "", "the dialog has no title");
+            await Press("Escape");
+            expect(await Until("document.querySelector('dialog.sheet.blocking') === null", 3000), "Escape did not close the dialog");
+            expect(await Eval("location.pathname") == "/", "closing the dialog left the list");
         });
 
         // a dialog written as a page (DIALOG-01): Escape follows its cancel link like a click (1.4.1, the owner's kit point 6), and the foot never covers the last field (phone and wide)
@@ -901,16 +919,17 @@ var skippedBehaviours = new List<string>();
             // Escape clears the choice only in Select mode (Table.js adds its key handler there); the explorer's pill takes none, so it is not checked here
         });
 
-await BehaveOwn("the bar's button sends the chosen rows to the confirmation page", async expect =>
+await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a dialog over the list (decisions 483, 485)", async expect =>
         {
             await Open(address + "/");
             if (await Eval("(document.querySelector('[data-select]')?.getBoundingClientRect().height ?? 0) > 0") == "true") await Click("[data-select]");      // an explorer's boxes are always there
             await Click("tbody input.t-check", 0);
             await Click("tbody input.t-check", 2);
             var chosen = JsonNode.Parse(await Eval("JSON.stringify([...document.querySelectorAll('tbody input.t-check:checked')].map((b) => b.value).sort())"))!.AsArray().Select(n => (string)n!).ToArray();
-            await Click(".action-pill b-pillsel button[name=do][value=delete]", 0, navigates: true);
-            expect(await Eval("location.pathname") == "/items/bulk", $"the bar's button went to {await Eval("location.pathname")}");
-            var sent = JsonNode.Parse(await Eval("JSON.stringify([...document.querySelectorAll('input[name=id]')].map((b) => b.value).sort())"))!.AsArray().Select(n => (string)n!).ToArray();
+            await Click(".action-pill b-pillsel button[name=do][value=delete]", 0);
+            expect(await Until("document.querySelector('dialog.sheet.blocking[open] input[name=confirm]') !== null", 5000), $"the bar's button opened no confirm dialog (address {await Eval("location.pathname")})");
+            expect(await Eval("location.pathname") == "/", "the confirm left the list page");
+            var sent = JsonNode.Parse(await Eval("JSON.stringify([...document.querySelectorAll('dialog.sheet input[name=id]')].map((b) => b.value).sort())"))!.AsArray().Select(n => (string)n!).ToArray();
             expect(chosen.Length == 2 && sent.SequenceEqual(chosen), "the confirmation page does not hold exactly the chosen rows");
             expect(await Eval("document.querySelector('input[name=confirm]') !== null") == "true", "the confirmation page asks nothing (no confirm field)");
         });

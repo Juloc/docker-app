@@ -1082,6 +1082,7 @@ files.share = Per Link teilen
 files.delete = Löschen
 files.saved = Datei gespeichert.
 files.deleted = Datei gelöscht.
+files.restored = Datei zurückgeholt.
 files.revoked = Link zurückgenommen.
 files.err_too_large = Die Datei ist größer als erlaubt. Es wurde nichts gespeichert.
 files.err_quota = Dein Speicherplatz ist voll. Lösche zuerst eine Datei. Es wurde nichts gespeichert.

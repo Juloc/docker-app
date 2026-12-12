@@ -241,12 +241,19 @@ public sealed class ActionBar(string? textKey, string? iconName, params ICompone
     /// <summary>The actions of the selection state, buttons that name the form (<see cref="Button.FormId"/>), with their own name and value to tell the bulk step.</summary>
     public IReadOnlyList<IComponent>? SelectionActions { get; init; }
 
+    /// <summary>The id of a form whose Save and Cancel these actions are (decision 488, UI-12): with script the pill appears only once something in that form has changed; without script it stays, as a page without script keeps all its buttons.</summary>
+    public string? ShowOnChangeOf { get; init; }
+
+    /// <summary>The page's own actions stand in the page head, at the right of the title, on a computer (P1, P6); the bar then floats there only while rows are chosen. On a phone nothing changes: the pill and its round button.</summary>
+    public bool InHeadWide { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Open(Tag.Div); h.Class("action-bar"u8); h.Class("float-bar"u8); if (Pill) h.Class("action-pill"u8); h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, textKey ?? "bar.actions");
+        h.Open(Tag.Div); h.Class("action-bar"u8); h.Class("float-bar"u8); if (Pill) h.Class("action-pill"u8); if (InHeadWide) h.Class("in-head-wide"u8); h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, textKey ?? "bar.actions");
         if (iconName is not null) Icon.Write(ref h, iconName);
         if (textKey is not null) { h.Open(Tag.Span); h.Class("action-bar-text"u8); h.T(textKey); h.Close(Tag.Span); }
         foreach (var a in actions) a.Write(ref h);
+        if (ShowOnChangeOf is { } changing) { h.Use("c/ActionPill.js"); h.Open(Tag.BChanged); h.Set(Attr.DataSelectForm, changing); h.Close(Tag.BChanged); }
         if (Pill && SelectionForm is not null)
         {
             // the selection state: written hidden, the script of the pill shows it (a pill that needs script is no part of the page without it)
@@ -272,6 +279,9 @@ public sealed class ActionBar(string? textKey, string? iconName, params ICompone
 /// </summary>
 public sealed class SettingsAreas : IComponent
 {
+    /// <summary>The address of an area whose sub areas this lists (decision 488): the list of the sub pages of Connections stands on that page. Null: the list of the settings.</summary>
+    public string? Parent { get; init; }
+
     public void Write(ref Html h) { }
 }
 
@@ -291,9 +301,13 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
     /// <summary>The link opens in a new tab (<c>target="_blank"</c> with <c>rel="noopener noreferrer"</c>): for a page of another place the person comes back from (a help page, a document). The address is checked as every address is.</summary>
     public bool NewTab { get; init; }
 
+    /// <summary>The address is a dialog page (a <see cref="DialogCard"/>): with script the link opens that card as a dialog over the page the person is on (<c>DialogHost.js</c>, decision 483); without script it is a page of the shell.</summary>
+    public bool Dialog { get; init; }
+
     public void Write(ref Html h)
     {
         h.Open(Tag.A); ButtonLook.Classes(ref h, kind, IconOnly, Wide); h.Set(Attr.Href, href); if (NewTab) h.NewTab();
+        if (Dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
         ButtonLook.Content(ref h, labelKey, IconName, IconOnly);
         ButtonLook.Inside(ref h, labelKey, IconName, IconOnly);
         h.Close(Tag.A);
@@ -313,7 +327,7 @@ public sealed class Pager(string? nextHref) : IComponent
 }
 
 /// <summary>The head of a page (<c>.page-head</c> of the 0.x shell): a way back, one title, a second line and the main action at the right.</summary>
-public sealed class PageHead(string? titleKey, string? titleText, string? subKey, string? subText, string? back, IReadOnlyList<IComponent> actions) : IComponent
+public sealed class PageHead(string? titleKey, string? titleText, string? subKey, string? subText, string? back, IReadOnlyList<IComponent> actions, IReadOnlyList<IComponent>? wide = null) : IComponent
 {
     public void Write(ref Html h)
     {
@@ -329,6 +343,8 @@ public sealed class PageHead(string? titleKey, string? titleText, string? subKey
         if (subKey is not null) { h.Open(Tag.P); h.Class("page-sub"u8); h.T(subKey); h.Close(Tag.P); }
         else if (subText is not null) { h.Open(Tag.P); h.Class("page-sub"u8); h.Text(subText); h.Close(Tag.P); }
         h.Close(Tag.Div);
+        // the actions of a bar that opted in (ActionBar.InHeadWide): at the right of the title on a computer, in the round button above the pill on a phone (P1, P6)
+        if (wide is { Count: > 0 }) { h.Open(Tag.Div); h.Class("page-actions-wide"u8); foreach (var a in wide) a.Write(ref h); h.Close(Tag.Div); }
         if (actions.Count > 0)
         {
             h.Open(Tag.Div); h.Class("page-actions"u8);
@@ -352,15 +368,20 @@ public sealed class DialogCard(string titleKey, string closeHref, IComponent[] b
     /// </summary>
     public bool Over { get; init; }
 
+    internal string CloseHref => closeHref;
+
+    /// <summary>Words of the page that fill places of the title ("Delete {n} entries for good?"): a title that names the thing it is about (decision 485).</summary>
+    public (string Name, string Value)[]? TitleValues { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Use("kit.js");        // Escape follows the cross of the head (DIALOG-01)
+        h.Use("kit.js"); h.Use("c/DialogHost.js");        // Escape follows the cross of the head (DIALOG-01)
         if (Over) { h.Open(Tag.Div); h.Class("sheet-scrim"u8); h.Close(Tag.Div); }
         h.Open(Tag.Dialog); h.Class("sheet"u8); if (!Over) h.Class("as-page"u8);
         if (size == 's') h.Class("size-s"u8); else if (size == 'l') h.Class("size-l"u8);
         h.Set(Attr.AriaLabelledBy, "sheet-title"); h.Flag(Attr.Open);
         h.Open(Tag.Div); h.Class("sheet-head"u8);
-        h.Open(Tag.H1); h.Class("sheet-title"u8); h.Set(Attr.Id, "sheet-title"); h.T(titleKey); h.Close(Tag.H1);
+        h.Open(Tag.H1); h.Class("sheet-title"u8); h.Set(Attr.Id, "sheet-title"); if (TitleValues is { } tv) h.T(titleKey, tv); else h.T(titleKey); h.Close(Tag.H1);
         new LinkButton(closeHref, "common.close", ButtonKind.Quiet) { IconName = Ic.X, IconOnly = true }.Write(ref h);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("sheet-body"u8);
@@ -380,20 +401,28 @@ public sealed class DialogCard(string titleKey, string closeHref, IComponent[] b
 /// </summary>
 public sealed class Confirm(string titleKey, string questionKey, string? questionName, string? questionValue, string confirmKey, string action, string cancelHref, bool danger = true) : IComponent
 {
+    internal string CancelHref => cancelHref;
+
     /// <summary>Fields that travel with the post (the entry's id is in the address; this is for anything else).</summary>
     public IReadOnlyList<(string Name, string Value)> Fields { get; init; } = [];
+
+    /// <summary>Words of the page that fill places of the title: the question names the thing ("Delete 3 entries for good?", decision 485).</summary>
+    public (string Name, string Value)[]? TitleValues { get; init; }
+
+    /// <summary>The words of the question when it is made of more than one place ({titles}); they stand with <c>questionName</c>.</summary>
+    public (string Name, string Value)[]? QuestionValues { get; init; }
 
     /// <summary>
     /// The icon of the button, named by the caller (<see cref="Ic.Trash"/> for a delete). Null: a danger button has none (it may be "Switch off" or "Block", where a bin is wrong), another button has the tick.
     /// </summary>
     public string? IconName { get; init; }
 
-    private sealed class Question(string key, string? name, string? value) : IComponent
+    private sealed class Question(string key, string? name, string? value, (string Name, string Value)[]? values) : IComponent
     {
         public void Write(ref Html h)
         {
             h.Open(Tag.P); h.Class("muted"u8);
-            if (name is not null && value is not null) h.T(key, name, value); else h.T(key);
+            if (values is not null) h.T(key, values); else if (name is not null && value is not null) h.T(key, name, value); else h.T(key);
             h.Close(Tag.P);
         }
     }
@@ -404,10 +433,10 @@ public sealed class Confirm(string titleKey, string questionKey, string? questio
         var hidden = new IComponent[Fields.Count];
         for (var i = 0; i < hidden.Length; i++) hidden[i] = new HiddenField(Fields[i].Name, Fields[i].Value);
         new DialogCard(titleKey, cancelHref,
-            [new Question(questionKey, questionName, questionValue), new Form(action, hidden) { Id = id, Layout = "" }],
+            [new Question(questionKey, questionName, questionValue, QuestionValues), new Form(action, hidden) { Id = id, Layout = "" }],
             [],
             [new LinkButton(cancelHref, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(confirmKey, danger ? ButtonKind.Danger : ButtonKind.Primary) { FormId = id, IconName = IconName ?? (danger ? null : Ic.Check) }],
-            size: 's').Write(ref h);
+            size: 's') { TitleValues = TitleValues }.Write(ref h);
     }
 }
 

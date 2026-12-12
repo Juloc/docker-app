@@ -1,0 +1,105 @@
+// The dialog over the page (decision 483, pattern P3): a link or button marked data-dialog (LinkButton.Dialog, MenuItem.Link(dialog: true), a selection form) opens the card of its address as a modal <dialog> over the
+// page the person is on. The address is fetched, only from this origin (DialogUrl.js), and only the card (dialog.sheet.as-page) is taken from the answer. The form of the card posts as it always did (by fetch, with the
+// session's token it carries); on success the page underneath loads again in place (or, when it is gone because the thing it showed was deleted, the person goes where the server's redirect says) and the toast of the redirect
+// shows there; a card that comes back (a mistake in a field) replaces the content of the dialog. Without this script the address is a page of the shell (PAGE-01). A card that is already a page (the address typed or reloaded)
+// posts the same way and replaces its history entry, so Back never returns to a form that was saved (A32). Focus goes into the dialog and back to what opened it.
+import { dialogUrl } from './DialogUrl.js';
+
+const ASK = { 'X-Base': '1', 'X-Base-Dialog': '1' };
+let host = null;
+let opener = null;
+
+const send = async (url, init) => {
+  const r = await fetch(url, { credentials: 'same-origin', ...init, headers: { ...ASK, ...(init && init.headers) } });
+  const to = r.headers.get('X-Base-Location');
+  if (r.status === 204 && to) return { to };
+  if (!(r.headers.get('content-type') || '').includes('text/html')) return {};
+  const card = new DOMParser().parseFromString(await r.text(), 'text/html').querySelector('dialog.sheet.as-page');
+  return card ? { card } : {};
+};
+
+const fill = (el, card) => {
+  el.className = card.className.replace('as-page', '').trim() + (el === host ? ' blocking' : ' as-page');
+  el.setAttribute('aria-labelledby', card.getAttribute('aria-labelledby') || '');
+  el.replaceChildren(...[...card.childNodes].map((n) => document.adoptNode(n)));
+};
+
+const focusIn = (d) => (d.querySelector('[autofocus], input:not([type=hidden]):not([disabled]), textarea, select') || d.querySelector('.sheet-foot .btn:last-child') || d).focus?.({ preventScroll: true });
+
+const show = (card) => {
+  if (!host) {
+    host = document.createElement('dialog');
+    host.addEventListener('click', inside);
+    host.addEventListener('submit', post);
+    host.addEventListener('close', () => { const o = opener; opener = null; host.remove(); host = null; if (o && o.isConnected) o.focus({ preventScroll: true }); });
+    document.body.append(host);
+  }
+  fill(host, card);
+  if (!host.open) host.showModal();
+  focusIn(host);
+};
+
+const close = () => { if (host && host.open) host.close(); };
+
+const open = async (from, href, init) => {
+  const url = dialogUrl(href, location.href);
+  if (!url) { if (!init) location.assign(href); return; }
+  if (!host) opener = from;
+  try {
+    const got = await send(url, init);
+    if (got.card) { show(got.card); return; }
+    if (got.to) { await done(got.to); return; }
+  } catch { /* the network failed: the plain way below */ }
+  if (!init) location.assign(url);
+};
+
+const done = async (to) => {
+  const target = dialogUrl(to, location.href);
+  close();
+  let alive = false;
+  try { alive = (await fetch(location.pathname + location.search, { credentials: 'same-origin', headers: { 'X-Base-Probe': '1' } })).ok; } catch { /* the page is not there */ }
+  if (alive) location.reload(); else location.replace(target || '/');
+};
+
+// links of the card: a dialog link loads into this dialog (Delete inside Edit); the cross and Cancel close it
+function inside(e) {
+  const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
+  if (!a || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  if (a.hasAttribute('data-dialog')) { e.preventDefault(); open(null, a.href); return; }
+  if (a.closest('.sheet-head, .sheet-foot') && dialogUrl(a.href, location.href)) { e.preventDefault(); close(); }
+}
+
+async function post(e) {
+  const form = e.target;
+  if (!(form instanceof HTMLFormElement) || (form.method || '').toLowerCase() !== 'post') return;
+  e.preventDefault();
+  const own = e.currentTarget;      // read before the await: after the dispatch it is null, and null is also what host is before a dialog was opened
+  const data = new FormData(form, e.submitter);
+  const multipart = (form.enctype || '').startsWith('multipart');
+  let got = {};
+  try { got = await send(dialogUrl((e.submitter && e.submitter.formAction) || form.action, location.href) || location.pathname, { method: 'POST', body: multipart ? data : new URLSearchParams(data) }); } catch { /* below */ }
+  if (got.card) { if (own === host) show(got.card); else fill(own, got.card); return; }
+  if (got.to) { if (own === host) await done(got.to); else location.replace(dialogUrl(got.to, location.href) || '/'); return; }
+  form.submit();
+}
+
+document.addEventListener('click', (e) => {
+  const a = e.target instanceof Element ? e.target.closest('a[data-dialog][href]') : null;
+  if (!a || a.closest('dialog.blocking') || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.target) return;
+  if (!dialogUrl(a.href, location.href)) return;
+  e.preventDefault();
+  open(a, a.href);
+});
+
+// a form marked data-dialog (the choosing of rows: its answer is a question) shows its answer as a dialog
+document.addEventListener('submit', (e) => {
+  const form = e.target;
+  if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-dialog') || e.defaultPrevented) return;
+  e.preventDefault();
+  opener = e.submitter || null;
+  open(opener, form.action, { method: 'POST', body: new URLSearchParams(new FormData(form, e.submitter)) });
+});
+
+// a dialog that is the page itself: the same post, and the saved form is replaced in the history
+const page = document.querySelector('dialog.sheet.as-page');
+if (page) page.addEventListener('submit', post);

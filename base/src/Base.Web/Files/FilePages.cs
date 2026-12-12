@@ -215,34 +215,43 @@ internal sealed class FileFacts(StoredFile file) : IComponent
     }
 }
 
-/// <summary>The question before a file is deleted (DIALOG-01): it is named, the button says what it does. Its links stop at once; the bytes go after a day. Only the owner's files: another person's id is a 404, as for one that is not there (DATA-03).</summary>
-[Page("/files/{id:guid}/delete", Permissions.Session, MaxBody = 4096)]
-internal sealed class FileDeletePage(ReadFileWithLinks read, DeleteFile delete) : Page
+/// <summary>
+/// What the delete of a file posts (decision 484, P4): the file goes to the bin at once, its links stop, and the toast says "File deleted" with Undo; the bytes go after 30 days. No question: the step can be undone. Only the owner's files: another
+/// person's id is a 404, as for one that is not there (DATA-03). It takes no get.
+/// </summary>
+[Page("/files/{id:guid}/delete", Permissions.Session, PostOnly = true, MaxBody = 4096)]
+internal sealed class FileDeletePage(DeleteFile delete) : Page
 {
-    private FileWithLinks? _file;
-    private string _back = FilePaths.List;
-
     private static string ReturnOf(PageContext c) => Base.Service.RequestChecks.LocalOrNull(c.Query("return")) is { Length: <= 300 } ok ? ok : FilePaths.List;
 
-    public override async ValueTask Load(PageContext c)
-    {
-        _back = ReturnOf(c);
-        var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        _file = result.Value;
-    }
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+
+    public override void Define(PageBody page) { }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(delete, c.RouteGuid("id") ?? Guid.Empty);
-        return result.Ok ? PageResult.Redirect(ReturnOf(c), "files.deleted") : PageResult.Fail(result.Error!);
+        var id = c.RouteGuid("id") ?? Guid.Empty;
+        var result = await c.Run(delete, id);
+        if (!result.Ok) return PageResult.Fail(result.Error!);
+        var back = ReturnOf(c);
+        // the hint carries one short address: the way back is kept when it is short (the cookie holds 400 characters)
+        return PageResult.Redirect(back, "files.deleted", action: new HintAction(FilePaths.Restore(id, back.Length <= 120 ? back : null), "common.undo", Post: true));
     }
+}
 
-    public override void Define(PageBody page)
+/// <summary>The Undo of the toast after a file was deleted: it comes out of the bin and its links open again. Only the owner's file and only within 30 days; anything else is 404. It takes no get.</summary>
+[Page("/files/{id:guid}/restore", Permissions.Session, PostOnly = true, MaxBody = 4096)]
+internal sealed class FileRestorePage(RestoreFile restore) : Page
+{
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+
+    public override void Define(PageBody page) { }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var file = _file!.File;
-        page.Title("files.delete_title").AddDialog(new ConfirmDialog("files.delete_title",
-            [new Muted(new El(Tag.Strong, new Text(file.Name))), new Muted(_file.Links.Any(l => l.RevokedAt is null) ? "files.delete_text_links" : "files.delete_text")], "files.delete", FilePaths.Delete(file.Id, _back), _back));
+        var result = await c.Run(restore, c.RouteGuid("id") ?? Guid.Empty);
+        var back = Base.Service.RequestChecks.LocalOrNull(c.Query("return")) is { Length: <= 300 } ok ? ok : FilePaths.List;
+        return result.Ok ? PageResult.Redirect(back, "files.restored") : PageResult.Fail(result.Error!);
     }
 }
 

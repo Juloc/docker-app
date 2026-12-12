@@ -158,7 +158,7 @@ public sealed class SaveFile(TimeProvider clock) : Service<FileDraft, StoredFile
     }
 }
 
-/// <summary>Deletes a file of the caller (soft: its links stop opening at once, the bytes go at the next purge after a day). Another person's id is "not found".</summary>
+/// <summary>Deletes a file of the caller (into the bin: its links stop opening at once, the bytes go at the next purge after 30 days; <see cref="RestoreFile"/> brings it back). Another person's id is "not found".</summary>
 [NoTool("deleting files is the person's own step, never an AI's")]
 public sealed class DeleteFile(TimeProvider clock) : Service<Guid, None>
 {
@@ -166,6 +166,16 @@ public sealed class DeleteFile(TimeProvider clock) : Service<Guid, None>
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
         await FileStore.DeleteAsync(c.Tx, c.UserId, c.In, clock.GetUtcNow(), c.Ct) ? new None() : Error.NotFound();
+}
+
+/// <summary>Takes a file of the caller out of the bin (the Undo of the toast, decision 484): only their own, only within 30 days. Anything else is "not found".</summary>
+[NoTool("restoring files is the person's own step, never an AI's")]
+public sealed class RestoreFile(TimeProvider clock) : Service<Guid, None>
+{
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session);
+
+    protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
+        await FileStore.RestoreAsync(c.Tx, c.UserId, c.In, clock.GetUtcNow(), c.Ct) ? new None() : Error.NotFound();
 }
 
 /// <summary>How a new link is made: which file, for how many days (1 to 90) and, optionally, how many downloads at most (1 to 10 000).</summary>

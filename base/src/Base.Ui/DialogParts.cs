@@ -19,6 +19,8 @@ public sealed class ProblemNotice(Error? problem) : IComponent
 /// </summary>
 public sealed class ConfirmDialog(string titleKey, IComponent[] question, string confirmKey, string action, string cancelHref, bool danger = true, string icon = Ic.Trash, Error? problem = null) : IComponent
 {
+    internal string CancelHref => cancelHref;
+
     /// <summary>The id of the form the button names (<c>form="..."</c>); two questions on one page (a catalogue) need two ids.</summary>
     public string Id { get; init; } = "confirm-form";
 

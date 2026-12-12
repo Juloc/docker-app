@@ -381,6 +381,7 @@ public sealed class PageBody
     {
         IsDialog = true;
         NoHead = true;
+        BackHref ??= dialog.CloseHref;       // without script the bar's way back leads to the page the dialog came from (decision 490); the card has no cross of its own on a phone
         Children.Add(dialog);
         return this;
     }
@@ -390,6 +391,7 @@ public sealed class PageBody
     {
         IsDialog = true;
         NoHead = true;
+        if (dialog is ConfirmDialog confirmDialog) BackHref ??= confirmDialog.CancelHref;
         Children.Add(dialog);
         return this;
     }
@@ -399,6 +401,7 @@ public sealed class PageBody
     {
         IsDialog = true;
         NoHead = true;
+        BackHref ??= confirm.CancelHref;
         Children.Add(confirm);
         return this;
     }

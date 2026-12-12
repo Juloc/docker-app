@@ -1082,6 +1082,7 @@ files.share = Share by link
 files.delete = Delete
 files.saved = File saved.
 files.deleted = File deleted.
+files.restored = File restored.
 files.revoked = Link taken back.
 files.err_too_large = The file is larger than allowed. Nothing was saved.
 files.err_quota = Your space is used up. Delete a file first. Nothing was saved.

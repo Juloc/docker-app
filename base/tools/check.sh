@@ -59,8 +59,10 @@ tests() {
   [ -n "$projects" ] || { echo "the app has no tests yet"; return 3; }
   if [ -z "${BASE_TEST_DB:-}" ]; then
     command -v docker >/dev/null 2>&1 || { echo "Docker is not available and BASE_TEST_DB is not set"; return 3; }
-    local pg="check-pg-$$" port
-    docker run -d --rm --name "$pg" -e POSTGRES_DB=base -e POSTGRES_USER=base -e POSTGRES_PASSWORD=test-throwaway -p 127.0.0.1::5432 postgres:18 >/dev/null || return 1
+    local pg="check-pg-$$" port probe
+    . "$here/probe-db.sh"; probe_sweep; probe="$(probe_args postgres:18 check)" || return 1
+    # shellcheck disable=SC2086 # the probe arguments are words on purpose
+    docker run -d --rm --name "$pg" $probe -e POSTGRES_DB=base -e POSTGRES_USER=base -e POSTGRES_PASSWORD=test-throwaway -p 127.0.0.1::5432 postgres:18 >/dev/null || return 1
     trap 'docker rm -f -v "'"$pg"'" >/dev/null 2>&1' RETURN
     port="$(docker port "$pg" 5432/tcp | head -n1 | sed 's/.*://')"
     for _ in $(seq 1 120); do docker exec "$pg" pg_isready -U base -d base >/dev/null 2>&1 && break; sleep 0.5; done
