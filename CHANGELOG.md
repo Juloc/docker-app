@@ -4,6 +4,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- New Stacks page: one dense table on a wide screen (a row opens its containers), cards with an action sheet on a phone, filters by state and by tag (Core, App, Foreign, Update), optional grouping by tag. One page per stack with Compose, Env, Versions and History. The menu follows Docker: Stacks, Containers, Images, Volumes, Networks; on a phone a bar with four places and More.
+- The store list shows a System chip for system apps.
+
 - Every Compose stack of the machine can be started, stopped, restarted, pulled, updated and taken down without taking it over first; core stacks too, behind a guard (the app only restarts itself; stopping a core stack and any Down ask once). A kept stack without containers can be forgotten.
 - The store never installs over a stack of the same name that runs here, and lists such an app as installed.
 
