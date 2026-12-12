@@ -85,6 +85,9 @@ internal sealed class NotificationToastPart(ReadNotifications read, BaseAppOptio
 {
     private NoticeEntry? _entry;
 
+    // opened by its address it is a small page that needs its heading too (PAGE-01, decision 462)
+    public override string? TitleKey => "notif.title";
+
     public override async ValueTask Load(PageContext c)
     {
         if (!long.TryParse(c.Query("id"), out var id) || id <= 0) { c.Fail(Base.Core.Error.NotFound()); return; }

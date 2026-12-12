@@ -73,6 +73,9 @@
   --on-accent: color(from var(--accent) xyz-d65 calc(clamp(0.0003, (0.1795 - y) * 1000, 1) * 0.95047) clamp(0.0003, (0.1795 - y) * 1000, 1) calc(clamp(0.0003, (0.1795 - y) * 1000, 1) * 1.08883));     /* black or white, whichever reads better on the fill (by luminance) */
   --accent-ink: light-dark(oklch(from var(--accent-base) 0.49 min(c, 0.14) h), oklch(from var(--accent-base) 0.82 min(c, 0.12) h));
   --accent-fill: linear-gradient(135deg, var(--accent-2), var(--accent));     /* a fill: button, tab of the pill, tick that is done */
+  /* the themed app icon (KIT-04, the owner's decision of 11 December 2026): one tint for every app, from the accent: a pale tint behind and the accent's dark shade for the symbol in light, a dark tint behind and a light shade in dark */
+  --ico-bg: light-dark(oklch(from var(--accent-base) 0.92 min(c, 0.05) h), oklch(from var(--accent-base) 0.32 min(c, 0.07) h));
+  --ico-fg: light-dark(oklch(from var(--accent-base) 0.4 min(c, 0.13) h), oklch(from var(--accent-base) 0.88 min(c, 0.09) h));
   --accent-soft: light-dark(oklch(from var(--accent-base) 0.55 min(c, 0.15) h / 0.11), oklch(from var(--accent-base) 0.8 min(c, 0.12) h / 0.14));     /* translucent, so it sits on the gradient and on a card alike */
   --on-accent-soft: var(--accent-ink);
   --secondary-soft: var(--surface-2);

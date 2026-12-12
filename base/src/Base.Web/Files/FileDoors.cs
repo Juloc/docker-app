@@ -261,9 +261,14 @@ internal static class FileDoors
         return await ServeAsync(ctx, disk, found.Value, ctx.Request.Query["inline"] == "1", log);
     }
 
+    // the picture icon of the base (image) as a stand-alone drawing: an <img> does not inherit the page's colour, so the stroke is a mid grey that reads on light and dark
+    private static readonly byte[] PlaceholderThumb = System.Text.Encoding.UTF8.GetBytes(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#8a8f98\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\">"
+        + "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2.5\"/><circle cx=\"9\" cy=\"9.5\" r=\"1.6\"/><path d=\"M3.5 17.5l5.5-5.5 4 4 2.5-2.5 5 5\"/></svg>");
+
     /// <summary>
     /// The thumbnail of a picture (FILE-06): the same session, the same rule of who may read (<see cref="OpenFile"/>: the owner, or a person the app's <see cref="IFileAccess"/> lets in) and the same strict headers as the file; WebP and nothing else,
-    /// <c>Cache-Control: private</c>, and a 404 (the same one as for a file that is not there) when the file is not a picture or has no thumbnail.
+    /// <c>Cache-Control: private</c>, and a 404 (the same one as for a file that is not there) when the file is not a picture; a picture without a thumbnail (yet) gets the picture icon as an SVG, never cached, so a list that wrote its <c>&lt;img&gt;</c> shows no broken image.
     /// </summary>
     private static async Task<IResult> ThumbAsync(HttpContext ctx, Guid id, OpenFile open, FileDisk disk)
     {
@@ -273,11 +278,14 @@ internal static class FileDoors
         var found = await scope.Run(open, id, ctx.RequestAborted);
         if (!found.Ok) { await Errors(ctx).WriteAsync(ctx, found.Error!, caller); return Results.Empty; }
         await scope.Sql.ReleaseAsync();
-        var stream = FileThumbnails.Wants(found.Value.MediaType) ? disk.OpenThumb(id) : null;
-        if (stream is null) { await Errors(ctx).WriteAsync(ctx, Error.NotFound()); return Results.Empty; }
+        var wants = FileThumbnails.Wants(found.Value.MediaType);
+        var stream = wants ? disk.OpenThumb(id) : null;
+        if (stream is null && !wants) { await Errors(ctx).WriteAsync(ctx, Error.NotFound()); return Results.Empty; }
         var headers = ctx.Response.Headers;
         headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; sandbox; frame-ancestors 'none'";
         headers["X-Content-Type-Options"] = "nosniff";
+        // a picture whose thumbnail is not there (not made yet, refused, or a seeded file without bytes): the page already wrote its <img>, so the answer is the picture icon, not a 404 and a broken image; never cached, so the real one shows as soon as it exists
+        if (stream is null) return Results.Bytes(PlaceholderThumb, "image/svg+xml");
         headers.CacheControl = "private";
         return Results.Stream(stream, "image/webp", null, null, new EntityTagHeaderValue("\"" + Convert.ToHexString(found.Value.Sha256).ToLowerInvariant()[..32] + "t\""), enableRangeProcessing: false);
     }

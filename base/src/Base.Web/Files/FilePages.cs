@@ -198,7 +198,7 @@ internal sealed class FileSharePage(ReadFileWithLinks read, CreateFileLink creat
         var form = new Form(FilePaths.Share(_id, _back),
             new FormControl("days", "files.days", Form, ControlKind.Number, 3, FileRules.DefaultLinkDays.ToString(System.Globalization.CultureInfo.InvariantCulture)).Range("1", FileRules.MaxLinkDays.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("files.days_hint").Required(),
             new FormControl("max", "files.max", Form, ControlKind.Number, 5).Range("1", FileRules.MaxLinkDownloads.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("files.max_hint"),
-            new El(Tag.Div, new Button("files.link_make") { IconName = Ic.Globe }).Class("form-actions"));
+            new El(Tag.Div, new Button("files.link_make") { IconName = Ic.Globe }).Class("form-actions")) { Confirms = CreateFileLink.Purpose };
         page.Add(new Card("files.link_new", new ProblemNotice(Form.Problem), new Muted("files.link_warning"), form));
         page.Add(new Card("files.links", _file.Links.Count == 0 ? new Muted("files.links_none") : new RowList([.. _file.Links.Select(l => (IComponent)new LinkRow(l, now, _back))])));
     }

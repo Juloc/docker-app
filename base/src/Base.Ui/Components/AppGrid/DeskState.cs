@@ -16,7 +16,8 @@ public sealed record DeskWindow(string App, string Href, double X, double Y, dou
 /// What a person keeps of their desk, at their account (decision 389): the side of the dock, the apps pinned to it, the favourites, the folders, the widgets, the open windows and the switched-on search sources.
 /// Read by <c>ReadDesk</c>, changed by <c>ChangeDesk</c>; the parts of the desktop only read it.
 /// </summary>
-public sealed record DeskState(string Dock, IReadOnlyList<string> Pinned, IReadOnlyList<string> Favourites, IReadOnlyList<DeskFolder> Folders, IReadOnlyList<DeskWidget> Widgets, IReadOnlyList<DeskWindow> Windows, IReadOnlyList<string> Sources)
+/// <remarks><paramref name="Arranged"/> says the person has arranged the phone's home screen (decision 469): from then on an empty list of favourites is a home screen with nothing on it, not "nothing chosen yet, show every app".</remarks>
+public sealed record DeskState(string Dock, IReadOnlyList<string> Pinned, IReadOnlyList<string> Favourites, IReadOnlyList<DeskFolder> Folders, IReadOnlyList<DeskWidget> Widgets, IReadOnlyList<DeskWindow> Windows, IReadOnlyList<string> Sources, bool Arranged = false)
 {
     public const string DefaultDock = "bottom";
 

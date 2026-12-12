@@ -14,6 +14,9 @@ public sealed record SearchHit(string Title, string Href)
     public string? Icon { get; init; }
     public string? Image { get; init; }
 
+    /// <summary>The symbol of the kit's icon set that an app hit is drawn with (the themed app icon, KIT-04); with an <see cref="Image"/> and none, the first letter of the title.</summary>
+    public string? Symbol { get; init; }
+
     /// <summary>Whether the hit may be written: it has words, its address leads to this server or to an https address, and its picture is of this server.</summary>
     public bool IsShown =>
         (TitleKey is not null || !string.IsNullOrWhiteSpace(Title))
@@ -55,7 +58,7 @@ public sealed class SearchResults(string query, IReadOnlyList<SearchGroup> group
                 h.Open(Tag.Li);
                 h.Open(Tag.A); h.Class("row"u8); h.Set(Attr.Href, hit.Href);
                 if (!RequestChecks.IsLocalPath(hit.Href)) h.NewTab();
-                if (hit.Image is { } image) new AppIcon(image, "").Write(ref h);
+                if (hit.Image is { } image) new AppIcon(image, hit.Title, hit.Symbol).Write(ref h);
                 else { h.Open(Tag.Span); h.Class("dot"u8); if (hit.Icon is { } icon) Icon.Write(ref h, icon); h.Close(Tag.Span); }
                 h.Open(Tag.Div); h.Class("g"u8);
                 h.Open(Tag.Span); h.Class("rn"u8); if (hit.TitleKey is { } key) h.T(key); else h.Text(hit.Title); h.Close(Tag.Span);

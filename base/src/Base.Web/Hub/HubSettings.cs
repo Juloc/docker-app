@@ -23,7 +23,7 @@ public sealed record HubConfig(string? Url, string? ClientId, string? Secret, bo
 /// Where the settings live: <c>instance_settings</c>, under keys of their own that no generic rule knows, so the plain settings API can neither read nor write
 /// them (OPS-03). The secret is encrypted with the key that is not in the database (<see cref="SecretBox"/>) and is never sent to a browser (AUTH-13).
 /// </summary>
-public sealed class HubSettingsStore(SettingsStore store, SecretBox box)
+public sealed class HubSettingsStore(SettingsStore store, SecretBox box, HubSignInOffer offer)
 {
     public const string UrlKey = "hub.url", ClientKey = "hub.client_id", SecretKey = "hub.secret", EnabledKey = "hub.enabled", NameKey = "hub.name";
 
@@ -45,6 +45,7 @@ public sealed class HubSettingsStore(SettingsStore store, SecretBox box)
         var cfg = await GetAsync(ct);
         ActiveOrigin = cfg is { Active: true, Url: { } url } ? url : null;
         ActiveName = cfg.Active ? cfg.DisplayName : null;
+        offer.On = cfg.Active;
     }
 
     public async Task<HubConfig> GetAsync(CancellationToken ct = default) => From(await store.GetInstanceAsync(ct));
@@ -100,6 +101,7 @@ public sealed class HubSettingsStore(SettingsStore store, SecretBox box)
         foreach (var key in new[] { UrlKey, ClientKey, SecretKey, EnabledKey, NameKey }) await store.DeleteInstanceAsync(key, ct);
         ActiveOrigin = null;
         ActiveName = null;
+        offer.On = false;
     }
 }
 

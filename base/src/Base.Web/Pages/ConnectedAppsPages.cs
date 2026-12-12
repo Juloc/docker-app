@@ -77,5 +77,5 @@ internal sealed class ConnectedAppRevokePage(ListConnectedApps list, RevokeConne
     public override void Define(PageBody page) =>
         page.Title("connect.revoke_title").AddDialog(new ConfirmDialog("connect.revoke_title",
             [new Muted(new El(Tag.Strong, new Text(_app.Name))), new Muted(new Text(_app.Origin)), new Muted("connect.revoke_text")],
-            "connect.revoke", $"{ConnectedAppsPage.Address}/{_app.Id}/revoke", ConnectedAppsPage.Address, problem: Form.Problem));
+            "connect.revoke", $"{ConnectedAppsPage.Address}/{_app.Id}/revoke", ConnectedAppsPage.Address, problem: Form.Problem) { Confirms = "connect.revoke" });
 }

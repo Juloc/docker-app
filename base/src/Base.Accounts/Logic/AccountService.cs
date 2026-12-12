@@ -10,7 +10,7 @@ namespace Base.Accounts;
 /// Every failure counts against the address and the account (AUTH-05); every change of an account is written to the history (AUTH-10).
 /// </summary>
 public sealed class AccountService(UserStore users, SessionStore sessions, PasswordHasher hasher, LoginLimiter limiter, SetupCode setupCode, EmergencyAccess emergency, AuditStore audit,
-    SignInStepStore steps, RememberedDeviceStore devices, AccountOptions options, TimeProvider clock, ILogger<AccountService> log)
+    SignInStepStore steps, RememberedDeviceStore devices, AccountOptions options, TimeProvider clock, ILogger<AccountService> log, HubSignInOffer? hubOffer = null)
 {
     private static readonly Error LoginFailed = new(ErrorKind.Unauthorized, "auth.failed", "Sign-in failed. Check your entries.");
     /// <summary>The pending second step is missing, ran out, was used, had its tries used or belongs to another address: the person begins again (the page leads to the first step).</summary>
@@ -28,7 +28,8 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
     private static Error Field(string field, string code, string message) =>
         new(ErrorKind.Invalid, code, message, new Dictionary<string, string> { [field] = code });
 
-    public async Task<bool> SetupNeededAsync(CancellationToken ct = default) => !await users.AnyCanSignInAsync(ct);
+    /// <summary>Is the first setup open: no account can sign in AND no hub sign-in is offered (AUTH-09, decision 463). The one place that says so; <see cref="ReadSetupState"/> uses the same rule on the request's connection.</summary>
+    public async Task<bool> SetupNeededAsync(CancellationToken ct = default) => !(hubOffer?.On ?? false) && !await users.AnyCanSignInAsync(ct);
 
     // ---- First setup: the first account, protected by the code from the server log (AUTH-09) ----
 

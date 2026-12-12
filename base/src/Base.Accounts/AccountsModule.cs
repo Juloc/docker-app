@@ -40,6 +40,7 @@ public static class AccountsModule
         services.AddSingleton<PushStore>();               // the VAPID pair and the subscriptions of the phone push (decision 403)
         services.AddSingleton(new AppRoles(roles ?? AppRoles.Default));
         services.AddSingleton<InviteStore>();
+        services.AddSingleton<HubSignInOffer>();          // told by the hub settings; the setup is closed while it is on (AUTH-09)
         services.AddSingleton<AccountService>();
         services.AddSingleton<PeopleService>();
         services.AddSingleton(new RegistrationPolicy(registration));

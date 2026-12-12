@@ -28,6 +28,30 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Parts with script", "Chart bars", "The same chart as bars (Kind = ChartKind.Bars): a group of vertical bars per point, one bar per series side by side (months of this year against last year), drawn on the server in the series' colours. The scale is the highest single value, not the sum; the legend, the tip, Format and Height work as on the area chart. Without script it is the whole chart.", typeof(Chart), typeof(ChartKind), typeof(ChartMath))]
+    private static IComponent ChartBarsExample()
+    {
+        // show
+        string[] months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"];
+        double[][] values = [[120, 90], [140, 110], [95, 130], [180, 150], [160, 170], [210, 160]];
+        var points = new ChartPoint[months.Length];
+        for (var i = 0; i < months.Length; i++) points[i] = new ChartPoint(months[i], values[i]);
+        return new Chart("catalog-chart-bars", [new ChartSeries("2026", 1), new ChartSeries("2025", Tone: "neutral")], points) { Kind = ChartKind.Bars, Height = 160 };
+        // end
+    }
+
+    [Example("Parts with script", "Chart horizontal bars", "One row per point with a bar per series (Kind = ChartKind.BarsHorizontal): the names of the rows stand at the left, the values under the bars. Good for a ranking or long names; the height is the plot's usual Height, so give a chart with many rows more of it.", typeof(Chart), typeof(ChartKind))]
+    private static IComponent ChartBarsHorizontalExample()
+    {
+        // show
+        string[] names = ["Files", "Notes", "Calendar", "Photos"];
+        double[][] values = [[42, 30], [18, 24], [35, 12], [60, 55]];
+        var points = new ChartPoint[names.Length];
+        for (var i = 0; i < names.Length; i++) points[i] = new ChartPoint(names[i], values[i]);
+        return new Chart("catalog-chart-bars-h", [new ChartSeries("This month", 0), new ChartSeries("Last month", Tone: "neutral")], points) { Kind = ChartKind.BarsHorizontal, Height = 190 };
+        // end
+    }
+
     [Example("Parts with script", "Live feed", "Rows with a colour dot, the newest first. The server writes the first rows, so without script it is a plain list. With a Stream (the address of a server-sent event stream of the app, whose events are one row each, written with LiveFeed.Row) and script the element follows it, a button pauses it and counts the rows that wait. This example has no stream, so it shows the plain state.", typeof(LiveFeed), typeof(FeedItem), typeof(FeedTone))]
     private static IComponent LiveFeedExample()
     {
@@ -171,13 +195,15 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Parts with script", "File drop", "A real file input in a real form (multipart, the session's token first), so it works without script. With script the field takes dropped files (it lights up while you drag over it), a button opens the chooser, the chosen files are listed with their sizes and can be removed, and a file that does not fit is refused in words. This form posts to the catalogue, whose body limit is 64 KiB: an upload page needs a larger MaxBody and reads c.Request.Form.Files. Folder chooses a whole folder: each file arrives with its path inside it, and UploadPaths.Read checks them (no .. , no absolute path, no backslash, no control characters, caps on depth, count and bytes).", typeof(FileDrop), typeof(UploadPaths))]
+    [Example("Parts with script", "File drop", "A real file input in a real form (multipart, the session's token first), so it works without script. With script the field takes dropped files (it lights up while you drag over it), a button opens the chooser, the chosen files are listed with their sizes and can be removed, and a file that does not fit is refused in words. This form posts to the catalogue, whose body limit is 64 KiB: an upload page needs a larger MaxBody and reads c.Request.Form.Files. Folder chooses a whole folder: each file arrives with its path inside it, and UploadPaths.Read checks them (no .. , no absolute path, no backslash, no control characters, caps on depth, count and bytes). Capture (\"environment\" or \"user\", with Accept = \"image/*\") makes a phone open its camera for a picture instead of the chooser.", typeof(FileDrop), typeof(UploadPaths))]
     private static IComponent FileDropExample()
     {
         // show
         return new El(Tag.Div,
             new FileDrop("/base/catalog", "file") { HintKey = "catalog.live.drop.hint", Accept = ".csv,.txt", Multiple = true },
-            new FileDrop("/base/catalog", "site") { Folder = true, Id = "drop-folder", HintKey = "catalog.live.drop.folder_hint" }).Class("stack");
+            new FileDrop("/base/catalog", "site") { Folder = true, Id = "drop-folder", HintKey = "catalog.live.drop.folder_hint" },
+            // Capture: a phone opens its camera (the back one) for a picture instead of the file chooser
+            new FileDrop("/base/catalog", "photo") { Accept = "image/*", Capture = "environment", Id = "drop-camera", HintKey = "catalog.live.drop.camera_hint" }).Class("stack");
         // end
     }
 }

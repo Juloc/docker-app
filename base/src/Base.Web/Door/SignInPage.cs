@@ -16,20 +16,24 @@ namespace Base.Web.Door;
 // Budget: the password hash and the session write are Execute services whose logic owns its connections (the person, the recovery code, the session, the audit line: 6 trips), PERF-02.
 [Budget(Calls = 3, Trips = 6)]
 [Page("/sign-in", PageAttribute.Public, MaxBody = DoorPage.MaxBody)]
-internal sealed class SignInPage(ReadSetupState setupState, SignIn signIn, ReadHubOffer hubOffer, ReadRegistration registration, DoorBrand brand, BaseAppOptions options, PasskeySite passkeys) : Page
+internal sealed class SignInPage(ReadDoorState doorState, SignIn signIn, ReadHubOffer hubOffer, ReadRegistration registration, DoorBrand brand, BaseAppOptions options, PasskeySite passkeys) : Page
 {
     private string? _next;
     private string _hub = "";
     private string? _hubError;
     private string? _goOn;
     private bool _canRegister;
+    private bool _hubOnly;
+    private bool _inFrame;
 
     public override async ValueTask Load(PageContext c)
     {
         if (c.Caller is not null) { c.Redirect("/"); return; }
-        var open = await c.Run(setupState, default);
-        if (!open.Ok) { c.Fail(open.Error!); return; }
-        if (open.Value) { c.Redirect("/setup"); return; }
+        var door = await c.Run(doorState, default);
+        if (!door.Ok) { c.Fail(door.Error!); return; }
+        if (door.Value.SetupOpen) { c.Redirect("/setup"); return; }
+        _hubOnly = door.Value.HubOnly;
+        _inFrame = FramedSignIn.InFrame(c.Request);
         _next = RequestChecks.LocalOrNull(c.Query("next"));
         _goOn = HostName.OrNull(options.SignInHost?.Invoke(c.Request));
         _hubError = c.Query("hub_error") is { } code && HubSignIn.IsShown(code) ? code : null;
@@ -67,20 +71,41 @@ internal sealed class SignInPage(ReadSetupState setupState, SignIn signIn, ReadH
         // a flow of the hub that failed says why in the head of the card; a failed post of the own form says its own words
         var problem = Form.Problem ?? (_hubError is null ? null : new Error(ErrorKind.Invalid, _hubError, ""));
         var body = new List<IComponent>();
+        // linked to the hub and nobody can sign in yet (AUTH-09, decision 463): the hub is the only way, so the page is its button alone; with script it is pressed at once, except after a failed flow (no loop)
+        if (_hubOnly && _hub.Length > 0)
+        {
+            var hubForm = HubButton(next);
+            body.Add(_hubError is null ? new AutoStart(hubForm) : hubForm);
+            page.Door().Title("auth.title").Add(WithGoOn(new AuthCard(brand.Mark, "auth.title", new LocalizedText(brand.Line), problem, 0, 0, [.. body])));
+            return;
+        }
+        // a page in a window of a desk (decision 467): the hub's flow starts by itself once; the way back carries a marker, so a second arrival without a session shows the button (no loop)
+        if (FramedSignIn.ShouldStart(_inFrame, _hub.Length > 0, _hubError is not null, next))
+        {
+            body.Add(new AutoStart(HubButton(FramedSignIn.Mark(next))));
+            page.Door().Title("auth.title").Add(WithGoOn(new AuthCard(brand.Mark, "auth.title", new LocalizedText(brand.Line), problem, 0, 0, [.. body])));
+            return;
+        }
         // a passkey is the first way where the app has an address for it (AUTH-17); the button is shown by script only, so without script the card is the password form and the hub's button as before
         if (passkeys.Available)
             body.Add(new Passkey(PasskeyMode.SignIn) { Next = next, DividerKey = _hub.Length > 0 ? "auth.or" : "passkey.or_password" });
         if (_hub.Length > 0)
         {
-            body.Add(new Form(HubPaths.Begin, [.. next is null ? [] : new IComponent[] { new HiddenField("next", next) }, new Button("auth.hub", ButtonKind.Neutral) { Wide = true, IconName = Ic.Globe, Words = [("name", _hub)] }]) { Layout = "auth-form" });
+            body.Add(HubButton(next));
             body.Add(new El(Tag.Div, new T("auth.or")).Class("auth-or").Set(Attr.Role, "separator"));
         }
         body.Add(new Form("/sign-in", [.. fields]) { Layout = "auth-form" });
         if (_canRegister) body.Add(new El(Tag.Div, new QuietLink("/register", "auth.register")).Class("auth-aside"));
         var card = new AuthCard(brand.Mark, "auth.title", new LocalizedText(brand.Line), problem, 0, 0, [.. body]);
         // the line under the card: a fixed text, the host written encoded (the app's own server made it for this visit)
-        page.Door().Title("auth.title").Add(_goOn is null ? card : new El(Tag.Div, card, new El(Tag.P, new Say("auth.go_on", ("host", _goOn))).Class("auth-after")).Class("auth-wrap"));
+        page.Door().Title("auth.title").Add(WithGoOn(card));
     }
+
+    private Form HubButton(string? next) =>
+        new(HubPaths.Begin, [.. next is null ? [] : new IComponent[] { new HiddenField("next", next) }, new Button("auth.hub", ButtonKind.Neutral) { Wide = true, IconName = Ic.Globe, Words = [("name", _hub)] }]) { Layout = "auth-form" };
+
+    private IComponent WithGoOn(IComponent card) =>
+        _goOn is null ? card : new El(Tag.Div, card, new El(Tag.P, new Say("auth.go_on", ("host", _goOn))).Class("auth-after")).Class("auth-wrap");
 }
 
 /// <summary>Constants of the door's pages.</summary>

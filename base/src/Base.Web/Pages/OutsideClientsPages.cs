@@ -12,17 +12,15 @@ namespace Base.Web.Pages;
 // Budget: the read is one statement; a save writes through the store's own connection.
 [Budget(Calls = 2, Trips = 4)]
 [Page(OutsideClientsPage.Address, BasePermissions.Settings, MaxBody = 4096)]
-internal sealed class OutsideClientsPage(ReadOutsideClients read, SaveOutsideClient save, TimeProvider clock, ShellInfo? shell = null) : Page
+internal sealed class OutsideClientsPage(ReadOutsideClients read, SaveOutsideClient save, ShellInfo? shell = null) : Page
 {
     public const string Address = "/settings/outside";
 
     private OutsideClientsView _view = new([]);
-    private bool _fresh;
     private string _origin = "";
 
     public override async ValueTask Load(PageContext c)
     {
-        _fresh = StepUpRule.IsFresh(c.Caller!.ConfirmedAt, clock.GetUtcNow());
         _origin = c.Origin;
         var view = await c.Run(read, default);
         if (!view.Ok) { c.Fail(view.Error!); return; }
@@ -31,7 +29,6 @@ internal sealed class OutsideClientsPage(ReadOutsideClients read, SaveOutsideCli
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        _fresh = StepUpRule.IsFresh(c.Caller!.ConfirmedAt, clock.GetUtcNow());
         _origin = c.Origin;
         var step = form.Get("do");
         var name = step.StartsWith("save:", StringComparison.Ordinal) ? step[5..] : "";
@@ -51,7 +48,6 @@ internal sealed class OutsideClientsPage(ReadOutsideClients read, SaveOutsideCli
     {
         page.Title("outside.title").Sub("outside.intro").Layout("narrow stack");
         SettingsBack.Apply(page, shell);
-        IComponent confirmFirst = _fresh ? new Nothing() : new Notice("warn", new T("outside.confirm_first"), new Text(" "), new LinkButtonText(StepUpRule.ConfirmPath + "?purpose=outside.client&next=" + Uri.EscapeDataString(Address), "stepup.confirm"));
         foreach (var p in _view.Providers)
         {
             var mine = Form.Value("do") == "save:" + p.Name;
@@ -64,8 +60,7 @@ internal sealed class OutsideClientsPage(ReadOutsideClients read, SaveOutsideCli
                 new Form(Address,
                     new FormControl(p.Name + "_client_id", "outside.client_id", Form, maxLength: 200, start: p.ClientId ?? "").Hints("off").Raw(),
                     p.SecretSet ? secret.Placeholder("hub.secret_mask") : secret,
-                    confirmFirst,
-                    new El(Tag.Div, new Button("common.save") { Name = "do", Value = "save:" + p.Name, IconName = Ic.Check }).Class("form-actions").Class("reverse"))));
+                    new El(Tag.Div, new Button("common.save") { Name = "do", Value = "save:" + p.Name, IconName = Ic.Check }).Class("form-actions").Class("reverse")) { Confirms = "outside.client" }));
         }
     }
 }

@@ -3,6 +3,7 @@ using System.Globalization;
 using Base.Core;
 using Base.Service;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Base.Ui;
 
@@ -11,7 +12,7 @@ namespace Base.Ui;
 /// sentence, a way back to the start. They replace the plain short texts of the first steps for a browser (an <c>Accept</c> that names <c>text/html</c>); the status codes stay. A request that does not take
 /// HTML keeps the plain text. Never a stack trace and never the message of an exception: the page says only what a person can use.
 /// </summary>
-public sealed class ErrorPages(TextCatalog texts, Assets assets, ShellInfo? shell)
+public sealed class ErrorPages(TextCatalog texts, Assets assets, ShellInfo? shell, AppId? app = null)
 {
     /// <summary>Whether this client takes a page: the <c>Accept</c> of a browser names <c>text/html</c>.</summary>
     public static bool Wants(HttpRequest request) => PageDocument.AcceptsHtml(request);
@@ -21,7 +22,7 @@ public sealed class ErrorPages(TextCatalog texts, Assets assets, ShellInfo? shel
     /// <summary>
     /// Answers with this status: a page for a browser, else <paramref name="plain"/> as text (the status and a short line). <paramref name="retryAfter"/> is the wait of a 429, in seconds.
     /// </summary>
-    public Task WriteAsync(HttpContext ctx, int status, int retryAfter, string plain, Caller? caller = null)
+    public async Task WriteAsync(HttpContext ctx, int status, int retryAfter, string plain, Caller? caller = null)
     {
         var response = ctx.Response;
         response.StatusCode = status;
@@ -30,8 +31,11 @@ public sealed class ErrorPages(TextCatalog texts, Assets assets, ShellInfo? shel
         if (!PageDocument.AcceptsHtml(ctx.Request))
         {
             response.ContentType = "text/plain; charset=utf-8";
-            return response.WriteAsync($"{status} {plain}", ctx.RequestAborted);
+            await response.WriteAsync($"{status} {plain}", ctx.RequestAborted);
+            return;
         }
+
+        caller ??= await SignedInAsync(ctx);
 
         var set = texts.For(caller?.Language, ctx.Request.Headers.AcceptLanguage);
         var key = ErrorCard.Look(status).Key;
@@ -54,7 +58,18 @@ public sealed class ErrorPages(TextCatalog texts, Assets assets, ShellInfo? shel
         var writer = response.BodyWriter;
         writer.Write(head.WrittenSpan);
         writer.Write(content.WrittenSpan);
-        return writer.FlushAsync(ctx.RequestAborted).AsTask();
+        await writer.FlushAsync(ctx.RequestAborted);
+    }
+
+    /// <summary>
+    /// The signed-in person of the request, for the language of the page (decision 479): a 404 or a 500 is written where no page ran, so nobody read the session yet. A request without a session, or one whose
+    /// session cannot be read now (the database is the fault), is simply nobody: the browser's language decides, as before.
+    /// </summary>
+    private async ValueTask<Caller?> SignedInAsync(HttpContext ctx)
+    {
+        if (app is null || ctx.RequestServices?.GetService<RequestScope>() is not { } scope) return null;
+        try { return await scope.ResolveCallerAsync(ctx.Request.Cookies[Cookies.SessionName(app, ctx.Request.IsHttps)], ctx.RequestAborted); }
+        catch (Exception e) when (e is not OperationCanceledException and not OutOfMemoryException) { return null; }
     }
 }
 

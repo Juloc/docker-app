@@ -101,5 +101,5 @@ internal sealed class PasskeyRemovePage(ReadPasskey read, RemovePasskey remove) 
 
     public override void Define(PageBody page) =>
         page.Title("passkey.remove_title").AddDialog(new ConfirmDialog("passkey.remove_title",
-            [new Muted(new El(Tag.Strong, new Text(_passkey?.Name ?? ""))), new Muted("passkey.remove_text")], "passkey.remove", $"/account/passkeys/{_passkey?.Id}/remove", "/account"));
+            [new Muted(new El(Tag.Strong, new Text(_passkey?.Name ?? ""))), new Muted("passkey.remove_text")], "passkey.remove", $"/account/passkeys/{_passkey?.Id}/remove", "/account") { Confirms = "passkey.remove" });
 }

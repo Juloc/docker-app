@@ -67,7 +67,7 @@ public sealed class Tag
     public static readonly Tag Figure = E("figure"), Figcaption = E("figcaption"), BChart = E("b-chart"), BFeed = E("b-feed"), BDays = E("b-days"), BPicker = E("b-picker"), BPanel = E("b-panel"), BDrop = E("b-drop"), BRegion = E("b-region"), BLog = E("b-log");
 
     // step 7d: the element of a time (a moment the page names, with its machine-readable form)
-    public static readonly Tag Time = E("time"), BCopy = E("b-copy"), BZone = E("b-zone"), BPasskey = E("b-passkey"), BPush = E("b-push"), BPillSel = E("b-pillsel");
+    public static readonly Tag Time = E("time"), BCopy = E("b-copy"), BZone = E("b-zone"), BPasskey = E("b-passkey"), BPush = E("b-push"), BPillSel = E("b-pillsel"), BAutoStart = E("b-autostart");
 
     // decision 389 part 5: the element that opens the Menu of an app, a dock item, a window or the desktop at the pointer (the Menu inside it works without script)
     public static readonly Tag BContext = E("b-context");
@@ -83,6 +83,9 @@ public sealed class Tag
 
     // decision 392: the app grid with folders the person arranges by drag and drop (Grid.js); the grid works without it
     public static readonly Tag BGrid = E("b-grid");
+
+    // decision 469: the home screen of a phone is arranged by holding and dragging (Home.js); it works without it
+    public static readonly Tag BHome = E("b-home");
 
     // decision 398: the search panel of the desk types live (Search.js); the panel works without it
     public static readonly Tag BSearch = E("b-search");

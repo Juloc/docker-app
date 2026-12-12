@@ -23,6 +23,12 @@ public static class StepUpRule
     /// <summary>The name of the field that carries the purpose in <see cref="Needed"/>.</summary>
     public const string PurposeField = "purpose";
 
+    /// <summary>
+    /// The hidden field of a form whose button is the confirmation of a step (decision 465, AUTH-15): it names the purpose of the step the form posts to. It counts only in a post of a page with the session's form token from the own origin
+    /// (the header of a script is not enough), for a person's browser session, and only for a service that declares that same purpose.
+    /// </summary>
+    public const string ButtonField = "_confirms";
+
     public static bool IsFresh(DateTimeOffset? at, DateTimeOffset now) => at is { } t && t <= now + Skew && now - t <= Window;
 
     /// <summary>The refusal of a call whose service declares <see cref="ServiceInfo.StepUp"/> and whose session has no fresh proof. The purpose travels in a field so the confirm page can record what it was for.</summary>

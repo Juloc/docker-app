@@ -60,7 +60,7 @@ class BGrid extends HTMLElement {
   #zone(tile) { return tile.closest('.fo') ? 'folder' : tile.closest('.grid-fav') ? 'fav' : 'rest'; }
 
   #info(tile) {
-    return { id: tile.dataset.app, name: tile.querySelector('span:last-child')?.textContent ?? tile.dataset.app, icon: tile.querySelector('img')?.getAttribute('src') ?? '', href: tile.getAttribute('href') ?? '/', blank: tile.target === '_blank' };
+    return { id: tile.dataset.app, name: tile.querySelector('span:last-child')?.textContent ?? tile.dataset.app, icon: tile.querySelector('.ico'), href: tile.getAttribute('href') ?? '/', blank: tile.target === '_blank' };
   }
 
   #read() {
@@ -100,6 +100,7 @@ class BGrid extends HTMLElement {
     const tile = e.target.closest?.(TILE);
     if (!tile || !this.contains(tile)) return;
     const touch = e.pointerType !== 'mouse';
+    if (touch && this.closest('b-home')) return;                     // on a phone's home screen the launcher (Home.js) carries a held app to the home screen
     const press = { tile, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, touch, timer: 0, started: false };
     this.#press = press;
     if (touch) press.timer = setTimeout(() => this.#lift(press, press.x, press.y), HOLD);
@@ -139,8 +140,8 @@ class BGrid extends HTMLElement {
   #lift(press, x, y) {
     if (this.#press !== press || this.#drag) return;
     press.started = true;
-    const icon = press.tile.querySelector('img');
-    const ghost = h('div', { class: 'grid-ghost', popover: 'manual' }, icon ? h('img', { class: 'ico', src: icon.getAttribute('src'), alt: '', width: 52, height: 52 }) : null);
+    const icon = press.tile.querySelector('.ico');
+    const ghost = h('div', { class: 'grid-ghost', popover: 'manual' }, icon ? icon.cloneNode(true) : null);       // the themed icon (decision 468) is copied, not drawn from text
     this.append(ghost);
     ghost.showPopover();
     this.#drag = { tile: press.tile, ghost, over: null };
@@ -344,7 +345,7 @@ class BGrid extends HTMLElement {
 
   #tile(info) {
     return h('a', { class: 'tl', href: info.href, target: info.blank ? '_blank' : null, rel: info.blank ? 'noopener noreferrer' : null, 'data-app': info.id },
-      h('img', { class: 'ico', src: info.icon, alt: '', width: 52, height: 52 }), h('span', { text: info.name }));
+      info.icon ? info.icon.cloneNode(true) : null, h('span', { text: info.name }));
   }
 
   /** The tile of an app that was only in a folder when the page was written: it has no context menu until the page is written again. */
@@ -365,7 +366,7 @@ class BGrid extends HTMLElement {
   #fill(f) {
     f.panel.querySelector('.ft').textContent = f.name;
     f.button.lastElementChild.textContent = f.name;
-    f.button.querySelector('.fold').replaceChildren(...f.apps.slice(0, 4).map((id) => h('img', { class: 'ico', src: this.#infos.get(id)?.icon ?? '', alt: '', width: 52, height: 52 })));
+    f.button.querySelector('.fold').replaceChildren(...f.apps.slice(0, 4).map((id) => this.#infos.get(id)?.icon?.cloneNode(true)).filter(Boolean));
     f.panel.querySelector('.tiles').replaceChildren(...f.apps.map((id) => this.#tile(this.#infos.get(id))));
     const form = f.panel.querySelector('.fo-edit form');
     if (!form) return;

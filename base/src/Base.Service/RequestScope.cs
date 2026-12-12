@@ -98,6 +98,14 @@ public sealed class RequestScope(DataSources data, ICallerReader callers, ISessi
     /// </summary>
     internal void MarkConfirmed(DateTimeOffset at) { if (Caller is { } c) Caller = c with { ConfirmedAt = at }; }
 
+    private string? _pressed;
+
+    /// <summary>
+    /// The page pipeline calls this when the post of a form carried the purpose of a step in <see cref="StepUpRule.ButtonField"/> together with the session's form token from the own origin (decision 465, AUTH-15): the button of that form is then the confirmation of a
+    /// step with that purpose, in this request only. Only a person's browser session can press: a token and the hub's statement never confirm (the request is left as it is). Nothing is written to the session, so nothing stands for another step or for a later request.
+    /// </summary>
+    internal void ConfirmByButton(string purpose) { if (Caller is { Via: Via.Browser }) _pressed = purpose; }
+
     /// <summary>Set by the host once the check of an <c>ApiDoor</c> passed for this request: only then does a service of the area <see cref="Area.Door"/> run. A page never sets it.</summary>
     public bool DoorPassed { get; private set; }
 
@@ -139,10 +147,41 @@ public sealed class RequestScope(DataSources data, ICallerReader callers, ISessi
             if (service.Check(input) is { } wrong) return ValueTask.FromResult<Result<TOut>>(wrong);
             // a dangerous step asks for a proof of the last minutes before anything is read or written (AUTH-15): refused with its own code, so the page can lead to the confirm page and back
             if (info.StepUp is { } purpose && !StepUpRule.IsFresh(known.ConfirmedAt, (clock ?? TimeProvider.System).GetUtcNow()))
-                return ValueTask.FromResult<Result<TOut>>(StepUpRule.Needed(purpose));
+            {
+                // unless the button of the form of THIS post is the confirmation of exactly this step (decision 465): a browser session, the form token and the own origin were checked by the pipeline; the press is good for exactly ONE call: it is taken here, before the call starts, and given back only if that call fails
+                if (known.Via != Via.Browser || _pressed != purpose)
+                    return ValueTask.FromResult<Result<TOut>>(StepUpRule.Needed(purpose));
+                _pressed = null;
+                return RunPressed(service, input, known with { PressedFor = purpose }, hooks, purpose, ct);
+            }
             caller = known;
         }
         else if (service.Check(input) is { } invalid) return ValueTask.FromResult<Result<TOut>>(invalid);
+        return Dispatch(service, input, caller, hooks, ct);
+    }
+
+    /// <summary>
+    /// A step whose button was its confirmation (decision 465): the step runs with a caller that carries the press for this one call, and the history line <c>stepup.confirmed</c> with the purpose is written in the step's own transaction for a write, else after the step
+    /// returned Ok (a step that was refused, by the rights re-read (AUTH-12) or by the service itself, leaves no line). The press was taken by <see cref="Run{TIn, TOut}"/> before the call: when the call is refused or fails it is given back, as a spent proof is rolled back.
+    /// </summary>
+    private async ValueTask<Result<TOut>> RunPressed<TIn, TOut>(Service<TIn, TOut> service, TIn input, Caller caller, WriteHooks? hooks, string purpose, CancellationToken ct)
+    {
+        Result<TOut> result;
+        try { result = await Dispatch(service, input, caller, hooks, ct); }
+        catch
+        {
+            _pressed = purpose;
+            throw;
+        }
+        if (!result.Ok) _pressed = purpose;
+        // the step has run: whatever the history line does now, the press is not given back (it was used)
+        else if (service.Info.Op != Op.Write) await gate.RecordPressAsync(null, caller, Client.Address, ct);
+        return result;
+    }
+
+    private ValueTask<Result<TOut>> Dispatch<TIn, TOut>(Service<TIn, TOut> service, TIn input, Caller? caller, WriteHooks? hooks, CancellationToken ct)
+    {
+        var info = service.Info;
         ServiceCalls++;
         // the flow that starts here carries this request's counter, whatever opened the scope (an async method started below keeps what was set before its first await)
         var before = RequestDb.Enter(Foreign);
@@ -173,14 +212,19 @@ public sealed class RequestScope(DataSources data, ICallerReader callers, ISessi
         {
             Result<TOut> result;
             if (caller is not null && !await gate.HoldsAsync(tx, caller, ct)) result = Error.Unauthorized();
-            // the proof of a step that spends it is used up here, in this transaction and before the service runs: an error of the service rolls it back, and a second call with the same proof finds none
-            else if (caller is not null && service.Info is { SpendsProof: true, StepUp: { } purpose } && !await gate.SpendProofAsync(tx, caller, ct)) result = StepUpRule.Needed(purpose);
-            else if (caller is not null && hooks?.Before is { } before && await before(tx, caller, ct) is { } refused) result = refused;
             else
             {
-                result = await service.Execute(new Call<TIn>(input, caller, tx, ct, Client).WithJournal(hooks?.Journal));
-                // what the caller of this call wants written with the change, in the same transaction (an exception here rolls the change back too)
-                if (result.Ok && caller is not null && hooks?.After is { } after) await after(tx, caller, result.Value, ct);
+                // a press (decision 465) is the confirmation of this call: its history line commits or rolls back with the step, and nothing stands in the database to spend (the gate knows)
+                if (caller is { PressedFor: not null }) await gate.RecordPressAsync(tx, caller, Client.Address, ct);
+                // the proof of a step that spends it is used up here, in this transaction and before the service runs: an error of the service rolls it back, and a second call with the same proof finds none
+                if (caller is not null && service.Info is { SpendsProof: true, StepUp: { } purpose } && !await gate.SpendProofAsync(tx, caller, ct)) result = StepUpRule.Needed(purpose);
+                else if (caller is not null && hooks?.Before is { } before && await before(tx, caller, ct) is { } refused) result = refused;
+                else
+                {
+                    result = await service.Execute(new Call<TIn>(input, caller, tx, ct, Client).WithJournal(hooks?.Journal));
+                    // what the caller of this call wants written with the change, in the same transaction (an exception here rolls the change back too)
+                    if (result.Ok && caller is not null && hooks?.After is { } after) await after(tx, caller, result.Value, ct);
+                }
             }
             if (result.Ok) { await tx.CommitAsync(ct); PublishWrite(service.GetType(), caller); }
             else await tx.RollbackAsync();

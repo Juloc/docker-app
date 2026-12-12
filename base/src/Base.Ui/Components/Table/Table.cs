@@ -767,9 +767,10 @@ public static class RowAction
     }
 
     /// <summary>A button that posts a small form, for a row with a short text key (<see cref="Html.IsRowKey"/>) instead of an id.</summary>
-    public static void Post(ref Html h, string start, string key, string end, string labelKey, string icon, RowKind kind, string name, string value, string next)
+    public static void Post(ref Html h, string start, string key, string end, string labelKey, string icon, RowKind kind, string name, string value, string next, string? confirms = null)
     {
         Form.Begin(ref h, "", start, key, end);
+        if (confirms is not null) Form.WriteConfirms(ref h, confirms);
         h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "next"); h.Set(Attr.Value, next);
         h.Open(Tag.Button); Look(ref h, kind, icon); h.Set(Attr.Type, "submit"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value);
         Inside(ref h, kind, labelKey, icon);
@@ -781,9 +782,10 @@ public static class RowAction
     /// A button that posts a small form (a tick that marks a row done). <paramref name="name"/> and <paramref name="value"/> are posted with it, and <paramref name="next"/> is where the page
     /// returns to afterwards (the page the person is on, kept as it is, so the list does not jump).
     /// </summary>
-    public static void Post(ref Html h, string start, Guid id, string end, string labelKey, string icon, RowKind kind, string name, string value, string next)
+    public static void Post(ref Html h, string start, Guid id, string end, string labelKey, string icon, RowKind kind, string name, string value, string next, string? confirms = null)
     {
         Form.Begin(ref h, "", start, id, end);
+        if (confirms is not null) Form.WriteConfirms(ref h, confirms);
         h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "next"); h.Set(Attr.Value, next);
         h.Open(Tag.Button); Look(ref h, kind, icon); h.Set(Attr.Type, "submit"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value);
         Inside(ref h, kind, labelKey, icon);

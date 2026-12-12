@@ -20,6 +20,7 @@ internal static partial class Describe
     {
         if (!Slug().IsMatch(o.Id)) throw new InvalidOperationException($"The id '{o.Id}' of the app is not a slug (a-z, 0-9, dash).");
         if (string.IsNullOrWhiteSpace(o.Name) || o.Name.Length > 60) throw new InvalidOperationException("The name of the app is empty or longer than 60 characters.");
+        if (o.Dock && !o.Embeddable) throw new InvalidOperationException("Dock needs Embeddable: the pills go to the desk of the connected hub that frames the app.");
         if (o.AccentHue is < 0 or > 359) throw new InvalidOperationException("AccentHue is an angle from 0 to 359.");
         if (!o.Start.StartsWith('/') || o.Start.StartsWith("//", StringComparison.Ordinal)) throw new InvalidOperationException("Start is a path on the app's own address (it begins with one slash).");
         if (o.Description is { } d && (d.En.Length > 200 || (d.De?.Length ?? 0) > 200)) throw new InvalidOperationException("The description is longer than 200 characters.");
