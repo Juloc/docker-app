@@ -32,6 +32,9 @@ public sealed class InstallDesk(CatalogFile catalog, SharedDb shared, DatabaseSn
     public const string StartEvent = "docker.install.start", DoneEvent = "docker.install.done", FailedEvent = "docker.install.failed";
 
     /// <summary>A step went wrong: the code is the fixed word of the reason; the step that was running is marked failed.</summary>
+    /// <summary>The refusal of an uninstall or a reinstall of a system app (decision 106).</summary>
+    private const string SystemText = "A system app can only be updated, not removed or installed again.";
+
     private sealed class InstallFailure(string code) : Exception(code) { public string Code { get; } = code; }
 
     private sealed class Job
@@ -76,7 +79,7 @@ public sealed class InstallDesk(CatalogFile catalog, SharedDb shared, DatabaseSn
         var live = machine.Current.Stacks.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
         bool Has(string app) => installed.Contains(app) || live.Contains(app);
         return new CatalogList([.. data.Installs.Select(i => new CatalogApp(i.AppId, i.Label, data.InstallVersion(i.AppId, now)?.Version, Has(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
-            InstallRules.Blocker(data, i, Has(i.AppId), dbOk, now))).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
+            InstallRules.Blocker(data, i, Has(i.AppId), dbOk, now), data.IsMarked(i.AppId))).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
     }
 
     /// <summary>Caddy's proposal for an app's address with the catalog's defaults for it (decision 79). Without a key for Caddy there is no proposal and no guess: <c>caddy_not_connected</c>.</summary>
@@ -103,6 +106,7 @@ public sealed class InstallDesk(CatalogFile catalog, SharedDb shared, DatabaseSn
         if (deploy.Refuse(request.App) is { } refused) return (null, refused);
         if (request.Host is not null && !InstallRules.IsHost(request.Host)) return (null, Error.Invalid("invalid", "That is not a host name."));
         if (request.Reach is not null and not ("home" or "internet")) return (null, Error.Invalid("invalid", "That is not a way to be reached."));
+        if (request.Replace && foreign is null && catalog.Read().IsSystem(request.App)) return (null, Error.Conflict("system_app", SystemText));
         if (request.Link is not null || request.Replace)
         {
             if (foreign is not null) return (null, Error.Invalid("invalid", "A foreign program has neither a link to the hub nor a reinstall."));
@@ -143,6 +147,7 @@ public sealed class InstallDesk(CatalogFile catalog, SharedDb shared, DatabaseSn
     public async Task<(string? Id, Error? Error)> UninstallAsync(Actor actor, string? client, string stack, CancellationToken ct)
     {
         if (deploy.Refuse(stack) is { } refused) return (null, refused);
+        if (catalog.Read().IsSystem(stack)) return (null, Error.Conflict("system_app", SystemText));
         await using (var tx = await SqlTx.BeginAsync(db, ct))
         {
             if (await stacks.FindAsync(tx, stack, ct) is not { } row) return (null, Error.NotFound());

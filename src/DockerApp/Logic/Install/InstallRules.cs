@@ -21,7 +21,7 @@ public static partial class InstallRules
         "exists", "no_version", "not_confirmed", "catalog_unavailable", "install_busy", "install_audit", "no_question", "not_found", "not_installed", "no_backup_dir", "link_failed", "failed", "unreachable", "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited",
         "caddy_bad_answer", "caddy_failed", "caddy_refused", "install_failed", "compose_unavailable", "compose_unreadable", "deploy_busy", "deploy_audit", "deploy_failed", "protected", "use_guarded", "no_baseline", "needs_dump", "unpinned", "not_healthy",
         "no_space", "nothing_to_do", "unsafe_compose", "no_health", "tool_failed", "not_running", "self_update_by_core_program", "db_exists", "db_failed", "db_not_configured", "db_setting", "person_only", "invalid", "too_many", "ai_off", "ai_unavailable",
-        "ai_limit", "ai_used_up", "ai_failed", "timeout",
+        "ai_limit", "ai_used_up", "ai_failed", "timeout", "system_app",
     ];
 
     public static string ErrKey(string? code) => "err." + (code is not null && KnownCodes.Contains(code) ? code : "install_failed");

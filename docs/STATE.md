@@ -1,6 +1,6 @@
 # State: hand-over
 
-Version **0.2.0-dev.10** on `dev` (base 2.0.0-dev.59, graphite accent). Work notes and decisions live in `docs/`; this page is the start of the next session.
+Version **0.2.0-dev.11** on `dev` (base 2.0.0-dev.59, graphite accent). Work notes and decisions live in `docs/`; this page is the start of the next session.
 
 ## Stacks UI (branch `stacks-ui`, owner's mockup of 11 Dec 2026)
 
@@ -21,6 +21,7 @@ Version **0.2.0-dev.10** on `dev` (base 2.0.0-dev.59, graphite accent). Work not
 
 ## Running
 
+- Since 2026-12-12 0.2.0-dev.11 runs on the server (way back: the stack file's copy `.bak-0.2.0-dev.10`); the old manager's stack folder is mounted read only at its own path and named so in `DOCKER_IMPORT_ROOTS`, so the stacks in it are reached in place (decision 101; copy `.bak-import-root`). Live `list_stacks`: 22 stacks, 9 in place, the rest kept or engine only.
 - On the home server since 2026-12-07, beside the old manager (Dockhand), under the owner's standing yes for docker-app deploys.
 - The image was built on the dev machine and loaded over ssh, because GitHub Actions did not start runs. Check this again later.
 - The stack file lives in the old manager's stack folder. Backups beside it are kept as `.bak` per version.

@@ -1106,6 +1106,7 @@ err.exists = A stack of this name exists already. Remove it first or choose anot
 err.no_version = No version of this app may run yet (it is vetoed or still waiting).
 err.not_confirmed = The exceptions were not allowed, so nothing was made.
 err.not_installed = This app is not installed here, so there is nothing to reinstall.
+err.system_app = A system app can only be updated, not removed or reinstalled.
 err.invalid_link = The link to the hub is not valid: it needs the hub's https address, the one-time code and an address for the app.
 err.link_failed = The link to the hub could not be handed to the app, so nothing was started.
 err.no_backup_dir = This machine has no backup folder set, so the link to the hub cannot be handed over.

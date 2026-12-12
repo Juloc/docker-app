@@ -6,6 +6,10 @@
     { "id": "finance", "repo": "Juloc/finance", "image": "ghcr.io/juloc/finance" },
     { "id": "school-notes", "repo": "Juloc/school-notes", "image": "ghcr.io/juloc/school-notes" },
     { "id": "pages", "repo": "Juloc/pages", "image": "ghcr.io/juloc/pages" },
-    { "id": "files", "repo": "Juloc/files", "image": "ghcr.io/juloc/files" }
+    { "id": "files", "repo": "Juloc/files", "image": "ghcr.io/juloc/files" },
+    { "id": "julos", "repo": "Juloc/julos", "image": "ghcr.io/juloc/julos", "system": true },
+    { "id": "docker-app", "repo": "Juloc/docker-app", "image": "ghcr.io/juloc/docker-app", "system": true },
+    { "id": "caddy", "repo": "Juloc/caddy", "image": "ghcr.io/juloc/caddy", "system": true },
+    { "id": "ai", "repo": "Juloc/ai", "image": "ghcr.io/juloc/ai", "system": true }
   ]
 }
