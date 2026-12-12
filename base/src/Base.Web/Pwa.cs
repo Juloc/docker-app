@@ -143,6 +143,8 @@ internal static class Pwa
             w.WriteString("display", "standalone");
             w.WriteString("background_color", Hex(page));                         // the splash: the page colour with the icon on it
             w.WriteString("theme_color", Hex(page));
+            if (Base.Ui.IconSprite.Has(o.Icon)) w.WriteString("base_symbol", o.Icon);       // the app's own glyph name, for the themed icon of a desk that lists it (KIT-04, decision 468)
+            if (o.Dock) w.WriteBoolean("base_dock", true);                                  // the app sends sub-items to the dock of a desk that lists it (decision 475); written only when declared
             w.WriteStartArray("icons");
             foreach (var (src, sizes, type, purpose) in new[]
             {

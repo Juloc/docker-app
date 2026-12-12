@@ -11,6 +11,9 @@
 # skipped and named in the last line; it never turns the check red. BASE_REPO names the base repository for the file rules (default: ../base).
 # Logs of a red run stay in ~/.cache/base-check/<app>/ for reading.
 set -uo pipefail
+# a machine with the job queue devq runs this script in one of its slots (C-08: builds and browsers one after another); a run inside a held slot
+# (DEVQ_HELD=1, which devq and this line set) goes on at once, so check.sh and its walkthrough share one slot; no devq (Windows): runs as it is
+if [ -z "${DEVQ_HELD:-}" ] && command -v devq >/dev/null 2>&1; then exec devq env DEVQ_HELD=1 nice -n 10 bash "$0" "$@"; fi
 
 # a full disk stopped the whole machine once (LESSONS): nothing heavy starts above 85 % on the disk of this folder (the capacity is the field
 # before the mount point, so a file system name with a space, such as Git Bash's "C:/Program Files/Git", is read right)

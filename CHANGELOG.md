@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Built on base 2.0.0-dev.70: the calm phone bar with one title and ⋮ (Notifications, Settings, Account, Sign out), the pill with four places and "More" as a small menu, menus that stay on screen.
+
 - A hand-installed stack that runs can be taken into the store with its volumes: "Take into the store" in the stack's sheet and page head leads to a question page (volumes kept, containers replaced, downtime, exceptions to allow, optional address). One confirmed job keeps the running file as version 1, stops it, copies every volume, starts the store's version and, if anything fails after the stop, starts version 1 again by itself (decision 117).
 - New exception kind `network`: a person can allow a stack to join one named existing network (decision 118).
 

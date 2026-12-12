@@ -11,7 +11,7 @@
 #                                      (a picture whose name ends with "menu" shows the person menu open)
 #
 # WALK_APP_ARGS gives the app command-line flags of its own (the start app's --connect-demo, for the pictures of the consent page).
-# Pictures and summary.md go outside the repository, to ~/.local/share/base-walkthrough/<app>/<time>/; the last 3 runs are kept.
+# Pictures and summary.md go outside the repository, to ~/.local/share/base-walkthrough/<app>/<time>/; the last 3 runs are kept, and the folders of a checkout that is gone are removed.
 # An app may add two files: scripts/walkthrough-pages.txt (more paths, one per line, "#/items/<id>"; "403 /path" for a page that answers that status on purpose, a public refusal page; "@start /path" when the page a signed-in person lands on is not "/"; "@behaviours" when it has the
 # start app's own pages and wants their behaviours run too) and scripts/walkthrough-seed.sql
 # (rows for the test account, run with psql once the account exists; "select id from users limit 1" is its person).
@@ -20,6 +20,9 @@
 # WALK_PROJECT names the app's project folder when the script cannot tell; WALK_CHROME the browser; WALK_BUILT=1 skips the build.
 # Exit code 0: nothing found. 1: faults (listed). 2: the walkthrough itself failed. 3: it cannot run here (no Chromium or no Docker).
 set -uo pipefail
+# a machine with the job queue devq runs this script in one of its slots (C-08: builds and browsers one after another); a run inside a held slot
+# (DEVQ_HELD=1, which devq and this line set) goes on at once, so check.sh and its walkthrough share one slot; no devq (Windows): runs as it is
+if [ -z "${DEVQ_HELD:-}" ] && command -v devq >/dev/null 2>&1; then exec devq env DEVQ_HELD=1 nice -n 10 bash "$0" "$@"; fi
 
 # a full disk stopped the whole machine once (LESSONS): nothing heavy starts above 85 % on /
 disk_full() { local used; used=$(df -P "$(dirname "$0")" | awk 'NR==2 { v = $(NF-1); sub("%", "", v); print v }'); case "$used" in ""|*[!0-9]*) return 1 ;; esac; [ "$used" -gt 85 ] && { echo "the disk is ${used} % full: free some room first (no build, browser or test above 85 %)" >&2; return 0; }; return 1; }
@@ -125,4 +128,10 @@ WALK_CHROME="$chrome" nice -n 10 dotnet run "$here/walkthrough.cs" -- "$address"
 [ -z "$pictures_dir" ] || exit "$status"           # the README's folder is not pruned
 # keep the last 3 runs
 ls -1dt "$home"/*/ 2>/dev/null | tail -n +4 | xargs -r rm -rf
+# remember whose runs these are; the folders of a checkout or worktree that is gone are removed (only folders with this mark, decision 476)
+native "$root" > "$home/.root"
+for d in "$home"/../*/; do
+  [ -f "$d.root" ] || continue
+  r="$(cat "$d.root")"; [ -n "$r" ] && [ ! -d "$r" ] && rm -rf "$d"
+done
 exit "$status"

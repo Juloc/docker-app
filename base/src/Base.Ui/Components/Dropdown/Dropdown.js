@@ -80,7 +80,7 @@ class BDropdown extends HTMLElement {
       list.style.bottom = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px' : '';
       return;
     }
-    const r = this.#button.getBoundingClientRect(), gap = 6, margin = 8;
+    const r = this.#button.getBoundingClientRect(), gap = 8, margin = 8;
     const width = Math.min(Math.max(r.width, this.#useSearch ? 280 : 200), innerWidth - margin * 2);
     list.style.width = width + 'px';
     list.style.left = Math.max(margin, Math.min(r.left, innerWidth - width - margin)) + 'px';

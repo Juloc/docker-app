@@ -162,6 +162,22 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Start by script", "A form that is pressed for the person once the page is there (decision 463): the sign-in page of an app linked to the hub, where the hub's button is the only way in. Without script the button waits for a press. A page that must not start again writes the form without the part. Paused here, so this page does not leave.", typeof(AutoStart))]
+    private static IComponent AutoStartExample()
+    {
+        // show
+        return new AutoStart(new Form("/base/catalog", [new Button("catalog.btn.primary", ButtonKind.Primary)])) { Paused = true };
+        // end
+    }
+
+    [Example("Forms", "Secret shown once", "A key or codes that are shown only once (decision 460; the look of the recovery codes): the values in a fixed-width box, Copy (with script) and Download (a plain link to a small text file the server wrote into the address, so it works without script). One value breaks anywhere instead of leaving the box. The page that shows it answers no-store.", typeof(ShownOnceBox))]
+    private static IComponent ShownOnceExample()
+    {
+        // show
+        return new ShownOnceBox(["RK-7Q4M-2XWD-9FHC-K3TB-8NVA-6PJE-5LRG"], "recovery-key.txt", "Example app\n2026-12-10\n\nRK-7Q4M-2XWD-9FHC-K3TB-8NVA-6PJE-5LRG\n");
+        // end
+    }
+
     [Example("Forms", "Passkey button", "The button of the passkey ceremony: sign in, add a passkey to the account, or confirm a step instead of typing the password. It is written only where the instance has an address (PasskeySite) and is shown only with script and a browser that has WebAuthn; without them the password way is the page.", typeof(Passkey))]
     private static IComponent PasskeyExample()
     {
@@ -308,8 +324,8 @@ internal static partial class CatalogueExamples
         // show
         AppEntry[] apps =
         [
-            new("todo", "Todo", "/icon.svg", "/base/catalog"), new("calendar", "Calendar", "/icon.svg", "/base/catalog"), new("files", "Files", "/icon.svg", "https://files.example/"),
-            new("notes", "School notes", "/icon.svg", "/base/catalog", "school"), new("docker", "Docker", "/icon.svg", "/base/catalog"), new("caddy", "Caddy", "/icon.svg", "/base/catalog"),
+            new("todo", "Todo", "/icon.svg", "/base/catalog", Symbol: "check"), new("calendar", "Calendar", "/icon.svg", "/base/catalog", Symbol: "calendar"), new("files", "Files", "/icon.svg", "https://files.example/", Symbol: "folder"),
+            new("notes", "School notes", "/icon.svg", "/base/catalog", "school", Symbol: "school"), new("docker", "Docker", "/icon.svg", "/base/catalog", Symbol: "cpu"), new("caddy", "Caddy", "/icon.svg", "/base/catalog", Symbol: "shield"),
         ];
         var desk = DeskState.Empty with { Favourites = ["todo", "calendar"], Folders = [new DeskFolder("System", ["docker", "caddy"])] };
         return new AppGrid(apps, desk, null, "/base/catalog");
@@ -320,12 +336,28 @@ internal static partial class CatalogueExamples
     private static IComponent DeskShellExample()
     {
         // show
-        AppEntry[] apps = [new("todo", "Todo", "/icon.svg", "/base/catalog"), new("calendar", "Calendar", "/icon.svg", "/base/catalog"), new("files", "Files", "/icon.svg", "https://files.example/")];
+        AppEntry[] apps = [new("todo", "Todo", "/icon.svg", "/base/catalog", Symbol: "check"), new("calendar", "Calendar", "/icon.svg", "/base/catalog", Symbol: "calendar"), new("files", "Files", "/icon.svg", "https://files.example/", Symbol: "folder")];
         var desk = DeskState.Empty with { Pinned = ["todo", "files"], Favourites = ["todo", "calendar"], Windows = [new DeskWindow("todo", "/base/catalog", 0.1, 0.1, 0.5, 0.5, "normal")] };
         return new El(Tag.Div,
             new DeskDock(desk.Dock, [apps[0], apps[2]], "/base/catalog") { Inline = true },
             new DeskWin(apps[0], desk.Windows[0], new Text("The page of the app, with its own shell.")) { Focus = true },
             new Launcher(desk, apps, "/base/catalog") { Inline = true, Glance = new Text("Mon, 7 Dec, 2 tasks open") }).Class("stack");
+        // end
+    }
+
+    [Example("Frame", "Dock pills of an app", "The sub-items an app that opted in shows in the desk's dock next to its icon (decision 475, BaseAppOptions.Dock; for Remote: the windows of the remote machine). The app calls baseDock.set([{ id, title, active, count?, icon? }]) (Kit/dock.js) and baseDock.onPick(fn); the desk (Desk.js) draws one button per item with text only, the active one carries aria-current, a click brings the app's window to the front and sends the id back to that frame only. The markup here is what the script makes, written with the same classes; with no script there are no pills. At the left or right edge of the screen only the round mark of a pill shows.", typeof(DeskDock))]
+    private static IComponent DockPillsExample()
+    {
+        // show
+        static IComponent Pill(string title, bool active, string? count = null)
+        {
+            var pill = new El(Tag.Button, new El(Tag.Span, new Text(title[..1])).Class("pi"), new El(Tag.Span, new Text(title)).Class("t")).Class("d-pill").Set(Attr.Type, "button").Set(Attr.AriaLabel, title).Set(Attr.Title, title);
+            if (active) pill.Set(Attr.AriaCurrent, "true");
+            if (count is not null) pill.Add(new El(Tag.Span, new Text(count)).Class("n"));
+            return pill;
+        }
+        return new El(Tag.Div,
+            new El(Tag.Span, Pill("Terminal", true), Pill("Editor", false, "3"), Pill("Browser: a page with a very long title that is cut", false)).Class("d-pills").Set(Attr.Role, "group").Set(Attr.AriaLabel, "Remote")).Class("d-dock").Class("inline");
         // end
     }
 
@@ -346,7 +378,7 @@ internal static partial class CatalogueExamples
     private static IComponent ContextMenuExample()
     {
         // show
-        var app = new AppEntry("todo", "Todo", "/icon.svg", "/base/catalog");
+        var app = new AppEntry("todo", "Todo", "/icon.svg", "/base/catalog", Symbol: "check");
         var menu = new Menu("desk.app_menu",
             MenuItem.Link("desk.open", app.Href, Ic.External),
             MenuItem.Separator(),

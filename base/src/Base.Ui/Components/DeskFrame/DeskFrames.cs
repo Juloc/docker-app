@@ -7,8 +7,11 @@ namespace Base.Ui;
 /// these origins, so a window can show a program of the list and nothing else. An origin is <c>https</c> (<c>http</c> only for this machine: <c>localhost</c>, <c>127.0.0.1</c>, <c>[::1]</c>), in origin form (scheme, host, port; no path, query, fragment or user)
 /// and made of plain characters, so it can be written into the policy; anything else is dropped. A program whose origin is not on the list, or that refuses to be framed, opens in its own tab as a link.
 /// </summary>
-public sealed partial class DeskFrames(Func<IReadOnlyList<string>>? source)
+public sealed partial class DeskFrames(Func<IReadOnlyList<string>>? source, bool framesOwnSignIn = false)
 {
+    /// <summary>The host is itself the sign-in centre of its apps (<c>DeskOptions.FramesOwnSignIn</c>, decision 464): the app in a window goes to this origin's <c>/oidc/authorize</c>, so a desktop page also lists <c>'self'</c> in <c>frame-src</c>. Set by the host, never from a request.</summary>
+    public bool FramesOwnSignIn { get; } = framesOwnSignIn;
+
     public const int MaxOrigins = 50;
 
     [GeneratedRegex(@"^https?://[a-z0-9.\-\[\]:]+$")]

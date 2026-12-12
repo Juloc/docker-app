@@ -26,6 +26,12 @@ public sealed class FileDrop(string action, string name) : IComponent
     public bool Multiple { get; init; }
 
     /// <summary>
+    /// The input's <c>capture</c> attribute: <c>"environment"</c> (the back camera) or <c>"user"</c> (the front one) makes a phone open its camera for a picture instead of the file chooser; null (the default) writes none.
+    /// Any other word is refused. Give it with <c>Accept = "image/*"</c> (or <c>video/*</c>); a screen without a camera shows the usual chooser.
+    /// </summary>
+    public string? Capture { get; init; }
+
+    /// <summary>
     /// Choose a folder (<c>webkitdirectory</c>): every file of it is sent, and the browser puts the file's path inside the folder (<c>site/css/a.css</c>) into its name. The page reads them with
     /// <see cref="UploadPaths.Read"/>, which refuses a path that leaves the folder. Implies several files; dropping a folder on the field is not supported (the chooser is), as a drop gives no paths.
     /// </summary>
@@ -40,11 +46,12 @@ public sealed class FileDrop(string action, string name) : IComponent
     /// <summary>The id of the input on its page (the label is tied to it); two drops on one page need two.</summary>
     public string Id { get; init; } = "drop";
 
-    private static readonly Attr Enctype = Attr.Of("enctype"), AcceptAttr = Attr.Of("accept"), MultipleAttr = Attr.Of("multiple"), DirectoryAttr = Attr.Of("webkitdirectory"), DataFolder = Attr.Data("folder"), DataRefused = Attr.Data("refused"), DataRemove = Attr.Data("remove"),
+    private static readonly Attr Enctype = Attr.Of("enctype"), AcceptAttr = Attr.Of("accept"), CaptureAttr = Attr.Of("capture"), MultipleAttr = Attr.Of("multiple"), DirectoryAttr = Attr.Of("webkitdirectory"), DataFolder = Attr.Data("folder"), DataRefused = Attr.Data("refused"), DataRemove = Attr.Data("remove"),
         DataAccept = Attr.Data("accept"), DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataMultiple = Attr.Data("multiple"), DataSize = Attr.Data("size-b"), DataSizeK = Attr.Data("size-k"), DataSizeM = Attr.Data("size-m");
 
     public void Write(ref Html h)
     {
+        if (Capture is not null and not ("environment" or "user")) throw new ArgumentException("Capture is null, \"environment\" or \"user\".", nameof(Capture));
         h.Use("c/FileDrop.js");
         var multiple = Multiple || Folder;
         var titleKey = Folder && TitleKey == "drop.title" ? "drop.title_folder" : TitleKey;
@@ -67,6 +74,7 @@ public sealed class FileDrop(string action, string name) : IComponent
         h.Close(Tag.Label);
         h.Open(Tag.Input); h.Class("drop-input"u8); h.Set(Attr.Id, Id); h.Set(Attr.Type, "file"); h.Set(Attr.NameOf, name);
         if (Accept.Length > 0) h.Set(AcceptAttr, Accept);
+        if (Capture is not null) h.Set(CaptureAttr, Capture);
         if (multiple) h.Flag(MultipleAttr);
         if (Folder) h.Flag(DirectoryAttr);
         h.Open(Tag.Ul); h.Class("drop-files"u8); h.Flag(Attr.Hidden); h.Close(Tag.Ul);

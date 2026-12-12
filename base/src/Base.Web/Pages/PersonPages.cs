@@ -289,7 +289,7 @@ internal sealed class PersonUnblockPage(ReadPerson read, BlockPerson block) : Pe
 }
 
 /// <summary>
-/// The question before a person is deleted for good: the person, their devices and their settings go, and it cannot be undone; the question names the person. It asks the administrator to confirm who they are first (AUTH-15, 1.2: the post without a fresh proof leads to the confirm page and, after it, is run again, so Delete is pressed once). Nobody deletes themselves; the last administrator stays (AUTH-12).
+/// The question before a person is deleted for good: the person, their devices and their settings go, and it cannot be undone; the question names the person. It asks the administrator to confirm who they are first (AUTH-15: the button of the question is the confirmation, decision 465, so Delete is pressed once; a post without it leads to the confirm page and, after it, is run again). Nobody deletes themselves; the last administrator stays (AUTH-12).
 /// </summary>
 [Page("/people/{id:guid}/delete", BasePermissions.People, MaxBody = 4096)]
 internal sealed class PersonDeletePage(ReadPerson read, DeletePerson delete) : PersonDialogPage(read)
@@ -301,7 +301,7 @@ internal sealed class PersonDeletePage(ReadPerson read, DeletePerson delete) : P
     }
 
     public override void Define(PageBody page) =>
-        page.Title("people.delete").AddDialog(new ConfirmDialog("people.delete_title", [new Muted(new El(Tag.Strong, new Text(Person.Person.Name))), new Muted("people.delete_text")], "people.delete", $"/people/{Id}/delete", $"/people/{Id}", problem: Form.Problem));
+        page.Title("people.delete").AddDialog(new ConfirmDialog("people.delete_title", [new Muted(new El(Tag.Strong, new Text(Person.Person.Name))), new Muted("people.delete_text")], "people.delete", $"/people/{Id}/delete", $"/people/{Id}", problem: Form.Problem) { Confirms = "people.delete" });
 }
 
 /// <summary>The security history of one person (the newest 50 entries, AUTH-10) for the administrator: what happened to the account, never a secret.</summary>

@@ -143,6 +143,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public IReadOnlyList<AppRole> Roles { get; init; } = AppRoles.Default;
 
     /// <summary>
+    /// The app may show its own sub-items (for Remote: the windows of the remote machine) as pills in the dock of the hub's desk, next to its icon (decision 475). Opt-in: the manifest then carries <c>"base_dock": true</c>, the desk listens
+    /// to messages only from the windows of apps that say so, and every page of the app, framed by the hub, loads <c>dock.js</c> (<c>baseDock.set(items)</c>, <c>baseDock.onPick(fn)</c>). It needs <see cref="Embeddable"/>. Default false: the app never sends.
+    /// </summary>
+    public bool Dock { get; init; }
+
+    /// <summary>
     /// The app may be shown inside a window of the connected hub (contract: <c>about.embed.hub</c>). Only while a hub is connected and switched on does the base then
     /// allow that one origin as frame ancestor (SEC-01, SEC-02); otherwise nobody may frame the app. Declared in code, so the answer belongs to a version.
     /// </summary>

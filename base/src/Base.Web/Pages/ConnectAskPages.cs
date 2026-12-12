@@ -12,12 +12,11 @@ namespace Base.Web.Pages;
 /// connected to, each with a link to disconnect. How a connect ended stands in a notice from a fixed list of words (<see cref="ConnectOutcome"/>, in the language of the page), never as a text of the granter. Everything works without script (PAGE-01).
 /// </summary>
 [Page(ConnectAskPage.Address, BasePermissions.Settings, MaxBody = 8192, KeepOnStepUp = ["kind", "granter", "want_ai", "want_signin", "want_notify", "want_hub_*", "scopes"])]
-internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin, TimeProvider clock, BaseAppOptions options, TextCatalog texts, ShellInfo? shell = null) : Page
+internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin, BaseAppOptions options, TextCatalog texts, ShellInfo? shell = null) : Page
 {
     public const string Address = "/settings/connect";
 
     private AskView _view = new([]);
-    private bool _fresh;
     private string? _result;
 
     private static readonly Choice[] Kinds = [new(ConnectionKind.Hub, "linkto.kind_hub"), new(ConnectionKind.App, "linkto.kind_app")];
@@ -39,7 +38,6 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
 
     public override async ValueTask Load(PageContext c)
     {
-        _fresh = StepUpRule.IsFresh(c.Caller!.ConfirmedAt, clock.GetUtcNow());
         var word = c.Query("r");
         _result = word is not null && ConnectOutcome.All.Contains(word) ? word : null;
         var view = await c.Run(read, default);
@@ -49,7 +47,6 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        _fresh = StepUpRule.IsFresh(c.Caller!.ConfirmedAt, clock.GetUtcNow());
         if (form.Get("do") != "start") return PageResult.Fail(Error.Invalid("invalid", "This page takes no such step."));
         var kind = form.Get("kind");
         // messages (decision 404) bring the sign-in with them: the hub writes only to people who sign in through it, so the tick asks for both
@@ -69,7 +66,7 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
         return PageResult.GoOn(started.Value.Url);
     }
 
-    private IEnumerable<IComponent> FormParts(IComponent confirmFirst)
+    private IEnumerable<IComponent> FormParts()
     {
         yield return new FormSegmented("kind", "linkto.kind", Form, Kinds, ConnectionKind.Hub);
         yield return new FormControl("granter", "linkto.granter", Form, maxLength: 200).Hint("linkto.granter_hint").Hints("off").Raw();
@@ -81,7 +78,6 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
         foreach (var scope in options.HubScopes)
             yield return HasText("linkto.want." + scope) ? new FormCheck("want_hub_" + scope, "linkto.want." + scope, Form, false) : new FormCheck("want_hub_" + scope, "", Form, false) { PlainLabel = scope };
         yield return new FormControl("scopes", "linkto.scopes", Form, maxLength: 400).Hint("linkto.scopes_hint").Hints("off").Raw();
-        yield return confirmFirst;
         yield return new El(Tag.Div, new Button("linkto.connect") { Name = "do", Value = "start", IconName = Ic.Check }).Class("form-actions").Class("reverse");
     }
 
@@ -99,11 +95,10 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
             if (_result == ConnectOutcome.Ok && _view.Connections.FirstOrDefault(r => r.AiBase is not null) is { } withAi)
                 page.Add(new Notice("", new Say("linkto.r.ok_ai", ("host", AskRules.NameOf(withAi.AiBase!)))));
         }
-        IComponent confirmFirst = _fresh ? new Nothing() : new Notice("warn", new T("linkto.confirm_first"), new Text(" "), new LinkButtonText(StepUpRule.ConfirmPath + "?purpose=connect.ask&next=" + Uri.EscapeDataString(Address), "stepup.confirm"));
         page.Add(new Card("linkto.start",
             new Muted("linkto.start_hint"),
             new ProblemNotice(Form.Problem),
-            new Form(Address, [.. FormParts(confirmFirst)])));
+            new Form(Address, [.. FormParts()]) { Confirms = "connect.ask" }));
         page.Add(new Card("linkto.list", new Table<ConnectionRow>(_view.Connections, Columns, "linkto.empty") { LabelKey = "linkto.list", Empty = new EmptyState(Ic.Globe, "linkto.empty") }));
     }
 }
@@ -185,7 +180,7 @@ internal sealed class ConnectUnlinkPage(ReadConnectAsk read, UnlinkConnection un
             question.Add(new Muted("linkto.unlink_unreachable"));
             question.Add(new LinkButton($"{ConnectAskPage.Address}/{row.Id}/forget", "linkto.forget", ButtonKind.QuietDanger) { IconName = Ic.Trash });
         }
-        page.Title("linkto.unlink_title").AddDialog(new ConfirmDialog("linkto.unlink_title", [.. question], "linkto.unlink", row is null ? ConnectAskPage.Address : $"{ConnectAskPage.Address}/{row.Id}/unlink", ConnectAskPage.Address, problem: Form.Problem));
+        page.Title("linkto.unlink_title").AddDialog(new ConfirmDialog("linkto.unlink_title", [.. question], "linkto.unlink", row is null ? ConnectAskPage.Address : $"{ConnectAskPage.Address}/{row.Id}/unlink", ConnectAskPage.Address, problem: Form.Problem) { Confirms = ConnectionForgetter.Purpose });
     }
 }
 
@@ -215,7 +210,7 @@ internal sealed class ConnectForgetPage(ReadConnectAsk read, ForgetConnection fo
     public override void Define(PageBody page) =>
         page.Title("linkto.forget_title").AddDialog(new ConfirmDialog("linkto.forget_title",
             [new Muted(new El(Tag.Strong, new Text(_row?.Name ?? ""))), new Muted(new Text(_row?.Origin ?? "")), new Muted("linkto.forget_text"), .. (_row?.SigninIssuer is not null ? new IComponent[] { new Notice("warn", new T("linkto.unlink_signin")) } : [])],
-            "linkto.forget", $"{ConnectAskPage.Address}/{IdOf2()}/forget", ConnectAskPage.Address, problem: Form.Problem));
+            "linkto.forget", $"{ConnectAskPage.Address}/{IdOf2()}/forget", ConnectAskPage.Address, problem: Form.Problem) { Confirms = ConnectionForgetter.Purpose });
 
     private Guid IdOf2() => _row?.Id ?? Guid.Empty;
 }

@@ -19,6 +19,7 @@ public enum Via { Browser, Token, Hub, Rule }
 /// (the defaults); only the tool door makes another. No service asks "is this an AI": the framework decides from these, the danger of the service and the approval (the tool door, the next slice).
 /// For a caller that came with an access token <see cref="SessionId"/> is the id of the TOKEN (the gate checks it in its own table, never in the sessions), <see cref="FormToken"/> is empty (there is no form) and <see cref="ConfirmedAt"/> is always null (a token never confirms who a person is).
 /// <see cref="Unread"/> is how many notifications the person has not read (decision 399), counted in the statement that finds the session, so the bell of every page costs no trip; a caller that did not come with a session has 0.
+/// <see cref="PressedFor"/> is set by the framework for ONE call only, when the button of a page's form was the confirmation of that step (decision 465, AUTH-15): the purpose it stood for. Never read from a session; only the request scope can set it (internal init).
 /// <see cref="ViaHub"/> is something else: the person's session was made by signing in through the hub.
 /// </para>
 /// </summary>
@@ -27,6 +28,9 @@ public sealed record Caller(
     Via Via = Via.Browser, string? Client = null, bool Approved = false, bool ReadOnly = false, string? Density = null, int Unread = 0)
 {
     public const string DefaultLanguage = "system", DefaultTheme = "auto";
+
+    /// <summary>The purpose the button of this call's form confirmed (decision 465); set only by the <see cref="RequestScope"/> (the setter is internal), for one call, never read from a session.</summary>
+    public string? PressedFor { get; internal init; }
 }
 
 /// <summary>What <see cref="ICallerReader"/> found: the caller (null: no such session) and, when the session was renewed, the new value of the cookie to send back.</summary>
@@ -53,4 +57,9 @@ public interface ISessionGate
     /// Uses up the session's proof of "confirm it is you" inside the write's transaction (<see cref="ServiceInfo.SpendsProof"/>): true when there was one and it is cleared now, false when there was none (another call used it first).
     /// </summary>
     ValueTask<bool> SpendProofAsync(SqlTx tx, Caller caller, CancellationToken ct);
+
+    /// <summary>
+    /// Writes the history line of a step whose button was its confirmation (<c>stepup.confirmed</c> with <see cref="Caller.PressedFor"/>, decision 465): inside the write's transaction when there is one (it commits or rolls back with the step), else on its own.
+    /// </summary>
+    ValueTask RecordPressAsync(SqlTx? tx, Caller caller, string? ip, CancellationToken ct);
 }

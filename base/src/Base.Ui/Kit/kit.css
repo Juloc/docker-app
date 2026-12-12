@@ -598,6 +598,7 @@ body:has(.action-bar, .float-bar, .selection-bar) .toasts { bottom: calc(var(--p
 
 /* ---------- code shown to a person: recovery codes, a secret to type ---------- */
 .codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--s2); padding: var(--s3); border-radius: var(--r-m); background: var(--surface-2); font-family: var(--font-mono); font-size: var(--text-m); text-align: center; }
+.codes.one { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }     /* one long value (a key) breaks anywhere instead of leaving the box (ShownOnceBox, decision 460) */
 .secret { padding: var(--s2) var(--s3); border-radius: var(--r-m); background: var(--surface-2); font-family: var(--font-mono); font-size: var(--text-s); word-break: break-all; }
 .qr { width: 196px; max-width: 100%; margin-inline: auto; padding: var(--s2); border-radius: var(--r-m); background: #fff; }
 .qr svg { width: 100%; height: auto; }
@@ -2398,7 +2399,7 @@ b-table { display: block; }
 .toast.hint { animation: sheet-in var(--dur-m) var(--ease-out), hint-away 0.3s linear 6s forwards; }
 .toast.hint.has-action { animation: sheet-in var(--dur-m) var(--ease-out), hint-away 0.3s linear 12s forwards; }
 .toast-action { flex: 0 0 auto; }
-@keyframes hint-away { to { opacity: 0; visibility: hidden; } }
+@keyframes hint-away { 99% { opacity: 0; visibility: visible; } to { opacity: 0; visibility: hidden; pointer-events: none; } }
 
 /* ---------- a dialog written as a page (DIALOG-01) ----------
  * The dialog of 0.x is fixed to the window (a sheet from below on a phone, a window in the middle on a wide screen). As a page of its own it stands in the flow of the page, centred,
@@ -3645,7 +3646,7 @@ a.ftile:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft),
 .ws-links a { color: var(--accent); text-decoration: none; }
 .ws-links a:hover, .ws-links a:focus-visible { text-decoration: underline; }
 
-/* app icon (KIT-04): one image of this server, one shape. The shape is the one variable --ico-r: a rounded square (0.28) on a desktop, a circle (0.5) where .ico-round is set (the phone) */
+/* app icon (KIT-04, the owner's decision of 11 December 2026): a themed icon, one symbol of the icon set (or the first letter) in the tint of the theme (--ico-bg behind, --ico-fg for the symbol, tokens.css), in one shape. The shape is the one variable --ico-r: a rounded square (0.28) on a desktop, a circle (0.5) where .ico-round is set (the phone) */
 :root { --ico-r: 0.28; }
 .ico-round { --ico-r: 0.5; }
 .ico { --i: 52px; width: var(--i); height: var(--i); display: block; flex: none; border-radius: calc(var(--i) * var(--ico-r)); object-fit: cover; box-shadow: 0 1px 2px var(--sh-3), 0 8px 16px -8px var(--sh-1); }
@@ -3661,8 +3662,9 @@ a.ftile:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft),
 .tl > span:last-child { max-width: 100%; overflow-wrap: anywhere; }
 .tl:hover, .tl:focus-visible { background: var(--surface-1); }
 .tl .ico { --i: 46px; }
-.ico.fold { display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: calc(var(--i) * 0.06); padding: calc(var(--i) * 0.14); background: var(--glass-strong); box-shadow: var(--glass-edge), 0 1px 2px var(--sh-3); }
-.ico.fold > img { width: 100%; height: 100%; min-height: 0; border-radius: calc(var(--i) * 0.09); object-fit: cover; }
+.ico.fold { display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: calc(var(--i) * 0.06); padding: calc(var(--i) * 0.14); background: var(--ico-bg); box-shadow: 0 1px 2px var(--sh-3); }       /* a folder is tinted like the icons (decision 468) */
+.ico.fold > .ico { --i: 18px; width: 100%; height: 100%; min-height: 0; border-radius: calc(var(--i) * var(--ico-r)); box-shadow: none; }
+.ico.fold > .ico.themed { font-size: 0.6rem; background: color-mix(in oklab, var(--ico-fg) 14%, var(--ico-bg)); }
 .fo { margin: auto; width: min(252px, calc(100vw - var(--s6, 2rem))); padding: var(--s3) var(--s3) var(--s2); border: 0; border-radius: var(--r-card); background: var(--glass-strong); color: var(--text); box-shadow: var(--glass-edge), var(--sh-3); }
 .fo::backdrop { background: transparent; }
 .fo .ft { margin: var(--s1) 0 var(--s3); text-align: center; font: 600 var(--text-s)/1 var(--font); }
@@ -3696,6 +3698,9 @@ b-grid .tl.drop, b-grid .fo.drop { background: color-mix(in oklab, var(--accent)
 }
 span.ico { display: grid; place-items: center; background: var(--accent-fill); color: var(--on-accent); }
 span.ico > .icon { width: calc(var(--i) * 0.5); height: calc(var(--i) * 0.5); }
+.ico.themed { background: var(--ico-bg); color: var(--ico-fg); font: 600 calc(var(--i) * 0.4)/1 var(--font); user-select: none; }
+.ico.themed > .icon { width: calc(var(--i) * 0.54); height: calc(var(--i) * 0.54); }
+.ico.fold > .ico.themed > .icon { width: 60%; height: 60%; }
 .ico.soft { background: var(--g-strong); color: var(--text); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--g-edge), 0 1px 2px var(--sh-3); }
 
 /* the wall: soft colour fields from the category tokens over the page colour, a dune and a vignette give it depth (the launcher has the fields too) */
@@ -3855,6 +3860,19 @@ b-desk.dragging iframe { pointer-events: none; }
 .d-dock .d-gap { width: 6px; flex: none; }
 .d-dock.left .d-gap, .d-dock.right .d-gap { width: auto; height: 6px; }
 .d-open { display: contents; }
+/* the pills of an app in the dock (decision 475): the sub-items an app that opted in shows next to its icon (the windows of a remote machine); text and one small image, drawn by Desk.js, one button each. The active one is the soft accent, aria-current. At the left or the right edge only the mark shows (the title is its label and tooltip) */
+.d-pills { display: flex; align-items: center; gap: 8px; flex: none; }
+.d-dock.inline .d-pills { flex-wrap: wrap; justify-content: center; flex: 0 1 auto; min-width: 0; }
+.d-dock.left .d-pills, .d-dock.right .d-pills { flex-direction: column; }
+.d-pill { display: inline-flex; align-items: center; gap: 8px; max-width: 12rem; min-height: 32px; padding: 4px 12px 4px 4px; border: 0; border-radius: var(--r-full); background: var(--g-strong); color: var(--text); font: 500 var(--text-s)/1 var(--font); cursor: pointer; box-shadow: var(--g-edge); }
+.d-pill:hover { background: var(--accent-soft); }
+.d-pill[aria-current] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 650; }
+.d-pill .pi { display: grid; place-items: center; flex: none; width: 24px; height: 24px; overflow: hidden; border-radius: var(--r-full); background: var(--ico-bg); color: var(--ico-fg); font: 650 var(--text-xs)/1 var(--font); }
+.d-pill .pi img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.d-pill .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d-pill .n { flex: none; min-width: 16px; height: 16px; padding: 0 4px; display: grid; place-items: center; border-radius: var(--r-full); background: var(--accent-fill); color: var(--on-accent); font: 650 10px/1 var(--font); }
+.d-dock.left .d-pill, .d-dock.right .d-pill { padding: 4px; }
+.d-dock.left .d-pill :is(.t, .n), .d-dock.right .d-pill :is(.t, .n) { display: none; }
 
 /* the context menu: the Menu inside <b-context> is the "⋯" at the corner of its host; with script it is hidden until the keyboard reaches it and opens at the pointer instead (ContextMenu.js) */
 b-context { display: block; position: relative; }
@@ -3893,15 +3911,31 @@ b-context:defined > b-menu > .menu-wrap:not([open]) > summary:not(:focus-visible
 .d-glance > span { display: block; margin-top: 6px; font: 500 var(--text-m)/1.2 var(--font); }
 .l-widgets { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 160px; gap: 12px; padding: 18px 20px 0; }
 .l-widgets:empty { display: none; }
-.l-widgets { flex: 0 1 auto; min-height: 0; overflow-y: auto; align-content: start; overscroll-behavior: contain; }       /* many or large tiles scroll here, the favourites, the dock and the search pill stay on the screen */
+.l-widgets { align-content: start; flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 12px; }       /* the widgets take the room left and scroll in their own box only when they do not fit (decision 469) */
+.l-scroll { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }       /* the home screen as a whole does not scroll: the glance, the widgets' box, the apps, then the dock and the search bar */
 .l-top, .l-wmore, .l-fav, .l-dock, .l-bar { flex-shrink: 0; }
 .l-wmore { padding: 6px 20px 0; display: flex; justify-content: center; }
 .l-widgets .wg { border-radius: 28px; background: var(--g-strong); box-shadow: var(--g-edge), var(--lift-1); }
 .l-fav { grid-template-columns: repeat(4, 1fr); gap: 12px 0; padding: 20px 12px 0; }
+.l-fav { align-content: start; margin-top: auto; max-height: calc(5 * 92px + 20px); overflow-y: auto; overscroll-behavior: contain; padding-bottom: 12px; }       /* the apps stand fully visible above the dock at their own height; beyond five rows they scroll */
+.l-edge { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; height: calc(22px + env(safe-area-inset-bottom)); touch-action: none; }       /* a swipe up from the bottom edge opens the open apps (Switch.js) */
 .launcher .tl { padding: 0; gap: 6px; border-radius: var(--r-m); }
 .launcher .tl .ico { --i: 56px; }
 .launcher .tl > span:last-child { max-width: 82px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.l-dock { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: auto; padding: 0 12px 16px; justify-items: center; }
+.l-fav .tl > span:last-child, .l-fav .tl.folder > span:last-child { max-width: 100%; color: var(--text); text-shadow: 0 0 2px var(--surface), 0 0 6px var(--surface), 0 1px 12px var(--surface); font-weight: 500; }       /* names under the icons, on the wallpaper, readable in light and dark */
+b-home .tl { touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+b-home .tl.lifted { opacity: 0.35; }
+b-home .l-fav > *, b-home .l-dock > * { transition: transform 160ms ease; }
+b-home.sliding .l-fav > *, b-home.sliding .l-dock > * { will-change: transform; }
+b-home .tl.held { transform: scale(1.1); }
+b-home .tl.drop, b-home .l-dock.drop { background: color-mix(in oklab, var(--accent) 22%, transparent); }
+b-home .tl.drop-before { box-shadow: -4px 0 0 var(--accent); }
+b-home .tl.drop-after { box-shadow: 4px 0 0 var(--accent); }
+.l-remove { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 8px); z-index: 50; display: none; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 22px; transform: translateX(-50%); background: var(--g-strong); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--g-edge), var(--lift-1); color: var(--text); font: 500 var(--text-s)/1 var(--font); pointer-events: none; }
+.l-remove .icon { width: 18px; height: 18px; }
+b-home.dragging .l-remove { display: flex; }
+b-home .l-remove.drop { background: color-mix(in oklab, var(--danger, var(--accent)) 30%, var(--g-strong)); }
+.l-dock { display: grid; grid-template-columns: repeat(4, 1fr); padding: 0 12px 16px; justify-items: center; }
 .l-dock .tl { position: relative; }
 .l-dock .tl > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .l-bar { display: flex; gap: 10px; margin: 0 16px 26px; padding-bottom: env(safe-area-inset-bottom); }
@@ -4120,10 +4154,6 @@ form.line > .btn.icon-only { width: var(--input-h); min-width: 0; }
 .top-gear[aria-current="page"] { background: var(--accent-soft); color: var(--on-accent-soft); }
 .shell.topbar > .shell-head > .top-gear.wide-only { display: none; }
 .shell.topbar .shell-main { padding-bottom: calc(var(--s5) + env(safe-area-inset-bottom)); }
-@media (max-width: 899px) {
-  .shell.topbar:has(> .shell-head.has-back) .shell-main .page-head .page-title { display: none; }     /* B4: the head carries the title of a deep page */
-  .shell.topbar:has(> .shell-head.has-back) .shell-main .page-head:not(:has(.page-sub, .page-actions)) { display: none; }
-}
 body:has(.shell.topbar .pill-act, .shell.topbar .action-bar) .shell.topbar .shell-main { padding-bottom: calc(var(--s7) + var(--s7) + var(--s5) + env(safe-area-inset-bottom)); }
 .shell.topbar .action-bar, .shell.topbar .float-bar, .shell.topbar .selection-bar { bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
 @media (min-width: 900px) {
@@ -4155,7 +4185,7 @@ body:has(.shell.topbar .pill-act, .shell.topbar .action-bar) .shell.topbar .shel
 /* a card without a title: its first text or form keeps the room a title's own padding gives, so it does not touch the edge (decision 442, found by the Files app) */
 .card.pad > :is(p, form, .muted):first-child { margin-top: var(--s2); }
 /* the top bar's row wraps (decision 438): the body grows from nothing, so a long line that does not wrap (a hint) cannot push it under the side menu (decision 442) */
-@media (min-width: 900px) { .shell.topbar .shell-body { flex-basis: 0; } }
+@media (min-width: 900px) { .shell.topbar .shell-body { flex-basis: 0; min-width: 50%; } }     /* from nothing (a long line does not push it under the side menu), but never on the line of the head: half the width does not fit there (decision 461, found by the Files app) */
 
 /* ---------- the variants of cards and lists (COLOR-01, decision 387) ----------
  * The app's default stands on <html> (data-cards, data-lists); a single card or list names its own as a class (v-flat, v-dense, ...), which wins over the default (the default selectors leave out what has a v- class).
@@ -4334,3 +4364,89 @@ button.area-item > .icon:first-child { margin-left: 0; box-sizing: content-box; 
 .ch-empty { position: static; display: block; padding: var(--s4) 0; }
 .spark-empty { color: var(--text-2); font-size: var(--text-xs); }
 
+
+/* ---------- the calm phone bar (the owner's decision of 2026-12-11) ----------
+ * Below 900 px the bar of BOTH frames shows the way back, ONE title (the brand only on a page without a title), the page's slot and a "⋮" whose popover holds the bell, the settings and the account.
+ * The page's own big heading and its sub text step aside (they stay for a screen reader); the actions of the page stay. A wide screen keeps the bar as it was: the "⋮" is not drawn there. */
+.head-more { position: relative; flex: none; }
+.head-dot { position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: var(--r-full); background: var(--danger); }
+.head-more-menu .menu-item .bell-count { margin-left: auto; }
+@media (max-width: 899px) {
+  .shell-head > :is(.head-bell, .top-gear, .person-button) { display: none; }
+  .shell-head:has(> .shell-title:not(:empty)) > .head-brand { display: none; }
+  .shell-head > .shell-title:not(:empty) { display: block; flex: 0 1 auto; min-width: min(40%, 10ch); }
+  .shell-head > .top-slot { flex: 1 1 0; }
+  .shell:has(.shell-head > .shell-title:not(:empty)) .shell-main .page-head :is(.page-title, .page-sub) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .shell:has(.shell-head > .shell-title:not(:empty)) .shell-main .page-head:not(:has(.page-actions)) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .shell:has(.shell-head > .shell-title:not(:empty)) .shell-main .page-head > .page-actions { margin-left: auto; }
+}
+@media (min-width: 900px) { .head-more, .head-more-menu { display: none; } }
+
+/* ---------- bar charts (Chart.Kind = Bars or BarsHorizontal): the bars are rects of the same layers; the scale is the highest single value ---------- */
+.ch-bar { fill-opacity: 0.85; stroke: none; }
+.ch-bars-h .ch-bar { transform-origin: 0 50%; animation-name: bar-grow-x; }
+@keyframes bar-grow-x { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .ch-bar { animation: none; } }
+.ch-bars-h .ch-y { position: absolute; top: 0; bottom: 0; right: calc(100% + 6px); display: flex; flex-direction: column; }
+.ch-bars-h .ch-y span { position: static; transform: none; flex: 1 1 0; display: flex; align-items: center; justify-content: flex-end; width: var(--ch-y-w, 32px); overflow: hidden; }
+.ch-bars-h .ch-cursor { top: auto; bottom: auto; left: 0; right: 0; width: auto; height: 1px; border-left: 0; background: color-mix(in oklab, var(--text) 35%, transparent); }
+@media (forced-colors: active) { .ch-bar { stroke: Canvas; } }
+
+/* ---- the phone's pill (decision 477): at most five equal slots, the fifth "More" when there are more places; the labels stay inside their slot (ellipsis); the "+" and the "⋯" of the page sit ABOVE the pill at its right end, so they never cover a slot ---- */
+@media (max-width: 899px) {
+  .pill:has(.shell-tabs):not(.inline) { width: min(calc(100vw - 24px), 440px); }
+  .pill .shell-tabs { flex: 1 1 auto; }
+  .pill .tabs-scroll { overflow: visible; width: 100%; }
+  .pill .tab { flex: 1 1 58px; min-width: 0; width: auto; padding-inline: var(--s1); }
+  .pill .tab > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pill .tab.tab-more { background: none; border: 0; font: inherit; cursor: pointer; }
+  .pill-act { position: absolute; right: 0; bottom: calc(100% + var(--s2)); margin: 0; padding: 0; border: 0; gap: var(--s2); }
+  .pill-act > .btn.pill-more-btn { background: var(--surface); box-shadow: var(--sh); }
+  .menu.tabs-more-menu[popover] { top: auto; left: auto; right: max(var(--s3), env(safe-area-inset-right)); bottom: calc(var(--pill-h) + var(--s3) + var(--s2) + var(--touch) + var(--s4) + env(safe-area-inset-bottom)); min-width: 200px; }
+}
+
+/* ---- decision 480: toasts, switch hints, the room under the bar ---- */
+/* a toast is a solid surface with the text colour of the page turned over (always readable, light and dark); a menu or a popover never grows past the screen (A05) */
+.toast { background: var(--text); color: var(--bg); opacity: 1; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.toast .toast-text, .toast .icon { color: inherit; }
+.toast.ok .icon:first-child { color: color-mix(in oklab, var(--ok) 70%, var(--bg)); }
+.menu-wrap > .menu { max-width: calc(100vw - 16px); }
+/* A13: the hint under a switch is read whole, it wraps */
+.switch-text .field-hint { overflow: visible; text-overflow: clip; white-space: normal; }
+/* Remote 4: a field or an anchor the browser scrolls to never hides under the sticky bar (the bar is sticky on a phone, and in the top bar frame on every width) */
+html { scroll-padding-top: calc(var(--s3) + env(safe-area-inset-top, 0px)); }
+@media (max-width: 899px) {
+  html { scroll-padding-top: calc(var(--head-h) + var(--s3) + env(safe-area-inset-top, 0px)); }
+  /* a phone's toast appears under the bar, never over the pill, the "+" or the button just pressed (A31, Calendar 2) */
+  .toasts, body:has(.pill-act, .action-bar, .float-bar, .selection-bar) .toasts { top: calc(var(--head-h) + var(--s2) + env(safe-area-inset-top, 0px)); bottom: auto; }
+  .toast { animation-name: toast-down; }
+  .toast.hint { animation-name: toast-down, hint-away; }
+  /* A16: the same gap under the bar on every page: the first thing of the page starts var(--s3) below it, whatever it is */
+  .shell-main { padding-top: var(--s3); }
+  .shell-main > :first-child, .shell-main > .page-head:first-child { margin-top: 0; }
+  .shell-main > .page-head:not(:has(.page-title, .page-actions > *, .page-back)) { display: none; }
+  .shell-main > .page-head:not(:has(.page-title)) { margin: 0 0 var(--s2); min-height: 0; padding-right: 0; }
+}
+@media (min-width: 900px) { html:has(.shell.topbar) { scroll-padding-top: calc(var(--head-h) + var(--s3)); } }
+@keyframes toast-down { from { transform: translateY(calc(var(--s4) * -1)); opacity: 0; } }
+
+/* ---- decision 481: a dialog on its own address is part of the page ---- */
+@media (max-width: 599px) {
+  /* the bar carries the title on a phone (it is the page's title there); the card keeps its heading for a screen reader only */
+  .sheet.as-page > .sheet-head > .sheet-title { position: absolute; width: 0; height: 0; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .sheet.as-page > .sheet-head { justify-content: flex-end; padding-block: var(--s1) 0; min-height: 0; }
+  /* K16, A19: the foot is ONE row: the other actions (Delete) as icon buttons first, then Cancel, the main button last; the name of an icon button stays for a screen reader */
+  .sheet-foot { display: flex; flex-wrap: nowrap; gap: var(--s2); padding-inline: var(--s3); }
+  .sheet-foot-start, .sheet-foot-end { display: flex; gap: var(--s2); }
+  .sheet-foot-start { flex: none; }
+  .sheet-foot-start .btn:has(> .icon) { flex: none; width: var(--touch); padding: 0; gap: 0; font-size: 0; }
+  .sheet-foot-start .btn:has(> .icon) > .icon { font-size: 1rem; }
+  .sheet-foot-end { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; }
+  .sheet-foot-end .btn { flex: 1 1 0; min-width: 0; padding-inline: var(--s2); }
+}
+/* it stands in the page: no rise from below (it was drawn again after every refusal) and no handle of a sheet */
+.sheet.as-page, .sheet.as-page:not(.cat-demo *) { animation: none; }
+.sheet.as-page::before { content: none; display: none; }
+
+/* ---- decision 482: neighbouring options never touch: a gap of 2 px above and below each (a margin, so the hover and selected fill stays inside) ---- */
+.dd-option, .menu-item { margin-block: calc(var(--s1) / 2); }

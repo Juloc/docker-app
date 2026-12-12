@@ -23,6 +23,22 @@ internal static class DeskMenus
             Change(Words(favourite, "desk.unfavourite", "desk.favourite"), action, Ic.Star, "favourite", app.Id, !favourite));
     }
 
+    /// <summary>
+    /// An app on the home screen of a phone (decision 469): open, pin to the dock or take away, and take it from the home screen (never uninstalls). The post carries the favourites as shown when there are none stored yet
+    /// (<paramref name="shown"/>), so the first arrangement makes the shown apps the favourites, also without script.
+    /// </summary>
+    public static Menu Home(AppEntry app, DeskState state, string action, IReadOnlyList<string> shown)
+    {
+        var pinned = state.Pinned.Contains(app.Id);
+        var fields = new List<(string, string)> { ("kind", "home"), ("name", "off-home"), ("value", app.Id) };
+        if (state.Favourites.Count == 0 && !state.Arranged) foreach (var id in shown) fields.Add(("apps", id));
+        return new Menu("desk.app_menu",
+            MenuItem.Link("desk.open", app.Href, Ic.External),
+            MenuItem.Separator(),
+            Change(Words(pinned, "desk.unpin", "desk.pin"), action, Ic.Grid, "pin", app.Id, !pinned),
+            MenuItem.Post("desk.home_remove", action, Ic.X, false, [.. fields]));
+    }
+
     /// <summary>A dock item: open, take away from the dock.</summary>
     public static Menu DockItem(AppEntry app, string action) =>
         new("desk.app_menu", MenuItem.Link("desk.open", app.Href, Ic.External), MenuItem.Separator(), Change("desk.unpin", action, Ic.Grid, "pin", app.Id, false));
@@ -45,10 +61,10 @@ internal static class DeskMenus
 /// <summary>The tile of an app in the grids of the desktop, with or without its context menu.</summary>
 internal static class DeskTiles
 {
-    public static void Write(ref Html h, AppEntry app, DeskState state, string action, bool menus, bool arrange = false)
+    public static void Write(ref Html h, AppEntry app, DeskState state, string action, bool menus, bool arrange = false, IReadOnlyList<string>? home = null)
     {
         var tile = new AppTile(app) { Arrange = arrange };
-        if (menus) new ContextMenu("app", DeskMenus.App(app, state, action), tile) { Class = "d-tile" }.Write(ref h);
+        if (menus) new ContextMenu("app", home is null ? DeskMenus.App(app, state, action) : DeskMenus.Home(app, state, action, home), tile) { Class = "d-tile" }.Write(ref h);
         else tile.Write(ref h);
     }
 }

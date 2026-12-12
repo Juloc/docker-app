@@ -10,6 +10,7 @@
     <EmbeddedResource Include="Kit\tokens.css" LogicalName="assets/tokens.css" />
     <EmbeddedResource Include="Kit\kit.css" LogicalName="assets/kit.css" />
     <EmbeddedResource Include="Kit\kit.js" LogicalName="assets/kit.js" />
+    <EmbeddedResource Include="Kit\dock.js" LogicalName="assets/dock.js" />
     <!-- the font of the look: Inter Tight, variable, woff2, served from the app itself (SIL OFL 1.1, THIRD-PARTY.md); its licence stands beside it -->
     <EmbeddedResource Include="Kit\fonts\*.woff2" LogicalName="assets/fonts/%(Filename)%(Extension)" />
     <!-- the icon sprite (made by Icons/make-icons.sh from ui/icons.js) -->

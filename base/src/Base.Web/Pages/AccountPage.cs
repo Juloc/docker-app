@@ -86,6 +86,8 @@ internal sealed class AccountPage(ReadAccount read, Base.Web.Files.ReadFileUse r
         if (_remembered.Count > 0)
             page.Add(new HeadedCard("remembered.title", new LinkButton("/account/remembered/forget-all", "remembered.forget_all", ButtonKind.Quiet), new RowList([.. _remembered.Select(d => (IComponent)new RememberedRow(d))])));
 
+        // a phone has no person menu: the account page ends with a way out of this device (decision 477)
+        page.Add(new HeadedCard("account.sign_out_card", null, new RowList(new ListRow(new Lead(Ic.Logout), new T("account.sign_out_here"), null, new PostButton("/sign-out", "shell.sign_out") { Kind = ButtonKind.Outline, Mini = false }))));
         page.Add(new HeadedCard("history.title", null, new Table<AuditEntry>(_history, HistoryColumns, "history.empty") { LabelKey = "history.title" }));
     }
 }

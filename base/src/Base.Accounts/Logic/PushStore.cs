@@ -44,10 +44,31 @@ public sealed class PushStore(NpgsqlDataSource db, SecretBox box)
 
     public static PushDevice ReadDevice(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.Time(2), r.IsDBNull(3) ? null : r.Time(3));
 
-    /// <summary>The subscriptions of a person, for the sender.</summary>
-    public async Task<IReadOnlyList<PushSubscription>> SubscriptionsAsync(Guid userId, CancellationToken ct = default) =>
-        await db.QueryAsync("select id, user_id, endpoint, p256dh, auth from push_subscriptions where user_id = $1 order by created_at, id",
-            r => new PushSubscription(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetFieldValue<byte[]>(3), r.GetFieldValue<byte[]>(4)), ct, userId);
+    // the auth secret of a device is sealed, bound to the row's id (decision 449): it opens for no other row
+    private byte[] SealAuth(Guid id, byte[] auth) => box.Encrypt(Convert.ToBase64String(auth), id);
+
+    private byte[]? OpenAuth(Guid id, byte[] sealedAuth) => box.Decrypt(sealedAuth, id) is { } plain ? Convert.FromBase64String(plain) : null;
+
+    /// <summary>The subscriptions of a person, for the sender. A row whose secret does not open (another secret key) is left out, as a device that cannot be reached; a row from before decision 449 is read as it is.</summary>
+    public async Task<IReadOnlyList<PushSubscription>> SubscriptionsAsync(Guid userId, CancellationToken ct = default)
+    {
+        var rows = await db.QueryAsync("select id, user_id, endpoint, p256dh, auth, auth_sealed from push_subscriptions where user_id = $1 order by created_at, id",
+            r => (Id: r.GetGuid(0), User: r.GetGuid(1), Endpoint: r.GetString(2), P256dh: r.GetFieldValue<byte[]>(3), Plain: r.IsDBNull(4) ? null : r.GetFieldValue<byte[]>(4), Sealed: r.IsDBNull(5) ? null : r.GetFieldValue<byte[]>(5)), ct, userId);
+        var list = new List<PushSubscription>(rows.Count);
+        foreach (var row in rows)
+            if ((row.Sealed is { } s ? OpenAuth(row.Id, s) : row.Plain) is { } auth) list.Add(new PushSubscription(row.Id, row.User, row.Endpoint, row.P256dh, auth));
+        return list;
+    }
+
+    /// <summary>Seals the secrets stored before decision 449 (at the start of the app, once per row); returns how many rows it sealed. Each row is sealed with its own statement, so a row that is gone meanwhile changes nothing.</summary>
+    public async Task<int> SealOldAsync(CancellationToken ct = default)
+    {
+        var old = await db.QueryAsync("select id, auth from push_subscriptions where auth is not null", r => (Id: r.GetGuid(0), Auth: r.GetFieldValue<byte[]>(1)), ct);
+        var n = 0;
+        foreach (var (id, auth) in old)
+            n += await db.ExecAsync("update push_subscriptions set auth_sealed = $2, auth = null where id = $1 and auth is not null", ct, id, SealAuth(id, auth));
+        return n;
+    }
 
     /// <summary>
     /// Stores the subscription of a device. The same endpoint of the same person only updates its keys and label; an endpoint that belongs to ANOTHER person is refused (<see cref="PushSubscribeResult.Taken"/>), and so is an
@@ -65,14 +86,14 @@ public sealed class PushStore(NpgsqlDataSource db, SecretBox box)
         if (existing is { } id)
         {
             if (owner != userId) return (PushSubscribeResult.Taken, Guid.Empty);
-            await conn.ExecAsync(tx, "update push_subscriptions set p256dh = $3, auth = $4, label = $5 where id = $1 and user_id = $2", ct, id, userId, p256dh, auth, label);
+            await conn.ExecAsync(tx, "update push_subscriptions set p256dh = $3, auth = null, auth_sealed = $4, label = $5 where id = $1 and user_id = $2", ct, id, userId, p256dh, SealAuth(id, auth), label);
             await tx.CommitAsync(ct);
             return (PushSubscribeResult.Updated, id);
         }
         await using (var count = conn.Cmd(tx, "select count(*) from push_subscriptions where user_id = $1", userId))
             if ((long)(await count.ExecuteScalarAsync(ct))! >= MaxPerPerson) return (PushSubscribeResult.TooMany, Guid.Empty);
         var created = Guid.NewGuid();
-        await conn.ExecAsync(tx, "insert into push_subscriptions (id, user_id, endpoint, p256dh, auth, label) values ($1, $2, $3, $4, $5, $6)", ct, created, userId, endpoint, p256dh, auth, label);
+        await conn.ExecAsync(tx, "insert into push_subscriptions (id, user_id, endpoint, p256dh, auth_sealed, label) values ($1, $2, $3, $4, $5, $6)", ct, created, userId, endpoint, p256dh, SealAuth(created, auth), label);
         await tx.CommitAsync(ct);
         return (PushSubscribeResult.Created, created);
     }

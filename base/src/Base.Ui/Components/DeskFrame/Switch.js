@@ -48,6 +48,11 @@ class BSwitch extends HTMLElement {
     this.#work.addEventListener('scroll', this.#scrolled, { passive: true });
     this.#observer = new MutationObserver(() => this.#fit());
     this.#observer.observe(this.#work, { childList: true });
+    addEventListener('popstate', this.#pop);
+    document.addEventListener('pointerdown', this.#edgeDown);
+    document.addEventListener('pointerup', this.#edgeUp);
+    document.addEventListener('pointercancel', this.#edgeCancel);
+    this.#guard();
   }
 
   disconnectedCallback() {
@@ -63,7 +68,58 @@ class BSwitch extends HTMLElement {
     document.removeEventListener('click', this.#launcher);
     this.#work?.removeEventListener('scroll', this.#scrolled);
     this.#observer?.disconnect();
+    removeEventListener('popstate', this.#pop);
+    document.removeEventListener('pointerdown', this.#edgeDown);
+    document.removeEventListener('pointerup', this.#edgeUp);
+    document.removeEventListener('pointercancel', this.#edgeCancel);
   }
+
+  // ---- Back on a phone (decision 467) ----
+
+  // the page's own entry is marked "base" and an entry "top" is put on it; the person always stands on "top", so Back lands on "base" and never on the page before (a sign-in, say)
+  #guard() {
+    if (!this.#phone || history.state?.bdesk) return;
+    history.replaceState({ ...(history.state ?? {}), bdesk: 'base' }, '');
+    history.pushState({ bdesk: 'top' }, '');
+  }
+
+  #pop = () => {
+    if (!this.#phone || history.state?.bdesk !== 'base') return;
+    this.#back();
+    history.pushState({ bdesk: 'top' }, '');
+  };
+
+  // what Back does, like the Pixel: the panel that is open, else the program in front or the cards: the home screen shows and the program stays in the overview (it is hidden, not closed); nothing at the home screen
+  #back() {
+    const panel = [...document.querySelectorAll(':popover-open')].at(-1);
+    if (panel) { panel.hidePopover(); return; }
+    if (this.#mode) this.#leave();
+  }
+
+  // "close all": every program goes, then the cards, and the home screen shows
+  #clearAll() {
+    const all = this.#phone ? this.#desk.windows() : this.#windows();
+    for (const win of all) this.#closeCard(win, false);
+    const home = () => { if (this.#mode === 'sw-cards') this.#leave(); };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) home(); else setTimeout(home, CLOSE_MS + 40);
+  }
+
+  // on the home screen a swipe up from the bottom edge opens the cards (the strip is `.l-edge` of the launcher)
+  #edge = null;
+
+  #edgeDown = (e) => {
+    if (!this.#phone || !(e.target instanceof Element) || !e.target.closest('.l-edge')) return;
+    this.#edge = { id: e.pointerId, y: e.clientY };
+  };
+
+  #edgeUp = (e) => {
+    const p = this.#edge;
+    if (!p || p.id !== e.pointerId) return;
+    this.#edge = null;
+    if (p.y - e.clientY > 24) this.#enter('sw-cards');
+  };
+
+  #edgeCancel = () => { this.#edge = null; };
 
   // ---- the windows ----
 
@@ -275,7 +331,7 @@ class BSwitch extends HTMLElement {
       e.preventDefault();
       const what = control.dataset.switch;
       if (what === 'overview') this.#toggleOverview();
-      else if (what === 'clear') for (const win of this.#windows()) this.#closeCard(win, false);
+      else if (what === 'clear') this.#clearAll();
       else if (what === 'home') { if (this.#quiet) this.#quiet = false; else this.#home(); }
       return;
     }

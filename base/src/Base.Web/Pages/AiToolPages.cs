@@ -97,7 +97,7 @@ internal sealed class AiToolPage(ReadFreedTools read, FreeTool free, UnfreeTool 
         {
             new ProblemNotice(Form.Problem),
             new Words(t),
-            new Form(AiToolsPage.Address + "/" + Uri.EscapeDataString(t?.Name ?? ""), new FormSegmented("mode", "aitools.mode", Form, [.. choices], t?.State ?? AiToolState.Ask)) { Id = id },
+            new Form(AiToolsPage.Address + "/" + Uri.EscapeDataString(t?.Name ?? ""), new FormSegmented("mode", "aitools.mode", Form, [.. choices], t?.State ?? AiToolState.Ask)) { Id = id, Confirms = FreeTool.Purpose },
             new Muted("aitools.mode_hint"),
         };
         if (t is { HasUndo: true }) body.Add(new Muted("aitools.undo_hint"));

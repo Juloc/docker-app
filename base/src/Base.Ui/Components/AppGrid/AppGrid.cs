@@ -4,29 +4,51 @@ using System.Text;
 namespace Base.Ui;
 
 /// <summary>
-/// An app as the desktop knows it: its id, name, the address of its icon (a path of THIS server, KIT-04), where it opens (a path of this server or the address of a connected app) and words that find it. <paramref name="Frame"/> is set by the
-/// desktop, never by an app: the host holds the origin of this address in its list of programs a window may show (<see cref="DeskFrames"/>, SEC-02), so the script may open it in a window of the desk; everything else is a link.
+/// An app as the desktop knows it (<paramref name="Symbol"/>: the name of a symbol of the kit's icon set that is the app's themed icon, KIT-04; none or an unknown name draws the first letter of the name): its id, name, the address of its icon (a path of THIS server, KIT-04), where it opens (a path of this server or the address of a connected app) and words that find it. <paramref name="Frame"/> is set by the
+/// desktop, never by an app (nor <paramref name="Dock"/>: the app's manifest says <c>base_dock</c>, the host reads it, decision 475): the host holds the origin of this address in its list of programs a window may show (<see cref="DeskFrames"/>, SEC-02), so the script may open it in a window of the desk; everything else is a link.
 /// </summary>
-public sealed record AppEntry(string Id, string Name, string IconHref, string Href, string Keywords = "", bool Frame = false);
+public sealed record AppEntry(string Id, string Name, string IconHref, string Href, string Keywords = "", bool Frame = false, string? Symbol = null, bool Dock = false);
+
+/// <summary>What the host's web layer gives the desk: the apps of a list with the symbol they lack (decision 468). It never waits for the network.</summary>
+public interface IAppSymbols
+{
+    IReadOnlyList<AppEntry> Fill(IReadOnlyList<AppEntry> apps);
+}
 
 /// <summary>
-/// The icon of an app (KIT-04): an <c>img</c> of this server in one shape. The shape is the variable <c>--ico-r</c> of the stylesheet (a rounded square on a desktop, a circle on a phone), so no markup has two forms.
-/// The address is a path of this server: a hub shows another app's icon through its own address, never from the other origin (the policy allows images of this server only, SEC-02). The picture is decoration, the name stands next to it.
+/// The icon of an app (KIT-04, the owner's decision of 11 December 2026): a themed icon, one symbol of the kit's icon set (or the first letter of the name when the app has none, or the name is not a symbol of the set) in the tint of the theme,
+/// in one shape. The shape is the variable <c>--ico-r</c> of the stylesheet (a rounded square on a desktop, a circle on a phone), the tint is <c>--ico-bg</c> and <c>--ico-fg</c> of the tokens, so no markup has two forms. There is no picture of an app
+/// in the desk: no foreign artwork, no <c>img</c>, so nothing of another origin can come in (SEC-02). The symbol is the sprite of this server, like every icon. The picture is decoration, the name stands next to it.
 /// </summary>
 public sealed class AppIcon : IComponent
 {
-    private readonly string _href;
+    private readonly string? _symbol;
+    private readonly string _name;
 
-    public AppIcon(string href, string name)
+    /// <param name="href">The app's address of an icon of this server (kept for the desk's lists and the search; the desk itself draws no picture from it). A path of this server, else an exception.</param>
+    public AppIcon(string href, string name, string? symbol = null)
     {
-        _ = name;
-        _href = Base.Service.RequestChecks.IsLocalPath(href) ? href : throw new ArgumentException("An app's icon is a path of this server (KIT-04).", nameof(href));
+        _name = name;
+        _symbol = symbol is not null && IconSprite.Has(symbol) ? symbol : null;
+        if (!Base.Service.RequestChecks.IsLocalPath(href)) throw new ArgumentException("An app's icon is a path of this server (KIT-04).", nameof(href));
     }
+
+    public AppIcon(AppEntry app) : this(app.IconHref, app.Name, app.Symbol) { }
 
     public void Write(ref Html h)
     {
-        h.Open(Tag.Img); h.Class("ico"u8); h.Set(Attr.Src, _href); h.Set(Attr.Alt, ""); h.Set(Attr.Width, "52"); h.Set(Attr.Height, "52");
-        h.Close(Tag.Img);
+        h.Open(Tag.Span); h.Class("ico"u8); h.Class("themed"u8); h.Set(Attr.AriaHidden, "true");
+        if (_symbol is not null) Icon.Write(ref h, _symbol);
+        else h.Text(Letter(_name));
+        h.Close(Tag.Span);
+    }
+
+    /// <summary>The first letter of the name, upper case (the first character that is a letter or digit); a name without one gives a dot.</summary>
+    internal static string Letter(string name)
+    {
+        foreach (var rune in name.EnumerateRunes())
+            if (Rune.IsLetterOrDigit(rune)) return Rune.ToUpperInvariant(rune).ToString();
+        return "\u00b7";
     }
 }
 
@@ -44,7 +66,7 @@ public sealed class AppTile(AppEntry app) : IComponent
         if (!Base.Service.RequestChecks.IsLocalPath(app.Href)) h.NewTab();
         if (Arrange) h.Set(DataApp, app.Id);
         DeskDock.MarkFrame(ref h, app);
-        new AppIcon(app.IconHref, app.Name).Write(ref h);
+        new AppIcon(app).Write(ref h);
         h.Open(Tag.Span); h.Text(app.Name); h.Close(Tag.Span);
         h.Close(Tag.A);
     }
@@ -75,7 +97,7 @@ public sealed class AppFolder(string id, string name, IReadOnlyList<AppEntry> ap
         var panel = Panel;
         h.Open(Tag.Button); h.Class("tl"u8); h.Class("folder"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, panel);
         h.Open(Tag.Span); h.Class("ico"u8); h.Class("fold"u8);
-        for (var i = 0; i < apps.Count && i < 4; i++) new AppIcon(apps[i].IconHref, apps[i].Name).Write(ref h);
+        for (var i = 0; i < apps.Count && i < 4; i++) new AppIcon(apps[i]).Write(ref h);
         h.Close(Tag.Span);
         h.Open(Tag.Span); h.Text(name); h.Close(Tag.Span);
         h.Close(Tag.Button);
@@ -163,6 +185,12 @@ public sealed class AppGrid(IReadOnlyList<AppEntry> apps, DeskState state, strin
     /// </summary>
     public bool Manage { get; init; }
 
+    /// <summary>
+    /// The drawer of a phone (decision 469): the search, then every app by name in one flat grid, no favourites, no folders, no forms (the folders live on the home screen). The tiles name their apps, for the launcher's script
+    /// that carries a held app onto the home screen. Not arranged by itself (no <c>b-grid</c>).
+    /// </summary>
+    public bool Flat { get; init; }
+
     /// <summary>Where the script of an arranged grid posts the folders and the order (<c>POST /api/desk</c>); none: it only changes the page in front of the person (the catalogue's demo keeps no desk).</summary>
     public string? SaveTo { get; init; }
 
@@ -176,6 +204,7 @@ public sealed class AppGrid(IReadOnlyList<AppEntry> apps, DeskState state, strin
         if (arrange) WriteScript(ref h);
         WriteSearch(ref h);
         if (searching) WriteFound(ref h, query!);
+        else if (Flat) WriteFlat(ref h);
         else WriteAll(ref h, byId);
         h.Close(arrange ? Tag.BGrid : Tag.Div);
     }
@@ -208,6 +237,13 @@ public sealed class AppGrid(IReadOnlyList<AppEntry> apps, DeskState state, strin
         var found = AppSearch.Filter(apps, q);
         if (found.Count == 0) { new EmptyState(Ic.Search, "grid.none", "grid.none_text").Write(ref h); return; }
         Tiles(ref h, "grid-apps", found);
+    }
+
+    private void WriteFlat(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("tiles"u8); h.Class("grid-apps"u8);
+        foreach (var app in apps.DistinctBy(a => a.Id).OrderBy(a => AppSearch.Fold(a.Name), StringComparer.Ordinal)) DeskTiles.Write(ref h, app, state, action, ContextMenus, true);
+        h.Close(Tag.Div);
     }
 
     private void WriteAll(ref Html h, Dictionary<string, AppEntry> byId)
@@ -252,7 +288,7 @@ public sealed class AppGrid(IReadOnlyList<AppEntry> apps, DeskState state, strin
     private void Tiles(ref Html h, string cls, IReadOnlyList<AppEntry> list)
     {
         h.Open(Tag.Div); h.Class("tiles"u8); h.Class(cls);
-        foreach (var app in list) DeskTiles.Write(ref h, app, state, action, ContextMenus, Manage && cls == "grid-fav");
+        foreach (var app in list) DeskTiles.Write(ref h, app, state, action, ContextMenus, Flat || (Manage && cls == "grid-fav"));
         h.Close(Tag.Div);
     }
 }

@@ -118,7 +118,7 @@ internal sealed class AccessTokenNewPage(ListAccessTokens list, CreateAccessToke
             fields.Add(new FormSelect("person", "tokens.person", Form, [.. _people.People.Select(p => new Choice(p.Id.ToString(), "", Text: p.Name))], _self.ToString()));
         fields.Add(new FormSwitch("read_only", "tokens.read_only_label", Form, start: true, hintKey: "tokens.read_only_hint"));
         page.AddDialog(new DialogCard("tokens.new", AccessTokensPage.Address,
-            [new ProblemNotice(Form.Problem), new Form(AccessTokensPage.Address + "/new", [.. fields]) { Id = id }],
+            [new ProblemNotice(Form.Problem), new Form(AccessTokensPage.Address + "/new", [.. fields]) { Id = id, Confirms = CreateAccessToken.Purpose }],
             [], [new LinkButton(AccessTokensPage.Address, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("tokens.make") { FormId = id, IconName = Ic.Key }]));
     }
 }
@@ -154,7 +154,7 @@ internal sealed class AccessTokenRevokePage(ListAccessTokens list, RevokeAccessT
         var t = _token;
         page.Title("tokens.revoke_title").AddDialog(new ConfirmDialog("tokens.revoke_title",
             [new Values(("tokens.col.name", new Text(t?.Name ?? "")), ("tokens.col.person", new Text(t?.PersonName ?? "")), ("tokens.fact.ends", new Inline<DateTimeOffset>(static (ref Html h, DateTimeOffset at) => h.Moment(at), t?.ExpiresAt ?? default))), new Muted("tokens.revoke_text")],
-            "tokens.revoke", $"{AccessTokensPage.Address}/{t?.Id}/revoke", AccessTokensPage.Address, problem: Form.Problem));
+            "tokens.revoke", $"{AccessTokensPage.Address}/{t?.Id}/revoke", AccessTokensPage.Address, problem: Form.Problem) { Confirms = RevokeAccessToken.Purpose });
     }
 }
 

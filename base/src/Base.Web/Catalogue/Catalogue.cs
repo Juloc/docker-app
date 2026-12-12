@@ -160,7 +160,7 @@ internal sealed class CatalogueView(string? only = null) : IComponent
 /// (any role). English only. A sent form of the page comes back to it with a hint, so the forms and the hint can be tried.
 /// </summary>
 [Page("/base/catalog", Permissions.Session)]
-[Budget(Kb = 470)]   // (470 with the explorer table, the action pill and the settings areas, decisions 421 and 422) a developer's page: every component, both icon packs (about 190 symbols) and the code of each example; it is not a page of an app's people
+[Budget(Kb = 490)]   // (490 with the bar charts, decision 471; 470 with the explorer table, the action pill and the settings areas, decisions 421 and 422) a developer's page: every component, both icon packs (about 190 symbols) and the code of each example; it is not a page of an app's people
 internal sealed class CataloguePage : Page
 {
     private string? _only;
@@ -188,9 +188,9 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options) : Page
     private const string Path = "/base/catalog/desk";
     private static readonly AppEntry[] Apps =
     [
-        new("todo", "Todo", "/icon.svg", Path, "tasks"), new("calendar", "Calendar", "/icon.svg", "https://calendar.example.com/", "dates"),
-        new("notes", "Notes", "/icon.svg", "https://notes.example.com/", "school"), new("files", "Files", "/icon.svg", "https://files.example.com/"),
-        new("docker", "Docker", "/icon.svg", "https://docker.example.com/"), new("caddy", "Caddy", "/icon.svg", "https://caddy.example.com/"),
+        new("todo", "Todo", "/icon.svg", Path, "tasks", Symbol: "check"), new("calendar", "Calendar", "/icon.svg", "https://calendar.example.com/", "dates", Symbol: "calendar"),
+        new("notes", "Notes", "/icon.svg", "https://notes.example.com/", "school", Symbol: "school"), new("files", "Files", "/icon.svg", "https://files.example.com/", Symbol: "folder"),
+        new("docker", "Docker", "/icon.svg", "https://docker.example.com/", Symbol: "cpu"), new("caddy", "Caddy", "/icon.svg", "https://caddy.example.com/", Symbol: "shield"),
     ];
 
     /// <summary>What this host knows of the apps a window may show (a real desktop takes it from <c>DeskFrames</c>): four of the example apps; Caddy is not on it and opens in its own tab.</summary>
@@ -200,9 +200,10 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options) : Page
     private string? _q;
     private bool _live;
     private bool _widgets;
+    private bool _empty;
 
-    /// <summary><c>?live=1</c>: the two example windows show their programs in frames (the example addresses, so a walkthrough or a test routes them); by default they show their text, because the example hosts do not exist.</summary>
-    public override ValueTask Load(PageContext c) { _dock = DeskDock.Side(c.Query("dock")); _q = c.Query("q"); _live = c.Query("live") == "1"; _widgets = c.Query("widgets") == "1"; return ValueTask.CompletedTask; }
+    /// <summary><c>?empty=1</c>: a desk with no favourites, pins or widgets (the phone's home then shows every app). <c>?live=1</c>: the two example windows show their programs in frames (the example addresses, so a walkthrough or a test routes them); by default they show their text, because the example hosts do not exist.</summary>
+    public override ValueTask Load(PageContext c) { _dock = DeskDock.Side(c.Query("dock")); _q = c.Query("q"); _live = c.Query("live") == "1"; _widgets = c.Query("widgets") == "1"; _empty = c.Query("empty") == "1"; return ValueTask.CompletedTask; }
 
     public override ValueTask<PageResult> Post(PageContext c, FormData form) =>
         ValueTask.FromResult(form.Get("kind") == "dock" && form.Get("value") is "left" or "right" or "bottom" ? PageResult.Redirect(Path + "?dock=" + form.Get("value")) : PageResult.Redirect(Path));
@@ -214,6 +215,7 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options) : Page
             Dock = _dock, Widgets = [new DeskWidget("todo", "open", "1x1"), new DeskWidget("calendar", "today", "2x1"), new DeskWidget("todo", "list", "2x2")], Pinned = ["todo", "calendar", "files"], Favourites = ["todo", "calendar", "notes", "files"], Folders = [new DeskFolder("System", ["docker", "caddy"])],
             Windows = [new DeskWindow("calendar", "https://calendar.example.com/", 0.06, 0.06, 0.42, 0.5, "normal"), new DeskWindow("notes", "https://notes.example.com/", 0.12, 0.14, 0.42, 0.5, "normal"), new DeskWindow("todo", Path, 0.2, 0.22, 0.5, 0.58, "normal")],
         };
+        if (_empty) state = state with { Widgets = [], Pinned = [], Favourites = [], Folders = [] };         // ?empty=1: a desk nobody has set up yet (decision 467)
         var tasks = new RowList(new ListRow(null, new Text("Call the dentist"), new Text("Today · 10:00")), new ListRow(null, new Text("Hand in the homework"), new Text("Today · 14:00")),
             new ListRow(null, new Text("Weekly shopping"), new Text("Today")), new ListRow(null, new Text("Check the electricity bill"), new Text("Yesterday"))) { Variant = ListVariant.Dense };
         var dates = new RowList(new ListRow(null, new Text("Dentist"), new Text("10:30")), new ListRow(null, new Text("Parents' evening"), new Text("14:00")), new ListRow(null, new Text("Training"), new Text("18:30"))) { Variant = ListVariant.Dense };
@@ -223,7 +225,7 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options) : Page
             SearchAt = options.Desk is null ? null : Base.Web.Desk.DeskPaths.Search,       // an app with a desk has the search of every source (decision 398)
             Frames = Framed,
             Windows = [new DeskWin(Apps[1], state.Windows[0], new El(Tag.Div, new El(Tag.H2, new Text("Next up")), dates).Class("d-demo")) { Live = _live }, new DeskWin(Apps[2], state.Windows[1], new El(Tag.Div, new El(Tag.H2, new Text("Notes")), new Text("A note about the week.")).Class("d-demo")) { Live = _live }, new DeskWin(Apps[0], state.Windows[2], new El(Tag.Div, new El(Tag.H2, new Text("Today")), tasks).Class("d-demo")) { Focus = true }],
-            WidgetCatalog = WidgetsDemo.All, WidgetsOpen = _widgets,
+            WidgetCatalog = _empty ? [] : WidgetsDemo.All, WidgetsOpen = _widgets,
             Glance = new El(Tag.Div, new El(Tag.B, new Text("Mon, 7 Dec")), new El(Tag.Span, new Text("10:30 Dentist · 7 tasks open"))).Class("d-glance"),
         });
     }

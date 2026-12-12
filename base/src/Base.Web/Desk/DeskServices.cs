@@ -28,11 +28,17 @@ public sealed record DeskOptions
     /// With it the base maps <see cref="DeskPaths.IconPattern"/>, and the host puts <see cref="DeskPaths.Icon"/> into <see cref="AppEntry.IconHref"/>. None: no door.
     /// </summary>
     public Func<string, ForeignAppIcon?>? AppIcons { get; init; }
+
+    /// <summary>
+    /// The host is also the sign-in centre of the apps in its windows (decision 464): an app's frame goes to this server's own <c>/oidc/authorize</c> (which answers <c>frame-ancestors 'self'</c>), so the desktop page lists <c>'self'</c> next to the app origins in
+    /// <c>frame-src</c>. The base has no sign-in centre of its own to read this from, so the host says it. Default false: only the app origins (and <c>'self'</c> for an own widget). Nothing else about framing changes; the desktop page is still never framed.
+    /// </summary>
+    public bool FramesOwnSignIn { get; init; }
 }
 
 /// <summary>Where an app lives and how to draw its icon when its own cannot be had (<see cref="DeskOptions.AppIcons"/>).</summary>
 /// <param name="Origin">scheme://host[:port] of the app as the host holds it; an internal address (http://todo.example:8080) is fine, it is never taken from a request.</param>
-/// <param name="Icon">The name of an icon of the base's icon file for the drawn fallback; none or an unknown name draws the grid.</param>
+/// <param name="Icon">The name of an icon of the base's icon file: the symbol of the app's themed icon on the desk (KIT-04) and the drawn fallback of the PNG door; an unknown name counts as none (the desk then asks the app's manifest, else shows the letter).</param>
 /// <param name="AccentHue">The hue of the app for the drawn fallback; none draws a neutral grey.</param>
 public sealed record ForeignAppIcon(string Origin, string? Icon = null, int? AccentHue = null);
 
@@ -90,7 +96,7 @@ internal static class DeskServices
         var dock = DeskState.DefaultDock;
         if (stored.TryGetValue(DeskRules.Dock, out var d))
             try { if (JsonSerializer.Deserialize<string>(d, Json) is { } side && DeskRules.DockSides.Contains(side)) dock = side; } catch (JsonException) { }
-        return new DeskState(dock, List<string>(DeskRules.Pinned), List<string>(DeskRules.Favourites), List<DeskFolder>(DeskRules.Folders), List<DeskWidget>(DeskRules.Widgets), Windows(), List<string>(DeskRules.Sources));
+        return new DeskState(dock, List<string>(DeskRules.Pinned), List<string>(DeskRules.Favourites), List<DeskFolder>(DeskRules.Folders), List<DeskWidget>(DeskRules.Widgets), Windows(), List<string>(DeskRules.Sources), stored.TryGetValue(DeskRules.Arranged, out var arranged) && arranged.Trim() == "true");
     }
 }
 
@@ -109,15 +115,16 @@ public sealed class ReadDesk(SettingRules rules) : Service<None, DeskState>
 /// One change of the desk. <see cref="Kind"/> is <c>pin</c> and <c>favourite</c> (<see cref="Value"/> is the app, <see cref="On"/> says add or take away), <c>dock</c> (<see cref="Value"/> is the side), <c>folder</c> (the folder
 /// <see cref="Name"/> holds exactly <see cref="Apps"/>, <see cref="Was"/> is the name it had before when it is renamed; none: the folder is gone), <c>widget</c> (<see cref="Value"/> is the app, <see cref="Widget"/> and <see cref="Size"/> the widget; <see cref="On"/> adds or takes away),
 /// <c>folders</c> (all folders at once, <see cref="Folders"/>: the script's drag and drop), <c>order</c> (the favourites in the order of <see cref="Apps"/>; no app is added by it),
+/// <c>home</c> (the phone's home screen, decision 469: <see cref="Value"/> is the app, <see cref="Name"/> where it goes, see <see cref="HomeArrange"/>, at <see cref="At"/> of the list the person saw, <see cref="Apps"/> the favourites and <see cref="Pins"/> the dock as shown),
 /// <c>windows</c> (the whole layout of THIS device, <see cref="Windows"/>; the device is the one whose mark the request's cookie carries, never a field of the input) and <c>sources</c> (the switched-on sources, <see cref="Apps"/>). There is no person in it: it is always the caller's own desk.
 /// </summary>
-public sealed record DeskChange(string Kind, string? Value = null, bool On = true, string? Name = null, IReadOnlyList<string>? Apps = null, IReadOnlyList<DeskWindow>? Windows = null, string? Widget = null, string? Size = null, string? Was = null, IReadOnlyList<DeskFolder>? Folders = null)
+public sealed record DeskChange(string Kind, string? Value = null, bool On = true, string? Name = null, IReadOnlyList<string>? Apps = null, IReadOnlyList<DeskWindow>? Windows = null, string? Widget = null, string? Size = null, string? Was = null, IReadOnlyList<DeskFolder>? Folders = null, int? At = null, IReadOnlyList<string>? Pins = null)
 {
-    public static readonly string[] Kinds = ["pin", "favourite", "folder", "folders", "order", "dock", "windows", "widget", "widget_move", "widgets", "sources"];
+    public static readonly string[] Kinds = ["pin", "favourite", "folder", "folders", "order", "home", "dock", "windows", "widget", "widget_move", "widgets", "sources"];
 
     /// <summary>The change a form without script posts: the fields <c>kind</c>, <c>value</c>, <c>name</c>, <c>widget</c>, <c>size</c>, <c>apps</c> (one or more), <c>was</c> (the name a folder had) and <c>on</c> (<c>0</c> takes away; anything else adds); a folder form with <c>delete=1</c> sends no apps, so its folder is gone. The windows and all the folders at once are the script's.</summary>
     public static DeskChange FromForm(FormData form) =>
-        new(form.Get("kind"), Blank(form.Get("value")), form.Get("on") != "0", Blank(form.Get("name")), form.Get("delete") == "1" ? [] : form.GetAll("apps"), null, Blank(form.Get("widget")), Blank(form.Get("size")), Blank(form.Get("was")));
+        new(form.Get("kind"), Blank(form.Get("value")), form.Get("on") != "0", Blank(form.Get("name")), form.Get("delete") == "1" ? [] : form.GetAll("apps"), null, Blank(form.Get("widget")), Blank(form.Get("size")), Blank(form.Get("was")), null, int.TryParse(form.Get("at"), out var at) ? at : null, form.GetAll("pins") is { Count: > 0 } pins ? pins : null);
 
     private static string? Blank(string s) => s.Length == 0 ? null : s;
 }
@@ -147,6 +154,13 @@ public sealed class ChangeDesk(SettingRules rules) : Service<DeskChange, None>
                 v.OptionalText("was", i.Was, DeskRules.MaxFolderName);
                 break;
             case "folders": if (i.Folders is null) v.Fail("folders", Validator.Required); break;
+            case "home":
+                if (!DeskRules.IsId(i.Value)) v.Fail("value", Validator.NotValid);
+                if (i.Name is null || !HomeArrange.Targets.Contains(i.Name)) v.Fail("name", Validator.NotValid);
+                if (i.At is < 0 or > DeskRules.MaxFavourites) v.Fail("at", Validator.NotValid);
+                if (i.Apps is not null && (i.Apps.Count > DeskRules.MaxFavourites || !i.Apps.All(a => DeskRules.IsId(a)))) v.Fail("apps", Validator.NotValid);
+                if (i.Pins is not null && (i.Pins.Count > DeskRules.MaxPinned || !i.Pins.All(a => DeskRules.IsId(a)))) v.Fail("pins", Validator.NotValid);
+                break;
             case "order": if (i.Apps is null) v.Fail("apps", Validator.Required); break;
             case "widget_move":
                 if (!DeskRules.IsId(i.Value)) v.Fail("value", Validator.NotValid);
@@ -172,6 +186,8 @@ public sealed class ChangeDesk(SettingRules rules) : Service<DeskChange, None>
             v.Fail("device", Validator.Required);                         // no mark, no device to keep a layout for: the desktop page sets it before it shows
             return v.Error!;
         }
+        if (i.Kind == "home") return await Home(c);
+        if (i.Kind is "folder" or "folders") return await Folders(c);
         (string Key, object Value) change = i.Kind switch
         {
             "pin" => (DeskRules.Pinned, Toggle([.. (await Current(c, DeskRules.Pinned)).Pinned], i.Value!, i.On)),
@@ -179,8 +195,6 @@ public sealed class ChangeDesk(SettingRules rules) : Service<DeskChange, None>
             "dock" => (DeskRules.Dock, i.Value!),
             "sources" => (DeskRules.Sources, i.Apps ?? []),
             "windows" => (DeskRules.Windows, DeskRules.WithLayout(await Raw(c, DeskRules.Windows), c.Client.Device!, i.Windows ?? [])),
-            "folder" => (DeskRules.Folders, Tidy(Folder([.. (await Current(c, DeskRules.Folders)).Folders], i))),
-            "folders" => (DeskRules.Folders, Tidy([.. i.Folders!])),
             "order" => (DeskRules.Favourites, Ordered((await Current(c, DeskRules.Favourites)).Favourites, i.Apps!)),
             "widgets" => (DeskRules.Widgets, Reordered([.. (await Current(c, DeskRules.Widgets)).Widgets], i.Apps!)),
             "widget_move" => (DeskRules.Widgets, Moved([.. (await Current(c, DeskRules.Widgets)).Widgets], i)),
@@ -197,6 +211,54 @@ public sealed class ChangeDesk(SettingRules rules) : Service<DeskChange, None>
         }
         await c.Tx.ExecAsync(SettingsStore.UpsertManySql, c.Ct, c.UserId, new[] { key }, new[] { stored });
         return new None();
+    }
+
+    /// <summary>Normalizes each value by the rule of its key and stores them all in one write; nothing is written when one is refused.</summary>
+    private async ValueTask<Result<None>> Store(Call<DeskChange> c, params (string Key, object Value)[] changes)
+    {
+        var stored = new List<string>(changes.Length);
+        foreach (var (key, value) in changes)
+        {
+            using var doc = JsonDocument.Parse(JsonSerializer.Serialize(value, DeskServices.Json));
+            if (rules.Find(SettingScope.Person, key)!.Normalize(doc.RootElement.Clone()) is not { } one)
+            {
+                var v = new Validator();
+                v.Fail("value", Validator.OutOfRange);
+                return v.Error!;
+            }
+            stored.Add(one);
+        }
+        await c.Tx.ExecAsync(SettingsStore.UpsertManySql, c.Ct, c.UserId, changes.Select(x => x.Key).ToArray(), stored.ToArray());
+        return new None();
+    }
+
+    /// <summary>The home screen of a phone (decision 469): the favourites, the pinned apps and the mark "arranged" change together, each checked by the rule of its key.</summary>
+    private async ValueTask<Result<None>> Home(Call<DeskChange> c)
+    {
+        var i = c.In;
+        var favourites = (await Current(c, DeskRules.Favourites)).Favourites;
+        var pinned = (await Current(c, DeskRules.Pinned)).Pinned;
+        var arranged = (await Current(c, DeskRules.Arranged)).Arranged;
+        var (fav, pins) = HomeArrange.Apply(favourites, pinned, arranged, i.Apps ?? [], i.Pins ?? [], i.Value!, i.Name!, i.At ?? int.MaxValue);
+        return await Store(c, (DeskRules.Favourites, fav), (DeskRules.Pinned, pins), (DeskRules.Arranged, true));
+    }
+
+    /// <summary>
+    /// The folders change (kinds <c>folder</c> and <c>folders</c>). An app that was in a folder on the home screen and is in none now (a folder dissolved, an app taken out) would be on no screen, so it goes back to the favourites, at the end
+    /// (decision 469); a desk that has not been arranged and has no favourites shows every app anyway, so nothing is added there.
+    /// </summary>
+    private async ValueTask<Result<None>> Folders(Call<DeskChange> c)
+    {
+        var i = c.In;
+        var before = (await Current(c, DeskRules.Folders)).Folders;
+        var after = i.Kind == "folder" ? Tidy(Folder([.. before], i)) : Tidy([.. i.Folders!]);
+        var kept = new HashSet<string>(after.SelectMany(f => f.Apps), StringComparer.Ordinal);
+        var orphans = before.Where(f => f.Apps.Count >= 2).SelectMany(f => f.Apps).Distinct().Where(a => !kept.Contains(a)).ToList();
+        if (orphans.Count == 0) return await Store(c, (DeskRules.Folders, after));
+        var favourites = (await Current(c, DeskRules.Favourites)).Favourites;
+        var arranged = (await Current(c, DeskRules.Arranged)).Arranged;
+        if (favourites.Count == 0 && !arranged) return await Store(c, (DeskRules.Folders, after));
+        return await Store(c, (DeskRules.Folders, after), (DeskRules.Favourites, favourites.Concat(orphans.Where(a => !favourites.Contains(a))).ToList()));
     }
 
     /// <summary>The desk as one key of it is stored now, read inside the transaction and locked (a second change of the same person waits); a value no rule accepts any more counts as empty.</summary>
