@@ -45,4 +45,26 @@ public static class HistoryRules
     ];
 
     public static bool HasText(string action) => KnownActions.Contains(action);
+
+    /// <summary>The words a deploy line keeps in its target to say how far the app reached the stack (decision 101): an inner word, never shown as a name.</summary>
+    public static bool IsReachWord(string? target) => target is "kept" or "in_place" or "engine_only";
+
+    /// <summary>
+    /// What a line is about, as the page writes it after the verb: the NAME of the stack for a stack's line (F18: not the reach word, and a line with no target still names its stack), the container, volume or image for the others.
+    /// A detail such as "version 3" follows the name. Pure.
+    /// </summary>
+    public static IReadOnlyList<string> Subjects(string action, string? stack, string? target)
+    {
+        var detail = IsReachWord(target) || string.IsNullOrEmpty(target) ? null : target;
+        if (action.StartsWith("stack.", StringComparison.Ordinal))
+        {
+            var name = !string.IsNullOrEmpty(stack) ? stack : detail;
+            if (name is null) return [];
+            return detail is not null && detail != name ? [name, detail] : [name];
+        }
+        return detail is not null && detail != stack ? [detail] : [];
+    }
+
+    /// <summary>The lines newest first by the time they happened, the order they were written in breaking a tie (F18: an event of Docker is written later than it happened).</summary>
+    public static IEnumerable<HistoryLine> Newest(IEnumerable<HistoryLine> lines) => lines.OrderByDescending(l => l.At).ThenByDescending(l => l.Id);
 }

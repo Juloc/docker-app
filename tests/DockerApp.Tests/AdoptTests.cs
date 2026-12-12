@@ -482,4 +482,30 @@ public partial class AdoptTests
         }
         Assert.Equal(("foreign", 1), (await rig.Db.QueryAsync("select kind, current_version from stacks where name = 'notes'", r => (r.GetString(0), r.GetInt32(1)), default)).Single());
     }
+
+    [Fact]
+    public async Task The_page_of_a_live_stack_that_is_not_kept_answers_200_with_its_file_and_the_first_save_takes_it_over()
+    {
+        await using var rig = await StartAsync();
+        var ct = TestContext.Current.CancellationToken;
+        // user test F32: the versions tab and the Compose editor exist for a stack the app does not keep
+        var (versions, versionsResponse) = await rig.GetAsync("/stacks/notes?tab=versions");
+        Assert.Equal(HttpStatusCode.OK, versionsResponse.StatusCode);
+        Assert.Contains("No versions yet", versions);
+        var (editor, editorResponse) = await rig.GetAsync("/stacks/notes/edit?tab=text");
+        Assert.Equal(HttpStatusCode.OK, editorResponse.StatusCode);
+        Assert.Contains("registry.example.com/notes/web:1.0", editor);
+        Assert.Contains("does not keep this stack yet", editor);
+        var (history, historyResponse) = await rig.GetAsync("/stacks/notes?tab=history");
+        Assert.Equal(HttpStatusCode.OK, historyResponse.StatusCode);
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from stacks where name = 'notes'", ct));
+        // looking and checking change nothing
+        await rig.PostAsync("/stacks/notes/edit?tab=text", ("do", "check_text"), ("base", ""), ("compose", NotesCompose.Replace(":1.0", ":1.1")));
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from stacks where name = 'notes'", ct));
+        // the first save takes the stack over (version 1) and saves the edit as the next version
+        var (_, saved) = await rig.PostAsync("/stacks/notes/edit?tab=text", ("do", "save"), ("base", ""), ("compose", NotesCompose.Replace(":1.0", ":1.1")), ("note", "first edit"));
+        Assert.NotEqual(HttpStatusCode.NotFound, saved.StatusCode);
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from stacks where name = 'notes'", ct));
+        Assert.True(await rig.Db.ScalarAsync<long>("select count(*) from stack_versions v join stacks s on s.id = v.stack_id where s.name = 'notes'", ct) >= 2);
+    }
 }

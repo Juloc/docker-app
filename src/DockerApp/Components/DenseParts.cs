@@ -23,7 +23,7 @@ public static class Fmt
 
     /// <summary>A size: gigabytes from one gigabyte on, else megabytes; one decimal below ten.</summary>
     public static string Bytes(ref Html h, double bytes) =>
-        bytes >= Gb ? Number(ref h, bytes / Gb, bytes < 10 * Gb ? 1 : 0) + " GB" : Number(ref h, bytes / Mb, bytes < 10 * Mb ? 1 : 0) + " MB";
+        bytes >= Gb || bytes / Mb >= 999.5 ? Number(ref h, bytes / Gb, bytes < 10 * Gb ? 1 : 0) + " GB" : Number(ref h, bytes / Mb, bytes < 10 * Mb ? 1 : 0) + " MB";
 
     /// <summary>A size in gigabytes whatever its size (two numbers of a pair stand in the same unit: "9,4 / 16 GB").</summary>
     public static string InGb(ref Html h, double bytes) => Number(ref h, bytes / Gb, bytes < 10 * Gb ? 1 : 0);

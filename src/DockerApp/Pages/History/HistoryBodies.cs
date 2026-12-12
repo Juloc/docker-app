@@ -41,7 +41,7 @@ public static class HistoryBodies
         if (HistoryRules.HasText(l.Action)) h.T("history.action." + l.Action); else { h.Open(Tag.Span); h.Class("mono"u8); h.Text(l.Action); h.Close(Tag.Span); }
         // an event of Docker that came again inside the repeat window is one line that counts (slice 7)
         if (l.Times > 1) { h.Text(" ×"); h.Num(l.Times); }
-        if (l.Target is { Length: > 0 } target && target != l.Stack) { h.Text(" "); h.Open(Tag.Span); h.Class("mono"u8); h.Text(target); h.Close(Tag.Span); }
+        foreach (var subject in HistoryRules.Subjects(l.Action, l.Stack, l.Target)) { h.Text(" "); h.Open(Tag.Span); h.Class("mono"u8); h.Text(subject); h.Close(Tag.Span); }
     }
 
     private static void ResultTag(ref Html h, HistoryLine l, DateTimeOffset now)

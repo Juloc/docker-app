@@ -415,8 +415,11 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .stk-h1 { margin: 0; font: 650 var(--text-xxl)/1.1 var(--font-head); letter-spacing: -0.02em; }
 .stk-count { font: 600 13px/1 var(--font); background: var(--surface-3); padding: 5px 9px; border-radius: 10px; }
 .stk-top .grow { flex: 1 1 0; }
-.stk-top .list-bar { margin: 0; width: 240px; max-width: 100%; }
-.stk-top .list-bar-search { background: var(--surface); border-radius: 999px; }
+.stk-top .list-bar { margin: 0; width: 240px; max-width: 100%; position: static; padding: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }   /* F5: no floating card with a big shadow */
+.stk-top .list-bar-search { background: var(--surface); border-radius: 999px; box-shadow: none; }
+.stk-top > .btn { min-height: 34px; height: 34px; padding: 0 14px; font-size: 13px; box-shadow: none; }   /* F35: a normal small button in the head */
+.stk-find-btn { display: none; }
+.stk-group-p { display: none; }
 .stk-group { display: inline-flex; align-items: center; gap: 4px; background: var(--surface); border-radius: 999px; padding: 4px 6px 4px 14px; font-size: 14px; white-space: nowrap; }
 .stk-group a { padding: 4px 10px; border-radius: 999px; color: var(--text-2); }
 .stk-group a.on { background: var(--surface-3); color: var(--text); font-weight: 600; }
@@ -522,9 +525,14 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 @media (max-width: 639px) {
   .stk-top { gap: 8px; }
   .stk-top .list-bar { width: 100%; order: 5; }
-  .stk-top .stk-group { order: 6; }
+  .stk-top .stk-group:not(.stk-group-p) { display: none; }
+  .stk-chips .stk-group-p { display: inline-flex; flex: none; padding: 2px 4px 2px 12px; font-size: 13px; }
   .stk-top .btn { display: none; }
-  .stk-strip { gap: 4px 14px; font-size: 12px; }
+  /* F11: the head is the title and an icon for the search; the field opens under it */
+  .stk-top.js .stk-find-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--surface); color: var(--text); cursor: pointer; }
+  .stk-top.js:not(.find-open) .list-bar { display: none; }
+  .stk-strip { gap: 4px 14px; font-size: 12px; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; margin: 8px 2px 8px; }
+  .stk-strip > span { flex: none; }
   .stk-strip b { font-size: 14px; }
   .stk-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
   .stk-chip { flex: none; }
@@ -666,3 +674,8 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 
 /* /settings is the list of the sections on every width (a phone has no side menu; the base hides the list from 900 px, here it is the page itself) */
 @media (min-width: 900px) { .dk-settings .area-list { display: flex; } }
+
+/* F13: a word of a tile never breaks in the middle (the German "Herunter-fahren" carries a soft hyphen), and the tile text is a little smaller */
+.stk-sa { font-size: 11.5px; hyphens: manual; overflow-wrap: normal; word-break: normal; }
+.stk-why { display: flex; gap: 8px; align-items: flex-start; margin: 10px 2px 0; font-size: 12.5px; color: var(--text-2); }
+.stk-why .icon { width: 15px; height: 15px; flex: none; margin-top: 1px; }

@@ -14,6 +14,7 @@ public sealed class StacksPage(ReadOverview read) : Page
     private OverviewView _all = OverviewView.NotRead;
     private IReadOnlyList<StackLine> _shown = [];
     private string? _chip, _query, _group, _sheet;
+    private (string Verb, bool Ok, string? Job, string Name)? _ran;    // the note of an action that came back to the list (F9, F15)
     private StackLabel? _tag;
     private bool _canWrite;
     private ListCtx _ctx = null!;
@@ -63,6 +64,8 @@ public sealed class StacksPage(ReadOverview read) : Page
         _query = c.Query("q") is { Length: > 0 and <= 80 } q ? q : null;
         _open = ParseOpen(c.Query("open"));
         _sheet = c.Query("sheet");
+        if (c.Query("ran") is { Length: > 0 and < 20 } ran && c.Query("stack") is { } named && EngineNames.IsPlain(named) && Verbs.Contains(ran))
+            _ran = (ran, c.Query("res") == "ok", c.Query("job") is { Length: > 0 and < 40 } j && j.All(ch => char.IsAsciiLetterOrDigit(ch) || ch == '-') ? j : null, named);
         // the chips count the stacks of the word searched, whatever the chip; so the list is the counted ones cut to the chips here, and one read serves both
         var result = await c.Run(read, new StackFilter(null, _query));
         if (!result.Ok) { c.Fail(result.Error!); return; }
@@ -79,9 +82,14 @@ public sealed class StacksPage(ReadOverview read) : Page
         return Explorer.Address("/stacks", ("f", f), ("tag", t is { } l ? StackRules.TagWord(l) : null), ("group", g), ("q", _query), ("open", _open.Count > 0 ? string.Join(',', _open.Order(StringComparer.Ordinal)) : null), ("sheet", withSheet ? _sheet : null));
     }
 
+    private static readonly string[] Verbs = ["restart", "stop", "start", "update", "pull", "down"];
+
     public override void Define(PageBody page)
     {
         page.Title("stacks.title").WithoutHead();
+        if (_ran is { } r)
+            page.Add(new El(Tag.Div, new Notice(r.Ok ? "ok" : "danger", new TWith(r.Ok ? "stk.note.ok." + r.Verb : "stk.note.failed", "name", r.Name),
+                r.Job is { } job ? new Text(" ") : new Text(""), r.Job is { } j2 ? new El(Tag.A, new T("stk.note.job")).Set(Attr.Href, "/actions/" + j2) : new Text(""))).Class("stk-note"));
         var counts = StackRules.Count(_all.Stacks);
         page.Add(new Raw((ref Html h) => Top(ref h, counts)));
         foreach (var p in OverviewBodies.Problems(_all.Error, _all.Stacks.Count > 0, _all.Catalog)) page.Add(p);
@@ -103,18 +111,15 @@ public sealed class StacksPage(ReadOverview read) : Page
         h.Open(Tag.H1); h.Class("stk-h1"); h.T("stacks.title"); h.Close(Tag.H1);
         h.Open(Tag.Span); h.Class("stk-count"); h.Number(counts.All); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("grow"); h.Close(Tag.Span);
+        // a phone: the search is an icon that opens the field (script); without script the field stays shown (F11)
+        h.Open(Tag.Button); h.Class("stk-find-btn"); h.Set(Attr.Type, "button"); h.Set(Attr.Of("aria-expanded"), "false"); h.AttrT(Attr.AriaLabel, "stacks.search"); h.AttrT(Attr.Title, "stacks.search"); Icon.Write(ref h, Ic.Search); h.Close(Tag.Button);
         List<(string, string)> keep = [];
         if (_chip is not null) keep.Add(("f", _chip));
         if (_tag is { } t) keep.Add(("tag", StackRules.TagWord(t)));
         if (_group is not null) keep.Add(("group", _group));
         if (_open.Count > 0) keep.Add(("open", string.Join(',', _open.Order(StringComparer.Ordinal))));
         new Toolbar("stacks.search", "/stacks") { SearchValue = _query ?? "", SearchPlaceholderKey = "stacks.search", Keep = keep }.Write(ref h);
-        h.Open(Tag.Span); h.Class("stk-group"); h.Set(Attr.Data("group"), ""); h.T("sk.group"); h.Text(" ");
-        foreach (var (word, key) in new (string?, string)[] { (null, "sk.group.none"), ("tag", "sk.group.tag") })
-        {
-            h.Open(Tag.A); h.Set(Attr.Href, Here(group: word)); if (word == _group) { h.Class("on"); h.Set(Attr.AriaCurrent, "true"); } h.Set(Attr.Data("group-set"), word ?? ""); h.T(key); h.Close(Tag.A);
-        }
-        h.Close(Tag.Span);
+        GroupLinks(ref h, "stk-group");
         if (_canWrite) { new LinkButton("/updates", "stacks.updates_check", ButtonKind.Primary) { IconName = "download" }.Write(ref h); }
         h.Close(Tag.Div);
         // a phone has no floating bar here: the same three places as one small row under the head (CSS shows it under 640 px only)
@@ -126,6 +131,17 @@ public sealed class StacksPage(ReadOverview read) : Page
             new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = "trash" }.Write(ref h);
             h.Close(Tag.Div);
         }
+    }
+
+    /// <summary>"Group by": none or tag. Written twice: in the head (wide screens) and in the row of the chips (a phone, one scrolling row, F11); the style shows one of them.</summary>
+    private void GroupLinks(ref Html h, string cls)
+    {
+        h.Open(Tag.Span); foreach (var c in cls.Split(' ')) h.Class(c); h.Set(Attr.Data("group"), ""); h.T("sk.group"); h.Text(" ");
+        foreach (var (word, key) in new (string?, string)[] { (null, "sk.group.none"), ("tag", "sk.group.tag") })
+        {
+            h.Open(Tag.A); h.Set(Attr.Href, Here(group: word)); if (word == _group) { h.Class("on"); h.Set(Attr.AriaCurrent, "true"); } h.Set(Attr.Data("group-set"), word ?? ""); h.T(key); h.Close(Tag.A);
+        }
+        h.Close(Tag.Span);
     }
 
     private void Strip(ref Html h, StackCounts counts)
@@ -159,6 +175,7 @@ public sealed class StacksPage(ReadOverview read) : Page
     private void Chips(ref Html h, StackCounts counts)
     {
         h.Open(Tag.Div); h.Class("stk-chips"); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "stacks.filter");
+        GroupLinks(ref h, "stk-group stk-group-p");
         ChipCell(ref h, Here(null, null, true), _chip is null && _tag is null, "chip.all", counts.All, null);
         ChipCell(ref h, Here("running", _tag, true), _chip == "running", "sk.chip.running", counts.Running, null);
         ChipCell(ref h, Here("problems", _tag, true), _chip == "problems", "sk.chip.problems", counts.Problems, null);

@@ -17,7 +17,7 @@ namespace DockerApp.Machine;
 /// the versions. A post is a button of the head: start, stop and restart go straight to the action; a core stack's stop and taking down go to the question page once (base decisions 465, 466).
 /// </summary>
 [Page("/stacks/{name}", "docker.read", MaxBody = 4096)]
-public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadStackVersions readVersions, StartAction start, PullStack pull, UpdateStackByPerson update, TimeProvider time) : Page
+public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadStackVersions readVersions, StartAction start, PullStack pull, UpdateStackByPerson update, ActionRunner runner, TimeProvider time) : Page
 {
     private StackLine? _head;
     private HistoryPageView? _history;
@@ -39,7 +39,12 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         if (_tab == "versions")
         {
             var listed = await c.Run(readVersions, new StackName(_name));
-            if (!listed.Ok) { c.Fail(listed.Error!); return; }
+            if (!listed.Ok)
+            {
+                // a live stack that is not kept has no versions (F32): the page is there, the list says so
+                if (listed.Error!.Code == "not_found" && heads.Of(_name, null, null) is { } live) { _versions = new VersionList(_name, null, "", [], false); _head = live; return; }
+                c.Fail(listed.Error!); return;
+            }
             _versions = listed.Value;
             _head = heads.Of(_name, _versions.Kind, _versions.Current);
             if (Guid.TryParse(c.Query(TablePanel<VersionRow>.Query), out var panelId)) _openVersion = panelId;
@@ -64,21 +69,41 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         {
             var result = await c.Run(start, new StartActionInput("project", verb, name));
             if (!result.Ok && Guard.IsQuestion(result.Error!.Code)) return PageResult.Redirect("/stacks/" + Uri.EscapeDataString(name) + "/confirm/" + verb);
-            return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
+            return result.Ok ? await Came(c, form, verb, name, result.Value.Id) : Answers.Failed(result.Error!);
         }
         if (verb == "pull")
         {
             var result = await c.Run(pull, new StackCallInput(name));
-            return result.Ok ? PageResult.Redirect(back) : Answers.Failed(result.Error!);
+            return result.Ok ? PageResult.Redirect(Noted(form.Get("h").Length > 0 ? StacksPage.SafeHere(form.Get("h")) : back, "pull", null, true, name)) : Answers.Failed(result.Error!);
         }
         if (verb == "update")
         {
             var result = await c.Run(update, new StackCallInput(name));
             if (!result.Ok && Guard.IsQuestion(result.Error!.Code)) return PageResult.Redirect("/stacks/" + Uri.EscapeDataString(name) + "/confirm/update");
-            return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Job) : Answers.Failed(result.Error!);
+            return result.Ok ? await Came(c, form, verb, name, result.Value.Job) : Answers.Failed(result.Error!);
         }
         return Answers.Failed(Error.NotFound());
     }
+
+    /// <summary>
+    /// A stack's action that was clicked in the list (the form carries the list's address as <c>h</c>) comes back to that list with a short note, unless the job is still running after 3 seconds: then the job's page, as before (F9, F15).
+    /// Without <c>h</c> (the buttons in a stack's own head) the job's page, as before.
+    /// </summary>
+    private async Task<PageResult> Came(PageContext c, FormData form, string verb, string name, string job)
+    {
+        if (form.Get("h").Length == 0) return PageResult.Redirect("/actions/" + job);
+        var until = time.GetUtcNow() + Wait;
+        while (runner.Find(job) is { Done: false } && time.GetUtcNow() < until) await Task.Delay(150, c.Ct);
+        return runner.Find(job) is { Done: true } done
+            ? PageResult.Redirect(Noted(StacksPage.SafeHere(form.Get("h")), verb, job, done.Succeeded, name))
+            : PageResult.Redirect("/actions/" + job);
+    }
+
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(3);
+
+    /// <summary>The list's address with the words of the note (<c>ran</c>: the verb, <c>res</c>: ok or failed, <c>job</c>, <c>stack</c>); the list writes the note and the script takes the words out of the address again.</summary>
+    public static string Noted(string here, string verb, string? job, bool ok, string name) =>
+        Explorer.Address(here, ("ran", verb), ("res", ok ? "ok" : "failed"), ("job", job), ("stack", name));
 
     public override void Define(PageBody page)
     {
@@ -87,6 +112,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         page.Add(new Raw((ref Html h) => StacksMarkup.Header(ref h, _name, _head, _canWrite, _tab)));
         if (_tab == "versions")
         {
+            if (_versions!.Rows.Count == 0) { page.Add(new EmptyState(Ic.Clock, "versions.none", _canWrite ? "versions.none.text_write" : "versions.none.text")); return; }
             page.Add(VersionBodies.List(_versions!, _canWrite, _openVersion));
             if (_openVersion is { } openId && _versions!.Rows.FirstOrDefault(r => RowIds.Of(VersionBodies.Address(_name, r.Version)) == openId) is { } version) page.Add(VersionBodies.Panel(_name, version, _canWrite, "/stacks/" + _name + "?tab=versions"));
             return;
@@ -147,7 +173,7 @@ public sealed class StackConfirmPage(ReadStackDetail read, StartAction start, Up
             case "down":
             {
                 var result = await c.Run(down, new StackCallInput(name, true));
-                return result.Ok ? PageResult.Redirect("/stacks?open=" + Uri.EscapeDataString(name)) : Answers.Failed(result.Error!);
+                return result.Ok ? PageResult.Redirect(StackPage.Noted("/stacks?open=" + Uri.EscapeDataString(name), "down", null, true, name)) : Answers.Failed(result.Error!);
             }
             case "forget":
             {

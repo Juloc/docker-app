@@ -55,8 +55,8 @@ public static class StacksMarkup
 
     private static Look LookOf(RowAct a) => a switch
     {
-        RowAct.Logs => new("sk.act.logs", "book"), RowAct.Terminal => new("container.tab_terminal", "monitor"), RowAct.Restart => new("act.restart", "refresh"), RowAct.Stop => new("act.stop", "x"), RowAct.Start => new("act.start", "play"),
-        RowAct.Pause => new("act.pause", "pause"), RowAct.Resume => new("act.unpause", "play"), RowAct.Update => new("sk.act.update", "download"), RowAct.Down => new("sk.act.down", "trash"), RowAct.Pull => new("act.pull", "download"), RowAct.Forget => new("sk.act.forget", "trash"), RowAct.Compose => new("sk.act.compose", "file"),
+        RowAct.Logs => new("sk.act.logs", "book"), RowAct.Terminal => new("container.tab_terminal", "monitor"), RowAct.Restart => new("act.restart", "refresh"), RowAct.Stop => new("act.stop", "power"), RowAct.Start => new("act.start", "play"),
+        RowAct.Pause => new("act.pause", "pause"), RowAct.Resume => new("act.unpause", "play"), RowAct.Update => new("sk.act.update", "up"), RowAct.Down => new("sk.act.down", "down"), RowAct.Pull => new("act.pull", "download"), RowAct.Forget => new("sk.act.forget", "trash"), RowAct.Compose => new("sk.act.compose", "file"),
         RowAct.Env => new("sk.act.env", "sliders"), RowAct.Versions => new("sk.act.versions", "clock"), RowAct.Exceptions => new("sk.act.exceptions", "alert"), RowAct.Adopt => new("sk.act.adopt", "download"),
         RowAct.Inspect => new("sk.act.inspect", "info"), _ => new("sk.act.stats", "activity"),
     };
@@ -105,7 +105,7 @@ public static class StacksMarkup
     private static void Icn(ref Html h, string icon) => Icon.Write(ref h, icon);
 
     /// <summary>One action as a button: a link, a form that posts (the button is the confirmation), or a greyed one with its reason. <paramref name="labelled"/> puts the words under the icon (the sheet).</summary>
-    private static void Act(ref Html h, ActionSlot a, StackLine s, StackKid? k, string cls, bool labelled, string? wrap = null)
+    private static void Act(ref Html h, ActionSlot a, StackLine s, StackKid? k, string cls, bool labelled, string? wrap = null, string? back = null)
     {
         var look = LookOf(a.Act);
         if (a.Mode == ActMode.Disabled)
@@ -126,6 +126,8 @@ public static class StacksMarkup
         h.Open(Tag.Form); h.Class("stk-f"); if (wrap is not null) h.Class(wrap); h.Set(Attr.Method, "post"); h.Set(Attr.Action, url);
         if (h.FormToken is { } token) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, RequestChecks.TokenField); h.Set(Attr.Value, token); }
         foreach (var (name, value) in fields) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value); }
+        // a stack's action from the list comes back to the list it was clicked in, with a note (F9, F15)
+        if (back is not null && k is null) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "h"); h.Set(Attr.Value, back); }
         h.Open(Tag.Button); h.Class(cls); h.Set(Attr.Type, "submit"); h.AttrT(Attr.Title, look.Label); h.AttrT(Attr.AriaLabel, look.Label);
         Icn(ref h, look.Icon); if (labelled) { h.Open(Tag.Span); h.T(look.Label); h.Close(Tag.Span); }
         h.Close(Tag.Button);
@@ -149,9 +151,9 @@ public static class StacksMarkup
         var logs = Of(RowAct.Logs); if (logs is not null) Act(ref h, logs, s, k, "ab", false, k is null ? null : "q-logs"); else Gap(ref h);
         if (k is null)
         {
-            var restart = Of(RowAct.Restart); if (restart is not null) Act(ref h, restart, s, k, "ab", false, "q-run"); else Gap(ref h);
-            var stop = Of(RowAct.Stop, RowAct.Start); if (stop is not null) Act(ref h, stop, s, k, "ab", false, stop.Act == RowAct.Start ? "q-stopped" : null); else Gap(ref h);
-            var up = Of(RowAct.Update); if (up is not null) { h.Open(Tag.Span); h.Class("stk-up"); if (s.Update is not null) h.Class("hi"); Act(ref h, up, s, k, "ab", false); h.Close(Tag.Span); } else Gap(ref h);
+            var restart = Of(RowAct.Restart); if (restart is not null) Act(ref h, restart, s, k, "ab", false, "q-run", c.Here); else Gap(ref h);
+            var stop = Of(RowAct.Stop, RowAct.Start); if (stop is not null) Act(ref h, stop, s, k, "ab", false, stop.Act == RowAct.Start ? "q-stopped" : null, c.Here); else Gap(ref h);
+            var up = Of(RowAct.Update); if (up is not null) { h.Open(Tag.Span); h.Class("stk-up"); if (s.Update is not null) h.Class("hi"); Act(ref h, up, s, k, "ab", false, null, c.Here); h.Close(Tag.Span); } else Gap(ref h);
         }
         else
         {
@@ -259,7 +261,7 @@ public static class StacksMarkup
     {
         h.Open(Tag.Div); h.Class("stk-pacts");
         foreach (var a in StackRules.StackActions(s, c.CanWrite).Where(a => a.Act is RowAct.Restart or RowAct.Stop or RowAct.Start or RowAct.Update or RowAct.Compose or RowAct.Logs))
-            if (a.Act == RowAct.Restart && s.Running == 0) continue; else Act(ref h, a, s, null, "stk-pa", true);
+            if (a.Act == RowAct.Restart && s.Running == 0) continue; else Act(ref h, a, s, null, "stk-pa", true, null, c.Here);
         h.Close(Tag.Div);
         foreach (var k in s.Kids ?? []) Kid(ref h, s, k, c);
         Foot(ref h, s, c);
@@ -378,8 +380,11 @@ public static class StacksMarkup
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("sheet-body");
         h.Open(Tag.Div); h.Class("stk-sgrid");
-        foreach (var a in acts) Act(ref h, a, s, k, "stk-sa", true);
+        foreach (var a in acts) Act(ref h, a, s, k, "stk-sa", true, null, c.Here);
         h.Close(Tag.Div);
+        // a greyed action says why in plain sight (a tooltip does not exist on a phone, F34)
+        foreach (var why in acts.Where(a => a.Mode == ActMode.Disabled && a.Reason is not null).Select(a => a.Reason!).Distinct())
+        { h.Open(Tag.P); h.Class("stk-why"); Icn(ref h, "info"); h.Open(Tag.Span); h.T(why); h.Close(Tag.Span); h.Close(Tag.P); }
         h.Open(Tag.Dl); h.Class("stk-facts");
         var stateWord = k is null ? StackCells.Words(ref h, "state", e) + " " + StackCells.Words(ref h, "ready", e) : StackCells.Words(ref h, "state", e) + (StackCells.Words(ref h, "runtime", e) is { } up && up != "–" ? " " + up : "") + " · " + StackCells.Words(ref h, "healthw", e);
         var ports = k is null ? Published(s) : ContainerCells.Published(k.Row.Ports);

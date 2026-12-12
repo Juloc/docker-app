@@ -24,17 +24,26 @@ public sealed partial class DeployDesk
     }
 
     /// <summary>What a new text would come to, without changing anything: the check, the images that would change, the difference to the version it starts from.</summary>
-    public async Task<Result<EditPreview>> PreviewAsync(string stack, string composeText, int? baseVersion, bool byClick, CancellationToken ct)
+    public async Task<Result<EditPreview>> PreviewAsync(string stack, string composeText, int? baseVersion, bool byClick, CancellationToken ct, DockerApp.Versions.Unkept? unkept = null)
     {
         if (Refuse(stack, byClick) is { } refused) return refused;
         if (new NewVersion(composeText, "", "", "person", "x").Check() is { } invalid) return invalid;
         StackVersion? basis;
         await using (var tx = await SqlTx.BeginAsync(db, ct))
         {
-            if (await stacks.FindAsync(tx, stack, ct) is not { } row) return Error.NotFound();
-            if (Refuse(stack, byClick, kind: row.Kind) is { } core) return core;                  // a stack of the kind core, by its row
-            var wanted = baseVersion ?? row.CurrentVersion;
-            basis = wanted is { } n ? await stacks.VersionAsync(tx, row.Id, n, ct) : null;
+            if (await stacks.FindAsync(tx, stack, ct) is not { } row)
+            {
+                // a live stack that is not kept (F32): the look is made from what runs; the first save takes it over
+                if (unkept is null) return Error.NotFound();
+                if (Refuse(stack, byClick, kind: unkept.Kind) is { } notKept) return notKept;
+                basis = new StackVersion(Guid.Empty, Guid.Empty, 0, unkept.Compose, unkept.Env, "", "adopt", "", null, new Dictionary<string, string>(), default);
+            }
+            else
+            {
+                if (Refuse(stack, byClick, kind: row.Kind) is { } core) return core;                  // a stack of the kind core, by its row
+                var wanted = baseVersion ?? row.CurrentVersion;
+                basis = wanted is { } n ? await stacks.VersionAsync(tx, row.Id, n, ct) : null;
+            }
         }
         if (basis is null) return Error.Conflict("no_baseline", "This stack has no version that runs yet.");
         var (check, images, error) = await CheckFileAsync(stack, composeText, basis.Env, ct);
@@ -99,14 +108,21 @@ public sealed partial class DeployDesk
     /// What the form comes to as text: the file of the version the edit starts from with the touched fields changed (<see cref="ComposeModel.Apply"/>). A wrong field answers with the names the form gives its fields (<c>s0_image</c>: the first service, its image),
     /// every wrong one at once (FORM-02). A file that the form cannot hold is <c>text_only</c>.
     /// </summary>
-    public async Task<Result<string>> FormToTextAsync(string stack, int? baseVersion, IReadOnlyList<ServiceEdit> edits, CancellationToken ct)
+    public async Task<Result<string>> FormToTextAsync(string stack, int? baseVersion, IReadOnlyList<ServiceEdit> edits, CancellationToken ct, DockerApp.Versions.Unkept? unkept = null)
     {
         StackVersion? basis;
         await using (var tx = await SqlTx.BeginAsync(db, ct))
         {
-            if (await stacks.FindAsync(tx, stack, ct) is not { } row) return Error.NotFound();
-            var wanted = baseVersion ?? row.CurrentVersion;
-            basis = wanted is { } n ? await stacks.VersionAsync(tx, row.Id, n, ct) : null;
+            if (await stacks.FindAsync(tx, stack, ct) is not { } row)
+            {
+                if (unkept is null) return Error.NotFound();
+                basis = new StackVersion(Guid.Empty, Guid.Empty, 0, unkept.Compose, unkept.Env, "", "adopt", "", null, new Dictionary<string, string>(), default);
+            }
+            else
+            {
+                var wanted = baseVersion ?? row.CurrentVersion;
+                basis = wanted is { } n ? await stacks.VersionAsync(tx, row.Id, n, ct) : null;
+            }
         }
         if (basis is null) return Error.Conflict("no_baseline", "This stack has no version that runs yet.");
         if (ComposeModel.Parse(basis.Compose).Model is not { } model) return Error.Conflict("text_only", "This file can only be edited as text.");

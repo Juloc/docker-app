@@ -136,7 +136,6 @@ public static class ContainerBodies
         if (p.Details?.CreatedAt is { } created && MachineBuild.Time(created) is { } madeAt) lines.Add(Kv("container.created", new AgoText(madeAt)));
         lines.Add(Kv("container.restarts", new Text(N(c.Restarts))));
         if (!c.Running && c.State == "exited") lines.Add(Kv("container.exit", new Text(N(c.ExitCode))));
-        if (PortsText(c.Ports) is { Length: > 0 } ports) lines.Add(Kv("container.ports", Mono(ports)));
         foreach (var v in p.Volumes)
             lines.Add(Kv("container.volume", new El(Tag.Span, new Text(v.Name), new Text(" · "), new Written((ref Html h) => v.Size >= 0 ? Fmt.Bytes(ref h, v.Size) : "–"))));
         var card = new List<IComponent> { KitParts.Title(new T("container.facts")) };

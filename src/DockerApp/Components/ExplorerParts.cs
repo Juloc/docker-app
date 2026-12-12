@@ -119,11 +119,17 @@ public sealed class FactList(IReadOnlyList<(string KeyKey, IComponent Value)> fa
 /// <summary>What the explorer tables of the app share: the bar's head, the foot, the sort and the address of a list.</summary>
 public static class Explorer
 {
-    /// <summary>The address of a list with the words that stay in it (a null or empty value is left out).</summary>
+    /// <summary>
+    /// The address of a list with the words that stay in it (a null or empty value is left out). <paramref name="path"/> may already carry a query (<c>/stacks?open=demo</c>): its words stay, except one the pairs name again, and the
+    /// result has exactly one <c>?</c> (user test F16: gluing <c>?sheet=</c> onto it made an address with two).
+    /// </summary>
     public static string Address(string path, params (string Name, string? Value)[] pairs)
     {
-        var parts = pairs.Where(p => !string.IsNullOrEmpty(p.Value)).Select(p => p.Name + "=" + Uri.EscapeDataString(p.Value!)).ToList();
-        return parts.Count == 0 ? path : path + "?" + string.Join('&', parts);
+        var q = path.IndexOf('?');
+        var basePath = q < 0 ? path : path[..q];
+        var parts = q < 0 ? [] : path[(q + 1)..].Split('&', StringSplitOptions.RemoveEmptyEntries).Where(w => !pairs.Any(p => w.StartsWith(p.Name + "=", StringComparison.Ordinal))).ToList();
+        parts.AddRange(pairs.Where(p => !string.IsNullOrEmpty(p.Value)).Select(p => p.Name + "=" + Uri.EscapeDataString(p.Value!)));
+        return parts.Count == 0 ? basePath : basePath + "?" + string.Join('&', parts);
     }
 
     /// <summary>The content of the one bar of the table (C4): the search, which asks and keeps the filter and the sort, and the chips.</summary>

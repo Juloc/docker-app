@@ -67,6 +67,8 @@ public sealed class MachineSnapshot(DockerAccess docker, CatalogFile catalog, Ti
         try
         {
             var list = await docker.ContainersAsync(ct);
+            // one more try before the page says "Docker does not answer": a single slow answer of a busy machine is no outage (user test F20)
+            if (!list.Ok && list.Code is "unreachable" or "busy") { await Task.Delay(700, ct); list = await docker.ContainersAsync(ct); }
             if (!list.Ok) { _current = _current with { Error = list.Code }; return; }
             var version = await docker.VersionAsync(ct);
             _current = MachineBuild.Build(list.Value!, version.Value, catalog.Read(), time.GetUtcNow()) with { Storage = _storage };
