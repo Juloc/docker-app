@@ -4,7 +4,7 @@ using DockerApp.Stacks;
 namespace DockerApp.Machine;
 
 /// <summary>One stack as a row of a table (<c>Own</c>: it is the app's own stack, which can be restarted but never stopped or taken down): its kind, tag, containers, what it takes, the newer version the catalog knows and the address, when known. All of it is read from memory and from the app's own table of stacks.</summary>
-public sealed record StackLine(string Name, string Kind, StackTag Tag, int Running, int Total, double Cpu, long Mem, string? Update, string? Address, bool Adopted, bool Protected, IReadOnlyList<StackKid>? Kids = null, string? Hint = null, bool Own = false, StackFoot? Foot = null)
+public sealed record StackLine(string Name, string Kind, StackTag Tag, int Running, int Total, double Cpu, long Mem, string? Update, string? Address, bool Adopted, bool Protected, IReadOnlyList<StackKid>? Kids = null, string? Hint = null, bool Own = false, StackFoot? Foot = null, bool TakeIn = false)
 {
     /// <summary>The restart, start and stop buttons of a row: not for the core's and the app's own stacks (their actions are refused) and not for the family's loose containers (they are no Compose project).</summary>
     public bool CanAct => !Protected && Name != StackMath.Apps;

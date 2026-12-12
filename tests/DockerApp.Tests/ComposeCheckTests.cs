@@ -180,6 +180,66 @@ public class ComposeCheckTests
         Assert.Empty(Codes(new Dictionary<string, object?> { ["services"] = F(("web", F(("image", "x:1"), ("networks", F(("own", F(("aliases", new[] { "web" })))))))), ["networks"] = F(("own", F())) }));    // an alias on a network of the stack itself is fine
     }
 
+    private static Dictionary<string, object?> Joins(string network, object? attach = null) => new()
+    {
+        ["services"] = F(("web", F(("image", "x:1"), ("networks", F((network, attach)))))),
+        ["networks"] = F((network, F(("name", network), ("external", true)))),
+    };
+
+    [Fact]
+    public void Joining_a_named_external_network_is_granted_by_exactly_its_name_and_nothing_else_lets_it_through()
+    {
+        // the network of a core stack: refused as two findings, both ask for the same one grant (decision 118)
+        var reserved = new[] { "caddy" };
+        var refused = Check(Joins("caddy_lan"), reserved: reserved);
+        Assert.Equal(["caddy_lan:external_not_allowed", "caddy_lan:network_of_reserved"], refused.Refusals.Select(f => f.Code));
+        Assert.All(refused.Refusals, f => Assert.Equal(new StackException("network", "caddy_lan"), f.Needs));
+        Assert.Equal("caddy", ComposeCheck.ReservedOwner("caddy_lan", new HashSet<string>(reserved)));
+        // the grant lets exactly that network through and lists it as allowed
+        var granted = Check(Joins("caddy_lan"), reserved: reserved, allow: [new("network", "caddy_lan")]);
+        Assert.True(granted.Ok);
+        Assert.Equal(["caddy_lan:external_not_allowed", "caddy_lan:network_of_reserved"], granted.Allowed.Select(f => f.Code));
+        // another network, or the grant of another kind, does not
+        Assert.Equal(["caddy_other:external_not_allowed", "caddy_other:network_of_reserved"], Codes(Joins("caddy_other"), reserved: reserved, allow: [new("network", "caddy_lan")]));
+        Assert.Equal(["caddy_lan:external_not_allowed", "caddy_lan:network_of_reserved"], Codes(Joins("caddy_lan"), reserved: reserved, allow: [.. EveryGrant, new("container_name", "caddy_lan")]));
+        // an external network of no core stack needs the grant too (it is not on the list)
+        Assert.Equal(["lan:external_not_allowed"], Codes(Joins("lan")));
+        Assert.Empty(Codes(Joins("lan"), allow: [new("network", "lan")]));
+    }
+
+    [Fact]
+    public void An_alias_or_an_address_on_a_granted_network_the_special_networks_and_the_docker_apps_own_stay_refused()
+    {
+        var all = new StackException[] { new("network", "lan"), new("network", "host"), new("network", "none"), new("network", "bridge"), new("network", "default"), new("network", "docker-app"), new("network", "docker-app_default"), new("network", "docker-app-db") };
+        foreach (var (field, value) in new (string, object)[] { ("aliases", new[] { "julos" }), ("ipv4_address", "10.0.0.5"), ("ipv6_address", "fd00::5"), ("link_local_ips", new[] { "169.254.0.1" }) })
+            Assert.Equal(["web:external_network_attach"], Codes(Joins("lan", F((field, value))), allow: all));
+        foreach (var name in new[] { "host", "none", "bridge", "default" })
+        {
+            Assert.Contains(Codes(Joins(name), allow: all), c => c.EndsWith(":network_name"));
+            Assert.All(Check(Joins(name), allow: all).Refusals, f => Assert.Null(f.Needs));
+        }
+        foreach (var own in new[] { "docker-app", "docker-app_default", "docker-app-db" })
+        {
+            var result = Check(Joins(own), reserved: ["docker-app"], allow: all);
+            Assert.False(result.Ok, own);
+            Assert.All(result.Refusals, f => Assert.Null(f.Needs));                      // nothing to ask for: no exception exists
+            Assert.False(ComposeCheck.NetworkGrantable(own));
+        }
+        Assert.True(ComposeCheck.NetworkGrantable("caddy_lan"));
+        Assert.False(ComposeCheck.NetworkGrantable("default"));
+    }
+
+    [Fact]
+    public void A_network_exception_checks_itself_like_the_others()
+    {
+        Assert.Null(new NewException("web", "network", "caddy_lan", "", false, false, "").Check());
+        Assert.NotNull(new NewException("web", "network", "host", "", false, false, "").Check());
+        Assert.NotNull(new NewException("web", "network", "docker-app_default", "", false, false, "").Check());
+        Assert.NotNull(new NewException("web", "network", "a b", "", false, false, "").Check());
+        Assert.NotNull(new NewException("web", "network", "lan", "", true, false, "").Check());                // read only belongs to a folder
+        Assert.Equal(new StackException("network", "lan"), new NewException("web", "network", "lan", "", false, false, "").Grant());
+    }
+
     [Fact]
     public void Published_ports_below_1024_and_the_reserved_ones_are_refused_and_a_port_on_every_interface_is_a_warning()
     {

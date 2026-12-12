@@ -24,6 +24,7 @@ public readonly record struct Asker(bool Person, bool Confirmed = false)
 /// code <c>self_update_by_core_program</c>), because the app cannot bring itself back.</item>
 /// <item>A core stack (<see cref="Standing.Core"/>): a person's stop, down, pause, remove, update and forget need one confirmation (<c>confirm_core</c>); start, restart, pull and unpause do not.</item>
 /// <item>Every other stack: no question, except <c>down</c> (it removes the containers), which always needs the confirmation (<c>confirm_down</c>).</item>
+/// <item>Taking a stack into the store (<c>take_over</c>, decision 117): a person's click after one question (<c>confirm_take_over</c>), the core too; never the app itself (<c>self_stop</c>), never a tool (<c>protected</c> for the core, <c>confirm_take_over</c> for others).</item>
 /// <item>A tool (not a person's click) keeps today's rule: core and self are refused (<c>protected</c>), and it cannot confirm a <c>down</c>.</item>
 /// </list>
 /// Whether the app can tell which container is its own is not decided here: that stays fail closed in the access layer (<c>self_unknown</c>).
@@ -31,10 +32,10 @@ public readonly record struct Asker(bool Person, bool Confirmed = false)
 public static class Guard
 {
     /// <summary>The verbs of the guard: the ones of an action (<c>start</c>, <c>stop</c>, <c>restart</c>, <c>pause</c>, <c>unpause</c>) and of the stack calls (<c>pull</c>, <c>update</c>, <c>down</c>, <c>remove</c>).</summary>
-    public static readonly string[] Verbs = ["start", "stop", "restart", "pause", "unpause", "pull", "update", "down", "remove", "forget"];
+    public static readonly string[] Verbs = ["start", "stop", "restart", "pause", "unpause", "pull", "update", "down", "remove", "forget", "take_over"];
 
     private static readonly string[] CoreAsks = ["stop", "down", "pause", "remove", "update", "forget"];
-    private static readonly string[] SelfRefuses = ["stop", "down", "pause", "remove", "forget"];
+    private static readonly string[] SelfRefuses = ["stop", "down", "pause", "remove", "forget", "take_over"];
 
     /// <summary>The standing of a container (its name and its Compose project) given the protected names and the names of the app's own container and project (null: not known).</summary>
     public static Standing StandingOf(IReadOnlySet<string> protectedNames, IReadOnlySet<string>? own, string name, string? stack) =>
@@ -56,9 +57,11 @@ public static class Guard
                 if (verb == "update") return "self_update_by_core_program";
                 return SelfRefuses.Contains(verb) ? "self_stop" : null;
             case Standing.Core:
+                if (verb == "take_over") return by.Confirmed ? null : "confirm_take_over";             // the same one question for the core as for any other stack (decision 117)
                 return CoreAsks.Contains(verb) && !by.Confirmed ? "confirm_core" : null;
             default:
                 if (verb == "forget") return by.Person && by.Confirmed ? null : "confirm_forget";
+                if (verb == "take_over") return by.Person && by.Confirmed ? null : "confirm_take_over";
                 return verb == "down" && !(by.Person && by.Confirmed) ? "confirm_down" : null;
         }
     }
@@ -70,5 +73,5 @@ public static class Guard
     public static string? TerminalRefusal(Standing standing, bool person) => standing == Standing.Self || standing == Standing.Core && !person ? "protected" : null;
 
     /// <summary>Whether a code is one that asks a question (the caller shows the page and calls again with <see cref="Asker.Confirmed"/>).</summary>
-    public static bool IsQuestion(string? code) => code is "confirm_core" or "confirm_down" or "confirm_forget";
+    public static bool IsQuestion(string? code) => code is "confirm_core" or "confirm_down" or "confirm_forget" or "confirm_take_over";
 }

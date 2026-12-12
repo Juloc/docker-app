@@ -75,6 +75,15 @@ public class StackRulesTests
     }
 
     [Fact]
+    public void Taking_into_the_store_is_offered_as_a_link_only_where_the_line_says_so_and_never_to_a_reader()
+    {
+        Assert.DoesNotContain(StackRules.StackActions(Line("remote"), true), a => a.Act == RowAct.TakeIn);
+        Assert.Equal(ActMode.Link, Of(StackRules.StackActions(Line("remote") with { TakeIn = true }, true), RowAct.TakeIn).Mode);
+        Assert.Equal(ActMode.Link, Of(StackRules.StackActions(Line("caddy", "core", prot: true) with { TakeIn = true }, true), RowAct.TakeIn).Mode);
+        Assert.DoesNotContain(StackRules.StackActions(Line("remote") with { TakeIn = true }, false), a => a.Act == RowAct.TakeIn);
+    }
+
+    [Fact]
     public void An_update_that_is_known_is_posted_and_a_stopped_stack_offers_start()
     {
         Assert.Equal(ActMode.Post, Of(StackRules.StackActions(Line("a", update: "2"), true), RowAct.Update).Mode);
