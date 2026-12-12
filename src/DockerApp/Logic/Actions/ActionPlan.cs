@@ -125,6 +125,6 @@ public static class ActionPlan
     }
 
     /// <summary>A word for the outcome of a refusal or a failure, from a closed set (the page chooses its text from it).</summary>
-    public static string Word(string code) => code is "protected" or "not_found" or "busy" or "unreachable" or "timeout" or "cancelled" or "refused" or "bad_answer" or "api_too_old" or "unhealthy" or "failed" or "self_unknown" or "ok"
+    public static string Word(string code) => code is "protected" or "not_found" or "busy" or "unreachable" or "timeout" or "cancelled" or "refused" or "bad_answer" or "api_too_old" or "unhealthy" or "failed" or "self_unknown" or "self_stop" or "confirm_core" or "confirm_down" or "confirm_forget" or "ok"
         or "container_running" or "in_use" or "predefined" or "name_taken" or "not_running" or "disk_full" or "no_backup_dir" or "copy_failed" or "restore_failed" or "exists" or "expired" or "no_tag" ? code : "other";
 }

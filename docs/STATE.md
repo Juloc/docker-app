@@ -83,6 +83,14 @@ Version **0.2.0-dev.10** on `dev` (base 2.0.0-dev.59, graphite accent). Work not
 - Pictures: `SHOTS_LOCALE=de-DE SHOTS_WAIT=25 SHOTS_WARM=20 dev/cloud-shots.sh <folder> /schedules <schedule page> /networks`; the six schedules and their runs are in `scripts/walkthrough-seed.sql` (times computed from now), the pages in `scripts/walkthrough-pages.txt`.
 - Not checked: a real Docker (a real restart or clean-up at night, a long update through the guard), a real change of the clocks on the server (only the pure rule is tested), the right-click and "⋯" menus with script, a person who may only read (the app has no such role; markup only), widths between 640 and 1200 px, `base/tools/check.sh` (no browser for its walkthrough here), the zone setting of the base (only UTC was run).
 
+## All stacks without an adopt step (branch `all-stacks`, 11 Dec; decisions 100 to 104)
+
+- Guard (`Logic/Machine/Guard.cs`): a person's click on the core asks once (`confirm_core`), on the app itself only restart; down and forget always ask; tools keep `protected`. A question comes back before a job is made.
+- `list_stacks` lists every Compose project with kept, state, files and `reach` (`kept`, `in_place`, `engine_only`). In place needs an import root with equal paths, for example `DOCKER_IMPORT_ROOTS=/opt/stacks=/opt/stacks`.
+- Services (no tool): `PullStack`, `DownStack`, `UpdateStackByPerson`, `ForgetStack`, input `StackCallInput(Stack, Confirmed)`; `StartAction` has `Confirmed`. `AdoptDesk.TakeOverForEditAsync` is for the edit path.
+- Waiting for the UI (not built): the question page for `confirm_core`, `confirm_down` and `confirm_forget`; buttons for core stacks (the pages still hide them via `Shielded`); pull, update, down and forget buttons on a stack page; reach and kept in the stacks list; a message for `file_unreachable`; the first-edit call of `TakeOverForEditAsync`.
+- Not changed: volumes, networks and clean-up still refuse the core.
+
 ## Open
 
 - The owner adopts the stacks (one by one, or with "Alle übernehmen").

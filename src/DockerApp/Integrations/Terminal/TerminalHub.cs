@@ -52,7 +52,7 @@ public sealed class TerminalHub(DockerAccess docker, TerminalStore store, Npgsql
                 return (Info(own, resumed: true), null);
             }
             if (Open >= limits.MaxSessions) return (null, "limit");
-            var opened = await docker.OpenTerminalAsync(container, ct);
+            var opened = await docker.OpenTerminalAsync(container, ct, who.Kind == "person");
             if (!opened.Ok) return (null, opened.Code);
             var o = opened.Value!;
             var now = time.GetUtcNow();

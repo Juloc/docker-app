@@ -254,21 +254,26 @@ public class TerminalTests
     }
 
     [Fact]
-    public async Task A_protected_a_stopped_an_own_a_hidden_and_an_unknown_container_have_no_terminal_for_a_person_and_for_an_AI()
+    public async Task An_own_a_stopped_a_hidden_and_an_unknown_container_have_no_terminal_for_a_person_and_for_an_AI_and_the_core_has_none_for_an_AI()
     {
         await using var w = await World.StartAsync();
         await w.FreeAsync("open_terminal");
         foreach (var (name, status, code) in new[] { ("caddy-caddy-1", HttpStatusCode.Forbidden, "terminal_protected"), ("docker-app-app-1", HttpStatusCode.Forbidden, "terminal_protected"),
                      ("shop-api-1", HttpStatusCode.Conflict, "terminal_not_running"), ("hand-made", HttpStatusCode.NotFound, "not_found"), ("nothing-here", HttpStatusCode.NotFound, "not_found"), ("bad name;x", HttpStatusCode.NotFound, "not_found") })
         {
-            var (got, body) = await w.BrowserAsync(HttpMethod.Post, "/api/terminal/open", new { name });
-            Assert.Equal((status, code), (got, body.GetProperty("error").GetString()));
+            if (name != "caddy-caddy-1")                                                             // the core's is closed to an AI only (decision 100)
+            {
+                var (got, body) = await w.BrowserAsync(HttpMethod.Post, "/api/terminal/open", new { name });
+                Assert.Equal((status, code), (got, body.GetProperty("error").GetString()));
+            }
             var (error, text) = await w.ToolAsync("open_terminal", new { name });
             Assert.True(error, name);
             Assert.Contains(code, text);
         }
         Assert.Empty(w.Engine.Execs());                                                              // nothing was made in any of them
         Assert.Empty(await w.HistoryAsync("terminal."));
+        await w.OpenAsync("caddy-caddy-1");                                                          // a person in the browser may open one in the core
+        Assert.Single(w.Engine.Execs());
     }
 
     [Fact]
@@ -467,7 +472,7 @@ public class TerminalTests
         Assert.Equal("terminal", page.Headers.GetValues("X-Base-Workspace").Single());
         Assert.Contains("<dk-terminal", Html(page));
 
-        Assert.DoesNotContain("<dk-terminal", Html(await Get("/containers/caddy-caddy-1/terminal")));   // refused: a notice, no screen
+        Assert.DoesNotContain("<dk-terminal", Html(await Get("/containers/docker-app-app-1/terminal")));   // the app itself: refused, a notice, no screen (the core's is open to a person)
         Assert.Equal(HttpStatusCode.NotFound, (await Get("/containers/no-such-1/terminal")).StatusCode);
 
         Assert.Contains("/containers/demo-web-1/terminal", Html(await Get("/containers/demo-web-1")));   // the tab
