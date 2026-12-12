@@ -212,7 +212,7 @@ public class CopyTests
         Assert.True(engine.HasContainer("demo-db-1"));
 
         var protectedOne = await RunAsync(kit, owner.Token, Service<RemoveContainer>(kit), new ContainerInput("caddy-caddy-1"));
-        Assert.NotEqual("ok", (await WaitAsync(kit, protectedOne.Value.Id)).Outcome);
+        Assert.Equal("confirm_core", protectedOne.Error!.Code);                                      // the core asks first (decision 100): no job, nothing removed
         Assert.True(engine.HasContainer("caddy-caddy-1"));
 
         var stopped = await RunAsync(kit, owner.Token, Service<RemoveContainer>(kit), new ContainerInput("shop-api-1"));
