@@ -156,7 +156,14 @@ public class StackRulesTests
     [InlineData("/stacks?f=running", "/stacks?f=running")]
     [InlineData("/stacks", "/stacks")]
     [InlineData("//evil.example/stacks", "/stacks")]
-    [InlineData("/containers", "/stacks")]
+    [InlineData("/containers", "/containers")]                    // a container's sheet also opens on the containers list (C3)
+    [InlineData("/containers?f=running&sort=cpu", "/containers?f=running&sort=cpu")]
+    [InlineData("/containersx", "/stacks")]
+    [InlineData("/stacks/demo", "/stacks/demo")]                  // a stack's page: its overview is a place actions come back to (C11)
+    [InlineData("/stacks/demo?sheet=c%3Ademo-web-1", "/stacks/demo?sheet=c%3Ademo-web-1")]
+    [InlineData("/stacks/demo/edit", "/stacks")]
+    [InlineData("/stacks/bad%20name", "/stacks")]
+    [InlineData("/stacks//evil.example", "/stacks")]
     [InlineData("https://evil.example", "/stacks")]
     [InlineData(null, "/stacks")]
     public void A_part_is_given_back_only_an_address_of_the_list(string? here, string expected) => Assert.Equal(expected, StacksPage.SafeHere(here));
