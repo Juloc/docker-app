@@ -38,12 +38,14 @@ public static class ListBuild
     private static List<UserOf> UsersOfImage(MachineView view, string imageId) =>
         [.. view.Stacks.SelectMany(s => s.Containers.Where(c => c.ImageId == imageId).Select(c => new UserOf(c.Name, s.Name))).OrderBy(u => u.Container, StringComparer.Ordinal)];
 
+    private static readonly StringComparer Natural = StringComparer.Create(System.Globalization.CultureInfo.InvariantCulture, System.Globalization.CompareOptions.NumericOrdering);
+
     public static ImagesView Images(MachineView view, string? query)
     {
         if (view.Storage?.ImageList is not { } images) return ImagesView.NotRead with { Error = view.Error ?? "not_read" };
         var lines = images.Select(i => new ImageLine(i, UsersOfImage(view, i.Id), i.Tags.Count == 0))
             .Where(l => Matches(string.Join(' ', l.Image.Tags) + " " + l.Image.Id + " " + string.Join(' ', l.Image.Fingerprints), query))
-            .OrderBy(l => l.Dangling ? 1 : 0).ThenBy(l => l.Image.Tags.FirstOrDefault() ?? l.Image.Id, StringComparer.Ordinal).ToList();
+            .OrderBy(l => l.Dangling ? 1 : 0).ThenBy(l => l.Image.Tags.FirstOrDefault() ?? l.Image.Id, Natural).ToList();   // demo:2 before demo:10 (F21)
         return new ImagesView(view.Error, view.Storage.At, lines, images.Count, images.Sum(i => i.Size), images.Count(i => i.Tags.Count == 0));
     }
 
