@@ -298,7 +298,7 @@ public static class StacksMarkup
     {
         var n = Esc(s.Name);
         h.Open(Tag.Div); h.Class("stk-foot"); h.Set(Attr.Role, "row");
-        h.Open(Tag.Span); h.Class("facts");
+        h.Open(Tag.Span); h.Class("stk-ff");
         if (s.Foot is { Version: { } v }) { h.Open(Tag.Span); h.Class("mut"); h.T("sk.foot.version"); h.Close(Tag.Span); h.Text(" " + N(v)); }
         else if (s.Name != StackMath.Apps) { h.T("stack.not_adopted"); }
         if (s.Foot is { Volumes: > 0 } f) { h.Open(Tag.Span); h.Class("sep"); h.Text("·"); h.Close(Tag.Span); h.Open(Tag.Span); h.Class("mut"); h.T("sk.foot.volumes"); h.Close(Tag.Span); h.Text(" " + N(f.Volumes)); if (f.VolumeBytes > 0) { h.Text(" · "); h.Text(Fmt.Bytes(ref h, f.VolumeBytes)); } }
