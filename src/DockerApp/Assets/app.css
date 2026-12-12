@@ -657,7 +657,7 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 @media (max-width: 639px) {
   .stk-qa { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 0 10px; }
   .stk-qa .btn { flex: none; min-height: 32px; padding: 0 12px; font-size: 12.5px; white-space: nowrap; }
-  .action-bar.action-pill { display: none; }
+  body:has(.stk-qa) .action-bar.action-pill { display: none; }   /* only the stacks page: its three places are the row above; every other page keeps its own buttons (F19) */
 }
 .stk-sheet .sheet-head { display: flex; align-items: center; gap: 10px; }
 .stk-sheet .sheet-head > .btn.icon-only { position: static; flex: none; width: 36px; height: 36px; min-height: 0; padding: 0; margin: 0 0 0 auto; box-shadow: none !important; background: transparent !important; border-radius: 50%; text-decoration: none; }
