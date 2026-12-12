@@ -608,13 +608,27 @@ public class InstallTests(SharedServer server)
         Assert.True(Read(",\"system\":true").IsSystem("julos"));                                                // no install block: a system app all the same
         Assert.True(Read(",\"system\":true" + block).IsSystem("julos"));
         Assert.Equal(CatalogState.Ok, Read(",\"system\":false").State);
-        Assert.False(Read(",\"system\":false").IsSystem("julos"));
-        Assert.False(Read("").IsSystem("julos"));                                                                // absent means false
+        Assert.False(Read(",\"system\":false").IsMarked("julos"));
+        Assert.False(Read("").IsMarked("julos"));                                                                // absent means false
+        Assert.True(Read("").IsSystem("julos"));                                                                 // ... but the fixed names are system apps for the refusals all the same
+        Assert.False(Read("").IsSystem("todo"));
         Assert.Single(Read(",\"system\":true" + block).Installs);
         foreach (var bad in new[] { ",\"system\":\"yes\"", ",\"system\":1", ",\"system\":null", ",\"system\":true,\"system\":true" })
             Assert.Equal(CatalogState.Refused, Read(bad).State);
         Assert.Equal(CatalogState.Refused, Read(block.Replace("\"port\":80", "\"port\":80,\"typo\":1")).State);     // an unknown key of the install block still refuses the catalog
         Assert.Equal(CatalogState.Refused, Read(",\"system\":true" + block.Replace("\"port\":80", "\"port\":80,\"system\":true")).State);   // the mark is not part of the install block
+    }
+
+    [Fact]
+    public async Task A_catalog_that_cannot_be_read_does_not_open_the_way_to_remove_a_system_app()
+    {
+        await using var rig = await StartAsync("this is not json");
+        Assert.Equal(CatalogState.Refused, rig.Kit.App.Services.GetRequiredService<CatalogFile>().Read().State);
+        Assert.Equal("system_app", (await rig.Desk.UninstallAsync(rig.Person, null, "caddy", default)).Error!.Code);
+        Assert.Equal("system_app", (await rig.DoorAsync<DoorUninstall, AppName, InstallStarted>(new AppName("ai"))).Error!.Code);
+        Assert.Equal("system_app", (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest("docker-app", null, null, null, false, null, null, true), true, default)).Error!.Code);
+        Assert.Empty(rig.Compose.Commands());
+        Assert.Null(rig.Desk.Running);
     }
 
     [Fact]

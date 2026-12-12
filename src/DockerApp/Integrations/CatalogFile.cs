@@ -22,7 +22,14 @@ public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersio
     /// <summary>The apps the catalog marks <c>system</c> (decision 106), with or without an install block: they are updated, never removed or reinstalled.</summary>
     public IReadOnlySet<string> SystemApps { get; } = SystemList ?? new HashSet<string>();
 
-    public bool IsSystem(string app) => SystemApps.Contains(app);
+    /// <summary>The apps that are system apps whatever the catalog says (decision 106): a catalog that is missing or refused must not open the way to remove the machine's own system.</summary>
+    public static readonly IReadOnlySet<string> FallbackSystemApps = new HashSet<string>(["julos", "docker-app", "caddy", "ai"], StringComparer.Ordinal);
+
+    /// <summary>The mark of the catalog, for the list.</summary>
+    public bool IsMarked(string app) => SystemApps.Contains(app);
+
+    /// <summary>For the refusals (uninstall, reinstall): marked by the catalog or one of the fixed names.</summary>
+    public bool IsSystem(string app) => SystemApps.Contains(app) || FallbackSystemApps.Contains(app);
 
     public CatalogInstall? InstallOf(string app) => Installs.FirstOrDefault(i => i.AppId == app);
 
