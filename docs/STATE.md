@@ -1,6 +1,6 @@
 # State: hand-over
 
-Version **0.2.0-dev.11** on `dev` (base 2.0.0-dev.59, graphite accent). Work notes and decisions live in `docs/`; this page is the start of the next session.
+Version **0.2.0-dev.12** on `dev` (base 2.0.0-dev.59, graphite accent). Work notes and decisions live in `docs/`; this page is the start of the next session.
 
 ## Stacks UI (branch `stacks-ui`, owner's mockup of 11 Dec 2026)
 
