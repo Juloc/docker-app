@@ -142,7 +142,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
     {
         // Compose is one of the four tabs of the stack's page; its own two ways (the form, the text) are a small switch, and Env is a tab of the stack's page
         var tabs = new Tabs("edit.tabs", new NavLink("/stacks/" + _name + "/edit", "edit.tab_form", Current: _tab == "form"), new NavLink("/stacks/" + _name + "/edit?tab=text", "edit.tab_text", Current: _tab == "text")) { Small = true };
-        var cancel = new LinkButton("/stacks/" + _name + "?tab=versions", "common.cancel", ButtonKind.Quiet) { IconName = "x" };
+        var cancel = new LinkButton("/stacks/" + _name, "common.cancel", ButtonKind.Quiet) { IconName = "x" };
         if (_tab == "env")
         {
             if (_unkeptEnv) { _pill = [cancel]; return new El(Tag.Div, new EmptyState(Ic.Key, "env.unkept", "env.unkept.text")).Class("stack"); }
@@ -194,7 +194,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
 
     public override void Define(PageBody page)
     {
-        if (_preview is null) page.TitleOf(_name).WithoutHead(); else page.TitleOf(_name).Sub(_preview is null ? "edit.sub" : "edit.review_sub").Back(_preview is null ? "/stacks/" + _name + "?tab=versions" : "/stacks/" + _name + "/edit");
+        if (_preview is null) page.TitleOf(_name).WithoutHead(); else page.TitleOf(_name).Sub(_preview is null ? "edit.sub" : "edit.review_sub").Back(_preview is null ? "/stacks/" + _name : "/stacks/" + _name + "/edit");
         if (_preview is null) page.Add(new Raw((ref Html h) => StacksMarkup.Header(ref h, _name, _head, true, _tab == "env" ? "env" : "compose")));
         page.Add(new ProblemNotice(Form.Problem));
         if (_saved is { } s) page.Add(new Notice("danger", new TWith("edit.saved_not_started", "n", s.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)), new Text(" "), new T("err." + s.DeployError)));

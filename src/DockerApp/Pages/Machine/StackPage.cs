@@ -22,7 +22,9 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
     private StackLine? _head;
     private HistoryPageView? _history;
     private VersionList? _versions;
-    private string _tab = "versions";
+    private string _tab = "overview";
+    private ListCtx _ctx = null!;
+    private (string Verb, bool Ok, string? Job, string Name)? _ran;
     private bool _canWrite;
     private string _name = "";
     private Guid? _openVersion;
@@ -32,10 +34,13 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         _name = c.Route("name") ?? "";
         _canWrite = c.Allows("docker.write");
         var asked = c.Query("tab");
-        // what was the overview, the exceptions and the settings tab is Compose and Env now (the editor's pages)
-        if (_canWrite && asked is null or "compose" or "overview" or "exceptions") { c.Redirect("/stacks/" + Uri.EscapeDataString(_name) + "/edit" + (asked == "exceptions" ? "#exceptions" : "")); return; }
+        // Compose and Env are the editor's pages; the old tabs "overview" (the file) and "exceptions" lead there for a person who may write
+        if (_canWrite && asked is "compose" or "exceptions") { c.Redirect("/stacks/" + Uri.EscapeDataString(_name) + "/edit" + (asked == "exceptions" ? "#exceptions" : "")); return; }
         if (_canWrite && asked == "env") { c.Redirect("/stacks/" + Uri.EscapeDataString(_name) + "/edit?tab=env"); return; }
-        _tab = asked == "history" ? "history" : "versions";
+        _tab = asked is "history" or "versions" ? asked : "overview";
+        _ran = StacksPage.ReadNote(c);
+        _sheet = c.Query("sheet");
+        _ctx = StacksPage.Ctx(c, "/stacks/" + Uri.EscapeDataString(_name), new HashSet<string>());
         if (_tab == "versions")
         {
             var listed = await c.Run(readVersions, new StackName(_name));
@@ -54,6 +59,12 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         // the kind and the version come from the same row as on the list, so the tag is the same word (StackRules)
         var kept = await c.Run(readVersions, new StackName(_name));
         _head = kept.Ok ? heads.Of(_name, kept.Value.Kind, kept.Value.Current) : heads.Of(_name, null, null);
+        if (_tab == "overview")
+        {
+            // a kept stack has a page even when nothing of it runs; a stack that is neither kept nor shown is not found
+            if (!kept.Ok && _head is null) { c.Fail(kept.Error!); return; }
+            return;
+        }
         var lines = await c.Run(readHistory, new HistoryIn(null, _name, c.Query("c"), 20));
         if (!lines.Ok) { c.Fail(lines.Error!); return; }
         _history = lines.Value;
@@ -105,11 +116,23 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
     public static string Noted(string here, string verb, string? job, bool ok, string name) =>
         Explorer.Address(here, ("ran", verb), ("res", ok ? "ok" : "failed"), ("job", job), ("stack", name));
 
+    private (StackLine Line, StackKid? Kid)? FindSheet() => _head is null ? null : StacksPage.FindSheet([_head], _sheet);
+
+    private string? _sheet;
+
     public override void Define(PageBody page)
     {
         page.TitleOf(_name == StackMath.Apps ? "Apps" : _name).WithoutHead();
         page.Add(new ProblemNotice(Form.Problem));
+        if (_ran is { } ran) page.Add(StacksPage.NoteView(ran));
         page.Add(new Raw((ref Html h) => StacksMarkup.Header(ref h, _name, _head, _canWrite, _tab)));
+        if (_tab == "overview")
+        {
+            if (_head is null || _head.Total == 0) { page.Add(new EmptyState(Ic.Search, "stack.overview.none", "stack.overview.none.text")); return; }
+            page.Add(new Raw((ref Html h) => StacksMarkup.Overview(ref h, _head, _ctx)));
+            if (FindSheet() is { } found) page.Add(new SheetView(found.Line, found.Kid, _ctx, "/stacks/" + Uri.EscapeDataString(_name)));
+            return;
+        }
         if (_tab == "versions")
         {
             if (_versions!.Rows.Count == 0) { page.Add(new EmptyState(Ic.Clock, "versions.none", _canWrite ? "versions.none.text_write" : "versions.none.text")); return; }

@@ -24,7 +24,25 @@ public sealed class StacksPage(ReadOverview read) : Page
     public static IReadOnlySet<string> ParseOpen(string? text) => (text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(50).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>An address of the list that a part was given back: only a path of this list passes (no scheme, no other page), else the plain list.</summary>
-    public static string SafeHere(string? here) => here is { Length: > 0 and < 400 } && here.StartsWith("/stacks", StringComparison.Ordinal) && (here.Length == 7 || here[7] == '?') && !here.Contains('\\') && !here.Contains("//") ? here : "/stacks";
+    public static string SafeHere(string? here)
+    {
+        if (here is not { Length: > 0 and < 400 } || !here.StartsWith("/stacks", StringComparison.Ordinal) || here.Contains('\\') || here.Contains("//")) return "/stacks";
+        if (here.Length == 7 || here[7] == '?') return here;
+        // a stack's own page ("/stacks/name", "/stacks/name?...") is a place that actions come back to as well (the overview, C11)
+        var end = here.IndexOf('?');
+        var path = here[8..(end < 0 ? here.Length : end)];
+        return here[7] == '/' && path.Length > 0 && !path.Contains('/') && EngineNames.IsPlain(Uri.UnescapeDataString(path)) ? here : "/stacks";
+    }
+
+    /// <summary>The note of an action that came back (<c>ran</c>, <c>res</c>, <c>job</c>, <c>stack</c> in the address), or null.</summary>
+    public static (string Verb, bool Ok, string? Job, string Name)? ReadNote(PageContext c) =>
+        c.Query("ran") is { Length: > 0 and < 20 } ran && c.Query("stack") is { } named && EngineNames.IsPlain(named) && Verbs.Contains(ran)
+            ? (ran, c.Query("res") == "ok", c.Query("job") is { Length: > 0 and < 40 } j && j.All(ch => char.IsAsciiLetterOrDigit(ch) || ch == '-') ? j : null, named) : null;
+
+    /// <summary>The words of that note, as the list and a stack's page write them.</summary>
+    public static IComponent NoteView((string Verb, bool Ok, string? Job, string Name) r) =>
+        new El(Tag.Div, new Notice(r.Ok ? "ok" : "danger", new TWith(r.Ok ? "stk.note.ok." + r.Verb : "stk.note.failed", "name", r.Name),
+            r.Job is { } ? new Text(" ") : new Text(""), r.Job is { } j2 ? new El(Tag.A, new T("stk.note.job")).Set(Attr.Href, "/actions/" + j2) : new Text(""))).Class("stk-note");
 
     public static ListCtx Ctx(PageContext c, string here, IReadOnlySet<string> open)
     {
@@ -64,8 +82,7 @@ public sealed class StacksPage(ReadOverview read) : Page
         _query = c.Query("q") is { Length: > 0 and <= 80 } q ? q : null;
         _open = ParseOpen(c.Query("open"));
         _sheet = c.Query("sheet");
-        if (c.Query("ran") is { Length: > 0 and < 20 } ran && c.Query("stack") is { } named && EngineNames.IsPlain(named) && Verbs.Contains(ran))
-            _ran = (ran, c.Query("res") == "ok", c.Query("job") is { Length: > 0 and < 40 } j && j.All(ch => char.IsAsciiLetterOrDigit(ch) || ch == '-') ? j : null, named);
+        _ran = ReadNote(c);
         // the chips count the stacks of the word searched, whatever the chip; so the list is the counted ones cut to the chips here, and one read serves both
         var result = await c.Run(read, new StackFilter(null, _query));
         if (!result.Ok) { c.Fail(result.Error!); return; }
@@ -82,14 +99,12 @@ public sealed class StacksPage(ReadOverview read) : Page
         return Explorer.Address("/stacks", ("f", f), ("tag", t is { } l ? StackRules.TagWord(l) : null), ("group", g), ("q", _query), ("open", _open.Count > 0 ? string.Join(',', _open.Order(StringComparer.Ordinal)) : null), ("sheet", withSheet ? _sheet : null));
     }
 
-    private static readonly string[] Verbs = ["restart", "stop", "start", "update", "pull", "down"];
+    public static readonly string[] Verbs = ["restart", "stop", "start", "update", "pull", "down"];
 
     public override void Define(PageBody page)
     {
         page.Title("stacks.title").WithoutHead();
-        if (_ran is { } r)
-            page.Add(new El(Tag.Div, new Notice(r.Ok ? "ok" : "danger", new TWith(r.Ok ? "stk.note.ok." + r.Verb : "stk.note.failed", "name", r.Name),
-                r.Job is { } job ? new Text(" ") : new Text(""), r.Job is { } j2 ? new El(Tag.A, new T("stk.note.job")).Set(Attr.Href, "/actions/" + j2) : new Text(""))).Class("stk-note"));
+        if (_ran is { } r) page.Add(NoteView(r));
         var counts = StackRules.Count(_all.Stacks);
         page.Add(new Raw((ref Html h) => Top(ref h, counts)));
         foreach (var p in OverviewBodies.Problems(_all.Error, _all.Stacks.Count > 0, _all.Catalog)) page.Add(p);

@@ -79,10 +79,10 @@ public static class StacksMarkup
                 RowAct.Pull => ("/stacks/" + n, [("do", "pull")]),
                 RowAct.Forget => ("/stacks/" + n + "/confirm/forget", null),
                 RowAct.Down => ("/stacks/" + n + "/confirm/down", null),
-                RowAct.Compose => ("/stacks/" + n, null),
-                RowAct.Env => ("/stacks/" + n + "?tab=env", null),
+                RowAct.Compose => ("/stacks/" + n + "/edit", null),
+                RowAct.Env => ("/stacks/" + n + "/edit?tab=env", null),
                 RowAct.Versions => ("/stacks/" + n + "?tab=versions", null),
-                RowAct.Exceptions => ("/stacks/" + n + "?tab=compose#exceptions", null),
+                RowAct.Exceptions => ("/stacks/" + n + "/edit#exceptions", null),
                 RowAct.Adopt => ("/adopt/" + n, null),
                 RowAct.TakeIn => ("/stacks/" + n + "/take-over", null),
                 _ => ("/stacks/" + n, null),
@@ -258,12 +258,16 @@ public static class StacksMarkup
     }
 
     /// <summary>The containers of an open stack under its row, in the same columns, with the phone's row of actions first and the foot line last.</summary>
-    public static void Kids(ref Html h, StackLine s, ListCtx c)
+    public static void Kids(ref Html h, StackLine s, ListCtx c, bool strip = true)
     {
-        h.Open(Tag.Div); h.Class("stk-pacts");
-        foreach (var a in StackRules.StackActions(s, c.CanWrite).Where(a => a.Act is RowAct.Restart or RowAct.Stop or RowAct.Start or RowAct.Update or RowAct.Compose or RowAct.Logs))
-            if (a.Act == RowAct.Restart && s.Running == 0) continue; else Act(ref h, a, s, null, "stk-pa", true, null, c.Here);
-        h.Close(Tag.Div);
+        // a stack's own overview has the stack's actions in its head, so it leaves the phone's strip out
+        if (strip)
+        {
+            h.Open(Tag.Div); h.Class("stk-pacts");
+            foreach (var a in StackRules.StackActions(s, c.CanWrite).Where(a => a.Act is RowAct.Restart or RowAct.Stop or RowAct.Start or RowAct.Update or RowAct.Compose or RowAct.Logs))
+                if (a.Act == RowAct.Restart && s.Running == 0) continue; else Act(ref h, a, s, null, "stk-pa", true, null, c.Here);
+            h.Close(Tag.Div);
+        }
         foreach (var k in s.Kids ?? []) Kid(ref h, s, k, c);
         Foot(ref h, s, c);
     }
@@ -310,8 +314,8 @@ public static class StacksMarkup
         h.Open(Tag.Span); h.Class("links");
         if (s.Name != StackMath.Apps && c.CanWrite && s.Adopted)
         {
-            h.Open(Tag.A); h.Set(Attr.Href, "/stacks/" + n); h.T("sk.act.compose"); h.Close(Tag.A);
-            h.Open(Tag.A); h.Set(Attr.Href, "/stacks/" + n + "?tab=env"); h.T("sk.act.env"); h.Close(Tag.A);
+            h.Open(Tag.A); h.Set(Attr.Href, "/stacks/" + n + "/edit"); h.T("sk.act.compose"); h.Close(Tag.A);
+            h.Open(Tag.A); h.Set(Attr.Href, "/stacks/" + n + "/edit?tab=env"); h.T("sk.act.env"); h.Close(Tag.A);
         }
         if (s.Name != StackMath.Apps) { h.Open(Tag.A); h.Set(Attr.Href, "/stacks/" + n + "?tab=versions"); h.T("sk.act.versions"); h.Close(Tag.A); }
         if (StackRules.LogNames(s).Count > 0) { h.Open(Tag.A); h.Set(Attr.Href, Target(RowAct.Logs, ActMode.Link, s, null).Url); h.T("sk.act.logs_all"); h.Close(Tag.A); }
@@ -330,6 +334,7 @@ public static class StacksMarkup
     public static void Header(ref Html h, string name, StackLine? line, bool canWrite, string tab)
     {
         var n = Esc(name);
+        var here = "/stacks/" + n;
         h.Open(Tag.Div); h.Class("stk-ph");
         h.Open(Tag.Div); h.Class("stk-pt");
         h.Open(Tag.A); h.Class("btn"); h.Class("quiet"); h.Class("icon-only"); h.Set(Attr.Href, "/stacks"); h.AttrT(Attr.AriaLabel, "common.back"); h.AttrT(Attr.Title, "common.back"); Icn(ref h, "left"); h.Close(Tag.A);
@@ -345,20 +350,53 @@ public static class StacksMarkup
         }
         else { h.Open(Tag.H1); h.Class("stk-h1"); h.Text(name); h.Close(Tag.H1); }
         h.Close(Tag.Div);
+        // the same actions in the same order as the "..." sheet of the list (owner's C1): one set, written by one place
         h.Open(Tag.Div); h.Class("stk-pa-row");
-        if (line is { } l && name != StackMath.Apps)
-            foreach (var a in StackRules.StackActions(l, canWrite).Where(a => a.Act is RowAct.Restart or RowAct.Stop or RowAct.Start or RowAct.Update or RowAct.Down or RowAct.Logs)) Act(ref h, a, l, null, "stk-ha", true);
-        if (line is not null) { h.Open(Tag.A); h.Class("stk-ha"); h.Set(Attr.Href, "/stacks?open=" + n); Icn(ref h, "list"); h.Open(Tag.Span); h.T("sk.act.containers"); h.Close(Tag.Span); h.Close(Tag.A); }
+        if (line is { } l)
+            foreach (var a in StackRules.StackActions(l, canWrite).Where(a => a.Act is RowAct.Restart or RowAct.Stop or RowAct.Start or RowAct.Update or RowAct.Down or RowAct.Logs)) Act(ref h, a, l, null, "stk-ha", true, null, here);
         h.Close(Tag.Div);
         h.Open(Tag.Nav); h.Class("stk-tabs"); h.AttrT(Attr.AriaLabel, "stack.tabs");
-        if (canWrite) { TabLink(ref h, tab, "sk.tab.compose", "/stacks/" + n + "/edit", "compose"); TabLink(ref h, tab, "sk.tab.env", "/stacks/" + n + "/edit?tab=env", "env"); }
-        TabLink(ref h, tab, "sk.tab.versions", "/stacks/" + n + "?tab=versions", "versions");
-        TabLink(ref h, tab, "sk.tab.history", "/stacks/" + n + "?tab=history", "history");
+        TabLink(ref h, tab, "sk.tab.overview", here, "overview");
+        if (canWrite) { TabLink(ref h, tab, "sk.tab.compose", here + "/edit", "compose"); TabLink(ref h, tab, "sk.tab.env", here + "/edit?tab=env", "env"); }
+        TabLink(ref h, tab, "sk.tab.versions", here + "?tab=versions", "versions");
+        TabLink(ref h, tab, "sk.tab.history", here + "?tab=history", "history");
         h.Close(Tag.Nav);
         h.Close(Tag.Div);
     }
 
+    /// <summary>
+    /// A stack's overview (owner's C11): what runs (the containers in the list's own columns, with their row actions and live values), then its facts. The same markup as an open row of the list.
+    /// </summary>
+    public static void Overview(ref Html h, StackLine s, ListCtx c)
+    {
+        h.Use("p/StacksList.js");
+        h.Open(Tag.Div); h.Class("stk-card");
+        h.Open(Tag.Div); h.Class("stk"); h.Set(Attr.Role, "table"); h.AttrT(Attr.AriaLabel, "stacks.label"); h.Set(DataStream, LiveNames.StreamStackCells);
+        Head(ref h);
+        h.Open(Tag.Div); h.Class("stk-s"); h.Class("open"); h.Set(DataName, s.Name);
+        h.Open(Tag.Div); h.Class("stk-kids"); Kids(ref h, s, c, false); h.Close(Tag.Div);
+        h.Close(Tag.Div);
+        h.Close(Tag.Div);
+        h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("stk-ov-facts"); Facts(ref h, s, null, new StackEntry(s)); h.Close(Tag.Div);
+    }
+
     // ------------------------------------------------------------------ the sheet
+
+    /// <summary>The facts of a stack or a container: status, CPU and memory, network, ports, address. The sheet and a stack's overview show the same words.</summary>
+    public static void Facts(ref Html h, StackLine s, StackKid? k, StackEntry e)
+    {
+        h.Open(Tag.Dl); h.Class("stk-facts");
+        var stateWord = k is null ? StackCells.Words(ref h, "state", e) + " " + StackCells.Words(ref h, "ready", e) : StackCells.Words(ref h, "state", e) + (StackCells.Words(ref h, "runtime", e) is { } up && up != "–" ? " " + up : "") + " · " + StackCells.Words(ref h, "healthw", e);
+        var ports = k is null ? Published(s) : ContainerCells.Published(k.Row.Ports);
+        FactRow(ref h, "sk.fact.status", stateWord);
+        FactRow(ref h, "sk.fact.cpu_mem", StackCells.Words(ref h, "cpu", e) + " · " + StackCells.Words(ref h, "ramfull", e));
+        FactRow(ref h, "sk.fact.net", StackCells.Words(ref h, "netfull", e));
+        FactRow(ref h, "sk.fact.ports", ports.Count == 0 ? "–" : string.Join(", ", ports.Select(p => k is null ? N(p.HostPort) : N(p.HostPort) + "→" + N(p.Port))));
+        FactRow(ref h, "sk.fact.address", k is null ? s.Address ?? "–" : k.Row.Ip ?? "–");
+        h.Close(Tag.Dl);
+    }
+
 
     private static void FactRow(ref Html h, string key, string value) { h.Open(Tag.Div); h.Open(Tag.Dt); h.T(key); h.Close(Tag.Dt); h.Open(Tag.Dd); h.Text(value); h.Close(Tag.Dd); h.Close(Tag.Div); }
 
@@ -386,15 +424,7 @@ public static class StacksMarkup
         // a greyed action says why in plain sight (a tooltip does not exist on a phone, F34)
         foreach (var why in acts.Where(a => a.Mode == ActMode.Disabled && a.Reason is not null).Select(a => a.Reason!).Distinct())
         { h.Open(Tag.P); h.Class("stk-why"); Icn(ref h, "info"); h.Open(Tag.Span); h.T(why); h.Close(Tag.Span); h.Close(Tag.P); }
-        h.Open(Tag.Dl); h.Class("stk-facts");
-        var stateWord = k is null ? StackCells.Words(ref h, "state", e) + " " + StackCells.Words(ref h, "ready", e) : StackCells.Words(ref h, "state", e) + (StackCells.Words(ref h, "runtime", e) is { } up && up != "–" ? " " + up : "") + " · " + StackCells.Words(ref h, "healthw", e);
-        var ports = k is null ? Published(s) : ContainerCells.Published(k.Row.Ports);
-        FactRow(ref h, "sk.fact.status", stateWord);
-        FactRow(ref h, "sk.fact.cpu_mem", StackCells.Words(ref h, "cpu", e) + " · " + StackCells.Words(ref h, "ramfull", e));
-        FactRow(ref h, "sk.fact.net", StackCells.Words(ref h, "netfull", e));
-        FactRow(ref h, "sk.fact.ports", ports.Count == 0 ? "–" : string.Join(", ", ports.Select(p => k is null ? N(p.HostPort) : N(p.HostPort) + "→" + N(p.Port))));
-        FactRow(ref h, "sk.fact.address", k is null ? s.Address ?? "–" : k.Row.Ip ?? "–");
-        h.Close(Tag.Dl);
+        Facts(ref h, s, k, e);
         h.Close(Tag.Div);
         h.Close(Tag.Dialog);
     }

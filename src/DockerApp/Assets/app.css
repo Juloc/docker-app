@@ -700,3 +700,7 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 }
 /* F17: the second line of a card wraps instead of being cut */
 @media (max-width: 639px) { .stk-row .c-line { white-space: normal; overflow: visible; text-overflow: clip; } }
+
+/* a stack's overview (C11): the containers as in an open row, the facts under them */
+.stk-ov-facts { margin-top: 14px; }
+.stk-ov-facts .stk-facts { margin: 0; }
