@@ -4,6 +4,11 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Every Compose stack of the machine can be started, stopped, restarted, pulled, updated and taken down without taking it over first; core stacks too, behind a guard (the app only restarts itself; stopping a core stack and any Down ask once). A kept stack without containers can be forgotten.
+- The store never installs over a stack of the same name that runs here, and lists such an app as installed.
+
+- System apps: the catalog can mark an app `system` (`catalog/sources.json`, carried by `scripts/catalog-build`; docs/CATALOG.md), and the app refuses to uninstall or reinstall one (`system_app`); an update stays allowed.
+
 - `scripts/catalog-build` takes only versions whose tag has `store/install.json` and skips the others with a note.
 
 - Catalog versions may be dev versions (`X.Y.Z-dev.N`, marked pre-release in the store; a release is preferred for installs). `scripts/catalog-build` makes the catalog from the public images (docs/CATALOG.md).

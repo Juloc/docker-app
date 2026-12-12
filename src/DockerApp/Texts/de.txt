@@ -1106,6 +1106,7 @@ err.exists = Ein Stack mit diesem Namen gibt es schon. Entferne ihn zuerst oder 
 err.no_version = Keine Version dieser App darf schon laufen (sie ist gesperrt oder wartet noch).
 err.not_confirmed = Die Ausnahmen wurden nicht erlaubt, darum wurde nichts angelegt.
 err.not_installed = Diese App ist hier nicht installiert, also gibt es nichts neu zu installieren.
+err.system_app = Eine System-App kann nur aktualisiert werden, nicht entfernt oder neu installiert.
 err.invalid_link = Der Link zum Hub ist nicht gültig: Er braucht die https-Adresse des Hubs, den Einmalcode und eine Adresse für die App.
 err.link_failed = Der Link zum Hub konnte der App nicht übergeben werden, darum wurde nichts gestartet.
 err.no_backup_dir = Diese Maschine hat keinen Sicherungsordner, darum kann der Link zum Hub nicht übergeben werden.
