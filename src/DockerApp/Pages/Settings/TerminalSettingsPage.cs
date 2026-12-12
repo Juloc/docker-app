@@ -41,7 +41,7 @@ public sealed class TerminalSettingsPage(ReadInstallationSettings read, SaveInst
 
     public override void Define(PageBody page)
     {
-        page.Title("term.settings.title").Layout("narrow stack");
+        page.Title("term.settings.title").Back("/settings").Layout("narrow stack");
         page.Add(SettingsPill.Group("term.settings.card", Fields, _stored, Form, "/settings/terminal"));
         page.Add(SettingsPill.Save());
     }

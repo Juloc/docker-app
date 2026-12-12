@@ -42,7 +42,7 @@ public sealed class CaddySettingsPage(ReadCaddyConnection read, SaveInstallation
 
     public override void Define(PageBody page)
     {
-        page.Title("install.caddy_title").Layout("narrow stack");
+        page.Title("install.caddy_title").Back("/settings").Layout("narrow stack");
         page.Add(new ProblemNotice(Form.Problem));
         page.Add(SettingsPill.Group("install.caddy_card", Fields, _connection.Stored, Form, "/settings/caddy"));
         page.Add(SettingsPill.Save());

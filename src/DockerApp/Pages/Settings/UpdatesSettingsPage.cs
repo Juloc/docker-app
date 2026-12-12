@@ -41,7 +41,7 @@ public sealed class UpdatesSettingsPage(ReadInstallationSettings read, SaveInsta
 
     public override void Define(PageBody page)
     {
-        page.Title("upd.settings.title").Layout("narrow stack");
+        page.Title("upd.settings.title").Back("/settings").Layout("narrow stack");
         page.Add(SettingsPill.Group("upd.settings.card", Fields, _stored, Form, "/settings/updates"));
         page.Add(SettingsPill.Save());
     }
