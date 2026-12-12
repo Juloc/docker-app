@@ -2,6 +2,7 @@ using Base.Core;
 using Base.Ui;
 using DockerApp.Actions;
 using DockerApp.Databases;
+using DockerApp.Deploy;
 using DockerApp.Docker;
 using DockerApp.Exceptions;
 using DockerApp.History;
