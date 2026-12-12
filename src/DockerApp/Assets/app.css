@@ -403,7 +403,7 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 /* the foot of a side panel: its buttons in a row that wraps, from the left (on a phone four buttons do not fit in one line) */
 .side-panel-foot .cluster.between { justify-content: flex-start; flex-wrap: wrap; gap: var(--s2) var(--s3); }
 
-@media (min-width: 640px) { body:has(b-table[data-key="containers-list"]) .shell > .pill { display: none; } }   /* the same buttons stand in the bar on a wide screen; the base hands the page's bar to its pill on both */
+@media (min-width: 900px) { body:has(b-table[data-key="containers-list"]) .shell > .pill { display: none; } }   /* the same buttons stand in the bar on a wide screen; the base hands the page's bar to its pill on both */
 /* the pill of actions sticks to the very bottom of the viewport on every page (UI-RULES D2): nearer to the edge than the base's 24 px on a wide screen, and on a phone it sits directly on the bar of places */
 @media (min-width: 900px) { .action-bar, .float-bar, .selection-bar, .pill-act { bottom: var(--s3); } }
 @media (max-width: 899px) { .action-bar, .float-bar, .selection-bar { bottom: calc(var(--pill-h) + var(--s3) + var(--s2) + env(safe-area-inset-bottom)); } }
@@ -517,7 +517,7 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .stk-facts dd { margin: 0; font-weight: 600; text-align: right; }
 /* wide: a dialog in the middle, fully inside the window (head with name and close always visible); a phone keeps the bottom sheet */
 @media (min-width: 640px) { .stk-sheet { inset: 0; margin: auto; width: min(560px, calc(100% - 32px)); height: fit-content; max-height: calc(100dvh - 32px); border-radius: var(--r-xl); } }
-@media (min-width: 640px) { body:has(.stk) .shell > .pill { display: none; } }
+@media (min-width: 900px) { body:has(.stk) .shell > .pill { display: none; } }
 /* a phone: the same cells as cards (the approved mockup) */
 @media (max-width: 639px) {
   .stk-top { gap: 8px; }
@@ -663,3 +663,6 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .stk-sheet .sheet-head > .btn.icon-only { position: static; flex: none; width: 36px; height: 36px; min-height: 0; padding: 0; margin: 0 0 0 auto; box-shadow: none !important; background: transparent !important; border-radius: 50%; text-decoration: none; }
 .stk-sheet .sheet-head .mono + .btn.icon-only { margin-left: 8px; }
 .stk-sheet .sheet-head > .btn.icon-only:hover { background: var(--surface-2); }
+
+/* /settings is the list of the sections on every width (a phone has no side menu; the base hides the list from 900 px, here it is the page itself) */
+@media (min-width: 900px) { .dk-settings .area-list { display: flex; } }
