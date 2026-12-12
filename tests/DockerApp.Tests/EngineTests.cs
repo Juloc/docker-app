@@ -294,6 +294,57 @@ public class EngineTests
     }
 
     [Fact]
+    public async Task A_person_stops_a_core_stack_only_with_a_yes_and_stops_any_other_without_one_and_never_stops_the_app_itself()
+    {
+        await using var fake = new FakeEngine();
+        using var engine = Engine(fake);
+        var access = Access(fake, engine, protectedNames: "caddy,demo-db-1");
+        var ct = TestContext.Current.CancellationToken;
+        Assert.Equal("confirm_core", (await access.ActAsync("project", "stop", "caddy", _ => { }, ct, Asker.Click(false))).Code);
+        Assert.Equal("confirm_core", (await access.ActAsync("project", "stop", "demo", _ => { }, ct, Asker.Click(false))).Code);   // "demo" holds the listed db
+        Assert.Equal("self_stop", (await access.ActAsync("project", "stop", "docker-app", _ => { }, ct, Asker.Click(true))).Code);
+        Assert.Equal("self_stop", (await access.ActAsync("container", "pause", "docker-app-app-1", _ => { }, ct, Asker.Click(true))).Code);
+        Assert.Empty(fake.Writes());
+        Assert.Equal("ok", (await access.ActAsync("project", "stop", "caddy", _ => { }, ct, Asker.Click(true))).Code);
+        Assert.Equal("exited", fake.StateOf("caddy-caddy-1"));
+        Assert.Equal("ok", (await access.ActAsync("container", "stop", "shop-api-1", _ => { }, ct, Asker.Click(false))).Code);                // an ordinary one: no question
+        Assert.Equal("protected", (await access.ActAsync("project", "start", "caddy", _ => { }, ct)).Code);                                  // a tool still gets "protected"
+        Assert.Equal("ok", (await access.ActAsync("project", "start", "caddy", _ => { }, ct, Asker.Click(false))).Code);                      // a start needs no yes
+        Assert.Equal("ok", (await access.ActAsync("project", "stop", "caddy", _ => { }, ct, Asker.Click(true))).Code);
+        Assert.Equal("confirm_core", (await access.RemoveContainerAsync("caddy-caddy-1", _ => { }, ct, Asker.Click(false))).Code);
+        Assert.Equal("protected", (await access.RemoveContainerAsync("caddy-caddy-1", _ => { }, ct)).Code);
+        Assert.Equal("ok", (await access.RemoveContainerAsync("caddy-caddy-1", _ => { }, ct, Asker.Click(true))).Code);
+    }
+
+    [Fact]
+    public async Task The_app_itself_is_restarted_by_the_engine_after_the_rest_of_its_project()
+    {
+        await using var fake = new FakeEngine();
+        using var engine = Engine(fake);
+        var access = Access(fake, engine);
+        var ct = TestContext.Current.CancellationToken;
+        Assert.Equal("ok", (await access.ActAsync("container", "restart", "docker-app-app-1", _ => { }, ct, Asker.Click(false))).Code);
+        Assert.Contains(fake.Writes(), w => w.Contains("/containers/") && w.Contains("/restart"));
+        Assert.DoesNotContain(fake.Writes(), w => w.Contains("/stop"));                                    // it does not stop itself: Docker restarts it
+        Assert.Equal("protected", (await access.ActAsync("container", "restart", "docker-app-app-1", _ => { }, ct)).Code);   // a tool may not
+    }
+
+    [Fact]
+    public async Task The_refusal_to_ask_says_a_question_before_a_job_and_the_log_of_the_core_is_open_to_a_caller_who_may_write()
+    {
+        await using var fake = new FakeEngine();
+        using var engine = Engine(fake);
+        var access = Access(fake, engine);
+        var ct = TestContext.Current.CancellationToken;
+        Assert.Equal("confirm_core", await access.RefusalAsync("project", "stop", "caddy", Asker.Click(false), ct));
+        Assert.Null(await access.RefusalAsync("project", "stop", "caddy", Asker.Click(true), ct));
+        Assert.Equal("self_stop", await access.RefusalAsync("container", "stop", "docker-app-app-1", Asker.Click(true), ct));
+        Assert.Null(await access.RefusalAsync("container", "stop", "nothing-here", Asker.Click(false), ct));
+        Assert.True((await access.LogsAsync("caddy-caddy-1", 5, true, ct)).Ok);
+        Assert.Equal("protected", (await access.LogsAsync("caddy-caddy-1", 5, false, ct)).Code);
+    }
+
+    [Fact]
     public async Task Without_a_known_own_container_nothing_is_started_or_stopped_and_no_protected_log_is_read()
     {
         await using var fake = new FakeEngine();

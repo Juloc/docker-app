@@ -2,6 +2,7 @@ using Base.Core;
 using Base.Service;
 using DockerApp.Actions;
 using DockerApp.Machine;
+using DockerApp.Stacks;
 
 namespace DockerApp.Actions;
 
@@ -35,11 +36,13 @@ public sealed class StartAction(ActionRunner runner) : Service<StartActionInput,
 
     protected override async ValueTask<Result<ActionId>> Run(Call<StartActionInput> c)
     {
-        var (id, code) = await runner.StartAsync(c.Caller.Name, c.Client.Address, c.In.Scope, c.In.Verb, c.In.Target, c.Ct);
+        var (id, code) = await runner.StartAsync(new Actor("person", c.Caller.Name, null), c.Client.Address, new JobSpec(c.In.Scope, c.In.Verb, c.In.Target) { Confirmed = c.In.Confirmed }, c.Ct);
         return id is not null ? new ActionId(id) : code switch
         {
             "busy" => Error.Conflict("action_busy", "Another action is running."),
             "not_found" => Error.NotFound(),
+            "confirm_core" => Error.Conflict("confirm_core", "This is part of the core of the machine: it needs a yes first."),
+            "confirm_down" => Error.Conflict("confirm_down", "Taking a stack down removes its containers: it needs a yes first."),
             "audit" => Error.Conflict("action_audit", "The note of this action could not be written, so it did not start."),
             _ => Error.Invalid("invalid", "That cannot be done."),
         };

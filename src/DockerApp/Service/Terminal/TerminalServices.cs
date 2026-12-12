@@ -151,7 +151,7 @@ public sealed class ReadTerminalPage(MachineSnapshot machine, DockerAccess docke
 
     protected override ValueTask<Result<TerminalPageView>> Run(Call<TerminalPageIn> c)
     {
-        var refusal = docker.TerminalRefusal(machine.Current, c.In.Name);
+        var refusal = docker.TerminalRefusal(machine.Current, c.In.Name, c.Caller.Via == Via.Browser);
         return ValueTask.FromResult<Result<TerminalPageView>>(refusal == "not_found" ? Error.NotFound() : new TerminalPageView(c.In.Name, refusal, hub.Sessions(c.In.Name)));
     }
 }

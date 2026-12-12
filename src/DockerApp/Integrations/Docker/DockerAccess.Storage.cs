@@ -11,8 +11,8 @@ public sealed record VolumeUse(string Name, string? Stack, IReadOnlyList<string>
 /// </summary>
 public sealed partial class DockerAccess
 {
-    /// <summary>Removes one stopped container (never one that runs: <c>container_running</c>; never a protected one: <c>protected</c>), without its volumes.</summary>
-    public async Task<ActResult> RemoveContainerAsync(string name, Action<ActionProgress> onProgress, CancellationToken ct)
+    /// <summary>Removes one stopped container (never one that runs: <c>container_running</c>), without its volumes. The guard decides for protected ones (<see cref="Guard.Refusal"/>, verb <c>remove</c>): a caller that is no person's click (the default) gets <c>protected</c>.</summary>
+    public async Task<ActResult> RemoveContainerAsync(string name, Action<ActionProgress> onProgress, CancellationToken ct, Asker by = default)
     {
         if (!EngineNames.IsPlain(name)) return new ActResult("bad_value", []);
         if (!await _write.WaitAsync(0, CancellationToken.None)) return new ActResult("busy", []);
@@ -22,7 +22,7 @@ public sealed partial class DockerAccess
             if (!shown.Ok) return new ActResult(shown.Code, []);
             if (shown.Value!.FirstOrDefault(c => c.Name == name) is not { } row) return new ActResult("not_found", []);
             if (await OwnAsync(ct) is not { } own) return new ActResult("self_unknown", []);
-            if (Protection.Covers(Protected, row.Name, row.Stack) || Protection.Covers(own, row.Name, row.Stack)) return new ActResult("protected", []);
+            if (Guard.Refusal(Guard.StandingOf(Protected, own, row.Name, row.Stack), "remove", by) is { } refused) return new ActResult(refused, []);
             if (row.Running) return new ActResult("container_running", []);
             onProgress(new("remove", name, "begin"));
             var reply = await _engine.RemoveContainerAsync(row.FullId, force: false, ct);

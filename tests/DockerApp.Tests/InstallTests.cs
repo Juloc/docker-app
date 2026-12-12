@@ -171,11 +171,11 @@ public class InstallTests(SharedServer server)
         return rig;
     }
 
-    /// <summary>What the stand-in engine and Compose need for the app to come up: its rendered file and a container that already runs the image.</summary>
+    /// <summary>What the stand-in engine and Compose need for the app to come up: its rendered file, and a container that the first `up` makes (none runs before the install: a project of that name on the machine would stop it).</summary>
     private void Runs(Rig rig, string name, string image)
     {
         rig.Compose.Config(Rendered(name, image), name);
-        rig.Engine.AddProject(name, "web", "running", image: image);
+        rig.Compose.Creates("up", 1, name, "web", image);
     }
 
     [Fact]
@@ -293,7 +293,7 @@ public class InstallTests(SharedServer server)
         await using var rig = await StartAsync(Catalog());
         const string name = "other-tool";
         rig.Compose.Config(Rendered(name, "registry.example.com/other:1"), name);
-        rig.Engine.AddProject(name, "web", "running", image: "registry.example.com/other:1");
+        rig.Compose.Creates("up", 1, name, "web", "registry.example.com/other:1");
         var input = new ForeignInput(name, "services:\n  web:\n    image: registry.example.com/other:1\n", "A=1\n", false);
         var started = await rig.CallAsync<StartForeign, ForeignInput, InstallStarted>(input);
         Assert.True(started.Ok, started.Error?.Code);
@@ -555,6 +555,37 @@ public class InstallTests(SharedServer server)
         Assert.DoesNotContain("down", rig.Compose.Commands().Skip(calls));
         Assert.Equal("0", (await server.SuperScalarAsync<long>($"select count(*) from pg_database where datname = '{DockerApp.Databases.DbNames.Database(App)}_2'")).ToString());
         Assert.Contains("app.install", (await rig.ScalarAsync("select string_agg(action, ',') from history")).Split(','));
+    }
+
+    [Fact]
+    public async Task A_project_of_the_apps_name_that_runs_here_but_is_not_kept_is_never_installed_over_and_the_list_shows_it_as_installed()
+    {
+        await using var rig = await StartAsync(Catalog());
+        Runs(rig, App, ImageRef);
+        rig.Engine.AddProject(App, "db", "running");                                                         // installed by hand, not in the app's stacks
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
+        var refused = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        Assert.Equal("exists", refused.Error!.Code);
+        Assert.Empty(rig.Compose.Commands());                                                                // Compose was never asked: its "up" would have taken the containers over
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+        // the person's list and the store's door list (the same List call) say installed, with the reason that blocks it
+        foreach (var list in new[] { (await rig.CallAsync<ReadCatalogApps, None, CatalogList>(new None())).Value!, rig.Desk.List(new HashSet<string>(), false) })
+        {
+            var app = list.Apps.Single(a => a.Id == App);
+            Assert.True(app.Installed);
+            Assert.Equal("installed", app.Blocked);
+        }
+        // a reinstall asks for a kept stack, not for the machine: it still says so (the reinstall of a kept app runs in the reinstall test)
+        Assert.Equal("not_installed", (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, null, null, true), true, default)).Error!.Code);
+    }
+
+    [Fact]
+    public async Task An_app_that_is_not_installed_and_has_no_project_here_is_listed_as_free()
+    {
+        await using var rig = await StartAsync(Catalog());
+        var list = (await rig.CallAsync<ReadCatalogApps, None, CatalogList>(new None())).Value!;
+        Assert.False(list.Apps.Single(a => a.Id == App).Installed);
+        Assert.Null(list.Apps.Single(a => a.Id == App).Blocked);
     }
 
     [Fact]

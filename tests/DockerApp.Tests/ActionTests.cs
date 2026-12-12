@@ -123,19 +123,38 @@ public class ActionTests
     }
 
     [Fact]
-    public async Task A_protected_container_is_refused_and_the_outcome_says_so_and_the_history_says_so()
+    public async Task A_core_container_asks_first_for_a_person_and_stops_once_the_person_said_yes_and_the_history_says_so()
     {
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine, protectedNames: "demo-db-1");
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         await LookAsync(kit);
 
-        var job = await WaitDoneAsync(kit, (await StartAsOwner(kit, owner.Token, new StartActionInput("container", "stop", "demo-db-1"))).Value.Id);
-        Assert.Equal("protected", job.Outcome);
+        var asked = await StartAsOwner(kit, owner.Token, new StartActionInput("container", "stop", "demo-db-1"));
+        Assert.Equal("confirm_core", asked.Error!.Code);                                          // a question, not a job: no line, nothing sent
+        Assert.Empty(await kit.AuditAsync("docker.action"));
+        Assert.Empty(Writes(engine));
+
+        var job = await WaitDoneAsync(kit, (await StartAsOwner(kit, owner.Token, new StartActionInput("container", "stop", "demo-db-1", Confirmed: true))).Value.Id);
+        Assert.Equal("ok", job.Outcome);
+        Assert.Equal(["docker.action.start", "docker.action.done"], (await kit.AuditAsync("docker.action")).Select(l => l.Event));
+    }
+
+    [Fact]
+    public async Task The_app_itself_may_be_restarted_but_a_person_cannot_stop_it_even_with_a_yes_and_the_outcome_and_the_history_say_so()
+    {
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+
+        var job = await WaitDoneAsync(kit, (await StartAsOwner(kit, owner.Token, new StartActionInput("container", "stop", "docker-app-app-1", Confirmed: true))).Value.Id);
+        Assert.Equal("self_stop", job.Outcome);
         Assert.Equal(StepState.Failed, job.Steps[0].State);
         var lines = await kit.AuditAsync("docker.action");
         Assert.Equal(["docker.action.start", "docker.action.failed"], lines.Select(l => l.Event));
-        Assert.StartsWith("stop container demo-db-1: protected", lines[1].Detail);
+        Assert.StartsWith("stop container docker-app-app-1: self_stop", lines[1].Detail);
+        Assert.Empty(Writes(engine));
     }
 
     [Fact]
