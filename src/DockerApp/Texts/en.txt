@@ -1751,7 +1751,6 @@ sk.act.versions = Versions
 sk.act.exceptions = Exceptions
 sk.act.adopt = Take over
 sk.act.inspect = Inspect
-sk.act.stats = Statistics
 sk.act.more = More actions
 sk.act.logs_all = Logs of all containers
 sk.why.own = This is the app itself: it can be restarted, but not stopped or taken down.

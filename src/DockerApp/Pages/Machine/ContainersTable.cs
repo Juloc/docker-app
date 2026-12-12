@@ -110,14 +110,6 @@ public static class ContainersTable
         }) { Hideable = true, SortKey = "stack" },
     ];
 
-    private static string Go(string what) => "/go/" + TableMenu<ContainerLine>.IdMark + "/" + what;
-
-    private static TableMenu<ContainerLine> Menu(bool canWrite) => canWrite
-        ? new(Id, MenuItem.Link("container.tab_logs", Go("logs"), "list"), MenuItem.Link("container.tab_terminal", Go("terminal"), "monitor"), MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("stack.tab_edit", Go("edit"), "edit"),
-            MenuItem.Separator(), MenuItem.Link("act.restart", Go("restart"), Ic.Refresh), MenuItem.Link("act.pause", Go("pause"), "pause"), MenuItem.Post("act.unpause", Go("unpause"), "play"), MenuItem.Link("act.stop", Go("stop"), "power"), MenuItem.Post("act.start", Go("start"), "bolt"),
-            MenuItem.Separator(), MenuItem.Link("act.remove", Go("remove"), Ic.Trash, danger: true))
-        : new(Id, MenuItem.Link("container.tab_logs", Go("logs"), "list"), MenuItem.Link("row.open", Go("page"), Ic.Eye));
-
     /// <summary>The nine places of a row in this order, whatever the row is (UI-19): the same icon stands exactly above the same icon.</summary>
     private static void Slots(ref Html h, ContainerLine l, bool canWrite, string here)
     {
@@ -138,13 +130,17 @@ public static class ContainersTable
         else if (running) RowAction.Link(ref h, "/go/", id, "/stop", "act.stop", "power", RowKind.Quiet);
         else RowAction.Post(ref h, "/go/", id, "/start", "act.start", "bolt", RowKind.Quiet, "do", "start", here);
         if (canAct) RowAction.Link(ref h, "/go/", id, "/remove", "act.remove", Ic.Trash, RowKind.Danger); else RowAction.Gap(ref h);
+        // the "..." opens the same sheet as a stack's (owner's C3): every action of the container and its facts; no menu of its own
+        var key = "c:" + l.Row.Name;
+        h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("quiet"u8); h.Class("icon-only"u8); h.Class("cl-sheet"u8); h.Set(Attr.Href, Explorer.Address(here, ("sheet", key))); h.Set(Attr.Data("sheet"), key);
+        h.AttrT(Attr.AriaLabel, "sk.act.more"); h.AttrT(Attr.Title, "sk.act.more"); Icon.Write(ref h, "more"); h.Close(Tag.A);
     }
 
     public static Table<ContainerLine> Build(ContainersView v, bool canWrite, IComponent empty, string host, IComponent head, IComponent foot, TableSort sort, string here) =>
         new(v.Lines, Columns(v.Host, host), "containers.none")
         {
             LabelKey = "containers.label", Explorer = true, Key = "containers-list", Head = head, Foot = foot, Sort = sort, Empty = empty,
-            RowMenu = Menu(canWrite), Live = new TableLive<ContainerLine>(LiveNames.StreamContainerCells, LiveId),
+            Live = new TableLive<ContainerLine>(LiveNames.StreamContainerCells, LiveId),
             Actions = (ref Html h, ContainerLine l) => Slots(ref h, l, canWrite, here),
         };
 }

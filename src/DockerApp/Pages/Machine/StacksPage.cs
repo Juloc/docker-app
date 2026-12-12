@@ -26,6 +26,7 @@ public sealed class StacksPage(ReadOverview read) : Page
     /// <summary>An address of the list that a part was given back: only a path of this list passes (no scheme, no other page), else the plain list.</summary>
     public static string SafeHere(string? here)
     {
+        if (here is { Length: > 0 and < 400 } && here.StartsWith("/containers", StringComparison.Ordinal) && (here.Length == 11 || here[11] == '?') && !here.Contains('\\') && !here.Contains("//")) return here;    // a container's sheet is also opened on the containers list (C3)
         if (here is not { Length: > 0 and < 400 } || !here.StartsWith("/stacks", StringComparison.Ordinal) || here.Contains('\\') || here.Contains("//")) return "/stacks";
         if (here.Length == 7 || here[7] == '?') return here;
         // a stack's own page ("/stacks/name", "/stacks/name?...") is a place that actions come back to as well (the overview, C11)

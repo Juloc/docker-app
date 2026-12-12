@@ -51,7 +51,7 @@ public static class ListPanels
         var canAct = canWrite && l.CanAct;
         if (canAct && !c.Running) { buttons.Add(new PostButton(path, "act.start") { Kind = ButtonKind.Primary, Mini = false, IconName = "bolt", Fields = [("do", "start")] }); open = new LinkButton(path, "row.open", ButtonKind.Quiet) { IconName = Ic.Eye }; }
         buttons.Add(open);
-        buttons.Add(new LinkButton(path + "?tab=logs", "container.tab_logs", ButtonKind.Quiet) { IconName = "list" });
+        buttons.Add(new LinkButton("/logs?c=" + Uri.EscapeDataString(c.Name), "container.tab_logs", ButtonKind.Quiet) { IconName = "list" });
         if (canAct && c.Running)
         {
             buttons.Add(new LinkButton(path + "/confirm/restart", "act.restart", ButtonKind.Quiet) { IconName = Ic.Refresh });

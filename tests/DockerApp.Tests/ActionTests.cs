@@ -239,7 +239,7 @@ public class ActionTests
         var container = await Page("/containers/demo-web-1");
         Assert.Contains("name=\"do\" value=\"stop\"", container);                                       // the button does it, no question page between
         Assert.Contains("class=\"bars\"", await Page("/containers/demo-web-1?tab=load"));
-        container = await Page("/containers/demo-web-1?tab=logs");
+        container = await Page("/logs?c=demo-web-1");
         Assert.Contains("ready &lt;b&gt;now&lt;/b&gt;", container);                             // a log line is text, never markup
         Assert.DoesNotContain("ready <b>now</b>", container);
         Assert.Contains("class=\"resbox\"", await Page("/actions/" + id));

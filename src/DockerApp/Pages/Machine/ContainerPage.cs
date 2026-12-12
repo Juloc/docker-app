@@ -7,8 +7,8 @@ using DockerApp.Databases;
 namespace DockerApp.Machine;
 
 /// <summary>
-/// One container, in tabs that are real links (<c>?tab=</c>, so it works without script): Overview (ports, networks, mounts, the labels of Compose), Logs (the last 200 lines, the newest on top, followed live, a word to look for in the
-/// address), Settings (what it was started with; every value of the environment is dots) and Load (the numbers of the moment and ten minutes of processor). The facts at the side are a live region and the log follows its own stream (DECISIONS 36). Start is one click;
+/// One container (owner's C3): Settings is the page (the load of the moment, ports, networks, mounts, the labels of Compose, what it was started with; every value of the environment is dots); Logs leads to the one logs view (<see cref="LogsPage"/>)
+/// and Terminal to the terminal. The old tabs <c>overview</c> and <c>load</c> are Settings and <c>logs</c> leads to the logs view. The facts at the side are a live region (DECISIONS 36). Start is one click;
 /// a stop, a pause and a restart are asked once on the page of their own (<see cref="ContainerConfirmPage"/>, DECISIONS 67). One service reads the page.
 /// </summary>
 [Page("/containers/{name}", "docker.read", MaxBody = 4096)]
@@ -16,16 +16,17 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
 {
     private ContainerPageView? _view;
     private bool _canWrite;
-    private string _name = "", _tab = "overview";
+    private string _name = "";
     private bool _fromStack;
 
     public override async ValueTask Load(PageContext c)
     {
         _name = c.Route("name") ?? "";
         _canWrite = c.Allows("docker.write");
-        _tab = ContainerIn.ParseTab(c.Query("tab"));
+        // the logs are one view for every container: the old tab leads there with this container chosen
+        if (c.Query("tab") == "logs") { c.Redirect("/logs?c=" + Uri.EscapeDataString(_name)); return; }
         _fromStack = c.Query("from") == "stack";
-        var result = await c.Run(read, new ContainerIn(_name, _tab, null, _canWrite));
+        var result = await c.Run(read, new ContainerIn(_name, "settings", null, _canWrite));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
     }
@@ -44,7 +45,6 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
     /// <summary>A button of the pill that does it at once (the button is the confirmation, base decisions 465, 466).</summary>
     private PostButton Post(string verb, string label, string icon, ButtonKind kind) => new("/containers/" + _name, label) { Kind = kind, Mini = false, IconName = icon, Fields = [("do", verb)] };
 
-    private string TabHref(string name, string tab) => "/containers/" + name + (tab == "overview" ? (_fromStack ? ContainerBodies.FromStack : "") : "?tab=" + tab + (_fromStack ? "&from=stack" : ""));
 
     public override void Define(PageBody page)
     {
@@ -52,26 +52,20 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
         page.TitleOf(_name).Back(_fromStack ? "/stacks?open=" + Uri.EscapeDataString(v.Stack) : "/containers");
         page.Sub(v.Stack == StackMath.Apps ? "container.sub_apps" : "container.sub");
         page.Add(new ProblemNotice(Form.Problem));
+        // Logs and Terminal lead to their own views; Settings is this page (owner's C3)
         var tabs = new List<NavLink>
         {
-            new(TabHref(_name, "overview"), "container.tab_overview", Current: _tab == "overview"),
-            new(TabHref(_name, "logs"), "container.tab_logs", Current: _tab == "logs"),
-            new(TabHref(_name, "settings"), "container.tab_settings", Current: _tab == "settings"),
-            new(TabHref(_name, "load"), "container.tab_load", Current: _tab == "load"),
+            new("/logs?c=" + Uri.EscapeDataString(_name), "container.tab_logs"),
+            new("/containers/" + _name + (_fromStack ? ContainerBodies.FromStack : ""), "container.tab_settings", Current: true),
         };
-        // the terminal is a workspace page of its own (decision 77): the tab leads there; it is offered for a running container that may be acted on, to a person who may write
-        if (_canWrite && v.CanAct && v.Row.State == "running") tabs.Add(new("/containers/" + _name + "/terminal", "container.tab_terminal"));
+        // the terminal is a workspace page of its own (decision 77): offered for a running container that may be acted on, to a person who may write
+        if (_canWrite && v.CanAct && v.Row.State == "running") tabs.Insert(1, new("/containers/" + _name + "/terminal", "container.tab_terminal"));
         page.Add(new Tabs("container.tabs", [.. tabs]) { Small = true });
         var facts = new LiveRegion(LiveNames.RegionContainer, ContainerFactsPart.Address(_name), LiveNames.StreamMachine, ContainerBodies.Facts(v));
-        IComponent main = _tab switch
-        {
-            "logs" => LogBodies.Box(_name, v.Logs ?? LogsView.None, _canWrite),
-            "settings" => ContainerBodies.SettingsTab(v),
-            "load" => new LiveRegion(LiveNames.RegionContainerLoad, ContainerFactsPart.Address(_name, main: true), LiveNames.StreamMachine, ContainerBodies.LoadTab(v)),
-            _ => ContainerBodies.OverviewTab(v),
-        };
+        var load = new LiveRegion(LiveNames.RegionContainerLoad, ContainerFactsPart.Address(_name, main: true), LiveNames.StreamMachine, ContainerBodies.LoadTab(v));
+        IComponent main = new El(Tag.Div, load, ContainerBodies.OverviewTab(v), ContainerBodies.SettingsTab(v)).Class("stack");
         // the facts come first on a phone and stand at the right on a computer (dk-first)
-        page.Add(new El(Tag.Div, new El(Tag.Div, main).Class("stack"), new El(Tag.Div, facts).Class("stack").Class("dk-first")).Class("dk-grid"));
+        page.Add(new El(Tag.Div, main, new El(Tag.Div, facts).Class("stack").Class("dk-first")).Class("dk-grid"));
         // the actions are the pill (UI-25), the one that fits what the container does now first: a running one is restarted or stopped, a stopped one is started or removed
         if (_canWrite && v.CanAct)
             page.Add(new ActionBar(null, null, v.Row.State == "paused"

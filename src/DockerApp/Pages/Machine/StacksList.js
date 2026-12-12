@@ -44,9 +44,6 @@ if (list) {
   list.addEventListener('click', (e) => {
     const target = e.target;
     if (!(target instanceof Element)) return;
-    // the sheet of a row ("⋯")
-    const more = target.closest('[data-sheet]');
-    if (more) { e.preventDefault(); openSheet(more.dataset.sheet); return; }
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
     const chev = target.closest('.stk-chev');
     const row = target.closest('.stk-row.s');
@@ -81,6 +78,9 @@ async function openSheet(key) {
 document.addEventListener('click', (e) => {
   const t = e.target instanceof Element ? e.target : null;
   if (!t) return;
+  // the sheet of a row ("⋯"), in the stacks list, on a stack's page and on the containers list
+  const more = t.closest('[data-sheet]');
+  if (more && !t.closest('.stk-sheetbox') && !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); openSheet(more.dataset.sheet); return; }
   if (t.closest('.stk-sheetbox [data-sheet-close]') || t.closest('.stk-sheetbox .sheet-scrim')) { e.preventDefault(); closeSheet(); }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet) closeSheet(); });

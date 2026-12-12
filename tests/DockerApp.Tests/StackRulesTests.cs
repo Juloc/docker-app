@@ -119,7 +119,7 @@ public class StackRulesTests
     {
         var stack = Line("s");
         var acts = StackRules.KidActions(stack, Kid("web"), true);
-        Assert.Equal([RowAct.Logs, RowAct.Terminal, RowAct.Restart, RowAct.Stop, RowAct.Pause, RowAct.Inspect, RowAct.Stats], acts.Select(a => a.Act));
+        Assert.Equal([RowAct.Logs, RowAct.Terminal, RowAct.Restart, RowAct.Stop, RowAct.Pause, RowAct.Inspect], acts.Select(a => a.Act));
         Assert.All(acts.Where(a => a.Act is RowAct.Restart or RowAct.Stop or RowAct.Pause), a => Assert.Equal(ActMode.Post, a.Mode));
         var stopped = StackRules.KidActions(stack, Kid("web", "exited"), true);
         Assert.Contains(stopped, a => a.Act == RowAct.Start);
@@ -130,7 +130,7 @@ public class StackRulesTests
         Assert.Equal(ActMode.Disabled, Of(own, RowAct.Pause).Mode);
         Assert.Equal(ActMode.Post, Of(own, RowAct.Restart).Mode);
         Assert.Equal(ActMode.Question, Of(StackRules.KidActions(Line("caddy", "core", prot: true), Kid("caddy"), true), RowAct.Stop).Mode);
-        Assert.Equal([RowAct.Logs, RowAct.Inspect, RowAct.Stats], StackRules.KidActions(stack, Kid("web"), false).Select(a => a.Act));
+        Assert.Equal([RowAct.Logs, RowAct.Inspect], StackRules.KidActions(stack, Kid("web"), false).Select(a => a.Act));
     }
 
     [Theory]

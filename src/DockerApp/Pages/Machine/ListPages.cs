@@ -7,12 +7,14 @@ namespace DockerApp.Machine;
 /// of the updates and the clean-up at the right; sortable heads; fixed places for nine row actions; a click on the name opens the whole page of the container. One service reads it from memory. Live by values only (decision 85): see <see cref="LiveCells"/>.
 /// </summary>
 [Page("/containers", "docker.read")]
-public sealed class ContainersPage(ReadContainers read) : Page
+public sealed class ContainersPage(ReadContainers read, StackHeads heads) : Page
 {
     private ContainersView _view = ContainersView.NotRead;
     private string? _state, _query, _host;
     private bool _canWrite;
     private (string Key, bool Descending) _sort = ("name", false);
+    private ListCtx _ctx = null!;
+    private (StackLine Line, StackKid? Kid)? _sheet;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -24,6 +26,10 @@ public sealed class ContainersPage(ReadContainers read) : Page
         var result = await c.Run(read, new ContainerFilter(_state, _query));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value with { Lines = Explorer.Sorted(result.Value.Lines, _sort.Key, _sort.Descending, ContainersTable.Sorts) };
+        _ctx = StacksPage.Ctx(c, Here(), new HashSet<string>());
+        // the sheet of a row ("c:name"): the same sheet as in the stacks list, made from the last look at the machine (no call)
+        if (c.Query("sheet") is { Length: > 2 } key && key.StartsWith("c:", StringComparison.Ordinal) && _view.Lines.FirstOrDefault(l => l.Row.Name == key[2..]) is { } line && heads.Of(line.Stack, null, null) is { } stack)
+            _sheet = StacksPage.FindSheet([stack], key);
     }
 
     private string Here(bool withSort = true) => Explorer.Address("/containers", ("f", _state), ("q", _query), ("sort", withSort && _sort != ("name", false) ? _sort.Key : null), ("dir", withSort && _sort != ("name", false) ? (_sort.Descending ? "desc" : "asc") : null));
@@ -38,6 +44,8 @@ public sealed class ContainersPage(ReadContainers read) : Page
         var head = Explorer.Head("containers.search", "/containers", _query, "containers.search", keep, ContainerBodies.StateChips(_view, _state, _query), _canWrite ? new El(Tag.Div, ButtonList()).Class("cluster").Class("stk-buttons") : null);
         page.Add(ContainersTable.Build(_view, _canWrite, new EmptyState(Ic.Search, "containers.none", "containers.none.text"), _host ?? "localhost", head, Explorer.Foot(_view.Lines.Count, null, new EngineLine(_view.At, _view.Catalog)), new TableSort(_sort.Key, _sort.Descending, Here(false)), Here()));
         page.Add(new LiveRows(LiveNames.StreamContainerCells, _view.Counts.All, Here()));
+        page.Add(new Raw((ref Html h) => h.Use("p/StacksList.js")));
+        if (_sheet is { } found) page.Add(new SheetView(found.Line, found.Kid, _ctx, Here()));
         if (_canWrite) page.Add(new ActionBar(null, null, ButtonList()));
     }
 

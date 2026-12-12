@@ -599,8 +599,8 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .t-explorer[data-key="containers-list"] .cl-more { color: var(--text-2); }
 .t-explorer[data-key="containers-list"] td.c-title a { overflow: hidden; text-overflow: ellipsis; }
 .t-explorer[data-key="containers-list"] td:nth-child(13) a { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
-@container t-table (min-width: 640px) { .t-explorer[data-key="containers-list"] .t-more { display: none; } }
-@container t-table (max-width: 639px) { .t-explorer[data-key="containers-list"] .t-acts > :not(.t-more) { display: none; } }
+@container t-table (max-width: 639px) { .t-explorer[data-key="containers-list"] .t-acts > :not(.cl-sheet) { display: none; } }
+.t-explorer[data-key="containers-list"] .t-acts > .btn.cl-sheet { display: inline-flex; }
 
 /* the first page (owner's decision 7): the counters (five boxes: the base's strip holds four), the two lists side by side and the three panels of space and users; each stacks on a phone */
 .trio.n5 { grid-template-columns: repeat(5, 1fr); }

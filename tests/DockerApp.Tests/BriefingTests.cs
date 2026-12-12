@@ -30,7 +30,7 @@ public class BriefingTests
         var todo = BriefingBuild.Todo(view, NeedList.Empty, 0);
         Assert.Equal(["sick", "down", "held"], todo.Select(l => l.Subject));
         Assert.Equal(["look.unhealthy", "look.crashed", "look.paused"], todo.Select(l => l.Key));
-        Assert.Equal("/containers/sick?tab=logs", todo[0].Href);
+        Assert.Equal("/logs?c=sick", todo[0].Href);
         Assert.True(todo[0].Danger);
         Assert.Equal("/containers/held", todo[2].Href);              // a pause has no log to read
         Assert.False(todo[2].Danger);

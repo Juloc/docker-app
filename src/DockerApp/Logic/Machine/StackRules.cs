@@ -4,7 +4,7 @@ namespace DockerApp.Machine;
 public enum StackLabel { Core, App, Foreign, Update }
 
 /// <summary>What a row can do. The order here is the order of the buttons and of the sheet.</summary>
-public enum RowAct { Logs, Terminal, Restart, Stop, Start, Pause, Resume, Update, Pull, Forget, Down, Compose, Env, Versions, Exceptions, Adopt, TakeIn, Inspect, Stats }
+public enum RowAct { Logs, Terminal, Restart, Stop, Start, Pause, Resume, Update, Pull, Forget, Down, Compose, Env, Versions, Exceptions, Adopt, TakeIn, Inspect }
 
 /// <summary>How an action is offered: <see cref="Post"/> is a button that does it (the button is the confirmation), <see cref="Link"/> leads to a page, <see cref="Question"/> leads to the one question page, <see cref="Disabled"/> is shown, greyed, with a reason.</summary>
 public enum ActMode { Post, Link, Question, Disabled }
@@ -102,7 +102,6 @@ public static class StackRules
             else if (paused) r.Add(new(RowAct.Resume, ActMode.Post));
         }
         r.Add(new(RowAct.Inspect, ActMode.Link));
-        r.Add(new(RowAct.Stats, ActMode.Link));
         return r;
     }
 

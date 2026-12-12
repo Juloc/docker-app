@@ -54,6 +54,12 @@ public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot 
         var what = c.Route("what");
         // a container's "edit" is the edit page of its stack (the containers list has it in its fixed places)
         if (!isStack && what == "edit" && DockerApp.Machine.StackMath.FindContainer(machine.Current, path["/containers/".Length..]) is { } found && found.Stack.Name != DockerApp.Machine.StackMath.Apps) { c.Redirect("/stacks/" + Uri.EscapeDataString(found.Stack.Name) + "/edit"); return ValueTask.CompletedTask; }
+        // the logs are one view: the container (or the containers of the stack) chosen in it
+        if (what == "logs")
+        {
+            List<string> names = isStack ? DockerApp.Machine.StackMath.Find(machine.Current, path["/stacks/".Length..]) is { } shown ? shown.Containers.Select(x => x.Name).Take(8).ToList() : [] : [path["/containers/".Length..]];
+            if (names.Count > 0) { c.Redirect("/logs" + string.Concat(names.Select((n, i) => (i == 0 ? "?c=" : "&c=") + Uri.EscapeDataString(n)))); return ValueTask.CompletedTask; }
+        }
         if (isStack && what == "terminal" || !isStack && what is "edit" or "run") end = "";
         else if (isStack && what == "remove") end = "/uninstall";
         c.Redirect(path + end);

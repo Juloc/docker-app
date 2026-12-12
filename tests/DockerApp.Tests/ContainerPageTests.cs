@@ -67,7 +67,20 @@ public partial class ContainerPageTests
         Assert.DoesNotContain("/panels/containers/", list);
         Assert.Contains("class=\"t-gap\"", list);                                                          // a place a row lacks is a gap, so the icons keep their places
         Assert.Contains("badge ok", list);
-        Assert.Contains("class=\"t-menu\"", list);                                                         // the same actions in the right-click menu
+        Assert.DoesNotContain("class=\"t-menu\"", list);                                                      // no menu of its own: the "..." opens the same sheet as a stack's (C3)
+        Assert.Contains("data-sheet=\"c:demo-web-1\"", list);
+        var (sheet, sheetResponse) = await GetAsync(kit, "/containers?sheet=c%3Ademo-web-1", owner.Token);
+        Assert.Equal(HttpStatusCode.OK, sheetResponse.StatusCode);
+        Assert.Contains("stk-sgrid", sheet);                                                               // the sheet of the stacks list
+        Assert.Contains("stk-facts", sheet);
+        Assert.Contains("href=\"/logs?c=demo-web-1\"", sheet);                                            // its Logs lead to the one logs view
+        Assert.Contains("name=\"do\" value=\"stop\"", sheet);                                                // the button is the confirmation, as in the list
+        Assert.DoesNotContain("stk-sgrid", (await GetAsync(kit, "/containers?sheet=c%3Anope", owner.Token)).Html);   // a name that is not shown opens no sheet
+        var (core, _) = await GetAsync(kit, "/containers?sheet=c%3Acaddy-caddy-1", owner.Token);
+        Assert.Contains("/containers/caddy-caddy-1/confirm/stop", core);                                    // the core's stop still asks first, as before
+        Assert.DoesNotContain("name=\"do\" value=\"stop\"", core);
+        var (own, _) = await GetAsync(kit, "/containers?sheet=c%3Adocker-app-app-1", owner.Token);
+        Assert.DoesNotContain("name=\"do\" value=\"stop\"", own);
         // the actions that fit a container's state: a stopped container's start is a form of its own, a stop and a restart ask first, the core's and the app's own have none
         string Row(string name) { var i = list.IndexOf(">" + name + "<", StringComparison.Ordinal); var end = list.IndexOf("</tr>", i, StringComparison.Ordinal); return list[i..end]; }
         Assert.Matches(@"action=""/go/[0-9a-f-]+/start""", Row("shop-api-1"));
@@ -78,7 +91,7 @@ public partial class ContainerPageTests
         Assert.DoesNotContain(">bad name", list);                      // a name that is no plain name is not shown
         Assert.Contains("t-explorer", list);                              // the list is the base's explorer table (not a live region: a redraw would lose a ticked row)
 
-        foreach (var url in new[] { "/containers/demo-web-1", "/containers/demo-web-1?tab=logs", "/containers/demo-web-1?tab=settings", "/containers/demo-web-1?tab=load", "/containers/shop-api-1", "/containers/caddy-caddy-1?tab=settings" })
+        foreach (var url in new[] { "/containers/demo-web-1", "/containers/demo-web-1?tab=settings", "/containers/demo-web-1?tab=load", "/containers/shop-api-1", "/containers/caddy-caddy-1?tab=settings" })
         {
             var (page, response) = await GetAsync(kit, url, owner.Token);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -90,8 +103,11 @@ public partial class ContainerPageTests
         Assert.Contains("demo_default", overview);                       // its network
         Assert.Contains("/srv/config", overview);                         // its mount
         Assert.Contains("demo_data", overview);                           // its volume
-        Assert.Contains("href=\"/containers/demo-web-1?tab=logs\"", overview);   // the tabs are links
-        var (logs, _) = await GetAsync(kit, "/containers/demo-web-1?tab=logs", owner.Token);
+        Assert.Contains("href=\"/logs?c=demo-web-1\"", overview);   // Logs leads to the one logs view (C3, C4)
+        var (_, oldLogs) = await GetAsync(kit, "/containers/demo-web-1?tab=logs", owner.Token);
+        Assert.Equal(HttpStatusCode.SeeOther, oldLogs.StatusCode);       // the old tab address still works: it leads there
+        Assert.Equal("/logs?c=demo-web-1", oldLogs.Headers.Location!.OriginalString);
+        var (logs, _) = await GetAsync(kit, "/logs?c=demo-web-1", owner.Token);
         Assert.Contains("<b-log", logs);                              // the live log: the first lines are in the page, so it works without script
         Assert.Contains("a warning", logs);
         Assert.Contains("ll-error", logs);              // a line of the error stream is an error

@@ -58,7 +58,7 @@ public static class StacksMarkup
         RowAct.Logs => new("sk.act.logs", "book"), RowAct.Terminal => new("container.tab_terminal", "monitor"), RowAct.Restart => new("act.restart", "refresh"), RowAct.Stop => new("act.stop", "power"), RowAct.Start => new("act.start", "play"),
         RowAct.Pause => new("act.pause", "pause"), RowAct.Resume => new("act.unpause", "play"), RowAct.Update => new("sk.act.update", "up"), RowAct.Down => new("sk.act.down", "down"), RowAct.Pull => new("act.pull", "download"), RowAct.Forget => new("sk.act.forget", "trash"), RowAct.Compose => new("sk.act.compose", "file"),
         RowAct.Env => new("sk.act.env", "sliders"), RowAct.Versions => new("sk.act.versions", "clock"), RowAct.Exceptions => new("sk.act.exceptions", "alert"), RowAct.Adopt => new("sk.act.adopt", "download"), RowAct.TakeIn => new("sk.act.take_in", "download"),
-        RowAct.Inspect => new("sk.act.inspect", "info"), _ => new("sk.act.stats", "activity"),
+        RowAct.Inspect => new("sk.act.inspect", "info"), _ => new("sk.act.inspect", "info"),
     };
 
     private static string Esc(string name) => Uri.EscapeDataString(name);
@@ -98,7 +98,6 @@ public static class StacksMarkup
             RowAct.Start => ("/containers/" + c, [("do", "start")]),
             RowAct.Pause => ("/containers/" + c, [("do", "pause")]),
             RowAct.Resume => ("/containers/" + c, [("do", "unpause")]),
-            RowAct.Stats => ("/containers/" + c + "?tab=load" + "&from=stack", null),
             _ => ("/containers/" + c + ContainerBodies.FromStack, null),
         };
     }

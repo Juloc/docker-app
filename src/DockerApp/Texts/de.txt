@@ -1751,7 +1751,6 @@ sk.act.versions = Versionen
 sk.act.exceptions = Ausnahmen
 sk.act.adopt = Übernehmen
 sk.act.inspect = Inspect
-sk.act.stats = Statistik
 sk.act.more = Weitere Aktionen
 sk.act.logs_all = Logs aller Container
 sk.why.own = Das ist die App selbst: sie kann neu gestartet, aber nicht gestoppt oder heruntergefahren werden.

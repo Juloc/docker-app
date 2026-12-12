@@ -52,7 +52,7 @@ public static class BriefingBuild
             var danger = i.Reason is LookReason.Unhealthy or LookReason.Crashed;
             var tab = i.Reason is LookReason.Paused or LookReason.Other ? "" : "?tab=logs";
             lines.Add(new BriefLine(Reason(i.Reason), i.Reason switch { LookReason.OutOfMemory => "memory", LookReason.Restarting => "refresh", LookReason.Paused => "pause", _ => "alert" }, danger,
-                ContainerPage(i.Container.Name, tab), tab.Length > 0 ? "brief.btn.logs" : "brief.btn.look", i.Container.Name, ContainerPage(i.Container.Name), Where(i.Stack)));
+                tab.Length > 0 ? "/logs?c=" + Uri.EscapeDataString(i.Container.Name) : ContainerPage(i.Container.Name, tab), tab.Length > 0 ? "brief.btn.logs" : "brief.btn.look", i.Container.Name, ContainerPage(i.Container.Name), Where(i.Stack)));
         }
         foreach (var e in EventRules.Shown(needs.Events, look))
             lines.Add(new BriefLine("look.ev." + EventRules.Word(e.Kind), e.Kind switch { EventKind.Oom => "memory", EventKind.RestartLoop => "refresh", _ => "alert" }, EventRules.Severity(e.Kind) == "danger",
