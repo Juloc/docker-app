@@ -355,7 +355,7 @@ public class CopyTests
         var rows = System.Text.RegularExpressions.Regex.Count(errors, "demo-web-1");
         Assert.InRange(rows, 1, System.Text.RegularExpressions.Regex.Count(html, "demo-web-1") - 1);        // only the failed lines
         Assert.Equal(HttpStatusCode.OK, (await kit.Client.SendAsync(kit.Get("/history?f=nonsense&c=!!", owner.Token), TestContext.Current.CancellationToken)).StatusCode);   // a wrong filter or cursor is the first page, not a failure
-        Assert.Contains("tab=history", await (await kit.Client.SendAsync(kit.Get("/stacks/demo", owner.Token), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("tab=history", await (await kit.Client.SendAsync(kit.Get("/stacks/demo?tab=history", owner.Token), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.OK, (await kit.Client.SendAsync(kit.Get("/stacks/demo?tab=history", owner.Token), TestContext.Current.CancellationToken)).StatusCode);
         var admin = await kit.AddPersonAsync("Test Admin", "admin");
         Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Get("/settings/copies", owner.Token), TestContext.Current.CancellationToken)).StatusCode);         // the settings are the administrator's

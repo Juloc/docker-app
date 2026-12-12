@@ -403,23 +403,13 @@ public class EventTests
         }
         await kit.ScalarAsync("insert into update_failures (stack, target, result, failed_at) values ('demo', 'registry.example.com/demo/web:9', 'rolled_back', now() - interval '1 day'), ('shop', 'registry.example.com/shop/api:9', 'rolled_back', now() - interval '10 days')");
 
-        var home = await BodyAsync(kit, "/", admin.Token);
-        Assert.Contains("Ran out of memory", home);
-        Assert.Contains("/events/" + id + "/seen", home);
-        Assert.Contains("Update failed", home);                       // the failure of a day ago is held, the one of ten days ago is not
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(home, "Update failed"));
-        var stack = await BodyAsync(kit, "/stacks/shop", admin.Token);
-        Assert.Contains("Ran out of memory", stack);
-        Assert.DoesNotContain("Update failed", stack);
-        Assert.DoesNotContain("Ran out of memory", await BodyAsync(kit, "/stacks/demo", admin.Token));
-
+        // the briefing page is gone (the first page is the stacks list): the events wait in the history, the button of a line still marks it as seen
         var get = await kit.Client.SendAsync(kit.Get("/events/" + id + "/seen", admin.Token), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, get.StatusCode);       // a plain address only leads to the button
         Assert.Equal(0L, await kit.ScalarAsync("select count(*) from history where seen_at is not null"));
         var post = await kit.Client.SendAsync(kit.Post("/events/" + id + "/seen", admin.Token), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, post.StatusCode);
         Assert.Equal(1L, await kit.ScalarAsync("select count(*) from history where seen_at is not null and seen_by = 'Test Admin'"));
-        Assert.DoesNotContain("Ran out of memory", await BodyAsync(kit, "/", admin.Token));
         await kit.Client.SendAsync(kit.Post("/events/" + id + "/seen", admin.Token), TestContext.Current.CancellationToken);      // nothing open is left to mark: not found, nothing changes
         Assert.Equal(1L, await kit.ScalarAsync("select count(*) from history where seen_at is not null"));
     }

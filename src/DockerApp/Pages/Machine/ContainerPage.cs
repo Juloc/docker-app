@@ -30,21 +30,26 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
         _view = result.Value;
     }
 
-    /// <summary>Start is posted from here; a stop or a restart is not (it is asked on its own page first), so a post of one leads there.</summary>
+    /// <summary>The button is the confirmation (base decisions 465, 466): start, stop, restart, pause and resume are posted from here and start the action. Only the guard's question for a core container's stop leads to the question page.</summary>
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var name = c.Route("name") ?? "";
-        if (form.Get("do") is "stop" or "restart" or "pause") return PageResult.Redirect("/containers/" + name + "/confirm/" + form.Get("do"));
-        var result = await c.Run(start, new StartActionInput("container", form.Get("do"), name));
+        var verb = form.Get("do");
+        if (verb is not ("start" or "stop" or "restart" or "pause" or "unpause")) return Answers.Failed(Error.NotFound());
+        var result = await c.Run(start, new StartActionInput("container", verb, name));
+        if (!result.Ok && result.Error!.Code == "confirm_core") return PageResult.Redirect("/containers/" + Uri.EscapeDataString(name) + "/confirm/" + verb);
         return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
     }
+
+    /// <summary>A button of the pill that does it at once (the button is the confirmation, base decisions 465, 466).</summary>
+    private PostButton Post(string verb, string label, string icon, ButtonKind kind) => new("/containers/" + _name, label) { Kind = kind, Mini = false, IconName = icon, Fields = [("do", verb)] };
 
     private string TabHref(string name, string tab) => "/containers/" + name + (tab == "overview" ? (_fromStack ? ContainerBodies.FromStack : "") : "?tab=" + tab + (_fromStack ? "&from=stack" : ""));
 
     public override void Define(PageBody page)
     {
         var v = _view!;
-        page.TitleOf(_name).Back(_fromStack ? "/stacks/" + Uri.EscapeDataString(v.Stack) : "/containers");
+        page.TitleOf(_name).Back(_fromStack ? "/stacks?open=" + Uri.EscapeDataString(v.Stack) : "/containers");
         page.Sub(v.Stack == StackMath.Apps ? "container.sub_apps" : "container.sub");
         page.Add(new ProblemNotice(Form.Problem));
         var tabs = new List<NavLink>
@@ -70,9 +75,9 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
         // the actions are the pill (UI-25), the one that fits what the container does now first: a running one is restarted or stopped, a stopped one is started or removed
         if (_canWrite && v.CanAct)
             page.Add(new ActionBar(null, null, v.Row.State == "paused"
-                ? [new PostButton("/containers/" + _name, "act.unpause") { Kind = ButtonKind.Primary, Mini = false, IconName = "play", Fields = [("do", "unpause")] }, new LinkButton("/containers/" + _name + "/confirm/stop", "act.stop", ButtonKind.Quiet) { IconName = "power" }]
+                ? [new PostButton("/containers/" + _name, "act.unpause") { Kind = ButtonKind.Primary, Mini = false, IconName = "play", Fields = [("do", "unpause")] }, Post("stop", "act.stop", "power", ButtonKind.Quiet)]
                 : v.Row.Running
-                ? [new LinkButton("/containers/" + _name + "/confirm/restart", "act.restart", ButtonKind.Primary) { IconName = "refresh" }, new LinkButton("/containers/" + _name + "/confirm/pause", "act.pause", ButtonKind.Quiet) { IconName = "pause" }, new LinkButton("/containers/" + _name + "/confirm/stop", "act.stop", ButtonKind.Quiet) { IconName = "power" }]
+                ? [Post("restart", "act.restart", "refresh", ButtonKind.Primary), Post("pause", "act.pause", "pause", ButtonKind.Quiet), Post("stop", "act.stop", "power", ButtonKind.Quiet)]
                 : [new PostButton("/containers/" + _name, "act.start") { Kind = ButtonKind.Primary, Mini = false, IconName = "bolt", Fields = [("do", "start")] }, new LinkButton("/containers/" + _name + "/confirm/remove", "act.remove", ButtonKind.QuietDanger) { IconName = "trash" }]) { Pill = true });
     }
 }
@@ -122,7 +127,7 @@ public sealed class ContainerConfirmPage(ReadContainer read, StartAction start, 
         var verb = c.Route("verb");
         if (verb is not ("stop" or "restart" or "pause" or "remove")) return Answers.Failed(Error.NotFound());
         var name = c.Route("name") ?? "";
-        var result = verb == "remove" ? await c.Run(remove, new DockerApp.Deploy.ContainerInput(name)) : await c.Run(start, new StartActionInput("container", verb, name));
+        var result = verb == "remove" ? await c.Run(remove, new DockerApp.Deploy.ContainerInput(name)) : await c.Run(start, new StartActionInput("container", verb, name, Confirmed: true));
         return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
     }
 

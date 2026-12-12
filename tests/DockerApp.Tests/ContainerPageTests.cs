@@ -202,15 +202,17 @@ public partial class ContainerPageTests
         Assert.Contains("action=\"/containers/demo-web-1/confirm/stop\"", ask);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/containers/demo-web-1/confirm/kill", owner.Token)).Response.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/stacks/nope/confirm/stop", owner.Token)).Response.StatusCode);
-        Assert.Contains("/stacks/demo/confirm/restart", (await GetAsync(kit, "/stacks/demo", owner.Token)).Html);
         Assert.Equal(HttpStatusCode.OK, (await GetAsync(kit, "/stacks/demo/confirm/restart", owner.Token)).Response.StatusCode);
         Assert.Empty(engine.Writes());                                        // asking changes nothing
 
-        // a post of a stop to the page itself leads to the question, it does not stop anything
-        var detour = await kit.Client.SendAsync(kit.Post("/containers/demo-web-1", owner.Token, ("do", "stop")), TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.SeeOther, detour.StatusCode);
-        Assert.Equal("/containers/demo-web-1/confirm/stop", detour.Headers.Location!.OriginalString);
-        Assert.Empty(engine.Writes());
+        // the button is the confirmation (base decisions 465, 466): a post of a restart to the page itself starts it at once, no question
+        var direct = await kit.Client.SendAsync(kit.Post("/containers/demo-web-1", owner.Token, ("do", "restart")), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.SeeOther, direct.StatusCode);
+        Assert.StartsWith("/actions/", direct.Headers.Location!.OriginalString);
+        var first = kit.App.Services.GetRequiredService<ActionRunner>();
+        var firstId = direct.Headers.Location.OriginalString["/actions/".Length..];
+        for (var i = 0; i < 100 && first.Find(firstId) is not { Done: true }; i++) await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await kit.Client.SendAsync(kit.Post("/containers/demo-web-1", owner.Token, ("do", "kill")), TestContext.Current.CancellationToken)).StatusCode);   // only the verbs of the buttons
 
         // the answer to the question starts the job at once, without a proof of the person (decisions 52, 53, 67)
         var done = await kit.Client.SendAsync(kit.Post("/containers/demo-web-1/confirm/stop", owner.Token), TestContext.Current.CancellationToken);
@@ -221,7 +223,7 @@ public partial class ContainerPageTests
         for (var i = 0; i < 100 && runner.Find(id) is not { Done: true }; i++) await Task.Delay(50, TestContext.Current.CancellationToken);
         Assert.Equal("ok", runner.Find(id)!.Outcome);
         Assert.Contains("POST /v1.47/containers/" + FakeEngine.ContainerId(1) + "/stop?t=10", engine.Writes());
-        Assert.Equal(["docker.action.start", "docker.action.done"], (await kit.AuditAsync("docker.action")).Select(l => l.Event));      // the history line stays
+        Assert.Equal(["docker.action.start", "docker.action.done", "docker.action.start", "docker.action.done"], (await kit.AuditAsync("docker.action")).Select(l => l.Event));   // the restart of the page and the stop      // the history line stays
 
         // start is one click from the page, no question
         await LookAsync(kit);

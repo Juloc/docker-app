@@ -3,15 +3,18 @@ using DockerApp.Stacks;
 
 namespace DockerApp.Machine;
 
-/// <summary>One stack as a row of a table: its kind, tag, containers, what it takes, the newer version the catalog knows and the address, when known. All of it is read from memory and from the app's own table of stacks.</summary>
-public sealed record StackLine(string Name, string Kind, StackTag Tag, int Running, int Total, double Cpu, long Mem, string? Update, string? Address, bool Adopted, bool Protected, IReadOnlyList<StackKid>? Kids = null, string? Hint = null)
+/// <summary>One stack as a row of a table (<c>Own</c>: it is the app's own stack, which can be restarted but never stopped or taken down): its kind, tag, containers, what it takes, the newer version the catalog knows and the address, when known. All of it is read from memory and from the app's own table of stacks.</summary>
+public sealed record StackLine(string Name, string Kind, StackTag Tag, int Running, int Total, double Cpu, long Mem, string? Update, string? Address, bool Adopted, bool Protected, IReadOnlyList<StackKid>? Kids = null, string? Hint = null, bool Own = false, StackFoot? Foot = null)
 {
     /// <summary>The restart, start and stop buttons of a row: not for the core's and the app's own stacks (their actions are refused) and not for the family's loose containers (they are no Compose project).</summary>
     public bool CanAct => !Protected && Name != StackMath.Apps;
 }
 
+/// <summary>What the foot line of an open stack says: the version of its file in the app's table (null when the app does not keep it), the volumes it has and how much they hold.</summary>
+public sealed record StackFoot(int? Version, int Volumes, long VolumeBytes);
+
 /// <summary>One container of a stack as a folded row of the stacks list: its state tag, its load (the CPU share is worked out against the host), and its one short note (a text key, or null when it is fine).</summary>
-public sealed record StackKid(ContainerRow Row, StackTag Tag, ContainerLoad? Load, double Cpu, string? Hint);
+public sealed record StackKid(ContainerRow Row, StackTag Tag, ContainerLoad? Load, double Cpu, string? Hint, bool Own = false);
 
 /// <summary>A row of the stacks table: a stack, or (when <see cref="Kid"/> is set) one container of it shown under it.</summary>
 public sealed record StackEntry(StackLine Stack, StackKid? Kid = null);

@@ -7,7 +7,7 @@ namespace DockerApp;
 
 /// <summary>
 /// Sends the values of the live cells of the containers and stacks lists (base decision 446): every few seconds, for each language somebody listens in, it writes the cells of the last looks at the machine and the load with the SAME functions the
-/// tables use (<see cref="ContainersTable.Cell"/>, <see cref="StacksTable.Cell"/>) and publishes only those that differ from what was sent before (<c>LiveHub.PublishCell</c>). When a person has come (more listeners than at the last look) everything
+/// tables use (<see cref="ContainersTable.Cell"/>, <see cref="StackCells.Cell"/>) and publishes only those that differ from what was sent before (<c>LiveHub.PublishCell</c>). When a person has come (more listeners than at the last look) everything
 /// is sent again, so a page that was written a moment before its stream opened catches up. The event <c>rows</c> carries the number of containers: the page says "list changed" when it differs from its own (<see cref="LiveRows"/>).
 /// A listener keeps the load alive (<see cref="LoadSnapshot.Touch"/>): the page no longer asks for it again.
 /// </summary>
@@ -78,7 +78,7 @@ public sealed class CellWatcher(MachineSnapshot machine, LoadSnapshot load, Text
         {
             foreach (var stack in OverviewBuild.Lines(view, now, [], none))
                 foreach (var entry in (StackEntry[])[new(stack), .. (stack.Kids ?? []).Select(k => new StackEntry(stack, k))])
-                    foreach (var col in StacksTable.LiveKeys) Note(StacksTable.LiveId(entry), col, StacksTable.Cell(ref h, col, entry));
+                    foreach (var col in StackCells.Keys(entry)) Note(StackCells.LiveId(entry), col, StackCells.Cell(ref h, col, entry));
         }
         var total = view.Stacks.Sum(s => s.Containers.Count);
         if (everything || _rows.GetValueOrDefault(topic) != total) { _rows[topic] = total; hub.Publish(topic, "rows", total.ToString(System.Globalization.CultureInfo.InvariantCulture)); }

@@ -49,61 +49,70 @@ public partial class OverviewPageTests
     }
 
     [Fact]
-    public async Task The_overview_the_list_and_a_stack_show_what_runs_inside_their_budgets()
+    public async Task The_list_and_a_stack_show_what_runs_inside_their_budgets()
     {
         await using var engine = new FakeEngine { Health = "unhealthy" };          // the demo web container needs a look
         await using var kit = await StartAsync(engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         await LookAsync(kit);
 
-        var (home, homeResponse) = await GetAsync(kit, "/", owner.Token);
-        Assert.Equal(HttpStatusCode.OK, homeResponse.StatusCode);
-        KeepsItsBudget("/", homeResponse);
-        Assert.Contains("dk-strip", home);                                      // the strip of numbers
-        Assert.Contains("brief-counts", home);                                  // the five counters
-        Assert.Contains("/containers?f=look", home);                            // the broken ones lead to the list of those
-        Assert.Contains("dk-chart", home);                                       // the day of the load
-        Assert.Contains("ml-brief", home);                                      // the demo web container is unhealthy: it must be looked at, a line with one button
-        Assert.Contains("/containers/demo-web-1?tab=logs", home);
-        Assert.Contains("brief-list", home);
-        Assert.Contains("/parts/recent", home);                                 // the last lines of the history arrive after the page, in a box of a fixed height
-        Assert.Contains("dh-280", home);
-        var (recent, recentResponse) = await GetAsync(kit, "/parts/recent", owner.Token);
-        Assert.Equal(HttpStatusCode.OK, recentResponse.StatusCode);
-        Assert.Contains("<section class=\"panel\">", recent);                    // a panel of its own, with its one sentence when nothing happened yet
+        // the first page is the stacks list
+        var (_, homeResponse) = await GetAsync(kit, "/", owner.Token);
+        Assert.Equal(HttpStatusCode.SeeOther, homeResponse.StatusCode);
+        Assert.Equal("/stacks", homeResponse.Headers.Location!.OriginalString);
 
         var (list, listResponse) = await GetAsync(kit, "/stacks", owner.Token);
         KeepsItsBudget("/stacks", listResponse);
-        Assert.Contains(">shop<", list);
-        var (foreign, _) = await GetAsync(kit, "/stacks?q=sh", owner.Token);
-        Assert.Contains(">shop<", foreign);
-        Assert.DoesNotContain(">demo<", foreign);                                // the word searched and the chip both cut the list
-        Assert.DoesNotContain(">caddy<", foreign);
-        var (stopped, _) = await GetAsync(kit, "/stacks?f=stopped", owner.Token);
-        Assert.DoesNotContain(">caddy<", stopped);                              // a stack that runs is not in "Stopped"
-        var (open, _) = await GetAsync(kit, "/stacks?open=demo", owner.Token);
-        Assert.Contains(">demo-web-1<", open);                                  // a stack folded open shows its containers in the same table
+        Assert.Contains("data-name=\"shop\"", list);
+        Assert.Contains("stk-strip", list);                                      // the strip of numbers
+        Assert.Contains("stk-chips", list);                                      // the chips: state and the automatic tags
+        Assert.Contains("tg-core", list);                                        // caddy is protected: Core
+        var (found, _) = await GetAsync(kit, "/stacks?q=sh", owner.Token);
+        Assert.Contains("data-name=\"shop\"", found);
+        Assert.DoesNotContain("data-name=\"demo\"", found);                      // the word searched cuts the list
+        Assert.DoesNotContain("data-name=\"caddy\"", found);
+        var (problems, _) = await GetAsync(kit, "/stacks?f=problems", owner.Token);
+        Assert.Contains("data-name=\"demo\"", problems);                         // the demo web container is unhealthy
+        Assert.DoesNotContain("data-name=\"caddy\"", problems);                  // a stack that runs in order is no problem
+        var (core, _) = await GetAsync(kit, "/stacks?tag=core&group=tag", owner.Token);
+        Assert.Contains("data-name=\"caddy\"", core);
+        Assert.DoesNotContain("data-name=\"demo\"", core);
+        Assert.Contains("stk-grp", core);                                        // grouped by tag: a head per group
+        var (open, openResponse) = await GetAsync(kit, "/stacks?open=demo", owner.Token);
+        KeepsItsBudget("/stacks?open=demo", openResponse);
+        Assert.Contains(">demo-web-1<", open);                                  // a stack opened shows its containers in the same grid
         Assert.DoesNotContain(">demo-web-1<", list);
+        Assert.Contains("aria-expanded=\"true\"", open);
         var (none, noneResponse) = await GetAsync(kit, "/stacks?q=" + new string('x', 81), owner.Token);
         Assert.Equal(HttpStatusCode.OK, noneResponse.StatusCode);               // a search that is too long is left out, not an error page
-        Assert.Contains(">shop<", none);
+        Assert.Contains("data-name=\"shop\"", none);
 
-        var (stack, stackResponse) = await GetAsync(kit, "/stacks/demo", owner.Token);
-        KeepsItsBudget("/stacks/demo", stackResponse);
-        Assert.Contains(">demo-web-1<", stack);
-        Assert.Contains("/containers/demo-web-1", stack);
-        Assert.Contains("demo_data", stack);                                     // its volume, by the name Compose gives it
-        Assert.DoesNotContain(">orphan<", stack);
-        Assert.Contains("/parts/stacks/demo/logs", stack);                       // the log arrives after the page, in a box of a fixed height
-        Assert.Contains("dh-320", stack);
-        Assert.Contains("tabbar", stack);                                        // only the tab that exists is shown
-        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/stacks/nope", owner.Token)).Response.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/stacks/bad%20name", owner.Token)).Response.StatusCode);
+        // the parts of the script: the containers of one stack and the sheet of a row
+        var (kids, kidsResponse) = await GetAsync(kit, "/parts/stacks-list/demo?h=%2Fstacks", owner.Token);
+        Assert.Equal(HttpStatusCode.OK, kidsResponse.StatusCode);
+        Assert.Contains(">demo-web-1<", kids);
+        Assert.Contains("stk-foot", kids);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/parts/stacks-list/nope", owner.Token)).Response.StatusCode);
+        var (sheet, sheetResponse) = await GetAsync(kit, "/parts/stacks-sheet?s=c%3Ademo-web-1&h=%2Fstacks", owner.Token);
+        Assert.Equal(HttpStatusCode.OK, sheetResponse.StatusCode);
+        Assert.Contains("stk-sgrid", sheet);
+        Assert.Contains("stk-facts", sheet);
+        var (sheetPage, _) = await GetAsync(kit, "/stacks?open=demo&sheet=s%3Ademo", owner.Token);
+        Assert.Contains("stk-sheet", sheetPage);                                 // without script the address names the sheet
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/parts/stacks-sheet?s=c%3Anope", owner.Token)).Response.StatusCode);
 
-        var (logs, logsResponse) = await GetAsync(kit, "/parts/stacks/demo/logs", owner.Token);
-        Assert.Equal(HttpStatusCode.OK, logsResponse.StatusCode);
-        Assert.Contains("dk-log", logs);
-        Assert.Contains("demo-web-1", logs);                                    // the container that needs a look comes first
+        // a stack's page: the head with its actions and four tabs; a person who may write lands in Compose, the editor
+        var (compose, composeResponse) = await GetAsync(kit, "/stacks/demo", owner.Token);
+        Assert.Equal(HttpStatusCode.SeeOther, composeResponse.StatusCode);
+        Assert.Equal("/stacks/demo/edit", composeResponse.Headers.Location!.OriginalString);
+        var (stack, stackResponse) = await GetAsync(kit, "/stacks/demo?tab=history", owner.Token);
+        Assert.Equal(HttpStatusCode.OK, stackResponse.StatusCode);
+        Assert.Contains("stk-ph", stack);
+        Assert.Contains("href=\"/stacks?open=demo\"", stack);                   // its containers are on the list, not repeated here
+        Assert.DoesNotContain(">demo-web-1<", stack);
+        Assert.Contains("stk-tabs", stack);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/stacks/nope?tab=versions", owner.Token)).Response.StatusCode);
+        Assert.NotEqual(HttpStatusCode.OK, (await GetAsync(kit, "/stacks/bad%20name?tab=versions", owner.Token)).Response.StatusCode);
     }
 
     [Fact]
@@ -113,9 +122,9 @@ public partial class OverviewPageTests
         await using var kit = await StartAsync(engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         // no look yet at all: the page says Docker has not been asked, it does not fail
-        var (home, response) = await GetAsync(kit, "/", owner.Token);
+        var (list, response) = await GetAsync(kit, "/stacks", owner.Token);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.True(home.Contains("notice") || home.Contains("dk-strip"));
+        Assert.True(list.Contains("notice") || list.Contains("stk-strip"), "the list says what it can");
         Assert.Equal(HttpStatusCode.OK, (await GetAsync(kit, "/stacks", owner.Token)).Response.StatusCode);
     }
 }

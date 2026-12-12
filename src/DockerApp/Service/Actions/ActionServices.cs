@@ -5,8 +5,8 @@ using DockerApp.Machine;
 
 namespace DockerApp.Actions;
 
-/// <summary>What to do (<c>start</c>, <c>stop</c>, <c>restart</c>, and for a container <c>pause</c> or <c>unpause</c>) to what (<c>container</c> or <c>project</c>, by name).</summary>
-public sealed record StartActionInput(string Scope, string Verb, string Target);
+/// <summary>What to do (<c>start</c>, <c>stop</c>, <c>restart</c>, and for a container <c>pause</c> or <c>unpause</c>) to what (<c>container</c> or <c>project</c>, by name). <c>Confirmed</c> is the answer yes to the question of the guard for a core stack (decision 100).</summary>
+public sealed record StartActionInput(string Scope, string Verb, string Target, bool Confirmed = false);
 
 /// <summary>The id of a job.</summary>
 public sealed record ActionId(string Id);

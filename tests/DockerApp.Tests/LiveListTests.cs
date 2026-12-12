@@ -18,6 +18,20 @@ public partial class OverviewPageTests
     private static partial Regex LiveCells();
 
     /// <summary>The words of every live cell of the table cells (not of the phone line) by <c>row|column</c>, without tags.</summary>
+    /// <summary>The grid of the stacks list writes its live cells as spans after the id of the row.</summary>
+    private static Dictionary<string, string> GridTexts(string html)
+    {
+        var found = new Dictionary<string, string>();
+        var starts = Regex.Matches(html, "class=\"stk-row[^\"]*\"[^>]*?data-id=\"([0-9a-f-]{36})\"");
+        for (var i = 0; i < starts.Count; i++)
+        {
+            var end = i + 1 < starts.Count ? starts[i + 1].Index : html.Length;
+            foreach (Match cell in Regex.Matches(html[starts[i].Index..end], "data-live=\"(\\w+)\"[^>]*>([^<]*)<"))
+                if (cell.Groups[1].Value != "bar") found[starts[i].Groups[1].Value + "|" + cell.Groups[1].Value] = WebUtility.HtmlDecode(cell.Groups[2].Value).Trim();
+        }
+        return found;
+    }
+
     private static Dictionary<string, string> LiveTexts(string html)
     {
         var found = new Dictionary<string, string>();
@@ -57,7 +71,7 @@ public partial class OverviewPageTests
         var ofContainers = Cells(containers);
         var ofStacks = Cells(stacks);
         Assert.Contains(ofContainers, c => c.Col == "health" && c.State == "blocked");   // a state is a tag with its state
-        Assert.Contains(ofStacks, c => c.Col == "containers");
+        Assert.Contains(ofStacks, c => c.Col == "ready");
 
         foreach (var (page, stream, own) in new[] { ("/containers", LiveNames.StreamContainerCells, ofContainers), ("/stacks?open=demo", LiveNames.StreamStackCells, ofStacks) })
         {
@@ -65,8 +79,8 @@ public partial class OverviewPageTests
             var (html, response) = await GetAsync(kit, page, owner.Token);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Contains($"data-stream=\"{stream}\"", html);                    // the base's table follows the app's stream
-            Assert.Contains("data-rows=", html);                                         // the notice of a changed row set
-            var onPage = LiveTexts(html);
+            if (page.StartsWith("/containers")) Assert.Contains("data-rows=", html);      // the notice of a changed row set
+            var onPage = page.StartsWith("/stacks") ? GridTexts(html) : LiveTexts(html);
             Assert.NotEmpty(onPage);
             foreach (var (key, text) in onPage)
             {

@@ -25,34 +25,6 @@ public static class ListPanels
 
     public static string StackPath(string name) => "/stacks/" + name;
 
-    public static SidePanel Stack(StackLine l, bool canWrite, string closeHref)
-    {
-        var path = StackPath(l.Name);
-        var facts = new List<(string, IComponent)>
-        {
-            ("col.kind", new T(l.Kind switch { "family" => "kind.family", "core" => "kind.core", _ => "kind.foreign" })),
-            ("col.state", StackTags.Of(l.Tag)),
-            ("col.containers", new Text(l.Running + "/" + l.Total)),
-            ("col.cpu", new Written((ref Html h) => Fmt.Percent(ref h, l.Cpu))),
-            ("col.ram", Size(l.Mem)),
-            ("col.update", new UpdateHint(l.Update)),
-        };
-        if (l.Address is { } address) facts.Add(("col.address", Mono(address)));
-        var open = Open(path);
-        var buttons = new List<IComponent>();
-        var canAct = canWrite && l.CanAct;
-        if (canAct && l.Running == 0) { buttons.Add(new PostButton(path, "act.start") { Kind = ButtonKind.Primary, Mini = false, IconName = "bolt", Fields = [("do", "start")] }); open = new LinkButton(path, "row.open", ButtonKind.Quiet) { IconName = Ic.Eye }; }
-        buttons.Add(open);
-        if (canAct && l.Running > 0)
-        {
-            buttons.Add(new LinkButton(path + "/confirm/restart", "act.restart", ButtonKind.Quiet) { IconName = Ic.Refresh });
-            buttons.Add(new LinkButton(path + "/confirm/stop", "act.stop", ButtonKind.Quiet) { IconName = "power" });
-        }
-        return new SidePanel(closeHref, new FactList(facts)) { Title = l.Name == StackMath.Apps ? null : l.Name, TitleKey = l.Name == StackMath.Apps ? "stack.apps" : null, Foot = Explorer.PanelFoot([.. buttons]) };
-    }
-
-    // ------------------------------------------------------------------ containers
-
     public static string ContainerPath(string name) => "/containers/" + name;
 
     public static SidePanel Container(ContainerLine l, HostLoad? host, bool canWrite, string closeHref)
@@ -141,26 +113,6 @@ public static class ListPanels
 }
 
 /// <summary>The panel of a stack, as the answer to a click on a row (script). Reads the same service and permission as the list.</summary>
-[Part("/panels/stacks/{id}", "docker.read")]
-public sealed class StackPanelPart(ReadOverview read) : Part
-{
-    private StackLine? _line;
-    private bool _canWrite;
-
-    public override string? TitleKey => "stacks.title";
-
-    public override async ValueTask Load(PageContext c)
-    {
-        _canWrite = c.Allows("docker.write");
-        var result = await c.Run(read, new StackFilter());
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        if (!Guid.TryParse(c.Route("id"), out var id) || result.Value.Stacks.FirstOrDefault(s => RowIds.Of(ListPanels.StackPath(s.Name)) == id) is not { } line) { c.Fail(Base.Core.Error.NotFound()); return; }
-        _line = line;
-    }
-
-    public override IComponent Define() => ListPanels.Stack(_line!, _canWrite, "/stacks");
-}
-
 [Part("/panels/containers/{id}", "docker.read")]
 public sealed class ContainerPanelPart(ReadContainers read) : Part
 {

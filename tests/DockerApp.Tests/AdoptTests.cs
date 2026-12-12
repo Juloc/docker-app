@@ -323,9 +323,9 @@ public partial class AdoptTests
         // not a container touched, not a compose command but the rendering of a file, and the page of the stack says it is taken over
         Assert.Empty(rig.Engine.Writes());
         Assert.All(rig.Compose.Commands(), c => Assert.Equal("config", c));
-        var (stack, _) = await rig.GetAsync("/stacks/notes");
-        Assert.DoesNotContain("/adopt/notes", stack);
-        Assert.Contains("Version 1", stack);
+        var (stack, _) = await rig.GetAsync("/stacks/notes?tab=versions");
+        Assert.Contains("/stacks/notes/versions/1", stack);
+        Assert.DoesNotContain("/adopt/notes", (await rig.GetAsync("/stacks?sheet=s%3Anotes")).Html);
         Assert.DoesNotContain(">notes<", (await rig.GetAsync("/adopt")).Html);                                  // gone from the list
     }
 
@@ -415,21 +415,13 @@ public partial class AdoptTests
     public async Task The_line_the_note_and_the_link_on_a_stack_lead_to_the_take_over_and_go_when_all_are_taken()
     {
         await using var rig = await StartAsync();
-        var (home, _) = await rig.GetAsync("/");
-        Assert.Matches(@"\d+ stacks run but are not kept here", home);                   // a line of "must be done" with its one button
-        Assert.Contains(@"href=""/adopt""", home);
-        var (list, _) = await rig.GetAsync("/stacks");
-        Assert.Contains("Not taken over", list);                                      // the note of a stack that runs and is not kept (the list has no chip for it any more)
-        var (stack, _) = await rig.GetAsync("/stacks/demo");
-        Assert.Contains(@"href=""/adopt/demo""", stack);
-        Assert.Contains("Not taken over.", stack);
-
-        // when every stack is in the table the line, the note and the link are gone
+        // the sheet of a stack that runs and is not kept leads to the take over; when every stack is in the table the link is gone
+        var sheet = "/stacks?sheet=s%3Ademo";
+        var (before, _) = await rig.GetAsync(sheet);
+        Assert.Contains(@"href=""/adopt/demo""", before);
         foreach (var name in new[] { "notes", "bad", "gone", "tasks", "demo", "shop", "caddy", "docker-app" })
             await rig.Db.ExecAsync("insert into stacks (id, name, kind) values ($1, $2, 'foreign')", default, Guid.NewGuid(), name);
-        Assert.DoesNotContain("not kept here", (await rig.GetAsync("/")).Html);
-        Assert.DoesNotContain("Not taken over", (await rig.GetAsync("/stacks")).Html);
-        Assert.DoesNotContain(@"href=""/adopt/demo""", (await rig.GetAsync("/stacks/demo")).Html);
+        Assert.DoesNotContain(@"href=""/adopt/demo""", (await rig.GetAsync(sheet)).Html);
         var (empty, _) = await rig.GetAsync("/adopt");
         Assert.Contains("Nothing to take over", empty);
     }
