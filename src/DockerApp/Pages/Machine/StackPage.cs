@@ -16,7 +16,7 @@ namespace DockerApp.Machine;
 /// the versions. A post is a button of the head: start, stop and restart go straight to the action; a core stack's stop and taking down go to the question page once (base decisions 465, 466).
 /// </summary>
 [Page("/stacks/{name}", "docker.read", MaxBody = 4096)]
-public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadStackVersions readVersions, StartAction start, TimeProvider time) : Page
+public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadStackVersions readVersions, StartAction start, PullStack pull, UpdateStackByPerson update, TimeProvider time) : Page
 {
     private StackLine? _head;
     private HistoryPageView? _history;
@@ -55,11 +55,26 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
     {
         var name = c.Route("name") ?? "";
         var verb = form.Get("do");
-        if (verb is not ("start" or "stop" or "restart")) return Answers.Failed(Error.NotFound());
-        var result = await c.Run(start, new StartActionInput("project", verb, name));
-        // the guard asks once for a core stack's stop: the question page
-        if (!result.Ok && result.Error!.Code == "confirm_core") return PageResult.Redirect("/stacks/" + Uri.EscapeDataString(name) + "/confirm/" + verb);
-        return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
+        var back = "/stacks?open=" + Uri.EscapeDataString(name);
+        // the button is the confirmation: these start at once; the guard asks only for a core stack's stop, a core update and any Down (the question page, then the same call with the yes)
+        if (verb is "start" or "stop" or "restart")
+        {
+            var result = await c.Run(start, new StartActionInput("project", verb, name));
+            if (!result.Ok && Guard.IsQuestion(result.Error!.Code)) return PageResult.Redirect("/stacks/" + Uri.EscapeDataString(name) + "/confirm/" + verb);
+            return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
+        }
+        if (verb == "pull")
+        {
+            var result = await c.Run(pull, new StackCallInput(name));
+            return result.Ok ? PageResult.Redirect(back) : Answers.Failed(result.Error!);
+        }
+        if (verb == "update")
+        {
+            var result = await c.Run(update, new StackCallInput(name));
+            if (!result.Ok && Guard.IsQuestion(result.Error!.Code)) return PageResult.Redirect("/stacks/" + Uri.EscapeDataString(name) + "/confirm/update");
+            return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Job) : Answers.Failed(result.Error!);
+        }
+        return Answers.Failed(Error.NotFound());
     }
 
     public override void Define(PageBody page)
@@ -88,7 +103,7 @@ public sealed class StackHeads(MachineSnapshot machine, LoadSnapshot load, Docke
         // a stack that is not in the table of kept stacks is a family one when its containers say so (the label of the family's apps)
         kind ??= stack.Containers.Any(c => c.App is not null) ? "family" : null;
         StackRow[] rows = kind is null ? [] : [new(Guid.Empty, name, kind, default, version, false, null, null)];
-        return OverviewBuild.Line(stack, load.Current, rows, docker.Shielded(view), docker.SelfNames(view), view.Storage);
+        return OverviewBuild.Line(stack, load.Current, rows, docker.Shielded(view), docker.OwnOf(view), view.Storage);
     }
 }
 
@@ -97,7 +112,7 @@ public sealed class StackHeads(MachineSnapshot machine, LoadSnapshot load, Docke
 /// <c>Confirmed</c> and leads to its page. Restart is asked too when the address is opened by hand (the page is also the way of the old links).
 /// </summary>
 [Page("/stacks/{name}/confirm/{verb}", "docker.write", MaxBody = 4096)]
-public sealed class StackConfirmPage(ReadStackDetail read, StartAction start) : Page
+public sealed class StackConfirmPage(ReadStackDetail read, StartAction start, UpdateStackByPerson update, DownStack down, ForgetStack forget) : Page
 {
     private string _name = "", _verb = "";
 
@@ -105,7 +120,7 @@ public sealed class StackConfirmPage(ReadStackDetail read, StartAction start) : 
     {
         _name = c.Route("name") ?? "";
         _verb = c.Route("verb") ?? "";
-        if (_verb is not ("stop" or "restart" or "down")) { c.Fail(Error.NotFound()); return; }
+        if (_verb is not ("stop" or "restart" or "down" or "update" or "forget")) { c.Fail(Error.NotFound()); return; }
         var result = await c.Run(read, new StackName(_name));
         if (!result.Ok) c.Fail(result.Error!);
     }
@@ -113,14 +128,36 @@ public sealed class StackConfirmPage(ReadStackDetail read, StartAction start) : 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var verb = c.Route("verb");
-        if (verb is not ("stop" or "restart" or "down")) return Answers.Failed(Error.NotFound());
-        var result = await c.Run(start, new StartActionInput("project", verb, c.Route("name") ?? "", Confirmed: true));
-        return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
+        var name = c.Route("name") ?? "";
+        switch (verb)
+        {
+            case "stop" or "restart":
+            {
+                var result = await c.Run(start, new StartActionInput("project", verb, name, Confirmed: true));
+                return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
+            }
+            case "update":
+            {
+                var result = await c.Run(update, new StackCallInput(name, true));
+                return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Job) : Answers.Failed(result.Error!);
+            }
+            case "down":
+            {
+                var result = await c.Run(down, new StackCallInput(name, true));
+                return result.Ok ? PageResult.Redirect("/stacks?open=" + Uri.EscapeDataString(name)) : Answers.Failed(result.Error!);
+            }
+            case "forget":
+            {
+                var result = await c.Run(forget, new StackCallInput(name, true));
+                return result.Ok ? PageResult.Redirect("/stacks") : Answers.Failed(result.Error!);
+            }
+            default: return Answers.Failed(Error.NotFound());
+        }
     }
 
     public override void Define(PageBody page) =>
-        page.Title("confirm." + _verb + ".title").AddDialog(new ConfirmDialog("confirm." + _verb + ".title", [new Muted(new TWith("confirm." + _verb + ".stack", "name", _name))], _verb == "down" ? "sk.act.down" : "act." + _verb,
-            "/stacks/" + _name + "/confirm/" + _verb, "/stacks", danger: _verb != "restart", icon: _verb == "stop" ? "power" : _verb == "down" ? Ic.Trash : Ic.Refresh));
+        page.Title("confirm." + _verb + ".title").AddDialog(new ConfirmDialog("confirm." + _verb + ".title", [new Muted(new TWith("confirm." + _verb + ".stack", "name", _name))], _verb == "down" ? "sk.act.down" : _verb == "forget" ? "sk.act.forget" : _verb == "update" ? "sk.act.update" : "act." + _verb,
+            "/stacks/" + _name + "/confirm/" + _verb, "/stacks", danger: _verb is "stop" or "down" or "forget", icon: _verb == "stop" ? "power" : _verb is "down" or "forget" ? Ic.Trash : _verb == "update" ? "download" : Ic.Refresh));
 }
 
 /// <summary>The panel of a version of a stack's file as the answer to a click on a row (script); the same service and permission as the tab.</summary>

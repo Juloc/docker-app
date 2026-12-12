@@ -56,7 +56,7 @@ public static class StacksMarkup
     private static Look LookOf(RowAct a) => a switch
     {
         RowAct.Logs => new("sk.act.logs", "book"), RowAct.Terminal => new("container.tab_terminal", "monitor"), RowAct.Restart => new("act.restart", "refresh"), RowAct.Stop => new("act.stop", "x"), RowAct.Start => new("act.start", "play"),
-        RowAct.Pause => new("act.pause", "pause"), RowAct.Resume => new("act.unpause", "play"), RowAct.Update => new("sk.act.update", "download"), RowAct.Down => new("sk.act.down", "trash"), RowAct.Compose => new("sk.act.compose", "file"),
+        RowAct.Pause => new("act.pause", "pause"), RowAct.Resume => new("act.unpause", "play"), RowAct.Update => new("sk.act.update", "download"), RowAct.Down => new("sk.act.down", "trash"), RowAct.Pull => new("act.pull", "download"), RowAct.Forget => new("sk.act.forget", "trash"), RowAct.Compose => new("sk.act.compose", "file"),
         RowAct.Env => new("sk.act.env", "sliders"), RowAct.Versions => new("sk.act.versions", "clock"), RowAct.Exceptions => new("sk.act.exceptions", "alert"), RowAct.Adopt => new("sk.act.adopt", "download"),
         RowAct.Inspect => new("sk.act.inspect", "info"), _ => new("sk.act.stats", "activity"),
     };
@@ -75,7 +75,9 @@ public static class StacksMarkup
                 RowAct.Restart => ("/stacks/" + n, [("do", "restart")]),
                 RowAct.Stop => mode == ActMode.Question ? ("/stacks/" + n + "/confirm/stop", null) : ("/stacks/" + n, [("do", "stop")]),
                 RowAct.Start => ("/stacks/" + n, [("do", "start")]),
-                RowAct.Update => mode == ActMode.Post ? ("/updates/run", [("t", s.Name)]) : ("/updates/run?t=" + n, null),
+                RowAct.Update => mode == ActMode.Post ? ("/stacks/" + n, [("do", "update")]) : ("/updates/run?t=" + n, null),
+                RowAct.Pull => ("/stacks/" + n, [("do", "pull")]),
+                RowAct.Forget => ("/stacks/" + n + "/confirm/forget", null),
                 RowAct.Down => ("/stacks/" + n + "/confirm/down", null),
                 RowAct.Compose => ("/stacks/" + n, null),
                 RowAct.Env => ("/stacks/" + n + "?tab=env", null),
