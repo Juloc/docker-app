@@ -624,9 +624,9 @@ public class InstallTests(SharedServer server)
     {
         await using var rig = await StartAsync("this is not json");
         Assert.Equal(CatalogState.Refused, rig.Kit.App.Services.GetRequiredService<CatalogFile>().Read().State);
-        Assert.Equal("system_app", (await rig.Desk.UninstallAsync(rig.Person, null, "ai", default)).Error!.Code);        // not "caddy": the rig lists it in DOCKER_PROTECTED, which answers first with "protected"
-        Assert.Equal("system_app", (await rig.DoorAsync<DoorUninstall, AppName, InstallStarted>(new AppName("docker-app"))).Error!.Code);
-        Assert.Equal("system_app", (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest("docker-app", null, null, null, false, null, null, true), true, default)).Error!.Code);
+        Assert.Equal("system_app", (await rig.Desk.UninstallAsync(rig.Person, null, "ai", default)).Error!.Code);        // not "caddy" or "docker-app": the rig protects them (DOCKER_PROTECTED, the app itself), which answers first with "protected"
+        Assert.Equal("system_app", (await rig.DoorAsync<DoorUninstall, AppName, InstallStarted>(new AppName("ai"))).Error!.Code);
+        Assert.Equal("system_app", (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest("ai", null, null, null, false, null, null, true), true, default)).Error!.Code);
         Assert.Empty(rig.Compose.Commands());
         Assert.Null(rig.Desk.Running);
     }
