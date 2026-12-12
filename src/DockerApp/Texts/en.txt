@@ -278,8 +278,6 @@ aitool.restart_container.text = Stops and starts one container that is not prote
 # the new pages (overview, stacks, one stack)
 nav.overview = Overview
 nav.stacks = Stacks
-overview.title = Overview
-overview.sub = What runs on this machine, at a glance.
 stacks.title = Stacks
 stacks.sub = What runs on this machine as a stack.
 stacks.label = Stacks
@@ -657,7 +655,7 @@ aitool.restore_volume_copy.text = Makes a deleted volume again from its copy.
 err.copy_required = Only a person can go without the copy.
 
 # slice 3b: images, clean-up, several at once (decision 70)
-act.pull = Fetch
+act.pull = Pull
 act.copy = Make a copy
 cleanup.link = Clean up
 cleanup.title = Clean up
@@ -1798,3 +1796,4 @@ confirm.update.title = Update a core stack?
 confirm.update.stack = {name} is part of the core. Its containers are made again with the new images.
 confirm.forget.title = Forget this stack?
 confirm.forget.stack = The app drops its file and versions of {name}. The history stays. The stack has no container left.
+install.system = System

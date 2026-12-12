@@ -50,10 +50,11 @@ public static class StackCells
                 case "healthw": return new(LiveText.Words(ref h, Display.HealthKey(k.Row.Health)));
                 case "runtime": return Runtime(ref h, k.Row.Running, k.Row.StartedAt);
                 case "cpu": return k.Load is null ? LiveText.None : new(Fmt.Percent(ref h, k.Cpu));
-                case "ram":
-                    if (k.Load is null) return LiveText.None;
-                    return new(k.Row.MemLimit > 0 ? Size(ref h, k.Load.MemUsed) + " / " + Size(ref h, k.Row.MemLimit) : Size(ref h, k.Load.MemUsed) + " / –");
-                case "net": return k.Load is null ? LiveText.None : new("↓ " + Size(ref h, k.Load.NetIn, true) + " ↑ " + Size(ref h, k.Load.NetOut, true));
+                case "ram": return k.Load is null ? LiveText.None : new(Size(ref h, k.Load.MemUsed));
+                case "net": return k.Load is null ? LiveText.None : new(Size(ref h, k.Load.NetIn + k.Load.NetOut, true));
+                // the sheet only (not a live column): the limit of the memory and the two directions of the network
+                case "ramfull": return k.Load is null ? LiveText.None : new(k.Row.MemLimit > 0 ? Size(ref h, k.Load.MemUsed) + " / " + Size(ref h, k.Row.MemLimit) : Size(ref h, k.Load.MemUsed));
+                case "netfull": return k.Load is null ? LiveText.None : new("↓ " + Size(ref h, k.Load.NetIn, true) + " ↑ " + Size(ref h, k.Load.NetOut, true));
             }
         }
         else
@@ -67,7 +68,8 @@ public static class StackCells
                 case "runtime": return Runtime(ref h, s.Running > 0, StartedAt(s));
                 case "cpu": return s.Running == 0 ? LiveText.None : new(Fmt.Percent(ref h, s.Cpu));
                 case "ram": return s.Running == 0 ? LiveText.None : new(Fmt.Bytes(ref h, s.Mem));
-                case "net": return loaded.Count == 0 || s.Running == 0 ? LiveText.None : new(Size(ref h, loaded.Sum(x => x.Load!.NetIn + x.Load.NetOut), true));
+                case "net" or "netfull": return loaded.Count == 0 || s.Running == 0 ? LiveText.None : new(Size(ref h, loaded.Sum(x => x.Load!.NetIn + x.Load.NetOut), true));
+                case "ramfull": goto case "ram";
             }
         }
         throw new ArgumentOutOfRangeException(nameof(key), key, "not a live column");

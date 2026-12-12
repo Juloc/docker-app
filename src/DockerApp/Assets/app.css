@@ -650,3 +650,15 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .stk-tabs a.on { color: var(--text); border-bottom-color: var(--text); }
 .stk-sgrid a, .stk-pa, .stk-chips a, .stk-group a, .stk-chip, .stk-acts a { text-decoration: none; }
 .stk-pt .dot.ok { background: var(--ok); } .stk-pt .dot.warn { background: var(--warn); } .stk-pt .dot.bad { background: var(--danger); }
+
+/* a phone: the three places of the floating bar are one small row in the head instead (chief review of 12 Dec) */
+.stk-qa { display: none; }
+@media (max-width: 639px) {
+  .stk-qa { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 0 10px; }
+  .stk-qa .btn { flex: none; min-height: 32px; padding: 0 12px; font-size: 12.5px; white-space: nowrap; }
+  .action-bar.action-pill { display: none; }
+}
+.stk-sheet .sheet-head { display: flex; align-items: center; gap: 10px; }
+.stk-sheet .sheet-head > .btn.icon-only { position: static; flex: none; width: 36px; height: 36px; min-height: 0; padding: 0; margin: 0 0 0 auto; box-shadow: none; background: transparent; border-radius: 50%; text-decoration: none; }
+.stk-sheet .sheet-head .mono + .btn.icon-only { margin-left: 8px; }
+.stk-sheet .sheet-head > .btn.icon-only:hover { background: var(--surface-2); }

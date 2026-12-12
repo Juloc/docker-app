@@ -46,7 +46,9 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
             return;
         }
         if (!EngineNames.IsPlain(_name)) { c.Fail(Error.NotFound()); return; }
-        _head = heads.Of(_name, null, null);
+        // the kind and the version come from the same row as on the list, so the tag is the same word (StackRules)
+        var kept = await c.Run(readVersions, new StackName(_name));
+        _head = kept.Ok ? heads.Of(_name, kept.Value.Kind, kept.Value.Current) : heads.Of(_name, null, null);
         var lines = await c.Run(readHistory, new HistoryIn(null, _name, c.Query("c"), 20));
         if (!lines.Ok) { c.Fail(lines.Error!); return; }
         _history = lines.Value;

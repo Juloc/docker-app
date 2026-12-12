@@ -384,8 +384,8 @@ public static class StacksMarkup
         var stateWord = k is null ? StackCells.Words(ref h, "state", e) + " " + StackCells.Words(ref h, "ready", e) : StackCells.Words(ref h, "state", e) + (StackCells.Words(ref h, "runtime", e) is { } up && up != "–" ? " " + up : "") + " · " + StackCells.Words(ref h, "healthw", e);
         var ports = k is null ? Published(s) : ContainerCells.Published(k.Row.Ports);
         FactRow(ref h, "sk.fact.status", stateWord);
-        FactRow(ref h, "sk.fact.cpu_mem", StackCells.Words(ref h, "cpu", e) + " · " + StackCells.Words(ref h, "ram", e));
-        FactRow(ref h, "sk.fact.net", StackCells.Words(ref h, "net", e));
+        FactRow(ref h, "sk.fact.cpu_mem", StackCells.Words(ref h, "cpu", e) + " · " + StackCells.Words(ref h, "ramfull", e));
+        FactRow(ref h, "sk.fact.net", StackCells.Words(ref h, "netfull", e));
         FactRow(ref h, "sk.fact.ports", ports.Count == 0 ? "–" : string.Join(", ", ports.Select(p => k is null ? N(p.HostPort) : N(p.HostPort) + "→" + N(p.Port))));
         FactRow(ref h, "sk.fact.address", k is null ? s.Address ?? "–" : k.Row.Ip ?? "–");
         h.Close(Tag.Dl);
