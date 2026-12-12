@@ -458,13 +458,13 @@ public partial class ExceptionTests
         KeepsItsBudget("/adopt/all", response);
         var take = page[..page.IndexOf("Left out:", StringComparison.Ordinal)];
         var out_ = page[page.IndexOf("Left out:", StringComparison.Ordinal)..];
-        foreach (var name in new[] { "demo", "plain", "edge", "edge2" }) Assert.Contains("<b>" + name + "</b>", take);
+        foreach (var name in new[] { "demo", "plain", "edge", "edge2", "shop" }) Assert.Contains("<b>" + name + "</b>", take);      // shop joins a named network: a grantable exception since decision 118
         Assert.Contains("cap_add NET_ADMIN", take);
-        foreach (var name in new[] { "arr", "caddy", "docker-app", "hard", "secretive", "shop" }) { Assert.Contains("<b>" + name + "</b>", out_); Assert.DoesNotContain("<b>" + name + "</b>", take); }
+        foreach (var name in new[] { "arr", "caddy", "docker-app", "hard", "secretive" }) { Assert.Contains("<b>" + name + "</b>", out_); Assert.DoesNotContain("<b>" + name + "</b>", take); }
         Assert.Contains("A core or protected stack", out_);
         Assert.Contains("no exception can allow", out_);
         Assert.Contains("settings file could not be read", out_);
-        Assert.Contains("To be taken over: 4", take);
+        Assert.Contains("To be taken over: 5", take);
 
         // neither the plan nor the take-over is a tool, and a key cannot take a stack over with its exceptions
         foreach (var type in new[] { typeof(ReadAdoptAll), typeof(AdoptStack) })
@@ -475,17 +475,17 @@ public partial class ExceptionTests
 
         var fields = new List<(string, string)>();
         foreach (Match m in Regex.Matches(page, @"name=""(seen_[a-z0-9]+)"" value=""([0-9a-f]{32})""")) fields.Add((m.Groups[1].Value, m.Groups[2].Value));
-        Assert.Equal(4, fields.Count);
+        Assert.Equal(5, fields.Count);
         Assert.DoesNotContain(fields, f => f.Item1 is "seen_arr" or "seen_caddy" or "seen_hard" or "seen_secretive");
         // a stack whose fingerprint is wrong fails alone, the others go through
         fields[fields.FindIndex(f => f.Item1 == "seen_plain")] = ("seen_plain", "0".PadLeft(32, '0'));
                 var (result, post) = await rig.PostAsync("/adopt/all", [.. fields]);
         Assert.Equal(HttpStatusCode.OK, post.StatusCode);
-        Assert.Contains("Taken over: 3 of 4", result);
+        Assert.Contains("Taken over: 4 of 5", result);
         Assert.Contains("The file changed after it was shown", result);
         var names = await rig.Db.QueryAsync("select name from stacks order by name", r => r.GetString(0), default);
-        Assert.Equal(["demo", "edge", "edge2"], names);
-        Assert.Equal(3, (await rig.Db.QueryAsync("select action from history", r => r.GetString(0), default)).Count(a => a == "stack.adopt"));
+        Assert.Equal(["demo", "edge", "edge2", "shop"], names);
+        Assert.Equal(4, (await rig.Db.QueryAsync("select action from history", r => r.GetString(0), default)).Count(a => a == "stack.adopt"));
     }
 
     [Fact]

@@ -76,3 +76,16 @@ public sealed record DoorStartInput(string App, string? Host, string? Reach, boo
 
 /// <summary>Caddy's proposal for an app's address and the catalog's defaults for it, before an install (the door's <c>GET /proposal/{app}</c>).</summary>
 public sealed record AddressChoice(string Host, string Label, string Domain, string Reach, bool Protected);
+
+/// <summary>A network the take-over would let the stack join by an exception, and, when it belongs to a core or protected stack, which one (decision 118).</summary>
+public sealed record TakeInNetwork(string Name, string? Stack);
+
+/// <summary>
+/// What the question page before taking a running stack into the store shows (decision 117): the app, the catalog version it would run, the refusal (a fixed code, or null) with the volume keys or setting names it lists, the volumes that are kept and
+/// copied, the containers that are replaced, the exceptions a person would grant and, among them, the networks (with the core stack whose they are). <see cref="Core"/> says the stack is part of the machine's core. Names and codes only.
+/// </summary>
+public sealed record TakeInPlan(string App, string Label, string? Version, string? Refusal, IReadOnlyList<string> MissingVolumes, IReadOnlyList<string> MissingEnv, IReadOnlyList<StackException> Grant,
+    IReadOnlyList<TakeInNetwork> Networks, IReadOnlyList<string> Volumes, IReadOnlyList<string> Containers, bool Core, bool Kept);
+
+/// <summary>A person's take-over of a running stack into the store: the app, the yes (<see cref="Confirmed"/>, after the question page) and an optional host for the address (empty: no address step).</summary>
+public sealed record TakeInInput(string App, bool Confirmed = false, string? Host = null);

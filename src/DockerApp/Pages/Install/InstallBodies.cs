@@ -47,7 +47,7 @@ internal static class InstallBodies
 
     private static El Step(StepView s, string kind)
     {
-        var icon = s.Key switch { "catalog" => "list", "database" => "database", "stack" => "file", "check" => "shield", "start" => "bolt", "address" => "globe", "link" => "key", "stop" => "power", _ => "trash" };
+        var icon = s.Key switch { "catalog" => "list", "database" => "database", "stack" => "file", "check" => "shield", "start" => "bolt", "address" => "globe", "link" => "key", "stop" => "power", "keep" => "lock", "copy" => "copy", _ => "trash" };
         var (badge, tone) = s.State switch { StepState.Done => ("act.state.done", "ok"), StepState.Run => ("act.state.run", "wait"), StepState.Failed => ("act.state.failed", "danger"), _ => ("act.state.wait", "no") };
         IComponent sub = s.State == StepState.Failed && s.Detail.Length > 0 ? new T(InstallRules.ErrKey(s.Detail))
             : s.Detail.Length > 0 ? new Text(s.Detail)
@@ -58,7 +58,7 @@ internal static class InstallBodies
     /// <summary>The body of the page of a job: its steps and bar while it runs (with the question it waits for as a link to its own page), its result and what it left when it is over.</summary>
     public static IComponent Job(InstallView v, bool canWrite)
     {
-        var kind = v.Kind == "uninstall" ? "uninstall" : v.Foreign ? "foreign" : "catalog";
+        var kind = v.Kind is "uninstall" or "take_over" ? v.Kind : v.Foreign ? "foreign" : "catalog";
         var body = new Sequence();
         var steps = new Card(null, KitParts.List(v.Steps.Where(s => v.Done ? s.State != StepState.Wait : true).Select(s => Step(s, kind))));
         if (!v.Done)
@@ -75,13 +75,13 @@ internal static class InstallBodies
         var ok = v.Succeeded;
         var seconds = N((int)Math.Round(((v.Finished ?? v.Started) - v.Started).TotalSeconds));
         body.Add(KitParts.Result(ok ? "check" : "alert", ok, new Say(ok ? "install.title.done." + v.Kind : "install.title.failed." + v.Kind, ("app", v.App)),
-            ok ? new Say("install.out." + v.Outcome, ("seconds", seconds), ("address", v.Address ?? "")) : new T(InstallRules.ErrKey(v.Outcome))));
+            ok ? new Say("install.out." + (v.Kind == "take_over" ? "take_over." : "") + v.Outcome, ("seconds", seconds), ("address", v.Address ?? "")) : new T(InstallRules.ErrKey(v.Outcome))));
         body.Add(steps);
         foreach (var k in v.Kept) body.Add(new Notice("info", new T("install.kept." + k)));
         if (v.Warnings.Count > 0) { body.Add(KitParts.Quiet("info", new Say("install.warnings", ("n", N(v.Warnings.Count))))); body.Add(new El(Tag.P, new Text(string.Join(", ", v.Warnings.Take(10)))).Class("mono").Class("quiet")); }
         if (v.Address is { } host) body.Add(KitParts.Values(KitParts.Kv(new T("install.address"), new Text(host)), KitParts.Kv(new T("install.address_state"), new T("install.addr." + Word(v.AddressState)))));
         body.Add(KitParts.Quiet(Ic.Lock, new SayAt("act.audited", "when", v.Started, ("person", v.Person))));
-        body.Add(new LinkButton(ok && v.Kind == "install" ? "/stacks/" + v.App : v.Kind == "uninstall" ? "/stacks" : "/install", ok && v.Kind == "install" ? "install.open_stack" : "install.back", ButtonKind.Primary) { Wide = true });
+        body.Add(new LinkButton(ok && v.Kind is "install" or "take_over" ? "/stacks/" + v.App : v.Kind == "uninstall" ? "/stacks" : "/install", ok && v.Kind is "install" or "take_over" ? "install.open_stack" : "install.back", ButtonKind.Primary) { Wide = true });
         return body;
     }
 

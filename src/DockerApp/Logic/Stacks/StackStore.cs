@@ -90,6 +90,10 @@ public sealed class StackStore(SecretBox secrets)
     public async ValueTask SetCurrentAsync(SqlTx tx, Guid stackId, int version, CancellationToken ct) =>
         await tx.ExecAsync("update stacks set current_version = $2 where id = $1", ct, stackId, version);
 
+    /// <summary>The kind of a stack (<c>family</c>, <c>foreign</c>, <c>core</c>): the take-over into the store makes a hand-installed stack a family app's, and its way back puts the old kind back (decision 117).</summary>
+    public async ValueTask SetKindAsync(SqlTx tx, Guid stackId, string kind, CancellationToken ct) =>
+        await tx.ExecAsync("update stacks set kind = $2 where id = $1", ct, stackId, kind);
+
     /// <summary>The address a stack has (the host name the proxy serves it under); null takes it away.</summary>
     public async ValueTask SetAddressAsync(SqlTx tx, Guid stackId, string? address, CancellationToken ct) =>
         await tx.ExecAsync("update stacks set address = $2 where id = $1", ct, stackId, address);

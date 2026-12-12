@@ -14,6 +14,8 @@ using DockerApp.Stacks;
 using Npgsql;
 using DockerApp.Deploy;
 using DockerApp.History;
+using DockerApp.Copies;
+using DockerApp.Adopt;
 
 namespace DockerApp.Install;
 
@@ -24,7 +26,7 @@ namespace DockerApp.Install;
 /// what it made: the containers, the database when it holds no table (otherwise it stays and the page says so), the stack's row and files. What an install finds out about a question (the exceptions, the address) it asks on its page and waits for a person.
 /// Nothing here is a tool: the person or the store starts it, never a model (decision 73).
 /// </summary>
-public sealed class InstallDesk(CatalogFile catalog, SharedDb shared, DatabaseSnapshot databases, DeployDesk deploy, ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions,
+public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, DatabaseSnapshot databases, DeployDesk deploy, ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, DockerAccess docker, AdoptDesk adopt, StorageDesk storage,
     JobHistory jobHistory, NpgsqlDataSource db, CaddyClient caddy, InstallTiming timing, MachineSnapshot machine, VolumeCopies volumes, AuditStore audit, LiveHub hub, TimeProvider time, ILogger<InstallDesk> log, IHostApplicationLifetime lifetime)
 {
     public const int KeepJobs = 20;
