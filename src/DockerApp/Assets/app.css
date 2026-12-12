@@ -679,3 +679,24 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .stk-sa { font-size: 11.5px; hyphens: manual; overflow-wrap: normal; word-break: normal; }
 .stk-why { display: flex; gap: 8px; align-items: flex-start; margin: 10px 2px 0; font-size: 12.5px; color: var(--text-2); }
 .stk-why .icon { width: 15px; height: 15px; flex: none; margin-top: 1px; }
+
+/* F20: the containers page has one look for its page actions: the three buttons are one quiet row under the search (a phone scrolls it); the bar's second floating cluster (the same buttons as an icon and a "..." beside the bottom bar) is gone below 900 px */
+@media (max-width: 899px) {
+  .stk-buttons { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .stk-buttons .btn { flex: none; min-height: 32px; padding: 0 12px; font-size: 12.5px; white-space: nowrap; }
+  body:has(b-table[data-key="containers-list"]) :is(.pill-act, .action-bar) { display: none; }
+}
+@media (min-width: 640px) { .stk-chips .stk-group-p { display: none; } }   /* the phone copy of "group by" (F11) stays out of the wide row */
+
+/* F38: the clean-up's groups: a label may wrap (nothing cut) and a size stays on one line */
+.row:has(> .t-check[name="g"]) .rn { white-space: normal; overflow: visible; text-overflow: clip; }
+.row:has(> .t-check[name="g"]) > b { flex: none; white-space: nowrap; }
+/* F14: a question page on a phone is a card in the middle of a normal page (with the way back in the head), not an empty page with a sheet at its foot */
+@media (max-width: 639px) {
+  .shell-main:has(.sheet.as-page.size-s) { display: block; }
+  .shell-main .sheet.as-page.size-s { margin: var(--s4) 0; border: 1px solid var(--line); border-radius: var(--r-xl); min-height: 0; }
+  .shell-main .sheet.as-page.size-s .sheet-foot { padding-bottom: var(--s4); }
+  body:has(.sheet.as-page.size-s) .shell-main { padding-bottom: calc(var(--pill-h, 70px) + var(--s5)); }
+}
+/* F17: the second line of a card wraps instead of being cut */
+@media (max-width: 639px) { .stk-row .c-line { white-space: normal; overflow: visible; text-overflow: clip; } }
