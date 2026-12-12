@@ -57,7 +57,7 @@ public static class Core
 /// (<c>docker compose config --format json --no-env-resolution</c>, so <c>env_file</c> and the variables are still there to be seen) and says <c>service:rule</c> for each rule it breaks. An ALLOW list: a service may use the keys named
 /// here, with the values checked here, and nothing else. **No exception can allow:** <c>build</c>, <c>volumes_from</c>, <c>env_file</c>, joining another container's network, pid or ipc, a name of a reserved stack, an external network or volume that is
 /// not listed, the networks host, none, bridge and default by name, an alias or address on an external network, a label of Compose or of the app, the Docker socket in any stack but the docker app's own unless the owner granted it. **Exceptions (decision 71):** a refusal of a folder of the host, a capability, a device, a security option, a published port, the host's network or the
-/// Docker socket is let through (and listed as allowed) only when a grant of the owner covers exactly it. Warnings (the file may still be deployed): a
+/// Docker socket, or joining a named external network (decision 118) is let through (and listed as allowed) only when a grant of the owner covers exactly it. Warnings (the file may still be deployed): a
 /// port on every interface, an image without a fixed tag, a secret written into <c>environment</c>.
 /// </summary>
 public static partial class ComposeCheck
@@ -318,8 +318,10 @@ public static partial class ComposeCheck
             if ((NeverNames.Contains(nname) || NeverNames.Contains(key)) && !ownDefault) Bad(key, "network_name", hard: true);
             // an external network that is on the list (the shared `proxy`) is joined, not made: it is no way into a protected stack's own network (decision 80)
             var joined = Truthy(Get(item, "external")) && external.Contains(nname);
-            if (!joined && ReservedName(nname, ctx.Reserved)) Bad(key, "network_of_reserved", hard: true);
-            if (Truthy(Get(item, "external")) && !external.Contains(nname)) Bad(key, "external_not_allowed", hard: true);
+            // joining a named, existing external network can be granted by a person (decision 118, kind "network"): it lets exactly that one network through. host, none, bridge, default and the docker app's own networks never; an alias or an address on it never (external_network_attach)
+            var joinNeed = Truthy(Get(item, "external")) && !NeverNames.Contains(key) && NetworkGrantable(nname) ? new StackException("network", nname) : null;
+            if (!joined && ReservedName(nname, ctx.Reserved)) Bad(key, "network_of_reserved", joinNeed, hard: joinNeed is null);
+            if (Truthy(Get(item, "external")) && !external.Contains(nname)) Bad(key, "external_not_allowed", joinNeed, hard: joinNeed is null);
             Labels(key, item);
         }
 
@@ -329,6 +331,15 @@ public static partial class ComposeCheck
 
         return Done(broken, warnings, allowed);
     }
+
+    /// <summary>Whether a network of this name may be joined by an exception (decision 118): any named network but host, none, bridge, default, and the docker app's own networks (its project name and what starts with it).</summary>
+    public static bool NetworkGrantable(string name) =>
+        name.Length > 0 && !NeverNames.Contains(name) && name != ComposeContext.SelfStack
+        && !name.StartsWith(ComposeContext.SelfStack + "_", StringComparison.Ordinal) && !name.StartsWith(ComposeContext.SelfStack + "-", StringComparison.Ordinal);
+
+    /// <summary>The reserved name (a core or protected stack, by its name) that a network, volume or container name belongs to, or null: for the question page that names whose network a grant would let a stack join.</summary>
+    public static string? ReservedOwner(string name, IReadOnlySet<string> reserved) =>
+        reserved.Where(r => name == r || name.StartsWith(r + "_", StringComparison.Ordinal) || name.StartsWith(r + "-", StringComparison.Ordinal)).OrderByDescending(r => r.Length).FirstOrDefault();
 
     private static CheckResult Done(HashSet<Finding> broken, HashSet<Finding> warnings, HashSet<Finding> allowed) =>
         new([.. broken.OrderBy(f => f.Code, StringComparer.Ordinal).ThenBy(f => f.Needs?.Short, StringComparer.Ordinal)], [.. warnings.OrderBy(f => f.Code, StringComparer.Ordinal)],

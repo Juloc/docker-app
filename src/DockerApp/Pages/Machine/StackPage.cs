@@ -123,7 +123,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
 }
 
 /// <summary>The line of a stack for the head of its page, from the last look at the machine (memory only: no call, no trip). Null when the stack has no container shown (it is down or unknown): the head then shows only its name and the tabs.</summary>
-public sealed class StackHeads(MachineSnapshot machine, LoadSnapshot load, DockerAccess docker)
+public sealed class StackHeads(MachineSnapshot machine, LoadSnapshot load, DockerAccess docker, CatalogFile catalog)
 {
     public StackLine? Of(string name, string? kind, int? version)
     {
@@ -132,7 +132,7 @@ public sealed class StackHeads(MachineSnapshot machine, LoadSnapshot load, Docke
         // a stack that is not in the table of kept stacks is a family one when its containers say so (the label of the family's apps)
         kind ??= stack.Containers.Any(c => c.App is not null) ? "family" : null;
         StackRow[] rows = kind is null ? [] : [new(Guid.Empty, name, kind, default, version, false, null, null)];
-        return OverviewBuild.Line(stack, load.Current, rows, docker.Shielded(view), docker.OwnOf(view), view.Storage);
+        return OverviewBuild.Line(stack, load.Current, rows, docker.Shielded(view), docker.OwnOf(view), view.Storage, catalog.Read().InstallNames());
     }
 }
 

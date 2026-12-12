@@ -177,6 +177,11 @@ public class V1Tests
         Assert.Equal(["apps", "mine"], OverviewBuild.Lines(view, load, rows, protectedNames, "family").Select(s => s.Name));
         Assert.Equal(["paperless"], OverviewBuild.Lines(view, load, rows, protectedNames, null, " PAPER ").Select(s => s.Name));
         Assert.Equal(("foreign", null, null), (OverviewBuild.ParseKind("foreign"), OverviewBuild.ParseKind("<script>"), OverviewBuild.ParseKind(null)));
+        // "Take into the store" is for a stack the catalog has an install block for, that is not the family's already and not the app itself
+        var known = new HashSet<string> { "apps", "caddy", "paperless", "mine" };
+        Assert.Equal([false, true, true, false], OverviewBuild.Overview(view, load, rows, protectedNames, null, null, null, known).Stacks.Select(s => s.TakeIn));
+        Assert.Equal([false, false, false, false], all.Stacks.Select(s => s.TakeIn));                                  // no catalog look, no entry
+        Assert.False(OverviewBuild.Overview(view, load, rows, protectedNames, null, null, new HashSet<string> { "paperless" }, known).Stacks[2].TakeIn);   // the app's own stack never
         // the strip knows what it knows: no load yet leaves the load numbers out, the stores come from the last count
         Assert.Equal(("box", "27.4.1", null, 5, 1, 3, 2), (all.Strip.Machine, all.Strip.DockerVersion, all.Strip.CpuPercent, all.Strip.Total, all.Strip.Unhealthy, all.Strip.Images, all.Strip.Volumes));
         Assert.Equal([new VolumeSummary("mine_data", "local", 100, 1)], OverviewBuild.VolumesOf("mine", view.Storage));

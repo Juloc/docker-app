@@ -4,6 +4,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A hand-installed stack that runs can be taken into the store with its volumes: "Take into the store" in the stack's sheet and page head leads to a question page (volumes kept, containers replaced, downtime, exceptions to allow, optional address). One confirmed job keeps the running file as version 1, stops it, copies every volume, starts the store's version and, if anything fails after the stop, starts version 1 again by itself (decision 117).
+- New exception kind `network`: a person can allow a stack to join one named existing network (decision 118).
+
 - New Stacks page: one dense table on a wide screen (a row opens its containers), cards with an action sheet on a phone, filters by state and by tag (Core, App, Foreign, Update), optional grouping by tag. One page per stack with Compose, Env, Versions and History. The menu follows Docker: Stacks, Containers, Images, Volumes, Networks; on a phone a bar with four places and More.
 - The store list shows a System chip for system apps.
 
