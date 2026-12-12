@@ -659,6 +659,6 @@ b-dropdown.dd { margin-bottom: var(--s3); }
   .action-bar.action-pill { display: none; }
 }
 .stk-sheet .sheet-head { display: flex; align-items: center; gap: 10px; }
-.stk-sheet .sheet-head > .btn.icon-only { position: static; flex: none; width: 36px; height: 36px; min-height: 0; padding: 0; margin: 0 0 0 auto; box-shadow: none; background: transparent; border-radius: 50%; text-decoration: none; }
+.stk-sheet .sheet-head > .btn.icon-only { position: static; flex: none; width: 36px; height: 36px; min-height: 0; padding: 0; margin: 0 0 0 auto; box-shadow: none !important; background: transparent !important; border-radius: 50%; text-decoration: none; }
 .stk-sheet .sheet-head .mono + .btn.icon-only { margin-left: 8px; }
 .stk-sheet .sheet-head > .btn.icon-only:hover { background: var(--surface-2); }
