@@ -47,7 +47,7 @@ public sealed class EventsSettingsPage(ReadInstallationSettings read, Base.Web.R
 
     public override void Define(PageBody page)
     {
-        page.Title("ev.settings.title").Layout("narrow stack");
+        page.Title("ev.settings.title").Back("/settings").Layout("narrow stack");
         page.Add(SettingsPill.Group("ev.settings.card", Fields, _stored, Form, "/settings/events"));
         page.Add(SettingsPill.Save());
         var waiting = _messages.Waiting.ToString(System.Globalization.CultureInfo.InvariantCulture);

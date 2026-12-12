@@ -33,7 +33,7 @@ public sealed class CopiesSettingsPage(ReadInstallationSettings read, SaveInstal
 
     public override void Define(PageBody page)
     {
-        page.Title("copies.settings.title").Layout("narrow stack");
+        page.Title("copies.settings.title").Back("/settings").Layout("narrow stack");
         page.Add(SettingsPill.Group("copies.settings.card", Fields, _stored, Form, "/settings/copies"));
         page.Add(SettingsPill.Save());
     }

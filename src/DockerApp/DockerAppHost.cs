@@ -62,7 +62,7 @@ public static class DockerAppHost
             new("/more", "nav.more", "more", "docker.read", Also: ["/adopt"]),
             // Settings (UI-RULES B3, B6, decision 423): the foot place is the update window, the first of the app's own areas (/settings leads here, so no area is listed twice); the other areas stand in the settings menu
             // under the app's own group, before System and Me. A foot place that is also MenuOnly stays out of the foot of the side list and in the settings menu.
-            new("/settings/updates", "settings.title", "sliders", BasePermissions.Settings, Foot: true),
+            new("/settings/updates", "settings.title", "sliders", BasePermissions.Settings, Foot: true, Also: ["/settings"]),
             // the events of Docker and their messages (decision 75)
             new("/settings/events", "ev.settings.title", "alert", BasePermissions.Settings, Foot: true, MenuOnly: true, SettingsGroup: AppGroup),
             // how long the copies are kept (decision 62)

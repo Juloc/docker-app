@@ -18,7 +18,7 @@ public sealed class MorePage : Page
         (string Path, string Key, string Icon)[] places =
         [
             ("/networks", "nav.networks", "globe"), ("/updates", "nav.updates", "upload"), ("/logs", "nav.logs", "book"), ("/schedules", "nav.schedules", "calendar"), ("/history", "nav.history", "clock"), ("/databases", "nav.databases", "database"),
-            ("/adopt", "adopt.title", "download"), ("/settings/updates", "settings.title", "sliders"),
+            ("/people", "people.title", "user"), ("/settings", "settings.title", "sliders"),
         ];
         // the base's compact rows of a list of areas (icon tile, name, arrow), as the phone's list of settings areas
         page.Add(new El(Tag.Nav, [.. places.Select(p => (IComponent)new El(Tag.A,
