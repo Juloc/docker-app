@@ -406,15 +406,28 @@ class BDesk extends HTMLElement {
   }
 
   // a window of the app itself at <path>; one that shows it already comes to the front. Null: no room, or the address is no place
-  #openPlace(href, title) {
+  #openPlace(href, title, symbol) {
     const path = this.#placeAt(href);
     if (!path || !this.#places) return null;
     const have = this.#all.find((w) => w.dataset.app === this.#places && absolute(w.dataset.href ?? '') === absolute(path));
     if (have) { if (title) this.#retitle(have, title); this.#focus(have); return have; }
     const name = this.dataset.placesName ?? '';
-    const win = this.#make(this.#places, name, path, this.querySelector('template#d-ptpl')?.content.querySelector('.ico'));
+    const win = this.#make(this.#places, name, path, symbol ?? this.querySelector('template#d-ptpl')?.content.querySelector('.ico'));
     if (win && title) this.#retitle(win, title);
     return win;
+  }
+
+  // the symbol of the link a place was opened from (its own .ico, or the icon of a menu item in an .ico shell): the window and its taskbar item show it, not the app's; null when the link has none (decision 550)
+  #symbolOf(a) {
+    const own = a.querySelector('.ico');
+    if (own) return own;
+    const svg = a.querySelector('svg.icon');
+    if (!svg) return null;
+    const shell = document.createElement('span');
+    shell.className = 'ico themed';
+    shell.setAttribute('aria-hidden', 'true');
+    shell.append(svg.cloneNode(true));
+    return shell;
   }
 
   // ?open= of a deep link (decision 503): the desk of a phone shows no place as a window yet, so it sends the visit on to the page itself
@@ -433,7 +446,7 @@ class BDesk extends HTMLElement {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || matchMedia(PHONE).matches || this.#switching) return;
     const a = e.target.closest?.('a[href]');
     if (!a || a.hasAttribute('data-frame') || a.hasAttribute('download') || (a.target && a.target !== '_self') || !a.closest('b-desk, .d-spot, .d-notices, .menu.d-menu')) return;
-    if (!this.#openPlace(a.getAttribute('href') ?? '', (a.getAttribute('aria-label') || a.textContent || '').trim().replace(/\s+/g, ' '))) return;
+    if (!this.#openPlace(a.getAttribute('href') ?? '', (a.getAttribute('aria-label') || a.textContent || '').trim().replace(/\s+/g, ' '), this.#symbolOf(a))) return;
     e.preventDefault();
     for (const p of document.querySelectorAll('[popover]:popover-open')) p.hidePopover?.();
     document.querySelector('.d-spot[open]')?.close?.();

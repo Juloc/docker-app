@@ -9,7 +9,7 @@ namespace Base.Data;
 /// <see cref="Statements"/> and <see cref="DbTime"/>, so a page that asks too often is seen by number, not by feeling.
 /// There is no explicit <c>BEGIN</c> and <c>COMMIT</c>: a batch is one implicit transaction, and an explicit one would add a trip to every page.
 /// </summary>
-public sealed class SqlScope(NpgsqlDataSource read) : IBatchSender, IAsyncDisposable
+public sealed class SqlScope(NpgsqlDataSource read) : ISqlRead, IBatchSender, IAsyncDisposable
 {
     private NpgsqlConnection? _conn;
     private long _ticks;

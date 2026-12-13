@@ -31,6 +31,10 @@ public sealed class FormatSpec
     public string Decimal { get; init; } = ".";
     public string Group { get; init; } = ",";
     public Around Percent { get; init; } = new("", "%");
+    /// <summary>A rate of bytes: <c>{n}/s</c> around a size (<c>12 MB/s</c>).</summary>
+    public Around Rate { get; init; } = new("", "/s");
+    /// <summary>A time span in its largest whole unit: seconds, minutes, hours, days (<c>{n} s</c>, <c>{n} min</c>, <c>{n} h</c>, <c>{n} d</c>).</summary>
+    public Around[] Duration { get; init; } = [new("", " s"), new("", " min"), new("", " h"), new("", " d")];
     /// <summary>The thousands, millions and billions of a compact number.</summary>
     public Around[] Compact { get; init; } = [new("", "K"), new("", "M"), new("", "B")];
     /// <summary>The units of a size: bytes, kilo-, mega-, giga-, terabytes (powers of 1000).</summary>
@@ -63,6 +67,8 @@ public sealed class FormatSpec
             Decimal = Of(set, "fmt.decimal", d.Decimal),
             Group = Of(set, "fmt.group", d.Group),
             Percent = Around.Parse(Of(set, "fmt.percent", "{n}%")),
+            Rate = Around.Parse(Of(set, "fmt.rate", "{n}/s")),
+            Duration = [Around.Parse(Of(set, "fmt.dur.s", "{n} s")), Around.Parse(Of(set, "fmt.dur.m", "{n} min")), Around.Parse(Of(set, "fmt.dur.h", "{n} h")), Around.Parse(Of(set, "fmt.dur.d", "{n} d"))],
             Compact = [Around.Parse(Of(set, "fmt.compact.k", "{n}K")), Around.Parse(Of(set, "fmt.compact.m", "{n}M")), Around.Parse(Of(set, "fmt.compact.b", "{n}B"))],
             Units = [Of(set, "fmt.unit.b", "B"), Of(set, "fmt.unit.k", "kB"), Of(set, "fmt.unit.m", "MB"), Of(set, "fmt.unit.g", "GB"), Of(set, "fmt.unit.t", "TB")],
             Date = Of(set, "fmt.date", d.Date),
@@ -161,9 +167,11 @@ public static class Format
     }
 
     /// <summary>A size in bytes by powers of 1000: <c>999 B</c>, <c>1.5 MB</c>, <c>12 MB</c> (one decimal below ten of a unit).</summary>
-    public static int Bytes(Span<char> dest, long value, FormatSpec s)
+    public static int Bytes(Span<char> dest, long value, FormatSpec s) => Size(dest, value, s);
+
+    private static int Size(Span<char> dest, double value, FormatSpec s)
     {
-        var abs = Math.Abs((double)value);
+        var abs = Math.Abs(value);
         var tier = 0;
         var scaled = abs;
         while (tier < 4 && scaled >= 1000) { scaled /= 1000; tier++; }
@@ -178,6 +186,24 @@ public static class Format
         dest[n++] = NoBreakSpace;
         s.Units[tier].CopyTo(dest[n..]);
         return n + s.Units[tier].Length;
+    }
+
+    /// <summary>A rate of bytes per second by the rule of <see cref="Bytes"/> inside the pattern of the language: <c>12 MB/s</c>.</summary>
+    public static int Rate(Span<char> dest, double bytesPerSecond, FormatSpec s)
+    {
+        Span<char> size = stackalloc char[40];
+        var len = Size(size, double.IsFinite(bytesPerSecond) ? bytesPerSecond : 0, s);
+        return Around(dest, s.Rate, size[..len]);
+    }
+
+    /// <summary>A span in its largest whole unit, floored: <c>41 d</c> (German <c>41 Tg.</c>), <c>2 h</c>, <c>5 min</c>, <c>59 s</c>; a negative span is 0 s.</summary>
+    public static int Duration(Span<char> dest, TimeSpan span, FormatSpec s)
+    {
+        var seconds = Math.Max(0, (long)span.TotalSeconds);
+        var (tier, n) = seconds >= 86400 ? (3, seconds / 86400) : seconds >= 3600 ? (2, seconds / 3600) : seconds >= 60 ? (1, seconds / 60) : (0, seconds);
+        Span<char> number = stackalloc char[24];
+        var len = Number(number, n, 0, s);
+        return Around(dest, s.Duration[tier], number[..len]);
     }
 
     /// <summary>A fraction as a percentage: <c>0.125</c> with one decimal is <c>12.5%</c> (German: <c>12,5 %</c>).</summary>
@@ -292,6 +318,16 @@ public static class Format
         Two(dest, ref n, l.Hour);
         dest[n++] = ':';
         Two(dest, ref n, l.Minute);
+        return n;
+    }
+
+    /// <summary>The time of day with seconds on a 24 hour clock in the zone: <c>14:05:09</c>.</summary>
+    public static int ClockSeconds(Span<char> dest, DateTimeOffset at, TimeZoneInfo zone)
+    {
+        var l = In(at, zone);
+        var n = Clock(dest, at, zone);
+        dest[n++] = ':';
+        Two(dest, ref n, l.Second);
         return n;
     }
 

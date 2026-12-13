@@ -80,21 +80,27 @@ public sealed class OutsideConnect(OutsideStore store, OutsideClient client, Out
         var failed = await SaveFramedAsync(caller, provider, from, label, t, ct);
         if (failed is not null)
         {
-            if (failed.Code != "outside.account_in_use") await RefuseAsync();          // a connect that another person won at the same moment leaves that person's grant alone; any other refusal revokes this one
+            if (failed.Code == "outside.no_client") await revoker.TryRunDueAsync(user, ct);          // the save queued the new grant itself
+            else if (failed.Code != "outside.account_in_use") await RefuseAsync();          // a connect that another person won at the same moment leaves that person's grant alone; any other refusal revokes this one
             return failed;
         }
         if (switching) await revoker.TryRunDueAsync(user, ct);
         return new OutsideConnected(label, switching);
     }
 
-    /// <summary>The save of a finished connect in its own write frame: the session still holds (and the person is active), the connection, the revoke queue's cleanup and the history line commit together. Null when it was saved, else the fixed error.</summary>
+    /// <summary>The save of a finished connect in its own write frame: the session still holds (and the person is active), the connection, the revoke queue's cleanup and the history line commit together. Null when it was saved, else the fixed error (also when the provider's client was removed meanwhile: nothing is saved and the grant is queued for revoking).</summary>
     private async Task<Error?> SaveFramedAsync(Caller caller, OutsideProvider provider, ClientInfo from, string label, OutsideTokenResponse t, CancellationToken ct)
     {
         await using var tx = await SqlTx.BeginAsync(data.Write, ct);
         try
         {
             if (!await gate.HoldsAsync(tx, caller, ct)) { await tx.RollbackAsync(); return Error.Unauthorized(); }
-            await store.SaveAsync(tx, caller.UserId, provider.Name, label, t.RefreshToken, t.AccessToken, clock.GetUtcNow().AddSeconds(t.ExpiresIn), provider.ScopeText, ct);
+            if (!await store.SaveAsync(tx, caller.UserId, provider.Name, label, t.RefreshToken, t.AccessToken, clock.GetUtcNow().AddSeconds(t.ExpiresIn), provider.ScopeText, ct))
+            {
+                // an administrator removed the client while the exchange ran (decision 581): nothing was saved, and the new grant was queued for revoking by the statement itself, so the queue row is committed
+                await tx.CommitAsync(ct);
+                return Error.Invalid("outside.no_client", "This provider is not set up for this installation.");
+            }
             await audit.AddAsync(tx, caller.Name, "outside.connect", from.Address, $"provider={provider.Name}", ct);        // the history names the provider only, never the label or a token
             await tx.CommitAsync(ct);
             return null;

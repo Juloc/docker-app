@@ -21,9 +21,10 @@ public enum ErrorKind
 
 /// <summary>
 /// An expected failure. <see cref="Code"/> is stable and is what the browser translates (I18N-02); <see cref="Message"/> is plain English for logs and for
-/// clients without a translation. <see cref="Fields"/> names the inputs that are wrong (field name to a short code such as "required").
+/// clients without a translation. <see cref="Fields"/> names the inputs that are wrong (field name to a short code such as "required"). <see cref="TextKey"/> is the text that a page shows for this error when the code alone does not say
+/// enough: a reason the app itself gave (the veto of a person's deletion, decision 588); null for every other error, which is shown as <c>err.&lt;code&gt;</c>.
 /// </summary>
-public sealed record Error(ErrorKind Kind, string Code, string Message, IReadOnlyDictionary<string, string>? Fields = null, int RetryAfter = 0)
+public sealed record Error(ErrorKind Kind, string Code, string Message, IReadOnlyDictionary<string, string>? Fields = null, int RetryAfter = 0, string? TextKey = null)
 {
     public int Status => (int)Kind;
 

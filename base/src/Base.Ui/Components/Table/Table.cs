@@ -184,6 +184,9 @@ public sealed class TableGroup<TRow>(string title, IReadOnlyList<TRow> rows)
     public string Title => title;
     public IReadOnlyList<TRow> Rows => rows;
 
+    /// <summary>The title as a component (the name in the person's language, with a count or marks of its own), written in place of the plain <see cref="Title"/> in the head. <see cref="Title"/> stays the name of the fold button for a screen reader and is the text of a group that has no <c>Head</c>; <see cref="Count"/> still follows it when set.</summary>
+    public IComponent? Head { get; init; }
+
     /// <summary>The number shown beside the title, when the page knows it (a count the page already has, for example from one grouped count in its own read; a service call per group would be a trip per group, PERF-02).</summary>
     public int? Count { get; init; }
 
@@ -545,7 +548,7 @@ public sealed class Table<TRow> : IComponent
         h.Open(Tag.Td); h.Class("c-gname"u8); h.Set(Attr.Colspan, lead < Levels.Length ? Levels[lead] : "9");
         h.Open(Tag.Div); h.Class("t-ghead"u8);
         FoldButton(ref h, group.Open, group.Title);
-        h.Open(Tag.Span); h.Class("t-gname"u8); h.Text(group.Title); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("t-gname"u8); if (group.Head is { } head) head.Write(ref h); else h.Text(group.Title); h.Close(Tag.Span);
         if (group.Count is { } count) { h.Open(Tag.Span); h.Class("t-gcount"u8); h.Number(count); h.Close(Tag.Span); }
         h.Close(Tag.Div); h.Close(Tag.Td);
         for (var c = 1; c < columns.Length; c++)

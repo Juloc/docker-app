@@ -175,7 +175,7 @@ public sealed class CategoryPicker(string action, string name, IReadOnlyList<Pic
             var i = IndexOf(Recent[r]);
             if (i < 0) continue;
             written++;
-            h.Open(Tag.Label); h.Class("chip"u8);
+            h.Gap(); h.Open(Tag.Label); h.Class("chip"u8);
             h.Open(Tag.Input); h.Class("sr-only"u8); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, items[i].Id); if (IsChosen(items[i].Id)) h.Flag(Attr.Checked);
             WriteMark(ref h, items[i]);
             h.Open(Tag.Span); h.Text(items[i].Name); h.Close(Tag.Span);

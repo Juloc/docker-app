@@ -11,6 +11,9 @@
     <EmbeddedResource Include="Migrations\*.sql" LogicalName="migrations/accounts/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Base.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Base.Service\Base.Service.csproj" />
   </ItemGroup>
 </Project>

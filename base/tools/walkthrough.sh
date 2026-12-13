@@ -11,7 +11,7 @@
 #                                      (a picture whose name ends with "menu" shows the person menu open)
 #
 # WALK_APP_ARGS gives the app command-line flags of its own (the start app's --connect-demo, for the pictures of the consent page).
-# Pictures and summary.md go outside the repository, to ~/.local/share/base-walkthrough/<app>/<time>/; only the last run is kept, and the folders of a checkout that is gone are removed.
+# Pictures and summary.md go outside the repository, to ~/.local/share/base-walkthrough/<app>-<mark of the checkout>/<time>/; only the last run is kept, and the folders of a checkout that is gone are removed.
 # An app may add two files: scripts/walkthrough-pages.txt (more paths, one per line, "#/items/<id>"; "403 /path" for a page that answers that status on purpose, a public refusal page; "@start /path" when the page a signed-in person lands on is not "/"; "@behaviours" when it has the
 # start app's own pages and wants their behaviours run too) and scripts/walkthrough-seed.sql
 # (rows for the test account, run with psql once the account exists; "select id from users limit 1" is its person).
@@ -70,7 +70,9 @@ csproj="$(ls "$project"/*.csproj | head -n1)"
 [ "$in_base" -eq 0 ] || extras="$(cd "$project" && pwd)"
 
 name="$(basename "$root")"
-home="${XDG_DATA_HOME:-$HOME/.local/share}/base-walkthrough/$name"
+# one folder per checkout, not per app name: two copies of one app (a worktree, a scratch copy) walked at the same time pruned each other's
+# running folder (decision 537); the mark is the checksum (cksum) of the checkout's path
+home="${XDG_DATA_HOME:-$HOME/.local/share}/base-walkthrough/$name-$(printf '%s' "$root" | cksum | cut -d' ' -f1)"
 out="$home/$(date +%Y%m%d-%H%M%S)"
 work="$(mktemp -d)"
 pg="walk-pg-$$"
@@ -137,6 +139,8 @@ ls -1dt "$home"/*/ 2>/dev/null | tail -n +2 | xargs -r rm -rf
 native "$root" > "$home/.root"
 for d in "$home"/../*/; do
   [ -f "$d.root" ] || continue
-  r="$(cat "$d.root")"; [ -n "$r" ] && [ ! -d "$r" ] && rm -rf "$d"
+  r="$(cat "$d.root")"
+  # a checkout that is gone, or this checkout's folder of the old layout without the mark (before decision 537)
+  if [ -n "$r" ] && { [ ! -d "$r" ] || { [ "$r" = "$(native "$root")" ] && [ "$(cd "$d" && pwd)" != "$(cd "$home" && pwd)" ]; }; }; then rm -rf "$d"; fi
 done
 exit "$status"

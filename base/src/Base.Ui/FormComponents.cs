@@ -86,7 +86,8 @@ public enum ControlKind { Text, Multiline, Password, Number, Date, Search, Month
 public sealed class FormControl : IComponent
 {
     private static readonly Attr PwControls = Attr.Of("aria-controls");
-    private readonly string _name, _labelKey, _id, _start;
+    private readonly string _name, _labelKey, _start;
+    private string _id;
     private readonly FormState _state;
     private readonly ControlKind _kind;
     private int _maxLength;
@@ -110,6 +111,9 @@ public sealed class FormControl : IComponent
         _start = start;
         _id = "f-" + name;
     }
+
+    /// <summary>The id of the input, when two forms of one page have a field of the same name (both would be <c>f-name</c>, and a label would name the wrong input). Also the id the hint and the error refer to.</summary>
+    public FormControl Id(string id) { _id = id; return this; }
 
     /// <summary>
     /// The label is only for screen readers and the field shows it as its placeholder (FORM-01 as the door has always done it); <paramref name="placeholderKey"/> names a longer
@@ -365,6 +369,9 @@ public sealed class FormCheck(string name, string labelKey, FormState state, boo
 /// <summary>A switch with its text and an optional hint (<c>switchField()</c> of 0.x): a real check box that posts <c>1</c> when on.</summary>
 public sealed class FormSwitch(string name, string labelKey, FormState state, bool start = false, string? hintKey = null) : IComponent
 {
+    /// <summary>Words of the page for the places of the label (<c>{app}</c> in the text); null: the label has none.</summary>
+    public (string Name, string Value)[]? Words { get; init; }
+
     public void Write(ref Html h)
     {
         var on = state.Owns(h.FormId) ? state.ValueIn(h.FormId, name) == "1" : start;
@@ -372,7 +379,7 @@ public sealed class FormSwitch(string name, string labelKey, FormState state, bo
         h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.Role, "switch"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, "1"); if (on) h.Flag(Attr.Checked);
         h.Open(Tag.Span); h.Class("sw"u8); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("switch-text"u8);
-        h.Open(Tag.Span); h.T(labelKey); h.Close(Tag.Span);
+        h.Open(Tag.Span); if (Words is { } words) h.T(labelKey, words); else h.T(labelKey); h.Close(Tag.Span);
         if (hintKey is not null) { h.Open(Tag.Span); h.Class("field-hint"u8); h.T(hintKey); h.Close(Tag.Span); }
         h.Close(Tag.Span);
         h.Close(Tag.Label);
@@ -515,40 +522,55 @@ public sealed class Hint : IComponent
     private readonly string? _key;
     private readonly (string Name, int Value)[] _values = [];
     private readonly HintAction? _action;
+    private readonly string? _name;
 
     public Hint(string? key) => _key = key;
 
     /// <summary>A hint with whole numbers in its text (<c>{changed}</c>, <c>{kept}</c>) and, perhaps, one link of the own server ("Undo"); see <see cref="HintCookie"/>.</summary>
-    private Hint(HintData data) { _key = data.Key; _values = data.Values; _action = data.Action; }
+    private Hint(HintData data) { _key = data.Key; _values = data.Values; _action = data.Action; _name = data.Name; }
 
     /// <summary>The hint the cookie carried (checked by <see cref="HintCookie.Decode"/>); none for null.</summary>
     public static Hint Of(HintData? data) => data is null ? new Hint((string?)null) : new Hint(data);
 
-    // the cookie is the browser's: a text whose places the values do not fill is not written (a tampered cookie must not fail the page)
-    private bool Fills(in Html h)
+    // the cookie is the browser's: a text whose places the values do not fill is not written (a tampered cookie must not fail the page); {name} is filled only by a name the page asked for (decision 571)
+    private bool Fills(in Html h, string key, bool name)
     {
-        var rest = h.Texts.Get(_key!).AsSpan();
+        var rest = h.Texts.Get(key).AsSpan();
         while (!rest.IsEmpty)
         {
             var open = rest.IndexOf((byte)'{');
             var close = open < 0 ? -1 : rest[open..].IndexOf((byte)'}');
             if (open < 0 || close < 0) return true;
-            var name = System.Text.Encoding.ASCII.GetString(rest.Slice(open + 1, close - 1));
-            if (!_values.Any(v => v.Name == name)) return false;
+            var place = System.Text.Encoding.ASCII.GetString(rest.Slice(open + 1, close - 1));
+            if (!(name && place == HintNames.Place) && !_values.Any(v => v.Name == place)) return false;
             rest = rest[(open + close + 1)..];
         }
         return true;
     }
 
+    // the numbers and the name for one text: the name is written as text, so it is escaped (SEC-05)
+    private static (string Name, string Value)[] WordsOf((string Name, int Value)[] values, string name) =>
+        [(HintNames.Place, name), .. values.Select(v => (v.Name, v.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)))];
+
     public void Write(ref Html h)
     {
-        if (_key is null || !h.Texts.Has(_key) || !Fills(h)) return;
+        if (_key is null || !h.Texts.Has(_key)) return;
+        // a text with {name} shows the name when the page got one; else the text "<key>.plain" (decision 571), and none of them means nothing is written
+        var key = _key;
+        var named = _name is not null && Fills(h, key, true);
+        if (!named && !Fills(h, key, false))
+        {
+            key = _key + HintNames.PlainSuffix;
+            if (!h.Texts.Has(key) || !Fills(h, key, false)) return;
+        }
         var action = _action is { } a && h.Texts.Has(a.LabelKey) && RequestChecks.IsLocalPath(a.Href) ? a : (HintAction?)null;
         // the region of the 0.x toasts (fixed above the menu); without script nothing removes the line, so the stylesheet fades it out after a few seconds (pages.css; later when it has a link)
         h.Open(Tag.Div); h.Class("toasts"u8); h.Set(Attr.Role, "region"); h.Set(Attr.AriaLive, "polite"); h.AttrT(Attr.AriaLabel, "toast.region");
         h.Open(Tag.Div); h.Class("toast"u8); h.Class("ok"u8); h.Class("hint"u8); if (action is not null) h.Class("has-action"u8); h.Set(Attr.Role, "status");
         h.Open(Tag.Span); h.Class("toast-text"u8);
-        if (_values.Length > 0) h.T(_key, _values); else h.T(_key);
+        if (named) h.T(key, WordsOf(_values, _name!));
+        else if (_values.Length > 0) h.T(key, _values);
+        else h.T(key);
         h.Close(Tag.Span);
         if (action is { } link) Toast.WriteAction(ref h, link);
         h.Close(Tag.Div);

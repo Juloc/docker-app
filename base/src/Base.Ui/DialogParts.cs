@@ -27,6 +27,12 @@ public sealed class ConfirmDialog(string titleKey, IComponent[] question, string
     /// <summary>The purpose of the step the button posts to: the button is then the step's confirmation (<see cref="Form.Confirms"/>, decision 465).</summary>
     public string? Confirms { get; init; }
 
+    /// <summary>Fields the question asks besides the button (a group of choice tiles): they are written inside the form, so they are posted with it. None: the form holds only its token.</summary>
+    public IComponent[]? Fields { get; init; }
+
+    /// <summary>Words of the page that fill places of the title ("Stop {name}?"): the title names the thing, as <see cref="Confirm.TitleValues"/> does; each is encoded.</summary>
+    public (string Name, string Value)[]? TitleValues { get; init; }
+
     public void Write(ref Html h)
     {
         var id = Id;
@@ -34,10 +40,10 @@ public sealed class ConfirmDialog(string titleKey, IComponent[] question, string
         var body = new IComponent[question.Length + 2];
         body[0] = new ProblemNotice(problem);
         for (var i = 0; i < question.Length; i++) body[i + 1] = question[i];
-        body[^1] = new Form(action) { Id = id, Layout = "", Confirms = Confirms };
+        body[^1] = new Form(action, Fields ?? []) { Id = id, Layout = Fields is { Length: > 0 } ? "stack" : "", Confirms = Confirms };
         new DialogCard(titleKey, cancelHref, body, [],
             [new LinkButton(cancelHref, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(confirmKey, danger ? ButtonKind.Danger : ButtonKind.Primary) { FormId = id, IconName = icon }],
-            size: 's').Write(ref h);
+            size: 's') { TitleValues = TitleValues }.Write(ref h);
     }
 }
 

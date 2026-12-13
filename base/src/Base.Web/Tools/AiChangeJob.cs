@@ -73,7 +73,7 @@ public sealed class AiChangeJob(NpgsqlDataSource db, IAiChangeNotifier notifier,
                     await AiChangeStore.MarkNoticedAsync(db, d.UserId, d.LastId, ct);
                     sent++;
                 }
-                catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("A notice of AI changes could not be sent ({Type}); it is tried again.", e.GetType().Name); }
+                catch (Exception e) when (!ct.IsCancellationRequested) { log.LogWarning("A notice of AI changes could not be sent ({Type}); it is tried again.", e.GetType().Name); }
             }
             return sent;
         }
@@ -104,7 +104,7 @@ public sealed class AiChangeJob(NpgsqlDataSource db, IAiChangeNotifier notifier,
                     await NoticeAsync(stoppingToken);
                     if (clock.GetUtcNow() - purged > TimeSpan.FromHours(1)) { await PurgeAsync(stoppingToken); purged = clock.GetUtcNow(); }
                 }
-                catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("The job of the AI's changes failed ({Type}); it runs again in a minute.", e.GetType().Name); }
+                catch (Exception e) when (!stoppingToken.IsCancellationRequested) { log.LogWarning("The job of the AI's changes failed ({Type}); it runs again in a minute.", e.GetType().Name); }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }

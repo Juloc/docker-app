@@ -122,7 +122,7 @@ internal sealed class ToolBinder<TIn, TOut>(Service<TIn, TOut> service, ToolShap
 /// <param name="Arguments">The names of the arguments of the tool (<see cref="ArgumentNames"/>).</param>
 /// <param name="Restore">The service that puts back what this tool deleted (<see cref="ServiceInfo.Restore"/>), null when it names none: a call of this tool must archive (TOOL-06).</param>
 /// <param name="Preview">The binder of the read that previews this tool (<see cref="ServiceInfo.Preview"/>) and the permission it needs, null when it names none.</param>
-internal sealed record ToolEntry(string Name, bool Main, Op Op, Danger Danger, string Permission, Type Service, string ListJson, ToolBinder Binder, string? UndoTool = null, ToolBinder? Preview = null, string? PreviewPermission = null, IReadOnlyList<string>? Arguments = null, Service<AiArchived, None>? Restore = null)
+internal sealed record ToolEntry(string Name, bool Main, Op Op, Danger Danger, string Permission, Type Service, string ListJson, ToolBinder Binder, string? UndoTool = null, ToolBinder? Preview = null, string? PreviewPermission = null, IReadOnlyList<string>? Arguments = null, Service<AiArchived, None>? Restore = null, bool Transient = false, bool NoUndo = false)
 {
     /// <summary>The names the tool takes as arguments (from its input record, <see cref="ToolShape.Fields"/>): the door refuses any other name (decision 352).</summary>
     public IReadOnlyList<string> ArgumentNames => Arguments ?? [];
@@ -193,6 +193,7 @@ internal sealed class ToolCatalog
                 property["description"] = property["description"] is { } own ? $"{file.Lines[field]} ({own})" : file.Lines[field];
             }
             var info = service.Info;
+            ToolMarks.CheckNoUndo(type, info);          // a write that cannot be undone is always dangerous (decision 556)
             var entry = new JsonObject
             {
                 ["name"] = name,
@@ -200,6 +201,13 @@ internal sealed class ToolCatalog
                 ["inputSchema"] = schema,
                 ["annotations"] = new JsonObject { ["readOnlyHint"] = info.Op == Op.Read, ["destructiveHint"] = info.Danger >= Danger.Dangerous, ["openWorldHint"] = false },
             };
+            if (info.Transient || info.NoUndo)
+            {
+                var meta = new JsonObject();
+                if (info.Transient) meta["transient"] = true;          // the answer is for the moment: a client keeps the name, the state and a short line (TOOL-01)
+                if (info.NoUndo) meta["noUndo"] = true;                // the change cannot be taken back: say so before it is asked for (decision 556)
+                entry["_meta"] = meta;
+            }
             var binder = (ToolBinder)Activator.CreateInstance(typeof(ToolBinder<,>).MakeGenericType(tin, tout), service, shape)!;
             var undoName = info.Undo is { } undo ? ToolMarks.Name(undo) : null;                  // the start checked that it exists and is a tool (ToolMarks.Verify)
             ToolBinder? preview = null;
@@ -211,7 +219,7 @@ internal sealed class ToolCatalog
                 previewPermission = previewService.Info.Permission;
             }
             var restore = info.Restore is { } restoreType ? all.First(s => s.GetType() == restoreType) as Service<AiArchived, None> : null;          // the start checked that it exists and has this shape (ToolMarks.Verify)
-            entries.Add(new ToolEntry(name, ToolMarks.Main(type), info.Op, info.Danger, info.Permission, type, entry.ToJsonString(), binder, undoName, preview, previewPermission, shape.Fields, restore));
+            entries.Add(new ToolEntry(name, ToolMarks.Main(type), info.Op, info.Danger, info.Permission, type, entry.ToJsonString(), binder, undoName, preview, previewPermission, shape.Fields, restore, info.Transient, info.NoUndo));
         }
         foreach (var (assembly, (lines, used)) in files)
             if (lines.Keys.FirstOrDefault(k => !used.Contains(k)) is { } stale)

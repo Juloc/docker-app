@@ -199,7 +199,8 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
 
     public Task SetStateAsync(Guid id, string state, CancellationToken ct = default) => db.ExecAsync("update users set state = $2 where id = $1", ct, id, state);
 
-    public Task<int> DeleteAsync(Guid id, CancellationToken ct = default) => db.ExecAsync("delete from users where id = $1", ct, id);
+    /// <summary>Deletes the row of a person: only <see cref="PeopleService.DeleteAsync"/> calls it, because that is where the app's veto is asked (decision 588); a test pins that.</summary>
+    internal Task<int> DeleteAsync(Guid id, CancellationToken ct = default) => db.ExecAsync("delete from users where id = $1", ct, id);
 
     /// <summary>Sets password and authenticator key of an invited person who has not finished yet, with new recovery codes. Nothing counts before <see cref="ConfirmAsync"/>.</summary>
     public Task SetUpInvitedAsync(Guid id, string passwordHash, string secret, IEnumerable<string> recoveryHashes, CancellationToken ct = default) =>

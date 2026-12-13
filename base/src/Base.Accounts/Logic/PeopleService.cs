@@ -1,4 +1,5 @@
 using Base.Core;
+using Base.Service;
 using Microsoft.Extensions.Logging;
 
 namespace Base.Accounts;
@@ -9,7 +10,7 @@ namespace Base.Accounts;
 /// role nor be blocked or deleted (AUTH-12). Every change is written to the history of that person, with the name of the admin (AUTH-10).
 /// </summary>
 public sealed class PeopleService(UserStore users, SessionStore sessions, RememberedDeviceStore devices, InviteStore invites, PasswordHasher hasher, LoginLimiter limiter, AuditStore audit,
-    AppRoles roles, AccountOptions options, TimeProvider clock, ILogger<PeopleService> log, IRegistrationHook? hook = null)
+    AppRoles roles, AccountOptions options, TimeProvider clock, IEnumerable<IPersonDeleting> deleting, ILogger<PeopleService> log, IRegistrationHook? hook = null)
 {
     // Changes that could leave the app without an admin run one at a time. An app is one container (OPS-01), so a lock in the process is enough.
     private static readonly SemaphoreSlim OneChangeAtATime = new(1, 1);
@@ -82,16 +83,26 @@ public sealed class PeopleService(UserStore users, SessionStore sessions, Rememb
             return Result.Success;
         }, ct);
 
-    public Task<Result> DeleteAsync(SessionIdentity actor, Guid id, string ip, CancellationToken ct = default) =>
-        ChangeAsync(id, async person =>
+    /// <summary>
+    /// Deletes a person, the ONE place that does (decision 588): the app's hooks (<see cref="IPersonDeleting.VetoAsync"/>) are asked here, so no caller can forget them. The cheap refusals come first (yourself, nobody), then the hooks, OUTSIDE the lock that serialises
+    /// changes of people (a hook that calls a change of a person itself must not wait for a lock this call holds), and only then, under the lock, what the lock protects is checked again (the person is still there, the last active administrator stays) and the row goes.
+    /// A veto is the app's answer at that moment, not a lock on its data: it may change before the row goes (the hooks cannot hold the rows of the app's own tables), so an app whose rule must hold for ever also protects it where it keeps the data.
+    /// </summary>
+    public async Task<Result> DeleteAsync(Caller admin, Guid id, string ip, CancellationToken ct = default)
+    {
+        if (id == admin.UserId) return Self;
+        if (await users.FindByIdAsync(id, ct) is null) return NoPerson;
+        var vetoed = await PersonDeleteHooks.VetoAsync(deleting, id, admin, log, ct);
+        if (!vetoed.Ok) return vetoed;
+        return await ChangeAsync(id, async person =>
         {
-            if (person.Id == actor.UserId) return Self;
             if (person.State == PersonState.Active && person.Role == Base.Accounts.Roles.Admin && await users.CountActiveAdminsAsync(ct) <= 1) return LastAdmin;
             await users.DeleteAsync(person.Id, ct);                   // sessions, settings, invitations and recovery codes go with the row
-            await AuditAsync(person.Name, "person.deleted", ip, $"by {actor.UserName}");
-            log.LogWarning("People: {Admin} deleted {User}", actor.UserName, person.Name);
+            await AuditAsync(person.Name, "person.deleted", ip, $"by {admin.Name}");
+            log.LogWarning("People: {Admin} deleted {User}", admin.Name, person.Name);
             return Result.Success;
         }, ct);
+    }
 
     private async Task<Result> ChangeAsync(Guid id, Func<UserRow, Task<Result>> change, CancellationToken ct)
     {

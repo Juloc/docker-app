@@ -62,7 +62,7 @@ public sealed class FilePurgeWorker(NpgsqlDataSource db, FileDisk disk, IEnumera
         foreach (var observer in observers)
         {
             try { await observer.RemovedAsync(id, ct); }
-            catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "A file observer failed for a removed file."); }
+            catch (Exception e) when (!ct.IsCancellationRequested) { log.LogWarning(e, "A file observer failed for a removed file."); }
         }
     }
 
@@ -74,7 +74,7 @@ public sealed class FilePurgeWorker(NpgsqlDataSource db, FileDisk disk, IEnumera
             do
             {
                 try { await RunOnceAsync(stoppingToken); }
-                catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "The upkeep of the files failed; it is tried again in an hour."); }
+                catch (Exception e) when (!stoppingToken.IsCancellationRequested) { log.LogWarning(e, "The upkeep of the files failed; it is tried again in an hour."); }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }

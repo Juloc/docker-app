@@ -118,7 +118,7 @@ public sealed class FilterChips(string labelKey, params CountChip[] items) : ICo
         h.Use("c/Swipe.js"); h.Open(Tag.Div); h.Class("chips"u8); h.Class("swipe"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var c in items)
         {
-            h.Open(Tag.A); h.Class("chip"u8); if (c.On) h.Class("on"u8);
+            h.Gap(); h.Open(Tag.A); h.Class("chip"u8); if (c.On) h.Class("on"u8);
             h.Set(Attr.Href, c.Href); if (c.On) h.Set(Attr.AriaCurrent, "true");
             h.T(c.TextKey); h.Text(" · "); h.Number(c.Count);
             h.Close(Tag.A);

@@ -24,6 +24,8 @@ public static class AccountsModule
         services.AddSingleton(new SetupCode(fixedSetupCode));
         services.AddSingleton<EmergencyAccess>();           // closed until a file in the data folder opens it at the start (decision 384)
         services.AddSingleton<UserStore>();
+        services.AddSingleton<RowSecret>();                 // a secret of an app's own row, bound to its table and row (decision 582)
+        services.AddSingleton<HubPeople>();                 // person to hub sub, the public read of the link (decision 579)
         services.AddSingleton<SessionStore>();
         services.AddSingleton<SignInStepStore>();       // the pending second step of a sign-in (AUTH-06, decision 417)
         services.AddSingleton<RememberedDeviceStore>();     // the devices a person asked the sign-in to remember for 30 days (AUTH-18, decision 419)
@@ -68,7 +70,7 @@ internal sealed class SessionPurgeWorker(SessionStore sessions, AccessTokenStore
             do
             {
                 try { await sessions.PurgeAsync(stoppingToken); await tokens.PurgeAsync(stoppingToken); await signInSteps.PurgeAsync(stoppingToken); await devices.PurgeAsync(stoppingToken); limiter.Sweep(); }
-                catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "Removing old sessions failed; it is tried again in an hour"); }
+                catch (Exception e) when (!stoppingToken.IsCancellationRequested) { log.LogWarning(e, "Removing old sessions failed; it is tried again in an hour"); }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }

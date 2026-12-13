@@ -143,6 +143,19 @@ public ref struct Html
     }
 
     /// <summary>
+    /// The hand-back address of a native app (<see cref="PageResult.HandBack"/>): a custom scheme, which <see cref="Set(Attr, string)"/> refuses on purpose. Written encoded, and only when the address is one that <see cref="HandBackRules.Build"/> makes
+    /// (no control character, the length limit); the scheme itself was checked against the app's list before the page was made.
+    /// </summary>
+    internal void SetHandBack(Attr attr, string address)
+    {
+        if (!attr.IsUrl || address.Length > HandBackRules.MaxLength || address.Any(c => c < 0x20 || c >= 0x7f)) throw new ArgumentException("Not a hand-back address.", nameof(address));
+        BeforeAttr();
+        Put(attr.Prefix);
+        EncodeText(address);
+        Put("\""u8);
+    }
+
+    /// <summary>
     /// The address of a small text file made by the server: <c>data:text/plain;charset=utf-8,</c> and the text, every byte that is not an unreserved character written as <c>%XX</c>, so the text cannot leave the attribute or change the scheme. For a link with
     /// <c>download</c> only (the recovery codes); the scheme is fixed here, never taken from a caller, so SEC-02 still refuses every other <c>data:</c> address.
     /// </summary>
@@ -278,6 +291,12 @@ public ref struct Html
         EndStart();
         EncodeText(value);
     }
+
+    /// <summary>
+    /// One collapsible space (KIT-06). A tag, badge, chip or pill writes it before itself (and after, when text may follow), so it never sits glued to the word next to it:
+    /// in running text it is the word space (and what a screen reader and a copy need: "Name New", not "NameNew"); at a line start it collapses and between flex or grid items it is dropped, so a row with a <c>gap</c> does not change.
+    /// </summary>
+    public void Gap() => Text(" ");
 
     /// <summary>A text of the page by key, in the language of the request; encoded once at start.</summary>
     public void T(string key)

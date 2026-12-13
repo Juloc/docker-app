@@ -10,7 +10,7 @@ namespace Base.Data;
 /// <c>BEGIN</c> is not a trip of its own: the driver (Npgsql 10) writes it into the same send as the first command of the transaction, and so it does the reset of a
 /// pooled connection (<c>DISCARD ALL</c>); both were seen on the wire (docs/DECISIONS.md, 1.0 step 3).
 /// </summary>
-public sealed class SqlTx : IBatchSender, IAsyncDisposable
+public sealed class SqlTx : ISqlRead, IBatchSender, IAsyncDisposable
 {
     private readonly NpgsqlConnection _conn;
     private NpgsqlTransaction? _tx;

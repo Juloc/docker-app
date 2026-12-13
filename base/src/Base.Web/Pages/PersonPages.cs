@@ -292,16 +292,37 @@ internal sealed class PersonUnblockPage(ReadPerson read, BlockPerson block) : Pe
 /// The question before a person is deleted for good: the person, their devices and their settings go, and it cannot be undone; the question names the person. It asks the administrator to confirm who they are first (AUTH-15: the button of the question is the confirmation, decision 465, so Delete is pressed once; a post without it leads to the confirm page and, after it, is run again). Nobody deletes themselves; the last administrator stays (AUTH-12).
 /// </summary>
 [Page("/people/{id:guid}/delete", BasePermissions.People, MaxBody = 4096)]
-internal sealed class PersonDeletePage(ReadPerson read, DeletePerson delete) : PersonDialogPage(read)
+internal sealed class PersonDeletePage(ReadPerson read, DeletePerson delete, IEnumerable<IPersonDeleting> hooks) : PersonDialogPage(read)
 {
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(delete, IdOf(c));
+        var id = IdOf(c);
+        // what the app's hooks ask (the choice of each), in the order they were registered; no hook, no field: the page is as it was
+        var asked = PersonDeleteHooks.Asked(hooks, id);
+        string[]? chosen = null;
+        if (asked.Count > 0)
+        {
+            chosen = new string[asked.Count];
+            for (var i = 0; i < chosen.Length; i++) chosen[i] = form.Get(PersonDeleteHooks.FieldOf(i)) ?? "";
+        }
+        var result = await c.Run(delete, new DeletePersonInput(id, chosen));
         return result.Ok ? PageResult.Redirect("/people", "people.deleted") : PageResult.Again(result.Error!);
     }
 
-    public override void Define(PageBody page) =>
-        page.Title("people.delete").AddDialog(new ConfirmDialog("people.delete_title", [new Muted(new El(Tag.Strong, new Text(Person.Person.Name))), new Muted("people.delete_text")], "people.delete", $"/people/{Id}/delete", $"/people/{Id}", problem: Form.Problem) { Confirms = "people.delete" });
+    public override void Define(PageBody page)
+    {
+        // one group of tiles for each hook that has two or more choices for this person (one choice is no choice: it stands as the default)
+        var fields = new List<IComponent>();
+        var asked = PersonDeleteHooks.Asked(hooks, Id);
+        for (var i = 0; i < asked.Count; i++)
+        {
+            var choices = asked[i].Choices;
+            if (choices.Count < 2) continue;
+            fields.Add(new ChoiceTiles(PersonDeleteHooks.FieldOf(i), "people.delete_choice", Form, [.. choices.Select(ch => new Tile(ch.Key, ch.TextKey))], PersonDeleteHooks.DefaultOf(choices)));
+        }
+        page.Title("people.delete").AddDialog(new ConfirmDialog("people.delete_title", [new Muted(new El(Tag.Strong, new Text(Person.Person.Name))), new Muted("people.delete_text")], "people.delete", $"/people/{Id}/delete", $"/people/{Id}", problem: Form.Problem)
+        { Confirms = "people.delete", Fields = fields.Count > 0 ? [.. fields] : null });
+    }
 }
 
 /// <summary>The security history of one person (the newest 50 entries, AUTH-10) for the administrator: what happened to the account, never a secret.</summary>

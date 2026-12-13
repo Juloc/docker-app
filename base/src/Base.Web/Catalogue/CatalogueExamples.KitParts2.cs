@@ -89,7 +89,7 @@ internal static partial class CatalogueExamples
     private static IComponent KitFilesExample()
     {
         // show
-        MenuItem[] actions = [MenuItem.Link("catalog.kp2.down", "/base/catalog", "download"), MenuItem.Link("catalog.kp2.rename", "/base/catalog", Ic.Edit), MenuItem.Separator(), MenuItem.Post("catalog.kp2.delete", "/base/catalog", Ic.Trash, true)];
+        MenuItem[] actions = [MenuItem.Link("catalog.kp2.down", "/base/catalog", "download"), MenuItem.Link("catalog.kp2.rename", "/base/catalog", Ic.Edit), MenuItem.Separator(), MenuItem.Post("catalog.kp2.delete", Here, Ic.Trash, true)];
         return new El(Tag.Div,
             new Card("catalog.kp2.files", new RowList(
                 new FileRow("Photos", "12 items", true, actions),

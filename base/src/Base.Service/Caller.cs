@@ -31,6 +31,9 @@ public sealed record Caller(
 
     /// <summary>The purpose the button of this call's form confirmed (decision 465); set only by the <see cref="RequestScope"/> (the setter is internal), for one call, never read from a session.</summary>
     public string? PressedFor { get; internal init; }
+
+    /// <summary>The person's setting <c>ai.tools</c> (<c>on</c> or <c>off</c>, null when none is stored) for a caller that came with a token or the hub; the tool door reads it from the statement that found the caller, so the switch costs no trip of its own (decision 557).</summary>
+    public string? AiTools { get; init; }
 }
 
 /// <summary>What <see cref="ICallerReader"/> found: the caller (null: no such session) and, when the session was renewed, the new value of the cookie to send back.</summary>

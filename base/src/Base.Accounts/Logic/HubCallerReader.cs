@@ -21,7 +21,8 @@ public static class HubCallerReader
         select u.id, coalesce(u.roles[1], ''), u.name,
                (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'lang'),
                (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone'),
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone_device')
+               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone_device'),
+               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'ai.tools')
         from users u
         where u.hub_sub = $1 and {AccessTokenStore.PersonUsable}
         """;
@@ -40,12 +41,12 @@ public static class HubCallerReader
     /// <param name="approved">The statement's mode is <c>approved</c>.</param>
     public static async ValueTask<Caller?> ReadAsync(SqlScope sql, string sub, Guid app, string client, bool approved, CancellationToken ct)
     {
-        var rows = await sql.QueryAsync(CallerSql, static r => (Id: r.GetGuid(0), Role: r.GetString(1), Name: r.GetString(2), Lang: r.TextOrNull(3), Zone: r.TextOrNull(4), Device: r.TextOrNull(5)), ct, sub);
+        var rows = await sql.QueryAsync(CallerSql, static r => (Id: r.GetGuid(0), Role: r.GetString(1), Name: r.GetString(2), Lang: r.TextOrNull(3), Zone: r.TextOrNull(4), Device: r.TextOrNull(5), AiTools: r.TextOrNull(6)), ct, sub);
         if (rows.Count != 1) return null;
         var p = rows[0];
         return new Caller(UserId: p.Id, Role: p.Role, Name: p.Name, Language: p.Lang ?? Caller.DefaultLanguage, Theme: Caller.DefaultTheme, Accent: null,
             SessionId: app, FormToken: "", ViaHub: false, ConfirmedAt: null, Zone: p.Zone ?? Zones.Device, DeviceZone: p.Device,
-            Via: Via.Hub, Client: client, Approved: approved, ReadOnly: false);
+            Via: Via.Hub, Client: client, Approved: approved, ReadOnly: false) { AiTools = p.AiTools };
     }
 
     /// <summary>The check inside a write's transaction (AUTH-12) for a caller that came with the hub's statement: the key of the connected app still stands with the scope <c>tools</c>, and the person is still active, linked, and has the role the call started with. Used by the session gate for <see cref="Via.Hub"/>.</summary>

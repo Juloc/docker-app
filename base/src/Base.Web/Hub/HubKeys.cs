@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Base.Accounts;
 using Base.Data;
+using Base.Web.Net;
 using Base.Web.Settings;
 
 namespace Base.Web;
@@ -185,7 +186,7 @@ public sealed class HubKeyStore(SettingsStore store, SecretBox box)
     /// <summary>
     /// The inner address: https to any host, or plain http inside the own network only, that is to this machine, to an address of a private network
     /// (10/8, 172.16/12, 192.168/16, fc00::/7) or to a name without a dot (a service of the stack, such as the hub's container). Without path, query or user.
-    /// A name is judged again when it is used: plain http goes only to what it resolves to inside the own network (<see cref="HubDirectory.GuardedConnectAsync"/>).
+    /// A name is judged again when it is used: plain http goes only to what it resolves to inside the own network (<see cref="Outbound"/>).
     /// </summary>
     public static string? NormalizeInnerUrl(string? input)
     {
@@ -200,8 +201,8 @@ public sealed class HubKeyStore(SettingsStore store, SecretBox box)
         return inside ? uri.GetLeftPart(UriPartial.Authority) : null;
     }
 
-    // the typed address is only the first check; the connection checks again what a name resolves to (HubDirectory.GuardedConnectAsync, 0.5.1)
-    private static bool Private(IPAddress ip) => HubDirectory.Inside(ip) && HubDirectory.Allowed(ip);
+    // the typed address is only the first check; the connection checks again what a name resolves to (Outbound, 0.5.1)
+    private static bool Private(IPAddress ip) => Outbound.IsPrivate(ip) && Outbound.IsAllowed(ip, HubDirectory.Rules);
 
     /// <summary>A key as the hub gives it: 8 to 300 characters, no space or control character.</summary>
     public static bool KeyOk(string key) => key.Length is >= 8 and <= 300 && !key.Any(c => char.IsControl(c) || char.IsWhiteSpace(c));

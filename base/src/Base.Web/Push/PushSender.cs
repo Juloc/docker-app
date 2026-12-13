@@ -1,7 +1,6 @@
-using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Sockets;
 using Base.Accounts;
+using Base.Web.Net;
 using Microsoft.Extensions.Logging;
 
 namespace Base.Web.Push;
@@ -13,21 +12,10 @@ public sealed class PushHttp(HttpClient client)
 
     /// <summary>
     /// The client of the real push: no redirect, no proxy, a short time to connect, and the address of the endpoint is looked up and checked HERE, in the connect, not before: so a name cannot point at a private address between the check and the
-    /// connection (SEC-01). Only public addresses are connected to (<see cref="PushEndpoint.IsPublic"/>).
+    /// connection (SEC-01, SEC-09). Only public addresses are connected to (<see cref="PushEndpoint.Rules"/>).
     /// </summary>
-    public static PushHttp Create() => new(new HttpClient(new SocketsHttpHandler
-    {
-        AllowAutoRedirect = false, UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(5),
-        ConnectCallback = async (ctx, ct) =>
-        {
-            var addresses = await Dns.GetHostAddressesAsync(ctx.DnsEndPoint.Host, ct).ConfigureAwait(false);
-            var ok = addresses.Where(PushEndpoint.IsPublic).ToArray();
-            if (ok.Length == 0) throw new HttpRequestException("The push endpoint does not lead to the internet.");
-            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-            try { await socket.ConnectAsync(ok, ctx.DnsEndPoint.Port, ct).ConfigureAwait(false); return new NetworkStream(socket, ownsSocket: true); }
-            catch { socket.Dispose(); throw; }
-        },
-    }, disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan, DefaultRequestHeaders = { UserAgent = { new ProductInfoHeaderValue("BaseApp", null) } } });
+    public static PushHttp Create() => new(new HttpClient(Outbound.CreateHandler(PushEndpoint.Rules), disposeHandler: true)
+        { Timeout = Timeout.InfiniteTimeSpan, DefaultRequestHeaders = { UserAgent = { new ProductInfoHeaderValue("BaseApp", null) } } });
 }
 
 /// <summary>What was done with one message: how many devices took it, how many failed, how many were dead (and removed), and how many the person has.</summary>

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Base.Accounts;
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using Base.Web.Settings;
 using Npgsql;
@@ -36,6 +37,17 @@ public static class FileLimits
         var max = FileRules.Bytes(Get(FileRules.MaxMbKey, FileRules.DefaultMaxMb, FileRules.MaxMbLimit));
         return (Math.Min(max, quota), quota);
     }
+
+    /// <summary>The space of a person (used, allowed, the largest file) in one read: for the service that tells it, the upload door and the save of the server.</summary>
+    public static async ValueTask<FileUse> ReadAsync(SqlScope sql, Guid person, CancellationToken ct)
+    {
+        var batch = sql.Batch();
+        var used = batch.Add(FileStore.UsedSql, static r => r.GetInt64(0), person);
+        var settings = batch.Add(SettingsStore.InstanceSql, static r => (r.GetString(0), r.GetString(1)));
+        await batch.RunAsync(ct);
+        var (max, quota) = Of(settings.Items);
+        return new FileUse(used.Items[0], quota, max);
+    }
 }
 
 /// <summary>The space of the caller: used, allowed, and the largest file. One read.</summary>
@@ -44,15 +56,7 @@ public sealed class ReadFileUse : Service<None, FileUse>
 {
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
-    protected override async ValueTask<Result<FileUse>> Run(Call<None> c)
-    {
-        var batch = c.Sql.Batch();
-        var used = batch.Add(FileStore.UsedSql, static r => r.GetInt64(0), c.UserId);
-        var settings = batch.Add(SettingsStore.InstanceSql, static r => (r.GetString(0), r.GetString(1)));
-        await batch.RunAsync(c.Ct);
-        var (max, quota) = FileLimits.Of(settings.Items);
-        return new FileUse(used.Items[0], quota, max);
-    }
+    protected override async ValueTask<Result<FileUse>> Run(Call<None> c) => await FileLimits.ReadAsync(c.Sql, c.UserId, c.Ct);
 }
 
 /// <summary>Which files to list: of one owner key (<c>item:42</c>; empty: those of the person alone) or all (null), the newest <see cref="Limit"/> (at most 500).</summary>
@@ -133,7 +137,12 @@ public sealed class SaveFile(TimeProvider clock) : Service<FileDraft, StoredFile
 
     public override ServiceInfo Info => new(Op.Write, Permissions.Session);
 
-    protected override Error? Validate(FileDraft d)
+    protected override Error? Validate(FileDraft d) => Check(d);
+
+    protected override async ValueTask<Result<StoredFile>> Run(Call<FileDraft> c) => await StoreAsync(c.Tx, c.UserId, c.In, clock, c.Ct);
+
+    /// <summary>The check of a draft (what <see cref="Validate"/> says), for the save of the server too.</summary>
+    internal static Error? Check(FileDraft d)
     {
         var v = new Validator();
         if (d.Id == Guid.Empty) v.Fail("id", Validator.NotValid);
@@ -146,15 +155,16 @@ public sealed class SaveFile(TimeProvider clock) : Service<FileDraft, StoredFile
         return v.Error;
     }
 
-    protected override async ValueTask<Result<StoredFile>> Run(Call<FileDraft> c)
+    /// <summary>The row of a file in the transaction <paramref name="tx"/>: the largest file, the space and the count under the lock of the person. The one place the rule lives; the service and the save of the server (<see cref="FileSaver"/>) both end here.</summary>
+    internal static async ValueTask<Result<StoredFile>> StoreAsync(SqlTx tx, Guid person, FileDraft d, TimeProvider clock, CancellationToken ct)
     {
-        var settings = await c.Tx.QueryAsync(SettingsStore.InstanceSql, static r => (r.GetString(0), r.GetString(1)), c.Ct);
+        var settings = await tx.QueryAsync(SettingsStore.InstanceSql, static r => (r.GetString(0), r.GetString(1)), ct);
         var (max, quota) = FileLimits.Of(settings);
-        if (c.In.Size > max) return new Error(ErrorKind.TooLarge, "files.too_large", "The file is larger than allowed.");
+        if (d.Size > max) return new Error(ErrorKind.TooLarge, "files.too_large", "The file is larger than allowed.");
         var now = clock.GetUtcNow();
-        var refused = await FileStore.InsertAsync(c.Tx, c.UserId, c.In, quota, now, c.Ct);
+        var refused = await FileStore.InsertAsync(tx, person, d, quota, now, ct);
         if (refused is not null) return new Error(ErrorKind.Conflict, refused, refused == Quota ? "The space is used up." : "Too many files.");
-        return new StoredFile(c.In.Id, c.UserId, c.In.OwnerKey, c.In.Name, c.In.MediaType, c.In.DeclaredType, c.In.Size, c.In.Sha256, now);
+        return new StoredFile(d.Id, person, d.OwnerKey, d.Name, d.MediaType, d.DeclaredType, d.Size, d.Sha256, now);
     }
 }
 

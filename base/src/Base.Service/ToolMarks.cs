@@ -110,6 +110,7 @@ public static class ToolMarks
                 if (info.StepUp is not null && d != Danger.Critical) throw new InvalidOperationException($"The service {t.Name} has a step-up, which is Critical, and declares {d}.");
             }
             VerifyUndoAndPreview(t, info, all);
+            CheckNoUndo(t, info);
             if (!IsTool(t)) continue;
             if (NeverBecause(t, info) is { } why) throw new InvalidOperationException($"The service {t.Name} carries [Tool] but may never be a tool: {why} (TOOL-04).");
             var name = Name(t);
@@ -117,6 +118,14 @@ public static class ToolMarks
             if (names.TryGetValue(name, out var other)) throw new InvalidOperationException($"The services {other} and {t.Name} would both be the tool {name}: rename one.");
             names[name] = t.Name;
         }
+    }
+
+    /// <summary>A write that cannot be undone (<see cref="ServiceInfo.NoUndo"/>, decision 556) is always dangerous, so it is never freed (TOOL-03, TOOL-06): any other danger, a read, or a service that also names an undo stops the start.</summary>
+    public static void CheckNoUndo(Type t, ServiceInfo info)
+    {
+        if (!info.NoUndo) return;
+        if (info.Op == Op.Read || info.Danger != Danger.Dangerous) throw new InvalidOperationException($"The service {t.Name} says NoUndo, which is only for a write that declares Danger = Danger.Dangerous (it has {info.Danger}; TOOL-06).");
+        if (info.Undo is not null) throw new InvalidOperationException($"The service {t.Name} says NoUndo and names an undo: it cannot be both.");
     }
 
     /// <summary>The names of <see cref="ServiceInfo.Undo"/> and <see cref="ServiceInfo.Preview"/> are checked at start (F4, TOOL-03): the named service exists, and it fits the contract each of them documents.</summary>

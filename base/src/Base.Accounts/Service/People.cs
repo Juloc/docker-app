@@ -1,6 +1,7 @@
 using Base.Core;
 using Base.Data;
 using Base.Service;
+using Microsoft.Extensions.Logging;
 
 namespace Base.Accounts;
 
@@ -148,15 +149,33 @@ public sealed class BlockPerson(PeopleService people) : Service<BlockInput, None
 /// administrator confirms who they are first (the purpose <c>people.delete</c>), so a session left open cannot be used to remove a person; the page asks "Delete anna?" and the post that meets the missing proof is run again after it (one press).
 /// </summary>
 [NoTool("a service of the accounts is never a tool (TOOL-04)")]
-public sealed class DeletePerson(PeopleService people) : Service<Guid, None>
+public sealed class DeletePerson(PeopleService people, IEnumerable<IPersonDeleting>? hooks = null, ILogger<DeletePerson>? log = null) : Service<DeletePersonInput, None>
 {
     public override ServiceInfo Info => new(Op.Execute, BasePermissions.People, Area.Admin) { StepUp = "people.delete" };          // a step-up is Critical (SVC-02)
 
-    protected override async ValueTask<Result<None>> Run(Call<Guid> c)
+    protected override async ValueTask<Result<None>> Run(Call<DeletePersonInput> c)
     {
-        var done = await people.DeleteAsync(CallerIdentity.Of(c), c.In, c.Client.Address, c.Ct);
-        return done.Ok ? new None() : done.Error!;
+        // what the app's hooks offer is read and the choice checked BEFORE anything is deleted: a key that was not offered is refused (400) and the person stays
+        var asked = PersonDeleteHooks.Asked(hooks ?? [], c.In.Person);
+        var keys = PersonDeleteHooks.Resolve(asked, c.In.Chosen);
+        if (!keys.Ok) return keys.Error!;
+        var logger = log ?? (ILogger)Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        // the app's hooks may veto (decision 588): PeopleService asks them, after the cheap refusals and before the row goes
+        var done = await people.DeleteAsync(c.Caller, c.In.Person, c.Client.Address, c.Ct);
+        if (!done.Ok) return done.Error!;
+        // the delete has committed: each hook is told once with its key (a fault of a hook is logged, the person stays deleted)
+        await PersonDeleteHooks.NotifyAsync(asked, keys.Value, c.In.Person, logger, CancellationToken.None);
+        return new None();
     }
+}
+
+/// <summary>
+/// The input of <see cref="DeletePerson"/>: the person, and the key chosen for each hook that asked (<see cref="IPersonDeleting"/>, in the order of their registration; empty or missing means the default). A <see cref="Guid"/> converts to it, so a call with
+/// the id alone still works for an app with no hook.
+/// </summary>
+public sealed record DeletePersonInput(Guid Person, IReadOnlyList<string>? Chosen = null)
+{
+    public static implicit operator DeletePersonInput(Guid person) => new(person);
 }
 
 /// <summary>One person and the newest entries of their security history: what the page of the history shows.</summary>

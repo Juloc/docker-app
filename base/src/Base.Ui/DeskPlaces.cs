@@ -38,10 +38,26 @@ public static class DeskPlaces
         string path;
         try { path = Uri.UnescapeDataString(raw); } catch (UriFormatException) { return null; }
         if (path.Contains("//", StringComparison.Ordinal) || path.Contains('\\') || path.Any(char.IsControl)) return null;
+        path = RemoveDots(path);      // /x/%2e%2e/sign-out is /sign-out, as the browser reads it
         if (string.Equals(path.TrimEnd('/'), deskPath.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)) return null;
         // whole path segments: /connect and /connect/x are doors, /connections is not
         foreach (var never in Never) if (path.Equals(never, StringComparison.OrdinalIgnoreCase) || path.StartsWith(never + "/", StringComparison.OrdinalIgnoreCase)) return null;
         return open;
+    }
+
+    /// <summary>The path as a browser resolves it: the segments <c>.</c> and <c>..</c> are removed (a <c>..</c> at the root stays at the root), the trailing slash is kept.</summary>
+    internal static string RemoveDots(string path)
+    {
+        var stack = new List<string>();
+        var parts = path.Split('/');
+        for (var i = 1; i < parts.Length; i++)
+        {
+            var last = i == parts.Length - 1;
+            if (parts[i] == "." ) { if (last) stack.Add(""); }
+            else if (parts[i] == "..") { if (stack.Count > 0) stack.RemoveAt(stack.Count - 1); if (last) stack.Add(""); }
+            else stack.Add(parts[i]);
+        }
+        return "/" + string.Join('/', stack);
     }
 
     /// <summary>The address of the desk that opens <paramref name="place"/> (a path of this server with its query), or null when it cannot be carried (not a local path, too long, a place that is never a window).</summary>

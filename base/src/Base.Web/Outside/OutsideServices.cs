@@ -54,6 +54,27 @@ public sealed class SaveOutsideClient(OutsideRegistry registry, OutsideStore sto
     }
 }
 
+/// <summary>
+/// An administrator takes the installation's client of a provider away (decision 581), the counterpart of <see cref="SaveOutsideClient"/>: the same permission and the same fresh proof (AUTH-15), and a history line. The client, the open flows and every person's connection
+/// of that provider go in one statement and each token is queued for the provider to revoke (<see cref="OutsideStore.RemoveClientAsync"/>); the worker of the queue tells the provider. The stand-in has nothing to refuse here: it only ever holds a client of its own.
+/// Not a tool: a client is the administrator's setting, never an AI's.
+/// </summary>
+[NoTool("A client of the installation is the administrator's setting; a step-up guards it.")]
+public sealed class RemoveOutsideClient(OutsideRegistry registry, OutsideStore store, AuditStore audit) : Service<OutsideProviderInput, None>
+{
+    // Execute: the store owns its connection (one statement of its own)
+    public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { StepUp = "outside.client" };         // a step-up makes a service critical (as the one that sets the client)
+
+    protected override Error? Validate(OutsideProviderInput input) => OutsideInputs.Unknown(registry, input.Provider);
+
+    protected override async ValueTask<Result<None>> Run(Call<OutsideProviderInput> c)
+    {
+        var had = await store.RemoveClientAsync(c.In.Provider, c.Ct);
+        if (had) await audit.AddAsync(c.Caller.Name, "outside.client_removed", c.Client.Address, $"provider={c.In.Provider}", c.Ct);        // the history names the provider only, never a client or a person's account
+        return new None();     // the worker of the revoke queue tells the provider within half a minute (the tokens are other people's, not this request's)
+    }
+}
+
 /// <summary>One provider of the app as the administrator sees its client: whether it is set and its id, never the secret nor its sealed form. The callback is the path; the page puts this server's origin before it.</summary>
 public sealed record OutsideClientView(string Name, string Display, string? ClientId, bool SecretSet, string CallbackPath);
 

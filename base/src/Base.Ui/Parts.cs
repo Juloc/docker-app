@@ -52,11 +52,13 @@ public sealed class Badge(string textKey, string kind = "") : IComponent
     /// <summary>Straight into the writer, for a cell of a row.</summary>
     public static void Write(ref Html h, string textKey, string kind, string? icon = null, bool fixedWidth = false)
     {
+        h.Gap();
         h.Open(Tag.Span); h.Class("badge"u8); h.Class(ClassOf(kind)); if (fixedWidth) h.Class("fixed"u8);
         var name = icon ?? IconOf(kind);
         if (!string.IsNullOrEmpty(name)) Icon.Write(ref h, name);
         h.T(textKey);
         h.Close(Tag.Span);
+        h.Gap();
     }
 }
 
@@ -116,10 +118,12 @@ public sealed class StateTag(string state) : IComponent
     public static void Write(ref Html h, string state, string? textKey = null, string? text = null, string? icon = null, bool even = true)
     {
         var (kind, defaultIcon) = Of(state);
+        h.Gap();
         h.Open(Tag.Span); h.Class("badge"u8); h.Class(kind); if (even) h.Class("fixed"u8);
         Base.Ui.Icon.Write(ref h, icon ?? defaultIcon);
         if (text is not null) h.Text(text); else h.T(textKey ?? "state." + state);
         h.Close(Tag.Span);
+        h.Gap();
     }
 }
 
@@ -164,9 +168,12 @@ public sealed class Card(string? titleKey, params IComponent[] children) : IComp
     /// <summary>On a page of the layout <c>columns</c>: the card stands as high as two rows, so a column of two cards beside it ends level (decision 425).</summary>
     public bool Tall { get; init; }
 
+    /// <summary>The id of the card, so a link inside the page (<c>#new-link</c>) can lead to it. Written escaped like every value.</summary>
+    public string? Id { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Open(Tag.Section); h.Class("card"u8); if (!Flush) h.Class("pad"u8); h.Class(Flush ? "flush"u8 : "stack"u8);
+        h.Open(Tag.Section); if (Id is { } id) h.Set(Attr.Id, id); h.Class("card"u8); if (!Flush) h.Class("pad"u8); h.Class(Flush ? "flush"u8 : "stack"u8);
         if (Wide) h.Class("wide"u8);
         if (Tall) h.Class("tall"u8);
         if (Variant is { } v) h.Class(Look.CardClasses[(int)v]);
@@ -304,6 +311,11 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
     public bool IconOnly { get; init; }
     public bool Wide { get; init; }
 
+    /// <summary>The small size of a row (<c>sm</c>), like <see cref="PostButton.Mini"/>: a row with a small icon link beside a small post button stays on one line on a phone. False (the default) is the full size.</summary>
+    public bool Mini { get; init; }
+    /// <summary>The address is a hand-back address of a native app (<see cref="PageResult.HandBack"/>, decision 587): its custom scheme is written as it is, which the check of an address would refuse. Only that page sets it.</summary>
+    internal bool NativeApp { get; init; }
+
     /// <summary>The link opens in a new tab (<c>target="_blank"</c> with <c>rel="noopener noreferrer"</c>): for a page of another place the person comes back from (a help page, a document). The address is checked as every address is.</summary>
     public bool NewTab { get; init; }
 
@@ -312,7 +324,7 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
 
     public void Write(ref Html h)
     {
-        h.Open(Tag.A); ButtonLook.Classes(ref h, kind, IconOnly, Wide); h.Set(Attr.Href, href); if (NewTab) h.NewTab();
+        h.Open(Tag.A); ButtonLook.Classes(ref h, kind, IconOnly, Wide); if (Mini) h.Class("sm"u8); if (NativeApp) h.SetHandBack(Attr.Href, href); else h.Set(Attr.Href, href); if (NewTab) h.NewTab();
         if (Dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
         ButtonLook.Content(ref h, labelKey, IconName, IconOnly);
         ButtonLook.Inside(ref h, labelKey, IconName, IconOnly);
@@ -397,6 +409,7 @@ public sealed class DialogCard(string titleKey, string closeHref, IComponent[] b
         if (start.Length > 0) { h.Open(Tag.Div); h.Class("sheet-foot-start"u8); foreach (var s in start) s.Write(ref h); h.Close(Tag.Div); }
         h.Open(Tag.Div); h.Class("sheet-foot-end"u8); foreach (var e in end) e.Write(ref h); h.Close(Tag.Div);
         h.Close(Tag.Div);
+        h.Open(Tag.I); h.Class("sheet-end"u8); h.Flag(Attr.Hidden); h.Close(Tag.I);       // the mark that the browser has read the whole card: a phone's small dialog page shows only then (decision 722)
         h.Close(Tag.Dialog);
     }
 }

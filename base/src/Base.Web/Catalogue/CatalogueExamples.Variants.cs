@@ -94,8 +94,8 @@ internal static partial class CatalogueExamples
             Explorer = true,
             Head = head,
             Status = new TableStatus(new Say("catalog.p7d.table.changes", ("n", "26")), "/base/catalog", "catalog.p7d.table.review", 16),
-            Sort = new TableSort("name", false, "/base/catalog"),
-            Selection = new TableSelection<Route>("/base/catalog", "route", static (ref Html h, Route r) => h.SetValue(Attr.Value, r.Id), new BulkAction("common.delete", "delete", Ic.Trash, ButtonKind.QuietDanger)),
+            Sort = new TableSort("name", false, Here),
+            Selection = new TableSelection<Route>(Here, "route", static (ref Html h, Route r) => h.SetValue(Attr.Value, r.Id), new BulkAction("common.delete", "delete", Ic.Trash, ButtonKind.QuietDanger)),
             // the actions are icons in fixed places (UI-19): open, edit, add a child; a row without a child place has a Gap, and the group head's "+" stands above the rows' "+"
             Actions = static (ref Html h, Route r) =>
             {

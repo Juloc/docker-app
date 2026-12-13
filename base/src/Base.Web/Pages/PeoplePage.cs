@@ -41,7 +41,7 @@ internal sealed class PeoplePage(ListPeople list, AppRoles roles) : Page
 
     public override void Define(PageBody page)
     {
-        page.Title("people.title").Action(new LinkButton("/people/new", "people.add", ButtonKind.Primary) { IconName = Ic.Plus });
+        page.Title("people.title").Action(new LinkButton("/people/new", "people.add", ButtonKind.Primary) { IconName = Ic.Plus, IconOnly = true });
         page.Add(new Table<PersonListed>(_people.Items, Columns, "people.empty") { LabelKey = "people.title", Empty = new EmptyState(Ic.User, "people.empty") });
         page.Add(new Pager(_people.Next is { } next ? "?after=" + next : null));
     }

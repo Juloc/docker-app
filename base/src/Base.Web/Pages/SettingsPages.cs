@@ -33,7 +33,7 @@ public sealed class AppearanceCard(FormState state, string scheme, string langua
 
     private static readonly Choice[] Schemes = [new("auto", "settings.scheme_auto", Ic.Monitor), new("light", "settings.scheme_light", Ic.Sun), new("dark", "settings.scheme_dark", Ic.Moon)];
     private static readonly Choice[] Densities = [new(Look.AppDensity, "settings.density_app"), new("compact", "settings.density_compact"), new("normal", "settings.density_normal"), new("airy", "settings.density_airy")];
-    private static readonly Choice[] Languages = [new("de", "lang.de"), new("en", "lang.en"), new("system", "lang.system")];
+    private static Choice[] LanguageChoices(IReadOnlyList<string> offered) => [.. offered.Select(l => new Choice(l, "lang." + l)), new("system", "lang.system")];
 
     private static readonly Choice[] Zone = [new(Zones.Device, "settings.zone_device"), .. Zones.Offered.Select(z => new Choice(z, "settings.zone", Text: z.Replace('_', ' ')))];
 
@@ -44,7 +44,7 @@ public sealed class AppearanceCard(FormState state, string scheme, string langua
                 new FormSegmented("scheme", "settings.scheme", state, Schemes, scheme),
                 new ColorChoice("settings.accent", "settings.accent_hint", state, accent),
                 new FormSegmented("density", "settings.density", state, Densities, density),
-                new FormSelect("lang", "settings.language", state, Languages, language) { Dropdown = true },
+                new FormSelect("lang", "settings.language", state, LanguageChoices(h.Texts.Offered), language) { Dropdown = true },
                 new FormSelect(Zones.Key, "settings.zone", state, Zone, zone).Hint("settings.zone_hint"),
                 new El(Tag.Div, new Button("common.save") { IconName = Ic.Check }).Class("form-actions"))).Write(ref h);
 }

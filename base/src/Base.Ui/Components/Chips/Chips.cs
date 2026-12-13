@@ -23,11 +23,11 @@ public sealed class Chips(string labelKey, params Chip[] items) : IComponent
         for (var i = 0; i < items.Length; i++)
         {
             ref readonly var c = ref items[i];
-            h.Open(Tag.A); h.Class("chip"u8); if (c.On) h.Class("on"u8); if (c.Add) h.Class("add"u8);
+            h.Gap(); h.Open(Tag.A); h.Class("chip"u8); if (c.On) h.Class("on"u8); if (c.Add) h.Class("add"u8);
             h.Set(Attr.Href, c.Href); if (c.On) h.Set(Attr.AriaCurrent, "true");
             if (c.IconName is not null) Icon.Write(ref h, c.IconName);
             PartWords.Put(ref h, c.TextKey, c.Text);
-            if (c.Count is { } n) { h.Open(Tag.Span); h.Class("chip-count"u8); h.Number(n); h.Close(Tag.Span); }
+            if (c.Count is { } n) { h.Gap(); h.Open(Tag.Span); h.Class("chip-count"u8); h.Number(n); h.Close(Tag.Span); }
             h.Close(Tag.A);
         }
         h.Open(Tag.BSwipe); h.Close(Tag.BSwipe);

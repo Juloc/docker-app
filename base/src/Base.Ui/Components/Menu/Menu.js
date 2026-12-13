@@ -1,5 +1,7 @@
 // <b-menu>: wraps the <details> of a menu or a split button. The browser already opens and closes it by its button; this adds what a person expects of a menu: it closes on a press outside it, on Escape (focus goes
 // back to its button) and when the keyboard leaves it. Without the script the menu still works, it just stays open until its button is pressed again. No shadow DOM, nothing is moved or measured (no layout shift).
+import { topLayer } from './menu-at.js';
+
 class BMenu extends HTMLElement {
   #outside = (e) => {
     for (const d of this.querySelectorAll('details[open]')) if (!d.contains(e.target)) d.open = false;
@@ -23,7 +25,9 @@ class BMenu extends HTMLElement {
     const m = d instanceof HTMLDetailsElement ? d.querySelector(':scope > .menu') : null;
     if (!m) return;
     m.style.translate = '';
-    if (!d.open) return;
+    if (!d.open) { m.style.left = m.style.top = m.style.right = m.style.bottom = ''; return; }
+    topLayer(d);                                   // a row's menu goes to the top layer (2.0.1)
+    if (m.matches(':popover-open')) return;        // placed by topLayer, inside the window already
     const r = m.getBoundingClientRect(), w = document.documentElement.clientWidth;
     const dx = r.left < 8 ? 8 - r.left : r.right > w - 8 ? w - 8 - r.right : 0;
     if (dx) m.style.translate = dx + 'px 0';

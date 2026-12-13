@@ -16,7 +16,8 @@ namespace Base.Web;
 /// <summary>The fixed codes of everything that can go wrong with an AI call; each has a text <c>err.&lt;code&gt;</c> in German and English (I18N-02).</summary>
 public static class AiCodes
 {
-    public const string Off = "ai_off", Unavailable = "ai_unavailable", Limit = "ai_limit", UsedUp = "ai_used_up", Failed = "ai_failed";
+    public const string Off = "ai_off", Unavailable = "ai_unavailable", Limit = "ai_limit", UsedUp = "ai_used_up", Failed = "ai_failed",
+        FilesNotAllowed = "ai_files_not_allowed", UnsupportedInput = "ai_unsupported_input";
 
     /// <summary>The person has not switched the AI on, or no hub is set up.</summary>
     public static Error OffError() => new Error(ErrorKind.Unavailable, "ai_off", "The AI is off.");
@@ -26,6 +27,11 @@ public static class AiCodes
     public static Error LimitError() => new Error(ErrorKind.TooMany, "ai_limit", "The daily limit of AI calls is reached.");
     /// <summary>No usable answer (not JSON, no text, too large, a request the hub refused).</summary>
     public static Error FailedError() => new Error(ErrorKind.BadGateway, "ai_failed", "The AI did not give a usable answer.");
+
+    /// <summary>The hub does not let this app send pictures (the entry of the app has "files" off): the owner of the hub has to allow them for the app. Nothing to retry.</summary>
+    public static Error FilesNotAllowedError() => new Error(ErrorKind.Unavailable, "ai_files_not_allowed", "The AI is not allowed to take pictures for this app.");
+    /// <summary>A picture the AI cannot take: another type, too many, one that cannot be read, too large together, or a model that reads no pictures (the hub's <c>unsupported_input</c>). Refused before any call when the base can tell.</summary>
+    public static Error UnsupportedInputError() => new Error(ErrorKind.Invalid, "ai_unsupported_input", "The AI cannot take this picture.");
 
     /// <summary>The hub's budget is used up for now; <paramref name="resetsAt"/> (when the hub said) is when it comes back, in the field <c>resetsAt</c>. Never retried.</summary>
     public static Error UsedUpError(DateTimeOffset? resetsAt) => new Error(ErrorKind.TooMany, "ai_used_up", "The AI is used up for now.",
@@ -40,7 +46,7 @@ public static class AiCodes
         "provider_error", "provider_unavailable", "provider_not_ready", "provider_off", "provider_unverified", "ai_disabled", "timeout",
     ];
     // the request could not be used (a bug of the app or a text too large): no answer
-    private static readonly HashSet<string> FailedCodes = ["bad_request", "bad_person", "request_too_large", "files_not_allowed"];
+    private static readonly HashSet<string> FailedCodes = ["bad_request", "bad_person", "request_too_large"];
 
     /// <summary>
     /// The hub's error <c>code</c> as one of ours; the HTTP status decides only for a code we do not know. The hub's message is never read.
@@ -50,6 +56,8 @@ public static class AiCodes
     {
         if (hubCode is not null && UsedUpCodes.Contains(hubCode)) return UsedUpError(resetsAt);
         if (hubCode is not null && UnavailableCodes.Contains(hubCode)) return UnavailableError();
+        if (hubCode == "files_not_allowed") return FilesNotAllowedError();
+        if (hubCode == "unsupported_input") return UnsupportedInputError();
         if (hubCode is not null && FailedCodes.Contains(hubCode)) return FailedError();
         if (status == 429) return UsedUpError(resetsAt);
         if (status is >= 500 or 401 or 403) return UnavailableError();
@@ -97,7 +105,7 @@ public sealed record AiState(bool Configured, bool Enabled, int UsedToday, int L
 /// The one AI client of every app (AI-01): <c>await ai.AskAsync(person, "tasks.sort", system, text)</c> gives the answer text or a fixed error code.
 /// The order: the person switched it on and a hub is set up (else <c>ai_off</c>); the call is counted BEFORE it is made, against the person's daily limit and
 /// the daily cap for everybody, in one locked statement (else <c>ai_limit</c>, nothing goes to the hub); then <c>POST {hub}/api/ai/v1/chat</c> with the app key as
-/// Bearer, 60 seconds at most and an answer of 200 KB at most; the hub's error code becomes <c>ai_used_up</c>, <c>ai_unavailable</c> or <c>ai_failed</c>.
+/// Bearer, 60 seconds at most and an answer of 200 KB at most; the hub's error code becomes <c>ai_used_up</c>, <c>ai_unavailable</c>, <c>ai_failed</c> or, for pictures, <c>ai_files_not_allowed</c> and <c>ai_unsupported_input</c>.
 /// It never sends a token of the person (no <c>X-Hub-Token</c>: the key acts for the app, never as a person) and logs only the purpose and the code.
 /// Unless the administrator switches <c>ai.person_header</c> off (on by default: the AI gateway of JulOS counts and limits per person across the apps), it sends <c>X-AI-Person</c>:
 /// for a person of JulOS an id derived from their subject, the same in every app, for another person a random one made and kept here; the hub counts per person without knowing who it is.
@@ -143,11 +151,9 @@ public sealed partial class HubAi : IDisposable
     {
         (_keys, _settings, _db, _clock, _zone, _log) = (keys, settings, db, clock, zone, log);
         // no redirect (the key must not travel on), no proxy, never to a link-local address; the time limit is ours, per call
-        _http = new HttpClient(new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false, UseProxy = false, UseCookies = false, ConnectCallback = HubDirectory.GuardedConnectAsync, ConnectTimeout = TimeSpan.FromSeconds(5),
-            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-        }) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+        var handler = HubDirectory.CreateHandler();
+        handler.PooledConnectionLifetime = TimeSpan.FromMinutes(5);
+        _http = new HttpClient(handler) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
     }
 
     public void Dispose() => _http.Dispose();
@@ -164,6 +170,24 @@ public sealed partial class HubAi : IDisposable
     {
         if (!PurposePattern().IsMatch(purpose ?? "")) throw new ArgumentException("The purpose is a short key: a-z, digits, dot, dash, underscore, at most 40 characters.", nameof(purpose));
         var (result, hubCode) = await CallAsync(userId, system ?? "", text ?? "", Math.Clamp(maxTokens, 1, MaxTokens), ct);
+        if (hubCode is null) _log.LogInformation("AI {Purpose}: {Code}", purpose, result.Ok ? "ok" : result.Error!.Code);
+        else _log.LogInformation("AI {Purpose}: {Code} (hub: {HubCode})", purpose, result.Error!.Code, AiCodes.LogCode(hubCode));
+        return result;
+    }
+
+    /// <summary>Asks the AI with pictures for the signed-in person (see the overload by id).</summary>
+    public Task<Result<string>> AskAsync(SessionIdentity person, string purpose, string system, string text, IReadOnlyList<AiImage> images, CancellationToken ct = default, int maxTokens = DefaultMaxTokens) =>
+        AskAsync(person.UserId, purpose, system, text, images, ct, maxTokens);
+
+    /// <summary>
+    /// Asks the AI with pictures (at most <see cref="AiImages.MaxCount"/>; png, jpeg, webp or gif): they go as image parts after the text, in this order. A picture of another type, too many, or one that cannot be read is
+    /// refused with <c>ai_unsupported_input</c> before any call and before the count; the hub's refusals are <c>ai_files_not_allowed</c> (the app's entry at the hub may not send files) and <c>ai_unsupported_input</c> (the model reads no pictures).
+    /// The pictures are never logged and never kept. An empty list is the text-only call.
+    /// </summary>
+    public async Task<Result<string>> AskAsync(Guid userId, string purpose, string system, string text, IReadOnlyList<AiImage> images, CancellationToken ct = default, int maxTokens = DefaultMaxTokens)
+    {
+        if (!PurposePattern().IsMatch(purpose ?? "")) throw new ArgumentException("The purpose is a short key: a-z, digits, dot, dash, underscore, at most 40 characters.", nameof(purpose));
+        var (result, hubCode) = await CallAsync(userId, system ?? "", text ?? "", Math.Clamp(maxTokens, 1, MaxTokens), ct, images is { Count: > 0 } ? images : null);
         if (hubCode is null) _log.LogInformation("AI {Purpose}: {Code}", purpose, result.Ok ? "ok" : result.Error!.Code);
         else _log.LogInformation("AI {Purpose}: {Code} (hub: {HubCode})", purpose, result.Error!.Code, AiCodes.LogCode(hubCode));
         return result;
@@ -240,19 +264,25 @@ public sealed partial class HubAi : IDisposable
         return found[0] == 'h' ? DerivedPerson(found[1..]) : found[1..];
     }
 
-    private async Task<(Result<string> Result, string? HubCode)> CallAsync(Guid userId, string system, string text, int maxTokens, CancellationToken ct)
+    private async Task<(Result<string> Result, string? HubCode)> CallAsync(Guid userId, string system, string text, int maxTokens, CancellationToken ct, IReadOnlyList<AiImage>? images = null)
     {
         if (!await EnabledAsync(userId, ct)) return (AiCodes.OffError(), null);
         var hub = await _keys.GetAiAsync(ct);
         if (!hub.Complete) return (AiCodes.OffError(), null);
         if (system.Length + text.Length > MaxRequestChars) return (AiCodes.FailedError(), null);       // a bug of the caller: nothing is sent, nothing counted
+        if (images is not null)
+        {
+            // nothing is sent and nothing counted for a picture that is not one of the four types, one too many, one that cannot be read; a large one is made to fit first
+            if (!AiImages.Acceptable(images) || await AiImages.PrepareAsync(images, ct) is not { } ready) return (AiCodes.UnsupportedInputError(), null);
+            images = ready;
+        }
         if (!await TakeCallAsync(userId, ct)) return (AiCodes.LimitError(), null);                    // nothing goes to the hub
 
         var instance = await _settings.GetInstanceAsync(ct);
         var model = instance.TryGetValue(ModelKey, out var m) && JsonDocument.Parse(m).RootElement.GetString() is { } chosen ? chosen : "default";
         var effort = instance.TryGetValue(EffortKey, out var e) ? JsonDocument.Parse(e).RootElement.GetString() : null;
 
-        using var req = new HttpRequestMessage(HttpMethod.Post, hub.CallUrl + "/api/ai/v1/chat") { Content = new ByteArrayContent(ChatBody(model, effort, maxTokens, system, text)) };
+        using var req = new HttpRequestMessage(HttpMethod.Post, hub.CallUrl + "/api/ai/v1/chat") { Content = new ByteArrayContent(ChatBody(model, effort, maxTokens, system, text, images)) };
         req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", hub.Key);
         if (!(instance.TryGetValue(PersonHeaderKey, out var pseudonymOff) && pseudonymOff == "false")) req.Headers.Add(PersonHeader, await PseudonymAsync(userId, ct));
@@ -293,7 +323,7 @@ public sealed partial class HubAi : IDisposable
         catch (Exception x) when (x is HttpRequestException or OperationCanceledException or IOException) { return AiCodes.UnavailableError(); }
     }
 
-    private static byte[] ChatBody(string model, string? effort, int maxTokens, string system, string text)
+    private static byte[] ChatBody(string model, string? effort, int maxTokens, string system, string text, IReadOnlyList<AiImage>? images = null)
     {
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms))
@@ -305,7 +335,17 @@ public sealed partial class HubAi : IDisposable
             w.WriteBoolean("stream", false);
             w.WriteStartArray("messages");
             if (system.Length > 0) { w.WriteStartObject(); w.WriteString("role", "system"); w.WriteString("content", system); w.WriteEndObject(); }
-            w.WriteStartObject(); w.WriteString("role", "user"); w.WriteString("content", text); w.WriteEndObject();
+            w.WriteStartObject(); w.WriteString("role", "user");
+            if (images is null) w.WriteString("content", text);
+            else
+            {
+                // the parts of the gateway: the text first, then the pictures in the order given (base64 in the body, never in a log)
+                w.WriteStartArray("content");
+                if (text.Length > 0) { w.WriteStartObject(); w.WriteString("type", "text"); w.WriteString("text", text); w.WriteEndObject(); }
+                foreach (var image in images) { w.WriteStartObject(); w.WriteString("type", "image"); w.WriteString("mediaType", image.MediaType); w.WriteBase64String("data", image.Data); w.WriteEndObject(); }
+                w.WriteEndArray();
+            }
+            w.WriteEndObject();
             w.WriteEndArray();
             w.WriteEndObject();
         }

@@ -100,11 +100,11 @@ public sealed class StateChip(string textKey, string state = "wait") : IComponen
     public void Write(ref Html h)
     {
         if (state is not ("wait" or "ok" or "fail")) throw new ArgumentException("A state chip has no state '" + state + "' (wait, ok or fail).", nameof(state));
-        h.Open(Tag.Span); h.Class("schip"u8); h.Class(state);
+        h.Gap(); h.Open(Tag.Span); h.Class("schip"u8); h.Class(state);
         if (state == "wait") { h.Open(Tag.I); h.Close(Tag.I); }
         else Icon.Write(ref h, state == "ok" ? Ic.Check : Ic.X);
         h.T(textKey);
-        h.Close(Tag.Span);
+        h.Close(Tag.Span); h.Gap();
     }
 }
 
@@ -123,10 +123,10 @@ public sealed class CountdownTag(DateTimeOffset at) : IComponent
     {
         var now = Now ?? h.Context.Now;
         var tone = ToneOf(at - now);
-        h.Open(Tag.Span); h.Class("badge"u8); h.Class("countdown"u8); h.Class(Badge.ClassOf(tone.Length > 0 ? tone : "accent"));
+        h.Gap(); h.Open(Tag.Span); h.Class("badge"u8); h.Class("countdown"u8); h.Class(Badge.ClassOf(tone.Length > 0 ? tone : "accent"));
         Icon.Write(ref h, Ic.Clock);
         h.Ago(at, now);
-        h.Close(Tag.Span);
+        h.Close(Tag.Span); h.Gap();
     }
 }
 
@@ -167,7 +167,7 @@ public sealed class WeekdayChips(string name, string labelKey, IReadOnlyCollecti
         {
             var day = sundayFirst ? (i == 0 ? 7 : i) : i + 1;
             var on = chosen?.Contains(day) == true;
-            h.Open(Tag.Label); h.Class("chip"u8); if (on) h.Class("on"u8);
+            h.Gap(); h.Open(Tag.Label); h.Class("chip"u8); if (on) h.Class("on"u8);
             h.Open(Tag.Input); h.Class("sr-only"u8); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, PartWords.Number(day)); if (on) h.Flag(Attr.Checked); h.Close(Tag.Input);
             h.Open(Tag.Span); h.T(WeekdayKeys[day]); h.Close(Tag.Span);
             h.Close(Tag.Label);

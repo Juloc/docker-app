@@ -46,7 +46,8 @@ public sealed class TokenCallerReader(NpgsqlDataSource write, LoginLimiter limit
                (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'lang'),
                (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone'),
                (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone_device'),
-               t.last_used_at is null or t.last_used_at < now() - interval '{AccessTokenStore.TouchMinutes} minutes'
+               t.last_used_at is null or t.last_used_at < now() - interval '{AccessTokenStore.TouchMinutes} minutes',
+               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'ai.tools')
         from access_tokens t join users u on u.id = t.user_id
         where t.hash = $1 and t.revoked_at is null and t.expires_at > now() and {AccessTokenStore.PersonUsable}
         """;
@@ -81,7 +82,7 @@ public sealed class TokenCallerReader(NpgsqlDataSource write, LoginLimiter limit
     private static (Caller Caller, bool Touch) Read(NpgsqlDataReader r) =>
         (new Caller(UserId: r.GetGuid(1), Role: r.GetString(2), Name: r.GetString(3), Language: r.TextOrNull(6) ?? Caller.DefaultLanguage, Theme: Caller.DefaultTheme, Accent: null,
             SessionId: r.GetGuid(0), FormToken: "", ViaHub: false, ConfirmedAt: null, Zone: r.TextOrNull(7) ?? Zones.Device, DeviceZone: r.TextOrNull(8),
-            Via: Via.Token, Client: r.GetString(4), Approved: false, ReadOnly: r.GetBoolean(5)),
+            Via: Via.Token, Client: r.GetString(4), Approved: false, ReadOnly: r.GetBoolean(5)) { AiTools = r.TextOrNull(10) },
          r.GetBoolean(9));
 
     /// <summary>

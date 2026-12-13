@@ -117,9 +117,18 @@ internal static class ShellFrame
         return path == place || path.StartsWith(place.TrimEnd('/') + "/", StringComparison.Ordinal) || place == path + "/";
     }
 
-    /// <summary>The place that holds this page: the longest matching path wins (<c>/</c> holds every page that no other place claims). -1 when none.</summary>
-    internal static int Current(ShellInfo info, RequestScope scope, string path)
+    /// <summary>
+    /// The place that holds this page: the longest matching path wins (<c>/</c> holds every page that no other place claims). -1 when none. A page may name its place (<see cref="PageBody.Place"/>, decision 570): when that equals the path of a place
+    /// this person may see, that place holds the page; anything else (a hidden place, an unknown path) is ignored and never throws.
+    /// </summary>
+    internal static int Current(ShellInfo info, RequestScope scope, string path, string? named = null)
     {
+        if (!string.IsNullOrEmpty(named))
+        {
+            var wanted = WithoutFragment(named);
+            for (var i = 0; i < info.Places.Count; i++)
+                if (WithoutFragment(info.Places[i].Path) == wanted && Visible(scope, info.Places[i])) return i;
+        }
         var best = -1;
         var bestLength = -1;
         // a page under the settings is held by the settings place (decision 488): the app's menu stays and marks where the person is
@@ -218,7 +227,7 @@ internal static class ShellFrame
             h.Open(Tag.A); h.Class("area-item"u8); h.Set(Attr.Href, p.Path);
             h.Open(Tag.Span); h.Class("area-mark"u8); Icon.Write(ref h, p.Icon); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("area-text"u8);
-            h.Open(Tag.B); h.T(p.TextKey); if (p.TagKey is not null) { h.Open(Tag.Span); h.Class("badge"u8); h.Class("nav-tag"u8); h.T(p.TagKey); h.Close(Tag.Span); } h.Close(Tag.B);
+            h.Open(Tag.B); h.T(p.TextKey); if (p.TagKey is not null) { h.Gap(); h.Open(Tag.Span); h.Class("badge"u8); h.Class("nav-tag"u8); h.T(p.TagKey); h.Close(Tag.Span); } h.Close(Tag.B);
             if (p.SubKey is not null) { h.Open(Tag.Span); h.T(p.SubKey); h.Close(Tag.Span); }
             h.Close(Tag.Span);
             Icon.Write(ref h, Ic.Right);
@@ -263,15 +272,15 @@ internal static class ShellFrame
         h.Open(Tag.A); h.Class("nav-item"u8); h.Set(Attr.Href, p.Path); h.Set(Attr.DataNav, p.Path); if (current) h.Set(Attr.AriaCurrent, "page");
         Icon.Write(ref h, p.Icon);
         h.Open(Tag.Span); h.T(p.TextKey); h.Close(Tag.Span);
-        if (p.TagKey is not null) { h.Open(Tag.Span); h.Class("badge"u8); h.Class("nav-tag"u8); h.T(p.TagKey); h.Close(Tag.Span); }
+        if (p.TagKey is not null) { h.Gap(); h.Open(Tag.Span); h.Class("badge"u8); h.Class("nav-tag"u8); h.T(p.TagKey); h.Close(Tag.Span); }
         badge.Write(ref h);
         h.Close(Tag.A);
     }
 
     /// <summary>Everything before the content of the page: the skip link, the side menu, the head, and the opening of <c>main</c>.</summary>
-    public static void Begin(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, List<(string Path, MenuBadge Badge)>? badges = null, IComponent? slot = null, MenuItem[]? headMenu = null, bool inDesk = false)
+    public static void Begin(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, List<(string Path, MenuBadge Badge)>? badges = null, IComponent? slot = null, MenuItem[]? headMenu = null, bool inDesk = false, string? place = null)
     {
-        var current = Current(info, scope, path);
+        var current = Current(info, scope, path, place);
         var home = FirstPath(info, scope);
         // the settings are a page of the app's own menu (decision 488, UI-12): the menu stays, and every page under them leads back to the settings
         var settings = InSettings(info, path);
@@ -421,9 +430,9 @@ internal static class ShellFrame
     }
 
     /// <summary>Everything after the content: the end of <c>main</c>, the bar of the phone with every place, and the person menu.</summary>
-    public static void End(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string next, List<(string Path, MenuBadge Badge)>? badges = null, IReadOnlyList<ActionBar>? bars = null, bool inDesk = false)
+    public static void End(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string next, List<(string Path, MenuBadge Badge)>? badges = null, IReadOnlyList<ActionBar>? bars = null, bool inDesk = false, string? place = null)
     {
-        var current = Current(info, scope, path);
+        var current = Current(info, scope, path, place);
         h.Close(Tag.Main);
         h.Close(Tag.Div);
 
@@ -564,8 +573,7 @@ internal static class ShellFrame
         Choice(ref h, next, "scheme", "light", "settings.scheme_light", Ic.Sun, caller.Theme == "light");
         Choice(ref h, next, "scheme", "dark", "settings.scheme_dark", Ic.Moon, caller.Theme == "dark");
         Separator(ref h);
-        Choice(ref h, next, "lang", "de", "lang.de", Ic.Globe, h.Texts.Language == "de");
-        Choice(ref h, next, "lang", "en", "lang.en", Ic.Globe, h.Texts.Language == "en");
+        foreach (var language in h.Texts.Offered) Choice(ref h, next, "lang", language, "lang." + language, Ic.Globe, h.Texts.Language == language);
         Separator(ref h);
         Form.Begin(ref h, "/sign-out", "");
         h.Open(Tag.Button); h.Class("menu-item"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.Role, "menuitem");

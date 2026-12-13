@@ -47,3 +47,15 @@ export const nextId = (prefix) => `${prefix}-${++counter}`;
 
 /** Where this element's room is held: the text of a data- attribute, or '' when the server wrote none. */
 export const word = (el, name) => el.dataset[name] || '';
+
+/**
+ * The formatter of a moment as hours, minutes and seconds in the zone the page was written in (data-zone of the element) and the page's language, 24 hour clock. A zone the browser does not know falls back to the
+ * browser's own zone and a language it does not know to the browser's own language, each on its own, so one bad value does not lose the other.
+ */
+export function clockFormat(el) {
+  const opts = { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' };
+  const lang = document.documentElement.lang || undefined;
+  const zone = el.dataset.zone || undefined;
+  const make = (l, z) => { try { return new Intl.DateTimeFormat(l, z ? { ...opts, timeZone: z } : opts); } catch { return null; } };
+  return make(lang, zone) ?? make(lang, undefined) ?? make(undefined, zone) ?? new Intl.DateTimeFormat(undefined, opts);
+}

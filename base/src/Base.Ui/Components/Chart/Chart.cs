@@ -135,10 +135,10 @@ public static class ChartMath
 
     private static readonly NumberFormatInfo German = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = "." };
 
-    /// <summary>A value as the chart writes it when the page gave no format: whole numbers without decimals, else two at most, in the language's own way (a comma in German). Written by hand because the app may run without globalization data.</summary>
+    /// <summary>A value as the chart writes it when the page gave no format: whole numbers without decimals, else two at most, in the language's own way (a comma in German and Indonesian). Written by hand because the app may run without globalization data.</summary>
     public static string Format(double value, string language)
     {
-        var info = language == "de" ? German : NumberFormatInfo.InvariantInfo;
+        var info = language is "de" or "id" ? German : NumberFormatInfo.InvariantInfo;
         return Math.Abs(value - Math.Round(value)) < 1e-9 ? Math.Round(value).ToString("#,##0", info) : value.ToString("#,##0.##", info);
     }
 }

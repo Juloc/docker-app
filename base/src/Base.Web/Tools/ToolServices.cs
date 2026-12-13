@@ -108,7 +108,7 @@ internal sealed class UnfreeTool(AuditStore audit) : Service<string, None>
 }
 
 /// <summary>One call of an AI as the person sees it: the line of the history (its number), when, the client, the tool, the result, how it came to run and the id of what it made or changed; <see cref="CanUndo"/> says the undo button is offered, <see cref="Undone"/> that it was used.</summary>
-internal sealed record ToolActivityRow(long Line, DateTimeOffset At, string Client, string Tool, string Result, string? Mode, Guid? Id, bool CanUndo, bool Undone);
+internal sealed record ToolActivityRow(long Line, DateTimeOffset At, string Client, string Tool, string Result, string? Mode, Guid? Id, bool CanUndo, bool Undone, bool NoUndo = false);
 
 /// <summary>The calls of the person's AI and the changes it made (TOOL-06), both newest first.</summary>
 internal sealed record ToolActivity(IReadOnlyList<ToolActivityRow> Rows, IReadOnlyList<AiChangeRow> Changes);
@@ -145,7 +145,8 @@ internal sealed class ReadToolActivity(IServiceProvider services) : Service<None
             Guid? id = Guid.TryParse(d.GetValueOrDefault("id"), out var made) ? made : null;
             var hasChanges = undoState.TryGetValue(l.Id, out var isUndone);
             var canUndo = mode == AiToolState.DoAndTell && d.GetValueOrDefault("result") == "ok" && id is not null && hasChanges && !isUndone && catalog.ByName.TryGetValue(tool, out var entry) && entry.UndoTool is not null;
-            rows.Add(new ToolActivityRow(l.Id, l.At, d.GetValueOrDefault("client") ?? "", tool, d.GetValueOrDefault("result") ?? "", mode, id, canUndo, isUndone));
+            var noUndo = catalog.ByName.TryGetValue(tool, out var named) && named.NoUndo && d.GetValueOrDefault("result") == "ok";          // done, and by nature not to be taken back (decision 556)
+            rows.Add(new ToolActivityRow(l.Id, l.At, d.GetValueOrDefault("client") ?? "", tool, d.GetValueOrDefault("result") ?? "", mode, id, canUndo, isUndone, noUndo));
         }
         return new ToolActivity(rows, changed.Items);
     }
@@ -171,9 +172,12 @@ internal sealed class ReadToolUndo(IServiceProvider services) : Service<long, To
         var lines = batch.Add("select detail from account_audit where id = $1 and user_id = $2 and event = $3", static r => r.GetString(0), c.In, c.UserId, AuditStore.ToolCallEvent);
         var states = batch.Add(AiChangeStore.UndoStateSql, static r => (Line: r.GetInt64(0), Undone: r.GetBoolean(1)), c.UserId);
         await batch.RunAsync(c.Ct);
-        if (lines.Items.Count != 1 || !states.Items.Any(s => s.Line == c.In && !s.Undone)) return unavailable;
+        if (lines.Items.Count != 1) return unavailable;
         var d = AuditStore.Details(lines.Items[0]);
         var tool = d.GetValueOrDefault("tool") ?? "";
+        // a write that cannot be undone by nature is recorded and shown, but its line is never undone (decision 556)
+        if (services.GetRequiredService<ToolCatalog>().ByName.TryGetValue(tool, out var noUndo) && noUndo.NoUndo) return Error.Conflict("tool_no_undo", "This call cannot be undone: it cannot be taken back by its nature.");
+        if (!states.Items.Any(s => s.Line == c.In && !s.Undone)) return unavailable;
         if (d.GetValueOrDefault("mode") != AiToolState.DoAndTell || d.GetValueOrDefault("result") != "ok" || !Guid.TryParse(d.GetValueOrDefault("id"), out var id)
             || !services.GetRequiredService<ToolCatalog>().ByName.TryGetValue(tool, out var entry) || entry.UndoTool is null) return unavailable;
         return new ToolUndoClaim(entry.UndoTool, tool, id, c.Client.Address);

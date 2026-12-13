@@ -57,6 +57,10 @@ public sealed class Assets
                 if (!raw.TryAdd(path, bytes)) throw new InvalidOperationException($"The file '{path}' exists twice.");
             }
 
+        // the app's own symbols join the one sprite (KIT-01, decision 677); the app's file is never served alone
+        if (raw.Remove("icons.app.svg", out var appIcons))
+            raw["icons.svg"] = IconSprite.Merge(raw.TryGetValue("icons.svg", out var kitIcons) ? kitIcons : throw new InvalidOperationException("The app has icons.app.svg but the base's icon file is missing."), appIcons);
+
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var (path, bytes) in raw)
         {

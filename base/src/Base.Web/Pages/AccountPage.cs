@@ -72,7 +72,7 @@ internal sealed class AccountPage(ReadAccount read, Base.Web.Files.ReadFileUse r
         }
         page.Add(new HeadedCard("account.security", null, new RowList([.. rows])));
         // passkeys are for the accounts of this app: a person of the hub signs in and confirms there (AUTH-17)
-        if (_local) page.Add(new PasskeysCard(_passkeys, passkeySite.Available));
+        if (_local) page.Add(new PasskeysCard(_passkeys, passkeySite.Available, options.BaseApp.HasFlag(BasePageSet.Settings)));
         // the phone push is for every signed-in person, also one of the hub (decision 403): the subscription is of the person's id here
         var pushAvailable = PushAvailability.Of(passkeySite, options, env);
         if (PushCard.Shown(_push, pushAvailable)) page.Add(new PushCard(_push, pushAvailable, passkeySite.Available));

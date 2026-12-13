@@ -146,11 +146,23 @@ public sealed class AppConnectionStore(NpgsqlDataSource db, SecretBox box, TimeP
 /// </summary>
 public sealed class AppConnections(AppConnectionStore store, IHubKeySource? hub = null)
 {
+    /// <summary>The connection to the app at this origin (the hub's too, when its connection is at that origin); null when this app is not connected there.</summary>
     public async Task<AppConnection?> GetAsync(string origin, CancellationToken ct = default)
     {
         if (ConnectRules.OriginOf(origin) is not { } canonical) return null;
         if (await store.FindRowByOriginAsync(canonical, ct) is not { } row) return null;
-        if (row.Kind == ConnectionKind.App) return await store.FindByOriginAsync(canonical, ct);
+        return row.Kind == ConnectionKind.App ? await store.FindByOriginAsync(canonical, ct) : await HubOfAsync(row, ct);
+    }
+
+    /// <summary>
+    /// The connection to the hub this app is connected to, without knowing its origin (decision 580): <see cref="AppConnection.Base"/> is the address to call (the inner one when the hub has one), <see cref="AppConnection.Origin"/> its public address.
+    /// The same answer, with the same check of the key, as <see cref="GetAsync"/> gives for the hub's origin; null when this app is connected to no hub, or when the key in the settings is no longer the one the connect made.
+    /// </summary>
+    public async Task<AppConnection?> GetHubAsync(CancellationToken ct = default) =>
+        await store.FindHubAsync(ct) is { } row ? await HubOfAsync(row, ct) : null;
+
+    private async Task<AppConnection?> HubOfAsync(ConnectionRow row, CancellationToken ct)
+    {
         if (hub is null || row.KeyHash is null) return null;
         var (url, callUrl, key) = await hub.GetAsync(ct);
         if (key is null || url != row.BaseUrl || ConnectRules.Hash(key) != row.KeyHash) return null;

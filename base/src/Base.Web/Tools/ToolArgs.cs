@@ -14,16 +14,19 @@ namespace Base.Web;
 /// <see cref="FormatException"/>: a name used twice in one object, a string with a lone surrogate, a number that is not a finite double.
 /// </para>
 /// </summary>
-internal static class ToolArgs
+public static class ToolArgs
 {
     /// <summary>The arguments of a call that has none (or only <c>null</c>): an empty object, so "no arguments" and <c>{}</c> are one thing.</summary>
     private static readonly JsonElement Empty = JsonDocument.Parse("{}").RootElement;
 
-    /// <summary>The fingerprint of the arguments as the door was given them.</summary>
+    /// <summary>
+    /// The fingerprint of the arguments as the door was given them; public so that a hub (JulOS) computes the arguments of a statement with the very same code (decision 578). Input the RFC forbids (a name twice in one object, a lone surrogate, a number that is
+    /// not a finite double) throws a <see cref="FormatException"/> that says why.
+    /// </summary>
     public static string Fingerprint(JsonElement arguments) => Hash(Canonical(arguments));
 
-    /// <summary>The fingerprint of arguments written as JSON text (the hub's side, and the tests).</summary>
-    public static string Fingerprint(string json)
+    /// <summary>The fingerprint of arguments written as JSON text (internal: the tests; a hub has the public overload of the parsed arguments).</summary>
+    internal static string Fingerprint(string json)
     {
         using var doc = JsonDocument.Parse(json);
         return Fingerprint(doc.RootElement);
@@ -34,7 +37,7 @@ internal static class ToolArgs
     /// Refused (the text of the refusal, never a value): a name used twice in one object, at any depth, also when two names differ only in case (the fingerprint keeps them as two members and the binder reads one of them), and a name at the top that is no argument of
     /// the tool (compared without case, as the binder matches), and a number the fingerprint cannot tell from another (<see cref="NumberFits"/>). Null when the arguments are fine.
     /// </summary>
-    public static string? Refusal(JsonElement arguments, IReadOnlyList<string> fields)
+    internal static string? Refusal(JsonElement arguments, IReadOnlyList<string> fields)
     {
         if (arguments.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return null;
         if (HasTwin(arguments)) return "A name is used twice in one object (names that differ only in case count as the same name). Nothing was done.";
@@ -50,7 +53,7 @@ internal static class ToolArgs
     /// Whether a number survives the round trip through a double, which is what the fingerprint (JCS) sees of it and what the binder does not: an integer is exact up to 2^53 (9007199254740992; above it two numbers have one fingerprint), a decimal must read as
     /// the same <see cref="decimal"/> from its own text as from the double of it (15 significant digits). A number the binder would read differently from what was approved is refused (decision 352).
     /// </summary>
-    public static bool NumberFits(JsonElement number)
+    internal static bool NumberFits(JsonElement number)
     {
         var text = number.GetRawText();
         if (!number.TryGetDouble(out var d) || double.IsNaN(d) || double.IsInfinity(d)) return false;
@@ -93,12 +96,12 @@ internal static class ToolArgs
     }
 
     /// <summary><c>base64url</c> without padding of the SHA-256 of the UTF-8 bytes of a text.</summary>
-    public static string Hash(string canonical) => Base64Url(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+    internal static string Hash(string canonical) => Base64Url(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
 
     private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     /// <summary>The canonical JSON text (RFC 8785) of a value; nothing or <c>null</c> as the arguments of a call is <c>{}</c>.</summary>
-    public static string Canonical(JsonElement value)
+    internal static string Canonical(JsonElement value)
     {
         var sb = new StringBuilder();
         try { Write(sb, value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? Empty : value); }
@@ -176,7 +179,7 @@ internal static class ToolArgs
     /// A double as ECMAScript's <c>Number::toString</c> writes it (RFC 8785, the section on number serialisation): the shortest digits that read back as the same double (.NET's <c>"R"</c>), laid out by the rules of ECMA-262: plain digits up to 21 places, a decimal
     /// point down to 6 zeros after it, else an exponent with its sign (<c>1e+21</c>, <c>5e-324</c>). Zero, whatever its sign, is <c>0</c>. NaN and the infinities cannot be JSON and are refused.
     /// </summary>
-    public static string Number(double d)
+    internal static string Number(double d)
     {
         if (double.IsNaN(d) || double.IsInfinity(d)) throw new FormatException("A number is not a finite double.");
         if (d == 0) return "0";

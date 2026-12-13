@@ -17,10 +17,16 @@ namespace Base.Ui;
 /// <summary>The texts of every language, read once at start.</summary>
 public sealed class TextCatalog(IReadOnlyDictionary<string, TextSet> sets)
 {
+    /// <summary>The languages the app offers, de and en first (decision 561).</summary>
+    public IReadOnlyList<string> Languages => sets.TryGetValue(Texts.Default, out var d) ? d.Offered : Texts.Languages;
+
+    /// <summary>Whether the app offers this language.</summary>
+    public bool Offers(string? language) => language is not null && sets.ContainsKey(language);
+
     public TextSet For(string? language) => language is not null && sets.TryGetValue(language, out var s) ? s : sets[Texts.Default];
 
     /// <summary>
-    /// The language of a request: the person's own choice when they have one (<c>de</c> or <c>en</c>), else what the browser asks for (<c>Accept-Language</c>, the highest
+    /// The language of a request: the person's own choice when they have one (one of the app's languages), else what the browser asks for (<c>Accept-Language</c>, the highest
     /// weight first), else German, the default of the family. A person who is not signed in (the door) so reads the page in the language of their browser.
     /// </summary>
     public TextSet For(string? language, string? acceptLanguage)
@@ -47,10 +53,13 @@ public static class PageHost
     /// Registers what pages need: the texts and the files of the base and of the app (read and compressed once, now), and the compression of
     /// pages (Brotli at the fastest level, else gzip). Services come from <c>AddServices</c> of Base.Service.
     /// </summary>
-    public static IServiceCollection AddUi(this IServiceCollection services, params Assembly[] appAssemblies)
+    public static IServiceCollection AddUi(this IServiceCollection services, params Assembly[] appAssemblies) => services.AddUi(Texts.Languages, appAssemblies);
+
+    /// <summary>The same for an app that offers more languages than German and English (decision 561).</summary>
+    public static IServiceCollection AddUi(this IServiceCollection services, IReadOnlyList<string> languages, params Assembly[] appAssemblies)
     {
         Assembly[] all = [typeof(Page).Assembly, .. appAssemblies];
-        services.AddSingleton(new TextCatalog(Texts.Load(all)));
+        services.AddSingleton(new TextCatalog(Texts.Load(languages, all)));
         services.AddSingleton(new Assets(all, new Dictionary<string, byte[]> { [AccentPresets.SwatchFile] = AccentPresets.SwatchCss() }));
         // one memory of the posts that wait for a proof (AUTH-15) for every page of the app: the page that is refused and the confirm page are mapped by different calls
         services.AddSingleton(sp => new ResumeMemory(sp.GetService<TimeProvider>()));
@@ -159,7 +168,8 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     private static double Ms(long from, long to) => Stopwatch.GetElapsedTime(from, to).TotalMilliseconds;
 
     /// <summary>The texts of this request: the person's language, else the browser's.</summary>
-    private TextSet SetFor(HttpContext ctx, Caller? caller) => texts.For(caller?.Language, ctx.Request.Headers.AcceptLanguage);
+    private TextSet SetFor(HttpContext ctx, Caller? caller) =>
+        texts.For(caller?.Language ?? (caller is null ? Cookies.LanguageValue(ctx.Request.Cookies[Cookies.LanguageName(app, ctx.Request.IsHttps)], texts.Languages) : null), ctx.Request.Headers.AcceptLanguage);
 
     /// <summary>
     /// The zone and the moment "now" of this request, for the server's formats (<c>h.At</c>, <c>h.Ago</c>, ...). The clock is the app's (CODE-05). The zone is the person's (<see cref="Zones"/>: their choice, else the zone their device told, else the
@@ -172,7 +182,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     private async ValueTask<Caller?> ResolveAsync(HttpContext ctx, RequestScope scope)
     {
         var request = ctx.Request;
-        var client = ctx.RequestServices.GetService<IClientReader>()?.Read(ctx) ?? new ClientInfo(ctx.Connection.RemoteIpAddress?.ToString() ?? "?", request.Headers.UserAgent.ToString(), ClientInfo.Plain(ctx.Connection.RemoteIpAddress));
+        var client = ctx.RequestServices.GetService<IClientReader>()?.Read(ctx) ?? new ClientInfo(ctx.Connection.RemoteIpAddress?.ToString() ?? "?", request.Headers.UserAgent.ToString(), ClientInfo.Plain(ctx.Connection.RemoteIpAddress), Host: ClientInfo.HostOf(request));
         scope.SetClient(client with { Device = DeviceMark.Read(request, app) });
         var caller = await scope.ResolveCallerAsync(request.Cookies[Cookies.SessionName(app, request.IsHttps)], ctx.RequestAborted);
         if (scope.NewSessionToken is { } fresh)
@@ -235,15 +245,20 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         var page = (Page)_make(ctx.RequestServices, null);
         page.Begin(_keep);
         var pc = new PageContext(scope, caller, ctx.Request, ct, memory: resume, app: app);
-        await page.Load(pc);
-        if (pc.StepUp is { } confirm) { SeeOther(ctx, scope, ConfirmAddress(ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent(), confirm, null), t0, t1); return; }
-        if (pc.Error is { } failed) { await Plain(ctx, failed, caller); return; }
-        if (pc.RedirectTo is { } to) { SeeOther(ctx, scope, to, t0, t1); return; }
-        var t2 = Stopwatch.GetTimestamp();
-        // back from the confirm page: the form shows what was typed before the step-up asked for a proof (once)
-        if (caller is not null && typed.Take(caller.SessionId, ctx.Request.Path.Value ?? "/") is { } back) page.SetForm(new FormState(back, null));
+        try
+        {
+            await page.Load(pc);
+            if (pc.StepUp is { } confirm) { SeeOther(ctx, scope, ConfirmAddress(ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent(), confirm, null), t0, t1); return; }
+            if (pc.Error is { } failed) { await Plain(ctx, failed, caller); return; }
+            if (pc.RedirectTo is { } to) { SeeOther(ctx, scope, to, t0, t1); return; }
+            if (pc.Answered is { } file) { await AnswerFileAsync(ctx, scope, file, t0, t1); return; }
+            var t2 = Stopwatch.GetTimestamp();
+            // back from the confirm page: the form shows what was typed before the step-up asked for a proof (once)
+            if (caller is not null && typed.Take(caller.SessionId, ctx.Request.Path.Value ?? "/") is { } back) page.SetForm(new FormState(back, null));
 
-        await RenderAsync(ctx, scope, caller, page, pc.StatusCode ?? StatusCodes.Status200OK, ReadHint(ctx), t0, t1, t2);
+            await RenderAsync(ctx, scope, caller, page, pc.StatusCode ?? StatusCodes.Status200OK, await ReadHintAsync(ctx, caller, ct), t0, t1, t2);
+        }
+        finally { await pc.DisposeFilesAsync(); }       // a file answer that lost to a failure, a redirect or a step-up, or that never ran, does not keep its stream open
     }
 
     // ---- a part asked for by the loader ----
@@ -392,6 +407,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         var result = await page.Post(pc, form);
         if (pc.StepUp is { } confirm)
         {
+            if (result.Answer is { } lostToStepUp) await lostToStepUp.DisposeAsync();
             // the person is sent to confirm and back to this page: what they typed (but nothing secret) waits for them in the memory of this server, for this session and this page,
             // and the whole post waits for the proof (a post that is run again after a proof does not wait a second time: the person confirms again and presses again)
             var path = resumed?.Path ?? request.Path.Value ?? "/";
@@ -400,7 +416,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             SeeOther(ctx, scope, ConfirmAddress(resumed?.PathAndQuery ?? request.Path.ToUriComponent() + request.QueryString.ToUriComponent(), confirm, kept), t0, t1);
             return;
         }
-        if (pc.Error is { } failed) { await Plain(ctx, failed, caller); return; }
+        if (pc.Error is { } failed) { if (result.Answer is { } lostToFailure) await lostToFailure.DisposeAsync(); await Plain(ctx, failed, caller); return; }
 
         if (result.Which == PageResult.Kind.Resume)
         {
@@ -425,11 +441,25 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                 await RedirectOutAsync(ctx, scope, caller, result, t0, t1);
                 return;
 
+            case PageResult.Kind.HandBack:
+                await HandBackAsync(ctx, scope, caller, result, t0, t1);
+                return;
+
+            case PageResult.Kind.File:
+                await AnswerFileAsync(ctx, scope, result.Answer!, t0, t1);
+                return;
+
             case PageResult.Kind.Redirect:
                 if (result.SessionToken is { } session)
                     ctx.Response.Cookies.Append(Cookies.SessionName(app, request.IsHttps), session, Cookies.Options(request, TimeSpan.FromDays(Cookies.SessionDays)));
                 else if (result.EndSession)
+                {
                     ctx.Response.Cookies.Append(Cookies.SessionName(app, request.IsHttps), "", Cookies.Options(request, TimeSpan.Zero));
+                    // nothing of the signed-out person stays in this browser (decision 615): storage (local and session storage, IndexedDB, service workers, Cache Storage) and the HTTP cache of this origin; the cookies stay (the device and language cookies belong to the device)
+                    ctx.Response.Headers["Clear-Site-Data"] = "\"cache\", \"storage\"";
+                    // the sign-in that follows speaks the language this device used (decision 553): a plain cookie of one of the app's languages, nothing else
+                    if (Cookies.LanguageValue(SetFor(ctx, caller).Language, texts.Languages) is { } used) ctx.Response.Cookies.Append(Cookies.LanguageName(app, request.IsHttps), used, Cookies.LanguageOptions(request));
+                }
                 if (result.DeviceToken is { } device)
                     ctx.Response.Cookies.Append(Cookies.DeviceName(app, request.IsHttps), device, Cookies.DeviceOptions(request, TimeSpan.FromDays(Cookies.DeviceDays)));
                 if (result.StepToken is { } step)
@@ -437,7 +467,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                 else if (result.ClearStep)
                     ctx.Response.Cookies.Append(Cookies.StepName(app, request.IsHttps), "", Cookies.StepOptions(request, TimeSpan.Zero));
                 if (result.Hint is { } key && SetFor(ctx, caller).Has(key))
-                    ctx.Response.Cookies.Append(Cookies.HintName(app, request.IsHttps), HintCookie.Encode(key, result.HintValues, result.HintAction), Cookies.Options(request, HintAge));
+                    ctx.Response.Cookies.Append(Cookies.HintName(app, request.IsHttps), HintCookie.Encode(key, result.HintValues, result.HintAction, result.HintItem), Cookies.Options(request, HintAge));
                 if (RequestChecks.IsLocalPath(result.To!)) SeeOther(ctx, scope, result.To!, t0, t1);
                 else { SetCounts(ctx, scope, 0, t0, t1); await GoOn.WriteAsync(ctx, SetFor(ctx, caller), result.To!); }       // another server: a page that moves on, not a redirect a form-action would refuse
                 return;
@@ -542,7 +572,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             // the frame of every page of a signed-in person (SHELL-01): it reads nothing, everything it shows came with the caller
             var path = ctx.Request.Path.ToString();
             var inDesk = InDeskWindow(ctx);
-            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.TitleKey, body.TitleText, body.Badges, body.TopSlot, body.HeadMenuItems, inDesk: inDesk);
+            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.TitleKey, body.TitleText, body.Badges, body.TopSlot, body.HeadMenuItems, inDesk: inDesk, place: body.NamedPlace);
             if (ctx.Request.Query.ContainsKey(DeskPlaces.NoDesk)) b.Use("kit.js");     // kit.js takes ?nodesk=1 out of the address (decision 509); a plain page loads it only then (JulOS)
             Hint.Of(hint).Write(ref b);
             // the way back is ONE, top left (UI-13): the page's own, or under the settings the settings (decision 488)
@@ -557,7 +587,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                 else c.Write(ref b);
             }
             b.Close(Tag.Div);
-            ShellFrame.End(ref b, shell, scope, caller, path, here, body.Badges, bars, inDesk: inDesk);
+            ShellFrame.End(ref b, shell, scope, caller, path, here, body.Badges, bars, inDesk: inDesk, place: body.NamedPlace);
         }
         else
         {
@@ -608,13 +638,17 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     }
 
     /// <summary>The hint of the previous request, if it left one: the cookie is read and cleared in the same breath, so a hint is shown once.</summary>
-    private HintData? ReadHint(HttpContext ctx)
+    private async ValueTask<HintData?> ReadHintAsync(HttpContext ctx, Caller? caller, CancellationToken ct)
     {
         var name = Cookies.HintName(app, ctx.Request.IsHttps);
         if (ctx.Request.Headers.ContainsKey(ProbeHeader)) return null;        // the dialog script only asks whether the page is still there; the hint stays for the page it reloads
         if (!ctx.Request.Cookies.TryGetValue(name, out var raw)) return null;
         ctx.Response.Cookies.Append(name, "", Cookies.Options(ctx.Request, TimeSpan.Zero));
-        return HintCookie.Decode(raw);
+        var hint = HintCookie.Decode(raw);
+        // a hint about a thing (decision 571): the name is asked once, and only when the text has a place for it
+        if (hint?.Item is not null && SetFor(ctx, caller).TryGet(hint.Key, out var text) && System.Text.Encoding.UTF8.GetString(text).Contains("{" + HintNames.Place + "}"))
+            hint = hint with { Name = await HintNames.AskAsync(hint, ctx.RequestServices.GetService<IHintNames>(), caller, ct) };
+        return hint;
     }
 
     /// <summary>
@@ -678,6 +712,35 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         log.LogInformation("Page {Route} redirects out to {Target}", info.Route, OutRedirect.ForLog(to));
         SetCounts(ctx, scope, 0, t0, t1);
         await GoOn.WriteAsync(ctx, SetFor(ctx, caller), to!.AbsoluteUri);
+    }
+
+    /// <summary>The answer of a page that gives a file (<see cref="PageContext.File"/>, <see cref="PageResult.File"/>, decision 586): the page's guard has run; the connection of the request is given back before the first byte, so a long download holds none.</summary>
+    private static async Task AnswerFileAsync(HttpContext ctx, RequestScope scope, IFileAnswer file, long t0, long t1)
+    {
+        SetCounts(ctx, scope, 0, t0, t1);
+        try
+        {
+            await scope.Sql.ReleaseAsync();
+            await file.ExecuteAsync(ctx);
+        }
+        finally { await file.DisposeAsync(); }           // the answer closes its stream itself; this is for the road where the connection could not be given back
+    }
+
+    /// <summary>
+    /// The answer of <see cref="PageResult.HandBack"/> (decision 587): only to a scheme on the app's list (<see cref="HandBackSchemes"/>), else a mistake of the code, logged with the scheme and the host and answered with a 500. The answer is 200 with
+    /// <c>Refresh: 0; url=...</c> and the page of <see cref="HandBackPage"/>; the address is never logged (it holds a code).
+    /// </summary>
+    private async Task HandBackAsync(HttpContext ctx, RequestScope scope, Caller? caller, PageResult result, long t0, long t1)
+    {
+        var address = result.To!;
+        if (ctx.RequestServices.GetService<HandBackSchemes>() is not { } schemes || !schemes.Allows(result.HandBackScheme!))
+        {
+            log.LogError("Page {Route} wanted to hand back to the scheme {Scheme}, which is not in HandBackSchemes: refused", info.Route, result.HandBackScheme);
+            await Plain(ctx, new Error(ErrorKind.Failed, "failed", "The hand-back was refused."), caller);
+            return;
+        }
+        ctx.Response.Headers["Refresh"] = "0; url=" + address;
+        await RenderAsync(ctx, scope, caller, new HandBackPage(shell?.Mark ?? new Glyph(""), address), StatusCodes.Status200OK, null, t0, t1, Stopwatch.GetTimestamp());
     }
 
     /// <summary>The request header of a fetch made by the dialog script; <c>X-Base-Probe</c> asks for a page without reading the hint.</summary>

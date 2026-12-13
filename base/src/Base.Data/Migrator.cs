@@ -78,37 +78,93 @@ public sealed partial class Migrator
         this.table = table;
     }
 
+    /// <summary>Applies every script that is not applied yet, each in its own transaction, under the advisory lock. The normal start.</summary>
     public async Task<IReadOnlyList<string>> RunAsync(CancellationToken ct = default)
     {
-        var applied = new List<string>();
         await using var conn = await db.OpenConnectionAsync(ct);
         await conn.ExecAsync(null, "select pg_advisory_lock($1)", ct, LockKey);
         try
         {
-            await conn.ExecAsync(null, $"create table if not exists {table} (id text primary key, checksum text not null, applied_at timestamptz not null default now())", ct);
-            var known = new Dictionary<string, string>(StringComparer.Ordinal);
-            await using (var cmd = conn.Cmd(null, $"select id, checksum from {table}"))
-            await using (var r = await cmd.ExecuteReaderAsync(ct))
-                while (await r.ReadAsync(ct)) known[r.GetString(0)] = r.GetString(1);
-
-            foreach (var script in sets.SelectMany(s => s.Scripts))
-            {
-                if (known.TryGetValue(script.Id, out var checksum))
-                {
-                    if (checksum != script.Checksum)
-                        throw new InvalidOperationException($"Migration '{script.Id}' was changed after it was applied. Applied scripts are never edited; add a new numbered script instead.");
-                    continue;
-                }
-                await using var tx = await conn.BeginTransactionAsync(ct);
-                await using (var run = new NpgsqlCommand(script.Sql, conn, tx)) await run.ExecuteNonQueryAsync(ct);
-                await conn.ExecAsync(tx, $"insert into {table} (id, checksum) values ($1, $2)", ct, script.Id, script.Checksum);
-                await tx.CommitAsync(ct);
-                applied.Add(script.Id);
-            }
+            return await ApplyAsync(conn, null, _ => true, ct);
         }
         finally
         {
             await conn.ExecAsync(null, "select pg_advisory_unlock($1)", CancellationToken.None, LockKey);
+        }
+    }
+
+    /// <summary>
+    /// First half of a restore from a dump of an older version: applies only the scripts the dump had applied (<paramref name="dumpIds"/>,
+    /// the ids of its migrations table), so its rows can be copied into the schema they were written under. Runs inside the caller's
+    /// connection and transaction, which holds the same advisory lock as <see cref="RunAsync"/> until it ends. Nothing is committed here.
+    /// <paramref name="dump"/> is the dump's migrations table: id to checksum. An id this base does not know (a dump of a newer version), or a
+    /// checksum that differs from this base's script (a dump made under an edited script), is refused before anything runs. The target must be
+    /// empty or hold only scripts of the dump: a target that already holds a later script (the caller did not drop the schema in this
+    /// transaction first) is refused, because the old rows would land in the newest schema and the data steps would never run on them.
+    /// The caller does not copy the dump's migrations table; this migrator records the scripts itself.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> RunUpToAsync(NpgsqlConnection conn, NpgsqlTransaction tx, IReadOnlyDictionary<string, string> dump, CancellationToken ct = default)
+    {
+        var scripts = sets.SelectMany(s => s.Scripts).ToDictionary(m => m.Id, m => m.Checksum, StringComparer.Ordinal);
+        var unknown = dump.Keys.Where(id => !scripts.ContainsKey(id)).Order(StringComparer.Ordinal).ToList();
+        if (unknown.Count > 0)
+            throw new InvalidOperationException($"The dump was made by a newer version: it names migrations this version does not know ({string.Join(", ", unknown)}).");
+        var changed = dump.Where(d => !string.Equals(scripts[d.Key], d.Value, StringComparison.Ordinal)).Select(d => d.Key).Order(StringComparer.Ordinal).ToList();
+        if (changed.Count > 0)
+            throw new InvalidOperationException($"The dump was made under migrations whose text differs from this version's ({string.Join(", ", changed)}).");
+        await LockAsync(conn, tx, ct);
+        bool present;
+        await using (var probe = conn.Cmd(tx, "select to_regclass($1) is not null", table)) present = (bool)(await probe.ExecuteScalarAsync(ct))!;
+        if (present)
+        {
+            var later = new List<string>();
+            await using (var cmd = conn.Cmd(tx, $"select id from {table}"))
+            await using (var r = await cmd.ExecuteReaderAsync(ct))
+                while (await r.ReadAsync(ct)) if (!dump.ContainsKey(r.GetString(0))) later.Add(r.GetString(0));
+            if (later.Count > 0)
+                throw new InvalidOperationException($"The target already holds migrations the dump does not ({string.Join(", ", later.Order(StringComparer.Ordinal))}): drop the schema in this transaction before the restore.");
+        }
+        return await ApplyAsync(conn, tx, m => dump.ContainsKey(m.Id), ct);
+    }
+
+    /// <summary>
+    /// Second half of a restore: applies every script that is still missing, after the dump's rows were copied, so the data steps of the
+    /// newer scripts run on the restored rows. Inside the caller's connection and transaction, like <see cref="RunUpToAsync"/>.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> RunRemainingAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct = default)
+    {
+        await LockAsync(conn, tx, ct);
+        return await ApplyAsync(conn, tx, _ => true, ct);
+    }
+
+    /// <summary>The transaction-level form of the lock <see cref="RunAsync"/> takes: it also keeps a normal start out, and ends with the transaction.</summary>
+    private static Task LockAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct) =>
+        conn.ExecAsync(tx, "select pg_advisory_xact_lock($1)", ct, LockKey);
+
+    /// <summary>Applies the wanted scripts that are missing. With no outer transaction each script gets its own; with one, they all run in it and the caller commits.</summary>
+    private async Task<List<string>> ApplyAsync(NpgsqlConnection conn, NpgsqlTransaction? outer, Func<Migration, bool> wanted, CancellationToken ct)
+    {
+        var applied = new List<string>();
+        await conn.ExecAsync(outer, $"create table if not exists {table} (id text primary key, checksum text not null, applied_at timestamptz not null default now())", ct);
+        var known = new Dictionary<string, string>(StringComparer.Ordinal);
+        await using (var cmd = conn.Cmd(outer, $"select id, checksum from {table}"))
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct)) known[r.GetString(0)] = r.GetString(1);
+
+        foreach (var script in sets.SelectMany(s => s.Scripts).Where(wanted))
+        {
+            if (known.TryGetValue(script.Id, out var checksum))
+            {
+                if (checksum != script.Checksum)
+                    throw new InvalidOperationException($"Migration '{script.Id}' was changed after it was applied. Applied scripts are never edited; add a new numbered script instead.");
+                continue;
+            }
+            await using var own = outer is null ? await conn.BeginTransactionAsync(ct) : null;
+            var tx = outer ?? own!;
+            await using (var run = new NpgsqlCommand(script.Sql, conn, tx)) await run.ExecuteNonQueryAsync(ct);
+            await conn.ExecAsync(tx, $"insert into {table} (id, checksum) values ($1, $2)", ct, script.Id, script.Checksum);
+            if (own is not null) await own.CommitAsync(ct);
+            applied.Add(script.Id);
         }
         return applied;
     }

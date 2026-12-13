@@ -57,7 +57,7 @@ public sealed class OutsideRevoker(OutsideStore store, OutsideClient client, Out
                     await RunDueAsync(stoppingToken);
                     if (clock.GetUtcNow() - purged > TimeSpan.FromHours(1)) { await store.PurgeRevokeQueueAsync(stoppingToken); purged = clock.GetUtcNow(); }
                 }
-                catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "Revoking outside tokens failed; it is tried again in half a minute"); }      // never a token in the message
+                catch (Exception e) when (!stoppingToken.IsCancellationRequested) { log.LogWarning(e, "Revoking outside tokens failed; it is tried again in half a minute"); }      // never a token in the message
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }

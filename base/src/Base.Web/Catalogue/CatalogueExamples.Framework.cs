@@ -39,7 +39,7 @@ internal static partial class CatalogueExamples
                 },
                 Active = new TableSwitch("/base/catalog", true, "table.active", "/base/catalog"),
             },
-            new("old.example.net", [Plain[2]]) { Count = 1, Active = new TableSwitch("/base/catalog", false, "table.active", "/base/catalog") },
+            new("old.example.net", [Plain[2]]) { Head = new El(Tag.Span, new Text("old.example.net"), new El(Tag.Span, new T("catalog.p7d.table.mark")).Class("badge").Class("no")), Count = 1, Active = new TableSwitch("/base/catalog", false, "table.active", "/base/catalog") },
             new("a-very-long-name-of-a-domain.internal.subdomain.example.org", [Plain[1]])
             {
                 Count = 1,
@@ -166,7 +166,7 @@ internal static partial class CatalogueExamples
     private static IComponent AutoStartExample()
     {
         // show
-        return new AutoStart(new Form("/base/catalog", [new Button("catalog.btn.primary", ButtonKind.Primary)])) { Paused = true };
+        return new AutoStart(new Form(Here, [new Button("catalog.btn.primary", ButtonKind.Primary)])) { Paused = true };
         // end
     }
 
@@ -219,7 +219,7 @@ internal static partial class CatalogueExamples
         var notice = new Notice("warn", new T("catalog.p7d.dialog.notice"),
             new El(Tag.Div, new Button("catalog.p7d.dialog.take", ButtonKind.Tonal) { FormId = id }, new Button("catalog.p7d.dialog.keep", ButtonKind.Tonal) { FormId = id }).Class("cluster"));
         return new DialogCard("catalog.p7d.dialog.title", "/base/catalog",
-            [new Form("/base/catalog", notice, new FormControl("a", "catalog.p7d.dialog.name", FormState.Empty, start: "files.example")) { Id = id }],
+            [new Form(Here, notice, new FormControl("a", "catalog.p7d.dialog.name", FormState.Empty, start: "files.example")) { Id = id }],
             [new Button("catalog.p7d.dialog.pause", ButtonKind.Quiet) { FormId = id, IconName = Ic.Clock }, new LinkButton("/base/catalog", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }],
             [new LinkButton("/base/catalog", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save") { FormId = id, IconName = Ic.Check }],
             'l');
@@ -306,6 +306,25 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Lists", "Item bar over the pages of one thing", "The bar over the pages of one item (decision 652, from the machine bar of Rechner): a switch between the items (Chips whose chips are links to the same page for another item, so it works without script), a line of facts (a wrapped line under the bar, hidden below 900 px), the Live mark (a dot and the word, never colour alone) and icon buttons that lead somewhere (aria-label and title from a text key, 44 px on a phone). The second bar has no switch: a bold name with an icon and one summary fact that stays on the phone. Empty parts are not written. The words are the app's own texts (here: bar.live of the base and the catalogue's own).", typeof(ItemBar), typeof(Markup), typeof(BarFact), typeof(BarButton))]
+    private static IComponent ItemBarExample()
+    {
+        // show
+        var items = new Chips("catalog.bar_switch",
+            new Chip("/base/catalog", null, true, "Alpha", "monitor"), new Chip("/base/catalog", null, false, "Beta", "monitor"), new Chip("/base/catalog", null, false, "Gamma", "monitor"));
+        var one = new ItemBar
+        {
+            Switch = items,
+            Facts = [new BarFact("catalog.bar_fact", ("what", "Alpha")), new BarFact("catalog.bar_fact", ("what", "8 cores")), new BarFact("catalog.bar_fact", ("what", "16 GB"))],
+            Live = true,
+            Buttons = [new BarButton("/base/catalog", "refresh", "catalog.bar_restart"), new BarButton("/base/catalog", "power", "catalog.bar_stop")],
+        };
+        var all = new ItemBar { NameIcon = "monitor", Name = new BarFact("catalog.bar_all", ("n", "3")), Summary = new BarFact("catalog.bar_fact", ("what", "2 on, 1 off")) };
+        var up = new Markup((ref Html h) => { h.Duration(TimeSpan.FromHours(50)); h.Gap(); h.Rate(1_250_000); });   // a few lines need no class: Markup (decision 651)
+        return new El(Tag.Div, one, all, up).Class("stack");
+        // end
+    }
+
     [Example("Frame", "Workspace, first state", "The four things that are script by nature (PAGE-01): an app's desktop, a remote picture, a terminal and a file explorer. A page names which one it is in its attribute, [Page(route, permission) { Workspace = Workspace.Terminal }], and writes a WorkspaceStart: the server's first state, which is all a person sees without script. The desktop shows its app grid or links, each app opening in its own tab; the other three a notice that they need script and the links to the server pages around them.", typeof(WorkspaceStart), typeof(WorkspaceLinks), typeof(WorkspaceLink), typeof(Workspace))]
     private static IComponent WorkspaceStartExample()
     {
@@ -381,7 +400,7 @@ internal static partial class CatalogueExamples
         var menu = new Menu("desk.app_menu",
             MenuItem.Link("desk.open", app.Href, Ic.External),
             MenuItem.Separator(),
-            MenuItem.Post("desk.pin", "/base/catalog", Ic.Grid, false, ("kind", "pin"), ("value", "todo"), ("on", "1")));
+            MenuItem.Post("desk.pin", Here, Ic.Grid, false, ("kind", "pin"), ("value", "todo"), ("on", "1")));
         return new ContextMenu("app", menu, new AppTile(app)) { Class = "d-tile" };
         // end
     }

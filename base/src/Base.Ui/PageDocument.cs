@@ -87,13 +87,13 @@ internal static class PageDocument
         {
             // the texts of the offer "new version" come as attributes, as every script gets its texts (I18N-01); the module registers /sw.js and shows the offer when a new worker waits (decision 78)
             h.Open(Tag.Script); h.Set(Attr.Type, "module"); h.Set(Attr.Src, assets.Url("pwa.js"));
-            h.AttrT(DataUpdate, "pwa.update"); h.AttrT(DataUpdateNow, "pwa.update_now");
+            h.AttrT(DataUpdate, "pwa.update"); h.AttrT(DataUpdateNow, "pwa.update_now"); h.AttrT(DataClose, "common.close");
             h.Close(Tag.Script);
         }
         h.Close(Tag.Head);
     }
 
-    private static readonly Attr DataUpdate = Attr.Data("update"), DataUpdateNow = Attr.Data("update-now");
+    private static readonly Attr DataUpdate = Attr.Data("update"), DataUpdateNow = Attr.Data("update-now"), DataClose = Attr.Data("close");
 
     private static bool IsStyle(string file) => file.EndsWith(".css", StringComparison.Ordinal);
 

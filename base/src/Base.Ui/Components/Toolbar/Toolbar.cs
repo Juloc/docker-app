@@ -59,7 +59,7 @@ public sealed class Toolbar(string labelKey, string action) : IComponent
             for (var i = 0; i < Chips.Length; i++)
             {
                 ref readonly var c = ref Chips[i];
-                h.Open(Tag.Span); h.Class("chip"u8); h.Class("on"u8); h.Class("list-bar-chip"u8); h.Set(Attr.Role, "listitem");
+                h.Gap(); h.Open(Tag.Span); h.Class("chip"u8); h.Class("on"u8); h.Class("list-bar-chip"u8); h.Set(Attr.Role, "listitem");
                 var words = c.Text;
                 h.Open(Tag.Span);
                 if (c.TextKey is null) h.Text(c.Text);

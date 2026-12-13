@@ -64,6 +64,17 @@ public sealed class SecretBox
         return result;
     }
 
+    /// <summary>The sealed value as text for a column: Base64 of <see cref="Encrypt"/>. The one place that does this round trip, so no store writes it again (decision 582).</summary>
+    public string SealText(string plain, Guid ownerId) => Convert.ToBase64String(Encrypt(plain, ownerId));
+
+    /// <summary>The secret of a text made by <see cref="SealText"/>, or null when there is none or it cannot be opened: no value, not Base64, another key, another owner, damaged.</summary>
+    public string? OpenText(string? stored, Guid ownerId)
+    {
+        if (string.IsNullOrEmpty(stored)) return null;
+        try { return Decrypt(Convert.FromBase64String(stored), ownerId); }
+        catch (FormatException) { return null; }
+    }
+
     /// <returns>The secret, or null when it cannot be decrypted (another key, another owner, damaged).</returns>
     public string? Decrypt(byte[] sealedValue, Guid ownerId)
     {

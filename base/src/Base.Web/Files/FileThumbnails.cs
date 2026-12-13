@@ -10,15 +10,12 @@ namespace Base.Web.Files;
 /// The thumbnails of pictures (FILE-06, decision 410): an <see cref="IFileObserver"/> that, after a png, jpeg, gif or webp file is stored, makes a WebP picture of at most <see cref="Side"/> pixels on its longest side beside the bytes
 /// (<see cref="FileDisk.ThumbPathOf"/>; never in the database). It runs OFF the request, in one background worker with a small queue (a full queue drops the job: a file without a thumbnail still works).
 /// The picture is decoded in a limited way, because a picture is the oldest way to hand a decoder a bomb: only the four loaders FILE-02 detects are allowed (every other loader of libvips, SVG, PDF, HEIC and the rest, is blocked
-/// for the whole process), the header is read first and a picture above <see cref="MaxPixels"/> is refused before one pixel is decoded, one job runs at a time on one thread with a small cache, and a job that runs longer than
+/// for the whole process), the header is read first and a picture above its limit (<see cref="PictureLimits"/>: 200 megapixels for a JPEG, 40 for the rest) is refused before one pixel is decoded, one job runs at a time on one thread with a small cache, and a job that runs longer than
 /// <see cref="Timeout"/> is cancelled. No fault ever reaches the caller: it is logged, and the file stays without a thumbnail.
 /// </summary>
 public sealed class FileThumbnails(FileDisk disk, ILogger<FileThumbnails> log) : BackgroundService, IFileObserver
 {
     public const int Side = 256, Quality = 80;
-
-    /// <summary>40 megapixels: a 8000 x 5000 photograph is in, a forged header of 60000 x 60000 is out. Larger would need more memory than a thumbnail is worth.</summary>
-    public const long MaxPixels = 40_000_000;
 
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
 
@@ -98,7 +95,7 @@ public sealed class FileThumbnails(FileDisk disk, ILogger<FileThumbnails> log) :
     private static byte[]? Render(string path, CancellationToken ct)
     {
         using (var head = Image.NewFromFile(path, access: Enums.Access.Sequential, failOn: Enums.FailOn.Error))
-            if ((long)head.Width * head.Height > MaxPixels) return null;
+            if (!PictureLimits.Allows(head.Width, head.Height, head.Get("vips-loader") as string)) return null;
         using var thumb = Image.Thumbnail(path, Side, Side, Enums.Size.Down, failOn: Enums.FailOn.Error);
         thumb.SetProgress(new Progress<int>(), ct);       // a cancelled token stops the evaluation
         return thumb.WebpsaveBuffer(q: Quality, keep: Enums.ForeignKeep.None);

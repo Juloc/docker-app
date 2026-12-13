@@ -14,8 +14,32 @@ const send = async (url, init) => {
   const to = r.headers.get('X-Base-Location');
   if (r.status === 204 && to) return { to };
   if (!(r.headers.get('content-type') || '').includes('text/html')) return {};
-  const card = new DOMParser().parseFromString(await r.text(), 'text/html').querySelector('dialog.sheet.as-page');
-  return card ? { card } : {};
+  const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+  const card = doc.querySelector('dialog.sheet.as-page');
+  if (card) return { card };
+  // a 4xx page without a card (a refusal, an expired form): its own words, not only "something went wrong" (2.0.1)
+  const say = r.status >= 400 && r.status < 500 ? alertText(doc) : '';
+  return say ? { say } : {};
+};
+
+// the words of an error page: its [role=alert] (title and line), else its hint text; plain text only
+const alertText = (doc) => {
+  const el = doc.querySelector('[role=alert]') || doc.querySelector('.hint, .auth-line');
+  return el ? (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+};
+
+// shows those words at the top of the dialog that is open
+const tell = (d, say) => {
+  const body = d.querySelector('.sheet-body') || d;
+  let n = d.querySelector('.notice.danger[data-dlg-say]');
+  if (!n) {
+    n = document.createElement('div');
+    n.className = 'notice danger';
+    n.setAttribute('role', 'alert');
+    n.setAttribute('data-dlg-say', '');
+    body.prepend(n);
+  }
+  n.textContent = say;
 };
 
 // the card is put into the page it opens over, and form="x" finds the FIRST #x of the document: a form id of the card that the page under it has too gets a unique one, and the card's form attributes follow
@@ -62,6 +86,7 @@ const open = async (from, href, init) => {
   try {
     const got = await send(url, init);
     if (got.card) { show(got.card); return; }
+    if (got.say && host && host.open) { tell(host, got.say); return; }
     if (got.to) { await done(got.to); return; }
   } catch { /* the network failed: the plain way below */ }
   if (!init) location.assign(url);
@@ -80,7 +105,9 @@ function inside(e) {
   const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
   if (!a || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
   if (a.hasAttribute('data-dialog')) { e.preventDefault(); open(null, a.href); return; }
-  if (a.closest('.sheet-head, .sheet-foot') && dialogUrl(a.href, location.href)) { e.preventDefault(); close(); }
+  // only the way back closes: the cross of the head and a link to the same address (Cancel); another link of the foot (Calendar's "More options") is followed (decision 568)
+  const cross = a.closest('dialog')?.querySelector('.sheet-head a[href]');
+  if (a.closest('.sheet-head, .sheet-foot') && dialogUrl(a.href, location.href) && (!cross || a === cross || a.href === cross.href)) { e.preventDefault(); close(); }
 }
 
 async function post(e) {
@@ -94,6 +121,7 @@ async function post(e) {
   // a button's formAction is the page's own address when it has no formaction attribute (HTML), so the form's action counts then (Calendar, 12 Dec)
   try { got = await send(dialogUrl(e.submitter && e.submitter.hasAttribute('formaction') ? e.submitter.formAction : form.action, location.href) || location.pathname, { method: 'POST', body: multipart ? data : new URLSearchParams(data) }); } catch { /* below */ }
   if (got.card) { if (own === host) show(got.card); else fill(own, got.card); return; }
+  if (got.say && own && own.open) { tell(own, got.say); return; }
   if (got.to) { if (own === host) await done(got.to); else location.replace(dialogUrl(got.to, location.href) || '/'); return; }
   form.submit();
 }

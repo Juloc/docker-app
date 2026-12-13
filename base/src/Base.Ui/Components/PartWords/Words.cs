@@ -12,8 +12,11 @@ public readonly record struct Words
     private readonly int _count;
     private readonly bool _plural;
     private readonly string? _text;
+    private readonly Words[]? _parts;
+    private readonly string? _separator;
 
-    private Words(string? key, (string Name, string Value)[]? values, int count, bool plural, string? text) { _key = key; _values = values; _count = count; _plural = plural; _text = text; }
+    private Words(string? key, (string Name, string Value)[]? values, int count, bool plural, string? text, Words[]? parts = null, string? separator = null)
+    { _key = key; _values = values; _count = count; _plural = plural; _text = text; _parts = parts; _separator = separator; }
 
     /// <summary>A text key of the person's language; with <paramref name="values"/> the <c>{name}</c> places of the text are filled in, each value encoded.</summary>
     public static Words Key(string key, params (string Name, string Value)[] values) => new(key, values.Length == 0 ? null : values, 0, false, null);
@@ -24,20 +27,27 @@ public readonly record struct Words
     /// <summary>Words of the data (a name, an actor): a plain text, encoded when written.</summary>
     public static Words Data(string text) => new(null, null, 0, false, text);
 
+    /// <summary>Several pieces as one, with <paramref name="separator"/> (plain text, encoded when written) between them: a reason joined with "; ", a line joined with " · ". Where a part takes one <see cref="Words"/>, this is how it gets several.</summary>
+    public static Words Join(string separator, params Words[] parts) => new(null, null, 0, false, null, parts, separator);
+
     internal void Write(ref Html h)
     {
+        if (_parts is not null) { WriteAll(ref h, _parts, _separator ?? Separator); return; }
         if (_key is null) { if (_text is not null) h.Text(_text); }
         else if (_plural) h.Plural(_key, _count);
         else if (_values is { Length: > 0 }) h.T(_key, _values);
         else h.T(_key);
     }
 
-    /// <summary>Writes the pieces one after the other with " · " between them; nothing is allocated.</summary>
-    internal static void WriteAll(ref Html h, Words[] parts)
+    /// <summary>The separator of a list of pieces unless another is given.</summary>
+    public const string Separator = " · ";
+
+    /// <summary>Writes the pieces one after the other with <paramref name="separator"/> (" · " unless given) between them; nothing is allocated.</summary>
+    internal static void WriteAll(ref Html h, Words[] parts, string separator = Separator)
     {
         for (var i = 0; i < parts.Length; i++)
         {
-            if (i > 0) h.Text(" · ");
+            if (i > 0) h.Text(separator);
             parts[i].Write(ref h);
         }
     }

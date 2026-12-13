@@ -79,6 +79,7 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
         // The pinned apps stand in the dock, else the first four. What is shown is what a first arrangement makes the favourites (HomeArrange).
         var (shown, made) = HomeSet(state, apps, byId, action);
         h.Open(Tag.Div); h.Class("tiles"u8); h.Class("l-fav"u8);
+        if (Math.Min(5, (shown.Count + made.Count + 3) / 4) is var rows and > 0) h.Class("r" + rows.ToString(CultureInfo.InvariantCulture));       // the rows are held before the tiles are read (decision 721)
         foreach (var id in shown) DeskTiles.Write(ref h, byId[id], state, action, true, true, shown);
         foreach (var folder in made) folder.WriteButton(ref h);
         h.Close(Tag.Div);

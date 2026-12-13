@@ -48,7 +48,7 @@ public sealed class SearchQuery
     public int RankOfKey(string textKey)
     {
         var best = -1;
-        foreach (var language in Texts.Languages)
+        foreach (var language in _texts.Languages)
         {
             var set = _texts.For(language);
             if (!set.TryGet(textKey, out var bytes)) continue;

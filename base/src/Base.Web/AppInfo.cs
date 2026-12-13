@@ -31,6 +31,12 @@ internal sealed record ShownPages(BasePageSet Set);
 /// <param name="Assembly">The app's own library: its version is the version of the app.</param>
 public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
 {
+    /// <summary>
+    /// The languages of the app (decision 561): German and English, which stay complete in every texts file. An app adds one (<c>"id"</c>) here and ships <c>texts/id.txt</c> with the keys it has a translation for: a key that file lacks reads as English, and
+    /// the app stops at start when it lists a language without that file. The person's choice, the language cookie and the browser's <c>Accept-Language</c> pick only among these. Each language needs the text <c>lang.&lt;code&gt;</c> (its own name) in de and en.
+    /// </summary>
+    public IReadOnlyList<string> Languages { get; init; } = ["de", "en"];
+
     /// <summary>The app's own numbered SQL scripts; they run after those of the base.</summary>
     public IReadOnlyList<MigrationSet> Migrations { get; init; } = [];
 
@@ -52,6 +58,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// (<see cref="Doors"/>) may not cover one of them. Empty for most apps.
     /// </summary>
     public IReadOnlyList<RawDoor> RawDoors { get; init; } = [];
+
+    /// <summary>
+    /// The custom schemes of the native apps a sign-in may be handed back to (decision 587), named ONCE here: <c>["junotes"]</c> lets a page answer <see cref="PageResult.HandBack"/> with <c>junotes://paired?code=...&amp;state=...</c>. Any other scheme is a mistake of the
+    /// code (the answer is a 500 and a line in the log); a scheme on the short list of web, browser and dangerous ones (<c>http</c>, <c>javascript</c>, <c>data</c>, <c>ssh</c>, <c>smb</c> ...) or one of the wrong shape stops the start. Empty for most apps.
+    /// </summary>
+    public IReadOnlyList<string> HandBackSchemes { get; init; } = [];
 
     /// <summary>
     /// The app takes people in by itself (decision 401, AUTH-11): the setting <c>people.registration</c> (an administrator invites, members may invite too, anybody may ask and an administrator approves, anybody may register; mode 1 until an administrator chooses), <c>/register</c>, <c>/people/invite</c> for a member and the approval on
@@ -191,6 +203,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// The limits of the tool door <c>POST /api/mcp/v1</c> that every app has (TOOL-02, TOOL-05): the requests of a token a minute, the size of an answer and of a request, the tools of a page of the list. The defaults suit an app; a value out of range stops the start.
     /// </summary>
     public ToolDoorOptions Tools { get; init; } = new();
+
+    /// <summary>
+    /// The person's switch "The AI may use my tools" (setting <c>ai.tools</c>, decision 557) is OFF until the person turns it on: a call through the tool door (a token or the hub) is refused <c>tools_off</c> until then. False (the default) leaves every existing app as it is:
+    /// the switch is on until the person turns it off. Browser pages are never refused.
+    /// </summary>
+    public bool AiToolsOffByDefault { get; init; }
 
     /// <summary>
     /// The outside providers the app connects people to (OAuth 2 with PKCE S256, decision 367): Google first (<see cref="OutsideProviders.Google"/>). Null or no provider (the default): the doors <c>/outside/&lt;provider&gt;/connect</c> and <c>/callback</c> and the

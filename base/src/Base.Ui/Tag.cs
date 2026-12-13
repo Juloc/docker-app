@@ -67,7 +67,7 @@ public sealed class Tag
     public static readonly Tag Figure = E("figure"), Figcaption = E("figcaption"), BChart = E("b-chart"), BFeed = E("b-feed"), BDays = E("b-days"), BPicker = E("b-picker"), BPanel = E("b-panel"), BDrop = E("b-drop"), BRegion = E("b-region"), BLog = E("b-log");
 
     // step 7d: the element of a time (a moment the page names, with its machine-readable form)
-    public static readonly Tag Time = E("time"), BCopy = E("b-copy"), BZone = E("b-zone"), BPasskey = E("b-passkey"), BPush = E("b-push"), BPillSel = E("b-pillsel"), BChanged = E("b-changed"), BSwipe = E("b-swipe"), BAutoStart = E("b-autostart");
+    public static readonly Tag Time = E("time"), BCopy = E("b-copy"), BZone = E("b-zone"), BPasskey = E("b-passkey"), BPush = E("b-push"), BPillSel = E("b-pillsel"), BChanged = E("b-changed"), BSwipe = E("b-swipe"), BSpeak = E("b-speak"), BAutoStart = E("b-autostart"), BJob = E("b-job");
 
     // decision 389 part 5: the element that opens the Menu of an app, a dock item, a window or the desktop at the pointer (the Menu inside it works without script)
     public static readonly Tag BContext = E("b-context");
@@ -76,7 +76,7 @@ public sealed class Tag
     public static readonly Tag BDesk = E("b-desk"), Template = E("template");
 
     // decision 395: the element of the app switcher inside the desk (Alt+Tab strip, the overview, the phone's cards; Switch.js)
-    public static readonly Tag BSwitch = E("b-switch"), BClock = E("b-clock");     // decision 500: the clock of the taskbar (Clock.js)
+    public static readonly Tag BSwitch = E("b-switch"), BClock = E("b-clock"), BIcons = E("b-icons");     // decision 500: the clock of the taskbar (Clock.js)
 
     // decision 402: the widget tiles of the desk (Widgets.js orders them by dragging; they work without it) and the frame of another app's widget
     public static readonly Tag BWidgets = E("b-widgets"), Iframe = E("iframe");
