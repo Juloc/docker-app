@@ -53,20 +53,20 @@ public sealed class ImageConfirmPage(ReadImageAsk read, PullImage pull, RemoveIm
             var tag = a.Tags.FirstOrDefault(t => DockerApp.Docker.DockerAccess.SplitTag(t) is not null);
             if (tag is null)
             {
-                page.TitleOf(a.Name).AddDialog(NamedConfirm.Refused("confirm.pull.title", a.Name, [new Notice("warn", new T("confirm.pull.no_tag"))], back));
+                page.TitleOf(a.Name).AddDialog(RefusedDialog.Card("confirm.pull.title", a.Name, [new Notice("warn", new T("confirm.pull.no_tag"))], back));
                 return;
             }
-            page.TitleOf(a.Name).AddDialog(NamedConfirm.Ask("confirm.pull.title", tag, [new Muted(new TWith("confirm.pull.text", "name", tag)), new ValuesBox([.. kv]), new Muted("confirm.pull.keeps")], "act.pull", action, back, danger: false, icon: "download"));
+            page.TitleOf(a.Name).AddDialog(new ConfirmDialog("confirm.pull.title", [new Muted(new TWith("confirm.pull.text", "name", tag)), new ValuesBox([.. kv]), new Muted("confirm.pull.keeps")], "act.pull", action, back, danger: false, icon: "download") { TitleValues = [("name", tag)] });
             return;
         }
         var question = new List<IComponent> { new Muted(new TWith("confirm.remove.image", "name", a.Name)), new ValuesBox([.. kv]) };
         if (a.UsedBy.Count > 0)
         {
             question.Add(new Notice("warn", new T("confirm.remove.refused.in_use")));
-            page.TitleOf(a.Name).AddDialog(NamedConfirm.Refused("confirm.remove.image_title", a.Name, [.. question], back));
+            page.TitleOf(a.Name).AddDialog(RefusedDialog.Card("confirm.remove.image_title", a.Name, [.. question], back));
             return;
         }
         question.Add(new Muted(a.Tags.Count > 0 ? new T("confirm.remove.image_back") : new T("confirm.remove.image_untagged")));
-        page.TitleOf(a.Name).AddDialog(NamedConfirm.Ask("confirm.remove.image_title", a.Name, [.. question], "act.remove", action, back, danger: true, icon: Ic.Trash));
+        page.TitleOf(a.Name).AddDialog(new ConfirmDialog("confirm.remove.image_title", [.. question], "act.remove", action, back, danger: true, icon: Ic.Trash) { TitleValues = [("name", a.Name)] });
     }
 }

@@ -135,16 +135,13 @@ public sealed class ContainerConfirmPage(ReadContainer read, StartAction start, 
             var loose = v.Stack == StackMath.Apps;
             if (v.Row.Running)
             {
-                page.TitleOf(_name).AddDialog(NamedConfirm.Refused("confirm.remove.title", _name, [new Muted(new TWith("confirm.remove.container", "name", _name)), new Notice("warn", new T("confirm.remove.running"))], back));
+                page.TitleOf(_name).AddDialog(RefusedDialog.Card("confirm.remove.title", _name, [new Muted(new TWith("confirm.remove.container", "name", _name)), new Notice("warn", new T("confirm.remove.running"))], back));
                 return;
             }
-            page.TitleOf(_name).AddDialog(NamedConfirm.Ask("confirm.remove.title", _name,
-                [new Muted(new TWith("confirm.remove.container", "name", _name)), loose ? new Notice("danger", new T("confirm.remove.loose")) : new Muted(new TWith("confirm.remove.stack", "stack", v.Stack)), new Muted("confirm.remove.volumes")],
-                "act.remove", action, back, danger: true, icon: Ic.Trash));
+            page.TitleOf(_name).AddDialog(new ConfirmDialog("confirm.remove.title", [new Muted(new TWith("confirm.remove.container", "name", _name)), loose ? new Notice("danger", new T("confirm.remove.loose")) : new Muted(new TWith("confirm.remove.stack", "stack", v.Stack)), new Muted("confirm.remove.volumes")], "act.remove", action, back, danger: true, icon: Ic.Trash) { TitleValues = [("name", _name)] });
             return;
         }
-        page.TitleOf(_name).AddDialog(NamedConfirm.Ask("confirm." + _verb + ".title", _name, [new Muted(new TWith("confirm." + _verb + ".container", "name", _name))], "act." + _verb,
-            action, back, danger: _verb == "stop", icon: _verb == "stop" ? "power" : _verb == "pause" ? "pause" : Ic.Refresh));
+        page.TitleOf(_name).AddDialog(new ConfirmDialog("confirm." + _verb + ".title", [new Muted(new TWith("confirm." + _verb + ".container", "name", _name))], "act." + _verb, action, back, danger: _verb == "stop", icon: _verb == "stop" ? "power" : _verb == "pause" ? "pause" : Ic.Refresh) { TitleValues = [("name", _name)] });
     }
 }
 

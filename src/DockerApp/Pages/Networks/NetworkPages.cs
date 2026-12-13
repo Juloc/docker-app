@@ -216,10 +216,10 @@ public sealed class NetworkConfirmPage(ReadNetworks read, RemoveNetwork remove) 
         if (why is not null)
         {
             question.Add(new Notice("warn", new T(why)));
-            page.TitleOf(n.Name).AddDialog(NamedConfirm.Refused("net.confirm.title", n.Name, [.. question], back));
+            page.TitleOf(n.Name).AddDialog(RefusedDialog.Card("net.confirm.title", n.Name, [.. question], back));
             return;
         }
         question.Add(new Muted("net.confirm.keeps"));
-        page.TitleOf(n.Name).AddDialog(NamedConfirm.Ask("net.confirm.title", n.Name, [.. question], "act.remove", "/networks/" + n.Name + "/confirm/remove", back, danger: true, icon: Ic.Trash));
+        page.TitleOf(n.Name).AddDialog(new ConfirmDialog("net.confirm.title", [.. question], "act.remove", "/networks/" + n.Name + "/confirm/remove", back, danger: true, icon: Ic.Trash) { TitleValues = [("name", n.Name)] });
     }
 }

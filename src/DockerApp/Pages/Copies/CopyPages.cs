@@ -65,14 +65,14 @@ public sealed class VolumeDeleteConfirmPage(ReadVolumeAsk read, DeleteVolumeByPe
         if (a.Refusal is { } refusal)
         {
             question.Add(new Notice("warn", new T("confirm.delete.refused." + refusal)));
-            page.TitleOf(a.Name).AddDialog(NamedConfirm.Refused("confirm.delete.title", a.Name, [.. question], back));
+            page.TitleOf(a.Name).AddDialog(RefusedDialog.Card("confirm.delete.title", a.Name, [.. question], back));
             return;
         }
         if (!a.Space.Configured) question.Add(new Notice("warn", new T("confirm.delete.no_dir")));
         else if (!a.Fits) question.Add(new Notice("danger", new SayBytes("confirm.delete.too_big", [("size", a.Size), ("free", a.Space.Free)])));
         else if (a.Space.Warn) question.Add(new Notice("warn", new Say("copies.warn", ("percent", a.Space.UsedPercent.ToString(CultureInfo.InvariantCulture)))));
         question.Add(new CopyCheck(a.KeepDays, a.Size));
-        page.TitleOf(a.Name).AddDialog(NamedConfirm.Ask("confirm.delete.title", a.Name, [.. question], "act.delete_named", "/volumes/" + a.Name + "/confirm/delete", back, danger: true, icon: Ic.Trash));
+        page.TitleOf(a.Name).AddDialog(new ConfirmDialog("confirm.delete.title", [.. question], "act.delete_named", "/volumes/" + a.Name + "/confirm/delete", back, danger: true, icon: Ic.Trash) { TitleValues = [("name", a.Name)] });
     }
 }
 
@@ -150,11 +150,11 @@ public sealed class VolumeCopyConfirmPage(ReadVolumeAsk read, CopyVolume copy) :
         if (!a.Space.Configured || !a.Fits)
         {
             question.Add(new Notice(a.Space.Configured ? "danger" : "warn", a.Space.Configured ? new SayBytes("confirm.delete.too_big", [("size", a.Size), ("free", a.Space.Free)]) : new T("copies.no_dir")));
-            page.TitleOf(a.Name).AddDialog(NamedConfirm.Refused("confirm.copy_volume.title", a.Name, [.. question], back));
+            page.TitleOf(a.Name).AddDialog(RefusedDialog.Card("confirm.copy_volume.title", a.Name, [.. question], back));
             return;
         }
         if (a.Space.Warn) question.Add(new Notice("warn", new Say("copies.warn", ("percent", a.Space.UsedPercent.ToString(CultureInfo.InvariantCulture)))));
         if (a.UsedBy.Count > 0) question.Add(new Muted("confirm.copy_volume.in_use"));
-        page.TitleOf(a.Name).AddDialog(NamedConfirm.Ask("confirm.copy_volume.title", a.Name, [.. question], "act.copy", "/volumes/" + a.Name + "/confirm/copy", back, danger: false, icon: "copy"));
+        page.TitleOf(a.Name).AddDialog(new ConfirmDialog("confirm.copy_volume.title", [.. question], "act.copy", "/volumes/" + a.Name + "/confirm/copy", back, danger: false, icon: "copy") { TitleValues = [("name", a.Name)] });
     }
 }

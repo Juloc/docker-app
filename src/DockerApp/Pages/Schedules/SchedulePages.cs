@@ -326,9 +326,7 @@ public sealed class ScheduleRunPage(ReadSchedule read, RunSchedule run) : Page
     public override void Define(PageBody page)
     {
         var back = ScheduleWords.Path(_row.Id);
-        page.TitleOf(_row.Name).AddDialog(NamedConfirm.Ask("sch.confirm.run.title", _row.Name,
-            [new Muted(new TWith("sch.confirm.run.text", "name", _row.Name)), new Muted(new Written((ref Html h) => { ScheduleWords.Task(ref h, _row); return ""; })), new Muted("sch.confirm.run.note")],
-            "sch.run", ScheduleWords.Path(_row.Id, "/confirm/run"), back, danger: false, icon: "play"));
+        page.TitleOf(_row.Name).AddDialog(new ConfirmDialog("sch.confirm.run.title", [new Muted(new TWith("sch.confirm.run.text", "name", _row.Name)), new Muted(new Written((ref Html h) => { ScheduleWords.Task(ref h, _row); return ""; })), new Muted("sch.confirm.run.note")], "sch.run", ScheduleWords.Path(_row.Id, "/confirm/run"), back, danger: false, icon: "play") { TitleValues = [("name", _row.Name)] });
     }
 }
 
@@ -354,7 +352,5 @@ public sealed class ScheduleDeletePage(ReadSchedule read, DeleteSchedule delete)
     }
 
     public override void Define(PageBody page) =>
-        page.TitleOf(_row.Name).AddDialog(NamedConfirm.Ask("sch.confirm.delete.title", _row.Name,
-            [new Muted(new TWith("sch.confirm.delete.text", "name", _row.Name)), new Muted("sch.confirm.delete.keeps")],
-            "sch.delete", ScheduleWords.Path(_row.Id, "/confirm/delete"), ScheduleWords.Path(_row.Id), danger: true, icon: Ic.Trash));
+        page.TitleOf(_row.Name).AddDialog(new ConfirmDialog("sch.confirm.delete.title", [new Muted(new TWith("sch.confirm.delete.text", "name", _row.Name)), new Muted("sch.confirm.delete.keeps")], "sch.delete", ScheduleWords.Path(_row.Id, "/confirm/delete"), ScheduleWords.Path(_row.Id), danger: true, icon: Ic.Trash) { TitleValues = [("name", _row.Name)] });
 }
