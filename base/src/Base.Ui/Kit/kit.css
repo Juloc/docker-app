@@ -431,9 +431,9 @@ a.chip:hover, button.chip:hover { color: var(--text); background: var(--glass-st
 .card { background: var(--glass); border: 1px solid var(--glass-edge); border-radius: var(--r-card); padding: var(--s3) var(--s4); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }     /* frosted: a translucent fill, an accent edge, a blur behind */
 .card.flush { padding: 0; overflow: hidden; }
 .card-head { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s2); }
-.card.flush > .card-head { padding: var(--s3) var(--s4) 0; }
+.card.flush > :is(.card-head, .ct) { padding: var(--s3) var(--s4) 0; }     /* a flush card's title keeps its room from the round edge (JulOS) */
 .ct { flex: 1 1 auto; min-width: 0; font: 600 var(--text-xs)/1.4 var(--font); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-2); }
-@media (min-width: 900px) { .card { padding: var(--s4) var(--s5); } .card.flush { padding: 0; } .card.flush > .card-head { padding: var(--s4) var(--s5) 0; } }
+@media (min-width: 900px) { .card { padding: var(--s4) var(--s5); } .card.flush { padding: 0; } .card.flush > :is(.card-head, .ct) { padding: var(--s4) var(--s5) 0; } }
 
 /* ---------- list (B2): a row is flat and dense, 11 x 12 px of padding, no border, no fill; a row gets a tint only when it is special (.late, .danger). Inside a card, or as .list.lines, the rows are lines ---------- */
 .list { display: flex; flex-direction: column; gap: 2px; }
@@ -971,11 +971,11 @@ a.chip:hover, button.chip:hover { background: var(--surface-1); }
   .t-text.wrap { overflow: visible; white-space: normal; overflow-wrap: anywhere; }     /* Column.Wrap: a first line that is content (an address) breaks instead of being cut */
   .table.rich .t-sub-m { display: flex; flex-wrap: nowrap; gap: 0 8px; margin-left: calc(var(--depth, 0) * var(--t-step)); font-size: var(--text-xs); line-height: 1.3; color: var(--text-2); overflow: hidden; white-space: nowrap; }
   .has-folds .table.rich .t-sub-m { margin-left: calc(var(--depth, 0) * var(--t-step) + 34px); }     /* under the text, not under the fold button (wrong since 0.4: the rule lost to the one above) */
-  .t-sub-m > span:not(:first-child)::before { content: "·"; margin-right: 8px; }
+  .t-sub-m > span:not(:empty) ~ span::before { content: "·"; margin-right: 8px; }     /* a dot only after a cell that wrote something, so an empty first cell leaves no leading dot (the AI app) */
   .t-sub-m > span:empty, .table.rich .t-sub-m.t-own > span > span:empty { display: none; }     /* a cell with nothing in it (a row with no action) leaves no dot behind */
   .table.rich .t-sub-m.t-own { flex-wrap: wrap; white-space: normal; overflow: visible; }     /* a column with OwnLine: its cell is one line of its own and may wrap, with its parts side by side */
   .table.rich .t-sub-m.t-own > span { display: flex; flex-wrap: wrap; gap: 0 8px; }     /* the parts of an own-line cell (spans) stand side by side with a dot between, as the columns of the shared line do */
-  .table.rich .t-sub-m.t-own > span > span:not(:first-child)::before { content: "·"; margin-right: 8px; }
+  .table.rich .t-sub-m.t-own > span > span:not(:empty) ~ span::before { content: "·"; margin-right: 8px; }
   .table.rich tr.t-row > td.c-sel { grid-area: ck; display: none; width: auto; margin-right: 12px; }
   .table-panel.selecting tr.t-row > td.c-sel { display: block; }
   .table.rich td.c-act { grid-area: acts; width: auto; }

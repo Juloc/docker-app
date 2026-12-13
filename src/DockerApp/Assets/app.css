@@ -235,7 +235,7 @@
   .shell .btn.icon-only .icon { width: 16px; height: 16px; }
   .shell .chip { min-height: 24px; height: 24px; padding: 0 9px; font-size: 12px; border-radius: 4px; }
   .shell .chips { gap: 4px; }
-  .shell .input, .shell .select { min-height: 28px; height: 28px; padding-block: 0; font-size: 12.5px; border-radius: 5px; }
+  .shell .input, .shell .select, .shell b-dropdown .dd-button { min-height: 28px; height: 28px; padding-block: 0; font-size: 12.5px; border-radius: 5px; }
   .shell .kv { display: flex; justify-content: space-between; gap: 8px; padding: 3px 6px; border-radius: 3px; font-size: 12.5px; min-height: 0; }
   .shell .kv:nth-of-type(even) { background: color-mix(in oklab, var(--text) 6%, transparent); }
   .shell .kv .k { color: var(--text-2); }
