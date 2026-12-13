@@ -34,6 +34,11 @@ internal sealed class TerminalSession(Guid id, string container, string containe
     public DateTimeOffset? Ended { get; set; }
     public bool IsEnded => Volatile.Read(ref _finished) != 0;
 
+    private int _closed;
+    /// <summary>The closing work is done too (exit code known, recording and row written): what a reader is told is "ended" only then, so it never sees an end without its exit code.</summary>
+    public bool IsClosed => Volatile.Read(ref _closed) != 0;
+    public void MarkClosed() => Volatile.Write(ref _closed, 1);
+
     public DateTimeOffset LastActive => new(Interlocked.Read(ref _lastActive), TimeSpan.Zero);
 
     public void Touch(DateTimeOffset now) => Interlocked.Exchange(ref _lastActive, now.UtcTicks);

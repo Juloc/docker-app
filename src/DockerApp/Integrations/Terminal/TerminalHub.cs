@@ -140,19 +140,20 @@ public sealed class TerminalHub(DockerAccess docker, TerminalStore store, Npgsql
         var mine = Same(s.Owner, who);
         if (!mine && !anyOwner) return null;
         if (mine) s.Touch(time.GetUtcNow());
-        if (wait > TimeSpan.Zero && s.Buffer.End <= from && !s.IsEnded)
+        if (wait > TimeSpan.Zero && s.Buffer.End <= from && !s.IsClosed)
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(wait);
             var changed = s.Changed;
-            if (s.Buffer.End <= from && !s.IsEnded)
+            if (s.Buffer.End <= from && !s.IsClosed)
             {
                 try { await changed.WaitAsync(limit.Token); }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
             }
         }
+        var closed = s.IsClosed;                                   // asked before the buffer is read: a closed session has all its output in it
         var (bytes, begin, next) = s.Buffer.Read(from, max);
-        return new TerminalOutput(bytes, begin, next, begin > from, s.IsEnded, s.Reason, s.Exit);
+        return new TerminalOutput(bytes, begin, next, begin > from, closed, closed ? s.Reason : null, closed ? s.Exit : null);
     }
 
     // ---- end
@@ -196,6 +197,7 @@ public sealed class TerminalHub(DockerAccess docker, TerminalStore store, Npgsql
             await tx.CommitAsync(CancellationToken.None);
         }
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { log.LogWarning(e, "The end of a terminal could not be written"); }
+        s.MarkClosed();
         live.Publish(LiveNames.TerminalTopic(s.Key), "end", reason);
         s.Signal();
     }
