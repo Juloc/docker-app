@@ -62,7 +62,7 @@ public class PauseTests
         Assert.Contains("/pause\"", Row(list, "demo-db-1"));                                     // a running container has the pause place
         Assert.DoesNotContain("/pause\"", Row(list, "shop-api-1"));                              // a stopped one does not
         Assert.DoesNotContain("/pause\"", Row(list, "caddy-caddy-1"));                           // nor a protected one
-        Assert.Contains("Pausieren?", await PageAsync(kit, "/containers/demo-db-1/confirm/pause", owner.Token));    // asked once, like a stop
+        Assert.Contains("demo-db-1 pausieren?", await PageAsync(kit, "/containers/demo-db-1/confirm/pause", owner.Token));    // asked once, like a stop
         Assert.Empty(engine.Writes());
 
         engine.Clear();

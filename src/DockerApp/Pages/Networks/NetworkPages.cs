@@ -110,7 +110,7 @@ public sealed class NetworksPage(ReadNetworks read) : Page
         // "New network" is the action pill's, not the bar's (it stood twice)
         var head = Explorer.Head("net.search", "/networks", _query, "net.search", keep, null);
         page.Add(NetworkTable.Build(_view.Lines, _canWrite, new EmptyState(Ic.Search, "net.none", "net.none.text"), head, Explorer.Foot(_view.Lines.Count, null, new El(Tag.Span, new SayAt("net.read_at", "when", _view.At)).Class("muted")), new TableSort(_sort.Key, _sort.Descending, Here(false))));
-        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/networks/new", "net.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true });
+        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/networks/new", "net.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
     }
 }
 
@@ -155,7 +155,7 @@ public sealed class NetworkPage(ReadNetworks read) : Page
         };
         page.Add(new Card("net.facts", KitParts.Values([.. facts])));
         page.Add(new Table<NetworkUser>(_line.Users, UserColumns, "net.users.none") { LabelKey = "net.users.label", Empty = new EmptyState(Ic.Search, "net.users.none", "net.users.none.text") });
-        if (_canWrite && _line.CanDelete) page.Add(new ActionBar(null, null, new LinkButton("/networks/" + n.Name + "/confirm/remove", "act.remove", ButtonKind.QuietDanger) { IconName = Ic.Trash }) { Pill = true });
+        if (_canWrite && _line.CanDelete) page.Add(new ActionBar(null, null, new LinkButton("/networks/" + n.Name + "/confirm/remove", "act.remove", ButtonKind.QuietDanger) { IconName = Ic.Trash, Dialog = true }) { Pill = true, InHeadWide = true });
     }
 }
 
@@ -216,10 +216,10 @@ public sealed class NetworkConfirmPage(ReadNetworks read, RemoveNetwork remove) 
         if (why is not null)
         {
             question.Add(new Notice("warn", new T(why)));
-            page.Title("net.confirm.title").AddDialog(new DialogCard("net.confirm.title", back, [.. question], [], [new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left }], size: 's'));
+            page.TitleOf(n.Name).AddDialog(NamedConfirm.Refused("net.confirm.title", n.Name, [.. question], back));
             return;
         }
         question.Add(new Muted("net.confirm.keeps"));
-        page.Title("net.confirm.title").AddDialog(new ConfirmDialog("net.confirm.title", [.. question], "act.remove", "/networks/" + n.Name + "/confirm/remove", back, danger: true, icon: Ic.Trash));
+        page.TitleOf(n.Name).AddDialog(NamedConfirm.Ask("net.confirm.title", n.Name, [.. question], "act.remove", "/networks/" + n.Name + "/confirm/remove", back, danger: true, icon: Ic.Trash));
     }
 }

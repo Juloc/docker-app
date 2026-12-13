@@ -391,7 +391,6 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 /* the foot of a side panel: its buttons in a row that wraps, from the left (on a phone four buttons do not fit in one line) */
 .side-panel-foot .cluster.between { justify-content: flex-start; flex-wrap: wrap; gap: var(--s2) var(--s3); }
 
-@media (min-width: 900px) { body:has(b-table[data-key="containers-list"]) .shell > .pill { display: none; } }   /* the same buttons stand in the bar on a wide screen; the base hands the page's bar to its pill on both */
 /* the pill of actions sticks to the very bottom of the viewport on every page (UI-RULES D2): nearer to the edge than the base's 24 px on a wide screen, and on a phone it sits directly on the bar of places */
 @media (min-width: 900px) { .action-bar, .float-bar, .selection-bar, .pill-act { bottom: var(--s3); } }
 @media (max-width: 899px) { .action-bar, .float-bar, .selection-bar { bottom: calc(var(--pill-h) + var(--s3) + var(--s2) + env(safe-area-inset-bottom)); } }
@@ -492,23 +491,21 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 /* in between: a narrower card gives up the columns that tell the least */
 @container stk (max-width: 1099px) { .stk { --stk-cols: minmax(170px, 1.7fr) 84px 104px 60px 68px minmax(96px, 0.9fr) minmax(88px, 0.9fr) 156px; } .stk .c-img, .stk .c-up { display: none; } }
 @container stk (max-width: 859px) { .stk { --stk-cols: minmax(150px, 1.7fr) 84px 68px minmax(96px, 0.9fr) 156px; } .stk .c-health, .stk .c-net, .stk .c-ports { display: none; } }
-/* the sheet of a row */
-.stk-sheet .sheet-head .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text-3); flex: none; }
-.stk-sheet .sheet-head .dot.ok { background: var(--ok); } .stk-sheet .sheet-head .dot.warn { background: var(--warn); } .stk-sheet .sheet-head .dot.bad { background: var(--danger); }
-.stk-sheet .sheet-title { flex: 0 1 auto; }
-.stk-sheet .sheet-head .mono { margin-left: auto; }
-.stk-sgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.stk-sa { display: grid; justify-items: center; align-content: center; gap: 6px; padding: 12px 2px; border-radius: 14px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 12px; border: 0; cursor: pointer; text-align: center; min-width: 0; }
-.stk-sa .icon { width: 18px; height: 18px; }
-.stk-sa.off { opacity: 0.4; cursor: not-allowed; }
 .stk-facts { margin: 12px 0 0; background: var(--surface-1); border-radius: 16px; padding: 2px 14px; }
 .stk-facts > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; font-size: 13.5px; border-bottom: 1px solid var(--hair); }
 .stk-facts > div:last-child { border: 0; }
 .stk-facts dt { color: var(--text-2); }
 .stk-facts dd { margin: 0; font-weight: 600; text-align: right; }
-/* wide: a dialog in the middle, fully inside the window (head with name and close always visible); a phone keeps the bottom sheet */
-@media (min-width: 640px) { .stk-sheet { inset: 0; margin: auto; width: min(560px, calc(100% - 32px)); height: fit-content; max-height: calc(100dvh - 32px); border-radius: var(--r-xl); } }
-@media (min-width: 900px) { body:has(.stk) .shell > .pill { display: none; } }
+/* the "..." of a row is the base's row menu; the base gives it the phone's sheet only inside its explorer table, so the stacks grid has the same look here (stopgap, reported to the base) */
+.stk-more { display: inline-grid; }
+.stk-more .menu-wrap > summary { width: 28px; height: 28px; min-height: 0; min-width: 0; padding: 0; border-radius: 8px; color: var(--text-2); }
+.stk-more .menu-wrap > summary:hover { background: var(--surface-3); color: var(--text); }
+@media (max-width: 599px) {
+  .stk-more .menu-wrap[open] > .menu { position: fixed; inset: auto 0 0 0 !important; width: auto; max-width: none; margin: 0; z-index: 60; translate: none !important; padding: var(--s3) var(--s3) calc(var(--s4) + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; animation: sheet-in var(--dur-m) var(--ease-out); }
+  .stk-more .menu-wrap[open]::after { content: ""; position: fixed; inset: 0; z-index: 59; background: var(--scrim); }
+}
+.stk-top-acts { display: none; gap: 6px; }
+@media (min-width: 900px) { .stk-top-acts { display: flex; } }
 /* a phone: the same cells as cards (the approved mockup) */
 @media (max-width: 639px) {
   .stk-top { gap: 8px; }
@@ -549,7 +546,6 @@ b-dropdown.dd { margin-bottom: var(--s3); }
   .stk-pa { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: 4px; font-size: 11.5px; background: var(--surface); border-radius: 12px; padding: 8px 2px; color: var(--text); border: 0; font-family: inherit; }
   .stk-pa .icon { width: 17px; height: 17px; }
   .stk-pa.off { opacity: 0.4; }
-  .stk-sgrid { grid-template-columns: repeat(4, 1fr); }
 }
 
 /* the containers list (owner's decisions 1 and 2): fourteen columns that all stay. Every column has a real width and 16 px stand between two cells; when the card is narrower than their sum the TABLE scrolls inside its card (like a desktop
@@ -588,7 +584,7 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .t-explorer[data-key="containers-list"] td.c-title a { overflow: hidden; text-overflow: ellipsis; }
 .t-explorer[data-key="containers-list"] td:nth-child(13) a { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 @container t-table (max-width: 639px) { .t-explorer[data-key="containers-list"] .t-acts > :not(.cl-sheet) { display: none; } }
-.t-explorer[data-key="containers-list"] .t-acts > .btn.cl-sheet { display: inline-flex; }
+.t-explorer[data-key="containers-list"] .t-acts > .cl-sheet { display: inline-flex; }
 
 /* the first page (owner's decision 7): the counters (five boxes: the base's strip holds four), the two lists side by side and the three panels of space and users; each stacks on a phone */
 .trio.n5 { grid-template-columns: repeat(5, 1fr); }
@@ -646,7 +642,7 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .stk-tabs a { white-space: nowrap; flex: none; padding: 9px 14px; font-size: 14px; font-weight: 600; color: var(--text-2); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 @media (max-width: 639px) { .stk-tabs a { padding: 9px 10px; } }
 .stk-tabs a.on { color: var(--text); border-bottom-color: var(--text); }
-.stk-sgrid a, .stk-pa, .stk-chips a, .stk-group a, .stk-chip, .stk-acts a { text-decoration: none; }
+.stk-pa, .stk-chips a, .stk-group a, .stk-chip, .stk-acts a { text-decoration: none; }
 .stk-pt .dot.ok { background: var(--ok); } .stk-pt .dot.warn { background: var(--warn); } .stk-pt .dot.bad { background: var(--danger); }
 
 /* a phone: the three places of the floating bar are one small row in the head instead (chief review of 12 Dec) */
@@ -656,25 +652,10 @@ b-dropdown.dd { margin-bottom: var(--s3); }
   .stk-qa .btn { flex: none; min-height: 32px; padding: 0 12px; font-size: 12.5px; white-space: nowrap; }
   body:has(.stk-qa) .action-bar.action-pill { display: none; }   /* only the stacks page: its three places are the row above; every other page keeps its own buttons (F19) */
 }
-.stk-sheet .sheet-head { display: flex; align-items: center; gap: 10px; }
-.stk-sheet .sheet-head > .btn.icon-only { position: static; flex: none; width: 36px; height: 36px; min-height: 0; padding: 0; margin: 0 0 0 auto; box-shadow: none !important; background: transparent !important; border-radius: 50%; text-decoration: none; }
-.stk-sheet .sheet-head .mono + .btn.icon-only { margin-left: 8px; }
-.stk-sheet .sheet-head > .btn.icon-only:hover { background: var(--surface-2); }
 
-/* /settings is the list of the sections on every width (a phone has no side menu; the base hides the list from 900 px, here it is the page itself) */
-@media (min-width: 900px) { .dk-settings .area-list { display: flex; } }
 
 /* F13: a word of a tile never breaks in the middle (the German "Herunter-fahren" carries a soft hyphen), and the tile text is a little smaller */
-.stk-sa { font-size: 11.5px; hyphens: manual; overflow-wrap: normal; word-break: normal; }
-.stk-why { display: flex; gap: 8px; align-items: flex-start; margin: 10px 2px 0; font-size: 12.5px; color: var(--text-2); }
-.stk-why .icon { width: 15px; height: 15px; flex: none; margin-top: 1px; }
 
-/* F20: the containers page has one look for its page actions: the three buttons are one quiet row under the search (a phone scrolls it); the bar's second floating cluster (the same buttons as an icon and a "..." beside the bottom bar) is gone below 900 px */
-@media (max-width: 899px) {
-  .stk-buttons { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .stk-buttons .btn { flex: none; min-height: 32px; padding: 0 12px; font-size: 12.5px; white-space: nowrap; }
-  body:has(b-table[data-key="containers-list"]) :is(.pill-act, .action-bar) { display: none; }
-}
 @media (min-width: 640px) { .stk-chips .stk-group-p { display: none; } }   /* the phone copy of "group by" (F11) stays out of the wide row */
 
 /* F38: the clean-up's groups: a label may wrap (nothing cut) and a size stays on one line */

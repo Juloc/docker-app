@@ -86,8 +86,8 @@ public static class ScheduleTable
     private static readonly TableMenu<ScheduleLine> MenuRead = new(static l => l.Row.Id, MenuItem.Link("row.open", Go(""), Ic.Eye));
 
     private static readonly TableMenu<ScheduleLine> MenuWrite = new(static l => l.Row.Id,
-        MenuItem.Link("row.open", Go(""), Ic.Eye), MenuItem.Separator(), MenuItem.Link("sch.run", Go("/confirm/run"), "play"), MenuItem.Link("sch.edit", Go("/edit"), Ic.Edit),
-        MenuItem.Post("sch.toggle", Go("/toggle"), "pause", fields: ("next", "/schedules")), MenuItem.Separator(), MenuItem.Link("sch.delete", Go("/confirm/delete"), Ic.Trash, danger: true));
+        MenuItem.Link("row.open", Go(""), Ic.Eye), MenuItem.Separator(), MenuItem.Link("sch.run", Go("/confirm/run"), "play", dialog: true), MenuItem.Link("sch.edit", Go("/edit"), Ic.Edit),
+        MenuItem.Post("sch.toggle", Go("/toggle"), "pause", fields: ("next", "/schedules")), MenuItem.Separator(), MenuItem.Link("sch.delete", Go("/confirm/delete"), Ic.Trash, danger: true, dialog: true));
 
     private static void Slots(ref Html h, ScheduleLine l, bool canWrite, string here)
     {
@@ -143,7 +143,7 @@ public sealed class SchedulesPage(ReadSchedules read, TimeProvider time) : Page
         var head = Explorer.Head("sch.search", "/schedules", _query, "sch.search", keep, null);
         var zone = new El(Tag.Span, new Say("sch.zone", ("zone", _view.Zone))).Class("muted");
         page.Add(ScheduleTable.Build(_view.Lines, _canWrite, new EmptyState(Ic.Search, "sch.none", _query is null ? "sch.none.text" : "sch.none.search"), head, Explorer.Foot(_view.Lines.Count, null, zone), new TableSort(_sort.Key, _sort.Descending, Here(false)), Here(), time.GetUtcNow()));
-        if (_canWrite && _view.CanAddMore) page.Add(new ActionBar(null, null, new LinkButton("/schedules/new", "sch.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true });
+        if (_canWrite && _view.CanAddMore) page.Add(new ActionBar(null, null, new LinkButton("/schedules/new", "sch.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
     }
 }
 
@@ -197,10 +197,10 @@ public sealed class SchedulePage(ReadSchedule read, TimeProvider time) : Page
         page.Add(new Table<ScheduleRun>(_detail.Runs, columns, "sch.runs.none") { LabelKey = "sch.runs.label", Empty = new EmptyState(Ic.Search, "sch.runs.none", "sch.runs.none.text") });
         if (!_canWrite) return;
         page.Add(new ActionBar(null, null,
-            new LinkButton(ScheduleWords.Path(s.Id, "/confirm/delete"), "sch.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash },
+            new LinkButton(ScheduleWords.Path(s.Id, "/confirm/delete"), "sch.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash, Dialog = true },
             new LinkButton(ScheduleWords.Path(s.Id, "/edit"), "sch.edit", ButtonKind.Quiet) { IconName = Ic.Edit },
             new PostButton(ScheduleWords.Path(s.Id, "/toggle"), s.Paused ? "sch.resume" : "sch.pause") { Kind = ButtonKind.Quiet, Mini = false, IconName = s.Paused ? "play" : "pause", Fields = [("next", ScheduleWords.Path(s.Id))] },
-            new LinkButton(ScheduleWords.Path(s.Id, "/confirm/run"), "sch.run", ButtonKind.Primary) { IconName = "play" }) { Pill = true });
+            new LinkButton(ScheduleWords.Path(s.Id, "/confirm/run"), "sch.run", ButtonKind.Primary) { IconName = "play", Dialog = true }) { Pill = true, InHeadWide = true });
     }
 }
 
@@ -326,7 +326,7 @@ public sealed class ScheduleRunPage(ReadSchedule read, RunSchedule run) : Page
     public override void Define(PageBody page)
     {
         var back = ScheduleWords.Path(_row.Id);
-        page.Title("sch.confirm.run.title").AddDialog(new ConfirmDialog("sch.confirm.run.title",
+        page.TitleOf(_row.Name).AddDialog(NamedConfirm.Ask("sch.confirm.run.title", _row.Name,
             [new Muted(new TWith("sch.confirm.run.text", "name", _row.Name)), new Muted(new Written((ref Html h) => { ScheduleWords.Task(ref h, _row); return ""; })), new Muted("sch.confirm.run.note")],
             "sch.run", ScheduleWords.Path(_row.Id, "/confirm/run"), back, danger: false, icon: "play"));
     }
@@ -354,7 +354,7 @@ public sealed class ScheduleDeletePage(ReadSchedule read, DeleteSchedule delete)
     }
 
     public override void Define(PageBody page) =>
-        page.Title("sch.confirm.delete.title").AddDialog(new ConfirmDialog("sch.confirm.delete.title",
+        page.TitleOf(_row.Name).AddDialog(NamedConfirm.Ask("sch.confirm.delete.title", _row.Name,
             [new Muted(new TWith("sch.confirm.delete.text", "name", _row.Name)), new Muted("sch.confirm.delete.keeps")],
             "sch.delete", ScheduleWords.Path(_row.Id, "/confirm/delete"), ScheduleWords.Path(_row.Id), danger: true, icon: Ic.Trash));
 }

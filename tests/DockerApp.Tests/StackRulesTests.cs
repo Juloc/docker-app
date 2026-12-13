@@ -141,16 +141,14 @@ public class StackRulesTests
     [InlineData(90, 20)]
     public void The_bar_under_a_cpu_number_is_in_twentieths(double percent, int width) => Assert.Equal(width, StackRules.Bar(percent));
 
-    [Fact]
-    public void A_sheet_key_names_a_stack_or_one_of_its_containers_and_nothing_else()
-    {
-        var lines = new[] { Line("s") with { Kids = [Kid("web")] } };
-        Assert.Equal("s", StacksPage.FindSheet(lines, "s:s")!.Value.Line.Name);
-        Assert.Equal("web", StacksPage.FindSheet(lines, "c:web")!.Value.Kid!.Row.Name);
-        Assert.Null(StacksPage.FindSheet(lines, "c:nope"));
-        Assert.Null(StacksPage.FindSheet(lines, "x:s"));
-        Assert.Null(StacksPage.FindSheet(lines, null));
-    }
+    [Theory]
+    [InlineData("s:demo", "/stacks/demo")]
+    [InlineData("c:demo-web-1", "/containers/demo-web-1")]
+    [InlineData("c:../x", null)]
+    [InlineData("x:s", null)]
+    [InlineData("s:", null)]
+    [InlineData(null, null)]
+    public void An_old_sheet_address_leads_to_the_page_of_its_stack_or_container(string? key, string? expected) => Assert.Equal(expected, StacksPage.OldSheetTarget(key));
 
     [Theory]
     [InlineData("/stacks?f=running", "/stacks?f=running")]

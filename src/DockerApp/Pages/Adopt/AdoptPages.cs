@@ -91,7 +91,7 @@ public sealed class AdoptPage(ListAdoptable read) : Page
     {
         page.Title("adopt.title").Sub("adopt.sub").Back("/stacks");
         page.Add(new Notice("info", new T("adopt.intro")));
-        if (_canWrite && _list.Rows.Count > 0) page.Add(new ActionBar(null, null, new LinkButton("/adopt/all", "adopt.all", ButtonKind.Primary) { IconName = "check" }) { Pill = true });
+        if (_canWrite && _list.Rows.Count > 0) page.Add(new ActionBar(null, null, new LinkButton("/adopt/all", "adopt.all", ButtonKind.Primary) { IconName = "check" }) { Pill = true, InHeadWide = true });
         page.Add(AdoptBodies.List(_list));
     }
 }

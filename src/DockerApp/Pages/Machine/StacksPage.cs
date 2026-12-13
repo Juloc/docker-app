@@ -13,7 +13,7 @@ public sealed class StacksPage(ReadOverview read) : Page
 {
     private OverviewView _all = OverviewView.NotRead;
     private IReadOnlyList<StackLine> _shown = [];
-    private string? _chip, _query, _group, _sheet;
+    private string? _chip, _query, _group;
     private (string Verb, bool Ok, string? Job, string Name)? _ran;    // the note of an action that came back to the list (F9, F15)
     private StackLabel? _tag;
     private bool _canWrite;
@@ -62,16 +62,13 @@ public sealed class StacksPage(ReadOverview read) : Page
         return "/stacks" + (pairs.Count > 0 ? "?" + string.Join('&', pairs) : "");
     }
 
-    /// <summary>The row a sheet key names (<c>s:name</c> for a stack, <c>c:name</c> for one of its containers), or null.</summary>
-    public static (StackLine Line, StackKid? Kid)? FindSheet(IReadOnlyList<StackLine> lines, string? key)
+    /// <summary>Where an old sheet address (<c>?sheet=s:name</c> for a stack, <c>c:name</c> for a container) leads now: the page of that stack or container, or null for a word that names nothing.</summary>
+    public static string? OldSheetTarget(string? key)
     {
-        if (key is not { Length: > 2 } || key[1] != ':') return null;
+        if (key is not { Length: > 2 } || key[1] != ':' || key[0] is not ('s' or 'c')) return null;
         var name = key[2..];
-        if (key[0] == 's') return lines.FirstOrDefault(l => l.Name == name) is { } s ? (s, null) : null;
-        if (key[0] != 'c') return null;
-        foreach (var l in lines)
-            if (l.Kids?.FirstOrDefault(k => k.Row.Name == name) is { } kid) return (l, kid);
-        return null;
+        if (!EngineNames.IsPlain(name)) return null;
+        return (key[0] == 's' ? "/stacks/" : "/containers/") + Uri.EscapeDataString(name);
     }
 
     public override async ValueTask Load(PageContext c)
@@ -82,7 +79,8 @@ public sealed class StacksPage(ReadOverview read) : Page
         _group = StackRules.ParseGroup(c.Query("group"));
         _query = c.Query("q") is { Length: > 0 and <= 80 } q ? q : null;
         _open = ParseOpen(c.Query("open"));
-        _sheet = c.Query("sheet");
+        // the old address of a "..." sheet (?sheet=s:name or c:name) leads to the page of that stack or container: the row's menu replaced the sheet (C12)
+        if (OldSheetTarget(c.Query("sheet")) is { } target) { c.Redirect(target); return; }
         _ran = ReadNote(c);
         // the chips count the stacks of the word searched, whatever the chip; so the list is the counted ones cut to the chips here, and one read serves both
         var result = await c.Run(read, new StackFilter(null, _query));
@@ -92,12 +90,12 @@ public sealed class StacksPage(ReadOverview read) : Page
         _ctx = Ctx(c, Here(), _open);
     }
 
-    private string Here(string? chip = "\0", StackLabel? tag = null, bool setTag = false, bool withSheet = false, string? group = "\0")
+    private string Here(string? chip = "\0", StackLabel? tag = null, bool setTag = false, string? group = "\0")
     {
         var f = chip == "\0" ? _chip : chip;
         var t = setTag ? tag : _tag;
         var g = group == "\0" ? _group : group;
-        return Explorer.Address("/stacks", ("f", f), ("tag", t is { } l ? StackRules.TagWord(l) : null), ("group", g), ("q", _query), ("open", _open.Count > 0 ? string.Join(',', _open.Order(StringComparer.Ordinal)) : null), ("sheet", withSheet ? _sheet : null));
+        return Explorer.Address("/stacks", ("f", f), ("tag", t is { } l ? StackRules.TagWord(l) : null), ("group", g), ("q", _query), ("open", _open.Count > 0 ? string.Join(',', _open.Order(StringComparer.Ordinal)) : null));
     }
 
     public static readonly string[] Verbs = ["restart", "stop", "start", "update", "pull", "down"];
@@ -114,8 +112,7 @@ public sealed class StacksPage(ReadOverview read) : Page
         if (_shown.Count == 0) page.Add(new EmptyState(Ic.Search, "stacks.none", "stacks.none.text"));
         else page.Add(new StacksListView(StackRules.Group(_shown, _group), _ctx, _open));
         page.Add(new Raw((ref Html h) => Foot(ref h)));
-        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/install", "stacks.install", ButtonKind.Primary) { IconName = "download" }, new LinkButton("/updates/run", "stacks.updates_all", ButtonKind.Quiet) { IconName = "up" }, new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = "trash" }) { Pill = true });
-        if (FindSheet(_all.Stacks, _sheet) is { } found) page.Add(new SheetView(found.Line, found.Kid, _ctx, Here()));
+        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/install", "stacks.install", ButtonKind.Primary) { IconName = "download" }, new LinkButton("/updates/run", "stacks.updates_all", ButtonKind.Quiet) { IconName = "up" }, new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = "trash" }) { Pill = true, InHeadWide = true });
         page.Add(new LiveRows(LiveNames.StreamStackCells, _all.Strip.Total, Here()));
     }
 
@@ -136,6 +133,15 @@ public sealed class StacksPage(ReadOverview read) : Page
         if (_open.Count > 0) keep.Add(("open", string.Join(',', _open.Order(StringComparer.Ordinal))));
         new Toolbar("stacks.search", "/stacks") { SearchValue = _query ?? "", SearchPlaceholderKey = "stacks.search", Keep = keep }.Write(ref h);
         GroupLinks(ref h, "stk-group");
+        // the page's actions stand in the head on a computer (the base's bar hides itself there, ActionBar.InHeadWide); this page has a head of its own, so it writes them here
+        if (_canWrite)
+        {
+            h.Open(Tag.Span); h.Class("stk-top-acts");
+            new LinkButton("/install", "stacks.install", ButtonKind.Primary) { IconName = "download" }.Write(ref h);
+            new LinkButton("/updates/run", "stacks.updates_all", ButtonKind.Quiet) { IconName = "up" }.Write(ref h);
+            new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = "trash" }.Write(ref h);
+            h.Close(Tag.Span);
+        }
         h.Close(Tag.Div);
         // a phone has no floating bar here: the same three places as one small row under the head (CSS shows it under 640 px only)
         if (_canWrite)

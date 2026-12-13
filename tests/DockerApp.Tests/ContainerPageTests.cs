@@ -67,27 +67,28 @@ public partial class ContainerPageTests
         Assert.DoesNotContain("/panels/containers/", list);
         Assert.Contains("class=\"t-gap\"", list);                                                          // a place a row lacks is a gap, so the icons keep their places
         Assert.Contains("badge ok", list);
-        Assert.DoesNotContain("class=\"t-menu\"", list);                                                      // no menu of its own: the "..." opens the same sheet as a stack's (C3)
-        Assert.Contains("data-sheet=\"c:demo-web-1\"", list);
-        var (sheet, sheetResponse) = await GetAsync(kit, "/containers?sheet=c%3Ademo-web-1", owner.Token);
-        Assert.Equal(HttpStatusCode.OK, sheetResponse.StatusCode);
-        Assert.Contains("stk-sgrid", sheet);                                                               // the sheet of the stacks list
-        Assert.Contains("stk-facts", sheet);
-        Assert.Contains("href=\"/logs?c=demo-web-1\"", sheet);                                            // its Logs lead to the one logs view
-        Assert.Contains("name=\"do\" value=\"stop\"", sheet);                                                // the button is the confirmation, as in the list
-        Assert.DoesNotContain("stk-sgrid", (await GetAsync(kit, "/containers?sheet=c%3Anope", owner.Token)).Html);   // a name that is not shown opens no sheet
-        var (core, _) = await GetAsync(kit, "/containers?sheet=c%3Acaddy-caddy-1", owner.Token);
-        Assert.Contains("/containers/caddy-caddy-1/confirm/stop", core);                                    // the core's stop still asks first, as before
-        Assert.DoesNotContain("name=\"do\" value=\"stop\"", core);
-        var (own, _) = await GetAsync(kit, "/containers?sheet=c%3Adocker-app-app-1", owner.Token);
-        Assert.DoesNotContain("name=\"do\" value=\"stop\"", own);
-        // the actions that fit a container's state: a stopped container's start is a form of its own, a stop and a restart ask first, the core's and the app's own have none
+        Assert.DoesNotContain("class=\"t-menu\"", list);                                                      // no menu of its own: the "..." is the base's row menu, the same entries as a stack's (C12)
+        Assert.DoesNotContain("data-sheet", list);                                                           // the app's own sheet is gone
+        Assert.Contains("class=\"t-more cl-sheet\"", list);
         string Row(string name) { var i = list.IndexOf(">" + name + "<", StringComparison.Ordinal); var end = list.IndexOf("</tr>", i, StringComparison.Ordinal); return list[i..end]; }
+        Assert.Contains("href=\"/logs?c=demo-web-1\"", Row("demo-web-1"));                                    // its Logs lead to the one logs view
+        // a question opens as a dialog over the list (C2): the link names the dialog, the address is still a page
+        Assert.Matches(@"href=""/containers/caddy-caddy-1/confirm/stop""[^>]*data-dialog", Row("caddy-caddy-1"));            // only a core container's stop asks; the other stops are the button itself
+        Assert.Contains("name=\"do\" value=\"start\"", Row("shop-api-1"));                                    // the button is the confirmation, as before
+        Assert.Contains("/containers/caddy-caddy-1/confirm/stop", Row("caddy-caddy-1"));                    // the core's stop still asks first, as before
+        Assert.DoesNotContain("name=\"do\" value=\"stop\"", Row("caddy-caddy-1"));
+        Assert.DoesNotContain("name=\"do\" value=\"stop\"", Row("docker-app-app-1"));                       // the app's own container has no stop
+        Assert.DoesNotContain("/confirm/stop", Row("docker-app-app-1"));
+        // the old address of a sheet leads to the container's page; a word that names nothing leads nowhere
+        var old = await kit.Client.SendAsync(kit.Get("/containers?sheet=c%3Ademo-web-1", owner.Token), TestContext.Current.CancellationToken);
+        Assert.Equal("/containers/demo-web-1", old.Headers.Location?.OriginalString);
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(kit, "/containers?sheet=c%3A..%2Fx", owner.Token)).Response.StatusCode);
+        // the actions that fit a container's state: a stopped container's start is a form of its own, a stop and a restart ask first, the core's and the app's own have none
         Assert.Matches(@"action=""/go/[0-9a-f-]+/start""", Row("shop-api-1"));
-        Assert.Contains("/stop\"", Row("demo-db-1"));
-        Assert.Contains("/restart\"", Row("demo-db-1"));
-        Assert.DoesNotContain("/stop\"", Row("caddy-caddy-1"));
-        Assert.DoesNotContain("/stop\"", Row("docker-app-app-1"));
+        Assert.Matches(@"/go/[0-9a-f-]+/stop""", Row("demo-db-1"));
+        Assert.Matches(@"/go/[0-9a-f-]+/restart""", Row("demo-db-1"));
+        Assert.DoesNotMatch(@"/go/[0-9a-f-]+/stop""", Row("caddy-caddy-1"));
+        Assert.DoesNotMatch(@"/go/[0-9a-f-]+/stop""", Row("docker-app-app-1"));
         Assert.DoesNotContain(">bad name", list);                      // a name that is no plain name is not shown
         Assert.Contains("t-explorer", list);                              // the list is the base's explorer table (not a live region: a redraw would lose a ticked row)
 
@@ -195,6 +196,35 @@ public partial class ContainerPageTests
         var details = Docker.EngineParse.Details(System.Text.Json.JsonDocument.Parse("{\"Config\":{\"Env\":[\"A=1\",\"B=hunter2\",\"=x\",\"bad name=2\"]}}").RootElement);
         Assert.Equal(["A", "B"], details.EnvNames);
         Assert.DoesNotContain("hunter2", System.Text.Json.JsonSerializer.Serialize(details));
+    }
+
+    [Fact]
+    public async Task A_question_names_the_thing_in_its_title_and_the_links_to_it_open_a_dialog_but_every_step_still_asks_first()
+    {
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+        engine.Clear();
+
+        // C2: the title names the thing, the page is the same without script
+        foreach (var (url, name) in new[] { ("/containers/demo-web-1/confirm/stop", "demo-web-1"), ("/containers/demo-web-1/confirm/restart", "demo-web-1"), ("/stacks/demo/confirm/down", "demo"), ("/stacks/demo/confirm/forget", "demo") })
+        {
+            var (page, response) = await GetAsync(kit, url, owner.Token);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Matches(@"id=""sheet-title"">[^<]*" + System.Text.RegularExpressions.Regex.Escape(name), page);
+            Assert.Contains("action=\"" + url + "\"", page);                                          // its one button posts to this address
+        }
+        // the links to a question carry the dialog mark: in the stacks list's row menu and on the container list's menu
+        var (list, _) = await GetAsync(kit, "/stacks?open=demo", owner.Token);
+        Assert.Matches(@"href=""/stacks/demo/confirm/down""[^>]*data-dialog", list);
+        Assert.Matches(@"href=""/stacks/caddy/confirm/stop""[^>]*data-dialog", list);
+        // a post that carries no yes gets the question, not the step: a core stack's stop; down and forget are taken only at the question's own address
+        var core = await kit.Client.SendAsync(kit.Post("/stacks/caddy", owner.Token, ("do", "stop")), TestContext.Current.CancellationToken);
+        Assert.Equal("/stacks/caddy/confirm/stop", core.Headers.Location?.OriginalString);
+        foreach (var verb in new[] { "down", "forget" })           // no button of a page posts these to it: only the question's own address takes them, with its yes
+            Assert.NotEqual(HttpStatusCode.SeeOther, (await kit.Client.SendAsync(kit.Post("/stacks/demo", owner.Token, ("do", verb)), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Empty(engine.Writes());                                                                  // asking, and the dialogs, changed nothing
     }
 
     [Fact]

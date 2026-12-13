@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Switched to base 2.0.0-dev.71's parts (decisions 134 to 138): a question before a step (shut down, stop a core stack, forget, remove, delete, run a schedule) opens as a dialog over the page and names the thing; the "..." of a stack and a container is the base's row menu (no more own sheet; old `?sheet=` addresses lead to the page); the settings are one page in the app's menu with the app's areas listed under it; page actions stand in the head on a computer; a version's row opens its own page.
 - User test, the "confusing" items C1, C3, C4, C5, C7, C11 (decisions 125 to 130): a stack's page opens on an overview of what runs (Compose is its own tab); the sheet and the stack page show the same actions in the same order; a container's "..." opens the stack's sheet and its page is Settings with Logs and Terminal as links; every Logs button leads to the one logs view; the update window is edited on the Updates page; the lists lose "Check for updates" and have an Updates chip.
 - Built on base 2.0.0-dev.72 (before: 2.0.0-dev.70): a form inside a dialog posts to its own address.: the calm phone bar with one title and ⋮ (Notifications, Settings, Account, Sign out), the pill with four places and "More" as a small menu, menus that stay on screen.
 

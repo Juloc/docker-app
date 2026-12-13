@@ -69,7 +69,7 @@ public sealed class DatabasesPage(ReadDatabases read) : Page
             RowMenu = _canWrite ? Menu : null,
         });
         if (_open is { } id && _view.Databases.FirstOrDefault(r => RowIds.Of(Path(r)) == id) is { } row) page.Add(Panel(row, _canWrite));
-        if (_canWrite && _view.Configured) page.Add(new ActionBar(null, null, new LinkButton("/databases/new", "db.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true });
+        if (_canWrite && _view.Configured) page.Add(new ActionBar(null, null, new LinkButton("/databases/new", "db.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
     }
 }
 

@@ -72,7 +72,7 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
                 ? [new PostButton("/containers/" + _name, "act.unpause") { Kind = ButtonKind.Primary, Mini = false, IconName = "play", Fields = [("do", "unpause")] }, Post("stop", "act.stop", "power", ButtonKind.Quiet)]
                 : v.Row.Running
                 ? [Post("restart", "act.restart", "refresh", ButtonKind.Primary), Post("pause", "act.pause", "pause", ButtonKind.Quiet), Post("stop", "act.stop", "power", ButtonKind.Quiet)]
-                : [new PostButton("/containers/" + _name, "act.start") { Kind = ButtonKind.Primary, Mini = false, IconName = "bolt", Fields = [("do", "start")] }, new LinkButton("/containers/" + _name + "/confirm/remove", "act.remove", ButtonKind.QuietDanger) { IconName = "trash" }]) { Pill = true });
+                : [new PostButton("/containers/" + _name, "act.start") { Kind = ButtonKind.Primary, Mini = false, IconName = "bolt", Fields = [("do", "start")] }, new LinkButton("/containers/" + _name + "/confirm/remove", "act.remove", ButtonKind.QuietDanger) { IconName = "trash", Dialog = true }]) { Pill = true, InHeadWide = true });
     }
 }
 
@@ -135,16 +135,15 @@ public sealed class ContainerConfirmPage(ReadContainer read, StartAction start, 
             var loose = v.Stack == StackMath.Apps;
             if (v.Row.Running)
             {
-                page.Title("confirm.remove.title").AddDialog(new DialogCard("confirm.remove.title", back, [new Muted(new TWith("confirm.remove.container", "name", _name)), new Notice("warn", new T("confirm.remove.running"))], [],
-                    [new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left }], size: 's'));
+                page.TitleOf(_name).AddDialog(NamedConfirm.Refused("confirm.remove.title", _name, [new Muted(new TWith("confirm.remove.container", "name", _name)), new Notice("warn", new T("confirm.remove.running"))], back));
                 return;
             }
-            page.Title("confirm.remove.title").AddDialog(new ConfirmDialog("confirm.remove.title",
+            page.TitleOf(_name).AddDialog(NamedConfirm.Ask("confirm.remove.title", _name,
                 [new Muted(new TWith("confirm.remove.container", "name", _name)), loose ? new Notice("danger", new T("confirm.remove.loose")) : new Muted(new TWith("confirm.remove.stack", "stack", v.Stack)), new Muted("confirm.remove.volumes")],
                 "act.remove", action, back, danger: true, icon: Ic.Trash));
             return;
         }
-        page.Title("confirm." + _verb + ".title").AddDialog(new ConfirmDialog("confirm." + _verb + ".title", [new Muted(new TWith("confirm." + _verb + ".container", "name", _name))], "act." + _verb,
+        page.TitleOf(_name).AddDialog(NamedConfirm.Ask("confirm." + _verb + ".title", _name, [new Muted(new TWith("confirm." + _verb + ".container", "name", _name))], "act." + _verb,
             action, back, danger: _verb == "stop", icon: _verb == "stop" ? "power" : _verb == "pause" ? "pause" : Ic.Refresh));
     }
 }

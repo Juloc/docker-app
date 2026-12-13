@@ -93,13 +93,14 @@ public partial class OverviewPageTests
         Assert.Contains(">demo-web-1<", kids);
         Assert.Contains("stk-foot", kids);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/parts/stacks-list/nope", owner.Token)).Response.StatusCode);
-        var (sheet, sheetResponse) = await GetAsync(kit, "/parts/stacks-sheet?s=c%3Ademo-web-1&h=%2Fstacks", owner.Token);
-        Assert.Equal(HttpStatusCode.OK, sheetResponse.StatusCode);
-        Assert.Contains("stk-sgrid", sheet);
-        Assert.Contains("stk-facts", sheet);
-        var (sheetPage, _) = await GetAsync(kit, "/stacks?open=demo&sheet=s%3Ademo", owner.Token);
-        Assert.Contains("stk-sheet", sheetPage);                                 // without script the address names the sheet
-        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/parts/stacks-sheet?s=c%3Anope", owner.Token)).Response.StatusCode);
+        // the "..." of a row is the base's row menu (C12): no sheet part, no sheet in the address; the old address leads to the stack's page
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/parts/stacks-sheet?s=c%3Ademo-web-1&h=%2Fstacks", owner.Token)).Response.StatusCode);
+        var (menuPage, _) = await GetAsync(kit, "/stacks?open=demo", owner.Token);
+        Assert.DoesNotContain("stk-sheet", menuPage);
+        Assert.DoesNotContain("data-sheet", menuPage);
+        Assert.Contains("class=\"stk-more q-more\"", menuPage);
+        var old = await kit.Client.SendAsync(kit.Get("/stacks?open=demo&sheet=s%3Ademo", owner.Token), TestContext.Current.CancellationToken);
+        Assert.Equal("/stacks/demo", old.Headers.Location?.OriginalString);
 
         // a stack's page opens on its overview (C11): the head, its containers with their row actions, the facts; Compose is the editor's page and the old tab address leads there
         var (overview, overviewResponse) = await GetAsync(kit, "/stacks/demo", owner.Token);
@@ -133,22 +134,27 @@ public partial class OverviewPageTests
         return [.. Labels().Matches(block).Select(m => m.Groups[1].Value)];
     }
 
+    [GeneratedRegex(@"<span class=""grow"">([^<]+)</span>")]
+    private static partial Regex MenuWords();
+
     [Fact]
-    public async Task The_sheet_and_the_head_of_a_stack_show_the_same_actions_in_the_same_order()
+    public async Task The_row_menu_and_the_head_of_a_stack_show_the_same_actions_in_the_same_order()
     {
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         await LookAsync(kit);
 
-        var (sheet, _) = await GetAsync(kit, "/stacks?open=demo&sheet=s%3Ademo", owner.Token);
+        var (list, _) = await GetAsync(kit, "/stacks", owner.Token);
         var (page, _) = await GetAsync(kit, "/stacks/demo", owner.Token);
-        var inSheet = ButtonsOf(sheet, "stk-sgrid");
+        var row = list.IndexOf("data-name=\"demo\"", StringComparison.Ordinal);
+        var menu = list.IndexOf("class=\"menu\"", row, StringComparison.Ordinal);
+        var inMenu = MenuWords().Matches(list[menu..list.IndexOf("</b-menu>", menu, StringComparison.Ordinal)]).Select(m => m.Groups[1].Value).ToArray();
         var inHead = ButtonsOf(page, "stk-pa-row");
-        Assert.True(inSheet.Length > 6, "the sheet has the whole set");
-        // the page's own tabs (Compose, Env, Versions) are not repeated in its head: the rest is the sheet's set in the sheet's order
+        Assert.True(inMenu.Length > 6, "the menu has the whole set");
+        // the page's own tabs (Compose, Env, Versions) are not repeated in its head: the rest is the menu's set in the menu's order
         string[] tabs = ["Compose", "Env", "Versionen"];
-        var expected = inSheet.Where(b => !tabs.Contains(b)).ToArray();
+        var expected = inMenu.Where(b => !tabs.Contains(b)).ToArray();
         Assert.Equal(expected, inHead.Take(expected.Length).ToArray());
         Assert.DoesNotContain(inHead, b => tabs.Contains(b));
     }
@@ -161,7 +167,7 @@ public partial class OverviewPageTests
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         await LookAsync(kit);
 
-        foreach (var url in new[] { "/stacks?open=demo", "/stacks?open=demo&sheet=s%3Ademo", "/stacks?open=demo&sheet=c%3Ademo-web-1", "/stacks/demo", "/containers", "/containers/demo-web-1", "/containers/demo-web-1/terminal", "/parts/stacks-list/demo?h=%2Fstacks" })
+        foreach (var url in new[] { "/stacks?open=demo", "/stacks/demo", "/containers", "/containers/demo-web-1", "/containers/demo-web-1/terminal", "/parts/stacks-list/demo?h=%2Fstacks" })
         {
             var (html, response) = await GetAsync(kit, url, owner.Token);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
