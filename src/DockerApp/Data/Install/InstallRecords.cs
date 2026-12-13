@@ -8,7 +8,14 @@ namespace DockerApp.Install;
 /// proxy points at, whether it needs a database on the shared server, the defaults of its address, and the exceptions it needs (applied only when a person says yes). Read strictly by <see cref="CatalogFile"/>.
 /// </summary>
 public sealed record CatalogInstall(string AppId, string Label, string Image, string Compose, string Service, int Port, bool Database, string Reach, bool Protected, IReadOnlyList<StackException> Exceptions,
-    string DataVolume = "data", int DataUser = 10020);
+    string DataVolume = "data", int DataUser = 10020, IReadOnlyDictionary<string, string>? ExtraImages = null, IReadOnlyList<string>? OwnedNetworks = null)
+{
+    /// <summary>The further images of the entry by name (<c>{{image:name}}</c> in the Compose text): the name without tag or fingerprint.</summary>
+    public IReadOnlyDictionary<string, string> Images { get; } = ExtraImages ?? new Dictionary<string, string>();
+
+    /// <summary>The named, non-external networks the stack may create and own although a core or protected stack's name is their prefix (<c>owns_networks</c>).</summary>
+    public IReadOnlyList<string> OwnsNetworks { get; } = OwnedNetworks ?? [];
+}
 
 /// <summary>
 /// The link of a new app to the hub, as JulOS's store hands it over (decision 79): the hub's origin, optionally the inner address the app's container reaches it by (<c>hubInner</c>, decision 406 of the base) and the one-time code the hub made for this app's address. The code is a secret: it is written once into the app's <c>install.json</c> and nowhere else,

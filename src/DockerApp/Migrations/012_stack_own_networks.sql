@@ -1,0 +1,2 @@
+-- docker app (docs/DECISIONS.md 139): the named networks a stack that the store installed or took over may make and own (owns_networks of its catalog entry), comma separated, set only by the store's own jobs. The check reads it from here, not from the live catalog, so a hand-made or adopted stack of the same name gets nothing, and a catalog that is gone or changed does not refuse an edit or a way back.
+alter table stacks add column own_networks text not null default '';
