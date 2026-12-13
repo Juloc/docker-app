@@ -334,6 +334,8 @@ public class ComposeCheckTests
         Assert.Equal("ghcr.io/o/web:2", ComposeCheck.Images("{\"services\":{\"web\":{\"image\":\"ghcr.io/o/web:2\"},\"job\":{}}}")["web"]);
     }
 
+    private static Dictionary<string, object?> Top(string section, string key, object item) => F(("services", F()), (section, F((key, item))));
+
     private static Dictionary<string, object?> Bind(string source, string target = "/x") => F(("type", "bind"), ("source", source), ("target", target));
 
     [Fact]
@@ -347,8 +349,8 @@ public class ComposeCheckTests
         Assert.Contains("web:variable_left", Codes(Svc(F(("user", "${U}")))));
         Assert.Contains("web:variable_left", Codes(Svc(F(("container_name", "a${N}"))), allow: EveryGrant));
         Assert.Contains("web:variable_left", Codes(Svc(F(("network_mode", "${M}")))));
-        Assert.Contains("k:variable_left", Codes(F(("services", F()), ("networks", F(("k", F(("name", "n-${N}")))))))));
-        Assert.Contains("k:variable_left", Codes(F(("services", F()), ("volumes", F(("k", F(("name", "${V}"))))))));
+        Assert.Contains("k:variable_left", Codes(Top("networks", "k", F(("name", "n-${N}")))));
+        Assert.Contains("k:variable_left", Codes(Top("volumes", "k", F(("name", "${V}")))));
         Assert.Empty(Codes(Svc(F(("image", "x:${TAG}"), ("environment", F(("A", "${A}")))))));                                  // the other uses of a variable stay
     }
 
@@ -366,7 +368,8 @@ public class ComposeCheckTests
     [Fact]
     public void A_network_that_takes_the_name_of_a_shared_one_is_refused()   // GUARD-3
     {
-        var config = F(("services", F(("web", F(("image", "x:1"), ("networks", F(("proxy", F(("aliases", new[] { "school-notes-web-1" })))))))))), ("networks", F(("proxy", F(("name", "proxy"))))));
+        var web = F(("image", "x:1"), ("networks", F(("proxy", F(("aliases", new[] { "school-notes-web-1" }))))));
+        var config = F(("services", F(("web", web))), ("networks", F(("proxy", F(("name", "proxy"))))));
         var codes = Codes(config);
         Assert.Contains("proxy:network_shared_name", codes);
         Assert.Contains("web:external_network_attach", codes);
