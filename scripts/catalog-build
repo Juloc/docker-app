@@ -106,11 +106,24 @@ def build(sources, existing, net):
                 raise Refused("%s %s: store/install.json names the image %r, the sources say %r" % (aid, t, block.get("image"), image))
             install = block                              # the tags run oldest to newest: the last one that has a block wins
             d = net.digest(path, t, token)
+            # further images of the block ("images": name -> image): the version carries one digest for each, "images": name -> digest; the store runs {{image:name}} by it
+            more = {}
+            for name, other in sorted((block.get("images") or {}).items()):
+                if not isinstance(other, str) or not other.startswith("ghcr.io/") or not APP.match(name):
+                    raise Refused("%s %s: bad entry %r in the images of store/install.json (a name, and an image on ghcr.io)" % (aid, t, name))
+                other_path = other[len("ghcr.io/"):]
+                other_token = net.token(other_path)
+                if other_token is None:
+                    raise Refused("%s %s: the image %s of store/install.json is not public (not published yet?)" % (aid, t, other))
+                more[name] = net.digest(other_path, t, other_token)
             if t in known:
                 if known[t]["fingerprint"] != d:
                     raise Refused("%s %s: the registry says %s, the catalog says %s. A version never changes: refused." % (aid, t, d, known[t]["fingerprint"]))
+                for name, od in more.items():
+                    if known[t].setdefault("images", {}).setdefault(name, od) != od:
+                        raise Refused("%s %s: the image %s says %s, the catalog says %s. A version never changes: refused." % (aid, t, name, od, known[t]["images"][name]))
             else:
-                added.append({"version": t, "fingerprint": d})
+                added.append(dict({"version": t, "fingerprint": d}, **({"images": more} if more else {})))
         if install is None:
             print("%s: no tag has a store/install.json yet, skipped" % aid, file=sys.stderr)
             continue
@@ -130,6 +143,7 @@ def build(sources, existing, net):
             if v["fingerprint"] in seen:
                 raise Refused("the digest %s stands for %s %s and %s: refused" % (v["fingerprint"], a["id"], v["version"], seen[v["fingerprint"]]))
             seen[v["fingerprint"]] = "%s %s" % (a["id"], v["version"])
+        # (the digests of a version's further images are not in this list: they are other images, and may be shared by two versions of one app)
     result = dict(existing)
     result["apps"] = [apps[i] for i in ids]
     return result
@@ -148,6 +162,9 @@ class Fake:
         name = repo.split("/")[1]
         if tag == "0.1.0-dev.1" and name == "todo": return None             # an old tag that predates store/install.json
         if name == "school-notes" and tag.startswith("9"): return None
+        if name == "duo":
+            return {"label": "Duo", "image": "ghcr.io/juloc/duo", "images": {"proxy": "ghcr.io/juloc/duo-proxy"}, "owns_networks": ["duo-edge"], "exceptions": [{"kind": "port", "value": "80"}],
+                    "compose": "services:\n  duo:\n    image: {{image}}\n  p:\n    image: {{image:proxy}}\n    networks:\n      e:\n        ipv4_address: {{net:duo-edge:address:p}}\n", "service": "duo", "port": 8080, "reach": "home"}
         return {"label": name.title(), "image": "ghcr.io/juloc/" + name, "compose": "services:\n  %s:\n    image: {{image}}\n    restart: unless-stopped\n" % name,
                 "service": name, "port": 8080, "reach": "home"}
 
@@ -176,6 +193,9 @@ def selftest(out_path):
         pass
     else:
         raise SystemExit("selftest: a system mark that is not true or false was not refused")
+    duo = build({"apps": [{"id": "duo", "repo": "Juloc/duo", "image": "ghcr.io/juloc/duo"}]}, {"apps": []}, Fake())["apps"][0]
+    assert duo["install"]["owns_networks"] == ["duo-edge"] and duo["install"]["images"] == {"proxy": "ghcr.io/juloc/duo-proxy"}          # the new fields of the block pass through as they are
+    assert duo["versions"][0]["images"] == {"proxy": "sha256:" + "d" * 64}                                                              # and the further image's digest is carried per version
     kept = json.loads(json.dumps(out))
     kept["apps"][0]["versions"][0]["vetoed"] = True
     assert build(sources, kept, Fake())["apps"][0]["versions"][0]["vetoed"] is True      # what the owner set stays
