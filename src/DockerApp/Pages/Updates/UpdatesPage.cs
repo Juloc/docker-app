@@ -101,6 +101,7 @@ public sealed class UpdateAskPage(ReadUpdateAsk read, StartUpdates start) : Page
     {
         var names = Names(c);
         if (names.Count == 0 && c.Request.HasFormContentType) names = [.. (await c.Request.ReadFormAsync(c.Ct))["t"].Where(t => t is not null).Select(t => t!).Distinct()];
+        if (names.Count == 0) { c.Redirect("/updates"); return; }       // nothing named to update: back to the list instead of an error page (base decision 608)
         var result = await c.Run(read, new UpdateNow(names));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _ask = result.Value;

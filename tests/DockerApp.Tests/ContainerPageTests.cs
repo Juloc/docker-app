@@ -69,7 +69,7 @@ public partial class ContainerPageTests
         Assert.Contains("badge ok", list);
         Assert.DoesNotContain("class=\"t-menu\"", list);                                                      // no menu of its own: the "..." is the base's row menu, the same entries as a stack's (C12)
         Assert.DoesNotContain("data-sheet", list);                                                           // the app's own sheet is gone
-        Assert.Contains("class=\"t-more cl-sheet\"", list);
+        Assert.Contains("class=\"t-more row-more cl-sheet\"", list);                                        // base's row menu (top layer, phone sheet), decision 539
         string Row(string name) { var i = list.IndexOf(">" + name + "<", StringComparison.Ordinal); var end = list.IndexOf("</tr>", i, StringComparison.Ordinal); return list[i..end]; }
         Assert.Contains("href=\"/logs?c=demo-web-1\"", Row("demo-web-1"));                                    // its Logs lead to the one logs view
         // a question opens as a dialog over the list (C2): the link names the dialog, the address is still a page

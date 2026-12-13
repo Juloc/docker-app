@@ -89,7 +89,7 @@
 /install/demo/replace
 # updates (slice 6): the list (the check is kept in memory, so it shows "not checked yet" here), the question without a choice, a run that is not there, the window's settings
 /updates
-400 /updates/run
+/updates/run
 404 /updates/runs/0000000000000000000000000000000a
 /updates?edit=window
 0 /settings/updates

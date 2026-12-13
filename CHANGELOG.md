@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Opening the update question without naming a stack leads back to the updates list instead of an error page.
 - Internal: the row menu of the stacks and containers lists is the base's row menu (top layer, phone sheet), and the question dialogs take the base's `ConfirmDialog` with the thing named in the title; the app's own sheet CSS and `NamedConfirm` are gone. Same entries, guards and order.
 - Internal: the dense parts of the list and detail pages now come from base (ListRow, ValuesBox, ResultBox, HeroCard, Bars, FilterChips); the filter chips gain base's swipe hint. Three unused dense parts (status strip, load panel, look list) removed; the settings pages use base's `SettingsGroup { Save = false }`.
 - Pausing or updating a core stack (Caddy, JulOS, arr) no longer opens a question page: the button is the yes, as for any other stack (decision 149). Stopping, shutting down and removing a core stack still ask.
