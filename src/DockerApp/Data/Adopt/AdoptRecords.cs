@@ -40,11 +40,14 @@ public sealed record AdoptNote(string Code, string? Where = null);
 public sealed record Analysis(FoundProject Project, AdoptSource Source, string Compose, string Env, int EnvCount, IReadOnlyList<string> NeedValues, CheckResult? Check, IReadOnlyList<string> Blockers, IReadOnlyList<AdoptNote> Notes,
     IReadOnlyDictionary<string, string> Digests, string Kind)
 {
-    /// <summary>What the owner looked at, as one fingerprint: the adopt takes over only what still has this fingerprint (nothing is taken over unseen, DECISIONS 59).</summary>
-    public string Seen => Fingerprint(Compose, Env);
+    /// <summary>
+    /// What the owner looked at, as one fingerprint: the adopt takes over only what still has this fingerprint (nothing is taken over unseen, DECISIONS 59). It also covers the exceptions a one-click take-over would grant (decision 80), so one
+    /// that was revoked between the page and the click is never granted again unseen.
+    /// </summary>
+    public string Seen => Fingerprint(Compose, Env, Check?.Refusals.Select(f => f.Needs?.Short).OfType<string>().Distinct().Order(StringComparer.Ordinal) ?? []);
 
-    public static string Fingerprint(string compose, string env) =>
-        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(compose + "\0" + env))).ToLowerInvariant()[..32];
+    public static string Fingerprint(string compose, string env, IEnumerable<string> grants) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(compose + "\0" + env + "\0" + string.Join('\n', grants)))).ToLowerInvariant()[..32];
 
     /// <summary>Nothing blocks and no rule refuses.</summary>
     public bool CanAdopt => Blockers.Count == 0 && Check is { Ok: true };
@@ -62,8 +65,8 @@ public sealed record AdoptDetail(AdoptRow Row, string Compose, IReadOnlyList<Fin
 
 public sealed record AdoptName(string Name);
 
-/// <summary>What the owner decided on the page of a project: the kind, a note, and the fingerprint of what was shown. <see cref="WithExceptions"/>: also allow, as exceptions of this stack, everything the check refused that an exception can allow (decision 80; a person in the browser only).</summary>
-public sealed record AdoptInput(string Name, string Kind, string Note, string Seen, bool WithExceptions = false)
+/// <summary>What the owner decided on the page of a project: the kind, a note, and the fingerprint of what was shown. <see cref="WithExceptions"/>: also allow, as exceptions of this stack, everything the check refused that an exception can allow (decision 80; a person in the browser only). <see cref="MachineFresh"/>: the caller has just looked at the machine (take over all does it once for all its stacks), so it is not looked at again.</summary>
+public sealed record AdoptInput(string Name, string Kind, string Note, string Seen, bool WithExceptions = false, bool MachineFresh = false)
 {
     public Base.Core.Error? Check()
     {
@@ -82,17 +85,8 @@ public sealed record Adopted(string Name, int Version);
 /// <summary>One stack that "Take over all" would take over (decision 81): its fingerprint (what the owner is shown here), the kind, the exceptions it would be granted (short words) and how many warnings it has.</summary>
 public sealed record AdoptAllItem(string Name, string Kind, string Seen, IReadOnlyList<string> Grants, int Warnings);
 
-/// <summary>A stack that "Take over all" leaves out and why: <c>core</c>, <c>refused</c> (a rule no exception can allow, or a check that failed), <c>env_unreadable</c>, <c>file_unreadable</c> or <c>blocked</c>.</summary>
+/// <summary>A stack that "Take over all" leaves out and why: <c>core</c>, <c>refused</c> (a rule no exception can allow, or a check that failed), <c>env_unreadable</c>, <c>file_unreadable</c>, <c>needs_values</c> (a rebuilt file, or one with settings that have no value) or <c>blocked</c>.</summary>
 public sealed record AdoptAllLeft(string Name, string Reason);
 
 /// <summary>What "Take over all" would do: who is taken over and who is left out. <see cref="Error"/> is a fixed code when Docker could not be asked.</summary>
 public sealed record AdoptAllPlan(string? Error, IReadOnlyList<AdoptAllItem> Items, IReadOnlyList<AdoptAllLeft> Left);
-
-/// <summary>The fingerprints the owner was shown on the confirm page, by stack name.</summary>
-public sealed record AdoptAllInput(IReadOnlyDictionary<string, string> Seen);
-
-/// <summary>One stack's end in a take-over of all: <see cref="Code"/> is null when it was taken over, else the code of what stopped it.</summary>
-public sealed record AdoptAllOutcome(string Name, string? Code);
-
-/// <summary>The result list of a take-over of all.</summary>
-public sealed record AdoptAllDone(IReadOnlyList<AdoptAllOutcome> Outcomes);

@@ -59,9 +59,7 @@ public static partial class Rebuild
                     if (m.Kind == "volume" && m.Source is { } v && !AnonymousVolume().IsMatch(v))
                     {
                         var own = v.StartsWith(prefix, StringComparison.Ordinal) && v.Length > prefix.Length;
-                        var key = own ? v[prefix.Length..] : v;
-                        mount["source"] = key;
-                        volumes[key] ??= own ? new JsonObject { ["name"] = v } : new JsonObject { ["name"] = v, ["external"] = true };
+                        mount["source"] = Declare(volumes, own ? v[prefix.Length..] : v, v, own);
                     }
                     else if (m.Kind == "bind" && m.Source is not null) mount["source"] = m.Source;
                     mount["target"] = m.Target;
@@ -77,9 +75,7 @@ public static partial class Rebuild
                 foreach (var n in s.Networks.Where(n => n != prefix + "default").Order(StringComparer.Ordinal))
                 {
                     var isOwn = n.StartsWith(prefix, StringComparison.Ordinal) && n.Length > prefix.Length;
-                    var key = isOwn ? n[prefix.Length..] : n;
-                    own[key] = new JsonObject();
-                    networks[key] ??= isOwn ? new JsonObject { ["name"] = n } : new JsonObject { ["name"] = n, ["external"] = true };
+                    own[Declare(networks, isOwn ? n[prefix.Length..] : n, n, isOwn)] = new JsonObject();
                 }
                 if (own.Count > 0) node["networks"] = own;
             }
@@ -113,6 +109,18 @@ public static partial class Rebuild
         var yaml = new StringBuilder("# Rebuilt by the docker app from what runs (the file itself could not be read). Values of the environment are not in it.\n");
         foreach (var (key, value) in top) Emit(yaml, key, value!, 0);
         return new RebuiltFile(yaml.ToString(), top.ToJsonString(), [.. env], [.. differs]);
+    }
+
+    /// <summary>
+    /// Declares a volume or network of the real name <paramref name="name"/> under <paramref name="key"/> and returns the key to use. The own <c>app_data</c> and an external <c>data</c> both come out as <c>data</c>: the second one gets a key
+    /// of its own (<c>ext_</c> + its name), so two different ones are never one.
+    /// </summary>
+    private static string Declare(JsonObject map, string key, string name, bool own)
+    {
+        var use = key;
+        for (var i = 2; map[use] is JsonObject taken && (string?)taken["name"] != name; i++) use = "ext_" + name + (i > 2 ? "_" + i : "");
+        map[use] ??= own ? new JsonObject { ["name"] = name } : new JsonObject { ["name"] = name, ["external"] = true };
+        return use;
     }
 
     // ---- the text: a small writer for maps, lists and scalars (every string in double quotes, so no word of a value is read as YAML)

@@ -84,13 +84,17 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
         if (own.Contains(name) || name == ComposeContext.SelfStack) return Error.Conflict("protected", "The docker app does not take its own stack over.");
         if (!byPerson && StackReach.KindOf(name, docker.Protected, false) == "core") return Error.Forbidden("person_only", "Only a person can take a core stack over.");
         // a fresh look at the machine, then at the project: what is taken is what runs and what the file says now
-        try { await machine.RefreshAsync(ct); }
-        catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "Looking at the machine before a take-over failed"); }
+        if (!input.MachineFresh)
+            try { await machine.RefreshAsync(ct); }
+            catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "Looking at the machine before a take-over failed"); }
         var (look, error) = await OneAsync(name, await exceptions.GrantsAsync(tx, name, ct), ct, ownNetworks);
         if (error is not null) return Error.Conflict("docker_unavailable", "Docker cannot be asked now.");
         if (look is null) return Error.NotFound();
         if (!automatic && look.Seen != input.Seen) return Error.Conflict("changed", "The file changed since it was shown.");
         if (look.Blockers.Count > 0) return Error.Conflict("adopt_blocked", "This stack cannot be taken over now: " + string.Join(", ", look.Blockers) + ".");
+        // taken over by itself (the first edit, the store) it becomes version 1 with the settings the look has: a rebuilt file or an unreadable settings file has none, and the next roll-out would start the stack without them
+        if (automatic && (look.NeedValues.Count > 0 || look.Notes.Any(n => n.Code == "env_unreadable")))
+            return Error.Conflict("values_missing", "The settings of this stack are not known to the app, so it is not taken over by itself.");
         if (!automatic && input.WithExceptions && look.Check is { Ok: false } refused)
         {
             // decision 80: one click grants what the owner saw and takes the stack over, in this one transaction (a failure below rolls the grants back too); a refusal no exception can allow still stops it
@@ -219,6 +223,8 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
             var config = await compose.ConfigAsync(name, scratch.Paths.Compose, ct);
             if (config.Code is "unavailable" or "timeout") return (null, "compose_" + config.Code);
             if (!config.Ok) return (null, "compose_unreadable");
+            // the copy is rendered in a folder of its own: a path that came out under it was relative in the file, and would point elsewhere once the file is the app's own, so no exception could cover it
+            if (config.Output.Contains(Path.GetDirectoryName(scratch.Paths.Compose)!, StringComparison.Ordinal)) return (null, "relative_path");
             var check = ComposeCheck.Run(config.Output, context);
             return (new CheckResult([.. words, .. check.Refusals], check.Warnings, check.Allowed), null);
         }

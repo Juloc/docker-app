@@ -508,4 +508,114 @@ public partial class AdoptTests
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from stacks where name = 'notes'", ct));
         Assert.True(await rig.Db.ScalarAsync<long>("select count(*) from stack_versions v join stacks s on s.id = v.stack_id where s.name = 'notes'", ct) >= 2);
     }
+
+    // ------------------------------------------------------------------ review of 13 Dec (ADOPT-1, 2, 3, 5, 6, 10)
+
+    [Fact]
+    public void A_rebuilt_file_keeps_an_own_and_an_external_volume_and_network_of_the_same_short_name_apart()
+    {
+        var both = Service(mounts: [new MountInfo("volume", "notes_data", "/data", true), new MountInfo("volume", "data", "/other", true)], networks: ["notes_net", "net"]);
+        var top = JsonDocument.Parse(Rebuild.Build("notes", [both]).ConfigJson).RootElement;
+        var volumes = top.GetProperty("volumes");
+        Assert.Equal(2, volumes.EnumerateObject().Count());
+        var service = top.GetProperty("services").GetProperty("web");
+        var sources = service.GetProperty("volumes").EnumerateArray().Select(v => v.GetProperty("source").GetString()!).ToList();
+        Assert.Equal(["notes_data", "data"], sources.Select(k => volumes.GetProperty(k).GetProperty("name").GetString()));
+        Assert.False(volumes.GetProperty(sources[0]).TryGetProperty("external", out _));
+        Assert.True(volumes.GetProperty(sources[1]).GetProperty("external").GetBoolean());
+        var networks = top.GetProperty("networks");
+        var used = service.GetProperty("networks").EnumerateObject().Select(n => n.Name).ToList();
+        Assert.Equal(2, used.Count);
+        Assert.Equal(["net", "notes_net"], used.Select(k => networks.GetProperty(k).GetProperty("name").GetString()).Order());
+    }
+
+    [Fact]
+    public void What_the_owner_saw_covers_the_exceptions_a_one_click_take_over_would_grant()
+    {
+        var project = new FoundProject("notes", null, [], [], false);
+        Analysis Look(params Finding[] refusals) => new(project, new AdoptSource("file"), "services: {}\n", "", 0, [], new CheckResult(refusals, []), [], [], new Dictionary<string, string>(), "foreign");
+        var bind = new Finding("web", "bind_mount", new StackException("bind_mount", "/srv/a", "/a"));
+        var port = new Finding("web", "port_low", new StackException("port", "80"));
+        var one = Look(bind);
+        Assert.Equal(one.Seen, Look(bind).Seen);
+        Assert.Equal(Look(bind, port).Seen, Look(port, bind).Seen);                                           // the order of the findings is no change
+        Assert.NotEqual(one.Seen, Look(bind, port).Seen);                                                     // an exception that was revoked meanwhile shows up as one more refusal
+        Assert.NotEqual(one.Seen, Look().Seen);
+    }
+
+    [Fact]
+    public async Task A_stack_whose_settings_the_app_does_not_know_is_not_taken_over_by_itself_but_a_person_can_do_it_on_its_page()
+    {
+        await using var rig = await StartAsync();
+        var desk = rig.Kit.App.Services.GetRequiredService<AdoptDesk>();
+        var ct = TestContext.Current.CancellationToken;
+        var person = new Actor("person", "Test Owner", null);
+        async Task<Base.Core.Result<Adopted>> ByItselfAsync(string name)
+        {
+            await using var tx = await SqlTx.BeginAsync(rig.Db, ct);
+            var result = await desk.TakeOverForEditAsync(tx, person, true, name, ct);
+            if (result.Ok) await tx.CommitAsync(ct);
+            return result;
+        }
+
+        // rebuilt from what runs: the names TOKEN and MODE have no value
+        Assert.Equal("values_missing", (await ByItselfAsync("tasks")).Error!.Code);
+        // a file whose settings file cannot be read (here it is a folder)
+        File.Delete(Path.Combine(rig.Root.FullName, "notes", ".env"));
+        Directory.CreateDirectory(Path.Combine(rig.Root.FullName, "notes", ".env"));
+        Assert.Equal("values_missing", (await ByItselfAsync("notes")).Error!.Code);
+        // a file that asks for a value no settings file gives
+        Directory.Delete(Path.Combine(rig.Root.FullName, "notes", ".env"));
+        Assert.Equal("values_missing", (await ByItselfAsync("notes")).Error!.Code);
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from stacks", ct));
+        Assert.Empty(rig.Engine.Writes());
+        // the person on the page of the stack sees the names and can still take it over
+        var (html, _) = await rig.GetAsync("/adopt/tasks");
+        var (_, posted) = await rig.PostAsync("/adopt/tasks", ("kind", "foreign"), ("note", ""), ("seen", SeenField().Match(html).Groups[1].Value));
+        Assert.Equal(HttpStatusCode.SeeOther, posted.StatusCode);
+    }
+
+    [Fact]
+    public async Task Take_over_all_leaves_out_a_rebuilt_stack_and_says_why()
+    {
+        await using var rig = await StartAsync();
+        var (html, response) = await rig.GetAsync("/adopt/all");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("rebuilt, or its settings have no value", html);
+        Assert.DoesNotContain("name=\"seen_gone\"", html);
+        Assert.DoesNotContain("name=\"seen_tasks\"", html);
+        Assert.Contains("name=\"seen_notes\"", html);
+    }
+
+    [Fact]
+    public async Task A_path_in_the_file_that_is_relative_blocks_the_take_over_for_good()
+    {
+        await using var rig = await StartAsync();
+        // a stand-in for Compose that renders a relative bind source under the folder of the file it was given, as the real one does
+        var cli = rig.Compose.Cli;
+        File.Move(cli, cli + "-orig");
+        await File.WriteAllTextAsync(cli, """
+            #!/bin/sh
+            d="$(dirname "$0")"
+            for a in "$@"; do
+              [ "$prev" = "-f" ] && f="$a"
+              prev="$a"
+              [ "$a" = "config" ] && [ -n "$f" ] && grep -q relative-marker "$f" && {
+                printf '{"name":"rel","services":{"web":{"image":"registry.example.com/rel/web:1.0","volumes":[{"type":"bind","source":"%s/data","target":"/data"}]}}}' "$(dirname "$f")"; exit 0; }
+            done
+            exec "$d/docker-orig" "$@"
+            """.Replace("\r", ""), TestContext.Current.CancellationToken);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(cli, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Directory.CreateDirectory(Path.Combine(rig.Root.FullName, "rel"));
+        await File.WriteAllTextAsync(Path.Combine(rig.Root.FullName, "rel", "compose.yml"), "# relative-marker\nservices:\n  web:\n    image: registry.example.com/rel/web:1.0\n    volumes:\n      - ./data:/data\n", TestContext.Current.CancellationToken);
+        rig.Engine.AddProject("rel", "web", "running", Where("rel"));
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
+
+        var look = (await rig.Kit.App.Services.GetRequiredService<AdoptDesk>().OneAsync("rel", [], TestContext.Current.CancellationToken)).Item!;
+        Assert.Equal(["relative_path"], look.Blockers);
+        Assert.Null(look.Check);                                                                              // nothing for an exception to cover
+        var (html, _) = await rig.GetAsync("/adopt/rel");
+        Assert.Contains("relative path", html);
+        Assert.DoesNotContain("name=\"seen\"", html);
+    }
 }
