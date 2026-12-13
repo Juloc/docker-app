@@ -250,6 +250,8 @@ public sealed partial class DockerEngine : IDisposable
     /// </summary>
     public Task<EngineReply<LogTail>> RecentLogsAsync(string nameOrId, int lines, CancellationToken ct) => ReadLogsAsync(nameOrId, lines, MaxDownloadLines, MaxDownloadBytes, TimeSpan.FromSeconds(30), false, ct);
 
+    private const int MaxLogAttempts = 5;
+
     private async Task<EngineReply<LogTail>> ReadLogsAsync(string nameOrId, int lines, int maxLines, int maxBytes, TimeSpan limit, bool cached, CancellationToken ct)
     {
         if (!EngineNames.IsPlain(nameOrId) || lines < 1 || lines > maxLines) return EngineReply<LogTail>.Failed("bad_value");
@@ -262,19 +264,28 @@ public sealed partial class DockerEngine : IDisposable
             if (_logReads.Count >= LogRate) return EngineReply<LogTail>.Failed("busy");
             _logReads.Add(now);
         }
-        var query = Query(("stdout", "1"), ("stderr", "1"), ("tail", lines.ToString()), ("timestamps", "1"));
-        var raw = await SendAsync(HttpMethod.Get, "/containers/" + Uri.EscapeDataString(nameOrId) + "/logs", query, limit, maxBytes, ct, cutIsOk: true);
-        var cut = raw.Cut;
-        if (raw.Code != "ok") return EngineReply<LogTail>.Failed(raw.Code);
-        if (Judge(raw.Status) is not "ok" and var code) return EngineReply<LogTail>.Failed(code);
+        // Docker sends the requested lines oldest first, and a read over the byte cap keeps the first bytes: those are the oldest lines. So when the answer is cut, ask again for fewer lines
+        // (a little less than the lines that fitted) until the newest lines fit; the answer then says it is shortened (Cut) and holds fewer lines than were asked for.
         var found = new List<LogLine>();
-        var decoder = new LogDecoder(found.Add);
-        try
+        var cut = false;
+        for (int ask = lines, attempt = 1; ; ask = Math.Max(1, found.Count * 9 / 10), attempt++)
         {
-            decoder.Feed(raw.Body);
-            if (!cut) decoder.Finish();
+            var query = Query(("stdout", "1"), ("stderr", "1"), ("tail", ask.ToString()), ("timestamps", "1"));
+            var raw = await SendAsync(HttpMethod.Get, "/containers/" + Uri.EscapeDataString(nameOrId) + "/logs", query, limit, maxBytes, ct, cutIsOk: true);
+            if (raw.Code != "ok") return EngineReply<LogTail>.Failed(raw.Code);
+            if (Judge(raw.Status) is not "ok" and var code) return EngineReply<LogTail>.Failed(code);
+            found = [];
+            var decoder = new LogDecoder(found.Add);
+            try
+            {
+                decoder.Feed(raw.Body);
+                if (!raw.Cut) decoder.Finish();
+            }
+            catch (InvalidDataException) { return EngineReply<LogTail>.Failed("bad_answer"); }
+            if (!raw.Cut) break;
+            cut = true;
+            if (ask == 1 || attempt == MaxLogAttempts) break;
         }
-        catch (InvalidDataException) { return EngineReply<LogTail>.Failed("bad_answer"); }
         var tail = new LogTail(found.Count > lines ? found[^lines..] : found, cut);
         if (cached)
             lock (_logGate)

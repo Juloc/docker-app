@@ -99,6 +99,8 @@ public static partial class EngineParse
 
     [GeneratedRegex(@"^[0-9]{1,5}/(tcp|udp|sctp)\z")] private static partial Regex PortKey();
     [GeneratedRegex(@"^[0-9A-Fa-f:.\[\]]{1,60}\z")] private static partial Regex HostAddress();
+    /// <summary>A network mode: a plain name (host, none, bridge, a network) or <c>container:</c> / <c>service:</c> and a plain name or id. Not the name pattern alone: its colon-less shape would drop <c>container:&lt;id&gt;</c>, and the check would never see it.</summary>
+    [GeneratedRegex(@"^((container|service):)?[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z")] private static partial Regex NetworkMode();
     [GeneratedRegex(@"^[ -~\u00A0-\uFFFF]{1,400}\z")] private static partial Regex PathText();
     [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_.-]{0,99}\z")] private static partial Regex EnvName();
     [GeneratedRegex(@"^[0-9]{1,6}(ns|us|ms|s|m|h)?\z")] private static partial Regex Span();
@@ -163,7 +165,7 @@ public static partial class EngineParse
             health = new HealthCheckInfo(command.Length is > 0 and <= 200 && PathText().IsMatch(command) ? command : null, Nanos(hc, "Interval"), Nanos(hc, "Timeout"), (int)Num(hc, "Retries", 0, 1000));
         }
         string[] Caps(string name) => [.. Arr(host, name).Where(c => c.ValueKind == JsonValueKind.String).Select(c => Text(c.GetString(), Word())).Where(c => c is not null).Select(c => c!).Take(40)];
-        return new ContainerDetails(Text(Str(raw, "Created"), Stamp()), Text(Str(Obj(host, "RestartPolicy"), "Name"), Word()), Text(Str(host, "NetworkMode"), EngineNames.Pattern()), Text(Str(config, "User"), PathText()),
+        return new ContainerDetails(Text(Str(raw, "Created"), Stamp()), Text(Str(Obj(host, "RestartPolicy"), "Name"), Word()), Text(Str(host, "NetworkMode"), NetworkMode()), Text(Str(config, "User"), PathText()),
             Flag(host, "Privileged"), Caps("CapAdd"), Caps("CapDrop"), [.. networks.OrderBy(n => n.Name, StringComparer.Ordinal).Take(40)], PortMaps(raw), MountsOf(raw), [.. env.Take(300)], labels, health);
     }
 
@@ -208,7 +210,7 @@ public static partial class EngineParse
         if (Obj(Obj(container, "NetworkSettings"), "Networks") is { ValueKind: JsonValueKind.Object } nets)
             foreach (var n in nets.EnumerateObject())
                 if (Text(n.Name, EngineNames.Pattern()) is { } net) networks.Add(net);
-        var mode = Text(Str(host, "NetworkMode"), EngineNames.Pattern());
+        var mode = Text(Str(host, "NetworkMode"), NetworkMode());
         var networkMode = mode is "host" or "none" ? mode : mode is not null && (mode.StartsWith("container:", StringComparison.Ordinal) || mode.StartsWith("service:", StringComparison.Ordinal)) ? mode : null;
 
         var policy = Obj(host, "RestartPolicy");

@@ -37,7 +37,7 @@ public sealed partial class DockerAccess
     }
 
     /// <summary>
-    /// Removes an image: <c>in_use</c> when any container of the machine (a stopped one, and one the app does not show, too) was made from it; otherwise removed by its id, or, when several tags name it, one tag after the other (the last one removes the image).
+    /// Removes an image: <c>in_use</c> when any container of the machine (a stopped one, and one the app does not show, too) was made from it; otherwise removed by its id, or, when several tags name it, one tag after the other (the last one removes the image). The tags are those the image has now, not only those the caller saw.
     /// </summary>
     public async Task<EngineReply<bool>> RemoveImageAsync(string imageId, IReadOnlyList<string> tags, string shortId, Action<ActionProgress> onProgress, CancellationToken ct)
     {
@@ -52,8 +52,12 @@ public sealed partial class DockerAccess
             var gone = await _engine.RemoveImageAsync(imageId, ct);
             if (gone.Code == "conflict" && tags.Count > 1)
             {
-                gone = EngineReply<bool>.Done(true);
-                foreach (var tag in tags)
+                // The caller's tags may be minutes old (a pull can have moved a tag to another image since): only a tag the image still carries is taken off.
+                var current = await _engine.InspectImageAsync(imageId, ct);
+                var mine = current.Ok ? tags.Intersect(current.Value!.Tags).ToList() : [];
+                if (!current.Ok) gone = current.Carry<bool>();
+                else if (mine.Count > 0) gone = EngineReply<bool>.Done(true);
+                foreach (var tag in mine)
                 {
                     gone = await _engine.RemoveImageAsync(tag, ct);
                     if (!gone.Ok && gone.Code != "not_found") break;
