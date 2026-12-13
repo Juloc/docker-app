@@ -115,13 +115,13 @@ public sealed class UpdateAskPage(ReadUpdateAsk read, StartUpdates start) : Page
     public override void Define(PageBody page)
     {
         var a = _ask;
-        var rows = a.Items.Select(i => KitParts.Row(i.Refusal is null ? "upload" : "alert", i.Refusal is null ? "" : "d", new Text(i.Stack),
+        var rows = a.Items.Select(i => ListRow.Of(i.Refusal is null ? "upload" : "alert", i.Refusal is null ? "" : "d", new Text(i.Stack),
             i.Refusal is null ? new Text(string.Join(" · ", i.Candidates.Select(x => x.Service + " " + x.From + " → " + x.To)) + (i.Volumes.Count > 0 ? "" : "")) : new T("upd.refused." + i.Refusal), null, i.Refusal is not null,
             i.Refusal is null && i.Volumes.Count > 0 ? [new El(Tag.Span, new Say("upd.ask.volumes", ("n", N(i.Volumes.Count)), ("names", string.Join(", ", i.Volumes)))).Class("rm")] : null)).ToList();
         var question = new List<IComponent>
         {
             new Muted(new Say("upd.ask.text", ("n", N(a.Allowed.Count)), ("days", N(a.KeepDays)))),
-            new Card(null, KitParts.List(rows)),
+            new Card(null, new RowList(rows)),
         };
         if (a.Items.Count - a.Allowed.Count > 0) question.Add(new Notice("warn", new Say("bulk.left_out", ("n", N(a.Items.Count - a.Allowed.Count)))));
         if (a.Stopped) question.Add(new Notice("info", new T("upd.ask.stopped")));

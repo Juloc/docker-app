@@ -285,8 +285,6 @@
 .dk-edit.dk-text .textarea { min-height: 28rem; }
 .dk-svc + .dk-svc { margin-top: var(--s3); }
 
-/* the one save of a settings area is the action pill (UI-26): the card's own button stays out, Enter in a field still sends the form */
-form#settings > .form-actions { display: none; }
 /* the custom element of a dropdown is inline by default: its field then ends above the button and the next label touches it (base gap, reported) */
 b-dropdown.dd { display: block; }
 b-dropdown.dd { margin-bottom: var(--s3); }

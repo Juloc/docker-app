@@ -55,18 +55,18 @@ public static class ActionBody
         {
             body.Add(Heading(new Say("act.title.running." + job.Verb, ("target", job.Label ?? job.Target))));
             body.Add(new El(Tag.P, new T("act.running_note")).Class("page-sub"));
-            body.Add(new Card(null, KitParts.List(job.Steps.Select(Step))));
+            body.Add(new Card(null, new RowList(job.Steps.Select(Step))));
             body.Add(new Meter(job.Percent, 100) { LabelKey = "act.progress" });
-            if (job.Log.Count > 0) body.Add(KitParts.Values([.. job.Log.TakeLast(8).Select(l => KitParts.Kv(new ClockText(l.At), new Say("act.log." + Word(l.Phase) + "." + Word(l.State), ("name", l.Name))))]));
+            if (job.Log.Count > 0) body.Add(new ValuesBox([.. job.Log.TakeLast(8).Select(l => new ValueLine(new ClockText(l.At), new Say("act.log." + Word(l.Phase) + "." + Word(l.State), ("name", l.Name))))]));
             body.Add(new LinkButton("/", "act.background", ButtonKind.Tonal) { Wide = true });
             return body;
         }
         var ok = job.Succeeded;
-        body.Add(KitParts.Result(ok ? "check" : "alert", ok,
+        body.Add(new ResultBox(ok ? "check" : "alert", ok,
             new Say(ok ? "act.title.done." + job.Verb : "act.title.failed", ("target", job.Label ?? job.Target)),
             ok ? job.Freed is { } freed ? new SayBytes("act.done_cleanup", [("size", freed)], ("seconds", job.Seconds.ToString(System.Globalization.CultureInfo.InvariantCulture))) : new Say("act.done_text", ("seconds", job.Seconds.ToString(System.Globalization.CultureInfo.InvariantCulture))) : new T("act.err." + ActionPlan.Word(job.Outcome!))));
-        body.Add(new Card(null, KitParts.List(job.Steps.Where(s => s.State != StepState.Wait).Select(Step))));
-        body.Add(KitParts.Quiet(Ic.Lock, new SayAt("act.audited", "when", job.Started, ("person", job.Person))));
+        body.Add(new Card(null, new RowList(job.Steps.Where(s => s.State != StepState.Wait).Select(Step))));
+        body.Add(new QuietLine(Ic.Lock, new SayAt("act.audited", "when", job.Started, ("person", job.Person))));
         // a deletion that made a copy: it is kept for a while and puts the volume back with one click
         if (ok && job.Verb == "delete" && job.CopyId is { } copy) body.Add(new LinkButton("/copies/" + copy.ToString("N") + "/restore", "history.undo", ButtonKind.Tonal) { IconName = "left", Wide = true });
         body.Add(new LinkButton(Back(job), "act.done_button", ButtonKind.Primary) { Wide = true });
@@ -87,11 +87,11 @@ public static class ActionBody
 
     private static IComponent Heading(IComponent words) => new El(Tag.H1, words).Class("page-title");
 
-    private static El Step(StepView s)
+    private static ListRow Step(StepView s)
     {
         var (icon, key) = s.Key switch { "stop" => ("power", "act.step.stop"), "start" => ("bolt", "act.step.start"), "copy" => ("download", "act.step.copy"), "remove" => ("trash", "act.step.remove"), "restore" => ("left", "act.step.restore"), "pull" => ("download", "act.step.pull"), "create" => ("plus", "act.step.create"), "pause" => ("pause", "act.step.pause"), "unpause" => ("play", "act.step.unpause"), "images" => ("trash", "act.step.images"), "containers" => ("trash", "act.step.containers"), "cache" => ("trash", "act.step.cache"), _ => ("check-circle", "act.step.health") };
         var (badge, kind) = s.State switch { StepState.Done => ("act.state.done", "ok"), StepState.Run => ("act.state.run", "wait"), StepState.Failed => ("act.state.failed", "danger"), _ => ("act.state.wait", "no") };
         IComponent sub = s.Detail.Length > 0 ? new Text(s.Detail) : new T(s.State == StepState.Wait ? "act.waiting_for_start" : "act.step.no_names");
-        return KitParts.Row(icon, s.State == StepState.Failed ? "d" : "", new T(key), sub, null, false, null, [new Badge(badge, kind)]);
+        return ListRow.Of(icon, s.State == StepState.Failed ? "d" : "", new T(key), sub, null, false, null, [new Badge(badge, kind)]);
     }
 }

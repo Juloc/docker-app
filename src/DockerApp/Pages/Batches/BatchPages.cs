@@ -64,12 +64,12 @@ public sealed class BulkConfirmPage(ReadBulkAsk read, StartBatch start) : Page
     {
         var a = _ask!;
         var back = "/" + _kind;
-        var rows = a.Targets.Select(t => KitParts.Row(t.Refusal is null ? IconOf(a.Verb) : "alert", t.Refusal is null ? "" : "d", new Text(t.Label),
+        var rows = a.Targets.Select(t => ListRow.Of(t.Refusal is null ? IconOf(a.Verb) : "alert", t.Refusal is null ? "" : "d", new Text(t.Label),
             t.Refusal is null ? (t.Size >= 0 ? new SayBytes("confirm.kv.size_value", [("size", t.Size)]) : null) : new T("bulk.refused." + (t.Refusal is "not_found" or "protected" or "in_use" or "no_tag" ? t.Refusal : "other")), null, t.Refusal is not null)).ToList();
         var question = new List<IComponent>
         {
             new Muted(new Say("bulk.text." + a.Verb, ("n", N(a.Allowed.Count)), ("days", N(a.KeepDays)))),
-            new Card(null, KitParts.List(rows)),
+            new Card(null, new RowList(rows)),
         };
         var left = a.Targets.Count - a.Allowed.Count;
         if (left > 0) question.Add(new Notice("warn", new Say("bulk.left_out", ("n", N(left)))));
@@ -138,20 +138,20 @@ public static class BatchBody
         var body = new Sequence();
         body.Add(new El(Tag.H1, new T("bulk.verb." + b.Verb), new Text(" · "), new Counted("bulk.n_" + b.Scope, b.Items.Count)).Class("page-title"));
         body.Add(new El(Tag.P, b.Done ? new Say("batch.done_text", ("ok", N(b.Worked)), ("failed", N(b.Failed))) : new Say("batch.progress", ("done", N(b.Ended)), ("n", N(b.Items.Count)))).Class("page-sub"));
-        body.Add(new Card(null, KitParts.List(b.Items.Select(Item))));
+        body.Add(new Card(null, new RowList(b.Items.Select(Item))));
         if (!b.Done) body.Add(new Meter(b.Percent, 100) { LabelKey = "act.progress" });
-        body.Add(KitParts.Quiet(Ic.Lock, new SayAt("act.audited", "when", b.Started, ("person", b.Person))));
+        body.Add(new QuietLine(Ic.Lock, new SayAt("act.audited", "when", b.Started, ("person", b.Person))));
         body.Add(new LinkButton("/" + BulkRules.KindOf(b.Scope), "act.done_button", b.Done ? ButtonKind.Primary : ButtonKind.Tonal) { Wide = true });
         return body;
     }
 
-    private static El Item(BatchItem i)
+    private static ListRow Item(BatchItem i)
     {
         var (icon, badge, kind) = i.State switch
         {
             StepState.Done => ("check-circle", "act.state.done", "ok"), StepState.Run => ("refresh", "act.state.run", "wait"), StepState.Failed => ("alert", "act.state.failed", "danger"), _ => ("clock", "act.state.wait", "no"),
         };
         IComponent? sub = i.Code is { } code ? new T("act.err." + ActionPlan.Word(code)) : null;
-        return KitParts.Row(icon, i.State == StepState.Failed ? "d" : "", new Text(i.Label), sub, i.JobId is { } job ? "/actions/" + job : null, i.State == StepState.Failed, null, [new Badge(badge, kind)]);
+        return ListRow.Of(icon, i.State == StepState.Failed ? "d" : "", new Text(i.Label), sub, i.JobId is { } job ? "/actions/" + job : null, i.State == StepState.Failed, null, [new Badge(badge, kind)]);
     }
 }

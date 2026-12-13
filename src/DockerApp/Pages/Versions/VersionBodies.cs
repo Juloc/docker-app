@@ -84,10 +84,10 @@ internal static class VersionBodies
     public static IComponent Check(EditPreview p, string stack, bool canWrite)
     {
         var panel = new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("adopt.check"))).Class("dk-dpanel-h")).Class("panel");
-        if (p.Refusals.Count + p.Warnings.Count + p.Allowed.Count == 0) panel.Add(KitParts.Quiet("check-circle", new T("edit.check.ok")));
+        if (p.Refusals.Count + p.Warnings.Count + p.Allowed.Count == 0) panel.Add(new QuietLine("check-circle", new T("edit.check.ok")));
         else
             panel.Add(new El(Tag.Ul, [.. p.Refusals.Select(f => AdoptBodies.Finding(f, "d", canWrite ? stack : null, "edit")), .. p.Allowed.Select(f => AdoptBodies.Finding(f, "a", null)), .. p.Warnings.Select(f => AdoptBodies.Finding(f, "w", null))]).Class("mini-list").Class("ml-find"));
-        if (p.Refusals.Count > 0) panel.Add(KitParts.Quiet("alert", new T("edit.check.refused")));
+        if (p.Refusals.Count > 0) panel.Add(new QuietLine("alert", new T("edit.check.refused")));
         return panel;
     }
 
@@ -96,9 +96,9 @@ internal static class VersionBodies
     {
         var panel = new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("edit.effects"))).Class("dk-dpanel-h")).Class("panel");
         var pad = new El(Tag.Div).Class("dk-pad");
-        if (p.Changes.Count == 0) pad.Add(KitParts.Quiet("info", new T("edit.effects.no_images")));
+        if (p.Changes.Count == 0) pad.Add(new QuietLine("info", new T("edit.effects.no_images")));
         else pad.Add(new El(Tag.Ul, [.. p.Changes.Select(c => (IComponent)new El(Tag.Li, new El(Tag.B, new Text(c.Service)), new Text(" "), new El(Tag.Span, new Text((c.Old.Length == 0 ? "–" : c.Old) + " → " + c.New)).Class("mono").Class("quiet")))]).Class("mini-list"));
-        pad.Add(KitParts.Quiet(p.Guarded ? "check-circle" : "info", new T(p.Guarded ? "edit.effects.guarded" : "edit.effects.plain")));
+        pad.Add(new QuietLine(p.Guarded ? "check-circle" : "info", new T(p.Guarded ? "edit.effects.guarded" : "edit.effects.plain")));
         panel.Add(pad);
         return panel;
     }

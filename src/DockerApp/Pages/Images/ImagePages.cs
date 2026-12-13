@@ -42,11 +42,11 @@ public sealed class ImageConfirmPage(ReadImageAsk read, PullImage pull, RemoveIm
         var a = _ask!;
         var back = "/images";
         var action = "/images/" + a.Id + "/confirm/" + _verb;
-        var kv = new List<El>
+        var kv = new List<ValueLine>
         {
-            KitParts.Kv(new T("confirm.kv.image"), new Text(a.Name)),
-            KitParts.Kv(new T("confirm.kv.size"), new SayBytes("confirm.kv.size_value", [("size", a.Size)])),
-            KitParts.Kv(new T("confirm.kv.used_by"), a.UsedBy.Count == 0 ? new T("store.unused") : new Text(string.Join(", ", a.UsedBy))),
+            new ValueLine(new T("confirm.kv.image"), new Text(a.Name)),
+            new ValueLine(new T("confirm.kv.size"), new SayBytes("confirm.kv.size_value", [("size", a.Size)])),
+            new ValueLine(new T("confirm.kv.used_by"), a.UsedBy.Count == 0 ? new T("store.unused") : new Text(string.Join(", ", a.UsedBy))),
         };
         if (_verb == "pull")
         {
@@ -56,10 +56,10 @@ public sealed class ImageConfirmPage(ReadImageAsk read, PullImage pull, RemoveIm
                 page.TitleOf(a.Name).AddDialog(NamedConfirm.Refused("confirm.pull.title", a.Name, [new Notice("warn", new T("confirm.pull.no_tag"))], back));
                 return;
             }
-            page.TitleOf(a.Name).AddDialog(NamedConfirm.Ask("confirm.pull.title", tag, [new Muted(new TWith("confirm.pull.text", "name", tag)), KitParts.Values([.. kv]), new Muted("confirm.pull.keeps")], "act.pull", action, back, danger: false, icon: "download"));
+            page.TitleOf(a.Name).AddDialog(NamedConfirm.Ask("confirm.pull.title", tag, [new Muted(new TWith("confirm.pull.text", "name", tag)), new ValuesBox([.. kv]), new Muted("confirm.pull.keeps")], "act.pull", action, back, danger: false, icon: "download"));
             return;
         }
-        var question = new List<IComponent> { new Muted(new TWith("confirm.remove.image", "name", a.Name)), KitParts.Values([.. kv]) };
+        var question = new List<IComponent> { new Muted(new TWith("confirm.remove.image", "name", a.Name)), new ValuesBox([.. kv]) };
         if (a.UsedBy.Count > 0)
         {
             question.Add(new Notice("warn", new T("confirm.remove.refused.in_use")));

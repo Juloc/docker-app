@@ -123,7 +123,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
         var p = "s" + i + "_";
         var card = new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new TWith("edit.service", "name", s.Name))).Class("dk-dpanel-h")).Class("panel").Class("dk-svc");
         var body = new El(Tag.Div).Class("dk-pad").Class("stack");
-        IComponent Locked(string field) => KitParts.Quiet("lock", new TWith("edit.text_only_field", "field", field));
+        IComponent Locked(string field) => new QuietLine("lock", new TWith("edit.text_only_field", "field", field));
         body.Add(s.Image.Editable ? new FormControl(p + "image", "edit.image", Form, maxLength: 255, start: s.Image.Value).Raw().Hint("edit.image_hint") : Locked("image"));
         var standard = Rules.Contains(s.Restart.Value);
         body.Add(s.Restart.Editable && standard
@@ -174,7 +174,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
     private IComponent Review(EditPreview p)
     {
         var head = new El(Tag.Div, new El(Tag.Span, new Say("edit.diff_head", ("from", p.BaseVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("added", p.Added.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("removed", p.Removed.ToString(System.Globalization.CultureInfo.InvariantCulture))))).Class("dk-dpanel-h");
-        IComponent diff = p.Added + p.Removed == 0 ? new El(Tag.Div, KitParts.Quiet("info", new T("edit.no_change"))).Class("dk-pad") : new DiffBox(p.Diff, "edit.diff_label");
+        IComponent diff = p.Added + p.Removed == 0 ? new El(Tag.Div, new QuietLine("info", new T("edit.no_change"))).Class("dk-pad") : new DiffBox(p.Diff, "edit.diff_label");
         var main = new El(Tag.Div, new El(Tag.Section, head, diff).Class("panel").Class("table-panel"), VersionBodies.Check(p, _name, true)).Class("stack");
         var form = new List<IComponent> { new HiddenField("base", p.BaseVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)), new HiddenField("compose", p.Compose) };
         // the buttons are the pill's and name the form: put it back (the edit again) and, when the check passed, save and roll out

@@ -71,14 +71,14 @@ public sealed class CleanupPage(ReadOverview stacks, ReadCleanup read, StartClea
             new El(Tag.Li, Group(CleanupPlan.Stacked, "cleanup.stacked", v.OfStacks.Count == 0 ? new T("cleanup.nothing") : new Say("cleanup.stacked.hint", ("n", N(v.OfStacks.Count)), ("names", Names(v.OfStacks.Select(x => x.Name)))), v.StackBytes, false, v.OfStacks.Count == 0)),
             new El(Tag.Li, Group(CleanupPlan.Cache, "cleanup.cache", v.CacheBytes == 0 ? new T("cleanup.nothing") : new T("cleanup.cache.hint"), v.CacheBytes, true, v.CacheBytes == 0))).Class("list");
         var left = new El(Tag.Div,
-            new El(Tag.Section, new El(Tag.Div, KitParts.Title(new T("cleanup.groups"))).Class("card-head"), groups).Class("card").Class("pad"),
+            new El(Tag.Section, new El(Tag.Div, new BlockTitle(new T("cleanup.groups"))).Class("card-head"), groups).Class("card").Class("pad"),
             new El(Tag.Div, new El(Tag.Div, new Say("cleanup.volumes_never"), new Text(" "), new El(Tag.A, new T("cleanup.volumes_link")).Set(Attr.Href, "/volumes")).Class("notice-text")).Class("notice").Set(Attr.Role, "note")).Class("stack");
         var sum = new El(Tag.Section,
-            new El(Tag.Div, KitParts.Title(new T("cleanup.sum"))).Class("card-head"),
-            KitParts.Kv(new T("cleanup.sum.images"), new Written((ref Html h) => Fmt.Bytes(ref h, v.ImageBytes))),
-            KitParts.Kv(new T("cleanup.sum.containers"), new Written((ref Html h) => Fmt.Bytes(ref h, v.LooseBytes))),
-            KitParts.Kv(new T("cleanup.sum.cache"), new Written((ref Html h) => Fmt.Bytes(ref h, v.CacheBytes))),
-            KitParts.Kv(new El(Tag.B, new T("cleanup.sum.total")), new El(Tag.B, new Written((ref Html h) => Fmt.Bytes(ref h, v.DefaultBytes)))),
+            new El(Tag.Div, new BlockTitle(new T("cleanup.sum"))).Class("card-head"),
+            new ValueLine(new T("cleanup.sum.images"), new Written((ref Html h) => Fmt.Bytes(ref h, v.ImageBytes))),
+            new ValueLine(new T("cleanup.sum.containers"), new Written((ref Html h) => Fmt.Bytes(ref h, v.LooseBytes))),
+            new ValueLine(new T("cleanup.sum.cache"), new Written((ref Html h) => Fmt.Bytes(ref h, v.CacheBytes))),
+            new ValueLine(new El(Tag.B, new T("cleanup.sum.total")), new El(Tag.B, new Written((ref Html h) => Fmt.Bytes(ref h, v.DefaultBytes)))),
             new El(Tag.P, new T("cleanup.sum.note")).Class("muted"),
             new Button("cleanup.go", ButtonKind.Primary) { IconName = Ic.Trash, Wide = true },
             new LinkButton("/images", "common.cancel", ButtonKind.Quiet) { IconName = "x", Wide = true }).Class("card").Class("pad").Class("stack").Class("s");

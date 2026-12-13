@@ -150,24 +150,24 @@ public static class UpdatesBodies
         var w = v.Window;
         // the card of the window opens in place to edit (owner's C5): the form takes its place, with a way back
         if (editor is not null) return new El(Tag.Div, new El(Tag.Div, editor, new LinkButton("/updates", "common.cancel", ButtonKind.Quiet) { IconName = "x" }).Class("stack"), Core(v)).Class("stack");
-        var window = new El(Tag.Section, KitParts.Title(new T("upd.window")), new Sequence().Add(
-            KitParts.Kv(new T("upd.k.window"), new T(w.On ? "upd.on" : "upd.off")))).Class("card").Class("pad").Class("stack").Class("s");
+        var window = new El(Tag.Section, new BlockTitle(new T("upd.window")), new Sequence().Add(
+            new ValueLine(new T("upd.k.window"), new T(w.On ? "upd.on" : "upd.off")))).Class("card").Class("pad").Class("stack").Class("s");
         if (w.On)
         {
-            window.Add(KitParts.Kv(new T("upd.k.days"), new T("upd.day." + DayWord(w))));
-            window.Add(KitParts.Kv(new T("upd.k.time"), new Text(w.StartHour.ToString("00", CultureInfo.InvariantCulture) + ":00 – " + ((w.StartHour + w.Hours) % 24).ToString("00", CultureInfo.InvariantCulture) + ":00")));
-            if (v.NextStart is { } next) window.Add(KitParts.Kv(new T("upd.k.next"), new Moment(new DateTimeOffset(next, v.Zone.GetUtcOffset(next)))));
+            window.Add(new ValueLine(new T("upd.k.days"), new T("upd.day." + DayWord(w))));
+            window.Add(new ValueLine(new T("upd.k.time"), new Text(w.StartHour.ToString("00", CultureInfo.InvariantCulture) + ":00 – " + ((w.StartHour + w.Hours) % 24).ToString("00", CultureInfo.InvariantCulture) + ":00")));
+            if (v.NextStart is { } next) window.Add(new ValueLine(new T("upd.k.next"), new Moment(new DateTimeOffset(next, v.Zone.GetUtcOffset(next)))));
         }
-        window.Add(KitParts.Kv(new T("upd.k.checked"), v.CheckedAt is { } at ? new AgoText(at) : new T("upd.never_checked")));
-        window.Add(KitParts.Kv(new T("upd.k.before"), new T("upd.always_copy")));
-        window.Add(KitParts.Kv(new T("upd.k.after"), new T("upd.way_back")));
+        window.Add(new ValueLine(new T("upd.k.checked"), v.CheckedAt is { } at ? new AgoText(at) : new T("upd.never_checked")));
+        window.Add(new ValueLine(new T("upd.k.before"), new T("upd.always_copy")));
+        window.Add(new ValueLine(new T("upd.k.after"), new T("upd.way_back")));
         window.Add(new El(Tag.P, new T(w.On ? "upd.window_on_text" : "upd.window_off_text")).Class("field-hint"));
         if (canEdit) window.Add(new LinkButton("/updates?edit=window", "upd.change", ButtonKind.Tonal));
         return new El(Tag.Div, window, Core(v)).Class("stack");
     }
 
-    private static IComponent Core(UpdatesView v) => new El(Tag.Section, KitParts.Title(new T("upd.core")),
-        KitParts.Kv(new T("upd.k.julos"), new T(!v.JulosKnown ? "upd.julos.unknown" : v.JulosInUse ? "upd.julos.in_use" : "upd.julos.free")),
+    private static IComponent Core(UpdatesView v) => new El(Tag.Section, new BlockTitle(new T("upd.core")),
+        new ValueLine(new T("upd.k.julos"), new T(!v.JulosKnown ? "upd.julos.unknown" : v.JulosInUse ? "upd.julos.in_use" : "upd.julos.free")),
         new El(Tag.P, new T("upd.core_text")).Class("field-hint")).Class("card").Class("pad").Class("stack").Class("s");
 
     private static string DayWord(WindowSettings w) => UpdateRules.DayWords.FirstOrDefault(word => word != "all" && UpdateRules.DaysOf(word).SetEquals(w.Days)) ?? "all";
@@ -181,18 +181,18 @@ public static class UpdatesBodies
         var body = new Sequence();
         body.Add(new El(Tag.H1, new T("upd.run_title"), new Text(" · "), new Counted("upd.n_stacks", r.Items.Count)).Class("page-title"));
         body.Add(new El(Tag.P, r.Done ? new Say("upd.run_done_text", ("ok", N(r.Worked)), ("failed", N(r.Failed))) : new Say("upd.run_progress", ("done", N(r.Ended)), ("n", N(r.Items.Count)))).Class("page-sub"));
-        body.Add(new Card(null, KitParts.List(r.Items.Select(Item))));
+        body.Add(new Card(null, new RowList(r.Items.Select(Item))));
         if (!r.Done) body.Add(new Meter(r.Percent, 100) { LabelKey = "act.progress" });
-        body.Add(KitParts.Quiet(Ic.Lock, new SayAt("act.audited", "when", r.Started, ("person", r.Person))));
+        body.Add(new QuietLine(Ic.Lock, new SayAt("act.audited", "when", r.Started, ("person", r.Person))));
         body.Add(new LinkButton("/updates", "act.done_button", r.Done ? ButtonKind.Primary : ButtonKind.Tonal) { Wide = true });
         return body;
     }
 
-    private static El Item(UpdateItem i)
+    private static ListRow Item(UpdateItem i)
     {
         var (icon, tone) = i.State switch { StepState.Done => ("check-circle", ""), StepState.Run => ("refresh", "f"), StepState.Failed => ("alert", "d"), _ => ("clock", "") };
         IComponent sub = i.Code is { } code ? new T("upd.err." + (HasText(code) ? code : "other")) : new Text("");
         var steps = i.Steps.Where(s => s.State != StepState.Wait || i.State != StepState.Failed).Select(s => (IComponent)new Badge("upd.step." + s.Key, StepKind(s.State)));
-        return KitParts.Row(icon, tone, new Text(i.Label), sub, "/stacks/" + i.Stack, i.State == StepState.Failed, null, steps);
+        return ListRow.Of(icon, tone, new Text(i.Label), sub, "/stacks/" + i.Stack, i.State == StepState.Failed, null, steps);
     }
 }
