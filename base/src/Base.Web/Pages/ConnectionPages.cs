@@ -201,7 +201,7 @@ internal sealed class ConnectionsPage(ReadConnections read, SaveHubSettings save
                 messages.Connected ? new Notice("ok", new T("hubmsg.state_ready")) : new Notice("warn", new T("hubmsg.state_off")),
                 new El(Tag.P, new Say("hubmsg.waiting", ("count", messages.Waiting.ToString(System.Globalization.CultureInfo.InvariantCulture)))),
                 messages.LastCode is { } code ? new El(Tag.P, new Say("hubmsg.last", ("code", code))) : new Nothing(),
-                messages.Connected ? new Nothing() : new El(Tag.Div, new LinkButton(ConnectAskPage.Address, "hubmsg.connect", ButtonKind.Outline)).Class("form-actions")));
+                messages.Connected ? new Nothing() : new El(Tag.Div, new LinkButton(ConnectAskPage.Address, "hubmsg.connect", ButtonKind.Outline) { IconName = Ic.Link }).Class("form-actions")));
 
         if (pages is not null && !pages.Set.HasFlag(BasePageSet.Ai)) return;     // an app that is itself the AI gateway: no AI through the centre
 

@@ -170,6 +170,18 @@ class BDesk extends HTMLElement {
     frame.referrerPolicy = 'no-referrer';
     body.replaceChildren(frame);
     win.classList.add('live');
+    frame.addEventListener('load', () => this.#follow(win, frame));
+  }
+
+  // the title of a window follows the title of the page it shows (decision 508): read on every load and when the page's <title> changes; a frame of another origin cannot be read and keeps what baseDesk.title says
+  #follow(win, frame) {
+    let doc = null;
+    try { doc = frame.contentDocument; } catch { return; }
+    if (!doc) return;
+    const read = () => { const t = (doc.title ?? '').trim(); if (t && t !== win.dataset.title) this.#retitle(win, t); };
+    read();
+    const node = doc.querySelector('title');
+    if (node) new MutationObserver(read).observe(node, { childList: true, characterData: true, subtree: true });
   }
 
   // ---- order and focus ----
@@ -204,12 +216,26 @@ class BDesk extends HTMLElement {
 
   // ---- the taskbar (decision 500, D1) ----
 
-  #windowsOf(id) { return this.#all.filter((w) => w.dataset.app === id); }
+  // the windows of a taskbar entry: those of its app id, and those that show the entry's own address (a window of an own place has the id of the desk's app, not of the pinned entry; same origin, and for this server the same path or one under it)
+  #windowsOf(id) {
+    const item = [...this.querySelectorAll('.d-dock a.d-dk[data-app]')].find((a) => a.dataset.app === id && !a.hasAttribute('data-extra'));
+    return this.#all.filter((w) => w.dataset.app === id || (item && this.#shows(item, w)));
+  }
+
+  #shows(item, win) {
+    try {
+      const u = new URL(item.getAttribute('href') ?? '', location.href), v = new URL(win.dataset.href ?? '', location.href);
+      if (v.origin !== u.origin) return false;
+      if (u.origin !== location.origin) return true;
+      const base = u.pathname.replace(/\/$/, '');
+      return v.pathname === u.pathname || (base !== '' && v.pathname.startsWith(base + '/'));
+    } catch { return false; }
+  }
 
   // one icon per app: a dot when it has a window, the short bar when its window is in front, a count when it has several
   #mark(item, list, front) {
     if (list.length) item.setAttribute('data-running', ''); else item.removeAttribute('data-running');
-    if (front && front.dataset.app === item.dataset.app) item.setAttribute('data-focused', ''); else item.removeAttribute('data-focused');
+    if (front && list.includes(front)) item.setAttribute('data-focused', ''); else item.removeAttribute('data-focused');
     if (list.length > 1) item.dataset.count = String(list.length); else delete item.dataset.count;
     const name = item.getAttribute('aria-label') ?? '';
     item.title = list.length === 1 ? this.#titleOf(list[0]) || name : name;
@@ -219,17 +245,19 @@ class BDesk extends HTMLElement {
     const wins = this.#all;
     const front = wins.find((w) => w.classList.contains('focus') && this.#state(w) !== 'min');
     const room = this.querySelector('.d-dock .d-open');
-    const seen = new Set();
+    const seen = new Set(), covered = new Set();
     for (const item of this.querySelectorAll('.d-dock a.d-dk[data-app]')) {
-      const list = this.#windowsOf(item.dataset.app);
-      if (item.hasAttribute('data-extra') && !list.length) { item.remove(); continue; }
+      const extra = item.hasAttribute('data-extra');
+      const list = this.#windowsOf(item.dataset.app).filter((w) => !extra || !covered.has(w));      // a window that a pinned entry shows gives no extra icon
+      if (extra && !list.length) { item.remove(); continue; }
       this.#mark(item, list, front);
       seen.add(item.dataset.app);
+      if (!item.hasAttribute('data-extra')) for (const w of list) covered.add(w);
     }
     if (room) {
       for (const win of wins) {
         const id = win.dataset.app;
-        if (!id || seen.has(id)) continue;
+        if (!id || seen.has(id) || covered.has(win)) continue;
         seen.add(id);
         // an app that is open and not pinned: its item stands at the end of the pinned ones while a window is open (the icon is a copy of the window's own, K01: an empty item is never made)
         const a = document.createElement('a');
@@ -393,7 +421,7 @@ class BDesk extends HTMLElement {
   #deepLink(open) {
     if (matchMedia(PHONE).matches) {
       const path = this.#placeAt(open);
-      if (path) location.replace(path + (path.includes('?') ? '&' : '?') + 'nodesk=1');
+      if (path) location.replace(apart(path));      // nodesk=1 goes in the query, before a #hash (decision 509)
       return;
     }
     this.#openPlace(open, '');
@@ -541,6 +569,24 @@ class BDesk extends HTMLElement {
       else if (act.dataset.act === 'min') { this.#setState(win, 'min'); win.classList.remove('focus'); this.#next(); }
       else if (act.dataset.act === 'max') this.#toggleMax(win);
       return;
+    }
+    // the icons on the wall (decision 506): one click selects, a double-click or Enter (a click without a count) opens; without this script an icon is a plain link
+    const folder = e.target.closest('.d-icons button.tl.folder');
+    if (folder && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+      // a folder: the same select and open as an app; its own click would toggle the panel, so the two clicks of a double-click would open and shut it
+      e.preventDefault();
+      this.querySelector('.d-icons .sel')?.classList.remove('sel');
+      folder.classList.add('sel');
+      const panel = document.getElementById(folder.getAttribute('popovertarget') ?? '');
+      if (e.detail !== 1 && panel && !panel.matches(':popover-open')) panel.showPopover?.();
+      return;
+    }
+    const icon = e.target.closest('.d-icons a.tl');
+    if (!e.target.closest('.d-icons .tl')) this.querySelector('.d-icons .sel')?.classList.remove('sel');
+    if (icon && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+      this.querySelector('.d-icons .sel')?.classList.remove('sel');
+      icon.classList.add('sel');
+      if (e.detail === 1) { e.preventDefault(); return; }
     }
     const link = e.target.closest('a[data-frame]');
     if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

@@ -51,7 +51,7 @@
   --surface-4: light-dark(oklch(from var(--accent-base) 0.89 min(c, 0.02) h), oklch(from var(--accent-base) 0.38 min(c, 0.034) h));
   --text: light-dark(oklch(from var(--accent-base) 0.224 min(c, 0.02) h), oklch(from var(--accent-base) 0.95 min(c, 0.01) h));
   --text-2: light-dark(oklch(from var(--accent-base) 0.45 min(c, 0.03) h), oklch(from var(--accent-base) 0.78 min(c, 0.03) h));
-  --text-3: light-dark(oklch(from var(--accent-base) 0.66 min(c, 0.025) h), oklch(from var(--accent-base) 0.58 min(c, 0.03) h));     /* hints and what is switched off */
+  --text-3: light-dark(oklch(from var(--accent-base) 0.66 min(c, 0.025) h), oklch(from var(--accent-base) 0.68 min(c, 0.03) h));     /* hints and what is switched off; 0.68 in dark gives 4.5:1 and more on every surface (K21, it was 0.58 = 3.5:1) */
   /* NO LINES (decision 354): the old names stay so that no part breaks, and they are nothing. A thing is told from its neighbour by space and by its shadow. What needs a visible
    * track (the bar of a progress, the dots of the steps, a skeleton) uses --track. */
   --line: transparent;
@@ -149,7 +149,7 @@
   --blur: blur(20px) saturate(140%);
   --blur-bar: blur(22px) saturate(150%);
   --scrim: light-dark(oklch(from var(--accent-base) 0.2 min(c, 0.03) h / 0.26), oklch(0 0 0 / 0.55));
-  --scrim-block: light-dark(oklch(from var(--accent-base) 0.2 min(c, 0.03) h / 0.42), oklch(from var(--accent-base) calc(l * 0.55) c h / 0.6));       /* behind a blocking dialog (0.5.1): the page is locked, so it is dimmed more */
+  --scrim-block: light-dark(oklch(from var(--accent-base) 0.2 min(c, 0.03) h / 0.42), oklch(0 0 0 / 0.62));       /* behind a blocking dialog (0.5.1): the page is locked, so it is dimmed more */
   --page-bg: var(--bg);
 
   /* ---- type: Inter Tight, bundled (no other server); the sizes of the Material 3 scale ---- */

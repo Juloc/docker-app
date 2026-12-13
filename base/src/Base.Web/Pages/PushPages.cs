@@ -27,9 +27,9 @@ internal sealed class PushCard(IReadOnlyList<PushDevice> devices, bool available
     {
         public void Write(ref Html h)
         {
-            h.T("push.created", ("date", h.When(d.CreatedAt)));
+            h.T("push.created", ("date", h.StampText(d.CreatedAt)));
             h.Text(" · ");
-            if (d.LastOk is { } ok) h.T("push.delivered", ("when", h.When(ok))); else h.T("push.never_delivered");
+            if (d.LastOk is { } ok) h.T("push.delivered", ("when", h.StampText(ok))); else h.T("push.never_delivered");
         }
     }
 

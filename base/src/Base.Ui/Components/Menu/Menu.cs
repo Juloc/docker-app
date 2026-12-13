@@ -54,6 +54,13 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
     internal static void Items(ref Html h, MenuItem[] items)
     {
         h.Open(Tag.Div); h.Class("menu"u8);
+        Lines(ref h, items);
+        h.Close(Tag.Div);
+    }
+
+    /// <summary>The lines alone, with no panel round them (the bar's "⋮" has a panel of its own and starts with the page's lines).</summary>
+    internal static void Lines(ref Html h, MenuItem[] items)
+    {
         for (var i = 0; i < items.Length; i++)
         {
             ref readonly var it = ref items[i];
@@ -76,7 +83,6 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
                     break;
             }
         }
-        h.Close(Tag.Div);
     }
 
     private static void Look(ref Html h, in MenuItem it) { h.Class("menu-item"u8); if (it.Danger) h.Class("danger"u8); }

@@ -319,7 +319,7 @@ internal sealed class PersonHistoryPage(ReadPerson read, ReadPersonWithHistory r
             else if (h.Texts.Has(key)) h.T(key);
             else h.Text(e.Event);
         }),
-        new("history.when", static (ref Html h, AuditEntry e) => h.Moment(e.At)),
+        new("history.when", static (ref Html h, AuditEntry e) => h.Stamp(e.At)),
         new("history.from", static (ref Html h, AuditEntry e) => { if (e.Ip is not null) h.Text(e.Ip); }) { From = ColumnFrom.M },
     ];
 

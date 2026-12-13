@@ -58,6 +58,15 @@ public static class FormatWriters
         h.Close(Tag.Time);
     }
 
+    /// <summary>A moment in the family's one way (decision 522), as a <c>&lt;time&gt;</c>: <c>2 Dec 2026, 17:37</c>, <c>today 17:37</c>, <c>yesterday 17:37</c> (German <c>2. Dez. 2026, 17:37</c>, <c>heute 17:37</c>, <c>gestern 17:37</c>). <see cref="At"/> is the numeric form.</summary>
+    public static void Stamp(this ref Html h, DateTimeOffset at)
+    {
+        OpenTime(ref h, at, false);
+        Span<char> b = stackalloc char[Format.BufferSize];
+        h.Text(b[..Format.Stamp(b, at, h.Context.Now, h.Context.Zone, h.Texts.Format)]);
+        h.Close(Tag.Time);
+    }
+
     /// <summary>The date alone, as a <c>&lt;time&gt;</c>.</summary>
     public static void On(this ref Html h, DateTimeOffset at)
     {

@@ -45,6 +45,13 @@ public sealed class FormatSpec
     public string ShortDate { get; init; } = "{wd} {d} {mon}";
     /// <summary>The short date of another year: the same with <c>{yyyy}</c>.</summary>
     public string ShortDateYear { get; init; } = "{wd} {d} {mon} {yyyy}";
+    /// <summary>A date for a chart's axis: the short date without the weekday, <c>{d}</c> and <c>{mon}</c>.</summary>
+    public string Axis { get; init; } = "{d} {mon}";
+    /// <summary>A moment (decision 522): <c>{d}</c>, <c>{mon}</c>, <c>{yyyy}</c> and <c>{t}</c> (the clock, <c>17:37</c>); the year is always there.</summary>
+    public string Stamp { get; init; } = "{d} {mon} {yyyy}, {t}";
+    /// <summary>A moment of today and one of yesterday: only <c>{t}</c> and the word.</summary>
+    public string StampToday { get; init; } = "today {t}";
+    public string StampYesterday { get; init; } = "yesterday {t}";
 
     private static string Of(TextSet set, string key, string fallback) => set.TryGet(key, out var bytes) ? Encoding.UTF8.GetString(bytes) : fallback;
 
@@ -63,6 +70,10 @@ public sealed class FormatSpec
             Months = Enumerable.Range(1, 12).Select(i => Of(set, "fmt.month." + i, d.Months[i - 1])).ToArray(),
             ShortDate = Of(set, "fmt.short", d.ShortDate),
             ShortDateYear = Of(set, "fmt.short_year", d.ShortDateYear),
+            Axis = Of(set, "fmt.axis", d.Axis),
+            Stamp = Of(set, "fmt.stamp", d.Stamp),
+            StampToday = Of(set, "fmt.stamp_today", d.StampToday),
+            StampYesterday = Of(set, "fmt.stamp_yesterday", d.StampYesterday),
         };
     }
 }
@@ -235,6 +246,43 @@ public static class Format
     /// <summary>The short date of a moment in the zone; the year is left out when it is the year of <paramref name="now"/> in that zone.</summary>
     public static int ShortDate(Span<char> dest, DateTimeOffset at, DateTimeOffset now, TimeZoneInfo zone, FormatSpec s) =>
         ShortDate(dest, DateOnly.FromDateTime(In(at, zone).DateTime), DateOnly.FromDateTime(In(now, zone).DateTime), s);
+
+    /// <summary>Fills a pattern of <c>{wd}</c>, <c>{d}</c>, <c>{mon}</c>, <c>{yyyy}</c> and <c>{t}</c> (the clock) for a local moment.</summary>
+    private static int Fill(Span<char> dest, string text, DateTime local, FormatSpec s, string name)
+    {
+        var pattern = text.AsSpan();
+        var n = 0;
+        while (!pattern.IsEmpty)
+        {
+            var open = pattern.IndexOf('{');
+            var close = open < 0 ? -1 : pattern[open..].IndexOf('}');
+            if (open < 0 || close < 0) { pattern.CopyTo(dest[n..]); return n + pattern.Length; }
+            pattern[..open].CopyTo(dest[n..]); n += open;
+            var token = pattern.Slice(open + 1, close - 1);
+            if (token.SequenceEqual("wd")) { var w = s.Weekdays[((int)local.DayOfWeek + 6) % 7]; w.CopyTo(dest[n..]); n += w.Length; }
+            else if (token.SequenceEqual("mon")) { var m = s.Months[local.Month - 1]; m.CopyTo(dest[n..]); n += m.Length; }
+            else if (token.SequenceEqual("d")) { local.Day.TryFormat(dest[n..], out var w, default, CultureInfo.InvariantCulture); n += w; }
+            else if (token.SequenceEqual("yyyy")) { local.Year.TryFormat(dest[n..], out var w, "0000", CultureInfo.InvariantCulture); n += w; }
+            else if (token.SequenceEqual("t")) { Two(dest, ref n, local.Hour); dest[n++] = ':'; Two(dest, ref n, local.Minute); }
+            else throw new InvalidOperationException($"The text {name} has the place '{{{token}}}', which is not one of wd, d, mon, yyyy and t.");
+            pattern = pattern[(open + close + 1)..];
+        }
+        return n;
+    }
+
+    /// <summary>A date for a chart's axis (<c>19 Oct</c>, German <c>19. Okt.</c>): the short date without the weekday (decision 522).</summary>
+    public static int Axis(Span<char> dest, DateOnly date, FormatSpec s) => Fill(dest, s.Axis, date.ToDateTime(TimeOnly.MinValue), s, "fmt.axis");
+
+    /// <summary>
+    /// A moment as the family writes it (decision 522): <c>2 Dec 2026, 17:37</c> (German <c>2. Dez. 2026, 17:37</c>), and near now only the word and the clock: <c>today 17:37</c> (<c>heute 17:37</c>),
+    /// <c>yesterday 17:37</c> (<c>gestern 17:37</c>). A date alone in a list is <see cref="ShortDate(Span{char}, DateTimeOffset, DateTimeOffset, TimeZoneInfo, FormatSpec)"/>.
+    /// </summary>
+    public static int Stamp(Span<char> dest, DateTimeOffset at, DateTimeOffset now, TimeZoneInfo zone, FormatSpec s)
+    {
+        var diff = DayDiff(at, now, zone);
+        var local = In(at, zone).DateTime;
+        return diff == 0 ? Fill(dest, s.StampToday, local, s, "fmt.stamp_today") : diff == -1 ? Fill(dest, s.StampYesterday, local, s, "fmt.stamp_yesterday") : Fill(dest, s.Stamp, local, s, "fmt.stamp");
+    }
 
     /// <summary>The time of day on a 24 hour clock in the zone: <c>14:05</c>.</summary>
     public static int Clock(Span<char> dest, DateTimeOffset at, TimeZoneInfo zone)

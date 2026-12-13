@@ -1,3 +1,9 @@
+// A visit that landed with ?nodesk=1 (the desk led it here, decision 503): the mark is taken out of the address, the rest stays, so a copied address or a reload is the plain page (decision 509).
+{
+  const u = new URL(location.href);
+  if (u.searchParams.has('nodesk')) { u.searchParams.delete('nodesk'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
+}
+
 // The slider (class "rng", FormSlider): keeps --p, the share of the knob in percent, which the stylesheet paints as the filled part of the bar (CODE-06, no build). Without this script the slider
 // works and posts as any range input; only its bar stays the soft track. One listener on the document, so a slider the page adds later is kept too.
 const share = (input) => {

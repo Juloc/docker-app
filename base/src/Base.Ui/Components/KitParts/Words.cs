@@ -22,7 +22,7 @@ public sealed class ClockText(DateTimeOffset at) : IComponent
 /// <summary>A moment as date and time of day, in the person's language and zone.</summary>
 public sealed class Moment(DateTimeOffset at) : IComponent
 {
-    public void Write(ref Html h) => h.At(at);
+    public void Write(ref Html h) => h.Stamp(at);
 }
 
 /// <summary>A count with its noun from the texts (<c>key.one</c> and <c>key.other</c>): "1 container", "3 containers".</summary>

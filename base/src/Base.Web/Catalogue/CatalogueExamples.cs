@@ -222,7 +222,7 @@ internal static partial class CatalogueExamples
                 if (r.Done) Badge.Write(ref h, "catalog.badge.done", "ok");
                 else Badge.Write(ref h, "catalog.badge.open", "");
             }),
-            new("catalog.table.created", static (ref Html h, Row r) => h.Moment(r.At)) { From = ColumnFrom.M },
+            new("catalog.table.created", static (ref Html h, Row r) => h.Stamp(r.At)) { From = ColumnFrom.M },
         ];
         return new Table<Row>(Rows, columns, "catalog.empty.title")
         {
@@ -498,7 +498,7 @@ internal static partial class CatalogueExamples
 
     // ---- Dialogs ----
 
-    [Example("Dialogs", "Dialog page", "A dialog is a page of its own address: head, body and foot. Delete stands bottom left, cancel and the main action bottom right; a button outside the form names it with FormId, and a secondary one may send the form to an address of its own (FormAction; the form's token travels with it). On a phone the foot is fixed (held here). A link to a dialog page marked Dialog = true (LinkButton, MenuItem.Link(dialog: true), TableSelection.Dialog) opens this card as a modal dialog over the page with script, and the form posts by fetch; without script it is a page (decision 483). Delete is a danger button set apart at the left of the one-row foot (decision 490).", typeof(DialogCard))]
+    [Example("Dialogs", "Dialog page", "A dialog is a page of its own address: head, body and foot. Delete stands bottom left, cancel and the main action bottom right; a button outside the form names it with FormId, and a secondary one may send the form to an address of its own (FormAction; the form's token travels with it). On a phone the foot is fixed (held here). A link to a dialog page marked Dialog = true (LinkButton, MenuItem.Link(dialog: true), TableSelection.Dialog) opens this card as a modal dialog over the page with script, and the form posts by fetch; without script it is a page (decision 483). Delete is a danger button set apart at the left of the one-row foot (decision 490). A dialog's form id is made unique by the host; prefer ids of your own.", typeof(DialogCard))]
     private static IComponent DialogExample()
     {
         // show
@@ -515,7 +515,7 @@ internal static partial class CatalogueExamples
     private static IComponent ConfirmExample()
     {
         // show
-        return new Confirm("catalog.confirm.off_title", "catalog.confirm.off_question", "name", "Groceries <weekly>", "catalog.confirm.off", "/base/catalog", "/base/catalog") { IconName = Ic.XCircle };
+        return new Confirm("catalog.confirm.off_title", "catalog.confirm.off_question", "name", "Groceries (weekly)", "catalog.confirm.off", "/base/catalog", "/base/catalog") { IconName = Ic.XCircle };
         // a delete names the bin: new Confirm(..., "common.delete", action, back) { IconName = Ic.Trash }
         // end
     }
@@ -525,7 +525,7 @@ internal static partial class CatalogueExamples
     {
         // show
         return new ConfirmDialog("catalog.confirm.off_title",
-            [new Muted(new El(Tag.Strong, new Text("Groceries <weekly>"))), new Muted("catalog.confirm.off_question2")],
+            [new Muted(new El(Tag.Strong, new Text("Groceries (weekly)"))), new Muted("catalog.confirm.off_question2")],
             "catalog.confirm.off", "/base/catalog", "/base/catalog", danger: true, icon: Ic.XCircle) { Id = "confirm-dialog-form" };
         // end
     }
@@ -596,7 +596,7 @@ internal static partial class CatalogueExamples
         Column<Row>[] columns =
         [
             new("catalog.table.name", static (ref Html h, Row r) => h.Text(r.Title)) { Link = static (ref Html h, Row r) => h.SetUrl(Attr.Href, "/items/", r.Id) },
-            new("catalog.table.created", static (ref Html h, Row r) => h.Moment(r.At)) { From = ColumnFrom.M },
+            new("catalog.table.created", static (ref Html h, Row r) => h.Stamp(r.At)) { From = ColumnFrom.M },
         ];
         return new Table<Row>(Rows, columns, "catalog.empty.title")
         {

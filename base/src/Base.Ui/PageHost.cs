@@ -186,10 +186,17 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         if (info.NeverFramed) ctx.Items.Remove(Base.Service.SecurityHeaders.FrameKey);
         if (isWidget) ctx.Items[Base.Service.SecurityHeaders.WidgetPageKey] = true;
         // a place of an app whose desk shows its places as windows may be framed by its own origin (decision 502); never the desk itself (it names the workspace), a page that is never framed, a part
-        if (!isPart && !info.NeverFramed && !info.IsWorkspace && OwnPlaces(ctx)) ctx.Items[Base.Service.SecurityHeaders.OwnPlaceKey] = true;
+        if (!isPart && !info.NeverFramed && !info.IsWorkspace && OwnPlaces(ctx)) { ctx.Items[Base.Service.SecurityHeaders.OwnPlaceKey] = true; ctx.Response.Headers.Append("Vary", "Sec-Fetch-Dest, Sec-Fetch-Site"); }       // the page differs in a window of the desk (decision 507)
         if (info.StyleNonce) ctx.Items[Base.Service.SecurityHeaders.StyleNonceKey] = Base.Service.SecurityHeaders.NewStyleNonce();
         Base.Service.SecurityHeaders.Apply(ctx);
     }
+
+    /// <summary>
+    /// Whether the page is shown in a window of the desk of its own app (decision 507): the app's desk shows its places as windows (<c>OwnPlaces</c>) and the browser says the page is in a frame of the same origin. Such a page has no navigation of places.
+    /// </summary>
+    internal static bool InDeskWindow(HttpContext ctx) =>
+        OwnPlaces(ctx) && ctx.Request.Headers.TryGetValue("Sec-Fetch-Dest", out var dest) && dest.ToString() == "iframe"
+        && ctx.Request.Headers.TryGetValue("Sec-Fetch-Site", out var site) && site.ToString() == "same-origin";
 
     private static bool OwnPlaces(HttpContext ctx) => ctx.RequestServices.GetService<DeskFrames>() is { OwnPlaces: true };
 
@@ -508,7 +515,9 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         var here = RequestChecks.LocalOrNull(ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent()) ?? "/";
         if (body.IsBare)
         {
-            // a widget: the tile's content and nothing around it (SHELL-04); the stylesheet makes the page transparent
+            // a widget: the tile's content and nothing around it (SHELL-04); the stylesheet makes the page transparent. Opened at its own address a part is still a page (PAGE-01): a heading nobody sees
+            // (the widget's title, else the app's name) and the title of the document, so a screen reader and a tab say what it is
+            b.Open(Tag.H1); b.Class("sr-only"u8); if (body.TitleKey is not null) b.T(body.TitleKey); else if (body.TitleText is not null) b.Text(body.TitleText); else b.Text(shell?.AppName ?? ""); b.Close(Tag.H1);
             foreach (var c in body.Children) c.Write(ref b);
         }
         else if (body.IsDoor)
@@ -532,10 +541,11 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         {
             // the frame of every page of a signed-in person (SHELL-01): it reads nothing, everything it shows came with the caller
             var path = ctx.Request.Path.ToString();
-            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.TitleKey, body.TitleText, body.Badges, body.TopSlot);
+            var inDesk = InDeskWindow(ctx);
+            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.TitleKey, body.TitleText, body.Badges, body.TopSlot, body.HeadMenuItems, inDesk: inDesk);
             Hint.Of(hint).Write(ref b);
             // the way back is ONE, top left (UI-13): the page's own, or under the settings the settings (decision 488)
-            if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, body.BackHref ?? ShellFrame.SettingsBack(shell, path), body.ActionList, HeadWide(body)).Write(ref b);
+            if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, body.BackHref ?? ShellFrame.SettingsBack(shell, path), body.ActionList, HeadWide(body), body.KeepsTitle).Write(ref b);
             b.Open(Tag.Div); b.Class("page"u8); b.Class(body.LayoutClasses);
             // the action bars of the page do not stay in the page: the pill of the frame carries them (a phone: "+" and "⋯"; wide: the floating bar)
             List<ActionBar>? bars = null;
@@ -546,7 +556,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                 else c.Write(ref b);
             }
             b.Close(Tag.Div);
-            ShellFrame.End(ref b, shell, scope, caller, path, here, body.Badges, bars);
+            ShellFrame.End(ref b, shell, scope, caller, path, here, body.Badges, bars, inDesk: inDesk);
         }
         else
         {

@@ -103,6 +103,10 @@ class BTable extends HTMLElement {
       if (!slot) continue;
       const copy = tpl.content.cloneNode(true);
       for (const el of copy.querySelectorAll('*')) for (const a of el.attributes) if (a.value.includes('{id}')) a.value = a.value.replaceAll('{id}', row.dataset.id);
+      // the sheet a phone shows says whose menu it is: the row's title as a quiet first line (the stylesheet shows it only there, round 2b)
+      const name = row.querySelector('td.c-title .t-text')?.textContent.trim();
+      const panel = copy.querySelector('.menu');
+      if (name && panel) { const label = document.createElement('div'); label.className = 'menu-label menu-row-name'; label.textContent = name; panel.prepend(label); }
       slot.append(copy);
     }
   }

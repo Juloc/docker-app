@@ -172,8 +172,9 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         foreach (var app in listed) shown.Add(DeskFrames.Framable(app.Href, origins) ? app with { Frame = true } : app);
         var byId = new Dictionary<string, AppEntry>(StringComparer.Ordinal);
         foreach (var app in shown) byId.TryAdd(app.Id, app);
+        // the taskbar: the pinned apps, on a new desk the first four, the same rule as the phone's row (Launcher.DockIds)
         var pinned = new List<AppEntry>();
-        foreach (var id in state.Pinned) if (byId.TryGetValue(id, out var app)) pinned.Add(app);
+        foreach (var id in Launcher.DockIds(state, shown, byId)) pinned.Add(byId[id]);
 
         // without script (PAGE-01, decision 505) the page names itself, and the apps are a plain list of links: the heading is the page's title (written by the page host), this is the list
         h.Open(Tag.Nav); h.Class("sr-only"u8); h.AttrT(Attr.AriaLabel, "grid.apps");
@@ -200,6 +201,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
             WidgetTiles.WriteAll(ref h, tiles, origins, action);
             h.Close(Tag.BWidgets);
         }
+        WriteIcons(ref h, shown, byId);
         foreach (var window in Windows) window.Write(ref h, DeskFrames.Framable(window.Href, origins) || (places && window.App.Id == Places!.Id && RequestChecks.IsLocalPath(window.Href)));
         h.Close(Tag.Main);
         new DeskDock(pinned, action) { Tray = new Inline((ref Html t) => WriteTray(ref t, caller, NoticeCount > 0 ? NoticeCount : caller.Unread)) }.Write(ref h);
@@ -218,6 +220,21 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         NotifyHost.Write(ref h);
         ShellFrame.PersonMenu(ref h, info, scope, caller, next, "d-menu");
         ZoneReporter.Write(ref h, caller);
+    }
+
+    /// <summary>
+    /// The icons on the wall (decision 506, pattern D1): the person's grid, the same tiles and folders as the phone's home screen, as a column from the top left that flows into the next one. They stand under the windows and beside the widgets (<c>.d-icons</c>);
+    /// the work area ends above the taskbar. Plain links and popovers: without script a click opens (a folder opens its panel); the script adds select and double-click.
+    /// </summary>
+    private void WriteIcons(ref Html h, List<AppEntry> shown, Dictionary<string, AppEntry> byId)
+    {
+        var (ids, folders) = Launcher.HomeSet(state, shown, byId, action, "dw-");
+        if (ids.Count == 0 && folders.Count == 0) return;
+        h.Open(Tag.Nav); h.Class("d-icons"u8); h.AttrT(Attr.AriaLabel, "grid.apps");
+        foreach (var id in ids) DeskTiles.Write(ref h, byId[id], state, action, false);
+        foreach (var folder in folders) folder.WriteButton(ref h);
+        h.Close(Tag.Nav);
+        foreach (var folder in folders) folder.WritePanel(ref h);
     }
 
     private static readonly Attr DataSwitch = Attr.Data("switch");

@@ -83,7 +83,7 @@ public sealed class AttachmentMeta(AttachmentEntry file) : IComponent
     {
         h.Bytes(file.Size);
         h.Text(" · ");
-        h.Moment(file.CreatedAt);
+        h.Stamp(file.CreatedAt);
         if (file.Links > 0) { h.Text(" · "); h.T("files.shared"); }
     }
 }

@@ -77,18 +77,9 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
 
         // the home screen (decision 467, 469): the favourites that are in no folder, else every app that is in none, and the person's folders after them; a person who has chosen nothing yet does not find an empty screen.
         // The pinned apps stand in the dock, else the first four. What is shown is what a first arrangement makes the favourites (HomeArrange).
-        var inFolder = new HashSet<string>(StringComparer.Ordinal);
-        var folders = new List<(int N, string Name, List<AppEntry> Apps)>();
-        for (var i = 0; i < state.Folders.Count; i++)
-        {
-            var list = state.Folders[i].Apps.Where(byId.ContainsKey).Select(id => byId[id]).DistinctBy(a => a.Id).ToList();
-            if (list.Count >= 2) { folders.Add((i, state.Folders[i].Name, list)); foreach (var a in list) inFolder.Add(a.Id); }
-        }
-        var favourites = state.Favourites.Where(id => byId.ContainsKey(id) && !inFolder.Contains(id)).Distinct(StringComparer.Ordinal).ToList();
-        var shown = state.Favourites.Count > 0 || state.Arranged ? favourites : [.. apps.Select(a => a.Id).Distinct(StringComparer.Ordinal).Where(id => !inFolder.Contains(id))];
+        var (shown, made) = HomeSet(state, apps, byId, action);
         h.Open(Tag.Div); h.Class("tiles"u8); h.Class("l-fav"u8);
         foreach (var id in shown) DeskTiles.Write(ref h, byId[id], state, action, true, true, shown);
-        var made = folders.Select(f => new AppFolder("h-" + f.N.ToString(CultureInfo.InvariantCulture), f.Name, f.Apps) { AllApps = apps, Action = action }).ToList();
         foreach (var folder in made) folder.WriteButton(ref h);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
@@ -101,9 +92,7 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
         h.Close(Tag.Div);
 
         h.Open(Tag.Div); h.Class("l-dock"u8);
-        var dock = state.Pinned.Where(byId.ContainsKey).Take(HomeDock).ToList();
-        if (dock.Count == 0 && !state.Arranged) dock = apps.Select(a => a.Id).Distinct(StringComparer.Ordinal).Take(HomeDock).ToList();
-        foreach (var id in dock) DeskTiles.Write(ref h, byId[id], state, action, true, true);
+        foreach (var id in DockIds(state, apps, byId)) DeskTiles.Write(ref h, byId[id], state, action, true, true);
         h.Close(Tag.Div);
 
         // the strip at the bottom edge: a swipe up from it opens the open apps (Switch.js); the button of the recents does the same for a person who does not swipe
@@ -132,6 +121,32 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
     }
 
     private const int HomeDock = 4;
+
+    /// <summary>The apps of the dock (the phone's row, the PC's taskbar), the one rule: the pinned apps, else, for a person who has not arranged anything, the first four. Shared, so the two never differ.</summary>
+    internal static List<string> DockIds(DeskState state, IReadOnlyList<AppEntry> apps, IReadOnlyDictionary<string, AppEntry> byId)
+    {
+        var dock = state.Pinned.Where(byId.ContainsKey).Take(HomeDock).ToList();
+        if (dock.Count == 0 && !state.Arranged) dock = apps.Select(a => a.Id).Distinct(StringComparer.Ordinal).Take(HomeDock).ToList();
+        return dock;
+    }
+
+    /// <summary>
+    /// The person's grid (decisions 467, 469): the favourites that are in no folder, else every app that is in none, and the person's folders after them. The phone's home screen and the PC's desktop icons (decision 506) show this one set.
+    /// </summary>
+    internal static (List<string> Shown, List<AppFolder> Folders) HomeSet(DeskState state, IReadOnlyList<AppEntry> apps, IReadOnlyDictionary<string, AppEntry> byId, string action, string prefix = "h-")
+    {
+        var inFolder = new HashSet<string>(StringComparer.Ordinal);
+        var folders = new List<(int N, string Name, List<AppEntry> Apps)>();
+        for (var i = 0; i < state.Folders.Count; i++)
+        {
+            var list = state.Folders[i].Apps.Where(byId.ContainsKey).Select(id => byId[id]).DistinctBy(a => a.Id).ToList();
+            if (list.Count >= 2) { folders.Add((i, state.Folders[i].Name, list)); foreach (var a in list) inFolder.Add(a.Id); }
+        }
+        var favourites = state.Favourites.Where(id => byId.ContainsKey(id) && !inFolder.Contains(id)).Distinct(StringComparer.Ordinal).ToList();
+        var shown = state.Favourites.Count > 0 || state.Arranged ? favourites : [.. apps.Select(a => a.Id).Distinct(StringComparer.Ordinal).Where(id => !inFolder.Contains(id))];
+        var made = folders.Select(f => new AppFolder(prefix + f.N.ToString(CultureInfo.InvariantCulture), f.Name, f.Apps) { AllApps = apps, Action = action }).ToList();
+        return (shown, made);
+    }
     private static readonly Attr DataSave = Attr.Data("save"), DataFolderName = Attr.Data("folder-name"), DataPicked = Attr.Data("picked"), DataMoved = Attr.Data("moved");
 
     /// <summary>What the script needs of the page: where to save (<c>POST /api/desk</c>; none in the catalogue's demo) and the words it says, in the language of the page (I18N-01).</summary>

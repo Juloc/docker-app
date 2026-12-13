@@ -25,21 +25,9 @@ public static class DayLabel
         if (diff == 0) { h.T("day.today"); return; }
         if (diff == -1) { h.T("day.yesterday"); return; }
         if (diff == 1) { h.T("day.tomorrow"); return; }
-        var pattern = Encoding.UTF8.GetString(h.Texts.Get(day.Year == today.Year ? "day.format" : "day.format_year")).AsSpan();
-        while (!pattern.IsEmpty)
-        {
-            var open = pattern.IndexOf('{');
-            var close = open < 0 ? -1 : pattern[open..].IndexOf('}');
-            if (open < 0 || close < 0) { h.Text(pattern); return; }
-            h.Text(pattern[..open]);
-            var name = pattern.Slice(open + 1, close - 1);
-            if (name.SequenceEqual("weekday")) h.T("day.wd." + (int)day.DayOfWeek);
-            else if (name.SequenceEqual("month")) h.T("day.mon." + day.Month);
-            else if (name.SequenceEqual("day")) h.Number(day.Day);
-            else if (name.SequenceEqual("year")) h.Number(day.Year);
-            else throw new InvalidOperationException("The text day.format has the place '{" + name.ToString() + "}', which is not one of weekday, day, month and year.");
-            pattern = pattern[(open + close + 1)..];
-        }
+        // the short date of the family (decision 522): "Thu 3 Dec", German "Do., 3. Dez.", the year only when it is not this year
+        Span<char> b = stackalloc char[Format.BufferSize];
+        h.Text(b[..Format.ShortDate(b, day, today, h.Texts.Format)]);
     }
 }
 

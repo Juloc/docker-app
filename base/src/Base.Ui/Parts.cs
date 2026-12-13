@@ -129,6 +129,9 @@ public sealed class StateTag(string state) : IComponent
 /// </summary>
 public sealed class EmptyState(string icon, string titleKey, string? textKey = null, string? actionHref = null, string? actionKey = null, string actionIcon = Ic.Plus) : IComponent
 {
+    /// <summary>The first step opens as a dialog over the page, as the same button in the page head does (decision 525), and stays a link to its own page without script.</summary>
+    public bool Dialog { get; init; }
+
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Class("empty"u8);
@@ -138,6 +141,7 @@ public sealed class EmptyState(string icon, string titleKey, string? textKey = n
         if (actionHref is not null && actionKey is not null)
         {
             h.Open(Tag.A); h.Class("btn"u8); h.Class("go"u8); h.Set(Attr.Href, actionHref);
+            if (Dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
             Icon.Write(ref h, actionIcon); h.T(actionKey);
             h.Close(Tag.A);
         }
@@ -183,7 +187,7 @@ public sealed class Capsule(string labelKey, params NavLink[] items) : IComponen
 {
     public void Write(ref Html h)
     {
-        h.Open(Tag.Nav); h.Class("capsule"u8); h.Class("swipe"u8); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Use("c/Swipe.js"); h.Open(Tag.Nav); h.Class("capsule"u8); h.Class("swipe"u8); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var i in items)
         {
             h.Open(Tag.A); h.Class("capsule-item"u8); h.Set(Attr.Href, i.Href); if (i.Current) h.Set(Attr.AriaCurrent, "page");
@@ -191,6 +195,7 @@ public sealed class Capsule(string labelKey, params NavLink[] items) : IComponen
             h.T(i.TextKey);
             h.Close(Tag.A);
         }
+        h.Open(Tag.BSwipe); h.Close(Tag.BSwipe);
         h.Close(Tag.Nav);
     }
 }
@@ -205,7 +210,7 @@ public sealed class Tabs(string labelKey, params NavLink[] items) : IComponent
 
     public void Write(ref Html h)
     {
-        h.Open(Tag.Nav); h.Class("tabbar"u8); h.Class("swipe"u8); if (Small) h.Class("s"u8); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Use("c/Swipe.js"); h.Open(Tag.Nav); h.Class("tabbar"u8); h.Class("swipe"u8); if (Small) h.Class("s"u8); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var i in items)
         {
             h.Open(Tag.A); h.Class("tabbar-item"u8); h.Set(Attr.Href, i.Href);
@@ -214,6 +219,7 @@ public sealed class Tabs(string labelKey, params NavLink[] items) : IComponent
             h.Open(Tag.Span); h.T(i.TextKey); h.Close(Tag.Span);
             h.Close(Tag.A);
         }
+        h.Open(Tag.BSwipe); h.Close(Tag.BSwipe);
         h.Close(Tag.Nav);
     }
 }
@@ -327,11 +333,11 @@ public sealed class Pager(string? nextHref) : IComponent
 }
 
 /// <summary>The head of a page (<c>.page-head</c> of the 0.x shell): a way back, one title, a second line and the main action at the right.</summary>
-public sealed class PageHead(string? titleKey, string? titleText, string? subKey, string? subText, string? back, IReadOnlyList<IComponent> actions, IReadOnlyList<IComponent>? wide = null) : IComponent
+public sealed class PageHead(string? titleKey, string? titleText, string? subKey, string? subText, string? back, IReadOnlyList<IComponent> actions, IReadOnlyList<IComponent>? wide = null, bool keepOnPhone = false) : IComponent
 {
     public void Write(ref Html h)
     {
-        h.Open(Tag.Div); h.Class("page-head"u8);
+        h.Open(Tag.Div); h.Class("page-head"u8); if (keepOnPhone) h.Class("keep-title"u8);
         if (back is not null)
         {
             h.Open(Tag.Span); h.Class("page-back"u8);

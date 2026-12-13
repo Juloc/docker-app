@@ -53,7 +53,7 @@ internal sealed class PartPage(Part part) : Page
 
     public override void Define(PageBody page)
     {
-        if (part is Widget) { page.Bare().Add(part.Define()); return; }
+        if (part is Widget) { if (part.TitleKey is { } widgetKey) page.Title(widgetKey); page.Bare().Add(part.Define()); return; }
         if (part.TitleKey is { } key) page.Title(key); else page.WithoutHead();
         page.Add(part.Define());
     }

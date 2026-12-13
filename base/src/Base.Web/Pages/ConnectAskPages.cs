@@ -32,8 +32,8 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
             if (r.SigninIssuer is not null) { h.Open(Tag.Div); h.T("linkto.uses_signin", ("host", AskRules.NameOf(r.SigninIssuer))); h.Close(Tag.Div); }
             if (r.AiBase is not null) { h.Open(Tag.Div); h.T("linkto.uses_ai", ("host", AskRules.NameOf(r.AiBase))); h.Close(Tag.Div); }
         }) { PhoneHide = true },
-        new("linkto.col.linked", static (ref Html h, ConnectionRow r) => h.Moment(r.LinkedAt)) { PhoneHide = true },
-        new("linkto.col.action", static (ref Html h, ConnectionRow r) => { h.Open(Tag.A); h.Set(Attr.Href, $"{Address}/{r.Id}/unlink"); h.T("linkto.unlink"); h.Close(Tag.A); }),
+        new("linkto.col.linked", static (ref Html h, ConnectionRow r) => h.Stamp(r.LinkedAt)) { PhoneHide = true },
+        new("linkto.col.action", static (ref Html h, ConnectionRow r) => { h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("quiet"u8); h.Class("danger-ink"u8); h.Set(Attr.Href, $"{Address}/{r.Id}/unlink"); h.T("linkto.unlink"); h.Close(Tag.A); }),
     ];
 
     public override async ValueTask Load(PageContext c)

@@ -47,7 +47,7 @@ class BChanged extends HTMLElement {
 
   connectedCallback() {
     this.#form = document.getElementById(this.dataset.selectForm);
-    this.#bar = this.closest('.action-bar');
+    this.#bar = this.closest('.action-bar, .pill-act');
     if (!this.#form || !this.#bar) return;
     this.#bar.classList.add('unchanged');
     this.#form.addEventListener('input', this.#show);

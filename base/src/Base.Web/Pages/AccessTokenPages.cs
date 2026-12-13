@@ -28,8 +28,8 @@ internal sealed class AccessTokensPage(ListAccessTokens list, BaseAppOptions opt
             {
                 h.Text(t.PersonName); h.Text(" · ");
                 h.T(t.ReadOnly ? "tokens.read_only" : "tokens.read_write"); h.Text(" · ");
-                h.T("tokens.row_ends", ("date", h.When(t.ExpiresAt))); h.Text(" · ");
-                if (t.LastUsedAt is { } at) h.T("tokens.row_used", ("date", h.When(at))); else h.T("tokens.row_never");
+                h.T("tokens.row_ends", ("date", h.StampText(t.ExpiresAt))); h.Text(" · ");
+                if (t.LastUsedAt is { } at) h.T("tokens.row_used", ("date", h.StampText(at))); else h.T("tokens.row_never");
             }
         }
 
@@ -102,7 +102,7 @@ internal sealed class AccessTokenNewPage(ListAccessTokens list, CreateAccessToke
             page.AddDialog(new DialogCard("tokens.made_title", AccessTokensPage.Address,
                 [
                     new Notice("warn", new T("tokens.once")),
-                    new Values(("tokens.col.name", new Text(made.Name)), ("tokens.col.person", new Text(made.PersonName)), ("tokens.fact.ends", new Inline<DateTimeOffset>(static (ref Html h, DateTimeOffset at) => h.Moment(at), made.ExpiresAt))),
+                    new Values(("tokens.col.name", new Text(made.Name)), ("tokens.col.person", new Text(made.PersonName)), ("tokens.fact.ends", new Inline<DateTimeOffset>(static (ref Html h, DateTimeOffset at) => h.Stamp(at), made.ExpiresAt))),
                     new El(Tag.Div, new CopyText(made.Token, "tokens.copy")).Class("line"),
                 ],
                 [], [new LinkButton(AccessTokensPage.Address, "tokens.done", ButtonKind.Primary) { IconName = Ic.Check }]));
@@ -153,7 +153,7 @@ internal sealed class AccessTokenRevokePage(ListAccessTokens list, RevokeAccessT
     {
         var t = _token;
         page.Title("tokens.revoke_title").AddDialog(new ConfirmDialog("tokens.revoke_title",
-            [new Values(("tokens.col.name", new Text(t?.Name ?? "")), ("tokens.col.person", new Text(t?.PersonName ?? "")), ("tokens.fact.ends", new Inline<DateTimeOffset>(static (ref Html h, DateTimeOffset at) => h.Moment(at), t?.ExpiresAt ?? default))), new Muted("tokens.revoke_text")],
+            [new Values(("tokens.col.name", new Text(t?.Name ?? "")), ("tokens.col.person", new Text(t?.PersonName ?? "")), ("tokens.fact.ends", new Inline<DateTimeOffset>(static (ref Html h, DateTimeOffset at) => h.Stamp(at), t?.ExpiresAt ?? default))), new Muted("tokens.revoke_text")],
             "tokens.revoke", $"{AccessTokensPage.Address}/{t?.Id}/revoke", AccessTokensPage.Address, problem: Form.Problem) { Confirms = RevokeAccessToken.Purpose });
     }
 }

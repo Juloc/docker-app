@@ -33,7 +33,7 @@ internal sealed class AccountPage(ReadAccount read, Base.Web.Files.ReadFileUse r
             else if (h.Texts.Has(key)) h.T(key);
             else h.Text(e.Event);       // an event the base has no words for stays readable as its code
         }),
-        new("history.when", static (ref Html h, AuditEntry e) => h.Moment(e.At)) { PhoneHide = false },
+        new("history.when", static (ref Html h, AuditEntry e) => h.Stamp(e.At)) { PhoneHide = false },
         new("history.from", static (ref Html h, AuditEntry e) => { if (e.Ip is not null) h.Text(e.Ip); }) { From = ColumnFrom.M },
     ];
 
@@ -108,7 +108,7 @@ internal sealed class RememberedRow(RememberedDevice d) : IComponent
 {
     private sealed class Sub(RememberedDevice d) : IComponent
     {
-        public void Write(ref Html h) => h.T("remembered.sub", ("since", h.When(d.CreatedAt)), ("until", h.When(d.ExpiresAt)));
+        public void Write(ref Html h) => h.T("remembered.sub", ("since", h.StampText(d.CreatedAt)), ("until", h.StampText(d.ExpiresAt)));
     }
 
     public void Write(ref Html h) =>
@@ -133,10 +133,10 @@ internal sealed class DeviceRow(SessionListItem d) : IComponent
     {
         public void Write(ref Html h)
         {
-            if (d.Current) h.T("devices.now"); else h.T("devices.last_seen", ("when", h.When(d.LastSeen)));
+            if (d.Current) h.T("devices.now"); else h.T("devices.last_seen", ("when", h.StampText(d.LastSeen)));
             if (d.Ip is not null) { h.Text(" · "); h.Text(d.Ip); }
             h.Text(" · ");
-            h.T("devices.since", ("date", h.When(d.CreatedAt)));
+            h.T("devices.since", ("date", h.StampText(d.CreatedAt)));
         }
     }
 

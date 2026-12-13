@@ -61,7 +61,7 @@ internal static partial class CatalogueExamples
             SearchValue = "invoice",
             Keep = [("sort", "new")],
             Filters = [new ToolbarFilter("/base/catalog", "catalog.p7a.toolbar.status", Ic.Sliders, Count: 2)],
-            Chips = [new ToolbarChip("Paid", "/base/catalog"), new ToolbarChip("", "/base/catalog", "catalog.p7a.toolbar.from", [("date", "1 Nov <2026>")])],
+            Chips = [new ToolbarChip("Paid", "/base/catalog"), new ToolbarChip("", "/base/catalog", "catalog.p7a.toolbar.from", [("date", "1 Nov 2026")])],
             Menu = new Menu("catalog.p7a.toolbar.more", MenuItem.Link("catalog.p7a.menu.sort_new", "/base/catalog", current: true), MenuItem.Link("catalog.p7a.menu.sort_old", "/base/catalog")),
         };
         // end

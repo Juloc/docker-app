@@ -381,6 +381,13 @@ public ref struct Html
         return new string(b[..Format.DateTime(b, value, Context.Zone, Texts.Format)]);
     }
 
+    /// <summary>A moment in the family's one way (decision 522) as a string, for a text that holds one: <c>2 Dec 2026, 17:37</c>, <c>today 17:37</c>. The string is made (<see cref="When"/> is the numeric form).</summary>
+    public readonly string StampText(DateTimeOffset value)
+    {
+        Span<char> b = stackalloc char[Format.BufferSize];
+        return new string(b[..Format.Stamp(b, value, Context.Now, Context.Zone, Texts.Format)]);
+    }
+
     /// <summary>A moment as <c>yyyy-MM-dd HH:mm</c> in UTC, whoever reads it. A page uses <see cref="When"/>, which is in the person's zone.</summary>
     public static string MomentText(DateTimeOffset value) => value.UtcDateTime.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 

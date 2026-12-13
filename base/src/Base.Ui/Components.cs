@@ -33,7 +33,7 @@ public sealed class SayAt(string key, string momentName, DateTimeOffset moment, 
     {
         var all = new (string Name, string Value)[values.Length + 1];
         values.CopyTo(all, 0);
-        all[^1] = (momentName, h.When(moment));
+        all[^1] = (momentName, h.StampText(moment));
         h.T(key, all);
     }
 }

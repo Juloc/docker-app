@@ -16,11 +16,14 @@ public static class FileEntries
 /// <summary>The use of the space as a bar with its words (used of the whole, in MB); amber from 80 percent, red when it is full.</summary>
 internal sealed class FileMeter(FileUse use) : IComponent
 {
+    /// <summary>False when the card round it already has the word as its heading (a card "Space" over a bar "Space" said it twice, A27).</summary>
+    public bool Labelled { get; init; } = true;
+
     public void Write(ref Html h)
     {
         var usedMb = use.Used / 1048576.0;
         var quotaMb = use.Quota / 1048576.0;
-        new Meter(usedMb, quotaMb) { LabelKey = "files.space", TextKey = "files.used_of", Tone = use.Used >= use.Quota ? "danger" : use.Used * 5 >= use.Quota * 4 ? "warn" : "" }.Write(ref h);
+        new Meter(usedMb, quotaMb) { LabelKey = Labelled ? "files.space" : null, TextKey = "files.used_of", Tone = use.Used >= use.Quota ? "danger" : use.Used * 5 >= use.Quota * 4 ? "warn" : "" }.Write(ref h);
     }
 }
 
@@ -61,17 +64,27 @@ internal sealed class FilesPage(ListFiles list, BaseAppOptions options) : Page
     [
         new("files.col.name", static (ref Html h, AttachmentEntry f) => h.Text(f.Name)) { Link = static (ref Html h, AttachmentEntry f) => { if (FileMenu.OpensInBrowser(f.MediaType)) h.SetUrl(Attr.Href, "/files/", f.Id, "?inline=1"); else h.SetUrl(Attr.Href, "/files/", f.Id); }, Wrap = true },
         new("files.col.size", static (ref Html h, AttachmentEntry f) => h.Bytes(f.Size)) { End = true },
-        new("files.col.date", static (ref Html h, AttachmentEntry f) => h.Moment(f.CreatedAt)) { From = ColumnFrom.M },
+        new("files.col.date", static (ref Html h, AttachmentEntry f) => h.Stamp(f.CreatedAt)) { From = ColumnFrom.M },
         new("files.col.shared", static (ref Html h, AttachmentEntry f) => { if (f.Links > 0) Badge.Write(ref h, "files.shared", "accent"); }) { From = ColumnFrom.L, PhoneHide = true },
     ];
 
     public override void Define(PageBody page)
     {
         page.Title("files.title").Sub("files.intro");
+        // on a phone the order and the view are lines of the bar's one "⋮" (decision 523); the two capsules are for a wide screen
+        page.HeadMenu(
+            MenuItem.Heading("files.sort"),
+            MenuItem.Link("files.sort.date", Address(_grid, FileSortKey.Date), null, current: _sort == FileSortKey.Date),
+            MenuItem.Link("files.sort.name", Address(_grid, FileSortKey.Name), null, current: _sort == FileSortKey.Name),
+            MenuItem.Link("files.sort.size", Address(_grid, FileSortKey.Size), null, current: _sort == FileSortKey.Size),
+            MenuItem.Separator(),
+            MenuItem.Heading("files.view"),
+            MenuItem.Link("files.view.list", Address(false, _sort), null, current: !_grid),
+            MenuItem.Link("files.view.grid", Address(true, _sort), null, current: _grid));
         var share = options.Files?.Share == true;
         // the space and the upload side by side on a wide screen, one under the other on a phone
         page.Add(new El(Tag.Div,
-            new Card("files.space", new FileMeter(_files.Use), new Muted("files.limits_hint")),
+            new Card("files.space", new FileMeter(_files.Use) { Labelled = false }, new Muted("files.limits_hint")),
             new Card(null, new El(Tag.Div, new FileDrop(FilePaths.Upload, "file") { Id = "files-up", Hidden = [("owner", ""), ("return", _here)] }).Class("files-up"))).Class("duo"));
         var entries = FileSort.Apply(FileEntries.Of(_files.Files), _sort);
         page.Add(new El(Tag.Div,
@@ -156,7 +169,7 @@ internal sealed class FileSharePage(ReadFileWithLinks read, CreateFileLink creat
         {
             public void Write(ref Html h)
             {
-                h.T("files.link_expires", ("date", h.When(link.ExpiresAt)));
+                h.T("files.link_expires", ("date", h.StampText(link.ExpiresAt)));
                 h.Text(" · ");
                 if (link.MaxDownloads is { } max) h.T("files.link_downloads_of", ("n", link.Downloads), ("max", max)); else h.T("files.link_downloads", ("n", link.Downloads));
             }
@@ -187,7 +200,7 @@ internal sealed class FileSharePage(ReadFileWithLinks read, CreateFileLink creat
                 [
                     new Notice("warn", new T("files.link_once")),
                     new El(Tag.Div, new CopyText(url, "files.copy")).Class("line"),
-                    new Muted(new Inline<DateTimeOffset>(static (ref Html h, DateTimeOffset at) => h.T("files.link_expires", ("date", h.When(at))), made.ExpiresAt)),
+                    new Muted(new Inline<DateTimeOffset>(static (ref Html h, DateTimeOffset at) => h.T("files.link_expires", ("date", h.StampText(at))), made.ExpiresAt)),
                 ],
                 [], [new LinkButton(FilePaths.Share(_id, _back), "files.done", ButtonKind.Primary) { IconName = Ic.Check }]));
             return;
@@ -211,7 +224,7 @@ internal sealed class FileFacts(StoredFile file) : IComponent
     {
         h.Bytes(file.Size);
         h.Text(" · ");
-        h.Moment(file.CreatedAt);
+        h.Stamp(file.CreatedAt);
     }
 }
 

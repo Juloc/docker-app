@@ -151,7 +151,7 @@ internal sealed class AiActivityPage(ReadToolActivity read, ReadToolUndo readUnd
     {
         public void Write(ref Html h)
         {
-            h.Moment(r.At); h.Text(" · "); h.Text(r.Client);
+            h.Stamp(r.At); h.Text(" · "); h.Text(r.Client);
             if (r.Mode == AiToolState.DoAndTell && !r.Undone) { h.Text(" · "); h.T("aiact.did_and_told"); }
         }
     }
@@ -244,7 +244,7 @@ internal sealed class AiActivityPage(ReadToolActivity read, ReadToolUndo readUnd
         public void Write(ref Html h)
         {
             var title = new Inline<AiChangeRow>(static (ref Html w, AiChangeRow row) => { KindWord(ref w, row.Kind); w.Text(" · "); EntityWord(ref w, row.Entity); }, r);
-            var sub = new Inline<AiChangeRow>(static (ref Html w, AiChangeRow row) => { w.Moment(row.At); w.Text(" · "); AiToolsPage.Title(ref w, row.Tool); }, r);
+            var sub = new Inline<AiChangeRow>(static (ref Html w, AiChangeRow row) => { w.Stamp(row.At); w.Text(" · "); AiToolsPage.Title(ref w, row.Tool); }, r);
             var state = new Inline<AiChangeRow>(static (ref Html w, AiChangeRow row) =>
             {
                 if (row.ArchiveId is null) return;
@@ -338,7 +338,7 @@ internal sealed class AiChangePage(ReadAiChange read, ReadToolUndo readUndo, Rea
             var change = d.Change;
             body.Add(new ValuesBox(
                 new ValueLine(new T("aiact.fact.tool"), new Inline<string>(AiToolsPage.Title, change.Tool)),
-                new ValueLine(new T("aiact.fact.when"), new Inline<DateTimeOffset>(static (ref Html h, DateTimeOffset at) => h.Moment(at), change.At)),
+                new ValueLine(new T("aiact.fact.when"), new Inline<DateTimeOffset>(static (ref Html h, DateTimeOffset at) => h.Stamp(at), change.At)),
                 new ValueLine(new T("aiact.fact.kind"), new Inline<string>(AiActivityPage.KindWord, change.Kind)),
                 new ValueLine(new T("aiact.fact.thing"), new Inline<string>(AiActivityPage.EntityWord, change.Entity))));
             body.Add(new Side("aiact.before", change.Before));

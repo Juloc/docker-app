@@ -685,8 +685,8 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
   -webkit-mask-image: linear-gradient(90deg, transparent 0, black var(--fade-l), black calc(100% - var(--fade-r)), transparent 100%);
   mask-image: linear-gradient(90deg, transparent 0, black var(--fade-l), black calc(100% - var(--fade-r)), transparent 100%); }
 .swipe::-webkit-scrollbar { display: none; }
-.swipe.more-left { --fade-l: 18px; }
-.swipe.more-right { --fade-r: 18px; }
+.swipe.more-left { --fade-l: 28px; }
+.swipe.more-right { --fade-r: 28px; }
 
 /* tabs: a white bar, radius 14, a light shadow, the chosen tab soft. A capsule (links to places) looks the same. */
 .tabbar, .capsule { display: inline-flex; align-items: center; gap: 2px; padding: 4px; max-width: 100%; border: 0; border-radius: var(--r-btn); background: var(--surface-2); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
@@ -2230,9 +2230,7 @@ b-table { display: block; }
 .t-explorer .table-bar { flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s3) var(--s3) var(--s2); }
 .t-explorer .table-bar .list-bar { flex: 1 1 240px; max-width: 320px; }
 .t-explorer .table-bar .list-bar-search .input { min-height: var(--input-h); }
-.t-explorer .table-bar .chips.swipe { position: relative; flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; max-width: 100%; margin: 0; padding: var(--s1) var(--s5) var(--s1) 0; overflow-x: auto; overflow-y: hidden; --fade-r: 24px;
-  -webkit-mask-image: linear-gradient(90deg, black calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, black calc(100% - 24px), transparent); }
-.t-explorer .table-bar .chips.swipe.more-left { -webkit-mask-image: linear-gradient(90deg, transparent, black 24px, black calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, transparent, black 24px, black calc(100% - 24px), transparent); }
+.t-explorer .table-bar .chips.swipe { position: relative; flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; max-width: 100%; margin: 0; padding: var(--s1) var(--s5) var(--s1) 0; overflow-x: auto; overflow-y: hidden; }     /* the soft edge is the base .swipe one: Swipe.js sets more-left and more-right only where the row overflows */
 .t-explorer .table-bar .chip { flex: none; white-space: nowrap; }
 .t-explorer .t-select { display: none; flex: none; }
 .table-status { display: flex; flex: none; align-items: center; gap: var(--s3); margin-left: auto; color: var(--text-2); font-size: var(--text-s); white-space: nowrap; height: 32px; }
@@ -2268,8 +2266,7 @@ b-table { display: block; }
 @container t-table (max-width: 639px) {
   .t-explorer .table-bar .list-bar { flex: 1 1 100%; max-width: none; }
   /* the chips swipe: room at both ends as wide as the soft edge, so at rest and at the end no chip is under the fade, and in between both edges fade (nothing sets .more-left, so the left edge is part of the mask itself); the row reaches the card's edge (decision 432) */
-  .t-explorer .table-bar .chips.swipe { flex: 1 1 0; margin-inline: calc(-1 * var(--s3)) 0; padding-inline: var(--s3) var(--s5);
-    -webkit-mask-image: linear-gradient(90deg, transparent, black var(--s3), black calc(100% - var(--s5)), transparent); mask-image: linear-gradient(90deg, transparent, black var(--s3), black calc(100% - var(--s5)), transparent); }
+  .t-explorer .table-bar .chips.swipe { flex: 1 1 0; margin-inline: calc(-1 * var(--s3)) 0; padding-inline: var(--s3) var(--s5); }
   .table-status { flex: 1 1 100%; min-width: 0; justify-content: space-between; margin-left: 0; }
   /* on its own line the status text takes what the action leaves: the room is held by the line, so TextCh never makes the page wider than a phone (MOBILE-02, found by Caddy) */
   .table-status-text[class*="tsw-"] { flex: 1 1 auto; min-width: 0; overflow: hidden; }
@@ -2920,6 +2917,8 @@ a.row.danger:hover, button.row.danger:hover { background: color-mix(in oklab, va
 .tick { border: 0; background: var(--track); }
 .selected .tick { border: 0; background: var(--accent-fill); box-shadow: none; }
 .selected .tick::after { border-color: var(--on-accent); }
+/* round 2b (A10): the chosen row's box in a table is the filled one (kept here, before the variants' section, which holds no line value) */
+b-table .c-sel .t-check:checked::before { background: var(--accent-fill); border-color: transparent; }
 
 
 /* ---- the examples of the catalogue and of Kit/demo.html: the page of the Family Design "Elements" (columns of parts, each with a small label), and the bar and the menu lying in the flow instead of fixed ---- */
@@ -3661,7 +3660,7 @@ a.ftile:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft),
 .grid-title { margin: var(--s2) var(--s1) 0; font: 600 var(--text-s)/1.4 var(--font); color: var(--text-2); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: var(--s1); }
 .tl { display: grid; justify-items: center; align-content: start; gap: var(--s2); padding: var(--s3) var(--s1) var(--s2); border: 0; border-radius: var(--r-l); background: none; color: var(--text); font: 400 var(--text-xs)/1.3 var(--font); text-align: center; text-decoration: none; cursor: pointer; }
-.tl > span:last-child { max-width: 100%; overflow-wrap: anywhere; }
+.tl > span:last-child { max-width: 100%; overflow-wrap: break-word; }     /* break-word, not anywhere: the minimum width of a tile is its longest word, so a narrow grid never cuts "Calendar" in two (decision 509) */
 .tl:hover, .tl:focus-visible { background: var(--surface-1); }
 .tl .ico { --i: 46px; }
 .ico.fold { display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: calc(var(--i) * 0.06); padding: calc(var(--i) * 0.14); background: var(--ico-bg); box-shadow: 0 1px 2px var(--sh-3); }       /* a folder is tinted like the icons (decision 468) */
@@ -3745,6 +3744,14 @@ button.d-mb:hover, button.d-mb:focus-visible { background: color-mix(in oklab, v
 .d-work > * { pointer-events: auto; }
 .d-widgets { pointer-events: none; position: absolute; top: 22px; right: 22px; z-index: 3; display: grid; grid-template-columns: repeat(2, 200px); grid-auto-rows: 172px; gap: 16px; }
 .d-widgets > .wg { pointer-events: auto; }
+/* the icons on the wall (decision 506): a column from the top left that flows into the next; under the windows (z 5), beside the widgets, above the taskbar (the work area ends there) */
+.d-icons { pointer-events: none; position: absolute; z-index: 1; top: 10px; left: 10px; bottom: 10px; display: grid; grid-auto-flow: column; grid-template-rows: repeat(auto-fill, 92px); grid-auto-columns: 92px; gap: 4px; align-content: start; overflow: hidden; }
+.d-widgets ~ .d-icons { right: 454px; }
+.d-icons > * { pointer-events: auto; }
+.d-icons .tl { width: 100%; height: 100%; box-sizing: border-box; padding: var(--s1); gap: var(--s1); }
+.d-icons .tl > span:last-child { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: normal; color: var(--text); text-shadow: 0 0 2px var(--surface), 0 0 6px var(--surface), 0 1px 12px var(--surface); font-weight: 500; }     /* names on the wallpaper, readable in light and dark */
+.d-icons .tl:hover { background: color-mix(in oklab, var(--text) 8%, transparent); }
+.d-icons .tl:focus-visible, .d-icons .tl.sel { background: color-mix(in oklab, var(--accent) 22%, transparent); }
 .d-big { display: flex; flex-direction: column; gap: 4px; }
 .d-big > b { font: 300 44px/1 var(--font-head); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .d-big > span { color: var(--text-2); font-size: var(--text-s); }
@@ -3787,7 +3794,7 @@ html:has(.wg-page), body:has(.wg-page) { background: transparent; }
 .d-win.st-min { display: none; }
 .d-wbar { display: flex; align-items: center; gap: 10px; height: 40px; padding-left: 14px; border-radius: 14px 14px 0 0; background: var(--surface-2); color: var(--text-2); flex: none; }
 .d-win.focus > .d-wbar { background: var(--surface-1); color: var(--text); }
-.d-wbar b { font-weight: 600; font-size: var(--text-s); }
+.d-wbar b { font-weight: 600; font-size: var(--text-s); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }     /* a narrow window's title is one line with an ellipsis, never wrapped in a word */
 .d-wbar .ico { --i: 22px; box-shadow: none; }
 .d-grow { flex: 1; }
 .d-wbody { flex: 1; min-height: 0; padding: 12px 14px; overflow: hidden; border-radius: 0 0 14px 14px; }
@@ -4395,7 +4402,8 @@ button.area-item > .icon:first-child { margin-left: 0; box-sizing: content-box; 
   .pill .tabs-scroll { overflow: visible; width: 100%; }
   .pill .tab { flex: 1 1 58px; min-width: 0; width: auto; padding-inline: var(--s1); }
   .pill .tab > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pill .tab.tab-more { background: none; border: 0; font: inherit; cursor: pointer; }
+  .pill .tab.tab-more { border: 0; font: inherit; cursor: pointer; }
+  .pill .tab.tab-more:not([aria-current="page"]) { background: none; }     /* under "More" the current tab keeps the filled look of a current tab (Calendar e) */
   .pill-act { position: absolute; right: 0; bottom: calc(100% + var(--s2)); margin: 0; padding: 0; border: 0; gap: var(--s2); }
   .pill-act > .btn.pill-more-btn { background: var(--surface); box-shadow: var(--sh); }
   .menu.tabs-more-menu[popover] { top: auto; left: auto; right: max(var(--s3), env(safe-area-inset-right)); bottom: calc(var(--pill-h) + var(--s3) + var(--s2) + var(--touch) + var(--s4) + env(safe-area-inset-bottom)); min-width: 200px; }
@@ -4489,3 +4497,131 @@ button.person { cursor: pointer; color: inherit; font: inherit; }
   .t-explorer:has(.t-more .menu-wrap[open]) { position: relative; z-index: 70; }     /* above the pill: the table is a stacking context of its own */
   .t-explorer .t-more .menu-wrap[open]::after { content: ""; position: fixed; inset: 0; z-index: 59; background: var(--scrim); }
 }
+
+/* a page in a window of the desk (decision 507): no places to go to, so the phone head loses the brand and the person too; the way back and the page's own "..." stay */
+.shell.in-desk .head-brand, .shell.in-desk .head-bell, .shell.in-desk .person-button { display: none; }
+/* ---------- Round 2b (night 12 Dec): rows, ticks, tables, toolbars, tap targets ---------- */
+/* 1. One tick column (A07, A09, K13): a done button and an open tick are the same box on a phone (44 px, the explorer's 28 px slot rule made the done one narrower),
+   and on a wide table an open row has its tick too, the same round look at the size of a slot (before, the open tick was hidden there). */
+@container t-table (max-width: 639px) {
+  .t-explorer .table.rich tr.t-row .t-acts > form > .btn.sm:is(.tick, .done) { width: var(--touch); min-width: var(--touch); height: var(--touch); min-height: var(--touch); }
+}
+@container t-table (min-width: 640px) {
+  .table.rich .t-acts .btn.sm.tick .btn-text { display: none; }
+  .table.rich .t-acts .btn.sm:is(.tick, .done) { display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--accent-ink); }
+  .t-explorer .table.rich tr.t-row .t-acts > form > .btn.sm:is(.tick, .done) { width: var(--t-slot); min-width: var(--t-slot); height: var(--t-slot); min-height: var(--t-slot); }
+  .table.rich .t-acts .btn.sm:is(.tick, .done)::after { content: none; }
+  .table.rich .t-acts .btn.sm:is(.tick, .done)::before { content: ""; grid-area: 1 / 1; width: 22px; height: 22px; border-radius: 50%; background: var(--track); transition: background var(--dur-m) var(--ease); }
+  .table.rich .t-acts .btn.sm:is(.tick, .done) .icon { grid-area: 1 / 1; width: 15px; height: 15px; stroke-width: 2.4; stroke-dasharray: 24; stroke-dashoffset: 24; color: var(--on-accent); transition: stroke-dashoffset 0.22s var(--ease-soft); }
+  .table.rich .t-acts .btn.sm.done::before { background: var(--accent-fill); }
+  .table.rich .t-acts .btn.sm.done .icon { stroke-dashoffset: 0; }
+  .table.rich .t-acts .btn.sm.tick:hover .icon { stroke-dashoffset: 0; color: var(--accent-ink); opacity: 0.6; }
+  .table.rich .t-acts .btn.sm:is(.tick, .done):hover { background: none; }
+}
+/* A10: choosing rows is not ticking them off. While a table chooses, its rows' own tick or done button steps aside (one circle per row), and the box to choose with is a rounded square, so
+   a chosen row never looks like a done entry; the state stays in the second line. */
+b-table.selecting .table.rich .t-acts > form:has(.btn.sm:is(.tick, .done)) { display: none; }
+b-table .c-sel .t-check::before { border-radius: 8px; }
+/* K18, A06: a title wraps to two lines and ends in dots after that (it was cut to one line at every size); a name without a space (a file name) breaks where it must */
+.table.rich td.c-title .t-text:not(.wrap), .t-explorer .table.rich td.c-title .t-text:not(.wrap) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow: hidden; text-overflow: ellipsis; overflow-wrap: anywhere; }
+/* Remote: the group row of a plain rich table on a phone is one row (the title, then the buttons at the right), not four stacked cells of 50 px (a 250 px block) */
+@container t-table (max-width: 639px) {
+  .table.rich tr.t-group { display: flex; align-items: center; }
+  .table-panel:not(.t-explorer) .table.rich tr.t-group { background: var(--surface-1); }
+  .table-panel:not(.t-explorer) .table.rich tr.t-group > td { background: transparent; }
+  .table.rich tr.t-group > td { height: auto; min-height: 50px; }
+  .table.rich tr.t-group > td.c-gname { flex: 1 1 0; min-width: 0; display: flex; align-items: center; }
+  .table.rich tr.t-group > td:is(.c-act, .c-active) { flex: none; width: auto; padding: 0 8px 0 0; display: flex; align-items: center; }
+  .table.rich tr.t-group > td:is(.t-from-m, .t-from-l, .t-from-xl, .t-hid, :empty) { display: none; }
+  /* Remote: a table whose row link opens something else (or that asks for it, ShowActionsOnPhone) keeps the row's quiet buttons on a phone: there is no row page to reach them from */
+  .table.rich.t-showq .t-acts .btn.quiet:not(.done) { display: inline-flex; }
+  .t-explorer .table.rich.t-showq tr.t-row > td.c-act { display: block; grid-area: 1 / 4; }
+  .t-explorer .table.rich.t-showq tr.t-row .t-acts { display: inline-flex; }
+  .t-explorer .table.rich.t-showq tr.t-row .t-acts > :not(.t-more) { grid-area: auto; }
+}
+/* A06: a name that is allowed to wrap (Column.Wrap, a file name) breaks anywhere at every width, so the table's smallest width is small and a table at 768 never needs to scroll or push its actions out */
+.table.rich .t-text.wrap { overflow-wrap: anywhere; white-space: normal; min-width: 0; }
+.table.rich td.c-title { min-width: 0; }
+/* K17: one height and one radius family per bar: the search, the chips and the buttons of a table's bar are as high as each other and all pills (the search was 44 px with 11 px corners, the chips 30, a button 34) */
+.t-explorer .table-bar { --bar-h: 36px; }
+.t-explorer .table-bar .list-bar-search .input { min-height: var(--bar-h); height: var(--bar-h); border-radius: var(--r-full); }
+.t-explorer .table-bar .chip { height: var(--bar-h); border-radius: var(--r-full); }
+.t-explorer .table-bar .btn { height: var(--bar-h); min-height: var(--bar-h); border-radius: var(--r-full); }
+.t-explorer .table-bar .chip::after { content: ""; position: absolute; inset: -2px 0; }     /* a hit area of 40 px for a mouse too (A21) */
+@container t-table (max-width: 639px) { .t-explorer .table-bar { --bar-h: 40px; } }
+
+/* ---------- 3. Tap targets (A21, K14): at least 40 px, 44 on a touch screen or a narrow window. Dense rows of a wide table keep their small drawn icon and get the hit area from a pseudo element. ---------- */
+.btn.sm { min-height: 40px; height: 40px; min-width: 40px; }
+.btn.sm.icon-only { width: 40px; }
+.chip { min-height: 40px; height: 40px; }
+.step > .btn, .step > button { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }     /* the month and period arrows (30 px before) */
+.capsule-item, .mini > label > span, .mini > button, .tabbar-item { min-height: 40px; height: 40px; }
+.ch-key { min-height: 40px; }
+.t-sort { display: inline-flex; align-items: center; min-height: 40px; margin-block: calc(-1 * var(--s3)); }     /* the header link: drawn as it was, 40 px to press, no taller header */
+input[type="color"] { min-height: 40px; }
+.t-fold, .t-fold-gap { min-width: 40px; width: 40px; height: 40px; margin-right: 0; }
+.t-switch-btn { position: relative; }
+.t-switch-btn::after { content: ""; position: absolute; inset: -12px -4px; }
+@media (pointer: coarse), (max-width: 899px) {
+  .btn.sm { min-height: var(--touch); height: var(--touch); min-width: var(--touch); }
+  .btn.sm.icon-only { width: var(--touch); }
+  .chip { min-height: var(--touch); height: var(--touch); }
+  .capsule-item, .mini > label > span, .mini > button, .tabbar-item { min-height: var(--touch); height: var(--touch); }
+  .t-sort { min-height: var(--touch); margin-block: -16px; }
+  .t-fold, .t-fold-gap { min-width: var(--touch); width: var(--touch); height: var(--touch); }
+  .t-explorer .t-more .btn, .t-explorer .t-more .menu-wrap > summary { width: var(--touch); height: var(--touch); }
+  .t-explorer .t-more { min-height: var(--touch); }     /* the slot of the row's ⋯ keeps the height of the button the script puts into it, so a row does not grow when Table.js has run (SHELL-02) */
+  .t-explorer .table-bar .chip, .t-explorer .table-bar .btn { height: var(--bar-h); min-height: var(--bar-h); }
+}
+.btn { min-height: 40px; }
+.btn:not(.sm):not(.icon-only) { height: auto; }
+.notice-title { display: inline-block; padding-block: var(--s3); margin-block: calc(-1 * var(--s3)); }
+@media (pointer: coarse), (max-width: 899px) { .btn { min-height: var(--touch); } .notice-title { min-height: var(--touch); } }
+
+/* ---------- 5. One "⋮" per phone screen (decision 523): the page's own lines (sort, view, refresh) stand first in the bar's popover; the capsules that did the same are for a wide screen. ---------- */
+@media (max-width: 899px) { .files-bar { display: none; } }
+.head-more-menu .menu-label { padding: var(--s2) var(--s3) 0; }
+/* A27: a phone has nothing to drag a file onto: no drop text there, only the button */
+@media (pointer: coarse), (max-width: 899px) { .drop .drop-title, .drop .drop-hint { display: none; } }
+/* 6. Room under the content for the pill and the "+" at 375 and 768 (Calendar 1): the "+" (.pill-act) counts like the action bar, so the end of a long page is never under them */
+@media (max-width: 899px) { body:has(.pill-act) .shell-main { padding-bottom: calc(var(--pill-h) + var(--s3) + var(--s5) + var(--s7) + var(--s5) + env(safe-area-inset-bottom)); } }
+/* 7. Caddy 3: a phone sheet's foot with start buttons keeps every button on screen. The start buttons stand in a row of their own; the end group is two columns (Cancel and the next one),
+   and the main button, last, takes the whole row when the count is odd, so its long label wraps instead of pushing Cancel under or out of the sheet. */
+@media (max-width: 599px) {
+  .sheet-foot:has(> .sheet-foot-start) { display: flex; flex-wrap: wrap; }
+  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-start { display: flex; flex: 1 1 100%; }
+  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-end { display: grid; flex: 1 1 100%; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-end > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-end > .btn, .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-end > .btn-split { width: 100%; min-width: 0; }
+}
+/* 7. the row-menu sheet at 375 names its row (Table.js writes the title as its first line) */
+.menu-row-name { display: none; }
+@media (max-width: 599px) { .t-explorer .t-more .menu-wrap[open] > .menu > .menu-row-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; padding: var(--s1) var(--s3) var(--s2); color: var(--text); font-weight: 650; font-size: var(--text-m); text-transform: none; letter-spacing: 0; } }
+
+/* 8. Caddy 7: a page that keeps its title on a phone (PageBody.KeepTitle): the title and the sub stay in the page, the bar's own title steps aside */
+@media (max-width: 899px) {
+  .shell:has(.page-head.keep-title) > .shell-head > .shell-title, .shell-body:has(.page-head.keep-title) > .shell-head > .shell-title { display: none; }
+  .shell-body:has(> .shell-head.has-back) .shell-main .page-head.keep-title .page-title { display: block; }
+  .shell-body:has(> .shell-head.has-back) .shell-main .page-head.keep-title:not(:has(.page-sub, .page-actions)) { display: flex; }
+  .shell:has(.shell-head > .shell-title:not(:empty)) .shell-main .page-head.keep-title :is(.page-title, .page-sub) { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: normal; }
+  .shell:has(.shell-head > .shell-title:not(:empty)) .shell-main .page-head.keep-title:not(:has(.page-actions)) { position: static; width: auto; height: auto; margin: var(--s2) 0; overflow: visible; clip-path: none; }
+}
+/* Docker F4: the native select kept its room for the chevron but a later rule's background shorthand took the glyph away; it is drawn again (a mid grey that reads on light and dark) */
+.select:not(.dd-native) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8f9c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; background-size: 18px; padding-right: calc(var(--s6) + var(--s3)); }
+/* K21: small text in dark reaches 4.5:1: the danger badge and a countdown in danger read in the "on" colour of the soft danger tint (4.2 and 3.7 before) */
+.badge.danger, .badge.fail, .badge.countdown.danger { color: var(--on-danger-soft); }
+.t-sub-m .badge.danger { color: var(--on-danger-soft); }
+
+/* Round 2b, Calendar b/c/d */
+.pill-act.unchanged { display: none; }
+@media (min-width: 900px) { .pill-act.in-head-wide .pill-add { display: none; } }     /* the "+" of the page stands in the head on a computer; the pill shows it on a phone only */
+@media (max-width: 599px) {
+  /* a foot with Delete, Cancel and the main button is ONE row at 375: Delete is an icon at the left (its label stays for a screen reader), the labels shrink and wrap */
+  .sheet-foot:has(> .sheet-foot-start) { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s2); }
+  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-start { display: flex; flex: none; margin-inline-end: 0; }
+  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-start .btn:has(.icon) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-end { display: flex; flex: 1 1 auto; min-width: 0; grid-template-columns: none; gap: var(--s2); justify-content: flex-end; }
+  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-end > .btn, .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-end > .btn-split { flex: 0 1 auto; width: auto; min-width: 0; white-space: normal; line-height: 1.2; padding-inline: var(--s3); }
+  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-end > :last-child:nth-child(odd) { grid-column: auto; }
+}
+.swipe > b-swipe { display: none; }     /* the marker of Swipe.js: no box, so no gap or last-child rule sees it */

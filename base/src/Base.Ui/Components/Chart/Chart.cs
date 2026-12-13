@@ -32,6 +32,9 @@ public readonly record struct ChartPoint(string Label, double[] Values, string? 
 
     /// <summary>The words of the data in the text of <see cref="TitleKey"/>, each encoded: <c>TitleValues = [("from", "00:00"), ("to", "01:00")]</c>. The array is the page's.</summary>
     public (string Name, string Value)[]? TitleValues { get; init; }
+
+    /// <summary>The day this place stands for (decision 522): the chart writes its label as the axis form of the language (<c>19 Oct</c>, German <c>19. Okt.</c>) and, when <see cref="TitleKey"/> has no <see cref="TitleValues"/>, the tip's <c>{date}</c> as the short date. <see cref="Label"/> is then only a fallback.</summary>
+    public DateOnly? Day { get; init; }
 }
 
 /// <summary>
@@ -173,6 +176,26 @@ public sealed class Chart(string id, IReadOnlyList<ChartSeries> series, IReadOnl
 
     public void Write(ref Html h)
     {
+        // places that stand for a day get their labels in the language of the page (decision 522): the chart is written again with those
+        var withDays = false;
+        for (var i = 0; i < points.Count && !withDays; i++) withDays = points[i].Day is not null;
+        if (withDays)
+        {
+            var spec = h.Texts.Format;
+            var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(h.Context.Now, h.Context.Zone).DateTime);
+            var made = new ChartPoint[points.Count];
+            Span<char> b = stackalloc char[Base.Ui.Format.BufferSize];
+            for (var i = 0; i < made.Length; i++)
+            {
+                var p = points[i];
+                if (p.Day is not { } day) { made[i] = p; continue; }
+                var label = new string(b[..Base.Ui.Format.Axis(b, day, spec)]);
+                var shortDate = new string(b[..Base.Ui.Format.ShortDate(b, day, today, spec)]);
+                made[i] = p with { Label = label, TitleValues = p.TitleValues ?? (p.TitleKey is not null ? [("date", shortDate)] : null), Day = null };
+            }
+            new Chart(id, series, made) { TitleKey = TitleKey, Actions = Actions, Format = Format, Kind = Kind, Height = Height }.Write(ref h);
+            return;
+        }
         if (series.Count == 0) throw new ArgumentException("A chart has at least one series.", nameof(series));
         if (!IsHeight(Height) && Height != DefaultHeight) throw new ArgumentOutOfRangeException(nameof(Height), "The plot is a multiple of 10 px from 100 to 400.");
         for (var i = 0; i < points.Count; i++)

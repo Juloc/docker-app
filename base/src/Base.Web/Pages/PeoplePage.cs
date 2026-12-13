@@ -24,8 +24,8 @@ internal sealed class PeoplePage(ListPeople list, AppRoles roles) : Page
         new("people.col.origin", static (ref Html h, PersonListed p) => h.T(p.Person.ViaHub ? "people.via_hub" : "people.local")) { From = ColumnFrom.M, PhoneHide = true },
         new("people.col.last", static (ref Html h, PersonListed p) =>
         {
-            if (p.Person.State == PersonState.Invited) { if (p.InviteUntil is { } until) h.T("people.invite_until", ("date", h.When(until))); else h.T("people.invite_expired"); }
-            else if (p.Person.LastSeen is { } seen) h.T("people.last_seen", ("when", h.When(seen)));
+            if (p.Person.State == PersonState.Invited) { if (p.InviteUntil is { } until) h.T("people.invite_until", ("date", h.StampText(until))); else h.T("people.invite_expired"); }
+            else if (p.Person.LastSeen is { } seen) h.Text(h.StampText(seen));     // the column says "Last active" already: only the moment
             else h.T("people.never");
         }) { From = ColumnFrom.L, PhoneHide = true },
     ];
@@ -79,8 +79,8 @@ internal sealed class PersonPage(ReadPerson read, AppRoles roles) : Page
             h.Open(Tag.Dd); h.T(p.ViaHub ? "people.via_hub" : "people.local"); h.Close(Tag.Dd);
             h.Open(Tag.Dt); h.T("people.col.last"); h.Close(Tag.Dt);
             h.Open(Tag.Dd);
-            if (p.State == PersonState.Invited) { if (listed.InviteUntil is { } until) h.T("people.invite_until", ("date", h.When(until))); else h.T("people.invite_expired"); }
-            else if (p.LastSeen is { } seen) h.T("people.last_seen", ("when", h.When(seen)));
+            if (p.State == PersonState.Invited) { if (listed.InviteUntil is { } until) h.T("people.invite_until", ("date", h.StampText(until))); else h.T("people.invite_expired"); }
+            else if (p.LastSeen is { } seen) h.Text(h.StampText(seen));
             else h.T("people.never");
             h.Close(Tag.Dd);
             h.Close(Tag.Dl);
