@@ -88,7 +88,7 @@ With a signature, a machine could tell the owner's release from a forged one. Wi
 
 - **A unix socket, no network.** The filter's container has no network interface. It listens on a unix socket in a small volume that only the filter and the docker app mount. Both mounts stand in the root-owned stack file, and the filter never gives that volume to a container it creates.
 - **The kernel says who calls.** On every connection the filter asks the kernel for the caller's user id (peer credentials) and takes only the docker app's. That is the belt the review asked for, with no secret to keep.
-- **It runs as an ordinary user** with one extra group: the Docker socket's. Read-only file system, no capabilities, no new privileges, the default seccomp profile.
+- **It runs as an ordinary user** with one extra group: the Docker socket's (the filter design; the app itself runs as root with one right since decision 140). Read-only file system, no capabilities, no new privileges, the default seccomp profile.
 - **The standard library only, no shell, one file.** Proposal: Python, like the helper, whose shape it copies. The other way is .NET with the framework only. Section 11, point 2.
 
 ### 4.2 How it is spoken to

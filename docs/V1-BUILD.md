@@ -11,7 +11,7 @@ Each slice is one branch off `dev`, built by a Sonnet build chat, reviewed by th
 ## The shape after slice 0
 
 ```
-app container (user 10020, group of the machine's docker group)
+app container (root with DAC_OVERRIDE only, decision 140; before: user 10020 in the docker group)
  ├─ Integrations/Docker/DockerEngine   Engine API over /var/run/docker.sock (HttpClient with a unix-socket ConnectCallback; API version pinned, checked at start)
  ├─ Integrations/Docker/ComposeCli     `docker compose` as a child process: an argument list, never a shell line; time limits; output into the job
  ├─ Logic/Stacks/ComposeCheck          pure: what a Compose file may do (the deployer's lint and the filter's refusals, moved to C#)
