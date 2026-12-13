@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- The Compose check is stricter (decision 142): a `$` variable left in a folder, device, user, container, network or volume value is refused (it was filled in from `.env` only after the check); a folder that holds the Docker socket (`/run`, `/var/run`, `/var`, `/`) is refused like the socket; the docker app's own stack may mount only the exact socket path; a user written `00` or `+0` is root; a service on a shared network may not be named like a container of another app (`<app>-<service>-1`) or a protected stack; a network named like a shared one (for example `proxy`) without being it is refused; a folder mount without a `user` gets a warning.
+
 ## 0.2.0 (2026-12-13)
 
 - Switched to base 2.0.0-dev.71's parts (decisions 134 to 138): a question before a step (shut down, stop a core stack, forget, remove, delete, run a schedule) opens as a dialog over the page and names the thing; the "..." of a stack and a container is the base's row menu (no more own sheet; old `?sheet=` addresses lead to the page); the settings are one page in the app's menu with the app's areas listed under it; page actions stand in the head on a computer; a version's row opens its own page.
