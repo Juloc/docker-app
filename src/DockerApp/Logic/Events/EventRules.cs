@@ -30,7 +30,6 @@ public static class EventRules
     };
 
     /// <summary>Whether a line of the history is an event of Docker.</summary>
-    public static bool IsEvent(string action) => KindOf(action) is not null;
 
     /// <summary>How bad a kind is: an unhealthy check and a crash are red, the others amber.</summary>
     public static string Severity(EventKind kind) => kind is EventKind.Crash or EventKind.Unhealthy ? "danger" : "warn";

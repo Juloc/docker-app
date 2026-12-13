@@ -31,14 +31,13 @@ public sealed class EventStore(HistoryLog history)
     {
         var rows = await sql.QueryAsync(
             """
-            select 'e', id, action, stack, target, times, at from history where who_kind = 'docker' and seen_at is null and at > $1 and action like 'event.%'
+            (select 'e', id, action, stack, target, times, at from history where who_kind = 'docker' and seen_at is null and at > $1 and action like 'event.%' order by at desc limit 100)
             union all
-            select 'u', 0, min(result), stack, null, 0, max(failed_at) from update_failures where failed_at > $2 group by stack
-            order by 7 desc limit 200
+            (select 'u', 0, min(result), stack, null, 0, max(failed_at) from update_failures where failed_at > $2 group by stack)
             """, r => (Kind: r.GetString(0), Id: r.GetInt64(1), Action: r.GetString(2), Stack: r.IsDBNull(3) ? null : r.GetString(3), Target: r.IsDBNull(4) ? null : r.GetString(4), Times: r.GetInt32(5), At: r.GetFieldValue<DateTimeOffset>(6)),
             ct, now - EventRules.OpenFor, now - Updates.UpdateRules.FailureHold);
         return new NeedList(
-            [.. rows.Where(r => r.Kind == "e" && EventRules.KindOf(r.Action) is not null && r.Target is not null).Take(100).Select(r => new NeedEvent(r.Id, EventRules.KindOf(r.Action)!.Value, r.Target!, r.Stack, r.Times, r.At))],
+            [.. rows.Where(r => r.Kind == "e" && EventRules.KindOf(r.Action) is not null && r.Target is not null).Select(r => new NeedEvent(r.Id, EventRules.KindOf(r.Action)!.Value, r.Target!, r.Stack, r.Times, r.At))],
             [.. rows.Where(r => r.Kind == "u" && r.Stack is not null).Select(r => new NeedUpdate(r.Stack!, r.Action, r.At))]);
     }
 
