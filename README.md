@@ -15,12 +15,11 @@ Docker runs and watches every Docker Compose stack on your machine from one calm
 - **One account for the whole family.** Sign in with the same account as in the other apps; light or dark, English or German.
 
 <p>
-  <img src="docs/screenshots/stacks-phone-light.png" alt="The stacks on a phone, light" width="220">
+  <img src="docs/screenshots/stacks-phone-dark.png" alt="The stacks on a phone, dark" width="220">
   <img src="docs/screenshots/stack-phone-light.png" alt="One stack on a phone: its actions, its containers and its load" width="220">
-  <img src="docs/screenshots/menu-phone-dark.png" alt="The menu of a stack on a phone, dark" width="220">
 </p>
 
-![A question as a small dialog over the list, naming the stack it affects](docs/screenshots/dialog-wide-dark.png)
+![A question as a small dialog that names the stack it affects](docs/screenshots/dialog-wide-dark.png)
 
 ## Install
 
