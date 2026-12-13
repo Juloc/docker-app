@@ -73,7 +73,7 @@ public partial class ContainerPageTests
         string Row(string name) { var i = list.IndexOf(">" + name + "<", StringComparison.Ordinal); var end = list.IndexOf("</tr>", i, StringComparison.Ordinal); return list[i..end]; }
         Assert.Contains("href=\"/logs?c=demo-web-1\"", Row("demo-web-1"));                                    // its Logs lead to the one logs view
         // a question opens as a dialog over the list (C2): the link names the dialog, the address is still a page
-        Assert.Matches(@"href=""/containers/demo-web-1/confirm/stop""[^>]*data-dialog", Row("demo-web-1"));
+        Assert.Matches(@"href=""/containers/caddy-caddy-1/confirm/stop""[^>]*data-dialog", Row("caddy-caddy-1"));            // only a core container's stop asks; the other stops are the button itself
         Assert.Contains("name=\"do\" value=\"start\"", Row("shop-api-1"));                                    // the button is the confirmation, as before
         Assert.Contains("/containers/caddy-caddy-1/confirm/stop", Row("caddy-caddy-1"));                    // the core's stop still asks first, as before
         Assert.DoesNotContain("name=\"do\" value=\"stop\"", Row("caddy-caddy-1"));
@@ -218,7 +218,7 @@ public partial class ContainerPageTests
         // the links to a question carry the dialog mark: in the stacks list's row menu and on the container list's menu
         var (list, _) = await GetAsync(kit, "/stacks?open=demo", owner.Token);
         Assert.Matches(@"href=""/stacks/demo/confirm/down""[^>]*data-dialog", list);
-        Assert.Matches(@"href=""/stacks/demo/confirm/forget""[^>]*data-dialog", list);
+        Assert.Matches(@"href=""/stacks/caddy/confirm/stop""[^>]*data-dialog", list);
         // a post that carries no yes gets the question, not the step: a core stack's stop; down and forget are taken only at the question's own address
         var core = await kit.Client.SendAsync(kit.Post("/stacks/caddy", owner.Token, ("do", "stop")), TestContext.Current.CancellationToken);
         Assert.Equal("/stacks/caddy/confirm/stop", core.Headers.Location?.OriginalString);
