@@ -72,7 +72,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         var name = c.Route("name") ?? "";
         var verb = form.Get("do");
         var back = "/stacks?open=" + Uri.EscapeDataString(name);
-        // the button is the confirmation: these start at once; the guard asks only for a core stack's stop, a core update and any Down (the question page, then the same call with the yes)
+        // the button is the confirmation: these start at once; the guard asks only for a core stack's stop, remove and forget and any Down (the question page, then the same call with the yes)
         if (verb is "start" or "stop" or "restart")
         {
             var result = await c.Run(start, new StartActionInput("project", verb, name));

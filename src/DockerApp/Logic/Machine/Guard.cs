@@ -22,7 +22,7 @@ public readonly record struct Asker(bool Person, bool Confirmed = false)
 /// <list type="bullet">
 /// <item>The app's own stack and containers (<see cref="Standing.Self"/>): a person may start, restart and pull, and read the logs; stop, down, pause, remove, forget and update by Compose are refused (<c>self_stop</c>; the update keeps its own
 /// code <c>self_update_by_core_program</c>), because the app cannot bring itself back.</item>
-/// <item>A core stack (<see cref="Standing.Core"/>): a person's stop, down, pause, remove, update and forget need one confirmation (<c>confirm_core</c>); start, restart, pull and unpause do not.</item>
+/// <item>A core stack (<see cref="Standing.Core"/>): a person's stop, down, remove and forget need one confirmation (<c>confirm_core</c>); start, restart, pull, pause, unpause and update do not: the button is the yes (decision 113, owner 2026-12-13: "Ein Klick").</item>
 /// <item>Every other stack: no question, except <c>down</c> (it removes the containers), which always needs the confirmation (<c>confirm_down</c>).</item>
 /// <item>Taking a stack into the store (<c>take_over</c>, decision 117): a person's click after one question (<c>confirm_take_over</c>), the core too; never the app itself (<c>self_stop</c>), never a tool (<c>protected</c> for the core, <c>confirm_take_over</c> for others).</item>
 /// <item>A tool (not a person's click) keeps today's rule: core and self are refused (<c>protected</c>), and it cannot confirm a <c>down</c>.</item>
@@ -34,7 +34,7 @@ public static class Guard
     /// <summary>The verbs of the guard: the ones of an action (<c>start</c>, <c>stop</c>, <c>restart</c>, <c>pause</c>, <c>unpause</c>) and of the stack calls (<c>pull</c>, <c>update</c>, <c>down</c>, <c>remove</c>).</summary>
     public static readonly string[] Verbs = ["start", "stop", "restart", "pause", "unpause", "pull", "update", "down", "remove", "forget", "take_over"];
 
-    private static readonly string[] CoreAsks = ["stop", "down", "pause", "remove", "update", "forget"];
+    private static readonly string[] CoreAsks = ["stop", "down", "remove", "forget"];
     private static readonly string[] SelfRefuses = ["stop", "down", "pause", "remove", "forget", "take_over"];
 
     /// <summary>The standing of a container (its name and its Compose project) given the protected names and the names of the app's own container and project (null: not known).</summary>

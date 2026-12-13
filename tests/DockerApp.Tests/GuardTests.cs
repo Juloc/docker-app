@@ -21,14 +21,14 @@ public class GuardTests
     }
 
     [Fact]
-    public void A_core_stack_stops_for_a_person_only_after_a_yes_and_starts_restarts_and_pulls_without_one()
+    public void A_core_stack_stops_for_a_person_only_after_a_yes_and_starts_restarts_pulls_pauses_and_updates_without_one()
     {
-        foreach (var verb in new[] { "stop", "down", "pause", "remove", "update" })
+        foreach (var verb in new[] { "stop", "down", "remove", "forget" })
         {
             Assert.Equal("confirm_core", Guard.Refusal(Standing.Core, verb, Asker.Click(false)));
             Assert.Null(Guard.Refusal(Standing.Core, verb, Asker.Click(true)));
         }
-        foreach (var verb in new[] { "start", "restart", "pull", "unpause" }) Assert.Null(Guard.Refusal(Standing.Core, verb, Asker.Click(false)));
+        foreach (var verb in new[] { "start", "restart", "pull", "pause", "unpause", "update" }) Assert.Null(Guard.Refusal(Standing.Core, verb, Asker.Click(false)));
     }
 
     [Fact]
