@@ -92,6 +92,7 @@ public class CopyTests
         Assert.True(helper.ReadonlyRootfs);
         Assert.Contains(("volume", "orphan", "/vol", true), helper.Mounts);                     // the volume is read only
         Assert.Contains(("bind", folder.Path, "/backup", false), helper.Mounts);
+        Assert.Contains("umask 077;", helper.Cmd[2]);                                           // the archive and its fingerprint file are for the owner of the folder only (STORAGE-1)
         Assert.StartsWith("vol-orphan-", helper.Cmd[^1]);                                       // the file name is an argument, never part of the line
         Assert.DoesNotContain("vol-orphan", helper.Cmd[2]);
         var writes = engine.Requests().Where(r => !r.StartsWith("GET")).Select(r => r.Split('?')[0]).ToList();
@@ -239,6 +240,10 @@ public class CopyTests
         Assert.Equal("ok", (await WaitAsync(kit, restore.Value.Job)).Outcome);
         Assert.True(engine.HasVolume("orphan"));
         Assert.Contains(engine.Made, h => h.Cmd[2].Contains("sha256sum -c", StringComparison.Ordinal) && h.Cmd[2].Contains("tar xzf", StringComparison.Ordinal));
+        var checker = engine.Made.Last(h => h.Cmd[2].Contains("tar xzf", StringComparison.Ordinal));
+        Assert.Contains("echo \"$1  /backup/$0\" | sha256sum -c -", checker.Cmd[2]);               // the fingerprint of the row is checked, not the side file alone (STORAGE-4)
+        Assert.Equal((string)(await kit.ScalarAsync("select sha256 from copies where id = '" + copy + "'"))!, checker.Cmd[^1]);
+        Assert.DoesNotContain(".sha256", checker.Cmd[2]);
         Assert.Equal("done", await kit.ScalarAsync("select undo_state from history where action = 'volume.delete'"));
 
         // the volume is there again: a second restore touches nothing
@@ -258,6 +263,59 @@ public class CopyTests
         Assert.Equal(0, await Service<StorageDesk>(kit).RemoveExpiredAsync(TestContext.Current.CancellationToken));
         var late = await RunAsync(kit, owner.Token, Service<RestoreVolumeCopy>(kit), second);
         Assert.Equal("expired", (await WaitAsync(kit, late.Value.Job)).Outcome);
+    }
+
+    [Fact]
+    public async Task A_restored_volume_gets_the_compose_labels_of_the_volume_the_copy_was_made_of()
+    {
+        using var folder = new Folder();
+        await using var engine = new FakeEngine();
+        engine.AddVolume("shop_data", "shop", "data");
+        await using var kit = await StartAsync(engine, folder);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+        var copy = (await DeleteAsync(kit, owner.Token, "shop_data", copy: true)).CopyId!.Value;
+        Assert.False(engine.HasVolume("shop_data"));
+        Assert.Equal("shop/data", await kit.ScalarAsync("select stack_project || '/' || stack_volume from copies"));
+
+        var restore = await RunAsync(kit, owner.Token, Service<RestoreVolumeCopy>(kit), copy);
+        Assert.Equal("ok", (await WaitAsync(kit, restore.Value.Job)).Outcome);
+        var labels = engine.VolumeLabels("shop_data");
+        Assert.Equal("shop", labels["com.docker.compose.project"]);
+        Assert.Equal("data", labels["com.docker.compose.volume"]);
+    }
+
+    [Fact]
+    public async Task A_volume_without_labels_is_restored_without_labels_and_an_old_row_without_the_columns_still_restores()
+    {
+        using var folder = new Folder();
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine, folder);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+        var copy = (await DeleteAsync(kit, owner.Token, "orphan", copy: true)).CopyId!.Value;
+        Assert.Equal(1L, await kit.ScalarAsync("select count(*) from copies where stack_project is null and stack_volume is null"));
+        var restore = await RunAsync(kit, owner.Token, Service<RestoreVolumeCopy>(kit), copy);
+        Assert.Equal("ok", (await WaitAsync(kit, restore.Value.Job)).Outcome);
+        Assert.Empty(engine.VolumeLabels("orphan"));
+    }
+
+    [Fact]
+    public async Task A_copy_without_a_fingerprint_in_its_row_is_not_restored()
+    {
+        using var folder = new Folder();
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine, folder);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+        var copy = (await DeleteAsync(kit, owner.Token, "orphan", copy: true)).CopyId!.Value;
+        await kit.ScalarAsync("update copies set sha256 = null");
+        engine.Clear();
+
+        var restore = await RunAsync(kit, owner.Token, Service<RestoreVolumeCopy>(kit), copy);
+        Assert.Equal("restore_failed", (await WaitAsync(kit, restore.Value.Job)).Outcome);
+        Assert.False(engine.HasVolume("orphan"));
+        Assert.DoesNotContain(engine.Made, h => h.Cmd[2].Contains("tar xzf", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -86,6 +86,9 @@ internal sealed class FakeEngine : IAsyncDisposable
     /// <summary>Makes a volume a test needs (a file of a restore lands in it).</summary>
     public void AddVolume(string name) { lock (_volumes) _volumes[name] = []; }
 
+    /// <summary>A volume with the labels Compose gives it.</summary>
+    public void AddVolume(string name, string project, string key) { lock (_volumes) _volumes[name] = new() { ["com.docker.compose.project"] = project, ["com.docker.compose.volume"] = key }; }
+
     /// <summary>The names of the containers still on the machine.</summary>
     public bool HasContainer(string name) => _boxes.Values.Any(b => b.Name == name);
 
@@ -754,7 +757,7 @@ internal sealed class FakeEngine : IAsyncDisposable
             return;
         }
         var backup = h.Mounts.FirstOrDefault(m => m.Target == "/backup").Source;
-        var file = h.Cmd[^1];
+        var file = h.Cmd[3];
         if (HelperFails) code = 1;
         else if (h.Cmd[2].Contains("tar czf", StringComparison.Ordinal)) { File.WriteAllText(System.IO.Path.Combine(backup, file), "made-up archive"); File.WriteAllText(System.IO.Path.Combine(backup, file + ".sha256"), new string('a', 64) + "  " + file + "\n"); }
         else if (!File.Exists(System.IO.Path.Combine(backup, file)) || !File.Exists(System.IO.Path.Combine(backup, file + ".sha256"))) code = 1;

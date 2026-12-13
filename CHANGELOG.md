@@ -9,6 +9,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Internal: a found file is read only after the open file itself is checked to lie under its import folder, so a link swapped in at that moment cannot lead out.
 - The merged log of a stack no longer drops a container whose log could not be read because Docker was busy; the page says busy instead of showing a log with a part missing.
 - Internal: the catalog file's name and version patterns no longer accept a trailing newline.
+- A restored volume gets back its Compose labels (project and volume), so its stack and the stack's protection apply to it again and Compose does not warn that it was not created by Compose. Copies made before this have no labels to give back.
+- A restore of a volume copy checks the fingerprint kept in the database, not only the side file next to the archive; a copy without one is refused.
+- Copies of volumes are written readable by their owner only (mode 0600), not by everyone on the machine.
 - Opening the update question without naming a stack leads back to the updates list instead of an error page.
 - Internal: the row menu of the stacks and containers lists is the base's row menu (top layer, phone sheet), and the question dialogs take the base's `ConfirmDialog` with the thing named in the title; the app's own sheet CSS and `NamedConfirm` are gone. Same entries, guards and order.
 - Internal: the dense parts of the list and detail pages now come from base (ListRow, ValuesBox, ResultBox, HeroCard, Bars, FilterChips); the filter chips gain base's swipe hint. Three unused dense parts (status strip, load panel, look list) removed; the settings pages use base's `SettingsGroup { Save = false }`.

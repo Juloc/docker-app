@@ -59,6 +59,9 @@ public sealed partial class DockerAccess
         finally { _write.Release(); }
     }
 
+    /// <summary>The facts of one volume (its Compose project and volume key, when it has them).</summary>
+    public Task<EngineReply<VolumeFacts>> InspectVolumeAsync(string name, CancellationToken ct) => _engine.InspectVolumeAsync(name, ct);
+
     /// <summary>Whether Docker has a volume of this name.</summary>
     public async Task<EngineReply<bool>> VolumeExistsAsync(string name, CancellationToken ct)
     {

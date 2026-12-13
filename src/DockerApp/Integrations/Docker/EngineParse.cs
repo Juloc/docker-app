@@ -366,7 +366,7 @@ public static partial class EngineParse
 
     /// <summary>One volume from <c>GET /volumes/{name}</c>: its name and the Compose project recorded on it.</summary>
     public static VolumeFacts? Volume(JsonElement raw) =>
-        raw.ValueKind == JsonValueKind.Object && Text(Str(raw, "Name"), EngineNames.Pattern()) is { } name ? new VolumeFacts(name, Text(Str(Obj(raw, "Labels"), "com.docker.compose.project"), EngineNames.Pattern())) : null;
+        raw.ValueKind == JsonValueKind.Object && Text(Str(raw, "Name"), EngineNames.Pattern()) is { } name ? new VolumeFacts(name, Text(Str(Obj(raw, "Labels"), "com.docker.compose.project"), EngineNames.Pattern()), Text(Str(Obj(raw, "Labels"), "com.docker.compose.volume"), EngineNames.Pattern())) : null;
 
     /// <summary>
     /// The load of one container from a stats answer: CPU in tenths of a per cent of one core (the change since the engine's own previous sample), memory without the cache, and the counters of network and disk, which only grow.

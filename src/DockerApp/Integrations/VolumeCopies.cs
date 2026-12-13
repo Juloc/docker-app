@@ -6,7 +6,7 @@ using DockerApp.Machine;
 namespace DockerApp;
 
 /// <summary>What a backup of a volume gave: <c>ok</c> or a fixed code, and the file, its size and its fingerprint.</summary>
-public sealed record BackupResult(string Code, string? Path = null, long Size = 0, string? Sha256 = null)
+public sealed record BackupResult(string Code, string? Path = null, long Size = 0, string? Sha256 = null, string? StackProject = null, string? StackVolume = null)
 {
     public bool Ok => Code == "ok";
 }
@@ -59,8 +59,11 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
         if (Dir is not { } dir) return new BackupResult("no_backup_dir");
         if (await HostDirAsync(ct) is not { } host) return new BackupResult("no_backup_dir");
         var file = CopyRules.FileName(volume, time.GetUtcNow(), id);
+        var facts = await docker.InspectVolumeAsync(volume, ct);                                    // the Compose labels, to put back at a restore (STORAGE-3, ENGINE-7); a volume that cannot be read keeps none
+        var project = facts.Ok ? facts.Value!.Stack : null;
+        var key = project is null || !facts.Ok ? null : facts.Value!.Key;
         var path = dir + "/" + file;
-        HelperSpec spec = new(ImageRef, ["sh", "-c", "set -e; tar czf \"/backup/$0\" -C /vol .; cd /backup; sha256sum \"$0\" > \"$0.sha256\"", file],
+        HelperSpec spec = new(ImageRef, ["sh", "-c", "set -e; umask 077; tar czf \"/backup/$0\" -C /vol .; cd /backup; sha256sum \"$0\" > \"$0.sha256\"", file],
             [new HelperMount("volume", volume, "/vol", true), new HelperMount("bind", host, "/backup", false)]);
         var run = await docker.RunHelperAsync(HelperName(), ImageName, ImageTag, spec, ct);
         var code = Code(run);
@@ -70,7 +73,7 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
             var size = new FileInfo(path) is { Exists: true } info ? info.Length : -1;
             var sha = Fingerprint().Match(File.ReadAllText(path + ".sha256")) is { Success: true } m ? m.Value : null;
             if (size < 0 || sha is null) { Discard(path); return new BackupResult("copy_failed"); }
-            return new BackupResult("ok", path, size, sha);
+            return new BackupResult("ok", path, size, sha, project, key);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -88,12 +91,16 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
         if (Dir is not { } dir || await HostDirAsync(ct) is not { } host) return "no_backup_dir";
         var file = System.IO.Path.GetFileName(copy.Path);
         if (!CopyRules.IsCopyFile(file) || System.IO.Path.GetDirectoryName(copy.Path) != dir || !File.Exists(copy.Path) || !File.Exists(copy.Path + ".sha256")) return "restore_failed";
+        if (copy.Sha256 is not { Length: 64 } expected) return "restore_failed";                // the fingerprint of the row decides, never the side file alone (STORAGE-4)
         var exists = await docker.VolumeExistsAsync(copy.Target, ct);
         if (!exists.Ok) return exists.Code;
         if (exists.Value) return "exists";
-        var made = await docker.CreateVolumeAsync(copy.Target, ct);
+        var labels = new Dictionary<string, string>();
+        if (copy.StackProject is not null) labels["com.docker.compose.project"] = copy.StackProject;
+        if (copy.StackProject is not null && copy.StackVolume is not null) labels["com.docker.compose.volume"] = copy.StackVolume;
+        var made = await docker.CreateVolumeAsync(copy.Target, ct, labels);
         if (!made.Ok) return made.Code;
-        HelperSpec spec = new(ImageRef, ["sh", "-c", "set -e; cd /backup; sha256sum -c \"$0.sha256\"; tar xzf \"/backup/$0\" -C /vol", file],
+        HelperSpec spec = new(ImageRef, ["sh", "-c", "set -e; echo \"$1  /backup/$0\" | sha256sum -c -; tar xzf \"/backup/$0\" -C /vol", file, expected],
             [new HelperMount("volume", copy.Target, "/vol", false), new HelperMount("bind", host, "/backup", true)]);
         var code = Code(await docker.RunHelperAsync(HelperName(), ImageName, ImageTag, spec, ct));
         if (code == "ok") return "ok";
