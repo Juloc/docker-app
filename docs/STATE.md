@@ -1,6 +1,6 @@
 # State: hand-over
 
-Version **0.2.0-dev.13** on `dev` (base 2.0.0, graphite accent). Work notes and decisions live in `docs/`; this page is the start of the next session.
+Version **0.2.0** released 2026-12-13 (main = dev) (base 2.0.0, graphite accent). Work notes and decisions live in `docs/`; this page is the start of the next session.
 
 ## Stacks UI (branch `stacks-ui`, owner's mockup of 11 Dec 2026)
 
@@ -21,6 +21,7 @@ Version **0.2.0-dev.13** on `dev` (base 2.0.0, graphite accent). Work notes and 
 
 ## Running
 
+- Since 2026-12-13 **0.2.0** runs on the server (image only, no migration since dev.13; way back: the stack file's copy `.bak-0.2.0-dev.13`).
 - Since 2026-12-12 0.2.0-dev.12 runs on the server (new Stacks pages; way back: the stack file's copy `.bak-0.2.0-dev.11`); the old manager's stack folder is mounted read only at its own path and named so in `DOCKER_IMPORT_ROOTS`, so the stacks in it are reached in place (decision 101; copy `.bak-import-root`). Live `list_stacks`: 22 stacks, 9 in place, the rest kept or engine only.
 - On the home server since 2026-12-07, beside the old manager (Dockhand), under the owner's standing yes for docker-app deploys.
 - The image was built on the dev machine and loaded over ssh, because GitHub Actions did not start runs. Check this again later.
@@ -103,9 +104,11 @@ Version **0.2.0-dev.13** on `dev` (base 2.0.0, graphite accent). Work notes and 
 ## Open
 
 - The owner adopts the stacks (one by one, or with "Alle übernehmen").
-- Two stacks are left out because their `.env` is readable by root only (paperless, another stack). The owner's choice is pending.
+- Two stacks are left out because their `.env` is readable by root only (paperless, another stack). Owner (13 Dec, via the coordinator): the app should get root access; the chief asked him in his own chat to choose between a short read-only helper container (recommended) and the whole app as root. Waits for his own answer.
+- Caddy's `store/install.json` (second image `{{image:name}}`, `{{net:...}}` addresses from the server, ports 80/443 as exceptions, `owns_networks`): a builder works on branch `caddy-store`; review, full check, then tell the caddy chief the tag.
+- The update page's state tag "A person decides" is cut off at 1440 px (look, small).
 - Access tokens stay read only by default until the AI levels in JulOS replace the tool freeing (owner, 2026-12-08).
-- Then stop the old manager. It is kept for 14 days; removing it needs the owner's yes.
+- The old manager (Dockhand) keeps running for now (owner, 13 Dec: "Vorerst weiterlaufen"); no stop date.
 - A one-click install refuses an app whose project already runs here by hand (decision 105): the owner adopts it instead of installing it.
 - Base gaps: a phone-only flag for `Place` (the bottom bar needs it), and `Chips` with counts.
 
