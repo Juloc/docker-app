@@ -5,13 +5,13 @@ Version **0.2.1-dev.1** in `Directory.Build.props` (0.2.0 released and running o
 ## Branches
 
 - `dev` (origin): 0.2.1-dev.1 plus the Caddy store file (decision 139). Full check green.
-- `integration-2026-12-13` (origin): `dev` plus everything of 13 Dec evening, **not yet full-checked**; only quick checks (GitHub) per merged branch. To go to `dev` after one full check (`devq nice -n 10 base/tools/check.sh`):
+- `integration-2026-12-13` (origin): `dev` plus everything of 13 Dec evening. Quick check on GitHub green as a whole (run 49135038692); **full check (walkthrough, file rules) not run yet**. To go to `dev` after one full check (`devq nice -n 10 base/tools/check.sh`):
   - root image with one right (decision 140; Dockerfile `# root: decision 140`, setpriv keeps only DAC_OVERRIDE; base OPS-01 decision 576). Tested locally twice (roottest), security-reviewed.
   - review wave fixes, each branch quick-checked green on GitHub: `review-events`, `review-storage`, `review-updates`, `review-adopt`, `review-engine`, `review-guard` (decision 142, 145, 148).
   - decision 149 (owner: pause and update of a core stack with one click, MUI-2). Not tested yet.
   - CI `build.yml` follows base's template (quick check on any branch push).
   - the reviews: `docs/reviews/2026-12-13-*.md` (`*-verified.md` = only confirmed findings count).
-- `job-close-order` (origin, WIP): outcome published after the history row (decision 141), install history word fix, terminal "ended" only when closed. TerminalTests 10 of 10 green; one InstallTests run hung once on DROP ROLE (lock timeout) in FailAsync: find out whether load or a real lock before merging.
+- `job-close-order` (origin, WIP): outcome published after the history row (decision 141), install history word fix, terminal "ended" only when closed. TerminalTests 10 of 10 green; `InstallTests.A_link_that_cannot_be_handed_over_...` timed out in 2 of 4 runs ("the install did not end"; DROP ROLE in `InstallDesk.FailAsync` waits on a lock): the new order publishes the outcome only after the take-back, so the test now waits for a DROP ROLE that hangs on a lock; under the old order the hang was there but unseen. Likely a connection of the new app (pool or test) still open while its role is dropped. Not merged; find the lock first (Opus).
 - `review-deploy` (origin, WIP if not finished): the deploy review fixes plus the deploy half of ENGINE-1.
 
 ## Next steps
