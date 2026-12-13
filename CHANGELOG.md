@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Internal: the catalog file's name and version patterns no longer accept a trailing newline.
 - Opening the update question without naming a stack leads back to the updates list instead of an error page.
 - Internal: the row menu of the stacks and containers lists is the base's row menu (top layer, phone sheet), and the question dialogs take the base's `ConfirmDialog` with the thing named in the title; the app's own sheet CSS and `NamedConfirm` are gone. Same entries, guards and order.
 - Internal: the dense parts of the list and detail pages now come from base (ListRow, ValuesBox, ResultBox, HeroCard, Bars, FilterChips); the filter chips gain base's swipe hint. Three unused dense parts (status strip, load panel, look list) removed; the settings pages use base's `SettingsGroup { Save = false }`.

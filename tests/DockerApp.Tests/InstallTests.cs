@@ -687,6 +687,8 @@ public class InstallTests(SharedServer server)
         foreach (var bad in new[] { good.Replace("\"port\":80", "\"port\":80,\"typo\":1"), good.Replace("{{image}}", "a/b:1"), good.Replace("a/b\"", "a/b@sha256:1\""), good.Replace("\"port\":80", "\"port\":80,\"protected\":true"), good.Replace("\"port\":80", "\"port\":0"), good.Replace("\"port\":80", "\"port\":80,\"data_user\":0"), good.Replace("\"port\":80", "\"port\":80,\"data_volume\":\"A b\"") })
             Assert.Equal(CatalogState.Refused, CatalogFile.Parse(System.Text.Encoding.UTF8.GetBytes(Json(bad))).State);
         Assert.Equal(CatalogState.Ok, CatalogFile.Parse(System.Text.Encoding.UTF8.GetBytes(Json(good.Replace("\"port\":80", "\"port\":80,\"data_volume\":\"state\",\"data_user\":1000")))).State);
+        Assert.Equal(CatalogState.Refused, CatalogFile.Parse(System.Text.Encoding.UTF8.GetBytes(Json(good.Replace("a/b\"", "a/b\\n\"")))).State);        // a trailing newline is not part of an image name ($ would take it, \z does not)
+        Assert.Equal(CatalogState.Refused, CatalogFile.Parse(System.Text.Encoding.UTF8.GetBytes(Json(good.Replace("\"service\":\"w\"", "\"service\":\"w\\n\"")))).State);
         var stripped = ForeignRules.StripValues("services:\n  web:\n    image: x:1\n    environment:\n      - TOKEN=abc123\n      PASS: hunter2\n    ports:\n      - 80:80\n");
         Assert.DoesNotContain("abc123", stripped);
         Assert.DoesNotContain("hunter2", stripped);

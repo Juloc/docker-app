@@ -54,9 +54,9 @@ public sealed partial class CatalogFile(IConfiguration configuration)
     private const int MaxBytes = 256 * 1024;
     public const int MaxNotes = 600;
 
-    [GeneratedRegex(@"^[a-z][a-z0-9-]{0,31}$")] private static partial Regex AppPattern();
-    [GeneratedRegex(@"^\d{1,5}\.\d{1,5}\.\d{1,5}(-dev\.\d{1,5})?$")] private static partial Regex VersionPattern();
-    [GeneratedRegex(@"^sha256:[0-9a-f]{64}$")] private static partial Regex FingerprintPattern();
+    [GeneratedRegex(@"^[a-z][a-z0-9-]{0,31}\z")] private static partial Regex AppPattern();
+    [GeneratedRegex(@"^\d{1,5}\.\d{1,5}\.\d{1,5}(-dev\.\d{1,5})?\z")] private static partial Regex VersionPattern();
+    [GeneratedRegex(@"^sha256:[0-9a-f]{64}\z")] private static partial Regex FingerprintPattern();
 
     public string Path => configuration["DOCKER_CATALOG"] is { Length: > 0 } p ? p : System.IO.Path.Combine(configuration["BASE_DATA"] is { Length: > 0 } d ? d : "data", "catalog.json");
 
@@ -133,11 +133,11 @@ public sealed partial class CatalogFile(IConfiguration configuration)
         catch (JsonException) { return CatalogData.Refused; }
     }
 
-    [GeneratedRegex(@"^[a-z0-9][a-z0-9._/-]{0,127}$")] private static partial Regex ImagePattern();
-    [GeneratedRegex(@"^[a-z0-9][a-z0-9_-]{0,62}$")] private static partial Regex ServicePattern();
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9._/-]{0,127}\z")] private static partial Regex ImagePattern();
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9_-]{0,62}\z")] private static partial Regex ServicePattern();
 
-    [GeneratedRegex(@"^[a-z][a-z0-9-]{0,31}$")] private static partial Regex ImageNamePattern();
-    [GeneratedRegex(@"^[a-z0-9][a-z0-9_.-]{0,62}$")] private static partial Regex NetworkNamePattern();
+    [GeneratedRegex(@"^[a-z][a-z0-9-]{0,31}\z")] private static partial Regex ImageNamePattern();
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9_.-]{0,62}\z")] private static partial Regex NetworkNamePattern();
 
     public const int MaxCompose = 16 * 1024, MaxImages = 8, MaxOwnNetworks = 8;
 
