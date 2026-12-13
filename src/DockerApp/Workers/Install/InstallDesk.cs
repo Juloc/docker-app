@@ -601,8 +601,8 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         Tell(job);
     }
 
-    /// <summary>The words of a failure that the history page knows; the rest is "failed" (the step's detail on the job's page has the exact code).</summary>
-    private static string HistoryWord(string code) => DockerApp.History.HistoryRules.Failures.Contains(code) ? code : "failed";
+    /// <summary>The words of a failure that the history page knows; a success stays "ok", the rest is "failed" (the step's detail on the job's page has the exact code).</summary>
+    private static string HistoryWord(string code) => code == "ok" ? "ok" : DockerApp.History.HistoryRules.Failures.Contains(code) ? code : "failed";
 
     /// <summary>Records how the work ended; a later ending (a failure while taking back) replaces the outcome and keeps the time. It is published by <see cref="Closing"/>.</summary>
     private void Finish(Job job, string outcome)

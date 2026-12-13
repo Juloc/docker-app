@@ -250,7 +250,7 @@ public class InstallTests(SharedServer server)
         var view = await rig.DoneAsync(id!);
         Assert.Equal("ok_no_address", view.Outcome);
         Assert.NotNull(view.Finished);
-        Assert.NotEqual(DockerApp.History.HistoryRules.Running, await rig.ScalarAsync("select result from history where action = 'app.install'"));   // the row is ended
+        Assert.Equal("ok", await rig.ScalarAsync("select result from history where action = 'app.install'"));
         Assert.Contains(rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().Current.Stacks, st => st.Name == App);
         Assert.Equal(["docker.install.start", "docker.install.done"], (await rig.Kit.AuditAsync("docker.install.")).Select(a => a.Event));
         Assert.Null(rig.Desk.Running);
