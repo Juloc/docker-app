@@ -1,29 +1,26 @@
 # Docker
 
-Docker shows you what runs on your machine, how hard it works and how it is doing, and lets you start, stop and restart it: every stack and container, its load, its log, whether it is healthy, and exactly which image it was made from.
+Docker runs and watches every Docker Compose stack on your machine from one calm page: what runs, how it is doing, and one place for each thing you do with it, on a computer and on a phone.
 
-![What runs on this machine: the number of containers, every stack with its state and load, the load of the machine and what needs a look](docs/screenshots/machine-wide-light.png)
+![Every stack on this machine: its state, health, load and ports, with the actions in the page head](docs/screenshots/stacks-wide-light.png)
 
 ## What it does
 
-- **One honest page of what runs.** Every Docker Compose stack and every container of the family, with its state, its health and how long it has been up. Filter it to what runs, what is stopped or what needs a look.
-- **The load, live.** Processor, memory, network and disk of every stack and container, and of the whole machine, updated every few seconds while you look. A container also shows the last ten minutes of its processor.
-- **The log, live.** The last lines of a container's log, and the new ones as they come.
-- **Start, stop and restart.** For one container or a whole stack. Every action asks you to confirm it is you, shows its steps (stop, start, wait for health) and its result, and leaves a line in the security history. The core of the machine and this app itself are never touched.
-- **The exact image, not just a name.** Each container shows the fingerprint of its image, so you can tell "the same tag" from "the same image".
-- **What is newer.** When the machine has a catalog of the versions that exist, each container says whether it is the newest, whether a newer one is known and from when it may run, or that it is not in the catalog at all. The page "Updates & Backups" lists them; updating and backing up themselves come in version 2.
-- **One shared database server for the apps.** Make an app's own user and database on it with sensible limits (connections, how long a statement may run), see their size and use, and remove them again. Making and removing ask you to confirm it is you, and removing is refused while the app runs.
-- **Nothing else can be done to a container.** The app can read, start and stop; it cannot run a command inside a container, create one, remove one or change what it is. It never sees a container's environment, its passwords or its mounts.
-- **A small guard in front of Docker.** The app never touches Docker's socket itself: a tiny program with a handful of fixed commands stands in between, and it answers only this app.
-- **Sign in once for the whole family.** Use the same account as in the other apps of the family; it works on your phone and in any browser, in light or dark, in English and German.
+- **Every stack, one list.** Each Compose stack on the machine, also the ones started by hand, with its state, health, uptime, load and ports. A row folds open to its containers; a click on the name opens the stack's own page.
+- **One place for each action.** Start, stop, restart, update, pull or take down a stack or a container from its "..." menu or from its page, the same entries in the same order. The button is the confirmation; only steps that cannot be undone, or that touch the core of the machine, ask once in a small dialog that names what they affect.
+- **Install from the family's store.** Apps of the family install with one click: database, address and health check included. A stack that was installed by hand can be taken into the store with its data: every volume is copied first, and if anything fails the old version starts again by itself.
+- **Updates you can trust.** See which stacks have a newer version, update one or all, inside a time window you choose. A guarded update watches the new version's health and brings the old one back if it is not good; every saved version of a stack's file stays one click away.
+- **Logs and a terminal.** One live log view for one or several containers, with pause, search and download; a terminal inside a container for the people who may change things.
+- **Guarded by design.** The app never touches Docker's socket itself: a small guard with fixed commands stands in between. The core stacks and the app itself are protected, and every action leaves a line in the history.
+- **One account for the whole family.** Sign in with the same account as in the other apps; light or dark, English or German.
 
 <p>
-  <img src="docs/screenshots/machine-phone-light.png" alt="What runs on a phone, light" width="220">
-  <img src="docs/screenshots/stack-phone-light.png" alt="One stack on a phone: the actions, its containers and its load" width="220">
-  <img src="docs/screenshots/container-phone-dark.png" alt="One container on a phone, dark: its load, the last ten minutes and its log" width="220">
+  <img src="docs/screenshots/stacks-phone-light.png" alt="The stacks on a phone, light" width="220">
+  <img src="docs/screenshots/stack-phone-light.png" alt="One stack on a phone: its actions, its containers and its load" width="220">
+  <img src="docs/screenshots/menu-phone-dark.png" alt="The menu of a stack on a phone, dark" width="220">
 </p>
 
-![One container on a wide screen: live load, details and log](docs/screenshots/container-wide-light.png)
+![A question as a small dialog over the list, naming the stack it affects](docs/screenshots/dialog-wide-dark.png)
 
 ## Install
 
@@ -54,7 +51,7 @@ For anything but this machine, put a reverse proxy with HTTPS in front and set i
 
 **On a server, from released images:** `deploy/server-compose.example.yml` is the shape of a stack that pulls the image (`ghcr.io/OWNER/REPO`, for linux/amd64 and linux/arm64) by version instead of building them. The database password sits in a secret file, the port is bound to the host's loopback only, and the app's group number must be the host's docker group id.
 
-**Update:** get the new version of the repository and run `docker compose up -d --build` again.
+**Update:** get the new version of the repository and run `docker compose up -d --build` again; on a server, change the image's version in the stack file and run `docker compose up -d`.
 
 **Backup:** everything worth keeping is in two volumes, `db` (the database) and `data` (the server's key file). Back up both.
 

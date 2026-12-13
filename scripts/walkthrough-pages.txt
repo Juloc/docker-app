@@ -35,16 +35,15 @@
 /stacks?f=problems&tag=foreign&group=tag&q=demo
 /stacks?open=demo
 # the old address of a row's sheet leads to the stack's page and the container's page (C12)
-/stacks?sheet=s%3Ademo
+# Without Docker (the walkthrough runs with no engine) these pages answer what is written before them: their container, volume, run or install does not exist; ContainerPageTests and the other tests walk them with the stand-in engine and its data.
+0 /stacks?sheet=s%3Ademo
 # containers, images and volumes (slice 1b), as they look when Docker does not answer; with containers in them they are walked by the tests (ContainerPageTests) and by dev/demo.sh
 /containers
 /containers?f=look&q=demo
-/containers?sheet=c%3Ademo-web-1
 /images
 /images?q=postgres
 /volumes
 /volumes?q=data
-/container/demo-web-1
 # taking over what runs (slice 2): the list as it looks when Docker does not answer; with projects in them the pages are walked by the tests (AdoptTests) against the stand-in engine, and the one project's page is a 404 here
 /adopt
 /adopt/all
@@ -54,15 +53,15 @@
 /history?f=errors
 /stacks/demo
 /stacks/demo?tab=history
-/volumes/orphan/confirm/delete
-/containers/shop-api-1/confirm/remove
+404 /volumes/orphan/confirm/delete
+404 /containers/shop-api-1/confirm/remove
 /copies/00000000-0000-7000-8000-0000000000e1/restore
 /copies/00000000-0000-7000-8000-0000000000e2/restore
 /settings/copies
 # images, the clean-up and choosing several (slice 3b): without Docker they say so (the pages with rows are walked by ImageCleanupTests against the stand-in engine)
 /cleanup
-/images/0000000000000000000000000000000000000000000000000000000000000000/confirm/remove
-/volumes/orphan/confirm/copy
+404 /images/0000000000000000000000000000000000000000000000000000000000000000/confirm/remove
+404 /volumes/orphan/confirm/copy
 /bulk/stacks?do=restart&t=demo
 /bulk/containers?do=stop&t=demo-web-1
 # exceptions per stack (slice 3c): the tab, the question that allows one (what a refusal needs is in the address) and the question that takes one back; without Docker no stack is found, so these are the tab lists the two made-up rows of the seed
@@ -83,27 +82,27 @@
 /install
 /foreign/add
 /settings/caddy
-/installs/0000000000000000000000000000000a
-/installs/0000000000000000000000000000000a/answer
+404 /installs/0000000000000000000000000000000a
+404 /installs/0000000000000000000000000000000a/answer
 /stacks/demo/uninstall
-/stacks/demo/take-over
+409 /stacks/demo/take-over
 /install/demo/replace
 # updates (slice 6): the list (the check is kept in memory, so it shows "not checked yet" here), the question without a choice, a run that is not there, the window's settings
 /updates
-/updates/run
-/updates/runs/0000000000000000000000000000000a
+400 /updates/run
+404 /updates/runs/0000000000000000000000000000000a
 /updates?edit=window
-/settings/updates
+0 /settings/updates
 # events (slice 7): the settings page (what waits for JulOS, which kinds send a message) and the address of the button "Seen", which leads back to the first page when it is opened without a form; the open events show on the first page and the stack page of "demo" and the events on /history (walked above)
 /settings/events
-/events/1/seen
+0 /events/1/seen
 # the terminal (slice 9): the page of a container (without Docker it says so) and the settings (a recording is walked by the tests: its address needs a session id)
-/containers/shop-api-1/terminal
+404 /containers/shop-api-1/terminal
 /settings/terminal
 # the logs (decision 86): the chooser with the first container that runs, and one chosen
 /logs
-/logs?c=demo-web-1
-/logs?c=demo-web-1&c=demo-db-1
+404 /logs?c=demo-web-1
+404 /logs?c=demo-web-1&c=demo-db-1
 # the networks (decision 87), as they look when Docker does not answer; with networks in them they are walked by the tests (NetworkTests) and by dev/cloud-shots.sh
 /networks
 /networks?q=demo
