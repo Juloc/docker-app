@@ -93,7 +93,7 @@ public static partial class ComposeCheck
     [
         "label_reserved", "privileged", "pid_host", "ipc_host", "uts_host", "userns_mode_host", "cgroup_host", "network_mode_container", "network_mode_host", "network_mode_other", "container_name", "cap_add", "devices",
         "device_cgroup_rules", "sysctls", "cgroup_parent", "security_opt", "oom_score_adj", "pids_limit", "external_network_attach", "port_form", "host_ip", "port_low", "port_reserved", "port_unreadable", "volume_type", "docker_socket",
-        "bind_mount", "root_with_bind", "bind_without_user", "variable_left", "service_name_shared", "network_shared_name", "volume_driver", "volume_of_reserved", "external_not_allowed", "network_driver", "network_name", "network_of_reserved", "secrets_from_host", "configs_from_host",
+        "bind_mount", "root_with_bind", "variable_left", "service_name_shared", "network_shared_name", "volume_driver", "volume_of_reserved", "external_not_allowed", "network_driver", "network_name", "network_of_reserved", "secrets_from_host", "configs_from_host",
         "build", "volumes_from", "env_file", "port_all_interfaces", "image_unpinned", "secret_env",
         "source:build", "source:env_file", "source:include", "source:extends", "source:volumes_from",
     ];
@@ -317,12 +317,7 @@ public static partial class ComposeCheck
                 }
                 else if (Bad(name, "bind_mount", plain is null || inside is null ? null : new StackException("bind_mount", plain, inside, readOnly))) hasBind = true;
             }
-            if (hasBind)
-            {
-                var user = Text(Get(svc, "user"));
-                if (UserId(user) == 0 || user.Split(':')[0].Trim() == "root") Bad(name, "root_with_bind");
-                else if (user.Length == 0) warnings.Add(new Finding(name, "bind_without_user"));   // GUARD-6: without a user the container runs as the image's user, often root
-            }
+            if (hasBind && (UserId(Text(Get(svc, "user"))) == 0 || Text(Get(svc, "user")).Split(':')[0].Trim() == "root")) Bad(name, "root_with_bind");   // GUARD-6: `00` and `+0` are uid 0 as well
 
             // warnings: the file may still be deployed
             if (Truthy(Get(svc, "image")) && !Pinned(Text(Get(svc, "image")))) warnings.Add(new Finding(name, "image_unpinned"));
@@ -350,7 +345,7 @@ public static partial class ComposeCheck
             if (Truthy(Get(item, "driver")) && Text(Get(item, "driver")) != "bridge") Bad(key, "network_driver", hard: true);
             var nname = Truthy(Get(item, "name")) ? Text(Get(item, "name")) : key;
             NoVariable(key, nname);
-            if (!Truthy(Get(item, "external")) && external.Contains(nname)) Bad(key, "network_shared_name", hard: true);
+            if (!Truthy(Get(item, "external")) && external.Contains(nname) && !NeverNames.Contains(nname) && !ReservedName(nname, ctx.Reserved)) Bad(key, "network_shared_name", hard: true);
             // Compose renders the stack's own default network as `default` with the name `<project>_default` (seen with Compose 5.8): that one is the stack's, any other use of the words is refused
             var ownDefault = key == "default" && !Truthy(Get(item, "external")) && (nname == "default" || nname == Text(Get(config, "name")) + "_default");
             if ((NeverNames.Contains(nname) || NeverNames.Contains(key)) && !ownDefault) Bad(key, "network_name", hard: true);

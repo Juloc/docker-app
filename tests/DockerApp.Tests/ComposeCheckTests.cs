@@ -397,22 +397,14 @@ public class ComposeCheckTests
     [InlineData("+0")]
     [InlineData("root:root")]
     public void Every_way_to_write_root_is_root_with_a_bind(string user) =>   // GUARD-6
-        Assert.Contains("web:root_with_bind", Codes(Svc(F(("user", user), ("volumes", new[] { Bind("/srv/x") }))), allow: [new("bind_mount", "/srv/x", "/x")]));
-
-    [Fact]
-    public void A_bind_without_a_user_is_a_warning_and_with_one_it_is_none()   // GUARD-6
-    {
-        var allow = new[] { new StackException("bind_mount", "/srv/x", "/x") };
-        Assert.Contains("web:bind_without_user", Check(Svc(F(("volumes", new[] { Bind("/srv/x") }))), allow: allow).Warnings.Select(w => w.Code));
-        Assert.Empty(Check(Svc(F(("user", "1000"), ("volumes", new[] { Bind("/srv/x") }))), allow: allow).Warnings);
-    }
+        Assert.Contains("web:root_with_bind", Codes(Svc(F(("user", user), ("volumes", new[] { Bind("/srv/x") })))));
 
     [Fact]
     public void Every_rule_has_a_text_in_both_languages()
     {
         var all = new[] { "label_reserved", "privileged", "pid_host", "ipc_host", "uts_host", "userns_mode_host", "cgroup_host", "network_mode_container", "network_mode_host", "network_mode_other", "container_name", "cap_add", "devices",
             "device_cgroup_rules", "sysctls", "cgroup_parent", "security_opt", "oom_score_adj", "pids_limit", "external_network_attach", "port_form", "host_ip", "port_low", "port_reserved", "port_unreadable", "volume_type", "docker_socket",
-            "bind_mount", "root_with_bind", "bind_without_user", "variable_left", "service_name_shared", "network_shared_name", "volume_driver", "volume_of_reserved", "external_not_allowed", "network_driver", "network_name", "network_of_reserved", "secrets_from_host", "configs_from_host", "build", "volumes_from", "env_file",
+            "bind_mount", "root_with_bind", "variable_left", "service_name_shared", "network_shared_name", "volume_driver", "volume_of_reserved", "external_not_allowed", "network_driver", "network_name", "network_of_reserved", "secrets_from_host", "configs_from_host", "build", "volumes_from", "env_file",
             "port_all_interfaces", "image_unpinned", "secret_env", "source:build", "source:env_file", "source:include", "source:extends", "source:volumes_from", "key_x", "key_deploy_x", "top_x", "volume_x", "network_x" };
         foreach (var language in new[] { "de", "en" })
         {
