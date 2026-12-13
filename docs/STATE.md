@@ -1,44 +1,38 @@
-# State: hand-over (13 Dec 2026, evening)
+# State: hand-over (13 Dec 2026, night)
 
-Version **0.2.1-dev.1** in `Directory.Build.props` (0.2.0 released and running on the server since 13 Dec). Base 2.0.1-dev.7. The long old state page: `docs/history/STATE-until-2026-12-13.md`.
+Version **0.2.1-dev.1** in `Directory.Build.props` (0.2.0 released and running on the server since 13 Dec). Base **2.0.1-dev.7**. The long old state page: `docs/history/STATE-until-2026-12-13.md`.
 
 ## Branches
 
-- `dev` (origin): 0.2.1-dev.1 plus the Caddy store file (decision 139). Full check green.
-- `integration-2026-12-13` (origin): `dev` plus everything of 13 Dec evening. Quick check on GitHub green as a whole (run 49136384921); **full check (walkthrough, file rules) not run yet**. To go to `dev` after one full check (`devq nice -n 10 base/tools/check.sh`):
-  - root image with one right (decision 140; Dockerfile `# root: decision 140`, setpriv keeps only DAC_OVERRIDE; base OPS-01 decision 576). Tested locally twice (roottest), security-reviewed.
-  - review wave fixes, each branch quick-checked green on GitHub: `review-events`, `review-storage`, `review-updates`, `review-adopt`, `review-engine`, `review-guard` (decision 142, 145, 148), and `review-deploy` (decision 146, migration 013 `ran_at`; DEPLOY-12 and ENGINE-1's deploy half not built).
-  - decision 149 (owner: pause and update of a core stack with one click, MUI-2). Not tested yet.
-  - CI `build.yml` follows base's template (quick check on any branch push).
-  - the reviews: `docs/reviews/2026-12-13-*.md` (`*-verified.md` = only confirmed findings count).
-- `job-close-order` (origin, WIP): outcome published after the history row (decision 141), install history word fix, terminal "ended" only when closed. TerminalTests 10 of 10 green; `InstallTests.A_link_that_cannot_be_handed_over_...` timed out in 2 of 4 runs ("the install did not end"; DROP ROLE in `InstallDesk.FailAsync` waits on a lock): the new order publishes the outcome only after the take-back, so the test now waits for a DROP ROLE that hangs on a lock; under the old order the hang was there but unseen. Likely a connection of the new app (pool or test) still open while its role is dropped. Not merged; find the lock first (Opus). Branch head a5b13b1 also publishes the outcome in a finally.
-- `stopgaps-base-2` (origin, GitHub quick check green, not merged): three stopgaps switched (unused StatusStrip/LoadPanel/LookList deleted; SettingsGroup `Save = false`; KitParts to base's ListRow, ValuesBox, ResultBox, HeroCard, Bars, FilterChips). Not looked at in a browser: FilterChips gains base's swipe hint, the Bars "now" label is base's text. The row menu stopgap (`StacksList.RowMenu`, `.stk-more`) stays: the builder found no top-layer row menu in the copy in `base/`; check against base decision 539.
+- `dev` (origin): everything of 13 Dec, each part checked green on GitHub (full test run, `check-gh.sh`) before it went in:
+  - the integration branch: root image with one right (decision 140), the review wave fixes (decisions 142, 145, 146, 148), core pause/update with one click (decision 149), CI `build.yml` from base's template.
+  - `job-close-order`: a job shows its outcome only after its closing work (decision 141); install history word; terminal "ended" only when closed.
+  - `stopgaps-base-2` and base 2.0.1-dev.7: KitParts on base's ListRow, ValuesBox, ResultBox, HeroCard, Bars, FilterChips; the row menu is base's (top layer, phone sheet, decision 539); confirm dialogs are base's `ConfirmDialog` with `TitleValues` (`NamedConfirm` gone; the refused-step card is `Components/RefusedDialog.cs`); `PageBudgetTests` from base's template (budgets reported, a failing page is red); `/updates/run` without a stack leads back to `/updates`.
+  - the copies: archives with umask 077 (STORAGE-1), restore checks the row's fingerprint (STORAGE-4), copies keep the volume's Compose labels and give them back (STORAGE-3, ENGINE-7, decision 150, migration 014, additive).
+  - small review leftovers: catalog patterns end with `\z` (ENGINE-8), merged log answers busy when a read was limited (ENGINE-5), import reads check the open handle (ADOPT-4), grants of `/`, `/var`, `/run`, `/var/run` refused (GUARD-5b), batch jobs ask the guard as a tool (EVENTS-3b; a core stack in a batch is now a `protected` job line instead of a question).
+- Merged branches still on origin (can go): `integration-2026-12-13`, `job-close-order`, `stopgaps-base-2`, `review-*`, `leftovers-a`, `leftovers-copies`, `base-201-stopgaps`.
 
 ## Next steps
 
-1. Full check of `integration-2026-12-13`; green: fast-forward `dev`, push.
-2. `job-close-order`: settle the DROP ROLE hang, merge; then EVENTS-3b (batch jobs start as a tool: `ActionRunner.cs:105`).
-3. `stopgaps-base-2`: look at the changed pages (375 px and wide, light and dark), then merge.
-4. Second round (not started; list in `docs/reviews/2026-12-13-LEFTOVERS.md`): store, terminal and machine-UI fixes; storage/engine leftovers in `Integrations/VolumeCopies.cs`, `LogFeed.cs`, `CatalogFile.cs`, `ImportFiles.cs`; one `relative_bind` rule for ENGINE-1 / ADOPT-3.
-5. Four stopgaps base 2.0.0 already covers: switch now (SettingsGroup `Save = false`; KitParts ListRow/ValuesBox/ResultBox/HeroCard/Bars/FilterChips; row menu outside the explorer table; delete unused LoadPanel, StatusStrip, LookList). The other 11 wait for base parts (dense table with named ids and sticky columns, fold-open grid, day's load panel, busy button, checkbox hint, ConfirmDialog.TitleValues in base dev.4, code editor and diff view after an owner mockup, terminal screen).
-6. Then 0.2.1-dev.2: bump `Directory.Build.props` and `deploy/stack/docker-compose.yml` together, `scripts/check-stack.sh`, tag, deploy (standing yes): backup copy, swap image, healthy. Then paperless and another stack can be taken over (root reads their `.env`). Way back from root needs `chown -R 10020` of the data volume and group_add again (decision 140).
+1. Flaky test: `InstallTests.A_link_that_cannot_be_handed_over_...` fails now and then on GitHub (once "the install did not end", once a different outcome than `not_running`); 4 of 4 single runs and 3 of 3 class runs locally were green, no lock wait seen in `pg_stat_activity`. Next: get the actual outcome from a failing run's `tests.log` (upload it as an artifact) and fix the race; until then a red run of only this test is re-run.
+2. Phone question page: on a dialog's own address (`/stacks/<name>/confirm/<verb>`) the phone bar shows the page title ("demo"), and base hides the card's title there (base decision 481), so "Take down demo?" is not seen. Needs base `PageBody.Title(key, values)` (the title with the thing named), then the confirm pages set it. Build it in base on a branch (C-14).
+3. EVENTS-3b part two (optional): the history row of a batch job still names the person who started the batch (`who_kind`); say "tool" there too if wanted.
+4. Leftovers still open (`docs/reviews/2026-12-13-LEFTOVERS.md`): EVENTS-4 (terminal watcher test), STORAGE-5/6/7, ADOPT-1 store view of `values_missing`, ADOPT-3/ENGINE-1 one `relative_bind` rule, GUARD-1 second render with the `.env`, the history texts of UPD.
+5. Stopgaps that wait for base parts (each a base branch, C-14): difference view (`DiffBox`), explorer rows with a named id (`ExplorerParts`), dense two-line table and its parts (`DenseParts`), code editor (`CodeBox`), live terminal (`TerminalScreen`), a "working" button (`UpdatesPage.js`), the fold-open grid table with a part-filled sheet (`StacksList`, `app.css`), a check box with a hint in a dialog (`CopyPages`). No release while one is in the app.
+6. Not looked at in a browser yet: the row menu sheet opened on a phone, the busy view of the merged logs, the copies pages after the label change.
+7. Then 0.2.1-dev.2: bump `Directory.Build.props` and `deploy/stack/docker-compose.yml` together, `scripts/check-stack.sh`, tag, deploy (standing yes): backup copy, swap image, healthy. Then paperless and another stack can be taken over (root reads their `.env`). Way back from root needs `chown -R 10020` of the data volume and group_add again (decision 140).
 
 ## Owner questions open
 
-- Grant "below a folder": read-only only (recommended), or the app sees those folders, or as is (GUARD-4). The coordinator asks him.
-- Look changes waiting for a picture: MUI-3 (buttons for core and loose containers), MUI-4 (kept stacks without containers in the list), MUI-6 (Stop/Pause greyed out for the app's second container), the "log shortened" notice (ENGINE-4).
+- Grant "below a folder": read-only only (recommended), or the app sees those folders, or as is (GUARD-4).
+- Look changes waiting for a picture: MUI-3, MUI-4, MUI-6, the "log shortened" notice (ENGINE-4).
 - STORAGE-2: copies cancelable, or run beside other jobs.
-- Answered 13 Dec: core pause/update one click (decision 149); service names on proxy: keep today's rule (decision 142).
 
 ## Rules for this phase
 
-- No release while any stopgap is in the app (owner); dev pre-releases only when the server or another repo needs one.
-- Quick checks on GitHub (`bash <(git -C ~/projects/base show origin/dev:tools/check-gh.sh)`, skips base's file rules); the full check before `dev` through devq.
+- No release while any stopgap is in the app; dev pre-releases only when the server or another repo needs one.
+- Full tests on GitHub (`bash <(git -C ~/projects/base show origin/dev:tools/check-gh.sh)`) before a branch goes into `dev`; locally only the build and the tests of what changes, through devq. `check-gh.sh` reuses an old run for the same commit: re-run with `gh run rerun <id>`.
 
 ## Running
 
-- Server: 0.2.0 (way back `.bak-0.2.0-dev.13`). No deploy running. Dockhand keeps running (owner).
-
-## Only on the old PC
-
-- Nothing needed: worktrees under `.claude/worktrees/` hold no unpushed work after the hand-over; scratch notes in the session scratchpad (not needed).
+- Server: 0.2.0 (way back `.bak-0.2.0-dev.13`). No deploy running.
