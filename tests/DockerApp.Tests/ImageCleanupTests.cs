@@ -159,6 +159,24 @@ public class ImageCleanupTests
     }
 
     [Fact]
+    public async Task A_removal_shows_its_outcome_only_when_its_history_row_is_ended_and_the_machine_no_longer_lists_the_image()
+    {
+        using var folder = new Folder();
+        await using var engine = new FakeEngine { ExtraImages = true };
+        await using var kit = await StartAsync(engine, folder);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+
+        var job = await ImageJobAsync(kit, owner.Token, Service<RemoveImage>(kit), FakeEngine.UnusedId);
+        Assert.Equal("ok", job.Outcome);
+        Assert.NotNull(job.Finished);
+        Assert.Equal("ok", await kit.ScalarAsync("select result from history where action = 'image.remove'"));
+        Assert.Equal("not_found", (await RunAsync(kit, owner.Token, Service<RemoveImage>(kit), new ImageIdInput(Hex(FakeEngine.UnusedId)))).Error?.Code);
+        Assert.Null(kit.App.Services.GetRequiredService<ActionRunner>().Running);
+        Assert.Equal(["docker.action.start", "docker.action.done"], (await kit.AuditAsync("docker.action")).Select(l => l.Event));
+    }
+
+    [Fact]
     public async Task The_image_pages_have_ticks_row_buttons_and_a_question_that_works_without_script()
     {
         using var folder = new Folder();

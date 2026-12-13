@@ -242,6 +242,21 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
+    public async Task An_install_shows_its_outcome_only_when_its_history_row_is_ended_and_the_machine_already_shows_the_new_stack()
+    {
+        await using var rig = await StartAsync(Catalog());
+        Runs(rig, App, ImageRef);
+        var (id, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("ok_no_address", view.Outcome);
+        Assert.NotNull(view.Finished);
+        Assert.Equal("ok", await rig.ScalarAsync("select result from history where action = 'app.install'"));
+        Assert.Contains(rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().Current.Stacks, st => st.Name == App);
+        Assert.Equal(["docker.install.start", "docker.install.done"], (await rig.Kit.AuditAsync("docker.install.")).Select(a => a.Event));
+        Assert.Null(rig.Desk.Running);
+    }
+
+    [Fact]
     public async Task A_failure_takes_back_the_stack_the_containers_and_an_empty_database()
     {
         await using var rig = await StartAsync(Catalog());
