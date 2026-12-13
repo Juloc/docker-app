@@ -106,7 +106,7 @@ public sealed class ExceptionRemovePage(ReadExceptions read, RemoveException rem
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(remove, new ExceptionId(IdOf(c)));
+        var result = await c.Run(remove, new ExceptionId(IdOf(c), c.Route("name") ?? ""));
         return result.Ok ? PageResult.Redirect("/stacks/" + (c.Route("name") ?? "") + "?tab=exceptions", "exceptions.removed") : Failed(result.Error!);
     }
 

@@ -542,6 +542,9 @@ public partial class ExceptionTests
         Assert.Contains("The stack may publish the port 80 of the machine.", question);
         Assert.Equal(HttpStatusCode.NotFound, (await rig.GetAsync("/stacks/edge2/exceptions/" + Guid.NewGuid().ToString("N") + "/remove")).Response.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await rig.GetAsync("/stacks/edge/exceptions/" + id + "/remove")).Response.StatusCode);      // an exception of another stack is not found here
+        var (_, wrong) = await rig.PostAsync("/stacks/edge/exceptions/" + id + "/remove");      // a POST names the stack too: another stack's exception is not removed
+        Assert.Equal(HttpStatusCode.NotFound, wrong.StatusCode);
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from stack_exceptions where kind = 'port'", default));
         var (_, gone) = await rig.PostAsync(remove);
         Assert.Equal(HttpStatusCode.SeeOther, gone.StatusCode);
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from stack_exceptions", default));

@@ -83,4 +83,4 @@ public sealed partial record NewException(string Stack, string Kind, string Valu
 }
 
 /// <summary>The id of an exception to remove.</summary>
-public sealed record ExceptionId(Guid Id);
+public sealed record ExceptionId(Guid Id, string? Stack = null);

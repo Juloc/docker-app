@@ -54,7 +54,7 @@ public sealed class RemoveException(ExceptionStore store, HistoryLog history, Ad
     protected override async ValueTask<Result<StackExceptionRow>> Run(Call<ExceptionId> c)
     {
         if (c.Caller.Via != Via.Browser) return Error.Forbidden("person_only", "Only a person can take an exception back.");
-        if (await store.FindAsync(c.Tx, c.In.Id, c.Ct) is not { } row) return Error.NotFound();
+        if (await store.FindAsync(c.Tx, c.In.Id, c.Ct) is not { } row || c.In.Stack is not null && row.Stack != c.In.Stack) return Error.NotFound();
         await store.RemoveAsync(c.Tx, row.Id, c.Ct);
         var actor = Actor.Of(c.Caller);
         await history.AddAsync(c.Tx, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack.exception_remove", row.Stack, row.Grant.Short, "ok"), c.Ct);
