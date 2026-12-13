@@ -173,9 +173,9 @@ public class UpdateDeskTests
         await using var rig = await StartAsync();
         await rig.Scanner.ScanAsync(true, default);
         rig.Compose.Config(Rendered(New));
-        // the line of the copy cannot be written: the exception comes out of the copy loop, after the stop
-        await rig.Db.ExecAsync("create function fail_copy_line() returns trigger language plpgsql as $$ begin raise exception 'test: no copy line'; end $$", default);
-        await rig.Db.ExecAsync("create trigger fail_copy_line before insert on history for each row when (new.action = 'update.copy') execute function fail_copy_line()", default);
+        // the row of the copy cannot be written (the history line's own failures are caught, this one is not): the exception comes out of the copy loop, after the stop
+        await rig.Db.ExecAsync("create function fail_copy_line() returns trigger language plpgsql as $$ begin raise exception 'test: no copy row'; end $$", default);
+        await rig.Db.ExecAsync("create trigger fail_copy_line before insert on copies for each row execute function fail_copy_line()", default);
         try
         {
             var outcome = await rig.RunAsync(window: true);
@@ -188,7 +188,7 @@ public class UpdateDeskTests
         }
         finally
         {
-            await rig.Db.ExecAsync("drop trigger fail_copy_line on history", default);
+            await rig.Db.ExecAsync("drop trigger fail_copy_line on copies", default);
             await rig.Db.ExecAsync("drop function fail_copy_line()", default);
         }
     }
