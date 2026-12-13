@@ -148,7 +148,7 @@ public class EngineTests
     public void A_container_that_shares_the_network_of_another_keeps_its_mode_so_the_check_refuses_it()
     {
         var id = new string('a', 64);
-        using var container = JsonDocument.Parse($$"""{"Name":"/vpn-client","Config":{"Labels":{"com.docker.compose.service":"client"}},"HostConfig":{"NetworkMode":"container:{{id}}"}}""");
+        using var container = JsonDocument.Parse($$$"""{"Name":"/vpn-client","Config":{"Labels":{"com.docker.compose.service":"client"}},"HostConfig":{"NetworkMode":"container:{{{id}}}"}}""");
         using var image = JsonDocument.Parse("{}");
         var service = EngineParse.Rebuild(container.RootElement, image.RootElement)!;
         Assert.Equal("container:" + id, service.NetworkMode);
