@@ -261,6 +261,55 @@ public class CopyTests
     }
 
     [Fact]
+    public async Task A_copy_past_its_time_is_refused_even_before_the_worker_removed_it()
+    {
+        using var folder = new Folder();
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine, folder);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+        var copy = (await DeleteAsync(kit, owner.Token, "orphan", copy: true)).CopyId!.Value;
+        await kit.ScalarAsync("update copies set created_at = now() - interval '9 days', expires_at = now() - interval '2 days'");
+        engine.Clear();
+
+        var late = await RunAsync(kit, owner.Token, Service<RestoreVolumeCopy>(kit), copy);
+        Assert.Equal("expired", (await WaitAsync(kit, late.Value.Job)).Outcome);
+        Assert.False(engine.HasVolume("orphan"));
+        Assert.DoesNotContain(engine.Requests(), r => r.StartsWith("POST /v1.47/volumes/create"));
+    }
+
+    [Fact]
+    public void A_copy_is_usable_until_its_time_is_over_or_its_file_is_removed()
+    {
+        var now = DateTimeOffset.Parse("2026-12-13T12:00:00Z");
+        CopyRow Row(DateTimeOffset expires, DateTimeOffset? removed) => new(Guid.NewGuid(), "volume", "data", "/b/x.tar.gz", 1, "x", now.AddDays(-7), expires, removed);
+        Assert.True(Row(now.AddMinutes(1), null).Usable(now));
+        Assert.False(Row(now, null).Usable(now));
+        Assert.False(Row(now.AddDays(-1), null).Usable(now));
+        Assert.False(Row(now.AddDays(1), now.AddHours(-1)).Usable(now));
+    }
+
+    [Fact]
+    public async Task The_cleanup_page_gives_its_boxes_no_raw_key_as_a_name()
+    {
+        using var folder = new Folder();
+        await using var engine = new FakeEngine { ExtraImages = true };
+        await using var kit = await StartAsync(engine, folder);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+        var html = await (await kit.Client.SendAsync(kit.Get("/cleanup", owner.Token), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("value=\"images\"", html);
+        Assert.DoesNotContain("aria-label=\"cleanup.", html);
+    }
+
+    [Fact]
+    public void A_step_of_the_cleanup_counts_only_what_was_dealt_with_in_its_own_group()
+    {
+        Assert.Equal("0 / 4", DockerApp.Cleanup.CleanupPlan.Progress(0, 4));
+        Assert.Equal("3 / 4", DockerApp.Cleanup.CleanupPlan.Progress(4 - 1, 4));
+    }
+
+    [Fact]
     public async Task The_questions_work_without_script_and_the_box_decides_the_copy()
     {
         using var folder = new Folder();

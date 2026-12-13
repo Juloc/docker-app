@@ -15,6 +15,9 @@ public static class CleanupPlan
     /// <summary>The states of a container that is not on its way anywhere: it can be removed.</summary>
     private static bool Stopped(string state) => state is "exited" or "created" or "dead";
 
+    /// <summary>The count a step of a group shows: how many of its <paramref name="total"/> things were dealt with, those that were skipped not counted (<c>3 / 4</c>).</summary>
+    public static string Progress(int done, int total) => done + " / " + total;
+
     public static bool ValidGroups(IReadOnlyList<string>? groups) => groups is { Count: > 0 and <= 4 } && groups.All(Groups.Contains) && groups.Distinct().Count() == groups.Count;
 
     /// <summary>The image's short id (twelve characters), as <c>docker images</c> shows it.</summary>

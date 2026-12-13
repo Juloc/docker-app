@@ -59,31 +59,31 @@ public sealed class CleanupDesk(DockerAccess docker, MachineSnapshot machine, Np
         var noop = new Action<ActionProgress>(_ => { });
         if (groups.Contains(CleanupPlan.Images))
         {
-            step(ActionPlan.CleanupKeyImages, StepState.Run, "0 / " + images.Count);
-            var done = 0;
+            step(ActionPlan.CleanupKeyImages, StepState.Run, CleanupPlan.Progress(0, images.Count));
+            int done = 0, skippedImages = 0;
             foreach (var image in images)
             {
                 var reply = await docker.RemoveImageAsync(image.Id, image.Tags ?? [], CleanupPlan.ShortId(image.Id), noop, ct);
                 if (reply.Ok) removed++;
-                else if (Skippable(reply.Code)) skipped++;
-                else { step(ActionPlan.CleanupKeyImages, StepState.Failed, done + " / " + images.Count); return new(reply.Code, 0, removed, skipped); }
-                step(ActionPlan.CleanupKeyImages, StepState.Run, ++done + " / " + images.Count);
+                else if (Skippable(reply.Code)) { skipped++; skippedImages++; }
+                else { step(ActionPlan.CleanupKeyImages, StepState.Failed, CleanupPlan.Progress(done, images.Count)); return new(reply.Code, 0, removed, skipped); }
+                step(ActionPlan.CleanupKeyImages, StepState.Run, CleanupPlan.Progress(++done, images.Count));
             }
-            step(ActionPlan.CleanupKeyImages, StepState.Done, images.Count - skipped + " / " + images.Count);
+            step(ActionPlan.CleanupKeyImages, StepState.Done, CleanupPlan.Progress(images.Count - skippedImages, images.Count));
         }
         if (groups.Contains(CleanupPlan.Containers) || groups.Contains(CleanupPlan.Stacked))
         {
-            step(ActionPlan.CleanupKeyContainers, StepState.Run, "0 / " + containers.Count);
-            var done = 0;
+            step(ActionPlan.CleanupKeyContainers, StepState.Run, CleanupPlan.Progress(0, containers.Count));
+            int done = 0, skippedContainers = 0;
             foreach (var container in containers)
             {
                 var reply = await docker.RemoveContainerAsync(container.Name, noop, ct);
                 if (reply.Ok) { removed++; freedContainers += container.Size; }
-                else if (Skippable(reply.Code)) skipped++;
-                else { step(ActionPlan.CleanupKeyContainers, StepState.Failed, done + " / " + containers.Count); return new(reply.Code, 0, removed, skipped); }
-                step(ActionPlan.CleanupKeyContainers, StepState.Run, ++done + " / " + containers.Count);
+                else if (Skippable(reply.Code)) { skipped++; skippedContainers++; }
+                else { step(ActionPlan.CleanupKeyContainers, StepState.Failed, CleanupPlan.Progress(done, containers.Count)); return new(reply.Code, 0, removed, skipped); }
+                step(ActionPlan.CleanupKeyContainers, StepState.Run, CleanupPlan.Progress(++done, containers.Count));
             }
-            step(ActionPlan.CleanupKeyContainers, StepState.Done, containers.Count + " / " + containers.Count);
+            step(ActionPlan.CleanupKeyContainers, StepState.Done, CleanupPlan.Progress(containers.Count - skippedContainers, containers.Count));
         }
         if (groups.Contains(CleanupPlan.Cache))
         {

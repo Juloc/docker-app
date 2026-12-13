@@ -16,8 +16,8 @@ public sealed partial record ImageIdInput(string Id)
     }
 }
 
-/// <summary>What the question before a pull or a removal shows: the image (its tags, or none), its size, the containers that use it and, when it may not go on, why (a fixed code).</summary>
-public sealed record ImageAsk(string Id, IReadOnlyList<string> Tags, long Size, IReadOnlyList<string> UsedBy, string? Refusal)
+/// <summary>What the question before a pull or a removal shows: the image (its tags, or none), its size, and the containers that use it.</summary>
+public sealed record ImageAsk(string Id, IReadOnlyList<string> Tags, long Size, IReadOnlyList<string> UsedBy)
 {
     public string Name => Tags.Count > 0 ? Tags[0] : DockerApp.Cleanup.CleanupPlan.ShortId(Id);
 }

@@ -45,7 +45,7 @@ public sealed class CleanupPage(ReadOverview stacks, ReadCleanup read, StartClea
 
     private static El Group(string value, string titleKey, IComponent hint, long bytes, bool on, bool empty)
     {
-        var box = new El(Tag.Input).Class("t-check").Set(Attr.Type, "checkbox").Set(Attr.NameOf, "g").Set(Attr.Value, value).Set(Attr.AriaLabel, titleKey);
+        var box = new El(Tag.Input).Class("t-check").Set(Attr.Type, "checkbox").Set(Attr.NameOf, "g").Set(Attr.Value, value);
         if (empty) box.Flag(Attr.Disabled); else if (on) box.Flag(Attr.Checked);
         return new El(Tag.Label, box, new El(Tag.Span, new El(Tag.Span, new T(titleKey)).Class("rn"), new El(Tag.Span, hint).Class("rm")).Class("g"), Size(bytes)).Class("row");
     }

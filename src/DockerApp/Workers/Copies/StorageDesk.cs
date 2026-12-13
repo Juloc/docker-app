@@ -130,7 +130,7 @@ public sealed class StorageDesk(DockerAccess docker, VolumeCopies copies, CopySt
         CopyRow? row = null;
         await InTxAsync(async tx => row = await store.FindAsync(tx, copyId, CancellationToken.None));
         if (row is null) return new("not_found");
-        if (!row.Usable) return new("expired", copyId);
+        if (!row.Usable(time.GetUtcNow())) return new("expired", copyId);
         progress(new("restore", row.Target, "begin"));
         var code = await copies.RestoreAsync(row, ct);
         if (code != "ok") { progress(new("restore", row.Target, "failed")); return new(code, copyId); }

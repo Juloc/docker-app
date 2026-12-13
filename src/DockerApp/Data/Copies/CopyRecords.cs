@@ -6,8 +6,8 @@ namespace DockerApp.Copies;
 /// <summary>A copy as the table holds it (docs/V1-BUILD.md "Tables", decisions 62 and 69): a volume in a tar.gz of the backup folder, its size and fingerprint, and until when it is kept.</summary>
 public sealed record CopyRow(Guid Id, string Kind, string Target, string Path, long SizeBytes, string? Sha256, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? RemovedAt)
 {
-    /// <summary>Whether the copy can still be used: its file is not removed.</summary>
-    public bool Usable => RemovedAt is null;
+    /// <summary>Whether the copy can still be used at <paramref name="now"/>: its file is not removed and its time is not over (decision 69).</summary>
+    public bool Usable(DateTimeOffset now) => RemovedAt is null && ExpiresAt > now;
 }
 
 /// <summary>A copy that has just been made.</summary>

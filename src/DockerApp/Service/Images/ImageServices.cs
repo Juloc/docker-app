@@ -58,6 +58,6 @@ public sealed class ReadImageAsk(MachineSnapshot machine) : Service<ImageIdInput
         var view = machine.Current;
         if (view.Storage?.ImageList?.FirstOrDefault(i => i.Id == "sha256:" + c.In.Id) is not { } image) return ValueTask.FromResult<Result<ImageAsk>>(Error.NotFound());
         var users = view.Stacks.SelectMany(s => s.Containers.Where(x => x.ImageId == image.Id).Select(x => x.Name)).Order(StringComparer.Ordinal).ToList();
-        return ValueTask.FromResult<Result<ImageAsk>>(new ImageAsk(image.Id.Replace("sha256:", ""), image.Tags, image.Size, users, null));
+        return ValueTask.FromResult<Result<ImageAsk>>(new ImageAsk(image.Id.Replace("sha256:", ""), image.Tags, image.Size, users));
     }
 }

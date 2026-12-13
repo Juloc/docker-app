@@ -131,7 +131,7 @@ public sealed class ReadVolumeAsk(MachineSnapshot machine, DockerApp.Docker.Dock
 
 /// <summary>A copy as the question before its restore shows it.</summary>
 [NoTool("it only feeds the question page")]
-public sealed class ReadCopy(CopyStore store, MachineSnapshot machine) : Service<Guid, CopyView>
+public sealed class ReadCopy(CopyStore store, MachineSnapshot machine, TimeProvider time) : Service<Guid, CopyView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
 
@@ -141,6 +141,6 @@ public sealed class ReadCopy(CopyStore store, MachineSnapshot machine) : Service
     {
         if (await store.FindAsync(c.Sql, c.In, c.Ct) is not { } copy) return Error.NotFound();
         var exists = machine.Current.Storage?.Volumes.Any(v => v.Name == copy.Target) == true;
-        return new CopyView(copy.Id, copy.Target, copy.SizeBytes, copy.CreatedAt, copy.ExpiresAt, copy.Usable, exists);
+        return new CopyView(copy.Id, copy.Target, copy.SizeBytes, copy.CreatedAt, copy.ExpiresAt, copy.Usable(time.GetUtcNow()), exists);
     }
 }
