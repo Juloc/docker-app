@@ -102,4 +102,48 @@ public class UpdateRunnerTests
         }
         finally { await ResetAsync(rig); }
     }
+
+    [Fact]
+    public async Task A_core_stack_with_only_a_major_version_is_never_asked_for_by_the_window()
+    {
+        var clock = new ManualTime(Start);
+        await using var rig = await UpdateDeskTests.StartAsync(autoUpdate: false, clock: clock);
+        try
+        {
+            rig.Registry.Tags["caddy/web"] = ["1.0", "2.0"];
+            await rig.AddStackAsync("caddy", "core", "services:\n  web:\n    image: registry.example.com/caddy/web:1.0\n", autoUpdate: true);
+            await OpenAsync(rig, clock, open: true);
+            var activity = Path.Combine(rig.Data, "core", CoreRequests.ActivityFile);
+            Directory.CreateDirectory(Path.GetDirectoryName(activity)!);
+            File.WriteAllText(activity, "{\"v\":1,\"active_sessions\":0,\"at\":\"" + clock.GetUtcNow().UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ") + "\"}");
+            Assert.Equal((null, null), await rig.Runner.TickAsync(default));
+            Assert.False(File.Exists(Path.Combine(rig.Data, "core", "update-caddy.request.json")));
+        }
+        finally { await ResetAsync(rig); }
+    }
+
+    [Fact]
+    public async Task A_core_update_the_core_program_put_back_is_held_and_not_asked_again_the_next_night()
+    {
+        var clock = new ManualTime(Start);
+        await using var rig = await UpdateDeskTests.StartAsync(autoUpdate: false, clock: clock);
+        try
+        {
+            rig.Registry.Tags["caddy/web"] = ["1.0", "1.1"];
+            await rig.AddStackAsync("caddy", "core", "services:\n  web:\n    image: registry.example.com/caddy/web:1.0\n", autoUpdate: true);
+            await OpenAsync(rig, clock, open: true);
+            var activity = Path.Combine(rig.Data, "core", CoreRequests.ActivityFile);
+            var request = Path.Combine(rig.Data, "core", "update-caddy.request.json");
+            void Said() { Directory.CreateDirectory(Path.GetDirectoryName(activity)!); File.WriteAllText(activity, "{\"v\":1,\"active_sessions\":0,\"at\":\"" + clock.GetUtcNow().UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ") + "\"}"); }
+            Said();
+            Assert.Equal((null, "caddy"), await rig.Runner.TickAsync(default));
+            File.WriteAllText(Path.Combine(rig.Data, "core", "update-caddy.result.json"), "{\"v\":1,\"state\":\"put_back\",\"at\":\"" + clock.GetUtcNow().AddMinutes(5).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ") + "\"}");
+
+            clock.Advance(TimeSpan.FromDays(1)); await OpenAsync(rig, clock, open: true); Said();
+            Assert.Equal((null, null), await rig.Runner.TickAsync(default));                         // the answer is settled and the target is held
+            Assert.False(File.Exists(request));
+            Assert.Equal("1", await rig.ScalarAsync("select count(*) from update_failures where stack = 'caddy' and result = 'put_back'"));
+        }
+        finally { await ResetAsync(rig); await rig.Db.ExecAsync("delete from update_failures", default); }
+    }
 }

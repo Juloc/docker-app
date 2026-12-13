@@ -156,7 +156,7 @@ public static class UpdatesBodies
         {
             window.Add(KitParts.Kv(new T("upd.k.days"), new T("upd.day." + DayWord(w))));
             window.Add(KitParts.Kv(new T("upd.k.time"), new Text(w.StartHour.ToString("00", CultureInfo.InvariantCulture) + ":00 – " + ((w.StartHour + w.Hours) % 24).ToString("00", CultureInfo.InvariantCulture) + ":00")));
-            if (v.NextStart is { } next) window.Add(KitParts.Kv(new T("upd.k.next"), new Text(next.ToString("ddd HH:mm", CultureInfo.InvariantCulture))));
+            if (v.NextStart is { } next) window.Add(KitParts.Kv(new T("upd.k.next"), new Moment(new DateTimeOffset(next, v.Zone.GetUtcOffset(next)))));
         }
         window.Add(KitParts.Kv(new T("upd.k.checked"), v.CheckedAt is { } at ? new AgoText(at) : new T("upd.never_checked")));
         window.Add(KitParts.Kv(new T("upd.k.before"), new T("upd.always_copy")));

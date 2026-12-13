@@ -49,6 +49,13 @@ public class ScheduleRulesTests
     }
 
     [Fact]
+    public void A_time_in_the_middle_of_the_gap_runs_at_its_end_and_not_half_an_hour_later()
+    {
+        var w = new ScheduleWhen("daily", null, null, 2, 15);
+        Assert.Equal(Utc(2026, 3, 29, 1), ScheduleRules.NextRun(w, Berlin, Utc(2026, 3, 28, 12)));                      // 03:00 summer time, not 03:15
+    }
+
+    [Fact]
     public void A_time_that_happens_twice_runs_at_the_first_one_and_not_again_in_the_second_pass()
     {
         // 25 October 2026: 03:00 goes back to 02:00, so 02:30 happens twice (00:30 UTC and 01:30 UTC)

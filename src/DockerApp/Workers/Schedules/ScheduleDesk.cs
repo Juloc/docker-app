@@ -65,13 +65,12 @@ public sealed class ScheduleDesk(NpgsqlDataSource db, ScheduleStore store, Actio
         foreach (var s in active.Where(s => s.NextRunAt is { } next && s.NextZone == zone.Id && ScheduleRules.Due(next, now) == DueState.Run).OrderBy(s => s.NextRunAt))
         {
             ct.ThrowIfCancellationRequested();
-            await RunAsync(s.Id, byHand: false, ct);
-            ran.Add(s.Id);
+            if (await RunAsync(s.Id, byHand: false, ct) is not null) ran.Add(s.Id);
         }
         return ran;
     }
 
-    /// <summary>Runs one schedule now, as the clock does (or at a person's wish: <paramref name="byHand"/>). The id of its run, or null when it is gone.</summary>
+    /// <summary>Runs one schedule now, as the clock does (or at a person's wish: <paramref name="byHand"/>). The id of its run, or null when it is gone (or, for the clock, no longer due when its turn came).</summary>
     public async Task<long?> RunAsync(Guid id, bool byHand, CancellationToken ct)
     {
         await _one.WaitAsync(ct);
@@ -83,6 +82,8 @@ public sealed class ScheduleDesk(NpgsqlDataSource db, ScheduleStore store, Actio
             {
                 s = await store.FindAsync(tx, id, ct);
                 if (s is null) return null;
+                // a tick that waited for the one place looks again: a hand run that ended meanwhile has moved the next run, a pause or a delete is respected
+                if (!byHand && !(s is { Paused: false, NextRunAt: { } due } && ScheduleRules.Due(due, time.GetUtcNow()) == DueState.Run)) return null;
                 run = await store.BeginRunAsync(tx, id, time.GetUtcNow(), byHand, ct);
                 await tx.CommitAsync(ct);
             }

@@ -47,11 +47,11 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
     public async Task<UpdateOutcome> UpdateStackAsync(Actor actor, string? address, string stack, bool window, Action<string, StepState, string> step, CancellationToken ct)
     {
         var chosen = Applicable(scanner.Current.Candidates, stack, window);
+        // the window (and a schedule, which is the same) leaves a target alone that failed lately; a person's click does not
+        if (window) { var marks = scanner.Failures; var now = time.GetUtcNow(); chosen = [.. chosen.Where(c => !UpdateRules.Held(marks, c, now))]; }
         if (chosen.Count == 0) return new UpdateOutcome("nothing_to_do", Transient: true);
         var from = Words(chosen, c => c.From);
         var to = Words(chosen, c => c.To);
-        var target = string.Join(";", chosen.Select(c => c.NewRef).Order(StringComparer.Ordinal));
-        if (target.Length > 400) target = target[..400];
 
         StackRow row; StackVersion current;
         try
@@ -67,7 +67,14 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
 
         var words = from + " -> " + to;
         var line = await jobHistory.BeginAsync(actor, UpdateStore.RunAction, stack, words.Length > 200 ? words[..200] : words);
-        var outcome = await RunAsync(actor, address, row, current, model, chosen, text, step, ct);
+        UpdateOutcome outcome;
+        try { outcome = await RunAsync(actor, address, row, current, model, chosen, text, step, ct); }
+        catch (OperationCanceledException) { outcome = new UpdateOutcome("cancelled", Transient: true); }
+        catch (Exception e)
+        {
+            log.LogWarning(e, "The update of a stack broke off");
+            outcome = new UpdateOutcome("failed", Transient: true);
+        }
         outcome = outcome with { From = from, To = to };
         var failed = !outcome.Ok;
         await jobHistory.EndAsync(line, outcome.Ok || DockerApp.History.HistoryRules.Failures.Contains(outcome.Code) ? outcome.Code : "failed");
@@ -76,7 +83,9 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
             await InTxAsync(async tx =>
             {
                 if (outcome.Ok) await store.ClearAsync(tx, stack, CancellationToken.None);
-                else if (!outcome.Transient) await store.MarkAsync(tx, stack, target, outcome.Code.Length > 100 ? outcome.Code[..100] : outcome.Code, time.GetUtcNow(), CancellationToken.None);
+                else if (!outcome.Transient)
+                    foreach (var newRef in chosen.Select(c => c.NewRef).Distinct(StringComparer.Ordinal))      // one mark for each new image: a long list is never cut
+                        await store.MarkAsync(tx, stack, newRef.Length > 400 ? newRef[..400] : newRef, outcome.Code.Length > 100 ? outcome.Code[..100] : outcome.Code, time.GetUtcNow(), CancellationToken.None);
                 scanner.SetFailures(await store.FailuresAsync(tx, CancellationToken.None));
             });
         }
@@ -102,19 +111,26 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
             if (stop.Code != "ok") { step("copy", StepState.Failed, ""); return new UpdateOutcome(stop.Code is "busy" ? "busy" : "stop_failed", Transient: stop.Code == "busy"); }
             stopped = true;
         }
-        string? copyFailure = null;
-        foreach (var volume in volumes)
+        string? copyFailure = null, startCode = null;
+        try
         {
-            var id = Guid.NewGuid();
-            var copyLine = await jobHistory.BeginAsync(actor, "update.copy", stack, volume);
-            var made = await storage.CopyVolumeAsync(volume, id, _ => { }, ct);
-            await jobHistory.EndAsync(copyLine, made.Ok ? "ok" : made.Code, made.Ok ? made.CopyId : null);
-            if (!made.Ok) { copyFailure = made.Code; break; }
+            foreach (var volume in volumes)
+            {
+                var id = Guid.NewGuid();
+                var copyLine = await jobHistory.BeginAsync(actor, "update.copy", stack, volume);
+                var made = await storage.CopyVolumeAsync(volume, id, _ => { }, ct);
+                await jobHistory.EndAsync(copyLine, made.Ok ? "ok" : made.Code, made.Ok ? made.CopyId : null);
+                if (!made.Ok) { copyFailure = made.Code; break; }
+            }
+        }
+        finally
+        {
+            // whatever happens to the copy (a failure, a stop of the app, an exception), the database that was stopped for it runs again
+            if (stopped) startCode = (await docker.ActAsync("project", "start", stack, _ => { }, CancellationToken.None)).Code;
         }
         if (stopped)
         {
-            var start = await docker.ActAsync("project", "start", stack, _ => { }, CancellationToken.None);
-            if (start.Code != "ok" || !await WaitFineAsync(stack, ct)) { step("copy", StepState.Failed, ""); return new UpdateOutcome("not_running"); }
+            if (startCode != "ok" || !await WaitFineAsync(stack, ct)) { step("copy", StepState.Failed, ""); return new UpdateOutcome("not_running"); }
         }
         if (copyFailure is not null) { step("copy", StepState.Failed, ""); return new UpdateOutcome(copyFailure == "ok" ? "copy_failed" : copyFailure); }
         step("copy", StepState.Done, volumes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
