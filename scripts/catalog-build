@@ -78,6 +78,34 @@ class Net:
         return json.loads(body)
 
 
+IMAGE = re.compile(r"^ghcr\.io/[a-z0-9][a-z0-9._/-]{0,127}$")
+NETWORD = re.compile(r"\{\{net:[a-z0-9][a-z0-9_.-]{0,62}:(?:subnet|ip_range|address:[a-z][a-z0-9_-]{0,62})\}\}")
+NEVER_NETWORKS = {"host", "none", "bridge", "default", "proxy"}
+
+
+def check_block(block):
+    """The install block as the store reads it (CatalogFile.ParseInstall), as far as the build can tell: a reason, or None. A block the store would refuse must never reach the catalog (the store refuses a whole catalog for one bad block)."""
+    if not isinstance(block, dict):
+        return "not an object"
+    def image_ok(x):
+        return isinstance(x, str) and IMAGE.match(x) and ".." not in x and ":" not in x and "@" not in x
+    more = block.get("images") or {}
+    if not isinstance(more, dict) or len(more) > 8 or not all(APP.match(n) and image_ok(i) for n, i in more.items()):
+        return "images"
+    own = block.get("owns_networks") or []
+    if not isinstance(own, list) or len(own) > 8 or not all(isinstance(n, str) and re.match(r"^[a-z0-9][a-z0-9_.-]{0,62}$", n) and n not in NEVER_NETWORKS for n in own):
+        return "owns_networks"
+    compose = block.get("compose")
+    if not isinstance(compose, str) or "{{image}}" not in compose:
+        return "compose"
+    rest = NETWORD.sub("", compose.replace("{{image}}", ""))
+    for m in re.finditer(r"\{\{image:([a-z][a-z0-9-]{0,31})\}\}", rest):
+        if m.group(1) not in more:
+            return "compose names an image that is not declared"
+    rest = re.sub(r"\{\{image:[a-z][a-z0-9-]{0,31}\}\}", "", rest)
+    return "compose holds a word the store does not fill" if "{{" in rest else None
+
+
 def build(sources, existing, net):
     apps = {a["id"]: a for a in existing.get("apps", [])}
     ids = [a["id"] for a in existing.get("apps", [])]
@@ -96,7 +124,7 @@ def build(sources, existing, net):
             continue
         app = apps.get(aid) or {"id": aid, "versions": []}
         known = {v["version"]: v for v in app["versions"]}
-        added, install = [], None
+        added, install, bad = [], None, False
         for t in tags:
             block = net.install(repo, t)
             if block is None:
@@ -104,13 +132,36 @@ def build(sources, existing, net):
                 continue
             if block.get("image") != image:
                 raise Refused("%s %s: store/install.json names the image %r, the sources say %r" % (aid, t, block.get("image"), image))
-            install = block                              # the tags run oldest to newest: the last one that has a block wins
+            problem = check_block(block)
+            if problem:                                  # one bad app never takes the whole store down: it is skipped and the catalog keeps what it had of it
+                print("%s %s: store/install.json refused (%s), the app is skipped" % (aid, t, problem), file=sys.stderr)
+                bad = True
+                break
             d = net.digest(path, t, token)
             if t in known:
                 if known[t]["fingerprint"] != d:
                     raise Refused("%s %s: the registry says %s, the catalog says %s. A version never changes: refused." % (aid, t, d, known[t]["fingerprint"]))
-            else:
-                added.append({"version": t, "fingerprint": d})
+                # a version that is in the catalog never changes (T6): the digest of a further image is not read now (trust on first use would break that), the version stays as it is
+                if any(n not in (known[t].get("images") or {}) for n in (block.get("images") or {})):
+                    print("%s %s: already in the catalog without all its further images, kept as it is" % (aid, t), file=sys.stderr)
+                install = block                          # the tags run oldest to newest: the last one that has a block wins
+                continue
+            # a fresh version: one digest for each further image of the block ("images": name -> image); the store runs {{image:name}} by it
+            more = {}
+            try:
+                for name, other in sorted((block.get("images") or {}).items()):
+                    other_path = other[len("ghcr.io/"):]
+                    other_token = net.token(other_path)
+                    if other_token is None:
+                        raise Refused("the image %s is not public (not published yet?)" % other)
+                    more[name] = net.digest(other_path, t, other_token)
+            except Refused as e:
+                print("%s %s: skipped, a further image has no such tag (%s)" % (aid, t, e), file=sys.stderr)
+                continue
+            install = block
+            added.append(dict({"version": t, "fingerprint": d}, **({"images": more} if more else {})))
+        if bad:
+            continue
         if install is None:
             print("%s: no tag has a store/install.json yet, skipped" % aid, file=sys.stderr)
             continue
@@ -130,6 +181,7 @@ def build(sources, existing, net):
             if v["fingerprint"] in seen:
                 raise Refused("the digest %s stands for %s %s and %s: refused" % (v["fingerprint"], a["id"], v["version"], seen[v["fingerprint"]]))
             seen[v["fingerprint"]] = "%s %s" % (a["id"], v["version"])
+        # (the digests of a version's further images are not in this list: they are other images, and may be shared by two versions of one app)
     result = dict(existing)
     result["apps"] = [apps[i] for i in ids]
     return result
@@ -148,6 +200,13 @@ class Fake:
         name = repo.split("/")[1]
         if tag == "0.1.0-dev.1" and name == "todo": return None             # an old tag that predates store/install.json
         if name == "school-notes" and tag.startswith("9"): return None
+        if name == "evil":
+            return {"label": "Evil", "image": "ghcr.io/juloc/evil", "owns_networks": ["host"], "compose": "services:\n  e:\n    image: {{image}}\n", "service": "e", "port": 1, "reach": "home"}
+        if name == "gone":
+            return {"label": "Gone", "image": "ghcr.io/juloc/gone", "images": {"side": "ghcr.io/juloc/gone-side"}, "compose": "services:\n  g:\n    image: {{image}}\n  s:\n    image: {{image:side}}\n", "service": "g", "port": 1, "reach": "home"}
+        if name == "duo":
+            return {"label": "Duo", "image": "ghcr.io/juloc/duo", "images": {"proxy": "ghcr.io/juloc/duo-proxy"}, "owns_networks": ["duo-edge"], "exceptions": [{"kind": "port", "value": "80"}],
+                    "compose": "services:\n  duo:\n    image: {{image}}\n  p:\n    image: {{image:proxy}}\n    networks:\n      e:\n        ipv4_address: {{net:duo-edge:address:p}}\n", "service": "duo", "port": 8080, "reach": "home"}
         return {"label": name.title(), "image": "ghcr.io/juloc/" + name, "compose": "services:\n  %s:\n    image: {{image}}\n    restart: unless-stopped\n" % name,
                 "service": name, "port": 8080, "reach": "home"}
 
@@ -176,6 +235,22 @@ def selftest(out_path):
         pass
     else:
         raise SystemExit("selftest: a system mark that is not true or false was not refused")
+    duo = build({"apps": [{"id": "duo", "repo": "Juloc/duo", "image": "ghcr.io/juloc/duo"}]}, {"apps": []}, Fake())["apps"][0]
+    assert duo["install"]["owns_networks"] == ["duo-edge"] and duo["install"]["images"] == {"proxy": "ghcr.io/juloc/duo-proxy"}          # the new fields of the block pass through as they are
+    assert duo["versions"][0]["images"] == {"proxy": "sha256:" + "d" * 64}                                                              # and the further image's digest is carried per version
+    # a bad block skips only its app; the catalog keeps what it had
+    both = build({"apps": [{"id": "evil", "repo": "Juloc/evil", "image": "ghcr.io/juloc/evil"}, {"id": "duo", "repo": "Juloc/duo", "image": "ghcr.io/juloc/duo"}]}, {"apps": []}, Fake())
+    assert [a["id"] for a in both["apps"]] == ["duo"]
+    # a version already in the catalog is not given the digest of a further image afterwards
+    old = {"apps": [{"id": "duo", "versions": [{"version": "0.2.0-dev.1", "fingerprint": "sha256:" + "d" * 64}], "install": {}}]}
+    again = build({"apps": [{"id": "duo", "repo": "Juloc/duo", "image": "ghcr.io/juloc/duo"}]}, old, Fake())["apps"][0]
+    assert "images" not in again["versions"][0] and again["install"]["images"]
+    # a further image without the tag skips that version only
+    class NoSide(Fake):
+        def digest(self, path, tag, token):
+            if path.endswith("gone-side"): raise Refused("no digest")
+            return Fake.digest(self, path, tag, token)
+    assert build({"apps": [{"id": "gone", "repo": "Juloc/gone", "image": "ghcr.io/juloc/gone"}]}, {"apps": []}, NoSide())["apps"] == []
     kept = json.loads(json.dumps(out))
     kept["apps"][0]["versions"][0]["vetoed"] = True
     assert build(sources, kept, Fake())["apps"][0]["versions"][0]["vetoed"] is True      # what the owner set stays

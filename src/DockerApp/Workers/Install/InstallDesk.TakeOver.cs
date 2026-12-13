@@ -15,7 +15,7 @@ namespace DockerApp.Install;
 public sealed partial class InstallDesk
 {
     /// <summary>What a take-over has changed so far, so a failure after the down brings back exactly what was there.</summary>
-    private sealed class TakeUndo { public bool DownStarted; public int Baseline; public string KindBefore = "foreign"; public readonly List<string> Copies = []; }
+    private sealed class TakeUndo { public bool DownStarted; public int Baseline; public string KindBefore = "foreign"; public IReadOnlyList<string> OwnBefore = []; public bool OwnSet; public readonly List<string> Copies = []; }
 
     private static Error TakeInError(string code) => code switch
     {
@@ -69,7 +69,15 @@ public sealed partial class InstallDesk
             if (row?.CurrentVersion is { } cv) current = await stacks.VersionAsync(tx, row.Id, cv, ct);
         }
         var isSelf = own.Contains(app) || app == ComposeContext.SelfStack;
-        var rendered = entry is not null && chosen is not null ? InstallRules.Render(entry, chosen.Fingerprint) : null;
+        IReadOnlyDictionary<string, string>? netValues = null;
+        if (entry is not null && chosen is not null)
+        {
+            if (InstallRules.UnpinnedImage(entry, chosen) is not null) return Error.Conflict("unpinned", "The catalog has no fingerprint for a further image of this version.");
+            var (values, netCode) = await NetValuesAsync(app, entry, ct);
+            if (netCode is not null) return Error.Conflict(netCode, netCode == "net_unknown" ? "A network or an address the catalog names is not on this machine." : "Docker cannot be asked now.");
+            netValues = values;
+        }
+        var rendered = entry is not null && chosen is not null ? InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues) : null;
         var reach = row is not null ? StackReach.Kept : deploy.Reach(false, project);
 
         // what needs a look at Compose or at the running file is looked at only when nothing earlier refuses
@@ -91,7 +99,7 @@ public sealed partial class InstallDesk
             if (current is not null) envNames = EnvText.Names(current.Env);
             else
             {
-                var (look, error) = await adopt.OneAsync(app, granted, ct);
+                var (look, error) = await adopt.OneAsync(app, granted, ct, entry?.OwnsNetworks);
                 if (error is not null) return Error.Conflict("docker_unavailable", "Docker cannot be asked now.");
                 envNames = look is null ? [] : EnvText.Names(look.Env);
             }
@@ -149,10 +157,13 @@ public sealed partial class InstallDesk
                     if (await exceptions.AddAsync(tx, Ids.New(), app, x, actor.Id.Length > 64 ? actor.Id[..64] : actor.Id, time.GetUtcNow(), "take over into the store", CancellationToken.None)) grantedNow.Add(x);
                 if (await stacks.FindAsync(tx, app, CancellationToken.None) is null)
                 {
-                    var kept = await adopt.TakeOverAsync(tx, actor, true, new AdoptInput(app, "foreign", "take over into the store", new string('0', 32)), automatic: true, stop);
+                    var kept = await adopt.TakeOverAsync(tx, actor, true, new AdoptInput(app, "foreign", "take over into the store", new string('0', 32)), automatic: true, stop, entry.OwnsNetworks);
                     if (!kept.Ok) throw new InstallFailure(kept.Error!.Code);
                 }
                 row = await stacks.FindAsync(tx, app, CancellationToken.None) ?? throw new InstallFailure("not_found");
+                undo.OwnBefore = await stacks.OwnNetworksAsync(tx, app, CancellationToken.None);
+                undo.OwnSet = true;
+                await stacks.SetOwnNetworksAsync(tx, row.Id, entry.OwnsNetworks, CancellationToken.None);          // before the check of version 2 reads it; the way back puts the old list back
                 await tx.CommitAsync(CancellationToken.None);
             }
             foreach (var x in grantedNow) await jobHistory.EndAsync(await jobHistory.BeginAsync(actor, "stack.exception_grant", app, x.Short), "ok");
@@ -165,7 +176,9 @@ public sealed partial class InstallDesk
 
             // stack: version 2 is the catalog's block with the settings of version 1, saved and checked BEFORE anything is stopped (a file the check refuses never takes the app down)
             await BeginAsync(job, "stack");
-            var saved = await deploy.SaveAsync(actor, job.Client, app, InstallRules.Render(entry, chosen.Fingerprint), null, "take over into the store " + chosen.Version, undo.Baseline, false, true, "app.take_over", stop, rollOut: false);
+            var (netNow, netCode) = await NetValuesAsync(app, entry, stop);
+            if (netCode is not null) throw new InstallFailure(netCode);
+            var saved = await deploy.SaveAsync(actor, job.Client, app, InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netNow), null, "take over into the store " + chosen.Version, undo.Baseline, false, true, "app.take_over", stop, rollOut: false);
             if (!saved.Ok) throw new InstallFailure(saved.Error!.Code);
             var number = saved.Value!.Version;
             await EndAsync(job, "stack", "v" + number.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -228,13 +241,26 @@ public sealed partial class InstallDesk
     private async Task FailTakeOverAsync(Job job, string code, TakeUndo undo)
     {
         await FailStepAsync(job, job.CurrentStep, code);
-        if (!undo.DownStarted) { Finish(job, code); return; }
+        if (!undo.DownStarted)
+        {
+            // nothing was stopped: only the list of own networks that the keep step set goes back (a refused file must not leave the stack with a right it does not have)
+            if (undo.OwnSet)
+                try
+                {
+                    await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);
+                    if (await stacks.FindAsync(tx, job.App, CancellationToken.None) is { } kept) await stacks.SetOwnNetworksAsync(tx, kept.Id, undo.OwnBefore, CancellationToken.None);
+                    await tx.CommitAsync(CancellationToken.None);
+                }
+                catch (Exception e) when (e is not OperationCanceledException) { log.LogError(e, "The own networks of a stack were not put back after a refused take-over"); }
+            Finish(job, code);
+            return;
+        }
         var back = false;
         try
         {
             await using (var tx = await SqlTx.BeginAsync(db, CancellationToken.None))
             {
-                if (await stacks.FindAsync(tx, job.App, CancellationToken.None) is { } row) await stacks.SetKindAsync(tx, row.Id, undo.KindBefore, CancellationToken.None);
+                if (await stacks.FindAsync(tx, job.App, CancellationToken.None) is { } row) { await stacks.SetKindAsync(tx, row.Id, undo.KindBefore, CancellationToken.None); await stacks.SetOwnNetworksAsync(tx, row.Id, undo.OwnBefore, CancellationToken.None); }
                 await tx.CommitAsync(CancellationToken.None);
             }
             var up = await deploy.UpTakenOverAsync(job.Actor, job.Client, job.App, undo.Baseline, CancellationToken.None);

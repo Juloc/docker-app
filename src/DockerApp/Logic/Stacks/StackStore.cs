@@ -94,6 +94,19 @@ public sealed class StackStore(SecretBox secrets)
     public async ValueTask SetKindAsync(SqlTx tx, Guid stackId, string kind, CancellationToken ct) =>
         await tx.ExecAsync("update stacks set kind = $2 where id = $1", ct, stackId, kind);
 
+    /// <summary>The networks the store let this stack own when it installed or took it over (none for any other stack, and for a stack that is not there).</summary>
+    public async ValueTask<IReadOnlyList<string>> OwnNetworksAsync(SqlTx tx, string name, CancellationToken ct) =>
+        Split((await tx.QueryAsync("select own_networks from stacks where name = $1", r => r.GetString(0), ct, name)).FirstOrDefault());
+
+    public async ValueTask<IReadOnlyList<string>> OwnNetworksAsync(SqlScope sql, string name, CancellationToken ct) =>
+        Split((await sql.QueryAsync("select own_networks from stacks where name = $1", r => r.GetString(0), ct, name)).FirstOrDefault());
+
+    private static IReadOnlyList<string> Split(string? text) => string.IsNullOrEmpty(text) ? [] : text.Split(',');
+
+    /// <summary>Written only by the store's own jobs (install, reinstall, take-over and its way back), from the catalog entry's <c>owns_networks</c>.</summary>
+    public async ValueTask SetOwnNetworksAsync(SqlTx tx, Guid stackId, IEnumerable<string> names, CancellationToken ct) =>
+        await tx.ExecAsync("update stacks set own_networks = $2 where id = $1", ct, stackId, string.Join(',', names));
+
     /// <summary>The address a stack has (the host name the proxy serves it under); null takes it away.</summary>
     public async ValueTask SetAddressAsync(SqlTx tx, Guid stackId, string? address, CancellationToken ct) =>
         await tx.ExecAsync("update stacks set address = $2 where id = $1", ct, stackId, address);

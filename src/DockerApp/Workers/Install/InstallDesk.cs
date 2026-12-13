@@ -257,6 +257,10 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 var chosen = data.InstallVersion(app, time.GetUtcNow()) ?? throw new InstallFailure("no_version");
                 version = chosen.Version;
                 if (entry.Database && shared.Source is null) throw new InstallFailure("db_not_configured");
+                // what only the machine knows (a further image's fingerprint, the numbers of a network) is read now, before the question and before anything is made
+                if (InstallRules.UnpinnedImage(entry, chosen) is not null) throw new InstallFailure("unpinned");
+                var (netValues, netCode) = await NetValuesAsync(app, entry, stop);
+                if (netCode is not null) throw new InstallFailure(netCode);
                 if (await caddy.ConnectedAsync(stop) && job.Host is null)
                 {
                     var proposal = await caddy.ProposalAsync(app, stop);
@@ -283,7 +287,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                     await EndAsync(job, "database", DbNames.Database(app));
                 }
                 else await EndAsync(job, "database", "");
-                composeText = InstallRules.Render(entry, chosen.Fingerprint);
+                composeText = InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues);
                 env = entry.Database ? InstallRules.EnvText(server!.Value.Host, server.Value.Port, DbNames.Database(app), DbNames.Role(app), password) : "";
             }
             else (composeText, env) = (foreign.Compose, foreign.Env);
@@ -348,6 +352,9 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             var data = catalog.Read();
             var entry = data.InstallOf(app) ?? throw new InstallFailure("not_found");
             var chosen = data.InstallVersion(app, time.GetUtcNow()) ?? throw new InstallFailure("no_version");
+            if (InstallRules.UnpinnedImage(entry, chosen) is not null) throw new InstallFailure("unpinned");
+            var (netValues, netCode) = await NetValuesAsync(app, entry, stop);
+            if (netCode is not null) throw new InstallFailure(netCode);
             StackRow row;
             IReadOnlyList<StackException> granted;
             await using (var tx = await SqlTx.BeginAsync(db, stop))
@@ -366,7 +373,12 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 foreach (var x in missing) await exceptions.AddAsync(tx, Ids.New(), app, x, actor.Id.Length > 64 ? actor.Id[..64] : actor.Id, time.GetUtcNow(), "install", CancellationToken.None);
                 await tx.CommitAsync(CancellationToken.None);
             }
-            var saved = await deploy.SaveAsync(actor, job.Client, app, InstallRules.Render(entry, chosen.Fingerprint), null, "reinstall " + chosen.Version, row.CurrentVersion, false, false, "app.reinstall", stop);
+            await using (var tx = await SqlTx.BeginAsync(db, CancellationToken.None))
+            {
+                await stacks.SetOwnNetworksAsync(tx, row.Id, entry.OwnsNetworks, CancellationToken.None);           // what the entry says now, before the check of the new file reads it
+                await tx.CommitAsync(CancellationToken.None);
+            }
+            var saved = await deploy.SaveAsync(actor, job.Client, app, InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues), null, "reinstall " + chosen.Version, row.CurrentVersion, false, false, "app.reinstall", stop);
             if (!saved.Ok) throw new InstallFailure(saved.Error!.Code);
             await EndAsync(job, "stack", "v" + saved.Value.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
             await BeginAsync(job, "start");
@@ -388,6 +400,22 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         finally { await Closing(job, whole); }
     }
 
+    /// <summary>
+    /// The values of the <c>{{net:...}}</c> words of an entry, read from Docker now (<see cref="InstallRules.FillNet"/>): null and no code when the entry has none. The code is <c>net_unknown</c> when a network or a value is missing (the reason goes to the log, never to a page)
+    /// and <c>docker_unavailable</c> when Docker does not answer.
+    /// </summary>
+    private async Task<(IReadOnlyDictionary<string, string>? Values, string? Code)> NetValuesAsync(string app, CatalogInstall entry, CancellationToken ct)
+    {
+        var needs = InstallRules.NetNeeds(entry.Compose);
+        if (needs.Count == 0) return (null, null);
+        var nets = await docker.NetworksAsync(ct);
+        var boxes = nets.Ok ? await docker.ContainersAsync(ct) : null;
+        if (!nets.Ok || boxes is not { Ok: true }) return (null, "docker_unavailable");
+        var fill = InstallRules.FillNet(needs, nets.Value!, boxes.Value!, app);
+        if (fill.Reason is { } why) { log.LogInformation("Install of {App} refused (net_unknown): {Why}", app, why); return (null, "net_unknown"); }
+        return (fill.Values, null);
+    }
+
     /// <summary>What an install has made so far, so a failure takes back exactly that (<see cref="InstallRules.Undo"/>).</summary>
     private sealed class Undo { public bool Started, StackMade, DatabaseMade, LinkWritten; public string? LinkVolume; public string Password = ""; public (string Host, int Port)? Server; }
 
@@ -399,6 +427,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);
             var id = await stacks.CreateAsync(tx, new NewStack(job.App, job.Request.Foreign is null ? "family" : "foreign", null, entry is { Database: true } ? DbNames.Database(job.App) : null), CancellationToken.None);
             await stacks.AddVersionAsync(tx, id, new NewVersion(composeText, env, job.Request.Foreign is null ? "install " + version : "foreign program", "person", actor.Id.Length > 64 ? actor.Id[..64] : actor.Id, actor.Chat), CancellationToken.None);
+            if (entry is not null) await stacks.SetOwnNetworksAsync(tx, id, entry.OwnsNetworks, CancellationToken.None);
             if (entry is not null && job.AllowExceptions)
                 foreach (var x in entry.Exceptions) await exceptions.AddAsync(tx, Ids.New(), job.App, x, actor.Id.Length > 64 ? actor.Id[..64] : actor.Id, time.GetUtcNow(), "install", CancellationToken.None);
             await tx.CommitAsync(CancellationToken.None);
