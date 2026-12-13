@@ -38,7 +38,12 @@ public sealed partial class DeployDesk(
     {
         public string Stack { get; } = stack;
         public volatile string State = "running";
-        public readonly List<string> Log = [];
+        private readonly List<string> _log = [];
+
+        /// <summary>The guard's task adds, a request thread reads: both under the lock.</summary>
+        public void Add(string line) { lock (_log) _log.Add(line); }
+
+        public string[] Lines(int max) { lock (_log) return [.. _log.Take(max)]; }
     }
 
     private readonly SemaphoreSlim _one = new(1, 1);
@@ -74,6 +79,13 @@ public sealed partial class DeployDesk(
     }
 
     private IReadOnlyDictionary<string, DeployHealth> Health() => healthFile.Read();
+
+    /// <summary>Whether the guard that watches now (one at a time) watches this stack: nothing may change its files or its containers meanwhile.</summary>
+    private bool GuardWatches(string stack) => _guard is { } job && _jobs.TryGetValue(job, out var watching) && watching.Stack == stack;
+
+    /// <summary>The refusal of a deploy while a guard watches: any guarded run waits for it, a plain one only when it is the same stack.</summary>
+    private Error? GuardBusy(string stack, bool guarded) =>
+        _guard is not null && (guarded || GuardWatches(stack)) ? Error.Conflict("deploy_busy", "A guard is watching a deploy.") : null;
 
     /// <summary>Whether a health row is set for the stack: then an edit rolls out under the guard.</summary>
     public bool HasHealthRow(string stack) => Health().ContainsKey(stack);
@@ -193,21 +205,20 @@ public sealed partial class DeployDesk(
         DeployHealth? row = null;
         if (guarded && !Health().TryGetValue(stack, out row)) return Error.Conflict("no_health", "This stack has no health check, so it cannot be updated with a guard.");
         if (!guarded && Health().ContainsKey(stack)) return Error.Conflict("use_guarded", "This stack has a health check: use the guarded update.");
-        if (_limits.TryTake("deploy", DeploysPerHour, TimeSpan.FromHours(1)) is { } wait) return Error.TooMany(wait);
         if (guarded && _nextGuarded.TryGetValue(stack, out var next) && next > time.GetUtcNow()) return Error.TooMany((int)Math.Ceiling((next - time.GetUtcNow()).TotalSeconds));
         if (!await _one.WaitAsync(0, CancellationToken.None)) return Error.Conflict("deploy_busy", "Another deploy is running.");
         try
         {
-            if (_guard is not null && (guarded || _jobs.TryGetValue(_guard, out var watching) && watching.Stack == stack)) return Error.Conflict("deploy_busy", "A guard is watching a deploy.");
+            if (GuardBusy(stack, guarded) is { } busy) return busy;
             var (loaded, error) = await LoadAsync(stack, mode, version, byClick, ct);
             if (error is not null) return error;
             var (row0, target, current) = (loaded!.Stack, loaded.Target, loaded.Current);
             if (!await NoteAsync(actor.Id, address, StartEvent, tool + " " + stack)) return Error.Conflict("deploy_audit", "The note of this deploy could not be written, so it did not start.");
 
-            async Task<Result<DeployStarted>> Failed(Error e, long? line = null)
+            async Task<Result<DeployStarted>> Failed(Error e, long? line = null, string? result = null)
             {
-                await NoteAsync(actor.Id, address, FailedEvent, Detail(stack, null, target.Version, null, e.Code));
-                if (line is { } id) await InTxAsync(async tx => await history.SetResultAsync(tx, id, "failed:" + e.Code, CancellationToken.None));
+                await NoteAsync(actor.Id, address, FailedEvent, Detail(stack, null, target.Version, null, result ?? e.Code));
+                if (line is { } id) await InTxAsync(async tx => await history.SetResultAsync(tx, id, result ?? "failed:" + e.Code, CancellationToken.None));
                 return e;
             }
 
@@ -216,9 +227,16 @@ public sealed partial class DeployDesk(
             var running = await RunningAsync(stack, ct);
             if (running.Error is { } docked) return await Failed(docked);
             var changes = Differences(rendered.Images!, running.Images!);
+            // a guard puts the old version back when the new one is not good: that needs an old one that was good. A person's roll-out of a stack that is not good now (the reason to change it) runs without the guard
+            var watch = guarded;
+            string? unhealthyBefore = null;
             if (guarded)
             {
-                if (running.Rows.Count == 0 || !running.Rows.All(GuardWatch.Fine)) return await Failed(Error.Conflict("not_healthy", "The stack is not healthy now."));
+                if (running.Rows.Count == 0 || !running.Rows.All(GuardWatch.Fine))
+                {
+                    if (!byClick) return await Failed(Error.Conflict("not_healthy", "The stack is not healthy now."));
+                    (watch, unhealthyBefore) = (false, "unhealthy_before");
+                }
                 if (mode == Mode.Guarded)
                 {
                     if (!edit && changes.Count == 0) return await Failed(Error.Conflict("nothing_to_do", "Nothing changes."));
@@ -227,6 +245,7 @@ public sealed partial class DeployDesk(
                 }
             }
             if (HasNoRoom()) return await Failed(Error.Conflict("no_space", "There is not enough free disk space."));
+            if (_limits.TryTake("deploy", DeploysPerHour, TimeSpan.FromHours(1)) is { } wait) return await Failed(Error.TooMany(wait));      // only a deploy that really starts uses the hour's budget
 
             var who = new HistoryEntry(actor.Kind, actor.Id, actor.Chat, mode switch { Mode.Plain => "stack.update", Mode.Guarded => "stack.update_guarded", _ => "stack.rollback" }, stack, "version " + target.Version, "started");
             long line = 0;
@@ -240,17 +259,23 @@ public sealed partial class DeployDesk(
             var up = mode == Mode.Rollback
                 ? await WayBackUpAsync(stack, paths, current!, target, ct)
                 : await compose.UpAsync(stack, paths.Compose, paths.Env, false, null, ct);
-            if (!up.Ok) return await Failed(ComposeFailure(up), line);
+            if (!up.Ok)
+            {
+                if (mode == Mode.Plain) return await Failed(ComposeFailure(up), line);
+                // `up` may have changed some services: the old version is made again, as the guard does, so the stack is not left mixed
+                var undone = await WayBackUpAsync(stack, files.Write(stack, current!.Compose, current.Env), target, current, ct);
+                return await Failed(ComposeFailure(up), line, undone.Ok ? "rolled_back" : "rollback_failed");
+            }
             var digests = running.Rows.Where(r => r.Service is not null && r.Fingerprints.Count > 0).GroupBy(r => r.Service!).ToDictionary(g => g.Key, g => g.First().Fingerprints[0]);
 
-            if (!guarded)
+            if (!watch)
             {
                 // `up` worked, so this is what runs now, whatever the wait says: the version is kept first
                 await InTxAsync(async tx => await Keep(tx, row0, target, current, digests));
                 var seen = await WaitUntilAsync(stack, rendered.Images!, ct);
                 await InTxAsync(async tx => await history.SetResultAsync(tx, line, seen ? "ok" : "failed:not_running", CancellationToken.None));
                 if (!seen) { await NoteAsync(actor.Id, address, FailedEvent, Detail(stack, null, target.Version, null, "not_running")); return Error.Conflict("not_running", "The containers did not run in time."); }
-                await NoteAsync(actor.Id, address, OkEvent, Detail(stack, null, target.Version, changes, null));
+                await NoteAsync(actor.Id, address, OkEvent, Detail(stack, null, target.Version, changes, unhealthyBefore));
                 _ = machine.RefreshAsync(CancellationToken.None);
                 return new DeployStarted("", stack, target.Version, false, changes);
             }
@@ -343,25 +368,25 @@ public sealed partial class DeployDesk(
         {
             if (await WatchAsync(w.Stack, w.NewImages, w.Health, w.WayBack ? timing.RollbackFirstGood : timing.FirstGood, stop))
             {
-                w.State.Log.Add("{\"guard\": \"ok\"}");
+                w.State.Add("{\"guard\": \"ok\"}");
                 await InTxAsync(async tx => await Keep(tx, w.Row, w.Target, w.Old, w.OldDigests));
                 result = "ok";
             }
             else
             {
-                w.State.Log.Add("{\"guard\": \"bad_update\", \"action\": \"way_back\"}");
+                w.State.Add("{\"guard\": \"bad_update\", \"action\": \"way_back\"}");
                 var back = files.Write(w.Stack, w.Old.Compose, w.Old.Env);
                 var up = await WayBackUpAsync(w.Stack, back, w.Target, w.Old, stop);
-                if (!up.Ok) { w.State.Log.Add("{\"guard\": \"rollback_failed\", \"step\": \"compose\"}"); result = "rollback_failed"; }
-                else if (await WatchAsync(w.Stack, w.OldImages, w.Health, timing.BackWait, stop)) { w.State.Log.Add("{\"guard\": \"rolled_back\"}"); result = "rolled_back"; }
-                else { w.State.Log.Add("{\"guard\": \"rollback_failed\", \"step\": \"health\"}"); result = "rollback_failed"; }
+                if (!up.Ok) { w.State.Add("{\"guard\": \"rollback_failed\", \"step\": \"compose\"}"); result = "rollback_failed"; }
+                else if (await WatchAsync(w.Stack, w.OldImages, w.Health, timing.BackWait, stop)) { w.State.Add("{\"guard\": \"rolled_back\"}"); result = "rolled_back"; }
+                else { w.State.Add("{\"guard\": \"rollback_failed\", \"step\": \"health\"}"); result = "rollback_failed"; }
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { w.State.State = "guard_error"; _guard = null; return; }
         catch (Exception e)
         {
             log.LogError(e, "The guard of a deploy failed");
-            w.State.Log.Add("{\"guard\": \"guard_error\"}");
+            w.State.Add("{\"guard\": \"guard_error\"}");
         }
         try
         {
@@ -383,7 +408,7 @@ public sealed partial class DeployDesk(
     {
         job ??= _last;
         if (job is null || !JobPattern().IsMatch(job) || !_jobs.TryGetValue(job, out var state)) return Error.NotFound();
-        return new DeployState(job, state.Stack, state.State, [.. state.Log.Take(20)]);
+        return new DeployState(job, state.Stack, state.State, state.Lines(20));
     }
 
     // ---- containers (the access layer to Docker does the work and keeps its own protection)

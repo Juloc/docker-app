@@ -2,6 +2,15 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- An edit, a change of the settings or a put-back by a person now rolls out even when the stack is not healthy (it runs without the guard then: there is no good old state to go back to); a tool still gets `not_healthy`.
+- While a guard watches a stack, it cannot be taken down or pulled, and an edit is refused (`deploy_busy`) instead of saving a version that could never run. A guarded update whose `up` fails puts the old version back.
+- The way back goes to the newest earlier version that really ran, not to one that was only saved (decision 146, migration 016).
+- A refused deploy no longer uses up the hour's ten deploys.
+- The file of a version (its page and the services behind it) is for those who may write: a viewer no longer sees secrets written into a file, and the versions list shows them no link to it.
+- The first edit of a stack that is not kept is refused before the take-over when the save would be refused. A note may not start with `rollback:` or `env:`. A new service on the review shows its image.
+
 ## 0.2.0 (2026-12-13)
 
 - Switched to base 2.0.0-dev.71's parts (decisions 134 to 138): a question before a step (shut down, stop a core stack, forget, remove, delete, run a schedule) opens as a dialog over the page and names the thing; the "..." of a stack and a container is the base's row menu (no more own sheet; old `?sheet=` addresses lead to the page); the settings are one page in the app's menu with the app's areas listed under it; page actions stand in the head on a computer; a version's row opens its own page.

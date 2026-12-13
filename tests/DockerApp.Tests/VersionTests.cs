@@ -318,6 +318,55 @@ public partial class VersionTests
         Assert.DoesNotContain("registry.example.com/demo/web:1.0", json.Replace("\"Image\":null", ""));
     }
 
+    [Fact]
+    public async Task The_file_of_a_version_is_for_those_who_may_write_a_viewer_gets_neither_the_page_nor_a_link_to_it()
+    {
+        await using var rig = await StartAsync();
+        await rig.SeedAsync();
+        var viewer = await rig.Kit.AddPersonAsync("Viewer", "viewer");
+        var (tab, tabResponse) = await GetAsAsync(rig, "/stacks/demo?tab=versions", viewer.Token);
+        Assert.Equal(HttpStatusCode.OK, tabResponse.StatusCode);
+        Assert.DoesNotContain("/stacks/demo/versions/", tab);
+        var (page, response) = await GetAsAsync(rig, "/stacks/demo/versions/2", viewer.Token);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.DoesNotContain("hunter2", page);
+        Assert.Equal(HttpStatusCode.OK, (await rig.GetAsync("/stacks/demo/versions/2")).Response.StatusCode);
+    }
+
+    private static async Task<(string Html, HttpResponseMessage Response)> GetAsAsync(Rig rig, string url, string token)
+    {
+        var request = rig.Kit.Get(url, token);
+        request.Headers.Add("Accept-Language", "en");
+        var response = await rig.Kit.Client.SendAsync(request, TestContext.Current.CancellationToken);
+        return (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), response);
+    }
+
+    [Fact]
+    public async Task A_first_edit_that_the_save_would_refuse_does_not_take_the_stack_over_and_a_note_may_not_look_like_the_apps_own()
+    {
+        await using var rig = await StartAsync();
+        var refused = await rig.RunAsync(rig.Service<SaveStackVersion>(), new StackSaveInput("caddy", File1));                    // a core stack that is not kept, with no health row: only a guarded roll-out may change it
+        Assert.Equal("use_guarded", refused.Error!.Code);
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from stacks"));
+        Assert.Empty(rig.Compose.Commands());
+
+        await rig.SeedAsync();
+        foreach (var note in new[] { "rollback:1", " rollback:9", "env:set X", "env:" })
+            Assert.Equal("invalid", (await rig.RunAsync(rig.Service<SaveStackVersion>(), new StackSaveInput("demo", File1.Replace(Web1, Web2), note, 2))).Error!.Code);
+        Assert.Equal("2", await rig.ScalarAsync("select count(*) from stack_versions"));
+        Assert.Empty(rig.Compose.Commands());
+    }
+
+    [Fact]
+    public async Task A_service_that_does_not_run_yet_shows_its_new_image_on_the_review()
+    {
+        await using var rig = await StartAsync();
+        await rig.SeedAsync();
+        rig.Compose.Config("{\"name\":\"demo\",\"services\":{\"web\":{\"image\":\"" + Web1 + "\"},\"db\":{\"image\":\"postgres:18\"},\"cache\":{\"image\":\"redis:7.4\"}}}");
+        var (review, _) = await rig.PostAsync("/stacks/demo/edit?tab=text", ("do", "check_text"), ("base", "2"), ("compose", File1 + "  cache:\n    image: redis:7.4\n"));
+        Assert.Contains("– → redis:7.4", review);
+    }
+
     // ------------------------------------------------------------------ the pages
 
     [Fact]

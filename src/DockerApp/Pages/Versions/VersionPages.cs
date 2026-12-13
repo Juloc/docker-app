@@ -12,17 +12,15 @@ namespace DockerApp.Versions;
 /// One version of a stack's file (slice 4, DECISIONS 72): who made it and why, its difference to the version that runs, and the file as it is. "Put back" leads to the question that makes a NEW version of it. Nothing here changes anything.
 /// </summary>
 // a file is shown whole, and again as a difference: more than the default 100 kB of HTML
-[Page("/stacks/{name}/versions/{n}", "docker.read", MaxBody = 4096), Budget(Kb = 300)]
+[Page("/stacks/{name}/versions/{n}", "docker.write", MaxBody = 4096), Budget(Kb = 300)]
 public sealed class StackVersionPage(ReadStackVersion read) : Page
 {
     private VersionView? _view;
-    private bool _canWrite;
     private string _name = "";
 
     public override async ValueTask Load(PageContext c)
     {
         _name = c.Route("name") ?? "";
-        _canWrite = c.Allows("docker.write");
         if (!int.TryParse(c.Route("n"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)) { c.Fail(Error.NotFound()); return; }
         var result = await c.Run(read, new StackVersionIn(_name, n));
         if (!result.Ok) { c.Fail(result.Error!); return; }
@@ -47,7 +45,7 @@ public sealed class StackVersionPage(ReadStackVersion read) : Page
             KitParts.Quiet("user", VersionBodies.Who(v.Row)),
             KitParts.Quiet("info", VersionBodies.Note(v.Row.Note))).Class("dk-pad").Class("stack");
         if (v.Row.Current) facts.Add(StackTags.Of(new StackTag("ok", "versions.current", "check-circle")));
-        else if (_canWrite) facts.Add(new LinkButton(VersionBodies.Address(_name, v.Row.Version, "/restore"), "versions.restore_long", ButtonKind.Primary) { IconName = "refresh" });
+        else facts.Add(new LinkButton(VersionBodies.Address(_name, v.Row.Version, "/restore"), "versions.restore_long", ButtonKind.Primary) { IconName = "refresh" });
         var side = new El(Tag.Div, new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new TWith("versions.version_n", "n", n))).Class("dk-dpanel-h"), facts).Class("panel")).Class("stack");
         page.Add(new El(Tag.Div, main, side).Class("dk-grid"));
     }

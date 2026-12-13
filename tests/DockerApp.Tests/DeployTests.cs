@@ -46,6 +46,7 @@ public class DeployTests
         public required FakeProbe Probe;
         public required string Data;
         public required string Owner;
+        public Action OpenGuard = () => { };
         public DeployDesk Desk => Kit.App.Services.GetRequiredService<DeployDesk>();
         public NpgsqlDataSource Db => Kit.App.Services.GetRequiredService<NpgsqlDataSource>();
 
@@ -400,6 +401,103 @@ public class DeployTests
         Assert.Equal("no_previous", (await rig.CallAsync<RollbackStack, StackInput, DeployStarted>(new("single"))).Error!.Code);
     }
 
+    private const string HealthTwo = "{\"demo\":{\"host\":\"app.example.com\",\"path\":\"/health\"},\"other\":{\"host\":\"b.example.com\",\"path\":\"/\"}}";
+    private static readonly Actor Person = new("person", "Test Owner", null);
+
+    /// <summary>A guarded update of "demo" that keeps watching until <see cref="FakeProbe.Answer"/> says yes: the window in which a guard is running.</summary>
+    private static async Task<string> WatchedAsync(Rig rig)
+    {
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        var open = false;
+        rig.Probe.Answer = () => Volatile.Read(ref open);
+        rig.OpenGuard = () => Volatile.Write(ref open, true);
+        var started = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2, true));
+        Assert.True(started.Error is null, started.Error?.Code);
+        return started.Value!.Job;
+    }
+
+    [Fact]
+    public async Task A_persons_edit_of_a_stack_that_is_not_healthy_rolls_out_without_the_guard_and_a_tool_still_gets_not_healthy()
+    {
+        await using var rig = await StartAsync(Health);
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        rig.Engine.Health = "unhealthy";
+        Assert.Equal("not_healthy", (await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2, true))).Error!.Code);     // a tool: no
+        Assert.DoesNotContain("up", rig.Compose.Commands());
+        var saved = await rig.Desk.SaveAsync(Person, null, "demo", ComposeNew, null, "fix it", 1, false, true, "stack.edit", default);        // a person's click: the version is rolled out
+        Assert.True(saved.Error is null, saved.Error?.Code);
+        Assert.Equal("3", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+        Assert.Contains("up", rig.Compose.Commands());
+        Assert.Equal("stack.update", await rig.ScalarAsync("select action from history where target = 'version 3'"));
+    }
+
+    [Fact]
+    public async Task While_a_guard_watches_a_stack_it_is_not_taken_down_pulled_or_edited()
+    {
+        await using var rig = await StartAsync(Health);
+        var job = await WatchedAsync(rig);
+        Assert.Equal("deploy_busy", (await rig.Desk.DownAsync(Person, null, "demo", true, true, default)).Error!.Code);
+        Assert.Equal("deploy_busy", (await rig.Desk.PullAsync(Person, null, "demo", true, default)).Error!.Code);
+        var saved = await rig.Desk.SaveAsync(Person, null, "demo", ComposeNew + "# again\n", null, "second", 1, false, true, "stack.edit", default);
+        Assert.Equal("deploy_busy", saved.Error!.Code);
+        Assert.Equal("2", await rig.ScalarAsync("select count(*) from stack_versions"));                                                         // nothing saved that could never run
+        rig.OpenGuard();
+        Assert.Equal("ok", await rig.FinishedAsync(job));
+        Assert.DoesNotContain("down", rig.Compose.Commands());
+    }
+
+    [Fact]
+    public async Task A_refused_deploy_does_not_use_up_the_hours_budget()
+    {
+        await using var rig = await StartAsync(HealthTwo);
+        var job = await WatchedAsync(rig);
+        await rig.SeedAsync("other");
+        for (var i = 0; i < 12; i++) Assert.Equal("deploy_busy", (await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("other", 2, true))).Error!.Code);
+        rig.OpenGuard();
+        Assert.Equal("ok", await rig.FinishedAsync(job));
+        await rig.SeedAsync("plain");
+        var plain = await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("plain", 2));
+        Assert.NotEqual(ErrorKind.TooMany, plain.Error?.Kind);
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from history where stack = 'plain'"));                                      // it started
+    }
+
+    [Fact]
+    public async Task When_up_fails_in_a_guarded_update_the_old_version_is_made_again_and_the_line_says_so()
+    {
+        await using var rig = await StartAsync(Health);
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.FailOnce("up");
+        var result = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2, true));
+        Assert.Equal("tool_failed", result.Error!.Code);
+        Assert.Equal(["config", "pull", "up", "up"], rig.Compose.Commands());
+        Assert.Equal("up -d --force-recreate --no-deps web", rig.Compose.Rest(3));
+        Assert.Equal(ComposeOld, rig.Compose.SeenCompose(4));                                                                                   // the old file is back on disk and in use
+        Assert.Equal("1", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+        Assert.Equal("rolled_back", await rig.ScalarAsync("select result from history"));
+    }
+
+    [Fact]
+    public async Task The_way_back_goes_to_a_version_that_ran_not_to_one_that_was_only_saved()
+    {
+        await using var rig = await StartAsync(Health);
+        var stack = await rig.SeedAsync(current: 1);                                                                                             // version 1 ran, version 2 was saved and never ran
+        var store = rig.Kit.App.Services.GetRequiredService<StackStore>();
+        await using (var tx = await SqlTx.BeginAsync(rig.Db, TestContext.Current.CancellationToken))
+        {
+            await store.AddVersionAsync(tx, stack.Id, new NewVersion(ComposeNew, "", "third", "person", "Test Owner"), default);
+            await store.SetCurrentAsync(tx, stack.Id, 3, default);
+            await tx.CommitAsync(default);
+        }
+        await using var read = await SqlTx.BeginAsync(rig.Db, TestContext.Current.CancellationToken);
+        Assert.Equal(1, await store.PreviousVersionAsync(read, stack.Id, 3, default));
+        Assert.Null(await store.PreviousVersionAsync(read, stack.Id, 1, default));
+    }
+
     [Fact]
     public async Task The_status_of_a_job_nobody_knows_is_not_found_and_the_last_job_is_the_default()
     {
@@ -423,7 +521,7 @@ public class DeployTests
         rig.Compose.Config(Rendered(Old));                                                                            // nothing changes, so every call is at once good
         for (var i = 0; i < 10; i++) Assert.True((await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo"))).Error is null, "call " + i);
         Assert.Equal(ErrorKind.TooMany, (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo"))).Error!.Kind);
-        Assert.Equal(30, rig.Compose.Commands().Length);
+        Assert.Equal(10, rig.Compose.Commands().Count(c => c == "up"));                                              // the eleventh was refused before anything ran
     }
 
     [Fact]
