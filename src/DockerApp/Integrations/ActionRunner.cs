@@ -43,6 +43,8 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
         public readonly List<ActionLine> Log = [];
         public DateTimeOffset? Finished;
         public string? Outcome;
+        /// <summary>How the work ended and when; made public (<see cref="Outcome"/>, <see cref="Finished"/>) only after the closing work, so whoever sees an outcome sees the new state.</summary>
+        public (string Outcome, DateTimeOffset At)? Ending;
 
         public ActionView View() { lock (Gate) return new ActionView(Id, Scope, Verb, Target, Person, Names, Steps, [.. Log], Started, Finished, Outcome, CopyMade, Freed, Label, HistoryId); }
     }
@@ -148,8 +150,8 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
     /// <summary>The name of the action in the history: <c>container.start</c>, <c>stack.restart</c>, <c>volume.delete</c>, <c>volume.restore</c>.</summary>
     public static string HistoryAction(string scope, string verb) => scope switch { "project" => "stack." + verb, "copy" => "volume.restore", _ => scope + "." + verb };
 
-    private static string Detail(Job job, string? outcome) =>
-        job.Verb + " " + job.Scope + " " + job.Target + (job is { Verb: "delete", Copy: false } ? " (no copy)" : "") + (job is { Scope: "network", Verb: "create", Internal: true } ? " (internal)" : "") + (job.Freed is { } freed ? " (freed " + freed + " bytes)" : "") + (outcome is null ? "" : ": " + outcome + (job.Finished is { } f ? " (" + (int)Math.Round((f - job.Started).TotalSeconds) + " s)" : ""));
+    private static string Detail(Job job, string? outcome, DateTimeOffset? ended = null) =>
+        job.Verb + " " + job.Scope + " " + job.Target + (job is { Verb: "delete", Copy: false } ? " (no copy)" : "") + (job is { Scope: "network", Verb: "create", Internal: true } ? " (internal)" : "") + (job.Freed is { } freed ? " (freed " + freed + " bytes)" : "") + (outcome is null ? "" : ": " + outcome + (ended is { } f ? " (" + (int)Math.Round((f - job.Started).TotalSeconds) + " s)" : ""));
 
     private async Task RunAsync(Job job, string? address)
     {
@@ -250,24 +252,35 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
             if (!keepSteps) job.Steps = [.. job.Steps.Select(s => s.State is StepState.Run or StepState.Wait ? s with { State = StepState.Failed } : s)];
         }
         Finish(job, code);
-    }
-
-    private void Finish(Job job, string outcome)
-    {
-        lock (job.Gate) { if (job.Outcome is not null) return; job.Finished = time.GetUtcNow(); job.Outcome = outcome; }
         Tell(job);
     }
 
-    /// <summary>The line of the security history for the end, and a new look at the machine. A failure of either is logged; the action is over whatever they do.</summary>
+    /// <summary>Records how the work ended (the first ending wins); it is published by <see cref="Closing"/>.</summary>
+    private void Finish(Job job, string outcome)
+    {
+        lock (job.Gate) job.Ending ??= (outcome, time.GetUtcNow());
+    }
+
+    /// <summary>The line of the security history for the end, and a new look at the machine; only then the outcome is published and the job counts as over. A failure of either is logged; the action is over whatever they do.</summary>
     private async Task Closing(Job job, string? address)
     {
         Finish(job, "failed");                                 // an action that ended in no other way
-        var outcome = job.Outcome!;
-        try { await audit.AddAsync(job.Person, outcome == "ok" ? DoneEvent : FailedEvent, address, Detail(job, outcome), CancellationToken.None); }
-        catch (Exception e) { log.LogError(e, "The line of the security history for the end of an action could not be written"); }
-        await jobHistory.EndAsync(job.HistoryId, outcome, job.CopyMade, outcome == "ok" && job.Verb == "delete" && job.CopyMade is not null ? "available" : null);
-        try { await machine.RefreshAsync(CancellationToken.None); }
-        catch (Exception e) { log.LogWarning(e, "Looking at the machine after an action failed"); }
+        var (outcome, ended) = job.Ending!.Value;
+        try
+        {
+            try { await audit.AddAsync(job.Person, outcome == "ok" ? DoneEvent : FailedEvent, address, Detail(job, outcome, ended), CancellationToken.None); }
+            catch (Exception e) { log.LogError(e, "The line of the security history for the end of an action could not be written"); }
+            await jobHistory.EndAsync(job.HistoryId, outcome, job.CopyMade, outcome == "ok" && job.Verb == "delete" && job.CopyMade is not null ? "available" : null);
+            try { await machine.RefreshAsync(CancellationToken.None); }
+            catch (Exception e) { log.LogWarning(e, "Looking at the machine after an action failed"); }
+        }
+        finally { Publish(job, outcome, ended); }                  // whatever the closing work did, the job does not stay running
+    }
+
+    private void Publish(Job job, string outcome, DateTimeOffset ended)
+    {
+        lock (job.Gate) { job.Finished = ended; job.Outcome = outcome; }
+        Tell(job);
     }
 
     private void Tell(Job job) => hub.PublishRegion(LiveNames.ActionTopic(job.Id), LiveNames.RegionAction);
