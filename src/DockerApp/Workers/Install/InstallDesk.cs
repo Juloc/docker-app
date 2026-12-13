@@ -58,6 +58,8 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         public AddressProposal? Proposal;
         public Task<bool>? AddressAnswer;
         public string? CurrentStep;
+        /// <summary>How the work ended and when; made public (<see cref="Outcome"/>, <see cref="Finished"/>) only after the closing work, so whoever sees an outcome sees the new state.</summary>
+        public (string Outcome, DateTimeOffset At)? Ending;
 
         public InstallView View() { lock (Gate) return new InstallView(Id, Kind, App, Person, Steps, Started, Finished, Outcome, Host, AddressState, [.. Kept], [.. Warnings], Question, Request.Foreign is not null, Request.Replace); }
     }
@@ -602,23 +604,25 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     /// <summary>The words of a failure that the history page knows; the rest is "failed" (the step's detail on the job's page has the exact code).</summary>
     private static string HistoryWord(string code) => DockerApp.History.HistoryRules.Failures.Contains(code) ? code : "failed";
 
+    /// <summary>Records how the work ended; a later ending (a failure while taking back) replaces the outcome and keeps the time. It is published by <see cref="Closing"/>.</summary>
     private void Finish(Job job, string outcome)
     {
-        lock (job.Gate) { if (job.Outcome is not null && outcome == job.Outcome && job.Finished is not null) return; job.Finished ??= time.GetUtcNow(); job.Outcome = outcome; }
-        Tell(job);
+        lock (job.Gate) job.Ending = (outcome, job.Ending?.At ?? time.GetUtcNow());
     }
 
     private async Task Closing(Job job, long? whole)
     {
         Close(job);
-        Finish(job, job.Outcome ?? "failed");
-        var outcome = job.Outcome!;
+        lock (job.Gate) job.Ending ??= ("failed", time.GetUtcNow());   // an install that ended in no other way
+        var (outcome, ended) = job.Ending!.Value;
         var ok = outcome is "ok" or "ok_no_address" or "ok_address_pending" or "address_failed";
         try { await audit.AddAsync(job.Person, ok ? DoneEvent : FailedEvent, job.Client, job.Kind + " " + job.App + ": " + outcome + (job.Kept.Count > 0 ? " (kept " + string.Join(", ", job.Kept) + ")" : ""), CancellationToken.None); }
         catch (Exception e) { log.LogError(e, "The line of the security history for the end of an install could not be written"); }
         await jobHistory.EndAsync(whole, HistoryWord(outcome == "address_failed" || outcome.StartsWith("ok", StringComparison.Ordinal) ? "ok" : outcome));
         try { await machine.RefreshAsync(CancellationToken.None); }
         catch (Exception e) { log.LogWarning(e, "Looking at the machine after an install failed"); }
+        lock (job.Gate) { job.Finished = ended; job.Outcome = outcome; }
+        Tell(job);
     }
 
     private void Tell(Job job) => hub.PublishRegion(LiveNames.InstallTopic(job.Id), LiveNames.RegionInstall);

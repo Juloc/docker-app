@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- An action or an install shows "done" or its failure only after its history lines are written and the machine is looked at again, so whoever sees the outcome sees the new state; a new action cannot start before then (decision 141).
 - The store takes system apps such as Caddy: an install block may name further images (`{{image:name}}`, run by fingerprint), take addresses from the server (`{{net:<network>:subnet|ip_range|address:<service>}}`, refused with `net_unknown` when the network or the running service is missing) and own named networks (`owns_networks`, kept on the stack by the store's own jobs, never for a hand-made stack). `scripts/catalog-build` checks each app's block and skips a bad app instead of refusing the whole catalog (decision 139).
 
 ## 0.2.0 (2026-12-13)
