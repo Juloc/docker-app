@@ -61,9 +61,9 @@ public sealed class StackStore(SecretBox secrets)
         return (rows.FirstOrDefault().Item1, [.. rows.Select(x => x.Item2)]);
     }
 
-    /// <summary>The newest version below <paramref name="below"/>: the one a way back goes to (null when there is none).</summary>
+    /// <summary>The newest version below <paramref name="below"/> that has run (it was current once): the one a way back goes to (null when there is none). A version that was saved but never rolled out, or that a guard took back, is no state to go back to.</summary>
     public async ValueTask<int?> PreviousVersionAsync(SqlTx tx, Guid stackId, int below, CancellationToken ct) =>
-        (await tx.QueryAsync("select max(version) from stack_versions where stack_id = $1 and version < $2", r => r.IsDBNull(0) ? (int?)null : r.GetInt32(0), ct, stackId, below)).FirstOrDefault();
+        (await tx.QueryAsync("select max(version) from stack_versions where stack_id = $1 and version < $2 and ran_at is not null", r => r.IsDBNull(0) ? (int?)null : r.GetInt32(0), ct, stackId, below)).FirstOrDefault();
 
     // ---- writes (the transaction of the caller)
 
@@ -73,6 +73,10 @@ public sealed class StackStore(SecretBox secrets)
         await tx.ExecAsync("insert into stacks (id, name, kind, address, database) values ($1, $2, $3, $4, $5)", ct, id, stack.Name, stack.Kind, stack.Address, stack.Database);
         return id;
     }
+
+    /// <summary>The version that runs now, read with the stack's row locked until the transaction ends: a save checks the version it starts from here, in the transaction that adds its version, so two saves cannot both start from the same one.</summary>
+    public async ValueTask<int?> CurrentLockedAsync(SqlTx tx, Guid stackId, CancellationToken ct) =>
+        (await tx.QueryAsync("select current_version from stacks where id = $1 for update", r => r.IsDBNull(0) ? (int?)null : r.GetInt32(0), ct, stackId)).FirstOrDefault();
 
     /// <summary>Adds a version with the next number (the stack's row is locked, so two writers never take the same one) and returns the number. The settings are sealed here.</summary>
     public async ValueTask<int> AddVersionAsync(SqlTx tx, Guid stackId, NewVersion v, CancellationToken ct)
@@ -86,9 +90,12 @@ public sealed class StackStore(SecretBox secrets)
         return number;
     }
 
-    /// <summary>The version that runs now. The version must exist (a foreign key says so).</summary>
-    public async ValueTask SetCurrentAsync(SqlTx tx, Guid stackId, int version, CancellationToken ct) =>
+    /// <summary>The version that runs now; it counts as having run from then on (<c>ran_at</c>, kept from the first time). The version must exist (a foreign key says so).</summary>
+    public async ValueTask SetCurrentAsync(SqlTx tx, Guid stackId, int version, CancellationToken ct)
+    {
         await tx.ExecAsync("update stacks set current_version = $2 where id = $1", ct, stackId, version);
+        await tx.ExecAsync("update stack_versions set ran_at = coalesce(ran_at, now()) where stack_id = $1 and version = $2", ct, stackId, version);
+    }
 
     /// <summary>The kind of a stack (<c>family</c>, <c>foreign</c>, <c>core</c>): the take-over into the store makes a hand-installed stack a family app's, and its way back puts the old kind back (decision 117).</summary>
     public async ValueTask SetKindAsync(SqlTx tx, Guid stackId, string kind, CancellationToken ct) =>

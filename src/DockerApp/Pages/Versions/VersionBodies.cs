@@ -64,7 +64,7 @@ internal static class VersionBodies
         var stack = list.Stack;
         Column<VersionRow>[] columns =
         [
-            new("versions.col.version", static (ref Html h, VersionRow r) => h.Num(r.Version)) { Link = (ref Html h, VersionRow r) => h.Set(Attr.Href, Address(stack, r.Version)) },
+            new("versions.col.version", static (ref Html h, VersionRow r) => h.Num(r.Version)) { Link = canWrite ? (ref Html h, VersionRow r) => h.Set(Attr.Href, Address(stack, r.Version)) : null },
             new("col.state", static (ref Html h, VersionRow r) => { if (r.Current) StateTag.Write(ref h, "ok", "versions.current"); else StateTag.Write(ref h, "hidden", "versions.earlier", null, "clock"); }),
             new("versions.col.when", static (ref Html h, VersionRow r) => h.Ago(r.At)),
             new("versions.col.who", static (ref Html h, VersionRow r) => WhoText(ref h, r)) { From = ColumnFrom.M, PhoneHide = true },
@@ -72,12 +72,11 @@ internal static class VersionBodies
             new("versions.col.image", static (ref Html h, VersionRow r) => { if (r.Image is null) h.Text("–"); else { h.Open(Tag.Span); h.Class("mono"u8); h.Text(Short(r.Image)); h.Close(Tag.Span); } }) { From = ColumnFrom.L, PhoneHide = true },
         ];
         TableMenu<VersionRow> menu = new(r => RowIds.Of(Path(stack, r)), MenuItem.Link("versions.see", Go("page"), Ic.Eye), MenuItem.Link("versions.restore", Go("restore"), "refresh"));
-        TableMenu<VersionRow> menuRead = new(r => RowIds.Of(Path(stack, r)), MenuItem.Link("versions.see", Go("page"), Ic.Eye));
         var head = new El(Tag.Div, new El(Tag.B, new T("versions.title")), new El(Tag.Span, new T("versions.hint")).Class("rm")).Class("table-bar-head");
         return new Table<VersionRow>(list.Rows, columns, "versions.title")
         {
             LabelKey = "versions.label", Explorer = true, Key = "versions", Head = head,
-            RowMenu = canWrite ? menu : menuRead,
+            RowMenu = canWrite ? menu : null,   // the page of a version shows its file whole, so it is for those who may write
         };
     }
 
@@ -98,7 +97,7 @@ internal static class VersionBodies
         var panel = new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("edit.effects"))).Class("dk-dpanel-h")).Class("panel");
         var pad = new El(Tag.Div).Class("dk-pad");
         if (p.Changes.Count == 0) pad.Add(KitParts.Quiet("info", new T("edit.effects.no_images")));
-        else pad.Add(new El(Tag.Ul, [.. p.Changes.Select(c => (IComponent)new El(Tag.Li, new El(Tag.B, new Text(c.Service)), new Text(" "), new El(Tag.Span, new Text(c.Old.Length == 0 ? "–" : c.Old + " → " + c.New)).Class("mono").Class("quiet")))]).Class("mini-list"));
+        else pad.Add(new El(Tag.Ul, [.. p.Changes.Select(c => (IComponent)new El(Tag.Li, new El(Tag.B, new Text(c.Service)), new Text(" "), new El(Tag.Span, new Text((c.Old.Length == 0 ? "–" : c.Old) + " → " + c.New)).Class("mono").Class("quiet")))]).Class("mini-list"));
         pad.Add(KitParts.Quiet(p.Guarded ? "check-circle" : "info", new T(p.Guarded ? "edit.effects.guarded" : "edit.effects.plain")));
         panel.Add(pad);
         return panel;

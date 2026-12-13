@@ -79,6 +79,8 @@ public class StackTests
         Assert.Equal(1, await store.AddVersionAsync(tx, id, new NewVersion("services: {}\n", "DB_PASSWORD=TOPSECRET\n", "first", "person", "Test Owner"), default));
         Assert.Equal(2, await store.AddVersionAsync(tx, id, new NewVersion("services: {a: {image: x:1}}\n", "", "no settings", "ai", "key", "a chat"), default));
         Assert.Null(await store.PreviousVersionAsync(tx, id, 1, default));
+        Assert.Null(await store.PreviousVersionAsync(tx, id, 2, default));                                                        // version 1 never ran
+        await store.SetCurrentAsync(tx, id, 1, default);
         Assert.Equal(1, await store.PreviousVersionAsync(tx, id, 2, default));
         await store.SetCurrentAsync(tx, id, 2, default);
         await store.SetDigestsAsync(tx, id, 1, new Dictionary<string, string> { ["web"] = "sha256:abc" }, default);

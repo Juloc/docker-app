@@ -106,10 +106,11 @@ public sealed partial class DeployDesk
         var by = new Asker(byPerson, byPerson && confirmed);
         var (judged, error) = await JudgeAsync(stack, verb, by, ct);
         if (error is not null) return error;
-        if (!byPerson && _limits.TryTake("deploy", DeploysPerHour, TimeSpan.FromHours(1)) is { } wait) return Error.TooMany(wait);
         if (!await _one.WaitAsync(0, CancellationToken.None)) return Error.Conflict("deploy_busy", "Another deploy is running.");
         try
         {
+            if (GuardWatches(stack)) return Error.Conflict("deploy_busy", "A guard is watching a deploy.");      // its files and containers are the guard's until it has its result (a down would be "put back" by it)
+            if (!byPerson && _limits.TryTake("deploy", DeploysPerHour, TimeSpan.FromHours(1)) is { } wait) return Error.TooMany(wait);
             if (!await NoteAsync(actor.Id, address, StartEvent, verb + "_stack " + stack + " " + judged!.Reach)) return Error.Conflict("deploy_audit", "The note of this deploy could not be written, so it did not start.");
             long line = 0;
             var entry = new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack." + verb, stack, judged.Reach, "started");
@@ -210,11 +211,10 @@ public sealed partial class DeployDesk
         var (judged, error) = await JudgeAsync(stack, "update", by, ct);
         if (error is not null) return error;
         if (judged!.Reach != StackReach.InPlace) return Unreachable;
-        if (_limits.TryTake("deploy", DeploysPerHour, TimeSpan.FromHours(1)) is { } wait) return Error.TooMany(wait);
         if (!await _one.WaitAsync(0, CancellationToken.None)) return Error.Conflict("deploy_busy", "Another deploy is running.");
         try
         {
-            if (_guard is not null && _jobs.TryGetValue(_guard, out var watching) && watching.Stack == stack) return Error.Conflict("deploy_busy", "A guard is watching a deploy.");
+            if (GuardWatches(stack)) return Error.Conflict("deploy_busy", "A guard is watching a deploy.");
             if (!await NoteAsync(actor.Id, address, StartEvent, "update_stack " + stack + " " + judged.Reach)) return Error.Conflict("deploy_audit", "The note of this deploy could not be written, so it did not start.");
             async Task<Result<DeployStarted>> Failed(Error e, long? line = null)
             {
@@ -230,6 +230,7 @@ public sealed partial class DeployDesk
             if (running.Error is { } docked) return await Failed(docked);
             var changes = Differences(rendered.Images!, running.Images!);
             if (HasNoRoom()) return await Failed(Error.Conflict("no_space", "There is not enough free disk space."));
+            if (_limits.TryTake("deploy", DeploysPerHour, TimeSpan.FromHours(1)) is { } wait) return await Failed(Error.TooMany(wait));      // only a deploy that really starts uses the hour's budget
             long line = 0;
             var entry = new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack.update", stack, judged.Reach, "started");
             await InTxAsync(async tx => line = await history.AddAsync(tx, entry, CancellationToken.None));
@@ -294,7 +295,7 @@ public sealed partial class DeployDesk
         if (!await _one.WaitAsync(0, CancellationToken.None)) return Error.Conflict("deploy_busy", "Another deploy is running.");
         try
         {
-            if (_guard is not null && _jobs.TryGetValue(_guard, out var watching) && watching.Stack == stack) return Error.Conflict("deploy_busy", "A guard is watching a deploy.");
+            if (GuardWatches(stack)) return Error.Conflict("deploy_busy", "A guard is watching a deploy.");
             if (!await NoteAsync(actor.Id, address, StartEvent, "forget_stack " + stack)) return Error.Conflict("deploy_audit", "The note of this deploy could not be written, so it did not start.");
             await InTxAsync(async tx =>
             {

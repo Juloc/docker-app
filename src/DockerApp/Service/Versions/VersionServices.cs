@@ -56,7 +56,8 @@ public sealed class ReadStackVersions(StackStore stacks, DeployDesk desk) : Serv
 [NoTool("the file of a version can hold a secret that was written into it; a model reads a stack through list_stacks, read_stack_versions and preview_stack_text")]
 public sealed class ReadStackVersion(StackStore stacks, DeployDesk desk) : Service<StackVersionIn, VersionView>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    // the file is shown as it is written, secrets in it included (the form of the edit page masks them): only a person who may write sees it
+    public override ServiceInfo Info => new(Op.Read, "docker.write");
     protected override Error? Validate(StackVersionIn input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
 
     protected override async ValueTask<Result<VersionView>> Run(Call<StackVersionIn> c)
@@ -75,7 +76,7 @@ public sealed class ReadStackVersion(StackStore stacks, DeployDesk desk) : Servi
 [NoTool("the file of a version can hold a secret that was written into it; a model reads a stack through list_stacks, read_stack_versions and preview_stack_text")]
 public sealed class ReadStackFile(StackStore stacks, DeployDesk desk, AdoptDesk adopt, ExceptionStore exceptions) : Service<StackName, StackFile>
 {
-    public override ServiceInfo Info => new(Op.Read, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.write");
     protected override Error? Validate(StackName input) => Checks.Stack(input.Name);
 
     protected override async ValueTask<Result<StackFile>> Run(Call<StackName> c)
@@ -119,10 +120,13 @@ public sealed class PreviewStackForm(DeployDesk desk, AdoptDesk adopt, StackStor
 
 /// <summary>Saves a new text as the next version and rolls it out (under the guard when the stack has a health check). The settings of the running version stay as they are. The version stays saved even when the roll-out does not go.</summary>
 [Tool(Main = true)]
-public sealed class SaveStackVersion(DeployDesk desk, AdoptDesk adopt, StackStore stacks, NpgsqlDataSource db) : Service<StackSaveInput, SaveResult>
+public sealed class SaveStackVersion(DeployDesk desk, AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions, NpgsqlDataSource db) : Service<StackSaveInput, SaveResult>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
-    protected override Error? Validate(StackSaveInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.BaseVersion);
+
+    // the notes the app writes itself ("rollback:N", "env:...") are shown in words: a free note may not look like one
+    protected override Error? Validate(StackSaveInput input) =>
+        Checks.Stack(input.Stack) ?? Checks.Version(input.BaseVersion) ?? (DeployDesk.IsOwnNote((input.Note ?? "").Trim()) ? Error.Invalid("invalid", "A note may not start with rollback: or env:.") : null);
     protected override async ValueTask<Result<SaveResult>> Run(Call<StackSaveInput> c)
     {
         var basis = c.In.BaseVersion;
@@ -133,6 +137,9 @@ public sealed class SaveStackVersion(DeployDesk desk, AdoptDesk adopt, StackStor
             await using (var look = await SqlTx.BeginAsync(db, c.Ct)) kept = await stacks.FindAsync(look, c.In.Stack, c.Ct) is not null;
             if (!kept)
             {
+                // what the save would refuse is refused before the take-over, which commits and writes the files
+                var look = await VersionBuild.UnkeptAsync(adopt, stacks, exceptions, db, c, c.In.Stack, personOnly: true);
+                if (desk.RefuseSave(Actor.Of(c.Caller), c.In.Stack, c.In.Compose, null, (c.In.Note ?? "").Trim(), true, true, look?.Kind) is { } refused) return refused;
                 await using var tx = await SqlTx.BeginAsync(db, c.Ct);
                 var taken = await adopt.TakeOverForEditAsync(tx, Actor.Of(c.Caller), true, c.In.Stack, c.Ct);
                 if (!taken.Ok) return taken.Error!;

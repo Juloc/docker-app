@@ -12,6 +12,9 @@ public sealed partial class DeployDesk
     /// <summary>The note of a version that put an old one back: <c>rollback:N</c> (the page says it in words).</summary>
     public static string RollbackNote(int version) => "rollback:" + version.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    /// <summary>The notes the app writes itself (<c>rollback:N</c> here, <c>env:...</c> for the settings): the pages show them in words, so a free note may not start like one.</summary>
+    public static bool IsOwnNote(string note) => note.StartsWith("rollback:", StringComparison.Ordinal) || note.StartsWith("env:", StringComparison.Ordinal);
+
     /// <summary>
     /// Checks a file as a stack of this name would be checked (its exceptions included), before the stack exists or is rolled out: the install and the page of a foreign program use it (slice 5, decision 73). An error only when Compose cannot read the
     /// file at all; refusals are in the result. The images and the service names come back for the page.
@@ -56,6 +59,10 @@ public sealed partial class DeployDesk
         return new EditPreview(composeText, basis.Version, check!.Refusals, check.Warnings, check.Allowed, changes, LineDiff.Hunks(all), added, removed, guarded && changes.Count > 0 && ComposeCheck.HasDatabase(images!.Values), guarded);
     }
 
+    /// <summary>What a save refuses before anything is written: the rules of what may be touched, and the text. <paramref name="kind"/> is the stack's kind when it is known (a stack that is not kept yet: the kind its take-over would give).</summary>
+    public Error? RefuseSave(Actor actor, string stack, string composeText, string? env, string note, bool byClick, bool rollOut, string? kind = null) =>
+        Refuse(stack, byClick, !rollOut || Health().ContainsKey(stack), kind) ?? new NewVersion(composeText, env ?? "", note, actor.Kind, actor.Id, actor.Chat).Check();
+
     /// <summary>
     /// Saves a new text as the next version and rolls it out. <paramref name="env"/> null: the settings of the version the edit starts from stay as they are (the form and the text view never show them). The version is saved only after the check passed; when the
     /// roll-out then does not start or fails, the version stays saved (it is in the list and can be rolled out again) and the result says why.
@@ -64,8 +71,9 @@ public sealed partial class DeployDesk
     {
         // without a roll-out (the take-over into the store rolls out by itself, decision 117) no guard is needed to save
         var guarded = !rollOut || Health().ContainsKey(stack);
-        if (Refuse(stack, byClick, guarded) is { } refused) return refused;
-        if (new NewVersion(composeText, env ?? "", note, actor.Kind, actor.Id, actor.Chat).Check() is { } invalid) return invalid;
+        if (RefuseSave(actor, stack, composeText, env, note, byClick, rollOut) is { } refused) return refused;
+        // a roll-out that is sure to be refused saves nothing: another deploy runs, or a guard watches (it would leave a version that never ran)
+        if (rollOut && (_one.CurrentCount == 0 ? Error.Conflict("deploy_busy", "Another deploy is running.") : GuardBusy(stack, Health().ContainsKey(stack))) is { } busy) return busy;
         StackRow row;
         string basisEnv;
         await using (var tx = await SqlTx.BeginAsync(db, ct))
@@ -74,18 +82,21 @@ public sealed partial class DeployDesk
             row = found;
             if (Refuse(stack, byClick, guarded, row.Kind) is { } core) return core;
             if (row.CurrentVersion is not { } current) return Error.Conflict("no_baseline", "This stack has no version that runs yet.");
-            if (baseVersion is { } b && b != current) return Error.Conflict("stale_base", "The stack has changed since this edit started.");
             basisEnv = env ?? (await stacks.VersionAsync(tx, row.Id, current, ct))?.Env ?? "";
         }
         var (check, _, error) = await CheckFileAsync(stack, composeText, basisEnv, ct);
         if (error is not null) return error;
         if (!check!.Ok) return Unsafe(check.Refusals);
         var number = 0;
+        var stale = false;
         await InTxAsync(async tx =>
         {
+            // the version the edit starts from is looked at here, with the stack's row locked: two saves cannot both start from the same one
+            if (baseVersion is { } b && await stacks.CurrentLockedAsync(tx, row.Id, CancellationToken.None) != b) { stale = true; return; }
             number = await stacks.AddVersionAsync(tx, row.Id, new NewVersion(composeText, basisEnv, note, actor.Kind, actor.Id, actor.Chat), CancellationToken.None);
             await history.AddAsync(tx, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, action, stack, "version " + number, "ok"), CancellationToken.None);
         });
+        if (stale) return Error.Conflict("stale_base", "The stack has changed since this edit started.");
         await NoteAsync(actor.Id, address, "deploy.version_saved", stack + " v" + number);
         if (!rollOut) return new SaveResult(number, null, null);
         var rolled = await RollOutAsync(actor, address, stack, number, dumpTaken, byClick, ct);
