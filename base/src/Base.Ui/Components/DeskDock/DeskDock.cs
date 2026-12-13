@@ -1,11 +1,11 @@
 namespace Base.Ui;
 
 /// <summary>
-/// The dock of the desktop (SHELL-03): the start button, then the apps the person pinned, each a link with its icon (and a context menu), at the bottom or at the left or right edge as the person chose (<c>DeskState.Dock</c>;
-/// a side the desk does not know is the bottom). A program that has a window gets a dot (<c>data-running</c>, set by the script of the desk), and one that is open without being pinned is added by script into <c>data-open</c> (decision 390). The dock itself
-/// has a menu too: the side it stands on, changed by a small form posted to <paramref name="action"/>, the page of the desktop.
+/// The taskbar of the desktop on a PC (SHELL-03, decision 500; the owner's pattern D1): one bar at the bottom, full width, about 48 px: the start button, then the apps the person pinned, each a link with its icon (and a context menu), then, from script,
+/// the apps that are open without being pinned (<c>data-open</c>); one icon per app, a dot under a running app, a short bar under the focused one. At the right stands the tray (<see cref="Tray"/>: search, the bell, the clock, the person).
+/// An app with several windows shows the list of its windows above its icon (<c>Desk.js</c>). There is no choice of the side any more: the taskbar is at the bottom.
 /// </summary>
-public sealed class DeskDock(string side, IReadOnlyList<AppEntry> pinned, string action) : IComponent
+public sealed class DeskDock(IReadOnlyList<AppEntry> pinned, string action) : IComponent
 {
     private static readonly Attr DataOpen = Attr.Data("open");
 
@@ -25,32 +25,30 @@ public sealed class DeskDock(string side, IReadOnlyList<AppEntry> pinned, string
         if (app.Frame && app.Dock) h.Flag(DataDock);        // the app says in its manifest that it sends sub-items to the dock (decision 475): its window may be heard, no other
     }
 
-    /// <summary>The side the desk writes: <c>left</c>, <c>right</c>, else <c>bottom</c>.</summary>
-    public static string Side(string? side) => side is "left" or "right" ? side : "bottom";
+    /// <summary>What stands at the right of the bar: the buttons of search, notifications, the clock and the person (written by <see cref="DeskFrame"/>).</summary>
+    public IComponent? Tray { get; init; }
 
     public void Write(ref Html h)
     {
-        var s = Side(side);
         var apps = pinned;
         var act = action;
-        var host = new Inline((ref Html w) =>
+        h.Open(Tag.Nav); h.Class(Inline ? "d-dock bottom inline" : "d-dock bottom"); h.AttrT(Attr.AriaLabel, "desk.dock");
+        h.Open(Tag.Button); h.Class("d-dk"u8); h.Class("d-start-btn"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, DeskFrame.StartId); h.AttrT(Attr.AriaLabel, "desk.start");
+        h.Open(Tag.Span); h.Class("ico"u8); h.Class("soft"u8); Icon.Write(ref h, Ic.Grid); h.Close(Tag.Span);
+        h.Close(Tag.Button);
+        foreach (var app in apps)
         {
-            w.Open(Tag.Button); w.Class("d-dk"u8); w.Set(Attr.Type, "button"); w.Set(Attr.PopoverTarget, DeskFrame.StartId); w.AttrT(Attr.AriaLabel, "desk.start");
-            w.Open(Tag.Span); w.Class("ico"u8); w.Class("soft"u8); Icon.Write(ref w, Ic.Grid); w.Close(Tag.Span);
-            w.Close(Tag.Button);
-            w.Open(Tag.Span); w.Class("d-gap"u8); w.Close(Tag.Span);
-            foreach (var app in apps)
+            var item = new Inline((ref Html i) =>
             {
-                var item = new Inline((ref Html i) =>
-                {
-                    i.Open(Tag.A); i.Class("d-dk"u8); i.Set(Attr.Href, app.Href); if (!Base.Service.RequestChecks.IsLocalPath(app.Href)) i.NewTab(); i.Set(Attr.AriaLabel, app.Name); i.Set(Attr.Title, app.Name); MarkFrame(ref i, app, dock: true);
-                    new AppIcon(app).Write(ref i);
-                    i.Close(Tag.A);
-                });
-                new ContextMenu("dock", DeskMenus.DockItem(app, act), item) { Class = "d-item" }.Write(ref w);
-            }
-            w.Open(Tag.Span); w.Class("d-open"u8); w.Set(DataOpen, ""); w.Close(Tag.Span);
-        });
-        new ContextMenu("dock", DeskMenus.Sides("desk.dock_menu", s, act), host) { Class = Inline ? "d-dock " + s + " inline" : "d-dock " + s, Role = "navigation", LabelKey = "desk.dock" }.Write(ref h);
+                i.Open(Tag.A); i.Class("d-dk"u8); i.Set(Attr.Href, app.Href); if (!Base.Service.RequestChecks.IsLocalPath(app.Href)) i.NewTab(); i.Set(Attr.AriaLabel, app.Name); i.Set(Attr.Title, app.Name); MarkFrame(ref i, app, dock: true);
+                new AppIcon(app).Write(ref i);
+                i.Close(Tag.A);
+            });
+            new ContextMenu("dock", DeskMenus.DockItem(app, act), item) { Class = "d-item" }.Write(ref h);
+        }
+        h.Open(Tag.Span); h.Class("d-open"u8); h.Set(DataOpen, ""); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("d-gap"u8); h.Close(Tag.Span);
+        Tray?.Write(ref h);
+        h.Close(Tag.Nav);
     }
 }

@@ -22,6 +22,7 @@ class BNotify extends HTMLElement {
     const body = document.querySelector('.notice-panel[data-src]');
     this.#panel = body?.closest('[popover]') ?? null;
     this.#panel?.addEventListener('toggle', this.#toggled);
+    this.#panel?.addEventListener('submit', this.#submit);
   }
 
   disconnectedCallback() {
@@ -30,6 +31,7 @@ class BNotify extends HTMLElement {
     this.#run.clear();
     this.#panelRun?.abort();
     this.#panel?.removeEventListener('toggle', this.#toggled);
+    this.#panel?.removeEventListener('submit', this.#submit);
   }
 
   #told = (data) => {
@@ -97,6 +99,23 @@ class BNotify extends HTMLElement {
     else this.#panelRun?.abort();
   };
 
+  // mark as read, dismiss, read all and clear in the panel (K11): the form is sent here and the list is asked for again, so the page does not reload and the panel stays open (a form without script posts as ever)
+  #submit = async (e) => {
+    const form = e.target;
+    if (!(form instanceof HTMLFormElement) || form.method !== 'post') return;
+    const address = new URL(form.action, location.href);
+    if (address.origin !== location.origin) return;
+    e.preventDefault();
+    const body = this.#panel?.querySelector('.notice-panel[data-src]');
+    body?.setAttribute('aria-busy', 'true');
+    try {
+      await fetch(address, { method: 'POST', body: new URLSearchParams(new FormData(form)), credentials: 'same-origin', redirect: 'manual', signal: AbortSignal.timeout(LIMIT_MS) });
+    } catch {
+      // the list is asked for again either way: it shows what is true
+    }
+    await this.#fill();
+  };
+
   // the centre: the list the page shows, grouped by app, replaces the line the server wrote; the forms in it post to the page and come back here (next)
   async #fill() {
     const body = this.#panel?.querySelector('.notice-panel[data-src]');
@@ -104,14 +123,18 @@ class BNotify extends HTMLElement {
     this.#panelRun?.abort();
     const control = new AbortController();
     this.#panelRun = control;
+    // the loading sign shows only while there is no list yet (a refill keeps the list that is shown)
+    const loading = body.querySelector('.notice-loading');
+    if (loading && !body.querySelector('.notice-list')) loading.hidden = false;
     try {
       const markup = await this.#get(body.dataset.src, null, control);
       if (markup === null || this.#panelRun !== control) return;
       body.replaceChildren(fragment(markup));
+      this.#counts(body.querySelectorAll('.notice-item.unread').length);
     } catch {
       // a failed ask keeps what is shown: the link under it leads to the page
     } finally {
-      if (this.#panelRun === control) this.#panelRun = null;
+      if (this.#panelRun === control) { this.#panelRun = null; body.removeAttribute('aria-busy'); const sign = body.querySelector('.notice-loading'); if (sign) sign.hidden = true; }
     }
   }
 }

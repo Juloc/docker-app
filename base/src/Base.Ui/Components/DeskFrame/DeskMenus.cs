@@ -43,16 +43,8 @@ internal static class DeskMenus
     public static Menu DockItem(AppEntry app, string action) =>
         new("desk.app_menu", MenuItem.Link("desk.open", app.Href, Ic.External), MenuItem.Separator(), Change("desk.unpin", action, Ic.Grid, "pin", app.Id, false));
 
-    /// <summary>The dock and the desktop: the side of the dock, one post each (the person's choice, which the desk keeps).</summary>
-    public static Menu Sides(string labelKey, string side, string action, bool widgets = false)
-    {
-        MenuItem[] sides = [MenuItem.Heading("desk.dock_side"), Side("desk.dock_left", action, "left", side), Side("desk.dock_bottom", action, "bottom", side), Side("desk.dock_right", action, "right", side)];
-        // the picker of the widgets is a page state (?widgets=1), so it opens without script
-        return new Menu(labelKey, widgets ? [.. sides, MenuItem.Separator(), MenuItem.Link("desk.widgets_add", action + "?widgets=1", Ic.Plus)] : sides);
-    }
-
-    private static MenuItem Side(string textKey, string action, string value, string current) =>
-        MenuItem.Post(textKey, action, Ic.Monitor, false, ("kind", "dock"), ("value", value)) with { Current = value == current };
+    /// <summary>The desktop's own menu (right click on the wall): add a widget. The picker of the widgets is a page state (?widgets=1), so it opens without script. The taskbar has no side to choose any more (decision 500).</summary>
+    public static Menu Desk(string action) => new("desk.desk_menu", MenuItem.Link("desk.widgets_add", action + "?widgets=1", Ic.Plus));
 
     /// <summary>A window's title bar: open in its own place.</summary>
     public static Menu Window(AppEntry app) => new("desk.window_menu", MenuItem.Link("desk.open", app.Href, Ic.External));

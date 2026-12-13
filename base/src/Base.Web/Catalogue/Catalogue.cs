@@ -190,40 +190,42 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options) : Page
     [
         new("todo", "Todo", "/icon.svg", Path, "tasks", Symbol: "check"), new("calendar", "Calendar", "/icon.svg", "https://calendar.example.com/", "dates", Symbol: "calendar"),
         new("notes", "Notes", "/icon.svg", "https://notes.example.com/", "school", Symbol: "school"), new("files", "Files", "/icon.svg", "https://files.example.com/", Symbol: "folder"),
-        new("docker", "Docker", "/icon.svg", "https://docker.example.com/", Symbol: "cpu"), new("caddy", "Caddy", "/icon.svg", "https://caddy.example.com/", Symbol: "shield"),
+        new("docker", "Docker", "/icon.svg", "https://docker.example.com/", Symbol: "cpu"), new("caddy", "Caddy", "/icon.svg", "https://caddy.example.com/", Symbol: "shield"), new("catalog", "Catalogue", "/icon.svg", "/base/catalog", Symbol: "folder"),
     ];
 
     /// <summary>What this host knows of the apps a window may show (a real desktop takes it from <c>DeskFrames</c>): four of the example apps; Caddy is not on it and opens in its own tab.</summary>
     private static readonly string[] Framed = ["https://calendar.example.com", "https://notes.example.com", "https://files.example.com", "https://docker.example.com"];
 
-    private string _dock = DeskState.DefaultDock;
     private string? _q;
     private bool _live;
     private bool _widgets;
     private bool _empty;
+    private string? _open, _local;
 
     /// <summary><c>?empty=1</c>: a desk with no favourites, pins or widgets (the phone's home then shows every app). <c>?live=1</c>: the two example windows show their programs in frames (the example addresses, so a walkthrough or a test routes them); by default they show their text, because the example hosts do not exist.</summary>
-    public override ValueTask Load(PageContext c) { _dock = DeskDock.Side(c.Query("dock")); _q = c.Query("q"); _live = c.Query("live") == "1"; _widgets = c.Query("widgets") == "1"; _empty = c.Query("empty") == "1"; return ValueTask.CompletedTask; }
+    public override ValueTask Load(PageContext c) { _q = c.Query("q"); _live = c.Query("live") == "1"; _widgets = c.Query("widgets") == "1"; _empty = c.Query("empty") == "1"; _open = c.Query("open"); _local = DeskFrames.Normalize(c.Query("frame")) is { } o && o.StartsWith("http://", StringComparison.Ordinal) ? o : null; return ValueTask.CompletedTask; }
 
     public override ValueTask<PageResult> Post(PageContext c, FormData form) =>
-        ValueTask.FromResult(form.Get("kind") == "dock" && form.Get("value") is "left" or "right" or "bottom" ? PageResult.Redirect(Path + "?dock=" + form.Get("value")) : PageResult.Redirect(Path));
+        ValueTask.FromResult(PageResult.Redirect(Path));
 
     public override void Define(PageBody page)
     {
         var state = DeskState.Empty with
         {
-            Dock = _dock, Widgets = [new DeskWidget("todo", "open", "1x1"), new DeskWidget("calendar", "today", "2x1"), new DeskWidget("todo", "list", "2x2")], Pinned = ["todo", "calendar", "files"], Favourites = ["todo", "calendar", "notes", "files"], Folders = [new DeskFolder("System", ["docker", "caddy"])],
+            Widgets = [new DeskWidget("todo", "open", "1x1"), new DeskWidget("calendar", "today", "2x1"), new DeskWidget("todo", "list", "2x2")], Pinned = ["todo", "calendar", "files"], Favourites = ["todo", "calendar", "notes", "files"], Folders = [new DeskFolder("System", ["docker", "caddy"])],
             Windows = [new DeskWindow("calendar", "https://calendar.example.com/", 0.06, 0.06, 0.42, 0.5, "normal"), new DeskWindow("notes", "https://notes.example.com/", 0.12, 0.14, 0.42, 0.5, "normal"), new DeskWindow("todo", Path, 0.2, 0.22, 0.5, 0.58, "normal")],
         };
         if (_empty) state = state with { Widgets = [], Pinned = [], Favourites = [], Folders = [] };         // ?empty=1: a desk nobody has set up yet (decision 467)
         var tasks = new RowList(new ListRow(null, new Text("Call the dentist"), new Text("Today · 10:00")), new ListRow(null, new Text("Hand in the homework"), new Text("Today · 14:00")),
             new ListRow(null, new Text("Weekly shopping"), new Text("Today")), new ListRow(null, new Text("Check the electricity bill"), new Text("Yesterday"))) { Variant = ListVariant.Dense };
         var dates = new RowList(new ListRow(null, new Text("Dentist"), new Text("10:30")), new ListRow(null, new Text("Parents' evening"), new Text("14:00")), new ListRow(null, new Text("Training"), new Text("18:30"))) { Variant = ListVariant.Dense };
-        page.Title("catalog.title").Desktop(new DeskFrame(state, Apps, Path)
+        page.Title("catalog.title").Desktop(new DeskFrame(state, _local is null ? Apps : [.. Apps, new AppEntry("local", "Local app", "/icon.svg", _local + "/", Symbol: "cpu")], Path)
         {
             Query = _q,
             SearchAt = options.Desk is null ? null : Base.Web.Desk.DeskPaths.Search,       // an app with a desk has the search of every source (decision 398)
-            Frames = Framed,
+            Frames = _local is null ? Framed : [.. Framed, _local],       // ?frame=http://localhost:PORT: a program of this machine, for a look at windows of another origin (only this machine is taken)
+            Places = new AppEntry("catalog", "Catalogue", "/icon.svg", "/base/catalog", Symbol: "folder"),       // decision 502: with DeskOptions.OwnPlaces its own pages open as windows
+            Open = _open,
             Windows = [new DeskWin(Apps[1], state.Windows[0], new El(Tag.Div, new El(Tag.H2, new Text("Next up")), dates).Class("d-demo")) { Live = _live }, new DeskWin(Apps[2], state.Windows[1], new El(Tag.Div, new El(Tag.H2, new Text("Notes")), new Text("A note about the week.")).Class("d-demo")) { Live = _live }, new DeskWin(Apps[0], state.Windows[2], new El(Tag.Div, new El(Tag.H2, new Text("Today")), tasks).Class("d-demo")) { Focus = true }],
             WidgetCatalog = _empty ? [] : WidgetsDemo.All, WidgetsOpen = _widgets,
             Glance = new El(Tag.Div, new El(Tag.B, new Text("Mon, 7 Dec")), new El(Tag.Span, new Text("10:30 Dentist · 7 tasks open"))).Class("d-glance"),

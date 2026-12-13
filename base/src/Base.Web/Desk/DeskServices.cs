@@ -34,6 +34,13 @@ public sealed record DeskOptions
     /// <c>frame-src</c>. The base has no sign-in centre of its own to read this from, so the host says it. Default false: only the app origins (and <c>'self'</c> for an own widget). Nothing else about framing changes; the desktop page is still never framed.
     /// </summary>
     public bool FramesOwnSignIn { get; init; }
+
+    /// <summary>
+    /// The places of this app (its own pages: the settings, the store, the people) open as windows of its desk (decisions 502 and 503; the owner's pattern D2): the pages that are not the desk itself, a door, a never-framed page or another workspace
+    /// answer <c>frame-ancestors 'self'</c> (so only this origin frames them), the desktop page may frame its own server (<c>frame-src 'self'</c>), and a visit that navigates to such a page from the address bar (<c>Sec-Fetch-Dest: document</c>) of a signed-in person
+    /// leads to the desk with that window open (<c>?open=</c>, a path of this server only). The desktop page itself is never framed. Default false: nothing changes.
+    /// </summary>
+    public bool OwnPlaces { get; init; }
 }
 
 /// <summary>Where an app lives and how to draw its icon when its own cannot be had (<see cref="DeskOptions.AppIcons"/>).</summary>

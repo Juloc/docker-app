@@ -155,6 +155,7 @@ class BSwitch extends HTMLElement {
       const item = document.createElement('div');
       item.className = 'd-at' + (i === this.#pick ? ' sel' : '') + (win.classList.contains('st-min') ? ' min' : '');
       item.setAttribute('role', 'option');
+      item.dataset.i = String(i);
       item.setAttribute('aria-selected', i === this.#pick ? 'true' : 'false');
       const icon = win.querySelector('.d-wbar .ico');
       if (icon) item.append(icon.cloneNode(true));
@@ -303,6 +304,11 @@ class BSwitch extends HTMLElement {
       if (this.#open) { e.preventDefault(); this.#close(); } else if (this.#mode === 'sw-over' || this.#mode === 'sw-cards') { e.preventDefault(); this.#leave(); }
       return;
     }
+    // the open strip (K04): Enter picks the chosen window, the arrows move the choice; a press on a tile picks it (below)
+    if (this.#open && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); this.#commit(); return; }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); this.#step(e.key === 'ArrowRight' ? 1 : -1); return; }
+    }
     if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'Tab' || e.code === 'Backquote')) {
       e.preventDefault();
       e.stopPropagation();
@@ -326,6 +332,13 @@ class BSwitch extends HTMLElement {
   };
 
   #click = (e) => {
+    if (this.#open) {
+      // a click on a tile of the strip picks that window; a click anywhere else leaves it (K04: the strip never stays stuck)
+      const tile = e.target.closest('.d-at');
+      e.preventDefault();
+      if (tile && tile.dataset.i !== undefined) { this.#pick = Number(tile.dataset.i); this.#commit(); } else this.#close();
+      return;
+    }
     const control = e.target.closest('[data-switch]');
     if (control) {
       e.preventDefault();
@@ -340,7 +353,7 @@ class BSwitch extends HTMLElement {
     if (this.#quiet) { this.#quiet = false; return; }
     if (e.target.closest('[data-act]')) return;           // the close button of a thumbnail is the desk's own
     const win = e.target.closest('.d-work > .d-win');
-    if (win) { e.preventDefault(); this.#activate(win); } else if (!e.target.closest('.d-bar, .d-dock, .d-switch')) this.#leave();
+    if (win) { e.preventDefault(); this.#activate(win); } else if (!e.target.closest('.d-dock, .d-switch')) this.#leave();
   };
 
   // on a phone: the recents button opens the cards instead of its popover, and a program of the launcher opens in a window

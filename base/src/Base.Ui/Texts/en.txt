@@ -422,6 +422,7 @@ search.pill = Search
 notif.title = Notifications
 notif.bell = Notifications
 notif.open = All notifications
+notif.loading = Loading notifications …
 notif.none = No notifications
 notif.none_text = What your apps tell you shows here.
 notif.summary = {count} unread
