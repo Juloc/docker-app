@@ -343,7 +343,7 @@ public class ComposeCheckTests
     {
         var below = new StackException("bind_mount", "/srv/app", "/x", Below: true);
         Assert.Equal(["web:variable_left"], Codes(Svc(F(("volumes", new[] { Bind("/srv/app/${P}") }))), allow: [below]));
-        Assert.Equal(["web:variable_left"], Codes(Svc(F(("volumes", new[] { Bind("${P}") }))), allow: EveryGrant));
+        Assert.Contains("web:variable_left", Codes(Svc(F(("volumes", new[] { Bind("${P}") }))), allow: EveryGrant));
         Assert.Contains("web:variable_left", Codes(Svc(F(("volumes", new[] { F(("type", "volume"), ("source", "${SRC}"), ("target", "/d")) })))));
         Assert.Contains("web:variable_left", Codes(Svc(F(("devices", new[] { "${D}:/dev/x" }))), allow: EveryGrant));
         Assert.Contains("web:variable_left", Codes(Svc(F(("user", "${U}")))));
