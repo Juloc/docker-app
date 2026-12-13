@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- The store takes system apps such as Caddy: an install block may name further images (`{{image:name}}`, run by fingerprint), take addresses from the server (`{{net:<network>:subnet|ip_range|address:<service>}}`, refused with `net_unknown` when the network or the running service is missing) and own named networks (`owns_networks`, kept on the stack by the store's own jobs, never for a hand-made stack). `scripts/catalog-build` checks each app's block and skips a bad app instead of refusing the whole catalog (decision 139).
+
 ## 0.2.0 (2026-12-13)
 
 - Switched to base 2.0.0-dev.71's parts (decisions 134 to 138): a question before a step (shut down, stop a core stack, forget, remove, delete, run a schedule) opens as a dialog over the page and names the thing; the "..." of a stack and a container is the base's row menu (no more own sheet; old `?sheet=` addresses lead to the page); the settings are one page in the app's menu with the app's areas listed under it; page actions stand in the head on a computer; a version's row opens its own page.
