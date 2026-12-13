@@ -75,7 +75,7 @@ public class DeployTests
             var id = await store.CreateAsync(tx, new NewStack(name, kind), default);
             await store.AddVersionAsync(tx, id, new NewVersion(ComposeOld, "", "first", "adopt", "test"), default);
             if (versions > 1) await store.AddVersionAsync(tx, id, new NewVersion(ComposeNew, EnvNew, "the new image", "person", "Test Owner"), default);
-            if (current is { } c) await store.SetCurrentAsync(tx, id, c, default);
+            if (current is { } c) for (var v = 1; v <= c; v++) await store.SetCurrentAsync(tx, id, v, default);                  // the versions up to the current one have run
             var row = (await store.FindAsync(tx, name, default))!;
             await tx.CommitAsync(default);
             return row;
@@ -428,7 +428,7 @@ public class DeployTests
         rig.Engine.Health = "unhealthy";
         Assert.Equal("not_healthy", (await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2, true))).Error!.Code);     // a tool: no
         Assert.DoesNotContain("up", rig.Compose.Commands());
-        var saved = await rig.Desk.SaveAsync(Person, null, "demo", ComposeNew, null, "fix it", 1, false, true, "stack.edit", default);        // a person's click: the version is rolled out
+        var saved = await rig.Desk.SaveAsync(Person, null, "demo", ComposeNew, null, "fix it", 1, true, true, "stack.edit", default);        // a person's click: the version is rolled out
         Assert.True(saved.Error is null, saved.Error?.Code);
         Assert.Equal("3", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
         Assert.Contains("up", rig.Compose.Commands());
@@ -474,7 +474,7 @@ public class DeployTests
         rig.Compose.FailOnce("up");
         var result = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2, true));
         Assert.Equal("tool_failed", result.Error!.Code);
-        Assert.Equal(["config", "pull", "up", "up"], rig.Compose.Commands());
+        Assert.Equal(["config", "pull", "up", "up", "up"], rig.Compose.Commands());                                                             // the failed up, then the way back's two
         Assert.Equal("up -d --force-recreate --no-deps web", rig.Compose.Rest(3));
         Assert.Equal(ComposeOld, rig.Compose.SeenCompose(4));                                                                                   // the old file is back on disk and in use
         Assert.Equal("1", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
