@@ -31,6 +31,9 @@ public sealed record JobSpec(string Scope, string Verb, string Target, bool Copy
     /// <summary>For creating a network: it has no way out (decision 87).</summary>
     public bool Internal { get; init; }
 
+    /// <summary>Started by a batch (the multi-select window): the job is not a person's click, so the guard asks it as a tool and a core stack is answered <c>protected</c> instead of a question nobody can answer (decision 100). The history still names the person who started the batch.</summary>
+    public bool Batch { get; init; }
+
     /// <summary>A person said yes to the question of the guard (<c>confirm_core</c>, decision 100). Only a person's click can carry it; for any other actor it is ignored.</summary>
     public bool Confirmed { get; init; }
 }

@@ -342,19 +342,20 @@ public class ImageCleanupTests
         await LookAsync(kit);
         engine.Clear();
 
-        // a core stack first: a batch cannot say yes to the guard's question (decision 100), so it is left out; then two that may be stopped
+        // a core stack first: a batch is not a person's click (decision 100): it is asked as a tool, so the core is answered "protected" by a job that fails, not by a question nobody can answer; then two that may be stopped
         var started = await RunAsync(kit, owner.Token, Service<StartBatch>(kit), new BatchInput("project", "stop", ["caddy", "demo", "shop"]));
         Assert.True(started.Ok, started.Error?.Code);
         var batch = await WaitBatchAsync(kit, started.Value.Id);
-        Assert.Equal(["confirm_core", null, null], batch.Items.Select(i => i.Code));
+        Assert.Equal(["protected", null, null], batch.Items.Select(i => i.Code));
         Assert.Equal([StepState.Failed, StepState.Done, StepState.Done], batch.Items.Select(i => i.State));
-        Assert.Equal([false, true, true], batch.Items.Select(i => i.JobId is not null));                   // the question comes before a job is made
+        Assert.Equal([true, true, true], batch.Items.Select(i => i.JobId is not null));                    // no question is asked: every item is a job
         Assert.Equal(1, batch.Failed);
         Assert.Equal(2, batch.Worked);
         Assert.Equal(100, batch.Percent);
         // one history line for each job, in the order given
-        Assert.Equal("stack.stop:demo,stack.stop:shop", await kit.ScalarAsync("select string_agg(action || ':' || stack, ',' order by id) from history where action = 'stack.stop'"));
-        Assert.Equal("ok,ok", await kit.ScalarAsync("select string_agg(result, ',' order by id) from history where action = 'stack.stop'"));
+        Assert.Equal("stack.stop:caddy,stack.stop:demo,stack.stop:shop", await kit.ScalarAsync("select string_agg(action || ':' || stack, ',' order by id) from history where action = 'stack.stop'"));
+        Assert.Equal("ok,ok", await kit.ScalarAsync("select string_agg(result, ',' order by id) from history where action = 'stack.stop' and stack <> 'caddy'"));
+        Assert.Equal("protected", await kit.ScalarAsync("select result from history where action = 'stack.stop' and stack = 'caddy'"));                    // the core's job is a line that did not work
         Assert.Equal(StepState.Done, batch.Items[2].State);
         Assert.Equal("exited", engine.StateOf("demo-web-1"));
         Assert.Equal("running", engine.StateOf("caddy-caddy-1"));

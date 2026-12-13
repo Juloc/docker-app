@@ -104,7 +104,7 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
             if (names.Count == 0) return (null, "not_found");
             stack = scope == "project" ? target : StackMath.FindContainer(view, target)?.Stack.Name is { } s && s != StackMath.Apps ? s : null;
         }
-        var by = new Asker(actor.Kind == "person", actor.Kind == "person" && spec.Confirmed);
+        var by = spec.Batch ? Asker.Tool : new Asker(actor.Kind == "person", actor.Kind == "person" && spec.Confirmed);
         // a question of the guard is answered before a job is made (the page asks, then calls again with Confirmed); every other refusal is the outcome of a job, with its lines in the history
         if (scope is "container" or "project" && await docker.RefusalAsync(scope, verb, target, by, ct) is { } question && Guard.IsQuestion(question)) return (null, question);
         Job job;

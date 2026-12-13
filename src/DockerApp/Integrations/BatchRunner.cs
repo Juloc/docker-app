@@ -57,7 +57,7 @@ public sealed class BatchRunner(ActionRunner runner, MachineSnapshot machine, Li
         return (batch.Id, null);
     }
 
-    private static JobSpec SpecOf(string scope, string verb, string target) => new(scope, verb, target);
+    private static JobSpec SpecOf(string scope, string verb, string target) => new(scope, verb, target) { Batch = true };
 
     private async Task RunAsync(Batch batch, Actor actor, string? address)
     {

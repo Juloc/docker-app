@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A batch (the multi-select window) asks the guard as a tool, not as a person's click: a core stack in it is answered `protected` by its job instead of a question that the batch could not answer (decision 100).
 - Granting a bind mount of `/`, `/var`, `/run` or `/var/run` (which hold the Docker socket) is refused.
 - Internal: a found file is read only after the open file itself is checked to lie under its import folder, so a link swapped in at that moment cannot lead out.
 - The merged log of a stack no longer drops a container whose log could not be read because Docker was busy; the page says busy instead of showing a log with a part missing.
