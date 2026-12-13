@@ -13,7 +13,7 @@ namespace DockerApp.Updates;
 /// Updates (slice 6, decision 74): what has a newer image, from where to where, with the notes, in which state; the button "Update now" of a row and the ticks for several (they lead to a question that names the copies); "Fetch the newest" asks the registries now; the update
 /// window with its next start, which its card opens in place to edit (<c>?edit=window</c>, the one place of the window: owner's C5); and what was done lately. The look of the agreed mockup: a dense table, no dividing lines, the state as the base's tag. The check itself runs by itself (<see cref="UpdateRunner.TickAsync"/>); this page changes nothing but a check.
 /// </summary>
-[Page("/updates", "docker.read", MaxBody = 4096)]
+[Page("/updates", "docker.read", MaxBody = 4096), Budget(Trips = 4)]   // ?edit=window reads the installation's settings too (one more trip, like the stack's edit page)
 public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check, ReadInstallationSettings readSettings, SaveInstallationSettings saveSettings, SettingRules rules) : Page
 {
     /// <summary>The fields of the update window: on or off, which days, from which hour and for how many hours (in the installation's time zone), and how often the registries are asked. The rule of each setting is the check; a wrong value stands at its field.</summary>
