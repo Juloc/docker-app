@@ -184,7 +184,7 @@ public sealed class AdoptAllPage(ReadAdoptAll read, AdoptStack adopt) : Page
         {
             // only what the owner was shown (a stack that came later waits for the next look), and only with the fingerprint that was shown
             if (form.Get("seen_" + item.Name) is not { Length: 32 } seen) continue;
-            var one = await c.Run(adopt, new AdoptInput(item.Name, item.Kind, "", seen, true));
+            var one = await c.Run(adopt, new AdoptInput(item.Name, item.Kind, "", seen, true, MachineFresh: true));
             outcomes.Add(new AdoptAllOutcome(item.Name, one.Ok ? null : one.Error!.Code));
         }
         _done = outcomes;
