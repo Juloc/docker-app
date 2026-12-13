@@ -101,6 +101,22 @@ public partial class AdoptTests
         Assert.Equal("root_missing", new ImportFiles(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["DOCKER_IMPORT_ROOTS"] = "/opt/stacks=/nonexistent-" + Guid.NewGuid().ToString("N") }).Build(), NullLogger<ImportFiles>.Instance).Read("/opt/stacks/x", 1000).Code);
     }
 
+    [Fact]
+    public void An_open_file_is_asked_where_it_really_is_and_one_that_lies_outside_the_root_is_not_read()
+    {
+        using var f = new Folders();
+        var inside = Path.Combine(f.Root.FullName, "a.yml");
+        var outside = Path.Combine(f.Outside.FullName, "b.yml");
+        File.WriteAllText(inside, "x");
+        File.WriteAllText(outside, "y");
+        var root = ImportFiles.RealPath(f.Root.FullName)!;
+        using (var open = new FileStream(inside, FileMode.Open, FileAccess.Read)) Assert.True(ImportFiles.IsUnder(open, root));
+        using (var open = new FileStream(outside, FileMode.Open, FileAccess.Read)) Assert.False(ImportFiles.IsUnder(open, root));
+        using (var open = new FileStream(inside, FileMode.Open, FileAccess.Read)) Assert.False(ImportFiles.IsUnder(open, root + "/other"));
+        Assert.Equal("ok", f.Files.Read("/opt/stacks/a.yml", 10).Code);
+        Assert.Equal("too_large", f.Files.Read("/opt/stacks/a.yml", 0).Code);                     // the size is that of the open file
+    }
+
     // ------------------------------------------------------------------ pure: the rebuilt file
 
     private static RebuildService Service(string name = "web", IReadOnlyList<MountInfo>? mounts = null, IReadOnlyList<string>? networks = null, IReadOnlyList<PortMap>? ports = null) =>

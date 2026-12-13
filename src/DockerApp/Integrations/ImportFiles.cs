@@ -51,8 +51,10 @@ public sealed class ImportFiles(IConfiguration configuration, ILogger<ImportFile
         {
             var info = new FileInfo(real);
             if (!info.Exists) return Directory.Exists(real) ? new ImportRead("not_a_file") : new ImportRead("missing", Root: place.Root.Host, Relative: place.Relative);
-            if (info.Length > maxBytes) return new ImportRead("too_large");
             using var stream = new FileStream(real, new FileStreamOptions { Mode = FileMode.Open, Access = FileAccess.Read, Share = FileShare.ReadWrite });
+            // the open follows links by name again: a swap on the host between the check above and this open is caught by asking the open handle where it really is (ADOPT-4)
+            if (!IsUnder(stream, root)) return new ImportRead("outside");
+            if (stream.Length > maxBytes) return new ImportRead("too_large");
             var buffer = new byte[maxBytes + 1];
             var read = 0;
             int n;
@@ -64,6 +66,15 @@ public sealed class ImportFiles(IConfiguration configuration, ILogger<ImportFile
             log.LogWarning("A found file could not be read: {Reason}", e.GetType().Name);
             return new ImportRead("unreadable");
         }
+    }
+
+    /// <summary>Whether an open file really lies under the real place of the root: the kernel's own answer for the handle (<c>/proc/self/fd/N</c>), not a name that could have been swapped since. False when it cannot be told.</summary>
+    public static bool IsUnder(FileStream stream, string root)
+    {
+        string? target;
+        try { target = new FileInfo("/proc/self/fd/" + stream.SafeFileHandle.DangerousGetHandle()).LinkTarget; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        return target is not null && (target == root || target.StartsWith(root.TrimEnd('/') + "/", StringComparison.Ordinal));
     }
 
     /// <summary>
