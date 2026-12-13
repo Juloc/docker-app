@@ -2,6 +2,14 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- History: the "errors" filter now lists deploy failures (`failed:...`) and lines that stayed "running" for over two hours, and a refused network action (`predefined`, `name_taken`, `bad_value`) shows as failed, not ok.
+- The question before a bulk stop, restart or start leaves out core stacks (Caddy, JulOS, the app, arr) as "protected", as the batch itself does (decision 100).
+- Taking an exception back checks that it belongs to the stack in the address.
+- The terminal watcher no longer stops for good after one database error: idle and longest-life limits keep being kept.
+- "Needs a look" no longer hides a held-back failed update behind many newer events.
+
 ## 0.2.0 (2026-12-13)
 
 - Switched to base 2.0.0-dev.71's parts (decisions 134 to 138): a question before a step (shut down, stop a core stack, forget, remove, delete, run a schedule) opens as a dialog over the page and names the thing; the "..." of a stack and a container is the base's row menu (no more own sheet; old `?sheet=` addresses lead to the page); the settings are one page in the app's menu with the app's areas listed under it; page actions stand in the head on a computer; a version's row opens its own page.
