@@ -425,6 +425,8 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .tg-foreign { color: var(--text-2); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text) 22%, transparent); }
 .tg-update { background: var(--warn-soft); color: var(--on-warn-soft); }
 .stk-card { container: stk / inline-size; background: var(--surface); border-radius: 20px; overflow: hidden; }
+/* an open row menu hangs out of the card on a wide screen: the card's rounded clip would cut its last entries off (found in the chief's look, 13 Dec) */
+.stk-card:has(details.menu-wrap[open]) { overflow: visible; }
 .stk { --stk-cols: minmax(190px, 1.7fr) minmax(104px, 1.1fr) 84px 104px 60px 68px minmax(96px, 0.9fr) minmax(100px, 1fr) minmax(88px, 0.9fr) 156px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .stk .num { text-align: right; }
 .stk .mut, .stk-card .mut { color: var(--text-3); }
