@@ -147,7 +147,7 @@ public static class ChartMath
 /// A chart (<c>chart()</c> of 0.x) drawn on the server, by default stacked areas; with <see cref="Kind"/> it is vertical or horizontal bars, one per series side by side, scaled by the highest single value: smooth layers (the first series is the bottom one), three faint guide lines with their numbers, an axis of up to five labels, a legend and
 /// a sentence that sums it up for a screen reader, with a table of every value (hidden, read by a screen reader and by the script). The colours are the category colours (<c>--cat-n</c>), as classes.
 /// Without script that is the whole chart. With script (<c>Chart.js</c>) a dark tip with every value of a place follows the pointer, a tap and the arrow keys, with a dashed cursor. The legend keys become buttons
-/// that hide or show the layer of a series (<c>aria-pressed</c>, keyboard); the scale stays as the server drew it, so nothing jumps, and the hidden table keeps every value. Without script the legend is plain text.
+/// that hide or show the layer of a series (<c>aria-pressed</c>, keyboard); the scale stays as the server drew it and the layers that stay are stacked again from 0 (decision 534: data-top on the svg, data-v on a layer), and the hidden table keeps every value. Without script the legend is plain text.
 /// A page that wants the scale recomputed for other series still does it on the server (a link with another query, D1).
 /// </summary>
 /// <param name="id">The id of the chart on its page (the summary is tied to the plot by it).</param>
@@ -256,7 +256,7 @@ public sealed class Chart(string id, IReadOnlyList<ChartSeries> series, IReadOnl
         if (horizontal) for (var i = 0; i < n; i++) { h.Open(Tag.Span); h.Text(points[i].Label); h.Close(Tag.Span); }
         else for (var g = 25; g <= 75; g += 25) { h.Open(Tag.Span); h.Class("ch-y-" + g); h.Text(format(top * g / 100)); h.Close(Tag.Span); }
         h.Close(Tag.Div);
-        h.Open(Tag.Svg); h.Class("ch-svg"u8); h.Set(Attr.Viewbox, "0 0 100 100"); h.Set(PreserveAspectRatio, "none"); h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false");
+        h.Open(Tag.Svg); h.Class("ch-svg"u8); h.Set(Attr.Viewbox, "0 0 100 100"); h.Set(PreserveAspectRatio, "none"); h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false"); if (!bars) h.Set(DataTop, top.ToString("R", CultureInfo.InvariantCulture));
         for (var g = 25; g <= 75; g += 25) { h.Open(Tag.Path); h.Class("ch-guide"u8); h.Set(Attr.D, horizontal ? "M" + g + " 0V100" : "M0 " + (100 - g) + "H100"); h.Close(Tag.Path); }
         if (bars) WriteBars(ref h, top, n, horizontal); else WriteLayers(ref h, top, n);
         h.Close(Tag.Svg);
@@ -305,7 +305,7 @@ public sealed class Chart(string id, IReadOnlyList<ChartSeries> series, IReadOnl
         h.Close(Tag.Figure);
     }
 
-    private static readonly Attr PreserveAspectRatio = Attr.Of("preserveaspectratio"), DataSeries = Attr.Data("s"), DataTitle = Attr.Data("title"), DataTotal = Attr.Data("total"), DataKey = Attr.Data("k");
+    private static readonly Attr PreserveAspectRatio = Attr.Of("preserveaspectratio"), DataSeries = Attr.Data("s"), DataTitle = Attr.Data("title"), DataTotal = Attr.Data("total"), DataKey = Attr.Data("k"), DataValues = Attr.Data("v"), DataTop = Attr.Data("top");
 
     private string SeriesClass(int s) => series[s].Tone switch
     {
@@ -346,7 +346,7 @@ public sealed class Chart(string id, IReadOnlyList<ChartSeries> series, IReadOnl
                 if (n == 1) { lower[0] = (0, 100 - low / top * 100); lower[1] = (100, lower[0].Y); upper[0] = (0, 100 - baseline[i] / top * 100); upper[1] = (100, upper[0].Y); }
                 else { lower[i] = (xs[i], 100 - low / top * 100); upper[i] = (xs[i], 100 - baseline[i] / top * 100); }
             }
-            h.Open(Tag.Path); h.Class("ch-layer"u8); h.Class(SeriesClass(s)); h.Set(DataKey, s.ToString(CultureInfo.InvariantCulture)); h.Set(Attr.D, ChartMath.LayerPath(upper, lower)); h.Close(Tag.Path);
+            h.Open(Tag.Path); h.Class("ch-layer"u8); h.Class(SeriesClass(s)); h.Set(DataKey, s.ToString(CultureInfo.InvariantCulture)); h.Set(DataValues, string.Join(',', Enumerable.Range(0, n).Select(i => points[i].Values[s].ToString("R", CultureInfo.InvariantCulture)))); h.Set(Attr.D, ChartMath.LayerPath(upper, lower)); h.Close(Tag.Path);
         }
     }
 

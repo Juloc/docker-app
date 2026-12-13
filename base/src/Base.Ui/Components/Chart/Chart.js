@@ -1,7 +1,7 @@
 // <b-chart>: what a chart does with script (CODE-06). The picture is already drawn by the server; this adds the dashed cursor and the dark tip with every value of a place, that follow the pointer
-// (a mouse), a tap and the arrow keys (Home, End, Escape). The keys of the legend, plain text without script, become buttons that hide or show the layer of their series: the scale is not drawn again (nothing
-// jumps) and the table keeps every value; the tip leaves out what is hidden. The values are read from the hidden table the server wrote (already formatted, in the language of the page), so no number is computed here.
+// (a mouse), a tap and the arrow keys (Home, End, Escape). The keys of the legend, plain text without script, become buttons that hide or show the layer of their series: the scale is not drawn again, but the layers that stay are stacked again from 0 (ChartStack.js, decision 534) and the table keeps every value; the tip leaves out what is hidden. The values are read from the hidden table the server wrote (already formatted, in the language of the page), so no number is computed here.
 import { h } from './dom.js';
+import { stackPaths } from './ChartStack.js';
 
 class BChart extends HTMLElement {
   #plot = null;
@@ -55,7 +55,17 @@ class BChart extends HTMLElement {
     if (hide) this.#off.add(k); else this.#off.delete(k);
     button.setAttribute('aria-pressed', String(!hide));
     for (const layer of this.querySelectorAll('.ch-layer[data-k]')) if (layer.dataset.k === k) layer.classList.toggle('ch-off', hide);
+    if (this.#kind === '') this.#restack();
     if (this.#at >= 0) this.#show(this.#at);
+  }
+
+  // a stacked area: the layers that stay are drawn again from 0 under the scale of the server (data-top), from the values the server wrote (data-v)
+  #restack() {
+    const svg = this.querySelector('svg.ch-svg'), top = Number(svg?.dataset.top);
+    const layers = [...this.querySelectorAll('.ch-layer[data-k][data-v]')];
+    if (!top || !layers.length) return;
+    const paths = stackPaths(layers.map((l) => l.dataset.v.split(',').map(Number)), top, (s) => !this.#off.has(layers[s].dataset.k));
+    layers.forEach((l, s) => { if (paths[s]) l.setAttribute('d', paths[s]); });
   }
 
   #indexAt(e) {
