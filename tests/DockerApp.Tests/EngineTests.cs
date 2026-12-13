@@ -1,4 +1,7 @@
 using System.Net.Sockets;
+using System.Text.Json;
+using DockerApp.Adopt;
+using DockerApp.Stacks;
 using System.Text;
 using DockerApp.Docker;
 using DockerApp.Machine;
@@ -111,6 +114,62 @@ public class EngineTests
         Assert.Equal("busy", (await engine.LogsAsync("demo-web-1", 150, ct)).Code);
         Assert.Equal(20, fake.Requests().Count(r => r.Contains("/logs")));
         Assert.True((await engine.LogsAsync("demo-web-1", 5, ct)).Ok);                                  // what is kept is still given
+    }
+
+    [Fact]
+    public async Task A_log_over_the_byte_cap_keeps_the_newest_lines_and_says_it_is_shortened()
+    {
+        await using var fake = new FakeEngine { LogLines = 200, LogPad = new string('x', 2000) };       // 200 lines of about 2 KB: over the 256 KB cap
+        using var engine = Engine(fake);
+        var tail = (await engine.LogsAsync("demo-web-1", 200, TestContext.Current.CancellationToken)).Value!;
+        Assert.True(tail.Truncated);
+        Assert.InRange(tail.Lines.Count, 1, 199);
+        Assert.Equal("a warning ", tail.Lines[^1].Text);                                                // the newest line is there, the oldest are the ones that went
+        Assert.StartsWith("ready <b>now</b>", tail.Lines[0].Text);
+        Assert.DoesNotContain(tail.Lines, l => l.Text.StartsWith("ready <b>now</b> 1x", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_proxy_that_takes_the_connection_and_never_answers_the_handshake_ends_the_check_at_its_limit()
+    {
+        var listener = new TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            using var held = listener.AcceptTcpClientAsync();                                            // takes the connection, says nothing
+            var probe = new HealthProbe(new ConfigurationBuilder().Build()) { Limit = TimeSpan.FromMilliseconds(300) };
+            var check = probe.OkAsync(new DockerApp.DeployHealth("app.example.com", "/", 200, true, ((System.Net.IPEndPoint)listener.LocalEndpoint).Port), TestContext.Current.CancellationToken);
+            Assert.False(await check.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        }
+        finally { listener.Stop(); }
+    }
+
+    [Fact]
+    public void A_container_that_shares_the_network_of_another_keeps_its_mode_so_the_check_refuses_it()
+    {
+        var id = new string('a', 64);
+        using var container = JsonDocument.Parse($$"""{"Name":"/vpn-client","Config":{"Labels":{"com.docker.compose.service":"client"}},"HostConfig":{"NetworkMode":"container:{{id}}"}}""");
+        using var image = JsonDocument.Parse("{}");
+        var service = EngineParse.Rebuild(container.RootElement, image.RootElement)!;
+        Assert.Equal("container:" + id, service.NetworkMode);
+        var check = ComposeCheck.Run(Rebuild.Build("vpn", [service]).ConfigJson, ComposeContext.For("vpn", []));
+        Assert.Contains("client:network_mode_container", check.Refusals.Select(f => f.Code));
+        Assert.Equal("container:" + id, EngineParse.Details(container.RootElement).NetworkMode);
+    }
+
+    [Fact]
+    public async Task A_tag_that_a_pull_moved_to_another_image_is_not_taken_off_that_image()
+    {
+        await using var fake = new FakeEngine { ExtraImages = true };
+        using var engine = Engine(fake);
+        var access = Access(fake, engine);
+        var ct = TestContext.Current.CancellationToken;
+        // the caller's list is old: it still names unused/old:1, which now belongs to another image
+        var gone = await access.RemoveImageAsync(FakeEngine.TwoTagsId, ["multi/app:1", "multi/app:latest", "unused/old:1"], "78", _ => { }, ct);
+        Assert.True(gone.Ok);
+        Assert.False(fake.HasImage(FakeEngine.TwoTagsId));
+        Assert.True(fake.HasImage(FakeEngine.UnusedId));
+        Assert.DoesNotContain(fake.Requests(), r => r.Contains("unused/old"));
     }
 
     [Fact]

@@ -2,6 +2,13 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- A long log that is over the read cap now shows its newest lines (the engine sends the oldest first, so the newest were lost) and says it is shortened.
+- A container that shares another container's network (`container:`) keeps that mode when it is taken over, so the check refuses it instead of moving it to the default network.
+- The check through the proxy ends at its time limit even when the proxy takes the connection and never answers the TLS handshake.
+- Removing an image with several tags takes off only the tags the image carries now, not tags a pull has moved to another image.
+
 ## 0.2.0 (2026-12-13)
 
 - Switched to base 2.0.0-dev.71's parts (decisions 134 to 138): a question before a step (shut down, stop a core stack, forget, remove, delete, run a schedule) opens as a dialog over the page and names the thing; the "..." of a stack and a container is the base's row menu (no more own sheet; old `?sheet=` addresses lead to the page); the settings are one page in the app's menu with the app's areas listed under it; page actions stand in the head on a computer; a version's row opens its own page.

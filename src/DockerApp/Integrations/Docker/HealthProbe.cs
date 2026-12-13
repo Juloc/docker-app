@@ -6,24 +6,27 @@ namespace DockerApp.Docker;
 
 /// <summary>
 /// The check through the proxy, the way a person comes in (DEPLOY-TOOLS 5): connect to the proxy's address (<c>DOCKER_HEALTH_CONNECT</c>, default 127.0.0.1) on the row's port, ask for the host name (with TLS, checked normally, when the row says so) and read the status line. No redirect is
-/// followed, no body kept, five seconds for every step. False for anything but the status the row names. Virtual so a test can say what the proxy answers.
+/// followed, no body kept, fifteen seconds for the whole check, the handshake included. False for anything but the status the row names. Virtual so a test can say what the proxy answers.
 /// </summary>
 public class HealthProbe(IConfiguration configuration)
 {
+    /// <summary>The time for the whole check (connect, handshake, answer).</summary>
+    public TimeSpan Limit { get; init; } = TimeSpan.FromSeconds(15);
+
     public virtual async Task<bool> OkAsync(DeployHealth health, CancellationToken ct)
     {
         try
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(TimeSpan.FromSeconds(15));
+            limit.CancelAfter(Limit);
             using var client = new TcpClient();
             await client.ConnectAsync(configuration["DOCKER_HEALTH_CONNECT"] is { Length: > 0 } c ? c : "127.0.0.1", health.Port, limit.Token);
             Stream stream = client.GetStream();
             if (health.Tls)
             {
                 var tls = new SslStream(stream);
-                await tls.AuthenticateAsClientAsync(health.Host);
                 stream = tls;
+                await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = health.Host }, limit.Token);
             }
             await stream.WriteAsync(Encoding.ASCII.GetBytes($"GET {health.Path} HTTP/1.1\r\nHost: {health.Host}\r\nConnection: close\r\nUser-Agent: docker-app\r\n\r\n"), limit.Token);
             var buffer = new byte[64];

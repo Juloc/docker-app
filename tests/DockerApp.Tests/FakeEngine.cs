@@ -132,6 +132,9 @@ internal sealed class FakeEngine : IAsyncDisposable
     /// <summary>The number of lines of a log (the error line comes after them).</summary>
     public int LogLines { get; set; } = 1;
 
+    /// <summary>Text added to every line of a log, so a few lines are over the byte cap.</summary>
+    public string LogPad { get; set; } = "";
+
     /// <summary>A container with a terminal sends plain text instead of frames.</summary>
     public bool PlainLogs { get; set; }
 
@@ -531,6 +534,11 @@ internal sealed class FakeEngine : IAsyncDisposable
                 await Json(c, new { Id = ImageId(50), RepoTags = Array.Empty<string>(), Size = 1000, Os = "linux", Architecture = "amd64" });
                 return;
             }
+            if (parts is ["images", var listed, "json"] && Uri.UnescapeDataString(listed) is var listedId && _imgs.TryGetValue(listedId, out var known))
+            {
+                await Json(c, new { Id = listedId, RepoTags = known.Tags.ToArray(), Size = known.Size, Os = "linux", Architecture = "amd64" });
+                return;
+            }
             if (parts is ["images", var image, "json"] && _boxes.Values.FirstOrDefault(b => ImageId(b.ImageN) == Uri.UnescapeDataString(image)) is { } owner)
             {
                 await Json(c, new { Id = ImageId(owner.ImageN), RepoTags = new[] { owner.Image }, RepoDigests = new[] { owner.Image[..owner.Image.LastIndexOf(':')] + "@" + Digest(owner.ImageN) }, Config = new { Labels = new Dictionary<string, string> { ["org.opencontainers.image.version"] = owner.ImageN + ".0" }, Env = new[] { "PATH=/usr/bin" } }, Size = 1000, Os = "linux", Architecture = "amd64" });
@@ -544,7 +552,7 @@ internal sealed class FakeEngine : IAsyncDisposable
                     case "stats": await Json(c, Stats(box)); return;
                     case "logs":
                         var tail = int.TryParse(query["tail"], out var t) ? t : 100;
-                        var lines = Enumerable.Range(1, LogLines).Select(i => (1, $"2026-12-03T10:00:{i % 60:00}.000000000Z ready <b>now</b> {i}\n")).Append((2, "2026-12-03T10:01:00.000000000Z \u001b[31ma warning\u001b[0m\u0007\n")).ToList();
+                        var lines = Enumerable.Range(1, LogLines).Select(i => (1, $"2026-12-03T10:00:{i % 60:00}.000000000Z ready <b>now</b> {i}{LogPad}\n")).Append((2, "2026-12-03T10:01:00.000000000Z \u001b[31ma warning\u001b[0m\u0007\n")).ToList();
                         lines = tail == 0 ? [] : [.. lines.TakeLast(tail)];
                         c.Response.ContentType = "application/vnd.docker.multiplexed-stream";
                         await c.Response.Body.WriteAsync(Log(lines));

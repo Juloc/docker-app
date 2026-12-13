@@ -67,7 +67,7 @@ public sealed partial class DockerEngine
                 stream.Dispose();
                 return EngineReply<ExecStream>.Failed(status switch { 404 => "not_found", 409 => "not_running", 0 => "bad_answer", _ => "refused" });
             }
-            return EngineReply<ExecStream>.Done(new ExecStream(stream, []));
+            return EngineReply<ExecStream>.Done(new ExecStream(stream));
         }
         catch (OperationCanceledException) { stream?.Dispose(); socket.Dispose(); if (ct.IsCancellationRequested) throw; return EngineReply<ExecStream>.Failed("timeout"); }
         catch (Exception e) when (e is SocketException or IOException or ObjectDisposedException) { stream?.Dispose(); socket.Dispose(); return EngineReply<ExecStream>.Failed("unreachable"); }
