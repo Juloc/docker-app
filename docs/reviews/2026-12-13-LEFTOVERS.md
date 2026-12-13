@@ -1,0 +1,23 @@
+# Leftovers (second round)
+- EVENTS-3b: batch jobs start as tool, not person click (ActionRunner.cs:105 + who_kind) — after job-close-order.
+- EVENTS-4: TerminalWatcher has no test (SettingsStore sealed).
+- STORAGE-1,3,4: Integrations/VolumeCopies.cs (3 needs migration 014).
+- STORAGE-5: digest in DfImage (Data/Machine/EngineRecords.cs, Integrations/Docker/EngineParse.cs) — after engine.
+- STORAGE-6: Integrations/Docker/DockerEngine.cs — after engine.
+- STORAGE-7: Workers/CopyExpiry.cs + Docker layer.
+- STORAGE-10b: busy retry refused (owner rule no retries) — dropped.
+- OWNER: STORAGE-2 (cancel copies / run outside single slot).
+- BASE: STORAGE-11 SCRAM verifier (crypto, C-13).
+- UPD: history.result texts for already_asked/asked/no_request_folder (en/de) and whether already_asked is ok — check in history area round 2.
+- ADOPT-4: ImportFiles.cs: check /proc/self/fd target after open, Length on handle.
+- ADOPT-3 deploy: relative_path check also in DeployDesk.cs:152 / DeployDesk.TakeOver.cs:64 (with ENGINE-1 scratch folder).
+- ADOPT-1 store: InstallDesk.TakeOver.cs:160 gets values_missing now: store must show it properly.
+- NOTE: GitHub quick check skips file rules (base repo not on runner) → local full check covers; tell coordinator.
+- ENGINE-1: refuse bind source under scratch folder (relative_bind) in ComposeCheck/AdoptDesk.CheckFileAsync + DeployDesk (merge with ADOPT-3 relative_path: one rule).
+- ENGINE-4b: page notice "log shortened" (LogTail.Truncated) — visible: owner look round.
+- ENGINE-5: Integrations/LogFeed.cs.
+- ENGINE-7: VolumeCopies.cs + copy row + migration (with STORAGE-1,3,4).
+- ENGINE-8: CatalogFile.cs patterns $ -> \z.
+- GUARD-1 better: second render with the .env (verifier's preferred fix) so ${X} in a bind path is checked by value instead of refused (no server stack uses it today: checked 21 stacks).
+- GUARD-5b: NewException.Check refuses grants of /, /var, /run, /var/run (ExceptionRecords.cs).
+- OWNER: GUARD-4 (below-grant: read-only only, or only visible roots); GUARD-2 strict (service name must start with stack name).
