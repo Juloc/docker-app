@@ -37,6 +37,7 @@ ENV ASPNETCORE_HTTP_PORTS=8080 BASE_DATA=/data
 # no dynamic profile-guided optimisation (it keeps extra code and counters for a CPU gain an admin app does not need).
 ENV DOTNET_gcServer=0 DOTNET_gcConcurrent=0 DOTNET_GCConserveMemory=7 DOTNET_GCHeapHardLimit=0xC000000 DOTNET_GCgen0size=0x400000 DOTNET_TieredPGO=0
 # What the Compose file does not say lives here (OPS-02): the user, the rights, the health check, the start command.
+# root: decision 140
 # The app runs as root (owner, 2026-12-13, decision 140): it must read the stack files of the machine that only root may read. Root keeps one right only:
 # DAC_OVERRIDE (read and write any file, so a root-only .env can be taken over, and the files an older version wrote as uid 10020);
 # setpriv (util-linux, already in the runtime image) empties the bounding set to that one and sets no-new-privileges before the server starts.
