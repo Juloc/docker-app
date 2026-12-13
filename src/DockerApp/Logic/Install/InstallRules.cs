@@ -48,7 +48,7 @@ public static partial class InstallRules
 
     [GeneratedRegex(@"\{\{image:([a-z][a-z0-9-]{0,31})\}\}")] private static partial Regex NamedImage();
     [GeneratedRegex(@"\{\{net:([a-z0-9][a-z0-9_.-]{0,62}):(subnet|ip_range|address:([a-z][a-z0-9_-]{0,62}))\}\}")] private static partial Regex NetWord();
-    [GeneratedRegex(@"^(\d{1,3}\.){3}\d{1,3}(/\d{1,2})?\z")] private static partial Regex Ipv4Text();
+    [GeneratedRegex(@"^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(/(3[0-2]|[12]?\d))?\z")] private static partial Regex Ipv4Text();
 
     /// <summary>
     /// Whether the Compose text holds only the words the store fills: <c>{{image}}</c>, <c>{{image:name}}</c> for a name in <paramref name="imageNames"/> and the <c>{{net:...}}</c> words. Any other double brace is not a word of ours (the catalog is refused).

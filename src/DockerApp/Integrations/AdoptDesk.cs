@@ -15,7 +15,7 @@ namespace DockerApp;
 /// Nothing here changes the machine or the tables: it only looks. The settings found beside a file stay in the <see cref="Analysis"/> and never reach a page. A look at the list is kept for <see cref="Fresh"/> (a look runs a Compose process for
 /// every real file); the look at one project that a decision rests on is never taken from it.
 /// </summary>
-public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, ImportFiles import, ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, HistoryLog history, TimeProvider time, CatalogFile catalog, ILogger<AdoptDesk> log)
+public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, ImportFiles import, ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, HistoryLog history, TimeProvider time, ILogger<AdoptDesk> log)
 {
     public static readonly TimeSpan Fresh = TimeSpan.FromSeconds(20);
     public const int MaxProjects = 60;
@@ -50,7 +50,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
     }
 
     /// <summary>One project looked at now (never from the kept look), with the exceptions the owner granted it; null when it is not on the machine.</summary>
-    public async Task<(Analysis? Item, string? Error)> OneAsync(string name, IReadOnlyList<StackException> grants, CancellationToken ct)
+    public async Task<(Analysis? Item, string? Error)> OneAsync(string name, IReadOnlyList<StackException> grants, CancellationToken ct, IReadOnlyList<string>? ownNetworks = null)
     {
         var projects = await docker.ProjectsAsync(ct);
         if (!projects.Ok) return (null, projects.Code);
@@ -58,7 +58,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
         await _one.WaitAsync(ct);
         try
         {
-            var look = await AnalyzeAsync(project, grants, ct);
+            var look = await AnalyzeAsync(project, grants, ct, ownNetworks);
             _kept[name] = (time.GetUtcNow(), look);
             return (look, null);
         }
@@ -76,7 +76,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
     /// in the transaction <paramref name="tx"/>: the row, version 1, the history line; the files of the version last, so a file that cannot be written takes the rows back with it when the caller rolls back. Nothing is started,
     /// stopped or redeployed.
     /// </summary>
-    public async Task<Result<Adopted>> TakeOverAsync(SqlTx tx, Actor actor, bool byPerson, AdoptInput input, bool automatic, CancellationToken ct)
+    public async Task<Result<Adopted>> TakeOverAsync(SqlTx tx, Actor actor, bool byPerson, AdoptInput input, bool automatic, CancellationToken ct, IReadOnlyList<string>? ownNetworks = null)
     {
         var name = input.Name;
         if (await stacks.FindAsync(tx, name, ct) is not null) return Error.Conflict("already_adopted", "This stack is already taken over.");
@@ -86,7 +86,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
         // a fresh look at the machine, then at the project: what is taken is what runs and what the file says now
         try { await machine.RefreshAsync(ct); }
         catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "Looking at the machine before a take-over failed"); }
-        var (look, error) = await OneAsync(name, await exceptions.GrantsAsync(tx, name, ct), ct);
+        var (look, error) = await OneAsync(name, await exceptions.GrantsAsync(tx, name, ct), ct, ownNetworks);
         if (error is not null) return Error.Conflict("docker_unavailable", "Docker cannot be asked now.");
         if (look is null) return Error.NotFound();
         if (!automatic && look.Seen != input.Seen) return Error.Conflict("changed", "The file changed since it was shown.");
@@ -102,7 +102,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
                 if (!await exceptions.AddAsync(tx, Ids.New(), name, need, actor.Id, at, input.Note.Trim(), ct)) continue;
                 await history.AddAsync(tx, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack.exception_grant", name, need.Short, "ok"), ct);
             }
-            (look, error) = await OneAsync(name, await exceptions.GrantsAsync(tx, name, ct), ct);
+            (look, error) = await OneAsync(name, await exceptions.GrantsAsync(tx, name, ct), ct, ownNetworks);
             if (error is not null) return Error.Conflict("docker_unavailable", "Docker cannot be asked now.");
             if (look is null) return Error.NotFound();
         }
@@ -142,14 +142,14 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
         machine.Current.Stacks.FirstOrDefault(s => s.Name == p.Name)?.Containers
             .Where(c => c.Fingerprints.Count > 0).GroupBy(c => c.Service ?? c.Name).ToDictionary(g => g.Key, g => g.First().Fingerprints[0], StringComparer.Ordinal) ?? [];
 
-    private async Task<Analysis> AnalyzeAsync(FoundProject p, IReadOnlyList<StackException>? grants, CancellationToken ct)
+    private async Task<Analysis> AnalyzeAsync(FoundProject p, IReadOnlyList<StackException>? grants, CancellationToken ct, IReadOnlyList<string>? ownNetworks = null)
     {
         var kind = KindFor(p);
         var digests = DigestsOf(p);
         if (!StackNames.IsValid(p.Name)) return new Analysis(p, new AdoptSource("rebuilt", Reason: "name"), "", "", 0, [], null, ["name_invalid"], [new AdoptNote("reason_name")], digests, kind);
 
         var (file, env, source, notes) = ReadFile(p);
-        var context = ComposeContext.For(p.Name, docker.Protected, grants, catalog.Read().InstallOf(p.Name)?.OwnsNetworks);
+        var context = ComposeContext.For(p.Name, docker.Protected, grants, ownNetworks);
         if (file is not null)
         {
             var (check, blocker) = await CheckFileAsync(p.Name, file, env, context, ct);

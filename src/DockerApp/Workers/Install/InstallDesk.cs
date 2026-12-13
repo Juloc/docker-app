@@ -373,6 +373,11 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 foreach (var x in missing) await exceptions.AddAsync(tx, Ids.New(), app, x, actor.Id.Length > 64 ? actor.Id[..64] : actor.Id, time.GetUtcNow(), "install", CancellationToken.None);
                 await tx.CommitAsync(CancellationToken.None);
             }
+            await using (var tx = await SqlTx.BeginAsync(db, CancellationToken.None))
+            {
+                await stacks.SetOwnNetworksAsync(tx, row.Id, entry.OwnsNetworks, CancellationToken.None);           // what the entry says now, before the check of the new file reads it
+                await tx.CommitAsync(CancellationToken.None);
+            }
             var saved = await deploy.SaveAsync(actor, job.Client, app, InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues), null, "reinstall " + chosen.Version, row.CurrentVersion, false, false, "app.reinstall", stop);
             if (!saved.Ok) throw new InstallFailure(saved.Error!.Code);
             await EndAsync(job, "stack", "v" + saved.Value.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -422,6 +427,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);
             var id = await stacks.CreateAsync(tx, new NewStack(job.App, job.Request.Foreign is null ? "family" : "foreign", null, entry is { Database: true } ? DbNames.Database(job.App) : null), CancellationToken.None);
             await stacks.AddVersionAsync(tx, id, new NewVersion(composeText, env, job.Request.Foreign is null ? "install " + version : "foreign program", "person", actor.Id.Length > 64 ? actor.Id[..64] : actor.Id, actor.Chat), CancellationToken.None);
+            if (entry is not null) await stacks.SetOwnNetworksAsync(tx, id, entry.OwnsNetworks, CancellationToken.None);
             if (entry is not null && job.AllowExceptions)
                 foreach (var x in entry.Exceptions) await exceptions.AddAsync(tx, Ids.New(), job.App, x, actor.Id.Length > 64 ? actor.Id[..64] : actor.Id, time.GetUtcNow(), "install", CancellationToken.None);
             await tx.CommitAsync(CancellationToken.None);

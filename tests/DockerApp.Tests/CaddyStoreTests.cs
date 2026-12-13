@@ -4,7 +4,9 @@ using System.Text.Json;
 using DockerApp.Install;
 using DockerApp.Machine;
 using DockerApp.Networks;
+using Base.Data;
 using DockerApp.Stacks;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DockerApp.Tests;
 
@@ -176,5 +178,32 @@ public class CaddyStoreTests
         Assert.Equal(3, doc.RootElement.GetProperty("services").GetProperty("caddy").GetProperty("ports").GetArrayLength());
         Assert.True(ComposeCheck.Run(config, ComposeContext.For("caddy", ["julos"], [new("port", "80"), new("port", "443")], ["julos-edge"])).Ok);
         Assert.False(ComposeCheck.Run(config, ComposeContext.For("caddy", ["julos"], [new("port", "80"), new("port", "443")])).Ok);
+    }
+
+    [Fact]
+    public void A_value_that_is_no_ipv4_address_or_range_is_refused()
+    {
+        Assert.NotNull(Fill([Edge(subnet: "192.0.2.0/33", members: CaddyOnEdge)]).Reason);
+        Assert.NotNull(Fill([Edge(subnet: "300.0.2.0/29", members: CaddyOnEdge)]).Reason);
+        Assert.NotNull(Fill([Edge(members: new NetworkMember("caddy-caddy-1", "192.0.2.256/29"))]).Reason);
+        Assert.Null(Fill([Edge(subnet: "192.0.2.0/0", members: CaddyOnEdge)]).Reason);
+    }
+
+    [Fact]
+    public async Task The_own_networks_are_the_stores_to_give_a_stack_made_by_hand_has_none_and_the_list_is_kept_with_the_stack()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var store = kit.App.Services.GetRequiredService<StackStore>();
+        var db = kit.App.Services.GetRequiredService<Npgsql.NpgsqlDataSource>();
+        await using (var tx = await SqlTx.BeginAsync(db, default))
+        {
+            var by_hand = await store.CreateAsync(tx, new NewStack("caddy", "foreign"), default);
+            Assert.Empty(await store.OwnNetworksAsync(tx, "caddy", default));                       // nothing by name: a stack of the same name that the store did not make gets no right
+            await store.SetOwnNetworksAsync(tx, by_hand, Entry().OwnsNetworks, default);
+            Assert.Equal(["julos-edge"], await store.OwnNetworksAsync(tx, "caddy", default));
+            await store.SetOwnNetworksAsync(tx, by_hand, [], default);                               // the way back of a refused take-over
+            Assert.Empty(await store.OwnNetworksAsync(tx, "caddy", default));
+            Assert.Empty(await store.OwnNetworksAsync(tx, "nothing", default));
+        }
     }
 }

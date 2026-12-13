@@ -22,7 +22,7 @@ namespace DockerApp.Deploy;
 /// </summary>
 public sealed partial class DeployDesk(
     ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, HistoryLog history, NpgsqlDataSource db, HealthFile healthFile, HealthProbe probe, GuardTiming timing,
-    DockerAccess docker, ImportFiles import, ActionRunner actions, MachineSnapshot machine, AuditStore audit, IHostApplicationLifetime lifetime, TimeProvider time, CatalogFile catalog, ILogger<DeployDesk> log)
+    DockerAccess docker, ImportFiles import, ActionRunner actions, MachineSnapshot machine, AuditStore audit, IHostApplicationLifetime lifetime, TimeProvider time, ILogger<DeployDesk> log)
 {
     public const string StartEvent = "deploy.start", AcceptedEvent = "deploy.accepted", OkEvent = "deploy.ok", FailedEvent = "deploy.failed", RolledBackEvent = "deploy.rolled_back", RollbackFailedEvent = "deploy.rollback_failed";
     public static readonly TimeSpan GuardedGap = TimeSpan.FromMinutes(20), AfterWayBack = TimeSpan.FromMinutes(60);
@@ -30,9 +30,6 @@ public sealed partial class DeployDesk(
 
     [GeneratedRegex(@"^[0-9a-f]{32}\z")] private static partial Regex JobPattern();
     [GeneratedRegex(@"[^A-Za-z0-9._:/@+-]")] private static partial Regex Unsafe();
-
-    /// <summary>The named networks the catalog lets this stack own (<c>owns_networks</c> of its entry); none for a stack that is not an app of the catalog.</summary>
-    private IEnumerable<string> OwnNetworksOf(string stack) => catalog.Read().InstallOf(stack)?.OwnsNetworks ?? [];
 
     private enum Mode { Plain, Guarded, Rollback }
 
@@ -156,11 +153,11 @@ public sealed partial class DeployDesk(
         var config = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct);
         if (config.Code is "unavailable" or "timeout") return (null, null, ComposeFailure(config));
         if (!config.Ok) return (null, null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file."));
-        IReadOnlyList<StackException> grants;
-        await using (var tx = await SqlTx.BeginAsync(db, ct)) grants = await exceptions.GrantsAsync(tx, stack, ct);
+        IReadOnlyList<StackException> grants; IReadOnlyList<string> own;
+        await using (var tx = await SqlTx.BeginAsync(db, ct)) { grants = await exceptions.GrantsAsync(tx, stack, ct); own = await stacks.OwnNetworksAsync(tx, stack, ct); }
         try
         {
-            var check = ComposeCheck.Run(config.Output, ComposeContext.For(stack, Protected, grants, OwnNetworksOf(stack)));
+            var check = ComposeCheck.Run(config.Output, ComposeContext.For(stack, Protected, grants, own));
             return (new CheckResult([.. words, .. check.Refusals], check.Warnings, check.Allowed), ComposeCheck.Images(config.Output), null);
         }
         catch (System.Text.Json.JsonException) { return (null, null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file.")); }
