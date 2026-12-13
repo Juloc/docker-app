@@ -18,6 +18,8 @@ public sealed class CoreRequests(IConfiguration configuration, TimeProvider time
 {
     public const string ActivityFile = "julos-activity.json";
     private const int MaxBytes = 4096;
+    /// <summary>What <see cref="Ask"/> says: <c>asked</c> (written now), <c>already_asked</c>, <c>bad_value</c> (a name or word the contract does not allow) or <c>no_request_folder</c>.</summary>
+    public const string Asked = "asked";
     public static readonly string[] States = ["queued", "watching", "good", "put_back", "needs_person", "refused"];
 
     public string Directory => configuration["DOCKER_CORE_REQUESTS"] is { Length: > 0 } d ? d : Path.Combine(configuration["BASE_DATA"] is { Length: > 0 } b ? b : "data", "core-requests");
@@ -28,40 +30,26 @@ public sealed class CoreRequests(IConfiguration configuration, TimeProvider time
     private static bool Plain(string text, int max) => text.Length is > 0 && text.Length <= max && text.All(ch => ch is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '.' or '-' or '_' or '+' or ':' or ' ');
 
     /// <summary>
-    /// Asks for the update of a core stack: <c>true</c> when the request was written now, <c>false</c> when one stands already (it is not asked twice) or the folder cannot be written (the caller says which through <see cref="Writable"/>).
+    /// Asks for the update of a core stack: <see cref="Asked"/> when the request was written now, else why not: <c>bad_value</c>, <c>already_asked</c> (one stands already, it is not asked twice) or <c>no_request_folder</c>.
     /// </summary>
-    public bool Ask(string stack, string from, string to, string by)
+    public string Ask(string stack, string from, string to, string by)
     {
-        if (!StackNames.IsValid(stack) || !Plain(from, 60) || !Plain(to, 60) || by is not ("window" or "person")) return false;
+        if (!StackNames.IsValid(stack) || !Plain(from, 60) || !Plain(to, 60) || by is not ("window" or "person")) return "bad_value";
         try
         {
             System.IO.Directory.CreateDirectory(Directory);
             var path = RequestPath(stack);
-            if (File.Exists(path)) return false;
+            if (File.Exists(path)) return "already_asked";
             var temp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
             File.WriteAllText(temp, JsonSerializer.Serialize(new { v = 1, command = "core.update", stack, from, to, asked_at = time.GetUtcNow().UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ"), by }));
             File.Move(temp, path);
-            return true;
+            return Asked;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             log.LogWarning("A request for the core program could not be written: {Reason}", e.GetType().Name);
-            return false;
+            return "no_request_folder";
         }
-    }
-
-    /// <summary>Whether the folder can be written (a request can be made at all).</summary>
-    public bool Writable()
-    {
-        try
-        {
-            System.IO.Directory.CreateDirectory(Directory);
-            var probe = Path.Combine(Directory, ".probe-" + Guid.NewGuid().ToString("N")[..8]);
-            File.WriteAllText(probe, "");
-            File.Delete(probe);
-            return true;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     private static JsonDocument? Open(string path)
@@ -88,7 +76,7 @@ public sealed class CoreRequests(IConfiguration configuration, TimeProvider time
         using var request = Open(RequestPath(stack));
         if (request is null || At(request.RootElement, "asked_at") is not { } asked) return null;
         using var result = Open(ResultPath(stack));
-        if (result is not null && At(result.RootElement, "at") is { } answered && answered >= asked
+        if (result is not null && At(result.RootElement, "at") is { } answered && answered > asked
             && result.RootElement.TryGetProperty("state", out var s) && s.ValueKind == JsonValueKind.String && s.GetString() is { } state && States.Contains(state))
             return new CoreAsk(asked, state, answered);
         return new CoreAsk(asked, null, null);

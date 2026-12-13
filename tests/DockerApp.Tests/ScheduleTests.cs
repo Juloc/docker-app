@@ -145,6 +145,28 @@ public class ScheduleTests
     }
 
     [Fact]
+    public async Task A_tick_that_waited_for_a_hand_run_does_not_run_the_schedule_again_and_a_pause_made_meanwhile_is_kept()
+    {
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
+        var desk = kit.App.Services.GetRequiredService<ScheduleDesk>();
+        var id = await MakeAsync(kit, owner.Token, "Tidy", kind: "cleanup_images", freq: "daily");
+        await kit.ScalarAsync($"update schedules set next_run_at = now() - interval '5 minutes' where id = '{id}'");
+
+        // the tick chose the schedule as due, then waited while a run by hand went through; the hand run moved the next run on
+        Assert.NotNull(await desk.RunAsync(id, byHand: true, TestContext.Current.CancellationToken));
+        Assert.Null(await desk.RunAsync(id, byHand: false, TestContext.Current.CancellationToken));
+        Assert.Equal(1L, await kit.ScalarAsync("select count(*) from schedule_runs"));
+
+        // and a pause that came while it waited
+        await kit.ScalarAsync($"update schedules set next_run_at = now() - interval '5 minutes', paused = true where id = '{id}'");
+        Assert.Null(await desk.RunAsync(id, byHand: false, TestContext.Current.CancellationToken));
+        Assert.Equal(1L, await kit.ScalarAsync("select count(*) from schedule_runs"));
+    }
+
+    [Fact]
     public async Task A_run_that_is_late_by_more_than_an_hour_is_skipped_a_paused_schedule_never_runs_and_a_next_run_is_made_when_there_is_none()
     {
         await using var engine = new FakeEngine();

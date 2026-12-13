@@ -125,7 +125,7 @@ public sealed class DeleteSchedule(ScheduleStore store) : Service<Guid, None>
     protected override async ValueTask<Result<None>> Run(Call<Guid> c) => await store.DeleteAsync(c.Tx, c.In, c.Ct) ? default(None) : Error.NotFound();
 }
 
-/// <summary>Runs a schedule now, once, as it would run at its time (its job, its guard, its history line "Zeitplan name"); the answer is the run, which the schedule's page shows. It does not change the next run.</summary>
+/// <summary>Runs a schedule now, once, as it would run at its time (its job, its guard, its history line "Zeitplan name"); the answer is the run, which the schedule's page shows. When it ends, the next run is worked out from that moment, so the day's run is not made a second time.</summary>
 [Tool]
 public sealed class RunSchedule(ScheduleDesk desk) : Service<Guid, ScheduleStarted>
 {

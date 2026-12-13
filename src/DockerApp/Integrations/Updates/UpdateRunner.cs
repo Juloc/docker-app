@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using Base.Data;
 using Base.Service;
 using Base.Web;
 using Base.Web.Settings;
@@ -7,6 +8,7 @@ using DockerApp.Actions;
 using DockerApp.Machine;
 using DockerApp.Stacks;
 using DockerApp.History;
+using Npgsql;
 
 namespace DockerApp.Updates;
 
@@ -14,9 +16,9 @@ namespace DockerApp.Updates;
 /// Runs updates, for a person's click and for the window (slice 6, decision 74): a run is one stack after the other, each by <see cref="UpdateDesk"/>, kept in memory for an hour for its page; one run at a time. <see cref="TickAsync"/> is the window's whole
 /// mind, called by the worker every minute: it makes the check when the setting's hours are over, and when the window is open (the days, the start hour and the length of the settings, in the installation's time zone) it runs every stack that has something
 /// ready, once, then asks for ONE core update a night (decision 63): never while JulOS is in use or does not say that it is not (no word counts as in use), and not again on a day it already decided. A stack whose update failed and was taken back is held
-/// for three days (<see cref="UpdateStore"/>), a code that did nothing (<see cref="UpdateRules.Transient"/>) is tried again ten minutes later.
+/// for three days (<see cref="UpdateStore"/>; for a core stack the mark is written when the core program answers <c>put_back</c>, <c>needs_person</c> or <c>refused</c>), a code that did nothing (<see cref="UpdateRules.Transient"/>) is tried again ten minutes later.
 /// </summary>
-public sealed class UpdateRunner(UpdateDesk desk, UpdateScanner scanner, CoreRequests core, SettingsStore settings, Zones zones, JobHistory history, LiveHub hub, TimeProvider time, ILogger<UpdateRunner> log, IHostApplicationLifetime lifetime)
+public sealed class UpdateRunner(UpdateDesk desk, UpdateScanner scanner, UpdateStore store, NpgsqlDataSource db, CoreRequests core, SettingsStore settings, Zones zones, JobHistory history, LiveHub hub, TimeProvider time, ILogger<UpdateRunner> log, IHostApplicationLifetime lifetime)
 {
     private const int KeepRuns = 10, MaxStacks = 50;
     private static readonly TimeSpan KeepFor = TimeSpan.FromHours(1), RetryAfter = TimeSpan.FromMinutes(10);
@@ -152,8 +154,7 @@ public sealed class UpdateRunner(UpdateDesk desk, UpdateScanner scanner, CoreReq
         if (Running is not null) return (null, null);
         if (scanner.Due(1)) await scanner.ScanAsync(false, ct);
 
-        var failures = scanner.Failures;
-        bool Held(UpdateCandidate c) => failures.Any(f => f.Stack == c.Stack && f.Target.Contains(c.NewRef, StringComparison.Ordinal) && UpdateRules.Held(f.FailedAt, now));
+        bool Held(UpdateCandidate c) => UpdateRules.Held(scanner.Failures, c, now);
 
         var candidates = scanner.Current.Candidates;
         var due = candidates.Where(c => !c.Core).Select(c => c.Stack).Distinct(StringComparer.Ordinal)
@@ -169,9 +170,15 @@ public sealed class UpdateRunner(UpdateDesk desk, UpdateScanner scanner, CoreReq
     /// <summary>One core update a night: the stacks with a request that is answered are settled first; then, once for each day of the window, JulOS's use decides.</summary>
     private async Task<string?> CoreAsync(DateOnly day, IReadOnlyList<UpdateCandidate> candidates, Func<UpdateCandidate, bool> held, DateTimeOffset now)
     {
-        foreach (var stack in candidates.Where(c => c.Core).Select(c => c.Stack).Distinct()) core.Settle(stack, core.Of(stack));
+        foreach (var stack in candidates.Where(c => c.Core).Select(c => c.Stack).Distinct())
+        {
+            var answer = core.Of(stack);
+            // an answer that is not "good" holds the target like a failed update of an ordinary stack, or the next night would ask for it again
+            if (answer?.State is "put_back" or "needs_person" or "refused" && !await MarkAsync(stack, candidates, answer.State, now)) continue;
+            core.Settle(stack, answer);
+        }
         if (_coreDay == day) return null;
-        var next = candidates.Where(c => c is { Core: true, AutoUpdate: true, MayRunFrom: null } && !held(c) && core.Of(c.Stack) is null).OrderBy(c => c.Stack, StringComparer.Ordinal).FirstOrDefault();
+        var next = candidates.Where(c => c is { Core: true, AutoUpdate: true, Major: false, MayRunFrom: null } && !held(c) && core.Of(c.Stack) is null).OrderBy(c => c.Stack, StringComparer.Ordinal).FirstOrDefault();
         if (next is null) return null;
         _coreDay = day;
         var line = await history.BeginAsync(UpdateDesk.Window, "update.core_request", next.Stack, next.From + " -> " + next.To);
@@ -182,7 +189,25 @@ public sealed class UpdateRunner(UpdateDesk desk, UpdateScanner scanner, CoreReq
             return null;
         }
         var asked = core.Ask(next.Stack, next.From, next.To, "window");
-        await history.EndAsync(line, asked ? "asked" : core.Writable() ? "already_asked" : "no_request_folder");
-        return asked ? next.Stack : null;
+        await history.EndAsync(line, asked);
+        return asked == CoreRequests.Asked ? next.Stack : null;
+    }
+
+    /// <summary>Writes the mark of a core stack's answer for every candidate of the stack and shows it to the scanner; false when the database did not take it (the request then stays, and the next look tries again).</summary>
+    private async Task<bool> MarkAsync(string stack, IReadOnlyList<UpdateCandidate> candidates, string state, DateTimeOffset now)
+    {
+        try
+        {
+            await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);
+            foreach (var c in candidates.Where(c => c.Core && c.Stack == stack)) await store.MarkAsync(tx, stack, c.NewRef.Length > 400 ? c.NewRef[..400] : c.NewRef, state, now, CancellationToken.None);
+            scanner.SetFailures(await store.FailuresAsync(tx, CancellationToken.None));
+            await tx.CommitAsync(CancellationToken.None);
+            return true;
+        }
+        catch (Exception e) when (e is NpgsqlException or InvalidOperationException)
+        {
+            log.LogError(e, "The mark of a core update could not be written");
+            return false;
+        }
     }
 }

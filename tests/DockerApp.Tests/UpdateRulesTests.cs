@@ -110,6 +110,19 @@ public class UpdateRulesTests
         Assert.False(UpdateRules.JulosInUse(new JulosActivity(0, now.AddMinutes(-1)), now));
     }
 
+    private static UpdateCandidate Cand(string stack, string newRef) => new(stack, "family", "web", "x", newRef, "1", "2", "registry", "minor", null, null, null, false, true, false, true);
+
+    [Fact]
+    public void A_mark_names_an_image_exactly_and_a_mark_of_the_old_joined_form_names_each_of_its_images()
+    {
+        var now = DateTimeOffset.UnixEpoch.AddDays(10);
+        var mark = new UpdateFailure("demo", "registry.example.com/a:1.2;registry.example.com/b:2", "rolled_back", now.AddDays(-1));
+        Assert.True(UpdateRules.Held([mark], Cand("demo", "registry.example.com/b:2"), now));
+        Assert.False(UpdateRules.Held([mark], Cand("demo", "registry.example.com/a:1"), now));                         // a part of a name is no match
+        Assert.False(UpdateRules.Held([mark], Cand("other", "registry.example.com/b:2"), now));
+        Assert.False(UpdateRules.Held([mark], Cand("demo", "registry.example.com/b:2"), now.AddDays(5)));
+    }
+
     [Fact]
     public void A_failure_holds_for_three_days_and_some_codes_are_transient()
     {

@@ -160,6 +160,37 @@ public class UpdateDeskTests
         // a person's click is not held by the mark: it is asked of the desk the same way (the hold is the runner's)
         Assert.False(UpdateRules.Held(rig.Scanner.Failures[0].FailedAt.AddDays(-4), DateTimeOffset.UtcNow));
         Assert.True(UpdateRules.Held(rig.Scanner.Failures[0].FailedAt, DateTimeOffset.UtcNow));
+        Assert.Equal(New, rig.Scanner.Failures[0].Target);                                           // one mark for each new image
+        // the window, and so a schedule that updates the stack, leaves the held target alone
+        var calls = rig.Compose.Commands().Length;
+        Assert.Equal("nothing_to_do", (await rig.RunAsync(window: true)).Code);
+        Assert.Equal(calls, rig.Compose.Commands().Length);
+    }
+
+    [Fact]
+    public async Task A_database_stack_stopped_for_its_copy_is_started_again_when_the_copy_breaks_off_with_an_exception()
+    {
+        await using var rig = await StartAsync();
+        await rig.Scanner.ScanAsync(true, default);
+        rig.Compose.Config(Rendered(New));
+        // the row of the copy cannot be written (the history line's own failures are caught, this one is not): the exception comes out of the copy loop, after the stop
+        await rig.Db.ExecAsync("create function fail_copy_line() returns trigger language plpgsql as $$ begin raise exception 'test: no copy row'; end $$", default);
+        await rig.Db.ExecAsync("create trigger fail_copy_line before insert on copies for each row execute function fail_copy_line()", default);
+        try
+        {
+            var outcome = await rig.RunAsync(window: true);
+            Assert.Equal("failed", outcome.Code);
+            Assert.True(outcome.Transient);                                                          // nothing was changed: the window tries again later, no mark
+            var writes = rig.Engine.Writes();
+            Assert.True(Array.FindIndex(writes, w => w.Contains("/stop")) is var stop and >= 0 && Array.FindLastIndex(writes, w => w.EndsWith("/start")) > stop, string.Join(" ", writes));
+            Assert.Equal("failed", await rig.ScalarAsync("select result from history where action = 'update.run'"));
+            Assert.Equal("0", await rig.ScalarAsync("select count(*) from update_failures"));
+        }
+        finally
+        {
+            await rig.Db.ExecAsync("drop trigger fail_copy_line on copies", default);
+            await rig.Db.ExecAsync("drop function fail_copy_line()", default);
+        }
     }
 
     [Fact]

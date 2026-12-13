@@ -63,7 +63,7 @@ public static class ScheduleRules
     public static DateTimeOffset Instant(DateOnly date, int hour, int minute, TimeZoneInfo zone)
     {
         var wall = date.ToDateTime(new TimeOnly(hour, minute), DateTimeKind.Unspecified);
-        while (zone.IsInvalidTime(wall)) wall = wall.AddMinutes(30);
+        while (zone.IsInvalidTime(wall)) wall = wall.AddMinutes(1);
         var offset = zone.IsAmbiguousTime(wall) ? zone.GetAmbiguousTimeOffsets(wall).Max() : zone.GetUtcOffset(wall);
         return new DateTimeOffset(wall, offset).ToUniversalTime();
     }

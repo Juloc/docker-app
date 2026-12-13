@@ -35,7 +35,7 @@ public sealed class ReadUpdates(UpdateScanner scanner, UpdateStore store, CoreRe
 
     public static UpdateRow Row(UpdateCandidate c, IReadOnlyList<UpdateFailure> failures, DateTimeOffset now, CoreRequests core)
     {
-        var failed = failures.FirstOrDefault(f => f.Stack == c.Stack && f.Target.Contains(c.NewRef, StringComparison.Ordinal));
+        var failed = failures.FirstOrDefault(f => UpdateRules.Marked(f, c));
         if (c.Core) return new UpdateRow(c, failed is not null ? "failed" : "core", failed?.Result, core.Of(c.Stack));
         if (!c.Rewritable) return new UpdateRow(c, "manual", null, null);
         if (c.MayRunFrom is not null) return new UpdateRow(c, "waiting", null, null);

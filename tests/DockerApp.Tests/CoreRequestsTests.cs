@@ -20,8 +20,8 @@ public class CoreRequestsTests : IDisposable
     public void A_request_is_written_once_and_names_only_the_stack_and_the_versions()
     {
         var c = Make();
-        Assert.True(c.Ask("caddy", "1.0.0", "1.1.0", "window"));
-        Assert.False(c.Ask("caddy", "1.0.0", "1.1.0", "window"));
+        Assert.Equal(CoreRequests.Asked, c.Ask("caddy", "1.0.0", "1.1.0", "window"));
+        Assert.Equal("already_asked", c.Ask("caddy", "1.0.0", "1.1.0", "window"));
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(_dir, "update-caddy.request.json")));
         Assert.Equal(["asked_at", "by", "command", "from", "stack", "to", "v"], doc.RootElement.EnumerateObject().Select(p => p.Name).Order().ToArray());
         Assert.Equal("core.update", doc.RootElement.GetProperty("command").GetString());
@@ -31,9 +31,9 @@ public class CoreRequestsTests : IDisposable
     public void A_name_or_a_version_that_is_not_plain_is_not_written()
     {
         var c = Make();
-        Assert.False(c.Ask("../x", "1", "2", "window"));
-        Assert.False(c.Ask("caddy", "1; rm -rf /", "2", "window"));
-        Assert.False(c.Ask("caddy", "1", "2", "robot"));
+        Assert.Equal("bad_value", c.Ask("../x", "1", "2", "window"));
+        Assert.Equal("bad_value", c.Ask("caddy", "1; rm -rf /", "2", "window"));
+        Assert.Equal("bad_value", c.Ask("caddy", "1", "2", "robot"));
         Assert.Empty(Directory.GetFiles(_dir));
     }
 
@@ -44,6 +44,8 @@ public class CoreRequestsTests : IDisposable
         c.Ask("caddy", "1", "2", "window");
         File.WriteAllText(Path.Combine(_dir, "update-caddy.result.json"), "{\"v\":1,\"state\":\"good\",\"at\":\"2026-12-07T02:00:00Z\"}");
         Assert.Null(c.Of("caddy")!.State);
+        File.WriteAllText(Path.Combine(_dir, "update-caddy.result.json"), "{\"v\":1,\"state\":\"good\",\"at\":\"2026-12-07T03:00:00Z\"}");   // the very moment of the request is not later
+        Assert.Null(c.Of("caddy")!.State);
         File.WriteAllText(Path.Combine(_dir, "update-caddy.result.json"), "{\"v\":1,\"state\":\"watching\",\"at\":\"2026-12-07T03:05:00Z\"}");
         var ask = c.Of("caddy");
         Assert.Equal("watching", ask!.State);
@@ -52,7 +54,13 @@ public class CoreRequestsTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, "update-caddy.result.json"), "{\"v\":1,\"state\":\"good\",\"at\":\"2026-12-07T03:10:00Z\"}");
         c.Settle("caddy", c.Of("caddy"));
         Assert.Null(c.Of("caddy"));
-        Assert.True(c.Ask("caddy", "2", "3", "window"));
+        Assert.Equal(CoreRequests.Asked, c.Ask("caddy", "2", "3", "window"));
+    }
+
+    [Fact]
+    public void A_stack_name_with_an_underscore_is_asked_for_as_the_stack_names_allow_it()
+    {
+        Assert.Equal(CoreRequests.Asked, Make().Ask("core_db", "1", "2", "window"));
     }
 
     [Fact]

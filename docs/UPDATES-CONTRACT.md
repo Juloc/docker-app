@@ -12,7 +12,7 @@ Written by the docker app once, atomically (a temporary file, then a rename), ne
 {"v":1,"command":"core.update","stack":"caddy","from":"1.2.0","to":"1.3.0","asked_at":"2026-12-08T03:04:05Z","by":"window"}
 ```
 
-It names the stack and the two versions as words for people and nothing to run: the core program decides itself what an update of that stack is (its own files, its own guard). `by` is `window`. Names are `[a-z0-9-]`, versions `[A-Za-z0-9.+:_ -]`, at most 60 characters. The docker app asks for at most one core stack a night.
+It names the stack and the two versions as words for people and nothing to run: the core program decides itself what an update of that stack is (its own files, its own guard). `by` is `window`. Names are `[a-z0-9_-]`, versions `[A-Za-z0-9.+:_ -]`, at most 60 characters. The docker app asks for at most one core stack a night.
 
 ## The answer: `update-<stack>.result.json`
 
@@ -32,7 +32,7 @@ Written by JulOS at least every minute while it runs:
 {"v":1,"active_sessions":0,"at":"2026-12-08T03:04:30Z"}
 ```
 
-`active_sessions` is how many people are signed in and active. The rule (`UpdateRules.JulosInUse`, tested): a core update is asked only when the word is **younger than 10 minutes and says 0**. No file, a broken file, an old word, a word from the future or a number above 0 means "in use": the update waits for the next night of the window. The docker app writes a history line `update.core_request` with the result `asked`, `julos_in_use`, `already_asked` or `no_request_folder`.
+`active_sessions` is how many people are signed in and active. The rule (`UpdateRules.JulosInUse`, tested): a core update is asked only when the word is **younger than 10 minutes and says 0**. No file, a broken file, an old word, a word from the future or a number above 0 means "in use": the update waits for the next night of the window. The docker app writes a history line `update.core_request` with the result `asked`, `julos_in_use`, `already_asked`, `bad_value` or `no_request_folder`.
 
 ## What each side owes
 
