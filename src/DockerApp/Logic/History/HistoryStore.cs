@@ -31,9 +31,9 @@ public sealed class HistoryStore
             select h.id, h.at, h.who_kind, h.who_id, h.chat, h.action, h.stack, h.target, h.result, h.copy_id, h.undo_state, c.size_bytes, c.id, c.removed_at, h.times, t.id
             from history h left join copies c on c.id = h.copy_id left join terminal_sessions t on t.id = h.terminal_id
             where ($1::timestamptz is null or (h.at, h.id) < ($1::timestamptz, $6::bigint)) and ($2::text is null or h.stack = $2)
-              and ($3 = 'all' or ($3 = 'actions' and h.who_kind <> 'docker') or ($3 = 'errors' and h.result = any($4)))
+              and ($3 = 'all' or ($3 = 'actions' and h.who_kind <> 'docker') or ($3 = 'errors' and (h.result = any($4) or h.result like 'failed:%' or (h.result = 'running' and h.at < $7))))
             order by h.at desc, h.id desc limit $5
-            """, Read, ct, after?.At, input.Stack, filter, HistoryRules.Failures, limit + 1, after?.Id);
+            """, Read, ct, after?.At, input.Stack, filter, HistoryRules.Failures, limit + 1, after?.Id, DateTimeOffset.UtcNow - HistoryRules.StaleAfter);
         var more = rows.Count > limit;
         var lines = more ? rows[..limit] : rows;
         return new HistoryPageView(lines, more ? Encode(lines[^1]) : null, filter, input.Stack);

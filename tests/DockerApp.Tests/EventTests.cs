@@ -431,4 +431,43 @@ public class EventTests
         Assert.Contains("Waiting now: 1", settings);
         Assert.Contains("not connected to the hub for messages", settings);
     }
+
+    [Fact]
+    public async Task The_errors_filter_lists_deploy_failures_and_a_line_that_ran_for_too_long()
+    {
+        await using var fake = new FakeEngine();
+        await using var kit = await StartAsync(fake);
+        var admin = await kit.AddPersonAsync("Test Admin", "admin");
+        await kit.ScalarAsync("insert into history (at, who_kind, who_id, action, stack, target, result) values (now(), 'person', 'x', 'stack.update', 'deploy-bad', null, 'failed:no_file'), (now(), 'person', 'x', 'stack.update', 'old-running', null, 'running'), (now(), 'person', 'x', 'stack.update', 'fresh-running', null, 'running'), (now(), 'person', 'x', 'stack.update', 'fine-one', null, 'ok')");
+        await kit.ScalarAsync("update history set at = now() - interval '3 hours' where stack = 'old-running'");
+        var errors = await BodyAsync(kit, "/history?f=errors", admin.Token);
+        Assert.Contains("deploy-bad", errors);
+        Assert.Contains("old-running", errors);
+        Assert.DoesNotContain("fresh-running", errors);
+        Assert.DoesNotContain("fine-one", errors);
+    }
+
+    [Fact]
+    public void Every_word_of_a_refusal_except_ok_counts_as_a_failure_in_the_history()
+    {
+        foreach (var code in new[] { "protected", "not_found", "busy", "unreachable", "timeout", "cancelled", "refused", "bad_answer", "api_too_old", "unhealthy", "failed", "self_unknown", "self_stop", "confirm_core", "confirm_down", "confirm_forget",
+            "container_running", "in_use", "predefined", "name_taken", "not_running", "disk_full", "no_backup_dir", "copy_failed", "restore_failed", "exists", "expired", "no_tag", "bad_value" })
+            if (DockerApp.Actions.ActionPlan.Word(code) == code) Assert.Contains(code, DockerApp.History.HistoryRules.Failures);
+        Assert.Equal("danger", DockerApp.History.HistoryRules.State("name_taken", T0, T0));
+        Assert.Equal("danger", DockerApp.History.HistoryRules.State("predefined", T0, T0));
+    }
+
+    [Fact]
+    public async Task A_failed_update_is_still_listed_when_many_newer_events_wait()
+    {
+        await using var fake = new FakeEngine();
+        await using var kit = await StartAsync(fake);
+        await kit.ScalarAsync("insert into history (at, who_kind, who_id, action, stack, target, result) select now() - make_interval(secs => n), 'docker', 'docker', 'event.crash', 'demo', 'demo-web-' || n, 'ok' from generate_series(1, 201) n");
+        await kit.ScalarAsync("insert into update_failures (stack, target, result, failed_at) values ('shop', 'registry.example.com/shop/api:9', 'rolled_back', now() - interval '1 day')");
+        var db = kit.App.Services.GetRequiredService<NpgsqlDataSource>();
+        await using var sql = new SqlScope(db);
+        var needs = await kit.App.Services.GetRequiredService<EventStore>().NeedsAsync(sql, DateTimeOffset.UtcNow, TestContext.Current.CancellationToken);
+        Assert.Equal(100, needs.Events.Count);
+        Assert.Equal("shop", Assert.Single(needs.Updates).Stack);
+    }
 }
