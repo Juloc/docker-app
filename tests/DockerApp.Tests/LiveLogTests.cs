@@ -179,4 +179,21 @@ public class LiveLogTests
         Assert.All(lines, l => Assert.Matches(@"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$", l.GetProperty("at").GetString()));      // the moment of the line (base decision 448): each person's page writes it in their zone
         Assert.False(trusted.Reader.TryRead(out _));                                  // what a person who may read protected logs gets goes to their own topic only
     }
+
+    [Fact]
+    public async Task A_merged_log_with_one_container_that_is_busy_is_busy_as_a_whole_not_a_log_with_a_part_missing()
+    {
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine);
+        await LookAsync(kit);
+        var ct = TestContext.Current.CancellationToken;
+        var feed = kit.App.Services.GetRequiredService<LogFeed>();
+        var access = kit.App.Services.GetRequiredService<DockerApp.Docker.DockerAccess>();
+        Assert.Null((await feed.MergedAsync(["demo-web-1"], false, ct)).Error);                          // read and kept for a moment
+        for (var lines = 1; lines <= 19; lines++) Assert.True((await access.LogsAsync("demo-web-1", lines, false, ct)).Ok);   // the 20 reads of the window are used
+        var view = await feed.MergedAsync(["demo-web-1", "demo-db-1"], false, ct);                       // the first is kept, the second is busy
+        Assert.Equal("busy", view.Error);
+        Assert.Empty(view.Lines);
+        Assert.Null((await feed.MergedAsync(["demo-web-1", "nope"], false, ct)).Error);                  // a container that is gone is still just left out
+    }
 }

@@ -59,11 +59,14 @@ public sealed class LogFeed(DockerAccess docker, LiveHub hub, TimeProvider time,
 
     /// <summary>
     /// The last lines of several containers as one log (decision 90): each is asked once and merged by time (<see cref="LogMerge"/>), nothing is followed, so it takes none of the two followers. A container Docker will not give
-    /// (gone, protected for this person) is left out; when none can be read the answer is the first one's code.
+    /// (gone, protected for this person) is left out; when none can be read the answer is the first one's code, and any other failure (busy) is the answer for the whole view.
     /// </summary>
     public async Task<LogsView> MergedAsync(IReadOnlyList<string> names, bool trusted, CancellationToken ct)
     {
         var answers = await Task.WhenAll(names.Select(async n => (Name: n, Answer: await docker.LogsAsync(n, First, trusted, ct))));
+        // a container that is gone or protected is left out; any other failure (busy above all: the log reads are limited) is not a missing container, so the view says so instead of showing a log with a part silently missing
+        if (answers.Where(a => !a.Answer.Ok && a.Answer.Code is not ("not_found" or "protected")).Select(a => a.Answer.Code).FirstOrDefault() is { } failure)
+            return new LogsView(failure, [], false);
         var read = answers.Where(a => a.Answer.Ok).ToList();
         if (read.Count == 0) return new LogsView(answers.Length == 0 ? "not_found" : answers[0].Answer.Code, [], false);
         return new LogsView(null, LogMerge.Merge(read.Select(a => (a.Name, a.Answer.Value!.Lines))), false);
