@@ -240,6 +240,10 @@ public class CopyTests
         Assert.Equal("ok", (await WaitAsync(kit, restore.Value.Job)).Outcome);
         Assert.True(engine.HasVolume("orphan"));
         Assert.Contains(engine.Made, h => h.Cmd[2].Contains("sha256sum -c", StringComparison.Ordinal) && h.Cmd[2].Contains("tar xzf", StringComparison.Ordinal));
+        var checker = engine.Made.Last(h => h.Cmd[2].Contains("tar xzf", StringComparison.Ordinal));
+        Assert.Contains("echo \"$1  /backup/$0\" | sha256sum -c -", checker.Cmd[2]);               // the fingerprint of the row is checked, not the side file alone (STORAGE-4)
+        Assert.Equal((string)(await kit.ScalarAsync("select sha256 from copies where id = '" + copy + "'"))!, checker.Cmd[^1]);
+        Assert.DoesNotContain(".sha256", checker.Cmd[2]);
         Assert.Equal("done", await kit.ScalarAsync("select undo_state from history where action = 'volume.delete'"));
 
         // the volume is there again: a second restore touches nothing
@@ -259,6 +263,24 @@ public class CopyTests
         Assert.Equal(0, await Service<StorageDesk>(kit).RemoveExpiredAsync(TestContext.Current.CancellationToken));
         var late = await RunAsync(kit, owner.Token, Service<RestoreVolumeCopy>(kit), second);
         Assert.Equal("expired", (await WaitAsync(kit, late.Value.Job)).Outcome);
+    }
+
+    [Fact]
+    public async Task A_copy_without_a_fingerprint_in_its_row_is_not_restored()
+    {
+        using var folder = new Folder();
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine, folder);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+        var copy = (await DeleteAsync(kit, owner.Token, "orphan", copy: true)).CopyId!.Value;
+        await kit.ScalarAsync("update copies set sha256 = null");
+        engine.Clear();
+
+        var restore = await RunAsync(kit, owner.Token, Service<RestoreVolumeCopy>(kit), copy);
+        Assert.Equal("restore_failed", (await WaitAsync(kit, restore.Value.Job)).Outcome);
+        Assert.False(engine.HasVolume("orphan"));
+        Assert.DoesNotContain(engine.Made, h => h.Cmd[2].Contains("tar xzf", StringComparison.Ordinal));
     }
 
     [Fact]

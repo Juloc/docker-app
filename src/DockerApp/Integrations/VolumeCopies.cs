@@ -88,12 +88,13 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
         if (Dir is not { } dir || await HostDirAsync(ct) is not { } host) return "no_backup_dir";
         var file = System.IO.Path.GetFileName(copy.Path);
         if (!CopyRules.IsCopyFile(file) || System.IO.Path.GetDirectoryName(copy.Path) != dir || !File.Exists(copy.Path) || !File.Exists(copy.Path + ".sha256")) return "restore_failed";
+        if (copy.Sha256 is not { Length: 64 } expected) return "restore_failed";                // the fingerprint of the row decides, never the side file alone (STORAGE-4)
         var exists = await docker.VolumeExistsAsync(copy.Target, ct);
         if (!exists.Ok) return exists.Code;
         if (exists.Value) return "exists";
         var made = await docker.CreateVolumeAsync(copy.Target, ct);
         if (!made.Ok) return made.Code;
-        HelperSpec spec = new(ImageRef, ["sh", "-c", "set -e; cd /backup; sha256sum -c \"$0.sha256\"; tar xzf \"/backup/$0\" -C /vol", file],
+        HelperSpec spec = new(ImageRef, ["sh", "-c", "set -e; echo \"$1  /backup/$0\" | sha256sum -c -; tar xzf \"/backup/$0\" -C /vol", file, expected],
             [new HelperMount("volume", copy.Target, "/vol", false), new HelperMount("bind", host, "/backup", true)]);
         var code = Code(await docker.RunHelperAsync(HelperName(), ImageName, ImageTag, spec, ct));
         if (code == "ok") return "ok";

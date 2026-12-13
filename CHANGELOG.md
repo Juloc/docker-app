@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A restore of a volume copy checks the fingerprint kept in the database, not only the side file next to the archive; a copy without one is refused.
 - Copies of volumes are written readable by their owner only (mode 0600), not by everyone on the machine.
 - Opening the update question without naming a stack leads back to the updates list instead of an error page.
 - Internal: the row menu of the stacks and containers lists is the base's row menu (top layer, phone sheet), and the question dialogs take the base's `ConfirmDialog` with the thing named in the title; the app's own sheet CSS and `NamedConfirm` are gone. Same entries, guards and order.

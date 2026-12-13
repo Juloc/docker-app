@@ -754,7 +754,7 @@ internal sealed class FakeEngine : IAsyncDisposable
             return;
         }
         var backup = h.Mounts.FirstOrDefault(m => m.Target == "/backup").Source;
-        var file = h.Cmd[^1];
+        var file = h.Cmd[3];
         if (HelperFails) code = 1;
         else if (h.Cmd[2].Contains("tar czf", StringComparison.Ordinal)) { File.WriteAllText(System.IO.Path.Combine(backup, file), "made-up archive"); File.WriteAllText(System.IO.Path.Combine(backup, file + ".sha256"), new string('a', 64) + "  " + file + "\n"); }
         else if (!File.Exists(System.IO.Path.Combine(backup, file)) || !File.Exists(System.IO.Path.Combine(backup, file + ".sha256"))) code = 1;
