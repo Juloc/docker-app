@@ -1,11 +1,12 @@
 // <b-desk class="d-desk" data-save="/api/desk">: the windows of the desktop (decision 390, SHELL-03). The server writes the desk and its windows where this device left them and every program as a link; this adds what a link
 // cannot do: a program the host lists (a link with data-frame) opens in a window of the desk, a window moves by its title bar, resizes from its edges and corners, snaps to the left or right half (drag to the edge, or Alt+Shift+Left/Right),
-// goes to the dock (minimise), fills the work area (maximise, double click on the title bar) and closes; the dock shows a dot for every open program; the layout is kept per device (POST /api/desk, debounced). Without this script
+// goes to the taskbar (minimise), fills the work area (maximise, double click on the title bar) and closes; the taskbar (decision 500, D1) shows one icon per app with a dot when it has a window and a short bar when it is in front; a click on
+// the icon of an app with one window brings it to the front or minimises it, with several windows it lists them above the icon (hover shows the list too); the layout is kept per device (POST /api/desk, debounced). Without this script
 // nothing is lost: the links open in their own tab (PAGE-01). Windows are made by cloning the server's template and set with createElement and textContent, never from markup (SEC-05); places are set through the style object, which the
-// policy allows (SEC-02). One window per program, at most MAX windows (on a phone at most PHONE_MAX: the oldest leaves the recents like on Android). The switcher (Switch.js, decision 395) shows the windows as thumbnails and cards by classes
-// of this element and calls the few public methods below; an app that opted in (data-dock, decision 475) may show sub-items as pills in the dock beside its icon, through ONE message listener that takes a message only from that
-// app's own frame and origin (DockFilter.js) and draws text only; a click on a pill goes back to that frame alone, to its exact origin; a frame that moves in the document is loaded again, so no window is ever moved out of the work area.
-import { acceptDock } from './DockFilter.js';
+// policy allows (SEC-02). At most MAX windows (on a phone at most PHONE_MAX: the oldest leaves the recents like on Android). The switcher (Switch.js, decision 395) shows the windows as thumbnails and cards by classes of this element and
+// calls the few public methods below. An app in a window may ask for another window of its own origin or set its title (decision 501, D3) through ONE message listener that takes a message only from that window's own frame and exact origin
+// (DeskOpenFilter.js) and draws text only; a frame that moves in the document is loaded again, so no window is ever moved out of the work area.
+import { acceptOpen, placeAllowed } from './DeskOpenFilter.js';
 
 const MAX = 20;
 const PHONE_MAX = 6;            // the programs a phone keeps alive at once
@@ -15,14 +16,29 @@ const EDGE = 14;                // px from the edge of the work area that snaps 
 const SLOP = 4;                 // px a press must move before it is a drag
 const STEP = 0.05;              // the keys move and resize in steps of 5 % of the work area
 const SAVE_AFTER = 600;         // ms after the last change
-const Z0 = 5;                   // the lowest z-index of a window; the dock and the menu bar stand at 20
+const Z0 = 5;                   // the lowest z-index of a window; the taskbar stands at 20
 const Z1 = 19;
 const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals';
 const EDGES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 const STATES = ['min', 'max', 'left', 'right'];
 
 // an address a program is shown at: absolute, https or http (the policy of the page then decides which origins are framed)
-const web = (href) => { try { const p = new URL(href).protocol; return p === 'https:' || p === 'http:'; } catch { return false; } };
+const web = (href) => { try { const p = new URL(href, location.href).protocol; return p === 'https:' || p === 'http:'; } catch { return false; } };
+// the address for a tab of its own: an address of this server carries ?nodesk=1, so the server does not lead the visit back to the desk (decision 503)
+const apart = (href) => {
+  try {
+    const u = new URL(href, location.href);
+    if (u.origin !== location.origin) return href;
+    u.searchParams.set('nodesk', '1');
+    return u.pathname + u.search + u.hash;
+  } catch { return href; }
+};
+
+// a link's address as an absolute one (a relative address is one of this server)
+const absolute = (href) => { try { return new URL(href, location.href).href; } catch { return href; } };
+
+// case and accents folded, as the server's app search does (AppSearch.Fold)
+const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 const pct = (v) => (Math.round(v * 1000) / 10) + '%';
@@ -30,32 +46,45 @@ const round3 = (v) => Math.round(v * 1000) / 1000;
 
 class BDesk extends HTMLElement {
   #work = null;
-  #name = null;                 // the name of the program in front, in the menu bar
-  #home = '';                   // what it said before a window was in front
   #hint = null;                 // the preview of a snap
   #timer = 0;
   #drag = null;
-  #pills = new Map();           // window -> {group, items, key}: the pills an opted-in app shows in the dock (decision 475)
+  #places = '';                 // the id of the app whose own places open as windows (data-places, decision 502); '' when the desk has none
+  #deskPath = '';               // the path of this desk: it never opens inside a window
+  #list = null;                 // the list of the windows of one app above its icon in the taskbar (.d-wlist)
+  #listFor = '';                // the app id the list shows
+  #hover = 0;                   // timer of the hover that opens or closes the list
+  #lastOpen = new WeakMap();    // window -> the time of its last request for a window (a flood of requests costs nothing more)
 
   get #all() { return [...this.querySelectorAll('.d-work > .d-win')]; }
 
   connectedCallback() {
     this.#work = this.querySelector('.d-work');
-    this.#name = this.querySelector('.d-bar span.d-mb > b');
-    this.#home = this.#name?.textContent ?? '';
     if (!this.#work) return;
     this.addEventListener('click', this.#click);
     this.addEventListener('dblclick', this.#dblclick);
     this.addEventListener('pointerdown', this.#pointerdown, true);
     this.addEventListener('keydown', this.#key);
+    this.addEventListener('pointerover', this.#over);
+    this.addEventListener('toggle', this.#toggled, true);
+    this.addEventListener('input', this.#find);
+    this.addEventListener('pointerout', this.#out);
+    addEventListener('click', this.#outside, true);
     addEventListener('pagehide', this.#leave);
     addEventListener('message', this.#message);
     // a phone keeps few programs alive: what is over the cap (the oldest first, the order the server wrote) is let go
     if (matchMedia(PHONE).matches) for (const win of this.#all.slice(0, Math.max(0, this.#all.length - PHONE_MAX))) win.remove();
     for (const win of this.#all) this.#adopt(win);
+    this.#places = this.dataset.places ?? '';
+    this.#deskPath = this.dataset.deskPath ?? '';
     const front = this.#all.find((w) => w.classList.contains('focus')) ?? this.#all.filter((w) => this.#state(w) !== 'min').at(-1);
     if (front) this.#focus(front, false);
     this.#dock();
+    if (this.#places) {
+      document.addEventListener('click', this.#placeClick);
+      const open = this.dataset.open;
+      if (open) this.#deepLink(open);
+    }
   }
 
   disconnectedCallback() {
@@ -63,9 +92,16 @@ class BDesk extends HTMLElement {
     this.removeEventListener('dblclick', this.#dblclick);
     this.removeEventListener('pointerdown', this.#pointerdown, true);
     this.removeEventListener('keydown', this.#key);
+    this.removeEventListener('pointerover', this.#over);
+    this.removeEventListener('toggle', this.#toggled, true);
+    this.removeEventListener('input', this.#find);
+    this.removeEventListener('pointerout', this.#out);
+    removeEventListener('click', this.#outside, true);
     removeEventListener('pagehide', this.#leave);
     removeEventListener('message', this.#message);
     clearTimeout(this.#timer);
+    clearTimeout(this.#hover);
+    document.removeEventListener('click', this.#placeClick);
   }
 
   // ---- what the switcher may ask (Switch.js) ----
@@ -132,8 +168,6 @@ class BDesk extends HTMLElement {
     frame.title = win.getAttribute('aria-label') ?? '';
     frame.setAttribute('sandbox', SANDBOX);
     frame.referrerPolicy = 'no-referrer';
-    // a frame that loads (the first time, a reload, a link inside it) has none of the pills it showed before; an app that opted in is asked for them again (decision 475)
-    frame.addEventListener('load', () => { this.#unpill(win); this.#hello(win); });
     body.replaceChildren(frame);
     win.classList.add('live');
   }
@@ -156,10 +190,8 @@ class BDesk extends HTMLElement {
     else this.#sync(true);
   }
 
-  // the name in the menu bar, the dots in the dock, and the layout to keep
+  // the taskbar, and the layout to keep
   #sync(save) {
-    const front = this.#all.find((w) => w.classList.contains('focus') && this.#state(w) !== 'min');
-    if (this.#name) this.#name.textContent = front?.getAttribute('aria-label') || this.#home;
     this.#dock();
     if (save) {
       clearTimeout(this.#timer);
@@ -167,170 +199,262 @@ class BDesk extends HTMLElement {
     }
   }
 
-  #dock() {
-    for (const win of [...this.#pills.keys()]) if (!win.isConnected) this.#unpill(win);      // a window that left (closed, or let go on a phone) takes its pills with it
-    const open = new Map(this.#all.map((w) => [w.dataset.app, w]));
-    const items = this.querySelectorAll('.d-dock a.d-dk[data-app]');
-    const seen = new Set();
-    for (const item of items) {
-      const id = item.dataset.app;
-      if (open.has(id)) { item.setAttribute('data-running', ''); seen.add(id); } else item.removeAttribute('data-running');
-      if (item.hasAttribute('data-extra') && !open.has(id)) item.remove();
-    }
-    const room = this.querySelector('.d-dock .d-open');
-    if (!room) return;
-    for (const [id, win] of open) {
-      if (seen.has(id) || !id) continue;
-      // a program that is open and not pinned: its item stands at the end of the dock while the window is open
-      const a = document.createElement('a');
-      a.className = 'd-dk';
-      a.href = win.dataset.href ?? '';
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      const name = win.getAttribute('aria-label') ?? '';
-      a.setAttribute('aria-label', name);
-      a.title = name;
-      a.dataset.app = id;
-      a.setAttribute('data-frame', '');
-      a.setAttribute('data-extra', '');
-      a.setAttribute('data-running', '');
-      const icon = win.querySelector('.d-wbar img');
-      if (icon) a.append(icon.cloneNode(true));
-      room.append(a);
-    }
-    for (const win of this.#pills.keys()) this.#seat(win);
+  // the title of a window: what the app set (decision 501), else the name of the app
+  #titleOf(win) { return win.dataset.title || win.getAttribute('aria-label') || ''; }
+
+  // ---- the taskbar (decision 500, D1) ----
+
+  #windowsOf(id) { return this.#all.filter((w) => w.dataset.app === id); }
+
+  // one icon per app: a dot when it has a window, the short bar when its window is in front, a count when it has several
+  #mark(item, list, front) {
+    if (list.length) item.setAttribute('data-running', ''); else item.removeAttribute('data-running');
+    if (front && front.dataset.app === item.dataset.app) item.setAttribute('data-focused', ''); else item.removeAttribute('data-focused');
+    if (list.length > 1) item.dataset.count = String(list.length); else delete item.dataset.count;
+    const name = item.getAttribute('aria-label') ?? '';
+    item.title = list.length === 1 ? this.#titleOf(list[0]) || name : name;
   }
 
-  // ---- the pills of an app in the dock (decision 475) ----
+  #dock() {
+    const wins = this.#all;
+    const front = wins.find((w) => w.classList.contains('focus') && this.#state(w) !== 'min');
+    const room = this.querySelector('.d-dock .d-open');
+    const seen = new Set();
+    for (const item of this.querySelectorAll('.d-dock a.d-dk[data-app]')) {
+      const list = this.#windowsOf(item.dataset.app);
+      if (item.hasAttribute('data-extra') && !list.length) { item.remove(); continue; }
+      this.#mark(item, list, front);
+      seen.add(item.dataset.app);
+    }
+    if (room) {
+      for (const win of wins) {
+        const id = win.dataset.app;
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        // an app that is open and not pinned: its item stands at the end of the pinned ones while a window is open (the icon is a copy of the window's own, K01: an empty item is never made)
+        const a = document.createElement('a');
+        a.className = 'd-dk';
+        a.href = win.dataset.href ?? '';
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.setAttribute('aria-label', win.getAttribute('aria-label') ?? '');
+        a.dataset.app = id;
+        a.setAttribute('data-frame', '');
+        a.setAttribute('data-extra', '');
+        const icon = win.querySelector('.d-wbar .ico');
+        if (icon) a.append(icon.cloneNode(true)); else a.textContent = Array.from((win.getAttribute('aria-label') ?? '').trim())[0] ?? '';
+        this.#mark(a, this.#windowsOf(id), front);
+        room.append(a);
+      }
+    }
+    this.#closeList();
+  }
+
+  // a click on the icon of an app that has windows: one window comes to the front, or goes to the taskbar when it is in front already; several: their list. False: the app has no window, the link opens one.
+  #taskbar(item) {
+    const id = item.dataset.app;
+    const list = this.#windowsOf(id);
+    if (!list.length) return false;
+    if (list.length === 1) {
+      const win = list[0];
+      if (win.classList.contains('focus') && this.#state(win) !== 'min') { this.#setState(win, 'min'); win.classList.remove('focus'); this.#next(); } else this.#focus(win);
+      return true;
+    }
+    if (this.#listFor === id && this.#list && !this.#list.hidden) this.#closeList(); else this.#showList(item, true);
+    return true;
+  }
+
+  // the titles of an app's windows above its icon: text only (SEC-05)
+  #showList(item, focus) {
+    const id = item.dataset.app;
+    const wins = this.#windowsOf(id);
+    if (wins.length < 2) return;
+    if (!this.#list) {
+      this.#list = document.createElement('div');
+      this.#list.className = 'd-wlist';
+      this.#list.setAttribute('role', 'menu');
+      this.#list.addEventListener('pointerleave', () => this.#later(() => this.#closeList()));
+      this.#list.addEventListener('pointerenter', () => clearTimeout(this.#hover));
+      this.append(this.#list);
+    }
+    const front = wins.find((w) => w.classList.contains('focus') && this.#state(w) !== 'min');
+    const buttons = wins.map((win, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.dataset.win = String(i);
+      if (win === front) b.setAttribute('aria-current', 'true');
+      const t = document.createElement('span');
+      t.textContent = this.#titleOf(win);
+      if (this.#state(win) === 'min') b.classList.add('min');
+      b.append(t);
+      return b;
+    });
+    this.#list.replaceChildren(...buttons);
+    this.#listFor = id;
+    this.#list.hidden = false;
+    const desk = this.getBoundingClientRect();
+    const at = item.getBoundingClientRect();
+    const w = this.#list.offsetWidth;
+    this.#list.style.left = Math.round(clamp(at.left - desk.left + at.width / 2 - w / 2, 8, desk.width - w - 8)) + 'px';
+    if (focus) buttons[0].focus();
+  }
+
+  #closeList() {
+    clearTimeout(this.#hover);
+    if (this.#list) this.#list.hidden = true;
+    this.#listFor = '';
+  }
+
+  #later(fn) { clearTimeout(this.#hover); this.#hover = setTimeout(fn, 280); }
+
+  // hovering the icon of an app with several windows shows the list, leaving it closes it a moment later
+  #over = (e) => {
+    if (e.pointerType === 'touch') return;
+    const item = e.target.closest?.('.d-dock a.d-dk[data-app]');
+    if (!item || this.#switching) return;
+    if ((this.#listFor !== item.dataset.app || this.#list?.hidden) && this.#windowsOf(item.dataset.app).length > 1) this.#later(() => this.#showList(item, false));
+    else clearTimeout(this.#hover);
+  };
+
+  #out = (e) => {
+    if (e.pointerType === 'touch') return;
+    if (e.target.closest?.('.d-dock a.d-dk[data-app]') && !e.relatedTarget?.closest?.('.d-wlist, .d-dock a.d-dk[data-app]')) this.#later(() => this.#closeList());
+  };
+
+  // ---- the start panel (K09) ----
+
+  // the search field has the focus as soon as the panel opens, and what was typed before is gone when it closes
+  #toggled = (e) => {
+    const panel = e.target;
+    if (!(panel instanceof HTMLElement) || panel.id !== 'd-start') return;
+    const input = panel.querySelector('.grid-search input[name="q"]');
+    if (!input) return;
+    if (e.newState === 'open') input.focus();
+    else if (input.value) { input.value = ''; this.#found(panel, ''); }
+  };
+
+  // the apps filter while typing: the tiles that match, from every row and folder, stand in one row of their own; the form still searches on the server (Enter)
+  #find = (e) => {
+    const input = e.target;
+    if (!(input instanceof HTMLInputElement) || !input.matches('#d-start .grid-search input[name="q"]')) return;
+    this.#found(input.closest('#d-start'), input.value);
+  };
+
+  #found(panel, text) {
+    const grid = panel.querySelector('.grid');
+    if (!grid) return;
+    const q = fold(text);
+    let box = grid.querySelector(':scope > .grid-found');
+    if (!q) { box?.remove(); grid.classList.remove('finding'); return; }
+    if (!box) { box = document.createElement('div'); box.className = 'tiles grid-found'; grid.append(box); }
+    const seen = new Set();
+    const hits = [];
+    for (const a of grid.querySelectorAll('a.tl[href]')) {
+      if (a.closest('.grid-found')) continue;
+      const key = a.getAttribute('href') + '\n' + a.textContent;
+      if (seen.has(key) || !fold(a.textContent + ' ' + (a.getAttribute('aria-label') ?? '')).includes(q)) continue;
+      seen.add(key);
+      hits.push(a.cloneNode(true));
+    }
+    box.replaceChildren(...hits);
+    grid.classList.add('finding');
+  }
+
+  // a press outside the taskbar and its list closes the list
+  #outside = (e) => {
+    if (this.#list && !this.#list.hidden && !e.target.closest?.('.d-wlist, .d-dock a.d-dk[data-app]')) this.#closeList();
+  };
+
+  // ---- the places of the app itself as windows (decision 502, D2) ----
+
+  // a path of THIS server that may be a window: not this desk, not a door or the API (the server refuses the same on a deep link, DeskPlaces)
+  #placeAt(href) {
+    let u;
+    try { u = new URL(href, location.href); } catch { return null; }
+    if (u.origin !== location.origin || u.username || u.password) return null;
+    if (!placeAllowed(u.pathname, this.#deskPath)) return null;
+    return u.pathname + u.search + u.hash;
+  }
+
+  // a window of the app itself at <path>; one that shows it already comes to the front. Null: no room, or the address is no place
+  #openPlace(href, title) {
+    const path = this.#placeAt(href);
+    if (!path || !this.#places) return null;
+    const have = this.#all.find((w) => w.dataset.app === this.#places && absolute(w.dataset.href ?? '') === absolute(path));
+    if (have) { if (title) this.#retitle(have, title); this.#focus(have); return have; }
+    const name = this.dataset.placesName ?? '';
+    const win = this.#make(this.#places, name, path, this.querySelector('template#d-ptpl')?.content.querySelector('.ico'));
+    if (win && title) this.#retitle(win, title);
+    return win;
+  }
+
+  // ?open= of a deep link (decision 503): the desk of a phone shows no place as a window yet, so it sends the visit on to the page itself
+  #deepLink(open) {
+    if (matchMedia(PHONE).matches) {
+      const path = this.#placeAt(open);
+      if (path) location.replace(path + (path.includes('?') ? '&' : '?') + 'nodesk=1');
+      return;
+    }
+    this.#openPlace(open, '');
+    history.replaceState(null, '', location.pathname);      // the address is the desk's again: a reload does not open the window a second time
+  }
+
+  // a link to a place of this server, clicked in the desk, its panels or its menus, opens a window instead of leaving the desk
+  #placeClick = (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || matchMedia(PHONE).matches || this.#switching) return;
+    const a = e.target.closest?.('a[href]');
+    if (!a || a.hasAttribute('data-frame') || a.hasAttribute('download') || (a.target && a.target !== '_self') || !a.closest('b-desk, .d-spot, .d-notices, .menu.d-menu')) return;
+    if (!this.#openPlace(a.getAttribute('href') ?? '', (a.getAttribute('aria-label') || a.textContent || '').trim().replace(/\s+/g, ' '))) return;
+    e.preventDefault();
+    for (const p of document.querySelectorAll('[popover]:popover-open')) p.hidePopover?.();
+    document.querySelector('.d-spot[open]')?.close?.();
+  };
+
+  // ---- what an app in a window may ask (decision 501, D3) ----
 
   // the origin of the address a window shows (never taken from a message); '' when it has none
-  #originOf(win) { try { return new URL(win.dataset.href ?? '').origin; } catch { return ''; } }
+  #originOf(win) { try { return new URL(win.dataset.href ?? '', location.href).origin; } catch { return ''; } }
 
   #frameOf(win) { return win.querySelector(':scope > .d-wbody > iframe'); }
 
   #message = (e) => {
-    if (matchMedia(PHONE).matches) return;      // the phone's desk shows nothing of this at first
+    if (matchMedia(PHONE).matches) return;      // the phone's desk is for a later round
     // the window is found by the source of the message: the frame this desk made, never a name in the message
     const win = this.#all.find((w) => { const f = this.#frameOf(w); return f && f.contentWindow && f.contentWindow === e.source; });
     if (!win) return;
-    if (!win.hasAttribute('data-dock')) { this.#learn(win); return; }
-    // at most one message per window is looked at per animation frame: the last one wins, a flood costs nothing more
-    this.#queue.set(win, { data: e.data, origin: e.origin, source: e.source });
-    if (!this.#frame) this.#frame = requestAnimationFrame(this.#flush);
+    const ask = acceptOpen(e, this.#frameOf(win).contentWindow, this.#originOf(win));
+    if (!ask) return;
+    const now = Date.now();
+    if (now - (this.#lastOpen.get(win) ?? 0) < 100) return;
+    this.#lastOpen.set(win, now);
+    if (ask.kind === 'title') this.#retitle(win, ask.title);
+    else this.#openUrl(win, ask.url, ask.title);
   };
 
-  #queue = new Map();           // window -> the last message not yet looked at
-  #frame = 0;
-  #asked = new Map();           // app id -> the time of the last look at the server's answer (at most one per 15 s)
-
-  #flush = () => {
-    this.#frame = 0;
-    const queue = [...this.#queue];
-    this.#queue.clear();
-    for (const [win, e] of queue) {
-      const frame = this.#frameOf(win);
-      if (!win.isConnected || !frame) continue;
-      const items = acceptDock(e, frame.contentWindow, this.#originOf(win), win.hasAttribute('data-dock'));
-      if (items) this.#pill(win, items);
-    }
-  };
-
-  // A window the server wrote before the manifest of its app was cached has no data-dock. The desk learns it later from the server's own
-  // answer (the same page, read again, never parsed into the document): when the window or a link of that app carries data-dock there, the
-  // window gets it and the app is asked to send again. The origin and source checks stay as they are; the message that came is dropped.
-  async #learn(win) {
-    const id = win.dataset.app;
-    if (!id || (this.#asked.get(id) ?? 0) > Date.now() - 15000) return;
-    this.#asked.set(id, Date.now());
-    try {
-      const r = await fetch(location.pathname + location.search, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
-      if (!r.ok) return;
-      const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
-      const known = [...doc.querySelectorAll('[data-app][data-dock]')].some((n) => n.dataset.app === id);
-      if (!known || !win.isConnected) return;
-      win.setAttribute('data-dock', '');
-      this.#hello(win);
-    } catch { /* offline: the next message tries again */ }
+  // the title of a window: the bar and the taskbar's list show it; an empty one is the name of the app again
+  #retitle(win, title) {
+    if (title) win.dataset.title = title; else delete win.dataset.title;
+    const label = win.querySelector('.d-wbar b');
+    if (label) label.textContent = this.#titleOf(win);
+    this.#dock();
   }
 
-  // the app is asked to send its items again (after the frame loaded): to that frame only, to its exact origin
-  #hello(win) {
-    const origin = this.#originOf(win);
-    const frame = this.#frameOf(win);
-    if (win.hasAttribute('data-dock') && origin && frame?.contentWindow) frame.contentWindow.postMessage({ t: 'base.dock.hello' }, origin);
+  // a new window of the app of <from> at an address of its origin; one that shows the same address already comes to the front instead
+  #openUrl(from, url, title) {
+    // an address of the desk's own origin (a window of an own place) is a place like any other: the same filter as a click on a link
+    if (this.#originOf(from) === location.origin) { const path = this.#placeAt(url); if (!path) return null; url = absolute(path); }
+    const have = this.#all.find((w) => w.dataset.app === from.dataset.app && absolute(w.dataset.href ?? '') === url);
+    if (have) { if (title) this.#retitle(have, title); this.#focus(have); return have; }
+    const win = this.#make(from.dataset.app, from.getAttribute('aria-label') ?? '', url, from.querySelector('.d-wbar .ico'));
+    if (!win) return null;
+    if (title) this.#retitle(win, title);
+    return win;
   }
 
-  // the pills of the window replace the ones shown (same items: nothing is redrawn)
-  #pill(win, items) {
-    const key = JSON.stringify(items);
-    const have = this.#pills.get(win);
-    if (have?.key === key) return;
-    if (items.length === 0) { this.#unpill(win); return; }
-    const group = have?.group ?? document.createElement('span');
-    group.className = 'd-pills';
-    group.setAttribute('role', 'group');
-    group.setAttribute('aria-label', win.getAttribute('aria-label') ?? '');
-    group.replaceChildren(...items.map((item) => this.#makePill(item)));
-    this.#pills.set(win, { group, items, key });
-    this.#seat(win);
-  }
-
-  // text only: textContent for every word, and the one image through the src property (a small PNG data address the filter checked), never markup (SEC-05)
-  #makePill(item) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'd-pill';
-    b.dataset.id = item.id;
-    b.setAttribute('aria-label', item.title);
-    b.title = item.title;
-    if (item.active) b.setAttribute('aria-current', 'true');
-    const mark = document.createElement('span');
-    mark.className = 'pi';
-    if (item.icon) {
-      const img = document.createElement('img');
-      img.alt = '';
-      img.src = item.icon;
-      mark.append(img);
-    } else mark.textContent = Array.from(item.title.trim())[0] ?? '';
-    const text = document.createElement('span');
-    text.className = 't';
-    text.textContent = item.title;
-    b.append(mark, text);
-    if (item.count) {
-      const n = document.createElement('span');
-      n.className = 'n';
-      n.textContent = String(item.count);
-      b.append(n);
-    }
-    return b;
-  }
-
-  // the group stands right of the dock item of its app (after the item's menu wrapper when the app is pinned)
-  #seat(win) {
-    const rec = this.#pills.get(win);
-    if (!rec) return;
-    const id = win.dataset.app;
-    const item = [...this.querySelectorAll('.d-dock a.d-dk[data-app]')].find((a) => a.dataset.app === id);
-    if (!item) { rec.group.remove(); return; }
-    const anchor = item.closest('.d-item') ?? item;
-    if (anchor.nextElementSibling !== rec.group) anchor.after(rec.group);
-  }
-
-  #unpill(win) {
-    this.#pills.get(win)?.group.remove();
-    this.#pills.delete(win);
-  }
-
-  // a click on a pill: the window of its app comes to the front, then that frame alone hears which one (to its exact origin)
-  #pick(pill) {
-    const group = pill.closest('.d-pills');
-    const win = [...this.#pills].find(([, rec]) => rec.group === group)?.[0];
-    const item = win && this.#pills.get(win).items.find((i) => i.id === pill.dataset.id);
-    const origin = win ? this.#originOf(win) : '';
-    const frame = win ? this.#frameOf(win) : null;
-    if (!item || !origin || !frame?.contentWindow) return;
-    this.#focus(win);
-    frame.contentWindow.postMessage({ t: 'base.dock.pick', id: item.id }, origin);
+  // a window of this server is kept by its path (the server writes such a window back as a place of the app, decision 502)
+  #kept(href) {
+    try { const u = new URL(href, location.href); return u.origin === location.origin ? u.pathname + u.search + u.hash : href; } catch { return href; }
   }
 
   async #save(leaving) {
@@ -339,7 +463,7 @@ class BDesk extends HTMLElement {
     if (!url) return;
     const windows = this.#all.map((w) => {
       const g = this.#geom(w);
-      return { app: w.dataset.app, href: w.dataset.href, x: round3(g.x), y: round3(g.y), w: round3(g.w), h: round3(g.h), state: this.#state(w) };
+      return { app: w.dataset.app, href: this.#kept(w.dataset.href ?? ''), x: round3(g.x), y: round3(g.y), w: round3(g.w), h: round3(g.h), state: this.#state(w) };
     });
     try {
       await fetch(url, { method: 'POST', credentials: 'same-origin', keepalive: leaving, headers: { 'Content-Type': 'application/json', 'X-Base': '1' }, body: JSON.stringify({ kind: 'windows', windows }) });
@@ -350,42 +474,44 @@ class BDesk extends HTMLElement {
 
   // ---- opening ----
 
-  // a link of a program the host lists: its window comes to the front, or is made. False: nothing was done, the link works as it is (a new tab).
+  // a link of a program the host lists: the window of the app comes to the front (the one that shows this address when the app has several), or is made. False: nothing was done, the link works as it is (a new tab).
   #open(link) {
     const id = link.dataset.app;
-    const href = link.getAttribute('href') ?? '';
-    const have = this.#all.find((w) => w.dataset.app === id);
-    if (have) { this.#focus(have); return true; }
+    const href = absolute(link.getAttribute('href') ?? '');
+    const have = this.#windowsOf(id);
+    if (have.length) { this.#focus(have.find((w) => absolute(w.dataset.href ?? '') === href) ?? have.at(-1)); return true; }
+    const name = link.getAttribute('aria-label') || link.textContent.trim();
+    return !!this.#make(id, name, href, link.querySelector('.ico'));
+  }
+
+  // a new window: the server's template, set by property (never markup). <icon> is the themed icon of the app (decision 468), copied. Null: no room, or no template (a page without windows of programs).
+  #make(id, name, href, icon) {
     const template = this.querySelector('template#d-wtpl');      // by its id: the grid's folder forms are templates too
-    if (!id || !template || !web(href)) return false;
+    if (!id || !template || !web(href)) return null;
     if (this.#all.length >= (matchMedia(PHONE).matches ? PHONE_MAX : MAX)) {
       // a phone lets the oldest program go (the lowest one), a desktop refuses the window
-      if (!matchMedia(PHONE).matches) return false;
+      if (!matchMedia(PHONE).matches) return null;
       [...this.#all].sort((a, b) => (parseInt(a.style.zIndex, 10) || Z0) - (parseInt(b.style.zIndex, 10) || Z0))[0]?.remove();
     }
     const win = document.importNode(template.content.firstElementChild, true);
-    const name = link.getAttribute('aria-label') || link.textContent.trim();
     win.setAttribute('aria-label', name);
     win.dataset.app = id;
     win.dataset.href = href;
-    if (link.hasAttribute('data-dock')) win.setAttribute('data-dock', '');       // the server wrote it on the link of an app whose manifest opted in (decision 475)
     const label = win.querySelector('.d-wbar b');
     if (label) label.textContent = name;
-    const icon = win.querySelector('.d-wbar .ico');
-    const source = link.querySelector('.ico');
-    if (icon && source) icon.replaceWith(source.cloneNode(true));       // the themed icon of the app (decision 468), copied, never made from text
+    const mark = win.querySelector('.d-wbar .ico');
+    if (mark && icon) mark.replaceWith(icon.cloneNode(true));
     const open = win.querySelector('.d-wbar a.menu-item');
-    if (open) { open.setAttribute('href', href); open.setAttribute('target', '_blank'); open.setAttribute('rel', 'noopener noreferrer'); }
+    if (open) { open.setAttribute('href', apart(href)); open.setAttribute('target', '_blank'); open.setAttribute('rel', 'noopener noreferrer'); }
     const n = this.#all.length % 6;
     this.#place(win, { x: 0.06 + n * 0.03, y: 0.05 + n * 0.04, w: 0.6, h: 0.72 });
     this.#work.append(win);
     this.#adopt(win);
     this.#focus(win);
-    return true;
+    return win;
   }
 
   #close(win) {
-    this.#unpill(win);
     win.remove();
     this.#next();
   }
@@ -398,8 +524,15 @@ class BDesk extends HTMLElement {
   // ---- the events ----
 
   #click = (e) => {
-    const pill = e.target.closest?.('.d-pill');
-    if (pill) { e.preventDefault(); this.#pick(pill); return; }
+    const mine = e.target.closest?.('.d-wlist button[data-win]');
+    if (mine) {
+      const win = this.#windowsOf(this.#listFor)[Number(mine.dataset.win)];
+      this.#closeList();
+      if (win) this.#focus(win);
+      return;
+    }
+    const tb = e.target.closest?.('.d-dock a.d-dk[data-app]');
+    if (tb && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && this.#taskbar(tb)) { e.preventDefault(); return; }
     const act = e.target.closest('[data-act]');
     const win = e.target.closest('.d-work > .d-win');
     if (act && win) {

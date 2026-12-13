@@ -7,8 +7,22 @@ namespace Base.Ui;
 /// these origins, so a window can show a program of the list and nothing else. An origin is <c>https</c> (<c>http</c> only for this machine: <c>localhost</c>, <c>127.0.0.1</c>, <c>[::1]</c>), in origin form (scheme, host, port; no path, query, fragment or user)
 /// and made of plain characters, so it can be written into the policy; anything else is dropped. A program whose origin is not on the list, or that refuses to be framed, opens in its own tab as a link.
 /// </summary>
-public sealed partial class DeskFrames(Func<IReadOnlyList<string>>? source, bool framesOwnSignIn = false)
+public sealed partial class DeskFrames(Func<IReadOnlyList<string>>? source, bool framesOwnSignIn = false, bool ownPlaces = false)
 {
+    /// <summary>The app opted in to showing its own places as windows of its desk (<c>DeskOptions.OwnPlaces</c>, decision 502): its pages may be framed by their own origin, a top-level visit to one leads to the desk with that window (decision 503). Set by the host, never from a request.</summary>
+    public bool OwnPlaces { get; } = ownPlaces;
+
+    private volatile string? _deskPath;
+
+    /// <summary>The route of the app's desktop page (decision 503), noted by <c>MapPages</c> as the pages are mapped (the base's pages and the app's may be mapped by different calls): <c>/</c> first, else the shortest. None: the app has no desk page.</summary>
+    public string? DeskPath => _deskPath;
+
+    internal void NoteDeskPath(string route)
+    {
+        var have = _deskPath;
+        if (have is null || (route == "/" && have != "/") || (have != "/" && route.Length < have.Length)) _deskPath = route;
+    }
+
     /// <summary>The host is itself the sign-in centre of its apps (<c>DeskOptions.FramesOwnSignIn</c>, decision 464): the app in a window goes to this origin's <c>/oidc/authorize</c>, so a desktop page also lists <c>'self'</c> in <c>frame-src</c>. Set by the host, never from a request.</summary>
     public bool FramesOwnSignIn { get; } = framesOwnSignIn;
 

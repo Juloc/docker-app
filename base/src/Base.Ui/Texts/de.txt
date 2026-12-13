@@ -422,6 +422,7 @@ search.pill = Suchen
 notif.title = Mitteilungen
 notif.bell = Mitteilungen
 notif.open = Alle Mitteilungen
+notif.loading = Mitteilungen werden geladen …
 notif.none = Keine Mitteilungen
 notif.none_text = Was deine Apps dir sagen, erscheint hier.
 notif.summary = {count} ungelesen

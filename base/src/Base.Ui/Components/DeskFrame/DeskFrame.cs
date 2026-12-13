@@ -114,6 +114,19 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     /// <summary>The address the script posts the layout of the windows to (<c>ChangeDesk</c>, <c>/api/desk</c>); none: the layout is not kept (the catalogue's demo).</summary>
     public string? SaveTo { get; init; }
 
+    /// <summary>
+    /// The app this desk belongs to (decision 502, the owner's pattern D2): its own places (a path of this server: the settings, the store, the people) open as windows of this app, grouped under its icon in the taskbar. Set, and the host's
+    /// <c>DeskOptions.OwnPlaces</c> on: a link to a place of this server that is clicked in the desk, its start panel, its search or its menus opens in a window instead of leaving the desk (never the desk page itself), the page's content policy
+    /// frames <c>'self'</c>, and <see cref="Open"/> is honoured. None: the desk is as it was.
+    /// </summary>
+    public AppEntry? Places { get; init; }
+
+    /// <summary>The place the page came back with in <c>?open=</c> (a deep link, decision 503): opened as a window when the desk is shown. Only a path of this server that is not the desk itself is taken (<see cref="DeskPlaces.OpenPath"/>).</summary>
+    public string? Open { get; init; }
+
+    /// <summary>Set by the page host: the host's option <c>OwnPlaces</c> is on and <see cref="Places"/> is set.</summary>
+    internal bool OwnPlaces { get; set; }
+
     internal IReadOnlyList<string> Origins => DeskFrames.Clean(Frames);
 
     /// <summary>A widget of this server is on the wall: the policy names <c>'self'</c> as a frame source (decision 402).</summary>
@@ -152,8 +165,6 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     internal void Write(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string next)
     {
         h.UseWorkspace(Workspace.Desktop);
-        var focus = Windows.FirstOrDefault(w => w.Focus)?.App.Name ?? info.AppName;
-        var side = DeskDock.Side(state.Dock);
         var origins = Origins;
         var listed = Symbols?.Fill(apps) ?? apps;
         foreach (var window in Windows) window.Symbols = Symbols;
@@ -164,14 +175,23 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         var pinned = new List<AppEntry>();
         foreach (var id in state.Pinned) if (byId.TryGetValue(id, out var app)) pinned.Add(app);
 
-        h.Open(Tag.BDesk); h.Class("d-desk"u8); h.Set(Attr.Data("dock"), side);
+        // without script (PAGE-01, decision 505) the page names itself, and the apps are a plain list of links: the heading is the page's title (written by the page host), this is the list
+        h.Open(Tag.Nav); h.Class("sr-only"u8); h.AttrT(Attr.AriaLabel, "grid.apps");
+        h.Open(Tag.Ul);
+        foreach (var app in shown) { h.Open(Tag.Li); h.Open(Tag.A); h.Set(Attr.Href, app.Href); h.Text(app.Name); h.Close(Tag.A); h.Close(Tag.Li); }
+        h.Close(Tag.Ul);
+        h.Close(Tag.Nav);
+        h.Open(Tag.BDesk); h.Class("d-desk"u8);
         if (SaveTo is { } save) h.Set(DataSave, save);
+        // the places of this app open as windows (decision 502): the script reads the id of the app and the path of this desk (it never opens that one); a deep link names the place to open
+        var places = OwnPlaces && Places is not null;
+        if (places) { h.Set(Attr.Data("places"), Places!.Id); h.Set(Attr.Data("places-name"), Places.Name); h.Set(Attr.Data("desk-path"), action); if (DeskPlaces.OpenPath(Open, action) is { } open) h.Set(Attr.Data("open"), open); }
         h.Use("c/Desk.js");
         h.Use("c/Switch.js");
         WriteSwitch(ref h);
         h.Open(Tag.A); h.Class("skip"u8); h.Set(Attr.Href, "#main"); h.T("shell.skip"); h.Close(Tag.A);
-        new ContextMenu("desk", DeskMenus.Sides("desk.desk_menu", side, action, WidgetCatalog.Count > 0), new Inline(static (ref Html _) => { })) { Class = "d-wall" }.Write(ref h);
-        WriteBar(ref h, focus, caller, NoticeCount > 0 ? NoticeCount : caller.Unread);
+        if (WidgetCatalog.Count > 0) new ContextMenu("desk", DeskMenus.Desk(action), new Inline(static (ref Html _) => { })) { Class = "d-wall" }.Write(ref h);
+        else { h.Open(Tag.Div); h.Class("d-wall"u8); h.Close(Tag.Div); }
         var tiles = WidgetTiles.Resolve(state, WidgetCatalog);
         h.Open(Tag.Main); h.Class("d-work"u8); h.Set(Attr.Id, "main"); h.Set(Attr.Tabindex, "-1");
         if (tiles.Count > 0)
@@ -180,11 +200,12 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
             WidgetTiles.WriteAll(ref h, tiles, origins, action);
             h.Close(Tag.BWidgets);
         }
-        foreach (var window in Windows) window.Write(ref h, DeskFrames.Framable(window.Href, origins));
+        foreach (var window in Windows) window.Write(ref h, DeskFrames.Framable(window.Href, origins) || (places && window.App.Id == Places!.Id && RequestChecks.IsLocalPath(window.Href)));
         h.Close(Tag.Main);
-        new DeskDock(side, pinned, action).Write(ref h);
+        new DeskDock(pinned, action) { Tray = new Inline((ref Html t) => WriteTray(ref t, caller, NoticeCount > 0 ? NoticeCount : caller.Unread)) }.Write(ref h);
         WriteStart(ref h, shown);
-        if (origins.Count > 0) WriteTemplate(ref h);
+        if (origins.Count > 0 || places) WriteTemplate(ref h);
+        if (places) WritePlacesIcon(ref h, Symbols?.Fill([Places!])[0] ?? Places!);
         h.Close(Tag.BDesk);
 
         var unread = NoticeCount > 0 ? NoticeCount : caller.Unread;
@@ -217,22 +238,21 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Close(Tag.BSwitch);
     }
 
-    private void WriteBar(ref Html h, string focusName, Caller caller, int unread)
+    /// <summary>
+    /// The right end of the taskbar (decision 500): the overview of all windows (only script shows it), the search, the bell with its count, the clock with the date and the person. The clock is a <c>b-clock</c>: the server writes the time in the person's
+    /// zone as it knows it; the script sets it again in the zone of the person's choice, or of this device when the person has none yet, and keeps it running, so a first visit does not show the installation's zone (UTC).
+    /// </summary>
+    private void WriteTray(ref Html h, Caller caller, int unread)
     {
-        h.Open(Tag.Header); h.Class("d-bar"u8);
-        h.Open(Tag.Button); h.Class("d-mb"u8); h.Class("d-start-btn"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, StartId); h.AttrT(Attr.AriaLabel, "desk.start");
-        Icon.Write(ref h, Ic.Grid);
+        h.Open(Tag.Span); h.Class("d-tray"u8);
+        // the overview of all windows: a button that only the script of the switcher shows (Alt+O is its key)
+        h.Open(Tag.Button); h.Class("d-mb"u8); h.Class("d-sw-btn"u8); h.Set(Attr.Type, "button"); h.Set(DataSwitch, "overview"); h.AttrT(Attr.AriaLabel, "desk.overview"); h.AttrT(Attr.Title, "desk.overview");
+        Icon.Write(ref h, Ic.Monitor);
         h.Close(Tag.Button);
-        h.Open(Tag.Span); h.Class("d-mb"u8); h.Open(Tag.B); h.Text(focusName); h.Close(Tag.B); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("d-gap"u8); h.Close(Tag.Span);
         // the search opens the panel of the search when the page has one (decision 398), else the start popover, whose first line is the search field
         h.Open(Tag.Button); h.Class("d-mb"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, SearchAt is null ? StartId : SearchPanel.Id); h.AttrT(Attr.AriaLabel, SearchAt is null ? "desk.search" : "search.title");
         if (SearchAt is not null) h.AttrT(Attr.Title, "desk.search_key");
         Icon.Write(ref h, Ic.Search);
-        h.Close(Tag.Button);
-        // the overview of all windows: a button that only the script of the switcher shows (Alt+O is its key)
-        h.Open(Tag.Button); h.Class("d-mb"u8); h.Class("d-sw-btn"u8); h.Set(Attr.Type, "button"); h.Set(DataSwitch, "overview"); h.AttrT(Attr.AriaLabel, "desk.overview"); h.AttrT(Attr.Title, "desk.overview");
-        Icon.Write(ref h, Ic.Monitor);
         h.Close(Tag.Button);
         h.Open(Tag.Button); h.Class("d-mb"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, NoticesId); h.AttrT(Attr.AriaLabel, "desk.notices");
         h.Open(Tag.Span); h.Class("d-rel"u8);
@@ -240,11 +260,17 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         Bell.Count(ref h, unread, "d-cnt"u8);
         h.Close(Tag.Span);
         h.Close(Tag.Button);
-        h.Open(Tag.Span); h.Class("d-mb"u8); h.Class("d-clock"u8); h.ShortDate(h.Context.Now); h.Text(" "); h.Clock(h.Context.Now); h.Close(Tag.Span);
+        h.Use("c/Clock.js");
+        h.Open(Tag.BClock); h.Class("d-mb"u8); h.Class("d-clock"u8);
+        // the zone the person chose, else the one their device told: a name of the IANA database as the server knows it; none: the script takes the zone of this device
+        if (caller.Zone is { Length: > 0 } chosen && chosen != Base.Service.Zones.Device) h.Set(Attr.Data("zone"), chosen);
+        else if (caller.DeviceZone is { Length: > 0 } device) h.Set(Attr.Data("zone"), device);
+        h.ShortDate(h.Context.Now); h.Text(" "); h.Clock(h.Context.Now);
+        h.Close(Tag.BClock);
         h.Open(Tag.Button); h.Class("d-mb"u8); h.Class("d-person"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, "person-menu"); h.Set(Attr.AriaHasPopup, "menu"); h.AttrT(Attr.AriaLabel, "shell.person_menu");
         Initial(ref h, caller.Name);
         h.Close(Tag.Button);
-        h.Close(Tag.Header);
+        h.Close(Tag.Span);
     }
 
     /// <summary>The window the script copies for a program that opens in one: the same markup as a window of the page, empty (nothing of a program is written from text by the script, SEC-05).</summary>
@@ -252,6 +278,14 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     {
         h.Open(Tag.Template); h.Set(Attr.Id, TemplateId);
         new DeskWin(new AppEntry("", "", "/icon.svg", "/"), new DeskWindow("", "/", 0.1, 0.1, 0.5, 0.5, "normal"), new Inline(static (ref Html _) => { })) { Live = true }.Write(ref h, true);
+        h.Close(Tag.Template);
+    }
+
+    /// <summary>The themed icon of the app whose places open as windows (decision 468), the script copies it into such a window; nothing of it is made from text.</summary>
+    private static void WritePlacesIcon(ref Html h, AppEntry app)
+    {
+        h.Open(Tag.Template); h.Set(Attr.Id, "d-ptpl");
+        new AppIcon(app).Write(ref h);
         h.Close(Tag.Template);
     }
 

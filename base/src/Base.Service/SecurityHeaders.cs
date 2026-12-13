@@ -27,6 +27,9 @@ public static class SecurityHeaders
     /// <summary>Marks the answer of a widget page (server code only): its own origin may frame it (<c>frame-ancestors 'self'</c>, next to the hub's when the app allows it), nobody else.</summary>
     public const string WidgetPageKey = "base.widget-page";
 
+    /// <summary>Marks the answer of a place of an app whose desk shows its own places as windows (server code only, decision 502): its own origin may frame it (<c>frame-ancestors 'self'</c>), nobody else.</summary>
+    public const string OwnPlaceKey = "base.own-place";
+
     /// <summary>
     /// Where a page that declared <c>StyleNonce</c> leaves its nonce for the rest of the request (SEC-02, decision 420): a value only the server's own code writes (128 random bits, new for each answer), never a request.
     /// It opens <c>style-src-elem</c> (the &lt;style&gt; elements a script makes) for that nonce and nothing else: <c>script-src</c> and the style attributes (<c>style-src-attr</c>, from <c>style-src 'self'</c>) stay as they are.
@@ -91,7 +94,7 @@ public static class SecurityHeaders
         var h = ctx.Response.Headers;
         h["X-Content-Type-Options"] = "nosniff";
         h["Referrer-Policy"] = "no-referrer";
-        var widget = ctx.Items.ContainsKey(WidgetPageKey);
+        var widget = ctx.Items.ContainsKey(WidgetPageKey) || ctx.Items.ContainsKey(OwnPlaceKey);
         if (frameAncestor is null) h["X-Frame-Options"] = widget ? "SAMEORIGIN" : "DENY";       // with an allowed ancestor only frame-ancestors speaks (X-Frame-Options cannot name one)
         var csp = frameAncestor is null ? Csp : CspFramedBy(frameAncestor);
         // a widget page may be framed by this origin too (the desk of an app that shows its own widgets)

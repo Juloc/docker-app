@@ -339,25 +339,24 @@ internal static partial class CatalogueExamples
         AppEntry[] apps = [new("todo", "Todo", "/icon.svg", "/base/catalog", Symbol: "check"), new("calendar", "Calendar", "/icon.svg", "/base/catalog", Symbol: "calendar"), new("files", "Files", "/icon.svg", "https://files.example/", Symbol: "folder")];
         var desk = DeskState.Empty with { Pinned = ["todo", "files"], Favourites = ["todo", "calendar"], Windows = [new DeskWindow("todo", "/base/catalog", 0.1, 0.1, 0.5, 0.5, "normal")] };
         return new El(Tag.Div,
-            new DeskDock(desk.Dock, [apps[0], apps[2]], "/base/catalog") { Inline = true },
+            new DeskDock([apps[0], apps[2]], "/base/catalog") { Inline = true },
             new DeskWin(apps[0], desk.Windows[0], new Text("The page of the app, with its own shell.")) { Focus = true },
             new Launcher(desk, apps, "/base/catalog") { Inline = true, Glance = new Text("Mon, 7 Dec, 2 tasks open") }).Class("stack");
         // end
     }
 
-    [Example("Frame", "Dock pills of an app", "The sub-items an app that opted in shows in the desk's dock next to its icon (decision 475, BaseAppOptions.Dock; for Remote: the windows of the remote machine). The app calls baseDock.set([{ id, title, active, count?, icon? }]) (Kit/dock.js) and baseDock.onPick(fn); the desk (Desk.js) draws one button per item with text only, the active one carries aria-current, a click brings the app's window to the front and sends the id back to that frame only. The markup here is what the script makes, written with the same classes; with no script there are no pills. At the left or right edge of the screen only the round mark of a pill shows.", typeof(DeskDock))]
-    private static IComponent DockPillsExample()
+    [Example("Frame", "Taskbar: windows of an app", "The list of an app's windows above its icon in the taskbar (decision 500, D1; Desk.js): an app with several windows shows their titles, hovering or a click on the icon opens the list, a click on a title brings that window to the front. An app in a window asks the desk for another window of its own with baseDesk.open(url, title) and sets its title with baseDesk.title(text) (Kit/dock.js, decision 501; BaseAppOptions.Dock); the desk takes the message only from that window's own frame and exact origin, only for an address of that origin, and draws the title as text. The markup here is what the script makes, written with the same classes; with no script the icon is the link of the app.", typeof(DeskDock))]
+    private static IComponent TaskbarWindowsExample()
     {
         // show
-        static IComponent Pill(string title, bool active, string? count = null)
+        static IComponent Row(string title, bool current)
         {
-            var pill = new El(Tag.Button, new El(Tag.Span, new Text(title[..1])).Class("pi"), new El(Tag.Span, new Text(title)).Class("t")).Class("d-pill").Set(Attr.Type, "button").Set(Attr.AriaLabel, title).Set(Attr.Title, title);
-            if (active) pill.Set(Attr.AriaCurrent, "true");
-            if (count is not null) pill.Add(new El(Tag.Span, new Text(count)).Class("n"));
-            return pill;
+            var b = new El(Tag.Button, new El(Tag.Span, new Text(title))).Set(Attr.Type, "button").Set(Attr.Role, "menuitem");
+            if (current) b.Set(Attr.AriaCurrent, "true");
+            return b;
         }
         return new El(Tag.Div,
-            new El(Tag.Span, Pill("Terminal", true), Pill("Editor", false, "3"), Pill("Browser: a page with a very long title that is cut", false)).Class("d-pills").Set(Attr.Role, "group").Set(Attr.AriaLabel, "Remote")).Class("d-dock").Class("inline");
+            new El(Tag.Div, Row("Session 1 · build", true), Row("Session 2 · logs", false), Row("Session 3 · a page with a very long title that is cut", false)).Class("d-wlist").Class("inline").Set(Attr.Role, "menu")).Class("stack");
         // end
     }
 

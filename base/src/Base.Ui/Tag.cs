@@ -76,7 +76,7 @@ public sealed class Tag
     public static readonly Tag BDesk = E("b-desk"), Template = E("template");
 
     // decision 395: the element of the app switcher inside the desk (Alt+Tab strip, the overview, the phone's cards; Switch.js)
-    public static readonly Tag BSwitch = E("b-switch");
+    public static readonly Tag BSwitch = E("b-switch"), BClock = E("b-clock");     // decision 500: the clock of the taskbar (Clock.js)
 
     // decision 402: the widget tiles of the desk (Widgets.js orders them by dragging; they work without it) and the frame of another app's widget
     public static readonly Tag BWidgets = E("b-widgets"), Iframe = E("iframe");

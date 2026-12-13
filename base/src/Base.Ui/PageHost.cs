@@ -86,7 +86,10 @@ public static class PageHost
         var typed = new StepUpMemory(sp.GetService<TimeProvider>());
         var resume = sp.GetRequiredService<ResumeMemory>();
         MapAccent(endpoints);
-        foreach (var type in assemblies.SelectMany(a => a.GetTypes()).Where(t => !t.IsAbstract && t.IsAssignableTo(typeof(Page)) && include(t)))
+        var pageTypes = assemblies.SelectMany(a => a.GetTypes()).Where(t => !t.IsAbstract && t.IsAssignableTo(typeof(Page)) && include(t)).ToList();
+        // the desk page of the app (decision 503): where a visit to one of its places leads when the app shows its places as windows
+        if (DeskPlaces.DeskRoute(pageTypes.Select(t => t.GetCustomAttribute<PageAttribute>()).OfType<PageAttribute>()) is { } deskRoute) sp.GetService<DeskFrames>()?.NoteDeskPath(deskRoute);
+        foreach (var type in pageTypes)
         {
             var info = type.GetCustomAttribute<PageAttribute>() ?? throw new InvalidOperationException($"The page {type.Name} has no [Page(route, permission)].");
             var runner = new PageRunner(ActivatorUtilities.CreateFactory(type, Type.EmptyTypes), OwnFiles(assets, type), info, type.GetCustomAttribute<BudgetAttribute>() ?? new BudgetAttribute { IsDefault = true }, assets, texts, app, log, shell, errors, typed, resume);
@@ -182,9 +185,13 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     {
         if (info.NeverFramed) ctx.Items.Remove(Base.Service.SecurityHeaders.FrameKey);
         if (isWidget) ctx.Items[Base.Service.SecurityHeaders.WidgetPageKey] = true;
+        // a place of an app whose desk shows its places as windows may be framed by its own origin (decision 502); never the desk itself (it names the workspace), a page that is never framed, a part
+        if (!isPart && !info.NeverFramed && !info.IsWorkspace && OwnPlaces(ctx)) ctx.Items[Base.Service.SecurityHeaders.OwnPlaceKey] = true;
         if (info.StyleNonce) ctx.Items[Base.Service.SecurityHeaders.StyleNonceKey] = Base.Service.SecurityHeaders.NewStyleNonce();
         Base.Service.SecurityHeaders.Apply(ctx);
     }
+
+    private static bool OwnPlaces(HttpContext ctx) => ctx.RequestServices.GetService<DeskFrames>() is { OwnPlaces: true };
 
     // ---- GET ----
 
@@ -207,6 +214,15 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         }
         if (caller is not null && !info.IsPublic && !scope.Allows(info.Permission)) { await Plain(ctx, Error.Forbidden(), caller); return; }
         var t1 = Stopwatch.GetTimestamp();
+
+        // a place of an app that shows its places as windows (decision 503): a visit from the address bar of a signed-in person leads to the desk with that window open; a page in a window (a frame), a tool and a door get the page
+        if (caller is not null && ctx.RequestServices.GetService<DeskFrames>()?.DeskPath is { } deskRoute && !info.IsPublic && !info.PostOnly && !info.NeverFramed && !info.IsWorkspace && DeskPlaces.IsTopLevelVisit(ctx.Request) && OwnPlaces(ctx)
+            && DeskPlaces.DeepLink(deskRoute, ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent()) is { } toDesk)
+        {
+            ctx.Response.Headers.Append("Vary", "Sec-Fetch-Dest");
+            SeeOther(ctx, scope, toDesk, t0, t1);
+            return;
+        }
 
         // load: all data, before the first byte is written
         var page = (Page)_make(ctx.RequestServices, null);
@@ -573,7 +589,9 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     {
         desktop.Symbols = ctx.RequestServices.GetService<IAppSymbols>();
         ctx.Items[Base.Service.SecurityHeaders.FrameSrcKey] = desktop.Origins;
-        if (desktop.NeedsSelfFrame || ctx.RequestServices.GetService<DeskFrames>() is { FramesOwnSignIn: true }) ctx.Items[Base.Service.SecurityHeaders.FrameSelfKey] = true;
+        var frames = ctx.RequestServices.GetService<DeskFrames>();
+        desktop.OwnPlaces = frames is { OwnPlaces: true } && desktop.Places is not null;
+        if (desktop.NeedsSelfFrame || frames is { FramesOwnSignIn: true } || desktop.OwnPlaces) ctx.Items[Base.Service.SecurityHeaders.FrameSelfKey] = true;
         Base.Service.SecurityHeaders.Apply(ctx);
         if (scope.Client.Device is null) ctx.Response.Cookies.Append(DeviceMark.CookieName(app, ctx.Request.IsHttps), DeviceMark.New(), DeviceMark.Options(ctx.Request));
     }

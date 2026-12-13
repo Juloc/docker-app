@@ -3727,26 +3727,23 @@ span.ico > .icon { width: calc(var(--i) * 0.5); height: calc(var(--i) * 0.5); }
 }
 .d-desk a:not(.btn), .launcher a:not(.btn) { text-decoration: none; color: inherit; }
 
-/* the menu bar: start, the app in front, then search, the bell, date and time and the person at the right */
-.d-bar { position: absolute; left: 0; right: 0; top: 0; z-index: 20; height: 32px; display: flex; align-items: center; gap: 2px; padding: 0 10px; background: var(--g); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--g-edge), 0 8px 24px -14px var(--sh-1); font-size: var(--text-s); }
-.d-mb { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; cursor: pointer; }
+/* the tray at the right of the taskbar (decision 500): the overview, the search, the bell, the clock with the date and the person; the buttons are 36 px, 44 px on a tablet (touch) */
+.d-tray { display: flex; align-items: center; gap: 2px; flex: none; }
+.d-mb { display: inline-flex; align-items: center; gap: 6px; height: 36px; min-width: 36px; padding: 0 9px; justify-content: center; border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; cursor: pointer; }
 button.d-mb:hover, button.d-mb:focus-visible { background: color-mix(in oklab, var(--text) 10%, transparent); outline: none; }
 .d-mb b { font-weight: 650; }
-.d-mb .icon { width: 16px; height: 16px; }
-.d-start-btn { width: 30px; padding: 0; justify-content: center; }
-.d-start-btn .icon { width: 18px; height: 18px; }
+.d-mb .icon { width: 18px; height: 18px; }
 .d-gap { flex: 1; }
 .d-rel { position: relative; display: inline-flex; }
 .d-cnt { position: absolute; top: -5px; right: -6px; min-width: 15px; height: 15px; padding: 0 4px; display: grid; place-items: center; border-radius: 8px; background: var(--accent-fill); color: var(--on-accent); font: 650 10px/1 var(--font); box-shadow: 0 0 0 2px var(--surface); }
-.d-clock { font-variant-numeric: tabular-nums; cursor: default; }
-.d-person { padding: 0; width: 24px; justify-content: center; }
-.d-person .avatar { width: 22px; height: 22px; font-size: 11px; }
+.d-clock { font-variant-numeric: tabular-nums; cursor: default; white-space: nowrap; padding: 0 10px; }
+.d-person { padding: 0; width: 36px; }
+.d-person .avatar { width: 26px; height: 26px; font-size: 12px; }
 
 /* the work area: the windows and the widgets */
-.d-work { position: absolute; inset: 32px 0 0 0; pointer-events: none; }      /* the empty work area is the wall's: its context menu */
+.d-work { position: absolute; inset: 0 0 48px 0; pointer-events: none; }      /* the empty work area is the wall's: its context menu */
 .d-work > * { pointer-events: auto; }
 .d-widgets { pointer-events: none; position: absolute; top: 22px; right: 22px; z-index: 3; display: grid; grid-template-columns: repeat(2, 200px); grid-auto-rows: 172px; gap: 16px; }
-.d-desk[data-dock="right"] .d-widgets { right: 110px; }
 .d-widgets > .wg { pointer-events: auto; }
 .d-big { display: flex; flex-direction: column; gap: 4px; }
 .d-big > b { font: 300 44px/1 var(--font-head); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
@@ -3825,10 +3822,8 @@ b-desk.dragging iframe { pointer-events: none; }
 .d-snap.left { left: 6px; width: calc(50% - 9px); }
 .d-snap.right { right: 6px; width: calc(50% - 9px); }
 .d-snap.max { left: 6px; width: calc(100% - 12px); }
-.d-dk[data-running]::after { content: ""; position: absolute; bottom: -7px; width: 5px; height: 5px; border-radius: 50%; background: var(--text); }
-.d-dock.left .d-dk[data-running]::after, .d-dock.right .d-dk[data-running]::after { bottom: auto; top: 50%; translate: 0 -50%; }
-.d-dock.left .d-dk[data-running]::after { left: -9px; }
-.d-dock.right .d-dk[data-running]::after { right: -9px; }
+.d-dk[data-running]::after { content: ""; position: absolute; bottom: 2px; width: 6px; height: 3px; border-radius: 2px; background: var(--text-2); transition: width 0.15s ease; }
+.d-dk[data-focused]::after { width: 16px; background: var(--accent-ink); }
 /* the steps of 5 %: a class per step, because a page may not write a style (SEC-02) */
 .wx-0 { --wx: 0%; } .wx-5 { --wx: 5%; } .wx-10 { --wx: 10%; } .wx-15 { --wx: 15%; } .wx-20 { --wx: 20%; }
 .wx-25 { --wx: 25%; } .wx-30 { --wx: 30%; } .wx-35 { --wx: 35%; } .wx-40 { --wx: 40%; } .wx-45 { --wx: 45%; }
@@ -3851,30 +3846,26 @@ b-desk.dragging iframe { pointer-events: none; }
 .wh-75 { --wh: 75%; } .wh-80 { --wh: 80%; } .wh-85 { --wh: 85%; } .wh-90 { --wh: 90%; } .wh-95 { --wh: 95%; }
 .wh-100 { --wh: 100%; }
 
-/* the dock: floats, glass, the pinned apps (and, from script, the open ones in .d-open). Bottom, left or right as the person chose. */
-.d-dock { position: absolute; z-index: 20; left: 50%; bottom: 14px; translate: -50% 0; display: flex; align-items: center; gap: 10px; padding: 9px 12px 9px; border-radius: 30px; background: var(--g); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--g-edge), var(--lift-2); }
-.d-dock.left, .d-dock.right { translate: 0 -50%; top: 50%; bottom: auto; flex-direction: column; padding: 12px 9px; }
-.d-dock.left { left: 12px; }
-.d-dock.right { left: auto; right: 12px; }
-.d-dock.inline { position: relative; inset: auto; translate: none; width: max-content; max-width: 100%; margin: 0 auto; flex-direction: row; }
-.d-dk { position: relative; display: grid; justify-items: center; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+/* the taskbar (decision 500, D1): full width at the bottom, 48 px; the start button, the pinned apps and (from script) the open ones, one icon per app; the tray at the right. An app with several windows lists them above its icon (.d-wlist, Desk.js) */
+.d-dock { position: absolute; z-index: 20; left: 0; right: 0; bottom: 0; height: 48px; display: flex; align-items: center; gap: 2px; padding: 0 8px; background: var(--g-strong); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--g-edge), 0 -8px 24px -14px var(--sh-1); }
+.d-dock.inline { position: relative; inset: auto; height: 48px; width: 100%; max-width: 760px; margin: 0 auto; border-radius: 14px; }
+.d-dk { position: relative; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; }
+.d-dk:hover, .d-dk:focus-visible, .d-dk.open { background: color-mix(in oklab, var(--text) 10%, transparent); outline: none; }
+.d-dk .ico { --i: 28px; }
+.d-dk[data-count]:not([data-count="1"])::before { content: attr(data-count); position: absolute; top: 2px; right: 2px; min-width: 14px; height: 14px; padding: 0 3px; display: grid; place-items: center; border-radius: 7px; background: var(--accent-fill); color: var(--on-accent); font: 650 10px/1 var(--font); }
 .d-item { display: grid; }
-.d-dock .d-gap { width: 6px; flex: none; }
-.d-dock.left .d-gap, .d-dock.right .d-gap { width: auto; height: 6px; }
+.d-dock .d-gap { flex: 1; }
+.d-dock .d-start-btn { margin-right: 4px; }
 .d-open { display: contents; }
-/* the pills of an app in the dock (decision 475): the sub-items an app that opted in shows next to its icon (the windows of a remote machine); text and one small image, drawn by Desk.js, one button each. The active one is the soft accent, aria-current. At the left or the right edge only the mark shows (the title is its label and tooltip) */
-.d-pills { display: flex; align-items: center; gap: 8px; flex: none; }
-.d-dock.inline .d-pills { flex-wrap: wrap; justify-content: center; flex: 0 1 auto; min-width: 0; }
-.d-dock.left .d-pills, .d-dock.right .d-pills { flex-direction: column; }
-.d-pill { display: inline-flex; align-items: center; gap: 8px; max-width: 12rem; min-height: 32px; padding: 4px 12px 4px 4px; border: 0; border-radius: var(--r-full); background: var(--g-strong); color: var(--text); font: 500 var(--text-s)/1 var(--font); cursor: pointer; box-shadow: var(--g-edge); }
-.d-pill:hover { background: var(--accent-soft); }
-.d-pill[aria-current] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 650; }
-.d-pill .pi { display: grid; place-items: center; flex: none; width: 24px; height: 24px; overflow: hidden; border-radius: var(--r-full); background: var(--ico-bg); color: var(--ico-fg); font: 650 var(--text-xs)/1 var(--font); }
-.d-pill .pi img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.d-pill .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.d-pill .n { flex: none; min-width: 16px; height: 16px; padding: 0 4px; display: grid; place-items: center; border-radius: var(--r-full); background: var(--accent-fill); color: var(--on-accent); font: 650 10px/1 var(--font); }
-.d-dock.left .d-pill, .d-dock.right .d-pill { padding: 4px; }
-.d-dock.left .d-pill :is(.t, .n), .d-dock.right .d-pill :is(.t, .n) { display: none; }
+/* the list of an app's windows above its icon: the titles, one button each; text only, drawn by Desk.js */
+.d-wlist { position: absolute; z-index: 24; bottom: 54px; display: grid; gap: 4px; min-width: 200px; max-width: 320px; padding: 8px; border-radius: 16px; background: var(--g-strong); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--g-edge), var(--lift-2); }
+.d-wlist[hidden] { display: none; }
+.d-wlist.inline { position: static; width: max-content; }
+.d-wlist button { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--text); font: 500 var(--text-s)/1.2 var(--font); text-align: left; cursor: pointer; }
+.d-wlist button:hover, .d-wlist button:focus-visible { background: color-mix(in oklab, var(--text) 10%, transparent); outline: none; }
+.d-wlist button[aria-current] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 650; }
+.d-wlist button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1024px) { .d-mb { height: 44px; min-width: 44px; } .d-person { width: 44px; } .d-dk { width: 44px; height: 44px; } }
 
 /* the context menu: the Menu inside <b-context> is the "⋯" at the corner of its host; with script it is hidden until the keyboard reaches it and opens at the pointer instead (ContextMenu.js) */
 b-context { display: block; position: relative; }
@@ -3886,8 +3877,6 @@ b-context:defined > b-menu > .menu-wrap:not([open]) > summary:not(:focus-visible
 .d-tile .tl, .d-dk, .d-wbar { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .d-tile > .tl { width: 100%; }
 .d-wall > b-menu > .menu-wrap { top: 44px; right: auto; left: 10px; }
-.d-dock > b-menu > .menu-wrap { top: -6px; right: -6px; }
-.d-dock.left > b-menu > .menu-wrap { top: -6px; right: -6px; }
 .d-item > b-menu > .menu-wrap { top: -4px; right: -4px; }
 .d-wbar > b-menu { display: contents; }
 .d-wbar > b-menu > .menu-wrap { position: relative; top: auto; right: auto; margin-right: 6px; }
@@ -3895,14 +3884,14 @@ b-context:defined > b-menu > .menu-wrap:not([open]) > summary:not(:focus-visible
 
 /* the panels the bar and the dock open: start (the app grid), notices; the person menu is the shell's own */
 .d-start, .d-notices { position: fixed; inset: auto; margin: 0; z-index: 25; border: 0; color: var(--text); background: var(--g-strong); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--g-edge), var(--lift-2); overflow-y: auto; }
-.d-start { left: 50%; translate: -50% 0; bottom: 98px; width: min(660px, calc(100vw - 24px)); max-height: calc(100dvh - 160px); padding: 22px; border-radius: 28px; }
-.d-desk[data-dock="left"] .d-start, .d-desk[data-dock="right"] .d-start { bottom: 24px; max-height: calc(100dvh - 90px); }
+.d-start { left: 50%; translate: -50% 0; bottom: 60px; width: min(660px, calc(100vw - 24px)); max-height: calc(100dvh - 80px); padding: 22px; border-radius: 28px; }
 .d-start .tiles { grid-template-columns: repeat(6, 1fr); }
+.d-start .grid.finding > :not(.grid-search, .grid-found) { display: none; }
 .d-start .tl .ico { --i: 46px; }
-.d-notices { right: 10px; top: 40px; width: min(392px, calc(100vw - 20px)); max-height: calc(100dvh - 120px); padding: 14px; border-radius: 26px; }
+.d-notices { right: 10px; bottom: 58px; width: min(392px, calc(100vw - 20px)); max-height: calc(100dvh - 90px); padding: 14px; border-radius: 26px; }
 .d-shown { z-index: 25; }
-.menu.d-menu[popover] { top: 40px; right: 10px; left: auto; bottom: auto; }
-@media (max-width: 599px) { .menu.d-menu[popover] { top: calc(env(safe-area-inset-top) + 60px); right: var(--s3); } }
+.menu.d-menu[popover] { bottom: 58px; right: 10px; left: auto; top: auto; }
+@media (max-width: 599px) { .menu.d-menu[popover] { bottom: auto; top: calc(env(safe-area-inset-top) + 60px); right: var(--s3); } }
 
 /* the launcher of a phone (a Pixel-like home: at a glance, widgets, the favourites, the pinned apps, the search pill) */
 .launcher { position: fixed; inset: 0; display: flex; flex-direction: column; overflow: hidden; color: var(--text); font: 400 var(--text-s)/1.35 var(--font); --ico-r: 0.5; padding-top: env(safe-area-inset-top); }
@@ -3960,7 +3949,7 @@ b-home .l-remove.drop { background: color-mix(in oklab, var(--danger, var(--acce
  * on the body catches every press: the program behind it never sees one. No line anywhere: the ring of a chosen window is a shadow, the caption is the window's own title bar made large again (size / scale) and without its ground. */
 .d-switch { display: contents; }
 .d-sw-btn { display: none; }
-b-switch:defined ~ .d-bar .d-sw-btn { display: inline-flex; }
+b-switch:defined ~ .d-dock .d-sw-btn { display: inline-flex; }
 .d-altab, .d-over-empty, .d-clear, .d-homebar { display: none; }
 .d-altab { position: absolute; left: 50%; translate: -50% 0; top: 52px; z-index: 30; gap: 8px; max-width: calc(100% - 32px); padding: 14px; border-radius: 30px; background: var(--g-strong); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--g-edge), var(--lift-3); overflow-x: auto; scrollbar-width: none; }
 .d-desk.sw-strip .d-altab { display: flex; }
@@ -4269,6 +4258,11 @@ a.notice-title:hover { text-decoration: underline; }
 .notice-acts { display: flex; flex: none; gap: 2px; }
 .notice-acts form, .notice-bulk form { display: contents; }
 .notice-summary { margin: 0 0 var(--s2); color: var(--text-2); font-size: var(--text-s); }
+.notice-loading { margin: 0 0 var(--s2); color: var(--text-2); font-size: var(--text-s); animation: notice-pulse 1.2s ease-in-out infinite; }
+.notice-loading[hidden] { display: none; }
+.notice-panel[aria-busy="true"] { opacity: 0.6; transition: opacity 0.15s ease; }
+@keyframes notice-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .notice-loading { animation: none; } }
 .d-notices .notice-list { gap: var(--s2); }
 .d-notices .notice-item { background: color-mix(in oklab, var(--text) 6%, transparent); }
 .d-notices .notice-item.warn { background: var(--warn-soft); }
