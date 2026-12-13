@@ -27,7 +27,7 @@ internal static class ExceptionBodies
     public static IComponent List(ExceptionList list, bool canWrite)
     {
         var head = new El(Tag.Div, new El(Tag.Span, new T("stack.tab_exceptions"))).Class("dk-dpanel-h");
-        if (list.Rows.Count == 0) return new El(Tag.Section, head, new El(Tag.Div, KitParts.Quiet("check-circle", new T("exceptions.none"))).Class("dk-pad")).Class("panel");
+        if (list.Rows.Count == 0) return new El(Tag.Section, head, new El(Tag.Div, new QuietLine("check-circle", new T("exceptions.none"))).Class("dk-pad")).Class("panel");
         var rows = list.Rows.Select(r => (IComponent)new El(Tag.Li,
             new Icon("alert"),
             new El(Tag.Div, new El(Tag.B, ExceptionBodies.Sentence(r.Grant)),

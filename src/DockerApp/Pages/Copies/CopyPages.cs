@@ -54,14 +54,14 @@ public sealed class VolumeDeleteConfirmPage(ReadVolumeAsk read, DeleteVolumeByPe
     {
         var a = _ask!;
         var back = "/volumes";
-        var kv = new List<El>
+        var kv = new List<ValueLine>
         {
-            KitParts.Kv(new T("confirm.kv.name"), new Text(a.Name)),
-            KitParts.Kv(new T("confirm.kv.size"), new SayBytes("confirm.kv.size_value", [("size", a.Size)])),
-            KitParts.Kv(new T("confirm.kv.stack"), a.Stack is { } s ? new Text(s) : new T("confirm.kv.no_stack")),
-            KitParts.Kv(new T("confirm.kv.used_by"), a.UsedBy.Count == 0 ? new T("store.unused") : new Text(string.Join(", ", a.UsedBy))),
+            new ValueLine(new T("confirm.kv.name"), new Text(a.Name)),
+            new ValueLine(new T("confirm.kv.size"), new SayBytes("confirm.kv.size_value", [("size", a.Size)])),
+            new ValueLine(new T("confirm.kv.stack"), a.Stack is { } s ? new Text(s) : new T("confirm.kv.no_stack")),
+            new ValueLine(new T("confirm.kv.used_by"), a.UsedBy.Count == 0 ? new T("store.unused") : new Text(string.Join(", ", a.UsedBy))),
         };
-        var question = new List<IComponent> { new Muted(new TWith("confirm.delete.volume", "name", a.Name)), KitParts.Values([.. kv]) };
+        var question = new List<IComponent> { new Muted(new TWith("confirm.delete.volume", "name", a.Name)), new ValuesBox([.. kv]) };
         if (a.Refusal is { } refusal)
         {
             question.Add(new Notice("warn", new T("confirm.delete.refused." + refusal)));
@@ -140,13 +140,13 @@ public sealed class VolumeCopyConfirmPage(ReadVolumeAsk read, CopyVolume copy) :
     {
         var a = _ask!;
         var back = "/volumes";
-        var kv = new List<El>
+        var kv = new List<ValueLine>
         {
-            KitParts.Kv(new T("confirm.kv.name"), new Text(a.Name)),
-            KitParts.Kv(new T("confirm.kv.size"), new SayBytes("confirm.kv.size_value", [("size", a.Size)])),
-            KitParts.Kv(new T("confirm.kv.used_by"), a.UsedBy.Count == 0 ? new T("store.unused") : new Text(string.Join(", ", a.UsedBy))),
+            new ValueLine(new T("confirm.kv.name"), new Text(a.Name)),
+            new ValueLine(new T("confirm.kv.size"), new SayBytes("confirm.kv.size_value", [("size", a.Size)])),
+            new ValueLine(new T("confirm.kv.used_by"), a.UsedBy.Count == 0 ? new T("store.unused") : new Text(string.Join(", ", a.UsedBy))),
         };
-        var question = new List<IComponent> { new Muted(new TWith("confirm.copy_volume.text", "name", a.Name)), KitParts.Values([.. kv]), new Muted(new Say("confirm.copy_volume.keeps", ("days", a.KeepDays.ToString(CultureInfo.InvariantCulture)))) };
+        var question = new List<IComponent> { new Muted(new TWith("confirm.copy_volume.text", "name", a.Name)), new ValuesBox([.. kv]), new Muted(new Say("confirm.copy_volume.keeps", ("days", a.KeepDays.ToString(CultureInfo.InvariantCulture)))) };
         if (!a.Space.Configured || !a.Fits)
         {
             question.Add(new Notice(a.Space.Configured ? "danger" : "warn", a.Space.Configured ? new SayBytes("confirm.delete.too_big", [("size", a.Size), ("free", a.Space.Free)]) : new T("copies.no_dir")));

@@ -172,13 +172,13 @@ public sealed class SchedulePage(ReadSchedule read, TimeProvider time) : Page
         page.TitleOf(s.Name).Back("/schedules");
         page.Sub("sch.sub_one");
         page.Add(ScheduleWords.Help("sch.help_one"));
-        page.Add(new Card("sch.facts", KitParts.Values(
-            KitParts.Kv(new T("sch.field.task"), new Written((ref Html h) => { h.T("sch.kind." + s.Kind); return ""; })),
-            KitParts.Kv(new T("sch.field.what_it_does"), new Written((ref Html h) => { ScheduleWords.Task(ref h, s); return ""; })),
-            KitParts.Kv(new T("sch.col.when"), new Written((ref Html h) => { ScheduleWords.When(ref h, s.When); h.Text(" · "); h.T("sch.zone_short", ("zone", _detail.Zone)); return ""; })),
-            KitParts.Kv(new T("sch.col.state"), new Written((ref Html h) => { ScheduleWords.State(ref h, line); return ""; })),
-            KitParts.Kv(new T("sch.col.next"), s.NextRunAt is { } next && !s.Paused ? new Moment(next) : new Text("–")),
-            KitParts.Kv(new T("sch.created_by"), new Text(s.CreatedBy)))));
+        page.Add(new Card("sch.facts", new ValuesBox(
+            new ValueLine(new T("sch.field.task"), new Written((ref Html h) => { h.T("sch.kind." + s.Kind); return ""; })),
+            new ValueLine(new T("sch.field.what_it_does"), new Written((ref Html h) => { ScheduleWords.Task(ref h, s); return ""; })),
+            new ValueLine(new T("sch.col.when"), new Written((ref Html h) => { ScheduleWords.When(ref h, s.When); h.Text(" · "); h.T("sch.zone_short", ("zone", _detail.Zone)); return ""; })),
+            new ValueLine(new T("sch.col.state"), new Written((ref Html h) => { ScheduleWords.State(ref h, line); return ""; })),
+            new ValueLine(new T("sch.col.next"), s.NextRunAt is { } next && !s.Paused ? new Moment(next) : new Text("–")),
+            new ValueLine(new T("sch.created_by"), new Text(s.CreatedBy)))));
         var columns = new Column<ScheduleRun>[]
         {
             new("sch.col.time", static (ref Html h, ScheduleRun r) => h.At(r.StartedAt)),

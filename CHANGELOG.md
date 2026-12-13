@@ -4,7 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
-- Internal: three unused dense parts (status strip, load panel, look list) removed; the settings pages use base's `SettingsGroup { Save = false }` instead of hiding the button with CSS.
+- Internal: the dense parts of the list and detail pages now come from base (ListRow, ValuesBox, ResultBox, HeroCard, Bars, FilterChips); the filter chips gain base's swipe hint. Three unused dense parts (status strip, load panel, look list) removed; the settings pages use base's `SettingsGroup { Save = false }`.
 - Pausing or updating a core stack (Caddy, JulOS, arr) no longer opens a question page: the button is the yes, as for any other stack (decision 149). Stopping, shutting down and removing a core stack still ask.
 - History: the "errors" filter now lists deploy failures (`failed:...`) and lines that stayed "running" for over two hours, and a refused network action (`predefined`, `name_taken`, `bad_value`) shows as failed, not ok.
 - The question before a bulk stop, restart or start leaves out core stacks (Caddy, JulOS, the app, arr) as "protected", as the batch itself does (decision 100).

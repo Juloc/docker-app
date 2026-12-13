@@ -112,10 +112,10 @@ public static class ContainerBodies
 
     // ------------------------------------------------------------------ the page of one container
 
-    private static El Kv(string keyKey, IComponent value) => KitParts.Kv(new T(keyKey), value);
+    private static ValueLine Kv(string keyKey, IComponent value) => new ValueLine(new T(keyKey), value);
 
     /// <summary>Lines of values in a panel: label at the left, value at the right, every second one tinted (no box of their own).</summary>
-    private static IComponent Rows(IEnumerable<El> lines) => new El(Tag.Div, [.. lines]).Class("dk-kvs");
+    private static IComponent Rows(IEnumerable<IComponent> lines) => new El(Tag.Div, [.. lines]).Class("dk-kvs");
 
     private static IComponent Dash() => new Text("–");
 
@@ -123,7 +123,7 @@ public static class ContainerBodies
     public static IComponent Facts(ContainerPageView p)
     {
         var c = p.Row;
-        var lines = new List<El>
+        var lines = new List<ValueLine>
         {
             Kv("container.state", StackTags.Of(p.Tag)),
             Kv("container.health", c.Health == "none" ? new T("health.none") : StackTags.Of(c.Health == "healthy" ? new StackTag("ok", "health.healthy", "check-circle") : c.Health == "unhealthy" ? new StackTag("danger", "health.unhealthy", "alert") : new StackTag("warn", "health.starting", "refresh"))),
@@ -138,7 +138,7 @@ public static class ContainerBodies
         if (!c.Running && c.State == "exited") lines.Add(Kv("container.exit", new Text(N(c.ExitCode))));
         foreach (var v in p.Volumes)
             lines.Add(Kv("container.volume", new El(Tag.Span, new Text(v.Name), new Text(" · "), new Written((ref Html h) => v.Size >= 0 ? Fmt.Bytes(ref h, v.Size) : "–"))));
-        var card = new List<IComponent> { KitParts.Title(new T("container.facts")) };
+        var card = new List<IComponent> { new BlockTitle(new T("container.facts")) };
         card.Add(Rows(lines));
         if (p.Load is { } load && c.Running)
         {
@@ -153,7 +153,7 @@ public static class ContainerBodies
     public static IComponent LoadTab(ContainerPageView p)
     {
         var body = new Sequence();
-        var card = new List<IComponent> { KitParts.Title(new T("container.load")) };
+        var card = new List<IComponent> { new BlockTitle(new T("container.load")) };
         if (p.Load is not { } mine || !p.Row.Running)
             card.Add(new El(Tag.P, new T(p.Row.Running ? p.LoadError is null or "not_read" ? "load.none" : Display.ErrorKey(p.LoadError) : "container.not_running")).Class("muted"));
         else
@@ -163,7 +163,7 @@ public static class ContainerBodies
             card.Add(LoadMeter.AmountOf("load.memory", mine.MemUsed, limit));
             card.Add(LoadMeter.Traffic("load.network", mine.NetIn, mine.NetOut));
             card.Add(LoadMeter.Disk("load.disk_io", mine.DiskRead, mine.DiskWrite));
-            card.Add(KitParts.Title(new T("container.cpu_history")));
+            card.Add(new BlockTitle(new T("container.cpu_history")));
             card.Add(new Bars([.. mine.CpuMinutes.Select(v => p.Host is { Cpus: > 0 } x ? Math.Min(100, v / x.Cpus) : v)], "container.cpu_history"));
             card.Add(new El(Tag.P, new T("container.history_note")).Class("muted"));
         }
@@ -217,10 +217,10 @@ public static class ContainerBodies
         var stack = new El(Tag.Div).Class("stack");
 
         var env = new El(Tag.Div).Class("dk-kvs");
-        foreach (var name in d.EnvNames) env.Add(KitParts.Kv(Mono(name), new Text("••••••••")));
+        foreach (var name in d.EnvNames) env.Add(new ValueLine(Mono(name), new Text("••••••••")));
         stack.Add(Panel("container.env", d.EnvNames.Count == 0 ? Quiet("container.no_env") : env, new El(Tag.P, new T("container.env_hint")).Class("field-hint")));
 
-        var run = new List<El>
+        var run = new List<ValueLine>
         {
             Kv("container.restart_policy", d.RestartPolicy is { Length: > 0 } rp && rp != "no" ? new Text(rp) : new T("container.restart_none")),
             Kv("container.network_mode", d.NetworkMode is { } nm ? Mono(nm) : Dash()),
@@ -233,7 +233,7 @@ public static class ContainerBodies
 
         if (d.Health is { } hc)
         {
-            var lines = new List<El>();
+            var lines = new List<ValueLine>();
             if (hc.Command is { } cmd) lines.Add(Kv("container.hc_command", Mono(cmd)));
             if (hc.Interval is { } iv) lines.Add(Kv("container.hc_interval", new Text(iv)));
             if (hc.Timeout is { } to) lines.Add(Kv("container.hc_timeout", new Text(to)));

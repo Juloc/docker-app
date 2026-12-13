@@ -59,12 +59,12 @@ internal static class AdoptBodies
     {
         var panel = new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("adopt.check"))).Class("dk-dpanel-h")).Class("panel");
         foreach (var b in d.Blockers) panel.Add(new El(Tag.P, new Icon("alert"), new T("adopt.blocker." + b)).Class("quiet").Class("dk-bad"));
-        if (d.Refusals.Count + d.Warnings.Count + d.Allowed.Count == 0 && d.Blockers.Count == 0) panel.Add(KitParts.Quiet("check-circle", new T("adopt.check.none")));
+        if (d.Refusals.Count + d.Warnings.Count + d.Allowed.Count == 0 && d.Blockers.Count == 0) panel.Add(new QuietLine("check-circle", new T("adopt.check.none")));
         if (d.Refusals.Count + d.Warnings.Count + d.Allowed.Count > 0)
             panel.Add(new El(Tag.Ul, [.. d.Refusals.Select(f => Finding(f, "d", grantFor)), .. d.Allowed.Select(f => Finding(f, "a", null)), .. d.Warnings.Select(f => Finding(f, "w", null))]).Class("mini-list").Class("ml-find"));
-        foreach (var n in d.Notes) panel.Add(KitParts.Quiet("info", n.Where is { } w ? new TWith("adopt.note." + n.Code, "service", w) : new T("adopt.note." + n.Code)));
-        if (d.NeedValues.Count > 0) panel.Add(KitParts.Quiet("info", new TWith(d.Row.Source.Rebuilt ? "adopt.need_values_rebuilt" : "adopt.need_values", "names", string.Join(", ", d.NeedValues))));
-        if (d.EnvCount > 0) panel.Add(KitParts.Quiet("lock", new Say("adopt.env_found", ("n", d.EnvCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
+        foreach (var n in d.Notes) panel.Add(new QuietLine("info", n.Where is { } w ? new TWith("adopt.note." + n.Code, "service", w) : new T("adopt.note." + n.Code)));
+        if (d.NeedValues.Count > 0) panel.Add(new QuietLine("info", new TWith(d.Row.Source.Rebuilt ? "adopt.need_values_rebuilt" : "adopt.need_values", "names", string.Join(", ", d.NeedValues))));
+        if (d.EnvCount > 0) panel.Add(new QuietLine("lock", new Say("adopt.env_found", ("n", d.EnvCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
         return panel;
     }
 }

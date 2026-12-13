@@ -145,15 +145,15 @@ public sealed class NetworkPage(ReadNetworks read) : Page
         page.Sub(_line.Predefined ? "net.sub_predefined" : n.Stack is not null ? "net.sub_stack" : "net.sub_own");
         page.Add(NetworkWords.Help(n.Internal ? "net.help.internal" : "net.help.open"));
         if (_line.Predefined) page.Add(new Notice("info", new T("net.predefined")));
-        var facts = new List<El>
+        var facts = new List<ValueLine>
         {
-            KitParts.Kv(new T("col.access"), NetworkTable.AccessTag(n.Internal)),
-            KitParts.Kv(new T("col.kind"), new Text(n.Driver ?? "–")),
-            KitParts.Kv(new T("col.subnet"), n.Subnet is { } s ? new El(Tag.Span, new Text(s)).Class("mono") : new Text("–")),
-            KitParts.Kv(new T("col.stack"), n.Stack is { } stack ? new El(Tag.A, new Text(stack)).Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(stack)) : new T("net.no_stack")),
-            KitParts.Kv(new T("col.containers"), new Text(_line.Users.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))),
+            new ValueLine(new T("col.access"), NetworkTable.AccessTag(n.Internal)),
+            new ValueLine(new T("col.kind"), new Text(n.Driver ?? "–")),
+            new ValueLine(new T("col.subnet"), n.Subnet is { } s ? new El(Tag.Span, new Text(s)).Class("mono") : new Text("–")),
+            new ValueLine(new T("col.stack"), n.Stack is { } stack ? new El(Tag.A, new Text(stack)).Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(stack)) : new T("net.no_stack")),
+            new ValueLine(new T("col.containers"), new Text(_line.Users.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))),
         };
-        page.Add(new Card("net.facts", KitParts.Values([.. facts])));
+        page.Add(new Card("net.facts", new ValuesBox([.. facts])));
         page.Add(new Table<NetworkUser>(_line.Users, UserColumns, "net.users.none") { LabelKey = "net.users.label", Empty = new EmptyState(Ic.Search, "net.users.none", "net.users.none.text") });
         if (_canWrite && _line.CanDelete) page.Add(new ActionBar(null, null, new LinkButton("/networks/" + n.Name + "/confirm/remove", "act.remove", ButtonKind.QuietDanger) { IconName = Ic.Trash, Dialog = true }) { Pill = true, InHeadWide = true });
     }
