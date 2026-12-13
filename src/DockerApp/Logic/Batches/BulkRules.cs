@@ -7,7 +7,7 @@ namespace DockerApp.Batches;
 
 /// <summary>
 /// The rules of doing one thing to several, pure (slice 3b, decision 70): which verbs a kind of list has, what a batch may hold (1 to 50 names, none twice, each a plain name; an image is its id of 64 hex characters), and why a target is left out of the
-/// question (it is gone, it is protected, a container uses the image). Each target still goes through the rules of its own action when its turn comes; this only keeps the question honest.
+/// question (it is gone, it is protected (the core and the app itself too: a batch is not a click, decision 100), a container uses the image). Each target still goes through the rules of its own action when its turn comes; this only keeps the question honest.
 /// </summary>
 public static partial class BulkRules
 {
@@ -51,10 +51,10 @@ public static partial class BulkRules
         {
             case "project":
                 if (target == StackMath.Apps || StackMath.Find(view, target) is null) return "not_found";
-                return DockerApp.Machine.Protection.Covers(shielded, target, target) ? "protected" : null;
+                return Guard.StandingOfStack(shielded, target) != Standing.Other ? "protected" : null;
             case "container":
                 if (StackMath.FindContainer(view, target) is not { } found) return "not_found";
-                return found.Stack.Name == StackMath.Apps || DockerApp.Machine.Protection.Covers(shielded, found.Row.Name, found.Stack.Name) ? "protected" : null;
+                return found.Stack.Name == StackMath.Apps || Guard.StandingOf(shielded, null, found.Row.Name, found.Stack.Name) != Standing.Other ? "protected" : null;
             case "image":
                 if (Image(view, target) is not { } image) return "not_found";
                 if (verb == "pull") return image.Tags.Any(t => DockerAccess.SplitTag(t) is not null) ? null : "no_tag";
