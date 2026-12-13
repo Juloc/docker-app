@@ -7,8 +7,8 @@ using DockerApp.Stacks;
 
 namespace DockerApp;
 
-/// <summary>One version of an app that the catalog names (DESIGN section 3: what the machine's copy holds per version).</summary>
-public sealed record CatalogVersion(string AppId, string Version, string Fingerprint, DateTimeOffset? MayRunFrom, bool Vetoed, bool AllowedNow, string? Notes = null);
+/// <summary>One version of an app that the catalog names (DESIGN section 3: what the machine's copy holds per version). <c>Images</c> are the fingerprints of the entry's further images (<c>images</c> of the install block) at this version.</summary>
+public sealed record CatalogVersion(string AppId, string Version, string Fingerprint, DateTimeOffset? MayRunFrom, bool Vetoed, bool AllowedNow, string? Notes = null, IReadOnlyDictionary<string, string>? Images = null);
 
 /// <summary>The catalog as read: its state and all its versions.</summary>
 public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersion> Versions, IReadOnlyList<CatalogInstall>? InstallList = null, IReadOnlySet<string>? SystemList = null)
@@ -117,7 +117,15 @@ public sealed partial class CatalogFile(IConfiguration configuration)
                         notes = n.ValueKind == JsonValueKind.String ? n.GetString() : null;
                         if (notes is null || notes.Length > MaxNotes || notes.Any(ch => char.IsControl(ch) && ch != '\n')) return CatalogData.Refused;
                     }
-                    found.Add(new CatalogVersion(id, version, fingerprint, from, Flag(v, "vetoed"), Flag(v, "allowed_now"), notes));
+                    Dictionary<string, string>? extra = null;
+                    if (v.TryGetProperty("images", out var prints))
+                    {
+                        if (prints.ValueKind != JsonValueKind.Object || prints.EnumerateObject().Count() > MaxImages) return CatalogData.Refused;
+                        extra = [];
+                        foreach (var q in prints.EnumerateObject())
+                            if (!ImageNamePattern().IsMatch(q.Name) || q.Value.ValueKind != JsonValueKind.String || !FingerprintPattern().IsMatch(q.Value.GetString()!)) return CatalogData.Refused; else extra[q.Name] = q.Value.GetString()!;
+                    }
+                    found.Add(new CatalogVersion(id, version, fingerprint, from, Flag(v, "vetoed"), Flag(v, "allowed_now"), notes, extra));
                 }
             }
             return new CatalogData(CatalogState.Ok, found, installs, system);
@@ -128,7 +136,10 @@ public sealed partial class CatalogFile(IConfiguration configuration)
     [GeneratedRegex(@"^[a-z0-9][a-z0-9._/-]{0,127}$")] private static partial Regex ImagePattern();
     [GeneratedRegex(@"^[a-z0-9][a-z0-9_-]{0,62}$")] private static partial Regex ServicePattern();
 
-    public const int MaxCompose = 16 * 1024;
+    [GeneratedRegex(@"^[a-z][a-z0-9-]{0,31}$")] private static partial Regex ImageNamePattern();
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9_.-]{0,62}$")] private static partial Regex NetworkNamePattern();
+
+    public const int MaxCompose = 16 * 1024, MaxImages = 8, MaxOwnNetworks = 8;
 
     /// <summary>
     /// The <c>install</c> block of an entry, strictly (null: the whole catalog is refused). The image is a name without tag or fingerprint; the Compose text names the image only as <c>{{image}}</c> and holds no other double brace; reach is <c>home</c> or
@@ -136,7 +147,7 @@ public sealed partial class CatalogFile(IConfiguration configuration)
     /// </summary>
     private static CatalogInstall? ParseInstall(string id, JsonElement e)
     {
-        string[] known = ["label", "image", "compose", "service", "port", "database", "reach", "protected", "exceptions", "data_volume", "data_user"];
+        string[] known = ["label", "image", "compose", "service", "port", "database", "reach", "protected", "exceptions", "data_volume", "data_user", "images", "owns_networks"];
         if (e.ValueKind != JsonValueKind.Object || e.EnumerateObject().Any(p => !known.Contains(p.Name))) return null;
         var label = Text(e, "label") ?? id; var image = Text(e, "image"); var compose = Text(e, "compose"); var service = Text(e, "service");
         if (label.Length is 0 or > 60 || label.Any(char.IsControl) || image is null || !ImagePattern().IsMatch(image) || image.Contains('@') || compose is null || compose.Length is 0 or > MaxCompose || compose.Contains('\0')) return null;
@@ -144,8 +155,24 @@ public sealed partial class CatalogFile(IConfiguration configuration)
         var reach = Text(e, "reach") ?? "home";
         var isProtected = Flag(e, "protected");
         if (reach is not ("home" or "internet") || isProtected && reach != "internet") return null;
-        var rest = compose.Replace("{{image}}", "");
-        if (rest.Length == compose.Length || rest.Contains("{{", StringComparison.Ordinal)) return null;
+        if (!compose.Contains(InstallRules.ImageWord, StringComparison.Ordinal)) return null;
+        // further images by name (`{{image:name}}`): a name without tag or fingerprint, like the main image
+        var images = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (e.TryGetProperty("images", out var more))
+        {
+            if (more.ValueKind != JsonValueKind.Object || more.EnumerateObject().Count() > MaxImages) return null;
+            foreach (var q in more.EnumerateObject())
+                if (!ImageNamePattern().IsMatch(q.Name) || q.Value.ValueKind != JsonValueKind.String || q.Value.GetString() is not { } other || !ImagePattern().IsMatch(other) || other.Contains('@')) return null; else images[q.Name] = other;
+        }
+        if (!InstallRules.WordsOk(compose, images.Keys)) return null;
+        // the named networks the stack makes and owns (`owns_networks`): grantable names only, and never the shared proxy network
+        var owned = new List<string>();
+        if (e.TryGetProperty("owns_networks", out var own))
+        {
+            if (own.ValueKind != JsonValueKind.Array || own.GetArrayLength() > MaxOwnNetworks) return null;
+            foreach (var q in own.EnumerateArray())
+                if (q.ValueKind != JsonValueKind.String || q.GetString() is not { } net || !NetworkNamePattern().IsMatch(net) || !ComposeCheck.NetworkGrantable(net) || ComposeContext.DefaultExternal.Contains(net) || owned.Contains(net)) return null; else owned.Add(net);
+        }
         var exceptions = new List<StackException>();
         if (e.TryGetProperty("exceptions", out var list))
         {
@@ -162,7 +189,7 @@ public sealed partial class CatalogFile(IConfiguration configuration)
         if (!ServicePattern().IsMatch(dataVolume)) return null;
         var dataUser = 10020;
         if (e.TryGetProperty("data_user", out var u) && (!u.TryGetInt32(out dataUser) || dataUser is < 1 or > 65535)) return null;
-        return new CatalogInstall(id, label, image, compose, service, port, Flag(e, "database"), reach, isProtected, exceptions, dataVolume, dataUser);
+        return new CatalogInstall(id, label, image, compose, service, port, Flag(e, "database"), reach, isProtected, exceptions, dataVolume, dataUser, images, owned);
     }
 
     /// <summary>A key twice in one object is refused (a strict reader): the parser would silently take one of them.</summary>

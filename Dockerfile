@@ -36,13 +36,15 @@ ENV ASPNETCORE_HTTP_PORTS=8080 BASE_DATA=/data
 # conserve memory, a hard heap ceiling of 192 MB (an app that needs more raises it here, with the reason in its DECISIONS.md), a small first generation,
 # no dynamic profile-guided optimisation (it keeps extra code and counters for a CPU gain an admin app does not need).
 ENV DOTNET_gcServer=0 DOTNET_gcConcurrent=0 DOTNET_GCConserveMemory=7 DOTNET_GCHeapHardLimit=0xC000000 DOTNET_GCgen0size=0x400000 DOTNET_TieredPGO=0
-# What the Compose file does not say lives here (OPS-02): the user, the owner of the data folder, the health check, the start command.
-# its own user id (10020), not the runtime image's shared one
+# What the Compose file does not say lives here (OPS-02): the user, the rights, the health check, the start command.
+# root: decision 140
+# The app runs as root (owner, 2026-12-13, decision 140): it must read the stack files of the machine that only root may read. Root keeps one right only:
+# DAC_OVERRIDE (read and write any file, so a root-only .env can be taken over, and the files an older version wrote as uid 10020);
+# setpriv (util-linux, already in the runtime image) empties the bounding set to that one and sets no-new-privileges before the server starts.
 # /data/stacks: the files of every stack's version (compose.yml and .env, 0600), written before each `docker compose` call
-RUN useradd --uid 10020 --no-create-home --shell /usr/sbin/nologin dockerapp && mkdir -p /data/stacks && chown -R 10020 /data
-USER 10020
+RUN mkdir -p /data/stacks
 EXPOSE 8080
 # healthy means the server answers /api/health with 200, which needs the database too (OPS-04). The runtime image has no curl or wget, so bash asks over
 # its /dev/tcp: a few milliseconds of CPU, where starting a whole runtime every 30 seconds costs far more when idle.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r -t 5 _ status _ <&3 && [ \"$status\" = 200 ]"]
-ENTRYPOINT ["dotnet", "DockerApp.dll"]
+ENTRYPOINT ["setpriv", "--bounding-set=-all,+dac_override", "--inh-caps=-all", "--no-new-privs", "--", "dotnet", "DockerApp.dll"]

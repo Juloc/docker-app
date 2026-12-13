@@ -1,10 +1,10 @@
 # The shape of a server stack that PULLS the released image by version instead of building them (copy it next to your own files and change the placeholders).
-# Placeholders: VERSION (a released tag without the "v", for example 0.1.0-dev.1), OWNER/REPO (the GitHub path of the repository), DOCKER_GID.
+# Placeholders: VERSION (a released tag without the "v", for example 0.1.0-dev.1), OWNER/REPO (the GitHub path of the repository).
 # The packages are private: log in once on the server with `docker login ghcr.io` (a token that may read packages).
 #
 # Before the first start:
 #   mkdir -p secrets && openssl rand -base64 24 | tr -d '\n' > secrets/db_password && chmod 0444 secrets/db_password
-#   (readable for the app's user 10020 and for postgres; keep the folder itself at 0700 so only the owner of the stack can reach it)
+#   (readable for the app and for postgres; keep the folder itself at 0700 so only the owner of the stack can reach it)
 #   docker compose up -d ; docker compose logs app     # the setup code is in the log
 name: docker-app
 
@@ -24,9 +24,6 @@ services:
       DOCKER_PROTECTED: "julos,caddy,proxy"
     secrets:
       - db_password
-    # IMPORTANT: this number MUST be the group id of the docker group ON THIS HOST (`getent group docker | cut -d: -f3`).
-    # With a wrong number the app cannot read the socket and the page "What runs on this machine" stays empty. 999 is only the usual one.
-    group_add: ["DOCKER_GID"]
     volumes:
       - data:/data
       # the app speaks to Docker itself (docs/DECISIONS.md 65)

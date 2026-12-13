@@ -10,7 +10,7 @@ public sealed record NetworkMember(string Name, string? Address);
 /// A network as <c>docker network inspect</c> says it (slice N, decision 87): the checked name and id, the driver, the first address range, whether it is internal (no way out), the Compose project that made it, and the
 /// containers on it. Every field is read by name and checked against a pattern where the answer is read (<see cref="DockerApp.Docker.EngineParse.Network"/>).
 /// </summary>
-public sealed record NetworkFacts(string Id, string Name, string? Driver, string? Subnet, bool Internal, string? Stack, IReadOnlyList<NetworkMember> Members);
+public sealed record NetworkFacts(string Id, string Name, string? Driver, string? Subnet, bool Internal, string? Stack, IReadOnlyList<NetworkMember> Members, string? IpRange = null);
 
 /// <summary>A container of a network row: whether the app shows it (then its name is a link to its page).</summary>
 public sealed record NetworkUser(string Name, string? Address, bool Shown);

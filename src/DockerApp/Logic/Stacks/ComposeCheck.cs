@@ -25,7 +25,7 @@ public sealed record CheckResult(IReadOnlyList<Finding> Refusals, IReadOnlyList<
 /// <summary>
 /// What the check needs to know about the stack it looks at. <see cref="Reserved"/> are the names (stacks and projects) that a volume, a network or a container of this stack may not take; <see cref="Grants"/> the exceptions the
 /// owner granted this stack (decision 71: each covers exactly what it names); <see cref="PathLink"/> how a symbolic link of a path is read (null: none is followed, <see cref="HostPath"/>); <see cref="ExternalAllowed"/> the networks and
-/// volumes that may be external.
+/// volumes that may be external; <see cref="OwnNetworks"/> the named networks the stack may make and own (the catalog entry's <c>owns_networks</c>): exactly those names, not external, escape the rule that a reserved name's prefix is refused.
 /// </summary>
 public sealed record ComposeContext(
     string Stack,
@@ -33,7 +33,8 @@ public sealed record ComposeContext(
     IReadOnlyList<StackException>? Grants = null,
     IReadOnlySet<string>? ExternalAllowed = null,
     IReadOnlySet<int>? ReservedPorts = null,
-    Func<string, string?>? PathLink = null)
+    Func<string, string?>? PathLink = null,
+    IReadOnlySet<string>? OwnNetworks = null)
 {
     /// <summary>The stack that is the docker app itself: the only one that may mount the Docker socket (decision 66).</summary>
     public const string SelfStack = "docker-app";
@@ -42,8 +43,8 @@ public sealed record ComposeContext(
     public static readonly IReadOnlySet<string> DefaultExternal = new HashSet<string> { "proxy" };
 
     /// <summary>The context of a stack: every protected and core stack and the app's own project are reserved, except the stack itself.</summary>
-    public static ComposeContext For(string stack, IEnumerable<string> protectedNames, IReadOnlyList<StackException>? grants = null) =>
-        new(stack, new HashSet<string>(protectedNames.Concat(Core.Names).Append(SelfStack)).Where(n => n != stack).ToHashSet(), grants, PathLink: HostPath.Local);
+    public static ComposeContext For(string stack, IEnumerable<string> protectedNames, IReadOnlyList<StackException>? grants = null, IEnumerable<string>? ownNetworks = null) =>
+        new(stack, new HashSet<string>(protectedNames.Concat(Core.Names).Append(SelfStack)).Where(n => n != stack).ToHashSet(), grants, PathLink: HostPath.Local, OwnNetworks: ownNetworks?.ToHashSet());
 }
 
 /// <summary>The core stacks of the machine (decisions 47 and 53): they are changed by a click, always guarded.</summary>
@@ -357,7 +358,8 @@ public static partial class ComposeCheck
             var joined = Truthy(Get(item, "external")) && external.Contains(nname);
             // joining a named, existing external network can be granted by a person (decision 118, kind "network"): it lets exactly that one network through. host, none, bridge, default and the docker app's own networks never; an alias or an address on it never (external_network_attach)
             var joinNeed = Truthy(Get(item, "external")) && !NeverNames.Contains(key) && NetworkGrantable(nname) ? new StackException("network", nname) : null;
-            if (!joined && ReservedName(nname, ctx.Reserved)) Bad(key, "network_of_reserved", joinNeed, hard: joinNeed is null);
+            var owns = !Truthy(Get(item, "external")) && ctx.OwnNetworks is { } mine && mine.Contains(nname);
+            if (!joined && !owns && ReservedName(nname, ctx.Reserved)) Bad(key, "network_of_reserved", joinNeed, hard: joinNeed is null);
             if (Truthy(Get(item, "external")) && !external.Contains(nname)) Bad(key, "external_not_allowed", joinNeed, hard: joinNeed is null);
             Labels(key, item);
         }

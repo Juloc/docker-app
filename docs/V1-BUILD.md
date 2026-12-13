@@ -11,7 +11,7 @@ Each slice is one branch off `dev`, built by a Sonnet build chat, reviewed by th
 ## The shape after slice 0
 
 ```
-app container (user 10020, group of the machine's docker group)
+app container (root with DAC_OVERRIDE only, decision 140; before: user 10020 in the docker group)
  ├─ Integrations/Docker/DockerEngine   Engine API over /var/run/docker.sock (HttpClient with a unix-socket ConnectCallback; API version pinned, checked at start)
  ├─ Integrations/Docker/ComposeCli     `docker compose` as a child process: an argument list, never a shell line; time limits; output into the job
  ├─ Logic/Stacks/ComposeCheck          pure: what a Compose file may do (the deployer's lint and the filter's refusals, moved to C#)
@@ -22,7 +22,7 @@ app container (user 10020, group of the machine's docker group)
 
 - **The image** gets the Docker CLI and the Compose plugin from the official images, exactly as `deployer/Dockerfile` does today (versions looked up live
   when the slice is built, C-17); the build stops if `docker compose config --no-env-resolution` is missing.
-- **The socket** is mounted read-write into the app; the stack file adds the machine's docker group. `DOCKER_HOST` may point elsewhere for tests.
+- **The socket** is mounted read-write into the app; the app reaches it as root (decision 140; before: the stack file added the machine's docker group). `DOCKER_HOST` may point elsewhere for tests.
 - **Names** that reach Docker match `^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z` (the filter's pattern, kept); no text of a person becomes a command or a URL part unescaped.
 - **What goes:** `filter/`, `deployer/`, `FilterClient`, `DeployClient`, the sidecars in `docker-compose.yml` and `deploy/stack/`, their CI steps and images.
   What of their logic is worth keeping moves to C# with its tests: the compose lint (deployer), the protected list (core stacks), the log cap and rate limit
