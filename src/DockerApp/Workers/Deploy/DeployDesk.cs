@@ -165,11 +165,11 @@ public sealed partial class DeployDesk(
         var config = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct);
         if (config.Code is "unavailable" or "timeout") return (null, null, ComposeFailure(config));
         if (!config.Ok) return (null, null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file."));
-        IReadOnlyList<StackException> grants;
-        await using (var tx = await SqlTx.BeginAsync(db, ct)) grants = await exceptions.GrantsAsync(tx, stack, ct);
+        IReadOnlyList<StackException> grants; IReadOnlyList<string> own;
+        await using (var tx = await SqlTx.BeginAsync(db, ct)) { grants = await exceptions.GrantsAsync(tx, stack, ct); own = await stacks.OwnNetworksAsync(tx, stack, ct); }
         try
         {
-            var check = ComposeCheck.Run(config.Output, ComposeContext.For(stack, Protected, grants));
+            var check = ComposeCheck.Run(config.Output, ComposeContext.For(stack, Protected, grants, own));
             return (new CheckResult([.. words, .. check.Refusals], check.Warnings, check.Allowed), ComposeCheck.Images(config.Output), null);
         }
         catch (System.Text.Json.JsonException) { return (null, null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file.")); }

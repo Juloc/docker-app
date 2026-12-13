@@ -1,0 +1,10 @@
+{
+  "label": "Caddy",
+  "image": "ghcr.io/juloc/caddy",
+  "images": {"caddy-proxy": "ghcr.io/juloc/caddy-proxy"},
+  "compose": "name: caddy\nservices:\n  caddy-app:\n    image: {{image}}\n    pull_policy: missing\n    restart: unless-stopped\n    environment:\n      BASE_DB: \"Host=db;Database=app;Username=app;Password=caddy\"\n      TZ: Europe/Berlin\n    volumes:\n      - data:/data\n      - shared:/run/caddy\n    depends_on:\n      - db\n    networks:\n      - default\n      - proxy\n  db:\n    image: postgres:18.6\n    restart: unless-stopped\n    environment:\n      POSTGRES_DB: app\n      POSTGRES_USER: app\n      POSTGRES_PASSWORD: caddy\n    volumes:\n      - db:/var/lib/postgresql\n  caddy:\n    image: {{image:caddy-proxy}}\n    pull_policy: missing\n    restart: unless-stopped\n    ports:\n      - \"80:80\"\n      - \"443:443\"\n      - \"443:443/udp\"\n    environment:\n      TZ: Europe/Berlin\n    volumes:\n      - caddy:/data\n      - shared:/run/caddy\n    networks:\n      default:\n      proxy:\n      julos-edge:\n        ipv4_address: {{net:julos-edge:address:caddy}}\nnetworks:\n  proxy:\n    external: true\n  julos-edge:\n    name: julos-edge\n    ipam:\n      config:\n        - subnet: {{net:julos-edge:subnet}}\n          ip_range: {{net:julos-edge:ip_range}}\nvolumes:\n  data:\n  db:\n  caddy:\n  shared:\n",
+  "service": "caddy-app", "port": 8080, "database": false, "reach": "home", "protected": false,
+  "exceptions": [{"kind":"port","value":"80"},{"kind":"port","value":"443"}],
+  "owns_networks": ["julos-edge"],
+  "data_volume": "data", "data_user": 1654
+}

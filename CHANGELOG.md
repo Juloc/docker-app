@@ -10,6 +10,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - A refused deploy no longer uses up the hour's ten deploys.
 - The file of a version (its page and the services behind it) is for those who may write: a viewer no longer sees secrets written into a file, and the versions list shows them no link to it.
 - The first edit of a stack that is not kept is refused before the take-over when the save would be refused. A note may not start with `rollback:` or `env:`. A new service on the review shows its image.
+- The app runs as root inside its container, with one right only (reading and writing any file) and no-new-privileges, so it can take over stacks whose files only root may read. Going back to an older version needs `chown -R 10020` of the data volume first. The stack file needs no group number any more (decision 140).
+- The store takes system apps such as Caddy: an install block may name further images (`{{image:name}}`, run by fingerprint), take addresses from the server (`{{net:<network>:subnet|ip_range|address:<service>}}`, refused with `net_unknown` when the network or the running service is missing) and own named networks (`owns_networks`, kept on the stack by the store's own jobs, never for a hand-made stack). `scripts/catalog-build` checks each app's block and skips a bad app instead of refusing the whole catalog (decision 139).
 
 ## 0.2.0 (2026-12-13)
 

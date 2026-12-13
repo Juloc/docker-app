@@ -1,7 +1,7 @@
 # The production stack of the docker app: the app (it speaks to Docker itself and runs `docker compose` itself, DECISIONS 65 and 66) and its PostgreSQL. One container, one database.
 # It is copied into the stack repository as the stack `docker-app`; the image tag is raised with <Version> in Directory.Build.props (scripts/check-stack.sh says when they differ).
 # The package is private: the pull token (read:packages) lives in the data volume as docker/config.json (the Docker client config the app's `docker compose` reads; DOCKER_CONFIG is /data/docker); it never stands in a repository.
-# Numbers to check on the host: 999 is the group id of the machine's docker group (`getent group docker | cut -d: -f3`); the app's user joins it with group_add and so may use the Docker socket.
+# The app runs as root with one right only (the image says so, decision 140), so it may use the Docker socket and read root-only stack files; no group number is needed.
 # The app cannot replace its own container while it runs: this stack is a core stack and the machine's core program updates it (decision 66, `self_update_by_core_program`). Its own Compose file is the one
 # that may mount the Docker socket (the check of a Compose file refuses the socket in every other stack).
 # To take over the stacks that already run (decision 68) the app must read their Compose files: the host's stack folder is mounted READ ONLY at the SAME path (so docker compose can run on a stack that is not kept, in place, decision 101) and named in DOCKER_IMPORT_ROOTS
@@ -12,14 +12,12 @@ name: docker-app
 
 services:
   app:
-    image: ghcr.io/juloc/docker-app:0.2.0
+    image: ghcr.io/juloc/docker-app:0.2.1-dev.1
     restart: unless-stopped
     networks:
       - default
       - proxy
     # the owner's reverse proxy reaches the app on the network proxy; no port is published
-    # docker: the app speaks to Docker itself (decision 65); the number is the machine's docker gid
-    group_add: ["999"]
     environment:
       # the core stacks: no start or stop of the app touches them, and their logs are for people who may write (the app's own project protects itself)
       DOCKER_PROTECTED: "julos,caddy,arr,docker-app"

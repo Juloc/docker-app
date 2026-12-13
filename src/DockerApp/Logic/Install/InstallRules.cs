@@ -1,6 +1,8 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using DockerApp.Actions;
+using DockerApp.Machine;
+using DockerApp.Networks;
 
 namespace DockerApp.Install;
 
@@ -23,7 +25,7 @@ public static partial class InstallRules
         "no_space", "nothing_to_do", "unsafe_compose", "no_health", "tool_failed", "not_running", "self_update_by_core_program", "db_exists", "db_failed", "db_not_configured", "db_setting", "person_only", "invalid", "too_many", "ai_off", "ai_unavailable",
         "ai_limit", "ai_used_up", "ai_failed", "timeout", "system_app",
         // taking a running stack into the store (decision 117)
-        "self", "not_in_catalog", "unreachable_file", "already_store", "database_take_over", "volume_missing", "env_missing", "failed_way_back", "confirm_take_over", "copy_failed", "disk_full", "self_stop", "docker_unavailable", "stop_failed",
+        "net_unknown", "self", "not_in_catalog", "unreachable_file", "already_store", "database_take_over", "volume_missing", "env_missing", "failed_way_back", "confirm_take_over", "copy_failed", "disk_full", "self_stop", "docker_unavailable", "stop_failed",
     ];
 
     public static string ErrKey(string? code) => "err." + (code is not null && KnownCodes.Contains(code) ? code : "install_failed");
@@ -44,17 +46,85 @@ public static partial class InstallRules
     /// <summary>Protection by the proxy's sign-in is for an address on the internet only; a home address is never protected.</summary>
     public static bool IsProtected(bool? asked, string reach, CatalogInstall entry) => reach == "internet" && (asked ?? entry.Protected);
 
-    /// <summary>The Compose text of an install: the entry's text with the image written as its name and the fingerprint of the version (an image is only ever run by its fingerprint, DESIGN T4).</summary>
-    public static string Render(CatalogInstall entry, string fingerprint)
+    [GeneratedRegex(@"\{\{image:([a-z][a-z0-9-]{0,31})\}\}")] private static partial Regex NamedImage();
+    [GeneratedRegex(@"\{\{net:([a-z0-9][a-z0-9_.-]{0,62}):(subnet|ip_range|address:([a-z][a-z0-9_-]{0,62}))\}\}")] private static partial Regex NetWord();
+    [GeneratedRegex(@"^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(/(3[0-2]|[12]?\d))?\z")] private static partial Regex Ipv4Text();
+
+    /// <summary>
+    /// Whether the Compose text holds only the words the store fills: <c>{{image}}</c>, <c>{{image:name}}</c> for a name in <paramref name="imageNames"/> and the <c>{{net:...}}</c> words. Any other double brace is not a word of ours (the catalog is refused).
+    /// </summary>
+    public static bool WordsOk(string compose, IReadOnlyCollection<string> imageNames)
+    {
+        var rest = compose.Replace(ImageWord, "");
+        foreach (Match m in NamedImage().Matches(rest)) if (!imageNames.Contains(m.Groups[1].Value)) return false;
+        rest = NamedImage().Replace(rest, "");
+        rest = NetWord().Replace(rest, "");
+        return !rest.Contains("{{", StringComparison.Ordinal);
+    }
+
+    /// <summary>One <c>{{net:...}}</c> word of a Compose text: <see cref="What"/> is <c>subnet</c>, <c>ip_range</c> or <c>address</c> (then <see cref="Service"/> says whose).</summary>
+    public sealed record NetNeed(string Network, string What, string? Service)
+    {
+        public string Word => "{{net:" + Network + ":" + (Service is null ? What : "address:" + Service) + "}}";
+    }
+
+    /// <summary>The distinct net words of a Compose text, in the order they first stand.</summary>
+    public static IReadOnlyList<NetNeed> NetNeeds(string compose) =>
+        [.. NetWord().Matches(compose).Select(m => m.Groups[3].Success ? new NetNeed(m.Groups[1].Value, "address", m.Groups[3].Value) : new NetNeed(m.Groups[1].Value, m.Groups[2].Value, null)).DistinctBy(n => n.Word)];
+
+    /// <summary>The values of the net words (<see cref="NetNeed.Word"/> to the text), or the plain reason (never a value of the machine beyond the network's name) why they cannot be filled.</summary>
+    public sealed record NetFill(IReadOnlyDictionary<string, string>? Values, string? Reason);
+
+    /// <summary>
+    /// Fills the net words from what Docker says now (pure): the network of that name must exist and hold the value (its first address range; its <c>IPRange</c>); an address is the IPv4 address of the running container of the stack's service <c>service</c> on that network.
+    /// The first thing missing refuses (<c>net_unknown</c> by the caller): nothing is guessed, and a value that is no IPv4 text never goes into a file.
+    /// </summary>
+    public static NetFill FillNet(IReadOnlyList<NetNeed> needs, IReadOnlyList<NetworkFacts> networks, IReadOnlyList<ContainerFacts> containers, string stack)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var need in needs)
+        {
+            var net = networks.FirstOrDefault(n => n.Name == need.Network);
+            if (net is null) return new(null, "The network " + need.Network + " does not exist on this machine.");
+            string? value;
+            switch (need.What)
+            {
+                case "subnet": value = net.Subnet; break;
+                case "ip_range": value = net.IpRange; break;
+                default:
+                    var box = containers.FirstOrDefault(c => c.Stack == stack && c.Service == need.Service && c.Running && net.Members.Any(m => m.Name == c.Name));
+                    value = box is null ? null : net.Members.First(m => m.Name == box.Name).Address?.Split('/')[0];
+                    break;
+            }
+            if (value is null) return new(null, need.What == "address" ? "No running container of the service " + need.Service + " of " + stack + " is on the network " + need.Network + "." : "The network " + need.Network + " has no " + need.What + ".");
+            if (!Ipv4Text().IsMatch(value) || (need.What == "address") == value.Contains('/')) return new(null, "The " + need.What + " of the network " + need.Network + " is not an IPv4 value.");
+            values[need.Word] = value;
+        }
+        return new(values, null);
+    }
+
+    /// <summary>The name of the first extra image of the entry that the version has no fingerprint for (null: all are pinned). An image is only ever run by its fingerprint (DESIGN T4).</summary>
+    public static string? UnpinnedImage(CatalogInstall entry, CatalogVersion version) =>
+        entry.Images.Keys.Where(n => entry.Compose.Contains("{{image:" + n + "}}", StringComparison.Ordinal)).FirstOrDefault(n => version.Images is null || !version.Images.ContainsKey(n));
+
+    /// <summary>
+    /// The Compose text of an install: the entry's text with the image written as its name and the fingerprint of the version (an image is only ever run by its fingerprint, DESIGN T4); <c>{{image:name}}</c> the same for a further image with
+    /// its own fingerprint in <paramref name="images"/>; <c>{{net:...}}</c> from <paramref name="net"/> (<see cref="FillNet"/>).
+    /// </summary>
+    public static string Render(CatalogInstall entry, string fingerprint, IReadOnlyDictionary<string, string>? images = null, IReadOnlyDictionary<string, string>? net = null)
     {
         var text = entry.Compose;
         // A fingerprint never changes, so an image that is already on the machine is never pulled again: `pull_policy: missing` after the image line (a private image that is there must not fail on a registry that refuses a pull). A text that sets a pull policy itself is left as it is.
         if (!text.Contains("pull_policy", StringComparison.Ordinal))
             text = ImageLine().Replace(text, "$0\n$1pull_policy: missing");
-        return text.Replace(ImageWord, entry.Image + "@" + fingerprint);
+        text = text.Replace(ImageWord, entry.Image + "@" + fingerprint);
+        foreach (var (name, image) in entry.Images)
+            if (images is not null && images.TryGetValue(name, out var print)) text = text.Replace("{{image:" + name + "}}", image + "@" + print);
+        if (net is not null) foreach (var (word, value) in net) text = text.Replace(word, value);
+        return text;
     }
 
-    [GeneratedRegex(@"^([ \t]+)image:[ \t]*[""']?\{\{image\}\}[""']?[ \t]*(?=\r?$)", RegexOptions.Multiline)] private static partial Regex ImageLine();
+    [GeneratedRegex(@"^([ \t]+)image:[ \t]*[""']?\{\{image(:[a-z][a-z0-9-]{0,31})?\}\}[""']?[ \t]*(?=\r?$)", RegexOptions.Multiline)] private static partial Regex ImageLine();
 
     /// <summary>
     /// What the proxy is told: the container Compose makes for the service (<c>&lt;project&gt;-&lt;service&gt;-1</c>; the project is the app's name) and the port. A bare service name is not unique on the shared proxy network, where many stacks have a service of the same name.
