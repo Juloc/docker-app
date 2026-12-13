@@ -432,7 +432,7 @@ public class DeployTests
         Assert.True(saved.Error is null, saved.Error?.Code);
         Assert.Equal("3", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
         Assert.Contains("up", rig.Compose.Commands());
-        Assert.Equal("stack.update", await rig.ScalarAsync("select action from history where target = 'version 3'"));
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from history where action = 'stack.update' and target = 'version 3'"));
     }
 
     [Fact]
