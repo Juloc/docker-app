@@ -30,6 +30,9 @@ public sealed partial record NewException(string Stack, string Kind, string Valu
 
     [GeneratedRegex(@"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}\z")] private static partial Regex ContainerName();
 
+    /// <summary>Folders that hold the Docker socket (or the whole machine): never granted as a bind source, below or not, or a plain bind of one of them would be a way to the socket (GUARD-5).</summary>
+    private static readonly HashSet<string> BroadHosts = ["/", "/var", "/run", "/var/run"];
+
     private static bool Absolute(string path) => path.Length is > 0 and <= 500 && path[0] == '/' && !path.Contains('\0') && !path.Any(char.IsControl);
 
     public Error? Check()
@@ -43,7 +46,7 @@ public sealed partial record NewException(string Stack, string Kind, string Valu
         switch (Kind)
         {
             case "bind_mount":
-                if (!Absolute(value) || HostPath.Normalise(value) is not { } host || host == "/") v.Fail("value", Validator.NotValid);
+                if (!Absolute(value) || HostPath.Normalise(value) is not { } host || BroadHosts.Contains(host)) v.Fail("value", Validator.NotValid);
                 if (!Absolute(Target ?? "") || HostPath.Normalise(Target!) is not { } inside || inside == "/") v.Fail("target", Validator.NotValid);
                 break;
             case "socket":

@@ -207,6 +207,23 @@ public partial class ExceptionTests
             Assert.NotNull(bad.Check());
     }
 
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/var")]
+    [InlineData("/var/")]
+    [InlineData("/run")]
+    [InlineData("/run/")]
+    [InlineData("/var/run")]
+    [InlineData("/var/run/")]
+    [InlineData("/var/../run")]
+    public void A_folder_that_holds_the_docker_socket_is_not_granted_as_a_bind_source_below_or_not(string host)
+    {
+        foreach (var below in new[] { false, true })
+            Assert.NotNull(new NewException("edge", "bind_mount", host, "/h", false, below, "").Check());
+        Assert.Null(new NewException("edge", "bind_mount", "/var/lib/x", "/h", false, false, "").Check());          // a folder under them is not the folder itself
+        Assert.Null(new NewException("edge", "bind_mount", "/run/user", "/h", false, false, "").Check());
+    }
+
     // ------------------------------------------------------------------ the services and the pages
 
     private const string EdgeCompose = "services:\n  web:\n    image: registry.example.com/edge/web:1.0\n    cap_add:\n      - NET_ADMIN\n    ports:\n      - \"80:80\"\n    volumes:\n      - /srv/edge/data:/data\n";

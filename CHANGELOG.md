@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Granting a bind mount of `/`, `/var`, `/run` or `/var/run` (which hold the Docker socket) is refused.
 - Internal: a found file is read only after the open file itself is checked to lie under its import folder, so a link swapped in at that moment cannot lead out.
 - The merged log of a stack no longer drops a container whose log could not be read because Docker was busy; the page says busy instead of showing a log with a part missing.
 - Internal: the catalog file's name and version patterns no longer accept a trailing newline.
