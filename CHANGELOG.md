@@ -6,6 +6,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 - Updates: the window no longer starts a core update for a major version; a core update the core program put back, refused or left to a person is not asked again for three days; a schedule that updates a stack leaves a target alone that failed lately (as the window does); a database stack that was stopped for its copy is started again whatever breaks the copy; a failed mark is kept for each new image, so a long list is never cut.
 - Schedules: a run the clock queued is not made a second time after a hand run (or after a pause); the gap of the spring clock change ends exactly at its end; the window's "next start" on the Updates page is written in the person's language.
+- The app runs as root inside its container, with one right only (reading and writing any file) and no-new-privileges, so it can take over stacks whose files only root may read. Going back to an older version needs `chown -R 10020` of the data volume first. The stack file needs no group number any more (decision 140).
+- The store takes system apps such as Caddy: an install block may name further images (`{{image:name}}`, run by fingerprint), take addresses from the server (`{{net:<network>:subnet|ip_range|address:<service>}}`, refused with `net_unknown` when the network or the running service is missing) and own named networks (`owns_networks`, kept on the stack by the store's own jobs, never for a hand-made stack). `scripts/catalog-build` checks each app's block and skips a bad app instead of refusing the whole catalog (decision 139).
 
 ## 0.2.0 (2026-12-13)
 
