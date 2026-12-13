@@ -228,14 +228,14 @@ public sealed partial class DeployDesk(
             if (running.Error is { } docked) return await Failed(docked);
             var changes = Differences(rendered.Images!, running.Images!);
             // a guard puts the old version back when the new one is not good: that needs an old one that was good. A person's roll-out of a stack that is not good now (the reason to change it) runs without the guard
-            var watch = guarded;
+            var guard = guarded;
             string? unhealthyBefore = null;
             if (guarded)
             {
                 if (running.Rows.Count == 0 || !running.Rows.All(GuardWatch.Fine))
                 {
                     if (!byClick) return await Failed(Error.Conflict("not_healthy", "The stack is not healthy now."));
-                    (watch, unhealthyBefore) = (false, "unhealthy_before");
+                    (guard, unhealthyBefore) = (false, "unhealthy_before");
                 }
                 if (mode == Mode.Guarded)
                 {
@@ -268,7 +268,7 @@ public sealed partial class DeployDesk(
             }
             var digests = running.Rows.Where(r => r.Service is not null && r.Fingerprints.Count > 0).GroupBy(r => r.Service!).ToDictionary(g => g.Key, g => g.First().Fingerprints[0]);
 
-            if (!watch)
+            if (!guard)
             {
                 // `up` worked, so this is what runs now, whatever the wait says: the version is kept first
                 await InTxAsync(async tx => await Keep(tx, row0, target, current, digests));
