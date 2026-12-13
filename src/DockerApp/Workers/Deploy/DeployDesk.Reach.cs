@@ -264,7 +264,7 @@ public sealed partial class DeployDesk
         await using (var tx = await Base.Data.SqlTx.BeginAsync(db, ct)) grants = await exceptions.GrantsAsync(tx, stack, ct);
         try
         {
-            var check = ComposeCheck.Run(config.Output, ComposeContext.For(stack, Protected, grants));
+            var check = ComposeCheck.Run(config.Output, ComposeContext.For(stack, Protected, grants, OwnNetworksOf(stack)));
             var refusals = new List<Finding>([.. words, .. check.Refusals]);
             return refusals.Count > 0 ? (null, Unsafe(refusals)) : (ComposeCheck.Images(config.Output), null);
         }

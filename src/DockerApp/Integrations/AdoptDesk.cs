@@ -15,7 +15,7 @@ namespace DockerApp;
 /// Nothing here changes the machine or the tables: it only looks. The settings found beside a file stay in the <see cref="Analysis"/> and never reach a page. A look at the list is kept for <see cref="Fresh"/> (a look runs a Compose process for
 /// every real file); the look at one project that a decision rests on is never taken from it.
 /// </summary>
-public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, ImportFiles import, ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, HistoryLog history, TimeProvider time, ILogger<AdoptDesk> log)
+public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, ImportFiles import, ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, HistoryLog history, TimeProvider time, CatalogFile catalog, ILogger<AdoptDesk> log)
 {
     public static readonly TimeSpan Fresh = TimeSpan.FromSeconds(20);
     public const int MaxProjects = 60;
@@ -149,7 +149,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
         if (!StackNames.IsValid(p.Name)) return new Analysis(p, new AdoptSource("rebuilt", Reason: "name"), "", "", 0, [], null, ["name_invalid"], [new AdoptNote("reason_name")], digests, kind);
 
         var (file, env, source, notes) = ReadFile(p);
-        var context = ComposeContext.For(p.Name, docker.Protected, grants);
+        var context = ComposeContext.For(p.Name, docker.Protected, grants, catalog.Read().InstallOf(p.Name)?.OwnsNetworks);
         if (file is not null)
         {
             var (check, blocker) = await CheckFileAsync(p.Name, file, env, context, ct);

@@ -69,7 +69,15 @@ public sealed partial class InstallDesk
             if (row?.CurrentVersion is { } cv) current = await stacks.VersionAsync(tx, row.Id, cv, ct);
         }
         var isSelf = own.Contains(app) || app == ComposeContext.SelfStack;
-        var rendered = entry is not null && chosen is not null ? InstallRules.Render(entry, chosen.Fingerprint) : null;
+        IReadOnlyDictionary<string, string>? netValues = null;
+        if (entry is not null && chosen is not null)
+        {
+            if (InstallRules.UnpinnedImage(entry, chosen) is not null) return Error.Conflict("unpinned", "The catalog has no fingerprint for a further image of this version.");
+            var (values, netCode) = await NetValuesAsync(app, entry, ct);
+            if (netCode is not null) return Error.Conflict(netCode, netCode == "net_unknown" ? "A network or an address the catalog names is not on this machine." : "Docker cannot be asked now.");
+            netValues = values;
+        }
+        var rendered = entry is not null && chosen is not null ? InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues) : null;
         var reach = row is not null ? StackReach.Kept : deploy.Reach(false, project);
 
         // what needs a look at Compose or at the running file is looked at only when nothing earlier refuses
@@ -165,7 +173,9 @@ public sealed partial class InstallDesk
 
             // stack: version 2 is the catalog's block with the settings of version 1, saved and checked BEFORE anything is stopped (a file the check refuses never takes the app down)
             await BeginAsync(job, "stack");
-            var saved = await deploy.SaveAsync(actor, job.Client, app, InstallRules.Render(entry, chosen.Fingerprint), null, "take over into the store " + chosen.Version, undo.Baseline, false, true, "app.take_over", stop, rollOut: false);
+            var (netNow, netCode) = await NetValuesAsync(app, entry, stop);
+            if (netCode is not null) throw new InstallFailure(netCode);
+            var saved = await deploy.SaveAsync(actor, job.Client, app, InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netNow), null, "take over into the store " + chosen.Version, undo.Baseline, false, true, "app.take_over", stop, rollOut: false);
             if (!saved.Ok) throw new InstallFailure(saved.Error!.Code);
             var number = saved.Value!.Version;
             await EndAsync(job, "stack", "v" + number.ToString(System.Globalization.CultureInfo.InvariantCulture));
