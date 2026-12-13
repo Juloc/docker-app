@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks the production stack file (deploy/stack/docker-compose.yml): the rules of base's check-app.sh for an app's Compose file (OPS-01, OPS-02) and what the app's own place in it needs: no published port, the Docker
-# socket for the app only, the app's user in the machine's docker group, the database on the stack's own network only, and the image tag equal to <Version> in Directory.Build.props. (The deployer sidecar is gone since slice 0b, DECISIONS 66.)
+# socket for the app only, the app as root by its image (decision 140, no group_add), the database on the stack's own network only, and the image tag equal to <Version> in Directory.Build.props. (The deployer sidecar is gone since slice 0b, DECISIONS 66.)
 # Usage: scripts/check-stack.sh            (CI runs it on every push)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -31,7 +31,7 @@ for s in $(awk '/^  [a-z0-9_-]+:/ { n = $1; sub(/:.*/, "", n); print n }' "$f" |
   fi
 done
 service app | grep -qE '^\s+- /var/run/docker.sock:/var/run/docker.sock$' || bad SEC-01 "the app does not mount the Docker socket"
-service app | grep -qE '^\s+group_add: \["999"\]$' || bad SEC-01 "the app's group is not the docker group's"
+! grep -qE '^\s+group_add:' "$f" || bad SEC-01 "group_add stands in the stack file: the app runs as root by its image (decision 140)"
 # nothing else of the host is mounted into the app (the stacks' files and the registry login live in the data volume), except the stack folders to be taken over (decision 68): each READ ONLY at /import/<n> or at its own path (/x:/x:ro, so compose runs in place, decision 101), and the backup folder (decision 69) at /backup, once
 [ "$(service app | grep -E '^\s+- /' | grep -vE '^\s+- /var/run/docker.sock:/var/run/docker.sock$|^\s+- /[A-Za-z0-9_./-]+:/import/[0-9]+:ro$|^\s+- /[A-Za-z0-9_./-]+:/backup$' | sed -E 's/^\s+- //' | awk -F: '!($1 == $2 && $3 == "ro")' | grep -c .)" -eq 0 ] || bad SEC-01 "the app mounts a path of the host besides the Docker socket, read only stack folders at /import/<n> and the backup folder at /backup"
 [ "$(service app | grep -cE '^\s+- /[A-Za-z0-9_./-]+:/backup$')" -le 1 ] || bad SEC-01 "the backup folder is mounted more than once"
