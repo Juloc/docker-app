@@ -427,6 +427,11 @@ internal sealed class FakeEngine : IAsyncDisposable
         return frame;
     }
 
+    private (string[] Tags, long Size)? ImageOf(string id)
+    {
+        lock (_imgs) return _imgs.TryGetValue(id, out var known) ? (known.Tags.ToArray(), known.Size) : null;
+    }
+
     private byte[] Log(IEnumerable<(int Stream, string Text)> lines) => PlainLogs ? Encoding.UTF8.GetBytes(string.Concat(lines.Select(l => l.Text))) : [.. lines.SelectMany(l => Frame(l.Stream, l.Text))];
 
     private Box? Find(string idOrName) => _boxes.Values.FirstOrDefault(b => b.Name == idOrName || ContainerId(b.N) == idOrName || ContainerId(b.N).StartsWith(idOrName) && idOrName.Length >= 12);
@@ -534,14 +539,14 @@ internal sealed class FakeEngine : IAsyncDisposable
                 await Json(c, new { Id = ImageId(50), RepoTags = Array.Empty<string>(), Size = 1000, Os = "linux", Architecture = "amd64" });
                 return;
             }
-            if (parts is ["images", var listed, "json"] && Uri.UnescapeDataString(listed) is var listedId && _imgs.TryGetValue(listedId, out var known))
-            {
-                await Json(c, new { Id = listedId, RepoTags = known.Tags.ToArray(), Size = known.Size, Os = "linux", Architecture = "amd64" });
-                return;
-            }
             if (parts is ["images", var image, "json"] && _boxes.Values.FirstOrDefault(b => ImageId(b.ImageN) == Uri.UnescapeDataString(image)) is { } owner)
             {
                 await Json(c, new { Id = ImageId(owner.ImageN), RepoTags = new[] { owner.Image }, RepoDigests = new[] { owner.Image[..owner.Image.LastIndexOf(':')] + "@" + Digest(owner.ImageN) }, Config = new { Labels = new Dictionary<string, string> { ["org.opencontainers.image.version"] = owner.ImageN + ".0" }, Env = new[] { "PATH=/usr/bin" } }, Size = 1000, Os = "linux", Architecture = "amd64" });
+                return;
+            }
+            if (parts is ["images", var listed, "json"] && Uri.UnescapeDataString(listed) is var listedId && ImageOf(listedId) is { } known)
+            {
+                await Json(c, new { Id = listedId, RepoTags = known.Tags, Size = known.Size, Os = "linux", Architecture = "amd64" });
                 return;
             }
             if (parts is ["containers", var id, var what] && Find(Uri.UnescapeDataString(id)) is { } box)
