@@ -95,10 +95,7 @@ public class PauseTests
         engine.Clear();
 
         Assert.Equal("not_running", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/shop-api-1/confirm/pause", owner.Token), TestContext.Current.CancellationToken)));
-        // the core asks first (decision 100): the button on the page sends no yes, so it leads to the question page and nothing is sent; the app itself is refused as a job
-        var asked = await kit.Client.SendAsync(kit.Post("/containers/caddy-caddy-1", owner.Token, ("do", "pause")), TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.SeeOther, asked.StatusCode);
-        Assert.Equal("/containers/caddy-caddy-1/confirm/pause", asked.Headers.Location!.OriginalString);
+        // the app itself is refused as a job
         Assert.Equal("self_stop", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/docker-app-app-1/confirm/pause", owner.Token), TestContext.Current.CancellationToken)));
         Assert.Empty(engine.Writes());                                                              // nothing was sent to Docker
 
@@ -106,6 +103,10 @@ public class PauseTests
         Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Post("/containers/demo-db-1/confirm/pause", viewer.Token), TestContext.Current.CancellationToken)).StatusCode);
         Assert.NotEqual(HttpStatusCode.SeeOther, (await kit.Client.SendAsync(kit.Post("/stacks/demo/confirm/pause", owner.Token), TestContext.Current.CancellationToken)).StatusCode);
         Assert.Empty(engine.Writes());
+
+        // a core container pauses with one click: the button is the yes (decision 149), no question page
+        Assert.Equal("ok", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/caddy-caddy-1", owner.Token, ("do", "pause")), TestContext.Current.CancellationToken)));
+        engine.Clear();
 
         // pausing twice: the second says "paused already" and sends nothing
         Assert.Equal("ok", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/demo-db-1/confirm/pause", owner.Token), TestContext.Current.CancellationToken)));
