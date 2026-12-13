@@ -12,14 +12,27 @@ public sealed class TerminalWatcher(TerminalHub hub, Base.Web.Settings.SettingsS
 
     protected override async Task ExecuteAsync(CancellationToken stopping)
     {
+        using var timer = new PeriodicTimer(Every);
+        var started = false;
         try
         {
-            await hub.MarkLostAsync(TerminalRules.Read(await settings.GetInstanceAsync(stopping)), stopping);
-            using var timer = new PeriodicTimer(Every);
-            while (await timer.WaitForNextTickAsync(stopping)) await hub.SweepAsync(stopping);
+            // a failure of the database ends one round, never the watch: the idle and longest-life limits of open shells must keep being kept
+            do
+            {
+                try
+                {
+                    if (!started)
+                    {
+                        await hub.MarkLostAsync(TerminalRules.Read(await settings.GetInstanceAsync(stopping)), stopping);
+                        started = true;
+                    }
+                    await hub.SweepAsync(stopping);
+                }
+                catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "The terminals could not be looked at"); }
+            }
+            while (await timer.WaitForNextTickAsync(stopping));
         }
         catch (OperationCanceledException) { }
-        catch (Exception e) when (e is Npgsql.NpgsqlException or InvalidOperationException) { log.LogWarning(e, "The terminals could not be looked at"); }
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)
