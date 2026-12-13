@@ -132,7 +132,7 @@ public static class ContainersTable
         if (canAct) RowAction.Link(ref h, "/go/", id, "/remove", "act.remove", Ic.Trash, RowKind.Danger); else RowAction.Gap(ref h);
         // the "..." is the base's row menu with every action of the container, the same list as in the stacks list (C12): next to its button on a wide screen, a sheet from below on a phone (the base's own look inside its explorer table);
         // a question opens as a dialog. The core's stop still asks first (the same rules as the stacks list).
-        if (kid(l) is { } found) StacksMarkup.RowMenu(ref h, found.Line, found.Kid, here, StackRules.KidActions(found.Line, found.Kid, canWrite), "t-more cl-sheet");
+        if (kid(l) is { } found) StacksMarkup.RowMenu(ref h, found.Line, found.Kid, here, StackRules.KidActions(found.Line, found.Kid, canWrite), "t-more row-more cl-sheet");
     }
 
     public static Table<ContainerLine> Build(ContainersView v, bool canWrite, IComponent empty, string host, IComponent head, IComponent foot, TableSort sort, string here, Func<ContainerLine, (StackLine Line, StackKid Kid)?> kid) =>

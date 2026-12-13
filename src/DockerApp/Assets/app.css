@@ -425,8 +425,6 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .tg-foreign { color: var(--text-2); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text) 22%, transparent); }
 .tg-update { background: var(--warn-soft); color: var(--on-warn-soft); }
 .stk-card { container: stk / inline-size; background: var(--surface); border-radius: 20px; overflow: hidden; }
-/* an open row menu hangs out of the card on a wide screen: the card's rounded clip would cut its last entries off (found in the chief's look, 13 Dec) */
-.stk-card:has(details.menu-wrap[open]) { overflow: visible; }
 .stk { --stk-cols: minmax(190px, 1.7fr) minmax(104px, 1.1fr) 84px 104px 60px 68px minmax(96px, 0.9fr) minmax(100px, 1fr) minmax(88px, 0.9fr) 156px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .stk .num { text-align: right; }
 .stk .mut, .stk-card .mut { color: var(--text-3); }
@@ -465,7 +463,7 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .stk-bar.w11 { --w: 11; } .stk-bar.w12 { --w: 12; } .stk-bar.w13 { --w: 13; } .stk-bar.w14 { --w: 14; } .stk-bar.w15 { --w: 15; } .stk-bar.w16 { --w: 16; } .stk-bar.w17 { --w: 17; } .stk-bar.w18 { --w: 18; } .stk-bar.w19 { --w: 19; } .stk-bar.w20 { --w: 20; }
 .stk-ports { display: flex; gap: 4px; align-items: center; }
 .stk-port { font: 600 11.5px/1 var(--font); padding: 4px 7px; border-radius: 7px; background: var(--surface-2); color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
-.stk-more, .stk-none { color: var(--text-3); }
+.stk-extra, .stk-none { color: var(--text-3); }
 .stk-row .c-act { overflow: visible; }
 .stk-acts { display: flex; justify-content: flex-end; align-items: center; gap: 0; }
 .stk-f { display: contents; margin: 0; }
@@ -498,14 +496,10 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .stk-facts > div:last-child { border: 0; }
 .stk-facts dt { color: var(--text-2); }
 .stk-facts dd { margin: 0; font-weight: 600; text-align: right; }
-/* the "..." of a row is the base's row menu; the base gives it the phone's sheet only inside its explorer table, so the stacks grid has the same look here (stopgap, reported to the base) */
-.stk-more { display: inline-grid; }
-.stk-more .menu-wrap > summary { width: 28px; height: 28px; min-height: 0; min-width: 0; padding: 0; border-radius: 8px; color: var(--text-2); }
-.stk-more .menu-wrap > summary:hover { background: var(--surface-3); color: var(--text); }
-@media (max-width: 599px) {
-  .stk-more .menu-wrap[open] > .menu { position: fixed; inset: auto 0 0 0 !important; width: auto; max-width: none; margin: 0; z-index: 60; translate: none !important; padding: var(--s3) var(--s3) calc(var(--s4) + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; animation: sheet-in var(--dur-m) var(--ease-out); }
-  .stk-more .menu-wrap[open]::after { content: ""; position: fixed; inset: 0; z-index: 59; background: var(--scrim); }
-}
+/* the "..." of a row is the base's row menu (class row-more: top layer, phone sheet); only its button is made small here */
+.stk-acts .row-more { display: inline-grid; }
+.stk-acts .row-more .menu-wrap > summary { width: 28px; height: 28px; min-height: 0; min-width: 0; padding: 0; border-radius: 8px; color: var(--text-2); }
+.stk-acts .row-more .menu-wrap > summary:hover { background: var(--surface-3); color: var(--text); }
 .stk-top-acts { display: none; gap: 6px; }
 @media (min-width: 900px) { .stk-top-acts { display: flex; } }
 /* a phone: the same cells as cards (the approved mockup) */

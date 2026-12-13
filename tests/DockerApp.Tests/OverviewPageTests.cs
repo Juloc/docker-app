@@ -98,7 +98,7 @@ public partial class OverviewPageTests
         var (menuPage, _) = await GetAsync(kit, "/stacks?open=demo", owner.Token);
         Assert.DoesNotContain("stk-sheet", menuPage);
         Assert.DoesNotContain("data-sheet", menuPage);
-        Assert.Contains("class=\"stk-more q-more\"", menuPage);
+        Assert.Contains("class=\"row-more q-more\"", menuPage);
         var old = await kit.Client.SendAsync(kit.Get("/stacks?open=demo&sheet=s%3Ademo", owner.Token), TestContext.Current.CancellationToken);
         Assert.Equal("/stacks/demo", old.Headers.Location?.OriginalString);
 

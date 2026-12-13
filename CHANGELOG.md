@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Internal: the row menu of the stacks and containers lists is the base's row menu (top layer, phone sheet), and the question dialogs take the base's `ConfirmDialog` with the thing named in the title; the app's own sheet CSS and `NamedConfirm` are gone. Same entries, guards and order.
 - Internal: the dense parts of the list and detail pages now come from base (ListRow, ValuesBox, ResultBox, HeroCard, Bars, FilterChips); the filter chips gain base's swipe hint. Three unused dense parts (status strip, load panel, look list) removed; the settings pages use base's `SettingsGroup { Save = false }`.
 - Pausing or updating a core stack (Caddy, JulOS, arr) no longer opens a question page: the button is the yes, as for any other stack (decision 149). Stopping, shutting down and removing a core stack still ask.
 - History: the "errors" filter now lists deploy failures (`failed:...`) and lines that stayed "running" for over two hours, and a refused network action (`predefined`, `name_taken`, `bad_value`) shows as failed, not ok.
@@ -33,7 +34,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 - Switched to base 2.0.0-dev.71's parts (decisions 134 to 138): a question before a step (shut down, stop a core stack, forget, remove, delete, run a schedule) opens as a dialog over the page and names the thing; the "..." of a stack and a container is the base's row menu (no more own sheet; old `?sheet=` addresses lead to the page); the settings are one page in the app's menu with the app's areas listed under it; page actions stand in the head on a computer; a version's row opens its own page.
 - User test, the "confusing" items C1, C3, C4, C5, C7, C11 (decisions 125 to 130): a stack's page opens on an overview of what runs (Compose is its own tab); the sheet and the stack page show the same actions in the same order; a container's "..." opens the stack's sheet and its page is Settings with Logs and Terminal as links; every Logs button leads to the one logs view; the update window is edited on the Updates page; the lists lose "Check for updates" and have an Updates chip.
-- Built on base 2.0.0 (before: 2.0.0-dev.70): a form inside a dialog posts to its own address; the calm phone bar with one title and ⋮ (Notifications, Settings, Account, Sign out), the pill with four places and "More" as a small menu, menus that stay on screen.
+- Built on base 2.0.1-dev.7 (before: 2.0.0): a form inside a dialog posts to its own address; the calm phone bar with one title and ⋮ (Notifications, Settings, Account, Sign out), the pill with four places and "More" as a small menu, menus that stay on screen.
 
 - A hand-installed stack that runs can be taken into the store with its volumes: "Take into the store" in the stack's sheet and page head leads to a question page (volumes kept, containers replaced, downtime, exceptions to allow, optional address). One confirmed job keeps the running file as version 1, stops it, copies every volume, starts the store's version and, if anything fails after the stop, starts version 1 again by itself (decision 117).
 - New exception kind `network`: a person can allow a stack to join one named existing network (decision 118).

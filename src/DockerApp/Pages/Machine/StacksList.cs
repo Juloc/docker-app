@@ -140,10 +140,9 @@ public static class StacksMarkup
 
     /// <summary>
     /// The "..." of a row: the base's row menu (a menu next to its button on a wide screen, a sheet from below on a phone; C12) with every action of the row. A question opens as the base's dialog; an action that is not possible stays out and
-    /// its reason stands at the foot of the menu (F34). The phone's sheet look is app.css's (the base has it only inside its explorer table).
-    /// // stopgap until base's row menu stands outside the explorer table (CODE-07, C-14): reported to the base chief chat.
+    /// its reason stands at the foot of the menu (F34). The wrapper's class <c>row-more</c> gives the base's top-layer menu and phone sheet outside the explorer table (base 2.0.1, decision 539).
     /// </summary>
-    public static void RowMenu(ref Html h, StackLine s, StackKid? k, string here, IReadOnlyList<ActionSlot> acts, string wrap = "stk-more q-more")
+    public static void RowMenu(ref Html h, StackLine s, StackKid? k, string here, IReadOnlyList<ActionSlot> acts, string wrap = "row-more q-more")
     {
         var items = new List<MenuItem>();
         foreach (var a in acts.Where(a => a.Mode != ActMode.Disabled))
@@ -201,7 +200,7 @@ public static class StacksMarkup
         var ports = k is null ? Published(s) : ContainerCells.Published(k.Row.Ports);
         if (ports.Count == 0) { h.Open(Tag.Span); h.Class("stk-none"); h.Text("–"); h.Close(Tag.Span); }
         foreach (var p in ports.Take(2)) PortLink(ref h, host, p, k is not null);
-        if (ports.Count > 2) { h.Open(Tag.Span); h.Class("stk-more"); h.Text("+" + N(ports.Count - 2)); h.Close(Tag.Span); }
+        if (ports.Count > 2) { h.Open(Tag.Span); h.Class("stk-extra"); h.Text("+" + N(ports.Count - 2)); h.Close(Tag.Span); }
         h.Close(Tag.Div);
     }
 
