@@ -60,7 +60,7 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
         if (await HostDirAsync(ct) is not { } host) return new BackupResult("no_backup_dir");
         var file = CopyRules.FileName(volume, time.GetUtcNow(), id);
         var path = dir + "/" + file;
-        HelperSpec spec = new(ImageRef, ["sh", "-c", "set -e; tar czf \"/backup/$0\" -C /vol .; cd /backup; sha256sum \"$0\" > \"$0.sha256\"", file],
+        HelperSpec spec = new(ImageRef, ["sh", "-c", "set -e; umask 077; tar czf \"/backup/$0\" -C /vol .; cd /backup; sha256sum \"$0\" > \"$0.sha256\"", file],
             [new HelperMount("volume", volume, "/vol", true), new HelperMount("bind", host, "/backup", false)]);
         var run = await docker.RunHelperAsync(HelperName(), ImageName, ImageTag, spec, ct);
         var code = Code(run);

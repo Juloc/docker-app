@@ -92,6 +92,7 @@ public class CopyTests
         Assert.True(helper.ReadonlyRootfs);
         Assert.Contains(("volume", "orphan", "/vol", true), helper.Mounts);                     // the volume is read only
         Assert.Contains(("bind", folder.Path, "/backup", false), helper.Mounts);
+        Assert.Contains("umask 077;", helper.Cmd[2]);                                           // the archive and its fingerprint file are for the owner of the folder only (STORAGE-1)
         Assert.StartsWith("vol-orphan-", helper.Cmd[^1]);                                       // the file name is an argument, never part of the line
         Assert.DoesNotContain("vol-orphan", helper.Cmd[2]);
         var writes = engine.Requests().Where(r => !r.StartsWith("GET")).Select(r => r.Split('?')[0]).ToList();
