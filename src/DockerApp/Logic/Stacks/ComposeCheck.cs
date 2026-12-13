@@ -93,7 +93,7 @@ public static partial class ComposeCheck
     [
         "label_reserved", "privileged", "pid_host", "ipc_host", "uts_host", "userns_mode_host", "cgroup_host", "network_mode_container", "network_mode_host", "network_mode_other", "container_name", "cap_add", "devices",
         "device_cgroup_rules", "sysctls", "cgroup_parent", "security_opt", "oom_score_adj", "pids_limit", "external_network_attach", "port_form", "host_ip", "port_low", "port_reserved", "port_unreadable", "volume_type", "docker_socket",
-        "bind_mount", "root_with_bind", "volume_driver", "volume_of_reserved", "external_not_allowed", "network_driver", "network_name", "network_of_reserved", "secrets_from_host", "configs_from_host",
+        "bind_mount", "root_with_bind", "variable_left", "service_name_shared", "network_shared_name", "volume_driver", "volume_of_reserved", "external_not_allowed", "network_driver", "network_name", "network_of_reserved", "secrets_from_host", "configs_from_host",
         "build", "volumes_from", "env_file", "port_all_interfaces", "image_unpinned", "secret_env",
         "source:build", "source:env_file", "source:include", "source:extends", "source:volumes_from",
     ];
@@ -127,6 +127,16 @@ public static partial class ComposeCheck
     private static IEnumerable<JsonProperty> Props(JsonElement? e) => e is { ValueKind: JsonValueKind.Object } o ? o.EnumerateObject() : [];
 
     private static IEnumerable<JsonElement> Items(JsonElement? e) => e is { ValueKind: JsonValueKind.Array } a ? a.EnumerateArray() : [];
+
+    private static readonly string[] SocketPaths = ["/var/run/docker.sock", "/run/docker.sock"];
+
+    [GeneratedRegex(@"-\d+$")] private static partial Regex LooksLikeContainerName();
+
+    /// <summary>Whether the path is a Docker socket or a folder that holds one (<c>/run</c>, <c>/var/run</c>, <c>/var</c>, <c>/</c>): mounting such a folder hands over the socket as well (GUARD-5).</summary>
+    private static bool HoldsSocket(string path) => SocketPaths.Any(s => s == path || s.StartsWith(path.TrimEnd('/') + "/", StringComparison.Ordinal));
+
+    /// <summary>The user id a <c>user</c> value names before the colon: <c>0</c>, <c>00</c> and <c>+0</c> are all root; null when it is a name or not a number.</summary>
+    private static int? UserId(string user) => int.TryParse(user.Split(':')[0].Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : null;
 
     private static bool ReservedName(string name, IReadOnlySet<string> reserved) => reserved.Any(r => name == r || name.StartsWith(r + "_", StringComparison.Ordinal) || name.StartsWith(r + "-", StringComparison.Ordinal));
 
@@ -188,6 +198,12 @@ public static partial class ComposeCheck
             return true;
         }
 
+        // `config` is rendered with --no-env-resolution, so a `$` left in a value that the rules compare as text is resolved only at `up`, from the .env file, after the check (GUARD-1): refused for every value a rule reads as text
+        void NoVariable(string where, string? value)
+        {
+            if (value is not null && value.Contains('$', StringComparison.Ordinal)) Bad(where, "variable_left", hard: true);
+        }
+
         void Labels(string where, JsonElement? item)
         {
             if (Props(Get(item ?? default, "labels")).Any(l => LabelPrefixes.Any(p => l.Name.StartsWith(p, StringComparison.Ordinal)))) Bad(where, "label_reserved", hard: true);
@@ -197,7 +213,8 @@ public static partial class ComposeCheck
         foreach (var key in Props(config))
             if (key.Name is not ("name" or "services" or "networks" or "volumes" or "secrets" or "configs") && !key.Name.StartsWith("x-", StringComparison.Ordinal)) Bad("file", "top_" + key.Name, hard: true);
         var networks = Get(config, "networks");
-        var externalNets = Props(networks).Where(n => Truthy(Get(n.Value, "external"))).Select(n => n.Name).ToHashSet();
+        // a network is shared when it is external or, whatever its key, has the name of a listed external one (GUARD-3: `name: proxy` would join the real `proxy`)
+        var externalNets = Props(networks).Where(n => Truthy(Get(n.Value, "external")) || external.Contains(Truthy(Get(n.Value, "name")) ? Text(Get(n.Value, "name")) : n.Name)).Select(n => n.Name).ToHashSet();
 
         foreach (var service in Props(Get(config, "services")))
         {
@@ -208,6 +225,11 @@ public static partial class ComposeCheck
                 else if (!ServiceKeys.Contains(key.Name) && !CheckedKeys.Contains(key.Name) && !key.Name.StartsWith("x-", StringComparison.Ordinal)) Bad(name, "key_" + key.Name);
             }
             Labels(name, svc);
+            NoVariable(name, Text(Get(svc, "user")));
+            NoVariable(name, Text(Get(svc, "network_mode")));
+            NoVariable(name, Text(Get(svc, "container_name")));
+            if (Props(Get(svc, "networks")).Any(n => externalNets.Contains(n.Name)) && (ReservedName(name, ctx.Reserved) || !name.StartsWith(ctx.Stack + "-", StringComparison.Ordinal) && LooksLikeContainerName().IsMatch(name)))
+                Bad(name, "service_name_shared", hard: true);   // GUARD-2: on a shared network a service name is an alias that Docker's DNS answers next to the real container `<app>-<service>-1`
             if (Truthy(Get(svc, "privileged"))) Bad(name, "privileged");
             foreach (var field in new[] { "pid", "ipc", "uts", "userns_mode", "cgroup" })
                 if (Truthy(Get(svc, field))) Bad(name, field + "_host", hard: Text(Get(svc, field)).StartsWith("container:", StringComparison.Ordinal) || Text(Get(svc, field)).StartsWith("service:", StringComparison.Ordinal));   // every value but "absent": host, a container, a service, even "private"
@@ -234,6 +256,7 @@ public static partial class ComposeCheck
                 foreach (var d in devices)
                 {
                     var source = d.ValueKind == JsonValueKind.Object ? Text(Get(d, "source")) : Text(d).Split(':')[0];
+                    NoVariable(name, source);
                     Bad(name, "devices", HostPath.Normalise(source, link) is { } device ? new StackException("device", device) : null);
                 }
             }
@@ -275,20 +298,26 @@ public static partial class ComposeCheck
             {
                 var type = vol.ValueKind == JsonValueKind.Object ? Text(Get(vol, "type")) : "";
                 if (type is not ("bind" or "volume" or "tmpfs")) { Bad(name, "volume_type"); continue; }
+                NoVariable(name, Text(Get(vol, "source")));
                 if (type != "bind") continue;
                 var src = Text(Get(vol, "source"));
                 var plain = HostPath.Normalise(src, link);
                 var inside = HostPath.Lexical(Text(Get(vol, "target")));
                 var readOnly = Truthy(Get(vol, "read_only"));
                 // the socket: only the docker app's own stack holds it by itself; in another stack it needs the exception "socket"; any other host path needs the exception "bind_mount" (the folder, its path in the container, read only or not)
-                if ((plain ?? src).TrimEnd('/').EndsWith("docker.sock", StringComparison.Ordinal) || src.TrimEnd('/').EndsWith("docker.sock", StringComparison.Ordinal))
+                var lexical = HostPath.Lexical(src);
+                var named = (plain ?? src).TrimEnd('/').EndsWith("docker.sock", StringComparison.Ordinal) || src.TrimEnd('/').EndsWith("docker.sock", StringComparison.Ordinal);
+                var folder = new[] { plain, lexical }.Any(p => p is not null && HoldsSocket(p));
+                if (named || folder)
                 {
-                    if (ctx.Stack == ComposeContext.SelfStack) hasBind = true;
-                    else if (Bad(name, "docker_socket", plain is null ? null : new StackException("socket", plain))) hasBind = true;
+                    // the docker app's own stack holds exactly the socket by itself (GUARD-8); any other path of that name, and any folder that holds the socket (GUARD-5, no grant can allow it), is the socket's refusal
+                    var exact = new[] { plain, lexical }.Any(p => p is not null && SocketPaths.Contains(p));
+                    if (ctx.Stack == ComposeContext.SelfStack && exact) hasBind = true;
+                    else if (Bad(name, "docker_socket", plain is null ? null : new StackException("socket", plain), hard: folder && !exact)) hasBind = true;
                 }
                 else if (Bad(name, "bind_mount", plain is null || inside is null ? null : new StackException("bind_mount", plain, inside, readOnly))) hasBind = true;
             }
-            if (hasBind && Text(Get(svc, "user")).Split(':')[0] is "0" or "root") Bad(name, "root_with_bind");
+            if (hasBind && (UserId(Text(Get(svc, "user"))) == 0 || Text(Get(svc, "user")).Split(':')[0].Trim() == "root")) Bad(name, "root_with_bind");   // GUARD-6: `00` and `+0` are uid 0 as well
 
             // warnings: the file may still be deployed
             if (Truthy(Get(svc, "image")) && !Pinned(Text(Get(svc, "image")))) warnings.Add(new Finding(name, "image_unpinned"));
@@ -302,6 +331,7 @@ public static partial class ComposeCheck
                 if (!VolumeKeys.Contains(field.Name)) Bad(key, "volume_" + field.Name, hard: true);
             if (Truthy(Get(item, "driver")) && Text(Get(item, "driver")) != "local") Bad(key, "volume_driver", hard: true);
             var vname = Truthy(Get(item, "name")) ? Text(Get(item, "name")) : key;
+            NoVariable(key, vname);
             if (ReservedName(vname, ctx.Reserved)) Bad(key, "volume_of_reserved", hard: true);
             if (Truthy(Get(item, "external")) && !external.Contains(vname)) Bad(key, "external_not_allowed", hard: true);
             Labels(key, item);
@@ -314,6 +344,8 @@ public static partial class ComposeCheck
                 if (!NetworkKeys.Contains(field.Name)) Bad(key, "network_" + field.Name, hard: true);
             if (Truthy(Get(item, "driver")) && Text(Get(item, "driver")) != "bridge") Bad(key, "network_driver", hard: true);
             var nname = Truthy(Get(item, "name")) ? Text(Get(item, "name")) : key;
+            NoVariable(key, nname);
+            if (!Truthy(Get(item, "external")) && external.Contains(nname) && !NeverNames.Contains(nname) && !ReservedName(nname, ctx.Reserved)) Bad(key, "network_shared_name", hard: true);
             // Compose renders the stack's own default network as `default` with the name `<project>_default` (seen with Compose 5.8): that one is the stack's, any other use of the words is refused
             var ownDefault = key == "default" && !Truthy(Get(item, "external")) && (nname == "default" || nname == Text(Get(config, "name")) + "_default");
             if ((NeverNames.Contains(nname) || NeverNames.Contains(key)) && !ownDefault) Bad(key, "network_name", hard: true);

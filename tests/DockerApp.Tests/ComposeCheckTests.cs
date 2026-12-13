@@ -334,12 +334,77 @@ public class ComposeCheckTests
         Assert.Equal("ghcr.io/o/web:2", ComposeCheck.Images("{\"services\":{\"web\":{\"image\":\"ghcr.io/o/web:2\"},\"job\":{}}}")["web"]);
     }
 
+    private static Dictionary<string, object?> Top(string section, string key, object item) => F(("services", F()), (section, F((key, item))));
+
+    private static Dictionary<string, object?> Bind(string source, string target = "/x") => F(("type", "bind"), ("source", source), ("target", target));
+
+    [Fact]
+    public void A_variable_left_in_a_value_the_rules_read_as_text_is_refused_even_under_a_grant()   // GUARD-1, GUARD-6, GUARD-9
+    {
+        var below = new StackException("bind_mount", "/srv/app", "/x", Below: true);
+        Assert.Equal(["web:variable_left"], Codes(Svc(F(("volumes", new[] { Bind("/srv/app/${P}") }))), allow: [below]));
+        Assert.Contains("web:variable_left", Codes(Svc(F(("volumes", new[] { Bind("${P}") }))), allow: EveryGrant));
+        Assert.Contains("web:variable_left", Codes(Svc(F(("volumes", new[] { F(("type", "volume"), ("source", "${SRC}"), ("target", "/d")) })))));
+        Assert.Contains("web:variable_left", Codes(Svc(F(("devices", new[] { "${D}:/dev/x" }))), allow: EveryGrant));
+        Assert.Contains("web:variable_left", Codes(Svc(F(("user", "${U}")))));
+        Assert.Contains("web:variable_left", Codes(Svc(F(("container_name", "a${N}"))), allow: EveryGrant));
+        Assert.Contains("web:variable_left", Codes(Svc(F(("network_mode", "${M}")))));
+        Assert.Contains("k:variable_left", Codes(Top("networks", "k", F(("name", "n-${N}")))));
+        Assert.Contains("k:variable_left", Codes(Top("volumes", "k", F(("name", "${V}")))));
+        Assert.Empty(Codes(Svc(F(("image", "x:${TAG}"), ("environment", F(("A", "${A}")))))));                                  // the other uses of a variable stay
+    }
+
+    [Fact]
+    public void A_service_named_like_a_container_on_a_shared_network_is_refused()   // GUARD-2
+    {
+        object Config(string service, string network = "proxy") => F(("services", F((service, F(("image", "x:1"), ("networks", F((network, null))))))), ("networks", F((network, F(("external", true))))));
+        Assert.Equal(["school-notes-web-1:service_name_shared"], Codes(Config("school-notes-web-1"), stack: "x"));
+        Assert.Equal(["caddy:service_name_shared"], Codes(Config("caddy"), stack: "x", reserved: ["caddy"]));
+        Assert.Empty(Codes(Config("x-web"), stack: "x"));
+        Assert.Empty(Codes(Config("x-web-1"), stack: "x"));
+        Assert.Empty(Codes(Svc(F(("networks", F(("default", null))))), stack: "x"));
+    }
+
+    [Fact]
+    public void A_network_that_takes_the_name_of_a_shared_one_is_refused()   // GUARD-3
+    {
+        var web = F(("image", "x:1"), ("networks", F(("proxy", F(("aliases", new[] { "school-notes-web-1" }))))));
+        var config = F(("services", F(("web", web))), ("networks", F(("proxy", F(("name", "proxy"))))));
+        var codes = Codes(config);
+        Assert.Contains("proxy:network_shared_name", codes);
+        Assert.Contains("web:external_network_attach", codes);
+    }
+
+    [Fact]
+    public void A_folder_that_holds_the_socket_is_the_sockets_refusal_and_no_grant_allows_it()   // GUARD-5
+    {
+        foreach (var folder in new[] { "/run", "/var/run", "/var", "/", "/var/run/../run/" })
+            Assert.Equal(["web:docker_socket"], Codes(Svc(F(("volumes", new[] { Bind(folder) }))), allow: [.. EveryGrant, new("bind_mount", folder, "/x")]));
+        Assert.Equal(["web:bind_mount"], Codes(Svc(F(("volumes", new[] { Bind("/var/lib") })))));
+    }
+
+    [Fact]
+    public void The_docker_apps_own_stack_holds_exactly_the_socket_and_no_other_path_of_that_name()   // GUARD-8
+    {
+        Assert.Empty(Codes(Svc(F(("user", "1000"), ("volumes", new[] { Bind("/run/docker.sock") }))), stack: "docker-app"));
+        Assert.Equal(["web:docker_socket"], Codes(Svc(F(("volumes", new[] { Bind("/srv/x/evil-docker.sock") }))), stack: "docker-app"));
+        Assert.Equal(["web:docker_socket"], Codes(Svc(F(("volumes", new[] { Bind("/var/run") }))), stack: "docker-app"));
+    }
+
+    [Theory]
+    [InlineData("00")]
+    [InlineData("0:0")]
+    [InlineData("+0")]
+    [InlineData("root:root")]
+    public void Every_way_to_write_root_is_root_with_a_bind(string user) =>   // GUARD-6
+        Assert.Contains("web:root_with_bind", Codes(Svc(F(("user", user), ("volumes", new[] { Bind("/srv/x") })))));
+
     [Fact]
     public void Every_rule_has_a_text_in_both_languages()
     {
         var all = new[] { "label_reserved", "privileged", "pid_host", "ipc_host", "uts_host", "userns_mode_host", "cgroup_host", "network_mode_container", "network_mode_host", "network_mode_other", "container_name", "cap_add", "devices",
             "device_cgroup_rules", "sysctls", "cgroup_parent", "security_opt", "oom_score_adj", "pids_limit", "external_network_attach", "port_form", "host_ip", "port_low", "port_reserved", "port_unreadable", "volume_type", "docker_socket",
-            "bind_mount", "root_with_bind", "volume_driver", "volume_of_reserved", "external_not_allowed", "network_driver", "network_name", "network_of_reserved", "secrets_from_host", "configs_from_host", "build", "volumes_from", "env_file",
+            "bind_mount", "root_with_bind", "variable_left", "service_name_shared", "network_shared_name", "volume_driver", "volume_of_reserved", "external_not_allowed", "network_driver", "network_name", "network_of_reserved", "secrets_from_host", "configs_from_host", "build", "volumes_from", "env_file",
             "port_all_interfaces", "image_unpinned", "secret_env", "source:build", "source:env_file", "source:include", "source:extends", "source:volumes_from", "key_x", "key_deploy_x", "top_x", "volume_x", "network_x" };
         foreach (var language in new[] { "de", "en" })
         {
