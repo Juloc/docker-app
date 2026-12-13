@@ -69,7 +69,7 @@ public sealed class StorageDesk(DockerAccess docker, VolumeCopies copies, CopySt
         if (!backup.Ok) { progress(new("copy", name, "failed")); return (new(backup.Code), null); }
         var now = time.GetUtcNow();
         var days = await KeepDaysAsync(ct);
-        await InTxAsync(tx => store.InsertAsync(tx, new NewCopy(copyId, "volume", name, backup.Path!, backup.Size, backup.Sha256!, now, now.AddDays(days)), CancellationToken.None));
+        await InTxAsync(tx => store.InsertAsync(tx, new NewCopy(copyId, "volume", name, backup.Path!, backup.Size, backup.Sha256!, now, now.AddDays(days), backup.StackProject, backup.StackVolume), CancellationToken.None));
         progress(new("copy", name, "done"));
         return (null, copyId);
     }

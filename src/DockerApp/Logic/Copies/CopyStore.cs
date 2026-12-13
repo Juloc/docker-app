@@ -9,10 +9,10 @@ namespace DockerApp.Copies;
 /// </summary>
 public sealed class CopyStore
 {
-    private const string Columns = "id, kind, target, path, size_bytes, sha256, created_at, expires_at, removed_at";
+    private const string Columns = "id, kind, target, path, size_bytes, sha256, created_at, expires_at, removed_at, stack_project, stack_volume";
 
     private static CopyRow Read(NpgsqlDataReader r) =>
-        new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt64(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetFieldValue<DateTimeOffset>(6), r.GetFieldValue<DateTimeOffset>(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8));
+        new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt64(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetFieldValue<DateTimeOffset>(6), r.GetFieldValue<DateTimeOffset>(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.IsDBNull(9) ? null : r.GetString(9), r.IsDBNull(10) ? null : r.GetString(10));
 
     public async ValueTask<CopyRow?> FindAsync(SqlScope sql, Guid id, CancellationToken ct) =>
         (await sql.QueryAsync($"select {Columns} from copies where id = $1", Read, ct, id)).FirstOrDefault();
@@ -25,7 +25,7 @@ public sealed class CopyStore
         (await sql.QueryAsync("select target, max(created_at) from copies where kind = 'volume' and removed_at is null group by target", r => (r.GetString(0), r.GetFieldValue<DateTimeOffset>(1)), ct)).ToDictionary(x => x.Item1, x => x.Item2);
 
     public async ValueTask InsertAsync(SqlTx tx, NewCopy c, CancellationToken ct) =>
-        await tx.ExecAsync("insert into copies (id, kind, target, path, size_bytes, sha256, created_at, expires_at) values ($1, $2, $3, $4, $5, $6, $7, $8)", ct, c.Id, c.Kind, c.Target, c.Path, c.SizeBytes, c.Sha256, c.CreatedAt, c.ExpiresAt);
+        await tx.ExecAsync("insert into copies (id, kind, target, path, size_bytes, sha256, created_at, expires_at, stack_project, stack_volume) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)", ct, c.Id, c.Kind, c.Target, c.Path, c.SizeBytes, c.Sha256, c.CreatedAt, c.ExpiresAt, c.StackProject, c.StackVolume);
 
     /// <summary>The copies whose time is over and whose file is still kept.</summary>
     public async ValueTask<List<CopyRow>> ExpiredAsync(SqlTx tx, DateTimeOffset now, CancellationToken ct) =>

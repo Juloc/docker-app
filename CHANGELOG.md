@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A restored volume gets back its Compose labels (project and volume), so its stack and the stack's protection apply to it again and Compose does not warn that it was not created by Compose. Copies made before this have no labels to give back.
 - A restore of a volume copy checks the fingerprint kept in the database, not only the side file next to the archive; a copy without one is refused.
 - Copies of volumes are written readable by their owner only (mode 0600), not by everyone on the machine.
 - Opening the update question without naming a stack leads back to the updates list instead of an error page.

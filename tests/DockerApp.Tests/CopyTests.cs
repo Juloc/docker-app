@@ -266,6 +266,41 @@ public class CopyTests
     }
 
     [Fact]
+    public async Task A_restored_volume_gets_the_compose_labels_of_the_volume_the_copy_was_made_of()
+    {
+        using var folder = new Folder();
+        await using var engine = new FakeEngine();
+        engine.AddVolume("shop_data", "shop", "data");
+        await using var kit = await StartAsync(engine, folder);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+        var copy = (await DeleteAsync(kit, owner.Token, "shop_data", copy: true)).CopyId!.Value;
+        Assert.False(engine.HasVolume("shop_data"));
+        Assert.Equal("shop/data", await kit.ScalarAsync("select stack_project || '/' || stack_volume from copies"));
+
+        var restore = await RunAsync(kit, owner.Token, Service<RestoreVolumeCopy>(kit), copy);
+        Assert.Equal("ok", (await WaitAsync(kit, restore.Value.Job)).Outcome);
+        var labels = engine.VolumeLabels("shop_data");
+        Assert.Equal("shop", labels["com.docker.compose.project"]);
+        Assert.Equal("data", labels["com.docker.compose.volume"]);
+    }
+
+    [Fact]
+    public async Task A_volume_without_labels_is_restored_without_labels_and_an_old_row_without_the_columns_still_restores()
+    {
+        using var folder = new Folder();
+        await using var engine = new FakeEngine();
+        await using var kit = await StartAsync(engine, folder);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+        var copy = (await DeleteAsync(kit, owner.Token, "orphan", copy: true)).CopyId!.Value;
+        Assert.Equal(1L, await kit.ScalarAsync("select count(*) from copies where stack_project is null and stack_volume is null"));
+        var restore = await RunAsync(kit, owner.Token, Service<RestoreVolumeCopy>(kit), copy);
+        Assert.Equal("ok", (await WaitAsync(kit, restore.Value.Job)).Outcome);
+        Assert.Empty(engine.VolumeLabels("orphan"));
+    }
+
+    [Fact]
     public async Task A_copy_without_a_fingerprint_in_its_row_is_not_restored()
     {
         using var folder = new Folder();

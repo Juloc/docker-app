@@ -4,14 +4,14 @@ using Base.Core;
 namespace DockerApp.Copies;
 
 /// <summary>A copy as the table holds it (docs/V1-BUILD.md "Tables", decisions 62 and 69): a volume in a tar.gz of the backup folder, its size and fingerprint, and until when it is kept.</summary>
-public sealed record CopyRow(Guid Id, string Kind, string Target, string Path, long SizeBytes, string? Sha256, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? RemovedAt)
+public sealed record CopyRow(Guid Id, string Kind, string Target, string Path, long SizeBytes, string? Sha256, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? RemovedAt, string? StackProject = null, string? StackVolume = null)
 {
     /// <summary>Whether the copy can still be used at <paramref name="now"/>: its file is not removed and its time is not over (decision 69).</summary>
     public bool Usable(DateTimeOffset now) => RemovedAt is null && ExpiresAt > now;
 }
 
 /// <summary>A copy that has just been made.</summary>
-public sealed record NewCopy(Guid Id, string Kind, string Target, string Path, long SizeBytes, string Sha256, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt);
+public sealed record NewCopy(Guid Id, string Kind, string Target, string Path, long SizeBytes, string Sha256, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, string? StackProject = null, string? StackVolume = null);
 
 /// <summary>The backup folder as the disk says it: where it is (null: none set), how big the disk is and how much is free. The disk is the one the folder lives on.</summary>
 public sealed record BackupSpace(string? Dir, long Total, long Free)

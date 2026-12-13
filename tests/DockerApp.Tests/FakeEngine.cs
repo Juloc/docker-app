@@ -86,6 +86,9 @@ internal sealed class FakeEngine : IAsyncDisposable
     /// <summary>Makes a volume a test needs (a file of a restore lands in it).</summary>
     public void AddVolume(string name) { lock (_volumes) _volumes[name] = []; }
 
+    /// <summary>A volume with the labels Compose gives it.</summary>
+    public void AddVolume(string name, string project, string key) { lock (_volumes) _volumes[name] = new() { ["com.docker.compose.project"] = project, ["com.docker.compose.volume"] = key }; }
+
     /// <summary>The names of the containers still on the machine.</summary>
     public bool HasContainer(string name) => _boxes.Values.Any(b => b.Name == name);
 
