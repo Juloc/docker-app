@@ -266,11 +266,19 @@ public sealed class ActionRunner(DockerAccess docker, StorageDesk storage, Clean
     {
         Finish(job, "failed");                                 // an action that ended in no other way
         var (outcome, ended) = job.Ending!.Value;
-        try { await audit.AddAsync(job.Person, outcome == "ok" ? DoneEvent : FailedEvent, address, Detail(job, outcome, ended), CancellationToken.None); }
-        catch (Exception e) { log.LogError(e, "The line of the security history for the end of an action could not be written"); }
-        await jobHistory.EndAsync(job.HistoryId, outcome, job.CopyMade, outcome == "ok" && job.Verb == "delete" && job.CopyMade is not null ? "available" : null);
-        try { await machine.RefreshAsync(CancellationToken.None); }
-        catch (Exception e) { log.LogWarning(e, "Looking at the machine after an action failed"); }
+        try
+        {
+            try { await audit.AddAsync(job.Person, outcome == "ok" ? DoneEvent : FailedEvent, address, Detail(job, outcome, ended), CancellationToken.None); }
+            catch (Exception e) { log.LogError(e, "The line of the security history for the end of an action could not be written"); }
+            await jobHistory.EndAsync(job.HistoryId, outcome, job.CopyMade, outcome == "ok" && job.Verb == "delete" && job.CopyMade is not null ? "available" : null);
+            try { await machine.RefreshAsync(CancellationToken.None); }
+            catch (Exception e) { log.LogWarning(e, "Looking at the machine after an action failed"); }
+        }
+        finally { Publish(job, outcome, ended); }                  // whatever the closing work did, the job does not stay running
+    }
+
+    private void Publish(Job job, string outcome, DateTimeOffset ended)
+    {
         lock (job.Gate) { job.Finished = ended; job.Outcome = outcome; }
         Tell(job);
     }

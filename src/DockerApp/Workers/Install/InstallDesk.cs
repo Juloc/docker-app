@@ -616,11 +616,19 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         lock (job.Gate) job.Ending ??= ("failed", time.GetUtcNow());   // an install that ended in no other way
         var (outcome, ended) = job.Ending!.Value;
         var ok = outcome is "ok" or "ok_no_address" or "ok_address_pending" or "address_failed";
-        try { await audit.AddAsync(job.Person, ok ? DoneEvent : FailedEvent, job.Client, job.Kind + " " + job.App + ": " + outcome + (job.Kept.Count > 0 ? " (kept " + string.Join(", ", job.Kept) + ")" : ""), CancellationToken.None); }
-        catch (Exception e) { log.LogError(e, "The line of the security history for the end of an install could not be written"); }
-        await jobHistory.EndAsync(whole, HistoryWord(outcome == "address_failed" || outcome.StartsWith("ok", StringComparison.Ordinal) ? "ok" : outcome));
-        try { await machine.RefreshAsync(CancellationToken.None); }
-        catch (Exception e) { log.LogWarning(e, "Looking at the machine after an install failed"); }
+        try
+        {
+            try { await audit.AddAsync(job.Person, ok ? DoneEvent : FailedEvent, job.Client, job.Kind + " " + job.App + ": " + outcome + (job.Kept.Count > 0 ? " (kept " + string.Join(", ", job.Kept) + ")" : ""), CancellationToken.None); }
+            catch (Exception e) { log.LogError(e, "The line of the security history for the end of an install could not be written"); }
+            await jobHistory.EndAsync(whole, HistoryWord(outcome == "address_failed" || outcome.StartsWith("ok", StringComparison.Ordinal) ? "ok" : outcome));
+            try { await machine.RefreshAsync(CancellationToken.None); }
+            catch (Exception e) { log.LogWarning(e, "Looking at the machine after an install failed"); }
+        }
+        finally { Publish(job, outcome, ended); }                  // whatever the closing work did, the job does not stay running
+    }
+
+    private void Publish(Job job, string outcome, DateTimeOffset ended)
+    {
         lock (job.Gate) { job.Finished = ended; job.Outcome = outcome; }
         Tell(job);
     }
