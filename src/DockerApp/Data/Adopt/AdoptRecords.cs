@@ -90,3 +90,6 @@ public sealed record AdoptAllLeft(string Name, string Reason);
 
 /// <summary>What "Take over all" would do: who is taken over and who is left out. <see cref="Error"/> is a fixed code when Docker could not be asked.</summary>
 public sealed record AdoptAllPlan(string? Error, IReadOnlyList<AdoptAllItem> Items, IReadOnlyList<AdoptAllLeft> Left);
+
+/// <summary>One stack's end in a take-over of all: <see cref="Code"/> is null when it was taken over, else the code of what stopped it.</summary>
+public sealed record AdoptAllOutcome(string Name, string? Code);
