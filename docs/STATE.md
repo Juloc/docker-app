@@ -1,6 +1,6 @@
 # State: hand-over
 
-Version **0.2.0** released 2026-12-13 (main = dev) (base 2.0.0, graphite accent). Work notes and decisions live in `docs/`; this page is the start of the next session.
+Version **0.2.1-dev.1** on `dev` (0.2.0 released 2026-12-13) (base 2.0.0, graphite accent). Work notes and decisions live in `docs/`; this page is the start of the next session.
 
 ## Stacks UI (branch `stacks-ui`, owner's mockup of 11 Dec 2026)
 
@@ -105,7 +105,8 @@ Version **0.2.0** released 2026-12-13 (main = dev) (base 2.0.0, graphite accent)
 
 - The owner adopts the stacks (one by one, or with "Alle übernehmen").
 - Two stacks are left out because their `.env` is readable by root only (paperless, another stack). Owner (13 Dec, via the coordinator): the app should get root access; the chief asked him in his own chat to choose between a short read-only helper container (recommended) and the whole app as root. Waits for his own answer.
-- Caddy's `store/install.json` (second image `{{image:name}}`, `{{net:...}}` addresses from the server, ports 80/443 as exceptions, `owns_networks`): a builder works on branch `caddy-store`; review, full check, then tell the caddy chief the tag.
+- Caddy's `store/install.json` is accepted since 0.2.1-dev.1 (decision 139; told to the caddy chief). Not deployed: the server runs 0.2.0; deploy 0.2.1-dev.x before the store takes Caddy over (migration 012 adds `stacks.own_networks`). A fresh install of Caddy refuses with `net_unknown` by design.
+- `ImageCleanupTests.A_removal_is_refused_...` fails now and then in the full test run (twice on 13 Dec), never alone (6 of 6 green): a timing between tests; find the cause.
 - The update page's state tag "A person decides" is cut off at 1440 px (look, small).
 - Access tokens stay read only by default until the AI levels in JulOS replace the tool freeing (owner, 2026-12-08).
 - The old manager (Dockhand) keeps running for now (owner, 13 Dec: "Vorerst weiterlaufen"); no stop date.
