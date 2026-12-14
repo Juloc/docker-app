@@ -1,6 +1,6 @@
 # State: hand-over (13 Dec 2026, night)
 
-Version **0.2.1-dev.3** in `Directory.Build.props` (0.2.0 released and running on the server since 13 Dec). Base **2.0.1-dev.7**. The long old state page: `docs/history/STATE-until-2026-12-13.md`.
+Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running on the server since 13 Dec). Base **2.0.1-dev.7**. The long old state page: `docs/history/STATE-until-2026-12-13.md`.
 
 ## Branches
 
@@ -38,4 +38,4 @@ Version **0.2.1-dev.3** in `Directory.Build.props` (0.2.0 released and running o
 
 ## Running
 
-- Server: **0.2.1-dev.2** since 14 Dec (root with DAC_OVERRIDE only, decision 140): healthy, Uid 0, CapBnd 0000000000000002, NoNewPrivs 1, no errors in the log; `group_add` removed from the stack file. Way back: `docker-compose.yml.bak-0.2.0`, after `chown -R 10020` of the data volume (a tgz of the volume is on the server). Not checked yet: the stacks list in a browser with a sign-in.
+- Server: **0.2.1-dev.3** since 14 Dec (dev.4 tagged: a failed install before the start drops the database it made, decision 154); before that 0.2.1-dev.2 (root with DAC_OVERRIDE only, decision 140): healthy, Uid 0, CapBnd 0000000000000002, NoNewPrivs 1, no errors in the log; `group_add` removed from the stack file. Way back: `docker-compose.yml.bak-0.2.0`, after `chown -R 10020` of the data volume (a tgz of the volume is on the server). Not checked yet: the stacks list in a browser with a sign-in.
