@@ -30,7 +30,7 @@ Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running o
 ## Owner questions open
 
 - Grant "below a folder": read-only only (recommended), or the app sees those folders, or as is (GUARD-4).
-- Look changes waiting for a picture: MUI-3, MUI-4, MUI-6, the "log shortened" notice (ENGINE-4).
+- Looks decided 14 Dec (owner): MUI-4 red Forget button (built, dev.6), MUI-3 the same actions everywhere, MUI-6 grey with the reason (being built). Still waiting for a picture: the "log shortened" notice (ENGINE-4). Base is removing the update banner: take the base bump when base tags it.
 - STORAGE-2: copies cancelable, or run beside other jobs.
 
 ## Rules for this phase
@@ -40,4 +40,4 @@ Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running o
 
 ## Running
 
-- Server: **0.2.1-dev.4** since 14 Dec (dev.5: Maximum Pool Size in DB_CONNECTION, decision 155; dev.6: Forget for a kept stack with no container, decision 156, MUI-4) (way back: `.bak-0.2.1-dev.3`, only the image tag); Finanzen 1.0.0 is installed from the store and runs (its address route was made by hand in Caddy). Since 0.2.1-dev.2 (root with DAC_OVERRIDE only, decision 140): healthy, Uid 0, CapBnd 0000000000000002, NoNewPrivs 1, no errors in the log; `group_add` removed from the stack file. Way back: `docker-compose.yml.bak-0.2.0`, after `chown -R 10020` of the data volume (a tgz of the volume is on the server). Not checked yet: the stacks list in a browser with a sign-in.
+- Server: **0.2.1-dev.6** since 14 Dec (To-Do forgotten and reinstalled from the store); before that 0.2.1-dev.4 (dev.5: Maximum Pool Size in DB_CONNECTION, decision 155; dev.6: Forget for a kept stack with no container, decision 156, MUI-4) (way back: `.bak-0.2.1-dev.3`, only the image tag); Finanzen 1.0.0 is installed from the store and runs (its address route was made by hand in Caddy). Since 0.2.1-dev.2 (root with DAC_OVERRIDE only, decision 140): healthy, Uid 0, CapBnd 0000000000000002, NoNewPrivs 1, no errors in the log; `group_add` removed from the stack file. Way back: `docker-compose.yml.bak-0.2.0`, after `chown -R 10020` of the data volume (a tgz of the volume is on the server). Not checked yet: the stacks list in a browser with a sign-in.
