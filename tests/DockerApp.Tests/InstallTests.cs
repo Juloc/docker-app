@@ -71,7 +71,7 @@ public class InstallTests(SharedServer server)
     private const string ImageName = "registry.example.com/todo/web";
     private const string CaddyKey = "cdy_abc123_0123456789abcdefghij0123456789";
 
-    private readonly string _n = Guid.NewGuid().ToString("N")[..4];
+    private readonly string _n = Guid.NewGuid().ToString("N")[..8];     // 8, not 4: with about a hundred tests in the class, 4 hex letters met twice now and then (a later test found the earlier one's database: db_exists)
     private string App => "t" + _n + server.Suffix[..5];
     private string ImageRef => ImageName + "@" + Digest;
 
