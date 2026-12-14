@@ -22,7 +22,7 @@ Version **0.2.1-dev.2** in `Directory.Build.props` (0.2.0 released and running o
 4. Leftovers still open (`docs/reviews/2026-12-13-LEFTOVERS.md`): EVENTS-4 (terminal watcher test), STORAGE-5/6/7, ADOPT-1 store view of `values_missing`, ADOPT-3/ENGINE-1 one `relative_bind` rule, GUARD-1 second render with the `.env`, the history texts of UPD.
 5. Stopgaps that wait for base parts (each a base branch, C-14): difference view (`DiffBox`), explorer rows with a named id (`ExplorerParts`), dense two-line table and its parts (`DenseParts`), code editor (`CodeBox`), live terminal (`TerminalScreen`), a "working" button (`UpdatesPage.js`), the fold-open grid table with a part-filled sheet (`StacksList`, `app.css`), a check box with a hint in a dialog (`CopyPages`). No release while one is in the app.
 6. Not looked at in a browser yet: the row menu sheet opened on a phone, the busy view of the merged logs, the copies pages after the label change.
-7. Then 0.2.1-dev.2: bump `Directory.Build.props` and `deploy/stack/docker-compose.yml` together, `scripts/check-stack.sh`, tag, deploy (standing yes): backup copy, swap image, healthy. Then paperless and another stack can be taken over (root reads their `.env`). Way back from root needs `chown -R 10020` of the data volume and group_add again (decision 140).
+7. Done 14 Dec: 0.2.1-dev.2 is deployed (see Running). The next pre-release bumps `Directory.Build.props` and `deploy/stack/docker-compose.yml` together and runs `scripts/check-stack.sh`.
 
 ## Owner questions open
 
