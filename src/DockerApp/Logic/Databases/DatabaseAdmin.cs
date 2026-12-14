@@ -113,9 +113,7 @@ public static class DatabaseAdmin
         var role = DbNames.Role(app);
         await using var conn = await server.OpenConnectionAsync(ct);
         if (!await ScalarAsync<bool>(conn, "select exists (select 1 from pg_roles where rolname = $1)", ct, role)) return Error.NotFound("db_missing", "This app has no database.");
-        // one the installer made: it holds a membership in it (the grant PostgreSQL 16 gives the maker of a role, or the one of Make)
-        if (!await ScalarAsync<bool>(conn, "select not r.rolsuper and exists (select 1 from pg_auth_members m where m.roleid = r.oid and m.member = (select oid from pg_roles where rolname = current_user)) from pg_roles r where r.rolname = $1", ct, role))
-            return Error.Forbidden("db_not_ours", "This database was not made by the installer.");
+        if (!await MadeByInstallerAsync(conn, role, ct)) return Error.Forbidden("db_not_ours", "This database was not made by the installer.");
         try
         {
             // a user whose make stopped before its own grant: the installer may give itself the right to act as it
@@ -145,6 +143,40 @@ public static class DatabaseAdmin
             return Error.Conflict("db_left", "The server refused a step. A part may be removed; what is left stays in the list, try the remove again.");
         }
         return default(None);
+    }
+
+    /// <summary>One the installer made: it holds a membership in it (the grant PostgreSQL 16 gives the maker of a role, or the one of Make), and it is no superuser.</summary>
+    private static async Task<bool> MadeByInstallerAsync(NpgsqlConnection conn, string role, CancellationToken ct) =>
+        await ScalarAsync<bool>(conn, "select not r.rolsuper and exists (select 1 from pg_auth_members m where m.roleid = r.oid and m.member = (select oid from pg_roles where rolname = current_user)) from pg_roles r where r.rolname = $1", ct, role);
+
+    /// <summary>The connection limit of an app's role (-1: none), null when the role is not there or the server cannot be asked (the caller then takes the default).</summary>
+    public static async Task<int?> ConnectionLimitAsync(NpgsqlDataSource server, string app, CancellationToken ct)
+    {
+        if (!DbNames.ValidId(app)) return null;
+        try
+        {
+            await using var conn = await server.OpenConnectionAsync(ct);
+            return await ScalarAsync<int?>(conn, "select rolconnlimit from pg_roles where rolname = $1", ct, DbNames.Role(app));
+        }
+        catch (Exception e) when (e is NpgsqlException or InvalidOperationException or TimeoutException or IOException) { return null; }
+    }
+
+    /// <summary>
+    /// Sets the connection limit of an app's role (the range of <see cref="DbLimits"/>, as the make takes it). Not found for a role that is not there, forbidden for one the installer did not make. The answer is the limit that was set before (-1: none).
+    /// </summary>
+    public static async Task<Result<int>> SetConnectionLimitAsync(NpgsqlDataSource server, string app, int connections, CancellationToken ct, ILogger? log = null)
+    {
+        if (!DbNames.ValidId(app)) return Error.Invalid("invalid", "Not a valid app id.");
+        var v = new Validator();
+        v.Int("connections", connections, DbLimits.MinConnections, DbLimits.MaxConnections);
+        if (v.Error is { } wrong) return wrong;
+        var role = DbNames.Role(app);
+        await using var conn = await server.OpenConnectionAsync(ct);
+        if (await ScalarAsync<int?>(conn, "select rolconnlimit from pg_roles where rolname = $1", ct, role) is not { } old) return Error.NotFound("db_missing", "This app has no database.");
+        if (!await MadeByInstallerAsync(conn, role, ct)) return Error.Forbidden("db_not_ours", "This database was not made by the installer.");
+        try { await RunAsync(conn, "alter role %I connection limit %s", ct, role, connections.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+        catch (PostgresException e) { log?.LogWarning(e, "Changing the connection limit of {App} failed", app); return Error.Conflict("db_failed", "The server refused the change."); }
+        return old;
     }
 
     private sealed record Blocker(string? Database, string? Owner, bool Clearable);

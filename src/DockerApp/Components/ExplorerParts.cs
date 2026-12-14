@@ -39,7 +39,7 @@ public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot 
     private static readonly Dictionary<string, string> Ends = new()
     {
         ["page"] = "", ["restart"] = "/confirm/restart", ["pause"] = "/confirm/pause", ["stop"] = "/confirm/stop", ["remove"] = "/confirm/remove", ["pull"] = "/confirm/pull", ["copy"] = "/confirm/copy", ["delete"] = "/confirm/delete",
-        ["versions"] = "?tab=versions", ["logs"] = "?tab=logs", ["terminal"] = "/terminal", ["edit"] = "/edit", ["remove-db"] = "/remove", ["run"] = "", ["restore"] = "/restore",
+        ["versions"] = "?tab=versions", ["logs"] = "?tab=logs", ["terminal"] = "/terminal", ["edit"] = "/edit", ["remove-db"] = "/remove", ["limit-db"] = "/limit", ["run"] = "", ["restore"] = "/restore",
     };
 
     private static string? Resolve(PageContext c) => Guid.TryParse(c.Route("id"), out var id) ? RowIds.PathOf(id) : null;

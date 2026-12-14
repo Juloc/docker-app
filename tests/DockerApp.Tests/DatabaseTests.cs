@@ -159,6 +159,39 @@ public class DatabaseTests(SharedServer server)
     }
 
     [Fact]
+    public async Task The_connection_limit_of_a_role_is_changed_within_the_range_only_and_an_unknown_role_is_not_found()
+    {
+        var app = server.NewApp();
+        var made = await MakeAsync(app);
+        var set = await DatabaseAdmin.SetConnectionLimitAsync(server.InstallerSource, app, 12, default);
+        Assert.True(set.Ok, set.Error?.Code);
+        Assert.Equal(6, set.Value);                                         // the answer is the limit before
+        Assert.Equal(12, Assert.Single((await DatabaseAdmin.ListAsync(server.InstallerSource, default)).Rows, r => r.Role == made.Role).ConnectionLimit);
+        Assert.Equal(12, await DatabaseAdmin.ConnectionLimitAsync(server.InstallerSource, app, default));
+        foreach (var bad in new[] { 1, 101, 0, -5 })
+        {
+            var refused = await DatabaseAdmin.SetConnectionLimitAsync(server.InstallerSource, app, bad, default);
+            Assert.False(refused.Ok);
+            Assert.Equal("invalid", refused.Error!.Code);
+        }
+        Assert.Equal(12, await DatabaseAdmin.ConnectionLimitAsync(server.InstallerSource, app, default));   // unchanged by the refusals
+        Assert.True((await DatabaseAdmin.SetConnectionLimitAsync(server.InstallerSource, app, DbLimits.MinConnections, default)).Ok);
+        Assert.True((await DatabaseAdmin.SetConnectionLimitAsync(server.InstallerSource, app, DbLimits.MaxConnections, default)).Ok);
+        var unknown = await DatabaseAdmin.SetConnectionLimitAsync(server.InstallerSource, server.NewApp(), 10, default);
+        Assert.Equal("db_missing", unknown.Error!.Code);
+        Assert.Null(await DatabaseAdmin.ConnectionLimitAsync(server.InstallerSource, server.NewApp(), default));
+        Assert.Equal("invalid", (await DatabaseAdmin.SetConnectionLimitAsync(server.InstallerSource, "Not Valid", 10, default)).Error!.Code);
+    }
+
+    [Fact]
+    public async Task The_connection_limit_of_a_role_the_installer_did_not_make_is_not_touched()
+    {
+        // a core user of the stand-in server and a role made by hand are out of reach of the installer's change
+        Assert.Equal("invalid", (await DatabaseAdmin.SetConnectionLimitAsync(server.InstallerSource, "julos", 10, default)).Error!.Code);   // reserved id
+        Assert.Equal("db_missing", (await DatabaseAdmin.SetConnectionLimitAsync(server.InstallerSource, "postgres-x", 10, default)).Error!.Code);
+    }
+
+    [Fact]
     public async Task An_app_user_cannot_open_another_database_not_a_core_one_and_not_the_defaults()
     {
         var a = await MakeAsync(server.NewApp());

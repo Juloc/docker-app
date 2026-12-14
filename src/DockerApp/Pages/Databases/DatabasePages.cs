@@ -23,7 +23,7 @@ public sealed class DatabasesPage(ReadDatabases read) : Page
         new("db.col.statement", static (ref Html h, DatabaseRow r) => h.Text(r.Statement ?? "–")) { From = ColumnFrom.L, PhoneHide = true, End = true },
     ];
 
-    private static readonly TableMenu<DatabaseRow> Menu = new(static r => RowIds.Of(Path(r)), MenuItem.Link("db.remove", "/go/" + TableMenu<DatabaseRow>.IdMark + "/remove-db", Ic.Trash, danger: true));
+    private static readonly TableMenu<DatabaseRow> Menu = new(static r => RowIds.Of(Path(r)), MenuItem.Link("db.limit", "/go/" + TableMenu<DatabaseRow>.IdMark + "/limit-db", Ic.Sliders), MenuItem.Separator(), MenuItem.Link("db.remove", "/go/" + TableMenu<DatabaseRow>.IdMark + "/remove-db", Ic.Trash, danger: true));
 
     private static string ErrorKey(string code) => code switch { "unreachable" => "db.err.unreachable", "refused" => "db.err.refused", "setting" => "db.err.setting", _ => "db.err.not_read" };
 
@@ -48,7 +48,7 @@ public sealed class DatabasesPage(ReadDatabases read) : Page
             ("db.col.connections", new Text(r.Connections + " / " + (r.ConnectionLimit < 0 ? "∞" : r.ConnectionLimit.ToString(System.Globalization.CultureInfo.InvariantCulture)))),
             ("db.col.statement", new Text(r.Statement ?? "–")),
         };
-        return new SidePanel("/databases", new FactList(facts)) { Title = r.App, Foot = canWrite ? Explorer.PanelFoot(new LinkButton("/databases/" + r.App + "/remove", "db.remove", ButtonKind.QuietDanger) { IconName = Ic.Trash }) : null };
+        return new SidePanel("/databases", new FactList(facts)) { Title = r.App, Foot = canWrite ? Explorer.PanelFoot(new LinkButton("/databases/" + r.App + "/limit", "db.limit", ButtonKind.Quiet) { IconName = Ic.Sliders }, new LinkButton("/databases/" + r.App + "/remove", "db.remove", ButtonKind.QuietDanger) { IconName = Ic.Trash }) : null };
     }
 
     public override void Define(PageBody page)
@@ -139,6 +139,44 @@ public sealed class DatabaseNewPage(MakeDatabase make) : Page
                 new FormControl("statement", "db.statement", Form, ControlKind.Number, start: DbLimits.Default.StatementSeconds.ToString()).Range("1", "3600").Hint("db.statement_hint")) { Id = "db-new" }));
         // the one main action is the pill's (UI-25, UI-26); its button names the form, so it works without script
         page.Add(new ActionBar(null, null, new LinkButton("/databases", "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("db.make", ButtonKind.Primary) { FormId = "db-new", IconName = "check" }) { Pill = true });
+    }
+}
+
+/// <summary>Changes the connection limit of an app's role: one number and one button. When the app's pool size follows (a store app with a shared database) the button says that the app restarts.</summary>
+[Page("/databases/{app}/limit", "docker.write", MaxBody = 4096)]
+public sealed class DatabaseLimitPage(ReadDatabaseLimit read, SetDatabaseLimit set) : Page
+{
+    private string _app = "";
+    private LimitView? _view;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _app = c.Route("app") ?? "";
+        var result = await c.Run(read, new ReadLimitInput(_app));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _view = result.Value;
+    }
+
+    private static int? Num(string s) => int.TryParse(s.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : s.Trim().Length == 0 ? null : -1;
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var result = await c.Run(set, new SetLimitInput(c.Route("app") ?? "", Num(form.Get("connections"))));
+        if (!result.Ok) return Failed(result.Error!);
+        return PageResult.Redirect("/databases", result.Value.Follow switch { "restarting" => "db.limit_restarting", "kept" => "db.limit_kept", _ => "db.limit_set" });
+    }
+
+    public override void Define(PageBody page)
+    {
+        var restarts = _view?.Restarts == true;
+        page.Title("db.limit_title").Back("/databases").Layout("narrow stack");
+        page.Add(new Card(null,
+            new ProblemNotice(Form.Problem),
+            restarts ? new Notice("warn", new T("db.limit_restarts")) : new El(Tag.P, new T("db.limit_only")).Class("muted"),
+            new Form("/databases/" + _app + "/limit",
+                new FormControl("connections", "db.connections", Form, ControlKind.Number, start: (_view is { Limit: >= DbLimits.MinConnections } v ? v.Limit : DbLimits.Default.Connections).ToString(System.Globalization.CultureInfo.InvariantCulture))
+                    .Range(DbLimits.MinConnections.ToString(System.Globalization.CultureInfo.InvariantCulture), DbLimits.MaxConnections.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("db.connections_hint")) { Id = "db-limit" }));
+        page.Add(new ActionBar(null, null, new LinkButton("/databases", "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button(restarts ? "db.limit_go_restart" : "db.limit_go", ButtonKind.Primary) { FormId = "db-limit", IconName = "check" }) { Pill = true });
     }
 }
 

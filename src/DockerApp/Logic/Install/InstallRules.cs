@@ -152,13 +152,31 @@ public static partial class InstallRules
     public static string WithPoolSize(string env, int size) =>
         PoolLine().Replace(env, m => HasPoolSize(m.Groups["v"].Value) ? m.Value : m.Value.TrimEnd(';') + ";Maximum Pool Size=" + size.ToString(System.Globalization.CultureInfo.InvariantCulture), 1);
 
+    /// <summary>
+    /// The settings text with the pool size of the <c>DB_CONNECTION</c> line set to <paramref name="size"/>: a value that is there (<c>Maximum Pool Size</c> or <c>MaxPoolSize</c>, any case) is replaced and keeps its key, else <c>;Maximum Pool Size=&lt;size&gt;</c> is added; other lines
+    /// and line ends are untouched, and a text without a <c>DB_CONNECTION</c> line comes back as it was. For a changed connection limit of the app's role.
+    /// </summary>
+    public static string SetPoolSize(string env, int size)
+    {
+        var number = size.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return PoolLine().Replace(env, m => HasPoolSize(m.Groups["v"].Value)
+            ? m.Groups["k"].Value + PoolValue().Replace(m.Groups["v"].Value, x => x.Groups["key"].Value + number)
+            : m.Value.TrimEnd(';') + ";Maximum Pool Size=" + number, 1);
+    }
+
     /// <summary>Whether the settings text has a <c>DB_CONNECTION</c> line that lacks a pool size (the reinstall adds one).</summary>
     public static bool LacksPoolSize(string env) => PoolLine().Match(env) is { Success: true } m && !HasPoolSize(m.Groups["v"].Value);
+
+    /// <summary>Whether the settings text has a <c>DB_CONNECTION</c> line.</summary>
+    public static bool HasConnection(string env) => PoolLine().IsMatch(env);
 
     private static bool HasPoolSize(string value) => PoolKey().IsMatch(value);
 
     [GeneratedRegex(@"^(?<k>[ \t]*(?:export[ \t]+)?DB_CONNECTION[ \t]*=)(?<v>[^\r\n]*)", RegexOptions.Multiline)]
     private static partial Regex PoolLine();
+
+    [GeneratedRegex(@"(?<key>(?:^|;)\s*(?:Maximum[ _]?Pool[ _]?Size|MaxPoolSize)\s*=\s*)[^;]*", RegexOptions.IgnoreCase)]
+    private static partial Regex PoolValue();
 
     [GeneratedRegex(@"(?:^|;)\s*(?:Maximum[ _]?Pool[ _]?Size|MaxPoolSize)\s*=", RegexOptions.IgnoreCase)]
     private static partial Regex PoolKey();

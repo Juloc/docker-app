@@ -412,7 +412,12 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             if (entry.Database && row.CurrentVersion is { } running)
             {
                 await using var look = await SqlTx.BeginAsync(db, CancellationToken.None);
-                if (await stacks.VersionAsync(look, row.Id, running, CancellationToken.None) is { } now && InstallRules.LacksPoolSize(now.Env)) newEnv = InstallRules.WithPoolSize(now.Env, DbLimits.Default.PoolSize);
+                if (await stacks.VersionAsync(look, row.Id, running, CancellationToken.None) is { } now && InstallRules.LacksPoolSize(now.Env))
+                {
+                    // the pool follows the role's real limit (a person may have changed it), the default's when the role cannot be read
+                    var real = shared.Source is { } source ? await DatabaseAdmin.ConnectionLimitAsync(source, app, stop) : null;
+                    newEnv = InstallRules.WithPoolSize(now.Env, DbLimits.PoolFor(real));
+                }
             }
             var saved = await deploy.SaveAsync(actor, job.Client, app, InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues), newEnv, "reinstall " + chosen.Version, row.CurrentVersion, false, false, "app.reinstall", stop);
             if (!saved.Ok) throw new InstallFailure(saved.Error!.Code);

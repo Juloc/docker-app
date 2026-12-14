@@ -2,6 +2,11 @@ using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using DockerApp.Machine;
+using Base.Data;
+using DockerApp.Deploy;
+using DockerApp.Install;
+using DockerApp.Stacks;
+using Npgsql;
 
 namespace DockerApp.Databases;
 
@@ -78,6 +83,80 @@ public sealed class RemoveDatabase(SharedDb shared, DatabaseSnapshot snapshot, M
         if (removed.Ok || dropped.Count > 0)
             await After.RunAsync(audit, snapshot, log, c.Caller.Name, c.Client.Address, "docker.db.remove", removed.Ok ? c.In.App : c.In.App + " incomplete (" + removed.Error?.Code + "), dropped: " + string.Join(", ", dropped), c.Ct);
         return removed;
+    }
+}
+
+public sealed record SetLimitInput(string App, int? Connections);
+
+/// <summary>What a change of the limit did: the limits before and after, and what happened to the app: <c>none</c> (no store app with a shared database, only the role changed), <c>unchanged</c> (its pool size is right already), <c>restarting</c> (a new version with the new pool size is rolled out) or <c>kept</c> (the roll-out was refused or failed, the app keeps its old pool size until its next update).</summary>
+public sealed record LimitSet(int Old, int New, string Follow);
+
+/// <summary>
+/// Changes the connection limit of an app's role. A person only (like the reinstall: it may restart the app). When the app is a store app with a shared database and its running settings have a <c>DB_CONNECTION</c>, a new version of the stack carries the pool size of the new limit
+/// (decision 158) and is rolled out through the deploy desk; a refused roll-out leaves the limit changed. Permission <c>docker.write</c>; the event goes to the security history.
+/// </summary>
+[NoTool("it may restart an app; a person changes a limit")]
+public sealed class SetDatabaseLimit(SharedDb shared, DatabaseSnapshot snapshot, StackStore stacks, DeployDesk deploy, NpgsqlDataSource db, AuditStore audit, ILogger<SetDatabaseLimit> log) : Service<SetLimitInput, LimitSet>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override Error? Validate(SetLimitInput input)
+    {
+        var v = new Validator();
+        if (!DbNames.ValidId(input.App ?? "")) v.Fail("app", Validator.NotValid);
+        v.Int("connections", input.Connections, DbLimits.MinConnections, DbLimits.MaxConnections);
+        return v.Error;
+    }
+
+    protected override async ValueTask<Result<LimitSet>> Run(Call<SetLimitInput> c)
+    {
+        if (c.Caller.Via != Via.Browser) return Error.Forbidden("person_only", "Only a person changes a connection limit.");
+        if (shared.Source is not { } source) return shared.Unreadable ? Error.Conflict("db_setting", "The setting of the shared database server cannot be read.") : Error.Conflict("db_not_configured", "This machine has no shared database server set up.");
+        var limit = c.In.Connections!.Value;
+        var set = await DatabaseAdmin.SetConnectionLimitAsync(source, c.In.App, limit, c.Ct, log);
+        if (!set.Ok) return set.Error!;
+        await After.RunAsync(audit, snapshot, log, c.Caller.Name, c.Client.Address, "docker.db.limit", c.In.App + " " + set.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + " -> " + limit.ToString(System.Globalization.CultureInfo.InvariantCulture), c.Ct);
+        var how = "none";
+        try { how = await FollowAsync(c, limit); }
+        catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "The pool size of {App} could not follow its new limit", c.In.App); how = "kept"; }
+        return new LimitSet(set.Value, limit, how);
+    }
+
+    /// <summary>The running version of the app's stack when its pool size follows the role's limit: a stack of that name with a shared database whose settings have a <c>DB_CONNECTION</c>; null for anything else.</summary>
+    public static async Task<StackVersion?> FollowingAsync(StackStore stacks, NpgsqlDataSource db, string app, CancellationToken ct)
+    {
+        await using var tx = await SqlTx.BeginAsync(db, ct);
+        if (await stacks.FindAsync(tx, app, ct) is not { CurrentVersion: { } running } row || !await stacks.SharedDbAsync(tx, app, ct)) return null;
+        return await stacks.VersionAsync(tx, row.Id, running, ct) is { } now && InstallRules.HasConnection(now.Env) ? now : null;
+    }
+
+    /// <summary>The pool size of the app's stack follows the limit: a new version with it, rolled out. See <see cref="LimitSet"/> for the answers.</summary>
+    private async Task<string> FollowAsync(Call<SetLimitInput> c, int limit)
+    {
+        if (await FollowingAsync(stacks, db, c.In.App, c.Ct) is not { } now) return "none";
+        var env = InstallRules.SetPoolSize(now.Env, DbLimits.PoolFor(limit));
+        if (env == now.Env) return "unchanged";
+        var saved = await deploy.SaveAsync(Actor.Of(c.Caller), c.Client.Address, c.In.App, now.Compose, env, "connection limit " + limit.ToString(System.Globalization.CultureInfo.InvariantCulture), now.Version, false, false, "db.limit", c.Ct);
+        return saved.Ok && saved.Value.DeployError is null ? "restarting" : "kept";
+    }
+}
+
+public sealed record ReadLimitInput(string App);
+
+public sealed record LimitView(string App, int Limit, bool Restarts);
+
+/// <summary>What the form of a limit shows: the limit now, and whether the change restarts the app (its pool size follows). From memory and one look at the stack.</summary>
+[NoTool("it only feeds the page")]
+public sealed class ReadDatabaseLimit(DatabaseSnapshot snapshot, StackStore stacks, NpgsqlDataSource db) : Service<ReadLimitInput, LimitView>
+{
+    public override ServiceInfo Info => new(Op.Read, "docker.write");
+
+    protected override Error? Validate(ReadLimitInput input) => DbNames.ValidId(input.App ?? "") ? null : Error.Invalid("invalid", "Not a valid app id.");
+
+    protected override async ValueTask<Result<LimitView>> Run(Call<ReadLimitInput> c)
+    {
+        if (snapshot.Current.Databases.FirstOrDefault(r => r.App == c.In.App) is not { } row) return Error.NotFound();
+        return new LimitView(row.App, row.ConnectionLimit, await SetDatabaseLimit.FollowingAsync(stacks, db, c.In.App, c.Ct) is not null);
     }
 }
 

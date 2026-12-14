@@ -37,9 +37,15 @@ public sealed record DbLimits(int Connections, int StatementSeconds, int IdleSec
     /// </summary>
     public int PoolSize => Math.Max(1, (Connections - 2) / 2);
 
+    /// <summary>The pool size for a role's real limit (<c>rolconnlimit</c>): the default's when the role has none (-1), is not there (null) or has a limit below the range.</summary>
+    public static int PoolFor(int? limit) => limit is >= MinConnections ? (Default with { Connections = limit.Value }).PoolSize : Default.PoolSize;
+
+    /// <summary>The connection limit a role may be given (the one place: the make, the change of a limit and the forms).</summary>
+    public const int MinConnections = 2, MaxConnections = 100;
+
     /// <summary>Records every wrong number by field name (FORM-02).</summary>
     public static DbLimits Check(Validator v, int? connections, int? statementSeconds) => new(
-        v.Int("connections", connections ?? Default.Connections, 2, 100),
+        v.Int("connections", connections ?? Default.Connections, MinConnections, MaxConnections),
         v.Int("statement", statementSeconds ?? Default.StatementSeconds, 1, 3600),
         Default.IdleSeconds, Default.LockSeconds);
 }

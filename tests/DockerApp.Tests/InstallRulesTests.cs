@@ -52,4 +52,38 @@ public class InstallRulesTests
         Assert.False(InstallRules.LacksPoolSize("A=1\n"));
         Assert.Equal("A=1\r\nDB_CONNECTION=Host=h;Maximum Pool Size=3\r\nB=2\r\n", InstallRules.WithPoolSize("A=1\r\nDB_CONNECTION=Host=h\r\nB=2\r\n", 3));
     }
+
+    [Fact]
+    public void SetPoolSize_adds_a_pool_size_to_a_connection_line_without_one()
+    {
+        Assert.Equal("A=1\nDB_CONNECTION=Host=h;Password=p;Maximum Pool Size=4\nB=2\n", InstallRules.SetPoolSize("A=1\nDB_CONNECTION=Host=h;Password=p\nB=2\n", 4));
+        Assert.Equal("DB_CONNECTION=Host=h;Maximum Pool Size=4", InstallRules.SetPoolSize("DB_CONNECTION=Host=h;", 4));
+    }
+
+    [Theory]
+    [InlineData("DB_CONNECTION=Host=h;Maximum Pool Size=9;Pooling=true", "DB_CONNECTION=Host=h;Maximum Pool Size=4;Pooling=true")]
+    [InlineData("DB_CONNECTION=Host=h;maxpoolsize=9", "DB_CONNECTION=Host=h;maxpoolsize=4")]
+    [InlineData("DB_CONNECTION=Host=h; MaxPoolSize =9;Pooling=true", "DB_CONNECTION=Host=h; MaxPoolSize =4;Pooling=true")]
+    [InlineData("DB_CONNECTION=Host=h;MAXIMUM POOL SIZE = 9", "DB_CONNECTION=Host=h;MAXIMUM POOL SIZE = 4")]
+    public void SetPoolSize_replaces_a_pool_size_that_is_there_and_keeps_its_key(string env, string expected) => Assert.Equal(expected + "\n", InstallRules.SetPoolSize(env + "\n", 4));
+
+    [Fact]
+    public void SetPoolSize_leaves_other_lines_and_a_text_without_a_connection_line_alone()
+    {
+        Assert.Equal("A=1\nOTHER_DB_CONNECTION=x\n", InstallRules.SetPoolSize("A=1\nOTHER_DB_CONNECTION=x\n", 4));
+        Assert.Equal("", InstallRules.SetPoolSize("", 4));
+        Assert.Equal("A=1\r\nDB_CONNECTION=Host=h;Maximum Pool Size=3\r\nB=Maximum Pool Size=9\r\n", InstallRules.SetPoolSize("A=1\r\nDB_CONNECTION=Host=h;Maximum Pool Size=8\r\nB=Maximum Pool Size=9\r\n", 3));
+        Assert.Equal(InstallRules.SetPoolSize("DB_CONNECTION=Host=h\n", 4), InstallRules.SetPoolSize(InstallRules.SetPoolSize("DB_CONNECTION=Host=h\n", 4), 4));
+        Assert.True(InstallRules.HasConnection("A=1\nDB_CONNECTION=x\n"));
+        Assert.False(InstallRules.HasConnection("A=1\n"));
+    }
+
+    [Theory]
+    [InlineData(null, 2)]
+    [InlineData(-1, 2)]
+    [InlineData(1, 2)]
+    [InlineData(6, 2)]
+    [InlineData(12, 5)]
+    [InlineData(100, 49)]
+    public void The_pool_size_follows_the_real_limit_and_falls_back_to_the_default(int? limit, int pool) => Assert.Equal(pool, DockerApp.Databases.DbLimits.PoolFor(limit));
 }

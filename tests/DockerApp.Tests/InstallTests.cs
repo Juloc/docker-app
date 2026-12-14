@@ -6,6 +6,7 @@ using Base.Service;
 using Base.Web.Settings;
 using DockerApp.Actions;
 using DockerApp.Caddy;
+using DockerApp.Databases;
 using DockerApp.Deploy;
 using DockerApp.Install;
 using DockerApp.Stacks;
@@ -795,6 +796,65 @@ public class InstallTests(SharedServer server)
         var (before, after) = await ReinstallWithEnvAsync(e => e.Replace("Maximum Pool Size=2", "MaxPoolSize=7", StringComparison.Ordinal));
         Assert.Contains("MaxPoolSize=7", before);
         Assert.Equal(before, after);
+    }
+
+    [Fact]
+    public async Task A_person_changes_the_limit_of_an_installed_app_and_its_pool_size_follows_in_a_new_version_with_a_history_line()
+    {
+        await using var rig = await StartAsync(Catalog());
+        Runs(rig, App, ImageRef);
+        var (first, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        Assert.Equal("ok_no_address", (await rig.DoneAsync(first!)).Outcome);
+        Assert.Contains(";Maximum Pool Size=2\n", rig.Compose.SeenEnv(rig.Compose.Calls().Count));
+        var versions = await rig.ScalarAsync($"select count(*) from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}'");
+
+        var set = await rig.CallAsync<SetDatabaseLimit, SetLimitInput, LimitSet>(new(App, 12));
+        Assert.True(set.Ok, set.Error?.Code);
+        Assert.Equal(("restarting", 6, 12), (set.Value.Follow, set.Value.Old, set.Value.New));
+        Assert.Equal(12, await DatabaseAdmin.ConnectionLimitAsync(server.InstallerSource, App, default));
+        Assert.Equal((int.Parse(versions) + 1).ToString(), await rig.ScalarAsync($"select count(*) from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}'"));
+        var env = rig.Compose.SeenEnv(rig.Compose.Calls().Count)!;               // the roll-out ran with the new pool size
+        Assert.Contains(";Maximum Pool Size=5\n", env);
+        Assert.DoesNotContain("Pool Size=2", env);
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from account_audit where event = 'docker.db.limit' and detail = '" + App + " 6 -> 12'"));
+        var view = await rig.CallAsync<ReadDatabaseLimit, ReadLimitInput, LimitView>(new(App));
+        Assert.True(view.Ok, view.Error?.Code);
+        Assert.True(view.Value.Restarts);
+
+        // the same limit again: the pool size is right already, so nothing is saved or restarted
+        var calls = rig.Compose.Calls().Count;
+        var again = await rig.CallAsync<SetDatabaseLimit, SetLimitInput, LimitSet>(new(App, 12));
+        Assert.Equal("unchanged", again.Value.Follow);
+        Assert.Equal(calls, rig.Compose.Calls().Count);
+    }
+
+    [Fact]
+    public async Task A_limit_out_of_range_and_a_token_caller_are_refused_and_change_nothing()
+    {
+        await using var rig = await StartAsync(Catalog());
+        Runs(rig, App, ImageRef);
+        var (first, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        Assert.Equal("ok_no_address", (await rig.DoneAsync(first!)).Outcome);
+        var calls = rig.Compose.Calls().Count;
+
+        Assert.Equal("person_only", (await rig.CallAsync<SetDatabaseLimit, SetLimitInput, LimitSet>(new(App, 12), Via.Token)).Error!.Code);
+        foreach (var bad in new[] { 1, 101 })
+            Assert.False((await rig.CallAsync<SetDatabaseLimit, SetLimitInput, LimitSet>(new(App, bad))).Ok);
+        Assert.Equal(6, await DatabaseAdmin.ConnectionLimitAsync(server.InstallerSource, App, default));
+        Assert.Equal(calls, rig.Compose.Calls().Count);
+    }
+
+    [Fact]
+    public async Task A_role_without_a_stack_only_changes_its_limit_and_a_missing_role_is_not_found()
+    {
+        await using var rig = await StartAsync(Catalog());
+        var other = "t" + _n + server.Suffix[..4] + "z";
+        Assert.True((await DatabaseAdmin.MakeAsync(server.InstallerSource, other, DbLimits.Default, DatabaseAdmin.NewPassword(), default)).Ok);
+        var set = await rig.CallAsync<SetDatabaseLimit, SetLimitInput, LimitSet>(new(other, 20));
+        Assert.True(set.Ok, set.Error?.Code);
+        Assert.Equal("none", set.Value.Follow);
+        Assert.Equal(20, await DatabaseAdmin.ConnectionLimitAsync(server.InstallerSource, other, default));
+        Assert.Equal("db_missing", (await rig.CallAsync<SetDatabaseLimit, SetLimitInput, LimitSet>(new("t" + _n + server.Suffix[..4] + "y", 20))).Error!.Code);
     }
 
     /// <summary>An installed app whose first install got no address (the person said no), then a reinstall with Caddy connected; returns the reinstall's id.</summary>
