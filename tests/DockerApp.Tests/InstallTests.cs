@@ -282,6 +282,23 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
+    public async Task A_failure_before_the_start_drops_the_database_and_role_even_when_the_app_role_cannot_log_in()
+    {
+        await using var rig = await StartAsync(Catalog());
+        rig.Compose.Config("{\"name\":\"" + App + "\",\"services\":{\"web\":{\"image\":\"" + ImageRef + "\",\"privileged\":true}}}", App);   // the check refuses it, before any start
+        rig.Compose.Sleep("config", 1);
+        var (id, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        for (var i = 0; i < 400 && rig.Desk.Find(id!)!.Steps.First(s => s.Key == "check").State != StepState.Run; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+        await server.SuperInAsync(DockerApp.Databases.DbNames.Database(App), $"alter role \"{DockerApp.Databases.DbNames.Role(App)}\" nologin");      // a count as the app's role would now fail
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("unsafe_compose", view.Outcome);
+        Assert.DoesNotContain("start", view.Steps.Where(s => s.State != StepState.Wait).Select(s => s.Key));
+        Assert.Empty(view.Kept);
+        Assert.Equal("0", (await server.SuperScalarAsync<long>($"select count(*) from pg_database where datname = '{DockerApp.Databases.DbNames.Database(App)}'")).ToString());
+        Assert.Equal("0", (await server.SuperScalarAsync<long>($"select count(*) from pg_roles where rolname = '{DockerApp.Databases.DbNames.Role(App)}'")).ToString());
+    }
+
+    [Fact]
     public async Task A_database_that_holds_a_table_is_never_dropped_by_a_rollback()
     {
         await using var rig = await StartAsync(Catalog());

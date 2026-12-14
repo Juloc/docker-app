@@ -536,7 +536,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             if (plan.RemoveDatabase)
             {
                 var removed = false;
-                if (undo.Server is { } server && shared.Source is { } source && InstallRules.MayDropDatabase(await DatabaseAdmin.CountRelationsAsync(server.Host, server.Port, job.App, undo.Password, CancellationToken.None)))
+                if (undo.Server is { } server && shared.Source is { } source && InstallRules.MayDropDatabase(undo.Started ? await DatabaseAdmin.CountRelationsAsync(server.Host, server.Port, job.App, undo.Password, CancellationToken.None) : null, undo.Started))
                     removed = (await DatabaseAdmin.RemoveAsync(source, job.App, CancellationToken.None, log)).Ok;
                 if (!removed) lock (job.Gate) job.Kept.Add("database");
                 _ = databases.RefreshAsync(CancellationToken.None);

@@ -249,6 +249,9 @@ public static partial class InstallRules
 
     public static Rollback Undo(bool started, bool stackMade, bool databaseMade) => new(started, databaseMade, stackMade);
 
-    /// <summary>Whether a database that this job made may be removed again: it holds no table, sequence, view or other relation of its own (the count is zero). A count that could not be taken (null) is "unsure", and unsure keeps it.</summary>
-    public static bool MayDropDatabase(long? relations) => relations == 0;
+    /// <summary>
+    /// Whether a database that this job made may be removed again. When the app was never started it may, without a count: only this job knew the app's password and nothing ran with it, so there is nothing in it to lose (and the count, which logs in as the app's role, may
+    /// not even reach the server from here). After a start it may only when it holds no table, sequence, view or other relation of its own (the count is zero); a count that could not be taken (null) is "unsure", and unsure keeps it.
+    /// </summary>
+    public static bool MayDropDatabase(long? relations, bool started) => !started || relations == 0;
 }
