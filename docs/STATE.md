@@ -16,6 +16,7 @@ Version **0.2.1-dev.2** in `Directory.Build.props` (0.2.0 released and running o
 ## Next steps
 
 0. Look at the stacks list on the server in a browser (needs the owner's sign-in), then take over paperless and another stack (root reads their `.env`).
+1. A refused check of an install shows no reason: the job's step says only `unsafe_compose` and the history panel "Refused file". Keep the check's findings (service, rule, the line it names) in the step's detail and the history line, as the deploy page does (seen 14 Dec when Finanzen was refused for `db-apps`, decision 153).
 1. Flaky test: `InstallTests.A_link_that_cannot_be_handed_over_...` fails now and then on GitHub (once "the install did not end", once a different outcome than `not_running`); 4 of 4 single runs and 3 of 3 class runs locally were green, no lock wait seen in `pg_stat_activity`. Next: get the actual outcome from a failing run's `tests.log` (upload it as an artifact) and fix the race; until then a red run of only this test is re-run.
 2. Phone question page: on a dialog's own address (`/stacks/<name>/confirm/<verb>`) the phone bar shows the page title ("demo"), and base hides the card's title there (base decision 481), so "Take down demo?" is not seen. Needs base `PageBody.Title(key, values)` (the title with the thing named), then the confirm pages set it. Build it in base on a branch (C-14).
 3. EVENTS-3b part two (optional): the history row of a batch job still names the person who started the batch (`who_kind`); say "tool" there too if wanted.
