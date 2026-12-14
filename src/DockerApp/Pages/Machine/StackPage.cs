@@ -25,7 +25,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
     private string _tab = "overview";
     private ListCtx _ctx = null!;
     private (string Verb, bool Ok, string? Job, string Name)? _ran;
-    private bool _canWrite;
+    private bool _canWrite, _forgettable;
     private string _name = "";
 
     public override async ValueTask Load(PageContext c)
@@ -60,6 +60,8 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         {
             // a kept stack has a page even when nothing of it runs; a stack that is neither kept nor shown is not found
             if (!kept.Ok && _head is null) { c.Fail(kept.Error!); return; }
+            // kept, and no container of its project is left: only then the page offers to forget it (the guard of the service says the same)
+            _forgettable = kept.Ok && _canWrite && !heads.Runs(_name) && _name != StackMath.Apps;
             return;
         }
         var lines = await c.Run(readHistory, new HistoryIn(null, _name, c.Query("c"), 20));
@@ -107,6 +109,16 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
             : PageResult.Redirect("/actions/" + job);
     }
 
+    /// <summary>The danger link of a kept stack with no container left: the question opens as the base's dialog, and is its own page without script.</summary>
+    private static void ForgetLink(ref Html h, string name)
+    {
+        h.Open(Tag.P); h.Class("forget-absent");
+        h.Open(Tag.A); h.Class("btn"); h.Class("danger"); h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(name) + "/confirm/forget");
+        h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog);
+        h.T("sk.act.forget");
+        h.Close(Tag.A); h.Close(Tag.P);
+    }
+
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(3);
 
     /// <summary>The list's address with the words of the note (<c>ran</c>: the verb, <c>res</c>: ok or failed, <c>job</c>, <c>stack</c>); the list writes the note and the script takes the words out of the address again.</summary>
@@ -121,7 +133,12 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         page.Add(new Raw((ref Html h) => StacksMarkup.Header(ref h, _name, _head, _canWrite, _tab)));
         if (_tab == "overview")
         {
-            if (_head is null || _head.Total == 0) { page.Add(new EmptyState(Ic.Search, "stack.overview.none", "stack.overview.none.text")); return; }
+            if (_head is null || _head.Total == 0)
+            {
+                page.Add(new EmptyState(Ic.Search, "stack.overview.none", "stack.overview.none.text"));
+                if (_forgettable) page.Add(new Raw((ref Html h) => ForgetLink(ref h, _name)));
+                return;
+            }
             page.Add(new Raw((ref Html h) => StacksMarkup.Overview(ref h, _head, _ctx)));
             return;
         }
@@ -139,6 +156,9 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
 /// <summary>The line of a stack for the head of its page, from the last look at the machine (memory only: no call, no trip). Null when the stack has no container shown (it is down or unknown): the head then shows only its name and the tabs.</summary>
 public sealed class StackHeads(MachineSnapshot machine, LoadSnapshot load, DockerAccess docker, CatalogFile catalog)
 {
+    /// <summary>True when the last look at the machine shows a container of this project.</summary>
+    public bool Runs(string name) => StackMath.Find(machine.Current, name) is { } s && s.Containers.Any();
+
     public StackLine? Of(string name, string? kind, int? version)
     {
         var view = machine.Current;
@@ -155,7 +175,7 @@ public sealed class StackHeads(MachineSnapshot machine, LoadSnapshot load, Docke
 /// <c>Confirmed</c> and leads to its page. Restart is asked too when the address is opened by hand (the page is also the way of the old links).
 /// </summary>
 [Page("/stacks/{name}/confirm/{verb}", "docker.write", MaxBody = 4096)]
-public sealed class StackConfirmPage(ReadStackDetail read, StartAction start, UpdateStackByPerson update, DownStack down, ForgetStack forget) : Page
+public sealed class StackConfirmPage(ReadStackDetail read, ReadStackVersions readKept, StartAction start, UpdateStackByPerson update, DownStack down, ForgetStack forget) : Page
 {
     private string _name = "", _verb = "";
 
@@ -164,6 +184,8 @@ public sealed class StackConfirmPage(ReadStackDetail read, StartAction start, Up
         _name = c.Route("name") ?? "";
         _verb = c.Route("verb") ?? "";
         if (_verb is not ("stop" or "restart" or "down" or "update" or "forget")) { c.Fail(Error.NotFound()); return; }
+        // a kept stack with no container left is not in the machine view: its question reads the kept row first (the service refuses it while a container is left); a present stack still gets the question
+        if (_verb == "forget" && (await c.Run(readKept, new StackName(_name))).Ok) return;
         var result = await c.Run(read, new StackName(_name));
         if (!result.Ok) c.Fail(result.Error!);
     }

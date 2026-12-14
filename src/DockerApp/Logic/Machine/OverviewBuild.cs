@@ -35,7 +35,11 @@ public static class OverviewBuild
 
     public static IReadOnlyList<StackLine> Lines(MachineView view, LoadView load, IReadOnlyList<StackRow> rows, IReadOnlySet<string> protectedNames, string? kind = null, string? query = null, IReadOnlySet<string>? own = null, IReadOnlySet<string>? installable = null)
     {
-        var lines = view.Stacks.Select(s => Line(s, load, rows, protectedNames, own, view.Storage, installable)).Where(l => kind is null || l.Kind == kind);
+        // a kept stack of which no container is left is a row too (state stopped, with Forget in its menu); the machine view has none for it
+        var shown = view.Stacks.Select(s => s.Name).ToHashSet();
+        if (view.At is null) shown = [.. shown, .. rows.Select(r => r.Name)];                 // the machine was not read: nothing is said about what runs
+        var stacks = view.Stacks.Concat(rows.Where(r => !shown.Contains(r.Name)).Select(r => new StackView(r.Name, [])));
+        var lines = stacks.Select(s => Line(s, load, rows, protectedNames, own, view.Storage, installable)).Where(l => kind is null || l.Kind == kind);
         if (!string.IsNullOrWhiteSpace(query)) lines = lines.Where(l => l.Name.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase));
         return [.. lines];
     }

@@ -6,6 +6,7 @@ using DockerApp.Deploy;
 using DockerApp.Docker;
 using DockerApp.Machine;
 using DockerApp.Stacks;
+using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DockerApp.Tests;
@@ -231,5 +232,37 @@ public class StackReachTests
         Assert.Equal("0", await rig.ScalarAsync("select count(*) from stack_versions v where not exists (select 1 from stacks s where s.id = v.stack_id)"));
         Assert.Equal("ok", await rig.HistoryAsync("stack.forget"));                                       // the line stays
         Assert.Equal("2", await rig.ScalarAsync("select count(*) from stacks"));
+    }
+
+    [Fact]
+    public async Task A_kept_stack_with_no_container_left_has_its_question_page_its_forget_link_and_a_row_and_one_with_containers_has_none_of_it()
+    {
+        await using var rig = await StartAsync();
+        await rig.SeedKeptAsync("ghost");                                                               // kept, nothing of it runs
+        await rig.SeedKeptAsync("demo");                                                                // kept, its containers are there
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
+        async Task<(HttpStatusCode Code, string Html)> Get(string url)
+        {
+            var r = await rig.Kit.Client.SendAsync(rig.Kit.Get(url, rig.Owner), TestContext.Current.CancellationToken);
+            return (r.StatusCode, await r.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        }
+
+        var (code, page) = await Get("/stacks/ghost");
+        Assert.Equal(HttpStatusCode.OK, code);
+        Assert.Contains("href=\"/stacks/ghost/confirm/forget\"", page);
+        Assert.Contains("href=\"/stacks/ghost/confirm/forget\"", (await Get("/stacks")).Html);          // the list has its row, with Forget in the menu
+        Assert.DoesNotContain("/confirm/forget", (await Get("/stacks/demo")).Html);                       // containers are there: no Forget
+        Assert.Equal(HttpStatusCode.NotFound, (await Get("/stacks/nobody/confirm/forget")).Code);         // neither kept nor present
+
+        var (askCode, ask) = await Get("/stacks/ghost/confirm/forget");
+        Assert.Equal(HttpStatusCode.OK, askCode);
+        Assert.Contains("ghost", ask);
+        Assert.Contains("action=\"/stacks/ghost/confirm/forget\"", ask);
+
+        var post = await rig.Kit.Client.SendAsync(rig.Kit.Post("/stacks/ghost/confirm/forget", rig.Owner), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.SeeOther, post.StatusCode);
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from stacks where name = 'ghost'"));
+        Assert.Equal("ok", await rig.HistoryAsync("stack.forget"));
+        Assert.DoesNotContain("/stacks/ghost/confirm/forget", (await Get("/stacks")).Html);
     }
 }
