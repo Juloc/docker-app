@@ -275,6 +275,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
 
                 await BeginAsync(job, "database");
                 string password = "";
+                var limits = DbLimits.Default;
                 (string Host, int Port)? server = null;
                 if (entry.Database)
                 {
@@ -282,7 +283,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                     password = DatabaseAdmin.NewPassword();
                     undo.Password = password; undo.Server = server;
                     // MakeAsync takes back what it made when it fails (and "exists" made nothing), so only a success is something this job made
-                    var made = await DatabaseAdmin.MakeAsync(shared.Source!, app, DbLimits.Default, password, stop, log);
+                    var made = await DatabaseAdmin.MakeAsync(shared.Source!, app, limits, password, stop, log);
                     if (!made.Ok) throw new InstallFailure(made.Error!.Code);
                     undo.DatabaseMade = true;
                     _ = databases.RefreshAsync(CancellationToken.None);
@@ -290,7 +291,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 }
                 else await EndAsync(job, "database", "");
                 composeText = InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues);
-                env = entry.Database ? InstallRules.EnvText(server!.Value.Host, server.Value.Port, DbNames.Database(app), DbNames.Role(app), password) : "";
+                env = entry.Database ? InstallRules.EnvText(server!.Value.Host, server.Value.Port, DbNames.Database(app), DbNames.Role(app), password, limits.PoolSize) : "";
             }
             else (composeText, env) = (foreign.Compose, foreign.Env);
 
@@ -407,7 +408,13 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 await stacks.SetSharedDbAsync(tx, row.Id, entry.Database, CancellationToken.None);                 // a reinstall sets it for a stack that was installed before decision 153
                 await tx.CommitAsync(CancellationToken.None);
             }
-            var saved = await deploy.SaveAsync(actor, job.Client, app, InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues), null, "reinstall " + chosen.Version, row.CurrentVersion, false, false, "app.reinstall", stop);
+            string? newEnv = null;                                  // null keeps the env of the running version
+            if (entry.Database && row.CurrentVersion is { } running)
+            {
+                await using var look = await SqlTx.BeginAsync(db, CancellationToken.None);
+                if (await stacks.VersionAsync(look, row.Id, running, CancellationToken.None) is { } now && InstallRules.LacksPoolSize(now.Env)) newEnv = InstallRules.WithPoolSize(now.Env, DbLimits.Default.PoolSize);
+            }
+            var saved = await deploy.SaveAsync(actor, job.Client, app, InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues), newEnv, "reinstall " + chosen.Version, row.CurrentVersion, false, false, "app.reinstall", stop);
             if (!saved.Ok) throw new InstallFailure(saved.Error!.Code);
             await EndAsync(job, "stack", "v" + saved.Value.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
             await BeginAsync(job, "start");

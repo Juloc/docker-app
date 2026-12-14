@@ -31,6 +31,12 @@ public sealed record DbLimits(int Connections, int StatementSeconds, int IdleSec
 {
     public static readonly DbLimits Default = new(6, 30, 60, 10);
 
+    /// <summary>
+    /// How many connections each of the app's two pools may hold (decision 155): the limit less two (one for a migration or a dump, one for a person's look), shared by the base's two pools, at least 1. The role's limit is the installer's, so only the
+    /// installer can tell the app; Npgsql's own default of 100 per pool ends in "too many connections for role" under load.
+    /// </summary>
+    public int PoolSize => Math.Max(1, (Connections - 2) / 2);
+
     /// <summary>Records every wrong number by field name (FORM-02).</summary>
     public static DbLimits Check(Validator v, int? connections, int? statementSeconds) => new(
         v.Int("connections", connections ?? Default.Connections, 2, 100),

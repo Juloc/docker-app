@@ -135,15 +135,33 @@ public static partial class InstallRules
     /// The settings an app gets for its database, the .env text of version 1 (sealed by the store). The Compose text of the entry refers to them as <c>${DB_CONNECTION}</c> and the like. Values are plain words (a generated password is hexadecimal), so no
     /// quoting is needed.
     /// </summary>
-    public static string EnvText(string host, int port, string database, string user, string password) =>
+    public static string EnvText(string host, int port, string database, string user, string password, int poolSize) =>
         new StringBuilder()
             .Append("DB_HOST=").Append(host).Append('\n')
             .Append("DB_PORT=").Append(port.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\n')
             .Append("DB_NAME=").Append(database).Append('\n')
             .Append("DB_USER=").Append(user).Append('\n')
             .Append("DB_PASSWORD=").Append(password).Append('\n')
-            .Append("DB_CONNECTION=Host=").Append(host).Append(";Port=").Append(port.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(";Database=").Append(database).Append(";Username=").Append(user).Append(";Password=").Append(password).Append('\n')
+            .Append("DB_CONNECTION=Host=").Append(host).Append(";Port=").Append(port.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(";Database=").Append(database).Append(";Username=").Append(user).Append(";Password=").Append(password).Append(";Maximum Pool Size=").Append(poolSize.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\n')
             .ToString();
+
+    /// <summary>
+    /// The settings text with <c>;Maximum Pool Size=&lt;size&gt;</c> added to the <c>DB_CONNECTION</c> line when that line has no pool size (key <c>Maximum Pool Size</c> or <c>MaxPoolSize</c>, any case, spaces around the sign allowed); a value that is there is kept, other lines and
+    /// line ends are untouched, and a text without a <c>DB_CONNECTION</c> line comes back as it was. For a stack installed before the pool size was told (decision 155).
+    /// </summary>
+    public static string WithPoolSize(string env, int size) =>
+        PoolLine().Replace(env, m => HasPoolSize(m.Groups["v"].Value) ? m.Value : m.Value.TrimEnd(';') + ";Maximum Pool Size=" + size.ToString(System.Globalization.CultureInfo.InvariantCulture), 1);
+
+    /// <summary>Whether the settings text has a <c>DB_CONNECTION</c> line that lacks a pool size (the reinstall adds one).</summary>
+    public static bool LacksPoolSize(string env) => PoolLine().Match(env) is { Success: true } m && !HasPoolSize(m.Groups["v"].Value);
+
+    private static bool HasPoolSize(string value) => PoolKey().IsMatch(value);
+
+    [GeneratedRegex(@"^(?<k>[ \t]*(?:export[ \t]+)?DB_CONNECTION[ \t]*=)(?<v>[^\r\n]*)", RegexOptions.Multiline)]
+    private static partial Regex PoolLine();
+
+    [GeneratedRegex(@"(?:^|;)\s*(?:Maximum[ _]?Pool[ _]?Size|MaxPoolSize)\s*=", RegexOptions.IgnoreCase)]
+    private static partial Regex PoolKey();
 
     /// <summary>The list of an app's blockers for the catalog page: what stops an install now (the first one), null when nothing does.</summary>
     public static string? Blocker(CatalogData catalog, CatalogInstall entry, bool installed, bool databaseConfigured, DateTimeOffset now) =>

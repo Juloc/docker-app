@@ -749,6 +749,52 @@ public class InstallTests(SharedServer server)
         Assert.Contains("app.install", (await rig.ScalarAsync("select string_agg(action, ',') from history")).Split(','));
     }
 
+    [Fact]
+    public async Task An_install_tells_the_app_how_many_connections_each_pool_may_hold()
+    {
+        await using var rig = await StartAsync(Catalog());
+        Runs(rig, App, ImageRef);
+        var (id, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        Assert.Equal("ok_no_address", (await rig.DoneAsync(id!)).Outcome);
+        var env = rig.Compose.SeenEnv(rig.Compose.Calls().Count) ?? "";
+        Assert.Contains(";Maximum Pool Size=2\n", env);
+        Assert.Contains("DB_CONNECTION=Host=", env);
+    }
+
+    /// <summary>Installs the app, then saves a version 2 whose settings are <paramref name="envOf"/> of the first ones; returns the settings the reinstall's roll-out ran with.</summary>
+    private async Task<(string Before, string After)> ReinstallWithEnvAsync(Func<string, string> envOf)
+    {
+        await using var rig = await StartAsync(Catalog());
+        Runs(rig, App, ImageRef);
+        var (first, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        Assert.Equal("ok_no_address", (await rig.DoneAsync(first!)).Outcome);
+        var deploy = rig.Kit.App.Services.GetRequiredService<DeployDesk>();
+        var saved = await deploy.SaveAsync(rig.Person, null, App, rig.Compose.SeenCompose(1)!, envOf(rig.Compose.SeenEnv(rig.Compose.Calls().Count)!), "older settings", 1, false, true, "app.edit", default);
+        Assert.True(saved.Ok, saved.Error?.Code);
+        var before = rig.Compose.SeenEnv(rig.Compose.Calls().Count)!;
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, null, null, true), true, default);
+        Assert.Null(error);
+        Assert.Equal("ok_no_address", (await rig.DoneAsync(id!)).Outcome);
+        return (before, rig.Compose.SeenEnv(rig.Compose.Calls().Count)!);
+    }
+
+    [Fact]
+    public async Task A_reinstall_adds_the_pool_size_to_settings_that_lack_it_and_changes_nothing_else()
+    {
+        var (before, after) = await ReinstallWithEnvAsync(e => e.Replace(";Maximum Pool Size=2", "", StringComparison.Ordinal));
+        Assert.DoesNotContain("Pool Size", before);
+        Assert.Equal(DockerApp.Install.InstallRules.WithPoolSize(before, 2), after);
+        Assert.Contains(";Maximum Pool Size=2\n", after);
+    }
+
+    [Fact]
+    public async Task A_reinstall_keeps_settings_that_have_a_pool_size_as_they_were()
+    {
+        var (before, after) = await ReinstallWithEnvAsync(e => e.Replace("Maximum Pool Size=2", "MaxPoolSize=7", StringComparison.Ordinal));
+        Assert.Contains("MaxPoolSize=7", before);
+        Assert.Equal(before, after);
+    }
+
     /// <summary>An installed app whose first install got no address (the person said no), then a reinstall with Caddy connected; returns the reinstall's id.</summary>
     private async Task<string> ReinstallWithoutAddressAsync(Rig rig, bool proposalFails = false)
     {
