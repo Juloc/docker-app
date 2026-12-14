@@ -160,6 +160,20 @@ public class ComposeCheckTests
     }
 
     [Fact]
+    public void The_network_of_the_shared_database_is_external_only_when_the_context_names_it_and_nothing_else_comes_with_it()
+    {
+        Dictionary<string, object?> Net(string name, bool external) => new() { ["services"] = F(), ["networks"] = F((name, F(("name", name), ("external", external)))) };
+        string[] Run(object config, string? shared) => [.. ComposeCheck.Run(JsonSerializer.Serialize(config), ComposeContext.For("web", [], null, null, shared)).Refusals.Select(f => f.Code)];
+        Assert.Equal(["db-apps:external_not_allowed"], Run(Net("db-apps", true), null));
+        Assert.Empty(Run(Net("db-apps", true), "db-apps"));
+        Assert.Empty(Run(Net("proxy", true), "db-apps"));                                      // the default stays
+        Assert.Equal(["other:external_not_allowed"], Run(Net("other", true), "db-apps"));      // only the one name
+        Assert.Equal(["db-apps:external_not_allowed"], Run(Net("db-apps", true), ""));         // empty: no allowance
+        Assert.Empty(Run(Net("db-apps", false), null));                                          // a network made by the file is governed by the old rules: free of the allowance ...
+        Assert.Equal(["db-apps:network_shared_name"], Run(Net("db-apps", false), "db-apps"));    // ... and, like "proxy", refused as a made network once the name is a shared one
+    }
+
+    [Fact]
     public void An_external_network_or_volume_needs_a_place_in_the_list_and_the_special_networks_are_never_ours()
     {
         Dictionary<string, object?> Ext(Dictionary<string, object?>? more = null) => new() { ["services"] = F(), ["networks"] = F(("n", F(("name", "n"), ("external", true)).Concat(more ?? []).ToDictionary(p => p.Key, p => p.Value))) };

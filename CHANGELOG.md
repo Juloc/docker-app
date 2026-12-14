@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A store app that has a shared database may join the external network on which apps reach the shared database server (`DOCKER_DB_NETWORK`, default `db-apps`, empty turns it off) in its install, reinstall and later updates; before, such an install was refused with `external_not_allowed`. No other stack may (decision 153; an app installed before needs one reinstall to get the allowance).
 - A reinstall of an app that has no address asks for one like the first install (with Caddy's suggestion; "no" keeps it without), and ends without an address instead of failing with "Caddy does not answer" when there is nothing to ask (decision 151).
 - The link to the hub is written where the app's base reads it: `install.json` goes into the folder of the data volume that the app's `BASE_DATA` lies in (the mount's folder, `BASE_DATA` from the compose text or the image, which is pulled first when it is not here), not always into the root of the volume. Folders that are missing are made for the app's user (mode 0700); an install whose data folder is not in the data volume stops as `link_no_place` before anything is written (decision 152).
 - A batch (the multi-select window) asks the guard as a tool, not as a person's click: a core stack in it is answered `protected` by its job instead of a question that the batch could not answer (decision 100).

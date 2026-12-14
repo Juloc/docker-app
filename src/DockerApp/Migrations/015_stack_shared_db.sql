@@ -1,0 +1,2 @@
+-- docker app (docs/DECISIONS.md 153): the stack was given a database of the shared server by the store's installer, so its Compose file may join the shared database's app network (DOCKER_DB_NETWORK) as an external network. Written only by the store's own jobs (install, reinstall); the check reads it from here. Additive (one column with a default): an older image still starts on this database and ignores it.
+alter table stacks add column shared_db boolean not null default false;

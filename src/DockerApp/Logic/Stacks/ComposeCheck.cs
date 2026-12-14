@@ -43,8 +43,9 @@ public sealed record ComposeContext(
     public static readonly IReadOnlySet<string> DefaultExternal = new HashSet<string> { "proxy" };
 
     /// <summary>The context of a stack: every protected and core stack and the app's own project are reserved, except the stack itself.</summary>
-    public static ComposeContext For(string stack, IEnumerable<string> protectedNames, IReadOnlyList<StackException>? grants = null, IEnumerable<string>? ownNetworks = null) =>
-        new(stack, new HashSet<string>(protectedNames.Concat(Core.Names).Append(SelfStack)).Where(n => n != stack).ToHashSet(), grants, PathLink: HostPath.Local, OwnNetworks: ownNetworks?.ToHashSet());
+    public static ComposeContext For(string stack, IEnumerable<string> protectedNames, IReadOnlyList<StackException>? grants = null, IEnumerable<string>? ownNetworks = null, string? sharedDbNetwork = null) =>
+        new(stack, new HashSet<string>(protectedNames.Concat(Core.Names).Append(SelfStack)).Where(n => n != stack).ToHashSet(), grants, PathLink: HostPath.Local, OwnNetworks: ownNetworks?.ToHashSet(),
+            ExternalAllowed: sharedDbNetwork is { Length: > 0 } ? new HashSet<string>(DefaultExternal) { sharedDbNetwork } : null);
 }
 
 /// <summary>The core stacks of the machine (decisions 47 and 53): they are changed by a click, always guarded.</summary>

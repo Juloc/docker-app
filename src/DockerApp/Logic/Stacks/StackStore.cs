@@ -108,6 +108,14 @@ public sealed class StackStore(SecretBox secrets)
     public async ValueTask<IReadOnlyList<string>> OwnNetworksAsync(SqlScope sql, string name, CancellationToken ct) =>
         Split((await sql.QueryAsync("select own_networks from stacks where name = $1", r => r.GetString(0), ct, name)).FirstOrDefault());
 
+    /// <summary>Whether the installer gave this stack a database of the shared server (it may then join the shared database's network, decision 153); false for any other stack and for one that is not there.</summary>
+    public async ValueTask<bool> SharedDbAsync(SqlTx tx, string name, CancellationToken ct) =>
+        (await tx.QueryAsync("select shared_db from stacks where name = $1", r => r.GetBoolean(0), ct, name)).FirstOrDefault();
+
+    /// <summary>Written only by the store's own jobs (install, reinstall), from the catalog entry's <c>database</c>.</summary>
+    public async ValueTask SetSharedDbAsync(SqlTx tx, Guid stackId, bool value, CancellationToken ct) =>
+        await tx.ExecAsync("update stacks set shared_db = $2 where id = $1", ct, stackId, value);
+
     private static IReadOnlyList<string> Split(string? text) => string.IsNullOrEmpty(text) ? [] : text.Split(',');
 
     /// <summary>Written only by the store's own jobs (install, reinstall, take-over and its way back), from the catalog entry's <c>owns_networks</c>.</summary>

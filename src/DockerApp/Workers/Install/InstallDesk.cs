@@ -404,6 +404,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             await using (var tx = await SqlTx.BeginAsync(db, CancellationToken.None))
             {
                 await stacks.SetOwnNetworksAsync(tx, row.Id, entry.OwnsNetworks, CancellationToken.None);           // what the entry says now, before the check of the new file reads it
+                await stacks.SetSharedDbAsync(tx, row.Id, entry.Database, CancellationToken.None);                 // a reinstall sets it for a stack that was installed before decision 153
                 await tx.CommitAsync(CancellationToken.None);
             }
             var saved = await deploy.SaveAsync(actor, job.Client, app, InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues), null, "reinstall " + chosen.Version, row.CurrentVersion, false, false, "app.reinstall", stop);
@@ -465,7 +466,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);
             var id = await stacks.CreateAsync(tx, new NewStack(job.App, job.Request.Foreign is null ? "family" : "foreign", null, entry is { Database: true } ? DbNames.Database(job.App) : null), CancellationToken.None);
             await stacks.AddVersionAsync(tx, id, new NewVersion(composeText, env, job.Request.Foreign is null ? "install " + version : "foreign program", "person", actor.Id.Length > 64 ? actor.Id[..64] : actor.Id, actor.Chat), CancellationToken.None);
-            if (entry is not null) await stacks.SetOwnNetworksAsync(tx, id, entry.OwnsNetworks, CancellationToken.None);
+            if (entry is not null) { await stacks.SetOwnNetworksAsync(tx, id, entry.OwnsNetworks, CancellationToken.None); await stacks.SetSharedDbAsync(tx, id, entry.Database, CancellationToken.None); }   // before the check of the file reads them
             if (entry is not null && job.AllowExceptions)
                 foreach (var x in entry.Exceptions) await exceptions.AddAsync(tx, Ids.New(), job.App, x, actor.Id.Length > 64 ? actor.Id[..64] : actor.Id, time.GetUtcNow(), "install", CancellationToken.None);
             await tx.CommitAsync(CancellationToken.None);

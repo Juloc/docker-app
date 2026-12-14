@@ -76,6 +76,7 @@ public static class DockerServices
         services.AddSingleton<ImportFiles>();
         services.AddSingleton<AdoptDesk>();
         services.AddSingleton<SharedDb>();
+        services.AddSingleton<SharedDbNetwork>();
         services.AddSingleton<DatabaseSnapshot>();
         services.AddHostedService<DatabaseWatcher>();
         // slice 9 (decision 77): the terminal of a container, recorded

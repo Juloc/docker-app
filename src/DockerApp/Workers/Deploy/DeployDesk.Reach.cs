@@ -261,11 +261,11 @@ public sealed partial class DeployDesk
         var config = await compose.ConfigAsync(stack, where, ct);
         if (config.Code is "unavailable" or "timeout") return (null, ComposeFailure(config));
         if (!config.Ok) return (null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file."));
-        IReadOnlyList<StackException> grants; IReadOnlyList<string> own;
-        await using (var tx = await Base.Data.SqlTx.BeginAsync(db, ct)) { grants = await exceptions.GrantsAsync(tx, stack, ct); own = await stacks.OwnNetworksAsync(tx, stack, ct); }
+        IReadOnlyList<StackException> grants; IReadOnlyList<string> own; var netShared = false;
+        await using (var tx = await Base.Data.SqlTx.BeginAsync(db, ct)) { grants = await exceptions.GrantsAsync(tx, stack, ct); own = await stacks.OwnNetworksAsync(tx, stack, ct); netShared = await stacks.SharedDbAsync(tx, stack, ct); }
         try
         {
-            var check = ComposeCheck.Run(config.Output, ComposeContext.For(stack, Protected, grants, own));
+            var check = ComposeCheck.Run(config.Output, ComposeContext.For(stack, Protected, grants, own, netShared ? dbNetwork.Name : null));
             var refusals = new List<Finding>([.. words, .. check.Refusals]);
             return refusals.Count > 0 ? (null, Unsafe(refusals)) : (ComposeCheck.Images(config.Output), null);
         }

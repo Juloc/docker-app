@@ -151,7 +151,7 @@ public class InstallTests(SharedServer server)
         }
     }
 
-    private async Task<Rig> StartAsync(string catalog, bool caddy = false)
+    private async Task<Rig> StartAsync(string catalog, bool caddy = false, string? dbNetwork = null)
     {
         var engine = new FakeEngine();
         var compose = new FakeCompose(engine);
@@ -167,6 +167,7 @@ public class InstallTests(SharedServer server)
             b.Configuration["DOCKER_CATALOG"] = file;
             b.Configuration["DOCKER_SHARED_DB"] = server.InstallerConnection;
             b.Configuration["BASE_DATA"] = data;
+            if (dbNetwork is not null) b.Configuration["DOCKER_DB_NETWORK"] = dbNetwork;
             Directory.CreateDirectory(Path.Combine(data, "backups"));
             b.Configuration["DOCKER_BACKUP_DIR"] = Path.Combine(data, "backups");
             b.Configuration["DOCKER_BACKUP_HOST_DIR"] = Path.Combine(data, "backups");
@@ -316,6 +317,40 @@ public class InstallTests(SharedServer server)
         Assert.Null(rig.Desk.Answer(id!, new InstallAnswer(id!, null, null, null, true)));
         Assert.Equal("ok_no_address", (await rig.DoneAsync(id!)).Outcome);
         Assert.Equal("1", await rig.ScalarAsync("select count(*) from stack_exceptions"));
+    }
+
+    private string RenderedOnDbNet(string name, string image) =>
+        "{\"name\":\"" + name + "\",\"services\":{\"web\":{\"image\":\"" + image + "\",\"networks\":{\"default\":null,\"db-apps\":null}}},\"networks\":{\"default\":{\"name\":\"" + name + "_default\"},\"db-apps\":{\"name\":\"db-apps\",\"external\":true}}}";
+
+    private async Task<string> InstallOnDbNetAsync(Rig rig)
+    {
+        rig.Compose.Config(RenderedOnDbNet(App, ImageRef), App);
+        rig.Compose.Creates("up", 1, App, "web", ImageRef);
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        Assert.Null(error);
+        return (await rig.DoneAsync(id!)).Outcome!;
+    }
+
+    [Fact]
+    public async Task An_app_with_a_shared_database_may_join_the_database_network_in_its_install_and_in_every_later_update_and_no_other_app_may()
+    {
+        await using var rig = await StartAsync(Catalog());
+        Assert.Equal("ok_no_address", await InstallOnDbNetAsync(rig));          // no Caddy here: no address, the install itself is ok
+        Assert.Equal("True", await rig.ScalarAsync($"select shared_db from stacks where name = '{App}'"));
+        // a later save of the installed stack passes the same check
+        var deploy = rig.Kit.App.Services.GetRequiredService<DeployDesk>();
+        var saved = await deploy.SaveAsync(rig.Person, null, App, "services:\n  web:\n    image: registry.example.com/x:2\n", null, "later", 1, false, true, "app.edit", default);
+        Assert.True(saved.Ok, saved.Error?.Code);
+    }
+
+    [Fact]
+    public async Task An_app_without_a_shared_database_is_refused_the_database_network_and_so_is_every_app_when_the_setting_is_empty()
+    {
+        await using var plain = await StartAsync(Catalog().Replace("\"database\":true", "\"database\":false", StringComparison.Ordinal));
+        Assert.Equal("unsafe_compose", await InstallOnDbNetAsync(plain));
+        Assert.Equal("0", await plain.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+        await using var off = await StartAsync(Catalog(), dbNetwork: "");
+        Assert.Equal("unsafe_compose", await InstallOnDbNetAsync(off));
     }
 
     [Fact]
