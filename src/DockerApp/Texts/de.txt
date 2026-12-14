@@ -1113,6 +1113,7 @@ err.system_app = Eine System-App kann nur aktualisiert werden, nicht entfernt od
 err.net_unknown = Ein Netz oder eine Adresse, die die App braucht, gibt es auf diesem Rechner nicht, darum wurde nichts geändert. Das Netz muss da sein und für eine Adresse muss der Dienst der App darauf laufen.
 err.invalid_link = Der Link zum Hub ist nicht gültig: Er braucht die https-Adresse des Hubs, den Einmalcode und eine Adresse für die App.
 err.link_failed = Der Link zum Hub konnte der App nicht übergeben werden, darum wurde nichts gestartet.
+err.link_no_place = Der Link zum Hub konnte der App nicht übergeben werden: Der Datenordner, aus dem sie ihn liest, liegt nicht in dem Volume, in dem die App ihre Daten hält, darum wurde nichts gestartet.
 err.no_backup_dir = Diese Maschine hat keinen Sicherungsordner, darum kann der Link zum Hub nicht übergeben werden.
 err.catalog_unavailable = Der Katalog lässt sich nicht lesen.
 err.install_busy = Eine andere Installation läuft. Bitte warte, bis sie fertig ist.

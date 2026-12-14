@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The link to the hub is written where the app's base reads it: `install.json` goes into the folder of the data volume that the app's `BASE_DATA` lies in (the mount's folder, `BASE_DATA` from the compose text or the image, which is pulled first when it is not here), not always into the root of the volume. Folders that are missing are made for the app's user (mode 0700); an install whose data folder is not in the data volume stops as `link_no_place` before anything is written (decision 151).
 - A batch (the multi-select window) asks the guard as a tool, not as a person's click: a core stack in it is answered `protected` by its job instead of a question that the batch could not answer (decision 100).
 - Granting a bind mount of `/`, `/var`, `/run` or `/var/run` (which hold the Docker socket) is refused.
 - Internal: a found file is read only after the open file itself is checked to lie under its import folder, so a link swapped in at that moment cannot lead out.

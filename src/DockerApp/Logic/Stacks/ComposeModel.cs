@@ -15,6 +15,9 @@ public sealed record ServiceModel(string Name, Field<string> Image, Field<string
 /// <summary>What the form wants for one service: a field left null is not touched.</summary>
 public sealed record ServiceEdit(string Name, string? Image = null, string? Restart = null, IReadOnlyList<string>? Ports = null, IReadOnlyList<EnvEntry>? Environment = null, IReadOnlyList<string>? Volumes = null);
 
+/// <summary>A named volume mounted in a service: the volume's name in the file, the folder in the container and, in the long form, the folder of the volume that is shown there (null for the whole volume).</summary>
+public sealed record VolumeMount(string Source, string Target, string? Subpath);
+
 /// <summary>The outcome of reading a file: the model, or why the form cannot be offered (a code; the text view always can).</summary>
 public sealed record ModelResult(ComposeModel? Model, string? Why);
 
@@ -98,6 +101,62 @@ public sealed partial class ComposeModel
             : null;
 
     public static bool IsSecretName(string name) => SecretWord().IsMatch(name);
+
+    /// <summary>
+    /// The named volumes a service mounts, read only (never edited): the short form <c>source:/target[:mode]</c> and the long form with <c>type: volume</c>, <c>source</c>, <c>target</c> and an optional <c>volume.subpath</c>. A mount the reader cannot follow is left out,
+    /// so a caller that needs one finds none instead of a guess.
+    /// </summary>
+    public IReadOnlyList<VolumeMount> Mounts(string service)
+    {
+        var s = _services.FirstOrDefault(x => x.Name == service);
+        if (s is null || !s.Volumes.Present) return [];
+        var content = Enumerable.Range(s.Volumes.Key + 1, s.Volumes.Last - s.Volumes.Key).Where(i => Content(_lines[i])).ToList();
+        if (content.Count == 0) return [];
+        var indent = IndentOf(_lines[content[0]]);
+        var result = new List<VolumeMount>();
+        var at = 0;
+        while (at < content.Count)
+        {
+            var first = content[at];
+            var line = _lines[first];
+            var t = line.TrimStart();
+            var from = at;
+            var next = at + 1;
+            while (next < content.Count && IndentOf(_lines[content[next]]) > indent) next++;
+            at = next;
+            if (IndentOf(line) != indent || !t.StartsWith("- ", StringComparison.Ordinal)) continue;
+            var rest = t[2..].TrimStart();
+            var start = line.Length - rest.Length;
+            var body = Decode(rest, start, line, first);
+            if (body is not null)
+            {
+                var parts = body.Decoded.Split(':');
+                if (parts.Length is 2 or 3 && parts[0].Length > 0 && !parts[0].StartsWith('/') && !parts[0].StartsWith('.') && parts[1].StartsWith('/')) result.Add(new VolumeMount(parts[0], parts[1], null));
+                continue;
+            }
+            // the long form: the first key is on the dash's line, the others stand at the same column
+            var column = start;
+            string? type = null, source = null, target = null, subpath = null;
+            var inVolume = false;
+            var rows = new List<(int Indent, string Text, int Line)> { (column, rest, first) };
+            rows.AddRange(content.Skip(from + 1).Take(next - from - 1).Select(i => (IndentOf(_lines[i]), _lines[i].Trim(), i)));
+            foreach (var (ind, text, row) in rows)
+            {
+                var m = KeyLine().Match(text);
+                if (!m.Success) continue;
+                var key = m.Groups[1].Value;
+                if (ind == column)
+                {
+                    inVolume = key == "volume";
+                    if (key is "type" or "source" or "target" && Decode(m.Groups[2].Value, 0, _lines[row], row) is { Empty: false } v)
+                        switch (key) { case "type": type = v.Decoded; break; case "source": source = v.Decoded; break; default: target = v.Decoded; break; }
+                }
+                else if (inVolume && key == "subpath" && Decode(m.Groups[2].Value, 0, _lines[row], row) is { Empty: false } p) subpath = p.Decoded;
+            }
+            if (type == "volume" && source is not null && target is not null) result.Add(new VolumeMount(source, target, subpath));
+        }
+        return result;
+    }
 
     private static ServiceModel Model(Service s) => new(s.Name,
         new(s.Image?.Decoded ?? "", s.ImageEditable), new(s.Restart?.Decoded ?? "", s.RestartEditable),

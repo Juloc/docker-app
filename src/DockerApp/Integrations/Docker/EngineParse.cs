@@ -364,6 +364,19 @@ public static partial class EngineParse
     public static List<string> NetworkIds(JsonElement list) =>
         list.ValueKind == JsonValueKind.Array ? [.. list.EnumerateArray().Select(n => Text(Str(n, "Id"), ContainerId())).OfType<string>()] : [];
 
+    /// <summary>The environment and the working folder of an image from <c>GET /images/{reference}/json</c> (<c>Config.Env</c>, <c>Config.WorkingDir</c>); lines and a folder that are too long are dropped.</summary>
+    public static ImageConfig? ImageConfigOf(JsonElement raw)
+    {
+        if (raw.ValueKind != JsonValueKind.Object) return null;
+        var config = Obj(raw, "Config");
+        var env = new List<string>();
+        if (config.ValueKind == JsonValueKind.Object && config.TryGetProperty("Env", out var list) && list.ValueKind == JsonValueKind.Array)
+            foreach (var e in list.EnumerateArray().Take(500))
+                if (e.ValueKind == JsonValueKind.String && e.GetString() is { Length: > 0 and <= 4096 } line) env.Add(line);
+        var dir = Str(config, "WorkingDir");
+        return new ImageConfig(env, dir is { Length: <= 1024 } ? dir : "");
+    }
+
     /// <summary>One volume from <c>GET /volumes/{name}</c>: its name and the Compose project recorded on it.</summary>
     public static VolumeFacts? Volume(JsonElement raw) =>
         raw.ValueKind == JsonValueKind.Object && Text(Str(raw, "Name"), EngineNames.Pattern()) is { } name ? new VolumeFacts(name, Text(Str(Obj(raw, "Labels"), "com.docker.compose.project"), EngineNames.Pattern()), Text(Str(Obj(raw, "Labels"), "com.docker.compose.volume"), EngineNames.Pattern())) : null;

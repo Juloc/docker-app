@@ -112,9 +112,10 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
     /// <summary>
     /// Puts one small file into a volume that a new app will mount (decision 79: the app's <c>install.json</c>): the volume is made first when it does not exist (with the labels Compose gives its own, so Compose takes it as its own at the first start), the
     /// text goes into a file of mode 0600 in the backup folder, and the helper copies it into the volume, gives it to <paramref name="owner"/> (a user id) and mode 0600. The text is never a command argument or an environment value (a container's
-    /// settings can be read from Docker); the temporary file is deleted whatever happened. An existing file of that name is replaced.
+    /// settings can be read from Docker); the temporary file is deleted whatever happened. An existing file of that name is replaced. <paramref name="folder"/> is the folder of the volume the file goes into ("" for the root; the parts of
+    /// <see cref="DockerApp.Install.InstallRules.LinkFolder"/>, already checked): it is an argument of the helper's command, never a part of its text.
     /// </summary>
-    public async Task<string> PutFileAsync(string project, string volumeKey, string fileName, string text, int owner, CancellationToken ct)
+    public async Task<string> PutFileAsync(string project, string volumeKey, string folder, string fileName, string text, int owner, CancellationToken ct)
     {
         if (Dir is not { } dir || await HostDirAsync(ct) is not { } host) return "no_backup_dir";
         var volume = project + "_" + volumeKey;
@@ -134,7 +135,7 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
             if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;       // 0600 from the first byte
             await using (var stream = new FileStream(path, options))
                 await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(text), ct);
-            HelperSpec spec = new(ImageRef, ["sh", "-c", PutCommand(created), temp, fileName, owner.ToString(System.Globalization.CultureInfo.InvariantCulture)],
+            HelperSpec spec = new(ImageRef, ["sh", "-c", PutCommand(created), temp, fileName, owner.ToString(System.Globalization.CultureInfo.InvariantCulture), folder],
                 [new HelperMount("volume", volume, "/vol", false), new HelperMount("bind", host, "/put", true)]);
             var code = Code(await docker.RunHelperAsync(HelperName(), ImageName, ImageTag, spec, ct));
             return code == "failed" ? "copy_failed" : code;
@@ -149,19 +150,21 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
 
     /// <summary>
     /// The helper's shell line of <see cref="PutFileAsync"/>. A volume this call made is given to the owner as a whole (mode 0755, as the image's own folder would have it): once it holds a file, Docker no longer copies the image's folder and its owner into it at the first
-    /// start, and the app (not root) could not write there. A volume that already existed is never touched except for the one file.
+    /// start, and the app (not root) could not write there. A volume that already existed is never touched except for the folders below it that are missing (each one this call makes is given to the owner, mode 0700; one that exists keeps its owner and mode) and the one file.
+    /// The arguments: $0 the temporary file, $1 the file's name, $2 the owner, $3 the folder (parts separated by a slash, each one checked by the caller; no pattern characters, and globbing is off).
     /// </summary>
     public static string PutCommand(bool volumeCreated) =>
-        "set -e; umask 077; cp \"/put/$0\" \"/vol/$1\"; chown \"$2\" \"/vol/$1\"; chmod 600 \"/vol/$1\"" + (volumeCreated ? "; chown \"$2\" /vol; chmod 755 /vol" : "");
+        "set -e; set -f; umask 077; d=/vol; IFS=/; for p in $3; do d=\"$d/$p\"; if [ ! -d \"$d\" ]; then mkdir \"$d\"; chown \"$2\" \"$d\"; chmod 700 \"$d\"; fi; done; unset IFS; "
+        + "cp \"/put/$0\" \"$d/$1\"; chown \"$2\" \"$d/$1\"; chmod 600 \"$d/$1\"" + (volumeCreated ? "; chown \"$2\" /vol; chmod 755 /vol" : "");
 
-    /// <summary>Takes one file out of a volume again (a failed install must not leave its code behind); a file that is not there is fine.</summary>
-    public async Task<string> DeleteFileAsync(string project, string volumeKey, string fileName, CancellationToken ct)
+    /// <summary>Takes one file out of a folder of a volume again ("" for the root; a failed install must not leave its code behind); a file that is not there is fine. The folder is an argument of the helper, as in <see cref="PutFileAsync"/>.</summary>
+    public async Task<string> DeleteFileAsync(string project, string volumeKey, string folder, string fileName, CancellationToken ct)
     {
         var volume = project + "_" + volumeKey;
         var exists = await docker.VolumeExistsAsync(volume, ct);
         if (!exists.Ok) return exists.Code;
         if (!exists.Value) return "ok";
-        HelperSpec spec = new(ImageRef, ["sh", "-c", "rm -f \"/vol/$0\"", fileName], [new HelperMount("volume", volume, "/vol", false)]);
+        HelperSpec spec = new(ImageRef, ["sh", "-c", "rm -f \"/vol/$1/$0\"", fileName, folder], [new HelperMount("volume", volume, "/vol", false)]);
         var code = Code(await docker.RunHelperAsync(HelperName(), ImageName, ImageTag, spec, ct));
         return code == "failed" ? "copy_failed" : code;
     }

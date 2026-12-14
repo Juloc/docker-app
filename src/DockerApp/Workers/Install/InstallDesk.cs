@@ -310,9 +310,14 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             {
                 // the code of the hub goes into the app's data folder before its first start, and nowhere else; it leaves this job's memory at once
                 await BeginAsync(job, InstallRules.LinkStep);
-                undo.LinkVolume = entry!.DataVolume;
-                var put = await volumes.PutFileAsync(app, entry.DataVolume, InstallRules.LinkFile, InstallRules.LinkText(link, job.Host!), entry.DataUser, stop);
                 job.Request = job.Request with { Link = null };
+                // where the base will look: found out by reading only (the compose text, the image), before anything is written
+                var linked = entry!;
+                var folder = await LinkFolderAsync(linked, composeText, stop);
+                var volumeKey = linked.DataVolume;
+                undo.LinkVolume = volumeKey;
+                undo.LinkFolder = folder;
+                var put = await volumes.PutFileAsync(app, volumeKey, folder, InstallRules.LinkFile, InstallRules.LinkText(link, job.Host!), linked.DataUser, stop);
                 if (put != "ok") throw new InstallFailure(put == "copy_failed" ? "link_failed" : put);
                 undo.LinkWritten = true;
                 await EndAsync(job, InstallRules.LinkStep, "");
@@ -335,6 +340,27 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             await FailAsync(job, "failed", undo);
         }
         finally { await Closing(job, whole); }
+    }
+
+    /// <summary>
+    /// The folder of the entry's data volume that the base reads <c>install.json</c> from (decision 151): the place the service mounts the volume (from the compose text), and <c>BASE_DATA</c> (from the service's environment there, else the image's own, which is pulled
+    /// first when it is not here yet, else <c>data</c> under the image's working folder). No mount of the volume, or a <c>BASE_DATA</c> outside it, is <c>link_no_place</c>; an image that cannot be read is <c>link_failed</c>. Nothing is written here.
+    /// </summary>
+    private async Task<string> LinkFolderAsync(CatalogInstall entry, string composeText, CancellationToken ct)
+    {
+        var model = ComposeModel.Parse(composeText).Model ?? throw new InstallFailure("link_no_place");
+        var mount = model.Mounts(entry.Service).FirstOrDefault(m => m.Source == entry.DataVolume) ?? throw new InstallFailure("link_no_place");
+        var service = model.Services.FirstOrDefault(s => s.Name == entry.Service) ?? throw new InstallFailure("link_no_place");
+        var value = service.Environment.Value.FirstOrDefault(e => e.Name == "BASE_DATA")?.Value;
+        string? workingDir = null;
+        if (string.IsNullOrEmpty(value) || !value.StartsWith('/'))
+        {
+            var config = await docker.ImageConfigAsync(service.Image.Value, ct);
+            if (!config.Ok) throw new InstallFailure("link_failed");
+            workingDir = config.Value!.WorkingDir;
+            value = string.IsNullOrEmpty(value) ? InstallRules.EnvValue(config.Value.Env, "BASE_DATA") : value;
+        }
+        return InstallRules.LinkFolder(mount.Target, mount.Subpath, InstallRules.BaseDataPath(value, workingDir)) ?? throw new InstallFailure("link_no_place");
     }
 
     // ---- a reinstall (decision 79)
@@ -419,7 +445,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     }
 
     /// <summary>What an install has made so far, so a failure takes back exactly that (<see cref="InstallRules.Undo"/>).</summary>
-    private sealed class Undo { public bool Started, StackMade, DatabaseMade, LinkWritten; public string? LinkVolume; public string Password = ""; public (string Host, int Port)? Server; }
+    private sealed class Undo { public bool Started, StackMade, DatabaseMade, LinkWritten; public string? LinkVolume, LinkFolder; public string Password = ""; public (string Host, int Port)? Server; }
 
     private async Task WriteStackAsync(Job job, CatalogInstall? entry, string composeText, string env, string version, Undo undo)
     {
@@ -496,7 +522,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 var down = await compose.DownAsync(job.App, Path.Combine(folder, "compose.yml"), Path.Combine(folder, ".env"), null, CancellationToken.None);
                 if (!down.Ok) lock (job.Gate) job.Kept.Add("containers");
             }
-            if (undo.LinkWritten && undo.LinkVolume is { } key && await volumes.DeleteFileAsync(job.App, key, InstallRules.LinkFile, CancellationToken.None) != "ok") lock (job.Gate) job.Kept.Add("link");
+            if (undo.LinkWritten && undo.LinkVolume is { } key && await volumes.DeleteFileAsync(job.App, key, undo.LinkFolder ?? "", InstallRules.LinkFile, CancellationToken.None) != "ok") lock (job.Gate) job.Kept.Add("link");
             if (plan.RemoveDatabase)
             {
                 var removed = false;

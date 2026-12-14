@@ -70,6 +70,14 @@ internal sealed class FakeEngine : IAsyncDisposable
     /// <summary>When set, a helper container ends with exit code 1 and writes nothing.</summary>
     public bool HelperFails { get; set; }
 
+    private readonly Dictionary<string, (string[] Env, string WorkingDir)> _configs = [];
+
+    /// <summary>Puts an image (a reference as the app asks for it, <c>name@sha256:...</c>) on the machine with its own environment and working folder (<c>Config.Env</c>, <c>Config.WorkingDir</c>). An image that was not put here is not on the machine until a pull; a pulled one has no environment and no working folder.</summary>
+    public void SetImageConfig(string reference, string[] env, string workingDir) { lock (_configs) _configs[reference] = (env, workingDir); }
+
+    /// <summary>The references that were pulled (name@tag), in order.</summary>
+    public List<string> Pulled { get; } = [];
+
     /// <summary>When set, the busybox image is already on the machine (no pull).</summary>
     public bool ImageThere { get => _pulled; set => _pulled = value; }
 
@@ -536,6 +544,17 @@ internal sealed class FakeEngine : IAsyncDisposable
                 await Json(c, new { Name = Uri.UnescapeDataString(vname), Driver = "local", Labels = labels });
                 return;
             }
+            if (parts is ["images", var configured, "json"] && Uri.UnescapeDataString(configured) is var configuredRef && !configuredRef.StartsWith("busybox@", StringComparison.Ordinal))
+            {
+                (string[] Env, string WorkingDir)? config;
+                lock (_configs) config = _configs.TryGetValue(configuredRef, out var found) ? found : null;
+                if (config is null) lock (Pulled) { if (Pulled.Contains(configuredRef)) config = ([], ""); }
+                if (config is { } there)
+                {
+                    await Json(c, new { Id = ImageId(60), RepoTags = Array.Empty<string>(), Config = new { Env = there.Env, WorkingDir = there.WorkingDir }, Size = 1000, Os = "linux", Architecture = "amd64" });
+                    return;
+                }
+            }
             if (parts is ["images", var helperImage, "json"] && Uri.UnescapeDataString(helperImage).StartsWith("busybox@", StringComparison.Ordinal))
             {
                 if (!_pulled) { await Json(c, new { message = "no such image" }, 404); return; }
@@ -627,6 +646,9 @@ internal sealed class FakeEngine : IAsyncDisposable
         if (c.Request.Method == "POST" && path == "/images/create")
         {
             _pulled = true;
+            var pulledName = c.Request.Query["fromImage"].ToString();
+            var pulledTag = c.Request.Query["tag"].ToString();
+            if (!PullFails) lock (Pulled) Pulled.Add(pulledName + "@" + pulledTag);
             if (PullFails) { await c.Response.WriteAsync("{\"status\":\"Pulling from x\"}\n{\"errorDetail\":{\"message\":\"denied\"},\"error\":\"denied\"}\n"); return; }
             // layers as Docker streams them: each one says "Pulling fs layer", then bars (dropped by the app), then "Pull complete"
             await c.Response.WriteAsync("{\"status\":\"Pulling from x\",\"id\":\"1\"}\n{\"status\":\"Pulling fs layer\",\"id\":\"abc123def456\"}\n{\"status\":\"Downloading\",\"id\":\"abc123def456\",\"progress\":\"[=>   ]\"}\n{\"status\":\"Downloading\",\"id\":\"abc123def456\",\"progress\":\"[===> ]\"}\n{\"status\":\"Pull complete\",\"id\":\"abc123def456\"}\n{\"status\":\"Status: Downloaded newer image for x\"}\n");
@@ -746,13 +768,13 @@ internal sealed class FakeEngine : IAsyncDisposable
             var from = System.IO.Path.Combine(h.Mounts.First(m => m.Target == "/put").Source, h.Cmd[3]);
             var volume = h.Mounts.First(m => m.Target == "/vol").Source;
             if (HelperFails || !File.Exists(from)) code = 1;
-            else lock (Files) Files[volume + "/" + h.Cmd[4]] = (File.ReadAllText(from), h.Cmd[5]);
+            else lock (Files) Files[volume + "/" + (h.Cmd[6].Length > 0 ? h.Cmd[6] + "/" : "") + h.Cmd[4]] = (File.ReadAllText(from), h.Cmd[5]);
             lock (_helpers) _helpers[h.Id] = h with { Exit = code };
             return;
         }
         if (h.Cmd[2].StartsWith("rm -f", StringComparison.Ordinal))
         {
-            lock (Files) Files.Remove(h.Mounts.First(m => m.Target == "/vol").Source + "/" + h.Cmd[3]);
+            lock (Files) Files.Remove(h.Mounts.First(m => m.Target == "/vol").Source + "/" + (h.Cmd[4].Length > 0 ? h.Cmd[4] + "/" : "") + h.Cmd[3]);
             lock (_helpers) _helpers[h.Id] = h with { Exit = HelperFails ? 1 : 0 };
             return;
         }

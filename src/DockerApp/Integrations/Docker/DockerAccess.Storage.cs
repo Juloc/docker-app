@@ -62,6 +62,19 @@ public sealed partial class DockerAccess
     /// <summary>The facts of one volume (its Compose project and volume key, when it has them).</summary>
     public Task<EngineReply<VolumeFacts>> InspectVolumeAsync(string name, CancellationToken ct) => _engine.InspectVolumeAsync(name, ct);
 
+    /// <summary>
+    /// The environment and working folder of an image given as <c>name@sha256:...</c>. An image that is not on this machine is pulled first by its fingerprint (the start would pull it anyway); the answer is the failure code of the read or the pull.
+    /// </summary>
+    public async Task<EngineReply<ImageConfig>> ImageConfigAsync(string reference, CancellationToken ct)
+    {
+        var read = await _engine.ImageConfigAsync(reference, ct);
+        if (read.Ok || read.Code != "not_found") return read;
+        var at = reference.IndexOf('@', StringComparison.Ordinal);
+        if (at <= 0 || !reference[(at + 1)..].StartsWith("sha256:", StringComparison.Ordinal)) return read;
+        var pull = await _engine.PullImageAsync(reference[..at], reference[(at + 1)..], ct);
+        return pull.Ok ? await _engine.ImageConfigAsync(reference, ct) : pull.Carry<ImageConfig>();
+    }
+
     /// <summary>Whether Docker has a volume of this name.</summary>
     public async Task<EngineReply<bool>> VolumeExistsAsync(string name, CancellationToken ct)
     {

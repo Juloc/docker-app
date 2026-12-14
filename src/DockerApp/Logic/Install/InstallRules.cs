@@ -20,7 +20,7 @@ public static partial class InstallRules
     /// <summary>The codes a page of an install may show as a reason: each has a text <c>err.&lt;code&gt;</c>. Any other word (a refusal of Caddy in its own words) is shown as <c>install_failed</c>: a text key that does not exist would stop the page.</summary>
     public static readonly string[] KnownCodes =
     [
-        "exists", "no_version", "not_confirmed", "catalog_unavailable", "install_busy", "install_audit", "no_question", "not_found", "not_installed", "no_backup_dir", "link_failed", "failed", "unreachable", "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited",
+        "exists", "no_version", "not_confirmed", "catalog_unavailable", "install_busy", "install_audit", "no_question", "not_found", "not_installed", "no_backup_dir", "link_failed", "link_no_place", "failed", "unreachable", "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited",
         "caddy_bad_answer", "caddy_failed", "caddy_refused", "install_failed", "compose_unavailable", "compose_unreadable", "deploy_busy", "deploy_audit", "deploy_failed", "protected", "use_guarded", "no_baseline", "needs_dump", "unpinned", "not_healthy",
         "no_space", "nothing_to_do", "unsafe_compose", "no_health", "tool_failed", "not_running", "self_update_by_core_program", "db_exists", "db_failed", "db_not_configured", "db_setting", "person_only", "invalid", "too_many", "ai_off", "ai_unavailable",
         "ai_limit", "ai_used_up", "ai_failed", "timeout", "system_app",
@@ -202,6 +202,39 @@ public static partial class InstallRules
     private static bool PlainOrigin(string? s) =>
         s is { Length: > 8 and <= 200 } && s.All(c => c is > ' ' and < '\u007f') && s == s.ToLowerInvariant() && s.StartsWith("https://", StringComparison.Ordinal)
         && Uri.TryCreate(s, UriKind.Absolute, out var u) && u.Scheme == "https" && u.UserInfo.Length == 0 && u.Query.Length == 0 && u.Fragment.Length == 0 && s == u.GetLeftPart(UriPartial.Authority) && IsHost(u.Host);
+
+    /// <summary>
+    /// The folder inside a volume where the base reads <c>install.json</c> (decision 151): the base looks in its <c>BASE_DATA</c>, which lies at or under the place the volume is mounted in the container (<paramref name="mountTarget"/>), and the mount may itself show
+    /// only a folder of the volume (<paramref name="subpath"/>). The answer is that folder without a leading or trailing slash ("" for the root of the volume), or null when <paramref name="baseData"/> is not at or under the mount or when a part is unsafe: a
+    /// segment <c>.</c> or <c>..</c>, or one with a character outside letters, digits, <c>.</c>, <c>_</c> and <c>-</c>. Empty segments (a double or trailing slash) are dropped. The folder goes to the helper as an argument, never into its shell text.
+    /// </summary>
+    public static string? LinkFolder(string mountTarget, string? subpath, string baseData)
+    {
+        if (!mountTarget.StartsWith('/') || !baseData.StartsWith('/')) return null;
+        var target = FolderParts(mountTarget);
+        var data = FolderParts(baseData);
+        var sub = subpath is null ? [] : FolderParts(subpath);
+        if (target is null || data is null || sub is null || data.Length < target.Length || !data.Take(target.Length).SequenceEqual(target)) return null;
+        return string.Join('/', sub.Concat(data.Skip(target.Length)));
+    }
+
+    private static string[]? FolderParts(string path)
+    {
+        var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return parts.All(p => p is not ("." or "..") && p.Length <= 100 && p.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-')) ? parts : null;
+    }
+
+    /// <summary>Where the base's data folder is as the image's process sees it: the value of <c>BASE_DATA</c> (a relative one starts at the working folder), or <c>data</c> under the working folder when none is set. An empty working folder is the root.</summary>
+    public static string BaseDataPath(string? value, string? workingDir)
+    {
+        var dir = string.IsNullOrEmpty(workingDir) ? "/" : workingDir;
+        var data = string.IsNullOrEmpty(value) ? "data" : value;
+        return data.StartsWith('/') ? data : dir.TrimEnd('/') + "/" + data;
+    }
+
+    /// <summary>The value of a name in a list of <c>NAME=value</c> lines (the last one wins, as in an image's environment); null when it is not there.</summary>
+    public static string? EnvValue(IEnumerable<string> lines, string name) =>
+        lines.Where(l => l.StartsWith(name + "=", StringComparison.Ordinal)).Select(l => l[(name.Length + 1)..]).LastOrDefault();
 
     /// <summary>The text of <c>install.json</c>: <c>{hub, origin, code}</c>, and <c>hubInner</c> only when it was given.</summary>
     public static string LinkText(HubLink link, string host) => link.Inner is null

@@ -74,9 +74,15 @@ public class InstallTests(SharedServer server)
     private string App => "t" + _n + server.Suffix[..5];
     private string ImageRef => ImageName + "@" + Digest;
 
-    private string Catalog(string extra = "") =>
+    private const string NoMount = "services:\n  web:\n    image: {{image}}\n    environment:\n      - DB=${DB_CONNECTION}\n";
+
+    // the shapes of the family: the data volume is mounted at /data (finance, todo, calendar, remote and school-notes) or by its subfolder app (files, pages)
+    private const string Short = NoMount + "    volumes:\n      - data:/data\n";
+    private const string Subpath = NoMount + "    volumes:\n      - type: volume\n        source: data\n        target: /data\n        volume:\n          subpath: app\n";
+
+    private string Catalog(string extra = "", string compose = NoMount) =>
         "{\"apps\":[{\"id\":\"" + App + "\",\"versions\":[{\"version\":\"1.0.0\",\"fingerprint\":\"" + Digest + "\"}],\"install\":{\"label\":\"Todo\",\"image\":\"" + ImageName +
-        "\",\"compose\":\"services:\\n  web:\\n    image: {{image}}\\n    environment:\\n      - DB=${DB_CONNECTION}\\n\",\"service\":\"web\",\"port\":8080,\"database\":true,\"reach\":\"home\"" + extra + "}}]}";
+        "\",\"compose\":\"" + compose.Replace("\n", "\\n", StringComparison.Ordinal) + "\",\"service\":\"web\",\"port\":8080,\"database\":true,\"reach\":\"home\"" + extra + "}}]}";
 
     private string Rendered(string name, string image) => "{\"name\":\"" + name + "\",\"services\":{\"web\":{\"image\":\"" + image + "\"}}}";
 
@@ -459,8 +465,9 @@ public class InstallTests(SharedServer server)
     [Fact]
     public async Task A_link_to_the_hub_is_written_as_install_json_before_the_first_start_and_its_code_is_nowhere_else()
     {
-        await using var rig = await StartAsync(Catalog());
+        await using var rig = await StartAsync(Catalog(compose: Short));
         Runs(rig, App, ImageRef);
+        rig.Engine.SetImageConfig(ImageRef, ["PATH=/usr/bin", "BASE_DATA=/data"], "/app");                         // finance, todo, calendar, remote: the volume's root
         var host = App + ".home.example.com";
         var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, host, "home", false, false, null, Link()), true, default);
         Assert.Null(error);
@@ -481,6 +488,113 @@ public class InstallTests(SharedServer server)
             + (rig.Compose.SeenCompose(1) ?? "") + (rig.Compose.SeenEnv(rig.Compose.Calls().Count) ?? "") + new HubLink("https://hub.example.com", HubCode);
         Assert.DoesNotContain(HubCode, everything);
         Assert.Contains("install.step.link", everything);
+    }
+
+    private async Task<(Rig Rig, InstallView View, string Host)> LinkedAsync(string compose, string[]? env, string workingDir = "/app")
+    {
+        var rig = await StartAsync(Catalog(compose: compose));
+        Runs(rig, App, ImageRef);
+        if (env is not null) rig.Engine.SetImageConfig(ImageRef, env, workingDir);
+        var host = App + ".home.example.com";
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, host, "home", false, false, null, Link()), true, default);
+        Assert.Null(error);
+        return (rig, await rig.DoneAsync(id!), host);
+    }
+
+    [Fact]
+    public async Task A_link_for_school_notes_goes_to_base_install_json_in_a_folder_made_for_the_apps_user_and_closed_to_others()
+    {
+        // BASE_DATA=/data/base in the image, the volume at /data
+        var (rig, view, host) = await LinkedAsync(Short, ["BASE_DATA=/data/base"]);
+        await using var _ = rig;
+        Assert.Equal("ok_no_address", view.Outcome);
+        var (text, owner) = rig.Engine.Files[App + "_data/base/install.json"];
+        Assert.Contains("\"origin\":\"https://" + host + "\"", text);
+        Assert.Equal("10020", owner);
+        Assert.Single(rig.Engine.Files);
+        var put = rig.Engine.Made.Single(h => h.Cmd.Length > 6 && h.Cmd[2].Contains("cp \"/put/", StringComparison.Ordinal));
+        Assert.Equal("base", put.Cmd[6]);                                                              // the folder is an argument, not part of the shell text
+        Assert.DoesNotContain("base", put.Cmd[2]);
+        Assert.Contains("mkdir \"$d\"; chown \"$2\" \"$d\"; chmod 700 \"$d\"", put.Cmd[2]);
+        Assert.Contains("chmod 600 \"$d/$1\"", put.Cmd[2]);
+        Assert.DoesNotContain(rig.Engine.Pulled, p => p.StartsWith(ImageName, StringComparison.Ordinal));   // the image was there: nothing was pulled
+    }
+
+    [Fact]
+    public async Task A_link_for_files_and_pages_goes_to_app_install_json_when_the_volume_is_mounted_by_its_folder_app()
+    {
+        var (rig, view, _) = await LinkedAsync(Subpath, ["BASE_DATA=/data"]);
+        await using var _ = rig;
+        Assert.Equal("ok_no_address", view.Outcome);
+        Assert.Equal("10020", rig.Engine.Files[App + "_data/app/install.json"].Owner);
+        Assert.Single(rig.Engine.Files);
+    }
+
+    [Fact]
+    public async Task A_link_for_finance_todo_calendar_and_remote_still_goes_to_the_root_of_the_volume()
+    {
+        var (rig, view, _) = await LinkedAsync(Short, ["BASE_DATA=/data"]);
+        await using var _ = rig;
+        Assert.Equal("ok_no_address", view.Outcome);
+        Assert.Equal("10020", rig.Engine.Files[App + "_data/install.json"].Owner);
+        Assert.Single(rig.Engine.Files);
+    }
+
+    [Fact]
+    public async Task A_BASE_DATA_in_the_compose_text_is_taken_without_reading_the_image()
+    {
+        var (rig, view, _) = await LinkedAsync(Short.Replace("      - DB=${DB_CONNECTION}\n", "      - DB=${DB_CONNECTION}\n      - BASE_DATA=/data/own\n"), null);
+        await using var _ = rig;
+        Assert.Equal("ok_no_address", view.Outcome);
+        Assert.Contains(App + "_data/own/install.json", rig.Engine.Files.Keys);
+        Assert.DoesNotContain(rig.Engine.Pulled, p => p.StartsWith(ImageName, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_image_that_is_not_here_is_pulled_by_its_fingerprint_and_no_BASE_DATA_means_data_under_the_working_folder()
+    {
+        var (rig, view, _) = await LinkedAsync(Short, null);
+        await using var _ = rig;
+        Assert.Equal("ok_no_address", view.Outcome);
+        Assert.Contains(ImageName + "@" + Digest, rig.Engine.Pulled);
+        Assert.Contains(App + "_data/install.json", rig.Engine.Files.Keys);
+    }
+
+    [Fact]
+    public async Task A_relative_BASE_DATA_starts_at_the_working_folder()
+    {
+        var (rig, view, _) = await LinkedAsync(Short, ["BASE_DATA=base"], "/data");
+        await using var _ = rig;
+        Assert.Equal("ok_no_address", view.Outcome);
+        Assert.Contains(App + "_data/base/install.json", rig.Engine.Files.Keys);
+    }
+
+    [Theory]
+    [InlineData("none", "BASE_DATA=/data", "/app")]                // no mount of the data volume
+    [InlineData("short", "BASE_DATA=/other", "/app")]              // outside the mount
+    [InlineData("short", "BASE_DATA=../x", "/data")]               // relative, and it leaves the folder
+    [InlineData("subpath", "BASE_DATA=/data/../etc", "/app")]
+    public async Task A_link_with_no_mount_of_the_data_volume_or_a_BASE_DATA_outside_it_stops_the_install_before_anything_is_written(string shape, string env, string workingDir)
+    {
+        var (rig, view, _) = await LinkedAsync(shape == "none" ? NoMount : shape == "short" ? Short : Subpath, [env], workingDir);
+        await using var _ = rig;
+        Assert.Equal("link_no_place", view.Outcome);
+        Assert.DoesNotContain("up", rig.Compose.Commands());
+        Assert.Empty(rig.Engine.Files);
+        Assert.Empty(rig.Engine.Made);
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+        Assert.DoesNotContain(HubCode, JsonSerializer.Serialize(view));
+    }
+
+    [Fact]
+    public async Task A_link_whose_image_cannot_be_read_nor_pulled_stops_the_install_as_link_failed()
+    {
+        await using var rig = await StartAsync(Catalog(compose: Short));
+        Runs(rig, App, ImageRef);
+        rig.Engine.PullFails = true;
+        var (id, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, App + ".home.example.com", "home", false, false, null, Link()), true, default);
+        Assert.Equal("link_failed", (await rig.DoneAsync(id!)).Outcome);
+        Assert.Empty(rig.Engine.Files);
     }
 
     [Fact]
@@ -506,7 +620,8 @@ public class InstallTests(SharedServer server)
     [Fact]
     public async Task A_link_that_cannot_be_handed_over_stops_the_install_and_one_that_was_handed_over_is_taken_out_again_when_the_start_fails()
     {
-        await using var rig = await StartAsync(Catalog());
+        await using var rig = await StartAsync(Catalog(compose: Short));
+        rig.Engine.SetImageConfig(ImageRef, ["BASE_DATA=/data"], "/app");
         var host = App + ".home.example.com";
         rig.Engine.HelperFails = true;
         rig.Compose.Config(Rendered(App, ImageRef), App);

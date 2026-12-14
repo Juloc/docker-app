@@ -86,6 +86,9 @@ public sealed record LoadReading(HostLoad Host, IReadOnlyList<RawLoad> Container
 /// <summary>A volume as <c>docker volume inspect</c> says it: its name and the Compose project Docker recorded on it.</summary>
 public sealed record VolumeFacts(string Name, string? Stack, string? Key = null);
 
+/// <summary>What an image says of itself that a start depends on: its own environment (<c>NAME=value</c> lines) and its working folder (empty when it sets none).</summary>
+public sealed record ImageConfig(IReadOnlyList<string> Env, string WorkingDir);
+
 /// <summary>A mount of the helper container of a copy: <c>volume</c> (the source is its name) or <c>bind</c> (the source is a path of the host), where it is in the helper and whether it can be written.</summary>
 public sealed record HelperMount(string Type, string Source, string Target, bool ReadOnly);
 

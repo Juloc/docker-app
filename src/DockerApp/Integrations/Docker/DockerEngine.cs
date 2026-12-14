@@ -393,6 +393,10 @@ public sealed partial class DockerEngine : IDisposable
         return raw.Code != "ok" ? EngineReply<bool>.Failed(raw.Code) : raw.Status switch { 200 => EngineReply<bool>.Done(true), 404 => EngineReply<bool>.Done(false), _ => EngineReply<bool>.Failed("refused") };
     }
 
+    /// <summary>The environment and working folder an image brings (<c>Config.Env</c>, <c>Config.WorkingDir</c>); <c>not_found</c> when the image is not on this machine.</summary>
+    public Task<EngineReply<ImageConfig>> ImageConfigAsync(string reference, CancellationToken ct) =>
+        EngineParse.IsReference(reference) ? GetAsync("/images/" + Uri.EscapeDataString(reference) + "/json", "", ReadLimit, EngineParse.ImageConfigOf, ct) : Task.FromResult(EngineReply<ImageConfig>.Failed("bad_value"));
+
     /// <summary>Pulls an image (<paramref name="reference"/> is the name, <paramref name="tag"/> a tag or a <c>sha256:</c> fingerprint). The progress Docker streams is read and dropped; an error in it is <c>refused</c>.</summary>
     public async Task<EngineReply<bool>> PullImageAsync(string reference, string tag, CancellationToken ct)
     {
