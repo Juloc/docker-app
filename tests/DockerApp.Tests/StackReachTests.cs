@@ -72,7 +72,10 @@ public class StackReachTests
             var request = scope.ServiceProvider.GetRequiredService<RequestScope>();
             request.Enter();
             request.UseCaller(person! with { Via = via });
-            return await request.Run(scope.ServiceProvider.GetRequiredService<TService>(), input, TestContext.Current.CancellationToken);
+            var result = await request.Run(scope.ServiceProvider.GetRequiredService<TService>(), input, TestContext.Current.CancellationToken);
+            var desk = Kit.App.Services.GetRequiredService<DeployDesk>();                                    // a deploy answers when accepted (decision 159): wait for its job
+            for (var i = 0; i < 400 && desk.Status(null) is { Ok: true, Value.State: "running" }; i++) await Task.Delay(25, TestContext.Current.CancellationToken);
+            return result;
         }
 
         /// <summary>A project "paper" whose file really lies under the root (same path inside and out), and "faraway" whose file does not.</summary>

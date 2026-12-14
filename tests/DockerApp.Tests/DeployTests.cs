@@ -83,6 +83,14 @@ public class DeployTests
 
         public async Task<string> ScalarAsync(string sql, params object[] args) => (await Db.ScalarAsync<object>(sql, default, args))?.ToString() ?? "";
 
+        /// <summary>Waits until the job of a started deploy has ended and gives its status (a deploy answers when it is accepted, the work runs on as a job).</summary>
+        public async Task<DeployState> DoneAsync(Result<DeployStarted> started)
+        {
+            Assert.True(started.Error is null, started.Error?.Code);
+            await FinishedAsync(started.Value!.Job);
+            return (await CallAsync<DeployStatus, JobInput, DeployState>(new(started.Value.Job))).Value!;
+        }
+
         /// <summary>Waits until a guard job has ended and says how.</summary>
         public async Task<string> FinishedAsync(string job)
         {
@@ -195,6 +203,10 @@ public class DeployTests
         Assert.Equal(2, result.Value!.Version);
         Assert.Equal(Old, result.Value.Changes.Single().Old);
         Assert.Equal(New, result.Value.Changes.Single().New);
+        var done = await rig.DoneAsync(result);                                                                      // the call answered when the deploy was accepted; the job does the rest
+        Assert.Equal(("ok", null), (done.State, done.Code));
+        Assert.Equal(["done", "done", "done"], done.Steps.Select(x => x.State));
+        Assert.Equal(["pull", "up", "wait"], done.Steps.Select(x => x.Step));
         Assert.Equal(["config", "pull", "up"], rig.Compose.Commands());
         // the files the compose calls read are the version's: the file, and its settings
         Assert.Equal(ComposeNew, rig.Compose.SeenCompose(2));
@@ -221,8 +233,9 @@ public class DeployTests
         await using var rig = await StartAsync();
         await rig.SeedAsync();
         rig.Compose.Config(Rendered(New));                                                                            // up changes nothing in the engine: the web service never runs the new image
-        var result = await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 2));
-        Assert.Equal("not_running", result.Error!.Code);
+        var done = await rig.DoneAsync(await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 2)));
+        Assert.Equal(("failed", "not_running"), (done.State, done.Code));
+        Assert.Equal("failed", done.Steps.Single(x => x.Step == "wait").State);
         Assert.Equal("2", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));       // `up` worked, so this is what runs now
         Assert.Equal("failed:not_running", await rig.ScalarAsync("select result from history"));
         Assert.Equal(["deploy.start", "deploy.failed"], (await rig.Kit.AuditAsync("deploy.")).Select(l => l.Event));
@@ -271,13 +284,14 @@ public class DeployTests
         await rig.SeedAsync();
         rig.Compose.Config(Rendered(New));
         rig.Compose.Fail("pull");
-        Assert.Equal("tool_failed", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 2))).Error!.Code);
+        var failed = await rig.DoneAsync(await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 2)));
+        Assert.Equal(("failed", "tool_failed", "failed"), (failed.State, failed.Code, failed.Steps.Single(x => x.Step == "pull").State));
         Assert.Equal(["config", "pull"], rig.Compose.Commands());
         Assert.Equal("failed:tool_failed", await rig.ScalarAsync("select result from history"));
         Assert.Equal("1", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
         await using var none = await StartAsync(cli: "/nonexistent/docker");
         await none.SeedAsync();
-        Assert.Equal("compose_unavailable", (await none.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 2))).Error!.Code);
+        Assert.Equal("compose_unavailable", (await none.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 2))).Error!.Code);          // refused at once: the check cannot run
     }
 
     [Fact]
@@ -430,6 +444,8 @@ public class DeployTests
         Assert.DoesNotContain("up", rig.Compose.Commands());
         var saved = await rig.Desk.SaveAsync(Person, null, "demo", ComposeNew, null, "fix it", 1, true, true, "stack.edit", default);        // a person's click: the version is rolled out
         Assert.True(saved.Error is null, saved.Error?.Code);
+        var rolled = await rig.DoneAsync(saved.Value!.Deploy is { } started ? started : throw new Xunit.Sdk.XunitException("no job"));
+        Assert.Equal(("failed", "not_running"), (rolled.State, rolled.Code));                                       // the stack is unhealthy, so the wait does not see it good; the version runs all the same
         Assert.Equal("3", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
         Assert.Contains("up", rig.Compose.Commands());
         Assert.Equal("1", await rig.ScalarAsync("select count(*) from history where action = 'stack.update_guarded' and target = 'version 3'"));
@@ -472,8 +488,8 @@ public class DeployTests
         await rig.SeedAsync();
         rig.Compose.Config(Rendered(New));
         rig.Compose.FailOnce("up");
-        var result = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2, true));
-        Assert.Equal("tool_failed", result.Error!.Code);
+        var done = await rig.DoneAsync(await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2, true)));
+        Assert.Equal(("failed", "rolled_back"), (done.State, done.Code));
         Assert.Equal(["config", "pull", "up", "up", "up"], rig.Compose.Commands());                                                             // the failed up, then the way back's two
         Assert.Equal("up -d --force-recreate --no-deps web", rig.Compose.Rest(3));
         Assert.Equal(ComposeOld, rig.Compose.SeenCompose(4));                                                                                   // the old file is back on disk and in use
@@ -519,7 +535,7 @@ public class DeployTests
         await using var rig = await StartAsync();
         await rig.SeedAsync();
         rig.Compose.Config(Rendered(Old));                                                                            // nothing changes, so every call is at once good
-        for (var i = 0; i < 10; i++) Assert.True((await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo"))).Error is null, "call " + i);
+        for (var i = 0; i < 10; i++) Assert.Equal("ok", (await rig.DoneAsync(await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo")))).State);
         Assert.Equal(ErrorKind.TooMany, (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo"))).Error!.Kind);
         Assert.Equal(10, rig.Compose.Commands().Count(c => c == "up"));                                              // the eleventh was refused before anything ran
     }
@@ -537,6 +553,93 @@ public class DeployTests
         for (var i = 1; i < 6; i++) Assert.Null((await rig.CallAsync<ListStacks, None, StackList>(new None())).Error);
         Assert.Equal(ErrorKind.TooMany, (await rig.CallAsync<ListStacks, None, StackList>(new None())).Error!.Kind);
         Assert.Empty(rig.Compose.Commands());
+    }
+
+    [Fact]
+    public async Task A_deploy_answers_when_it_is_accepted_while_a_slow_pull_goes_on_as_a_job_that_deploy_status_follows()
+    {
+        await using var rig = await StartAsync();
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        rig.Compose.Sleep("pull", 3);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var result = await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 2));
+        Assert.True(result.Error is null, result.Error?.Code);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2.5), "the call waited for the pull: " + clock.Elapsed);
+        Assert.Equal(32, result.Value!.Job.Length);
+        // the pull still runs: the job says so, and the version does not run yet
+        var now = (await rig.CallAsync<DeployStatus, JobInput, DeployState>(new(result.Value.Job))).Value!;
+        Assert.Equal("running", now.State);
+        Assert.Equal("running", now.Steps.Single(x => x.Step == "pull").State);
+        Assert.Equal("wait", now.Steps.Single(x => x.Step == "up").State);
+        Assert.Equal("1", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+        var done = await rig.DoneAsync(result);
+        Assert.Equal("ok", done.State);
+        Assert.Equal("2", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+        Assert.Equal("stack.update|demo|ok", await rig.ScalarAsync("select action || '|' || stack || '|' || result from history"));
+    }
+
+    [Fact]
+    public async Task A_caller_that_cancels_its_request_does_not_stop_the_job()
+    {
+        await using var rig = await StartAsync();
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        rig.Compose.Sleep("pull", 1);
+        using var gone = new CancellationTokenSource();
+        var result = await rig.Desk.UpdateAsync(Person, null, "demo", 2, false, gone.Token);
+        gone.Cancel();                                                                                              // the tool client gave up
+        Assert.Equal("ok", (await rig.DoneAsync(result)).State);
+        Assert.Equal("2", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+        Assert.Equal(["config", "pull", "up"], rig.Compose.Commands());
+    }
+
+    [Fact]
+    public async Task A_crash_in_the_job_ends_it_failed_with_a_line_in_the_history_and_frees_the_gate()
+    {
+        await using var rig = await StartAsync();
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        var blocked = Path.Combine(rig.Data, "stacks", "demo", "compose.yml");
+        Directory.CreateDirectory(blocked);                                                                         // the file of the version cannot be written: the job's task throws
+        var done = await rig.DoneAsync(await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 2)));
+        Assert.Equal(("failed", "error"), (done.State, done.Code));
+        Assert.Equal("failed:error", await rig.ScalarAsync("select result from history"));
+        Directory.Delete(blocked);
+        var again = await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 2));                  // the gate is free: not deploy_busy
+        Assert.True(again.Error is null, again.Error?.Code);
+        Assert.Equal("ok", (await rig.DoneAsync(again)).State);
+    }
+
+    [Fact]
+    public async Task Saving_the_same_text_twice_saves_one_version_and_rolls_out_the_one_that_has_not_run_or_says_nothing_changed()
+    {
+        await using var rig = await StartAsync();
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        rig.Compose.FailOnce("pull");                                                                               // the first roll-out does not go: version 3 is saved and never runs
+        var text = ComposeNew + "# retry\n";
+        var first = await rig.Desk.SaveAsync(Person, null, "demo", text, null, "n", 1, false, true, "stack.edit", default);
+        Assert.Equal((3, null), (first.Value!.Version, first.Value.Outcome));
+        Assert.Equal("failed", (await rig.DoneAsync(first.Value.Deploy!)).State);
+        // the retry (it still starts from version 1): nothing new is saved, version 3 is rolled out
+        var second = await rig.Desk.SaveAsync(Person, null, "demo", text, null, "n", 1, false, true, "stack.edit", default);
+        Assert.Equal((3, "existing_version"), (second.Value!.Version, second.Value.Outcome));
+        Assert.Equal("ok", (await rig.DoneAsync(second.Value.Deploy!)).State);
+        Assert.Equal("3", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+        Assert.Equal("3", await rig.ScalarAsync("select count(*) from stack_versions"));
+        // now it runs: the same text again is nothing_changed, with no job and no compose call
+        var calls = rig.Compose.Commands().Length;
+        var third = await rig.Desk.SaveAsync(Person, null, "demo", text, null, "n", 1, false, true, "stack.edit", default);
+        Assert.True(third.Error is null, third.Error?.Code);
+        Assert.Equal((3, "nothing_changed", null), (third.Value!.Version, third.Value.Outcome, third.Value.Deploy));
+        Assert.Null(third.Value.DeployError);
+        Assert.Equal("3", await rig.ScalarAsync("select count(*) from stack_versions"));
+        Assert.Equal(calls + 1, rig.Compose.Commands().Length);                                                     // only the check's `config`
     }
 
     [Fact]

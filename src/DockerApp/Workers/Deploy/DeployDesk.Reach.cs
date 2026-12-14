@@ -205,47 +205,81 @@ public sealed partial class DeployDesk
     /// The update of a stack the app does not keep. In reach (<see cref="StackReach.InPlace"/>): the files are rendered where they are, checked by <see cref="ComposeCheck"/> (a refusal ends it with the check's codes), then <c>pull</c> and <c>up -d</c> in place,
     /// and the app waits until the containers run. Out of reach: <c>file_unreachable</c>. The app's own stack stays the core program's (<c>self_update_by_core_program</c>).
     /// </summary>
-    private async Task<Result<DeployStarted>> UpdateUnkeptAsync(Actor actor, string? address, string stack, bool byPerson, bool confirmed, CancellationToken ct)
+    private async Task<Result<DeployStarted>> UpdateUnkeptAsync(Actor actor, string? address, string stack, bool byPerson, bool confirmed, CancellationToken ct, bool wait = false)
     {
         var by = new Asker(byPerson, byPerson && confirmed);
         var (judged, error) = await JudgeAsync(stack, "update", by, ct);
         if (error is not null) return error;
         if (judged!.Reach != StackReach.InPlace) return Unreachable;
         if (!await _one.WaitAsync(0, CancellationToken.None)) return Error.Conflict("deploy_busy", "Another deploy is running.");
+        var handed = false;                                  // the job's task releases the gate from then on (decision 159)
         try
         {
             if (GuardWatches(stack)) return Error.Conflict("deploy_busy", "A guard is watching a deploy.");
             if (!await NoteAsync(actor.Id, address, StartEvent, "update_stack " + stack + " " + judged.Reach)) return Error.Conflict("deploy_audit", "The note of this deploy could not be written, so it did not start.");
-            async Task<Result<DeployStarted>> Failed(Error e, long? line = null)
+            async Task<Result<DeployStarted>> Refused(Error e)
             {
                 await NoteAsync(actor.Id, address, FailedEvent, Detail(stack, null, null, null, e.Code));
-                if (line is { } id) await InTxAsync(async tx => await history.SetResultAsync(tx, id, "failed:" + e.Code, CancellationToken.None));
                 return e;
             }
 
             var where = Where(judged.Project!);
             var rendered = await RenderInPlaceAsync(stack, where, ct);
-            if (rendered.Error is { } bad) return await Failed(bad);
+            if (rendered.Error is { } bad) return await Refused(bad);
             var running = await RunningAsync(stack, ct);
-            if (running.Error is { } docked) return await Failed(docked);
+            if (running.Error is { } docked) return await Refused(docked);
             var changes = Differences(rendered.Images!, running.Images!);
-            if (HasNoRoom()) return await Failed(Error.Conflict("no_space", "There is not enough free disk space."));
-            if (_limits.TryTake("deploy", DeploysPerHour, TimeSpan.FromHours(1)) is { } wait) return await Failed(Error.TooMany(wait));      // only a deploy that really starts uses the hour's budget
+            if (HasNoRoom()) return await Refused(Error.Conflict("no_space", "There is not enough free disk space."));
+            if (_limits.TryTake("deploy", DeploysPerHour, TimeSpan.FromHours(1)) is { } wait0) return await Refused(Error.TooMany(wait0));      // only a deploy that really starts uses the hour's budget
             long line = 0;
             var entry = new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack.update", stack, judged.Reach, "started");
             await InTxAsync(async tx => line = await history.AddAsync(tx, entry, CancellationToken.None));
-            var pulled = await compose.PullAsync(stack, where, null, ct);
-            if (!pulled.Ok) return await Failed(ComposeFailure(pulled), line);
-            var up = await compose.UpAsync(stack, where, null, ct);
-            if (!up.Ok) return await Failed(ComposeFailure(up), line);
-            var seen = await WaitUntilAsync(stack, rendered.Images!, ct);
-            await InTxAsync(async tx => await history.SetResultAsync(tx, line, seen ? "ok" : "failed:not_running", CancellationToken.None));
-            if (!seen) { await NoteAsync(actor.Id, address, FailedEvent, Detail(stack, null, null, null, "not_running")); return Error.Conflict("not_running", "The containers did not run in time."); }
-            await NoteAsync(actor.Id, address, OkEvent, Detail(stack, null, null, changes, null));
-            _ = machine.RefreshAsync(CancellationToken.None);
-            return new DeployStarted("", stack, 0, false, changes);
+
+            var jobId = NewJob();
+            var state = _jobs[jobId] = new Job(stack, actor.Id, time.GetUtcNow());
+            _last = jobId;
+            var started = new DeployStarted(jobId, stack, 0, false, changes);
+            async Task<Result<DeployStarted>> Fail(Error e, string? result = null)
+            {
+                await NoteAsync(actor.Id, address, FailedEvent, Detail(stack, jobId, null, null, result ?? e.Code));
+                await InTxAsync(async tx => await history.SetResultAsync(tx, line, result ?? "failed:" + e.Code, CancellationToken.None));
+                state.End("failed", (result ?? e.Code).Replace("failed:", ""), time.GetUtcNow());
+                return e;
+            }
+
+            var run = RunJob(state, started, wait, ct, async (release, early) =>
+            {
+                var stop = lifetime.ApplicationStopping;
+                state.Step("pull", StepState.Run);
+                var pulled = await compose.PullAsync(stack, where, null, stop);
+                if (!pulled.Ok) { state.Step("pull", StepState.Failed); early(await Fail(ComposeFailure(pulled))); return; }
+                state.Step("pull", StepState.Done);
+                state.Step("up", StepState.Run);
+                var up = await compose.UpAsync(stack, where, null, stop);
+                if (!up.Ok) { state.Step("up", StepState.Failed); early(await Fail(ComposeFailure(up))); return; }
+                state.Step("up", StepState.Done);
+                state.Step("wait", StepState.Run);
+                var seen = await WaitUntilAsync(stack, rendered.Images!, stop);
+                state.Step("wait", seen ? StepState.Done : StepState.Failed);
+                await InTxAsync(async tx => await history.SetResultAsync(tx, line, seen ? "ok" : "failed:not_running", CancellationToken.None));
+                if (!seen)
+                {
+                    await NoteAsync(actor.Id, address, FailedEvent, Detail(stack, jobId, null, null, "not_running"));
+                    state.End("failed", "not_running", time.GetUtcNow());
+                    early(Error.Conflict("not_running", "The containers did not run in time."));
+                    return;
+                }
+                await NoteAsync(actor.Id, address, OkEvent, Detail(stack, jobId, null, changes, null));
+                state.End("ok", null, time.GetUtcNow());
+                early(started);
+            }, async e =>
+            {
+                if (state.State == "running") await Fail(Error.Conflict("deploy_failed", "The deploy stopped."), "failed:" + (e is OperationCanceledException ? "cancelled" : "error"));
+            });
+            handed = true;
+            return await run;
         }
-        finally { _one.Release(); }
+        finally { if (!handed) _one.Release(); }
     }
 
     /// <summary>Looks at the files of a project where they are: their words as written, then the file as Compose renders it, checked by <see cref="ComposeCheck"/> with the stack's exceptions. Refusals end it with their codes (<c>unsafe_compose</c>).</summary>

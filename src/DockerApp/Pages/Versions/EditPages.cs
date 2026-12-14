@@ -110,7 +110,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
             {
                 var r = await c.Run(save, new StackSaveInput(_name, form.Get("compose"), form.Get("note").Trim(), basis, form.Get("dump") == "1"));
                 if (!r.Ok) { _draft = form.Get("compose"); _forceText = true; return Failed(r.Error!); }
-                if (r.Value.DeployError is null) return PageResult.Redirect("/stacks/" + _name + "?tab=versions", r.Value.Deploy!.Guarded ? "edit.saved_guarded" : "edit.saved");
+                if (r.Value.DeployError is null) return PageResult.Redirect("/stacks/" + _name + "?tab=versions", EnvTab.Hint(r.Value));
                 _saved = r.Value;
                 return PageResult.Render();
             }

@@ -51,12 +51,12 @@ public sealed class StartAction(ActionRunner runner) : Service<StartActionInput,
 
 /// <summary>An action as the page of its job shows it. From memory; nothing here asks Docker.</summary>
 [NoTool("it only feeds the page of an action")]
-public sealed class ReadAction(ActionRunner runner) : Service<ActionId, ActionView>
+public sealed class ReadAction(ActionRunner runner, DockerApp.Deploy.DeployDesk deploy) : Service<ActionId, ActionView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
 
     protected override Error? Validate(ActionId input) => input.Id is { Length: 32 } id && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f') ? null : Error.NotFound();
 
     protected override ValueTask<Result<ActionView>> Run(Call<ActionId> c) =>
-        ValueTask.FromResult<Result<ActionView>>(runner.Find(c.In.Id) is { } view ? view : Error.NotFound());
+        ValueTask.FromResult<Result<ActionView>>(runner.Find(c.In.Id) is { } view ? view : deploy.View(c.In.Id) is { } deployJob ? deployJob : Error.NotFound());   // a deploy job (decision 159) has its page here too
 }

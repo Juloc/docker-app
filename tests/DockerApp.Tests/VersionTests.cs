@@ -52,7 +52,16 @@ public partial class VersionTests
             var request = Kit.Post(url, Owner, fields);
             request.Headers.Add("Accept-Language", "en");
             var response = await Kit.Client.SendAsync(request, TestContext.Current.CancellationToken);
-            return (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), response);
+            var html = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+            await SettleAsync();
+            return (html, response);
+        }
+
+        /// <summary>A save answers when its roll-out is accepted (decision 159); the job runs on. The tests that look at what ran wait for the last job here.</summary>
+        public async Task SettleAsync()
+        {
+            var desk = Kit.App.Services.GetRequiredService<DockerApp.Deploy.DeployDesk>();
+            for (var i = 0; i < 400 && desk.Status(null) is { Ok: true, Value.State: "running" }; i++) await Task.Delay(25, TestContext.Current.CancellationToken);
         }
 
         public async Task<Result<TOut>> RunAsync<TIn, TOut>(Service<TIn, TOut> service, TIn input, Via via = Via.Browser)
@@ -68,7 +77,9 @@ public partial class VersionTests
             var request = scope.ServiceProvider.GetRequiredService<RequestScope>();
             request.Enter();
             request.UseCaller(person! with { Via = via });
-            return await request.Run(service, input, TestContext.Current.CancellationToken);
+            var result = await request.Run(service, input, TestContext.Current.CancellationToken);
+            await SettleAsync();
+            return result;
         }
 
         public T Service<T>() where T : notnull => Kit.App.Services.GetRequiredService<T>();
@@ -237,8 +248,8 @@ public partial class VersionTests
         rig.Compose.Fail("pull");                                                      // the roll-out fails after the version was saved
         var kept = await rig.RunAsync(rig.Service<SaveStackVersion>(), new StackSaveInput("demo", text, "try", 2));
         Assert.Equal(3, kept.Value!.Version);
-        Assert.Equal("tool_failed", kept.Value.DeployError);
-        Assert.Null(kept.Value.Deploy);
+        Assert.Null(kept.Value.DeployError);                                           // the roll-out was accepted; its job is what fails
+        Assert.Equal(("failed", "tool_failed"), rig.Service<DockerApp.Deploy.DeployDesk>().Status(kept.Value.Deploy!.Job).Value is { } failed ? (failed.State, failed.Code) : default);
         Assert.Equal("3", await rig.ScalarAsync("select count(*) from stack_versions"));
         Assert.Equal("2", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));   // what runs is still version 2
     }

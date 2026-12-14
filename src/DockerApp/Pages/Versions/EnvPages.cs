@@ -46,7 +46,7 @@ internal static class EnvTab
         return new El(Tag.Div, help, panel, v.Guarded ? new Muted("env.guarded") : new Text("")).Class("stack");
     }
 
-    public static string Hint(SaveResult s) => s.Deploy is { Guarded: true } ? "edit.saved_guarded" : "edit.saved";
+    public static string Hint(SaveResult s) => s.Outcome == "nothing_changed" ? "edit.nothing_changed" : s.Deploy is { Guarded: true } ? "edit.saved_guarded" : "edit.saved";
     public static string Landing(SaveResult s, string stack) => s.DeployError is null ? Back(stack) : "/stacks/" + stack + "?tab=versions";
     public static string? LandingHint(SaveResult s) => s.DeployError is null ? Hint(s) : "env.saved_not_rolled";
 }

@@ -139,17 +139,18 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
         step("update", StepState.Run, "");
         var note = "update: " + Words(chosen, c => c.Service + " " + c.From + " -> " + c.To);
         if (note.Length > 500) note = note[..500];
-        var saved = await deploy.SaveAsync(actor, address, stack, text, null, note, current.Version, database && volumes.Count > 0, false, "update.version", ct);
+        var saved = await deploy.SaveAsync(actor, address, stack, text, null, note, current.Version, database && volumes.Count > 0, false, "update.version", ct, wait: true);
         if (!saved.Ok) { step("update", StepState.Failed, ""); return new UpdateOutcome(saved.Error!.Code, Transient: saved.Error.Kind == ErrorKind.TooMany || UpdateRules.IsTransient(saved.Error.Code)); }
         if (saved.Value!.DeployError is { } code)
         {
             step("update", StepState.Failed, "");
             if (code == "not_running") return await TakeBackAsync(actor, address, stack, current.Version, step, ct);
             // the version is saved and not rolled out; if Compose had begun, the old one is made again (best effort: a stack with a guard cannot be re-upped plainly, and its guard has not started)
-            if (!deploy.HasHealthRow(stack) && code is "tool_failed") await deploy.UpdateAsync(actor, address, stack, null, false, ct);
+            if (!deploy.HasHealthRow(stack) && code is "tool_failed") await deploy.UpdateAsync(actor, address, stack, null, false, ct, wait: true);
             return new UpdateOutcome(code, Transient: UpdateRules.IsTransient(code));
         }
-        var started = saved.Value.Deploy!;
+        // the text equals the newest version and it runs: nothing to roll out (a retry)
+        if (saved.Value.Deploy is not { } started) { step("update", StepState.Done, ""); step("check", StepState.Done, ""); return new UpdateOutcome("ok"); }
         if (!started.Guarded) { step("update", StepState.Done, ""); step("check", StepState.Done, ""); return new UpdateOutcome("ok"); }
         step("update", StepState.Done, "");
 
@@ -179,7 +180,7 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
     {
         step("check", StepState.Failed, "");
         step("back", StepState.Run, "");
-        var back = await deploy.RestoreAsync(actor, address, stack, oldVersion, false, false, ct);
+        var back = await deploy.RestoreAsync(actor, address, stack, oldVersion, false, false, ct, wait: true);
         var good = back.Ok && back.Value!.DeployError is null;
         step("back", good ? StepState.Done : StepState.Failed, "");
         return new UpdateOutcome(good ? "rolled_back" : "rollback_failed");

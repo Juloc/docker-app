@@ -326,7 +326,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
 
             await BeginAsync(job, "start");
             undo.Started = true;
-            var rolled = await deploy.UpdateAsync(actor, job.Client, app, 1, false, stop);
+            var rolled = await deploy.UpdateAsync(actor, job.Client, app, 1, false, stop, wait: true);
             if (!rolled.Ok) throw new InstallFailure(rolled.Error!.Code);
             await EndAsync(job, "start", "");
 
@@ -419,7 +419,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                     newEnv = InstallRules.WithPoolSize(now.Env, DbLimits.PoolFor(real));
                 }
             }
-            var saved = await deploy.SaveAsync(actor, job.Client, app, InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues), newEnv, "reinstall " + chosen.Version, row.CurrentVersion, false, false, "app.reinstall", stop);
+            var saved = await deploy.SaveAsync(actor, job.Client, app, InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues), newEnv, "reinstall " + chosen.Version, row.CurrentVersion, false, false, "app.reinstall", stop, wait: true, again: true);
             if (!saved.Ok) throw new InstallFailure(saved.Error!.Code);
             await EndAsync(job, "stack", "v" + saved.Value.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
             await BeginAsync(job, "start");

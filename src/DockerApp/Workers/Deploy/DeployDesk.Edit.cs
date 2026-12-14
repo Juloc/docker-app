@@ -65,9 +65,10 @@ public sealed partial class DeployDesk
 
     /// <summary>
     /// Saves a new text as the next version and rolls it out. <paramref name="env"/> null: the settings of the version the edit starts from stay as they are (the form and the text view never show them). The version is saved only after the check passed; when the
-    /// roll-out then does not start or fails, the version stays saved (it is in the list and can be rolled out again) and the result says why.
+    /// roll-out then does not start, the version stays saved (it is in the list and can be rolled out again) and the result says why. The roll-out is a job that answers at once (decision 159). A text and settings that equal the newest version exactly save nothing
+    /// (a retry after a timeout is safe): when that version does not run it is rolled out (<c>existing_version</c>), when it runs the answer is <c>nothing_changed</c>; <paramref name="again"/> (a reinstall) saves anyway. <paramref name="wait"/> is for the app's own jobs.
     /// </summary>
-    public async Task<Result<SaveResult>> SaveAsync(Actor actor, string? address, string stack, string composeText, string? env, string note, int? baseVersion, bool dumpTaken, bool byClick, string action, CancellationToken ct, bool rollOut = true)
+    public async Task<Result<SaveResult>> SaveAsync(Actor actor, string? address, string stack, string composeText, string? env, string note, int? baseVersion, bool dumpTaken, bool byClick, string action, CancellationToken ct, bool rollOut = true, bool wait = false, bool again = false)
     {
         // without a roll-out (the take-over into the store rolls out by itself, decision 117) no guard is needed to save
         var guarded = !rollOut || Health().ContainsKey(stack);
@@ -89,22 +90,37 @@ public sealed partial class DeployDesk
         if (!check!.Ok) return Unsafe(check.Refusals);
         var number = 0;
         var stale = false;
+        int? same = null;                                    // the newest version equals this text and these settings: nothing is saved
+        var sameRuns = false;
         await InTxAsync(async tx =>
         {
             // the version the edit starts from is looked at here, with the stack's row locked: two saves cannot both start from the same one
-            if (baseVersion is { } b && await stacks.CurrentLockedAsync(tx, row.Id, CancellationToken.None) != b) { stale = true; return; }
+            var running = await stacks.CurrentLockedAsync(tx, row.Id, CancellationToken.None);
+            // equal to the newest version: no stale check, the answer is the same for a retry that started from an older one
+            if (rollOut && !again && await stacks.NewestAsync(tx, row.Id, CancellationToken.None) is { } newest && newest.Version.Compose == composeText && newest.Version.Env == basisEnv)
+            {
+                (same, sameRuns) = (newest.Version.Version, running == newest.Version.Version && newest.Ran);
+                return;
+            }
+            if (baseVersion is { } b && running != b) { stale = true; return; }
             number = await stacks.AddVersionAsync(tx, row.Id, new NewVersion(composeText, basisEnv, note, actor.Kind, actor.Id, actor.Chat), CancellationToken.None);
             await history.AddAsync(tx, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, action, stack, "version " + number, "ok"), CancellationToken.None);
         });
         if (stale) return Error.Conflict("stale_base", "The stack has changed since this edit started.");
+        if (same is { } old)
+        {
+            if (sameRuns) return new SaveResult(old, null, null, "nothing_changed");
+            var again0 = await RollOutAsync(actor, address, stack, old, dumpTaken, byClick, ct, wait);
+            return again0.Ok ? new SaveResult(old, again0.Value, null, "existing_version") : new SaveResult(old, null, again0.Error!.Code, "existing_version");
+        }
         await NoteAsync(actor.Id, address, "deploy.version_saved", stack + " v" + number);
         if (!rollOut) return new SaveResult(number, null, null);
-        var rolled = await RollOutAsync(actor, address, stack, number, dumpTaken, byClick, ct);
+        var rolled = await RollOutAsync(actor, address, stack, number, dumpTaken, byClick, ct, wait);
         return rolled.Ok ? new SaveResult(number, rolled.Value, null) : new SaveResult(number, null, rolled.Error!.Code);
     }
 
     /// <summary>Puts an old version back as a NEW version (its file and its settings), checked again as today's rules see it, and rolls it out. Nothing is deleted.</summary>
-    public async Task<Result<SaveResult>> RestoreAsync(Actor actor, string? address, string stack, int version, bool dumpTaken, bool byClick, CancellationToken ct)
+    public async Task<Result<SaveResult>> RestoreAsync(Actor actor, string? address, string stack, int version, bool dumpTaken, bool byClick, CancellationToken ct, bool wait = false)
     {
         if (Refuse(stack, byClick, Health().ContainsKey(stack)) is { } refused) return refused;
         StackVersion? old;
@@ -115,7 +131,7 @@ public sealed partial class DeployDesk
             if (row.CurrentVersion == version) return Error.Conflict("already_current", "This version runs now.");
             old = await stacks.VersionAsync(tx, row.Id, version, ct);
         }
-        return old is null ? Error.NotFound() : await SaveAsync(actor, address, stack, old.Compose, old.Env, RollbackNote(version), null, dumpTaken, byClick, "stack.version_restore", ct);
+        return old is null ? Error.NotFound() : await SaveAsync(actor, address, stack, old.Compose, old.Env, RollbackNote(version), null, dumpTaken, byClick, "stack.version_restore", ct, wait: wait);
     }
 
     /// <summary>

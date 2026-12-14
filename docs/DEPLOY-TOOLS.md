@@ -98,10 +98,11 @@ New services without a step-up, next to `read_machine`. Names are the class name
 |---|---|---|---|---|
 | `list_stacks` | none | None | no | `stack.list` joined with what runs: state, version, protected, health row |
 | `plan_stack_update` | `stack` | None | no | `stack.plan`, and why a real update would be refused |
-| `update_stack` | `stack` | Routine | yes | `stack.deploy`; refuses a stack with a health row (`use_guarded`) and the docker app and deployer themselves |
+| `update_stack` | `stack` | Routine | yes | `stack.deploy`; refuses a stack with a health row (`use_guarded`) and the docker app and deployer themselves; answers at once with a job id, the pull, `up` and the wait run as a job of the app (DECISIONS 159) |
 | `update_stack_guarded` | `stack` | Routine | yes | `stack.guarded`; answers `accepted` with a job id |
 | `rollback_stack` | `stack` | Routine | yes | `stack.rollback` |
-| `deploy_status` | `job` or none | None | no | steps, state, result code, the last 20 guard log lines (cut to 200 characters, controls removed) |
+| `deploy_status` | `job` or none | None | no | state (`running`, then `ok` or `failed`; a guarded one also `rolled_back`, `rollback_failed`, `guard_error`), the code why it failed, the steps `pull`, `up`, `wait` (each `wait`, `running`, `done`, `failed`: a pull that goes on is `running`), the last 20 guard log lines (cut to 200 characters, controls removed) |
+| `save_stack_version`, `restore_stack_version` | `stack`, text or version | Routine | yes | save the next version and roll it out as a job (answer at once with its job id); a text and settings equal to the newest version save nothing: that version is rolled out when it has not run (`outcome: existing_version`), else the answer is `outcome: nothing_changed` with no job (DECISIONS 159) |
 | `start_container`, `stop_container`, `restart_container` | `name` | Routine | yes | the filter's V1 commands; separate so the owner can free restart and keep stop on "ask first" |
 | `container_logs` | `name`, `lines` 1 to 200 | None | no | the filter's `logs`; **never sends `protected_ok`** |
 

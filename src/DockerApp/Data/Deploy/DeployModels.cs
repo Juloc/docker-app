@@ -35,8 +35,11 @@ public sealed record DeployStarted(string Job, string Stack, int Version, bool G
 /// <summary>The job to ask about; left out, the last job of this app since it started.</summary>
 public sealed record JobInput(string? Job = null);
 
-/// <summary>A guarded update as it stands: running, ok, rolled_back, rollback_failed or guard_error, and the last lines of the watch (cut, no colour codes).</summary>
-public sealed record DeployState(string Job, string Stack, string State, IReadOnlyList<string> Log);
+/// <summary>A deploy as it stands: running, ok, failed (with the code why), rolled_back, rollback_failed or guard_error, its steps and the last lines of the watch (cut, no colour codes).</summary>
+public sealed record DeployState(string Job, string Stack, string State, IReadOnlyList<string> Log, IReadOnlyList<DeployStep> Steps, string? Code);
+
+/// <summary>One step of a deploy: <c>pull</c>, <c>up</c> or <c>wait</c>, and its state: <c>wait</c>, <c>running</c> (a pull that goes on), <c>done</c> or <c>failed</c>.</summary>
+public sealed record DeployStep(string Step, string State);
 
 /// <summary>The input of the container tools.</summary>
 public sealed record ContainerInput(string Name);
@@ -65,5 +68,8 @@ public sealed record EditPreview(string Compose, int BaseVersion, IReadOnlyList<
     public bool Ok => Refusals.Count == 0;
 }
 
-/// <summary>What was saved: the number of the new version, and what the roll-out did (a plain update waited and ran, a guarded one started its watch) or why it did not start (the version stays saved).</summary>
-public sealed record SaveResult(int Version, DeployStarted? Deploy, string? DeployError);
+/// <summary>
+/// What was saved: the number of the version, and the job of its roll-out (it is started and answers at once; <c>deploy_status</c> follows it) or why it did not start (the version stays saved). <see cref="Outcome"/> is null for a new version; <c>nothing_changed</c> when the text
+/// and the settings equal the newest version and it already runs (nothing is saved or rolled out); <c>existing_version</c> when they equal a newest version that has not run: nothing new is saved, that version is rolled out (a retry after a timeout is safe).
+/// </summary>
+public sealed record SaveResult(int Version, DeployStarted? Deploy, string? DeployError, string? Outcome = null);

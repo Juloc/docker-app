@@ -65,6 +65,15 @@ public sealed class StackStore(SecretBox secrets)
     public async ValueTask<int?> PreviousVersionAsync(SqlTx tx, Guid stackId, int below, CancellationToken ct) =>
         (await tx.QueryAsync("select max(version) from stack_versions where stack_id = $1 and version < $2 and ran_at is not null", r => r.IsDBNull(0) ? (int?)null : r.GetInt32(0), ct, stackId, below)).FirstOrDefault();
 
+    /// <summary>The newest version of a stack and whether it has ever run (<c>ran_at</c>); null when the stack has no version. A save that equals it saves nothing.</summary>
+    public async ValueTask<(StackVersion Version, bool Ran)?> NewestAsync(SqlTx tx, Guid stackId, CancellationToken ct)
+    {
+        var newest = (await tx.QueryAsync("select max(version) from stack_versions where stack_id = $1", r => r.IsDBNull(0) ? (int?)null : r.GetInt32(0), ct, stackId)).FirstOrDefault();
+        if (newest is not { } n || await VersionAsync(tx, stackId, n, ct) is not { } v) return null;
+        var ran = (await tx.QueryAsync("select ran_at is not null from stack_versions where stack_id = $1 and version = $2", r => r.GetBoolean(0), ct, stackId, n)).FirstOrDefault();
+        return (v, ran);
+    }
+
     // ---- writes (the transaction of the caller)
 
     public async ValueTask<Guid> CreateAsync(SqlTx tx, NewStack stack, CancellationToken ct)

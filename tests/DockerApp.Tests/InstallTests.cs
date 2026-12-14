@@ -774,6 +774,7 @@ public class InstallTests(SharedServer server)
         var deploy = rig.Kit.App.Services.GetRequiredService<DeployDesk>();
         var saved = await deploy.SaveAsync(rig.Person, null, App, rig.Compose.SeenCompose(1)!, envOf(rig.Compose.SeenEnv(rig.Compose.Calls().Count)!), "older settings", 1, false, true, "app.edit", default);
         Assert.True(saved.Ok, saved.Error?.Code);
+        for (var i = 0; i < 400 && deploy.Status(null) is { Ok: true, Value.State: "running" }; i++) await Task.Delay(25, TestContext.Current.CancellationToken);     // the save's roll-out is a job (decision 159)
         var before = rig.Compose.SeenEnv(rig.Compose.Calls().Count)!;
         var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, null, null, true), true, default);
         Assert.Null(error);
@@ -811,6 +812,8 @@ public class InstallTests(SharedServer server)
         var set = await rig.CallAsync<SetDatabaseLimit, SetLimitInput, LimitSet>(new(App, 12));
         Assert.True(set.Ok, set.Error?.Code);
         Assert.Equal(("restarting", 6, 12), (set.Value.Follow, set.Value.Old, set.Value.New));
+        var deploys = rig.Kit.App.Services.GetRequiredService<DockerApp.Deploy.DeployDesk>();                 // the roll-out is a job that answers at once (decision 159): wait for it
+        for (var i = 0; i < 400 && deploys.Status(null) is { Ok: true, Value.State: "running" }; i++) await Task.Delay(25, TestContext.Current.CancellationToken);
         Assert.Equal(12, await DatabaseAdmin.ConnectionLimitAsync(server.InstallerSource, App, default));
         Assert.Equal((int.Parse(versions) + 1).ToString(), await rig.ScalarAsync($"select count(*) from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}'"));
         var env = rig.Compose.SeenEnv(rig.Compose.Calls().Count)!;               // the roll-out ran with the new pool size

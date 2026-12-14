@@ -77,7 +77,7 @@ public sealed class StackVersionRestorePage(ReadStackVersion read, RestoreStackV
         var name = c.Route("name") ?? "";
         var result = await c.Run(restore, new RestoreInput(name, N(c), form.Get("dump") == "1"));
         if (!result.Ok) return Failed(result.Error!);
-        return PageResult.Redirect("/stacks/" + name + "?tab=versions", result.Value.DeployError is not null ? "edit.saved_not_started" : result.Value.Deploy!.Guarded ? "edit.saved_guarded" : "edit.saved");
+        return PageResult.Redirect("/stacks/" + name + "?tab=versions", result.Value.DeployError is not null ? "edit.saved_not_started" : EnvTab.Hint(result.Value));
     }
 
     public override void Define(PageBody page)
