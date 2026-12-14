@@ -110,15 +110,6 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
     }
 
     /// <summary>The danger link of a kept stack with no container left: the question opens as the base's dialog, and is its own page without script.</summary>
-    private static void ForgetLink(ref Html h, string name)
-    {
-        h.Open(Tag.P); h.Class("forget-absent");
-        h.Open(Tag.A); h.Class("btn"); h.Class("danger"); h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(name) + "/confirm/forget");
-        h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog);
-        h.T("sk.act.forget");
-        h.Close(Tag.A); h.Close(Tag.P);
-    }
-
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(3);
 
     /// <summary>The list's address with the words of the note (<c>ran</c>: the verb, <c>res</c>: ok or failed, <c>job</c>, <c>stack</c>); the list writes the note and the script takes the words out of the address again.</summary>
@@ -136,7 +127,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
             if (_head is null || _head.Total == 0)
             {
                 page.Add(new EmptyState(Ic.Search, "stack.overview.none", "stack.overview.none.text"));
-                if (_forgettable) page.Add(new Raw((ref Html h) => ForgetLink(ref h, _name)));
+                if (_forgettable) page.Add(new LinkButton("/stacks/" + Uri.EscapeDataString(_name) + "/confirm/forget", "sk.act.forget", ButtonKind.Danger) { Dialog = true });
                 return;
             }
             page.Add(new Raw((ref Html h) => StacksMarkup.Overview(ref h, _head, _ctx)));
