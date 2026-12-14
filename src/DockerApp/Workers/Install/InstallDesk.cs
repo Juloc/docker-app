@@ -388,7 +388,17 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             await EndAsync(job, "start", "");
 
             job.Host = job.Request.Host ?? row.Address;
-            if (job.Host is null) job.Reach = "none";
+            if (job.Host is null)
+            {
+                // no address yet (the first install got none): ask like the first install does, a person's earlier "no" is not stored and must not be overridden
+                if (await caddy.ConnectedAsync(stop))
+                {
+                    var proposal = await caddy.ProposalAsync(app, stop);
+                    if (proposal.Ok) { job.Proposal = proposal.Value; job.AddressAnswer = Open(job, new InstallQuestion("address", proposal.Value.Host, proposal.Value.Label, [])); }
+                    else lock (job.Gate) job.Warnings.Add(proposal.Error!.Code);
+                }
+                if (job.AddressAnswer is null) job.Reach = "none";
+            }
             await AddressStepAsync(job, entry, stop);
             Finish(job, job.AddressOutcome ?? "ok");
         }
@@ -448,8 +458,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         if (!await caddy.ConnectedAsync(stop)) { job.AddressOutcome = "ok_no_address"; await EndAsync(job, "address", ""); return; }
         if (job.Host is null)
         {
-            if (job.AddressAnswer is not { } answer) { job.AddressOutcome = "address_failed"; await FailStepAsync(job, "address", "caddy_unreachable"); return; }
-            await WaitAsync(job, answer, stop);
+            if (job.AddressAnswer is { } answer) await WaitAsync(job, answer, stop);
         }
         if (job.Reach == "none" || job.Host is null) { job.AddressOutcome = "ok_no_address"; await EndAsync(job, "address", ""); return; }
         var reach = InstallRules.Reach(job.Reach, entry);

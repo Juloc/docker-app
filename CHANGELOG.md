@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A reinstall of an app that has no address asks for one like the first install (with Caddy's suggestion; "no" keeps it without), and ends without an address instead of failing with "Caddy does not answer" when there is nothing to ask (decision 151).
 - A batch (the multi-select window) asks the guard as a tool, not as a person's click: a core stack in it is answered `protected` by its job instead of a question that the batch could not answer (decision 100).
 - Granting a bind mount of `/`, `/var`, `/run` or `/var/run` (which hold the Docker socket) is refused.
 - Internal: a found file is read only after the open file itself is checked to lie under its import folder, so a link swapped in at that moment cannot lead out.
