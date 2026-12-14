@@ -40,6 +40,9 @@ public sealed class SharedServer : IAsyncLifetime
         sql = Regex.Replace(sql, @"^\\.*$", "", RegexOptions.Multiline);
         foreach (var statement in sql.Split(";\n").Select(s => string.Join('\n', s.Split('\n').Where(l => !l.TrimStart().StartsWith("--")))).Where(s => s.Trim().Length > 0))
             await SuperAsync(statement);
+        // the machine has one docker app (a pool of at most 4 within the installer's limit of 5); here every test of the collection starts its own app, and up to two live at once beside this
+        // fixture's pool, so the stand-in's installer gets room for them (on a busy runner the limit of 5 failed whole groups of install tests with "too many connections")
+        await SuperAsync($"alter role {Installer} connection limit 40");
         InstallerConnection = new NpgsqlConnectionStringBuilder(_super.ConnectionString) { Database = "postgres", Username = Installer, Password = "pw-" + InstallerPassword[3..], MaxPoolSize = 4 }.ConnectionString;
         InstallerSource = NpgsqlDataSource.Create(InstallerConnection);
     }
