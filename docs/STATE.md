@@ -1,6 +1,6 @@
 # State: hand-over (13 Dec 2026, night)
 
-Version **0.2.1-dev.2** in `Directory.Build.props` (0.2.0 released and running on the server since 13 Dec). Base **2.0.1-dev.7**. The long old state page: `docs/history/STATE-until-2026-12-13.md`.
+Version **0.2.1-dev.3** in `Directory.Build.props` (0.2.0 released and running on the server since 13 Dec). Base **2.0.1-dev.7**. The long old state page: `docs/history/STATE-until-2026-12-13.md`.
 
 ## Branches
 
