@@ -204,7 +204,7 @@ public static partial class InstallRules
         && Uri.TryCreate(s, UriKind.Absolute, out var u) && u.Scheme == "https" && u.UserInfo.Length == 0 && u.Query.Length == 0 && u.Fragment.Length == 0 && s == u.GetLeftPart(UriPartial.Authority) && IsHost(u.Host);
 
     /// <summary>
-    /// The folder inside a volume where the base reads <c>install.json</c> (decision 151): the base looks in its <c>BASE_DATA</c>, which lies at or under the place the volume is mounted in the container (<paramref name="mountTarget"/>), and the mount may itself show
+    /// The folder inside a volume where the base reads <c>install.json</c> (decision 152): the base looks in its <c>BASE_DATA</c>, which lies at or under the place the volume is mounted in the container (<paramref name="mountTarget"/>), and the mount may itself show
     /// only a folder of the volume (<paramref name="subpath"/>). The answer is that folder without a leading or trailing slash ("" for the root of the volume), or null when <paramref name="baseData"/> is not at or under the mount or when a part is unsafe: a
     /// segment <c>.</c> or <c>..</c>, or one with a character outside letters, digits, <c>.</c>, <c>_</c> and <c>-</c>. Empty segments (a double or trailing slash) are dropped. The folder goes to the helper as an argument, never into its shell text.
     /// </summary>

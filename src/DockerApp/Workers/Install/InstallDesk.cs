@@ -343,7 +343,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     }
 
     /// <summary>
-    /// The folder of the entry's data volume that the base reads <c>install.json</c> from (decision 151): the place the service mounts the volume (from the compose text), and <c>BASE_DATA</c> (from the service's environment there, else the image's own, which is pulled
+    /// The folder of the entry's data volume that the base reads <c>install.json</c> from (decision 152): the place the service mounts the volume (from the compose text), and <c>BASE_DATA</c> (from the service's environment there, else the image's own, which is pulled
     /// first when it is not here yet, else <c>data</c> under the image's working folder). No mount of the volume, or a <c>BASE_DATA</c> outside it, is <c>link_no_place</c>; an image that cannot be read is <c>link_failed</c>. Nothing is written here.
     /// </summary>
     private async Task<string> LinkFolderAsync(CatalogInstall entry, string composeText, CancellationToken ct)
@@ -414,7 +414,17 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             await EndAsync(job, "start", "");
 
             job.Host = job.Request.Host ?? row.Address;
-            if (job.Host is null) job.Reach = "none";
+            if (job.Host is null)
+            {
+                // no address yet (the first install got none): ask like the first install does, a person's earlier "no" is not stored and must not be overridden
+                if (await caddy.ConnectedAsync(stop))
+                {
+                    var proposal = await caddy.ProposalAsync(app, stop);
+                    if (proposal.Ok) { job.Proposal = proposal.Value; job.AddressAnswer = Open(job, new InstallQuestion("address", proposal.Value.Host, proposal.Value.Label, [])); }
+                    else lock (job.Gate) job.Warnings.Add(proposal.Error!.Code);
+                }
+                if (job.AddressAnswer is null) job.Reach = "none";
+            }
             await AddressStepAsync(job, entry, stop);
             Finish(job, job.AddressOutcome ?? "ok");
         }
@@ -474,8 +484,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         if (!await caddy.ConnectedAsync(stop)) { job.AddressOutcome = "ok_no_address"; await EndAsync(job, "address", ""); return; }
         if (job.Host is null)
         {
-            if (job.AddressAnswer is not { } answer) { job.AddressOutcome = "address_failed"; await FailStepAsync(job, "address", "caddy_unreachable"); return; }
-            await WaitAsync(job, answer, stop);
+            if (job.AddressAnswer is { } answer) await WaitAsync(job, answer, stop);
         }
         if (job.Reach == "none" || job.Host is null) { job.AddressOutcome = "ok_no_address"; await EndAsync(job, "address", ""); return; }
         var reach = InstallRules.Reach(job.Reach, entry);

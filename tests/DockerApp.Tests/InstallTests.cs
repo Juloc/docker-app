@@ -697,6 +697,77 @@ public class InstallTests(SharedServer server)
         Assert.Contains("app.install", (await rig.ScalarAsync("select string_agg(action, ',') from history")).Split(','));
     }
 
+    /// <summary>An installed app whose first install got no address (the person said no), then a reinstall with Caddy connected; returns the reinstall's id.</summary>
+    private async Task<string> ReinstallWithoutAddressAsync(Rig rig, bool proposalFails = false)
+    {
+        Runs(rig, App, ImageRef);
+        var (first, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        await rig.QuestionAsync(first!);
+        Assert.Null(rig.Desk.Answer(first!, new InstallAnswer(first!, null, "none", null, false)));
+        Assert.Equal("ok_no_address", (await rig.DoneAsync(first!)).Outcome);
+        Assert.Equal("", await rig.ScalarAsync($"select coalesce(address, '') from stacks where name = '{App}'"));
+        if (proposalFails) rig.Caddy!.Status = 500;
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, null, null, true), true, default);
+        Assert.Null(error);
+        return id!;
+    }
+
+    [Fact]
+    public async Task A_reinstall_of_an_app_without_an_address_asks_for_one_and_a_persons_yes_puts_the_route()
+    {
+        await using var rig = await StartAsync(Catalog(), caddy: true);
+        var id = await ReinstallWithoutAddressAsync(rig);
+        var asked = await rig.QuestionAsync(id);
+        Assert.Equal("address", asked.Question!.Key);
+        Assert.Equal(App + ".home.example.com", asked.Question.Host);
+        Assert.Equal("person_only", (await rig.CallAsync<AnswerInstall, InstallAnswer, None>(new(id, null, "home", false, false), Via.Token)).Error!.Code);
+        Assert.Null(rig.Desk.Answer(id, new InstallAnswer(id, null, "home", false, false)));
+        var view = await rig.DoneAsync(id);
+        Assert.Equal("ok", view.Outcome);
+        Assert.Contains("PUT /routes/" + App + ".home.example.com", rig.Caddy!.Calls);
+        Assert.Equal(App + ".home.example.com", await rig.ScalarAsync($"select address from stacks where name = '{App}'"));
+    }
+
+    [Fact]
+    public async Task A_reinstall_of_an_app_without_an_address_keeps_it_without_one_when_the_person_says_no()
+    {
+        await using var rig = await StartAsync(Catalog(), caddy: true);
+        var id = await ReinstallWithoutAddressAsync(rig);
+        await rig.QuestionAsync(id);
+        Assert.Null(rig.Desk.Answer(id, new InstallAnswer(id, null, "none", null, false)));
+        Assert.Equal("ok_no_address", (await rig.DoneAsync(id)).Outcome);
+        Assert.DoesNotContain(rig.Caddy!.Calls, c => c.StartsWith("PUT "));
+        Assert.Equal("", await rig.ScalarAsync($"select coalesce(address, '') from stacks where name = '{App}'"));
+    }
+
+    [Fact]
+    public async Task A_reinstall_whose_proposal_fails_warns_and_ends_without_an_address_never_caddy_unreachable()
+    {
+        await using var rig = await StartAsync(Catalog(), caddy: true);
+        var id = await ReinstallWithoutAddressAsync(rig, proposalFails: true);
+        var view = await rig.DoneAsync(id);
+        Assert.Equal("ok_no_address", view.Outcome);
+        Assert.NotEmpty(view.Warnings);
+        Assert.DoesNotContain(rig.Caddy!.Calls, c => c.StartsWith("PUT "));
+    }
+
+    [Fact]
+    public async Task A_reinstall_of_an_app_with_an_address_keeps_it_without_asking()
+    {
+        await using var rig = await StartAsync(Catalog(), caddy: true);
+        Runs(rig, App, ImageRef);
+        var (first, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        await rig.QuestionAsync(first!);
+        Assert.Null(rig.Desk.Answer(first!, new InstallAnswer(first!, null, "home", false, false)));
+        Assert.Equal("ok", (await rig.DoneAsync(first!)).Outcome);
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, null, null, true), true, default);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("ok", view.Outcome);
+        Assert.Null(view.Question);
+        Assert.Equal(App + ".home.example.com", await rig.ScalarAsync($"select address from stacks where name = '{App}'"));
+    }
+
     [Fact]
     public async Task A_project_of_the_apps_name_that_runs_here_but_is_not_kept_is_never_installed_over_and_the_list_shows_it_as_installed()
     {
