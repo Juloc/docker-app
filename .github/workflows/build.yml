@@ -27,7 +27,7 @@ jobs:
       # check.sh shows only the expected value of a failed test; the lines around it in the full log say what came instead
       - name: The failing tests, in full
         if: failure()
-        run: grep -n -B14 -A8 -E 'Expected|Exception' ~/.cache/base-check/docker-app/tests.log | head -400 || true
+        run: grep -n -B14 -A8 -E 'Expected|Exception' ~/.cache/base-check/docker-app/tests.log | head -400 || true; grep -n -oE '(53300|too many|sorry|database=Failed:[^;]{0,200}|[A-Za-z]+Exception: [^\r]{0,200})' ~/.cache/base-check/docker-app/tests.log | sort | uniq -c | sort -rn | head -30 || true
       - name: Stack file
         run: scripts/check-stack.sh
       - name: Image
