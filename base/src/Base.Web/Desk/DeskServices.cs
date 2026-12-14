@@ -89,6 +89,20 @@ internal static class DeskServices
             catch (JsonException) { return []; }
         }
 
+        // the cells of the wall's icons are the device's own too (decision 737)
+        IReadOnlyList<DeskIcon> Icons()
+        {
+            if (device is null || !stored.TryGetValue(DeskRules.Icons, out var json) || rules.Find(SettingScope.Person, DeskRules.Icons) is not { } rule) return [];
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                if (rule.Normalize(doc.RootElement.Clone()) is not { } ok) return [];
+                using var norm = JsonDocument.Parse(ok);
+                return DeskRules.IconsOf(norm.RootElement, device);
+            }
+            catch (JsonException) { return []; }
+        }
+
         List<T> List<T>(string key)
         {
             if (!stored.TryGetValue(key, out var json) || rules.Find(SettingScope.Person, key) is not { } rule) return [];
@@ -103,7 +117,7 @@ internal static class DeskServices
         var dock = DeskState.DefaultDock;
         if (stored.TryGetValue(DeskRules.Dock, out var d))
             try { if (JsonSerializer.Deserialize<string>(d, Json) is { } side && DeskRules.DockSides.Contains(side)) dock = side; } catch (JsonException) { }
-        return new DeskState(dock, List<string>(DeskRules.Pinned), List<string>(DeskRules.Favourites), List<DeskFolder>(DeskRules.Folders), List<DeskWidget>(DeskRules.Widgets), Windows(), List<string>(DeskRules.Sources), stored.TryGetValue(DeskRules.Arranged, out var arranged) && arranged.Trim() == "true");
+        return new DeskState(dock, List<string>(DeskRules.Pinned), List<string>(DeskRules.Favourites), List<DeskFolder>(DeskRules.Folders), List<DeskWidget>(DeskRules.Widgets), Windows(), List<string>(DeskRules.Sources), stored.TryGetValue(DeskRules.Arranged, out var arranged) && arranged.Trim() == "true", Icons());
     }
 }
 
@@ -123,11 +137,12 @@ public sealed class ReadDesk(SettingRules rules) : Service<None, DeskState>
 /// <see cref="Name"/> holds exactly <see cref="Apps"/>, <see cref="Was"/> is the name it had before when it is renamed; none: the folder is gone), <c>widget</c> (<see cref="Value"/> is the app, <see cref="Widget"/> and <see cref="Size"/> the widget; <see cref="On"/> adds or takes away),
 /// <c>folders</c> (all folders at once, <see cref="Folders"/>: the script's drag and drop), <c>order</c> (the favourites in the order of <see cref="Apps"/>; no app is added by it),
 /// <c>home</c> (the phone's home screen, decision 469: <see cref="Value"/> is the app, <see cref="Name"/> where it goes, see <see cref="HomeArrange"/>, at <see cref="At"/> of the list the person saw, <see cref="Apps"/> the favourites and <see cref="Pins"/> the dock as shown),
+/// <c>icons</c> (the cells of the wall's icons on THIS device, <see cref="Icons"/>: all at once, each inside the grid, none twice, only apps the host knows, decision 737),
 /// <c>windows</c> (the whole layout of THIS device, <see cref="Windows"/>; the device is the one whose mark the request's cookie carries, never a field of the input) and <c>sources</c> (the switched-on sources, <see cref="Apps"/>). There is no person in it: it is always the caller's own desk.
 /// </summary>
-public sealed record DeskChange(string Kind, string? Value = null, bool On = true, string? Name = null, IReadOnlyList<string>? Apps = null, IReadOnlyList<DeskWindow>? Windows = null, string? Widget = null, string? Size = null, string? Was = null, IReadOnlyList<DeskFolder>? Folders = null, int? At = null, IReadOnlyList<string>? Pins = null)
+public sealed record DeskChange(string Kind, string? Value = null, bool On = true, string? Name = null, IReadOnlyList<string>? Apps = null, IReadOnlyList<DeskWindow>? Windows = null, string? Widget = null, string? Size = null, string? Was = null, IReadOnlyList<DeskFolder>? Folders = null, int? At = null, IReadOnlyList<string>? Pins = null, IReadOnlyList<DeskIcon>? Icons = null)
 {
-    public static readonly string[] Kinds = ["pin", "favourite", "folder", "folders", "order", "home", "dock", "windows", "widget", "widget_move", "widgets", "sources"];
+    public static readonly string[] Kinds = ["pin", "favourite", "folder", "folders", "order", "home", "dock", "windows", "icons", "widget", "widget_move", "widgets", "sources"];
 
     /// <summary>The change a form without script posts: the fields <c>kind</c>, <c>value</c>, <c>name</c>, <c>widget</c>, <c>size</c>, <c>apps</c> (one or more), <c>was</c> (the name a folder had) and <c>on</c> (<c>0</c> takes away; anything else adds); a folder form with <c>delete=1</c> sends no apps, so its folder is gone. The windows and all the folders at once are the script's.</summary>
     public static DeskChange FromForm(FormData form) =>
@@ -143,7 +158,7 @@ public sealed record DeskChange(string Kind, string? Value = null, bool On = tru
 [NoTool("the desk is arranged by the person on the desktop")]
 [OnlyWithDesk]
 [ServiceEndpoint("POST", "/api/desk")]
-public sealed class ChangeDesk(SettingRules rules) : Service<DeskChange, None>
+public sealed class ChangeDesk(SettingRules rules, BaseAppOptions options) : Service<DeskChange, None>
 {
     public override ServiceInfo Info => new(Op.Write, Permissions.Session);
 
@@ -159,6 +174,12 @@ public sealed class ChangeDesk(SettingRules rules) : Service<DeskChange, None>
                 v.OptionalText("name", i.Name, DeskRules.MaxFolderName);
                 if (string.IsNullOrWhiteSpace(i.Name)) v.Fail("name", Validator.Required);
                 v.OptionalText("was", i.Was, DeskRules.MaxFolderName);
+                break;
+            case "icons":
+                if (i.Icons is null || i.Icons.Count > DeskRules.MaxFavourites) { v.Fail("icons", Validator.NotValid); break; }
+                if (i.Icons.Any(x => x is null || !DeskRules.IsId(x.App) || x.Col < 0 || x.Col >= DeskRules.IconCols || x.Row < 0 || x.Row >= DeskRules.IconRows)
+                    || i.Icons.Select(x => x.App).Distinct().Count() != i.Icons.Count
+                    || i.Icons.Select(x => (x.Col, x.Row)).Distinct().Count() != i.Icons.Count) v.Fail("icons", Validator.NotValid);
                 break;
             case "folders": if (i.Folders is null) v.Fail("folders", Validator.Required); break;
             case "home":
@@ -187,10 +208,16 @@ public sealed class ChangeDesk(SettingRules rules) : Service<DeskChange, None>
     protected override async ValueTask<Result<None>> Run(Call<DeskChange> c)
     {
         var i = c.In;
-        if (i.Kind == "windows" && c.Client.Device is null)
+        if (i.Kind is "windows" or "icons" && c.Client.Device is null)
         {
             var v = new Validator();
             v.Fail("device", Validator.Required);                         // no mark, no device to keep a layout for: the desktop page sets it before it shows
+            return v.Error!;
+        }
+        if (i.Kind == "icons" && options.Desk?.Apps?.Invoke(c.Caller) is { } known && i.Icons!.Any(x => !known.Any(a => a.Id == x.App)))
+        {
+            var v = new Validator();
+            v.Fail("icons", Validator.NotValid);                         // an app the host does not know has no place on the wall
             return v.Error!;
         }
         if (i.Kind == "home") return await Home(c);
@@ -202,6 +229,7 @@ public sealed class ChangeDesk(SettingRules rules) : Service<DeskChange, None>
             "dock" => (DeskRules.Dock, i.Value!),
             "sources" => (DeskRules.Sources, i.Apps ?? []),
             "windows" => (DeskRules.Windows, DeskRules.WithLayout(await Raw(c, DeskRules.Windows), c.Client.Device!, i.Windows ?? [])),
+            "icons" => (DeskRules.Icons, DeskRules.WithIcons(await Raw(c, DeskRules.Icons), c.Client.Device!, i.Icons!)),
             "order" => (DeskRules.Favourites, Ordered((await Current(c, DeskRules.Favourites)).Favourites, i.Apps!)),
             "widgets" => (DeskRules.Widgets, Reordered([.. (await Current(c, DeskRules.Widgets)).Widgets], i.Apps!)),
             "widget_move" => (DeskRules.Widgets, Moved([.. (await Current(c, DeskRules.Widgets)).Widgets], i)),

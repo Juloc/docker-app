@@ -32,9 +32,42 @@ public sealed class MarkChoice(FormState state, IReadOnlyList<string> symbols, s
         return (colour, i.Length == 0 ? null : i, true);
     }
 
+    private bool _symbolsOnly;
+    private string _name = IconName, _labelKey = "markchoice.symbol", _noneSymbol = "";
+
+    /// <summary>
+    /// The symbols alone, without the colour row (a thing that has no colour): the radios post under <paramref name="name"/> and the row is named by the text <paramref name="labelKey"/>. Read the answer with <see cref="ReadSymbol"/>.
+    /// The <c>color</c> value given to the constructor is ignored.
+    /// </summary>
+    public MarkChoice SymbolsOnly(string name = IconName, string labelKey = "markchoice.symbol") { _symbolsOnly = true; _name = name; _labelKey = labelKey; return this; }
+
+    /// <summary>The button of "none" shows this symbol (a thing whose none is "the icon of its kind"); it still posts the empty value. The symbol must be in the icon sprite.</summary>
+    public MarkChoice NoneShows(string symbol) { _noneSymbol = symbol; return this; }
+
+    /// <summary>The answer of a symbols-only choice: the symbol (null for none) and whether it was allowed; a name that is not in <paramref name="symbols"/> is not valid (FORM-02).</summary>
+    public static (string? Icon, bool Valid) ReadSymbol(FormData form, IReadOnlyList<string> symbols, string name = IconName)
+    {
+        var i = form.Get(name);
+        if (i.Length == 0) return (null, true);
+        return symbols.Contains(i, StringComparer.Ordinal) ? (i, true) : (null, false);
+    }
+
     public void Write(ref Html h)
     {
         foreach (var s in symbols) IconSprite.Require(s);
+        if (_noneSymbol.Length > 0) IconSprite.Require(_noneSymbol);
+        if (_symbolsOnly)
+        {
+            var only = state.ValueIn(h.FormId, _name, icon);
+            h.Open(Tag.Div); h.Class("field"u8);
+            h.Open(Tag.Span); h.Class("field-label"u8); h.T(_labelKey); h.Close(Tag.Span);
+            h.Open(Tag.Div); h.Class("swatches"u8); h.Set(Attr.Role, "radiogroup"); h.AttrT(Attr.AriaLabel, _labelKey);
+            Symbol(ref h, "", only.Length == 0);
+            foreach (var s in symbols) Symbol(ref h, s, only == s);
+            h.Close(Tag.Div);
+            h.Close(Tag.Div);
+            return;
+        }
         var shownColor = state.ValueIn(h.FormId, ColorName, color);
         var shownIcon = state.ValueIn(h.FormId, IconName, icon);
         h.Open(Tag.Div); h.Class("field"u8);
@@ -67,14 +100,15 @@ public sealed class MarkChoice(FormState state, IReadOnlyList<string> symbols, s
         h.Close(Tag.Label);
     }
 
-    private static void Symbol(ref Html h, string value, bool on)
+    private void Symbol(ref Html h, string value, bool on)
     {
         h.Open(Tag.Label); h.Class("swatch-pick"u8);
-        h.Open(Tag.Input); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, IconName); h.Set(Attr.Value, value);
+        h.Open(Tag.Input); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, _name); h.Set(Attr.Value, value);
         if (value.Length == 0) h.AttrT(Attr.AriaLabel, "markchoice.none"); else h.Set(Attr.AriaLabel, value);
         if (on) h.Flag(Attr.Checked);
+        var shows = value.Length > 0 ? value : _noneSymbol;
         h.Open(Tag.Span); h.Class("swatch-dot"u8); h.Class("swatch-symbol"u8);
-        if (value.Length > 0) Icon.Write(ref h, value);
+        if (shows.Length > 0) Icon.Write(ref h, shows);
         h.Close(Tag.Span);
         h.Close(Tag.Label);
     }

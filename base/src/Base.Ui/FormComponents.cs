@@ -23,8 +23,12 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
     /// <summary>A form that only asks (a search, a filter): method get, no token, and what is typed lands in the address.</summary>
     public bool Get { get; init; }
 
+    /// <summary>The names of the parts of the page this form swaps in place after it posts in the background (decision 731, <see cref="Swap"/>). Null: a plain form. Not for a form that only asks (<see cref="Get"/>).</summary>
+    public IReadOnlyList<string>? SwapParts { get; init; }
+
     public void Write(ref Html h)
     {
+        var swap = !Get && Swap.Open(ref h, SwapParts);
         Begin(ref h, action, Layout, Id, Get);
         if (!Get && Confirms is { } purpose) WriteConfirms(ref h, purpose);
         // a form with an id says which form it is in its post, so a page of several forms knows which one was sent and the others keep their own values (FormState)
@@ -36,6 +40,7 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
         foreach (var child in children) child.Write(ref h);
         h.FormId = outer;
         h.Close(Tag.Form);
+        if (swap) h.Close(Tag.BSwap);
     }
 
     /// <summary>The hidden field that names the purpose of the step the form posts to, so its button is the step's confirmation (decision 465). For a small form written straight into the writer (a row's button).</summary>
@@ -94,6 +99,7 @@ public sealed class FormControl : IComponent
     private bool _labelHidden, _required, _echo = true, _raw, _autofocus, _reveal;
     private string? _placeholderKey, _autocomplete, _inputmode, _class, _capitalize, _hintKey, _min, _max, _pattern;
     private (string Name, string Value)[]? _hintWords, _placeholderWords;
+    private IReadOnlyList<string>? _suggestions;
 
     /// <param name="name">The name of the field in the post.</param>
     /// <param name="labelKey">The text key of the label.</param>
@@ -164,6 +170,17 @@ public sealed class FormControl : IComponent
     public FormControl Required() { _required = true; return this; }
 
     /// <summary>
+    /// Values the person may pick or ignore, offered by the browser while typing (a <c>datalist</c> with the id <c>&lt;control id&gt;-list</c>, tied by <c>list</c>); only for a text field. The values are written as attribute values, so
+    /// they are encoded and never markup (SEC-05); an empty list writes nothing. Two forms with a field of one name give each its own <see cref="Id"/>, so their lists differ.
+    /// </summary>
+    public FormControl Suggestions(IReadOnlyList<string> values)
+    {
+        if (_kind != ControlKind.Text) throw new InvalidOperationException($"The field '{_name}' is not a text field: only a text field has suggestions.");
+        _suggestions = values;
+        return this;
+    }
+
+    /// <summary>
     /// A password field with an eye at its end that shows what was typed. The eye is a plain button; the script of the kit turns the field to text and back, so without script there is no eye (the style hides it until the kit's script has
     /// marked it) and the field is the plain password field. Only for a password.
     /// </summary>
@@ -210,8 +227,15 @@ public sealed class FormControl : IComponent
             h.Set(Attr.Value, value);
             if (_min is not null) h.Set(Attr.Min, _min);
             if (_max is not null) h.Set(Attr.Max, _max);
+            if (_suggestions is { Count: > 0 }) h.Set(Attr.List, _id + "-list");
             Common(ref h, error, focus);
             h.Close(Tag.Input);
+            if (_suggestions is { Count: > 0 })
+            {
+                h.Open(Tag.Datalist); h.Set(Attr.Id, _id + "-list");
+                foreach (var v in _suggestions) { h.Open(Tag.Option); h.Set(Attr.Value, v); h.Close(Tag.Option); }
+                h.Close(Tag.Datalist);
+            }
             if (_kind == ControlKind.Search) h.Close(Tag.Div);
             if (_reveal)
             {

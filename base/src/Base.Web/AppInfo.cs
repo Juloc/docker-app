@@ -79,6 +79,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public bool SendsHubMessages { get; init; }
 
     /// <summary>
+    /// The app uses the durable job queue (decision 739): its code calls <see cref="Jobs.QueueAsync"/> inside its writes, registers an <see cref="IJobHandler"/> per kind of job in the services, and a background service (<see cref="JobWorker"/>) runs the due jobs one at a time,
+    /// retries them with a back-off and takes a job again that was cut off by a restart. Off by default: an app that does not use the queue has no worker, never touches the table <c>jobs</c> (the migration creates it empty) and a call to <see cref="Jobs.QueueAsync"/> is refused.
+    /// </summary>
+    public bool UsesJobs { get; init; }
+
+    /// <summary>
     /// The extra rights this app may ask the hub (JulOS) for, beside the ones every app knows (<c>ai</c>, <c>signin</c>, <c>notify</c>), e.g. <c>["vault", "hosts"]</c> (decision 416). There is ONE connection to the hub and it carries all its rights: the
     /// page <c>/settings/connect</c> shows one tick per name (the text <c>linkto.want.&lt;name&gt;</c> of the app's texts when it has one, else the name), the start accepts for the hub only these and the built-in ones, and the hub's key
     /// (<see cref="Base.Accounts.AppConnections.GetAsync"/> of the hub's origin) holds the granted ones. Each name is a scope name (<see cref="Base.Accounts.ConnectRules.ScopeNameOk"/>), none of the built-in ones, no duplicate; a wrong list stops the start. Empty by default.

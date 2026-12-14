@@ -60,9 +60,14 @@ public sealed class AppTile(AppEntry app) : IComponent
     /// <summary>The tile names its app (<c>data-app</c>) for the script of a grid that is arranged (<see cref="AppGrid.Manage"/>); written after the link's own attributes.</summary>
     public bool Arrange { get; init; }
 
+    /// <summary>The cell of the desktop wall this icon was given (<c>ic-c</c> and <c>ic-r</c> classes of the stylesheet, so it works without script); none: it flows.</summary>
+    public DeskIcon? Cell { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Open(Tag.A); h.Class("tl"u8); h.Set(Attr.Href, app.Href);
+        h.Open(Tag.A); h.Class("tl"u8);
+        if (Cell is { } cell) { h.Class("ic-c" + cell.Col.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Class("ic-r" + cell.Row.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+        h.Set(Attr.Href, app.Href);
         if (!Base.Service.RequestChecks.IsLocalPath(app.Href)) h.NewTab();
         if (Arrange) h.Set(DataApp, app.Id);
         DeskDock.MarkFrame(ref h, app);

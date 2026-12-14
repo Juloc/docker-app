@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- OCR-01: an optional module. Base.Web and the start app do not reference it, so an app without OCR neither builds nor ships it (and none of its packages). -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Base.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="RapidOcrNet" GeneratePathProperty="true" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+    <PackageReference Include="PdfPig" />
+    <PackageReference Include="PDFtoImage" />
+  </ItemGroup>
+  <!-- The models (PP-OCRv5, about 14 MB) lie in the package; its own targets copy them only for the project that names the package. Listing them here lets them flow through the
+       project reference to an app's build and publish folder (models/v5/, where RapidOcrNet looks). -->
+  <ItemGroup Condition="'$(PkgRapidOcrNet)' != ''">
+    <None Include="$(PkgRapidOcrNet)/models/v5/*.*" Link="models/v5/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Base.Core\Base.Core.csproj" />
+  </ItemGroup>
+</Project>

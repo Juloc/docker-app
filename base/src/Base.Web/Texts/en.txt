@@ -92,6 +92,7 @@ catalog.btn.new_tab = Help in a new tab
 catalog.btn.wide = Wide button
 catalog.field.title = Title
 catalog.field.title_ph = What is it about?
+catalog.mark.symbol = Icon (symbols only)
 catalog.field.amount = Amount
 catalog.field.date = Date
 catalog.field.note = Note
@@ -1176,3 +1177,27 @@ catalog.bar_stop = Shut down
 catalog.job.step.copy = The files are being copied
 catalog.job.step.copy.n = Copying file {done} of {total}
 catalog.job.step.check = The result is being checked
+
+# post and swap, bottom sheet and add bar (decisions 731, 732)
+catalog.swap.refresh = Write it again
+catalog.swap.tick = Tick (swaps too)
+catalog.swap.written = Written {count} times since the app started
+catalog.sheet.open = Open the sheet
+catalog.sheet.title = A sheet over its page
+catalog.sheet.send = Send
+catalog.addbar.label = Add something
+
+catalog.wake.title = Wake the file server?
+catalog.wake.what = The folder "Media" lies on the file server. It has been asleep since 23:10.
+catalog.wake.f_time = Takes
+catalog.wake.v_time = about 2 minutes
+catalog.wake.f_awake = Stays awake
+catalog.wake.v_awake = at least 30 minutes
+catalog.wake.f_next = Next window
+catalog.wake.v_next = today 18:00
+catalog.wake.main = Wake up
+catalog.wake.wait = Wait until 18:00
+catalog.wake.s_signal = Start signal sent
+catalog.wake.s_answers = The server answers
+catalog.wake.s_share = The share is ready
+err.wake_unreachable = The server does not answer. Check power and network, or try again later.

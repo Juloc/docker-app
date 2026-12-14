@@ -92,6 +92,7 @@ catalog.btn.new_tab = Hilfe in neuem Tab
 catalog.btn.wide = Wide button
 catalog.field.title = Title
 catalog.field.title_ph = What is it about?
+catalog.mark.symbol = Icon (symbols only)
 catalog.field.amount = Amount
 catalog.field.date = Date
 catalog.field.note = Note
@@ -1176,3 +1177,27 @@ catalog.bar_stop = Herunterfahren
 catalog.job.step.copy = Die Dateien werden kopiert
 catalog.job.step.copy.n = Datei {done} von {total} wird kopiert
 catalog.job.step.check = Das Ergebnis wird geprüft
+
+# post and swap, bottom sheet and add bar (decisions 731, 732)
+catalog.swap.refresh = Neu schreiben
+catalog.swap.tick = Abhaken (tauscht auch)
+catalog.swap.written = {count} Mal geschrieben seit dem Start der App
+catalog.sheet.open = Das Blatt öffnen
+catalog.sheet.title = Ein Blatt über der Seite
+catalog.sheet.send = Senden
+catalog.addbar.label = Etwas hinzufügen
+
+catalog.wake.title = Dateiserver aufwecken?
+catalog.wake.what = Der Ordner „Medien“ liegt auf dem Dateiserver. Er schläft seit 23:10.
+catalog.wake.f_time = Dauer
+catalog.wake.v_time = etwa 2 Minuten
+catalog.wake.f_awake = Bleibt wach
+catalog.wake.v_awake = mindestens 30 Minuten
+catalog.wake.f_next = Nächstes Wachfenster
+catalog.wake.v_next = heute 18:00
+catalog.wake.main = Aufwecken
+catalog.wake.wait = Bis 18:00 warten
+catalog.wake.s_signal = Startsignal gesendet
+catalog.wake.s_answers = Der Server antwortet
+catalog.wake.s_share = Freigabe bereit
+err.wake_unreachable = Der Server antwortet nicht. Strom und Netzwerk prüfen, oder später nochmal.

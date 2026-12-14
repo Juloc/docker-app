@@ -53,9 +53,9 @@ internal static class DeskMenus
 /// <summary>The tile of an app in the grids of the desktop, with or without its context menu.</summary>
 internal static class DeskTiles
 {
-    public static void Write(ref Html h, AppEntry app, DeskState state, string action, bool menus, bool arrange = false, IReadOnlyList<string>? home = null)
+    public static void Write(ref Html h, AppEntry app, DeskState state, string action, bool menus, bool arrange = false, IReadOnlyList<string>? home = null, DeskIcon? cell = null)
     {
-        var tile = new AppTile(app) { Arrange = arrange };
+        var tile = new AppTile(app) { Arrange = arrange, Cell = cell };
         if (menus) new ContextMenu("app", home is null ? DeskMenus.App(app, state, action) : DeskMenus.Home(app, state, action, home), tile) { Class = "d-tile" }.Write(ref h);
         else tile.Write(ref h);
     }

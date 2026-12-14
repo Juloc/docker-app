@@ -560,6 +560,39 @@ html:has(.sheet.blocking[open]) { overflow: hidden; }
 }
 @keyframes window-in { from { opacity: 0; scale: 0.96; } }
 
+/* ---------- post and swap (decision 731): the element and the named part have no box of their own; they must not change the layout of what they wrap ---------- */
+b-swap, .swap-part { display: contents; }
+
+/* ---------- bottom sheet and add bar (decision 732; Todo's quick-add sheet and add bar, class names and values from there, in the kit's tokens) ----------
+ * A link to #id shows the sheet by :target, so it works without script: the scrim is a link back to #, the page behind is locked by :has. On a phone the card rises from the bottom edge, over the pill, with room for the
+ * safe area; from 600 px it is a centred card like .sheet. The add bar is one wide link fixed above the pill on a phone and a plain bar in the page on a wide window. */
+.quick-sheet { display: none; }
+.quick-sheet:target { display: block; position: fixed; inset: 0; z-index: 60; }
+html:has(.quick-sheet:target) { overflow: hidden; }
+.qa-scrim { position: absolute; inset: 0; background: var(--scrim-block); animation: fade-in var(--dur-m) linear; }
+.qa-card {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 94dvh; display: flex; flex-direction: column; overflow: hidden; outline: none;
+  border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--surface); color: var(--text); box-shadow: var(--shadow-3); animation: sheet-in var(--dur-l) var(--ease-out);
+}
+.qa-card::before { content: ""; position: absolute; left: 50%; top: 8px; width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--line-strong); opacity: 0.6; }
+.qa-card .sheet-head { cursor: default; touch-action: auto; }
+.qa-card .sheet-body { padding-bottom: calc(var(--s4) + env(safe-area-inset-bottom)); }
+@media (min-width: 600px) {
+  .quick-sheet:target { display: grid; place-items: center; }
+  .qa-card { position: relative; inset: auto; width: min(560px, calc(100vw - 48px)); max-height: calc(100dvh - 48px); border-radius: var(--r-xl); animation-name: window-in; }
+  .qa-card::before { display: none; }
+  .qa-card .sheet-head { padding: var(--s5) var(--s3) var(--s2) var(--s6); }
+  .qa-card .sheet-body { padding: var(--s2) var(--s6) var(--s5); }
+}
+.add-bar { display: flex; align-items: center; gap: var(--s3); height: var(--control-h); padding: 0 var(--s4); border-radius: var(--r-l); background: var(--surface-2); color: var(--text-2); font-size: var(--text-s); text-decoration: none; }
+.add-bar .plus { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-fill); color: var(--on-accent); display: grid; place-items: center; }
+.add-bar .plus .icon { width: 16px; height: 16px; stroke-width: 2.5; }
+@media (max-width: 899px) {
+  .add-bar { position: fixed; z-index: 15; left: var(--s3); right: var(--s3); bottom: calc(var(--pill-h) + var(--s3) * 2 + env(safe-area-inset-bottom)); }
+  body:has(.add-bar) .shell-main.shell-main { padding-bottom: calc(var(--pill-h) + var(--s3) + var(--s5) + var(--control-h) + var(--s3) + env(safe-area-inset-bottom)); }
+  body:has(.add-bar) .toasts { bottom: calc(var(--pill-h) + var(--s3) * 3 + var(--control-h) + env(safe-area-inset-bottom)); }
+}
+
 /* ---------- menu ---------- */
 .menu { position: fixed; z-index: 50; min-width: 220px; max-width: min(320px, calc(100vw - 16px)); padding: var(--s1); background: var(--glass-strong); backdrop-filter: var(--blur-bar); -webkit-backdrop-filter: var(--blur-bar); border: 1px solid var(--glass-edge); border-radius: var(--r-l); box-shadow: var(--shadow-float); animation: window-in var(--dur) var(--ease); }
 .menu-item { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: var(--control-h); padding: 0 var(--s3); border: 0; background: none; border-radius: var(--r-m); text-align: left; color: var(--text); text-decoration: none; font: 500 var(--text-s)/1.3 var(--font); letter-spacing: 0.1px; }
@@ -663,12 +696,6 @@ body:has(.action-bar, .float-bar, .selection-bar) .toasts { bottom: calc(var(--p
 .status-line { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 14px; border-radius: var(--r-btn); background: var(--surface); color: var(--text-2); font: 600 var(--text-xs)/1.3 var(--font); box-shadow: var(--shadow-float); pointer-events: auto; }
 .status-line .icon { width: 16px; height: 16px; flex: none; }
 .status-line .quiet-link { min-height: var(--touch); margin-block: -10px; margin-inline: 0 -8px; color: var(--accent-ink); font-weight: 700; }
-
-/* the note that a new version waits (pwa.js): in the flow, first in the main part, so it covers nothing; the text wraps, the buttons keep their size */
-.update-note { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s3); padding: var(--s2) var(--s2) var(--s2) var(--s4); border-radius: var(--r-m); background: var(--accent-soft); color: var(--on-accent-soft); font-size: var(--text-s); }
-.update-note-text { flex: 1 1 auto; min-width: 0; }
-.update-note .btn { flex: none; }
-.update-note-close { font-size: var(--text-l); line-height: 1; }
 
 /* ---------- bars above the content (0.4): the action bar is a white card (radius 14), centred above the menu on a phone and at the bottom of the content on a wide screen;
  * the selection bar is dark and takes its place while rows are selected. floatBar() is the same bar. ---------- */
@@ -1001,7 +1028,7 @@ a.chip:hover, button.chip:hover { background: var(--surface-1); }
   .table.rich td.c-act { grid-area: acts; width: auto; }
   .table.rich td.c-active { grid-area: act; width: auto; margin-left: 10px; }
   /* the main action is its icon on a phone (MOBILE-02): a text button took 90 px or more of the row and cut the first line of the row (a long address) short; the text stays for a screen reader, the title says it to a long press */
-  .t-acts .btn.sm:not(.quiet) { padding: 0; min-width: var(--control-h); justify-content: center; }
+  .t-acts .btn.sm:not(.quiet):is(.icon-only, :has(> .btn-text)) { padding: 0; min-width: var(--control-h); justify-content: center; }     /* only a button whose word is a .btn-text (hidden below) or an icon-only one becomes round; a button an app writes with a plain word keeps its padding, or the word was cut */
   .t-acts .btn.sm:not(.quiet) .btn-text { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .t-acts .btn.quiet, .t-acts .t-gap { display: none; }     /* on a phone only the main action of a row stays beside it (0.x: the rest in a menu; here they are reached on the row's own page, MOBILE-02) */
   .t-acts-m { display: inline-flex; }
@@ -2527,6 +2554,7 @@ body:has(.sheet.as-page) .shell-main { padding-bottom: var(--s6); }
 .look-sheet { position: relative; max-width: 360px; padding: var(--s5); border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--surface-2); box-shadow: var(--shadow-3); }
 .look-sheet::before { content: ""; position: absolute; left: 50%; top: 8px; width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--line-strong); opacity: 0.6; }
 .cat-demo .shell-tabs { position: static; margin-inline: 0; }
+.cat-demo .add-bar { position: static; }     /* in the catalogue the bar stands in the flow (in an app it is fixed above the pill on a phone), so the long page stays readable */
 @media (min-width: 900px) { .cat-item.wide .cat-pair { grid-template-columns: minmax(0, 1fr); } }
 /* the category colours */
 .cat-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--s4) var(--s3); }
@@ -3781,6 +3809,10 @@ button.d-mb:hover, button.d-mb:focus-visible { background: color-mix(in oklab, v
 /* the icons on the wall (decision 506): a column from the top left that flows into the next; under the windows (z 5), beside the widgets, above the taskbar (the work area ends there) */
 .d-icons { pointer-events: none; position: absolute; z-index: 1; top: 10px; left: 10px; bottom: 10px; display: grid; grid-auto-flow: column; grid-template-rows: repeat(auto-fill, 92px); grid-auto-columns: 92px; gap: 4px; align-content: start; overflow: hidden; }
 .d-widgets ~ .d-icons { right: 454px; }
+/* an icon the person put in a cell (decision 737): its column and row, 32 by 24 cells; the others flow around it */
+.d-icons .ic-c0 { grid-column: 1; } .d-icons .ic-c1 { grid-column: 2; } .d-icons .ic-c2 { grid-column: 3; } .d-icons .ic-c3 { grid-column: 4; } .d-icons .ic-c4 { grid-column: 5; } .d-icons .ic-c5 { grid-column: 6; } .d-icons .ic-c6 { grid-column: 7; } .d-icons .ic-c7 { grid-column: 8; } .d-icons .ic-c8 { grid-column: 9; } .d-icons .ic-c9 { grid-column: 10; } .d-icons .ic-c10 { grid-column: 11; } .d-icons .ic-c11 { grid-column: 12; } .d-icons .ic-c12 { grid-column: 13; } .d-icons .ic-c13 { grid-column: 14; } .d-icons .ic-c14 { grid-column: 15; } .d-icons .ic-c15 { grid-column: 16; } .d-icons .ic-c16 { grid-column: 17; } .d-icons .ic-c17 { grid-column: 18; } .d-icons .ic-c18 { grid-column: 19; } .d-icons .ic-c19 { grid-column: 20; } .d-icons .ic-c20 { grid-column: 21; } .d-icons .ic-c21 { grid-column: 22; } .d-icons .ic-c22 { grid-column: 23; } .d-icons .ic-c23 { grid-column: 24; } .d-icons .ic-c24 { grid-column: 25; } .d-icons .ic-c25 { grid-column: 26; } .d-icons .ic-c26 { grid-column: 27; } .d-icons .ic-c27 { grid-column: 28; } .d-icons .ic-c28 { grid-column: 29; } .d-icons .ic-c29 { grid-column: 30; } .d-icons .ic-c30 { grid-column: 31; } .d-icons .ic-c31 { grid-column: 32; }
+.d-icons .ic-r0 { grid-row: 1; } .d-icons .ic-r1 { grid-row: 2; } .d-icons .ic-r2 { grid-row: 3; } .d-icons .ic-r3 { grid-row: 4; } .d-icons .ic-r4 { grid-row: 5; } .d-icons .ic-r5 { grid-row: 6; } .d-icons .ic-r6 { grid-row: 7; } .d-icons .ic-r7 { grid-row: 8; } .d-icons .ic-r8 { grid-row: 9; } .d-icons .ic-r9 { grid-row: 10; } .d-icons .ic-r10 { grid-row: 11; } .d-icons .ic-r11 { grid-row: 12; } .d-icons .ic-r12 { grid-row: 13; } .d-icons .ic-r13 { grid-row: 14; } .d-icons .ic-r14 { grid-row: 15; } .d-icons .ic-r15 { grid-row: 16; } .d-icons .ic-r16 { grid-row: 17; } .d-icons .ic-r17 { grid-row: 18; } .d-icons .ic-r18 { grid-row: 19; } .d-icons .ic-r19 { grid-row: 20; } .d-icons .ic-r20 { grid-row: 21; } .d-icons .ic-r21 { grid-row: 22; } .d-icons .ic-r22 { grid-row: 23; } .d-icons .ic-r23 { grid-row: 24; }
+.d-cell { position: absolute; z-index: 1; pointer-events: none; border-radius: 10px; background: color-mix(in oklab, var(--accent) 22%, transparent); box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--accent) 60%, transparent); }
 .d-icons > * { pointer-events: auto; }
 .d-icons .tl { width: 100%; height: 100%; box-sizing: border-box; padding: var(--s1); gap: var(--s1); }
 .d-icons .tl > span:last-child { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: normal; color: var(--text); text-shadow: 0 0 2px var(--surface), 0 0 6px var(--surface), 0 1px 12px var(--surface); font-weight: 500; }     /* names on the wallpaper, readable in light and dark */
@@ -3830,7 +3862,23 @@ html:has(.wg-page), body:has(.wg-page) { background: transparent; }
 .d-work > .d-win.st-max { left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; }
 .d-work > .d-win.st-left { left: 0; top: 0; width: 50%; height: 100%; }
 .d-work > .d-win.st-right { left: 50%; top: 0; width: 50%; height: 100%; }
+.d-work > .d-win.st-tl { left: 0; top: 0; width: 50%; height: 50%; }
+.d-work > .d-win.st-tr { left: 50%; top: 0; width: 50%; height: 50%; }
+.d-work > .d-win.st-bl { left: 0; top: 50%; width: 50%; height: 50%; }
+.d-work > .d-win.st-br { left: 50%; top: 50%; width: 50%; height: 50%; }
+.d-work > .d-win.st-third1 { left: 0; top: 0; width: 33.334%; height: 100%; }
+.d-work > .d-win.st-third2 { left: 33.333%; top: 0; width: 33.334%; height: 100%; }
+.d-work > .d-win.st-third3 { left: 66.666%; top: 0; width: 33.334%; height: 100%; }
 .d-win.st-min { display: none; }
+/* motion (Desk.js): a window glides into a snap place, to full size and back, and fades and shrinks to the taskbar and back; while it is dragged it moves by translate and is not eased. None under reduced motion. */
+.d-work > .d-win { transition: left 0.22s var(--ease-soft, ease), top 0.22s var(--ease-soft, ease), width 0.22s var(--ease-soft, ease), height 0.22s var(--ease-soft, ease), border-radius 0.22s var(--ease-soft, ease), opacity 0.18s ease, scale 0.18s ease, display 0.18s allow-discrete; }
+.d-work > .d-win.st-min { opacity: 0; scale: 0.9; }
+@keyframes win-in { from { opacity: 0; scale: 0.92; } }
+.d-work > .d-win.d-in { animation: win-in 0.18s var(--ease-soft, ease); }      /* a window that opens or comes back from the taskbar (Desk.js); never on the first paint of a saved layout */
+.d-work > .d-win.moving, .d-desk.dragging .d-work > .d-win { transition: none; }
+.d-work > .d-win.moving { will-change: translate; }
+.d-desk.sw-over .d-work > .d-win { transition: none; }
+@media (prefers-reduced-motion: reduce) { .d-work > .d-win { transition: none; } .d-work > .d-win.d-in { animation: none; } }
 .d-wbar { display: flex; align-items: center; gap: 10px; height: 40px; padding-left: 14px; border-radius: 14px 14px 0 0; background: var(--surface-2); color: var(--text-2); flex: none; }
 .d-win.focus > .d-wbar { background: var(--surface-1); color: var(--text); }
 .d-wbar b { font-weight: 600; font-size: var(--text-s); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }     /* a narrow window's title is one line with an ellipsis, never wrapped in a word */
@@ -3859,15 +3907,28 @@ b-desk.dragging iframe { pointer-events: none; }
 .d-rs[data-edge="sw"] { bottom: -4px; left: -4px; width: 16px; height: 16px; cursor: nesw-resize; }
 .d-rs[data-edge="nw"] { top: -4px; left: -4px; width: 16px; height: 16px; cursor: nwse-resize; }
 .d-rs[data-edge="se"] { bottom: -4px; right: -4px; width: 16px; height: 16px; cursor: nwse-resize; }
-.d-win.st-max > .d-rs, .d-win.st-left > .d-rs, .d-win.st-right > .d-rs { display: none; }
+.d-win:is(.st-max, .st-left, .st-right, .st-tl, .st-tr, .st-bl, .st-br, .st-third1, .st-third2, .st-third3) > .d-rs { display: none; }
 .d-win.live > .d-wbody { position: relative; padding: 0; }
 .d-win.live > .d-wbody > iframe { display: block; width: 100%; height: 100%; border: 0; border-radius: 0 0 14px 14px; background: var(--surface); }
 .d-win.live:not(.focus) > .d-wbody::after { content: ""; position: absolute; inset: 0; }     /* the first press on a window behind brings it to the front, not into the program */
 .d-snap { display: none; position: absolute; z-index: 15; pointer-events: none; border-radius: 14px; background: color-mix(in oklab, var(--accent-fill) 22%, transparent); box-shadow: var(--g-edge); }
-.d-snap.left, .d-snap.right, .d-snap.max { display: block; top: 6px; height: calc(100% - 12px); }
+.d-snap.left, .d-snap.right, .d-snap.max, .d-snap.tl, .d-snap.tr, .d-snap.bl, .d-snap.br { display: block; top: 6px; height: calc(100% - 12px); }
+.d-snap.tl, .d-snap.tr { height: calc(50% - 9px); }
+.d-snap.bl, .d-snap.br { top: calc(50% + 3px); height: calc(50% - 9px); }
+.d-snap.tl, .d-snap.bl { left: 6px; width: calc(50% - 9px); }
+.d-snap.tr, .d-snap.br { right: 6px; width: calc(50% - 9px); }
 .d-snap.left { left: 6px; width: calc(50% - 9px); }
 .d-snap.right { right: 6px; width: calc(50% - 9px); }
 .d-snap.max { left: 6px; width: calc(100% - 12px); }
+/* the picker of snap layouts under the maximise button (Desk.js): halves, thirds and quarters as small diagrams, each zone a button */
+.d-snaps { position: absolute; z-index: 21; display: flex; gap: var(--s2); padding: var(--s2); border-radius: 14px; background: var(--g, var(--surface-1)); box-shadow: var(--lift-3); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.d-snaps[hidden] { display: none; }
+.d-sl { display: grid; gap: 2px; width: 64px; height: 44px; }
+.d-sl.halves { grid-template-columns: repeat(2, 1fr); }
+.d-sl.thirds { grid-template-columns: repeat(3, 1fr); }
+.d-sl.quarters { grid-template: repeat(2, 1fr) / repeat(2, 1fr); }
+.d-sl > button { padding: 0; border: 0; border-radius: 4px; background: var(--surface-3); cursor: pointer; }
+.d-sl > button:hover, .d-sl > button:focus-visible { background: var(--accent-fill); outline: none; }
 .d-dk[data-running]::after { content: ""; position: absolute; bottom: 2px; width: 6px; height: 3px; border-radius: 2px; background: var(--text-2); transition: width 0.15s ease; }
 .d-dk[data-focused]::after { width: 16px; background: var(--accent-ink); }
 /* the steps of 5 %: a class per step, because a page may not write a style (SEC-02) */
@@ -4011,7 +4072,7 @@ b-switch:defined ~ .d-dock .d-sw-btn { display: inline-flex; }
 
 /* a window as a thumbnail or a card: the whole work area (or screen) at the scale --k, in a row that wraps (the overview) or runs sideways (the cards) */
 .d-desk.sw-over .d-work { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 30px; padding: 28px 32px 100px; pointer-events: auto; overflow: hidden; background: var(--scrim); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-.d-desk.sw-over .d-widgets, .d-desk.sw-over .d-snap, .d-desk.sw-cards .d-widgets, .d-desk.sw-cards .d-snap { display: none; }
+.d-desk.sw-over .d-widgets, .d-desk.sw-over .d-snap, .d-desk.sw-over .d-snaps, .d-desk.sw-cards .d-widgets, .d-desk.sw-cards .d-snap, .d-desk.sw-cards .d-snaps { display: none; }
 .d-desk.sw-over .d-work > .d-win, .d-desk.sw-cards .d-work > .d-win {
   position: relative; left: auto; top: auto; display: flex; flex: none; width: var(--cw); height: var(--ch); min-height: 0; margin: 0 calc((var(--k) - 1) * var(--cw)) calc((var(--k) - 1) * var(--ch)) 0;
   border-radius: 0; background: none; box-shadow: none; transform-origin: 0 0; transform: scale(var(--k)); scroll-snap-align: center; touch-action: pan-x;
@@ -4686,6 +4747,7 @@ form:has(input[name="kind"][value="app"]:checked) .only-hub { display: none; }
 @media (max-width: 899px), (pointer: coarse) { .item-bar .ib-ic .btn.sm.icon-only { width: var(--touch); min-height: var(--touch); } }     /* MOBILE-01: a finger presses a button of the bar */
 /* ---- Job panel (decision 679): the step in words, the bar under it, the way on or the way to try again (JobPanel.cs) ---- */
 b-job { display: contents; }     /* the element takes no room of its own (JobPanel.js) */
+b-wake { display: contents; }     /* the element takes no room of its own (WakeAsk.js) */
 .job .job-error { display: flex; gap: var(--s2); align-items: flex-start; color: var(--danger); }
 .job .job-error .icon { flex: none; }
 .job .job-step { font-weight: 600; }

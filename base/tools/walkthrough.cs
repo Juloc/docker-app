@@ -1128,6 +1128,106 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
         });
 
         await SetView(1440, 900);
+        // the windows of the desktop snap like Windows 11 (drag to a corner, hover the maximise button for the picker of layouts)
+        var pressed = false;
+        async Task Mouse(string type, double x, double y)
+        {
+            if (type == "mousePressed") pressed = true;
+            await cdp.Send("Input.dispatchMouseEvent", new JsonObject { ["type"] = type, ["x"] = x, ["y"] = y, ["button"] = type != "mouseMoved" || pressed ? "left" : "none", ["buttons"] = type != "mouseReleased" && pressed || type == "mousePressed" ? 1 : 0, ["clickCount"] = type == "mouseMoved" ? 0 : 1 });
+            if (type == "mouseReleased") pressed = false;
+        }
+        await BehaveOwn("the desk snaps a window to a quarter when it is dragged to a corner, and into a zone of the picker under the maximise button", async expect =>
+        {
+            await Open(address + "/base/catalog/desk");
+            const string win = ".d-work > .d-win[data-app=todo]";
+            expect(await Until($"document.querySelector('{win}') !== null && customElements.get('b-desk') !== undefined"), "the desk has no window of the todo app");
+            await Task.Delay(500);
+            expect(await Eval("[...document.querySelectorAll('.d-work > .d-win')].every((w) => getComputedStyle(w).opacity === '1' && w.getAnimations().length === 0)") == "true", "a window is still faded or moving half a second after the page was loaded (the first paint of a layout is not animated)");
+            var work = await Q("(() => { const r = document.querySelector('.d-work').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()");
+            double wl = (double)work![0]!, wt = (double)work[1]!, ww = (double)work[2]!, wh = (double)work[3]!;
+            var (bx, by) = await Center($"{win} .d-wbar b");
+            await Mouse("mouseMoved", bx, by);
+            await Mouse("mousePressed", bx, by);
+            for (var i = 1; i <= 8; i++) { await Mouse("mouseMoved", bx + (wl + 4 - bx) * i / 8, by + (wt + 4 - by) * i / 8); await Task.Delay(30); }
+            expect(await Eval("document.querySelector('.d-snap')?.classList.contains('tl') ?? false") == "true", "the preview of a quarter does not show in the corner");
+            await Mouse("mouseReleased", wl + 4, wt + 4);
+            expect(await Until($"document.querySelector('{win}').classList.contains('st-tl')"), "the window did not snap to the top left quarter");
+            await Task.Delay(400);
+            var q = await Q($"(() => {{ const r = document.querySelector('{win}').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }})()");
+            expect(Math.Abs((double)q![2]! - ww / 2) < 3 && Math.Abs((double)q[3]! - wh / 2) < 3, $"the quarter is not half the width and height of the work area ({q})");
+            await Shot("desk-snap-quarter");
+            // the picker: the pointer rests on the maximise button, the layouts show, a click on the right third snaps the window there
+            var (mx, my) = await Center($"{win} .d-wc[data-act=max]");
+            await Mouse("mouseMoved", mx, my);
+            expect(await Until("document.querySelector('.d-snaps') && !document.querySelector('.d-snaps').hidden", 2500), "the picker of layouts did not show under the maximise button");
+            await Shot("desk-snap-picker");
+            var (zx, zy) = await Center(".d-snaps button[data-zone=third3]");
+            await Mouse("mouseMoved", zx, zy);
+            await Mouse("mousePressed", zx, zy);
+            await Mouse("mouseReleased", zx, zy);
+            expect(await Until($"document.querySelector('{win}').classList.contains('st-third3')"), "a click on the right third of the picker did not snap the window there");
+            expect(await Until("document.querySelector('.d-snaps').hidden"), "the picker stayed open after a zone was chosen");
+            await Task.Delay(400);
+            var t = await Q($"(() => {{ const r = document.querySelector('{win}').getBoundingClientRect(); return [r.left, r.width]; }})()");
+            expect(Math.Abs((double)t![1]! - ww / 3) < 3 && Math.Abs((double)t[0]! - (wl + ww * 2 / 3)) < 3, $"the third is not the right third of the work area ({t})");
+            // the same in the dark: a snapped window and the picker
+            await SetView(1440, 900, dark: true);
+            await Open(address + "/base/catalog/desk");
+            await Until($"document.querySelector('{win}') !== null");
+            await Task.Delay(500);
+            var (dx, dy) = await Center($"{win} .d-wbar b");
+            await Mouse("mouseMoved", dx, dy);
+            await Mouse("mousePressed", dx, dy);
+            for (var i = 1; i <= 8; i++) { await Mouse("mouseMoved", dx + (wl + 4 - dx) * i / 8, dy + (wt + 4 - dy) * i / 8); await Task.Delay(30); }
+            await Mouse("mouseReleased", wl + 4, wt + 4);
+            await Until($"document.querySelector('{win}').classList.contains('st-tl')");
+            await Task.Delay(400);
+            var (dmx, dmy) = await Center($"{win} .d-wc[data-act=max]");
+            await Mouse("mouseMoved", dmx, dmy);
+            await Until("document.querySelector('.d-snaps') && !document.querySelector('.d-snaps').hidden", 2500);
+            await Shot("desk-snap-picker-dark");
+            await SetView(1440, 900);
+        });
+
+        await BehaveOwn("an icon on the desktop wall is dragged to a free cell and keeps it after a reload", async expect =>
+        {
+            await Open(address + "/base/catalog/desk?save=1");
+            const string icon = ".d-icons a.tl[data-app=notes]";
+            expect(await Until($"document.querySelector('{icon}') !== null && document.querySelector('b-icons') !== null"), "the wall has no icon of notes");
+            // a real drag: the mouse presses the icon and moves, the browser starts its drag (the page's dragstart runs) and hands the drag data to us, which we drop over the cell in column 1, row 7
+            var g = await Q("(() => { const r = document.querySelector('.d-icons').getBoundingClientRect(); return [r.left, r.top]; })()");
+            var (ix, iy) = await Center(icon);
+            double tx = (double)g![0]! + 96 + 46, ty = (double)g[1]! + 7 * 96 + 46;
+            expect(await Eval($"(() => {{ const at = document.elementFromPoint({tx.ToString(System.Globalization.CultureInfo.InvariantCulture)}, {ty.ToString(System.Globalization.CultureInfo.InvariantCulture)}); return !at || at.closest('.d-win, .d-icons .tl') ? 'covered' : 'free'; }})()") == "free", "the cell the icon is dropped on is covered");
+            JsonNode? dragData = null;
+            void Intercepted(string method, JsonNode p) { if (method == "Input.dragIntercepted") dragData = p["data"]?.DeepClone(); }
+            cdp.Event += Intercepted;
+            await cdp.Send("Input.setInterceptDrags", new JsonObject { ["enabled"] = true });
+            await Mouse("mouseMoved", ix, iy);
+            await Mouse("mousePressed", ix, iy);
+            for (var i = 1; i <= 10 && dragData is null; i++) { await Mouse("mouseMoved", ix + (tx - ix) * i / 10, iy + (ty - iy) * i / 10); await Task.Delay(40); }
+            for (var i = 0; i < 20 && dragData is null; i++) await Task.Delay(50);
+            expect(dragData is not null, "the browser did not start a drag of the icon");
+            if (dragData is not null)
+            {
+                foreach (var type in new[] { "dragEnter", "dragOver", "dragOver" })
+                    await cdp.Send("Input.dispatchDragEvent", new JsonObject { ["type"] = type, ["x"] = tx, ["y"] = ty, ["data"] = dragData.DeepClone() });
+                expect(await Eval("document.querySelector('.d-cell') !== null") == "true", "no cell is marked while the icon is over a free cell");
+                await cdp.Send("Input.dispatchDragEvent", new JsonObject { ["type"] = "drop", ["x"] = tx, ["y"] = ty, ["data"] = dragData.DeepClone() });
+            }
+            await Mouse("mouseReleased", tx, ty);
+            await cdp.Send("Input.setInterceptDrags", new JsonObject { ["enabled"] = false });
+            cdp.Event -= Intercepted;
+            expect(await Eval("location.pathname + location.search") == "/base/catalog/desk?save=1", "the drop left the page (the browser followed the icon's link)");
+            expect(await Until($"document.querySelector('{icon}').classList.contains('ic-c1') && document.querySelector('{icon}').classList.contains('ic-r7')"), "the icon did not take the cell it was dropped on");
+            await Task.Delay(800);
+            var at1 = await Q($"(() => {{ const g = document.querySelector('.d-icons').getBoundingClientRect(), r = document.querySelector('{icon}').getBoundingClientRect(); return [Math.round((r.left - g.left) / 96), Math.round((r.top - g.top) / 96)]; }})()");
+            expect((int)at1![0]! == 1 && (int)at1[1]! == 7, $"the icon is not in the cell the classes name ({at1})");
+            await Shot("desk-icon-cell");
+            await Open(address + "/base/catalog/desk?save=1");
+            expect(await Until($"document.querySelector('{icon}')?.classList.contains('ic-c1') && document.querySelector('{icon}').classList.contains('ic-r7')"), "the icon is not in its cell after a reload");
+        });
+
         await Behave("dropdown with search: same room, filter as you type, arrows, Enter, Escape, nothing found (wide)", async expect =>
         {
             await Open(address + "/base/catalog");

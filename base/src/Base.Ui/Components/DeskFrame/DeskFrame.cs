@@ -43,7 +43,7 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
     {
         h.Open(Tag.Section); h.Class("d-win"u8);
         if (Focus) h.Class("focus"u8);
-        if (place.State is "min" or "max" or "left" or "right") h.Class("st-" + place.State);
+        if (place.State != "normal" && DeskWindow.States.Contains(place.State)) h.Class("st-" + place.State);
         h.Class(Step("wx-", place.X)); h.Class(Step("wy-", place.Y)); h.Class(Step("ww-", place.W)); h.Class(Step("wh-", place.H));
         h.Set(Attr.AriaLabel, app.Name);
         var filled = Symbols?.Fill([app])[0] ?? app;
@@ -191,6 +191,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Use("c/Switch.js");
         h.AttrT(Attr.Data("folder-name"), "grid.folder_new"); h.AttrT(Attr.Data("wall-pick"), "desk.wall_pick", ("name", "{name}"));      // the words the wall's icons say (DeskIcons.js, decision 554)
         WriteSwitch(ref h);
+        WriteSnaps(ref h);
         h.Open(Tag.A); h.Class("skip"u8); h.Set(Attr.Href, "#main"); h.T("shell.skip"); h.Close(Tag.A);
         if (WidgetCatalog.Count > 0) new ContextMenu("desk", DeskMenus.Desk(action), new Inline(static (ref Html _) => { })) { Class = "d-wall" }.Write(ref h);
         else { h.Open(Tag.Div); h.Class("d-wall"u8); h.Close(Tag.Div); }
@@ -233,7 +234,8 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         if (ids.Count == 0 && folders.Count == 0) return;
         h.Open(Tag.Nav); h.Class("d-icons"u8); h.AttrT(Attr.AriaLabel, "grid.apps");
         h.Use("c/DeskIcons.js");
-        foreach (var id in ids) DeskTiles.Write(ref h, byId[id], state, action, false, arrange: true);
+        var cells = (state.Icons ?? []).GroupBy(i => i.App).ToDictionary(g => g.Key, g => g.First());
+        foreach (var id in ids) DeskTiles.Write(ref h, byId[id], state, action, false, arrange: true, cell: cells.GetValueOrDefault(id));
         foreach (var folder in folders) folder.WriteButton(ref h);
         h.Close(Tag.Nav);
         foreach (var folder in folders) folder.WritePanel(ref h);
@@ -275,7 +277,27 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         new ContextMenu("app", new Menu("desk.icon_menu", [.. items]), new Inline(static (ref Html _) => { })) { Class = "d-icon-menu" }.Write(ref h);
     }
 
-    private static readonly Attr DataSwitch = Attr.Data("switch");
+    private static readonly Attr DataSwitch = Attr.Data("switch"), DataZone = Attr.Data("zone");
+
+    /// <summary>
+    /// The picker of snap layouts (like Windows 11): halves, thirds and quarters as small diagrams whose zones are buttons. Hidden; <c>Desk.js</c> shows it under the maximise button of a window when the pointer rests there and snaps the window into the zone
+    /// that is clicked. Every word is written here (an accessible name for each zone); without script it stays hidden and nothing refers to it.
+    /// </summary>
+    private static void WriteSnaps(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("d-snaps"u8); h.Flag(Attr.Hidden); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "desk.snap_layouts");
+        foreach (var (kind, zones) in new (string, string[])[] { ("halves", ["left", "right"]), ("thirds", ["third1", "third2", "third3"]), ("quarters", ["tl", "tr", "bl", "br"]) })
+        {
+            h.Open(Tag.Div); h.Class("d-sl"u8); h.Class(kind);
+            foreach (var zone in zones)
+            {
+                h.Open(Tag.Button); h.Set(Attr.Type, "button"); h.Set(DataZone, zone); h.AttrT(Attr.AriaLabel, "desk.zone_" + zone);
+                h.Close(Tag.Button);
+            }
+            h.Close(Tag.Div);
+        }
+        h.Close(Tag.Div);
+    }
 
     /// <summary>
     /// The app switcher (decision 395, <c>Switch.js</c>): the strip of Alt+Tab (filled by the script from the windows), the line of an overview without a window, "close all" and the home bar of a phone. It stands BEFORE the menu bar, so that

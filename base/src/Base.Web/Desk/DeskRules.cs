@@ -14,13 +14,13 @@ namespace Base.Web.Desk;
 /// </summary>
 public static partial class DeskRules
 {
-    public const string Dock = "desk.dock", Pinned = "desk.pinned", Favourites = "desk.favourites", Folders = "desk.folders", Widgets = "desk.widgets", Windows = "desk.windows", Sources = "desk.sources", Arranged = "desk.arranged";
+    public const string Dock = "desk.dock", Pinned = "desk.pinned", Favourites = "desk.favourites", Folders = "desk.folders", Widgets = "desk.widgets", Windows = "desk.windows", Sources = "desk.sources", Arranged = "desk.arranged", Icons = "desk.icons";
 
-    public const int MaxPinned = 20, MaxFavourites = 200, MaxFolders = 20, MaxFolderName = 40, MaxFolderApps = 24, MaxWidgets = 12, MaxWindows = 20, MaxDevices = 8, MaxSources = 20, MaxHref = 500;
+    public const int MaxPinned = 20, MaxFavourites = 200, MaxFolders = 20, MaxFolderName = 40, MaxFolderApps = 24, MaxWidgets = 12, MaxWindows = 20, MaxDevices = 8, MaxSources = 20, MaxHref = 500, IconCols = 32, IconRows = 24;
 
     public static readonly string[] DockSides = ["bottom", "left", "right"];
     public static readonly string[] WidgetSizes = WidgetSize.All;
-    public static readonly string[] WindowStates = ["normal", "min", "max", "left", "right"];
+    public static readonly string[] WindowStates = [.. DeskWindow.States];
 
     /// <summary>An id of an app, a widget or a source: lower case, digits, dot, dash and underscore, 1 to 64 characters.</summary>
     [GeneratedRegex(@"^[a-z0-9][a-z0-9._-]{0,63}$")]
@@ -30,7 +30,7 @@ public static partial class DeskRules
 
     private static readonly JsonWriterOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    /// <summary>The eight rules, all for a person.</summary>
+    /// <summary>The nine rules, all for a person.</summary>
     public static IReadOnlyList<SettingRule> All { get; } =
     [
         SettingRule.OneOf(Dock, SettingScope.Person, DockSides),
@@ -41,6 +41,7 @@ public static partial class DeskRules
         new(Windows, SettingScope.Person, NormalizeWindows),
         new(Sources, SettingScope.Person, v => IdList(v, MaxSources)),
         SettingRule.Bool(Arranged, SettingScope.Person),
+        new(Icons, SettingScope.Person, NormalizeIcons),
     ];
 
     private static string Write(Action<Utf8JsonWriter> write)
@@ -193,6 +194,76 @@ public static partial class DeskRules
         map.RemoveAll(m => m.Device == device);
         map.Add((device, [.. windows]));
         using var doc = JsonDocument.Parse(WriteLayouts(map.Count > MaxDevices ? map[^MaxDevices..] : map));
+        return doc.RootElement.Clone();
+    }
+}
+
+public static partial class DeskRules
+{
+    /// <summary>
+    /// The cells of the wall's icons (decision 737): a list of <c>{device, icons}</c> like the windows (each device keeps its own), each icon <c>{app, col, row}</c> with the app an id, the column inside <see cref="IconCols"/> and the row inside <see cref="IconRows"/>;
+    /// no two icons in one cell, no app twice. At most <see cref="MaxFavourites"/> icons and <see cref="MaxDevices"/> devices.
+    /// </summary>
+    private static List<DeskIcon>? IconList(JsonElement v)
+    {
+        if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() > MaxFavourites) return null;
+        var list = new List<DeskIcon>();
+        foreach (var e in v.EnumerateArray())
+        {
+            if (e.ValueKind != JsonValueKind.Object || Id(e, "app") is not { } app) return null;
+            if (!e.TryGetProperty("col", out var c) || !c.TryGetInt32(out var col) || col < 0 || col >= IconCols) return null;
+            if (!e.TryGetProperty("row", out var r) || !r.TryGetInt32(out var row) || row < 0 || row >= IconRows) return null;
+            if (list.Any(i => i.App == app || (i.Col == col && i.Row == row))) return null;
+            list.Add(new DeskIcon(app, col, row));
+        }
+        return list;
+    }
+
+    private static List<(string Device, List<DeskIcon> Icons)>? IconLayouts(JsonElement v)
+    {
+        if (v.ValueKind != JsonValueKind.Array) return null;
+        var map = new List<(string Device, List<DeskIcon> Icons)>();
+        foreach (var e in v.EnumerateArray())
+        {
+            if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty("device", out var d) || d.ValueKind != JsonValueKind.String || d.GetString() is not { } device || !DeviceMark.IsValid(device) || map.Any(m => m.Device == device)) return null;
+            if (!e.TryGetProperty("icons", out var i) || IconList(i) is not { } icons) return null;
+            map.Add((device, icons));
+        }
+        if (map.Count > MaxDevices) map.RemoveRange(0, map.Count - MaxDevices);
+        return map;
+    }
+
+    private static string WriteIconLayouts(List<(string Device, List<DeskIcon> Icons)> map) => Write(w =>
+    {
+        w.WriteStartArray();
+        foreach (var (device, icons) in map)
+        {
+            w.WriteStartObject(); w.WriteString("device", device);
+            w.WriteStartArray("icons");
+            foreach (var i in icons) { w.WriteStartObject(); w.WriteString("app", i.App); w.WriteNumber("col", i.Col); w.WriteNumber("row", i.Row); w.WriteEndObject(); }
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    });
+
+    private static string? NormalizeIcons(JsonElement v) => IconLayouts(v) is { } map ? WriteIconLayouts(map) : null;
+
+    /// <summary>The icon cells of one device in a stored value (empty when there is none, the value is no list of layouts or there is no device).</summary>
+    internal static IReadOnlyList<DeskIcon> IconsOf(JsonElement stored, string? device)
+    {
+        if (device is null || IconLayouts(stored) is not { } map) return [];
+        foreach (var (d, icons) in map) if (d == device) return icons;
+        return [];
+    }
+
+    /// <summary>The value to store when <paramref name="device"/> keeps <paramref name="icons"/>: the other devices as they were, this one at the end (as <see cref="WithLayout"/>).</summary>
+    internal static JsonElement WithIcons(JsonElement? stored, string device, IEnumerable<DeskIcon> icons)
+    {
+        var map = (stored is { } s ? IconLayouts(s) : null) ?? [];
+        map.RemoveAll(m => m.Device == device);
+        map.Add((device, [.. icons]));
+        using var doc = JsonDocument.Parse(WriteIconLayouts(map.Count > MaxDevices ? map[^MaxDevices..] : map));
         return doc.RootElement.Clone();
     }
 }

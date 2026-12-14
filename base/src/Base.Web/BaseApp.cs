@@ -132,6 +132,12 @@ public static class BaseApp
         services.AddSingleton<HubMessages>();            // the outbox for the hub's message door (CONTRACT-04, decision 404): an app's code queues in its own write
         services.AddSingleton<HubMessageFlusher>();
         if (options.SendsHubMessages) services.AddHostedService(sp => sp.GetRequiredService<HubMessageFlusher>());      // the sending runs only for an app that says it sends
+        services.AddSingleton(sp => new Jobs(options.UsesJobs, sp.GetRequiredService<TimeProvider>()));       // the durable job queue (decision 739): an app's code queues in its own write
+        if (options.UsesJobs)
+        {
+            services.AddSingleton<JobWorker>();
+            services.AddHostedService(sp => sp.GetRequiredService<JobWorker>());      // the worker runs only for an app that says it uses the queue; the app registers its IJobHandler for each kind
+        }
         services.AddSingleton(sp => new InstallLink(cfg["BASE_DATA"] ?? "data", sp.GetRequiredService<DataSources>(), sp.GetRequiredService<AppConnectionStore>(), sp.GetRequiredService<HubKeyStore>(), sp.GetRequiredService<HubSettingsStore>(),
             sp.GetRequiredService<HubDirectory>(), sp.GetRequiredService<ConnectClient>(), sp.GetRequiredService<AuditStore>(), sp.GetRequiredService<ILogger<InstallLink>>()));      // the install link of JulOS's Docker app at the first start (decision 370)
         services.AddSingleton(sp => new EmergencyOpener(cfg["BASE_DATA"] ?? "data", sp.GetRequiredService<EmergencyAccess>(), sp.GetRequiredService<AuditStore>(), sp.GetRequiredService<ILogger<EmergencyOpener>>()));      // the emergency access, opened at the start by a file of the data folder (decision 384)

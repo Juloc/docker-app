@@ -117,8 +117,6 @@ table.shown = {n} shown
 number.strip = Numbers
 
 # the installable app (1.0 step 6a): the offer that a new version waits, in the module that registers the worker
-pwa.update = A new version is ready.
-pwa.update_now = Update
 
 # a page that moves on by itself (GoOn)
 goon.title = One moment
@@ -419,6 +417,16 @@ desk.app_menu = App menu
 desk.window_menu = Window menu
 desk.minimize = Minimise
 desk.maximize = Maximise or restore
+desk.snap_layouts = Snap layouts
+desk.zone_left = Left half
+desk.zone_right = Right half
+desk.zone_tl = Top left quarter
+desk.zone_tr = Top right quarter
+desk.zone_bl = Bottom left quarter
+desk.zone_br = Bottom right quarter
+desk.zone_third1 = Left third
+desk.zone_third2 = Middle third
+desk.zone_third3 = Right third
 desk.open = Open
 desk.pin = Pin to the dock
 desk.unpin = Unpin from taskbar
@@ -497,3 +505,10 @@ jobpanel.progress = Progress
 jobpanel.meter = {value} of {max}
 jobpanel.leave = You can leave this page open or come back later: the job keeps running.
 job.step.starting = Starting
+wakeask.word = {text}
+wakeask.close = Close
+wakeask.refresh = Refresh
+wakeask.progress = Waking up
+wakeask.steps = Steps of waking up
+wakeask.meter = {value} s of about {max} s
+wakeask.error = It did not wake up. Try again later.

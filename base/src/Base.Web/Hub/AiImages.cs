@@ -1,5 +1,6 @@
 using NetVips;
 using Base.Web.Files;
+using Base.Web.Images;
 
 namespace Base.Web;
 
@@ -20,12 +21,6 @@ internal static class AiImages
 
     public static readonly string[] Types = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 
-    /// <summary>The loaders of FILE-02's four types, the same as <see cref="FileThumbnails"/> allows (libvips' limits are global for the process; both set the same ones).</summary>
-    private static readonly string[] Loaders = ["VipsForeignLoadPngFile", "VipsForeignLoadJpegFile", "VipsForeignLoadNsgifFile", "VipsForeignLoadWebpFile"];
-
-    private static readonly object InitLock = new();
-    private static bool _ready, _broken;
-
     /// <summary>The cheap check before anything is read: one to four pictures with bytes, each of a declared type of <see cref="Types"/>.</summary>
     public static bool Acceptable(IReadOnlyList<AiImage>? images) =>
         images is not null && images.Count is >= 1 and <= MaxCount && images.All(i => i is not null && i.Data is { Length: > 0 } && Array.IndexOf(Types, i.MediaType) >= 0);
@@ -33,9 +28,9 @@ internal static class AiImages
     /// <summary>The pictures ready to send, or null when one cannot be read, is too large to decode or the whole is still too big. Never throws but for the caller's cancellation.</summary>
     public static async Task<IReadOnlyList<AiImage>?> PrepareAsync(IReadOnlyList<AiImage> images, CancellationToken ct)
     {
-        if (!Ready()) return null;
+        if (!ImageSetup.Ready()) return null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(FileThumbnails.Timeout);
+        timeout.CancelAfter(ImageDerivatives.Timeout);
         try
         {
             var first = await Task.Run(() => Prepare(images, forceShrink: false, timeout.Token), timeout.Token);
@@ -104,27 +99,4 @@ internal static class AiImages
         { } l when l.StartsWith("gifload", StringComparison.Ordinal) => "image/gif",
         _ => null,
     };
-
-    /// <summary>Sets the limits of libvips once for the process (the same as <see cref="FileThumbnails"/>). False when the native library does not load.</summary>
-    private static bool Ready()
-    {
-        lock (InitLock)
-        {
-            if (_ready) return true;
-            if (_broken) return false;
-            try
-            {
-                NetVips.NetVips.BlockUntrusted = true;
-                Operation.Block("VipsForeignLoad", true);
-                foreach (var loader in Loaders) Operation.Block(loader, false);
-                NetVips.NetVips.Concurrency = 1;
-                Cache.Max = 10;
-                Cache.MaxMem = 64 * 1024 * 1024;
-                Cache.MaxFiles = 4;
-                _ready = true;
-            }
-            catch (Exception) { _broken = true; }
-            return _ready;
-        }
-    }
 }

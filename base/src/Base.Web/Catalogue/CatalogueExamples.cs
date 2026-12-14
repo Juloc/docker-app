@@ -220,7 +220,18 @@ internal static partial class CatalogueExamples
         string[] symbols = ["bookmark", "key", "user", "bolt"];
         return new El(Tag.Div,
             new Form(Here, new MarkChoice(FormState.Empty, symbols, color: "4", icon: "key"), new Button("common.save")) { Id = "mark-chosen" },
-            new Form(Here, new MarkChoice(FormState.Empty, symbols), new Button("common.save")) { Id = "mark-none" });
+            new Form(Here, new MarkChoice(FormState.Empty, symbols), new Button("common.save")) { Id = "mark-none" },
+            new Form(Here, new MarkChoice(FormState.Empty, symbols, icon: "key").SymbolsOnly("sym", "catalog.mark.symbol").NoneShows("bolt"), new Button("common.save")) { Id = "mark-symbols" });
+        // end
+    }
+
+    [Example("Forms", "Text suggestions", "A text field that offers values while the person types (a datalist the browser shows); the person may type something else. Values are encoded, an empty list writes nothing.", typeof(FormControl))]
+    private static IComponent SuggestionsExample()
+    {
+        // show
+        return new Form(Here,
+            new FormControl("host", "catalog.field.title", FormState.Empty).Suggestions(["alpha", "bravo", "charlie"]),
+            new Button("common.save")) { Id = "suggest" };
         // end
     }
 

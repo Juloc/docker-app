@@ -47,7 +47,7 @@ public sealed class Attr
 
     // the attributes of a form control that help the browser and the keyboard of a phone (the door's fields)
     public static readonly Attr Placeholder = Of("placeholder"), Autocomplete = Of("autocomplete"), Autocapitalize = Of("autocapitalize"), Spellcheck = Of("spellcheck"),
-        Inputmode = Of("inputmode"), Minlength = Of("minlength");
+        Inputmode = Of("inputmode"), Minlength = Of("minlength"), List = Of("list");
 
     // the attributes of the SVG elements of the fixed set (Tag.Svg and the others)
     public static readonly Attr Viewbox = Of("viewbox"), D = Of("d"), Fill = Of("fill"), Cx = Of("cx"), Cy = Of("cy"), R = Of("r"), Rx = Of("rx"), Ry = Of("ry"),

@@ -178,7 +178,8 @@ internal static class Pwa
     /// <summary>
     /// The worker of an app of pages (SEC-08 in the words of 1.0): it keeps ONLY the files under the build id (they never change, so the copy is as good as the file and is answered without the network) and the page without a network,
     /// and it NEVER keeps a page, an answer of the API or anything that needs a session. A page that cannot be had from the network is answered with the page without a network. The cache is named after the versions and the build id, so a new build
-    /// starts with an empty cache and the old ones are deleted when the new worker takes over. A new worker waits until the person agrees (decision 78): the page offers it and sends <c>skip-waiting</c>.
+    /// starts with an empty cache and the old ones are deleted when the new worker takes over. A new worker takes over at once and asks nobody (decision 742): the pages are never kept and the files
+    /// are under the build id, so the next page load shows the new version by itself.
     /// </summary>
     public static string PagesWorker(AppInfo info, string buildId)
     {
@@ -195,10 +196,9 @@ internal static class Pwa
             const PRECACHE = {{Js(["/offline.html", .. PagesOfflineFiles(buildId)])}};
 
             self.addEventListener('install', (e) => {
-              e.waitUntil(caches.open(CACHE).then((c) => Promise.all(PRECACHE.map((p) => c.add(new Request(p, { cache: 'reload' })).catch(() => {})))));
+              // a new worker takes over at once (decision 742): it never holds an old version and asks nobody; the page the person is on is not reloaded, the next page load is the new version
+              e.waitUntil(caches.open(CACHE).then((c) => Promise.all(PRECACHE.map((p) => c.add(new Request(p, { cache: 'reload' })).catch(() => {})))).then(() => self.skipWaiting()));
             });
-            // a new worker waits until the person agrees (the page offers "new version" and sends this message)
-            self.addEventListener('message', (e) => { if (e.data === 'skip-waiting') self.skipWaiting(); });
             self.addEventListener('activate', (e) => {
               e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
             });

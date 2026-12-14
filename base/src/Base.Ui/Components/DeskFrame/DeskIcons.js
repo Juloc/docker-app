@@ -1,12 +1,15 @@
 // The icons on the wall of the desktop (decision 506) get ONE shared menu (decision 554): the page carries a single <b-context class="d-icon-menu"> (Open, Pin or Unpin, Into a folder, New folder, Remove from desk) and this script opens it for the
 // icon under the pointer: a right click, Shift+F10 or the menu key on a focused icon, a long press (touch). Before it opens, the id of the icon goes into the hidden fields of the menu's forms; every line is a post to the desk page like the
 // menus of the grids (ChangeDesk), so the server decides what is kept. The script also makes a folder when an icon is dragged onto another icon or onto a folder, and "New folder" picks the icon up for the next click.
-// No markup is made from text (SEC-05): the names come from the page and are set with textContent only. Without this script the icons stay plain links and the menu stays hidden.
+// An icon can also be dragged to any free cell of the wall's grid (decision 737, cells of 96 px from the top left of the icons; a drop on another icon is still a folder) and moved a cell with Alt+Shift+an arrow; the cells are kept per device
+// (ChangeDesk kind icons) and written as classes (ic-c and ic-r), so the page shows them without script too. No markup is made from text (SEC-05): the names come from the page and are set with textContent only. Without this script the icons stay plain links and the menu stays hidden.
 import { openMenuAt } from './menu-at.js';
 
 const LONG_PRESS = 500;
 const SLOP = 8;
 const TILE = '.d-icons .tl';
+const CELL = 96;                // px from one cell to the next (an icon is 92 px and the gap 4)
+const COLS = 32, ROWS = 24;     // the grid the server accepts (DeskRules.IconCols, IconRows)
 
 // <b-icons></b-icons> stands after the wall's icons and their menu; it carries the script (no shadow DOM) and is the only mark of it in the page
 function start() {
@@ -66,6 +69,69 @@ if (icons && box && desk) {
     openMenuAt(details(), x, y);
   };
 
+  // ---- the cells of the wall ----
+
+  // the grid as it is on this screen: where cell 0,0 is and how many cells fit (the widgets keep their own room on the right)
+  const grid = () => {
+    const r = icons.getBoundingClientRect();
+    const right = desk.querySelector('.d-widgets')?.getBoundingClientRect().left ?? desk.getBoundingClientRect().right;
+    return { x: r.left, y: r.top, cols: Math.max(1, Math.min(COLS, Math.floor((right - r.left + 4) / CELL))), rows: Math.max(1, Math.min(ROWS, Math.floor((r.height + 4) / CELL))) };
+  };
+  const cellOfTile = (tile) => { const g = grid(), r = tile.getBoundingClientRect(); return { col: Math.round((r.left - g.x) / CELL), row: Math.round((r.top - g.y) / CELL) }; };
+  const occupied = (col, row, except) => [...icons.querySelectorAll(TILE)].some((t) => { if (t === except) return false; const c = cellOfTile(t); return c.col === col && c.row === row; });
+  const cellAt = (x, y) => {
+    const g = grid(), col = Math.floor((x - g.x) / CELL), row = Math.floor((y - g.y) / CELL);
+    return col >= 0 && row >= 0 && col < g.cols && row < g.rows ? { col, row } : null;
+  };
+  const isPlaced = (t) => [...t.classList].some((c) => /^ic-c\d+$/.test(c));
+
+  // an icon in a cell: its classes change at once, the cells of every placed icon are kept (a failed save shows the page as the server has it)
+  const put = async (tile, col, row) => {
+    for (const c of [...tile.classList]) if (/^ic-[cr]\d+$/.test(c)) tile.classList.remove(c);
+    tile.classList.add(`ic-c${col}`, `ic-r${row}`);
+    const url = desk.dataset.save;
+    if (!url) return;
+    const list = [...icons.querySelectorAll('a.tl[data-app]')].filter(isPlaced).map((t) => { const c = cellOfTile(t); return { app: t.dataset.app, col: c.col, row: c.row }; });
+    try {
+      const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Base': '1' }, body: JSON.stringify({ kind: 'icons', icons: list }) });
+      if (!r.ok) location.reload();
+    } catch { location.reload(); }
+  };
+
+  let marker = null;      // the cell a dragged icon would drop into
+  const showCell = (cell) => {
+    if (!cell) { marker?.remove(); marker = null; return; }
+    if (!marker) { marker = document.createElement('div'); marker.className = 'd-cell'; desk.append(marker); }
+    const g = grid(), d = desk.getBoundingClientRect();
+    marker.style.left = (g.x - d.left + cell.col * CELL) + 'px';
+    marker.style.top = (g.y - d.top + cell.row * CELL) + 'px';
+    marker.style.width = marker.style.height = '92px';
+  };
+  // the cell under a drag: empty, on the wall (not over a window, the dock, the widgets or a panel)
+  const freeCell = (e) => {
+    if (!dragged || e.target.closest?.(`${TILE}, .d-win, .d-dock, .d-widgets, .d-bar, [popover]`)) return null;
+    const cell = cellAt(e.clientX, e.clientY);
+    return cell && !occupied(cell.col, cell.row, dragged) ? cell : null;
+  };
+  // a dragged icon is always taken by the wall: a drop that nobody handles would make the browser open the icon's link (it navigates to a dragged link)
+  desk.addEventListener('dragover', (e) => {
+    if (!dragged || e.target.closest?.(TILE)) return;
+    const cell = freeCell(e);
+    showCell(cell);
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = cell ? 'move' : 'none';
+  });
+  desk.addEventListener('drop', (e) => {
+    if (!dragged || e.target.closest?.(TILE)) return;
+    e.preventDefault();
+    const cell = freeCell(e);
+    showCell(null);
+    if (!cell) return;
+    const tile = dragged;
+    dragged = null;
+    put(tile, cell.col, cell.row);
+  });
+
   // ---- the ways to open it ----
 
   icons.addEventListener('contextmenu', (e) => {
@@ -79,6 +145,14 @@ if (icons && box && desk) {
   icons.addEventListener('keydown', (e) => {
     const tile = e.target.closest(TILE);
     if (e.key === 'Escape' && pick) { pick = null; icons.querySelector('.pick')?.classList.remove('pick'); return; }
+    if (tile?.dataset.app && e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.key.startsWith('Arrow')) {
+      const at = cellOfTile(tile);
+      const to = { col: at.col + (e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0), row: at.row + (e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0) };
+      e.preventDefault();
+      e.stopPropagation();
+      if (to.col >= 0 && to.row >= 0 && to.col < grid().cols && to.row < grid().rows && !occupied(to.col, to.row, tile)) put(tile, to.col, to.row);
+      return;
+    }
     if (!tile || !(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
     e.preventDefault();
     e.stopPropagation();
@@ -192,7 +266,7 @@ if (icons && box && desk) {
     dragged = null;
     combine(id, tile);
   });
-  icons.addEventListener('dragend', () => { dragged = null; icons.querySelector('.drop-on')?.classList.remove('drop-on'); });
+  icons.addEventListener('dragend', () => { dragged = null; showCell(null); icons.querySelector('.drop-on')?.classList.remove('drop-on'); });
 }
 }
 

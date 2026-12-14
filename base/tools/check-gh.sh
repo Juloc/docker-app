@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The quick check on GitHub (TEST-03): pushes the branch, waits for the run of the workflow "tests" (base) or "build" (app) and says green or red.
+# The full check on GitHub before a merge into dev (TEST-03, decision 730): pushes the branch, starts the workflow "tests" (base) or "build" (app) for it
+# with `gh workflow run --ref <branch>`, waits for that run and says green or red. While working, run the build and the tests of what you change locally.
 # For a public repository only (its runners are free and run in parallel); a private one uses the local queue (devq) with tools/check.sh.
 #
 #   tools/check-gh.sh                  in the base repository
@@ -31,14 +32,18 @@ start=$SECONDS
 git push -u origin HEAD >"$logs/gh-push.log" 2>&1 || { tail -n 5 "$logs/gh-push.log" >&2; die "git push failed"; }
 sha="$(git rev-parse HEAD)"
 
-# the run of the tests (base) or build (app) workflow for this commit: GitHub needs a few seconds to start it
+# start the workflow for this branch: tests in the base, build in an app (a push to a work branch starts nothing, decision 730)
+workflow=build; [ -f .github/workflows/tests.yml ] && workflow=tests
+gh workflow run "$workflow" --ref "$branch" >"$logs/gh-start.log" 2>&1 || { tail -n 5 "$logs/gh-start.log" >&2; die "gh workflow run $workflow failed"; }
+
+# the run just started for this commit: GitHub needs a few seconds to list it
 id=""
 for _ in $(seq 1 18); do
-  id="$(gh run list --commit "$sha" --json databaseId,workflowName --jq '[.[] | select(.workflowName == "tests" or .workflowName == "build")][0].databaseId // empty' 2>/dev/null)"
+  id="$(gh run list --workflow "$workflow" --branch "$branch" --event workflow_dispatch --json databaseId,headSha --jq "[.[] | select(.headSha == \"$sha\")][0].databaseId // empty" 2>/dev/null)"
   [ -z "$id" ] || break
   sleep 10
 done
-[ -n "$id" ] || die "no run of the workflow tests or build for $sha within 3 minutes"
+[ -n "$id" ] || die "no run of the workflow $workflow for $sha within 3 minutes"
 
 log="$logs/gh-$id.log"
 url="$(gh run view "$id" --json url --jq .url)"

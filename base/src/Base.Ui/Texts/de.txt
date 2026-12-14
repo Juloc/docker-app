@@ -117,8 +117,6 @@ table.shown = {n} angezeigt
 number.strip = Zahlen
 
 # die installierbare App (1.0 Schritt 6a): das Angebot, dass eine neue Version bereitsteht, im Modul, das den Worker anmeldet
-pwa.update = Eine neue Version ist bereit.
-pwa.update_now = Aktualisieren
 
 # a page that moves on by itself (GoOn)
 goon.title = Einen Moment
@@ -419,6 +417,16 @@ desk.app_menu = App-Menü
 desk.window_menu = Fenstermenü
 desk.minimize = Minimieren
 desk.maximize = Maximieren oder wiederherstellen
+desk.snap_layouts = Fensteranordnung
+desk.zone_left = Linke Hälfte
+desk.zone_right = Rechte Hälfte
+desk.zone_tl = Viertel oben links
+desk.zone_tr = Viertel oben rechts
+desk.zone_bl = Viertel unten links
+desk.zone_br = Viertel unten rechts
+desk.zone_third1 = Linkes Drittel
+desk.zone_third2 = Mittleres Drittel
+desk.zone_third3 = Rechtes Drittel
 desk.open = Öffnen
 desk.pin = An das Dock heften
 desk.unpin = Von der Taskleiste lösen
@@ -497,3 +505,10 @@ jobpanel.progress = Fortschritt
 jobpanel.meter = {value} von {max}
 jobpanel.leave = Du kannst die Seite offen lassen oder später wiederkommen: der Vorgang läuft weiter.
 job.step.starting = Wird gestartet
+wakeask.word = {text}
+wakeask.close = Schließen
+wakeask.refresh = Aktualisieren
+wakeask.progress = Aufwecken
+wakeask.steps = Schritte des Aufweckens
+wakeask.meter = {value} s von etwa {max} s
+wakeask.error = Es ist nicht aufgewacht. Versuch es später noch einmal.

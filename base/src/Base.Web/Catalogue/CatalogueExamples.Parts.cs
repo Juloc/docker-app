@@ -182,6 +182,40 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Parts with script", "Post and swap", "A form that posts in the background and swaps named parts of the page in place (decision 731). Name the parts with SwapParts on a Form or a TickButton and mark them with SwapPart (a name in data-swap that the server writes, the same on every load). With script a submit posts the same body (the form token stays in it), follows the redirect, replaces each part the answer and the page both carry, keeps the scroll place and the focus, shows the toast the answer carries (its Undo swaps too), takes over the menu's counts and says the toast in a polite live region. On a fault it sends the form the plain way, or opens the page the post led to; it never posts twice. Without script it is a plain form that posts and leads back (PAGE-01). Press the button: the count changes, the page does not reload.", typeof(Swap), typeof(SwapPart))]
+    private static IComponent SwapExample()
+    {
+        // show
+        string[] parts = ["catalog-clock"];
+        return new El(Tag.Div,
+            new SwapPart("catalog-clock", new ClockDemo()),
+            new Form(Catalogue.Here("hint=counts"), new Button("catalog.swap.refresh", ButtonKind.Tonal)) { SwapParts = parts, Layout = "" },
+            new TickButton(Here, done: false, "catalog.swap.tick") { SwapParts = parts }).Class("stack");
+        // end
+    }
+
+    [Example("Dialogs", "Bottom sheet", "A sheet over its page that a link opens by the address (decision 732). The link is a plain a href=\"#id\" (BottomSheet.Opener(id), or an AddBar): the sheet shows by :target, the scrim is a link back to #, the page behind is locked. On a phone the card rises from the bottom edge over the pill, with room for the safe area; from 600 px it is a centred card like a dialog. Works without script; with script Escape closes it, the focus goes into it and back to the link, the scroll place stays, and a Swap form inside it closes it after a good post. Put the sheet outside the parts a form swaps.", typeof(BottomSheet))]
+    private static IComponent BottomSheetExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new LinkButton(BottomSheet.Opener("catalog-sheet"), "catalog.sheet.open", ButtonKind.Tonal),
+            new BottomSheet("catalog-sheet", "catalog.sheet.title",
+                new Form(Here, new Button("catalog.sheet.send", ButtonKind.Primary)) { Layout = "" })).Class("stack");
+        // end
+    }
+
+    [Example("Actions", "Add bar", "One wide link with a round plus and a label that opens a BottomSheet (Todo's add bar): fixed above the floating pill on a phone with room kept under the page for it, a plain bar in the page on a wide window. It writes only the link, so write the BottomSheet of the same id beside it. Here it stands in the flow so the catalogue stays readable.", typeof(AddBar))]
+    private static IComponent AddBarExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new AddBar("catalog-add", "catalog.addbar.label"),
+            new BottomSheet("catalog-add", "catalog.addbar.label",
+                new Form(Here, new Button("catalog.sheet.send", ButtonKind.Primary)) { Layout = "" })).Class("stack");
+        // end
+    }
+
     // ---- Forms ----
 
     [Example("Lists", "Span chooser", "A span counted back from now (24 h, 7 d, 30 d, 90 d, 1 y, all) as links in the address, beside the period stepper which steps through calendar periods. A page may offer a subset (Spans) and the calendar day of the person's zone (Today). BackSpans reads the address back, also against the subset, and says where the span starts.", typeof(SpanChooser), typeof(BackSpans))]
@@ -291,5 +325,16 @@ internal sealed class TickRowsDemo : IComponent
     {
         foreach (var title in (string[])["Write the report", "Call back"])
             TickButton.Write(ref h, Catalogue.Here(), done: false, "catalog.p7a.tick.named", labelValues: [("title", title)]);
+    }
+}
+
+/// <summary>The part of the swap demo: how many times the server has written it, so a swap can be seen without a reload.</summary>
+internal sealed class ClockDemo : IComponent
+{
+    private static int _writes;
+
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.P); h.Class("muted"u8); h.T("catalog.swap.written", ("count", Interlocked.Increment(ref _writes))); h.Close(Tag.P);
     }
 }
