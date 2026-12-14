@@ -345,7 +345,9 @@ public class InstallTests(SharedServer server)
         rig.Compose.Creates("up", 1, App, "web", ImageRef);
         var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
         Assert.Null(error);
-        return (await rig.DoneAsync(id!)).Outcome!;
+        var view = await rig.DoneAsync(id!);
+        // the outcome with its steps, so a surprise says which step ended it and why
+        return view.Outcome == "unsafe_compose" || view.Outcome == "ok_no_address" ? view.Outcome : view.Outcome + " [" + string.Join("; ", view.Steps.Select(s => s.Key + "=" + s.State + ":" + s.Detail)) + "]";
     }
 
     [Fact]
