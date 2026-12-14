@@ -471,6 +471,7 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .ab .icon { width: 16px; height: 16px; }
 .ab:hover { background: var(--surface-3); color: var(--text); }
 .ab.off { opacity: 0.28; cursor: not-allowed; }
+.btn.off { opacity: 0.4; cursor: not-allowed; }
 .ab.gap { cursor: default; }
 .ab.gap:hover { background: none; }
 .stk-up.hi .ab { background: var(--warn-soft); color: var(--on-warn-soft); }

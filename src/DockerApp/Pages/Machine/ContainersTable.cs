@@ -114,25 +114,29 @@ public static class ContainersTable
     private static void Slots(ref Html h, ContainerLine l, bool canWrite, string here, Func<ContainerLine, (StackLine Line, StackKid Kid)?> kid)
     {
         var id = Id(l);
+        // the actions come from the one rule of the stacks list (StackRules.KidActions, MUI-3): what it offers is a button, what it greys is shown greyed with its reason, what it lacks is an empty place.
+        // Edit and Remove are not part of that rule and stay with the container's own gate (CanAct).
+        var found = kid(l);
+        var acts = found is { } f ? StackRules.KidActions(f.Line, f.Kid, canWrite) : [];
+        ActionSlot? Of(params RowAct[] any) => acts.FirstOrDefault(a => any.Contains(a.Act));
         var canAct = canWrite && l.CanAct;
-        var running = l.Row.Running;
         RowAction.Link(ref h, "/go/", id, "/logs", "container.tab_logs", "list");
-        if (canAct && l.Row.State == "running") RowAction.Link(ref h, "/go/", id, "/terminal", "container.tab_terminal", "monitor"); else RowAction.Gap(ref h);
+        if (Of(RowAct.Terminal) is not null) RowAction.Link(ref h, "/go/", id, "/terminal", "container.tab_terminal", "monitor"); else RowAction.Gap(ref h);
         RowAction.Gap(ref h);                                                                                  // Files: does not exist yet
         RowAction.Link(ref h, "/go/", id, "/page", "row.open", Ic.Eye);
         if (canAct && l.Adopted) RowAction.Link(ref h, "/go/", id, "/edit", "stack.tab_edit", "edit"); else RowAction.Gap(ref h);
-        if (canAct && running) RowAction.Link(ref h, "/go/", id, "/restart", "act.restart", Ic.Refresh); else RowAction.Gap(ref h);
-        // Pause (decision 88): a running container is paused after a question, a paused one goes on with one click; the place is empty for a stopped one
-        if (canAct && l.Row.State == "running") RowAction.Link(ref h, "/go/", id, "/pause", "act.pause", "pause");
-        else if (canAct && l.Row.State == "paused") RowAction.Post(ref h, "/go/", id, "/unpause", "act.unpause", "play", RowKind.Quiet, "do", "unpause", here);
+        if (Of(RowAct.Restart) is { } restart) { if (restart.Mode == ActMode.Disabled) StacksMarkup.Off(ref h, restart, true); else RowAction.Link(ref h, "/go/", id, "/restart", "act.restart", Ic.Refresh); } else RowAction.Gap(ref h);
+        // Pause: a running container is paused (or greyed with its reason), a paused one goes on with one click; the place is empty for a stopped one
+        if (Of(RowAct.Pause) is { } pause) { if (pause.Mode == ActMode.Disabled) StacksMarkup.Off(ref h, pause, true); else RowAction.Link(ref h, "/go/", id, "/pause", "act.pause", "pause"); }
+        else if (Of(RowAct.Resume) is not null) RowAction.Post(ref h, "/go/", id, "/unpause", "act.unpause", "play", RowKind.Quiet, "do", "unpause", here);
         else RowAction.Gap(ref h);
-        if (!canAct) RowAction.Gap(ref h);
-        else if (running) RowAction.Link(ref h, "/go/", id, "/stop", "act.stop", "power", RowKind.Quiet);
-        else RowAction.Post(ref h, "/go/", id, "/start", "act.start", "bolt", RowKind.Quiet, "do", "start", here);
+        if (Of(RowAct.Stop) is { } stop) { if (stop.Mode == ActMode.Disabled) StacksMarkup.Off(ref h, stop, true); else RowAction.Link(ref h, "/go/", id, "/stop", "act.stop", "power", RowKind.Quiet); }
+        else if (Of(RowAct.Start) is not null) RowAction.Post(ref h, "/go/", id, "/start", "act.start", "bolt", RowKind.Quiet, "do", "start", here);
+        else RowAction.Gap(ref h);
         if (canAct) RowAction.Link(ref h, "/go/", id, "/remove", "act.remove", Ic.Trash, RowKind.Danger); else RowAction.Gap(ref h);
         // the "..." is the base's row menu with every action of the container, the same list as in the stacks list (C12): next to its button on a wide screen, a sheet from below on a phone (the base's own look inside its explorer table);
         // a question opens as a dialog. The core's stop still asks first (the same rules as the stacks list).
-        if (kid(l) is { } found) StacksMarkup.RowMenu(ref h, found.Line, found.Kid, here, StackRules.KidActions(found.Line, found.Kid, canWrite), "t-more row-more cl-sheet");
+        if (found is { } shown) StacksMarkup.RowMenu(ref h, shown.Line, shown.Kid, here, acts, "t-more row-more cl-sheet");
     }
 
     public static Table<ContainerLine> Build(ContainersView v, bool canWrite, IComponent empty, string host, IComponent head, IComponent foot, TableSort sort, string here, Func<ContainerLine, (StackLine Line, StackKid Kid)?> kid) =>

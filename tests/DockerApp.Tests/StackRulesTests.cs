@@ -133,6 +133,28 @@ public class StackRulesTests
         Assert.Equal([RowAct.Logs, RowAct.Inspect], StackRules.KidActions(stack, Kid("web"), false).Select(a => a.Act));
     }
 
+    [Fact]
+    public void A_core_kid_a_loose_kid_and_a_sibling_of_the_own_stack_get_the_one_rule_of_the_list()
+    {
+        // a core container: Terminal, Restart, Pause and a Stop that asks (the question page)
+        var core = StackRules.KidActions(Line("caddy", "core", prot: true), Kid("caddy"), true);
+        Assert.Equal([RowAct.Logs, RowAct.Terminal, RowAct.Restart, RowAct.Stop, RowAct.Pause, RowAct.Inspect], core.Select(a => a.Act));
+        Assert.Equal([ActMode.Link, ActMode.Link, ActMode.Post, ActMode.Question, ActMode.Post, ActMode.Link], core.Select(a => a.Mode));
+        // a loose container of the family (stack apps): the same, Stop is the button itself
+        var loose = StackRules.KidActions(Line(StackMath.Apps, "family"), Kid("todo"), true);
+        Assert.Equal([RowAct.Logs, RowAct.Terminal, RowAct.Restart, RowAct.Stop, RowAct.Pause, RowAct.Inspect], loose.Select(a => a.Act));
+        Assert.Equal(ActMode.Post, Of(loose, RowAct.Stop).Mode);
+        Assert.Equal(ActMode.Post, Of(loose, RowAct.Pause).Mode);
+        // a second container of the app's own project counts as own: Stop and Pause greyed with the reason, Restart and Terminal stay
+        var view = new StackView("docker-app", [Box("docker-app-app-1"), Box("docker-app-worker-1")]);
+        var line = OverviewBuild.Line(view, LoadView.NotRead, [], new HashSet<string> { "docker-app" }, new HashSet<string> { "docker-app-app-1", "docker-app" });
+        var sibling = StackRules.KidActions(line, line.Kids!.Single(k => k.Row.Name == "docker-app-worker-1"), true);
+        Assert.Equal(new ActionSlot(RowAct.Stop, ActMode.Disabled, "sk.why.own"), Of(sibling, RowAct.Stop));
+        Assert.Equal(new ActionSlot(RowAct.Pause, ActMode.Disabled, "sk.why.own"), Of(sibling, RowAct.Pause));
+        Assert.Equal(ActMode.Post, Of(sibling, RowAct.Restart).Mode);
+        Assert.Contains(sibling, a => a.Act == RowAct.Terminal);
+    }
+
     [Theory]
     [InlineData(0, 0)]
     [InlineData(0.01, 1)]

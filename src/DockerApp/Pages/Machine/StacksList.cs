@@ -136,6 +136,16 @@ public static class StacksMarkup
         h.Close(Tag.Form);
     }
 
+    /// <summary>A greyed button with its reason as the title, for a container's page and its fixed slots (the same look as the stacks list: shown, not possible, and why). <paramref name="slot"/> is the small icon of a table row, else a button with its words.</summary>
+    public static void Off(ref Html h, ActionSlot a, bool slot)
+    {
+        var look = LookOf(a.Act);
+        h.Open(Tag.Span); h.Class("btn"); if (slot) { h.Class("sm"); h.Class("icon-only"); } h.Class("quiet"); h.Class("off");
+        h.Set(Attr.Role, "button"); h.Set(AriaDisabled, "true"); h.AttrT(Attr.Title, a.Reason ?? look.Label); h.AttrT(Attr.AriaLabel, look.Label);
+        Icn(ref h, look.Icon); if (!slot) { h.Open(Tag.Span); h.T(look.Label); h.Close(Tag.Span); }
+        h.Close(Tag.Span);
+    }
+
     private static void Gap(ref Html h) { h.Open(Tag.Span); h.Class("ab"); h.Class("gap"); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span); }
 
     /// <summary>

@@ -21,7 +21,7 @@ public static class OverviewBuild
         var isOwn = stack.Name != StackMath.Apps && own is not null && own.Contains(stack.Name);
         var sum = load.Sum(stack.Name, stack.Containers.Select(c => c.Name));
         var newer = stack.Containers.Select(c => c.Catalog).FirstOrDefault(c => c.Kind == CatalogKind.Newer)?.Latest;
-        var kids = stack.Containers.Select(c => { var l = load.Containers.GetValueOrDefault(c.Name); return new StackKid(c, Attention.TagOf(c), l, l is null ? 0 : StackMath.CpuShare(l, load.Host), StackHints.OfContainer(c), own is not null && own.Contains(c.Name)); }).ToList();
+        var kids = stack.Containers.Select(c => { var l = load.Containers.GetValueOrDefault(c.Name); return new StackKid(c, Attention.TagOf(c), l, l is null ? 0 : StackMath.CpuShare(l, load.Host), StackHints.OfContainer(c), isOwn || own is not null && own.Contains(c.Name)); }).ToList();
         return new StackLine(stack.Name, kind, Attention.TagOf(stack), stack.Containers.Count(c => c.Running), stack.Containers.Count, StackMath.CpuShare(sum, load.Host), sum.MemUsed, newer, row?.Address, row is not null, covered, kids,
             StackHints.OfStack(stack, newer is not null, row is not null, covered), isOwn, FootOf(stack.Name, row, storage),
             TakeIn: !isOwn && stack.Name != StackMath.Apps && kind != "family" && installable is not null && installable.Contains(stack.Name));

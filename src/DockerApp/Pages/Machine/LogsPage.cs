@@ -44,7 +44,7 @@ internal sealed class ZonedLog(LogsView logs, string? stream, string? download) 
 /// container that needs a look, else the first one that runs.
 /// </summary>
 [Page("/logs", "docker.read", MaxBody = 4096)]
-public sealed class LogsPage(ReadContainers list, ReadLogs readLogs, ReadMergedLogs readMerged) : Page
+public sealed class LogsPage(ReadContainers list, ReadLogs readLogs, ReadMergedLogs readMerged, StackHeads heads) : Page
 {
     private ContainersView _view = ContainersView.NotRead;
     private List<ContainerLine> _chosen = [];
@@ -100,8 +100,8 @@ public sealed class LogsPage(ReadContainers list, ReadLogs readLogs, ReadMergedL
             var one = _chosen[0];
             var name = one.Row.Name;
             links.Add(new LinkButton("/containers/" + name, "logs.open", ButtonKind.Quiet) { IconName = "list" });
-            // the terminal beside the log (owner's decision): for a person who may write, on a container that runs and may be acted on
-            if (_canWrite && one.CanAct && one.Row.Running) links.Add(new LinkButton("/containers/" + name + "/terminal", "container.tab_terminal", ButtonKind.Quiet) { IconName = "monitor" });
+            // the terminal beside the log (owner's decision): where the stacks list offers it (the one rule, MUI-3)
+            if (heads.Of(one.Stack, null, null) is { } stack && stack.Kids?.FirstOrDefault(k => k.Row.Name == name) is { } kid && StackRules.KidActions(stack, kid, _canWrite).Any(a => a.Act == RowAct.Terminal)) links.Add(new LinkButton("/containers/" + name + "/terminal", "container.tab_terminal", ButtonKind.Quiet) { IconName = "monitor" });
         }
         page.Add(new El(Tag.Div, Chooser(), new El(Tag.Div, [.. links]).Class("dk-logs-links")).Class("dk-logs-head"));
         if (_chosen.Count == 1) { page.Add(LogBodies.Box(_chosen[0].Row.Name, _logs, _canWrite)); return; }

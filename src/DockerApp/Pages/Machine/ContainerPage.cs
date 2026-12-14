@@ -12,12 +12,13 @@ namespace DockerApp.Machine;
 /// a stop, a pause and a restart are asked once on the page of their own (<see cref="ContainerConfirmPage"/>, DECISIONS 67). One service reads the page.
 /// </summary>
 [Page("/containers/{name}", "docker.read", MaxBody = 4096)]
-public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
+public sealed class ContainerPage(ReadContainer read, StartAction start, StackHeads heads) : Page
 {
     private ContainerPageView? _view;
     private bool _canWrite;
     private string _name = "";
     private bool _fromStack;
+    private IReadOnlyList<ActionSlot> _acts = [];
 
     public override async ValueTask Load(PageContext c)
     {
@@ -29,6 +30,8 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
         var result = await c.Run(read, new ContainerIn(_name, "settings", null, _canWrite));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
+        // the actions are the one rule of the stacks list (MUI-3): the kid comes from the stack's line, as in the lists
+        if (heads.Of(_view.Stack, null, null) is { } stack && stack.Kids?.FirstOrDefault(k => k.Row.Name == _name) is { } kid) _acts = StackRules.KidActions(stack, kid, _canWrite);
     }
 
     /// <summary>The button is the confirmation (base decisions 465, 466): start, stop, restart, pause and resume are posted from here and start the action. Only the guard's question for a core container's stop leads to the question page.</summary>
@@ -40,6 +43,17 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
         var result = await c.Run(start, new StartActionInput("container", verb, name));
         if (!result.Ok && result.Error!.Code == "confirm_core") return PageResult.Redirect("/containers/" + Uri.EscapeDataString(name) + "/confirm/" + verb);
         return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
+    }
+
+    private ActionSlot? Slot(RowAct act) => _acts.FirstOrDefault(a => a.Act == act);
+
+    /// <summary>The button of an action the rule offers: the post that does it, the link to the question for a core container's stop, or the greyed one with its reason; nothing when the rule does not offer it.</summary>
+    private void Add(List<IComponent> pill, RowAct act, string verb, string label, string icon, ButtonKind kind)
+    {
+        if (Slot(act) is not { } slot) return;
+        if (slot.Mode == ActMode.Disabled) pill.Add(new Raw((ref Html h) => StacksMarkup.Off(ref h, slot, false)));
+        else if (slot.Mode == ActMode.Question) pill.Add(new LinkButton("/containers/" + _name + "/confirm/" + verb, label, ButtonKind.Quiet) { IconName = icon, Dialog = true });
+        else pill.Add(new PostButton("/containers/" + _name, label) { Kind = kind, Mini = false, IconName = icon, Fields = [("do", verb)] });
     }
 
     /// <summary>A button of the pill that does it at once (the button is the confirmation, base decisions 465, 466).</summary>
@@ -59,7 +73,7 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
             new("/containers/" + _name + (_fromStack ? ContainerBodies.FromStack : ""), "container.tab_settings", Current: true),
         };
         // the terminal is a workspace page of its own (decision 77): offered for a running container that may be acted on, to a person who may write
-        if (_canWrite && v.CanAct && v.Row.State == "running") tabs.Insert(1, new("/containers/" + _name + "/terminal", "container.tab_terminal"));
+        if (Slot(RowAct.Terminal) is not null) tabs.Insert(1, new("/containers/" + _name + "/terminal", "container.tab_terminal"));
         page.Add(new Tabs("container.tabs", [.. tabs]) { Small = true });
         var facts = new LiveRegion(LiveNames.RegionContainer, ContainerFactsPart.Address(_name), LiveNames.StreamMachine, ContainerBodies.Facts(v));
         var load = new LiveRegion(LiveNames.RegionContainerLoad, ContainerFactsPart.Address(_name, main: true), LiveNames.StreamMachine, ContainerBodies.LoadTab(v));
@@ -67,12 +81,15 @@ public sealed class ContainerPage(ReadContainer read, StartAction start) : Page
         // the facts come first on a phone and stand at the right on a computer (dk-first)
         page.Add(new El(Tag.Div, main, new El(Tag.Div, facts).Class("stack").Class("dk-first")).Class("dk-grid"));
         // the actions are the pill (UI-25), the one that fits what the container does now first: a running one is restarted or stopped, a stopped one is started or removed
-        if (_canWrite && v.CanAct)
-            page.Add(new ActionBar(null, null, v.Row.State == "paused"
-                ? [new PostButton("/containers/" + _name, "act.unpause") { Kind = ButtonKind.Primary, Mini = false, IconName = "play", Fields = [("do", "unpause")] }, Post("stop", "act.stop", "power", ButtonKind.Quiet)]
-                : v.Row.Running
-                ? [Post("restart", "act.restart", "refresh", ButtonKind.Primary), Post("pause", "act.pause", "pause", ButtonKind.Quiet), Post("stop", "act.stop", "power", ButtonKind.Quiet)]
-                : [new PostButton("/containers/" + _name, "act.start") { Kind = ButtonKind.Primary, Mini = false, IconName = "bolt", Fields = [("do", "start")] }, new LinkButton("/containers/" + _name + "/confirm/remove", "act.remove", ButtonKind.QuietDanger) { IconName = "trash", Dialog = true }]) { Pill = true, InHeadWide = true });
+        var pill = new List<IComponent>();
+        if (v.Row.State == "paused") { Add(pill, RowAct.Resume, "unpause", "act.unpause", "play", ButtonKind.Primary); Add(pill, RowAct.Stop, "stop", "act.stop", "power", ButtonKind.Quiet); }
+        else if (v.Row.Running) { Add(pill, RowAct.Restart, "restart", "act.restart", "refresh", ButtonKind.Primary); Add(pill, RowAct.Pause, "pause", "act.pause", "pause", ButtonKind.Quiet); Add(pill, RowAct.Stop, "stop", "act.stop", "power", ButtonKind.Quiet); }
+        else
+        {
+            Add(pill, RowAct.Start, "start", "act.start", "bolt", ButtonKind.Primary);
+            if (_canWrite && v.CanAct) pill.Add(new LinkButton("/containers/" + _name + "/confirm/remove", "act.remove", ButtonKind.QuietDanger) { IconName = "trash", Dialog = true });       // removing is not part of the stacks list's rule: it keeps its own gate
+        }
+        if (pill.Count > 0) page.Add(new ActionBar(null, null, [.. pill]) { Pill = true, InHeadWide = true });
     }
 }
 

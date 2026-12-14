@@ -48,6 +48,51 @@ public partial class ContainerPageTests
     }
 
     [Fact]
+    public async Task A_core_a_loose_and_a_sibling_container_get_the_actions_of_the_stacks_list_on_their_pages_and_in_the_list()
+    {
+        await using var engine = new FakeEngine();
+        var loose = engine.AddLoose("todo-app", "todo");
+        var sibling = engine.AddProject("docker-app", "worker", "running");
+        await using var kit = await StartAsync(engine);
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await LookAsync(kit);
+
+        // a core container: Restart and Pause post, Stop leads to the question, Terminal is a tab (MUI-3)
+        var (core, coreResponse) = await GetAsync(kit, "/containers/caddy-caddy-1", owner.Token);
+        Assert.Equal(HttpStatusCode.OK, coreResponse.StatusCode);
+        Assert.Contains("name=\"do\" value=\"restart\"", core);
+        Assert.Matches(@"href=""/containers/caddy-caddy-1/confirm/stop""", core);
+        Assert.DoesNotContain("name=\"do\" value=\"stop\"", core);                                  // the question comes first, not a post
+        Assert.Contains("href=\"/containers/caddy-caddy-1/terminal\"", core);
+
+        // a loose container of the family: all of them, Stop is the button itself
+        var (one, oneResponse) = await GetAsync(kit, "/containers/" + loose, owner.Token);
+        Assert.Equal(HttpStatusCode.OK, oneResponse.StatusCode);
+        Assert.Contains("name=\"do\" value=\"restart\"", one);
+        Assert.Contains("name=\"do\" value=\"pause\"", one);
+        Assert.Contains("name=\"do\" value=\"stop\"", one);
+        Assert.Contains("href=\"/containers/" + loose + "/terminal\"", one);
+        var (logs, _) = await GetAsync(kit, "/logs?c=caddy-caddy-1", owner.Token);
+        Assert.Contains("href=\"/containers/caddy-caddy-1/terminal\"", logs);
+        Assert.Contains("href=\"/containers/" + loose + "/terminal\"", (await GetAsync(kit, "/logs?c=" + loose, owner.Token)).Html);                         // the logs page offers the terminal where the list does
+
+        // a second container of the app's own project: Stop and Pause greyed with the reason, Restart stays
+        var (sib, _) = await GetAsync(kit, "/containers/" + sibling, owner.Token);
+        Assert.Contains("name=\"do\" value=\"restart\"", sib);
+        Assert.DoesNotContain("name=\"do\" value=\"stop\"", sib);
+        Assert.DoesNotContain("name=\"do\" value=\"pause\"", sib);
+        Assert.Contains("aria-disabled=\"true\"", sib);
+        var (list, _) = await GetAsync(kit, "/containers", owner.Token);
+        string Row(string name) { var i = list.IndexOf(">" + name + "<", StringComparison.Ordinal); var end = list.IndexOf("</tr>", i, StringComparison.Ordinal); return list[i..end]; }
+        Assert.Contains("aria-disabled=\"true\"", Row(sibling));
+        Assert.DoesNotMatch(@"/go/[0-9a-f-]+/(stop|pause)""", Row(sibling));
+        Assert.Matches(@"/go/[0-9a-f-]+/restart""", Row(sibling));
+        Assert.Matches(@"/go/[0-9a-f-]+/stop""", Row("caddy-caddy-1"));                              // the core's stop is a place in the row now (it leads to the question)
+        Assert.Matches(@"/go/[0-9a-f-]+/terminal""", Row("caddy-caddy-1"));
+        Assert.Matches(@"/go/[0-9a-f-]+/stop""", Row(loose));
+    }
+
+    [Fact]
     public async Task The_four_pages_and_every_tab_keep_their_budgets_and_show_what_runs()
     {
         await using var engine = new FakeEngine { Health = "unhealthy" };
@@ -87,7 +132,7 @@ public partial class ContainerPageTests
         Assert.Matches(@"action=""/go/[0-9a-f-]+/start""", Row("shop-api-1"));
         Assert.Matches(@"/go/[0-9a-f-]+/stop""", Row("demo-db-1"));
         Assert.Matches(@"/go/[0-9a-f-]+/restart""", Row("demo-db-1"));
-        Assert.DoesNotMatch(@"/go/[0-9a-f-]+/stop""", Row("caddy-caddy-1"));
+        Assert.Matches(@"/go/[0-9a-f-]+/stop""", Row("caddy-caddy-1"));                                   // (MUI-3) the core's Stop has its place in the row like in the stacks list; it leads to the question
         Assert.DoesNotMatch(@"/go/[0-9a-f-]+/stop""", Row("docker-app-app-1"));
         Assert.DoesNotContain(">bad name", list);                      // a name that is no plain name is not shown
         Assert.Contains("t-explorer", list);                              // the list is the base's explorer table (not a live region: a redraw would lose a ticked row)

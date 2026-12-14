@@ -179,6 +179,15 @@ internal sealed class FakeEngine : IAsyncDisposable
         return name;
     }
 
+    /// <summary>A loose container of the family (it has the app's label and no Compose project, so it is in the stack "apps"); the number starts at 100.</summary>
+    public string AddLoose(string name, string app, string state = "running")
+    {
+        var n = 100 + _boxes.Count;
+        _boxes[n] = new Box(n, name, new Dictionary<string, string> { ["io.julos.kind"] = "app", ["io.julos.app"] = app }, "registry.example.com/" + app + ":1.0", n, state, null);
+        lock (_state) _state[n] = state;
+        return name;
+    }
+
     public FakeEngine()
     {
         _boxes = new[]

@@ -61,7 +61,7 @@ public class PauseTests
         string Row(string html, string name) { var i = html.IndexOf(">" + name + "<", StringComparison.Ordinal); return html[i..html.IndexOf("</tr>", i, StringComparison.Ordinal)]; }
         Assert.Contains("/pause\"", Row(list, "demo-db-1"));                                     // a running container has the pause place
         Assert.DoesNotContain("/pause\"", Row(list, "shop-api-1"));                              // a stopped one does not
-        Assert.DoesNotContain("/pause\"", Row(list, "caddy-caddy-1"));                           // nor a protected one
+        Assert.Contains("/pause\"", Row(list, "caddy-caddy-1"));                                // a core one has it too (MUI-3: one rule with the stacks list; the guard decides)
         Assert.Contains("demo-db-1 pausieren?", await PageAsync(kit, "/containers/demo-db-1/confirm/pause", owner.Token));    // asked once, like a stop
         Assert.Empty(engine.Writes());
 
