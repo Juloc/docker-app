@@ -49,6 +49,9 @@ public sealed record PortMap(string? HostIp, int HostPort, int Port, string Prot
 /// <summary>A mount of a container: its kind (<c>volume</c>, <c>bind</c>, <c>tmpfs</c>), the volume's name or the host path, where it is in the container and whether it can be written.</summary>
 public sealed record MountInfo(string Kind, string? Source, string Target, bool ReadWrite);
 
+/// <summary>What a connect reads of one running container (decision 174): its mounts, and the value of <c>BASE_DATA</c> in its environment (the one value read; every other stays unread).</summary>
+public sealed record RunningFacts(IReadOnlyList<MountInfo> Mounts, string? BaseData);
+
 /// <summary>A network a container is on, and its address there.</summary>
 public sealed record NetworkInfo(string Name, string? Address);
 

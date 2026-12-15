@@ -157,6 +157,15 @@ internal sealed class FakeEngine : IAsyncDisposable
     public static string Digest(int n) => "sha256:" + Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes("digest-" + n))).ToLowerInvariant();
 
     /// <summary>The short id of the app's own container in this machine.</summary>
+    /// <summary>The environment lines a test gives one added container (by name); without it the clean container has its three.</summary>
+    public Dictionary<string, string[]> EnvOf { get; } = [];
+
+    /// <summary>The volume mounts a test gives one added container (by name): the volume's name and where it is mounted.</summary>
+    public Dictionary<string, (string Volume, string Target)[]> MountsOf { get; } = [];
+
+    /// <summary>Containers (by name) that exit again whenever they are started or restarted: they never come back.</summary>
+    public HashSet<string> StaysDown { get; } = [];
+
     public static string SelfId => ContainerId(4)[..12];
 
     private static Dictionary<string, string> Compose(string project, string service, string? depends = null)
@@ -410,7 +419,7 @@ internal sealed class FakeEngine : IAsyncDisposable
             Id = ContainerId(b.N), Name = "/" + b.Name, Image = ImageId(b.ImageN), RestartCount = 0, Created = "2026-12-01T10:00:00Z",
             Config = new
             {
-                Image = ImageOf(b), Labels = b.Labels, Env = clean ? new[] { "TOKEN=" + Secret, "MODE=prod", "PATH=/usr/bin" } : new[] { "SECRET=" + Secret, "DB_HOST=postgres-host-value", "EMPTY" }, User = clean ? "" : "1000:1000",
+                Image = ImageOf(b), Labels = b.Labels, Env = clean ? EnvOf.GetValueOrDefault(b.Name) ?? new[] { "TOKEN=" + Secret, "MODE=prod", "PATH=/usr/bin" } : new[] { "SECRET=" + Secret, "DB_HOST=postgres-host-value", "EMPTY" }, User = clean ? "" : "1000:1000",
                 Healthcheck = clean ? null : new { Test = new[] { "CMD-SHELL", "curl -f http://localhost/health" }, Interval = 30_000_000_000L, Timeout = 5_000_000_000L, Retries = 3 },
             },
             State = new { Status = state, Running = state is "running" or "paused", Paused = state == "paused", ExitCode = 0, OOMKilled = false, StartedAt = state is "running" or "paused" ? DateTimeOffset.UtcNow.AddMinutes(-5).ToString("o") : "0001-01-01T00:00:00Z", Health = HealthOf(b) is { } h ? new { Status = h } : null },
@@ -419,7 +428,9 @@ internal sealed class FakeEngine : IAsyncDisposable
                 RestartPolicy = new { Name = clean ? "unless-stopped" : "always" }, NetworkMode = clean ? project + "_default" : "demo_default", Privileged = false, CapAdd = clean ? Array.Empty<string>() : new[] { "NET_ADMIN" },
                 PortBindings = clean ? new Dictionary<string, object[]> { ["80/tcp"] = [new { HostIp = "127.0.0.1", HostPort = "8081" }] } : b.N == 1 ? new Dictionary<string, object[]> { ["8080/tcp"] = [new { HostIp = "", HostPort = "18080" }], ["53/udp"] = [new { HostIp = "127.0.0.1", HostPort = "5353" }] } : [],
             },
-            Mounts = clean
+            Mounts = clean && MountsOf.TryGetValue(b.Name, out var given)
+                ? given.Select(m => (object)new { Type = "volume", Name = m.Volume, Source = "/var/lib/docker/volumes/" + m.Volume + "/_data", Destination = m.Target, RW = true }).ToArray()
+                : clean
                 ? new object[] { new { Type = "volume", Name = project + "_data", Source = "/var/lib/docker/volumes/" + project + "_data/_data", Destination = "/data", RW = true } }
                 : b.N == 1
                 ? new object[] { new { Type = "volume", Name = "demo_data", Source = "/var/lib/docker/volumes/demo_data/_data", Destination = "/data", RW = true }, new { Type = "bind", Source = "/srv/config", Destination = "/config", RW = false } }
@@ -647,7 +658,7 @@ internal sealed class FakeEngine : IAsyncDisposable
                 if (verb == "pause" && !running || verb == "unpause" && _state[target.N] != "paused") { c.Response.StatusCode = 409; return; }
                 if (verb is "pause" or "unpause") { _state[target.N] = verb == "pause" ? "paused" : "running"; c.Response.StatusCode = 204; return; }
                 if (verb == "start" && running || verb == "stop" && !running) { c.Response.StatusCode = 304; return; }
-                _state[target.N] = verb == "stop" ? "exited" : "running";
+                _state[target.N] = verb == "stop" || StaysDown.Contains(target.Name) ? "exited" : "running";
             }
             c.Response.StatusCode = 204;
             return;

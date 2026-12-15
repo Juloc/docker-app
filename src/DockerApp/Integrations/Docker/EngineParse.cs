@@ -92,6 +92,15 @@ public static partial class EngineParse
             FirstAddress(raw), Num(Obj(raw, "HostConfig"), "Memory", 0, 1L << 50));
     }
 
+    /// <summary>The mounts of a container and the value of its <c>BASE_DATA</c> (decision 174): no other value of the environment is read.</summary>
+    public static RunningFacts Running(JsonElement raw)
+    {
+        string? baseData = null;
+        foreach (var e in Arr(Obj(raw, "Config"), "Env"))
+            if (e.ValueKind == JsonValueKind.String && e.GetString() is { } line && line.StartsWith("BASE_DATA=", StringComparison.Ordinal)) baseData = Text(line["BASE_DATA=".Length..], PathText());
+        return new RunningFacts(MountsOf(raw), baseData);
+    }
+
     /// <summary>The first address a container has on a network (the one a person would use to reach it from this machine); null when it has none (stopped, or host network).</summary>
     private static string? FirstAddress(JsonElement raw) =>
         Obj(Obj(raw, "NetworkSettings"), "Networks") is { ValueKind: JsonValueKind.Object } nets

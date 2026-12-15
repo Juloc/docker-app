@@ -190,6 +190,10 @@ public sealed partial class DockerEngine : IDisposable
     public Task<EngineReply<ContainerFacts>> InspectContainerAsync(string nameOrId, CancellationToken ct) =>
         EngineNames.IsPlain(nameOrId) ? GetAsync("/containers/" + Uri.EscapeDataString(nameOrId) + "/json", "", ReadLimit, EngineParse.Container, ct) : Task.FromResult(EngineReply<ContainerFacts>.Failed("bad_value"));
 
+    /// <summary>What a connect needs of one container: its mounts and its <c>BASE_DATA</c> (see <see cref="EngineParse.Running"/>).</summary>
+    public Task<EngineReply<RunningFacts>> InspectRunningAsync(string nameOrId, CancellationToken ct) =>
+        EngineNames.IsPlain(nameOrId) ? GetAsync("/containers/" + Uri.EscapeDataString(nameOrId) + "/json", "", ReadLimit, j => j.ValueKind == JsonValueKind.Object ? EngineParse.Running(j) : null, ct) : Task.FromResult(EngineReply<RunningFacts>.Failed("bad_value"));
+
     /// <summary>The settings of one container (the environment as names only, see <see cref="EngineParse.Details"/>).</summary>
     public Task<EngineReply<ContainerDetails>> InspectDetailsAsync(string nameOrId, CancellationToken ct) =>
         EngineNames.IsPlain(nameOrId) ? GetAsync("/containers/" + Uri.EscapeDataString(nameOrId) + "/json", "", ReadLimit, j => j.ValueKind == JsonValueKind.Object ? EngineParse.Details(j) : null, ct) : Task.FromResult(EngineReply<ContainerDetails>.Failed("bad_value"));

@@ -151,6 +151,9 @@ public sealed partial class DockerAccess
         return shown.Value!.FirstOrDefault(c => c.Name == name) is { } found ? await _engine.InspectDetailsAsync(found.FullId, ct) : EngineReply<ContainerDetails>.Failed("not_found");
     }
 
+    /// <summary>The mounts and <c>BASE_DATA</c> of one container of the last look, by its id (a connect, decision 174).</summary>
+    public Task<EngineReply<RunningFacts>> RunningFactsAsync(string fullId, CancellationToken ct) => _engine.InspectRunningAsync(fullId, ct);
+
     // ---- who is protected
 
     private readonly Lazy<string?> _selfId;
