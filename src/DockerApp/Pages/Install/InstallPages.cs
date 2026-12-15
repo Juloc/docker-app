@@ -12,11 +12,13 @@ namespace DockerApp.Install;
 /// The apps of the catalog that can be installed (slice 5, decision 73): which version an install would take, what it needs, and what stops it now. A click goes on to the confirm page. The store in JulOS starts the same install through the door; the person's
 /// way and the store's way are the same job.
 /// </summary>
-[Page("/install", "docker.read")]
-public sealed class InstallListPage(ReadCatalogApps read) : Page
+[Page("/install", "docker.read", MaxBody = 1024)]
+public sealed class InstallListPage(ReadCatalogApps read, PublishCatalog publish) : Page
 {
     private CatalogList _list = new([], "ok", false, false);
     private bool _canWrite;
+    private PublishAnswer? _report;
+    private bool _published;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -26,11 +28,35 @@ public sealed class InstallListPage(ReadCatalogApps read) : Page
         _canWrite = c.Allows("docker.write");
     }
 
+    /// <summary>"Check for new versions" (the dry run: nothing changes) and "Publish catalog" (decision 171): the answer is shown on the page as the post left it. No confirm: nothing is deleted, the copy of the old file is the way back.</summary>
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var go = form.Get("do");
+        if (go is not ("check" or "publish")) return PageResult.Redirect("/install");
+        var result = await c.Run(publish, new PublishCatalogInput(go == "check"));
+        if (!result.Ok) return Failed(result.Error!);
+        await Load(c);                                      // the list is read again: it may hold the new versions
+        _report = result.Value;
+        _published = go == "publish";
+        return PageResult.Render();
+    }
+
     public override void Define(PageBody page)
     {
         page.Title("install.heading").Sub("install.sub").Back("/stacks");
+        if (_report is { } r)
+        {
+            var news = string.Join(", ", r.Added);
+            page.Add(new Notice("ok", r.Added.Count == 0 ? new T(_published ? "install.pub.same" : "install.pub.none") : new Say(_published ? "install.pub.done" : "install.pub.new", ("list", news))));
+            if (_published && r.Backup is { } copy) page.Add(new Notice("info", new Say("install.pub.copy", ("file", copy))));
+            foreach (var w in r.Warnings) page.Add(new Notice("warn", new Text(w)));
+        }
         page.Add(InstallBodies.Catalog(_list, _canWrite));
-        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/foreign/add", "install.foreign", ButtonKind.Primary) { IconName = "plus" }) { Pill = true, InHeadWide = true });
+        if (_canWrite)
+            page.Add(new ActionBar(null, null,
+                new PostButton("/install", "install.pub.check") { Kind = ButtonKind.Quiet, Mini = false, IconName = "search", Fields = [("do", "check")] },
+                new PostButton("/install", "install.pub.go") { Kind = ButtonKind.Tonal, Mini = false, IconName = "upload", Fields = [("do", "publish")] },
+                new LinkButton("/foreign/add", "install.foreign", ButtonKind.Primary) { IconName = "plus" }) { Pill = true, InHeadWide = true });
     }
 }
 

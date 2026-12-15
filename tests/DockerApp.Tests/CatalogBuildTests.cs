@@ -1,0 +1,191 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+using DockerApp.Machine;
+using Microsoft.Extensions.Configuration;
+
+namespace DockerApp.Tests;
+
+/// <summary>The catalog build and its publishing (decision 171), against a fake registry in a handler: no network, no database.</summary>
+public class CatalogBuildTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("catalog-test").FullName;
+
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    private sealed class Handler(Dictionary<string, string[]> tags, Func<string, string, string?> block) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            var u = r.RequestUri!;
+            HttpResponseMessage Json(string t) => new(HttpStatusCode.OK) { Content = new StringContent(t) };
+            if (u.Host == "ghcr.io" && u.AbsolutePath == "/token")
+            {
+                var path = Uri.UnescapeDataString(u.Query.Split("scope=")[1]).Split(':')[1];
+                return Task.FromResult(tags.ContainsKey(path) ? Json("{\"token\":\"t\"}") : new HttpResponseMessage(HttpStatusCode.NotFound));
+            }
+            if (u.Host == "ghcr.io" && u.AbsolutePath.EndsWith("/tags/list", StringComparison.Ordinal))
+                return Task.FromResult(Json("{\"tags\":[" + string.Join(",", tags[u.AbsolutePath["/v2/".Length..^"/tags/list".Length]].Select(t => "\"" + t + "\"")) + "]}"));
+            if (u.Host == "ghcr.io" && u.AbsolutePath.Contains("/manifests/", StringComparison.Ordinal))
+            {
+                var res = new HttpResponseMessage(HttpStatusCode.OK);
+                res.Headers.Add("Docker-Content-Digest", Digest(u.AbsolutePath));
+                return Task.FromResult(res);
+            }
+            if (u.Host == "raw.githubusercontent.com")
+            {
+                var parts = u.AbsolutePath.Split('/');                       // /Juloc/todo/v0.1.0/store/install.json
+                return Task.FromResult(block(parts[2], parts[3][1..]) is { } b ? Json(b) : new HttpResponseMessage(HttpStatusCode.NotFound));
+            }
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadGateway));
+        }
+    }
+
+    private sealed class Factory(HttpMessageHandler h) : IHttpClientFactory { public HttpClient CreateClient(string name) => new(h, false); }
+
+    private static string Digest(string seed) => "sha256:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(seed))).ToLowerInvariant();
+    private static string Fp(string app, string tag) => Digest($"/v2/juloc/{app}/manifests/{tag}");
+
+    private static string Block(string app, string networks = "") =>
+        "{\"label\":\"" + app + "\",\"image\":\"ghcr.io/juloc/" + app + "\",\"compose\":\"services:\\n  " + app + ":\\n    image: {{image}}\\n\",\"service\":\"" + app + "\",\"port\":8080,\"reach\":\"home\"" + networks + "}";
+
+    private static JsonObject Sources(params (string App, bool System)[] apps) =>
+        new() { ["apps"] = new JsonArray([.. apps.Select(a => (JsonNode)new JsonObject { ["id"] = a.App, ["repo"] = "Juloc/" + a.App, ["image"] = "ghcr.io/juloc/" + a.App, ["system"] = a.System ? true : null })]) };
+
+    private static CatalogBuild Build(Dictionary<string, string[]> tags, Func<string, string, string?>? block = null) => new(new Factory(new Handler(tags, block ?? ((repo, _) => Block(repo.ToLowerInvariant())))));
+
+    private static JsonObject Existing(string app, params string[] versions) =>
+        (JsonObject)JsonNode.Parse("{\"apps\":[{\"id\":\"" + app + "\",\"install\":" + Block(app) + ",\"versions\":[" + string.Join(",", versions.Select(v => "{\"version\":\"" + v + "\",\"fingerprint\":\"" + Fp(app, v) + "\"}")) + "]}]}")!;
+
+    [Fact]
+    public async Task A_new_tag_is_added_and_the_old_version_stays_as_it_is()
+    {
+        var existing = Existing("todo", "0.1.0");
+        existing["apps"]![0]!["versions"]![0]!["vetoed"] = true;
+        var made = await Build(new() { ["juloc/todo"] = ["latest", "0.1.0", "0.2.0", "sha-abc"] }).RunAsync(Sources(("todo", false)), existing, default);
+        Assert.Equal(["todo 0.2.0"], made.Added);
+        var versions = made.Catalog["apps"]![0]!["versions"]!.AsArray();
+        Assert.Equal(["0.1.0", "0.2.0"], versions.Select(v => (string)v!["version"]!));
+        Assert.True((bool)versions[0]!["vetoed"]!);                        // what the owner set stays
+        Assert.Equal(Fp("todo", "0.2.0"), (string)versions[1]!["fingerprint"]!);
+        Assert.Equal(CatalogState.Ok, CatalogFile.Parse(Encoding.UTF8.GetBytes(CatalogBuild.Text(made.Catalog))).State);
+    }
+
+    [Fact]
+    public async Task A_tag_without_an_install_file_is_skipped_and_a_second_run_adds_nothing()
+    {
+        var tags = new Dictionary<string, string[]> { ["juloc/todo"] = ["0.1.0-dev.1", "0.1.0-dev.2", "0.1.0"] };
+        var build = Build(tags, (repo, tag) => tag == "0.1.0-dev.1" ? null : Block("todo"));
+        var first = await build.RunAsync(Sources(("todo", false)), new JsonObject { ["apps"] = new JsonArray() }, default);
+        Assert.Equal(["todo 0.1.0-dev.2", "todo 0.1.0"], first.Added);
+        Assert.Contains(first.Warnings, w => w.Contains("0.1.0-dev.1", StringComparison.Ordinal) && w.Contains("no store/install.json", StringComparison.Ordinal));
+        var again = await build.RunAsync(Sources(("todo", false)), first.Catalog, default);
+        Assert.Empty(again.Added);
+        Assert.Equal(CatalogBuild.Text(first.Catalog), CatalogBuild.Text(again.Catalog));
+        var none = await Build(tags, (_, _) => null).RunAsync(Sources(("todo", false)), new JsonObject { ["apps"] = new JsonArray() }, default);
+        Assert.Empty(none.Catalog["apps"]!.AsArray());                              // no tag with a block: the app is skipped
+    }
+
+    [Fact]
+    public async Task A_bad_block_skips_that_app_only_and_the_catalog_keeps_what_it_had_of_it()
+    {
+        var tags = new Dictionary<string, string[]> { ["juloc/evil"] = ["0.2.0"], ["juloc/todo"] = ["0.1.0"] };
+        var build = Build(tags, (repo, _) => repo == "evil" ? Block("evil", ",\"owns_networks\":[\"host\"]") : Block("todo"));
+        var existing = Existing("evil", "0.1.0");
+        var made = await build.RunAsync(Sources(("evil", false), ("todo", false)), existing, default);
+        Assert.Equal(["todo 0.1.0"], made.Added);
+        Assert.Equal(["evil", "todo"], made.Catalog["apps"]!.AsArray().Select(a => (string)a!["id"]!));
+        Assert.Equal(["0.1.0"], made.Catalog["apps"]![0]!["versions"]!.AsArray().Select(v => (string)v!["version"]!));
+        Assert.Contains(made.Warnings, w => w.StartsWith("evil 0.2.0", StringComparison.Ordinal) && w.Contains("refused", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_version_the_registry_no_longer_lists_is_never_dropped_and_a_changed_digest_is_refused()
+    {
+        var existing = Existing("todo", "0.0.9", "0.1.0");
+        var made = await Build(new() { ["juloc/todo"] = ["0.1.0"] }).RunAsync(Sources(("todo", false)), existing, default);
+        Assert.Equal(["0.0.9", "0.1.0"], made.Catalog["apps"]![0]!["versions"]!.AsArray().Select(v => (string)v!["version"]!));
+        existing["apps"]![0]!["versions"]![1]!["fingerprint"] = "sha256:" + new string('9', 64);
+        await Assert.ThrowsAsync<CatalogRefused>(() => Build(new() { ["juloc/todo"] = ["0.1.0"] }).RunAsync(Sources(("todo", false)), existing, default));
+    }
+
+    [Fact]
+    public async Task The_system_mark_of_the_source_is_carried_and_replaces_the_catalogs()
+    {
+        var tags = new Dictionary<string, string[]> { ["juloc/todo"] = ["0.1.0"] };
+        var marked = await Build(tags).RunAsync(Sources(("todo", true)), Existing("todo", "0.1.0"), default);
+        Assert.True((bool)marked.Catalog["apps"]![0]!["system"]!);
+        var plain = await Build(tags).RunAsync(Sources(("todo", false)), marked.Catalog, default);
+        Assert.Null(plain.Catalog["apps"]![0]!["system"]);
+        await Assert.ThrowsAsync<CatalogRefused>(() => Build(tags).RunAsync(new JsonObject { ["apps"] = new JsonArray(new JsonObject { ["id"] = "todo", ["repo"] = "Juloc/todo", ["image"] = "ghcr.io/juloc/todo", ["system"] = "yes" }) }, Existing("todo", "0.1.0"), default));
+    }
+
+    // ---- the publisher
+
+    private sealed class Lossy(JsonObject result) : CatalogBuild(new Factory(new Handler([], (_, _) => null)))
+    {
+        public override Task<CatalogBuilt> RunAsync(JsonObject sources, JsonObject existing, CancellationToken ct) => Task.FromResult(new CatalogBuilt(result, [], []));
+    }
+
+    private (CatalogPublisher Publisher, string File, FakeTime Time) Rig(CatalogBuild build, JsonObject? current)
+    {
+        var file = Path.Combine(_dir, "catalog.json");
+        if (current is not null) File.WriteAllText(file, CatalogBuild.Text(current));
+        var sources = Path.Combine(_dir, "sources.json");
+        File.WriteAllText(sources, Sources(("todo", false)).ToJsonString());
+        var time = new FakeTime();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["DOCKER_CATALOG"] = file }).Build();
+        return (new CatalogPublisher(build, new CatalogFile(config), time) { SourcesPath = sources }, file, time);
+    }
+
+    private sealed class FakeTime : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 15, 10, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
+    public async Task Publishing_refuses_a_catalog_that_would_lose_a_version_and_names_it()
+    {
+        var (publisher, file, _) = Rig(new Lossy(Existing("todo", "0.1.0")), Existing("todo", "0.0.9", "0.1.0"));
+        var before = File.ReadAllText(file);
+        var r = await publisher.RunAsync(false, default);
+        Assert.False(r.Ok);
+        Assert.Equal("would_lose", r.Error!.Code);
+        Assert.Contains("todo 0.0.9", r.Error.Message, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllText(file));
+        Assert.Single(Directory.GetFiles(_dir, "catalog.json*"));
+    }
+
+    [Fact]
+    public async Task A_dry_run_writes_nothing_and_a_publish_keeps_a_copy_and_swaps_the_file_in()
+    {
+        var tags = new Dictionary<string, string[]> { ["juloc/todo"] = ["0.1.0", "0.2.0"] };
+        var (publisher, file, time) = Rig(Build(tags), Existing("todo", "0.1.0"));
+        var before = File.ReadAllText(file);
+
+        var dry = await publisher.RunAsync(true, default);
+        Assert.True(dry.Ok);
+        Assert.Equal(["todo 0.2.0"], dry.Value!.Added);
+        Assert.Null(dry.Value.Backup);
+        Assert.Equal(before, File.ReadAllText(file));
+        Assert.Single(Directory.GetFiles(_dir, "catalog.json*"));
+
+        var done = await publisher.RunAsync(false, default);       // a check does not use up the minute of a publish
+        Assert.True(done.Ok);
+        Assert.Equal("catalog.json.bak-20261215-100000", done.Value!.Backup);
+        Assert.Equal(before, File.ReadAllText(Path.Combine(_dir, done.Value.Backup!)));
+        var now = CatalogFile.Parse(File.ReadAllBytes(file));
+        Assert.Contains(now.Versions, v => v.AppId == "todo" && v.Version == "0.2.0");
+        Assert.Empty(Directory.GetFiles(_dir, ".catalog-*"));
+
+        var again = await publisher.RunAsync(false, default);      // once a minute
+        Assert.Equal("too_many", again.Error!.Code);
+        time.Now += TimeSpan.FromMinutes(2);
+        var same = await publisher.RunAsync(false, default);       // nothing new: no copy, no change
+        Assert.True(same.Value!.Unchanged);
+        Assert.Null(same.Value.Backup);
+        Assert.Equal(2, Directory.GetFiles(_dir, "catalog.json*").Length);
+    }
+}

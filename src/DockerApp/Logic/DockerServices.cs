@@ -23,6 +23,10 @@ public static class DockerServices
         services.AddSingleton<DockerEngine>();
         services.AddSingleton<DockerAccess>();
         services.AddSingleton<CatalogFile>();
+        // decision 171: the store catalog is built and published by the app (the registry and the raw files are public, read without a sign-in)
+        services.AddHttpClient(CatalogBuild.ClientName, c => c.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddSingleton<CatalogBuild>();
+        services.AddSingleton<CatalogPublisher>();
         services.AddSingleton<MachineSnapshot>();
         services.AddHostedService<MachineWatcher>();
         services.AddSingleton<LoadSnapshot>();
