@@ -114,6 +114,7 @@ New services without a step-up, next to `read_machine`. Names are the class name
 | `forget_stack`, `down_stack` | `stack` | Routine | yes | forget a kept stack with no container / take a stack down (volumes stay); the core and the docker app are `protected` |
 | `take_over_stack` | `stack`, `host?` | Routine | yes | decision 117's take-over; `exceptions_need_person` when it would grant any |
 | `remove_database` | `app`, `confirm` | Routine | yes | removes the app's database for good (`confirm_needed` without `confirm: true`) |
+| `publish_catalog` | `dryRun?` | Routine | yes | decision 171: builds the store catalog from the public registry, adds only new versions, keeps `catalog.json.bak-<time>`, swaps the file; answers `added`, `unchanged`, `backup`, `warnings`; `would_lose`, `catalog_refused`, `too_many` (once a minute), `busy` |
 | `set_database_limit` | `app`, `connections` | Routine | yes | the role's limit; the pool size follows in a new version |
 
 - Inputs are only a stack name, a container name, a number or a job id, checked by `\A[a-z0-9][a-z0-9_-]{0,62}\z` and **looked up in a list the deployer or filter returns** (`not_found` otherwise). No path, image, command, variable or port from a caller.

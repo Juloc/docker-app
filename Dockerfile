@@ -26,6 +26,8 @@ RUN dotnet publish ${APP_DIR}/DockerApp.csproj -c Release -o /app -p:SourceRevis
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /app .
+# the sources of the store catalog (decision 171): the app builds and publishes the catalog itself
+COPY catalog/sources.json /app/catalog/sources.json
 COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=compose /docker-compose /usr/libexec/docker/cli-plugins/docker-compose
 # the build stops if the plugin is not Compose 2.30 or newer or lacks the flag the check of a Compose file needs

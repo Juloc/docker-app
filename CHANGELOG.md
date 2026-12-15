@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The store catalog is published by the app (decision 171, the owner: "everything by MCP"): the tool `publish_catalog` {dryRun?} and, on the Install page, the buttons "Publish catalog" and "Check for new versions" read the new versions from the registry, add only new ones, keep `catalog.json.bak-<time>` and swap the file in; `scripts/catalog-publish.sh` is no longer needed.
 - Every AI tool is in the plain tool list, so an MCP client sees all of them without asking for more (decision 170).
 - A connect's steps run `address`, `link`, `restart` (decision 169): the route comes first, a `host` the caller sends is used exactly and a refusal by Caddy ends the job `host_taken` before the link and the restart; a stack that has an address and a different `host` is `invalid`.
 - A connect of an app that was built by hand finds its service by the catalog's image when the file names it differently (decision 168): the link folder, the restart and Caddy's upstream use the real service; no match or several is `link_no_place` with the warning `service_not_found`.

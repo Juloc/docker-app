@@ -26,7 +26,7 @@ scripts/catalog-build --selftest out.json                          # fake regist
 
 ## From the result to the machine
 
-One command after every release: `scripts/catalog-publish.sh <ssh host>` reads the catalog of the running docker app, builds the new one, shows what is new, refuses when a version would be lost, keeps `/data/catalog.json.bak-<time>` and swaps the file (`--dry-run` changes nothing). By hand, as it does:
+After every release: the tool `publish_catalog` (or the buttons "Check for new versions" and "Publish catalog" on the Install page, decision 171) builds the new catalog inside the app, shows what is new, refuses when a version would be lost, keeps `catalog.json.bak-<time>` next to the file and swaps it in. `dryRun: true` changes nothing; once a minute at most. The old way, until the C# build has run live: `scripts/catalog-publish.sh <ssh host>` reads the catalog of the running docker app, builds the new one, shows what is new, refuses when a version would be lost, keeps `/data/catalog.json.bak-<time>` and swaps the file (`--dry-run` changes nothing). By hand, as it does:
 
 
 Read the diff of `catalog.new.json` against the current file (new versions only), copy it to the machine as `/data/catalog.json` (the file named by `DOCKER_CATALOG`, mode readable by the app) and open the Install page: the app reads the file at every request and says `refused` if the real parser does not accept it. A version is vetoed by hand with `"vetoed": true` on its line; the builder keeps that.

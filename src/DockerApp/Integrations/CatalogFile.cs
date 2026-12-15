@@ -51,7 +51,7 @@ public sealed record CatalogData(CatalogState State, IReadOnlyList<CatalogVersio
 /// </summary>
 public sealed partial class CatalogFile(IConfiguration configuration)
 {
-    private const int MaxBytes = 256 * 1024;
+    public const int MaxBytes = 256 * 1024;
     public const int MaxNotes = 600;
 
     [GeneratedRegex(@"^[a-z][a-z0-9-]{0,31}\z")] private static partial Regex AppPattern();
@@ -215,6 +215,13 @@ public sealed partial class CatalogFile(IConfiguration configuration)
         if (e.TryGetProperty("data_user", out var u) && (!u.TryGetInt32(out dataUser) || dataUser is < 1 or > 65535)) return null;
         return new CatalogInstall(id, label, image, compose, service, port, Flag(e, "database"), reach, isProtected, exceptions, dataVolume, dataUser, images, owned, summary, symbol, hubScopes);
     }
+
+    /// <summary>Whether an <c>install</c> block is one the store would read: the parser's own check, for the catalog build (which skips a bad app instead of writing a catalog the store refuses as a whole).</summary>
+    public static bool InstallOk(string id, JsonElement block) => ParseInstall(id, block) is not null;
+
+    /// <summary>An app id and a version as the catalog writes them, for the catalog build.</summary>
+    public static bool IsAppId(string s) => AppPattern().IsMatch(s);
+    public static bool IsVersion(string s) => VersionPattern().IsMatch(s);
 
     /// <summary>A key twice in one object is refused (a strict reader): the parser would silently take one of them.</summary>
     private static bool HasKeyTwice(byte[] bytes)
