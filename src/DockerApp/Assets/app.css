@@ -636,7 +636,7 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .stk-ha[aria-disabled="true"], .stk-ha.off { opacity: 0.4; cursor: default; }
 .stk-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--hair); overflow-x: auto; scrollbar-width: none; }
 .stk-tabs a { white-space: nowrap; flex: none; padding: 9px 14px; font-size: 14px; font-weight: 600; color: var(--text-2); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
-@media (max-width: 639px) { .stk-tabs a { padding: 9px 10px; } }
+@media (max-width: 639px) { .stk-tabs { gap: 0; } .stk-tabs a { padding: 9px 8px; font-size: 13px; } }   /* all area tabs fit 375 px without touching the edge (coordinator look, 15 Dec) */
 .stk-tabs a.on { color: var(--text); border-bottom-color: var(--text); }
 .stk-pa, .stk-chips a, .stk-group a, .stk-chip, .stk-acts a { text-decoration: none; }
 .stk-pt .dot.ok { background: var(--ok); } .stk-pt .dot.warn { background: var(--warn); } .stk-pt .dot.bad { background: var(--danger); }
