@@ -8,7 +8,8 @@ namespace DockerApp.Install;
 /// proxy points at, whether it needs a database on the shared server, the defaults of its address, and the exceptions it needs (applied only when a person says yes). Read strictly by <see cref="CatalogFile"/>.
 /// </summary>
 public sealed record CatalogInstall(string AppId, string Label, string Image, string Compose, string Service, int Port, bool Database, string Reach, bool Protected, IReadOnlyList<StackException> Exceptions,
-    string DataVolume = "data", int DataUser = 10020, IReadOnlyDictionary<string, string>? ExtraImages = null, IReadOnlyList<string>? OwnedNetworks = null)
+    string DataVolume = "data", int DataUser = 10020, IReadOnlyDictionary<string, string>? ExtraImages = null, IReadOnlyList<string>? OwnedNetworks = null,
+    IReadOnlyDictionary<string, string>? Summary = null, string? Symbol = null)
 {
     /// <summary>The further images of the entry by name (<c>{{image:name}}</c> in the Compose text): the name without tag or fingerprint.</summary>
     public IReadOnlyDictionary<string, string> Images { get; } = ExtraImages ?? new Dictionary<string, string>();
@@ -48,7 +49,7 @@ public sealed record InstallView(string Id, string Kind, string App, string Pers
 }
 
 /// <summary>An app of the catalog that can be installed, as the list shows it.</summary>
-public sealed record CatalogApp(string Id, string Label, string? Version, bool Installed, bool Database, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool System = false);
+public sealed record CatalogApp(string Id, string Label, string? Version, bool Installed, bool Database, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool System = false, IReadOnlyDictionary<string, string>? Summary = null, string? Symbol = null);
 
 public sealed record CatalogList(IReadOnlyList<CatalogApp> Apps, string State, bool CaddyConnected, bool DatabaseConfigured);
 

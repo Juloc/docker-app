@@ -7,7 +7,7 @@
 Only the standard library. Versions are only ever added; a version whose digest differs from the catalog is refused loudly
 (exit 1, nothing written). The key "system" of a source (an app the machine's own system consists of: it is updated, never removed or reinstalled) is carried to the app's entry, replacing what the catalog had. Everything else of the existing catalog (vetoed, may_run_from, other apps, notes) stays as it is.
 """
-import json, os, re, sys, tempfile, urllib.error, urllib.parse, urllib.request
+import json, os, re, sys, tempfile, unicodedata, urllib.error, urllib.parse, urllib.request
 
 VERSION = re.compile(r"^(\d{1,5})\.(\d{1,5})\.(\d{1,5})(-dev\.(\d{1,5}))?$")
 APP = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
@@ -95,6 +95,12 @@ def check_block(block):
     own = block.get("owns_networks") or []
     if not isinstance(own, list) or len(own) > 8 or not all(isinstance(n, str) and re.match(r"^[a-z0-9][a-z0-9_.-]{0,62}$", n) and n not in NEVER_NETWORKS for n in own):
         return "owns_networks"
+    if "summary" in block:
+        summary = block["summary"]
+        if not isinstance(summary, dict) or not summary or not all(k in ("de", "en") and isinstance(v, str) and 1 <= len(v) <= 120 and v == v.strip() and not any(unicodedata.category(c) == "Cc" for c in v) for k, v in summary.items()):
+            return "summary"
+    if "symbol" in block and not (isinstance(block["symbol"], str) and re.match(r"^[a-z][a-z0-9-]{0,31}\Z", block["symbol"])):
+        return "symbol"
     compose = block.get("compose")
     if not isinstance(compose, str) or "{{image}}" not in compose:
         return "compose"
@@ -205,7 +211,7 @@ class Fake:
         if name == "gone":
             return {"label": "Gone", "image": "ghcr.io/juloc/gone", "images": {"side": "ghcr.io/juloc/gone-side"}, "compose": "services:\n  g:\n    image: {{image}}\n  s:\n    image: {{image:side}}\n", "service": "g", "port": 1, "reach": "home"}
         if name == "duo":
-            return {"label": "Duo", "image": "ghcr.io/juloc/duo", "images": {"proxy": "ghcr.io/juloc/duo-proxy"}, "owns_networks": ["duo-edge"], "exceptions": [{"kind": "port", "value": "80"}],
+            return {"label": "Duo", "image": "ghcr.io/juloc/duo", "images": {"proxy": "ghcr.io/juloc/duo-proxy"}, "owns_networks": ["duo-edge"], "summary": {"de": "Zwei Dienste", "en": "Two services"}, "symbol": "grid", "exceptions": [{"kind": "port", "value": "80"}],
                     "compose": "services:\n  duo:\n    image: {{image}}\n  p:\n    image: {{image:proxy}}\n    networks:\n      e:\n        ipv4_address: {{net:duo-edge:address:p}}\n", "service": "duo", "port": 8080, "reach": "home"}
         return {"label": name.title(), "image": "ghcr.io/juloc/" + name, "compose": "services:\n  %s:\n    image: {{image}}\n    restart: unless-stopped\n" % name,
                 "service": name, "port": 8080, "reach": "home"}
@@ -237,6 +243,13 @@ def selftest(out_path):
         raise SystemExit("selftest: a system mark that is not true or false was not refused")
     duo = build({"apps": [{"id": "duo", "repo": "Juloc/duo", "image": "ghcr.io/juloc/duo"}]}, {"apps": []}, Fake())["apps"][0]
     assert duo["install"]["owns_networks"] == ["duo-edge"] and duo["install"]["images"] == {"proxy": "ghcr.io/juloc/duo-proxy"}          # the new fields of the block pass through as they are
+    assert duo["install"]["summary"] == {"de": "Zwei Dienste", "en": "Two services"} and duo["install"]["symbol"] == "grid"           # the tile keys pass through
+    ok = dict(duo["install"])
+    assert check_block(ok) is None and check_block({k: v for k, v in ok.items() if k not in ("summary", "symbol")}) is None and check_block(dict(ok, summary={"en": "x"})) is None
+    for bad in ({"summary": {"fr": "x"}}, {"summary": {}}, {"summary": {"en": ""}}, {"summary": {"en": "x" * 121}}, {"summary": {"en": " x"}}, {"summary": {"en": "a\nb"}}, {"summary": "x"}, {"summary": {"en": 1}},
+                {"symbol": "Grid"}, {"symbol": "1x"}, {"symbol": "a" * 33}, {"symbol": ""}, {"symbol": 5}, {"symbol": "grid\n"}):
+        assert check_block(dict(ok, **bad)) is not None, bad
+    assert check_block(dict(ok, summary={"de": "x" * 120}, symbol="a" * 32)) is None
     assert duo["versions"][0]["images"] == {"proxy": "sha256:" + "d" * 64}                                                              # and the further image's digest is carried per version
     # a bad block skips only its app; the catalog keeps what it had
     both = build({"apps": [{"id": "evil", "repo": "Juloc/evil", "image": "ghcr.io/juloc/evil"}, {"id": "duo", "repo": "Juloc/duo", "image": "ghcr.io/juloc/duo"}]}, {"apps": []}, Fake())

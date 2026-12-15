@@ -962,6 +962,39 @@ public class InstallTests(SharedServer server)
         Assert.Null(list.Apps.Single(a => a.Id == App).Blocked);
     }
 
+    [Fact]
+    public void The_catalog_reader_takes_a_summary_and_a_symbol_of_the_store_tile_each_alone_or_not_at_all_and_refuses_a_bad_one()
+    {
+        CatalogData Read(string extra) => CatalogFile.Parse(System.Text.Encoding.UTF8.GetBytes(Catalog(extra)));
+        Assert.Null(Read("").InstallOf(App)!.Summary);
+        Assert.Null(Read("").InstallOf(App)!.Symbol);
+        var both = Read(",\"summary\":{\"de\":\"Ein Satz\",\"en\":\"One sentence\"},\"symbol\":\"bookmark\"").InstallOf(App)!;
+        Assert.Equal("Ein Satz", both.Summary!["de"]); Assert.Equal("One sentence", both.Summary["en"]); Assert.Equal("bookmark", both.Symbol);
+        Assert.Equal("Only", Read(",\"summary\":{\"en\":\"Only\"}").InstallOf(App)!.Summary!["en"]);
+        Assert.Equal("grid", Read(",\"symbol\":\"grid\"").InstallOf(App)!.Symbol);
+        Assert.Equal(CatalogState.Ok, Read(",\"summary\":{\"de\":\"" + new string('x', 120) + "\"},\"symbol\":\"a" + new string('b', 31) + "\"").State);
+        foreach (var bad in new[]
+        {
+            ",\"summary\":{\"en\":\"x\",\"fr\":\"y\"}", ",\"summary\":{\"fr\":\"y\"}", ",\"summary\":{}", ",\"summary\":{\"en\":\"\"}", ",\"summary\":{\"en\":\"" + new string('x', 121) + "\"}",
+            ",\"summary\":{\"en\":\" x\"}", ",\"summary\":{\"en\":\"a\\nb\"}", ",\"summary\":\"text\"", ",\"summary\":[\"x\"]", ",\"summary\":{\"en\":5}",
+            ",\"symbol\":\"Grid\"", ",\"symbol\":\"1x\"", ",\"symbol\":\"a" + new string('b', 32) + "\"", ",\"symbol\":\"\"", ",\"symbol\":5", ",\"symbol\":\"a_b\"", ",\"symbol\":\"grid\\n\"",
+        })
+            Assert.Equal(CatalogState.Refused, Read(bad).State);
+    }
+
+    [Fact]
+    public async Task The_store_door_carries_the_summary_and_the_symbol_of_an_app_and_leaves_them_out_when_it_has_none()
+    {
+        await using var rig = await StartAsync(Catalog(",\"summary\":{\"de\":\"Ein Satz\",\"en\":\"One sentence\"},\"symbol\":\"bookmark\""));
+        var app = (await rig.DoorAsync<DoorListApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App);
+        Assert.Equal("One sentence", app.Summary!["en"]); Assert.Equal("Ein Satz", app.Summary["de"]); Assert.Equal("bookmark", app.Symbol);
+        var json = System.Text.Json.JsonSerializer.Serialize(app, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
+        Assert.Contains("\"summary\":{\"de\":\"Ein Satz\",\"en\":\"One sentence\"}", json); Assert.Contains("\"symbol\":\"bookmark\"", json);
+        await using var plain = await StartAsync(Catalog());
+        var none = (await plain.DoorAsync<DoorListApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App);
+        Assert.Null(none.Summary); Assert.Null(none.Symbol);
+    }
+
     private string SystemCatalog() => Catalog().Replace("\"versions\"", "\"system\":true,\"versions\"");
 
     [Fact]
