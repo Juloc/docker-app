@@ -45,31 +45,29 @@ public sealed class StackVersionPage(ReadStackVersion read) : Page
             new QuietLine("user", VersionBodies.Who(v.Row)),
             new QuietLine("info", VersionBodies.Note(v.Row.Note))).Class("dk-pad").Class("stack");
         if (v.Row.Current) facts.Add(StackTags.Of(new StackTag("ok", "versions.current", "check-circle")));
-        else facts.Add(new LinkButton(VersionBodies.Address(_name, v.Row.Version, "/restore"), "versions.restore_long", ButtonKind.Primary) { IconName = "refresh" });
+        else facts.Add(new PostButton(VersionBodies.Address(_name, v.Row.Version, "/restore"), "versions.restore_long") { Kind = ButtonKind.Primary, Mini = false, IconName = "refresh" });
         var side = new El(Tag.Div, new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new TWith("versions.version_n", "n", n))).Class("dk-dpanel-h"), facts).Class("panel")).Class("stack");
         page.Add(new El(Tag.Div, main, side).Class("dk-grid"));
     }
 }
 
 /// <summary>
-/// The question before an old version is put back (DECISIONS 67 style: one click and one question, works without script, no step-up). The answer writes the old file and its settings as the NEXT version, checks it as today's rules see it and rolls it out
-/// (under the guard when the stack has a health check). Nothing of the history is deleted: the version that ran stays in the list.
+/// Puts an old version back (decision 165: no question, the button is the confirmation; nothing of the history is deleted, the version that ran stays in the list). The post writes the old file and its settings as the NEXT version, checks it as today's rules see it and rolls it out
+/// (under the guard when the stack has a health check). The address only leads to the version.
 /// </summary>
 [Page("/stacks/{name}/versions/{n}/restore", "docker.write", MaxBody = 4096)]
-public sealed class StackVersionRestorePage(ReadStackVersion read, RestoreStackVersion restore) : Page
+public sealed class StackVersionRestorePage(RestoreStackVersion restore) : Page
 {
-    private VersionView? _view;
-    private string _name = "";
+    private string _name = "", _n = "";
 
     private static int N(PageContext c) => int.TryParse(c.Route("n"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0;
 
-    public override async ValueTask Load(PageContext c)
+    public override ValueTask Load(PageContext c)
     {
         _name = c.Route("name") ?? "";
-        var result = await c.Run(read, new StackVersionIn(_name, N(c)));
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = result.Value;
-        if (_view.Row.Current) c.Fail(Error.Conflict("already_current", "This version runs now."));
+        _n = c.Route("n") ?? "";
+        if (c.Request.Method == "GET") c.Redirect(VersionBodies.Address(_name, N(c)));
+        return ValueTask.CompletedTask;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -80,10 +78,5 @@ public sealed class StackVersionRestorePage(ReadStackVersion read, RestoreStackV
         return PageResult.Redirect("/stacks/" + name + "?tab=versions", result.Value.DeployError is not null ? "edit.saved_not_started" : EnvTab.Hint(result.Value));
     }
 
-    public override void Define(PageBody page)
-    {
-        var n = _view!.Row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var question = new List<IComponent> { new Muted(new TWith("versions.restore.text", "n", n)), new Muted("versions.restore.note") };
-        page.Title("versions.restore.title").AddDialog(new ConfirmDialog("versions.restore.title", [.. question], "versions.restore", VersionBodies.Address(_name, _view.Row.Version, "/restore"), VersionBodies.Address(_name, _view.Row.Version), danger: false, icon: Ic.Refresh, problem: Form.Problem));
-    }
+    public override void Define(PageBody page) => ActionFailed.Define(page, _name + " · " + _n, VersionBodies.Address(_name, int.TryParse(_n, out var n) ? n : 1), Form.Problem);
 }

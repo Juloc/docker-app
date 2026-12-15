@@ -77,20 +77,18 @@ public sealed class VolumeDeleteConfirmPage(ReadVolumeAsk read, DeleteVolumeByPe
 }
 
 /// <summary>
-/// The question before a copy is put back as a volume (the undo of a deletion, DECISIONS 52, 69). The copy must still be kept and the name must be free; otherwise the page says why and has no button. The answer starts the job and leads to its page.
+/// Puts a copy back as a volume (the undo of a deletion, DECISIONS 52, 69, 165): a small post from the history or the page of the job, no question (nothing is removed). The copy must still be kept and the name must be free; the service says why not.
+/// The address only leads to the history; the answer is the job's page.
 /// </summary>
 [Page("/copies/{id}/restore", "docker.write", MaxBody = 4096)]
-public sealed class CopyRestoreConfirmPage(ReadCopy read, RestoreVolumeCopy restore) : Page
+public sealed class CopyRestorePage(RestoreVolumeCopy restore) : Page
 {
-    private CopyView? _copy;
-
     private static Guid IdOf(PageContext c) => Guid.TryParse(c.Route("id"), out var id) ? id : Guid.Empty;
 
-    public override async ValueTask Load(PageContext c)
+    public override ValueTask Load(PageContext c)
     {
-        var result = await c.Run(read, IdOf(c));
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        _copy = result.Value;
+        if (c.Request.Method == "GET") c.Redirect("/history");
+        return ValueTask.CompletedTask;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -99,35 +97,20 @@ public sealed class CopyRestoreConfirmPage(ReadCopy read, RestoreVolumeCopy rest
         return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Job) : Answers.Failed(result.Error!);
     }
 
-    public override void Define(PageBody page)
-    {
-        var copy = _copy!;
-        var back = "/history";
-        var text = new Muted(new SayAt("confirm.restore.text", "when", copy.CreatedAt, ("name", copy.Target)));
-        var refusal = !copy.Usable ? "expired" : copy.VolumeExists ? "exists" : null;
-        if (refusal is not null)
-        {
-            page.Title("confirm.restore.title").AddDialog(new DialogCard("confirm.restore.title", back, [text, new Notice("warn", new T("confirm.restore.refused." + refusal))], [], [new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left }], size: 's'));
-            return;
-        }
-        page.Title("confirm.restore.title").AddDialog(new ConfirmDialog("confirm.restore.title", [text, new Muted(new SayBytes("confirm.restore.size", [("size", copy.SizeBytes)]))], "act.restore", "/copies/" + copy.Id.ToString("N") + "/restore", back, danger: false, icon: "left"));
-    }
+    public override void Define(PageBody page) => ActionFailed.Define(page, "restore", "/history", Form.Problem);
 }
 
-/// <summary>
-/// The question before a copy of a volume is made (slice 3b, decision 70; works without script): it says what the copy needs and for how long it is kept, and nothing is removed. A backup folder that is not set or has no room shows why and has no button.
-/// The answer starts the job and leads to its page.
-/// </summary>
-[Page("/volumes/{name}/confirm/copy", "docker.write", MaxBody = 4096)]
-public sealed class VolumeCopyConfirmPage(ReadVolumeAsk read, CopyVolume copy) : Page
+/// <summary>Makes a copy of a volume (slice 3b, decision 70, 165): a small post from the row, the panel or the menu, no question (nothing is removed). The service says when there is no room or no backup folder. The address only leads to the volume list; the answer is the job's page.</summary>
+[Page("/volumes/{name}/copy", "docker.write", MaxBody = 4096)]
+public sealed class VolumeCopyPage(CopyVolume copy) : Page
 {
-    private VolumeAsk? _ask;
+    private string _name = "";
 
-    public override async ValueTask Load(PageContext c)
+    public override ValueTask Load(PageContext c)
     {
-        var result = await c.Run(read, new VolumeName(c.Route("name") ?? ""));
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        _ask = result.Value;
+        _name = c.Route("name") ?? "";
+        if (c.Request.Method == "GET") c.Redirect("/volumes");
+        return ValueTask.CompletedTask;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -136,25 +119,5 @@ public sealed class VolumeCopyConfirmPage(ReadVolumeAsk read, CopyVolume copy) :
         return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Job) : Answers.Failed(result.Error!);
     }
 
-    public override void Define(PageBody page)
-    {
-        var a = _ask!;
-        var back = "/volumes";
-        var kv = new List<ValueLine>
-        {
-            new ValueLine(new T("confirm.kv.name"), new Text(a.Name)),
-            new ValueLine(new T("confirm.kv.size"), new SayBytes("confirm.kv.size_value", [("size", a.Size)])),
-            new ValueLine(new T("confirm.kv.used_by"), a.UsedBy.Count == 0 ? new T("store.unused") : new Text(string.Join(", ", a.UsedBy))),
-        };
-        var question = new List<IComponent> { new Muted(new TWith("confirm.copy_volume.text", "name", a.Name)), new ValuesBox([.. kv]), new Muted(new Say("confirm.copy_volume.keeps", ("days", a.KeepDays.ToString(CultureInfo.InvariantCulture)))) };
-        if (!a.Space.Configured || !a.Fits)
-        {
-            question.Add(new Notice(a.Space.Configured ? "danger" : "warn", a.Space.Configured ? new SayBytes("confirm.delete.too_big", [("size", a.Size), ("free", a.Space.Free)]) : new T("copies.no_dir")));
-            page.TitleOf(a.Name).AddDialog(RefusedDialog.Card("confirm.copy_volume.title", a.Name, [.. question], back));
-            return;
-        }
-        if (a.Space.Warn) question.Add(new Notice("warn", new Say("copies.warn", ("percent", a.Space.UsedPercent.ToString(CultureInfo.InvariantCulture)))));
-        if (a.UsedBy.Count > 0) question.Add(new Muted("confirm.copy_volume.in_use"));
-        page.TitleOf(a.Name).AddDialog(new ConfirmDialog("confirm.copy_volume.title", [.. question], "act.copy", "/volumes/" + a.Name + "/confirm/copy", back, danger: false, icon: "copy") { TitleValues = [("name", a.Name)] });
-    }
+    public override void Define(PageBody page) => ActionFailed.Define(page, _name, "/volumes", Form.Problem);
 }

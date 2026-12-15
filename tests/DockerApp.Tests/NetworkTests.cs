@@ -117,15 +117,15 @@ public class NetworkTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("href=\"/containers/demo-web-1\"", page);
         Assert.DoesNotContain(FakeEngine.Secret, page);
-        Assert.DoesNotContain("/confirm/remove\"", page);                                          // containers are on it: no delete button
+        Assert.DoesNotContain("/remove\"", page);                                          // containers are on it: no delete button
         var (empty, _) = await GetAsync(kit, "/networks/shop_default", owner.Token);
-        Assert.Contains("/networks/shop_default/confirm/remove", empty);
+        Assert.Contains("/networks/shop_default/remove", empty);
         var (bridge, _) = await GetAsync(kit, "/networks/bridge", owner.Token);
-        Assert.DoesNotContain("/confirm/remove\"", bridge);
+        Assert.DoesNotContain("/remove\"", bridge);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/networks/not-there", owner.Token)).Response.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/networks/bad;name", owner.Token)).Response.StatusCode);
         var (readOnly, _) = await GetAsync(kit, "/networks/shop_default", viewer.Token);
-        Assert.DoesNotContain("/confirm/remove", readOnly);
+        Assert.DoesNotContain("/networks/shop_default/remove", readOnly);
     }
 
     [Fact]
@@ -164,20 +164,19 @@ public class NetworkTests
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         await kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
 
-        var (ask, askResponse) = await GetAsync(kit, "/networks/shop_default/confirm/remove", owner.Token);
-        Assert.Equal(HttpStatusCode.OK, askResponse.StatusCode);
-        Assert.Contains("shop_default", ask);
-        Assert.True(engine.HasNetworkNamed("shop_default"));                                        // asking changes nothing
+        var got = await kit.Client.SendAsync(kit.Get("/networks/shop_default/remove", owner.Token), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.SeeOther, got.StatusCode);                                      // a get only leads to the network (decision 165)
+        Assert.True(engine.HasNetworkNamed("shop_default"));
         engine.Clear();
         foreach (var name in new[] { "demo_default", "bridge", "caddy_default", "docker-app_default" })
         {
-            var refused = await kit.Client.SendAsync(kit.Post($"/networks/{name}/confirm/remove", owner.Token), TestContext.Current.CancellationToken);
+            var refused = await kit.Client.SendAsync(kit.Post($"/networks/{name}/remove", owner.Token), TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.SeeOther, refused.StatusCode);
             Assert.NotEqual("ok", await WaitJobAsync(kit, refused));
             Assert.True(engine.HasNetworkNamed(name), name);
         }
         Assert.DoesNotContain(engine.Requests(), r => r.StartsWith("DELETE /v1.47/networks"));       // the checks come before any call that removes
-        var done = await kit.Client.SendAsync(kit.Post("/networks/shop_default/confirm/remove", owner.Token), TestContext.Current.CancellationToken);
+        var done = await kit.Client.SendAsync(kit.Post("/networks/shop_default/remove", owner.Token), TestContext.Current.CancellationToken);
         Assert.Equal("ok", await WaitJobAsync(kit, done));
         Assert.False(engine.HasNetworkNamed("shop_default"));
     }
@@ -190,7 +189,7 @@ public class NetworkTests
         var viewer = await kit.AddPersonAsync("Test Viewer", "member");
         engine.Clear();
         Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Post("/networks/new", viewer.Token, ("name", "x1")), TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Post("/networks/shop_default/confirm/remove", viewer.Token), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Post("/networks/shop_default/remove", viewer.Token), TestContext.Current.CancellationToken)).StatusCode);
         Assert.Empty(engine.Writes());
     }
 }

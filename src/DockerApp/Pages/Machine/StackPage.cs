@@ -14,10 +14,10 @@ namespace DockerApp.Machine;
 /// <summary>
 /// One stack (owner's decision of 11 Dec 2026): a head with the stack's name, state and actions, and four tabs: Compose (the editor, <see cref="DockerApp.Versions.StackEditPage"/>), Env (its tab), Versions (with the way back) and History. The
 /// containers are not repeated here: the link "Containers" leads to the stacks list with this stack open. Compose and Env are the editor's pages, so a person who may write who comes here without a tab goes there; one who may only read sees
-/// the versions. A post is a button of the head: start, stop and restart go straight to the action; a core stack's stop and taking down go to the question page once (base decisions 465, 466).
+/// the versions. A post is a button of the head and does its action at once, the core's too: start, stop, restart, pull, update, take down and forget (decision 165: the button is the confirmation; only deleting data asks).
 /// </summary>
 [Page("/stacks/{name}", "docker.read", MaxBody = 4096)]
-public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadStackVersions readVersions, StartAction start, PullStack pull, UpdateStackByPerson update, ActionRunner runner, TimeProvider time) : Page
+public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadStackVersions readVersions, StartAction start, PullStack pull, UpdateStackByPerson update, DownStack down, ForgetStack forget, ActionRunner runner, TimeProvider time) : Page
 {
     private StackLine? _head;
     private HistoryPageView? _history;
@@ -73,24 +73,33 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
     {
         var name = c.Route("name") ?? "";
         var verb = form.Get("do");
-        var back = "/stacks?open=" + Uri.EscapeDataString(name);
-        // the button is the confirmation: these start at once; the guard asks only for a core stack's stop, remove and forget and any Down (the question page, then the same call with the yes)
+        var back = "/stacks/" + Uri.EscapeDataString(name);
+        // the button is the confirmation (decision 165): every action starts at once, a core stack's too; only deleting data asks, and that is not here
+        var here = form.Get("h").Length > 0 ? StacksPage.SafeHere(form.Get("h")) : null;
         if (verb is "start" or "stop" or "restart")
         {
             var result = await c.Run(start, new StartActionInput("project", verb, name));
-            if (!result.Ok && Guard.IsQuestion(result.Error!.Code)) return PageResult.Redirect("/stacks/" + Uri.EscapeDataString(name) + "/confirm/" + verb);
             return result.Ok ? await Came(c, form, verb, name, result.Value.Id) : Answers.Failed(result.Error!);
         }
         if (verb == "pull")
         {
             var result = await c.Run(pull, new StackCallInput(name));
-            return result.Ok ? PageResult.Redirect(Noted(form.Get("h").Length > 0 ? StacksPage.SafeHere(form.Get("h")) : back, "pull", null, true, name)) : Answers.Failed(result.Error!);
+            return result.Ok ? PageResult.Redirect(Noted(here ?? back, "pull", null, true, name)) : Answers.Failed(result.Error!);
         }
         if (verb == "update")
         {
             var result = await c.Run(update, new StackCallInput(name));
-            if (!result.Ok && Guard.IsQuestion(result.Error!.Code)) return PageResult.Redirect("/stacks/" + Uri.EscapeDataString(name) + "/confirm/update");
             return result.Ok ? await Came(c, form, verb, name, result.Value.Job) : Answers.Failed(result.Error!);
+        }
+        if (verb == "down")
+        {
+            var result = await c.Run(down, new StackCallInput(name));
+            return result.Ok ? PageResult.Redirect(Noted(here ?? back, "down", null, true, name)) : Answers.Failed(result.Error!);
+        }
+        if (verb == "forget")
+        {
+            var result = await c.Run(forget, new StackCallInput(name));
+            return result.Ok ? PageResult.Redirect(Noted(here is { } h && !h.StartsWith("/stacks/", StringComparison.Ordinal) ? h : "/stacks", "forget", null, true, name)) : Answers.Failed(result.Error!);
         }
         return Answers.Failed(Error.NotFound());
     }
@@ -101,15 +110,14 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
     /// </summary>
     private async Task<PageResult> Came(PageContext c, FormData form, string verb, string name, string job)
     {
-        if (form.Get("h").Length == 0) return PageResult.Redirect("/actions/" + job);
+        var here = form.Get("h").Length > 0 ? StacksPage.SafeHere(form.Get("h")) : "/stacks/" + Uri.EscapeDataString(name);       // the page that was clicked on
         var until = time.GetUtcNow() + Wait;
         while (runner.Find(job) is { Done: false } && time.GetUtcNow() < until) await Task.Delay(150, c.Ct);
         return runner.Find(job) is { Done: true } done
-            ? PageResult.Redirect(Noted(StacksPage.SafeHere(form.Get("h")), verb, job, done.Succeeded, name))
+            ? PageResult.Redirect(Noted(here, verb, job, done.Succeeded, name))
             : PageResult.Redirect("/actions/" + job);
     }
 
-    /// <summary>The danger link of a kept stack with no container left: the question opens as the base's dialog, and is its own page without script.</summary>
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(3);
 
     /// <summary>The list's address with the words of the note (<c>ran</c>: the verb, <c>res</c>: ok or failed, <c>job</c>, <c>stack</c>); the list writes the note and the script takes the words out of the address again.</summary>
@@ -127,7 +135,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
             if (_head is null || _head.Total == 0)
             {
                 page.Add(new EmptyState(Ic.Search, "stack.overview.none", "stack.overview.none.text"));
-                if (_forgettable) page.Add(new LinkButton("/stacks/" + Uri.EscapeDataString(_name) + "/confirm/forget", "sk.act.forget", ButtonKind.Danger) { Dialog = true });
+                if (_forgettable) page.Add(new PostButton("/stacks/" + Uri.EscapeDataString(_name), "sk.act.forget") { Kind = ButtonKind.Danger, Mini = false, IconName = "trash", Fields = [("do", "forget")] });
                 return;
             }
             page.Add(new Raw((ref Html h) => StacksMarkup.Overview(ref h, _head, _ctx)));
@@ -159,58 +167,4 @@ public sealed class StackHeads(MachineSnapshot machine, LoadSnapshot load, Docke
         StackRow[] rows = kind is null ? [] : [new(Guid.Empty, name, kind, default, version, false, null, null)];
         return OverviewBuild.Line(stack, load.Current, rows, docker.Shielded(view), docker.OwnOf(view), view.Storage, catalog.Read().InstallNames());
     }
-}
-
-/// <summary>
-/// The page that asks before a core stack is stopped or any stack is taken down (base decisions 465, 466: the button is the confirmation, only these two ask). The question and the post are this address; the answer starts the job with
-/// <c>Confirmed</c> and leads to its page. Restart is asked too when the address is opened by hand (the page is also the way of the old links).
-/// </summary>
-[Page("/stacks/{name}/confirm/{verb}", "docker.write", MaxBody = 4096)]
-public sealed class StackConfirmPage(ReadStackDetail read, ReadStackVersions readKept, StartAction start, UpdateStackByPerson update, DownStack down, ForgetStack forget) : Page
-{
-    private string _name = "", _verb = "";
-
-    public override async ValueTask Load(PageContext c)
-    {
-        _name = c.Route("name") ?? "";
-        _verb = c.Route("verb") ?? "";
-        if (_verb is not ("stop" or "restart" or "down" or "update" or "forget")) { c.Fail(Error.NotFound()); return; }
-        // a kept stack with no container left is not in the machine view: its question reads the kept row first (the service refuses it while a container is left); a present stack still gets the question
-        if (_verb == "forget" && (await c.Run(readKept, new StackName(_name))).Ok) return;
-        var result = await c.Run(read, new StackName(_name));
-        if (!result.Ok) c.Fail(result.Error!);
-    }
-
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
-    {
-        var verb = c.Route("verb");
-        var name = c.Route("name") ?? "";
-        switch (verb)
-        {
-            case "stop" or "restart":
-            {
-                var result = await c.Run(start, new StartActionInput("project", verb, name, Confirmed: true));
-                return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
-            }
-            case "update":
-            {
-                var result = await c.Run(update, new StackCallInput(name, true));
-                return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Job) : Answers.Failed(result.Error!);
-            }
-            case "down":
-            {
-                var result = await c.Run(down, new StackCallInput(name, true));
-                return result.Ok ? PageResult.Redirect(StackPage.Noted("/stacks?open=" + Uri.EscapeDataString(name), "down", null, true, name)) : Answers.Failed(result.Error!);
-            }
-            case "forget":
-            {
-                var result = await c.Run(forget, new StackCallInput(name, true));
-                return result.Ok ? PageResult.Redirect("/stacks") : Answers.Failed(result.Error!);
-            }
-            default: return Answers.Failed(Error.NotFound());
-        }
-    }
-
-    public override void Define(PageBody page) =>
-        page.TitleOf(_name).Back("/stacks").AddDialog(new ConfirmDialog("confirm." + _verb + ".title", [new Muted(new TWith("confirm." + _verb + ".stack", "name", _name))], _verb == "down" ? "sk.act.down" : _verb == "forget" ? "sk.act.forget" : _verb == "update" ? "sk.act.update" : "act." + _verb, "/stacks/" + _name + "/confirm/" + _verb, "/stacks", danger: _verb is "stop" or "down" or "forget", icon: _verb == "stop" ? "power" : _verb is "down" or "forget" ? Ic.Trash : _verb == "update" ? "download" : Ic.Refresh) { TitleValues = [("name", _name)] });
 }

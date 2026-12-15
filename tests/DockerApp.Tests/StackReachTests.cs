@@ -189,19 +189,16 @@ public class StackReachTests
         Assert.Contains(rig.Engine.Writes(), w => w.Contains("/images/create"));
         Assert.Empty(rig.Compose.Calls());
 
-        Assert.Equal("confirm_down", (await rig.RunAsync<DownStack, StackCallInput, StackDone>(new("faraway"), Via.Browser)).Error!.Code);     // a down always asks
-        Assert.True(rig.Engine.HasContainer("faraway-web-1"));
-        var down = await rig.RunAsync<DownStack, StackCallInput, StackDone>(new("faraway", Confirmed: true), Via.Browser);
+        var down = await rig.RunAsync<DownStack, StackCallInput, StackDone>(new("faraway"), Via.Browser);                                  // a down asks nothing (decision 165)
         Assert.True(down.Ok, down.Error?.Code);
         Assert.False(rig.Engine.HasContainer("faraway-web-1"));                                                                           // stopped, then removed
         Assert.Equal("ok,ok", await rig.HistoryAsync("stack.pull") + "," + await rig.HistoryAsync("stack.down"));
     }
 
     [Fact]
-    public async Task The_core_asks_for_a_down_the_app_itself_is_never_taken_down_and_a_tool_or_an_unknown_name_gets_nothing()
+    public async Task The_core_is_taken_down_by_a_person_at_once_the_app_itself_is_never_taken_down_and_a_tool_or_an_unknown_name_gets_nothing()
     {
         await using var rig = await StartAsync();
-        Assert.Equal("confirm_core", (await rig.RunAsync<DownStack, StackCallInput, StackDone>(new("caddy"), Via.Browser)).Error!.Code);
         Assert.Equal("self_stop", (await rig.RunAsync<DownStack, StackCallInput, StackDone>(new("docker-app", Confirmed: true), Via.Browser)).Error!.Code);
         Assert.Equal("self_update_by_core_program", (await rig.RunAsync<UpdateStackByPerson, StackCallInput, DeployStarted>(new("docker-app", Confirmed: true), Via.Browser)).Error!.Code);
         Assert.Equal("protected", (await rig.RunAsync<DownStack, StackCallInput, StackDone>(new("caddy", Confirmed: true), Via.Token)).Error!.Code);      // a yes of a tool is none
@@ -209,20 +206,19 @@ public class StackReachTests
         Assert.Equal(ErrorKind.NotFound, (await rig.RunAsync<PullStack, StackCallInput, StackDone>(new("nothing-here"), Via.Browser)).Error!.Kind);
         Assert.True(rig.Engine.HasContainer("caddy-caddy-1") && rig.Engine.HasContainer("docker-app-app-1"));
         Assert.Empty(rig.Engine.Writes());
-        var core = await rig.RunAsync<DownStack, StackCallInput, StackDone>(new("caddy", Confirmed: true), Via.Browser);              // with the yes of a person it goes
+        var core = await rig.RunAsync<DownStack, StackCallInput, StackDone>(new("caddy"), Via.Browser);                               // a person's click goes
         Assert.True(core.Ok, core.Error?.Code);
         Assert.False(rig.Engine.HasContainer("caddy-caddy-1"));
     }
 
     [Fact]
-    public async Task A_kept_stack_without_containers_is_forgotten_after_a_yes_and_never_while_a_container_is_left_or_for_the_app_itself()
+    public async Task A_kept_stack_without_containers_is_forgotten_by_a_click_and_never_while_a_container_is_left_or_for_the_app_itself()
     {
         await using var rig = await StartAsync();
         await rig.SeedKeptAsync("ghost");                                                               // kept, and nothing of it runs
         await rig.SeedKeptAsync("demo");                                                                // kept, and its containers are there
         await rig.SeedKeptAsync("docker-app");
 
-        Assert.Equal("confirm_forget", (await rig.RunAsync<ForgetStack, StackCallInput, StackDone>(new("ghost"), Via.Browser)).Error!.Code);
         Assert.Equal("person_only", (await rig.RunAsync<ForgetStack, StackCallInput, StackDone>(new("ghost", Confirmed: true), Via.Token)).Error!.Code);
         Assert.Equal("has_containers", (await rig.RunAsync<ForgetStack, StackCallInput, StackDone>(new("demo", Confirmed: true), Via.Browser)).Error!.Code);
         Assert.Equal("self_stop", (await rig.RunAsync<ForgetStack, StackCallInput, StackDone>(new("docker-app", Confirmed: true), Via.Browser)).Error!.Code);
@@ -238,7 +234,7 @@ public class StackReachTests
     }
 
     [Fact]
-    public async Task A_kept_stack_with_no_container_left_has_its_question_page_its_forget_link_and_a_row_and_one_with_containers_has_none_of_it()
+    public async Task A_kept_stack_with_no_container_left_has_its_forget_button_and_a_row_and_one_with_containers_has_none_of_it()
     {
         await using var rig = await StartAsync();
         await rig.SeedKeptAsync("ghost");                                                               // kept, nothing of it runs
@@ -252,20 +248,14 @@ public class StackReachTests
 
         var (code, page) = await Get("/stacks/ghost");
         Assert.Equal(HttpStatusCode.OK, code);
-        Assert.Contains("href=\"/stacks/ghost/confirm/forget\"", page);
-        Assert.Contains("href=\"/stacks/ghost/confirm/forget\"", (await Get("/stacks")).Html);          // the list has its row, with Forget in the menu
+        Assert.Contains("action=\"/stacks/ghost\"", page);
+        Assert.Contains("value=\"forget\"", page);                                                      // the button posts at once
         Assert.DoesNotContain("/confirm/forget", (await Get("/stacks/demo")).Html);                       // containers are there: no Forget
-        Assert.Equal(HttpStatusCode.NotFound, (await Get("/stacks/nobody/confirm/forget")).Code);         // neither kept nor present
+        Assert.Equal(HttpStatusCode.NotFound, (await Get("/stacks/ghost/confirm/forget")).Code);          // no question page
 
-        var (askCode, ask) = await Get("/stacks/ghost/confirm/forget");
-        Assert.Equal(HttpStatusCode.OK, askCode);
-        Assert.Contains("ghost", ask);
-        Assert.Contains("action=\"/stacks/ghost/confirm/forget\"", ask);
-
-        var post = await rig.Kit.Client.SendAsync(rig.Kit.Post("/stacks/ghost/confirm/forget", rig.Owner), TestContext.Current.CancellationToken);
+        var post = await rig.Kit.Client.SendAsync(rig.Kit.Post("/stacks/ghost", rig.Owner, ("do", "forget")), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, post.StatusCode);
         Assert.Equal("0", await rig.ScalarAsync("select count(*) from stacks where name = 'ghost'"));
         Assert.Equal("ok", await rig.HistoryAsync("stack.forget"));
-        Assert.DoesNotContain("/stacks/ghost/confirm/forget", (await Get("/stacks")).Html);
     }
 }

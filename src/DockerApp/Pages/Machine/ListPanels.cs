@@ -54,8 +54,8 @@ public static class ListPanels
         buttons.Add(new LinkButton("/logs?c=" + Uri.EscapeDataString(c.Name), "container.tab_logs", ButtonKind.Quiet) { IconName = "list" });
         if (canAct && c.Running)
         {
-            buttons.Add(new LinkButton(path + "/confirm/restart", "act.restart", ButtonKind.Quiet) { IconName = Ic.Refresh });
-            buttons.Add(new LinkButton(path + "/confirm/stop", "act.stop", ButtonKind.Quiet) { IconName = "power" });
+            buttons.Add(new PostButton(path, "act.restart") { Kind = ButtonKind.Quiet, Mini = false, IconName = Ic.Refresh, Fields = [("do", "restart")] });
+            buttons.Add(new PostButton(path, "act.stop") { Kind = ButtonKind.Quiet, Mini = false, IconName = "power", Fields = [("do", "stop")] });
         }
         return new SidePanel(closeHref, new FactList(facts)) { Title = c.Name, Foot = Explorer.PanelFoot([.. buttons]) };
     }
@@ -79,8 +79,8 @@ public static class ListPanels
         var buttons = new List<IComponent>();
         if (canWrite)
         {
-            if (!l.Dangling) buttons.Add(new LinkButton(ImagePath(hex) + "/confirm/pull", "act.pull", ButtonKind.Primary) { IconName = "download" });
-            buttons.Add(new LinkButton(ImagePath(hex) + "/confirm/remove", "act.remove", ButtonKind.QuietDanger) { IconName = Ic.Trash });
+            if (!l.Dangling) buttons.Add(new PostButton(ImagePath(hex) + "/pull", "act.pull") { Kind = ButtonKind.Primary, Mini = false, IconName = "download" });
+            buttons.Add(new PostButton(ImagePath(hex) + "/remove", "act.remove") { Kind = ButtonKind.QuietDanger, Mini = false, IconName = Ic.Trash });
         }
         var panel = new SidePanel(closeHref, new FactList(facts)) { Foot = buttons.Count > 0 ? Explorer.PanelFoot([.. buttons]) : null };
         return l.Dangling ? new SidePanel(closeHref, new FactList(facts)) { TitleKey = "images.dangling_name", Foot = panel.Foot } : new SidePanel(closeHref, new FactList(facts)) { Title = i.Tags[0], Foot = panel.Foot };
@@ -105,8 +105,8 @@ public static class ListPanels
         var buttons = new List<IComponent>();
         if (canWrite)
         {
-            buttons.Add(new LinkButton(VolumePath(v.Name) + "/confirm/copy", "act.copy", ButtonKind.Primary) { IconName = "copy" });
-            if (l.CanDelete) buttons.Add(new LinkButton(VolumePath(v.Name) + "/confirm/delete", "act.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash });
+            buttons.Add(new PostButton(VolumePath(v.Name) + "/copy", "act.copy") { Kind = ButtonKind.Primary, Mini = false, IconName = "copy" });
+            if (l.CanDelete) buttons.Add(new LinkButton(VolumePath(v.Name) + "/confirm/delete", "act.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash, Dialog = true });
         }
         return new SidePanel(closeHref, new FactList(facts)) { Title = v.Name, Foot = buttons.Count > 0 ? Explorer.PanelFoot([.. buttons]) : null };
     }

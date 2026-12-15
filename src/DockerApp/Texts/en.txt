@@ -87,6 +87,7 @@ act.title.failed = {target}: that did not work
 act.running_note = Please keep this page open. It takes about half a minute.
 act.progress = Progress
 act.background = Let it go on in the background
+act.failed.title = That did not work
 act.done_button = Done
 act.done_text = Done in {seconds} seconds.
 act.audited = Started by {person} at {when}. The action is in the security history.
@@ -1830,6 +1831,7 @@ stk.note.ok.start = {name} started.
 stk.note.ok.update = {name} updated.
 stk.note.ok.pull = New images of {name} pulled.
 stk.note.ok.down = {name} taken down.
+stk.note.ok.forget = {name} forgotten.
 stk.note.failed = {name}: that did not work.
 stk.note.job = Look at the job
 

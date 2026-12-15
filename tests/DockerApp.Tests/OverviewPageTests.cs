@@ -195,7 +195,7 @@ public partial class OverviewPageTests
             var (html, _) = await GetAsync(kit, url, owner.Token);
             Assert.DoesNotContain("Check for updates", html);                  // C7: no second way into the check on the lists
             Assert.DoesNotContain("Updates prüfen", html);
-            Assert.Contains("href=\"/updates/run\"", html);                   // "Update all" stays in the bar
+            Assert.Contains("href=\"/updates\"", html);                       // "Update all" stays in the bar (it leads to the list, whose button starts it)
         }
         var (list, _) = await GetAsync(kit, "/stacks", owner.Token);
         Assert.Contains("href=\"/stacks?f=update\"", list);                   // the chip "Updates"

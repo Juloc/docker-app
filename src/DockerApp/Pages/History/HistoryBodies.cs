@@ -79,7 +79,7 @@ public static class HistoryBodies
         if (CopyKey(l) is { Length: > 0 } copy) facts.Add(("col.copy", new T(copy)));
         var buttons = new List<IComponent>();
         if (canWrite && l.Action is "terminal.open" or "terminal.close" && l.TerminalId is { } id) buttons.Add(new LinkButton("/terminals/" + id.ToString("N"), "history.recording", ButtonKind.Primary) { IconName = "play" });
-        else if (canWrite && l.CopyId is { } copyId && l.CanUndo) buttons.Add(new LinkButton("/copies/" + copyId.ToString("N") + "/restore", "history.undo", ButtonKind.Primary) { IconName = "left" });
+        else if (canWrite && l.CopyId is { } copyId && l.CanUndo) buttons.Add(new PostButton("/copies/" + copyId.ToString("N") + "/restore", "history.undo") { Kind = ButtonKind.Primary, Mini = false, IconName = "left" });
         return new SidePanel(closeHref, new FactList(facts)) { TitleKey = "actlog.title", Foot = buttons.Count > 0 ? Explorer.PanelFoot([.. buttons]) : null };
     }
 

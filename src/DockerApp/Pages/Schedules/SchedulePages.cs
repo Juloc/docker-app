@@ -86,18 +86,18 @@ public static class ScheduleTable
     private static readonly TableMenu<ScheduleLine> MenuRead = new(static l => l.Row.Id, MenuItem.Link("row.open", Go(""), Ic.Eye));
 
     private static readonly TableMenu<ScheduleLine> MenuWrite = new(static l => l.Row.Id,
-        MenuItem.Link("row.open", Go(""), Ic.Eye), MenuItem.Separator(), MenuItem.Link("sch.run", Go("/confirm/run"), "play", dialog: true), MenuItem.Link("sch.edit", Go("/edit"), Ic.Edit),
-        MenuItem.Post("sch.toggle", Go("/toggle"), "pause", fields: ("next", "/schedules")), MenuItem.Separator(), MenuItem.Link("sch.delete", Go("/confirm/delete"), Ic.Trash, danger: true, dialog: true));
+        MenuItem.Link("row.open", Go(""), Ic.Eye), MenuItem.Separator(), MenuItem.Post("sch.run", Go("/run"), "play", fields: ("next", "/schedules")), MenuItem.Link("sch.edit", Go("/edit"), Ic.Edit),
+        MenuItem.Post("sch.toggle", Go("/toggle"), "pause", fields: ("next", "/schedules")), MenuItem.Separator(), MenuItem.Post("sch.delete", Go("/delete"), Ic.Trash, danger: true, fields: ("next", "/schedules")));
 
     private static void Slots(ref Html h, ScheduleLine l, bool canWrite, string here)
     {
         var id = l.Row.Id;
         RowAction.Link(ref h, "/schedules/", id, "", "row.open", Ic.Eye);
         if (!canWrite) return;
-        RowAction.Link(ref h, "/schedules/", id, "/confirm/run", "sch.run", "play");
+        RowAction.Post(ref h, "/schedules/", id, "/run", "sch.run", "play", RowKind.Quiet, "do", "1", here);
         RowAction.Link(ref h, "/schedules/", id, "/edit", "sch.edit", Ic.Edit);
         RowAction.Post(ref h, "/schedules/", id, "/toggle", l.Row.Paused ? "sch.resume" : "sch.pause", l.Row.Paused ? "play" : "pause", RowKind.Quiet, "do", "1", here);
-        RowAction.Link(ref h, "/schedules/", id, "/confirm/delete", "sch.delete", Ic.Trash, RowKind.Danger);
+        RowAction.Post(ref h, "/schedules/", id, "/delete", "sch.delete", Ic.Trash, RowKind.Danger, "do", "1", here);
     }
 
     public static Table<ScheduleLine> Build(IReadOnlyList<ScheduleLine> lines, bool canWrite, IComponent empty, IComponent head, IComponent foot, TableSort sort, string here, DateTimeOffset now) =>
@@ -197,10 +197,10 @@ public sealed class SchedulePage(ReadSchedule read, TimeProvider time) : Page
         page.Add(new Table<ScheduleRun>(_detail.Runs, columns, "sch.runs.none") { LabelKey = "sch.runs.label", Empty = new EmptyState(Ic.Search, "sch.runs.none", "sch.runs.none.text") });
         if (!_canWrite) return;
         page.Add(new ActionBar(null, null,
-            new LinkButton(ScheduleWords.Path(s.Id, "/confirm/delete"), "sch.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash, Dialog = true },
+            new PostButton(ScheduleWords.Path(s.Id, "/delete"), "sch.delete") { Kind = ButtonKind.QuietDanger, Mini = false, IconName = Ic.Trash },
             new LinkButton(ScheduleWords.Path(s.Id, "/edit"), "sch.edit", ButtonKind.Quiet) { IconName = Ic.Edit },
             new PostButton(ScheduleWords.Path(s.Id, "/toggle"), s.Paused ? "sch.resume" : "sch.pause") { Kind = ButtonKind.Quiet, Mini = false, IconName = s.Paused ? "play" : "pause", Fields = [("next", ScheduleWords.Path(s.Id))] },
-            new LinkButton(ScheduleWords.Path(s.Id, "/confirm/run"), "sch.run", ButtonKind.Primary) { IconName = "play", Dialog = true }) { Pill = true, InHeadWide = true });
+            new PostButton(ScheduleWords.Path(s.Id, "/run"), "sch.run") { Kind = ButtonKind.Primary, Mini = false, IconName = "play" }) { Pill = true, InHeadWide = true });
     }
 }
 
@@ -302,46 +302,36 @@ public sealed class ScheduleTogglePage(ReadSchedule read, SetSchedulePaused set)
     public override void Define(PageBody page) { }
 }
 
-/// <summary>The question before a schedule runs by hand: what it does and that it counts like a run at its time. The post starts the run and leads to the schedule's page, which shows it.</summary>
-[Page("/schedules/{id}/confirm/run", "docker.write", MaxBody = 4096)]
-public sealed class ScheduleRunPage(ReadSchedule read, RunSchedule run) : Page
+/// <summary>Runs a schedule by hand: a small post, no question (decision 165; the run counts like a run at its time and the page of the schedule shows it). The address only leads to the schedule.</summary>
+[Page("/schedules/{id}/run", "docker.write", MaxBody = 4096)]
+public sealed class ScheduleRunPage(RunSchedule run) : Page
 {
-    private ScheduleRow _row = null!;
-
-    public override async ValueTask Load(PageContext c)
+    public override ValueTask Load(PageContext c)
     {
-        if (!Guid.TryParse(c.Route("id"), out var id)) { c.Fail(Error.NotFound()); return; }
-        var result = await c.Run(read, id);
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        _row = result.Value.Row;
+        c.Redirect(Guid.TryParse(c.Route("id"), out var id) ? ScheduleWords.Path(id) : "/schedules");
+        return ValueTask.CompletedTask;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         if (!Guid.TryParse(c.Route("id"), out var id)) return PageResult.From(Error.NotFound());
         var result = await c.Run(run, id);
-        return result.Ok ? PageResult.Redirect(ScheduleWords.Path(id)) : Failed(result.Error!);
+        if (!result.Ok) return Failed(result.Error!);
+        var next = form.Get("next");
+        return PageResult.Redirect(next.StartsWith("/schedules", StringComparison.Ordinal) && RequestChecks.IsLocalPath(next) ? next : ScheduleWords.Path(id));
     }
 
-    public override void Define(PageBody page)
-    {
-        var back = ScheduleWords.Path(_row.Id);
-        page.TitleOf(_row.Name).AddDialog(new ConfirmDialog("sch.confirm.run.title", [new Muted(new TWith("sch.confirm.run.text", "name", _row.Name)), new Muted(new Written((ref Html h) => { ScheduleWords.Task(ref h, _row); return ""; })), new Muted("sch.confirm.run.note")], "sch.run", ScheduleWords.Path(_row.Id, "/confirm/run"), back, danger: false, icon: "play") { TitleValues = [("name", _row.Name)] });
-    }
+    public override void Define(PageBody page) { }
 }
 
-/// <summary>The question before a schedule is deleted: only the schedule and its list of runs go; what its runs did and the lines of the history stay.</summary>
-[Page("/schedules/{id}/confirm/delete", "docker.write", MaxBody = 4096)]
-public sealed class ScheduleDeletePage(ReadSchedule read, DeleteSchedule delete) : Page
+/// <summary>Deletes a schedule: a small post, no question (decision 165; only the schedule and its list of runs go, what its runs did and the lines of the history stay). The address only leads to the schedule.</summary>
+[Page("/schedules/{id}/delete", "docker.write", MaxBody = 4096)]
+public sealed class ScheduleDeletePage(DeleteSchedule delete) : Page
 {
-    private ScheduleRow _row = null!;
-
-    public override async ValueTask Load(PageContext c)
+    public override ValueTask Load(PageContext c)
     {
-        if (!Guid.TryParse(c.Route("id"), out var id)) { c.Fail(Error.NotFound()); return; }
-        var result = await c.Run(read, id);
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        _row = result.Value.Row;
+        c.Redirect(Guid.TryParse(c.Route("id"), out var id) ? ScheduleWords.Path(id) : "/schedules");
+        return ValueTask.CompletedTask;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -351,6 +341,5 @@ public sealed class ScheduleDeletePage(ReadSchedule read, DeleteSchedule delete)
         return result.Ok ? PageResult.Redirect("/schedules") : Failed(result.Error!);
     }
 
-    public override void Define(PageBody page) =>
-        page.TitleOf(_row.Name).AddDialog(new ConfirmDialog("sch.confirm.delete.title", [new Muted(new TWith("sch.confirm.delete.text", "name", _row.Name)), new Muted("sch.confirm.delete.keeps")], "sch.delete", ScheduleWords.Path(_row.Id, "/confirm/delete"), ScheduleWords.Path(_row.Id), danger: true, icon: Ic.Trash) { TitleValues = [("name", _row.Name)] });
+    public override void Define(PageBody page) { }
 }

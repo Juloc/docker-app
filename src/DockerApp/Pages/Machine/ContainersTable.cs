@@ -125,17 +125,17 @@ public static class ContainersTable
         RowAction.Gap(ref h);                                                                                  // Files: does not exist yet
         RowAction.Link(ref h, "/go/", id, "/page", "row.open", Ic.Eye);
         if (canAct && l.Adopted) RowAction.Link(ref h, "/go/", id, "/edit", "stack.tab_edit", "edit"); else RowAction.Gap(ref h);
-        if (Of(RowAct.Restart) is { } restart) { if (restart.Mode == ActMode.Disabled) StacksMarkup.Off(ref h, restart, true); else RowAction.Link(ref h, "/go/", id, "/restart", "act.restart", Ic.Refresh); } else RowAction.Gap(ref h);
+        if (Of(RowAct.Restart) is { } restart) { if (restart.Mode == ActMode.Disabled) StacksMarkup.Off(ref h, restart, true); else RowAction.Post(ref h, "/go/", id, "/restart", "act.restart", Ic.Refresh, RowKind.Quiet, "do", "restart", here); } else RowAction.Gap(ref h);
         // Pause: a running container is paused (or greyed with its reason), a paused one goes on with one click; the place is empty for a stopped one
-        if (Of(RowAct.Pause) is { } pause) { if (pause.Mode == ActMode.Disabled) StacksMarkup.Off(ref h, pause, true); else RowAction.Link(ref h, "/go/", id, "/pause", "act.pause", "pause"); }
+        if (Of(RowAct.Pause) is { } pause) { if (pause.Mode == ActMode.Disabled) StacksMarkup.Off(ref h, pause, true); else RowAction.Post(ref h, "/go/", id, "/pause", "act.pause", "pause", RowKind.Quiet, "do", "pause", here); }
         else if (Of(RowAct.Resume) is not null) RowAction.Post(ref h, "/go/", id, "/unpause", "act.unpause", "play", RowKind.Quiet, "do", "unpause", here);
         else RowAction.Gap(ref h);
-        if (Of(RowAct.Stop) is { } stop) { if (stop.Mode == ActMode.Disabled) StacksMarkup.Off(ref h, stop, true); else RowAction.Link(ref h, "/go/", id, "/stop", "act.stop", "power", RowKind.Quiet); }
+        if (Of(RowAct.Stop) is { } stop) { if (stop.Mode == ActMode.Disabled) StacksMarkup.Off(ref h, stop, true); else RowAction.Post(ref h, "/go/", id, "/stop", "act.stop", "power", RowKind.Quiet, "do", "stop", here); }
         else if (Of(RowAct.Start) is not null) RowAction.Post(ref h, "/go/", id, "/start", "act.start", "bolt", RowKind.Quiet, "do", "start", here);
         else RowAction.Gap(ref h);
         if (canAct) RowAction.Link(ref h, "/go/", id, "/remove", "act.remove", Ic.Trash, RowKind.Danger); else RowAction.Gap(ref h);
         // the "..." is the base's row menu with every action of the container, the same list as in the stacks list (C12): next to its button on a wide screen, a sheet from below on a phone (the base's own look inside its explorer table);
-        // a question opens as a dialog. The core's stop still asks first (the same rules as the stacks list).
+        // only removing a container asks (a dialog); the core's stop is the button too (decision 165).
         if (found is { } shown) StacksMarkup.RowMenu(ref h, shown.Line, shown.Kid, here, acts, "t-more row-more cl-sheet");
     }
 

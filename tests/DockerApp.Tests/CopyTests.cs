@@ -213,7 +213,8 @@ public class CopyTests
         Assert.True(engine.HasContainer("demo-db-1"));
 
         var protectedOne = await RunAsync(kit, owner.Token, Service<RemoveContainer>(kit), new ContainerInput("caddy-caddy-1"));
-        Assert.Equal("confirm_core", protectedOne.Error!.Code);                                      // the core asks first (decision 100): no job, nothing removed
+        Assert.True(protectedOne.Error is null, protectedOne.Error?.Code);                           // the guard asks nothing any more (decision 165; the dialog of the page is the question): a job, which a running container still refuses
+        Assert.Equal("container_running", (await WaitAsync(kit, protectedOne.Value.Id)).Outcome);
         Assert.True(engine.HasContainer("caddy-caddy-1"));
 
         var stopped = await RunAsync(kit, owner.Token, Service<RemoveContainer>(kit), new ContainerInput("shop-api-1"));
@@ -398,10 +399,11 @@ public class CopyTests
         var page = await kit.Client.SendAsync(kit.Get(job, owner.Token), TestContext.Current.CancellationToken);
         Assert.Contains("/copies/", await page.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));    // the undo link
 
-        // the question of the restore, then its answer
+        // the restore is a post that acts at once (a get leads to the history)
         var copy = (Guid)(await kit.ScalarAsync("select id from copies"))!;
         var back = await kit.Client.SendAsync(kit.Get("/copies/" + copy + "/restore", owner.Token), TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, back.StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, back.StatusCode);
+        Assert.Equal("/history", back.Headers.Location!.OriginalString);
         var restored = await kit.Client.SendAsync(kit.Post("/copies/" + copy + "/restore", owner.Token), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, restored.StatusCode);
         Assert.Equal("ok", (await WaitAsync(kit, restored.Headers.Location!.OriginalString["/actions/".Length..])).Outcome);

@@ -87,6 +87,7 @@ act.title.failed = {target}: Das hat nicht geklappt
 act.running_note = Bitte diese Seite offen lassen. Es dauert etwa eine halbe Minute.
 act.progress = Fortschritt
 act.background = Im Hintergrund weiterlaufen lassen
+act.failed.title = Das hat nicht geklappt
 act.done_button = Fertig
 act.done_text = Fertig in {seconds} Sekunden.
 act.audited = Gestartet von {person} um {when}. Die Aktion steht im Sicherheitsverlauf.
@@ -1830,6 +1831,7 @@ stk.note.ok.start = {name} gestartet.
 stk.note.ok.update = {name} aktualisiert.
 stk.note.ok.pull = Neue Images von {name} gepullt.
 stk.note.ok.down = {name} heruntergefahren.
+stk.note.ok.forget = {name} vergessen.
 stk.note.failed = {name}: Das hat nicht geklappt.
 stk.note.job = Zum Auftrag
 

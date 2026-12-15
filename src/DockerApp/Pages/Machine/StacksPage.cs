@@ -98,7 +98,7 @@ public sealed class StacksPage(ReadOverview read) : Page
         return Explorer.Address("/stacks", ("f", f), ("tag", t is { } l ? StackRules.TagWord(l) : null), ("group", g), ("q", _query), ("open", _open.Count > 0 ? string.Join(',', _open.Order(StringComparer.Ordinal)) : null));
     }
 
-    public static readonly string[] Verbs = ["restart", "stop", "start", "update", "pull", "down"];
+    public static readonly string[] Verbs = ["restart", "stop", "start", "update", "pull", "down", "forget"];
 
     public override void Define(PageBody page)
     {
@@ -112,7 +112,7 @@ public sealed class StacksPage(ReadOverview read) : Page
         if (_shown.Count == 0) page.Add(new EmptyState(Ic.Search, "stacks.none", "stacks.none.text"));
         else page.Add(new StacksListView(StackRules.Group(_shown, _group), _ctx, _open));
         page.Add(new Raw((ref Html h) => Foot(ref h)));
-        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/install", "stacks.install", ButtonKind.Primary) { IconName = "download" }, new LinkButton("/updates/run", "stacks.updates_all", ButtonKind.Quiet) { IconName = "up" }, new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = "trash" }) { Pill = true, InHeadWide = true });
+        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/install", "stacks.install", ButtonKind.Primary) { IconName = "download" }, new LinkButton("/updates", "stacks.updates_all", ButtonKind.Quiet) { IconName = "up" }, new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = "trash" }) { Pill = true, InHeadWide = true });
         page.Add(new LiveRows(LiveNames.StreamStackCells, _all.Strip.Total, Here()));
     }
 
@@ -138,7 +138,7 @@ public sealed class StacksPage(ReadOverview read) : Page
         {
             h.Open(Tag.Span); h.Class("stk-top-acts");
             new LinkButton("/install", "stacks.install", ButtonKind.Primary) { IconName = "download" }.Write(ref h);
-            new LinkButton("/updates/run", "stacks.updates_all", ButtonKind.Quiet) { IconName = "up" }.Write(ref h);
+            new LinkButton("/updates", "stacks.updates_all", ButtonKind.Quiet) { IconName = "up" }.Write(ref h);
             new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = "trash" }.Write(ref h);
             h.Close(Tag.Span);
         }
@@ -148,7 +148,7 @@ public sealed class StacksPage(ReadOverview read) : Page
         {
             h.Open(Tag.Div); h.Class("stk-qa");
             new LinkButton("/install", "stacks.install", ButtonKind.Quiet) { IconName = "download" }.Write(ref h);
-            new LinkButton("/updates/run", "stacks.updates_all", ButtonKind.Quiet) { IconName = "up" }.Write(ref h);
+            new LinkButton("/updates", "stacks.updates_all", ButtonKind.Quiet) { IconName = "up" }.Write(ref h);
             new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = "trash" }.Write(ref h);
             h.Close(Tag.Div);
         }

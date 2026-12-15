@@ -121,19 +121,16 @@ public class ActionTests
     }
 
     [Fact]
-    public async Task A_core_container_asks_first_for_a_person_and_stops_once_the_person_said_yes_and_the_history_says_so()
+    public async Task A_core_container_is_stopped_by_a_persons_click_at_once_with_no_question_and_the_history_says_so()
     {
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine, protectedNames: "demo-db-1");
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         await LookAsync(kit);
 
-        var asked = await StartAsOwner(kit, owner.Token, new StartActionInput("container", "stop", "demo-db-1"));
-        Assert.Equal("confirm_core", asked.Error!.Code);                                          // a question, not a job: no line, nothing sent
-        Assert.Empty(await kit.AuditAsync("docker.action"));
-        Assert.Empty(Writes(engine));
-
-        var job = await WaitDoneAsync(kit, (await StartAsOwner(kit, owner.Token, new StartActionInput("container", "stop", "demo-db-1", Confirmed: true))).Value.Id);
+        var started = await StartAsOwner(kit, owner.Token, new StartActionInput("container", "stop", "demo-db-1"));
+        Assert.True(started.Error is null, started.Error?.Code);                                  // decision 165: the button is the yes
+        var job = await WaitDoneAsync(kit, started.Value.Id);
         Assert.Equal("ok", job.Outcome);
         Assert.Equal(["docker.action.start", "docker.action.done"], (await kit.AuditAsync("docker.action")).Select(l => l.Event));
     }

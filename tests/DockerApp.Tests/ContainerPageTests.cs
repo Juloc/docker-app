@@ -57,12 +57,12 @@ public partial class ContainerPageTests
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         await LookAsync(kit);
 
-        // a core container: Restart and Pause post, Stop leads to the question, Terminal is a tab (MUI-3)
+        // a core container: Restart, Pause and Stop all post at once (decision 165), Terminal is a tab (MUI-3)
         var (core, coreResponse) = await GetAsync(kit, "/containers/caddy-caddy-1", owner.Token);
         Assert.Equal(HttpStatusCode.OK, coreResponse.StatusCode);
         Assert.Contains("name=\"do\" value=\"restart\"", core);
-        Assert.Matches(@"href=""/containers/caddy-caddy-1/confirm/stop""", core);
-        Assert.DoesNotContain("name=\"do\" value=\"stop\"", core);                                  // the question comes first, not a post
+        Assert.Contains("name=\"do\" value=\"stop\"", core);                                         // the button is the confirmation, the core too
+        Assert.DoesNotContain("/confirm/stop", core);
         Assert.Contains("href=\"/containers/caddy-caddy-1/terminal\"", core);
 
         // a loose container of the family: all of them, Stop is the button itself
@@ -117,11 +117,10 @@ public partial class ContainerPageTests
         Assert.Contains("class=\"t-more row-more cl-sheet\"", list);                                        // base's row menu (top layer, phone sheet), decision 539
         string Row(string name) { var i = list.IndexOf(">" + name + "<", StringComparison.Ordinal); var end = list.IndexOf("</tr>", i, StringComparison.Ordinal); return list[i..end]; }
         Assert.Contains("href=\"/logs?c=demo-web-1\"", Row("demo-web-1"));                                    // its Logs lead to the one logs view
-        // a question opens as a dialog over the list (C2): the link names the dialog, the address is still a page
-        Assert.Matches(@"href=""/containers/caddy-caddy-1/confirm/stop""[^>]*data-dialog", Row("caddy-caddy-1"));            // only a core container's stop asks; the other stops are the button itself
-        Assert.Contains("name=\"do\" value=\"start\"", Row("shop-api-1"));                                    // the button is the confirmation, as before
-        Assert.Contains("/containers/caddy-caddy-1/confirm/stop", Row("caddy-caddy-1"));                    // the core's stop still asks first, as before
-        Assert.DoesNotContain("name=\"do\" value=\"stop\"", Row("caddy-caddy-1"));
+        // no stop asks (decision 165): the button is the confirmation, the core's too; only removing a container opens a dialog
+        Assert.Contains("name=\"do\" value=\"start\"", Row("shop-api-1"));
+        Assert.Contains("name=\"do\" value=\"stop\"", Row("caddy-caddy-1"));
+        Assert.DoesNotContain("/confirm/stop", Row("caddy-caddy-1"));
         Assert.DoesNotContain("name=\"do\" value=\"stop\"", Row("docker-app-app-1"));                       // the app's own container has no stop
         Assert.DoesNotContain("/confirm/stop", Row("docker-app-app-1"));
         // the old address of a sheet leads to the container's page; a word that names nothing leads nowhere
@@ -244,7 +243,7 @@ public partial class ContainerPageTests
     }
 
     [Fact]
-    public async Task A_question_names_the_thing_in_its_title_and_the_links_to_it_open_a_dialog_but_every_step_still_asks_first()
+    public async Task Stop_restart_down_and_forget_ask_nothing_and_the_core_too_and_only_removing_a_container_opens_a_dialog()
     {
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine);
@@ -252,28 +251,25 @@ public partial class ContainerPageTests
         await LookAsync(kit);
         engine.Clear();
 
-        // C2: the title names the thing, the page is the same without script
-        foreach (var (url, name) in new[] { ("/containers/demo-web-1/confirm/stop", "demo-web-1"), ("/containers/demo-web-1/confirm/restart", "demo-web-1"), ("/stacks/demo/confirm/down", "demo"), ("/stacks/demo/confirm/forget", "demo") })
-        {
-            var (page, response) = await GetAsync(kit, url, owner.Token);
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.Matches(@"id=""sheet-title"">[^<]*" + System.Text.RegularExpressions.Regex.Escape(name), page);
-            Assert.Contains("action=\"" + url + "\"", page);                                          // its one button posts to this address
-        }
-        // the links to a question carry the dialog mark: in the stacks list's row menu and on the container list's menu
+        // the question pages of stop, restart, down and forget are gone (decision 165)
+        foreach (var url in new[] { "/containers/demo-web-1/confirm/stop", "/containers/demo-web-1/confirm/restart", "/stacks/demo/confirm/down", "/stacks/demo/confirm/forget" })
+            Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, url, owner.Token)).Response.StatusCode);
+        // the buttons post the action to the page itself; no row of the list links to a question except the removal of a container
         var (list, _) = await GetAsync(kit, "/stacks?open=demo", owner.Token);
-        Assert.Matches(@"href=""/stacks/demo/confirm/down""[^>]*data-dialog", list);
-        Assert.Matches(@"href=""/stacks/caddy/confirm/stop""[^>]*data-dialog", list);
-        // a post that carries no yes gets the question, not the step: a core stack's stop; down and forget are taken only at the question's own address
+        Assert.DoesNotContain("/confirm/", list);
+        Assert.Contains("name=\"do\" value=\"stop\"", list);
+        // a core stack's stop is done at once, and so is a take down of any stack
         var core = await kit.Client.SendAsync(kit.Post("/stacks/caddy", owner.Token, ("do", "stop")), TestContext.Current.CancellationToken);
-        Assert.Equal("/stacks/caddy/confirm/stop", core.Headers.Location?.OriginalString);
-        foreach (var verb in new[] { "down", "forget" })           // no button of a page posts these to it: only the question's own address takes them, with its yes
-            Assert.NotEqual(HttpStatusCode.SeeOther, (await kit.Client.SendAsync(kit.Post("/stacks/demo", owner.Token, ("do", verb)), TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Empty(engine.Writes());                                                                  // asking, and the dialogs, changed nothing
+        Assert.Equal(HttpStatusCode.SeeOther, core.StatusCode);
+        Assert.StartsWith("/stacks/caddy", core.Headers.Location?.OriginalString);
+        // a removal of a container is the one that asks, in a dialog
+        var (ask, askResponse) = await GetAsync(kit, "/containers/shop-api-1/confirm/remove", owner.Token);
+        Assert.Equal(HttpStatusCode.OK, askResponse.StatusCode);
+        Assert.Matches(@"id=""sheet-title"">[^<]*shop-api-1", ask);
     }
 
     [Fact]
-    public async Task Start_is_one_click_and_a_stop_or_a_restart_asks_once_on_a_page_of_its_own_and_the_old_address_leads_on()
+    public async Task Start_stop_and_restart_are_one_click_each_and_the_old_address_leads_on()
     {
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine);
@@ -286,16 +282,6 @@ public partial class ContainerPageTests
         Assert.Equal(HttpStatusCode.SeeOther, old.StatusCode);
         Assert.Equal("/containers/demo-web-1", old.Headers.Location!.OriginalString);
 
-        // the question, as a page that works without script
-        var (ask, askResponse) = await GetAsync(kit, "/containers/demo-web-1/confirm/stop", owner.Token);
-        Assert.Equal(HttpStatusCode.OK, askResponse.StatusCode);
-        Assert.Contains("demo-web-1", ask);
-        Assert.Contains("action=\"/containers/demo-web-1/confirm/stop\"", ask);
-        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/containers/demo-web-1/confirm/kill", owner.Token)).Response.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(kit, "/stacks/nope/confirm/stop", owner.Token)).Response.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await GetAsync(kit, "/stacks/demo/confirm/restart", owner.Token)).Response.StatusCode);
-        Assert.Empty(engine.Writes());                                        // asking changes nothing
-
         // the button is the confirmation (base decisions 465, 466): a post of a restart to the page itself starts it at once, no question
         var direct = await kit.Client.SendAsync(kit.Post("/containers/demo-web-1", owner.Token, ("do", "restart")), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, direct.StatusCode);
@@ -305,8 +291,8 @@ public partial class ContainerPageTests
         for (var i = 0; i < 100 && first.Find(firstId) is not { Done: true }; i++) await Task.Delay(50, TestContext.Current.CancellationToken);
         Assert.NotEqual(HttpStatusCode.SeeOther, (await kit.Client.SendAsync(kit.Post("/containers/demo-web-1", owner.Token, ("do", "kill")), TestContext.Current.CancellationToken)).StatusCode);   // only the verbs of the buttons
 
-        // the answer to the question starts the job at once, without a proof of the person (decisions 52, 53, 67)
-        var done = await kit.Client.SendAsync(kit.Post("/containers/demo-web-1/confirm/stop", owner.Token), TestContext.Current.CancellationToken);
+        // a stop is one click as well, without a proof of the person (decisions 52, 53, 67, 165)
+        var done = await kit.Client.SendAsync(kit.Post("/containers/demo-web-1", owner.Token, ("do", "stop")), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, done.StatusCode);
         Assert.StartsWith("/actions/", done.Headers.Location!.OriginalString);
         var runner = kit.App.Services.GetRequiredService<ActionRunner>();
@@ -314,7 +300,7 @@ public partial class ContainerPageTests
         for (var i = 0; i < 100 && runner.Find(id) is not { Done: true }; i++) await Task.Delay(50, TestContext.Current.CancellationToken);
         Assert.Equal("ok", runner.Find(id)!.Outcome);
         Assert.Contains("POST /v1.47/containers/" + FakeEngine.ContainerId(1) + "/stop?t=10", engine.Writes());
-        Assert.Equal(["docker.action.start", "docker.action.done", "docker.action.start", "docker.action.done"], (await kit.AuditAsync("docker.action")).Select(l => l.Event));   // the restart of the page and the stop      // the history line stays
+        Assert.Equal(["docker.action.start", "docker.action.done", "docker.action.start", "docker.action.done"], (await kit.AuditAsync("docker.action")).Select(l => l.Event));   // the restart and the stop of the page; the history lines stay
 
         // start is one click from the page, no question
         await LookAsync(kit);
@@ -322,13 +308,13 @@ public partial class ContainerPageTests
         Assert.Equal(HttpStatusCode.SeeOther, start.StatusCode);
         Assert.StartsWith("/actions/", start.Headers.Location!.OriginalString);
 
-        // a person who may only read does not even get the question
+        // a person who may only read cannot act
         var reader = await kit.AddPersonAsync("Test Reader", "member");
-        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(kit, "/containers/demo-web-1/confirm/stop", reader.Token)).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Post("/containers/demo-web-1", reader.Token, ("do", "stop")), TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
-    public async Task The_menu_of_a_row_leads_on_and_the_choice_of_several_goes_to_the_question()
+    public async Task The_menu_of_a_row_leads_on_and_the_choice_of_several_starts_the_batch_at_once()
     {
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine);
@@ -336,13 +322,18 @@ public partial class ContainerPageTests
         var id = DockerApp.RowIds.Of("/containers/demo-web-1");                      // written on a page: the id of a row is made of its path
         var go = await kit.Client.SendAsync(kit.Get("/go/" + id + "/restart", owner.Token), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, go.StatusCode);
-        Assert.Equal("/containers/demo-web-1/confirm/restart", go.Headers.Location!.OriginalString);
+        Assert.Equal("/containers/demo-web-1", go.Headers.Location!.OriginalString);                // a get only leads to the page; the menu posts the restart
+        var restarted = await kit.Client.SendAsync(kit.Post("/go/" + id + "/restart", owner.Token), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.SeeOther, restarted.StatusCode);
+        Assert.StartsWith("/actions/", restarted.Headers.Location!.OriginalString);
         Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get("/go/" + id + "/sh", owner.Token), TestContext.Current.CancellationToken)).StatusCode);   // only the words of the table
         Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get("/go/" + Guid.NewGuid() + "/page", owner.Token), TestContext.Current.CancellationToken)).StatusCode);   // an id nobody wrote
-        // the ticked rows lead to the page that asks first; nothing is started here
+        // the ticked rows start their batch at once (decision 165); only the removal of containers asks first
         var ask = await kit.Client.SendAsync(kit.Post("/bulk/containers/ask", owner.Token, ("do", "stop"), ("t", "demo-web-1"), ("t", "demo-db-1")), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, ask.StatusCode);
-        Assert.Equal("/bulk/containers?do=stop&t=demo-web-1&t=demo-db-1", ask.Headers.Location!.OriginalString);
+        Assert.StartsWith("/batches/", ask.Headers.Location!.OriginalString);
+        var removal = await kit.Client.SendAsync(kit.Post("/bulk/containers/ask", owner.Token, ("do", "remove"), ("t", "demo-web-1")), TestContext.Current.CancellationToken);
+        Assert.Equal("/bulk/containers?do=remove&t=demo-web-1", removal.Headers.Location!.OriginalString);
         Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Post("/bulk/nothing/ask", owner.Token, ("do", "stop")), TestContext.Current.CancellationToken)).StatusCode);
     }
 

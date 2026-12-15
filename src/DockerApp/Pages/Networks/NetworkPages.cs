@@ -53,14 +53,14 @@ public static class NetworkTable
 
     private static readonly TableMenu<NetworkLine> MenuRead = new(Id, MenuItem.Link("row.open", Go("page"), Ic.Eye));
 
-    private static readonly TableMenu<NetworkLine> MenuWrite = new(Id, MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Separator(), MenuItem.Link("act.remove", Go("remove"), Ic.Trash, danger: true));
+    private static readonly TableMenu<NetworkLine> MenuWrite = new(Id, MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Separator(), MenuItem.Post("act.remove", Go("remove"), Ic.Trash, danger: true));
 
     /// <summary>The two fixed places of a row (UI-19): see it, and delete it when nothing is on it and it is not one of Docker's own.</summary>
     private static void Slots(ref Html h, NetworkLine l, bool canWrite)
     {
         var id = Id(l);
         RowAction.Link(ref h, "/go/", id, "/page", "row.open", Ic.Eye);
-        if (canWrite && l.CanDelete) RowAction.Link(ref h, "/go/", id, "/remove", "act.remove", Ic.Trash, RowKind.Danger); else RowAction.Gap(ref h);
+        if (canWrite && l.CanDelete) RowAction.Post(ref h, "/go/", id, "/remove", "act.remove", Ic.Trash, RowKind.Danger, "do", "remove", "/networks"); else RowAction.Gap(ref h);
     }
 
     public static Table<NetworkLine> Build(IReadOnlyList<NetworkLine> lines, bool canWrite, IComponent empty, IComponent head, IComponent foot, TableSort sort) =>
@@ -155,7 +155,7 @@ public sealed class NetworkPage(ReadNetworks read) : Page
         };
         page.Add(new Card("net.facts", new ValuesBox([.. facts])));
         page.Add(new Table<NetworkUser>(_line.Users, UserColumns, "net.users.none") { LabelKey = "net.users.label", Empty = new EmptyState(Ic.Search, "net.users.none", "net.users.none.text") });
-        if (_canWrite && _line.CanDelete) page.Add(new ActionBar(null, null, new LinkButton("/networks/" + n.Name + "/confirm/remove", "act.remove", ButtonKind.QuietDanger) { IconName = Ic.Trash, Dialog = true }) { Pill = true, InHeadWide = true });
+        if (_canWrite && _line.CanDelete) page.Add(new ActionBar(null, null, new PostButton("/networks/" + n.Name + "/remove", "act.remove") { Kind = ButtonKind.QuietDanger, Mini = false, IconName = Ic.Trash }) { Pill = true, InHeadWide = true });
     }
 }
 
@@ -185,19 +185,17 @@ public sealed class NetworkNewPage(CreateNetwork create) : Page
     }
 }
 
-/// <summary>The question before a network is deleted (the same kind of page as the one before an image is removed): what is lost (nothing but the network), and why it cannot go when it is one of Docker's own, has a container on it or is the core's.</summary>
-[Page("/networks/{name}/confirm/remove", "docker.write", MaxBody = 4096)]
-public sealed class NetworkConfirmPage(ReadNetworks read, RemoveNetwork remove) : Page
+/// <summary>Deletes a network: a small post from the page of the network or the list, no question (decision 165; nothing but the network is lost, and the service refuses one of Docker's own, one with a container on it and the core's, with its reason). The address only leads to the network.</summary>
+[Page("/networks/{name}/remove", "docker.write", MaxBody = 4096)]
+public sealed class NetworkRemovePage(RemoveNetwork remove) : Page
 {
-    private NetworkLine _line = null!;
-    private string? _error;
+    private string _name = "";
 
-    public override async ValueTask Load(PageContext c)
+    public override ValueTask Load(PageContext c)
     {
-        var result = await c.Run(read, new NetworkFilter(null, c.Route("name")));
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        if (result.Value.Error is { } error) { _error = error; return; }
-        _line = result.Value.Lines[0];
+        _name = c.Route("name") ?? "";
+        if (c.Request.Method == "GET") c.Redirect(NetworkTable.Path(_name));
+        return ValueTask.CompletedTask;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -206,20 +204,5 @@ public sealed class NetworkConfirmPage(ReadNetworks read, RemoveNetwork remove) 
         return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
     }
 
-    public override void Define(PageBody page)
-    {
-        if (_error is not null) { page.Title("net.confirm.title").Back("/networks"); page.Add(new Notice("warn", new T(Display.ErrorKey(_error)))); return; }
-        var n = _line.Network;
-        var back = NetworkTable.Path(n.Name);
-        var question = new List<IComponent> { new Muted(new TWith("net.confirm.text", "name", n.Name)) };
-        var why = _line.Predefined ? "net.confirm.predefined" : _line.Users.Count > 0 ? "net.confirm.in_use" : !_line.CanDelete ? "net.confirm.protected" : null;
-        if (why is not null)
-        {
-            question.Add(new Notice("warn", new T(why)));
-            page.TitleOf(n.Name).AddDialog(RefusedDialog.Card("net.confirm.title", n.Name, [.. question], back));
-            return;
-        }
-        question.Add(new Muted("net.confirm.keeps"));
-        page.TitleOf(n.Name).AddDialog(new ConfirmDialog("net.confirm.title", [.. question], "act.remove", "/networks/" + n.Name + "/confirm/remove", back, danger: true, icon: Ic.Trash) { TitleValues = [("name", n.Name)] });
-    }
+    public override void Define(PageBody page) => ActionFailed.Define(page, _name, NetworkTable.Path(_name), Form.Problem);
 }

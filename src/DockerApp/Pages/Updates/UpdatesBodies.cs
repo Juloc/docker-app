@@ -82,7 +82,7 @@ public static class UpdatesBodies
     private static readonly TableMenu<UpdateRow> MenuWrite = new(static r => RowIds.Of(Path(r)),
         MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("versions.title", Go("versions"), "left"),
         MenuItem.Separator(),
-        MenuItem.Link("upd.now_one", Go("run"), "upload"));
+        MenuItem.Post("upd.now_one", Go("run"), "upload"));
 
     /// <summary>The panel of an update: the facts and the way to update it now.</summary>
     public static SidePanel Panel(UpdateRow r, bool canWrite)
@@ -97,7 +97,7 @@ public static class UpdatesBodies
         };
         if (!string.IsNullOrEmpty(c.Notes) || c.NotesUrl is not null) facts.Add(("col.notes", NotesCell(c)));
         var buttons = new List<IComponent> { new LinkButton("/stacks/" + c.Stack, "row.open", ButtonKind.Quiet) { IconName = Ic.Eye } };
-        if (canWrite && May(r)) buttons.Insert(0, new LinkButton("/updates/run?t=" + Uri.EscapeDataString(c.Stack), "upd.now_one", ButtonKind.Primary) { IconName = "upload" });
+        if (canWrite && May(r)) buttons.Insert(0, new PostButton("/updates/run", "upd.now_one") { Kind = ButtonKind.Primary, Mini = false, IconName = "upload", Fields = [("t", c.Stack)] });
         return new SidePanel("/updates", new FactList(facts)) { Title = Name(c), Foot = Explorer.PanelFoot([.. buttons]) };
     }
 

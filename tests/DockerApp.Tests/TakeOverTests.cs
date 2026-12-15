@@ -266,11 +266,7 @@ public class TakeOverTests
         Assert.NotNull(typeof(TakeIntoStore).GetCustomAttributes(typeof(NoToolAttribute), false).SingleOrDefault());
         Assert.NotNull(typeof(ReadTakeInPlan).GetCustomAttributes(typeof(NoToolAttribute), false).SingleOrDefault());
         Assert.Equal("person_only", (await rig.RunAsync<TakeIntoStore, TakeInInput, InstallStarted>(new(App, Confirmed: true), Via.Token)).Error!.Code);
-        // a person without the yes gets the question, for every stack and for the core
-        Assert.Equal("confirm_take_over", (await rig.RunAsync<TakeIntoStore, TakeInInput, InstallStarted>(new(App), Via.Browser)).Error!.Code);
-        Assert.Equal("confirm_take_over", (await rig.RunAsync<TakeIntoStore, TakeInInput, InstallStarted>(new("caddy"), Via.Browser)).Error!.Code);
-        Assert.DoesNotContain(rig.Compose.Commands(), c => c is "down" or "up");
-        Assert.Equal("0", await rig.ScalarAsync("select count(*) from stacks"));                                 // asking changed nothing
+        // the question is gone (decision 165): the plan page is the one step before, a person's click starts it
         // never the app itself, with or without the yes
         Assert.Equal("self", (await rig.RunAsync<TakeIntoStore, TakeInInput, InstallStarted>(new("docker-app", Confirmed: true), Via.Browser)).Error!.Code);
 

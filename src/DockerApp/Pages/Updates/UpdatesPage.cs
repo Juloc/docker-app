@@ -89,22 +89,14 @@ public sealed class UpdatesPage(ReadUpdates read, CheckUpdates check, ReadInstal
     }
 }
 
-/// <summary>The question before a run (works without script): every stack with what changes, what is copied first and how big, and why a stack is left out; its answer starts the run and leads to its page.</summary>
+/// <summary>Starts a run of updates for the stacks named (<c>t</c>): a small post from the "Update now" buttons, the menu and the selection, no question (decision 165; the run copies the volumes of a stack first, as before, and the page of the run shows each stack and why one is left out). A get leads to the list.</summary>
 [Page("/updates/run", "docker.write", MaxBody = 16384)]
-public sealed class UpdateAskPage(ReadUpdateAsk read, StartUpdates start) : Page
+public sealed class UpdateAskPage(StartUpdates start) : Page
 {
-    private UpdateAsk _ask = null!;
-
-    private static List<string> Names(PageContext c) => [.. c.Request.Query["t"].Where(t => t is not null).Select(t => t!).Distinct()];
-
-    public override async ValueTask Load(PageContext c)
+    public override ValueTask Load(PageContext c)
     {
-        var names = Names(c);
-        if (names.Count == 0 && c.Request.HasFormContentType) names = [.. (await c.Request.ReadFormAsync(c.Ct))["t"].Where(t => t is not null).Select(t => t!).Distinct()];
-        if (names.Count == 0) { c.Redirect("/updates"); return; }       // nothing named to update: back to the list instead of an error page (base decision 608)
-        var result = await c.Run(read, new UpdateNow(names));
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        _ask = result.Value;
+        if (c.Request.Method == "GET") c.Redirect("/updates");
+        return ValueTask.CompletedTask;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -113,36 +105,7 @@ public sealed class UpdateAskPage(ReadUpdateAsk read, StartUpdates start) : Page
         return result.Ok ? PageResult.Redirect("/updates/runs/" + result.Value.Id) : PageResult.Again(result.Error!);
     }
 
-    public override void Define(PageBody page)
-    {
-        var a = _ask;
-        var rows = a.Items.Select(i => ListRow.Of(i.Refusal is null ? "upload" : "alert", i.Refusal is null ? "" : "d", new Text(i.Stack),
-            i.Refusal is null ? new Text(string.Join(" · ", i.Candidates.Select(x => x.Service + " " + x.From + " → " + x.To)) + (i.Volumes.Count > 0 ? "" : "")) : new T("upd.refused." + i.Refusal), null, i.Refusal is not null,
-            i.Refusal is null && i.Volumes.Count > 0 ? [new El(Tag.Span, new Say("upd.ask.volumes", ("n", N(i.Volumes.Count)), ("names", string.Join(", ", i.Volumes)))).Class("rm")] : null)).ToList();
-        var question = new List<IComponent>
-        {
-            new Muted(new Say("upd.ask.text", ("n", N(a.Allowed.Count)), ("days", N(a.KeepDays)))),
-            new Card(null, new RowList(rows)),
-        };
-        if (a.Items.Count - a.Allowed.Count > 0) question.Add(new Notice("warn", new Say("bulk.left_out", ("n", N(a.Items.Count - a.Allowed.Count)))));
-        if (a.Stopped) question.Add(new Notice("info", new T("upd.ask.stopped")));
-        var fits = a.AllowedBytes <= 0 || a.Space.Configured && DockerApp.Copies.CopyRules.Fits(a.AllowedBytes, a.Space.Free);
-        var needsCopy = a.Allowed.Any(i => i.Volumes.Count > 0);
-        if (needsCopy && !a.Space.Configured) question.Add(new Notice("danger", new T("copies.no_dir")));
-        else if (!fits) question.Add(new Notice("danger", new SayBytes("confirm.delete.too_big", [("size", a.AllowedBytes), ("free", a.Space.Free)])));
-        else if (a.Space.Warn) question.Add(new Notice("warn", new Say("copies.warn", ("percent", N(a.Space.UsedPercent)))));
-        var blocked = a.Allowed.Count == 0 || needsCopy && (!a.Space.Configured || !fits);
-        const string back = "/updates";
-        if (blocked)
-        {
-            page.Title("upd.ask.title").AddDialog(new DialogCard("upd.ask.title", back, [.. question], [], [new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left }], size: 's'));
-            return;
-        }
-        question.Add(new DockerApp.Batches.BulkFields("update", a.Allowed.Select(i => i.Stack)));
-        page.Title("upd.ask.title").AddDialog(new ConfirmDialog("upd.ask.title", [.. question], "upd.ask.go", "/updates/run", back, danger: false, icon: "upload"));
-    }
-
-    private static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
+    public override void Define(PageBody page) => ActionFailed.Define(page, "updates", "/updates", Form.Problem);
 }
 
 /// <summary>The page of one run: each stack with its steps (copy, update, check, way back) and where it stands. A live region redraws it after every step; without script it shows the state at load.</summary>

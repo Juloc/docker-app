@@ -73,12 +73,12 @@ public static class StacksMarkup
             {
                 RowAct.Logs => ("/logs" + string.Concat(StackRules.LogNames(s).Select((c, i) => (i == 0 ? "?c=" : "&c=") + Esc(c))), null),
                 RowAct.Restart => ("/stacks/" + n, [("do", "restart")]),
-                RowAct.Stop => mode == ActMode.Question ? ("/stacks/" + n + "/confirm/stop", null) : ("/stacks/" + n, [("do", "stop")]),
+                RowAct.Stop => ("/stacks/" + n, [("do", "stop")]),
                 RowAct.Start => ("/stacks/" + n, [("do", "start")]),
-                RowAct.Update => mode == ActMode.Post ? ("/stacks/" + n, [("do", "update")]) : ("/updates/run?t=" + n, null),
+                RowAct.Update => mode == ActMode.Post ? ("/stacks/" + n, [("do", "update")]) : ("/updates/run", [("t", s.Name)]),
                 RowAct.Pull => ("/stacks/" + n, [("do", "pull")]),
-                RowAct.Forget => ("/stacks/" + n + "/confirm/forget", null),
-                RowAct.Down => ("/stacks/" + n + "/confirm/down", null),
+                RowAct.Forget => ("/stacks/" + n, [("do", "forget")]),
+                RowAct.Down => ("/stacks/" + n, [("do", "down")]),
                 RowAct.Compose => ("/stacks/" + n + "/edit", null),
                 RowAct.Env => ("/stacks/" + n + "/edit?tab=env", null),
                 RowAct.Versions => ("/stacks/" + n + "?tab=versions", null),
@@ -94,7 +94,7 @@ public static class StacksMarkup
             RowAct.Logs => ("/logs?c=" + c, null),
             RowAct.Terminal => ("/containers/" + c + "/terminal", null),
             RowAct.Restart => ("/containers/" + c, [("do", "restart")]),
-            RowAct.Stop => mode == ActMode.Question ? ("/containers/" + c + "/confirm/stop", null) : ("/containers/" + c, [("do", "stop")]),
+            RowAct.Stop => ("/containers/" + c, [("do", "stop")]),
             RowAct.Start => ("/containers/" + c, [("do", "start")]),
             RowAct.Pause => ("/containers/" + c, [("do", "pause")]),
             RowAct.Resume => ("/containers/" + c, [("do", "unpause")]),
@@ -119,7 +119,6 @@ public static class StacksMarkup
         if (fields is null)
         {
             h.Open(Tag.A); h.Class(cls); if (wrap is not null) h.Class(wrap); h.Set(Attr.Href, url);
-            if (url.Contains("/confirm/", StringComparison.Ordinal)) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }   // a question opens as the base's dialog over this page (C2); without script it is its own page
             h.AttrT(Attr.Title, look.Label); h.AttrT(Attr.AriaLabel, look.Label);
             Icn(ref h, look.Icon); if (labelled) { h.Open(Tag.Span); h.T(look.Label); h.Close(Tag.Span); }
             h.Close(Tag.A);
@@ -160,7 +159,7 @@ public static class StacksMarkup
             var look = LookOf(a.Act);
             var (url, fields) = Target(a.Act, a.Mode, s, k);
             var danger = a.Act is RowAct.Down or RowAct.Forget;
-            if (fields is null) items.Add(MenuItem.Link(look.Label, url, look.Icon, danger, dialog: url.Contains("/confirm/", StringComparison.Ordinal)));
+            if (fields is null) items.Add(MenuItem.Link(look.Label, url, look.Icon, danger));
             else items.Add(MenuItem.Post(look.Label, url, look.Icon, danger, k is null ? fields.Append(("h", here)).ToArray() : fields));
         }
         var why = acts.Where(a => a.Mode == ActMode.Disabled && a.Reason is not null).Select(a => a.Reason!).Distinct().ToList();

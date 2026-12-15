@@ -71,7 +71,7 @@ public class ScheduleTests
         Assert.Contains("jeden Sonntag 03:00", list);                                                     // no cron text
         Assert.DoesNotContain("* *", list);
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(list, "href=\"/schedules/new\"").Count);   // one per place (InHeadWide): the head on a computer, the pill on a phone
-        Assert.Contains($"/schedules/{id}/confirm/run", list);
+        Assert.Contains($"/schedules/{id}/run", list);
         Assert.Contains($"/schedules/{id}/toggle", list);
 
         // a member holds no permission of this app: nothing opens and nothing is posted (the app has no role that only reads, so the markup of one is not asked for here)
@@ -213,24 +213,24 @@ public class ScheduleTests
     }
 
     [Fact]
-    public async Task A_run_by_hand_asks_first_runs_once_in_the_background_and_a_delete_takes_the_schedule_with_its_runs()
+    public async Task A_run_by_hand_runs_at_once_once_in_the_background_and_a_delete_takes_the_schedule_with_its_runs()
     {
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         var id = await MakeAsync(kit, owner.Token, "Tidy", freq: "daily");
 
-        Assert.Contains("Tidy", await GetAsync(kit, $"/schedules/{id}/confirm/run", owner.Token));                // asking runs nothing
+        await GetAsync(kit, $"/schedules/{id}/run", owner.Token, HttpStatusCode.SeeOther);                          // a get runs nothing (decision 165: the post is the click)
         Assert.Equal(0L, await kit.ScalarAsync("select count(*) from schedule_runs"));
-        var run = await PostAsync(kit, $"/schedules/{id}/confirm/run", owner.Token);
+        var run = await PostAsync(kit, $"/schedules/{id}/run", owner.Token);
         Assert.Equal(HttpStatusCode.SeeOther, run.StatusCode);
         Assert.Equal("ok", await UntilAsync(kit, "select result from schedule_runs where result <> 'running'"));
         Assert.Equal(true, await kit.ScalarAsync("select by_hand from schedule_runs"));
         Assert.Contains("von Hand", await GetAsync(kit, $"/schedules/{id}", owner.Token));
 
-        Assert.Contains("Tidy", await GetAsync(kit, $"/schedules/{id}/confirm/delete", owner.Token));
+        await GetAsync(kit, $"/schedules/{id}/delete", owner.Token, HttpStatusCode.SeeOther);
         Assert.Equal(1L, await kit.ScalarAsync("select count(*) from schedules"));
-        Assert.Equal(HttpStatusCode.SeeOther, (await PostAsync(kit, $"/schedules/{id}/confirm/delete", owner.Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostAsync(kit, $"/schedules/{id}/delete", owner.Token)).StatusCode);
         Assert.Equal(0L, await kit.ScalarAsync("select count(*) from schedules"));
         Assert.Equal(0L, await kit.ScalarAsync("select count(*) from schedule_runs"));
         Assert.Equal(1L, await kit.ScalarAsync("select count(*) from history where who_kind = 'schedule'"));      // what the run did stays

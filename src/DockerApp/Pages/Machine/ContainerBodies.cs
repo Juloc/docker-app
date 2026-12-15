@@ -88,9 +88,9 @@ public static class ContainerBodies
     private static readonly TableMenu<ContainerLine> MenuWrite = new(static l => RowIds.Of(ListPanels.ContainerPath(l.Row.Name)),
         MenuItem.Link("row.open", Go("page"), Ic.Eye), MenuItem.Link("container.tab_logs", Go("logs"), "list"),
         MenuItem.Separator(),
-        MenuItem.Link("act.restart", Go("restart"), Ic.Refresh), MenuItem.Link("act.stop", Go("stop"), "power"), MenuItem.Post("act.start", Go("start"), "bolt"),
+        MenuItem.Post("act.restart", Go("restart"), Ic.Refresh), MenuItem.Post("act.stop", Go("stop"), "power"), MenuItem.Post("act.start", Go("start"), "bolt"),
         MenuItem.Separator(),
-        MenuItem.Link("act.remove", Go("remove"), Ic.Trash, danger: true));
+        MenuItem.Link("act.remove", Go("remove"), Ic.Trash, danger: true, dialog: true));
 
     /// <summary>The containers as the base's explorer table (decision 424).</summary>
     public static IComponent Explorer(ContainersView v, bool canWrite, IComponent empty, Guid? open, IComponent head, IComponent foot, TableSort sort, TableSelection<ContainerLine>? selection) =>

@@ -9,7 +9,7 @@ public class GuardTests
     private static readonly IReadOnlySet<string> Own = new HashSet<string> { "docker-app-app-1", "docker-app" };
 
     [Fact]
-    public void The_app_itself_is_restarted_by_a_person_but_never_stopped_taken_down_paused_removed_or_updated_by_compose_even_with_a_yes()
+    public void The_app_itself_is_restarted_by_a_person_but_never_stopped_taken_down_paused_removed_or_updated_by_compose()
     {
         foreach (var confirmed in new[] { false, true })
         {
@@ -21,32 +21,33 @@ public class GuardTests
     }
 
     [Fact]
-    public void A_core_stack_stops_for_a_person_only_after_a_yes_and_starts_restarts_pulls_pauses_and_updates_without_one()
+    public void A_core_stack_is_stopped_taken_down_removed_forgotten_and_updated_by_a_persons_click_at_once_with_no_question()
     {
-        foreach (var verb in new[] { "stop", "down", "remove", "forget" })
+        foreach (var verb in new[] { "stop", "down", "remove", "forget", "take_over", "start", "restart", "pull", "pause", "unpause", "update" })
         {
-            Assert.Equal("confirm_core", Guard.Refusal(Standing.Core, verb, Asker.Click(false)));
+            Assert.Null(Guard.Refusal(Standing.Core, verb, Asker.Click(false)));
             Assert.Null(Guard.Refusal(Standing.Core, verb, Asker.Click(true)));
         }
-        foreach (var verb in new[] { "start", "restart", "pull", "pause", "unpause", "update" }) Assert.Null(Guard.Refusal(Standing.Core, verb, Asker.Click(false)));
     }
 
     [Fact]
-    public void Any_other_stack_needs_no_question_except_down_which_always_needs_the_yes()
+    public void Any_other_stack_needs_no_question_not_even_for_down_forget_and_take_over_by_a_persons_click()
     {
-        foreach (var verb in new[] { "start", "stop", "restart", "pause", "unpause", "pull", "update", "remove" }) Assert.Null(Guard.Refusal(Standing.Other, verb, Asker.Click(false)));
-        Assert.Equal("confirm_down", Guard.Refusal(Standing.Other, "down", Asker.Click(false)));
-        Assert.Null(Guard.Refusal(Standing.Other, "down", Asker.Click(true)));
+        foreach (var verb in Guard.Verbs) Assert.Null(Guard.Refusal(Standing.Other, verb, Asker.Click(false)));
     }
 
     [Fact]
-    public void A_tool_or_a_schedule_keeps_the_old_rule_core_and_self_are_refused_and_it_cannot_confirm_a_down()
+    public void A_tool_or_a_schedule_keeps_the_old_rule_core_and_self_are_refused_and_no_tool_takes_a_stack_down_forgets_it_or_takes_it_over()
     {
         foreach (var standing in new[] { Standing.Core, Standing.Self })
             foreach (var verb in Guard.Verbs) Assert.Equal("protected", Guard.Refusal(standing, verb, Asker.Tool));
         Assert.Equal("protected", Guard.Refusal(Standing.Core, "stop", new Asker(false, true)));        // a yes that is not a person's is none
         Assert.Null(Guard.Refusal(Standing.Other, "stop", Asker.Tool));
-        Assert.Equal("confirm_down", Guard.Refusal(Standing.Other, "down", new Asker(false, true)));
+        foreach (var verb in new[] { "down", "forget", "take_over" })
+        {
+            Assert.Equal("protected", Guard.Refusal(Standing.Other, verb, Asker.Tool));
+            Assert.Equal("protected", Guard.Refusal(Standing.Other, verb, new Asker(false, true)));
+        }
     }
 
     [Fact]
@@ -85,26 +86,13 @@ public class GuardTests
     }
 
     [Fact]
-    public void Forgetting_a_stack_always_asks_and_is_never_for_the_app_itself_or_a_tool()
+    public void Forgetting_and_taking_over_are_never_for_the_app_itself_and_the_guard_asks_no_question()
     {
-        Assert.Equal("confirm_forget", Guard.Refusal(Standing.Other, "forget", Asker.Click(false)));
-        Assert.Null(Guard.Refusal(Standing.Other, "forget", Asker.Click(true)));
-        Assert.Equal("confirm_core", Guard.Refusal(Standing.Core, "forget", Asker.Click(false)));
         Assert.Equal("self_stop", Guard.Refusal(Standing.Self, "forget", Asker.Click(true)));
-        Assert.Equal("confirm_forget", Guard.Refusal(Standing.Other, "forget", new Asker(false, true)));
-        Assert.True(Guard.IsQuestion("confirm_forget"));
-    }
-
-    [Fact]
-    public void Taking_a_stack_into_the_store_asks_once_for_every_stack_the_core_too_and_is_never_for_the_app_itself_or_a_tool()
-    {
-        Assert.Equal("confirm_take_over", Guard.Refusal(Standing.Other, "take_over", Asker.Click(false)));
-        Assert.Null(Guard.Refusal(Standing.Other, "take_over", Asker.Click(true)));
-        Assert.Equal("confirm_take_over", Guard.Refusal(Standing.Core, "take_over", Asker.Click(false)));
-        Assert.Null(Guard.Refusal(Standing.Core, "take_over", Asker.Click(true)));                        // the same one yes, not a second question
+        Assert.Equal("self_stop", Guard.Refusal(Standing.Self, "forget", Asker.Click(false)));
         Assert.Equal("self_stop", Guard.Refusal(Standing.Self, "take_over", Asker.Click(true)));
-        Assert.Equal("confirm_take_over", Guard.Refusal(Standing.Other, "take_over", new Asker(false, true)));    // a tool cannot say yes
-        Assert.Equal("protected", Guard.Refusal(Standing.Core, "take_over", Asker.Tool));
-        Assert.True(Guard.IsQuestion("confirm_take_over"));
+        foreach (var standing in new[] { Standing.Other, Standing.Core, Standing.Self })
+            foreach (var verb in Guard.Verbs)
+                Assert.DoesNotContain("confirm", Guard.Refusal(standing, verb, Asker.Click(false)) ?? "");
     }
 }

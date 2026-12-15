@@ -449,7 +449,7 @@ public partial class VersionTests
     }
 
     [Fact]
-    public async Task The_versions_tab_lists_every_version_a_version_page_shows_its_difference_and_putting_back_is_one_question()
+    public async Task The_versions_tab_lists_every_version_a_version_page_shows_its_difference_and_putting_back_is_one_click()
     {
         await using var rig = await StartAsync();
         await rig.SeedAsync();
@@ -472,11 +472,12 @@ public partial class VersionTests
         Assert.Equal(HttpStatusCode.NotFound, (await rig.GetAsync("/stacks/demo/versions/9")).Response.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await rig.GetAsync("/stacks/demo/versions/x")).Response.StatusCode);
 
-        var (question, questionResponse) = await rig.GetAsync("/stacks/demo/versions/1/restore");
-        KeepsItsBudget("/stacks/demo/versions/1/restore", questionResponse);
-        Assert.Contains("Version 1 is written as a new version", question);
-        Assert.Contains("name=\"_token\"", question);
-        Assert.NotEqual(HttpStatusCode.OK, (await rig.GetAsync("/stacks/demo/versions/2/restore")).Response.StatusCode);   // it runs already
+        // putting an old version back is one click (decision 165): a get only leads to the version, the post does it
+        var (_, led) = await rig.GetAsync("/stacks/demo/versions/1/restore");
+        Assert.Equal(HttpStatusCode.SeeOther, led.StatusCode);
+        Assert.Equal("/stacks/demo/versions/1", led.Headers.Location!.OriginalString);
+        Assert.Contains("action=\"/stacks/demo/versions/1/restore\"", one);
+        Assert.Contains("name=\"_token\"", one);
 
         rig.Compose.Config("{\"name\":\"demo\",\"services\":{\"web\":{\"image\":\"registry.example.com/demo/web:0.9\"},\"db\":{\"image\":\"postgres:18\"}}}");
         rig.Compose.Effect("up", 1, ("demo-web-1", "registry.example.com/demo/web:0.9"));

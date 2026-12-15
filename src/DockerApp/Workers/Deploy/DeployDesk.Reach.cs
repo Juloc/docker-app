@@ -58,9 +58,6 @@ public sealed partial class DeployDesk
     {
         "self_update_by_core_program" => Error.Conflict(code, "The docker app cannot replace itself while it runs."),
         "self_stop" => Error.Conflict(code, "The docker app itself can be restarted, not stopped, taken down or paused."),
-        "confirm_core" => Error.Conflict(code, "This is part of the core of the machine: it needs a yes first."),
-        "confirm_down" => Error.Conflict(code, "Taking a stack down removes its containers: it needs a yes first."),
-        "confirm_forget" => Error.Conflict(code, "Forgetting a stack drops the app's file and versions of it: it needs a yes first."),
         "self_unknown" => Error.Conflict(code, "The app cannot tell which container is its own, so it changes nothing."),
         _ => Error.Conflict("protected", "This stack is protected: no tool changes it."),
     };
@@ -86,8 +83,7 @@ public sealed partial class DeployDesk
         var standing = own.Contains(stack) ? Standing.Self : Guard.StandingOfStack(Protected, stack);
         if (standing == Standing.Other && row?.Kind == "core") standing = Standing.Core;
         var reach = ReachOf(row is not null, project);
-        if (Guard.Refusal(standing, verb, by) is { } code)
-            return (null, Guard.IsQuestion(code) && verb == "update" && reach == StackReach.EngineOnly ? Unreachable : GuardError(code));
+        if (Guard.Refusal(standing, verb, by) is { } code) return (null, GuardError(code));
         return (new Judged(row, project, reach), null);
     }
 
@@ -97,7 +93,7 @@ public sealed partial class DeployDesk
     public Task<Result<StackDone>> PullAsync(Actor actor, string? address, string stack, bool byPerson, CancellationToken ct) =>
         StackCallAsync(actor, address, stack, "pull", byPerson, false, ct);
 
-    /// <summary>Takes a stack down (its containers stop and are removed; volumes and networks of the file stay as Compose leaves them). It always needs <paramref name="confirmed"/> (<c>confirm_down</c>, for the core <c>confirm_core</c>).</summary>
+    /// <summary>Takes a stack down (its containers stop and are removed; volumes and networks of the file stay as Compose leaves them). A person's click is the yes (decision 165): <paramref name="confirmed"/> is not read.</summary>
     public Task<Result<StackDone>> DownAsync(Actor actor, string? address, string stack, bool byPerson, bool confirmed, CancellationToken ct) =>
         StackCallAsync(actor, address, stack, "down", byPerson, confirmed, ct);
 
@@ -128,7 +124,7 @@ public sealed partial class DeployDesk
     {
         "unavailable" => Error.Conflict("compose_unavailable", "Docker Compose cannot be run."),
         "busy" => Error.Conflict("action_busy", "Docker is busy. Try again."),
-        "protected" or "self_stop" or "confirm_core" or "confirm_down" or "self_unknown" => GuardError(code),
+        "protected" or "self_stop" or "self_unknown" => GuardError(code),
         _ => Error.Conflict("tool_failed", "A step of the call failed."),
     };
 
@@ -310,7 +306,7 @@ public sealed partial class DeployDesk
 
     /// <summary>
     /// Forgets a KEPT stack whose project has no container left: its row and versions and its folder of files go; the history lines stay and a line <c>stack.forget</c> is added. Refused while any container of the project exists
-    /// (<c>has_containers</c>), for the app's own stack (<c>self_stop</c>), for a stack that is not kept (not found), for anything but a person's click, and without the yes of <paramref name="confirmed"/> (<c>confirm_forget</c>, for the core <c>confirm_core</c>).
+    /// (<c>has_containers</c>), for the app's own stack (<c>self_stop</c>), for a stack that is not kept (not found), for anything but a person's click, as a person's click.
     /// </summary>
     public async Task<Result<StackDone>> ForgetAsync(Actor actor, string? address, string stack, bool byPerson, bool confirmed, CancellationToken ct)
     {

@@ -7,22 +7,20 @@ using DockerApp.Machine;
 namespace DockerApp.Images;
 
 /// <summary>
-/// The page that asks before an image is removed, and takes the post of a pull (slice 3b, decision 70; works without script). Removing says what is lost: nothing but the image, which a pull brings back while the registry still has its tag; an image that a
-/// container (a stopped one too) was made from shows why it cannot go and has no button. A pull is one click in the row (a form that posts to this address), so the page asks nothing for it; opened by its address it shows what is fetched.
+/// Pulls or removes an image: a small post from the row, the panel or the menu, no question (decision 165: the button is the confirmation; an image that a container was made from is refused by the service with its reason). The address only leads
+/// to the list; the answer is the job's page (the steps of a pull or a removal are worth following).
 /// </summary>
-[Page("/images/{id}/confirm/{verb}", "docker.write", MaxBody = 4096)]
-public sealed class ImageConfirmPage(ReadImageAsk read, PullImage pull, RemoveImage remove) : Page
+[Page("/images/{id}/{verb}", "docker.write", MaxBody = 4096)]
+public sealed class ImageActionPage(PullImage pull, RemoveImage remove) : Page
 {
-    private string _verb = "";
-    private ImageAsk? _ask;
+    private string _id = "";
 
-    public override async ValueTask Load(PageContext c)
+    public override ValueTask Load(PageContext c)
     {
-        _verb = c.Route("verb") ?? "";
-        if (_verb is not ("pull" or "remove")) { c.Fail(Error.NotFound()); return; }
-        var result = await c.Run(read, new ImageIdInput(c.Route("id") ?? ""));
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        _ask = result.Value;
+        _id = c.Route("id") ?? "";
+        if (c.Route("verb") is not ("pull" or "remove")) { c.Fail(Error.NotFound()); return ValueTask.CompletedTask; }
+        if (c.Request.Method == "GET") c.Redirect("/images");
+        return ValueTask.CompletedTask;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -37,36 +35,5 @@ public sealed class ImageConfirmPage(ReadImageAsk read, PullImage pull, RemoveIm
         return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
     }
 
-    public override void Define(PageBody page)
-    {
-        var a = _ask!;
-        var back = "/images";
-        var action = "/images/" + a.Id + "/confirm/" + _verb;
-        var kv = new List<ValueLine>
-        {
-            new ValueLine(new T("confirm.kv.image"), new Text(a.Name)),
-            new ValueLine(new T("confirm.kv.size"), new SayBytes("confirm.kv.size_value", [("size", a.Size)])),
-            new ValueLine(new T("confirm.kv.used_by"), a.UsedBy.Count == 0 ? new T("store.unused") : new Text(string.Join(", ", a.UsedBy))),
-        };
-        if (_verb == "pull")
-        {
-            var tag = a.Tags.FirstOrDefault(t => DockerApp.Docker.DockerAccess.SplitTag(t) is not null);
-            if (tag is null)
-            {
-                page.TitleOf(a.Name).AddDialog(RefusedDialog.Card("confirm.pull.title", a.Name, [new Notice("warn", new T("confirm.pull.no_tag"))], back));
-                return;
-            }
-            page.TitleOf(a.Name).AddDialog(new ConfirmDialog("confirm.pull.title", [new Muted(new TWith("confirm.pull.text", "name", tag)), new ValuesBox([.. kv]), new Muted("confirm.pull.keeps")], "act.pull", action, back, danger: false, icon: "download") { TitleValues = [("name", tag)] });
-            return;
-        }
-        var question = new List<IComponent> { new Muted(new TWith("confirm.remove.image", "name", a.Name)), new ValuesBox([.. kv]) };
-        if (a.UsedBy.Count > 0)
-        {
-            question.Add(new Notice("warn", new T("confirm.remove.refused.in_use")));
-            page.TitleOf(a.Name).AddDialog(RefusedDialog.Card("confirm.remove.image_title", a.Name, [.. question], back));
-            return;
-        }
-        question.Add(new Muted(a.Tags.Count > 0 ? new T("confirm.remove.image_back") : new T("confirm.remove.image_untagged")));
-        page.TitleOf(a.Name).AddDialog(new ConfirmDialog("confirm.remove.image_title", [.. question], "act.remove", action, back, danger: true, icon: Ic.Trash) { TitleValues = [("name", a.Name)] });
-    }
+    public override void Define(PageBody page) => ActionFailed.Define(page, _id.Length > 12 ? _id[..12] : _id, "/images", Form.Problem);
 }

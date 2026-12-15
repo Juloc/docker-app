@@ -68,7 +68,7 @@ public static class ActionBody
         body.Add(new Card(null, new RowList(job.Steps.Where(s => s.State != StepState.Wait).Select(Step))));
         body.Add(new QuietLine(Ic.Lock, new SayAt("act.audited", "when", job.Started, ("person", job.Person))));
         // a deletion that made a copy: it is kept for a while and puts the volume back with one click
-        if (ok && job.Verb == "delete" && job.CopyId is { } copy) body.Add(new LinkButton("/copies/" + copy.ToString("N") + "/restore", "history.undo", ButtonKind.Tonal) { IconName = "left", Wide = true });
+        if (ok && job.Verb == "delete" && job.CopyId is { } copy) body.Add(new PostButton("/copies/" + copy.ToString("N") + "/restore", "history.undo") { Kind = ButtonKind.Tonal, Mini = false, IconName = "left" });
         body.Add(new LinkButton(Back(job), "act.done_button", ButtonKind.Primary) { Wide = true });
         return body;
     }

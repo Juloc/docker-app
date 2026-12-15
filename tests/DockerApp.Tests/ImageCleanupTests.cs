@@ -192,28 +192,23 @@ public class ImageCleanupTests
         Assert.Contains("value=\"" + Hex(FakeEngine.UnusedId) + "\"", list);
         Assert.Contains("/go/{id}/remove", list);                                                       // the row's "⋯" leads to the question
         var panel = await BodyAsync(kit, "/images?panel=" + DockerApp.RowIds.Of("/images/" + Hex(FakeEngine.UnusedId)), owner.Token);
-        Assert.Contains("/images/" + Hex(FakeEngine.UnusedId) + "/confirm/remove", panel);              // and so does the panel of the row
-        Assert.Contains("/images/" + Hex(FakeEngine.UnusedId) + "/confirm/pull", panel);
+        Assert.Contains("/images/" + Hex(FakeEngine.UnusedId) + "/remove", panel);              // and so does the panel of the row (a post)
+        Assert.Contains("/images/" + Hex(FakeEngine.UnusedId) + "/pull", panel);
         Assert.Contains("href=\"/cleanup\"", list);
 
-        var ask = await BodyAsync(kit, "/images/" + Hex(FakeEngine.UnusedId) + "/confirm/remove", owner.Token);
-        Assert.Contains("action=\"/images/" + Hex(FakeEngine.UnusedId) + "/confirm/remove\"", ask);
-        Assert.Contains("unused/old:1", ask);
-        var used = await BodyAsync(kit, "/images/" + Hex(FakeEngine.ImageId(1)) + "/confirm/remove", owner.Token);
-        Assert.DoesNotContain("action=\"/images/" + Hex(FakeEngine.ImageId(1)) + "/confirm/remove\"", used);     // in use: the reason, no form
-        Assert.Contains("demo-web-1", used);
-        Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get("/images/" + new string('0', 64) + "/confirm/remove", owner.Token), TestContext.Current.CancellationToken)).StatusCode);
-        Assert.NotEqual(HttpStatusCode.OK, (await kit.Client.SendAsync(kit.Get("/images/nonsense/confirm/remove", owner.Token), TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get("/images/" + Hex(FakeEngine.UnusedId) + "/confirm/wipe", owner.Token), TestContext.Current.CancellationToken)).StatusCode);
+        // a get leads to the list; only the post acts (decision 165)
+        Assert.Equal(HttpStatusCode.SeeOther, (await kit.Client.SendAsync(kit.Get("/images/" + Hex(FakeEngine.UnusedId) + "/remove", owner.Token), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.True(engine.HasImage(FakeEngine.UnusedId));
+        Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Post("/images/" + Hex(FakeEngine.UnusedId) + "/wipe", owner.Token), TestContext.Current.CancellationToken)).StatusCode);
 
-        var done = await kit.Client.SendAsync(kit.Post("/images/" + Hex(FakeEngine.UnusedId) + "/confirm/remove", owner.Token), TestContext.Current.CancellationToken);
+        var done = await kit.Client.SendAsync(kit.Post("/images/" + Hex(FakeEngine.UnusedId) + "/remove", owner.Token), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, done.StatusCode);
         Assert.Equal("ok", (await WaitAsync(kit, done.Headers.Location!.OriginalString["/actions/".Length..])).Outcome);
         Assert.False(engine.HasImage(FakeEngine.UnusedId));
 
         var reader = await kit.AddPersonAsync("Test Reader", "member");
         Assert.DoesNotContain("form=\"bulk-t\"", await BodyAsync(kit, "/images", reader.Token));      // a person who may only read has no boxes and no buttons
-        Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Post("/images/" + Hex(FakeEngine.TwoTagsId) + "/confirm/remove", reader.Token), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Post("/images/" + Hex(FakeEngine.TwoTagsId) + "/remove", reader.Token), TestContext.Current.CancellationToken)).StatusCode);
     }
 
     // ------------------------------------------------------------------ the clean-up
@@ -502,12 +497,10 @@ public class ImageCleanupTests
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         await LookAsync(kit);
 
-        var ask = await BodyAsync(kit, "/volumes/orphan/confirm/copy", owner.Token);
-        Assert.Contains("action=\"/volumes/orphan/confirm/copy\"", ask);
-        Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get("/volumes/nope/confirm/copy", owner.Token), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await kit.Client.SendAsync(kit.Get("/volumes/orphan/copy", owner.Token), TestContext.Current.CancellationToken)).StatusCode);   // a get only leads on
 
         engine.Clear();
-        var post = await kit.Client.SendAsync(kit.Post("/volumes/orphan/confirm/copy", owner.Token), TestContext.Current.CancellationToken);
+        var post = await kit.Client.SendAsync(kit.Post("/volumes/orphan/copy", owner.Token), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, post.StatusCode);
         var job = await WaitAsync(kit, post.Headers.Location!.OriginalString["/actions/".Length..]);
         Assert.Equal("ok", job.Outcome);

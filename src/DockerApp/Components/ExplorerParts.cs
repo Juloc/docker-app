@@ -34,11 +34,12 @@ public static class RowIds
 /// <c>start</c> that starts the container or the stack (or of <c>unpause</c> that lets a paused container go on). An id this process has not written is 404. Both only lead to a page or a service that asks the permission itself.
 /// </summary>
 [Page("/go/{id}/{what}", "docker.read", MaxBody = 4096)]
-public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot machine) : Page
+public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot machine, DockerApp.Images.PullImage pullImage, DockerApp.Images.RemoveImage removeImage, DockerApp.Networks.RemoveNetwork removeNetwork,
+    DockerApp.Copies.CopyVolume copyVolume, DockerApp.Versions.RestoreStackVersion restoreVersion, DockerApp.Updates.StartUpdates startUpdates) : Page
 {
     private static readonly Dictionary<string, string> Ends = new()
     {
-        ["page"] = "", ["restart"] = "/confirm/restart", ["pause"] = "/confirm/pause", ["stop"] = "/confirm/stop", ["remove"] = "/confirm/remove", ["pull"] = "/confirm/pull", ["copy"] = "/confirm/copy", ["delete"] = "/confirm/delete",
+        ["page"] = "", ["restart"] = "", ["pause"] = "", ["stop"] = "", ["remove"] = "/confirm/remove", ["pull"] = "", ["copy"] = "", ["delete"] = "/confirm/delete",
         ["versions"] = "?tab=versions", ["logs"] = "?tab=logs", ["terminal"] = "/terminal", ["edit"] = "/edit", ["remove-db"] = "/remove", ["limit-db"] = "/limit", ["run"] = "", ["restore"] = "/restore",
     };
 
@@ -47,8 +48,6 @@ public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot 
     public override ValueTask Load(PageContext c)
     {
         if (Resolve(c) is not { } path || !Ends.TryGetValue(c.Route("what") ?? "", out var end)) { c.Fail(Error.NotFound()); return ValueTask.CompletedTask; }
-        // an update of a stack: the question page of the updates, with this stack ticked
-        if (c.Route("what") == "run" && path.StartsWith("/stacks/", StringComparison.Ordinal)) { c.Redirect("/updates/run?t=" + Uri.EscapeDataString(path["/stacks/".Length..])); return ValueTask.CompletedTask; }
         // one menu serves stack rows and container rows of the stacks list (the base's menu is one for all rows): what a kind of row does not have leads to its own page, and a stack's "remove" is its uninstall page
         var isStack = path.StartsWith("/stacks/", StringComparison.Ordinal);
         var what = c.Route("what");
@@ -66,28 +65,61 @@ public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot 
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>
+    /// The menu's actions that need no question (decision 165: the button is the confirmation) are posts to <c>/go/&lt;id&gt;/&lt;what&gt;</c>: start, restart, stop, pause and unpause of a container or a stack, pull and remove of an image, remove of a network, copy of a volume, restore of
+    /// a version. The row's path says what it is; the answer is the job's page, or the page of the versions for a restore. Only deleting data (a volume, a database, a copy, an uninstall, a container) asks first and is a link.
+    /// </summary>
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         if (!c.Allows("docker.write")) return PageResult.From(Error.Forbidden());
-        if (Resolve(c) is not { } path || c.Route("what") is not ("start" or "unpause")) return PageResult.From(Error.NotFound());
+        if (Resolve(c) is not { } path) return PageResult.From(Error.NotFound());
+        var what = c.Route("what") ?? "";
         var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        var scope = parts is [{ } kind, _] ? kind switch { "containers" => "container", "stacks" => "project", _ => null } : null;
-        if (scope is null) return PageResult.From(Error.NotFound());
-        var verb = c.Route("what")!;
-        if (verb == "unpause" && scope != "container") return PageResult.From(Error.NotFound());
-        var result = await c.Run(start, new DockerApp.Actions.StartActionInput(scope, verb, parts[1]));
-        return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : PageResult.Again(result.Error!);
+        if (parts.Length == 2 && parts[0] is "containers" or "stacks" && what is "start" or "unpause" or "restart" or "stop" or "pause")
+        {
+            var scope = parts[0] == "containers" ? "container" : "project";
+            if (what is "unpause" or "pause" && scope != "container") return PageResult.From(Error.NotFound());
+            var started = await c.Run(start, new DockerApp.Actions.StartActionInput(scope, what, parts[1]));
+            return started.Ok ? PageResult.Redirect("/actions/" + started.Value.Id) : PageResult.From(started.Error!);
+        }
+        if (parts.Length == 2 && parts[0] == "images" && what is "pull" or "remove")
+        {
+            var input = new DockerApp.Images.ImageIdInput(parts[1]);
+            var done = what == "pull" ? await c.Run(pullImage, input) : await c.Run(removeImage, input);
+            return done.Ok ? PageResult.Redirect("/actions/" + done.Value.Id) : PageResult.From(done.Error!);
+        }
+        if (parts.Length == 2 && parts[0] == "networks" && what == "remove")
+        {
+            var done = await c.Run(removeNetwork, new DockerApp.Networks.NetworkName(parts[1]));
+            return done.Ok ? PageResult.Redirect("/actions/" + done.Value.Id) : PageResult.From(done.Error!);
+        }
+        if (parts.Length == 2 && parts[0] == "volumes" && what == "copy")
+        {
+            var done = await c.Run(copyVolume, new DockerApp.Copies.VolumeName(parts[1]));
+            return done.Ok ? PageResult.Redirect("/actions/" + done.Value.Job) : PageResult.From(done.Error!);
+        }
+        if (parts.Length == 2 && parts[0] == "stacks" && what == "run")
+        {
+            var done = await c.Run(startUpdates, new DockerApp.Updates.UpdateNow([parts[1]]));
+            return done.Ok ? PageResult.Redirect("/updates/runs/" + done.Value.Id) : PageResult.From(done.Error!);
+        }
+        if (parts.Length == 4 && parts[0] == "stacks" && parts[2] == "versions" && what == "restore" && int.TryParse(parts[3], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n))
+        {
+            var done = await c.Run(restoreVersion, new DockerApp.Deploy.RestoreInput(parts[1], n));
+            return done.Ok ? PageResult.Redirect("/stacks/" + parts[1] + "?tab=versions", done.Value.DeployError is not null ? "edit.saved_not_started" : DockerApp.Versions.EnvTab.Hint(done.Value)) : PageResult.From(done.Error!);
+        }
+        return PageResult.From(Error.NotFound());
     }
 
     public override void Define(PageBody page) { }
 }
 
 /// <summary>
-/// The question of the selection of a list is a form of the base's table, which posts the ticked names (<c>t</c>) and the verb (<c>do</c>); this page only leads them to the page that asks first (<c>/bulk/&lt;kind&gt;</c>, or for the
-/// updates <c>/updates/run</c>), as an address that a form of method get would have made. Nothing is started here.
+/// The selection of a list is a form of the base's table, which posts the ticked names (<c>t</c>) and the verb (<c>do</c>). Decision 165: the button is the confirmation, so the batch starts at once (one job for each target, one after the other) and
+/// leads to its page; only removing containers asks first (<c>/bulk/containers</c>, a question page), and the updates lead to the page where they are chosen (<c>/updates/run</c>). At most 50 names, each a plain name (an image is its id).
 /// </summary>
 [Page("/bulk/{kind}/ask", "docker.write", MaxBody = 16384)]
-public sealed class BulkAskPage : Page
+public sealed class BulkAskPage(DockerApp.Batches.StartBatch start, DockerApp.Updates.StartUpdates startUpdates) : Page
 {
     public override ValueTask Load(PageContext c)
     {
@@ -95,13 +127,20 @@ public sealed class BulkAskPage : Page
         return ValueTask.CompletedTask;
     }
 
-    public override ValueTask<PageResult> Post(PageContext c, FormData form)
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var kind = c.Route("kind") ?? "";
-        if (kind is not ("stacks" or "containers" or "images" or "volumes" or "updates")) return ValueTask.FromResult(PageResult.From(Error.NotFound()));
+        if (kind is not ("stacks" or "containers" or "images" or "volumes" or "updates")) return PageResult.From(Error.NotFound());
         var query = string.Join('&', form.GetAll("t").Take(50).Select(t => "t=" + Uri.EscapeDataString(t)));
-        var address = kind == "updates" ? "/updates/run" + (query.Length > 0 ? "?" + query : "") : "/bulk/" + kind + "?do=" + Uri.EscapeDataString(form.Get("do")) + (query.Length > 0 ? "&" + query : "");
-        return ValueTask.FromResult(PageResult.Redirect(address));
+        if (kind == "updates")
+        {
+            var run = await c.Run(startUpdates, new DockerApp.Updates.UpdateNow([.. form.GetAll("t").Take(50).Distinct()]));
+            return run.Ok ? PageResult.Redirect("/updates/runs/" + run.Value.Id) : PageResult.From(run.Error!);
+        }
+        var verb = form.Get("do");
+        if (kind == "containers" && verb == "remove") return PageResult.Redirect("/bulk/" + kind + "?do=" + Uri.EscapeDataString(verb) + (query.Length > 0 ? "&" + query : ""));
+        var result = await c.Run(start, new DockerApp.Batches.BatchInput(DockerApp.Batches.BulkRules.ScopeOf(kind) ?? "", verb, [.. form.GetAll("t").Take(50)]));
+        return result.Ok ? PageResult.Redirect("/batches/" + result.Value.Id) : PageResult.From(result.Error!);
     }
 
     public override void Define(PageBody page) { }

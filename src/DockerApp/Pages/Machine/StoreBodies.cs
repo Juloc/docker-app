@@ -48,9 +48,9 @@ public static class StoreBodies
     public static readonly IReadOnlyDictionary<string, string> ImageSortKeys = ImageSorts.Keys.ToDictionary(k => k, k => k);
 
     private static readonly TableMenu<ImageLine> ImageMenu = new(static l => RowIds.Of(ListPanels.ImagePath(Explorer.Hex(l.Image.Id))),
-        MenuItem.Link("act.pull", "/go/" + TableMenu<ImageLine>.IdMark + "/pull", "download"),
+        MenuItem.Post("act.pull", "/go/" + TableMenu<ImageLine>.IdMark + "/pull", "download"),
         MenuItem.Separator(),
-        MenuItem.Link("act.remove", "/go/" + TableMenu<ImageLine>.IdMark + "/remove", Ic.Trash, danger: true));
+        MenuItem.Post("act.remove", "/go/" + TableMenu<ImageLine>.IdMark + "/remove", Ic.Trash, danger: true));
 
     public static TableSelection<ImageLine> ImageSelection() => new("/bulk/images/ask", "t", static (ref Html h, ImageLine l) => h.Set(Attr.Value, Explorer.Hex(l.Image.Id)),
         new BulkAction("act.remove", "remove", Ic.Trash, ButtonKind.QuietDanger), new BulkAction("act.pull", "pull", "download"));
@@ -91,9 +91,9 @@ public static class StoreBodies
     public static readonly IReadOnlyDictionary<string, string> VolumeSortKeys = VolumeSorts.Keys.ToDictionary(k => k, k => k);
 
     private static readonly TableMenu<VolumeLine> VolumeMenu = new(static l => RowIds.Of(ListPanels.VolumePath(l.Volume.Name)),
-        MenuItem.Link("act.copy", "/go/" + TableMenu<VolumeLine>.IdMark + "/copy", "copy"),
+        MenuItem.Post("act.copy", "/go/" + TableMenu<VolumeLine>.IdMark + "/copy", "copy"),
         MenuItem.Separator(),
-        MenuItem.Link("act.delete", "/go/" + TableMenu<VolumeLine>.IdMark + "/delete", Ic.Trash, danger: true));
+        MenuItem.Link("act.delete", "/go/" + TableMenu<VolumeLine>.IdMark + "/delete", Ic.Trash, danger: true, dialog: true));
 
     public static TableSelection<VolumeLine> VolumeSelection() => new("/bulk/volumes/ask", "t", static (ref Html h, VolumeLine l) => h.Set(Attr.Value, l.Volume.Name), new BulkAction("act.copy", "copy", "copy"));
 

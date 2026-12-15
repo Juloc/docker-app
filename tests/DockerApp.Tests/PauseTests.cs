@@ -62,11 +62,10 @@ public class PauseTests
         Assert.Contains("/pause\"", Row(list, "demo-db-1"));                                     // a running container has the pause place
         Assert.DoesNotContain("/pause\"", Row(list, "shop-api-1"));                              // a stopped one does not
         Assert.Contains("/pause\"", Row(list, "caddy-caddy-1"));                                // a core one has it too (MUI-3: one rule with the stacks list; the guard decides)
-        Assert.Contains("demo-db-1 pausieren?", await PageAsync(kit, "/containers/demo-db-1/confirm/pause", owner.Token));    // asked once, like a stop
         Assert.Empty(engine.Writes());
 
         engine.Clear();
-        Assert.Equal("ok", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/demo-db-1/confirm/pause", owner.Token), TestContext.Current.CancellationToken)));
+        Assert.Equal("ok", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/demo-db-1", owner.Token, ("do", "pause")), TestContext.Current.CancellationToken)));
         Assert.Equal(["POST /v1.47/containers/" + FakeEngine.ContainerId(2) + "/pause"], engine.Writes());
         Assert.Equal("paused", engine.StateOf("demo-db-1"));
         await kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
@@ -94,14 +93,14 @@ public class PauseTests
         await kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
         engine.Clear();
 
-        Assert.Equal("not_running", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/shop-api-1/confirm/pause", owner.Token), TestContext.Current.CancellationToken)));
+        Assert.Equal("not_running", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/shop-api-1", owner.Token, ("do", "pause")), TestContext.Current.CancellationToken)));
         // the app itself is refused as a job
-        Assert.Equal("self_stop", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/docker-app-app-1/confirm/pause", owner.Token), TestContext.Current.CancellationToken)));
+        Assert.Equal("self_stop", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/docker-app-app-1", owner.Token, ("do", "pause")), TestContext.Current.CancellationToken)));
         Assert.Empty(engine.Writes());                                                              // nothing was sent to Docker
 
         // a person who may only read cannot, and a pause of a whole stack is no verb
-        Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Post("/containers/demo-db-1/confirm/pause", viewer.Token), TestContext.Current.CancellationToken)).StatusCode);
-        Assert.NotEqual(HttpStatusCode.SeeOther, (await kit.Client.SendAsync(kit.Post("/stacks/demo/confirm/pause", owner.Token), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await kit.Client.SendAsync(kit.Post("/containers/demo-db-1", viewer.Token, ("do", "pause")), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await kit.Client.SendAsync(kit.Post("/stacks/demo", owner.Token, ("do", "pause")), TestContext.Current.CancellationToken)).StatusCode);
         Assert.Empty(engine.Writes());
 
         // a core container pauses with one click: the button is the yes (decision 149), no question page
@@ -109,10 +108,10 @@ public class PauseTests
         engine.Clear();
 
         // pausing twice: the second says "paused already" and sends nothing
-        Assert.Equal("ok", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/demo-db-1/confirm/pause", owner.Token), TestContext.Current.CancellationToken)));
+        Assert.Equal("ok", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/demo-db-1", owner.Token, ("do", "pause")), TestContext.Current.CancellationToken)));
         await kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
         engine.Clear();
-        Assert.Equal("ok", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/demo-db-1/confirm/pause", owner.Token), TestContext.Current.CancellationToken)));
+        Assert.Equal("ok", await WaitAsync(kit, await kit.Client.SendAsync(kit.Post("/containers/demo-db-1", owner.Token, ("do", "pause")), TestContext.Current.CancellationToken)));
         Assert.Empty(engine.Writes());
     }
 }

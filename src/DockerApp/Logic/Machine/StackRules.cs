@@ -6,8 +6,8 @@ public enum StackLabel { Core, App, Foreign, Update }
 /// <summary>What a row can do. The order here is the order of the buttons and of the sheet.</summary>
 public enum RowAct { Logs, Terminal, Restart, Stop, Start, Pause, Resume, Update, Pull, Forget, Down, Compose, Env, Versions, Exceptions, Adopt, TakeIn, Inspect }
 
-/// <summary>How an action is offered: <see cref="Post"/> is a button that does it (the button is the confirmation), <see cref="Link"/> leads to a page, <see cref="Question"/> leads to the one question page, <see cref="Disabled"/> is shown, greyed, with a reason.</summary>
-public enum ActMode { Post, Link, Question, Disabled }
+/// <summary>How an action is offered: <see cref="Post"/> is a button that does it (the button is the confirmation), <see cref="Link"/> leads to a page, <see cref="Disabled"/> is shown, greyed, with a reason.</summary>
+public enum ActMode { Post, Link, Disabled }
 
 /// <summary>One action of a row. <paramref name="Reason"/> is a text key, only for a disabled one.</summary>
 public sealed record ActionSlot(RowAct Act, ActMode Mode, string? Reason = null);
@@ -71,18 +71,18 @@ public static class StackRules
         if (l.Name == StackMath.Apps) return r;
         if (!canWrite) { r.Add(new(RowAct.Versions, ActMode.Link)); return r; }
         r.Add(new(RowAct.Restart, ActMode.Post));
-        if (l.Running > 0) r.Add(l.Own ? new(RowAct.Stop, ActMode.Disabled, "sk.why.own") : Core(l) ? new(RowAct.Stop, ActMode.Question) : new(RowAct.Stop, ActMode.Post));
+        if (l.Running > 0) r.Add(l.Own ? new(RowAct.Stop, ActMode.Disabled, "sk.why.own") : new(RowAct.Stop, ActMode.Post));
         else r.Add(new(RowAct.Start, ActMode.Post));
         r.Add(l.Own ? new(RowAct.Update, ActMode.Disabled, "sk.why.own") : new(RowAct.Update, l.Update is not null ? ActMode.Post : ActMode.Link));
         r.Add(new(RowAct.Pull, ActMode.Post));
-        r.Add(l.Own ? new(RowAct.Down, ActMode.Disabled, "sk.why.own") : new(RowAct.Down, ActMode.Question));
+        r.Add(l.Own ? new(RowAct.Down, ActMode.Disabled, "sk.why.own") : new(RowAct.Down, ActMode.Post));
         if (l.Adopted) { r.Add(new(RowAct.Compose, ActMode.Link)); r.Add(new(RowAct.Env, ActMode.Link)); }
         else if (!Core(l) && !l.Own) r.Add(new(RowAct.Adopt, ActMode.Link));
         if (l.TakeIn) r.Add(new(RowAct.TakeIn, ActMode.Link));
         r.Add(new(RowAct.Versions, ActMode.Link));
         r.Add(new(RowAct.Exceptions, ActMode.Link));
         // "Vergessen" (service ForgetStack, the question page once): a kept stack that has no container left
-        if (l.Adopted && l.Total == 0 && !l.Own) r.Add(new(RowAct.Forget, ActMode.Question));
+        if (l.Adopted && l.Total == 0 && !l.Own) r.Add(new(RowAct.Forget, ActMode.Post));
         return r;
     }
 
@@ -96,7 +96,7 @@ public static class StackRules
             var paused = k.Row.State == "paused";
             if (running) r.Add(new(RowAct.Terminal, ActMode.Link));
             if (running || paused) r.Add(new(RowAct.Restart, ActMode.Post));
-            if (running || paused) r.Add(k.Own ? new(RowAct.Stop, ActMode.Disabled, "sk.why.own") : Core(l) ? new(RowAct.Stop, ActMode.Question) : new(RowAct.Stop, ActMode.Post));
+            if (running || paused) r.Add(k.Own ? new(RowAct.Stop, ActMode.Disabled, "sk.why.own") : new(RowAct.Stop, ActMode.Post));
             else r.Add(new(RowAct.Start, ActMode.Post));
             if (running) r.Add(k.Own ? new(RowAct.Pause, ActMode.Disabled, "sk.why.own") : new(RowAct.Pause, ActMode.Post));
             else if (paused) r.Add(new(RowAct.Resume, ActMode.Post));

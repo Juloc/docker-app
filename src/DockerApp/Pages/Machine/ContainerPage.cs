@@ -9,7 +9,7 @@ namespace DockerApp.Machine;
 /// <summary>
 /// One container (owner's C3): Settings is the page (the load of the moment, ports, networks, mounts, the labels of Compose, what it was started with; every value of the environment is dots); Logs leads to the one logs view (<see cref="LogsPage"/>)
 /// and Terminal to the terminal. The old tabs <c>overview</c> and <c>load</c> are Settings and <c>logs</c> leads to the logs view. The facts at the side are a live region (DECISIONS 36). Start is one click;
-/// a stop, a pause and a restart are asked once on the page of their own (<see cref="ContainerConfirmPage"/>, DECISIONS 67). One service reads the page.
+/// a stop, a pause and a restart start at once (decision 165); only removing a container asks (<see cref="ContainerConfirmPage"/>). One service reads the page.
 /// </summary>
 [Page("/containers/{name}", "docker.read", MaxBody = 4096)]
 public sealed class ContainerPage(ReadContainer read, StartAction start, StackHeads heads) : Page
@@ -34,14 +34,13 @@ public sealed class ContainerPage(ReadContainer read, StartAction start, StackHe
         if (heads.Of(_view.Stack, null, null) is { } stack && stack.Kids?.FirstOrDefault(k => k.Row.Name == _name) is { } kid) _acts = StackRules.KidActions(stack, kid, _canWrite);
     }
 
-    /// <summary>The button is the confirmation (base decisions 465, 466): start, stop, restart, pause and resume are posted from here and start the action. Only the guard's question for a core container's stop leads to the question page.</summary>
+    /// <summary>The button is the confirmation (decision 165): start, stop, restart, pause and resume are posted from here and start the action, a core container's too.</summary>
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var name = c.Route("name") ?? "";
         var verb = form.Get("do");
         if (verb is not ("start" or "stop" or "restart" or "pause" or "unpause")) return Answers.Failed(Error.NotFound());
         var result = await c.Run(start, new StartActionInput("container", verb, name));
-        if (!result.Ok && result.Error!.Code == "confirm_core") return PageResult.Redirect("/containers/" + Uri.EscapeDataString(name) + "/confirm/" + verb);
         return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
     }
 
@@ -52,7 +51,6 @@ public sealed class ContainerPage(ReadContainer read, StartAction start, StackHe
     {
         if (Slot(act) is not { } slot) return;
         if (slot.Mode == ActMode.Disabled) pill.Add(new Raw((ref Html h) => StacksMarkup.Off(ref h, slot, false)));
-        else if (slot.Mode == ActMode.Question) pill.Add(new LinkButton("/containers/" + _name + "/confirm/" + verb, label, ButtonKind.Quiet) { IconName = icon, Dialog = true });
         else pill.Add(new PostButton("/containers/" + _name, label) { Kind = kind, Mini = false, IconName = icon, Fields = [("do", verb)] });
     }
 
@@ -114,11 +112,11 @@ public sealed class ContainerFactsPart(ReadContainer read) : Part
 }
 
 /// <summary>
-/// The page that asks before a container is stopped, restarted or removed (DECISIONS 52, 67, 69: one click and one question, no step-up). The question and the post are this address; the answer starts the job and leads to its page. Removing says what is lost:
+/// The page that asks before a container is removed (DECISIONS 52, 67, 69, 165: a loose container is gone for good, so this is one of the questions that stay). The question and the post are this address; the answer starts the job and leads to its page. Removing says what is lost:
 /// a container of a stack is made again from the stack's file, a loose one is gone for good; a container that runs is not removed (the page says to stop it first and has no button).
 /// </summary>
 [Page("/containers/{name}/confirm/{verb}", "docker.write", MaxBody = 4096)]
-public sealed class ContainerConfirmPage(ReadContainer read, StartAction start, RemoveContainer remove) : Page
+public sealed class ContainerConfirmPage(ReadContainer read, RemoveContainer remove) : Page
 {
     private string _name = "", _verb = "";
     private ContainerPageView? _view;
@@ -127,7 +125,7 @@ public sealed class ContainerConfirmPage(ReadContainer read, StartAction start, 
     {
         _name = c.Route("name") ?? "";
         _verb = c.Route("verb") ?? "";
-        if (_verb is not ("stop" or "restart" or "pause" or "remove")) { c.Fail(Error.NotFound()); return; }
+        if (_verb != "remove") { c.Fail(Error.NotFound()); return; }
         var result = await c.Run(read, new ContainerIn(_name, "load", null, false));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
@@ -136,9 +134,9 @@ public sealed class ContainerConfirmPage(ReadContainer read, StartAction start, 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var verb = c.Route("verb");
-        if (verb is not ("stop" or "restart" or "pause" or "remove")) return Answers.Failed(Error.NotFound());
+        if (verb != "remove") return Answers.Failed(Error.NotFound());
         var name = c.Route("name") ?? "";
-        var result = verb == "remove" ? await c.Run(remove, new DockerApp.Deploy.ContainerInput(name)) : await c.Run(start, new StartActionInput("container", verb, name, Confirmed: true));
+        var result = await c.Run(remove, new DockerApp.Deploy.ContainerInput(name));
         return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
     }
 
@@ -158,7 +156,6 @@ public sealed class ContainerConfirmPage(ReadContainer read, StartAction start, 
             page.TitleOf(_name).AddDialog(new ConfirmDialog("confirm.remove.title", [new Muted(new TWith("confirm.remove.container", "name", _name)), loose ? new Notice("danger", new T("confirm.remove.loose")) : new Muted(new TWith("confirm.remove.stack", "stack", v.Stack)), new Muted("confirm.remove.volumes")], "act.remove", action, back, danger: true, icon: Ic.Trash) { TitleValues = [("name", _name)] });
             return;
         }
-        page.TitleOf(_name).AddDialog(new ConfirmDialog("confirm." + _verb + ".title", [new Muted(new TWith("confirm." + _verb + ".container", "name", _name))], "act." + _verb, action, back, danger: _verb == "stop", icon: _verb == "stop" ? "power" : _verb == "pause" ? "pause" : Ic.Refresh) { TitleValues = [("name", _name)] });
     }
 }
 

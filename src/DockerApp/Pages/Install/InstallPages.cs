@@ -192,13 +192,18 @@ public sealed class InstallAnswerPage(ReadInstall read, AnswerInstall answer) : 
     }
 }
 
-/// <summary>The question before an installed app is taken away (works without script): its address and containers go, its data stays. The post starts the job and leads to its page.</summary>
+/// <summary>Takes an installed app away (decision 165: no question; its address and containers go, its data stays, so nothing is deleted for good). The post starts the job and leads to its page. A get leads to the stack.</summary>
 [Page("/stacks/{name}/uninstall", "docker.write", MaxBody = 4096)]
 public sealed class UninstallPage(UninstallApp uninstall) : Page
 {
     private string _name = "";
 
-    public override ValueTask Load(PageContext c) { _name = c.Route("name") ?? ""; return ValueTask.CompletedTask; }
+    public override ValueTask Load(PageContext c)
+    {
+        _name = c.Route("name") ?? "";
+        if (c.Request.Method == "GET") c.Redirect("/stacks/" + Uri.EscapeDataString(_name));
+        return ValueTask.CompletedTask;
+    }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
@@ -206,21 +211,21 @@ public sealed class UninstallPage(UninstallApp uninstall) : Page
         return result.Ok ? PageResult.Redirect("/installs/" + result.Value.Id, "install.started") : Failed(result.Error!);
     }
 
-    public override void Define(PageBody page)
-    {
-        var name = _name;
-        page.Title("install.uninstall_title").AddDialog(new ConfirmDialog("install.uninstall_title", [new Muted(new TWith("install.uninstall_text", "name", name)), new Muted("install.uninstall_keeps")], "install.uninstall",
-            "/stacks/" + name + "/uninstall", "/stacks/" + name, danger: true, icon: Ic.Trash));
-    }
+    public override void Define(PageBody page) => ActionFailed.Define(page, _name, "/stacks/" + Uri.EscapeDataString(_name), Form.Problem);
 }
 
-/// <summary>The question before an installed app is renewed from the catalog (decision 79, works without script): the next version of its stack is made and rolled out; the database and the volumes stay. The post starts the job and leads to its page.</summary>
+/// <summary>Renews an installed app from the catalog (decision 79, 165: no question; the next version of its stack is made and rolled out, the database and the volumes stay). The post starts the job and leads to its page. A get leads to the catalog.</summary>
 [Page("/install/{app}/replace", "docker.write", MaxBody = 4096)]
 public sealed class ReinstallPage(StartInstall start) : Page
 {
     private string _app = "";
 
-    public override ValueTask Load(PageContext c) { _app = c.Route("app") ?? ""; return ValueTask.CompletedTask; }
+    public override ValueTask Load(PageContext c)
+    {
+        _app = c.Route("app") ?? "";
+        if (c.Request.Method == "GET") c.Redirect("/install");
+        return ValueTask.CompletedTask;
+    }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
@@ -228,10 +233,5 @@ public sealed class ReinstallPage(StartInstall start) : Page
         return result.Ok ? PageResult.Redirect("/installs/" + result.Value.Id, "install.started") : Failed(result.Error!);
     }
 
-    public override void Define(PageBody page)
-    {
-        var name = _app;
-        page.Title("install.reinstall_title").AddDialog(new ConfirmDialog("install.reinstall_title", [new Muted(new TWith("install.reinstall_text", "name", name)), new Muted("install.reinstall_keeps")], "install.reinstall",
-            "/install/" + name + "/replace", "/install", danger: false, icon: "download"));
-    }
+    public override void Define(PageBody page) => ActionFailed.Define(page, _app, "/install", Form.Problem);
 }

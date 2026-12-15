@@ -63,12 +63,12 @@ public class StackRulesTests
     private static ActionSlot Of(IReadOnlyList<ActionSlot> acts, RowAct a) => acts.Single(x => x.Act == a);
 
     [Fact]
-    public void A_foreign_stack_is_acted_on_by_the_button_and_asks_only_to_go_down()
+    public void A_foreign_stack_is_acted_on_by_the_button_and_asks_nothing_not_even_to_go_down()
     {
         var acts = StackRules.StackActions(Line("paperless"), true);
         Assert.Equal(ActMode.Post, Of(acts, RowAct.Restart).Mode);
         Assert.Equal(ActMode.Post, Of(acts, RowAct.Stop).Mode);
-        Assert.Equal(ActMode.Question, Of(acts, RowAct.Down).Mode);
+        Assert.Equal(ActMode.Post, Of(acts, RowAct.Down).Mode);
         Assert.Equal(ActMode.Link, Of(acts, RowAct.Update).Mode);
         Assert.Contains(acts, a => a.Act == RowAct.Compose);
         Assert.DoesNotContain(acts, a => a.Act == RowAct.Adopt);
@@ -93,10 +93,10 @@ public class StackRulesTests
     }
 
     [Fact]
-    public void A_core_stack_asks_once_for_its_stop_and_the_apps_own_stack_cannot_be_stopped_or_taken_down()
+    public void A_core_stack_stops_by_the_button_and_the_apps_own_stack_cannot_be_stopped_or_taken_down()
     {
         var core = StackRules.StackActions(Line("caddy", "core", prot: true), true);
-        Assert.Equal(ActMode.Question, Of(core, RowAct.Stop).Mode);
+        Assert.Equal(ActMode.Post, Of(core, RowAct.Stop).Mode);
         Assert.Equal(ActMode.Post, Of(core, RowAct.Restart).Mode);
         Assert.DoesNotContain(core, a => a.Act == RowAct.Adopt);
         var own = StackRules.StackActions(Line("docker-app", "core", prot: true, own: true), true);
@@ -129,17 +129,17 @@ public class StackRulesTests
         Assert.Equal(ActMode.Disabled, Of(own, RowAct.Stop).Mode);
         Assert.Equal(ActMode.Disabled, Of(own, RowAct.Pause).Mode);
         Assert.Equal(ActMode.Post, Of(own, RowAct.Restart).Mode);
-        Assert.Equal(ActMode.Question, Of(StackRules.KidActions(Line("caddy", "core", prot: true), Kid("caddy"), true), RowAct.Stop).Mode);
+        Assert.Equal(ActMode.Post, Of(StackRules.KidActions(Line("caddy", "core", prot: true), Kid("caddy"), true), RowAct.Stop).Mode);
         Assert.Equal([RowAct.Logs, RowAct.Inspect], StackRules.KidActions(stack, Kid("web"), false).Select(a => a.Act));
     }
 
     [Fact]
     public void A_core_kid_a_loose_kid_and_a_sibling_of_the_own_stack_get_the_one_rule_of_the_list()
     {
-        // a core container: Terminal, Restart, Pause and a Stop that asks (the question page)
+        // a core container: Terminal, Restart, Pause and a Stop that is the button too
         var core = StackRules.KidActions(Line("caddy", "core", prot: true), Kid("caddy"), true);
         Assert.Equal([RowAct.Logs, RowAct.Terminal, RowAct.Restart, RowAct.Stop, RowAct.Pause, RowAct.Inspect], core.Select(a => a.Act));
-        Assert.Equal([ActMode.Link, ActMode.Link, ActMode.Post, ActMode.Question, ActMode.Post, ActMode.Link], core.Select(a => a.Mode));
+        Assert.Equal([ActMode.Link, ActMode.Link, ActMode.Post, ActMode.Post, ActMode.Post, ActMode.Link], core.Select(a => a.Mode));
         // a loose container of the family (stack apps): the same, Stop is the button itself
         var loose = StackRules.KidActions(Line(StackMath.Apps, "family"), Kid("todo"), true);
         Assert.Equal([RowAct.Logs, RowAct.Terminal, RowAct.Restart, RowAct.Stop, RowAct.Pause, RowAct.Inspect], loose.Select(a => a.Act));

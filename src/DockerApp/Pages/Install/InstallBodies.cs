@@ -34,8 +34,8 @@ internal static class InstallBodies
         DenseCol[] columns = [new("install.col.version"), new("install.col.needs", PhoneHide: true), new("install.col.reach", PhoneHide: true), new("col.state")];
         DenseRow Row(CatalogApp a)
         {
-            var go = canWrite && !a.Installed && a.Blocked is null ? new LinkButton("/install/" + a.Id, "install.go", ButtonKind.Tonal) { IconName = "download" }
-                : canWrite && a.Installed && a.Version is not null ? new LinkButton("/install/" + a.Id + "/replace", "install.reinstall", ButtonKind.Tonal) { IconName = "download" } : null;
+            IComponent? go = canWrite && !a.Installed && a.Blocked is null ? new LinkButton("/install/" + a.Id, "install.go", ButtonKind.Tonal) { IconName = "download" }
+                : canWrite && a.Installed && a.Version is not null ? new PostButton("/install/" + a.Id + "/replace", "install.reinstall") { Kind = ButtonKind.Tonal, Mini = false, IconName = "download" } : null;
             IComponent label = a.System ? new Sequence().Add(new Text(a.Label)).Add(new Text(" ")).Add(new El(Tag.Span, new T("install.system")).Class("stk-tag").Class("tg-core")) : new Text(a.Label);
             return new DenseRow(go is null || a.Installed ? null : "/install/" + a.Id, label, [Version(a), new T(a.Database ? "install.needs.db" : "install.needs.none"), new T("install.reach." + a.Reach), StackTags.Of(StateOf(a))], go, StackTags.Of(StateOf(a)),
                 new Sequence().Add(Version(a)).Add(new Text(" · ")).Add(new T("install.reach." + a.Reach)));
