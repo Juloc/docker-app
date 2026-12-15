@@ -600,7 +600,15 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             {
                 var removed = false;
                 if (undo.Server is { } server && shared.Source is { } source && InstallRules.MayDropDatabase(undo.Started ? await DatabaseAdmin.CountRelationsAsync(server.Host, server.Port, job.App, undo.Password, CancellationToken.None) : null, undo.Started))
+                {
                     removed = (await DatabaseAdmin.RemoveAsync(source, job.App, CancellationToken.None, log)).Ok;
+                    if (!removed)
+                    {
+                        // a connection of the stopped app closes a moment later, and a busy server may refuse one step: one more try, as the uninstall does (decision 167)
+                        await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
+                        removed = (await DatabaseAdmin.RemoveAsync(source, job.App, CancellationToken.None, log)).Ok;
+                    }
+                }
                 if (!removed) lock (job.Gate) job.Kept.Add("database");
                 _ = databases.RefreshAsync(CancellationToken.None);
             }

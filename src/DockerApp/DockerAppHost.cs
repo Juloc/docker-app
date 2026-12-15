@@ -36,6 +36,7 @@ public static class DockerAppHost
         Migrations = [Migrations],
         Description = new Localized("What runs on this machine: every stack and container, its health and the fingerprint of its image.", "Was auf dieser Maschine läuft: jeder Stack und jeder Container, seine Gesundheit und der Fingerabdruck seines Images."),
         Icon = "grid",
+        Tools = new Base.Web.ToolDoorOptions(ListPage: 200),    // every tool on one page of tools/list (decision 170): a client that does not follow the cursor still sees them all
         AccentHue = 0,                         // black has no hue: the colour is --accent-color in Assets/app.css (COLOR-01), the same as AccentColor (CONTRACT-02)
         AccentColor = "#1f1f1f",
         // this app has no use for the AI of the centre: its pages and cards stay out
