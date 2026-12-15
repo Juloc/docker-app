@@ -74,19 +74,21 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     // ---- what the pages and the door read
 
     /// <summary>The apps of the catalog that have an install block, with the version an install would take and what stops one now.</summary>
-    public CatalogList List(IReadOnlySet<string> installed, bool caddyConnected)
+    public CatalogList List(IReadOnlySet<string> installed, bool caddyConnected, IReadOnlyDictionary<string, string>? addresses = null)
     {
         var data = catalog.Read();
         var now = time.GetUtcNow();
         var dbOk = shared.Source is not null;
         // a Compose project of the app's name that runs here but is not kept (installed by hand) counts as installed too (decision 105): an install would take over its containers
         var live = machine.Current.Stacks.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
+        // an installed stack's route goes out as an origin (decision 166): JulOS binds a connect code to it
         // a kept row whose stack has no container on a machine that WAS read is a leftover and counts as not installed; an unread machine guesses nothing
         var read = machine.Current.At is not null;
         bool Left(string app) => read && installed.Contains(app) && !live.Contains(app);
         bool Has(string app) => !Left(app) && (installed.Contains(app) || live.Contains(app));
         return new CatalogList([.. data.Installs.Select(i => new CatalogApp(i.AppId, i.Label, data.InstallVersion(i.AppId, now)?.Version, Has(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
-            InstallRules.Blocker(data, i, Has(i.AppId), dbOk, now), data.IsMarked(i.AppId), i.Summary, i.Symbol, i.HubScopes, Left(i.AppId) ? true : null)).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
+            InstallRules.Blocker(data, i, Has(i.AppId), dbOk, now), data.IsMarked(i.AppId), i.Summary, i.Symbol, i.HubScopes, Left(i.AppId) ? true : null,
+            Has(i.AppId) && addresses is not null && addresses.TryGetValue(i.AppId, out var host) ? "https://" + host : null)).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
     }
 
     /// <summary>Caddy's proposal for an app's address with the catalog's defaults for it (decision 79). Without a key for Caddy there is no proposal and no guess: <c>caddy_not_connected</c>.</summary>

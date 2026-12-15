@@ -1119,6 +1119,28 @@ public class InstallTests(SharedServer server)
         await tx.CommitAsync(default);
     }
 
+    [Fact]
+    public async Task The_store_door_carries_the_route_of_an_installed_stack_as_an_https_origin_and_leaves_it_out_otherwise()
+    {
+        await using var rig = await StartAsync(Catalog());
+        await KeepAsync(rig, App);
+        var machine = rig.Kit.App.Services.GetRequiredService<MachineSnapshot>();
+        var stacks = rig.Kit.App.Services.GetRequiredService<StackStore>();
+        await using (var tx = await SqlTx.BeginAsync(rig.Db, default))
+        {
+            await stacks.SetAddressAsync(tx, (await stacks.FindAsync(tx, App, default))!.Id, "app.example.com", default);
+            await tx.CommitAsync(default);
+        }
+        await machine.RefreshAsync(default);
+        Assert.Null((await DoorAppAsync(rig)).Address);                                  // a leftover is not installed, so it has no address to bind a code to
+        rig.Engine.AddProject(App, "web", "running");
+        await machine.RefreshAsync(default);
+        var app = await DoorAppAsync(rig);
+        Assert.Equal("https://app.example.com", app.Address);
+        Assert.Contains("\"address\":\"https://app.example.com\"", System.Text.Json.JsonSerializer.Serialize(app, Omit));
+        Assert.DoesNotContain("\"address\"", System.Text.Json.JsonSerializer.Serialize(app with { Address = null }, Omit));
+    }
+
     private async Task<CatalogApp> DoorAppAsync(Rig rig) => (await rig.DoorAsync<DoorListApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App);
 
     private static readonly System.Text.Json.JsonSerializerOptions Omit = new(System.Text.Json.JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
