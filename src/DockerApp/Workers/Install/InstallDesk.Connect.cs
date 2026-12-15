@@ -41,11 +41,24 @@ public sealed partial class InstallDesk
         if (!machine.Current.Stacks.Any(s => s.Name == request.App)) return (null, Error.Conflict("not_installed", "This app is not installed here."));     // a kept row without containers is a leftover
         if (row.Address is not null && request.Host is not null && request.Host != row.Address) return (null, Error.Invalid("invalid", "This app already has its address."));
         var host = row.Address ?? request.Host;                    // a host the caller gives is used exactly, never deduped (decision 169)
-        if (host is null && await caddy.ConnectedAsync(ct) && (await caddy.ProposalAsync(request.App, ct)) is { Ok: true } proposal) host = proposal.Value.Host;
+        if (host is null && await caddy.ConnectedAsync(ct))
+        {
+            var real = await RealEntryAsync(data.InstallOf(request.App)!, row, ct);
+            if (await caddy.ProposalAsync(request.App, ct, InstallRules.Upstream(request.App, real), SameAs(request.App, real)) is { Ok: true } proposal) host = proposal.Value.Host;
+        }
         if (InstallRules.LinkProblem(request.Link, host) is { } problem) return (null, Error.Invalid("invalid_link", "The link to the hub is not valid (" + problem + ")."));
         if (request.Link is not null && volumes.Dir is null) return (null, Error.Conflict("no_backup_dir", "This machine has no folder to hand the link over through."));
         var job = New(actor, client, "connect", request.App, request with { Host = host, AllowExceptions = false });
         return await RegisterAsync(job, RunConnectAsync);
+    }
+
+    /// <summary>The entry with the real service of the stack's current file (decision 168); the entry as it is when the file cannot be read or has no match.</summary>
+    private async Task<CatalogInstall> RealEntryAsync(CatalogInstall entry, StackRow row, CancellationToken ct)
+    {
+        if (row.CurrentVersion is not { } current) return entry;
+        await using var tx = await SqlTx.BeginAsync(db, ct);
+        var version = await stacks.VersionAsync(tx, row.Id, current, ct);
+        return version is not null && RealService(entry, version.Compose) is { } real ? entry with { Service = real } : entry;
     }
 
     /// <summary>
@@ -105,7 +118,7 @@ public sealed partial class InstallDesk
                 if (job.AddressOutcome == "address_failed")
                 {
                     var why = job.Steps.FirstOrDefault(x => x.Key == "address")?.Detail;
-                    throw new InstallFailure(why == "caddy_refused" ? "host_taken" : why is { Length: > 0 } ? why : "address_failed");
+                    throw new InstallFailure(why is not null && why.StartsWith("caddy_refused", StringComparison.Ordinal) ? "host_taken" : why is { Length: > 0 } ? why : "address_failed");
                 }
             }
 
@@ -171,7 +184,8 @@ public sealed partial class InstallDesk
         if (!await caddy.ConnectedAsync(ct)) return (null, null, Error.Conflict("caddy_not_connected", "Caddy is not connected."));
         if (host is null)
         {
-            var proposal = await caddy.ProposalAsync(app, ct);
+            var wanted = data.InstallOf(app)!;
+            var proposal = await caddy.ProposalAsync(app, ct, InstallRules.Upstream(app, wanted), SameAs(app, wanted));
             if (!proposal.Ok) return (null, null, proposal.Error);
             host = proposal.Value.Host;
         }

@@ -10,11 +10,11 @@ using Npgsql;
 
 namespace DockerApp.Caddy;
 
-/// <summary>Caddy's proposal for an app's address: the full name, the label part (the person may change it) and the domain it lies under.</summary>
-public sealed record AddressProposal(string Host, string Label, string Domain);
+/// <summary>Caddy's proposal for an app's address: the full name, the label part (the person may change it) and the domain it lies under; <see cref="Adopt"/> says Caddy would take the owner's hand route on that name (decision 172).</summary>
+public sealed record AddressProposal(string Host, string Label, string Domain, bool Adopt = false);
 
-/// <summary>The state of a route as Caddy answers it: <c>asked</c>, <c>cert_pending</c>, <c>active</c>, <c>refused</c> (with <see cref="Reason"/>, a code), <c>removing</c>.</summary>
-public sealed record RouteState(string Host, string State, string? Reason);
+/// <summary>The state of a route as Caddy answers it: <c>asked</c>, <c>cert_pending</c>, <c>active</c>, <c>refused</c> (with <see cref="Reason"/>, a code, and <see cref="Why"/> for a name that is held: <c>held_by_hand</c>, <c>held_by_app</c>), <c>removing</c>; <see cref="Adopted"/> when Caddy took a hand route (decision 172).</summary>
+public sealed record RouteState(string Host, string State, string? Reason, string? Why = null, bool Adopted = false);
 
 /// <summary>
 /// The client of Caddy's door for installed apps (decision 73, <c>/api/apps/v1</c>): the proposal of an address, the route for it, the state of the route and its removal. The key is the one of Caddy's connection of the kind "Installation"
@@ -99,21 +99,32 @@ public sealed class CaddyClient(NpgsqlDataSource db, CaddyKeyStore keys, Setting
     private static string? Str(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
 
     /// <summary>The proposal for an app's address (a name taken by another gets a number from -2 to -9 on Caddy's side).</summary>
-    public async Task<Result<AddressProposal>> ProposalAsync(string app, CancellationToken ct)
+    public async Task<Result<AddressProposal>> ProposalAsync(string app, CancellationToken ct, string? upstream = null, string? sameAs = null)
     {
-        var r = await CallAsync(HttpMethod.Get, "/proposal/" + Uri.EscapeDataString(app), null, ct);
+        var query = (upstream, sameAs) switch
+        {
+            (null, null) => "",
+            (_, null) => "?upstream=" + Uri.EscapeDataString(upstream!),
+            (null, _) => "?same_as=" + Uri.EscapeDataString(sameAs),
+            _ => "?upstream=" + Uri.EscapeDataString(upstream) + "&same_as=" + Uri.EscapeDataString(sameAs),
+        };
+        var r = await CallAsync(HttpMethod.Get, "/proposal/" + Uri.EscapeDataString(app) + query, null, ct);
         if (!r.Ok) return r.Error!;
         var (status, json) = r.Value;
         if (status != 200 || json is not { } j || Str(j, "host") is not { } host || Str(j, "label") is not { } label || Str(j, "domain") is not { } domain || !InstallRules.IsHost(host) || label.Length is 0 or > 63 || label.Any(char.IsControl) || !InstallRules.IsHost(domain))
             return Error.Conflict("caddy_bad_answer", "Caddy's answer is not understood.");
-        return new AddressProposal(host, label, domain);
+        return new AddressProposal(host, label, domain, j.TryGetProperty("adopt", out var adopt) && adopt.ValueKind == JsonValueKind.True);
     }
 
     /// <summary>Asks for a route: the host to the upstream, for the home network or the internet, protected by Caddy's sign-in or not. Idempotent by host on Caddy's side.</summary>
-    public async Task<Result<RouteState>> PutRouteAsync(string host, string upstream, string reach, bool isProtected, CancellationToken ct)
+    public async Task<Result<RouteState>> PutRouteAsync(string host, string upstream, string reach, bool isProtected, CancellationToken ct, bool adopt = false, string? sameAs = null)
     {
         if (!InstallRules.IsHost(host)) return Error.Invalid("invalid", "That is not a host name.");
-        var r = await CallAsync(HttpMethod.Put, "/routes/" + host, new { upstream, reach, @protected = isProtected }, ct);
+        // adopt and same_as only when the proposal said adopt: an older Caddy may refuse a field it does not know (decision 172)
+        object body = !adopt ? new { upstream, reach, @protected = isProtected }
+            : sameAs is null ? new { upstream, reach, @protected = isProtected, adopt = true }
+            : new { upstream, reach, @protected = isProtected, adopt = true, same_as = sameAs };
+        var r = await CallAsync(HttpMethod.Put, "/routes/" + host, body, ct);
         return Route(r, host);
     }
 
@@ -140,7 +151,9 @@ public sealed class CaddyClient(NpgsqlDataSource db, CaddyKeyStore keys, Setting
         if (status == 400) return Error.Conflict("caddy_failed", "Caddy could not do that.");
         if (json is not { } j || Str(j, "state") is not { } state || state is not ("asked" or "cert_pending" or "active" or "refused" or "removing")) return Error.Conflict("caddy_bad_answer", "Caddy's answer is not understood.");
         var reason = Str(j, "reason");
-        return new RouteState(host, state, reason is { Length: <= 60 } && reason.All(ch => ch is >= 'a' and <= 'z' or '_' or '.') ? reason : null);
+        var why = Str(j, "why");
+        return new RouteState(host, state, reason is { Length: <= 60 } && reason.All(ch => ch is >= 'a' and <= 'z' or '_' or '.') ? reason : null,
+            why is { Length: <= 60 } && why.All(ch => ch is >= 'a' and <= 'z' or '_' or '.') ? why : null, j.TryGetProperty("adopted", out var adopted) && adopted.ValueKind == JsonValueKind.True);
     }
 
     public void Dispose() => _http.Dispose();

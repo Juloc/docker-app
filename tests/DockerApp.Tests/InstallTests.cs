@@ -30,6 +30,12 @@ internal sealed class FakeCaddy : IAsyncDisposable
     public string? Key;
     public string RouteAnswer = "active";
     public string Reason = "";
+    /// <summary>Caddy's <c>why</c> of a refusal (<c>held_by_hand</c>, <c>held_by_app</c>); empty for none.</summary>
+    public string Why = "";
+    /// <summary>The proposal says <c>adopt: true</c> (Caddy would take the hand route), and a PUT that carries <c>adopt</c> is answered <c>adopted: true</c> (decision 172).</summary>
+    public bool Adopt;
+    /// <summary>The query of each proposal asked, in order.</summary>
+    public readonly List<string> Queries = [];
     public int Status = 200;
     /// <summary>What a DELETE of a route answers: the real Caddy says 202 (the route is removing).</summary>
     public int DeleteStatus = 202;
@@ -46,12 +52,13 @@ internal sealed class FakeCaddy : IAsyncDisposable
             lock (Calls) { Calls.Add(c.Request.Method + " " + c.Request.Path.Value!["/api/apps/v1".Length..]); Key = c.Request.Headers.Authorization.ToString(); }
             var body = await new StreamReader(c.Request.Body).ReadToEndAsync();
             if (body.Length > 0) lock (Calls) Bodies.Add(body);
+            if (c.Request.Path.Value!.Contains("/proposal/", StringComparison.Ordinal)) lock (Calls) Queries.Add(c.Request.QueryString.Value ?? "");
             if (Status != 200) { c.Response.StatusCode = Status; return; }
             var path = c.Request.Path.Value!["/api/apps/v1".Length..];
             c.Response.ContentType = "application/json";
-            if (path.StartsWith("/proposal/")) await c.Response.WriteAsync("{\"host\":\"" + path["/proposal/".Length..] + ".home.example.com\",\"label\":\"" + path["/proposal/".Length..] + "\",\"domain\":\"home.example.com\"}");
+            if (path.StartsWith("/proposal/")) await c.Response.WriteAsync("{\"host\":\"" + path["/proposal/".Length..] + ".home.example.com\",\"label\":\"" + path["/proposal/".Length..] + "\",\"domain\":\"home.example.com\"" + (Adopt ? ",\"adopt\":true" : "") + "}");
             else if (c.Request.Method == "DELETE") c.Response.StatusCode = DeleteStatus;
-            else await c.Response.WriteAsync("{\"state\":\"" + RouteAnswer + "\"" + (Reason.Length > 0 ? ",\"reason\":\"" + Reason + "\"" : "") + "}");
+            else await c.Response.WriteAsync("{\"state\":\"" + RouteAnswer + "\"" + (Reason.Length > 0 ? ",\"reason\":\"" + Reason + "\"" : "") + (Why.Length > 0 ? ",\"why\":\"" + Why + "\"" : "") + (Adopt && body.Contains("\"adopt\":true", StringComparison.Ordinal) ? ",\"adopted\":true" : "") + "}");
         });
         _app.Start();
         Address = _app.Urls.First() + "/api/apps/v1";
@@ -1523,11 +1530,85 @@ public class InstallTests(SharedServer server)
         Assert.Equal(["address", "link", "restart"], view.Steps.Select(s => s.Key));
         Assert.Equal("mine.home.example.com", await rig.ScalarAsync($"select address from stacks where name = '{App}'"));
         Assert.Contains("PUT /routes/mine.home.example.com", rig.Caddy.Calls);
-        Assert.Equal(proposals, rig.Caddy.Calls.Count(c => c.StartsWith("GET /proposal/", StringComparison.Ordinal)));
+        Assert.Equal(proposals + 1, rig.Caddy.Calls.Count(c => c.StartsWith("GET /proposal/", StringComparison.Ordinal)));            // one fresh proposal, to know whether Caddy would adopt (decision 172)
+        Assert.DoesNotContain("adopt", rig.Caddy.Bodies.Last());
         Assert.Contains("\"origin\":\"https://mine.home.example.com\"", rig.Engine.Files[App + "_data/install.json"].Item1);
 
         // the stack has its address now: another host is refused
         var other = await rig.Desk.ConnectAsync(rig.Person, null, new InstallRequest(App, "other.home.example.com", "home", false, false, null, Link()), default);
         Assert.Equal("invalid", other.Error!.Code);
+    }
+
+    private string PortCatalog() => Catalog(compose: Short).Replace("\"port\":8080", "\"port\":80", StringComparison.Ordinal);       // the stand-in engine publishes 80/tcp of a stack's container on 127.0.0.1:8081
+
+    [Fact]
+    public async Task A_proposal_that_says_adopt_makes_the_route_carry_adopt_and_the_published_port_and_the_step_says_adopted()
+    {
+        await using var rig = await StartAsync(PortCatalog(), caddy: true);
+        rig.Caddy!.Adopt = true;
+        Runs(rig, App, ImageRef);
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, null, null, false, AutoAddress: true), true, default);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("ok", view.Outcome);
+        Assert.Contains("\"adopt\":true", rig.Caddy.Bodies.Single());
+        Assert.Contains("\"same_as\":\":8081\"", rig.Caddy.Bodies.Single());
+        Assert.Contains("same_as=%3A8081", rig.Caddy.Queries.Last());
+        Assert.Contains("upstream=" + Uri.EscapeDataString(App + "-web-1:80"), rig.Caddy.Queries.Last());
+        Assert.Equal(App + ".home.example.com adopted", view.Steps.Single(x => x.Key == "address").Detail);
+    }
+
+    [Fact]
+    public async Task A_proposal_without_adopt_sends_no_adopt_field_and_no_published_port_sends_no_same_as()
+    {
+        await using var rig = await StartAsync(Catalog(compose: Short), caddy: true);            // the catalog port 8080 is not published
+        Runs(rig, App, ImageRef);
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, null, null, false, AutoAddress: true), true, default);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("ok", view.Outcome);
+        var body = rig.Caddy!.Bodies.Single();
+        Assert.DoesNotContain("adopt", body);
+        Assert.DoesNotContain("same_as", body);
+        Assert.DoesNotContain("same_as", rig.Caddy.Queries.Last());
+        Assert.Equal(App + ".home.example.com", view.Steps.Single(x => x.Key == "address").Detail);
+
+        // a host that is given (here the one a tool's set_stack_address took from the proposal) carries adopt only with a known port
+        rig.Caddy.Adopt = true;
+        rig.Caddy.Bodies.Clear();
+        await rig.ScalarAsync($"update stacks set address = null where name = '{App}'");
+        var (again, _, error2) = await rig.Desk.SetAddressAsync(rig.Person, null, App, null, null, null, default);
+        Assert.Null(error2);
+        Assert.Equal("ok", (await rig.DoneAsync(again!)).Outcome);
+        Assert.DoesNotContain("adopt", rig.Caddy.Bodies.Single());
+        Assert.DoesNotContain("same_as", rig.Caddy.Bodies.Single());
+    }
+
+    [Fact]
+    public async Task A_given_host_is_refused_held_by_hand_as_host_taken_with_the_why_and_adopted_only_when_the_proposal_agrees()
+    {
+        await using var rig = await RunningAppAsync(address: false, PortCatalog());
+        rig.Caddy!.Adopt = true;
+        rig.Caddy.RouteAnswer = "refused";
+        rig.Caddy.Reason = "name_unavailable";
+        rig.Caddy.Why = "held_by_hand";
+        rig.Caddy.Bodies.Clear();
+        var (taken, error) = await rig.Desk.ConnectAsync(rig.Person, null, new InstallRequest(App, App + ".home.example.com", "home", false, false, null, Link()), default);
+        Assert.Null(error);
+        var failed = await rig.DoneAsync(taken!);
+        Assert.Equal("host_taken", failed.Outcome);
+        Assert.Equal("caddy_refused:held_by_hand", failed.Steps.Single(x => x.Key == "address").Detail);
+        Assert.Contains("\"adopt\":true", rig.Caddy.Bodies.Last());
+        Assert.Contains("\"same_as\":\":8081\"", rig.Caddy.Bodies.Last());
+
+        // a given host that is not the one the proposal answers for gets no adopt
+        rig.Caddy.RouteAnswer = "active";
+        rig.Caddy.Reason = "";
+        rig.Caddy.Why = "";
+        rig.Caddy.Bodies.Clear();
+        var (other, error2) = await rig.Desk.ConnectAsync(rig.Person, null, new InstallRequest(App, "mine.home.example.com", "home", false, false, null, Link()), default);
+        Assert.Null(error2);
+        Assert.Equal("ok", (await rig.DoneAsync(other!)).Outcome);
+        Assert.DoesNotContain("adopt", rig.Caddy.Bodies.Single());
     }
 }

@@ -37,8 +37,8 @@ The key is the one of a Caddy connection of the kind "Installation" (made by the
 
 | Call | Meaning |
 |---|---|
-| `GET /proposal/{appId}` | `{ host, label, domain }`: the name Caddy would give the app (the person may change the label) |
-| `PUT /routes/{host}` | `{ upstream: "<app>-<service>-1:port", reach: "home"\|"internet", protected: bool }`; idempotent by host; answers `{ state, reason? }` |
+| `GET /proposal/{appId}[?upstream=<container:port>&same_as=:<port>]` | `{ host, label, domain, adopt? }`: the name Caddy would give the app (the person may change the label); `adopt: true` when it is the plain name and Caddy would take the owner's hand route on it (decision 172) |
+| `PUT /routes/{host}` | `{ upstream: "<app>-<service>-1:port", reach: "home"\|"internet", protected: bool, adopt?: true, same_as?: ":<port>" }`; idempotent by host; answers `{ state, reason?, why?, adopted? }`. `adopt` and `same_as` are sent only after a proposal that said `adopt: true` (an older Caddy may refuse unknown fields); `same_as` is the host port the app container publishes for the catalog port; `why` of a refusal is `held_by_hand` or `held_by_app`; the address step's detail says "adopted" or `caddy_refused:<why>` (decision 172) |
 | `GET /routes/{host}` | `state` is `asked`, `cert_pending`, `active`, `refused` (with a `reason` code) or `removing`; polled until `active` |
 | `DELETE /routes/{host}` | drops the route (an uninstall); Caddy answers `202` (state `removing`, the apply follows); `200`, `204` and `404` (a host that is gone) are fine too |
 

@@ -52,6 +52,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         public DateTimeOffset? Finished;
         public string? Outcome, Host, AddressState, Reach, AddressOutcome;
         public bool? Protected;
+        public bool Adopted;                    // Caddy took the owner's hand route on this host (decision 172)
         public bool AllowExceptions;
         public readonly List<string> Kept = [], Warnings = [];
         public InstallQuestion? Question;
@@ -287,7 +288,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 if (netCode is not null) throw new InstallFailure(netCode);
                 if (await caddy.ConnectedAsync(stop) && job.Host is null)
                 {
-                    var proposal = await caddy.ProposalAsync(app, stop);
+                    var proposal = await caddy.ProposalAsync(app, stop, InstallRules.Upstream(app, entry), SameAs(app, entry));
                     if (proposal.Ok) job.Proposal = proposal.Value;
                     else lock (job.Gate) job.Warnings.Add(proposal.Error!.Code);
                 }
@@ -458,7 +459,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 // no address yet (the first install got none): ask like the first install does, a person's earlier "no" is not stored and must not be overridden
                 if (await caddy.ConnectedAsync(stop))
                 {
-                    var proposal = await caddy.ProposalAsync(app, stop);
+                    var proposal = await caddy.ProposalAsync(app, stop, InstallRules.Upstream(app, entry), SameAs(app, entry));
                     if (proposal.Ok && job.Request.AutoAddress) { job.Proposal = proposal.Value; job.Host = proposal.Value.Host; }
                     else if (proposal.Ok) { job.Proposal = proposal.Value; job.AddressAnswer = Open(job, new InstallQuestion("address", proposal.Value.Host, proposal.Value.Label, [])); }
                     else lock (job.Gate) job.Warnings.Add(proposal.Error!.Code);
@@ -529,9 +530,21 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         if (job.Reach == "none" || job.Host is null) { job.AddressOutcome = "ok_no_address"; await EndAsync(job, "address", ""); return; }
         var reach = InstallRules.Reach(job.Reach, entry);
         var guarded = InstallRules.IsProtected(job.Protected, reach, entry);
-        var put = await caddy.PutRouteAsync(job.Host, InstallRules.Upstream(job.App, entry), reach, guarded, stop);
+        var upstream = InstallRules.Upstream(job.App, entry);
+        await machine.RefreshAsync(stop);                                // the containers that were just started publish their ports now
+        var sameAs = SameAs(job.App, entry);
+        var adopt = false;
+        // a fresh proposal with the real upstream and published port: only when it says adopt does the route carry adopt (an older Caddy may refuse a field it does not know)
+        var fresh = await caddy.ProposalAsync(job.App, stop, upstream, sameAs);
+        if (fresh.Ok && fresh.Value.Adopt)
+        {
+            if (job.Request.Host is null && job.Proposal is { } first && job.Host == first.Host) { job.Host = fresh.Value.Host; adopt = true; }       // Caddy's own name, now the plain one
+            else if (fresh.Value.Host == job.Host && (job.Request.Host is null || sameAs is not null)) adopt = true;                                  // a host that was given needs a known port
+        }
+        var put = await caddy.PutRouteAsync(job.Host, upstream, reach, guarded, stop, adopt, adopt ? sameAs : null);
         if (!put.Ok) { job.AddressOutcome = "address_failed"; await FailStepAsync(job, "address", put.Error!.Code); return; }
         var state = put.Value;
+        if (state.Adopted) lock (job.Gate) job.Adopted = true;
         var end = time.GetUtcNow() + timing.AddressWait;
         while (state.State is "asked" or "cert_pending" && time.GetUtcNow() < end)
         {
@@ -544,7 +557,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         if (state.State == "refused")
         {
             lock (job.Gate) job.Warnings.Add("caddy:" + (state.Reason ?? "refused"));        // Caddy's code, shown as data
-            job.AddressOutcome = "address_failed"; await FailStepAsync(job, "address", "caddy_refused"); return;
+            job.AddressOutcome = "address_failed"; await FailStepAsync(job, "address", "caddy_refused" + (state.Why is { } why ? ":" + why : "")); return;
         }
         try
         {
@@ -554,7 +567,18 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         }
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { log.LogWarning(e, "The address of an installed stack could not be written"); }
         job.AddressOutcome = state.State == "active" ? "ok" : "ok_address_pending";
-        await EndAsync(job, "address", job.Host);
+        await EndAsync(job, "address", job.Adopted ? job.Host + " adopted" : job.Host);
+    }
+
+    /// <summary>
+    /// The host port that the stack's app container publishes for the catalog port, as Caddy's <c>same_as</c> (":8090"); null when none is published (decision 172). A private address of this machine is Caddy's to judge.
+    /// </summary>
+    internal string? SameAs(string app, CatalogInstall entry)
+    {
+        var stack = machine.Current.Stacks.FirstOrDefault(s => s.Name == app);
+        var map = stack?.Containers.Where(c => c.Service == entry.Service).SelectMany(c => c.Ports ?? [])
+            .FirstOrDefault(p => p.Port == entry.Port && p.Proto == "tcp" && p.HostPort > 0);
+        return map is null ? null : ":" + map.HostPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     // ---- taking back what a failed install made
@@ -713,7 +737,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     }
 
     /// <summary>The words of a failure that the history page knows; a success stays "ok", the rest is "failed" (the step's detail on the job's page has the exact code).</summary>
-    private static string HistoryWord(string code) => code == "ok" ? "ok" : DockerApp.History.HistoryRules.Failures.Contains(code) ? code : "failed";
+    private static string HistoryWord(string code) => code == "ok" ? "ok" : DockerApp.History.HistoryRules.Failures.Contains(code.Split(':')[0]) ? code.Split(':')[0] : "failed";
 
     /// <summary>Records how the work ended; a later ending (a failure while taking back) replaces the outcome and keeps the time. It is published by <see cref="Closing"/>.</summary>
     private void Finish(Job job, string outcome)
@@ -729,7 +753,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         var ok = outcome is "ok" or "ok_no_address" or "ok_address_pending" or "address_failed";
         try
         {
-            try { await audit.AddAsync(job.Person, ok ? DoneEvent : FailedEvent, job.Client, job.Kind + " " + job.App + ": " + outcome + (job.Kept.Count > 0 ? " (kept " + string.Join(", ", job.Kept) + ")" : ""), CancellationToken.None); }
+            try { await audit.AddAsync(job.Person, ok ? DoneEvent : FailedEvent, job.Client, job.Kind + " " + job.App + ": " + outcome + (job.Adopted ? " (adopted)" : "") + (job.Kept.Count > 0 ? " (kept " + string.Join(", ", job.Kept) + ")" : ""), CancellationToken.None); }
             catch (Exception e) { log.LogError(e, "The line of the security history for the end of an install could not be written"); }
             await jobHistory.EndAsync(whole, HistoryWord(outcome == "address_failed" || outcome.StartsWith("ok", StringComparison.Ordinal) ? "ok" : outcome));
             try { await machine.RefreshAsync(CancellationToken.None); }
