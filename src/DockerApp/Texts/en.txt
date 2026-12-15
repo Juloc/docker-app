@@ -1113,6 +1113,7 @@ err.caddy_rate_limited = Caddy asks to wait. Try again in a minute.
 err.caddy_bad_answer = Caddy gave an answer this app does not understand.
 err.caddy_failed = Caddy could not do that.
 err.caddy_refused = Caddy refused the address.
+err.host_taken = Caddy holds this address for another app. Choose another name.
 err.install_failed = The install failed.
 history.action.app.install = Install
 history.action.app.reinstall = Reinstall

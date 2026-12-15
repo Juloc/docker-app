@@ -1239,7 +1239,7 @@ public class InstallTests(SharedServer server)
         var view = await rig.DoneAsync(id!);
         Assert.Equal("connect", view.Kind);
         Assert.Equal("ok", view.Outcome);
-        Assert.Equal(["link", "restart", "address"], view.Steps.Select(s => s.Key));
+        Assert.Equal(["address", "link", "restart"], view.Steps.Select(s => s.Key));
         Assert.All(view.Steps, s => Assert.Equal(StepState.Done, s.State));
         var host = App + ".home.example.com";
         Assert.Equal("{\"hub\":\"https://hub.example.com\",\"origin\":\"https://" + host + "\",\"code\":\"" + HubCode + "\"}", rig.Engine.Files[App + "_data/install.json"].Item1);
@@ -1264,7 +1264,7 @@ public class InstallTests(SharedServer server)
         Assert.Null(error);
         var view = await rig.DoneAsync(id!);
         Assert.Equal("ok", view.Outcome);
-        Assert.Equal([StepState.Done, StepState.Done, StepState.Skipped], view.Steps.Select(s => s.State));
+        Assert.Equal([StepState.Skipped, StepState.Done, StepState.Done], view.Steps.Select(s => s.State));
         Assert.Equal(puts, rig.Caddy.Calls.Count(c => c.StartsWith("PUT ", StringComparison.Ordinal)));
         Assert.Contains("\"origin\":\"https://" + App + ".home.example.com\"", rig.Engine.Files[App + "_data/install.json"].Item1);
     }
@@ -1448,7 +1448,7 @@ public class InstallTests(SharedServer server)
         Assert.Equal("missing", started.Value!.HubLink);
         var view = await rig.DoneAsync(started.Value.Id);
         Assert.Equal("ok", view.Outcome);
-        Assert.Equal([StepState.Skipped, StepState.Done, StepState.Done], view.Steps.Select(s => s.State));
+        Assert.Equal([StepState.Done, StepState.Skipped, StepState.Done], view.Steps.Select(s => s.State));
         Assert.Contains("hub_link_missing", view.Warnings);
         Assert.Contains("up -d --force-recreate", rig.Compose.Calls().Skip(calls).Select((_, i) => rig.Compose.Rest(calls + i)));
         Assert.DoesNotContain(rig.Compose.Commands().Skip(calls), c => c == "pull");
@@ -1492,5 +1492,42 @@ public class InstallTests(SharedServer server)
         var failed = await rig.DoneAsync(again!);
         Assert.Equal("link_no_place", failed.Outcome);
         Assert.Contains("service_not_found", failed.Warnings);
+    }
+
+    [Fact]
+    public async Task A_connect_puts_the_route_first_uses_a_given_host_exactly_and_a_refused_host_ends_host_taken_before_the_link_and_the_restart()
+    {
+        await using var rig = await RunningAppAsync(address: false);
+        var calls = rig.Compose.Calls().Count;
+        rig.Caddy!.RouteAnswer = "refused";
+        rig.Caddy.Reason = "name_unavailable";
+        var (taken, error) = await rig.Desk.ConnectAsync(rig.Person, null, new InstallRequest(App, "mine.home.example.com", "home", false, false, null, Link()), default);
+        Assert.Null(error);
+        var failed = await rig.DoneAsync(taken!);
+        Assert.Equal("host_taken", failed.Outcome);
+        Assert.Equal(["address", "link", "restart"], failed.Steps.Select(s => s.Key));
+        Assert.Equal([StepState.Failed, StepState.Wait, StepState.Wait], failed.Steps.Select(s => s.State));
+        Assert.False(rig.Engine.Files.ContainsKey(App + "_data/install.json"));                                   // no link file
+        Assert.DoesNotContain(rig.Compose.Calls().Skip(calls).Select((_, i) => rig.Compose.Rest(calls + i)), r => r.StartsWith("up", StringComparison.Ordinal));      // no restart
+        Assert.Equal("", await rig.ScalarAsync($"select coalesce(address, '') from stacks where name = '{App}'"));
+        Assert.Contains("host_taken", InstallRules.KnownCodes);
+
+        // a given host is used as it is: the route is asked for exactly that name and Caddy's proposal is not asked
+        rig.Caddy.RouteAnswer = "active";
+        rig.Caddy.Reason = "";
+        var proposals = rig.Caddy.Calls.Count(c => c.StartsWith("GET /proposal/", StringComparison.Ordinal));
+        var (id, error2) = await rig.Desk.ConnectAsync(rig.Person, null, new InstallRequest(App, "mine.home.example.com", "home", false, false, null, Link()), default);
+        Assert.Null(error2);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("ok", view.Outcome);
+        Assert.Equal(["address", "link", "restart"], view.Steps.Select(s => s.Key));
+        Assert.Equal("mine.home.example.com", await rig.ScalarAsync($"select address from stacks where name = '{App}'"));
+        Assert.Contains("PUT /routes/mine.home.example.com", rig.Caddy.Calls);
+        Assert.Equal(proposals, rig.Caddy.Calls.Count(c => c.StartsWith("GET /proposal/", StringComparison.Ordinal)));
+        Assert.Contains("\"origin\":\"https://mine.home.example.com\"", rig.Engine.Files[App + "_data/install.json"].Item1);
+
+        // the stack has its address now: another host is refused
+        var other = await rig.Desk.ConnectAsync(rig.Person, null, new InstallRequest(App, "other.home.example.com", "home", false, false, null, Link()), default);
+        Assert.Equal("invalid", other.Error!.Code);
     }
 }

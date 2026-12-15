@@ -39,7 +39,8 @@ public sealed partial class InstallDesk
         if (machine.Current.At is null) await machine.RefreshAsync(ct);
         if (machine.Current.At is null) return (null, Error.Conflict("unreachable", "Docker could not be asked whether this app runs here."));
         if (!machine.Current.Stacks.Any(s => s.Name == request.App)) return (null, Error.Conflict("not_installed", "This app is not installed here."));     // a kept row without containers is a leftover
-        var host = row.Address ?? request.Host;
+        if (row.Address is not null && request.Host is not null && request.Host != row.Address) return (null, Error.Invalid("invalid", "This app already has its address."));
+        var host = row.Address ?? request.Host;                    // a host the caller gives is used exactly, never deduped (decision 169)
         if (host is null && await caddy.ConnectedAsync(ct) && (await caddy.ProposalAsync(request.App, ct)) is { Ok: true } proposal) host = proposal.Value.Host;
         if (InstallRules.LinkProblem(request.Link, host) is { } problem) return (null, Error.Invalid("invalid_link", "The link to the hub is not valid (" + problem + ")."));
         if (request.Link is not null && volumes.Dir is null) return (null, Error.Conflict("no_backup_dir", "This machine has no folder to hand the link over through."));
@@ -92,6 +93,22 @@ public sealed partial class InstallDesk
             job.Request = job.Request with { Link = null };               // the code leaves this job's memory at once
             job.Host = row.Address ?? job.Request.Host;
 
+            // the route first (decision 169): the hub link is never made for an origin that cannot be routed; the stack runs already, so the route can point at it now
+            if (row.Address is not null)
+            {
+                lock (job.Gate) job.Steps = [.. job.Steps.Select(s => s.Key == "address" ? s with { State = StepState.Skipped, Detail = row.Address } : s)];
+                Tell(job);
+            }
+            else
+            {
+                await AddressStepAsync(job, entry, stop);
+                if (job.AddressOutcome == "address_failed")
+                {
+                    var why = job.Steps.FirstOrDefault(x => x.Key == "address")?.Detail;
+                    throw new InstallFailure(why == "caddy_refused" ? "host_taken" : why is { Length: > 0 } ? why : "address_failed");
+                }
+            }
+
             if (link is null)
             {
                 // a tool's connect: the hub's code needs JulOS, so there is nothing to hand over; the store's Connect (or a later link) does it
@@ -115,12 +132,6 @@ public sealed partial class InstallDesk
             if (!restarted.Ok) throw new InstallFailure(restarted.Error!.Code);
             await EndAsync(job, "restart", "v" + version.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
-            if (row.Address is not null)
-            {
-                lock (job.Gate) job.Steps = [.. job.Steps.Select(s => s.Key == "address" ? s with { State = StepState.Skipped, Detail = row.Address } : s)];
-                Tell(job);
-            }
-            else await AddressStepAsync(job, entry, stop);
             Finish(job, job.AddressOutcome ?? "ok");
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { await FailAsync(job, "unreachable", undo); }

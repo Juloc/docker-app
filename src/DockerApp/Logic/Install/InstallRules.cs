@@ -15,7 +15,7 @@ public static partial class InstallRules
     public static readonly string[] CatalogSteps = ["catalog", "database", "stack", "check", "start", "address"];
     public static readonly string[] ReinstallSteps = ["catalog", "stack", "start", "address"];
     public static readonly string[] ForeignSteps = ["stack", "check", "start"];
-    public static readonly string[] ConnectSteps = ["link", "restart", "address"];
+    public static readonly string[] ConnectSteps = ["address", "link", "restart"];
     public static readonly string[] UninstallSteps = ["address", "stop", "forget"];
 
     /// <summary>The codes a page of an install may show as a reason: each has a text <c>err.&lt;code&gt;</c>. Any other word (a refusal of Caddy in its own words) is shown as <c>install_failed</c>: a text key that does not exist would stop the page.</summary>
@@ -26,7 +26,7 @@ public static partial class InstallRules
         "no_space", "nothing_to_do", "unsafe_compose", "no_health", "tool_failed", "not_running", "self_update_by_core_program", "db_exists", "db_failed", "db_not_configured", "db_setting", "person_only", "invalid", "too_many", "ai_off", "ai_unavailable",
         "ai_limit", "ai_used_up", "ai_failed", "timeout", "system_app",
         // taking a running stack into the store (decision 117)
-        "net_unknown", "self", "not_in_catalog", "unreachable_file", "already_store", "database_take_over", "volume_missing", "env_missing", "failed_way_back", "confirm_take_over", "copy_failed", "disk_full", "self_stop", "docker_unavailable", "stop_failed",
+        "net_unknown", "self", "not_in_catalog", "unreachable_file", "already_store", "database_take_over", "volume_missing", "env_missing", "failed_way_back", "confirm_take_over", "copy_failed", "disk_full", "self_stop", "docker_unavailable", "stop_failed", "host_taken",
     ];
 
     public static string ErrKey(string? code) => "err." + (code is not null && KnownCodes.Contains(code) ? code : "install_failed");
