@@ -47,6 +47,27 @@ public sealed partial class InstallDesk
         return await RegisterAsync(job, RunConnectAsync);
     }
 
+    /// <summary>
+    /// The service of a stack's file that the catalog entry means (decision 168): the entry's own service name when the file has it, else the one service whose image repository (no tag, no digest) is the entry's image. Null when none or several match.
+    /// </summary>
+    internal static string? RealService(CatalogInstall entry, string composeText)
+    {
+        var services = ComposeModel.Parse(composeText).Model?.Services;
+        if (services is null) return null;
+        if (services.Any(x => x.Name == entry.Service)) return entry.Service;
+        var wanted = Repository(entry.Image);
+        var same = services.Where(x => Repository(x.Image.Value) == wanted).Select(x => x.Name).ToList();
+        return same.Count == 1 ? same[0] : null;
+    }
+
+    private static string Repository(string image)
+    {
+        var at = image.IndexOf('@');
+        if (at >= 0) image = image[..at];
+        var colon = image.LastIndexOf(':');
+        return colon > image.LastIndexOf('/') ? image[..colon] : image;
+    }
+
     private async Task RunConnectAsync(Job job)
     {
         var stop = lifetime.ApplicationStopping;
@@ -63,6 +84,10 @@ public sealed partial class InstallDesk
                 row = await stacks.FindAsync(tx, app, stop) ?? throw new InstallFailure("not_installed");
                 version = row.CurrentVersion is { } current ? await stacks.VersionAsync(tx, row.Id, current, stop) ?? throw new InstallFailure("not_installed") : throw new InstallFailure("not_installed");
             }
+            // a stack that was built by hand may name its service differently from the catalog (decision 168): the real one is found by name, else by the image
+            var real = RealService(entry, version.Compose);
+            if (real is null) { lock (job.Gate) job.Warnings.Add("service_not_found"); throw new InstallFailure("link_no_place"); }
+            entry = entry with { Service = real };
             var link = job.Request.Link;
             job.Request = job.Request with { Link = null };               // the code leaves this job's memory at once
             job.Host = row.Address ?? job.Request.Host;

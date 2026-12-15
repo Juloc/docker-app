@@ -1472,4 +1472,25 @@ public class InstallTests(SharedServer server)
         Assert.Equal("protected", (await rig.CallAsync<SetStackAddress, StackAddressInput, AddressStarted>(new("caddy"), Via.Token)).Error!.Code);
         Assert.Equal("invalid", (await rig.CallAsync<SetStackAddress, StackAddressInput, AddressStarted>(new(App, "not a host"), Via.Token)).Error!.Code);
     }
+
+    [Fact]
+    public async Task A_connect_finds_the_service_of_a_hand_built_stack_by_its_image_and_a_stack_with_no_such_service_is_refused()
+    {
+        await using var rig = await RunningAppAsync(address: false);
+        // the stack's file names its service "app", the catalog says "web": the image is the same
+        await using (var cmd = rig.Db.CreateCommand($"update stack_versions set compose = replace(compose, '  web:', '  app:') where stack_id = (select id from stacks where name = '{App}')")) await cmd.ExecuteNonQueryAsync();
+        var (id, error) = await rig.Desk.ConnectAsync(rig.Person, null, Connect(), default);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("ok", view.Outcome);
+        Assert.Contains("\"upstream\":\"" + App + "-app-1:8080\"", rig.Caddy!.Bodies.Last());
+        Assert.Contains("\"origin\":\"https://" + App + ".home.example.com\"", rig.Engine.Files[App + "_data/install.json"].Item1);
+
+        // no service of that name and no service with the image: link_no_place, with the detail service_not_found
+        await using (var cmd = rig.Db.CreateCommand($"update stack_versions set compose = replace(compose, '{ImageName}', 'registry.example.com/other/thing') where stack_id = (select id from stacks where name = '{App}')")) await cmd.ExecuteNonQueryAsync();
+        var (again, _) = await rig.Desk.ConnectAsync(rig.Person, null, Connect(), default);
+        var failed = await rig.DoneAsync(again!);
+        Assert.Equal("link_no_place", failed.Outcome);
+        Assert.Contains("service_not_found", failed.Warnings);
+    }
 }
