@@ -1400,6 +1400,18 @@ public class InstallTests(SharedServer server)
     /// <summary>
     /// A stack whose stored version is old and differs from what runs (decision 174): the file names the service "web" and an old image, the running container is service "app" with another image tag, mounts the data volume at /srv and has BASE_DATA only in its own environment.
     /// </summary>
+    [Fact]
+    public async Task The_tool_set_stack_address_routes_a_move_to_the_running_container_not_to_the_catalog_service()
+    {
+        await using var rig = await DriftedAppAsync(address: true);
+        var moved = await rig.CallAsync<SetStackAddress, StackAddressInput, AddressStarted>(new(App, "plain.home.example.com", true), Via.Token);
+        Assert.True(moved.Ok, moved.Error?.Code);
+        Assert.Equal("ok", (await rig.DoneAsync(moved.Value!.Id)).Outcome);
+        Assert.Contains("PUT /routes/plain.home.example.com", rig.Caddy!.Calls);
+        Assert.Contains(App + "-app-1:8080", string.Join("\n", rig.Caddy.Bodies));
+        Assert.Contains("DELETE /routes/" + App + ".home.example.com", rig.Caddy.Calls);
+    }
+
     private async Task<Rig> DriftedAppAsync(bool address = false, string? image = null)
     {
         var rig = await StartAsync(Catalog(compose: Short), caddy: true);

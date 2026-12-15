@@ -219,8 +219,9 @@ public sealed partial class InstallDesk
         if (!await caddy.ConnectedAsync(ct)) return (null, null, Error.Conflict("caddy_not_connected", "Caddy is not connected."));
         if (host is null)
         {
-            var wanted = data.InstallOf(app)!;
-            var proposal = await caddy.ProposalAsync(app, ct, InstallRules.Upstream(app, wanted), SameAs(app, wanted));
+            // the running container, not the catalog's service name, gives the upstream and the published port (decision 176, as a connect does)
+            var (running, wanted) = await FindRunningAsync(app, data.InstallOf(app)!, ct);
+            var proposal = await caddy.ProposalAsync(app, ct, UpstreamOf(app, wanted, running), SameAs(app, wanted));
             if (!proposal.Ok) return (null, null, proposal.Error);
             host = proposal.Value.Host;
         }
@@ -236,7 +237,9 @@ public sealed partial class InstallDesk
         try
         {
             var entry = catalog.Read().InstallOf(job.App) ?? throw new InstallFailure("not_found");
-            await AddressStepAsync(job, entry, stop);
+            // a route goes to what runs (decision 176): an app run under another service name than the catalog's (pages runs as "app") is routed to its own container
+            var (running, real) = await FindRunningAsync(job.App, entry, stop);
+            await AddressStepAsync(job, real, stop, UpstreamOf(job.App, real, running));
             if (job.Request.MoveFrom is { } old && job.AddressOutcome is "ok" or "ok_address_pending")
             {
                 // the new route stands and is stored: the old one goes (a failure leaves it, named as a warning; the app is reached at the new one)

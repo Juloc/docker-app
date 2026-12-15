@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Setting or moving an address routes to the app's running container, also when it runs under another service name than the catalog's (decision 176).
 - The page of a stack has every act the tools have, and shows the truth (decision 175): its address is the stored one, as a link; a store stack has "Set address" or "Move address" (a host field that starts with the plain name Caddy proposes) and "Uninstall" (the data stays); a kept stack that runs the catalog entry's image (same repository, any tag) shows as from the store and no longer offers "Take into the store", which only stays for a stack that runs another image.
 - A connect never deploys anything (decision 174, after a live fault: it had made the stack again from an old stored version and the app crashed): it finds the app's container among those that run (by the catalog's service, else by the image), writes the link into that container's data folder (its mount and its `BASE_DATA`), routes to that container, and restarts the project's containers in place through Docker. No `compose up`, no stored or catalog file is read, and no version is saved; a container that does not run again in time ends the job `not_running` and the link file is taken out.
 - `set_stack_address` with `move: true` moves an app's route to a new name: the new route first, then the old one goes (decision 173).
