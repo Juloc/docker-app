@@ -230,6 +230,22 @@ public sealed class SetStackAddress(InstallDesk desk, DeployDesk deploy) : Servi
     }
 }
 
+/// <summary>A person's click on "Set address" or "Move address" of a store stack's page (decision 175): the same desk and the same job as the tool set_stack_address, without the tools' hourly budget.</summary>
+[NoTool("a person's click on the stack's page; a model has set_stack_address")]
+public sealed class SetStackAddressByPerson(InstallDesk desk) : Service<StackAddressInput, AddressStarted>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override Error? Validate(StackAddressInput input) => InstallChecks.App(input.Stack) ?? InstallChecks.Host(input.Host);
+
+    protected override async ValueTask<Result<AddressStarted>> Run(Call<StackAddressInput> c)
+    {
+        var host = string.IsNullOrEmpty(c.In.Host) ? null : c.In.Host;
+        var (id, address, error) = await desk.SetAddressAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, host, null, null, c.Ct, c.In.Move);
+        return id is not null ? new AddressStarted(id, c.In.Stack, address!) : error!;
+    }
+}
+
 /// <summary>The steps and the outcome of an install, reinstall, uninstall, connect, address or take-over job by its id (the store's door reads the same). Read only; it never shows a secret.</summary>
 [Tool(Main = true)]
 public sealed class InstallStatus(InstallDesk desk) : Service<InstallId, InstallView>

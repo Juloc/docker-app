@@ -6,6 +6,7 @@ using DockerApp.Deploy;
 using DockerApp.Docker;
 using DockerApp.Exceptions;
 using DockerApp.History;
+using DockerApp.Install;
 using DockerApp.Stacks;
 using DockerApp.Versions;
 
@@ -17,7 +18,7 @@ namespace DockerApp.Machine;
 /// the versions. A post is a button of the head and does its action at once, the core's too: start, stop, restart, pull, update, take down and forget (decision 165: the button is the confirmation; only deleting data asks).
 /// </summary>
 [Page("/stacks/{name}", "docker.read", MaxBody = 4096)]
-public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadStackVersions readVersions, StartAction start, PullStack pull, UpdateStackByPerson update, DownStackByPerson down, ForgetStackByPerson forget, ActionRunner runner, TimeProvider time) : Page
+public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadStackVersions readVersions, StartAction start, PullStack pull, UpdateStackByPerson update, DownStackByPerson down, ForgetStackByPerson forget, SetStackAddressByPerson setAddress, InstallDesk install, ActionRunner runner, TimeProvider time) : Page
 {
     private StackLine? _head;
     private HistoryPageView? _history;
@@ -27,6 +28,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
     private (string Verb, bool Ok, string? Job, string Name)? _ran;
     private bool _canWrite, _forgettable;
     private string _name = "";
+    private string? _address, _proposal;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -45,28 +47,37 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
             if (!listed.Ok)
             {
                 // a live stack that is not kept has no versions (F32): the page is there, the list says so
-                if (listed.Error!.Code == "not_found" && heads.Of(_name, null, null) is { } live) { _versions = new VersionList(_name, null, "", [], false); _head = live; return; }
+                if (listed.Error!.Code == "not_found" && heads.Of(_name, null, null, null) is { } live) { _versions = new VersionList(_name, null, "", [], false); _head = live; return; }
                 c.Fail(listed.Error!); return;
             }
             _versions = listed.Value;
-            _head = heads.Of(_name, _versions.Kind, _versions.Current);
+            _head = heads.Of(_name, _versions.Kind, _versions.Current, _versions.Address);
             return;
         }
         if (!EngineNames.IsPlain(_name)) { c.Fail(Error.NotFound()); return; }
         // the kind and the version come from the same row as on the list, so the tag is the same word (StackRules)
         var kept = await c.Run(readVersions, new StackName(_name));
-        _head = kept.Ok ? heads.Of(_name, kept.Value.Kind, kept.Value.Current) : heads.Of(_name, null, null);
+        _head = kept.Ok ? heads.Of(_name, kept.Value.Kind, kept.Value.Current, kept.Value.Address) : heads.Of(_name, null, null, null);
+        _address = kept.Ok ? kept.Value.Address : null;
         if (_tab == "overview")
         {
             // a kept stack has a page even when nothing of it runs; a stack that is neither kept nor shown is not found
             if (!kept.Ok && _head is null) { c.Fail(kept.Error!); return; }
             // kept, and no container of its project is left: only then the page offers to forget it (the guard of the service says the same)
+            // the plain name that Caddy proposes is the host field's start (decision 175); no answer, an empty field
+            if (_head is { Catalog: true } && _canWrite) _proposal = await ProposalAsync(c);
             _forgettable = kept.Ok && _canWrite && !heads.Runs(_name) && _name != StackMath.Apps;
             return;
         }
         var lines = await c.Run(readHistory, new HistoryIn(null, _name, c.Query("c"), 20));
         if (!lines.Ok) { c.Fail(lines.Error!); return; }
         _history = lines.Value;
+    }
+
+    private async Task<string?> ProposalAsync(PageContext c)
+    {
+        try { return await install.ProposalAsync(_name, c.Ct) is { Ok: true } p && !string.Equals(p.Value.Host, _address, StringComparison.OrdinalIgnoreCase) ? p.Value.Host : null; }
+        catch (Exception e) when (e is not OperationCanceledException) { return null; }
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -95,6 +106,14 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         {
             var result = await c.Run(down, new StackCallInput(name));
             return result.Ok ? PageResult.Redirect(Noted(here ?? back, "down", null, true, name)) : Answers.Failed(result.Error!);
+        }
+        if (verb == "address")
+        {
+            // "Set address" (the stack has none) and "Move address" (it has one) are one form: the same desk as the tool set_stack_address, with move when a route is stored (decision 173, 175)
+            var kept = await c.Run(readVersions, new StackName(name));
+            var move = kept.Ok && kept.Value.Address is not null;
+            var result = await c.Run(setAddress, new StackAddressInput(name, form.Get("host").Trim().ToLowerInvariant(), move));
+            return result.Ok ? PageResult.Redirect("/installs/" + result.Value.Id, "stack.address.started") : Answers.Failed(result.Error!);
         }
         if (verb == "forget")
         {
@@ -139,6 +158,12 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
                 return;
             }
             page.Add(new Raw((ref Html h) => StacksMarkup.Overview(ref h, _head, _ctx)));
+            if (_head.Catalog && _canWrite)
+                page.Add(new Card(_address is null ? "stack.address.set" : "stack.address.move",
+                    new El(Tag.P, new T(_address is null ? "stack.address.set_text" : "stack.address.move_text")).Class("quiet"),
+                    new Form("/stacks/" + Uri.EscapeDataString(_name),
+                        new FormControl("host", "stack.address.host", Form, maxLength: 253, start: _proposal ?? "").Hints("off").Raw(),
+                        new Button(_address is null ? "stack.address.set" : "stack.address.move", ButtonKind.Primary) { Name = "do", Value = "address", IconName = "check" }) { Id = "stack-address" }));
             return;
         }
         if (_tab == "versions")
@@ -158,13 +183,13 @@ public sealed class StackHeads(MachineSnapshot machine, LoadSnapshot load, Docke
     /// <summary>True when the last look at the machine shows a container of this project.</summary>
     public bool Runs(string name) => StackMath.Find(machine.Current, name) is { } s && s.Containers.Any();
 
-    public StackLine? Of(string name, string? kind, int? version)
+    public StackLine? Of(string name, string? kind, int? version, string? address = null)
     {
         var view = machine.Current;
         if (StackMath.Find(view, name) is not { } stack) return null;
         // a stack that is not in the table of kept stacks is a family one when its containers say so (the label of the family's apps)
         kind ??= stack.Containers.Any(c => c.App is not null) ? "family" : null;
-        StackRow[] rows = kind is null ? [] : [new(Guid.Empty, name, kind, default, version, false, null, null)];
-        return OverviewBuild.Line(stack, load.Current, rows, docker.Shielded(view), docker.OwnOf(view), view.Storage, catalog.Read().InstallNames());
+        StackRow[] rows = kind is null ? [] : [new(Guid.Empty, name, kind, default, version, false, address, null)];
+        return OverviewBuild.Line(stack, load.Current, rows, docker.Shielded(view), docker.OwnOf(view), view.Storage, null, catalog.Read());
     }
 }

@@ -1151,6 +1151,79 @@ public class InstallTests(SharedServer server)
         Assert.DoesNotContain("\"address\"", System.Text.Json.JsonSerializer.Serialize(app with { Address = null }, Omit));
     }
 
+    // ---- the page of a stack has every act (decision 175)
+
+    private async Task<string> PageAsync(Rig rig, string url)
+    {
+        var response = await rig.Kit.Client.SendAsync(rig.Kit.Get(url, rig.Owner), TestContext.Current.CancellationToken);
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task SetAddressRowAsync(Rig rig, string host)
+    {
+        var stacks = rig.Kit.App.Services.GetRequiredService<StackStore>();
+        await using var tx = await SqlTx.BeginAsync(rig.Db, default);
+        await stacks.SetAddressAsync(tx, (await stacks.FindAsync(tx, App, default))!.Id, host, default);
+        await tx.CommitAsync(default);
+    }
+
+    [Fact]
+    public async Task A_kept_foreign_stack_that_runs_the_catalog_image_shows_as_from_the_store_with_its_address_as_a_link_and_no_take_in()
+    {
+        await using var rig = await StartAsync(Catalog(), caddy: true);
+        await KeepAsync(rig, App);                                                           // the stored kind stays foreign
+        await SetAddressRowAsync(rig, "ai.home.example.com");
+        rig.Engine.AddProject(App, "web", "running", image: ImageName + ":2.5");             // the catalog's repository, another tag
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(default);
+        var html = await PageAsync(rig, "/stacks/" + App);
+        Assert.Contains("href=\"https://ai.home.example.com\"", html);
+        Assert.DoesNotContain("/take-over", html);
+        Assert.DoesNotContain(">Fremd<", html);
+        Assert.Contains(">App<", html);
+        Assert.Contains("/uninstall", html);                                                 // Uninstall (keeps the data) is a button for a store stack
+        Assert.Contains("Adresse verschieben", html);
+        Assert.Equal("foreign", await rig.ScalarAsync($"select kind from stacks where name = '{App}'"));
+        Assert.DoesNotContain("/take-over", await PageAsync(rig, "/stacks?open=" + App), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_kept_foreign_stack_that_runs_another_image_stays_foreign_and_offers_take_in_and_no_uninstall()
+    {
+        await using var rig = await StartAsync(Catalog(), caddy: true);
+        await KeepAsync(rig, App);
+        rig.Engine.AddProject(App, "web", "running", image: "registry.example.com/other/thing:1");
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(default);
+        var html = await PageAsync(rig, "/stacks/" + App);
+        Assert.Contains("/stacks/" + App + "/take-over", html);
+        Assert.Contains(">Fremd<", html);
+        Assert.DoesNotContain("/uninstall", html);
+        Assert.DoesNotContain("Adresse setzen", html);
+    }
+
+    [Fact]
+    public async Task The_address_form_of_a_store_stack_sets_a_route_and_moves_it_through_the_address_job()
+    {
+        await using var rig = await RunningAppAsync(address: false);
+        var html = await PageAsync(rig, "/stacks/" + App);
+        Assert.Contains("Adresse setzen", html);
+        Assert.Contains("value=\"" + App + ".home.example.com\"", html);                    // the plain name is the field's start
+
+        var post = await rig.Kit.Client.SendAsync(rig.Kit.Post("/stacks/" + App, rig.Owner, ("do", "address"), ("host", "")), TestContext.Current.CancellationToken);
+        Assert.Equal(System.Net.HttpStatusCode.SeeOther, post.StatusCode);
+        var job = post.Headers.Location!.ToString();
+        Assert.StartsWith("/installs/", job);
+        Assert.Equal("ok", (await rig.DoneAsync(job["/installs/".Length..])).Outcome);
+        Assert.Equal(App + ".home.example.com", await rig.ScalarAsync($"select address from stacks where name = '{App}'"));
+        Assert.Contains("PUT /routes/" + App + ".home.example.com", rig.Caddy!.Calls);
+
+        var moved = await rig.Kit.Client.SendAsync(rig.Kit.Post("/stacks/" + App, rig.Owner, ("do", "address"), ("host", "Plain.home.example.com")), TestContext.Current.CancellationToken);
+        Assert.Equal(System.Net.HttpStatusCode.SeeOther, moved.StatusCode);
+        Assert.Equal("ok", (await rig.DoneAsync(moved.Headers.Location!.ToString()["/installs/".Length..])).Outcome);
+        Assert.Equal("plain.home.example.com", await rig.ScalarAsync($"select address from stacks where name = '{App}'"));
+        Assert.Contains("DELETE /routes/" + App + ".home.example.com", rig.Caddy.Calls);
+    }
+
     private async Task<CatalogApp> DoorAppAsync(Rig rig) => (await rig.DoorAsync<DoorListApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App);
 
     private static readonly System.Text.Json.JsonSerializerOptions Omit = new(System.Text.Json.JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };

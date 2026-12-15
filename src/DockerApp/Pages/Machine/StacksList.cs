@@ -57,7 +57,7 @@ public static class StacksMarkup
     {
         RowAct.Logs => new("sk.act.logs", "book"), RowAct.Terminal => new("container.tab_terminal", "monitor"), RowAct.Restart => new("act.restart", "refresh"), RowAct.Stop => new("act.stop", "power"), RowAct.Start => new("act.start", "play"),
         RowAct.Pause => new("act.pause", "pause"), RowAct.Resume => new("act.unpause", "play"), RowAct.Update => new("sk.act.update", "up"), RowAct.Down => new("sk.act.down", "down"), RowAct.Pull => new("act.pull", "download"), RowAct.Forget => new("sk.act.forget", "trash"), RowAct.Compose => new("sk.act.compose", "file"),
-        RowAct.Env => new("sk.act.env", "sliders"), RowAct.Versions => new("sk.act.versions", "clock"), RowAct.Exceptions => new("sk.act.exceptions", "alert"), RowAct.Adopt => new("sk.act.adopt", "download"), RowAct.TakeIn => new("sk.act.take_in", "download"),
+        RowAct.Env => new("sk.act.env", "sliders"), RowAct.Versions => new("sk.act.versions", "clock"), RowAct.Exceptions => new("sk.act.exceptions", "alert"), RowAct.Adopt => new("sk.act.adopt", "download"), RowAct.TakeIn => new("sk.act.take_in", "download"), RowAct.Uninstall => new("sk.act.uninstall", "x"),
         RowAct.Inspect => new("sk.act.inspect", "info"), _ => new("sk.act.inspect", "info"),
     };
 
@@ -85,6 +85,7 @@ public static class StacksMarkup
                 RowAct.Exceptions => ("/stacks/" + n + "/edit#exceptions", null),
                 RowAct.Adopt => ("/adopt/" + n, null),
                 RowAct.TakeIn => ("/stacks/" + n + "/take-over", null),
+                RowAct.Uninstall => ("/stacks/" + n + "/uninstall", [("do", "uninstall")]),
                 _ => ("/stacks/" + n, null),
             };
         }
@@ -418,7 +419,14 @@ public static class StacksMarkup
         FactRow(ref h, "sk.fact.cpu_mem", StackCells.Words(ref h, "cpu", e) + " · " + StackCells.Words(ref h, "ramfull", e));
         FactRow(ref h, "sk.fact.net", StackCells.Words(ref h, "netfull", e));
         FactRow(ref h, "sk.fact.ports", ports.Count == 0 ? "–" : string.Join(", ", ports.Select(p => k is null ? N(p.HostPort) : N(p.HostPort) + "→" + N(p.Port))));
-        FactRow(ref h, "sk.fact.address", k is null ? s.Address ?? "–" : k.Row.Ip ?? "–");
+        if (k is null && s.Address is { Length: > 0 } host)
+        {
+            // the stored address is a link to the app (decision 175)
+            h.Open(Tag.Div); h.Open(Tag.Dt); h.T("sk.fact.address"); h.Close(Tag.Dt); h.Open(Tag.Dd);
+            h.Open(Tag.A); h.Set(Attr.Href, "https://" + host); h.Set(Attr.Rel, "noopener noreferrer"); h.Text(host); h.Close(Tag.A);
+            h.Close(Tag.Dd); h.Close(Tag.Div);
+        }
+        else FactRow(ref h, "sk.fact.address", k is null ? "–" : k.Row.Ip ?? "–");
         h.Close(Tag.Dl);
     }
 

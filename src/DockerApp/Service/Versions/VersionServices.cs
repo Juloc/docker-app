@@ -48,7 +48,7 @@ public sealed class ReadStackVersions(StackStore stacks, DeployDesk desk) : Serv
     {
         var (found, all) = await stacks.WithVersionsAsync(c.Sql, c.In.Name, c.Ct);
         if ((found ?? await stacks.FindAsync(c.Sql, c.In.Name, c.Ct)) is not { } row) return Error.NotFound();
-        return new VersionList(row.Name, row.CurrentVersion, row.Kind, [.. all.Select(v => VersionBuild.Row(v, row.CurrentVersion))], desk.HasHealthRow(row.Name));
+        return new VersionList(row.Name, row.CurrentVersion, row.Kind, [.. all.Select(v => VersionBuild.Row(v, row.CurrentVersion))], desk.HasHealthRow(row.Name), row.Address);
     }
 }
 
