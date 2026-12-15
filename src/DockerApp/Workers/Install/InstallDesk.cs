@@ -519,7 +519,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     /// The address step: Caddy is asked for the route and looked at until it is live. It is the last step and the app already runs, so no failure here takes the app back: the outcome says what happened (<c>ok_no_address</c> without a connection to Caddy or a
     /// choice, <c>ok_address_pending</c> while the certificate is not ready, <c>address_failed</c> when Caddy refuses or cannot be reached).
     /// </summary>
-    private async Task AddressStepAsync(Job job, CatalogInstall entry, CancellationToken stop)
+    private async Task AddressStepAsync(Job job, CatalogInstall entry, CancellationToken stop, string? upstreamOverride = null)
     {
         await BeginAsync(job, "address");
         if (!await caddy.ConnectedAsync(stop)) { job.AddressOutcome = "ok_no_address"; await EndAsync(job, "address", ""); return; }
@@ -530,7 +530,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         if (job.Reach == "none" || job.Host is null) { job.AddressOutcome = "ok_no_address"; await EndAsync(job, "address", ""); return; }
         var reach = InstallRules.Reach(job.Reach, entry);
         var guarded = InstallRules.IsProtected(job.Protected, reach, entry);
-        var upstream = InstallRules.Upstream(job.App, entry);
+        var upstream = upstreamOverride ?? InstallRules.Upstream(job.App, entry);
         await machine.RefreshAsync(stop);                                // the containers that were just started publish their ports now
         var sameAs = SameAs(job.App, entry);
         var adopt = false;

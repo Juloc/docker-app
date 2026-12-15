@@ -9,8 +9,8 @@ using DockerApp.Caddy;
 namespace DockerApp.Install;
 
 /// <summary>
-/// The connect job (decision 163): an app of the catalog that runs here (started by hand, with a saved version) but has no route and no link to the hub. The job hands the one-time code over into the app's data folder (the install's own link step), makes the containers
-/// again from the version that runs (no new version, no pull, the data stays) and, when the stack has no address yet, asks Caddy for the route (the install's own address step). The kind of the stack's row is not changed.
+/// The connect job (decision 163): an app of the catalog that runs here (started by hand, with a saved version) but has no route and no link to the hub. The job hands the one-time code over into the app's data folder (the install's own link step), restarts the
+/// containers that run (decision 174: in place through Docker, never a compose up, no stored version is read; no new version, no pull, the data stays) and, when the stack has no address yet, asks Caddy for the route (the install's own address step). The kind of the stack's row is not changed.
 /// </summary>
 public sealed partial class InstallDesk
 {
@@ -43,8 +43,8 @@ public sealed partial class InstallDesk
         var host = row.Address ?? request.Host;                    // a host the caller gives is used exactly, never deduped (decision 169)
         if (host is null && await caddy.ConnectedAsync(ct))
         {
-            var real = await RealEntryAsync(data.InstallOf(request.App)!, row, ct);
-            if (await caddy.ProposalAsync(request.App, ct, InstallRules.Upstream(request.App, real), SameAs(request.App, real)) is { Ok: true } proposal) host = proposal.Value.Host;
+            var (running, real) = await FindRunningAsync(request.App, data.InstallOf(request.App)!, ct);
+            if (await caddy.ProposalAsync(request.App, ct, UpstreamOf(request.App, real, running), SameAs(request.App, real)) is { Ok: true } proposal) host = proposal.Value.Host;
         }
         if (InstallRules.LinkProblem(request.Link, host) is { } problem) return (null, Error.Invalid("invalid_link", "The link to the hub is not valid (" + problem + ")."));
         if (request.Link is not null && volumes.Dir is null) return (null, Error.Conflict("no_backup_dir", "This machine has no folder to hand the link over through."));
@@ -52,27 +52,31 @@ public sealed partial class InstallDesk
         return await RegisterAsync(job, RunConnectAsync);
     }
 
-    /// <summary>The entry with the real service of the stack's current file (decision 168); the entry as it is when the file cannot be read or has no match.</summary>
-    private async Task<CatalogInstall> RealEntryAsync(CatalogInstall entry, StackRow row, CancellationToken ct)
-    {
-        if (row.CurrentVersion is not { } current) return entry;
-        await using var tx = await SqlTx.BeginAsync(db, ct);
-        var version = await stacks.VersionAsync(tx, row.Id, current, ct);
-        return version is not null && RealService(entry, version.Compose) is { } real ? entry with { Service = real } : entry;
-    }
-
     /// <summary>
-    /// The service of a stack's file that the catalog entry means (decision 168): the entry's own service name when the file has it, else the one service whose image repository (no tag, no digest) is the entry's image. Null when none or several match.
+    /// The app's container among those that RUN in the stack's Compose project (decision 174, decision 168 on the running containers): the one whose compose service label is the entry's service, else the one whose image repository (no tag, no digest) is the entry's image.
+    /// Null when none or several match. A stored file is never read.
     /// </summary>
-    internal static string? RealService(CatalogInstall entry, string composeText)
+    internal static ContainerFacts? PickRunning(CatalogInstall entry, IEnumerable<ContainerFacts> containers)
     {
-        var services = ComposeModel.Parse(composeText).Model?.Services;
-        if (services is null) return null;
-        if (services.Any(x => x.Name == entry.Service)) return entry.Service;
+        var mine = containers.ToList();
+        var named = mine.Where(c => c.Service == entry.Service).ToList();
+        if (named.Count > 0) return named.Count == 1 ? named[0] : null;
         var wanted = Repository(entry.Image);
-        var same = services.Where(x => Repository(x.Image.Value) == wanted).Select(x => x.Name).ToList();
+        var same = mine.Where(c => c.Service is not null && c.Image is not null && Repository(c.Image) == wanted).ToList();
         return same.Count == 1 ? same[0] : null;
     }
+
+    /// <summary>The running container of the app and the entry with its real service; the entry as it is and null when Docker cannot say or none is found.</summary>
+    private async Task<(ContainerFacts? Container, CatalogInstall Entry)> FindRunningAsync(string app, CatalogInstall entry, CancellationToken ct)
+    {
+        var all = await docker.ContainersAsync(ct);
+        if (!all.Ok) return (null, entry);
+        return PickRunning(entry, all.Value!.Where(c => c.Stack == app)) is { } found ? (found, entry with { Service = found.Service! }) : (null, entry);
+    }
+
+    /// <summary>The proxy's upstream: the running container's own name and the catalog's port; without a running container the name Compose would give.</summary>
+    private static string UpstreamOf(string app, CatalogInstall entry, ContainerFacts? running) =>
+        running is null ? InstallRules.Upstream(app, entry) : running.Name + ":" + entry.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static string Repository(string image)
     {
@@ -92,16 +96,13 @@ public sealed partial class InstallDesk
         {
             var entry = catalog.Read().InstallOf(app) ?? throw new InstallFailure("not_found");
             StackRow row;
-            StackVersion version;
-            await using (var tx = await SqlTx.BeginAsync(db, stop))
-            {
-                row = await stacks.FindAsync(tx, app, stop) ?? throw new InstallFailure("not_installed");
-                version = row.CurrentVersion is { } current ? await stacks.VersionAsync(tx, row.Id, current, stop) ?? throw new InstallFailure("not_installed") : throw new InstallFailure("not_installed");
-            }
-            // a stack that was built by hand may name its service differently from the catalog (decision 168): the real one is found by name, else by the image
-            var real = RealService(entry, version.Compose);
-            if (real is null) { lock (job.Gate) job.Warnings.Add("service_not_found"); throw new InstallFailure("link_no_place"); }
-            entry = entry with { Service = real };
+            await using (var tx = await SqlTx.BeginAsync(db, stop)) row = await stacks.FindAsync(tx, app, stop) ?? throw new InstallFailure("not_installed");
+            // a connect never deploys (decision 174): it works on what RUNS, not on the stored version (which may be old). The app's container is found by service, else by image (decision 168).
+            var all = await docker.ContainersAsync(stop);
+            if (!all.Ok) throw new InstallFailure("unreachable");
+            var running = PickRunning(entry, all.Value!.Where(c => c.Stack == app));
+            if (running?.Service is null) { lock (job.Gate) job.Warnings.Add("service_not_found"); throw new InstallFailure("link_no_place"); }
+            entry = entry with { Service = running.Service };
             var link = job.Request.Link;
             job.Request = job.Request with { Link = null };               // the code leaves this job's memory at once
             job.Host = row.Address ?? job.Request.Host;
@@ -114,7 +115,7 @@ public sealed partial class InstallDesk
             }
             else
             {
-                await AddressStepAsync(job, entry, stop);
+                await AddressStepAsync(job, entry, stop, UpstreamOf(app, entry, running));
                 if (job.AddressOutcome == "address_failed")
                 {
                     var why = job.Steps.FirstOrDefault(x => x.Key == "address")?.Detail;
@@ -131,7 +132,7 @@ public sealed partial class InstallDesk
             else
             {
                 await BeginAsync(job, InstallRules.LinkStep);
-                var folder = await LinkFolderAsync(entry, version.Compose, stop);
+                var folder = await RunningLinkFolderAsync(app, entry, running, stop);
                 undo.LinkVolume = entry.DataVolume;
                 undo.LinkFolder = folder;
                 var put = await volumes.PutFileAsync(app, entry.DataVolume, folder, InstallRules.LinkFile, InstallRules.LinkText(link, job.Host!), entry.DataUser, stop);
@@ -141,9 +142,9 @@ public sealed partial class InstallDesk
             }
 
             await BeginAsync(job, "restart");
-            var restarted = await deploy.RestartCurrentAsync(actor, job.Client, app, stop);
+            var restarted = await deploy.RestartInPlaceAsync(actor, job.Client, app, stop);        // Docker's restart of what runs: no compose, no file
             if (!restarted.Ok) throw new InstallFailure(restarted.Error!.Code);
-            await EndAsync(job, "restart", "v" + version.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            await EndAsync(job, "restart", "");
 
             Finish(job, job.AddressOutcome ?? "ok");
         }
@@ -155,6 +156,32 @@ public sealed partial class InstallDesk
             await FailAsync(job, "failed", undo);
         }
         finally { await Closing(job, whole); }
+    }
+
+    /// <summary>
+    /// The folder of the data volume that the RUNNING container mounts (decision 174): the destination of the mount whose volume is the project's data volume (<c>&lt;project&gt;_&lt;data volume&gt;</c>, or the name the catalog gives), and <c>BASE_DATA</c> from the container's environment,
+    /// else the image's own, else <c>data</c> under the image's working folder. No such mount, or a <c>BASE_DATA</c> outside it, is <c>link_no_place</c>. Nothing is written here.
+    /// </summary>
+    private async Task<string> RunningLinkFolderAsync(string app, CatalogInstall entry, ContainerFacts running, CancellationToken ct)
+    {
+        var facts = await docker.RunningFactsAsync(running.FullId, ct);
+        if (!facts.Ok) throw new InstallFailure("link_failed");
+        var candidates = facts.Value!.Mounts.Where(m => m.Kind == "volume" && m.ReadWrite && (m.Source == app + "_" + entry.DataVolume || m.Source == entry.DataVolume)).ToList();
+        if (candidates.Count == 0) throw new InstallFailure("link_no_place");
+        var value = facts.Value.BaseData;
+        string? workingDir = null;
+        if (string.IsNullOrEmpty(value) || !value.StartsWith('/'))
+        {
+            var config = await docker.ImageConfigAsync(running.Image ?? entry.Image, ct);
+            if (!config.Ok) throw new InstallFailure("link_failed");
+            workingDir = config.Value!.WorkingDir;
+            value = string.IsNullOrEmpty(value) ? InstallRules.EnvValue(config.Value.Env, "BASE_DATA") : value;
+        }
+        var baseData = InstallRules.BaseDataPath(value, workingDir);
+        // the volume may be mounted more than once (a secret folder, a subfolder): the mount that holds BASE_DATA is the one whose destination is the longest folder it lies under
+        var mount = candidates.Where(m => InstallRules.LinkFolder(m.Target, null, baseData) is not null).OrderByDescending(m => m.Target.TrimEnd('/').Length).FirstOrDefault() ?? throw new InstallFailure("link_no_place");
+        var subpath = facts.Value.HostMounts.FirstOrDefault(h => h.Target == mount.Target && h.Source == mount.Source && !h.ReadOnly)?.Subpath;       // the plain mount list does not show it
+        return InstallRules.LinkFolder(mount.Target, subpath, baseData) ?? throw new InstallFailure("link_no_place");
     }
 
     // ---- the route of a stack that has none (decision 167, the tool set_stack_address)

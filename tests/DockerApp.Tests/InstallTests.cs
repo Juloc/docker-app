@@ -1323,9 +1323,9 @@ public class InstallTests(SharedServer server)
         Assert.All(view.Steps, s => Assert.Equal(StepState.Done, s.State));
         var host = App + ".home.example.com";
         Assert.Equal("{\"hub\":\"https://hub.example.com\",\"origin\":\"https://" + host + "\",\"code\":\"" + HubCode + "\"}", rig.Engine.Files[App + "_data/install.json"].Item1);
-        var after = rig.Compose.Calls().Skip(calls).Select((_, i) => rig.Compose.Rest(calls + i)).ToArray();
-        Assert.Contains("up -d --force-recreate", after);                                  // the restart: the same version, made again
-        Assert.DoesNotContain(rig.Compose.Commands().Skip(calls), c => c == "pull");     // nothing is fetched
+        Assert.Contains(rig.Engine.Writes(), w => w.Contains("/stop", StringComparison.Ordinal));     // the restart: Docker's own, in place (the engine stops, then starts)
+        Assert.Contains(rig.Engine.Writes(), w => w.EndsWith("/start", StringComparison.Ordinal));
+        Assert.Empty(rig.Compose.Commands().Skip(calls));                                  // no compose call at all: no up, no pull
         Assert.Contains("PUT /routes/" + host, rig.Caddy!.Calls);
         Assert.Equal(host, await rig.ScalarAsync($"select address from stacks where name = '{App}'"));
         Assert.Equal(versions, await rig.ScalarAsync($"select count(*) from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}'"));
@@ -1395,6 +1395,100 @@ public class InstallTests(SharedServer server)
         Assert.Null(rig.Desk.Running);
         Assert.Equal(calls, rig.Compose.Calls().Count);
         Assert.False(rig.Engine.Files.ContainsKey(App + "_data/install.json"));
+    }
+
+    /// <summary>
+    /// A stack whose stored version is old and differs from what runs (decision 174): the file names the service "web" and an old image, the running container is service "app" with another image tag, mounts the data volume at /srv and has BASE_DATA only in its own environment.
+    /// </summary>
+    private async Task<Rig> DriftedAppAsync(bool address = false, string? image = null)
+    {
+        var rig = await StartAsync(Catalog(compose: Short), caddy: true);
+        await KeepAsync(rig, App, "family");
+        await using (var tx = await SqlTx.BeginAsync(rig.Db, default))
+        {
+            var stacks = rig.Kit.App.Services.GetRequiredService<StackStore>();
+            var row = (await stacks.FindAsync(tx, App, default))!;
+            await stacks.SetCurrentAsync(tx, row.Id, 1, default);                          // the stored version: service "web", image "x", never what runs
+            if (address) await stacks.SetAddressAsync(tx, row.Id, App + ".home.example.com", default);
+            await tx.CommitAsync(default);
+        }
+        var name = rig.Engine.AddProject(App, "app", "running", image: image ?? ImageName + ":2.0.0");
+        rig.Engine.EnvOf[name] = ["PATH=/usr/bin", "BASE_DATA=/srv/state", "ONLY_RUNNING=1"];
+        rig.Engine.MountsOf[name] = [(App + "_data", "/srv", null, false)];
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(default);
+        return rig;
+    }
+
+    [Fact]
+    public async Task A_connect_works_on_what_runs_not_on_the_stored_version_finds_the_running_service_links_in_its_data_folder_routes_to_it_and_restarts_in_place_with_no_compose_call()
+    {
+        await using var rig = await DriftedAppAsync();
+        var stored = await rig.ScalarAsync($"select v.compose from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}'");
+        var versions = await rig.ScalarAsync($"select count(*) from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}'");
+        var kind = await rig.ScalarAsync($"select kind from stacks where name = '{App}'");
+        var (id, error) = await rig.Desk.ConnectAsync(rig.Person, null, Connect(), default);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("ok", view.Outcome);
+        Assert.All(view.Steps, s => Assert.Equal(StepState.Done, s.State));
+        var host = App + ".home.example.com";
+        // the link is in the running container's data folder: its mount /srv and its own BASE_DATA /srv/state
+        Assert.Equal("{\"hub\":\"https://hub.example.com\",\"origin\":\"https://" + host + "\",\"code\":\"" + HubCode + "\"}", rig.Engine.Files[App + "_data/state/install.json"].Item1);
+        Assert.Single(rig.Engine.Files);
+        // the route points at the running container
+        Assert.Contains("PUT /routes/" + host, rig.Caddy!.Calls);
+        Assert.Contains(App + "-app-1:8080", string.Join("\n", rig.Caddy.Bodies));
+        // restarted by Docker, in place (stop, then start); Compose was not called at all
+        Assert.Contains(rig.Engine.Writes(), w => w.Contains("/stop", StringComparison.Ordinal));
+        Assert.Contains(rig.Engine.Writes(), w => w.EndsWith("/start", StringComparison.Ordinal));
+        Assert.Empty(rig.Compose.Commands());
+        // the stored version is untouched
+        Assert.Equal(stored, await rig.ScalarAsync($"select v.compose from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}'"));
+        Assert.Equal(versions, await rig.ScalarAsync($"select count(*) from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}'"));
+        Assert.Equal(kind, await rig.ScalarAsync($"select kind from stacks where name = '{App}'"));
+        Assert.DoesNotContain(HubCode, JsonSerializer.Serialize(view));
+    }
+
+    [Fact]
+    public async Task A_connect_reads_the_subfolder_of_the_mount_that_holds_base_data_and_not_a_read_only_second_mount_of_the_same_volume()
+    {
+        await using var rig = await DriftedAppAsync();
+        var name = App + "-app-1";
+        rig.Engine.EnvOf[name] = ["PATH=/usr/bin", "BASE_DATA=/data"];
+        rig.Engine.MountsOf[name] = [(App + "_data", "/run/db-secret", null, true), (App + "_data", "/data", "app", false)];
+        var (id, error) = await rig.Desk.ConnectAsync(rig.Person, null, Connect(), default);
+        Assert.Null(error);
+        Assert.Equal("ok", (await rig.DoneAsync(id!)).Outcome);
+        Assert.Contains("\"code\":\"" + HubCode + "\"", rig.Engine.Files[App + "_data/app/install.json"].Item1);
+        Assert.Single(rig.Engine.Files);
+    }
+
+    [Fact]
+    public async Task A_connect_whose_container_does_not_come_back_is_not_running_takes_the_link_out_and_calls_no_compose()
+    {
+        await using var rig = await DriftedAppAsync(address: true);
+        rig.Engine.StaysDown.Add(App + "-app-1");
+        var (id, error) = await rig.Desk.ConnectAsync(rig.Person, null, Connect(), default);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("not_running", view.Outcome);
+        Assert.False(rig.Engine.Files.ContainsKey(App + "_data/state/install.json"));
+        Assert.Empty(rig.Compose.Commands());                                              // nothing is rolled back or deployed
+    }
+
+    [Fact]
+    public async Task A_connect_finds_no_service_when_none_or_several_running_containers_match_and_restarts_nothing()
+    {
+        await using var rig = await DriftedAppAsync(address: true);
+        rig.Engine.AddProject(App, "second", "running", image: ImageName + ":3.0.0");      // two containers of the app's image: not one
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(default);
+        var (id, _) = await rig.Desk.ConnectAsync(rig.Person, null, Connect(), default);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("link_no_place", view.Outcome);
+        Assert.Contains("service_not_found", view.Warnings);
+        Assert.DoesNotContain(rig.Engine.Writes(), w => w.Contains("/stop", StringComparison.Ordinal));
+        Assert.Empty(rig.Compose.Commands());
+        Assert.Empty(rig.Engine.Files);
     }
 
     [Fact]
@@ -1530,8 +1624,8 @@ public class InstallTests(SharedServer server)
         Assert.Equal("ok", view.Outcome);
         Assert.Equal([StepState.Done, StepState.Skipped, StepState.Done], view.Steps.Select(s => s.State));
         Assert.Contains("hub_link_missing", view.Warnings);
-        Assert.Contains("up -d --force-recreate", rig.Compose.Calls().Skip(calls).Select((_, i) => rig.Compose.Rest(calls + i)));
-        Assert.DoesNotContain(rig.Compose.Commands().Skip(calls), c => c == "pull");
+        Assert.Contains(rig.Engine.Writes(), w => w.Contains("/stop", StringComparison.Ordinal));
+        Assert.Empty(rig.Compose.Commands().Skip(calls));                                  // in place: no up, no pull
         Assert.False(rig.Engine.Files.ContainsKey(App + "_data/install.json"));
         Assert.Equal(App + ".home.example.com", await rig.ScalarAsync($"select address from stacks where name = '{App}'"));
         Assert.Equal(("1"), await rig.ScalarAsync($"select current_version from stacks where name = '{App}'"));
@@ -1571,24 +1665,24 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
-    public async Task A_connect_finds_the_service_of_a_hand_built_stack_by_its_image_and_a_stack_with_no_such_service_is_refused()
+    public async Task A_connect_finds_the_service_of_a_hand_built_stack_by_the_image_of_its_running_container_and_a_stack_with_no_such_container_is_refused()
     {
-        await using var rig = await RunningAppAsync(address: false);
-        // the stack's file names its service "app", the catalog says "web": the image is the same
-        await using (var cmd = rig.Db.CreateCommand($"update stack_versions set compose = replace(compose, '  web:', '  app:') where stack_id = (select id from stacks where name = '{App}')")) await cmd.ExecuteNonQueryAsync();
-        var (id, error) = await rig.Desk.ConnectAsync(rig.Person, null, Connect(), default);
-        Assert.Null(error);
-        var view = await rig.DoneAsync(id!);
-        Assert.Equal("ok", view.Outcome);
-        Assert.Contains("\"upstream\":\"" + App + "-app-1:8080\"", rig.Caddy!.Bodies.Last());
-        Assert.Contains("\"origin\":\"https://" + App + ".home.example.com\"", rig.Engine.Files[App + "_data/install.json"].Item1);
-
-        // no service of that name and no service with the image: link_no_place, with the detail service_not_found
-        await using (var cmd = rig.Db.CreateCommand($"update stack_versions set compose = replace(compose, '{ImageName}', 'registry.example.com/other/thing') where stack_id = (select id from stacks where name = '{App}')")) await cmd.ExecuteNonQueryAsync();
-        var (again, _) = await rig.Desk.ConnectAsync(rig.Person, null, Connect(), default);
-        var failed = await rig.DoneAsync(again!);
+        await using (var rig = await DriftedAppAsync())
+        {
+            // the running container is service "app", the catalog says "web": the image repository is the same
+            var (id, error) = await rig.Desk.ConnectAsync(rig.Person, null, Connect(), default);
+            Assert.Null(error);
+            Assert.Equal("ok", (await rig.DoneAsync(id!)).Outcome);
+            Assert.Contains("\"upstream\":\"" + App + "-app-1:8080\"", rig.Caddy!.Bodies.Last());
+        }
+        // no container of that service and none with the image: link_no_place, with the detail service_not_found
+        await using var other = await DriftedAppAsync(address: true, image: "registry.example.com/other/thing:1.0");
+        var (again, _) = await other.Desk.ConnectAsync(other.Person, null, Connect(), default);
+        var failed = await other.DoneAsync(again!);
         Assert.Equal("link_no_place", failed.Outcome);
         Assert.Contains("service_not_found", failed.Warnings);
+        Assert.Empty(other.Engine.Files);
+        Assert.DoesNotContain(other.Engine.Writes(), w => w.Contains("/stop", StringComparison.Ordinal));
     }
 
     [Fact]
