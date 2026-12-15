@@ -45,7 +45,7 @@ public sealed class TakeIntoStore(InstallDesk desk) : Service<TakeInInput, Insta
 /// A tool takes a running, hand-made stack into the store with its volumes (decision 117), with no question: the call is the yes. The core's stacks and the docker app stay a person's (<c>protected</c>); a take-over that has to grant exceptions
 /// (a network, a mount) is <c>exceptions_need_person</c>, because no tool widens what a stack may do. Answers the job id; ask install_status.
 /// </summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class TakeOverStack(InstallDesk desk, DeployDesk deploy) : Service<TakeOverStackInput, InstallStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");

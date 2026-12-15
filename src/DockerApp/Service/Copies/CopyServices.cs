@@ -33,7 +33,7 @@ internal static class Jobs
 /// Removes one stopped container (never a running one, never a protected one). Nothing is copied: a container of a stack is made again from the stack's file; a loose one is lost, and the question says so. It has no copy and no undo, so
 /// it is DANGEROUS (SVC-02, TOOL-03, slice 8, decision 76): it is never freed and never covered by a chat's yes; it runs only when the person approves this very call (the hub's statement with the fresh second factor).
 /// </summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class RemoveContainer(ActionRunner runner) : Service<ContainerInput, ActionId>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
@@ -51,7 +51,7 @@ public sealed class RemoveContainer(ActionRunner runner) : Service<ContainerInpu
 /// Deletes a volume AFTER a copy of it was made (kept seven days, decision 62). The copy cannot be skipped through this tool: it has no field for it, and the answer names the copy so <see cref="RestoreVolumeCopy"/> can put it back. A volume
 /// that a container uses is refused (<c>in_use</c>), and so is one of the core or of the app itself.
 /// </summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class DeleteVolume(ActionRunner runner) : Service<VolumeName, VolumeJob>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { Undo = typeof(RestoreVolumeCopy) };
@@ -82,7 +82,7 @@ public sealed class DeleteVolumeByPerson(ActionRunner runner) : Service<DeleteVo
 /// <summary>
 /// Makes a copy of one volume that stays (slice 3b): nothing is deleted. The file is kept for the days of the setting (decision 62) and the answer names the copy. Refused when the backup folder is not set or has no room. Routine: it only adds a file.
 /// </summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class CopyVolume(ActionRunner runner) : Service<VolumeName, VolumeJob>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -93,7 +93,7 @@ public sealed class CopyVolume(ActionRunner runner) : Service<VolumeName, Volume
 }
 
 /// <summary>Puts a copy back as the volume it was (the undo of <see cref="DeleteVolume"/>): the copy must still be kept and the name free. The id is the copy's.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class RestoreVolumeCopy(ActionRunner runner) : Service<Guid, VolumeJob>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");

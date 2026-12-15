@@ -40,7 +40,7 @@ public sealed class ReadNetworks(DockerAccess docker, MachineSnapshot machine, T
 /// The networks for a model: name, driver, address range, whether it is internal or one of Docker's own, and the names of the containers on it. Read only; no id and no address of a container is in the answer (the same facts as the page,
 /// less than it).
 /// </summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class ListNetworks(DockerAccess docker) : Service<None, NetworkList>
 {
     // Op.Read: a model is told "read only" for it (the other read tools, container_logs too, are Reads); it asks Docker and uses no row
@@ -58,7 +58,7 @@ public sealed class ListNetworks(DockerAccess docker) : Service<None, NetworkLis
 /// Makes a network of the bridge driver, with no way out when <c>internal</c> is set (decision 87). It changes nothing that exists and a network is removed again with one click, so it is routine. A job of the <see cref="ActionRunner"/>:
 /// its page shows the step, the security history and the history of the app get a line.
 /// </summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class CreateNetwork(ActionRunner runner) : Service<NewNetwork, ActionId>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -76,7 +76,7 @@ public sealed class CreateNetwork(ActionRunner runner) : Service<NewNetwork, Act
 /// Removes a network that no container is on. Refused for Docker's own networks (bridge, host, none), for one a container is on and for one of a protected project. A network holds no data and is made again with create_network, but a
 /// stack that expects it fails to start until it is, so it is DANGEROUS (SVC-02, TOOL-03): never freed, run only when the person approves this very call.
 /// </summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class RemoveNetwork(ActionRunner runner) : Service<NetworkName, ActionId>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };

@@ -97,7 +97,7 @@ public sealed class SaveSchedule(ScheduleStore store, MachineSnapshot machine, S
 }
 
 /// <summary>Pauses a schedule or lets it go on. A paused one has no next run; going on works it out from now (a run that was missed meanwhile is not made up). Routine: nothing is lost and one click undoes it.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class SetSchedulePaused(ScheduleStore store, Zones zones, TimeProvider time) : Service<SchedulePause, ScheduleRow>
 {
     public override ServiceInfo Info => new(Op.Write, "docker.write");
@@ -115,7 +115,7 @@ public sealed class SetSchedulePaused(ScheduleStore store, Zones zones, TimeProv
 }
 
 /// <summary>Deletes a schedule with its runs. The history lines that its runs wrote stay. Dangerous for a model (SVC-02, TOOL-03): the schedule cannot be brought back, so it runs only when the person approves this very call.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class DeleteSchedule(ScheduleStore store) : Service<Guid, None>
 {
     public override ServiceInfo Info => new(Op.Write, "docker.write") { Danger = Danger.Dangerous };
@@ -126,7 +126,7 @@ public sealed class DeleteSchedule(ScheduleStore store) : Service<Guid, None>
 }
 
 /// <summary>Runs a schedule now, once, as it would run at its time (its job, its guard, its history line "Zeitplan name"); the answer is the run, which the schedule's page shows. When it ends, the next run is worked out from that moment, so the day's run is not made a second time.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class RunSchedule(ScheduleDesk desk) : Service<Guid, ScheduleStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -138,7 +138,7 @@ public sealed class RunSchedule(ScheduleDesk desk) : Service<Guid, ScheduleStart
 }
 
 /// <summary>The schedules for a model: what each does, when, whether it is paused, when it runs next and how its last run ended. Read only.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class ListSchedules(ScheduleStore store) : Service<None, ScheduleList>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");

@@ -38,7 +38,7 @@ internal static class VersionBuild
 }
 
 /// <summary>The versions of one stack, newest first. The file of a version is not in the list.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class ReadStackVersions(StackStore stacks, DeployDesk desk) : Service<StackName, VersionList>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
@@ -152,7 +152,7 @@ public sealed class SaveStackVersion(DeployDesk desk, AdoptDesk adopt, StackStor
 }
 
 /// <summary>Puts an old version back as a new version and rolls it out. History is never deleted.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class RestoreStackVersion(DeployDesk desk) : Service<RestoreInput, SaveResult>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");

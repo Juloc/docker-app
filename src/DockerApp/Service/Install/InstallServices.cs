@@ -24,7 +24,7 @@ internal static class InstallChecks
 }
 
 /// <summary>The apps of the catalog that can be installed, with the version an install would take, whether they run here and what stops an install now. Names and codes only.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class ReadCatalogApps(InstallDesk desk, StackStore stacks, CaddyKeyStore keys) : Service<None, CatalogList>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
@@ -105,7 +105,7 @@ public sealed class AnswerInstall(InstallDesk desk) : Service<InstallAnswer, Non
 }
 
 /// <summary>An install or an uninstall as the page of its job shows it, from memory. No secret is in it.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class ReadInstall(InstallDesk desk) : Service<InstallId, InstallView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
@@ -142,7 +142,7 @@ internal static class InstallToolText
 /// A tool installs an app of the catalog as the store's door does: the database, the stack, the containers and the route (Caddy's proposal is taken without asking, or the given host). No link to the hub is made: the answer says <c>hubLink: "missing"</c> and the
 /// store's Connect (or a later link) makes it. An entry that names exceptions waits for a person's yes on the job's page (no tool says it). A leftover (a kept row with no container) is replaced as a person's install does (decision 162). Answers the job id; ask install_status.
 /// </summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class InstallApp(InstallDesk desk) : Service<InstallAppInput, AppJobStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -159,7 +159,7 @@ public sealed class InstallApp(InstallDesk desk) : Service<InstallAppInput, AppJ
 }
 
 /// <summary>A tool renews an installed family app from the catalog's current entry, as the store's replace does: the next version of its stack, rolled out; the database and the volumes stay. Caddy's proposal for an app with no route is taken without asking. Answers the job id.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class ReinstallApp(InstallDesk desk) : Service<AppName, AppJobStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -177,7 +177,7 @@ public sealed class ReinstallApp(InstallDesk desk) : Service<AppName, AppJobStar
 /// A tool takes an installed app away: its route, its containers, its row and files. Its data (the volumes and the database) stays unless <c>deleteData</c> is true, and then <c>confirm: true</c> is required (<c>confirm_needed</c> without it): the volumes go with a copy
 /// made first and the database with its user, for good. Answers the job id.
 /// </summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class UninstallApp(InstallDesk desk, DeployDesk deploy) : Service<UninstallInput, AppJobStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -197,7 +197,7 @@ public sealed class UninstallApp(InstallDesk desk, DeployDesk deploy) : Service<
 /// A tool connects an app of the catalog that runs here (started by hand, with a saved version) but has no route: its containers are made again from the version that runs (no new version, no pull, the data stays) and the route is set (the stack's own host, the
 /// given one or Caddy's proposal). There is no link to the hub (it needs JulOS's code): that step is <c>skipped</c> and the answer says <c>hubLink: "missing"</c>. Answers the job id.
 /// </summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class ConnectApp(InstallDesk desk, DeployDesk deploy) : Service<ConnectAppInput, AppJobStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -214,7 +214,7 @@ public sealed class ConnectApp(InstallDesk desk, DeployDesk deploy) : Service<Co
 }
 
 /// <summary>A tool sets the route of an installed stack that has none (or whose first try failed, so none was stored): Caddy's proposal, or the given host, goes through the install's address step as a job. Refuses a stack that has a route (<c>has_address</c>). Answers the job id and the address.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class SetStackAddress(InstallDesk desk, DeployDesk deploy) : Service<StackAddressInput, AddressStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -231,7 +231,7 @@ public sealed class SetStackAddress(InstallDesk desk, DeployDesk deploy) : Servi
 }
 
 /// <summary>The steps and the outcome of an install, reinstall, uninstall, connect, address or take-over job by its id (the store's door reads the same). Read only; it never shows a secret.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class InstallStatus(InstallDesk desk) : Service<InstallId, InstallView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");

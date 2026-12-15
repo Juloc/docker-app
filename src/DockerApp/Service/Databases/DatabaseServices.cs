@@ -67,7 +67,7 @@ public sealed class RemoveDatabaseByPerson(SharedDb shared, DatabaseSnapshot sna
 }
 
 /// <summary>Removes an app's databases and its user for good. Needs <c>confirm: true</c> (<c>confirm_needed</c> without it). Refused while a container of the app runs (<c>db_running</c>) and for anything the installer did not make.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class RemoveDatabase(SharedDb shared, DatabaseSnapshot snapshot, MachineSnapshot machine, AuditStore audit, TimeProvider time, ILogger<RemoveDatabase> log) : Service<RemoveDatabaseToolInput, None>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -116,7 +116,7 @@ public sealed record LimitSet(int Old, int New, string Follow);
 /// Changes the connection limit of an app's role (a tool too, decision 167: it may restart the app, like the reinstall). When the app is a store app with a shared database and its running settings have a <c>DB_CONNECTION</c>, a new version of the stack carries the pool size of the new limit
 /// (decision 158) and is rolled out through the deploy desk; a refused roll-out leaves the limit changed. Permission <c>docker.write</c>; the event goes to the security history.
 /// </summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class SetDatabaseLimit(SharedDb shared, DatabaseSnapshot snapshot, StackStore stacks, DeployDesk deploy, NpgsqlDataSource db, AuditStore audit, ILogger<SetDatabaseLimit> log) : Service<SetLimitInput, LimitSet>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");

@@ -53,7 +53,7 @@ public sealed class UpdateStackGuarded(DeployDesk desk) : Service<UpdateInput, D
 }
 
 /// <summary>Puts the version before the one that runs back, under a guard.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class RollbackStack(DeployDesk desk) : Service<StackInput, DeployStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -71,7 +71,7 @@ public sealed class DeployStatus(DeployDesk desk) : Service<JobInput, DeployStat
 }
 
 /// <summary>Starts one container.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class StartContainer(DeployDesk desk) : Service<ContainerInput, ActionId>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -80,7 +80,7 @@ public sealed class StartContainer(DeployDesk desk) : Service<ContainerInput, Ac
 }
 
 /// <summary>Stops one container. Its own tool, so the owner can free the restart and keep this one on "ask first".</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class StopContainer(DeployDesk desk) : Service<ContainerInput, ActionId>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -89,7 +89,7 @@ public sealed class StopContainer(DeployDesk desk) : Service<ContainerInput, Act
 }
 
 /// <summary>Restarts one container.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class RestartContainer(DeployDesk desk) : Service<ContainerInput, ActionId>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -98,7 +98,7 @@ public sealed class RestartContainer(DeployDesk desk) : Service<ContainerInput, 
 }
 
 /// <summary>Pauses one running container (decision 88). Nothing is lost and unpause_container is the way back, so it is routine like stop (no Undo mark: the base wants an id, a container has its name).</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class PauseContainer(DeployDesk desk) : Service<ContainerInput, ActionId>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -107,7 +107,7 @@ public sealed class PauseContainer(DeployDesk desk) : Service<ContainerInput, Ac
 }
 
 /// <summary>Lets one paused container go on.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class UnpauseContainer(DeployDesk desk) : Service<ContainerInput, ActionId>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -116,7 +116,7 @@ public sealed class UnpauseContainer(DeployDesk desk) : Service<ContainerInput, 
 }
 
 /// <summary>The last lines of one container's log.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class ContainerLogs(DeployDesk desk) : Service<LogsInput, LogLines>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
@@ -181,7 +181,7 @@ public sealed class ForgetStackByPerson(DeployDesk desk) : Service<StackCallInpu
 // ---- the tools of the same acts (decision 167, the owner, 15 Dec: everything a person can do is a tool too). A tool call is the act: no question. A core stack, the app itself and anything the guard shields stay a person's (<c>protected</c>, <c>self_stop</c>).
 
 /// <summary>Takes a stack down: its containers stop and are removed; the volumes and the databases stay. Counts against the deploy budget; refuses a core stack (<c>protected</c>) and the docker app (<c>protected</c>).</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class DownStack(DeployDesk desk) : Service<StackInput, StackDone>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -190,7 +190,7 @@ public sealed class DownStack(DeployDesk desk) : Service<StackInput, StackDone>
 }
 
 /// <summary>Makes the app forget a kept stack that has no container left: its row, versions and files go (the volumes, the database and the history stay). Counts against the deploy budget; refuses a stack with containers (<c>has_containers</c>), a core stack and the app itself.</summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class ForgetStack(DeployDesk desk) : Service<StackInput, StackDone>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");

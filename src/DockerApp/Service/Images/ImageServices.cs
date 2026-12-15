@@ -13,7 +13,7 @@ namespace DockerApp.Images;
 /// Pulls the newest image of an image's first tag (slice 3b, decision 70): the tag is taken from the machine's own list, so a model names an image that is there and cannot make the app fetch anything else. The pull streams its layers into the job's log.
 /// Changes nothing that exists: a container keeps the image it runs; the new one is used at its next start. Routine: nothing is lost.
 /// </summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class PullImage(ActionRunner runner) : Service<ImageIdInput, ActionId>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -31,7 +31,7 @@ public sealed class PullImage(ActionRunner runner) : Service<ImageIdInput, Actio
 /// Removes an image (slice 3b). Refused while a container (a stopped one too) was made from it. Nothing is copied: an image comes back by a pull (the question says so). There is no undo to call; pulling the same tag again is the way back, and that
 /// only works while the registry still has it, so it is DANGEROUS (SVC-02, TOOL-03, slice 8, decision 76): never freed, never covered by a chat's yes, run only when the person approves this very call.
 /// </summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class RemoveImage(ActionRunner runner) : Service<ImageIdInput, ActionId>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };

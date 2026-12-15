@@ -55,7 +55,7 @@ public sealed record TerminalSizeIn(string Id, int Rows, int Cols);
 /// Opens a terminal (a shell: bash, else sh) in one running container, or gives back the one the caller has there already. Refused for a protected container (the core, the app itself) and for one that does not run. The session is recorded; when
 /// an AI opens it the history says so and the owner gets a message (decision 64). Answers the id the other terminal tools take.
 /// </summary>
-[Tool]
+[Tool(Main = true)]
 [ServiceEndpoint("POST", "/api/terminal/open")]
 public sealed class OpenTerminal(TerminalHub hub, SettingsStore settings) : Service<TerminalTarget, TerminalOpened>
 {
@@ -72,7 +72,7 @@ public sealed class OpenTerminal(TerminalHub hub, SettingsStore settings) : Serv
 }
 
 /// <summary>Types into a terminal that the caller opened (at most 16 KiB at once). Answers nothing; read the screen with terminal_read.</summary>
-[Tool]
+[Tool(Main = true)]
 [ServiceEndpoint("POST", "/api/terminal/{id}/input", MaxBody = 40 * 1024)]
 public sealed class TerminalSend(TerminalHub hub) : Service<TerminalSendIn, None>
 {
@@ -88,7 +88,7 @@ public sealed class TerminalSend(TerminalHub hub) : Service<TerminalSendIn, None
 /// Reads what a terminal wrote since an offset: as text without escape sequences (at most 32 KiB at a time; ask again with the offset it gives), optionally after waiting up to 10 seconds for something new. A terminal the caller did not open is
 /// not found, except for a person in the browser (who may watch an AI's).
 /// </summary>
-[Tool]
+[Tool(Main = true)]
 [ServiceEndpoint("GET", "/api/terminal/{id}/output")]
 public sealed class TerminalRead(TerminalHub hub) : Service<TerminalReadIn, TerminalOutputView>
 {
@@ -123,7 +123,7 @@ public sealed class ResizeTerminal(TerminalHub hub) : Service<TerminalSizeIn, No
 }
 
 /// <summary>Closes a terminal and ends its shell. The caller's own, or (a person in the browser) any. The recording is kept for the days of the setting.</summary>
-[Tool]
+[Tool(Main = true)]
 [ServiceEndpoint("POST", "/api/terminal/{id}/close")]
 public sealed class CloseTerminal(TerminalHub hub) : Service<TerminalRef, None>
 {

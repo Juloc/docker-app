@@ -137,11 +137,9 @@ public class ToolDoorTests
                      "read_stack_file", "read_stack_version", "preview_stack_form", "start_action", "read_logs", "read_history", "cleanup", "run_cleanup", "grant_database_password", "drop_database", "save_schedule", "make_database", "publish_catalog" })
             Assert.DoesNotContain(never, all.Keys);
 
-        // only the main ones are listed without asking for all of them
-        var main = (await w.ToolsAsync(all: false)).Keys.Where(k => !k.StartsWith("read_my", StringComparison.Ordinal)).ToArray();
-        Assert.True(main.Length <= 15, string.Join(",", main));
-        Assert.Contains("update_stack_guarded", main);
-        Assert.DoesNotContain("remove_container", main);
+        // every tool is listed without asking for all of them (decision 170): a plain client sees what the person may use
+        var main = (await w.ToolsAsync(all: false)).Keys.Order().ToArray();
+        Assert.Equal(all.Keys.Order().ToArray(), main);
     }
 
     [Fact]

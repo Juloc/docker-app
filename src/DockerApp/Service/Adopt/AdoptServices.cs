@@ -23,7 +23,7 @@ internal static class AdoptBuild
 /// The Compose projects on this machine that the app does not keep yet, each with where its file was found (or that it was rebuilt), its state and what the check says. Asks Docker for the list of containers and reads the files under the roots the machine
 /// mounts; the files are checked through <c>docker compose config</c>, so a look is kept for a few seconds. No file and no setting is in the answer (names, counts and codes only), so a model may read it.
 /// </summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class ListAdoptable(AdoptDesk desk, StackStore stacks, ExceptionStore exceptions, MachineSnapshot machine) : Service<None, AdoptList>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
