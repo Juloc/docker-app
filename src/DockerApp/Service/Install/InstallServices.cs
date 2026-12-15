@@ -225,7 +225,7 @@ public sealed class SetStackAddress(InstallDesk desk, DeployDesk deploy) : Servi
     {
         if (deploy.TakeBudget() is { } over) return over;
         var host = string.IsNullOrEmpty(c.In.Host) ? null : c.In.Host;
-        var (id, address, error) = await desk.SetAddressAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, host, null, null, c.Ct);
+        var (id, address, error) = await desk.SetAddressAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, host, null, null, c.Ct, c.In.Move);
         return id is not null ? new AddressStarted(id, c.In.Stack, address!) : error!;
     }
 }

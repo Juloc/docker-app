@@ -164,7 +164,7 @@ public sealed partial class InstallDesk
     /// <c>invalid</c>, <c>protected</c> (the docker app, caddy, a core stack), <c>not_found</c> (no catalog entry with an install block), <c>not_installed</c>, <c>has_address</c> (the stack has a route already; its host is in the answer's message),
     /// <c>caddy_not_connected</c>, <c>install_busy</c>. The answer names the address the job asks Caddy for.
     /// </summary>
-    public async Task<(string? Id, string? Host, Error? Error)> SetAddressAsync(Actor actor, string? client, string app, string? host, string? reach, bool? guarded, CancellationToken ct)
+    public async Task<(string? Id, string? Host, Error? Error)> SetAddressAsync(Actor actor, string? client, string app, string? host, string? reach, bool? guarded, CancellationToken ct, bool move = false)
     {
         if (!StackNames.IsValid(app)) return (null, null, Error.Invalid("invalid", "That is not a stack name."));
         if (host is not null && !InstallRules.IsHost(host)) return (null, null, Error.Invalid("invalid", "That is not a host name."));
@@ -177,7 +177,15 @@ public sealed partial class InstallDesk
         await using (var tx = await SqlTx.BeginAsync(db, ct)) row = await stacks.FindAsync(tx, app, ct);
         if (row is null || row.CurrentVersion is null) return (null, null, Error.Conflict("not_installed", "This app is not installed here."));
         if (row.Kind == "core") return (null, null, Error.Conflict("protected", "This stack is protected: no tool changes it."));
-        if (row.Address is { } have) return (null, null, Error.Conflict("has_address", "This stack has its route already: " + have));
+        // a stack with a route keeps it unless the caller moves it to another host (decision 173): the new route first, then the old one goes
+        string? moveFrom = null;
+        if (row.Address is { } have)
+        {
+            if (!move) return (null, null, Error.Conflict("has_address", "This stack has its route already: " + have));
+            if (host is null) return (null, null, Error.Invalid("invalid", "A move needs the new host."));
+            if (string.Equals(host, have, StringComparison.OrdinalIgnoreCase)) return (null, null, Error.Conflict("nothing_to_do", "The stack has this address already."));
+            moveFrom = have;
+        }
         if (machine.Current.At is null) await machine.RefreshAsync(ct);
         if (machine.Current.At is null) return (null, null, Error.Conflict("unreachable", "Docker could not be asked whether this app runs here."));
         if (!machine.Current.Stacks.Any(s => s.Name == app)) return (null, null, Error.Conflict("not_installed", "This app is not installed here."));
@@ -189,7 +197,7 @@ public sealed partial class InstallDesk
             if (!proposal.Ok) return (null, null, proposal.Error);
             host = proposal.Value.Host;
         }
-        var job = New(actor, client, "address", app, new InstallRequest(app, host, reach, guarded, false));
+        var job = New(actor, client, "address", app, new InstallRequest(app, host, reach, guarded, false, MoveFrom: moveFrom));
         var (id, error) = await RegisterAsync(job, RunAddressAsync);
         return (id, host, error);
     }
@@ -202,6 +210,12 @@ public sealed partial class InstallDesk
         {
             var entry = catalog.Read().InstallOf(job.App) ?? throw new InstallFailure("not_found");
             await AddressStepAsync(job, entry, stop);
+            if (job.Request.MoveFrom is { } old && job.AddressOutcome is "ok" or "ok_address_pending")
+            {
+                // the new route stands and is stored: the old one goes (a failure leaves it, named as a warning; the app is reached at the new one)
+                var gone = await caddy.DeleteRouteAsync(old, stop);
+                if (!gone.Ok) lock (job.Gate) job.Warnings.Add("old_route_left:" + old);
+            }
             Finish(job, job.AddressOutcome ?? "ok");
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { await FailStepAsync(job, job.CurrentStep, "unreachable"); Finish(job, "unreachable"); }

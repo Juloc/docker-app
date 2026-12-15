@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- `set_stack_address` with `move: true` moves an app's route to a new name: the new route first, then the old one goes (decision 173).
 - An app gets its plain name even when the owner once made a hand route on it in Caddy (decision 172): the address step asks Caddy's proposal with the app's real upstream and `same_as` (":<host port>" that the app container publishes for the catalog port; none when none is published), and only when the answer says `adopt: true` does the route's PUT carry `adopt` (and `same_as`), so an older Caddy is never sent a field it may refuse. A host that was given (connect, set_stack_address, an install from the store) is asked with adopt only when a fresh proposal answers with that same host and adopt, and a port is known. Caddy's `adopted: true` shows as "adopted" in the address step's detail and the security history line; a refusal stays `host_taken` (connect) or `caddy_refused`, with Caddy's `why` (`held_by_hand`, `held_by_app`) in the step's detail (`caddy_refused:held_by_hand`).
 - Every AI tool is in the plain tool list, so an MCP client sees all of them without asking for more (decision 170).
 - A connect's steps run `address`, `link`, `restart` (decision 169): the route comes first, a `host` the caller sends is used exactly and a refusal by Caddy ends the job `host_taken` before the link and the restart; a stack that has an address and a different `host` is `invalid`.

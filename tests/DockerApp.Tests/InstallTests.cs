@@ -1481,6 +1481,23 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
+    public async Task The_tool_set_stack_address_moves_a_route_to_a_new_host_first_and_then_removes_the_old_one()
+    {
+        await using var rig = await RunningAppAsync(address: false);
+        var first = await rig.CallAsync<SetStackAddress, StackAddressInput, AddressStarted>(new(App), Via.Token);
+        Assert.Equal("ok", (await rig.DoneAsync(first.Value!.Id)).Outcome);
+        var old = App + ".home.example.com";
+        Assert.Equal("invalid", (await rig.CallAsync<SetStackAddress, StackAddressInput, AddressStarted>(new(App, null, true), Via.Token)).Error!.Code);
+        Assert.Equal("nothing_to_do", (await rig.CallAsync<SetStackAddress, StackAddressInput, AddressStarted>(new(App, old, true), Via.Token)).Error!.Code);
+        var moved = await rig.CallAsync<SetStackAddress, StackAddressInput, AddressStarted>(new(App, "plain.home.example.com", true), Via.Token);
+        Assert.True(moved.Ok, moved.Error?.Code);
+        Assert.Equal("ok", (await rig.DoneAsync(moved.Value!.Id)).Outcome);
+        Assert.Equal("plain.home.example.com", await rig.ScalarAsync($"select address from stacks where name = '{App}'"));
+        var calls = rig.Caddy!.Calls.ToList();
+        Assert.True(calls.IndexOf("PUT /routes/plain.home.example.com") < calls.IndexOf("DELETE /routes/" + old), string.Join(",", calls));
+    }
+
+    [Fact]
     public async Task A_connect_finds_the_service_of_a_hand_built_stack_by_its_image_and_a_stack_with_no_such_service_is_refused()
     {
         await using var rig = await RunningAppAsync(address: false);
