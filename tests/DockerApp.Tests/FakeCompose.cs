@@ -32,6 +32,9 @@ internal sealed class FakeCompose : IDisposable
     /// <summary>The next call of the command fails, the one after it goes well.</summary>
     public void FailOnce(string command) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, "fail-once-" + command), "");
 
+    /// <summary>The next call of the command fails with "lease does not exist" (the machine's cleaner raced the pull), the one after it goes well.</summary>
+    public void LeaseOnce(string command) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, "lease-once-" + command), "");
+
     public void Sleep(string command, int seconds) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, "sleep-" + command), seconds.ToString());
 
     /// <summary>After the k-th successful call of a command, the containers run these images.</summary>

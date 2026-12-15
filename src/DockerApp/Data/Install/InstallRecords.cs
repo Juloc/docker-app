@@ -30,8 +30,8 @@ public sealed record HubLink(string Hub, string Code, string? Inner = null)
 /// <summary>Where an install comes from: the catalog (<c>catalog</c>) or a person's file (<c>foreign</c>).</summary>
 public sealed record ForeignSpec(string Compose, string Env);
 
-/// <summary>What one install or uninstall is asked to do. <see cref="Host"/> is the full name of the address (null: the person is asked, or the proposal is used), <see cref="Reach"/> and <see cref="Protected"/> null take the entry's defaults; <see cref="AllowExceptions"/> is a person's yes and is honoured only from a browser.</summary>
-public sealed record InstallRequest(string App, string? Host, string? Reach, bool? Protected, bool AllowExceptions, ForeignSpec? Foreign = null, HubLink? Link = null, bool Replace = false, bool TakeLeftover = false);
+/// <summary>What one install or uninstall is asked to do. <see cref="Host"/> is the full name of the address (null: the person is asked, or the proposal is used; with <see cref="AutoAddress"/> the proposal is taken without asking, as a tool does; <see cref="DeleteData"/> makes an uninstall delete the volumes, with a copy, and the database), <see cref="Reach"/> and <see cref="Protected"/> null take the entry's defaults; <see cref="AllowExceptions"/> is a person's yes and is honoured only from a browser.</summary>
+public sealed record InstallRequest(string App, string? Host, string? Reach, bool? Protected, bool AllowExceptions, ForeignSpec? Foreign = null, HubLink? Link = null, bool Replace = false, bool TakeLeftover = false, bool AutoAddress = false, bool DeleteData = false);
 
 /// <summary>The question an install waits for: what the person has to confirm (<c>exceptions</c>: the entry's exceptions; <c>address</c>: the proposal of the address).</summary>
 public sealed record InstallQuestion(string Key, string? Host, string? Label, IReadOnlyList<StackException> Exceptions);
@@ -97,3 +97,29 @@ public sealed record TakeInPlan(string App, string Label, string? Version, strin
 
 /// <summary>A person's take-over of a running stack into the store: the app, the yes (<see cref="Confirmed"/>, after the question page) and an optional host for the address (empty: no address step).</summary>
 public sealed record TakeInInput(string App, bool Confirmed = false, string? Host = null);
+
+// ---- the tools of the install (decision 167)
+
+/// <summary>A tool's install of an app of the catalog: the host (empty: Caddy's proposal is taken without asking), how it is reached and whether Caddy's sign-in guards it. No field for the exceptions: only a person says yes to them.</summary>
+public sealed record InstallAppInput(string App, string? Host = null, string? Reach = null, bool? Protected = null);
+
+/// <summary>The answer of a tool that starts a job of the install desk: its id and, for an install or a connect without a link, <c>hubLink: "missing"</c> with the note that the store's Connect (or a later link) makes it.</summary>
+public sealed record AppJobStarted(string Id, string? HubLink = null, string? Note = null);
+
+/// <summary>A tool's uninstall: the data (volumes, database) stays unless <see cref="DeleteData"/>, which needs <see cref="Confirm"/>.</summary>
+public sealed record UninstallInput(string App, bool DeleteData = false, bool Confirm = false);
+
+/// <summary>A tool's connect without a hub link (the route and a restart of the current version).</summary>
+public sealed record ConnectAppInput(string App, string? Host = null);
+
+/// <summary>A tool's route for a stack that has none: the host (empty: Caddy's proposal).</summary>
+public sealed record StackAddressInput(string Stack, string? Host = null);
+
+/// <summary>The job that sets a stack's route and the address it asks Caddy for.</summary>
+public sealed record AddressStarted(string Id, string Stack, string Address);
+
+/// <summary>A tool's take-over of a running stack into the store (no yes to ask: the call is the act).</summary>
+public sealed record TakeOverStackInput(string Stack, string? Host = null);
+
+/// <summary>Removes the shared database of an app: the app's id and the yes (<see cref="Confirm"/>) that the data goes for good.</summary>
+public sealed record RemoveDatabaseToolInput(string App, bool Confirm = false);

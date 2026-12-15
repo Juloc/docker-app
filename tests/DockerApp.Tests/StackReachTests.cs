@@ -189,7 +189,7 @@ public class StackReachTests
         Assert.Contains(rig.Engine.Writes(), w => w.Contains("/images/create"));
         Assert.Empty(rig.Compose.Calls());
 
-        var down = await rig.RunAsync<DownStack, StackCallInput, StackDone>(new("faraway"), Via.Browser);                                  // a down asks nothing (decision 165)
+        var down = await rig.RunAsync<DownStackByPerson, StackCallInput, StackDone>(new("faraway"), Via.Browser);                                  // a down asks nothing (decision 165)
         Assert.True(down.Ok, down.Error?.Code);
         Assert.False(rig.Engine.HasContainer("faraway-web-1"));                                                                           // stopped, then removed
         Assert.Equal("ok,ok", await rig.HistoryAsync("stack.pull") + "," + await rig.HistoryAsync("stack.down"));
@@ -199,14 +199,14 @@ public class StackReachTests
     public async Task The_core_is_taken_down_by_a_person_at_once_the_app_itself_is_never_taken_down_and_a_tool_or_an_unknown_name_gets_nothing()
     {
         await using var rig = await StartAsync();
-        Assert.Equal("self_stop", (await rig.RunAsync<DownStack, StackCallInput, StackDone>(new("docker-app", Confirmed: true), Via.Browser)).Error!.Code);
+        Assert.Equal("self_stop", (await rig.RunAsync<DownStackByPerson, StackCallInput, StackDone>(new("docker-app", Confirmed: true), Via.Browser)).Error!.Code);
         Assert.Equal("self_update_by_core_program", (await rig.RunAsync<UpdateStackByPerson, StackCallInput, DeployStarted>(new("docker-app", Confirmed: true), Via.Browser)).Error!.Code);
-        Assert.Equal("protected", (await rig.RunAsync<DownStack, StackCallInput, StackDone>(new("caddy", Confirmed: true), Via.Token)).Error!.Code);      // a yes of a tool is none
+        Assert.Equal("protected", (await rig.RunAsync<DownStackByPerson, StackCallInput, StackDone>(new("caddy", Confirmed: true), Via.Token)).Error!.Code);      // a yes of a tool is none
         Assert.Equal("protected", (await rig.RunAsync<UpdateStack, UpdateInput, DeployStarted>(new("caddy"), Via.Token)).Error!.Code);
         Assert.Equal(ErrorKind.NotFound, (await rig.RunAsync<PullStack, StackCallInput, StackDone>(new("nothing-here"), Via.Browser)).Error!.Kind);
         Assert.True(rig.Engine.HasContainer("caddy-caddy-1") && rig.Engine.HasContainer("docker-app-app-1"));
         Assert.Empty(rig.Engine.Writes());
-        var core = await rig.RunAsync<DownStack, StackCallInput, StackDone>(new("caddy"), Via.Browser);                               // a person's click goes
+        var core = await rig.RunAsync<DownStackByPerson, StackCallInput, StackDone>(new("caddy"), Via.Browser);                               // a person's click goes
         Assert.True(core.Ok, core.Error?.Code);
         Assert.False(rig.Engine.HasContainer("caddy-caddy-1"));
     }
@@ -219,18 +219,45 @@ public class StackReachTests
         await rig.SeedKeptAsync("demo");                                                                // kept, and its containers are there
         await rig.SeedKeptAsync("docker-app");
 
-        Assert.Equal("person_only", (await rig.RunAsync<ForgetStack, StackCallInput, StackDone>(new("ghost", Confirmed: true), Via.Token)).Error!.Code);
-        Assert.Equal("has_containers", (await rig.RunAsync<ForgetStack, StackCallInput, StackDone>(new("demo", Confirmed: true), Via.Browser)).Error!.Code);
-        Assert.Equal("self_stop", (await rig.RunAsync<ForgetStack, StackCallInput, StackDone>(new("docker-app", Confirmed: true), Via.Browser)).Error!.Code);
-        Assert.Equal(ErrorKind.NotFound, (await rig.RunAsync<ForgetStack, StackCallInput, StackDone>(new("paper", Confirmed: true), Via.Browser)).Error!.Kind);   // not kept
+        Assert.Equal("has_containers", (await rig.RunAsync<ForgetStackByPerson, StackCallInput, StackDone>(new("demo", Confirmed: true), Via.Browser)).Error!.Code);
+        Assert.Equal("self_stop", (await rig.RunAsync<ForgetStackByPerson, StackCallInput, StackDone>(new("docker-app", Confirmed: true), Via.Browser)).Error!.Code);
+        Assert.Equal(ErrorKind.NotFound, (await rig.RunAsync<ForgetStackByPerson, StackCallInput, StackDone>(new("paper", Confirmed: true), Via.Browser)).Error!.Kind);   // not kept
         Assert.Equal("3", await rig.ScalarAsync("select count(*) from stacks"));
 
-        var done = await rig.RunAsync<ForgetStack, StackCallInput, StackDone>(new("ghost", Confirmed: true), Via.Browser);
+        var done = await rig.RunAsync<ForgetStackByPerson, StackCallInput, StackDone>(new("ghost", Confirmed: true), Via.Browser);
         Assert.True(done.Ok, done.Error?.Code);
         Assert.Equal("0", await rig.ScalarAsync("select count(*) from stacks where name = 'ghost'"));
         Assert.Equal("0", await rig.ScalarAsync("select count(*) from stack_versions v where not exists (select 1 from stacks s where s.id = v.stack_id)"));
         Assert.Equal("ok", await rig.HistoryAsync("stack.forget"));                                       // the line stays
         Assert.Equal("2", await rig.ScalarAsync("select count(*) from stacks"));
+    }
+
+    [Fact]
+    public async Task The_tools_down_stack_and_forget_stack_act_without_a_question_and_leave_the_core_and_the_app_itself_alone()
+    {
+        await using var rig = await StartAsync();
+        rig.Project("faraway", inReach: false);
+        await rig.SeedKeptAsync("ghost");
+        await rig.SeedKeptAsync("demo");
+        await rig.SeedKeptAsync("docker-app");
+
+        // down: a stack that is not the core's goes down at once (volumes stay), the core and the app itself are protected
+        var down = await rig.RunAsync<DownStack, StackInput, StackDone>(new("faraway"), Via.Token);
+        Assert.True(down.Ok, down.Error?.Code);
+        Assert.False(rig.Engine.HasContainer("faraway-web-1"));
+        Assert.Equal("ok", await rig.HistoryAsync("stack.down"));
+        Assert.Equal("protected", (await rig.RunAsync<DownStack, StackInput, StackDone>(new("caddy"), Via.Token)).Error!.Code);
+        Assert.Equal("protected", (await rig.RunAsync<DownStack, StackInput, StackDone>(new("docker-app"), Via.Token)).Error!.Code);
+        Assert.True(rig.Engine.HasContainer("caddy-caddy-1") && rig.Engine.HasContainer("docker-app-app-1"));
+
+        // forget: no question for a kept stack with no container, refused while a container is left, for the core and the app itself
+        Assert.Equal("has_containers", (await rig.RunAsync<ForgetStack, StackInput, StackDone>(new("demo"), Via.Token)).Error!.Code);
+        Assert.Equal("protected", (await rig.RunAsync<ForgetStack, StackInput, StackDone>(new("docker-app"), Via.Token)).Error!.Code);
+        Assert.Equal("3", await rig.ScalarAsync("select count(*) from stacks"));
+        var done = await rig.RunAsync<ForgetStack, StackInput, StackDone>(new("ghost"), Via.Token);
+        Assert.True(done.Ok, done.Error?.Code);
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from stacks where name = 'ghost'"));
+        Assert.Equal("ok", await rig.HistoryAsync("stack.forget"));
     }
 
     [Fact]

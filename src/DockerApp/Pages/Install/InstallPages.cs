@@ -194,7 +194,7 @@ public sealed class InstallAnswerPage(ReadInstall read, AnswerInstall answer) : 
 
 /// <summary>Takes an installed app away (decision 165: no question; its address and containers go, its data stays, so nothing is deleted for good). The post starts the job and leads to its page. A get leads to the stack.</summary>
 [Page("/stacks/{name}/uninstall", "docker.write", MaxBody = 4096)]
-public sealed class UninstallPage(UninstallApp uninstall) : Page
+public sealed class UninstallPage(UninstallAppByPerson uninstall) : Page
 {
     private string _name = "";
 

@@ -182,7 +182,7 @@ public sealed class DatabaseLimitPage(ReadDatabaseLimit read, SetDatabaseLimit s
 
 /// <summary>Removes an app's databases and user: one short dialog over the page (decision 165; it is deleted for good), a step with a step-up, refused while a container of the app still runs.</summary>
 [Page("/databases/{app}/remove", "docker.write", MaxBody = 4096)]
-public sealed class DatabaseRemovePage(ReadDatabases read, RemoveDatabase remove) : Page
+public sealed class DatabaseRemovePage(ReadDatabases read, RemoveDatabaseByPerson remove) : Page
 {
     private string _app = "";
     private DatabaseRow? _row;

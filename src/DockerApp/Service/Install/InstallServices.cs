@@ -2,13 +2,15 @@ using Base.Core;
 using Base.Service;
 using DockerApp.Caddy;
 using DockerApp.Stacks;
+using DockerApp.Deploy;
 using Npgsql;
 using Base.Data;
 
 namespace DockerApp.Install;
 
 // Slice 5, installing (decision 73). The person's side: the list of the catalog, the confirm page's plan, the start, the answers, the progress, the removal. The door of JulOS's store is in DoorServices; both start the same InstallDesk.
-// Nothing here is a tool for a model (an install makes a database and runs a program): the person or the store starts it. A tool may READ the list and a job.
+// A model has the same acts as tools since decision 167 (install_app, reinstall_app, uninstall_app, connect_app, set_stack_address, install_status, below the person's services): a tool call is the act, with no question; what stays a person's is the yes to the exceptions
+// an entry names, and deleting data needs the tool's own confirm.
 
 internal static class InstallChecks
 {
@@ -115,8 +117,8 @@ public sealed class ReadInstall(InstallDesk desk) : Service<InstallId, InstallVi
 }
 
 /// <summary>A person takes an installed app away: its address, its containers, its row and files. Its data stays (the database and the volumes, removed on their own pages, with a copy).</summary>
-[NoTool("removing an app is the person's or the store's act (decision 73)")]
-public sealed class UninstallApp(InstallDesk desk) : Service<AppName, InstallStarted>
+[NoTool("a person's click on the app; a model has uninstall_app")]
+public sealed class UninstallAppByPerson(InstallDesk desk) : Service<AppName, InstallStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
@@ -127,4 +129,115 @@ public sealed class UninstallApp(InstallDesk desk) : Service<AppName, InstallSta
         var (id, error) = await desk.UninstallAsync(Actor.Of(c.Caller), c.Client.Address, c.In.App, c.Ct);
         return id is not null ? new InstallStarted(id) : error!;
     }
+}
+
+// ---- the tools (decision 167, the owner, 15 Dec: "everything by MCP")
+
+internal static class InstallToolText
+{
+    public const string NoLink = "The app has no link to the hub (needs JulOS's code): the store's Connect, or a later link, makes it.";
+}
+
+/// <summary>
+/// A tool installs an app of the catalog as the store's door does: the database, the stack, the containers and the route (Caddy's proposal is taken without asking, or the given host). No link to the hub is made: the answer says <c>hubLink: "missing"</c> and the
+/// store's Connect (or a later link) makes it. An entry that names exceptions waits for a person's yes on the job's page (no tool says it). A leftover (a kept row with no container) is replaced as a person's install does (decision 162). Answers the job id; ask install_status.
+/// </summary>
+[Tool]
+public sealed class InstallApp(InstallDesk desk) : Service<InstallAppInput, AppJobStarted>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override Error? Validate(InstallAppInput input) => InstallChecks.App(input.App) ?? InstallChecks.Host(input.Host) ?? InstallChecks.Reach(input.Reach);
+
+    protected override async ValueTask<Result<AppJobStarted>> Run(Call<InstallAppInput> c)
+    {
+        var host = string.IsNullOrEmpty(c.In.Host) ? null : c.In.Host;
+        var request = new InstallRequest(c.In.App, host, c.In.Reach, c.In.Protected, false, AutoAddress: true);
+        var (id, error) = await desk.StartAsync(Actor.Of(c.Caller), c.Client.Address, request, fromBrowser: false, c.Ct, byPerson: true);
+        return id is not null ? new AppJobStarted(id, "missing", InstallToolText.NoLink) : error!;
+    }
+}
+
+/// <summary>A tool renews an installed family app from the catalog's current entry, as the store's replace does: the next version of its stack, rolled out; the database and the volumes stay. Caddy's proposal for an app with no route is taken without asking. Answers the job id.</summary>
+[Tool]
+public sealed class ReinstallApp(InstallDesk desk) : Service<AppName, AppJobStarted>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override Error? Validate(AppName input) => InstallChecks.App(input.App);
+
+    protected override async ValueTask<Result<AppJobStarted>> Run(Call<AppName> c)
+    {
+        var (id, error) = await desk.StartAsync(Actor.Of(c.Caller), c.Client.Address, new InstallRequest(c.In.App, null, null, null, false, Replace: true, AutoAddress: true), fromBrowser: false, c.Ct, byPerson: true);
+        return id is not null ? new AppJobStarted(id) : error!;
+    }
+}
+
+/// <summary>
+/// A tool takes an installed app away: its route, its containers, its row and files. Its data (the volumes and the database) stays unless <c>deleteData</c> is true, and then <c>confirm: true</c> is required (<c>confirm_needed</c> without it): the volumes go with a copy
+/// made first and the database with its user, for good. Answers the job id.
+/// </summary>
+[Tool]
+public sealed class UninstallApp(InstallDesk desk, DeployDesk deploy) : Service<UninstallInput, AppJobStarted>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override Error? Validate(UninstallInput input) => InstallChecks.App(input.App);
+
+    protected override async ValueTask<Result<AppJobStarted>> Run(Call<UninstallInput> c)
+    {
+        if (c.In.DeleteData && !c.In.Confirm) return Error.Conflict("confirm_needed", "Deleting the data of an app is for good: call again with confirm true.");
+        if (deploy.TakeBudget() is { } over) return over;
+        var (id, error) = await desk.UninstallAsync(Actor.Of(c.Caller), c.Client.Address, c.In.App, c.Ct, c.In.DeleteData);
+        return id is not null ? new AppJobStarted(id) : error!;
+    }
+}
+
+/// <summary>
+/// A tool connects an app of the catalog that runs here (started by hand, with a saved version) but has no route: its containers are made again from the version that runs (no new version, no pull, the data stays) and the route is set (the stack's own host, the
+/// given one or Caddy's proposal). There is no link to the hub (it needs JulOS's code): that step is <c>skipped</c> and the answer says <c>hubLink: "missing"</c>. Answers the job id.
+/// </summary>
+[Tool]
+public sealed class ConnectApp(InstallDesk desk, DeployDesk deploy) : Service<ConnectAppInput, AppJobStarted>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override Error? Validate(ConnectAppInput input) => InstallChecks.App(input.App) ?? InstallChecks.Host(input.Host);
+
+    protected override async ValueTask<Result<AppJobStarted>> Run(Call<ConnectAppInput> c)
+    {
+        if (deploy.TakeBudget() is { } over) return over;
+        var host = string.IsNullOrEmpty(c.In.Host) ? null : c.In.Host;
+        var (id, error) = await desk.ConnectAsync(Actor.Of(c.Caller), c.Client.Address, new InstallRequest(c.In.App, host, null, null, false), c.Ct, withoutLink: true);
+        return id is not null ? new AppJobStarted(id, "missing", InstallToolText.NoLink) : error!;
+    }
+}
+
+/// <summary>A tool sets the route of an installed stack that has none (or whose first try failed, so none was stored): Caddy's proposal, or the given host, goes through the install's address step as a job. Refuses a stack that has a route (<c>has_address</c>). Answers the job id and the address.</summary>
+[Tool]
+public sealed class SetStackAddress(InstallDesk desk, DeployDesk deploy) : Service<StackAddressInput, AddressStarted>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override Error? Validate(StackAddressInput input) => InstallChecks.App(input.Stack) ?? InstallChecks.Host(input.Host);
+
+    protected override async ValueTask<Result<AddressStarted>> Run(Call<StackAddressInput> c)
+    {
+        if (deploy.TakeBudget() is { } over) return over;
+        var host = string.IsNullOrEmpty(c.In.Host) ? null : c.In.Host;
+        var (id, address, error) = await desk.SetAddressAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, host, null, null, c.Ct);
+        return id is not null ? new AddressStarted(id, c.In.Stack, address!) : error!;
+    }
+}
+
+/// <summary>The steps and the outcome of an install, reinstall, uninstall, connect, address or take-over job by its id (the store's door reads the same). Read only; it never shows a secret.</summary>
+[Tool]
+public sealed class InstallStatus(InstallDesk desk) : Service<InstallId, InstallView>
+{
+    public override ServiceInfo Info => new(Op.Read, "docker.read");
+
+    protected override Error? Validate(InstallId input) => InstallChecks.Job(input.Id);
+
+    protected override ValueTask<Result<InstallView>> Run(Call<InstallId> c) =>
+        ValueTask.FromResult<Result<InstallView>>(desk.Find(c.In.Id) is { } view ? view : Error.NotFound());
 }

@@ -31,7 +31,16 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
         RunAsync(project, file, null, ["config", "--format", "json", "--no-env-resolution"], ConfigLimit, null, ct);
 
     public Task<ComposeResult> PullAsync(string project, string file, string? envFile, Action<string>? line, CancellationToken ct) =>
-        RunAsync(project, file, envFile, ["pull"], PullLimit, line, ct);
+        WithLeaseRetryAsync(() => RunAsync(project, file, envFile, ["pull"], PullLimit, line, ct));
+
+    /// <summary>
+    /// A pull that fails with containerd's "lease does not exist" (the machine's own cleaner removed the lease of the pull while it ran) is tried once more; any other failure, and a second failure, is the answer as it is.
+    /// </summary>
+    private static async Task<ComposeResult> WithLeaseRetryAsync(Func<Task<ComposeResult>> pull)
+    {
+        var first = await pull();
+        return !first.Ok && first.Tail.Any(l => l.Contains("lease does not exist", StringComparison.OrdinalIgnoreCase)) ? await pull() : first;
+    }
 
     /// <summary><c>up -d</c>; with <paramref name="forceRecreate"/> every container is made again. Never <c>--remove-orphans</c>: what the file does not name is not ours to remove.</summary>
     public Task<ComposeResult> UpAsync(string project, string file, string? envFile, bool forceRecreate, Action<string>? line, CancellationToken ct) =>
@@ -68,7 +77,7 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
         RunAsync(project, where.Files, where.Directory, null, ["config", "--format", "json", "--no-env-resolution"], ConfigLimit, null, ct);
 
     public Task<ComposeResult> PullAsync(string project, InPlace where, Action<string>? line, CancellationToken ct) =>
-        RunAsync(project, where.Files, where.Directory, null, ["pull"], PullLimit, line, ct);
+        WithLeaseRetryAsync(() => RunAsync(project, where.Files, where.Directory, null, ["pull"], PullLimit, line, ct));
 
     /// <summary><c>up -d</c> of a project in place; never <c>--remove-orphans</c>.</summary>
     public Task<ComposeResult> UpAsync(string project, InPlace where, Action<string>? line, CancellationToken ct) =>

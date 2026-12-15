@@ -105,6 +105,16 @@ New services without a step-up, next to `read_machine`. Names are the class name
 | `save_stack_version`, `restore_stack_version` | `stack`, text or version | Routine | yes | save the next version and roll it out as a job (answer at once with its job id); a text and settings equal to the newest version save nothing: that version is rolled out when it has not run (`outcome: existing_version`), else the answer is `outcome: nothing_changed` with no job (DECISIONS 159) |
 | `start_container`, `stop_container`, `restart_container` | `name` | Routine | yes | the filter's V1 commands; separate so the owner can free restart and keep stop on "ask first" |
 | `container_logs` | `name`, `lines` 1 to 200 | None | no | the filter's `logs`; **never sends `protected_ok`** |
+| `install_app` | `app`, `host?`, `reach?`, `protected?` | Routine | yes | the store's install (decision 167): database, stack, containers, route (Caddy's proposal without asking); no hub link (`hubLink: "missing"`); answers a job id, ask `install_status`; an entry with exceptions waits for a person's yes on its page |
+| `install_status` | `id` | None | no | the steps and outcome of an install, reinstall, uninstall, connect, address or take-over job |
+| `reinstall_app` | `app` | Routine | yes | the store's replace: next version from the catalog, data stays |
+| `uninstall_app` | `app`, `deleteData?`, `confirm?` | Routine | yes | takes the app away, data stays; `deleteData` needs `confirm: true` (`confirm_needed`) and deletes the volumes (after a copy) and the database |
+| `connect_app` | `app`, `host?` | Routine | yes | route and restart of the running version, no hub link (step skipped) |
+| `set_stack_address` | `stack`, `host?` | Routine | yes | Caddy route for a stack with none (`has_address` otherwise) |
+| `forget_stack`, `down_stack` | `stack` | Routine | yes | forget a kept stack with no container / take a stack down (volumes stay); the core and the docker app are `protected` |
+| `take_over_stack` | `stack`, `host?` | Routine | yes | decision 117's take-over; `exceptions_need_person` when it would grant any |
+| `remove_database` | `app`, `confirm` | Routine | yes | removes the app's database for good (`confirm_needed` without `confirm: true`) |
+| `set_database_limit` | `app`, `connections` | Routine | yes | the role's limit; the pool size follows in a new version |
 
 - Inputs are only a stack name, a container name, a number or a job id, checked by `\A[a-z0-9][a-z0-9_-]{0,62}\z` and **looked up in a list the deployer or filter returns** (`not_found` otherwise). No path, image, command, variable or port from a caller.
 - **Who:** `docker.write` for writes, `docker.read` for reads, as the person behind the token (TOOL-02). The owner frees the writes for the chief's key; a freed call asks nothing and is in the history.

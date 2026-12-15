@@ -18,14 +18,16 @@ public sealed partial class InstallDesk
     /// Starts a connect. Refused before anything is done, with a fixed code: <c>invalid</c> (a bad host or reach, or a reinstall too), <c>invalid_link</c> (no link, a bad link, or no host to make its origin of), <c>not_found</c> (no catalog entry with an install block),
     /// <c>protected</c> (the docker app, caddy, a core or protected stack), <c>not_installed</c> (no kept stack with a saved version and containers on the machine; a leftover is not installed), <c>install_busy</c>.
     /// The address is the stack's own when it has one; else the requested host, else Caddy's proposal.
+    /// <paramref name="withoutLink"/> (a tool's connect, decision 167): no link is needed or taken; the step <c>link</c> is skipped (the hub's code needs JulOS), the containers are made again and the route is set. The door always needs the link.
     /// </summary>
-    public async Task<(string? Id, Error? Error)> ConnectAsync(Actor actor, string? client, InstallRequest request, CancellationToken ct)
+    public async Task<(string? Id, Error? Error)> ConnectAsync(Actor actor, string? client, InstallRequest request, CancellationToken ct, bool withoutLink = false)
     {
         if (!StackNames.IsValid(request.App)) return (null, Error.Invalid("invalid", "That is not a stack name."));
         if (request.Host is not null && !InstallRules.IsHost(request.Host)) return (null, Error.Invalid("invalid", "That is not a host name."));
         if (request.Reach is not null and not ("home" or "internet")) return (null, Error.Invalid("invalid", "That is not a way to be reached."));
         if (request.Replace) return (null, Error.Invalid("invalid", "A connect is no reinstall."));
-        if (request.Link is null) return (null, Error.Invalid("invalid_link", "A connect needs the link to the hub."));
+        if (request.Link is null && !withoutLink) return (null, Error.Invalid("invalid_link", "A connect needs the link to the hub."));
+        if (request.Link is not null && withoutLink) return (null, Error.Invalid("invalid_link", "A connect without a link takes none."));
         if (request.App == "caddy" || deploy.Refuse(request.App) is not null) return (null, Error.Conflict("protected", "This stack is protected: no tool changes it."));
         var data = catalog.Read();
         if (data.State != CatalogState.Ok) return (null, Error.Conflict("catalog_unavailable", "The catalog cannot be read."));
@@ -40,7 +42,7 @@ public sealed partial class InstallDesk
         var host = row.Address ?? request.Host;
         if (host is null && await caddy.ConnectedAsync(ct) && (await caddy.ProposalAsync(request.App, ct)) is { Ok: true } proposal) host = proposal.Value.Host;
         if (InstallRules.LinkProblem(request.Link, host) is { } problem) return (null, Error.Invalid("invalid_link", "The link to the hub is not valid (" + problem + ")."));
-        if (volumes.Dir is null) return (null, Error.Conflict("no_backup_dir", "This machine has no folder to hand the link over through."));
+        if (request.Link is not null && volumes.Dir is null) return (null, Error.Conflict("no_backup_dir", "This machine has no folder to hand the link over through."));
         var job = New(actor, client, "connect", request.App, request with { Host = host, AllowExceptions = false });
         return await RegisterAsync(job, RunConnectAsync);
     }
@@ -61,18 +63,27 @@ public sealed partial class InstallDesk
                 row = await stacks.FindAsync(tx, app, stop) ?? throw new InstallFailure("not_installed");
                 version = row.CurrentVersion is { } current ? await stacks.VersionAsync(tx, row.Id, current, stop) ?? throw new InstallFailure("not_installed") : throw new InstallFailure("not_installed");
             }
-            var link = job.Request.Link ?? throw new InstallFailure("invalid_link");
+            var link = job.Request.Link;
             job.Request = job.Request with { Link = null };               // the code leaves this job's memory at once
             job.Host = row.Address ?? job.Request.Host;
 
-            await BeginAsync(job, InstallRules.LinkStep);
-            var folder = await LinkFolderAsync(entry, version.Compose, stop);
-            undo.LinkVolume = entry.DataVolume;
-            undo.LinkFolder = folder;
-            var put = await volumes.PutFileAsync(app, entry.DataVolume, folder, InstallRules.LinkFile, InstallRules.LinkText(link, job.Host!), entry.DataUser, stop);
-            if (put != "ok") throw new InstallFailure(put == "copy_failed" ? "link_failed" : put);
-            undo.LinkWritten = true;
-            await EndAsync(job, InstallRules.LinkStep, "");
+            if (link is null)
+            {
+                // a tool's connect: the hub's code needs JulOS, so there is nothing to hand over; the store's Connect (or a later link) does it
+                lock (job.Gate) { job.Steps = [.. job.Steps.Select(s => s.Key == InstallRules.LinkStep ? s with { State = StepState.Skipped, Detail = "hub_link_missing" } : s)]; job.Warnings.Add("hub_link_missing"); }
+                Tell(job);
+            }
+            else
+            {
+                await BeginAsync(job, InstallRules.LinkStep);
+                var folder = await LinkFolderAsync(entry, version.Compose, stop);
+                undo.LinkVolume = entry.DataVolume;
+                undo.LinkFolder = folder;
+                var put = await volumes.PutFileAsync(app, entry.DataVolume, folder, InstallRules.LinkFile, InstallRules.LinkText(link, job.Host!), entry.DataUser, stop);
+                if (put != "ok") throw new InstallFailure(put == "copy_failed" ? "link_failed" : put);
+                undo.LinkWritten = true;
+                await EndAsync(job, InstallRules.LinkStep, "");
+            }
 
             await BeginAsync(job, "restart");
             var restarted = await deploy.RestartCurrentAsync(actor, job.Client, app, stop);
@@ -93,6 +104,62 @@ public sealed partial class InstallDesk
         {
             log.LogWarning(e, "A connect failed");
             await FailAsync(job, "failed", undo);
+        }
+        finally { await Closing(job, whole); }
+    }
+
+    // ---- the route of a stack that has none (decision 167, the tool set_stack_address)
+
+    /// <summary>
+    /// Starts the route of an installed app that has none (or whose first try failed, so none was stored): the host given, else Caddy's proposal, put through the install's own address step as a job (<c>address</c>). Refused before anything is done, with a fixed code:
+    /// <c>invalid</c>, <c>protected</c> (the docker app, caddy, a core stack), <c>not_found</c> (no catalog entry with an install block), <c>not_installed</c>, <c>has_address</c> (the stack has a route already; its host is in the answer's message),
+    /// <c>caddy_not_connected</c>, <c>install_busy</c>. The answer names the address the job asks Caddy for.
+    /// </summary>
+    public async Task<(string? Id, string? Host, Error? Error)> SetAddressAsync(Actor actor, string? client, string app, string? host, string? reach, bool? guarded, CancellationToken ct)
+    {
+        if (!StackNames.IsValid(app)) return (null, null, Error.Invalid("invalid", "That is not a stack name."));
+        if (host is not null && !InstallRules.IsHost(host)) return (null, null, Error.Invalid("invalid", "That is not a host name."));
+        if (reach is not null and not ("home" or "internet")) return (null, null, Error.Invalid("invalid", "That is not a way to be reached."));
+        if (app == "caddy" || deploy.Refuse(app) is not null) return (null, null, Error.Conflict("protected", "This stack is protected: no tool changes it."));
+        var data = catalog.Read();
+        if (data.State != CatalogState.Ok) return (null, null, Error.Conflict("catalog_unavailable", "The catalog cannot be read."));
+        if (data.InstallOf(app) is null) return (null, null, Error.NotFound());
+        StackRow? row;
+        await using (var tx = await SqlTx.BeginAsync(db, ct)) row = await stacks.FindAsync(tx, app, ct);
+        if (row is null || row.CurrentVersion is null) return (null, null, Error.Conflict("not_installed", "This app is not installed here."));
+        if (row.Kind == "core") return (null, null, Error.Conflict("protected", "This stack is protected: no tool changes it."));
+        if (row.Address is { } have) return (null, null, Error.Conflict("has_address", "This stack has its route already: " + have));
+        if (machine.Current.At is null) await machine.RefreshAsync(ct);
+        if (machine.Current.At is null) return (null, null, Error.Conflict("unreachable", "Docker could not be asked whether this app runs here."));
+        if (!machine.Current.Stacks.Any(s => s.Name == app)) return (null, null, Error.Conflict("not_installed", "This app is not installed here."));
+        if (!await caddy.ConnectedAsync(ct)) return (null, null, Error.Conflict("caddy_not_connected", "Caddy is not connected."));
+        if (host is null)
+        {
+            var proposal = await caddy.ProposalAsync(app, ct);
+            if (!proposal.Ok) return (null, null, proposal.Error);
+            host = proposal.Value.Host;
+        }
+        var job = New(actor, client, "address", app, new InstallRequest(app, host, reach, guarded, false));
+        var (id, error) = await RegisterAsync(job, RunAddressAsync);
+        return (id, host, error);
+    }
+
+    private async Task RunAddressAsync(Job job)
+    {
+        var stop = lifetime.ApplicationStopping;
+        long? whole = await jobHistory.BeginAsync(job.Actor, "app.address", job.App, null);
+        try
+        {
+            var entry = catalog.Read().InstallOf(job.App) ?? throw new InstallFailure("not_found");
+            await AddressStepAsync(job, entry, stop);
+            Finish(job, job.AddressOutcome ?? "ok");
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { await FailStepAsync(job, job.CurrentStep, "unreachable"); Finish(job, "unreachable"); }
+        catch (InstallFailure f) { await FailStepAsync(job, job.CurrentStep, f.Code); Finish(job, f.Code); }
+        catch (Exception e)
+        {
+            log.LogWarning(e, "Setting an address failed");
+            await FailStepAsync(job, job.CurrentStep, "failed"); Finish(job, "failed");
         }
         finally { await Closing(job, whole); }
     }

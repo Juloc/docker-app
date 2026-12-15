@@ -37,6 +37,22 @@ public class ComposeCliTests
     }
 
     [Fact]
+    public async Task A_pull_that_fails_with_a_lease_that_does_not_exist_is_tried_once_more_and_any_other_failure_is_not()
+    {
+        using var fake = new FakeCompose();
+        var cli = Make(fake);
+        fake.LeaseOnce("pull");
+        Assert.True((await cli.PullAsync("web", "/s/web/compose.yml", null, null, default)).Ok);
+        Assert.Equal(["pull", "pull"], fake.Commands());
+        fake.FailOnce("pull");                                                                  // another failure: no second try
+        Assert.False((await cli.PullAsync("web", "/s/web/compose.yml", null, null, default)).Ok);
+        Assert.Equal(3, fake.Commands().Length);
+        fake.LeaseOnce("pull");                                                                 // the other pull (a project in place) has the same retry
+        Assert.True((await cli.PullAsync("web", new ComposeCli.InPlace(["/s/web/compose.yml"], "/s/web"), null, default)).Ok);
+        Assert.Equal(5, fake.Commands().Length);
+    }
+
+    [Fact]
     public async Task Text_with_spaces_or_shell_characters_stays_one_argument_and_runs_nothing()
     {
         using var fake = new FakeCompose();

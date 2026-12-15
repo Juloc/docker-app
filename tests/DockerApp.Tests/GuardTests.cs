@@ -37,17 +37,13 @@ public class GuardTests
     }
 
     [Fact]
-    public void A_tool_or_a_schedule_keeps_the_old_rule_core_and_self_are_refused_and_no_tool_takes_a_stack_down_forgets_it_or_takes_it_over()
+    public void A_tool_or_a_schedule_is_refused_on_the_core_and_the_app_itself_but_may_take_down_forget_or_take_over_any_other_stack()
     {
         foreach (var standing in new[] { Standing.Core, Standing.Self })
             foreach (var verb in Guard.Verbs) Assert.Equal("protected", Guard.Refusal(standing, verb, Asker.Tool));
         Assert.Equal("protected", Guard.Refusal(Standing.Core, "stop", new Asker(false, true)));        // a yes that is not a person's is none
         Assert.Null(Guard.Refusal(Standing.Other, "stop", Asker.Tool));
-        foreach (var verb in new[] { "down", "forget", "take_over" })
-        {
-            Assert.Equal("protected", Guard.Refusal(Standing.Other, verb, Asker.Tool));
-            Assert.Equal("protected", Guard.Refusal(Standing.Other, verb, new Asker(false, true)));
-        }
+        foreach (var verb in new[] { "down", "forget", "take_over" }) Assert.Null(Guard.Refusal(Standing.Other, verb, Asker.Tool));      // decision 167
     }
 
     [Fact]

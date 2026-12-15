@@ -116,7 +116,7 @@ public sealed partial class InstallDesk
     /// Starts the take-over of a running stack into the store. Refused here, before anything changes, with a fixed code: the refusals of <see cref="TakeIntoStoreRules"/> in their order, then the guard's question (<c>confirm_take_over</c> until
     /// <paramref name="confirmed"/>, the core's stacks too; never the app itself). <paramref name="host"/> (optional) is the address the person gave; without it there is no address step. A person only: the service says so.
     /// </summary>
-    public async Task<(string? Id, Error? Error)> StartTakeOverAsync(Actor actor, string? client, string app, string? host, bool confirmed, CancellationToken ct)
+    public async Task<(string? Id, Error? Error)> StartTakeOverAsync(Actor actor, string? client, string app, string? host, bool confirmed, CancellationToken ct, bool byPerson = true)
     {
         if (!StackNames.IsValid(app)) return (null, Error.Invalid("invalid", "That is not a stack name."));
         if (host is not null && !InstallRules.IsHost(host)) return (null, Error.Invalid("invalid", "That is not a host name."));
@@ -124,7 +124,9 @@ public sealed partial class InstallDesk
         if (!plan.Ok) return (null, plan.Error);
         if (plan.Value.Refusal is { } refusal) return (null, TakeInError(refusal));
         var standing = plan.Value.Core ? Standing.Core : Standing.Other;
-        if (Guard.Refusal(standing, "take_over", Asker.Click(confirmed)) is { } asked) return (null, TakeInError(asked));
+        if (Guard.Refusal(standing, "take_over", new Asker(byPerson, byPerson && confirmed)) is { } asked) return (null, TakeInError(asked));
+        // what the take-over grants as exceptions (a network, a mount, a setting) only a person says yes to (decision 73, no tool widens what a stack may do): a tool takes over a stack that needs none
+        if (!byPerson && plan.Value.Grant.Count > 0) return (null, Error.Forbidden("exceptions_need_person", "This take-over grants exceptions: only a person says yes to them."));
         var job = New(actor, client, "take_over", app, new InstallRequest(app, host, null, null, false));
         return await RegisterAsync(job, RunTakeOverAsync);
     }

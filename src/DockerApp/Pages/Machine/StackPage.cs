@@ -17,7 +17,7 @@ namespace DockerApp.Machine;
 /// the versions. A post is a button of the head and does its action at once, the core's too: start, stop, restart, pull, update, take down and forget (decision 165: the button is the confirmation; only deleting data asks).
 /// </summary>
 [Page("/stacks/{name}", "docker.read", MaxBody = 4096)]
-public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadStackVersions readVersions, StartAction start, PullStack pull, UpdateStackByPerson update, DownStack down, ForgetStack forget, ActionRunner runner, TimeProvider time) : Page
+public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadStackVersions readVersions, StartAction start, PullStack pull, UpdateStackByPerson update, DownStackByPerson down, ForgetStackByPerson forget, ActionRunner runner, TimeProvider time) : Page
 {
     private StackLine? _head;
     private HistoryPageView? _history;

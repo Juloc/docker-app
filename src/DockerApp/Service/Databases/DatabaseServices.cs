@@ -53,34 +53,56 @@ public sealed class MakeDatabase(SharedDb shared, DatabaseSnapshot snapshot, Aud
 public sealed record RemoveDatabaseInput(string App);
 
 /// <summary>
-/// Removes an app's databases and its user. The person types the app's id again; it is refused while a container of that app still runs, and for anything the installer did not make (the core's databases are out of its reach).
-/// A step with a step-up. Permission <c>docker.write</c>.
+/// Removes an app's databases and its user. The person confirms in the dialog; it is refused while a container of that app still runs, and for anything the installer did not make (the core's databases are out of its reach).
+/// Permission <c>docker.write</c>. A person's click on the databases page; a model has remove_database (with <c>confirm: true</c>).
 /// </summary>
-[NoTool("it removes a database for good (step-up)")]
-public sealed class RemoveDatabase(SharedDb shared, DatabaseSnapshot snapshot, MachineSnapshot machine, AuditStore audit, TimeProvider time, ILogger<RemoveDatabase> log) : Service<RemoveDatabaseInput, None>
+[NoTool("a person's dialog on the databases page; a model has remove_database")]
+public sealed class RemoveDatabaseByPerson(SharedDb shared, DatabaseSnapshot snapshot, MachineSnapshot machine, AuditStore audit, TimeProvider time, ILogger<RemoveDatabaseByPerson> log) : Service<RemoveDatabaseInput, None>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
-    protected override Error? Validate(RemoveDatabaseInput input)
+    protected override Error? Validate(RemoveDatabaseInput input) => DatabaseRemoval.Check(input.App);
+
+    protected override async ValueTask<Result<None>> Run(Call<RemoveDatabaseInput> c) => await DatabaseRemoval.RunAsync(shared, snapshot, machine, audit, time, log, c.Caller.Name, c.Client.Address, c.In.App, c.Ct);
+}
+
+/// <summary>Removes an app's databases and its user for good. Needs <c>confirm: true</c> (<c>confirm_needed</c> without it). Refused while a container of the app runs (<c>db_running</c>) and for anything the installer did not make.</summary>
+[Tool]
+public sealed class RemoveDatabase(SharedDb shared, DatabaseSnapshot snapshot, MachineSnapshot machine, AuditStore audit, TimeProvider time, ILogger<RemoveDatabase> log) : Service<RemoveDatabaseToolInput, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override Error? Validate(RemoveDatabaseToolInput input) => DatabaseRemoval.Check(input.App);
+
+    protected override async ValueTask<Result<None>> Run(Call<RemoveDatabaseToolInput> c)
+    {
+        if (!c.In.Confirm) return Error.Conflict("confirm_needed", "Removing a database deletes its data for good: call again with confirm true.");
+        return await DatabaseRemoval.RunAsync(shared, snapshot, machine, audit, time, log, c.Caller.Name, c.Client.Address, c.In.App, c.Ct);
+    }
+}
+
+internal static class DatabaseRemoval
+{
+    public static Error? Check(string? app)
     {
         var v = new Validator();
-        if (!DbNames.ValidId(input.App ?? "")) v.Fail("app", Validator.NotValid);
+        if (!DbNames.ValidId(app ?? "")) v.Fail("app", Validator.NotValid);
         return v.Error;
     }
 
-    protected override async ValueTask<Result<None>> Run(Call<RemoveDatabaseInput> c)
+    public static async ValueTask<Result<None>> RunAsync(SharedDb shared, DatabaseSnapshot snapshot, MachineSnapshot machine, AuditStore audit, TimeProvider time, ILogger log, string caller, string? address, string app, CancellationToken ct)
     {
         if (shared.Source is not { } source) return shared.Unreadable ? Error.Conflict("db_setting", "The setting of the shared database server cannot be read.") : Error.Conflict("db_not_configured", "This machine has no shared database server set up.");
         // a fresh look right before the check: the one in memory may be old, and a failed look keeps the old stacks
-        try { await machine.RefreshAsync(c.Ct); }
+        try { await machine.RefreshAsync(ct); }
         catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "Looking at the machine before a removal failed"); }
-        if (!RemoveGuard.MayRemove(machine.Current, c.In.App, time.GetUtcNow(), out var reason))
+        if (!RemoveGuard.MayRemove(machine.Current, app, time.GetUtcNow(), out var reason))
             return reason == "unknown" ? Error.Conflict("db_cannot_tell", "What runs is not known right now.") : Error.Conflict("db_running", "A container of this app still runs.");
         var dropped = new List<string>();
-        var removed = await DatabaseAdmin.RemoveAsync(source, c.In.App, c.Ct, log, dropped);
+        var removed = await DatabaseAdmin.RemoveAsync(source, app, ct, log, dropped);
         // a removal that stopped halfway (a database dropped, the user left) has changed the server too: it is noted, with what is gone
         if (removed.Ok || dropped.Count > 0)
-            await After.RunAsync(audit, snapshot, log, c.Caller.Name, c.Client.Address, "docker.db.remove", removed.Ok ? c.In.App : c.In.App + " incomplete (" + removed.Error?.Code + "), dropped: " + string.Join(", ", dropped), c.Ct);
+            await After.RunAsync(audit, snapshot, log, caller, address, "docker.db.remove", removed.Ok ? app : app + " incomplete (" + removed.Error?.Code + "), dropped: " + string.Join(", ", dropped), ct);
         return removed;
     }
 }
@@ -91,10 +113,10 @@ public sealed record SetLimitInput(string App, int? Connections);
 public sealed record LimitSet(int Old, int New, string Follow);
 
 /// <summary>
-/// Changes the connection limit of an app's role. A person only (like the reinstall: it may restart the app). When the app is a store app with a shared database and its running settings have a <c>DB_CONNECTION</c>, a new version of the stack carries the pool size of the new limit
+/// Changes the connection limit of an app's role (a tool too, decision 167: it may restart the app, like the reinstall). When the app is a store app with a shared database and its running settings have a <c>DB_CONNECTION</c>, a new version of the stack carries the pool size of the new limit
 /// (decision 158) and is rolled out through the deploy desk; a refused roll-out leaves the limit changed. Permission <c>docker.write</c>; the event goes to the security history.
 /// </summary>
-[NoTool("it may restart an app; a person changes a limit")]
+[Tool]
 public sealed class SetDatabaseLimit(SharedDb shared, DatabaseSnapshot snapshot, StackStore stacks, DeployDesk deploy, NpgsqlDataSource db, AuditStore audit, ILogger<SetDatabaseLimit> log) : Service<SetLimitInput, LimitSet>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -109,7 +131,6 @@ public sealed class SetDatabaseLimit(SharedDb shared, DatabaseSnapshot snapshot,
 
     protected override async ValueTask<Result<LimitSet>> Run(Call<SetLimitInput> c)
     {
-        if (c.Caller.Via != Via.Browser) return Error.Forbidden("person_only", "Only a person changes a connection limit.");
         if (shared.Source is not { } source) return shared.Unreadable ? Error.Conflict("db_setting", "The setting of the shared database server cannot be read.") : Error.Conflict("db_not_configured", "This machine has no shared database server set up.");
         var limit = c.In.Connections!.Value;
         var set = await DatabaseAdmin.SetConnectionLimitAsync(source, c.In.App, limit, c.Ct, log);

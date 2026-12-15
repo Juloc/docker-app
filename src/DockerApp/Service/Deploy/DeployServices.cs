@@ -151,9 +151,9 @@ public sealed class PullStack(DeployDesk desk) : Service<StackCallInput, StackDo
     protected override async ValueTask<Result<StackDone>> Run(Call<StackCallInput> c) => await desk.PullAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, c.Ct);
 }
 
-/// <summary>Takes a stack down: its containers stop and are removed. Always asks (<c>confirmed</c> after the question page). A person's click only.</summary>
-[NoTool("it removes containers: a person's click after a question")]
-public sealed class DownStack(DeployDesk desk) : Service<StackCallInput, StackDone>
+/// <summary>Takes a stack down: its containers stop and are removed; volumes and databases stay. A person's click on the stack's page; a model has down_stack.</summary>
+[NoTool("a person's click on the stack; a model has down_stack")]
+public sealed class DownStackByPerson(DeployDesk desk) : Service<StackCallInput, StackDone>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(StackCallInput input) => Checks.Stack(input.Stack);
@@ -169,11 +169,31 @@ public sealed class UpdateStackByPerson(DeployDesk desk) : Service<StackCallInpu
     protected override async ValueTask<Result<DeployStarted>> Run(Call<StackCallInput> c) => await desk.UpdateAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, null, c.Caller.Via == Via.Browser, c.Ct, c.In.Confirmed);
 }
 
-/// <summary>Makes the app forget a kept stack that has no container left (its row, versions and files; the history stays). Needs the yes (<c>confirmed</c>). A person's click only.</summary>
-[NoTool("it drops the app's file and versions of a stack: a person's click after a question")]
-public sealed class ForgetStack(DeployDesk desk) : Service<StackCallInput, StackDone>
+/// <summary>Makes the app forget a kept stack that has no container left (its row, versions and files; the history stays). A person's click on the stack's page; a model has forget_stack.</summary>
+[NoTool("a person's click on the stack; a model has forget_stack")]
+public sealed class ForgetStackByPerson(DeployDesk desk) : Service<StackCallInput, StackDone>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(StackCallInput input) => Checks.Stack(input.Stack);
     protected override async ValueTask<Result<StackDone>> Run(Call<StackCallInput> c) => await desk.ForgetAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, c.In.Confirmed, c.Ct);
+}
+
+// ---- the tools of the same acts (decision 167, the owner, 15 Dec: everything a person can do is a tool too). A tool call is the act: no question. A core stack, the app itself and anything the guard shields stay a person's (<c>protected</c>, <c>self_stop</c>).
+
+/// <summary>Takes a stack down: its containers stop and are removed; the volumes and the databases stay. Counts against the deploy budget; refuses a core stack (<c>protected</c>) and the docker app (<c>protected</c>).</summary>
+[Tool]
+public sealed class DownStack(DeployDesk desk) : Service<StackInput, StackDone>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<StackDone>> Run(Call<StackInput> c) => await desk.DownAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, false, c.Ct);
+}
+
+/// <summary>Makes the app forget a kept stack that has no container left: its row, versions and files go (the volumes, the database and the history stay). Counts against the deploy budget; refuses a stack with containers (<c>has_containers</c>), a core stack and the app itself.</summary>
+[Tool]
+public sealed class ForgetStack(DeployDesk desk) : Service<StackInput, StackDone>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<StackDone>> Run(Call<StackInput> c) => await desk.ForgetAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, false, c.Ct);
 }

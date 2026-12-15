@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Base.Accounts;
 using Base.Core;
 using Base.Data;
+using Base.Service;
 using Base.Web;
 using DockerApp.Actions;
 using DockerApp.Caddy;
@@ -162,7 +163,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     }
 
     /// <summary>Starts taking an installed app away: the address, the containers, then the stack's row and files. Its data stays (the database, the volumes).</summary>
-    public async Task<(string? Id, Error? Error)> UninstallAsync(Actor actor, string? client, string stack, CancellationToken ct)
+    public async Task<(string? Id, Error? Error)> UninstallAsync(Actor actor, string? client, string stack, CancellationToken ct, bool deleteData = false)
     {
         if (deploy.Refuse(stack) is { } refused) return (null, refused);
         if (catalog.Read().IsSystem(stack)) return (null, Error.Conflict("system_app", SystemText));
@@ -171,7 +172,8 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             if (await stacks.FindAsync(tx, stack, ct) is not { } row) return (null, Error.NotFound());
             if (row.Kind == "core") return (null, Error.Conflict("protected", "This stack is protected: no tool changes it."));
         }
-        var job = New(actor, client, "uninstall", stack, new InstallRequest(stack, null, null, null, false));
+        var job = New(actor, client, "uninstall", stack, new InstallRequest(stack, null, null, null, false, DeleteData: deleteData));
+        if (deleteData) job.Steps = [.. job.Steps, new StepView("data", StepState.Wait, "")];
         return await RegisterAsync(job, RunUninstallAsync);
     }
 
@@ -291,7 +293,11 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 }
                 await EndAsync(job, "catalog", entry.Label + " " + version);
                 if (entry.Exceptions.Count > 0 && !job.AllowExceptions && !await WaitAsync(job, Open(job, new InstallQuestion("exceptions", null, null, entry.Exceptions)), stop)) throw new InstallFailure("not_confirmed");
-                if (job.Proposal is { } open && job.Host is null) job.AddressAnswer = Open(job, new InstallQuestion("address", open.Host, open.Label, []));
+                if (job.Proposal is { } open && job.Host is null)
+                {
+                    if (job.Request.AutoAddress && job.Reach != "none") job.Host = open.Host;                 // a tool takes Caddy's proposal without asking
+                    else job.AddressAnswer = Open(job, new InstallQuestion("address", open.Host, open.Label, []));
+                }
 
                 await BeginAsync(job, "database");
                 string password = "";
@@ -453,10 +459,11 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 if (await caddy.ConnectedAsync(stop))
                 {
                     var proposal = await caddy.ProposalAsync(app, stop);
-                    if (proposal.Ok) { job.Proposal = proposal.Value; job.AddressAnswer = Open(job, new InstallQuestion("address", proposal.Value.Host, proposal.Value.Label, [])); }
+                    if (proposal.Ok && job.Request.AutoAddress) { job.Proposal = proposal.Value; job.Host = proposal.Value.Host; }
+                    else if (proposal.Ok) { job.Proposal = proposal.Value; job.AddressAnswer = Open(job, new InstallQuestion("address", proposal.Value.Host, proposal.Value.Label, [])); }
                     else lock (job.Gate) job.Warnings.Add(proposal.Error!.Code);
                 }
-                if (job.AddressAnswer is null) job.Reach = "none";
+                if (job.AddressAnswer is null && job.Host is null) job.Reach = "none";
             }
             await AddressStepAsync(job, entry, stop);
             Finish(job, job.AddressOutcome ?? "ok");
@@ -615,6 +622,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             }
             else await EndAsync(job, "address", row.Address is null ? "" : "caddy_not_connected");
 
+            var dataVolumes = job.Request.DeleteData ? await StackVolumesAsync(app, stop) : [];       // read while the containers still say which volumes they use
             await BeginAsync(job, "stop");
             var folder = files.FolderOf(app);
             if (row.CurrentVersion is { } current)
@@ -629,8 +637,9 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
 
             await BeginAsync(job, "forget");
             await ForgetStackAsync(app);
-            lock (job.Gate) { job.Kept.Add("volumes"); if (row.Database is not null) job.Kept.Add("database"); }
             await EndAsync(job, "forget", "");
+            if (job.Request.DeleteData) await DeleteDataAsync(job, row, dataVolumes, stop);
+            else lock (job.Gate) { job.Kept.Add("volumes"); if (row.Database is not null) job.Kept.Add("database"); }
             Finish(job, "ok");
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { await FailStepAsync(job, job.CurrentStep, "unreachable"); Finish(job, "unreachable"); }
@@ -641,6 +650,32 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             await FailStepAsync(job, job.CurrentStep, "failed"); Finish(job, "failed");
         }
         finally { await Closing(job, whole); }
+    }
+
+    /// <summary>
+    /// The step <c>data</c> of an uninstall that was asked to delete the data (confirmed by the caller): every volume of the app goes with a copy made first (a volume without a copy is never deleted here), then the database and its user. What cannot go stays
+    /// and is named in <see cref="Job.Kept"/>; the step then says why. The app is gone already, so a failure here changes nothing else.
+    /// </summary>
+    private async Task DeleteDataAsync(Job job, StackRow row, IReadOnlyList<string> volumeNames, CancellationToken stop)
+    {
+        await BeginAsync(job, "data");
+        string? failure = null;
+        var keepVolumes = false;
+        foreach (var name in volumeNames)
+        {
+            var done = await storage.DeleteVolumeAsync(name, true, Guid.NewGuid(), _ => { }, stop);
+            if (!done.Ok && done.Code != "not_found") { keepVolumes = true; failure ??= done.Code; }          // a volume that is gone already is what was asked
+        }
+        var keepDatabase = false;
+        if (row.Database is not null)
+        {
+            Result<None> removed = shared.Source is { } source ? await DatabaseAdmin.RemoveAsync(source, job.App, stop, log) : Error.Conflict("db_not_configured", "No shared database server.");
+            if (!removed.Ok) { keepDatabase = true; failure ??= removed.Error!.Code; }
+            _ = databases.RefreshAsync(CancellationToken.None);
+        }
+        lock (job.Gate) { if (keepVolumes) job.Kept.Add("volumes"); if (keepDatabase) job.Kept.Add("database"); }
+        if (failure is null) await EndAsync(job, "data", "");
+        else await FailStepAsync(job, "data", failure);
     }
 
     // ---- steps, history, the end

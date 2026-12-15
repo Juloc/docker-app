@@ -832,7 +832,7 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
-    public async Task A_limit_out_of_range_and_a_token_caller_are_refused_and_change_nothing()
+    public async Task A_limit_out_of_range_is_refused_and_changes_nothing_and_a_tool_may_set_a_valid_one()
     {
         await using var rig = await StartAsync(Catalog());
         Runs(rig, App, ImageRef);
@@ -840,11 +840,14 @@ public class InstallTests(SharedServer server)
         Assert.Equal("ok_no_address", (await rig.DoneAsync(first!)).Outcome);
         var calls = rig.Compose.Calls().Count;
 
-        Assert.Equal("person_only", (await rig.CallAsync<SetDatabaseLimit, SetLimitInput, LimitSet>(new(App, 12), Via.Token)).Error!.Code);
         foreach (var bad in new[] { 1, 101 })
-            Assert.False((await rig.CallAsync<SetDatabaseLimit, SetLimitInput, LimitSet>(new(App, bad))).Ok);
+            Assert.False((await rig.CallAsync<SetDatabaseLimit, SetLimitInput, LimitSet>(new(App, bad), Via.Token)).Ok);
         Assert.Equal(6, await DatabaseAdmin.ConnectionLimitAsync(server.InstallerSource, App, default));
         Assert.Equal(calls, rig.Compose.Calls().Count);
+        var set = await rig.CallAsync<SetDatabaseLimit, SetLimitInput, LimitSet>(new(App, 12), Via.Token);                      // decision 167: a tool sets it too
+        Assert.True(set.Ok, set.Error?.Code);
+        Assert.Equal((6, 12), (set.Value!.Old, set.Value.New));
+        Assert.Equal(12, await DatabaseAdmin.ConnectionLimitAsync(server.InstallerSource, App, default));
     }
 
     [Fact]
@@ -1078,7 +1081,7 @@ public class InstallTests(SharedServer server)
         Assert.Equal("ok_no_address", (await rig.DoneAsync(id!)).Outcome);
         var calls = rig.Compose.Calls().Count;
         var audits = await rig.ScalarAsync("select count(*) from history");
-        Assert.Equal("system_app", (await rig.CallAsync<UninstallApp, AppName, InstallStarted>(new AppName(App))).Error!.Code);
+        Assert.Equal("system_app", (await rig.CallAsync<UninstallAppByPerson, AppName, InstallStarted>(new AppName(App))).Error!.Code);
         Assert.Equal("system_app", (await rig.DoorAsync<DoorUninstall, AppName, InstallStarted>(new AppName(App))).Error!.Code);
         Assert.Equal("system_app", (await rig.Desk.UninstallAsync(rig.Person, null, App, default)).Error!.Code);
         Assert.Equal("system_app", (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, null, null, true), true, default)).Error!.Code);
@@ -1323,5 +1326,150 @@ public class InstallTests(SharedServer server)
         var view = await rig.DoneAsync(started.Value!.Id);
         Assert.Equal("connect", view.Kind);
         Assert.Equal("ok", view.Outcome);
+    }
+
+    // ---- the tools of the install (decision 167): the same acts as a person's, as a tool caller, with no question
+
+    private const string FileChange = "DB=${DB_CONNECTION}\\n      - NEW=1";
+
+    [Fact]
+    public async Task The_tool_install_app_installs_with_caddys_proposal_and_no_hub_link_and_install_status_reads_the_job_and_a_second_install_is_exists()
+    {
+        await using var rig = await StartAsync(Catalog(), caddy: true);
+        Runs(rig, App, ImageRef);
+        var started = await rig.CallAsync<InstallApp, InstallAppInput, AppJobStarted>(new(App), Via.Token);
+        Assert.True(started.Ok, started.Error?.Code);
+        Assert.Equal("missing", started.Value!.HubLink);
+        Assert.Contains("link", started.Value.Note);
+        var view = await rig.DoneAsync(started.Value.Id);                                       // no question was opened for the address: the proposal is taken
+        Assert.Equal("ok", view.Outcome);
+        Assert.Equal(App + ".home.example.com", view.Address);
+        Assert.Equal("1", await rig.ScalarAsync($"select current_version from stacks where name = '{App}'"));
+        Assert.DoesNotContain(rig.Engine.Files.Keys, k => k.EndsWith("install.json", StringComparison.Ordinal));      // no link to the hub
+        var status = await rig.CallAsync<InstallStatus, InstallId, InstallView>(new(started.Value.Id), Via.Token);
+        Assert.True(status.Ok, status.Error?.Code);
+        Assert.Equal("ok", status.Value!.Outcome);
+        Assert.Equal(ErrorKind.NotFound, (await rig.CallAsync<InstallStatus, InstallId, InstallView>(new(new string('a', 32)), Via.Token)).Error!.Kind);
+
+        Assert.Equal("exists", (await rig.CallAsync<InstallApp, InstallAppInput, AppJobStarted>(new(App), Via.Token)).Error!.Code);
+        Assert.Equal(ErrorKind.NotFound, (await rig.CallAsync<InstallApp, InstallAppInput, AppJobStarted>(new("nothing-here"), Via.Token)).Error!.Kind);
+    }
+
+    [Fact]
+    public async Task A_pull_that_fails_with_a_lease_that_does_not_exist_is_tried_once_more_by_an_install()
+    {
+        await using var rig = await StartAsync(Catalog());
+        Runs(rig, App, ImageRef);
+        rig.Compose.LeaseOnce("pull");
+        var started = await rig.CallAsync<InstallApp, InstallAppInput, AppJobStarted>(new(App), Via.Token);
+        Assert.Equal("ok_no_address", (await rig.DoneAsync(started.Value!.Id)).Outcome);
+        Assert.Equal(2, rig.Compose.Commands().Count(c => c == "pull"));
+    }
+
+    [Fact]
+    public async Task The_tool_reinstall_app_renews_the_app_and_takes_caddys_proposal_for_an_app_without_a_route_and_refuses_what_is_not_installed()
+    {
+        await using var none = await StartAsync(Catalog(), caddy: true);
+        Assert.Equal("not_installed", (await none.CallAsync<ReinstallApp, AppName, AppJobStarted>(new(App), Via.Token)).Error!.Code);
+
+        await using var rig = await RunningAppAsync(address: false);
+        File.WriteAllText(Path.Combine(rig.Data, "catalog.json"), Catalog(compose: Short).Replace("DB=${DB_CONNECTION}", FileChange));
+        var started = await rig.CallAsync<ReinstallApp, AppName, AppJobStarted>(new(App), Via.Token);
+        Assert.True(started.Ok, started.Error?.Code);
+        var view = await rig.DoneAsync(started.Value!.Id);
+        Assert.Equal("ok", view.Outcome);
+        Assert.Equal("2", await rig.ScalarAsync($"select current_version from stacks where name = '{App}'"));
+        Assert.Equal(App + ".home.example.com", await rig.ScalarAsync($"select address from stacks where name = '{App}'"));
+    }
+
+    [Fact]
+    public async Task The_tool_uninstall_app_keeps_the_data_and_deleting_it_needs_confirm_and_then_drops_the_database()
+    {
+        await using var rig = await RunningAppAsync(address: true);
+        var calls = rig.Compose.Calls().Count;
+        var refused = await rig.CallAsync<UninstallApp, UninstallInput, AppJobStarted>(new(App, DeleteData: true), Via.Token);
+        Assert.Equal("confirm_needed", refused.Error!.Code);
+        Assert.Equal(calls, rig.Compose.Calls().Count);
+        Assert.Null(rig.Desk.Running);
+        Assert.Equal("1", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+
+        var kept = await rig.CallAsync<UninstallApp, UninstallInput, AppJobStarted>(new(App), Via.Token);
+        Assert.True(kept.Ok, kept.Error?.Code);
+        var view = await rig.DoneAsync(kept.Value!.Id);
+        Assert.Equal("ok", view.Outcome);
+        Assert.Contains("database", view.Kept);
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+        Assert.Equal("1", (await server.SuperScalarAsync<long>($"select count(*) from pg_database where datname = '{DockerApp.Databases.DbNames.Database(App)}'")).ToString());
+    }
+
+    [Fact]
+    public async Task The_tool_uninstall_app_with_delete_data_and_confirm_removes_the_database_and_names_the_data_step()
+    {
+        await using var rig = await RunningAppAsync(address: true);
+        var gone = await rig.CallAsync<UninstallApp, UninstallInput, AppJobStarted>(new(App, DeleteData: true, Confirm: true), Via.Token);
+        Assert.True(gone.Ok, gone.Error?.Code);
+        var view = await rig.DoneAsync(gone.Value!.Id);
+        Assert.Equal("ok", view.Outcome);
+        Assert.Equal(["address", "stop", "forget", "data"], view.Steps.Select(s => s.Key));
+        Assert.All(view.Steps, s => Assert.Equal(StepState.Done, s.State));
+        Assert.Empty(view.Kept);
+        Assert.Equal("0", (await server.SuperScalarAsync<long>($"select count(*) from pg_database where datname = '{DockerApp.Databases.DbNames.Database(App)}'")).ToString());
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+    }
+
+    [Fact]
+    public async Task The_tool_remove_database_needs_confirm_and_refuses_while_the_app_runs()
+    {
+        await using var rig = await RunningAppAsync(address: true);
+        Assert.Equal("confirm_needed", (await rig.CallAsync<RemoveDatabase, RemoveDatabaseToolInput, None>(new(App), Via.Token)).Error!.Code);
+        Assert.Equal("db_running", (await rig.CallAsync<RemoveDatabase, RemoveDatabaseToolInput, None>(new(App, true), Via.Token)).Error!.Code);
+        Assert.Equal("1", (await server.SuperScalarAsync<long>($"select count(*) from pg_database where datname = '{DockerApp.Databases.DbNames.Database(App)}'")).ToString());
+
+        // an app that does not run: its database goes with the yes
+        var other = "t" + _n + server.Suffix[..4] + "z";
+        var made = await DatabaseAdmin.MakeAsync(server.InstallerSource, other, DbLimits.Default, DatabaseAdmin.NewPassword(), default);
+        Assert.True(made.Ok, made.Error?.Code);
+        Assert.Equal("confirm_needed", (await rig.CallAsync<RemoveDatabase, RemoveDatabaseToolInput, None>(new(other), Via.Token)).Error!.Code);
+        var removed = await rig.CallAsync<RemoveDatabase, RemoveDatabaseToolInput, None>(new(other, true), Via.Token);
+        Assert.True(removed.Ok, removed.Error?.Code);
+        Assert.Equal("0", (await server.SuperScalarAsync<long>($"select count(*) from pg_database where datname = '{DockerApp.Databases.DbNames.Database(other)}'")).ToString());
+    }
+
+    [Fact]
+    public async Task The_tool_connect_app_restarts_the_running_version_sets_the_route_skips_the_link_and_refuses_an_app_that_is_not_installed()
+    {
+        await using var none = await StartAsync(Catalog(compose: Short), caddy: true);
+        Assert.Equal("not_installed", (await none.CallAsync<ConnectApp, ConnectAppInput, AppJobStarted>(new(App), Via.Token)).Error!.Code);
+
+        await using var rig = await RunningAppAsync(address: false);
+        var calls = rig.Compose.Calls().Count;
+        var started = await rig.CallAsync<ConnectApp, ConnectAppInput, AppJobStarted>(new(App), Via.Token);
+        Assert.True(started.Ok, started.Error?.Code);
+        Assert.Equal("missing", started.Value!.HubLink);
+        var view = await rig.DoneAsync(started.Value.Id);
+        Assert.Equal("ok", view.Outcome);
+        Assert.Equal([StepState.Skipped, StepState.Done, StepState.Done], view.Steps.Select(s => s.State));
+        Assert.Contains("hub_link_missing", view.Warnings);
+        Assert.Contains("up -d --force-recreate", rig.Compose.Calls().Skip(calls).Select((_, i) => rig.Compose.Rest(calls + i)));
+        Assert.DoesNotContain(rig.Compose.Commands().Skip(calls), c => c == "pull");
+        Assert.False(rig.Engine.Files.ContainsKey(App + "_data/install.json"));
+        Assert.Equal(App + ".home.example.com", await rig.ScalarAsync($"select address from stacks where name = '{App}'"));
+        Assert.Equal(("1"), await rig.ScalarAsync($"select current_version from stacks where name = '{App}'"));
+    }
+
+    [Fact]
+    public async Task The_tool_set_stack_address_puts_the_route_of_a_stack_without_one_and_refuses_a_stack_that_has_one_or_is_protected()
+    {
+        await using var rig = await RunningAppAsync(address: false);
+        var started = await rig.CallAsync<SetStackAddress, StackAddressInput, AddressStarted>(new(App), Via.Token);
+        Assert.True(started.Ok, started.Error?.Code);
+        Assert.Equal(App + ".home.example.com", started.Value!.Address);
+        var view = await rig.DoneAsync(started.Value.Id);
+        Assert.Equal("ok", view.Outcome);
+        Assert.Equal(["address"], view.Steps.Select(s => s.Key));
+        Assert.Equal(App + ".home.example.com", await rig.ScalarAsync($"select address from stacks where name = '{App}'"));
+        Assert.Equal("has_address", (await rig.CallAsync<SetStackAddress, StackAddressInput, AddressStarted>(new(App), Via.Token)).Error!.Code);
+        Assert.Equal("protected", (await rig.CallAsync<SetStackAddress, StackAddressInput, AddressStarted>(new("caddy"), Via.Token)).Error!.Code);
+        Assert.Equal("invalid", (await rig.CallAsync<SetStackAddress, StackAddressInput, AddressStarted>(new(App, "not a host"), Via.Token)).Error!.Code);
     }
 }

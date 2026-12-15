@@ -165,9 +165,38 @@ public class TakeOverTests
         Assert.Equal(["docker.install.start", "docker.install.done"], (await rig.Kit.AuditAsync("docker.install.")).Select(a => a.Event));
 
         // forgetting is still refused while containers exist (the app never drops a running stack's file)
-        var forget = await rig.RunAsync<ForgetStack, StackCallInput, StackDone>(new(App, Confirmed: true), Via.Browser);
+        var forget = await rig.RunAsync<ForgetStackByPerson, StackCallInput, StackDone>(new(App, Confirmed: true), Via.Browser);
         Assert.Equal("has_containers", forget.Error!.Code);
         Assert.Equal("1", await rig.ScalarAsync("select count(*) from stacks where name = 'remote'"));
+    }
+
+    [Fact]
+    public async Task The_tool_take_over_stack_takes_a_hand_made_stack_in_with_no_question_and_refuses_the_core_the_app_itself_and_a_grant_of_exceptions()
+    {
+        const string Lan = "caddy_lan";
+        const string Joined = "{\"name\":\"remote\",\"services\":{\"web\":{\"image\":\"" + HandImage + "\",\"networks\":{\"" + Lan + "\":null},\"volumes\":[{\"type\":\"volume\",\"source\":\"data\",\"target\":\"/data\"}]}},"
+            + "\"networks\":{\"" + Lan + "\":{\"name\":\"" + Lan + "\",\"external\":true}},\"volumes\":{\"data\":{\"name\":\"remote_data\"}}}";
+        // a take-over that has to grant a network is a person's yes: refused, nothing changes
+        await using (var granting = await RunningAsync(Entry(App, exceptions: ",\"exceptions\":[{\"kind\":\"network\",\"value\":\"" + Lan + "\"}]"), config: Joined))
+        {
+            var refused = await granting.RunAsync<TakeOverStack, TakeOverStackInput, InstallStarted>(new(App), Via.Token);
+            Assert.Equal("exceptions_need_person", refused.Error!.Code);
+            Assert.Equal("0", await granting.ScalarAsync("select count(*) from stacks where name = 'remote'"));
+        }
+
+        await using var rig = await StartAsync(string.Join(",", Entry(App), Entry("caddy"), Entry("docker-app")));
+        rig.Project(App);
+        rig.Project("caddy");
+        rig.Compose.Config(Config.Replace("\"name\":\"remote\"", "\"name\":\"caddy\"").Replace("remote_data", "caddy_data"), "caddy");
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("protected", (await rig.RunAsync<TakeOverStack, TakeOverStackInput, InstallStarted>(new("caddy"), Via.Token)).Error!.Code);
+        Assert.Equal("self", (await rig.RunAsync<TakeOverStack, TakeOverStackInput, InstallStarted>(new("docker-app"), Via.Token)).Error!.Code);
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from stacks"));
+
+        var started = await rig.RunAsync<TakeOverStack, TakeOverStackInput, InstallStarted>(new(App), Via.Token);                  // the call is the yes
+        Assert.True(started.Ok, started.Error?.Code);
+        Assert.Equal("ok_no_address", (await rig.DoneAsync(started.Value!.Id)).Outcome);
+        Assert.Equal("family", await rig.ScalarAsync("select kind from stacks where name = 'remote'"));
     }
 
     [Fact]
@@ -254,7 +283,7 @@ public class TakeOverTests
     }
 
     [Fact]
-    public async Task Only_a_person_in_the_browser_can_take_a_stack_in_and_only_after_the_one_question_the_core_too_and_never_the_app_itself()
+    public async Task Only_a_person_in_the_browser_can_use_the_page_service_the_core_too_and_never_the_app_itself()
     {
         await using var rig = await StartAsync(string.Join(",", Entry(App), Entry("caddy"), Entry("docker-app")));
         rig.Project(App);

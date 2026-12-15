@@ -106,7 +106,7 @@ public sealed partial class DeployDesk
         try
         {
             if (GuardWatches(stack)) return Error.Conflict("deploy_busy", "A guard is watching a deploy.");      // its files and containers are the guard's until it has its result (a down would be "put back" by it)
-            if (!byPerson && _limits.TryTake("deploy", DeploysPerHour, TimeSpan.FromHours(1)) is { } wait) return Error.TooMany(wait);
+            if (!byPerson && TakeBudget() is { } over) return over;
             if (!await NoteAsync(actor.Id, address, StartEvent, verb + "_stack " + stack + " " + judged!.Reach)) return Error.Conflict("deploy_audit", "The note of this deploy could not be written, so it did not start.");
             long line = 0;
             var entry = new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack." + verb, stack, judged.Reach, "started");
@@ -119,6 +119,9 @@ public sealed partial class DeployDesk
         }
         finally { Leave(stack); }
     }
+
+    /// <summary>One start against the hourly budget of the tools (<see cref="DeploysPerHour"/>, decision 164): the answer is the refusal (<c>rate_limited</c> with the seconds to wait) or null. A person's click never takes one.</summary>
+    public Error? TakeBudget() => _limits.TryTake("deploy", DeploysPerHour, TimeSpan.FromHours(1)) is { } wait ? Error.TooMany(wait) : null;
 
     private static Error CallError(string code) => code switch
     {
@@ -306,16 +309,15 @@ public sealed partial class DeployDesk
 
     /// <summary>
     /// Forgets a KEPT stack whose project has no container left: its row and versions and its folder of files go; the history lines stay and a line <c>stack.forget</c> is added. Refused while any container of the project exists
-    /// (<c>has_containers</c>), for the app's own stack (<c>self_stop</c>), for a stack that is not kept (not found), for anything but a person's click, as a person's click.
+    /// (<c>has_containers</c>), for the app's own stack (<c>self_stop</c>), for a stack that is not kept (not found). A tool may forget a stack too (decision 167) but never a core one (<c>protected</c>) and it counts against the deploy budget.
     /// </summary>
     public async Task<Result<StackDone>> ForgetAsync(Actor actor, string? address, string stack, bool byPerson, bool confirmed, CancellationToken ct)
     {
         if (!StackNames.IsValid(stack)) return Error.Invalid("invalid", "That is not a stack name.");
-        if (!byPerson) return Error.Forbidden("person_only", "Only a person can make the app forget a stack.");
         StackRow? row;
         await using (var tx = await Base.Data.SqlTx.BeginAsync(db, ct)) row = await stacks.FindAsync(tx, stack, ct);
         if (row is null) return Error.NotFound();
-        return await DropKeptAsync(actor, address, row, confirmed, null, ct);
+        return await DropKeptAsync(actor, address, row, confirmed, null, ct, byPerson: byPerson);
     }
 
     /// <summary>
@@ -331,14 +333,14 @@ public sealed partial class DeployDesk
         return await DropKeptAsync(actor, address, row, true, "replaced by an install", ct, dryRun, installing: true);
     }
 
-    private async Task<Result<StackDone>> DropKeptAsync(Actor actor, string? address, StackRow row, bool confirmed, string? replacedBy, CancellationToken ct, bool dryRun = false, bool installing = false)
+    private async Task<Result<StackDone>> DropKeptAsync(Actor actor, string? address, StackRow row, bool confirmed, string? replacedBy, CancellationToken ct, bool dryRun = false, bool installing = false, bool byPerson = true)
     {
         var stack = row.Name;
         if (await docker.OwnNamesAsync(ct) is not { } own) return GuardError("self_unknown");
         var standing = own.Contains(stack) ? Standing.Self : Guard.StandingOfStack(Protected, stack);
         if (standing == Standing.Other && row.Kind == "core") standing = Standing.Core;
         if (installing && standing != Standing.Other) return GuardError(standing == Standing.Self ? "self_stop" : "protected");
-        if (Guard.Refusal(standing, "forget", new Asker(true, confirmed)) is { } code) return GuardError(code);
+        if (Guard.Refusal(standing, "forget", new Asker(byPerson, byPerson && confirmed)) is { } code) return GuardError(code);
         var projects = await docker.ProjectsAsync(ct);
         if (!projects.Ok) return Error.Conflict("deploy_failed", "Docker cannot be asked now.");
         if (projects.Value!.Any(p => p.Name == stack && p.Containers.Count > 0)) return Error.Conflict("has_containers", "This stack still has containers: take it down first.");
@@ -347,6 +349,7 @@ public sealed partial class DeployDesk
         try
         {
             if (GuardWatches(stack)) return Error.Conflict("deploy_busy", "A guard is watching a deploy.");
+            if (!byPerson && TakeBudget() is { } over) return over;
             if (!await NoteAsync(actor.Id, address, StartEvent, "forget_stack " + stack)) return Error.Conflict("deploy_audit", "The note of this deploy could not be written, so it did not start.");
             await InTxAsync(async tx =>
             {

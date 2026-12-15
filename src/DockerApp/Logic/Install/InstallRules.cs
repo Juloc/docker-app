@@ -192,6 +192,7 @@ public static partial class InstallRules
     /// <summary>The steps of a job, all waiting. An install that carries a link to the hub has one more, <c>link</c>, before the start; a reinstall has its own short list.</summary>
     public static IReadOnlyList<StepView> NewSteps(string kind, bool foreign, bool link = false, bool replace = false)
     {
+        if (kind == "address") return [new StepView("address", StepState.Wait, "")];
         if (kind == "connect") return [.. ConnectSteps.Select(k => new StepView(k, StepState.Wait, ""))];
         var keys = kind == "take_over" ? TakeIntoStoreRules.Steps : kind == "uninstall" ? UninstallSteps : foreign ? ForeignSteps : replace ? ReinstallSteps : CatalogSteps;
         if (link) keys = [.. keys.TakeWhile(k => k != "start"), LinkStep, .. keys.SkipWhile(k => k != "start")];
