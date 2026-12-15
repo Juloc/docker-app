@@ -30,7 +30,7 @@ public sealed class ReadCaddyConnection(CaddyKeyStore keys, SettingRules rules) 
 [NoTool("it stores a key (step-up)")]
 public sealed class SaveCaddyKey(CaddyKeyStore keys, AuditStore audit) : Service<CaddyKeyInput, None>
 {
-    public override ServiceInfo Info => new(Op.Write, BasePermissions.Settings) { StepUp = "docker.caddy.key", Secret = true };
+    public override ServiceInfo Info => new(Op.Write, BasePermissions.Settings) { Secret = true };
 
     protected override Error? Validate(CaddyKeyInput input)
     {

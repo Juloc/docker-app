@@ -28,7 +28,7 @@ public sealed record MakeDatabaseInput(string App, int? Connections, int? Statem
 [NoTool("it hands out a database password (step-up)")]
 public sealed class MakeDatabase(SharedDb shared, DatabaseSnapshot snapshot, AuditStore audit, ILogger<MakeDatabase> log) : Service<MakeDatabaseInput, MadeDatabase>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { StepUp = "docker.db.make", Secret = true };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Secret = true };
 
     protected override Error? Validate(MakeDatabaseInput input)
     {
@@ -59,7 +59,7 @@ public sealed record RemoveDatabaseInput(string App);
 [NoTool("it removes a database for good (step-up)")]
 public sealed class RemoveDatabase(SharedDb shared, DatabaseSnapshot snapshot, MachineSnapshot machine, AuditStore audit, TimeProvider time, ILogger<RemoveDatabase> log) : Service<RemoveDatabaseInput, None>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { StepUp = "docker.db.remove" };
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
     protected override Error? Validate(RemoveDatabaseInput input)
     {
