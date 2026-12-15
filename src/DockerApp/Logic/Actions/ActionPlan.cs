@@ -62,8 +62,8 @@ public static class ActionPlan
     public static int Percent(IReadOnlyList<StepView> steps, bool done)
     {
         if (steps.Count == 0) return done ? 100 : 0;
-        if (done && steps.All(s => s.State == StepState.Done)) return 100;
-        var score = steps.Sum(s => s.State switch { StepState.Done => 1.0, StepState.Failed => 1.0, StepState.Run => 0.5, _ => 0.0 });
+        if (done && steps.All(s => s.State is StepState.Done or StepState.Skipped)) return 100;
+        var score = steps.Sum(s => s.State switch { StepState.Done or StepState.Skipped => 1.0, StepState.Failed => 1.0, StepState.Run => 0.5, _ => 0.0 });
         return (int)Math.Clamp(Math.Round(100 * score / steps.Count), 0, done ? 100 : 99);
     }
 

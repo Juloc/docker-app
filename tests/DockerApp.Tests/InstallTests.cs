@@ -1181,4 +1181,125 @@ public class InstallTests(SharedServer server)
         Assert.Equal("exists", (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default, byPerson: true)).Error!.Code);
         Assert.Equal("1", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
     }
+
+    // ---- a connect: an app that runs without a route and a link to the hub (decision 163)
+
+    /// <summary>An app that runs (installed once, so a kept version and containers), with an address when <paramref name="address"/> says so, else without one.</summary>
+    private async Task<Rig> RunningAppAsync(bool address, string? catalog = null)
+    {
+        var rig = await StartAsync(catalog ?? Catalog(compose: Short), caddy: true);
+        Runs(rig, App, ImageRef);
+        rig.Engine.SetImageConfig(ImageRef, ["PATH=/usr/bin", "BASE_DATA=/data"], "/app");
+        var (first, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        Assert.Null(error);
+        await rig.QuestionAsync(first!);
+        Assert.Null(rig.Desk.Answer(first!, address ? new InstallAnswer(first!, null, "home", false, false) : new InstallAnswer(first!, null, "none", null, false)));
+        Assert.Equal(address ? "ok" : "ok_no_address", (await rig.DoneAsync(first!)).Outcome);
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(default);
+        return rig;
+    }
+
+    private InstallRequest Connect(string? app = null, HubLink? link = null, bool replace = false) => new(app ?? App, null, "home", false, false, null, link ?? Link(), replace);
+
+    [Fact]
+    public async Task A_connect_hands_the_link_over_restarts_the_stack_with_its_version_and_puts_the_route_when_it_has_none()
+    {
+        await using var rig = await RunningAppAsync(address: false);
+        var versions = await rig.ScalarAsync($"select count(*) from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}'");
+        var current = await rig.ScalarAsync($"select current_version from stacks where name = '{App}'");
+        var kind = await rig.ScalarAsync($"select kind from stacks where name = '{App}'");
+        var calls = rig.Compose.Calls().Count;
+        var (id, error) = await rig.Desk.ConnectAsync(rig.Person, null, Connect(), default);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("connect", view.Kind);
+        Assert.Equal("ok", view.Outcome);
+        Assert.Equal(["link", "restart", "address"], view.Steps.Select(s => s.Key));
+        Assert.All(view.Steps, s => Assert.Equal(StepState.Done, s.State));
+        var host = App + ".home.example.com";
+        Assert.Equal("{\"hub\":\"https://hub.example.com\",\"origin\":\"https://" + host + "\",\"code\":\"" + HubCode + "\"}", rig.Engine.Files[App + "_data/install.json"].Item1);
+        var after = rig.Compose.Calls().Skip(calls).Select((_, i) => rig.Compose.Rest(calls + i)).ToArray();
+        Assert.Contains("up -d --force-recreate", after);                                  // the restart: the same version, made again
+        Assert.DoesNotContain(rig.Compose.Commands().Skip(calls), c => c == "pull");     // nothing is fetched
+        Assert.Contains("PUT /routes/" + host, rig.Caddy!.Calls);
+        Assert.Equal(host, await rig.ScalarAsync($"select address from stacks where name = '{App}'"));
+        Assert.Equal(versions, await rig.ScalarAsync($"select count(*) from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}'"));
+        Assert.Equal(current, await rig.ScalarAsync($"select current_version from stacks where name = '{App}'"));
+        Assert.Equal(kind, await rig.ScalarAsync($"select kind from stacks where name = '{App}'"));
+        Assert.Equal("1", await rig.ScalarAsync($"select count(*) from history where action = 'app.connect' and stack = '{App}' and result = 'ok'"));
+        Assert.DoesNotContain(HubCode, JsonSerializer.Serialize(view) + string.Join(" ", (await rig.Kit.AuditAsync("")).Select(a => a.Detail)) + await rig.ScalarAsync("select coalesce(string_agg(coalesce(target, '') || result || coalesce(action, ''), ' '), '') from history"));
+    }
+
+    [Fact]
+    public async Task A_connect_of_an_app_that_has_an_address_skips_the_address_step_and_asks_caddy_for_nothing()
+    {
+        await using var rig = await RunningAppAsync(address: true);
+        var puts = rig.Caddy!.Calls.Count(c => c.StartsWith("PUT ", StringComparison.Ordinal));
+        var (id, error) = await rig.Desk.ConnectAsync(rig.Person, null, Connect(), default);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("ok", view.Outcome);
+        Assert.Equal([StepState.Done, StepState.Done, StepState.Skipped], view.Steps.Select(s => s.State));
+        Assert.Equal(puts, rig.Caddy.Calls.Count(c => c.StartsWith("PUT ", StringComparison.Ordinal)));
+        Assert.Contains("\"origin\":\"https://" + App + ".home.example.com\"", rig.Engine.Files[App + "_data/install.json"].Item1);
+    }
+
+    [Fact]
+    public async Task A_connect_of_an_app_that_is_not_installed_or_is_a_leftover_is_not_installed_and_makes_nothing()
+    {
+        await using var rig = await StartAsync(Catalog(compose: Short), caddy: true);
+        Assert.Equal("not_installed", (await rig.Desk.ConnectAsync(rig.Person, null, Connect(), default)).Error!.Code);
+        await KeepAsync(rig, App);                                                         // a kept row, no container on the machine: a leftover
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(default);
+        Assert.Equal("not_installed", (await rig.Desk.ConnectAsync(rig.Person, null, Connect(), default)).Error!.Code);
+        Assert.Null(rig.Desk.Running);
+        Assert.Empty(rig.Engine.Files);
+        Assert.DoesNotContain(rig.Compose.Commands(), c => c == "up");
+    }
+
+    [Theory]
+    [InlineData("docker-app")]
+    [InlineData("caddy")]
+    public async Task A_connect_of_the_app_itself_or_of_caddy_is_protected(string name)
+    {
+        await using var rig = await StartAsync(Catalog(compose: Short), caddy: true);
+        Assert.Equal("protected", (await rig.Desk.ConnectAsync(rig.Person, null, Connect(name), default)).Error!.Code);
+        Assert.Equal("protected", (await rig.DoorAsync<DoorStartInstall, DoorStartInput, InstallStarted>(new DoorStartInput(name, null, "home", false, Link(), false, true))).Error!.Code);
+        Assert.Null(rig.Desk.Running);
+    }
+
+    [Fact]
+    public async Task A_system_app_may_be_connected()
+    {
+        await using var rig = await RunningAppAsync(address: false, Catalog(compose: Short).Replace("\"versions\"", "\"system\":true,\"versions\"", StringComparison.Ordinal));
+        var (id, error) = await rig.Desk.ConnectAsync(rig.Person, null, Connect(), default);
+        Assert.Null(error);
+        Assert.Equal("ok", (await rig.DoneAsync(id!)).Outcome);
+    }
+
+    [Fact]
+    public async Task A_connect_with_a_reinstall_or_without_a_valid_link_is_refused_and_makes_nothing()
+    {
+        await using var rig = await RunningAppAsync(address: false);
+        var calls = rig.Compose.Calls().Count;
+        Assert.Equal("invalid", (await rig.Desk.ConnectAsync(rig.Person, null, Connect(replace: true), default)).Error!.Code);
+        Assert.Equal("invalid", (await rig.DoorAsync<DoorStartInstall, DoorStartInput, InstallStarted>(new DoorStartInput(App, null, "home", false, Link(), true, true))).Error!.Code);
+        Assert.Equal("invalid_link", (await rig.Desk.ConnectAsync(rig.Person, null, new InstallRequest(App, null, "home", false, false), default)).Error!.Code);
+        Assert.Equal("invalid_link", (await rig.DoorAsync<DoorStartInstall, DoorStartInput, InstallStarted>(new DoorStartInput(App, null, "home", false, null, false, true))).Error!.Code);
+        Assert.Equal("invalid_link", (await rig.Desk.ConnectAsync(rig.Person, null, Connect(link: Link(code: "jos_inst_short")), default)).Error!.Code);
+        Assert.Null(rig.Desk.Running);
+        Assert.Equal(calls, rig.Compose.Calls().Count);
+        Assert.False(rig.Engine.Files.ContainsKey(App + "_data/install.json"));
+    }
+
+    [Fact]
+    public async Task The_door_passes_connect_through()
+    {
+        await using var rig = await RunningAppAsync(address: false);
+        var started = await rig.DoorAsync<DoorStartInstall, DoorStartInput, InstallStarted>(new DoorStartInput(App, null, "home", false, Link(), false, true));
+        Assert.True(started.Ok);
+        var view = await rig.DoneAsync(started.Value!.Id);
+        Assert.Equal("connect", view.Kind);
+        Assert.Equal("ok", view.Outcome);
+    }
 }

@@ -49,7 +49,7 @@ internal static class InstallBodies
     private static ListRow Step(StepView s, string kind)
     {
         var icon = s.Key switch { "catalog" => "list", "database" => "database", "stack" => "file", "check" => "shield", "start" => "bolt", "address" => "globe", "link" => "key", "stop" => "power", "keep" => "lock", "copy" => "copy", _ => "trash" };
-        var (badge, tone) = s.State switch { StepState.Done => ("act.state.done", "ok"), StepState.Run => ("act.state.run", "wait"), StepState.Failed => ("act.state.failed", "danger"), _ => ("act.state.wait", "no") };
+        var (badge, tone) = s.State switch { StepState.Done => ("act.state.done", "ok"), StepState.Skipped => ("act.state.skipped", "no"), StepState.Run => ("act.state.run", "wait"), StepState.Failed => ("act.state.failed", "danger"), _ => ("act.state.wait", "no") };
         IComponent sub = s.State == StepState.Failed && s.Detail.Length > 0 ? new T(InstallRules.ErrKey(s.Detail))
             : s.Detail.Length > 0 ? new Text(s.Detail)
             : new T("install.step." + kind + "." + s.Key + (s.State == StepState.Wait ? ".wait" : ".sub"));
@@ -59,7 +59,7 @@ internal static class InstallBodies
     /// <summary>The body of the page of a job: its steps and bar while it runs (with the question it waits for as a link to its own page), its result and what it left when it is over.</summary>
     public static IComponent Job(InstallView v, bool canWrite)
     {
-        var kind = v.Kind is "uninstall" or "take_over" ? v.Kind : v.Foreign ? "foreign" : "catalog";
+        var kind = v.Kind is "uninstall" or "take_over" or "connect" ? v.Kind : v.Foreign ? "foreign" : "catalog";
         var body = new Sequence();
         var steps = new Card(null, new RowList(v.Steps.Where(s => v.Done ? s.State != StepState.Wait : true).Select(s => Step(s, kind))));
         if (!v.Done)

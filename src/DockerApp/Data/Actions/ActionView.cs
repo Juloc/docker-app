@@ -1,7 +1,7 @@
 namespace DockerApp.Actions;
 
 /// <summary>How far a step of an action has come.</summary>
-public enum StepState { Wait, Run, Done, Failed }
+public enum StepState { Wait, Run, Done, Failed, Skipped }
 
 /// <summary>One step of an action ("stop", "start" or "health"), its state, and the names of the containers it has reached so far (data, written as text).</summary>
 public sealed record StepView(string Key, StepState State, string Detail);

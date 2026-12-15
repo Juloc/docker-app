@@ -15,6 +15,7 @@ public static partial class InstallRules
     public static readonly string[] CatalogSteps = ["catalog", "database", "stack", "check", "start", "address"];
     public static readonly string[] ReinstallSteps = ["catalog", "stack", "start", "address"];
     public static readonly string[] ForeignSteps = ["stack", "check", "start"];
+    public static readonly string[] ConnectSteps = ["link", "restart", "address"];
     public static readonly string[] UninstallSteps = ["address", "stop", "forget"];
 
     /// <summary>The codes a page of an install may show as a reason: each has a text <c>err.&lt;code&gt;</c>. Any other word (a refusal of Caddy in its own words) is shown as <c>install_failed</c>: a text key that does not exist would stop the page.</summary>
@@ -191,6 +192,7 @@ public static partial class InstallRules
     /// <summary>The steps of a job, all waiting. An install that carries a link to the hub has one more, <c>link</c>, before the start; a reinstall has its own short list.</summary>
     public static IReadOnlyList<StepView> NewSteps(string kind, bool foreign, bool link = false, bool replace = false)
     {
+        if (kind == "connect") return [.. ConnectSteps.Select(k => new StepView(k, StepState.Wait, ""))];
         var keys = kind == "take_over" ? TakeIntoStoreRules.Steps : kind == "uninstall" ? UninstallSteps : foreign ? ForeignSteps : replace ? ReinstallSteps : CatalogSteps;
         if (link) keys = [.. keys.TakeWhile(k => k != "start"), LinkStep, .. keys.SkipWhile(k => k != "start")];
         return [.. keys.Select(k => new StepView(k, StepState.Wait, ""))];
