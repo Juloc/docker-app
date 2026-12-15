@@ -187,7 +187,7 @@ public sealed class NetworkNewPage(CreateNetwork create) : Page
 
 /// <summary>Deletes a network: a small post from the page of the network or the list, no question (decision 165; nothing but the network is lost, and the service refuses one of Docker's own, one with a container on it and the core's, with its reason). The address only leads to the network.</summary>
 [Page("/networks/{name}/remove", "docker.write", MaxBody = 4096)]
-public sealed class NetworkRemovePage(RemoveNetwork remove) : Page
+public sealed class NetworkRemovePage(RemoveNetwork remove, ActionRunner runner) : Page
 {
     private string _name = "";
 
@@ -201,7 +201,7 @@ public sealed class NetworkRemovePage(RemoveNetwork remove) : Page
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var result = await c.Run(remove, new NetworkName(c.Route("name") ?? ""));
-        return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
+        return result.Ok ? await Stay.Came(c, runner, form, "/networks", result.Value.Id) : Answers.Failed(result.Error!);
     }
 
     public override void Define(PageBody page) => ActionFailed.Define(page, _name, NetworkTable.Path(_name), Form.Problem);

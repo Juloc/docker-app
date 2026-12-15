@@ -203,7 +203,7 @@ public class ImageCleanupTests
 
         var done = await kit.Client.SendAsync(kit.Post("/images/" + Hex(FakeEngine.UnusedId) + "/remove", owner.Token), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, done.StatusCode);
-        Assert.Equal("ok", (await WaitAsync(kit, done.Headers.Location!.OriginalString["/actions/".Length..])).Outcome);
+        Assert.Equal("ok", (await WaitAsync(kit, Jobs.IdOf(done))).Outcome);
         Assert.False(engine.HasImage(FakeEngine.UnusedId));
 
         var reader = await kit.AddPersonAsync("Test Reader", "member");
@@ -318,7 +318,7 @@ public class ImageCleanupTests
         await LookAsync(kit);
         var response = await kit.Client.SendAsync(kit.Post("/cleanup", owner.Token, ("g", "images"), ("g", "containers")), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
-        var job = await WaitAsync(kit, response.Headers.Location!.OriginalString["/actions/".Length..]);
+        var job = await WaitAsync(kit, Jobs.IdOf(response));
         Assert.Equal("ok", job.Outcome);
         Assert.False(engine.HasImage(FakeEngine.UnusedId));
         Assert.False(engine.HasContainer("shop-api-1"));                                         // shop is not kept by the app, so its container is a loose one
@@ -502,7 +502,7 @@ public class ImageCleanupTests
         engine.Clear();
         var post = await kit.Client.SendAsync(kit.Post("/volumes/orphan/copy", owner.Token), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, post.StatusCode);
-        var job = await WaitAsync(kit, post.Headers.Location!.OriginalString["/actions/".Length..]);
+        var job = await WaitAsync(kit, Jobs.IdOf(post));
         Assert.Equal("ok", job.Outcome);
         Assert.NotNull(job.CopyId);
         Assert.True(engine.HasVolume("orphan"));

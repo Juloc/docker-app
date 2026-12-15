@@ -23,7 +23,7 @@ public sealed class DatabasesPage(ReadDatabases read) : Page
         new("db.col.statement", static (ref Html h, DatabaseRow r) => h.Text(r.Statement ?? "–")) { From = ColumnFrom.L, PhoneHide = true, End = true },
     ];
 
-    private static readonly TableMenu<DatabaseRow> Menu = new(static r => RowIds.Of(Path(r)), MenuItem.Link("db.limit", "/go/" + TableMenu<DatabaseRow>.IdMark + "/limit-db", Ic.Sliders), MenuItem.Separator(), MenuItem.Link("db.remove", "/go/" + TableMenu<DatabaseRow>.IdMark + "/remove-db", Ic.Trash, danger: true));
+    private static readonly TableMenu<DatabaseRow> Menu = new(static r => RowIds.Of(Path(r)), MenuItem.Link("db.limit", "/go/" + TableMenu<DatabaseRow>.IdMark + "/limit-db", Ic.Sliders), MenuItem.Separator(), MenuItem.Link("db.remove", "/go/" + TableMenu<DatabaseRow>.IdMark + "/remove-db", Ic.Trash, danger: true, dialog: true));
 
     private static string ErrorKey(string code) => code switch { "unreachable" => "db.err.unreachable", "refused" => "db.err.refused", "setting" => "db.err.setting", _ => "db.err.not_read" };
 
@@ -48,7 +48,7 @@ public sealed class DatabasesPage(ReadDatabases read) : Page
             ("db.col.connections", new Text(r.Connections + " / " + (r.ConnectionLimit < 0 ? "∞" : r.ConnectionLimit.ToString(System.Globalization.CultureInfo.InvariantCulture)))),
             ("db.col.statement", new Text(r.Statement ?? "–")),
         };
-        return new SidePanel("/databases", new FactList(facts)) { Title = r.App, Foot = canWrite ? Explorer.PanelFoot(new LinkButton("/databases/" + r.App + "/limit", "db.limit", ButtonKind.Quiet) { IconName = Ic.Sliders }, new LinkButton("/databases/" + r.App + "/remove", "db.remove", ButtonKind.QuietDanger) { IconName = Ic.Trash }) : null };
+        return new SidePanel("/databases", new FactList(facts)) { Title = r.App, Foot = canWrite ? Explorer.PanelFoot(new LinkButton("/databases/" + r.App + "/limit", "db.limit", ButtonKind.Quiet) { IconName = Ic.Sliders }, new LinkButton("/databases/" + r.App + "/remove", "db.remove", ButtonKind.QuietDanger) { Dialog = true, IconName = Ic.Trash }) : null };
     }
 
     public override void Define(PageBody page)
@@ -180,8 +180,8 @@ public sealed class DatabaseLimitPage(ReadDatabaseLimit read, SetDatabaseLimit s
     }
 }
 
-/// <summary>Removes an app's databases and user: the app's id typed again, a step with a step-up, refused while a container of the app still runs.</summary>
-[Page("/databases/{app}/remove", "docker.write", MaxBody = 4096, KeepOnStepUp = ["typed"])]
+/// <summary>Removes an app's databases and user: one short dialog over the page (decision 165; it is deleted for good), a step with a step-up, refused while a container of the app still runs.</summary>
+[Page("/databases/{app}/remove", "docker.write", MaxBody = 4096)]
 public sealed class DatabaseRemovePage(ReadDatabases read, RemoveDatabase remove) : Page
 {
     private string _app = "";
@@ -198,18 +198,13 @@ public sealed class DatabaseRemovePage(ReadDatabases read, RemoveDatabase remove
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(remove, new RemoveDatabaseInput(c.Route("app") ?? "", form.Get("typed")));
+        var result = await c.Run(remove, new RemoveDatabaseInput(c.Route("app") ?? ""));
         return result.Ok ? PageResult.Redirect("/databases", "db.removed") : Failed(result.Error!);
     }
 
     public override void Define(PageBody page)
     {
-        page.Title("db.remove_title").Back("/databases").Layout("narrow stack");
-        page.Add(new Card(null,
-            new ProblemNotice(Form.Problem),
-            new Notice("danger", new TWith("db.remove_text", "database", _row is { Database.Length: > 0 } ? _row.Database : _row?.Role ?? _app)),
-            new Form("/databases/" + _app + "/remove",
-                new FormControl("typed", "db.typed", Form, maxLength: 32, start: "").Required().Hint("db.typed_hint").Hints("off").Raw()) { Id = "db-remove" }));
-        page.Add(new ActionBar(null, null, new LinkButton("/databases", "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("db.remove", ButtonKind.Danger) { FormId = "db-remove", IconName = Ic.Trash }) { Pill = true });
+        var name = _row is { Database.Length: > 0 } ? _row.Database : _row?.Role ?? _app;
+        page.TitleOf(_app).AddDialog(new ConfirmDialog("db.remove_title", [new ProblemNotice(Form.Problem), new Notice("danger", new TWith("db.remove_text", "database", name))], "db.remove", "/databases/" + _app + "/remove", "/databases", danger: true, icon: Ic.Trash));
     }
 }

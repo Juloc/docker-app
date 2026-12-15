@@ -50,7 +50,7 @@ public sealed class MakeDatabase(SharedDb shared, DatabaseSnapshot snapshot, Aud
     }
 }
 
-public sealed record RemoveDatabaseInput(string App, string Typed);
+public sealed record RemoveDatabaseInput(string App);
 
 /// <summary>
 /// Removes an app's databases and its user. The person types the app's id again; it is refused while a container of that app still runs, and for anything the installer did not make (the core's databases are out of its reach).
@@ -65,7 +65,6 @@ public sealed class RemoveDatabase(SharedDb shared, DatabaseSnapshot snapshot, M
     {
         var v = new Validator();
         if (!DbNames.ValidId(input.App ?? "")) v.Fail("app", Validator.NotValid);
-        else if (!string.Equals(input.Typed?.Trim(), input.App, StringComparison.Ordinal)) v.Fail("typed", Validator.NotValid);
         return v.Error;
     }
 

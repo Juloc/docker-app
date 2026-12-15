@@ -65,7 +65,7 @@ public class NetworkTests
     private static async Task<string> WaitJobAsync(AppKit kit, HttpResponseMessage posted)
     {
         Assert.Equal(HttpStatusCode.SeeOther, posted.StatusCode);
-        var id = posted.Headers.Location!.OriginalString.Split('/')[^1];
+        var id = Jobs.IdOf(posted);
         var runner = kit.App.Services.GetRequiredService<ActionRunner>();
         for (var i = 0; i < 200; i++)
         {

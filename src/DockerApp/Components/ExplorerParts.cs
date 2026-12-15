@@ -35,7 +35,7 @@ public static class RowIds
 /// </summary>
 [Page("/go/{id}/{what}", "docker.read", MaxBody = 4096)]
 public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot machine, DockerApp.Images.PullImage pullImage, DockerApp.Images.RemoveImage removeImage, DockerApp.Networks.RemoveNetwork removeNetwork,
-    DockerApp.Copies.CopyVolume copyVolume, DockerApp.Versions.RestoreStackVersion restoreVersion, DockerApp.Updates.StartUpdates startUpdates) : Page
+    DockerApp.Copies.CopyVolume copyVolume, DockerApp.Versions.RestoreStackVersion restoreVersion, DockerApp.Updates.StartUpdates startUpdates, ActionRunner runner) : Page
 {
     private static readonly Dictionary<string, string> Ends = new()
     {
@@ -80,23 +80,23 @@ public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot 
             var scope = parts[0] == "containers" ? "container" : "project";
             if (what is "unpause" or "pause" && scope != "container") return PageResult.From(Error.NotFound());
             var started = await c.Run(start, new DockerApp.Actions.StartActionInput(scope, what, parts[1]));
-            return started.Ok ? PageResult.Redirect("/actions/" + started.Value.Id) : PageResult.From(started.Error!);
+            return started.Ok ? await Stay.Came(c, runner, form, "/" + parts[0], started.Value.Id) : PageResult.From(started.Error!);
         }
         if (parts.Length == 2 && parts[0] == "images" && what is "pull" or "remove")
         {
             var input = new DockerApp.Images.ImageIdInput(parts[1]);
             var done = what == "pull" ? await c.Run(pullImage, input) : await c.Run(removeImage, input);
-            return done.Ok ? PageResult.Redirect("/actions/" + done.Value.Id) : PageResult.From(done.Error!);
+            return done.Ok ? await Stay.Came(c, runner, form, "/" + parts[0], done.Value.Id) : PageResult.From(done.Error!);
         }
         if (parts.Length == 2 && parts[0] == "networks" && what == "remove")
         {
             var done = await c.Run(removeNetwork, new DockerApp.Networks.NetworkName(parts[1]));
-            return done.Ok ? PageResult.Redirect("/actions/" + done.Value.Id) : PageResult.From(done.Error!);
+            return done.Ok ? await Stay.Came(c, runner, form, "/" + parts[0], done.Value.Id) : PageResult.From(done.Error!);
         }
         if (parts.Length == 2 && parts[0] == "volumes" && what == "copy")
         {
             var done = await c.Run(copyVolume, new DockerApp.Copies.VolumeName(parts[1]));
-            return done.Ok ? PageResult.Redirect("/actions/" + done.Value.Job) : PageResult.From(done.Error!);
+            return done.Ok ? await Stay.Came(c, runner, form, "/volumes", done.Value.Job) : PageResult.From(done.Error!);
         }
         if (parts.Length == 2 && parts[0] == "stacks" && what == "run")
         {

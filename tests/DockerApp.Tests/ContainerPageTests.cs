@@ -285,18 +285,18 @@ public partial class ContainerPageTests
         // the button is the confirmation (base decisions 465, 466): a post of a restart to the page itself starts it at once, no question
         var direct = await kit.Client.SendAsync(kit.Post("/containers/demo-web-1", owner.Token, ("do", "restart")), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, direct.StatusCode);
-        Assert.StartsWith("/actions/", direct.Headers.Location!.OriginalString);
+        Assert.NotEmpty(Jobs.IdOf(direct));
         var first = kit.App.Services.GetRequiredService<ActionRunner>();
-        var firstId = direct.Headers.Location.OriginalString["/actions/".Length..];
+        var firstId = Jobs.IdOf(direct);
         for (var i = 0; i < 100 && first.Find(firstId) is not { Done: true }; i++) await Task.Delay(50, TestContext.Current.CancellationToken);
         Assert.NotEqual(HttpStatusCode.SeeOther, (await kit.Client.SendAsync(kit.Post("/containers/demo-web-1", owner.Token, ("do", "kill")), TestContext.Current.CancellationToken)).StatusCode);   // only the verbs of the buttons
 
         // a stop is one click as well, without a proof of the person (decisions 52, 53, 67, 165)
         var done = await kit.Client.SendAsync(kit.Post("/containers/demo-web-1", owner.Token, ("do", "stop")), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, done.StatusCode);
-        Assert.StartsWith("/actions/", done.Headers.Location!.OriginalString);
+        Assert.NotEmpty(Jobs.IdOf(done));
         var runner = kit.App.Services.GetRequiredService<ActionRunner>();
-        var id = done.Headers.Location.OriginalString["/actions/".Length..];
+        var id = Jobs.IdOf(done);
         for (var i = 0; i < 100 && runner.Find(id) is not { Done: true }; i++) await Task.Delay(50, TestContext.Current.CancellationToken);
         Assert.Equal("ok", runner.Find(id)!.Outcome);
         Assert.Contains("POST /v1.47/containers/" + FakeEngine.ContainerId(1) + "/stop?t=10", engine.Writes());
@@ -306,7 +306,7 @@ public partial class ContainerPageTests
         await LookAsync(kit);
         var start = await kit.Client.SendAsync(kit.Post("/containers/demo-web-1", owner.Token, ("do", "start")), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, start.StatusCode);
-        Assert.StartsWith("/actions/", start.Headers.Location!.OriginalString);
+        Assert.NotEmpty(Jobs.IdOf(start));
 
         // a person who may only read cannot act
         var reader = await kit.AddPersonAsync("Test Reader", "member");
@@ -325,7 +325,7 @@ public partial class ContainerPageTests
         Assert.Equal("/containers/demo-web-1", go.Headers.Location!.OriginalString);                // a get only leads to the page; the menu posts the restart
         var restarted = await kit.Client.SendAsync(kit.Post("/go/" + id + "/restart", owner.Token), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, restarted.StatusCode);
-        Assert.StartsWith("/actions/", restarted.Headers.Location!.OriginalString);
+        Assert.NotEmpty(Jobs.IdOf(restarted));
         Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get("/go/" + id + "/sh", owner.Token), TestContext.Current.CancellationToken)).StatusCode);   // only the words of the table
         Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get("/go/" + Guid.NewGuid() + "/page", owner.Token), TestContext.Current.CancellationToken)).StatusCode);   // an id nobody wrote
         // the ticked rows start their batch at once (decision 165); only the removal of containers asks first

@@ -392,8 +392,8 @@ public class CopyTests
         // box ticked: a job with a copy
         var done = await kit.Client.SendAsync(kit.Post("/volumes/orphan/confirm/delete", owner.Token, ("copy", "1")), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, done.StatusCode);
-        var job = done.Headers.Location!.OriginalString;
-        Assert.StartsWith("/actions/", job);
+        var job = "/actions/" + Jobs.IdOf(done);                                                // the person stays on the volumes (a note with the job's link)
+        Assert.Equal("/volumes", done.Headers.Location!.OriginalString);
         Assert.Equal("ok", (await WaitAsync(kit, job["/actions/".Length..])).Outcome);
         Assert.Single(engine.Made);
         var page = await kit.Client.SendAsync(kit.Get(job, owner.Token), TestContext.Current.CancellationToken);
@@ -406,14 +406,14 @@ public class CopyTests
         Assert.Equal("/history", back.Headers.Location!.OriginalString);
         var restored = await kit.Client.SendAsync(kit.Post("/copies/" + copy + "/restore", owner.Token), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, restored.StatusCode);
-        Assert.Equal("ok", (await WaitAsync(kit, restored.Headers.Location!.OriginalString["/actions/".Length..])).Outcome);
+        Assert.Equal("ok", (await WaitAsync(kit, Jobs.IdOf(restored))).Outcome);
         Assert.True(engine.HasVolume("orphan"));
 
         // box unticked: no copy
         engine.Clear();
         var helpers = engine.Made.Count;
         var plain = await kit.Client.SendAsync(kit.Post("/volumes/orphan/confirm/delete", owner.Token), TestContext.Current.CancellationToken);
-        Assert.Equal("ok", (await WaitAsync(kit, plain.Headers.Location!.OriginalString["/actions/".Length..])).Outcome);
+        Assert.Equal("ok", (await WaitAsync(kit, Jobs.IdOf(plain))).Outcome);
         Assert.Equal(helpers, engine.Made.Count);
 
         // the container: a running one is refused on its page, a stopped one is removed by the form
@@ -423,7 +423,7 @@ public class CopyTests
         Assert.Equal(HttpStatusCode.OK, removeAsk.StatusCode);
         var removed = await kit.Client.SendAsync(kit.Post("/containers/shop-api-1/confirm/remove", owner.Token), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, removed.StatusCode);
-        Assert.Equal("ok", (await WaitAsync(kit, removed.Headers.Location!.OriginalString["/actions/".Length..])).Outcome);
+        Assert.Equal("ok", (await WaitAsync(kit, Jobs.IdOf(removed))).Outcome);
         Assert.False(engine.HasContainer("shop-api-1"));
 
         // a person who may only read has none of these pages

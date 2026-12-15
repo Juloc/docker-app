@@ -12,7 +12,7 @@ namespace DockerApp.Machine;
 /// a stop, a pause and a restart start at once (decision 165); only removing a container asks (<see cref="ContainerConfirmPage"/>). One service reads the page.
 /// </summary>
 [Page("/containers/{name}", "docker.read", MaxBody = 4096)]
-public sealed class ContainerPage(ReadContainer read, StartAction start, StackHeads heads) : Page
+public sealed class ContainerPage(ReadContainer read, StartAction start, StackHeads heads, ActionRunner runner) : Page
 {
     private ContainerPageView? _view;
     private bool _canWrite;
@@ -41,7 +41,7 @@ public sealed class ContainerPage(ReadContainer read, StartAction start, StackHe
         var verb = form.Get("do");
         if (verb is not ("start" or "stop" or "restart" or "pause" or "unpause")) return Answers.Failed(Error.NotFound());
         var result = await c.Run(start, new StartActionInput("container", verb, name));
-        return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
+        return result.Ok ? await Stay.Came(c, runner, form, "/containers/" + Uri.EscapeDataString(name), result.Value.Id) : Answers.Failed(result.Error!);
     }
 
     private ActionSlot? Slot(RowAct act) => _acts.FirstOrDefault(a => a.Act == act);
@@ -116,7 +116,7 @@ public sealed class ContainerFactsPart(ReadContainer read) : Part
 /// a container of a stack is made again from the stack's file, a loose one is gone for good; a container that runs is not removed (the page says to stop it first and has no button).
 /// </summary>
 [Page("/containers/{name}/confirm/{verb}", "docker.write", MaxBody = 4096)]
-public sealed class ContainerConfirmPage(ReadContainer read, RemoveContainer remove) : Page
+public sealed class ContainerConfirmPage(ReadContainer read, RemoveContainer remove, ActionRunner runner) : Page
 {
     private string _name = "", _verb = "";
     private ContainerPageView? _view;
@@ -137,7 +137,7 @@ public sealed class ContainerConfirmPage(ReadContainer read, RemoveContainer rem
         if (verb != "remove") return Answers.Failed(Error.NotFound());
         var name = c.Route("name") ?? "";
         var result = await c.Run(remove, new DockerApp.Deploy.ContainerInput(name));
-        return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
+        return result.Ok ? await Stay.Came(c, runner, form, "/containers", result.Value.Id) : Answers.Failed(result.Error!);
     }
 
     public override void Define(PageBody page)

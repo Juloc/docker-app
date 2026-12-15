@@ -31,7 +31,7 @@ public sealed class CopyCheck(int days, long size) : IComponent
 /// A volume that a container uses, or that belongs to the core, shows why it cannot be deleted and has no button. The answer starts the job (the copy, then the deletion) and leads to its page.
 /// </summary>
 [Page("/volumes/{name}/confirm/delete", "docker.write", MaxBody = 4096)]
-public sealed class VolumeDeleteConfirmPage(ReadVolumeAsk read, DeleteVolumeByPerson delete) : Page
+public sealed class VolumeDeleteConfirmPage(ReadVolumeAsk read, DeleteVolumeByPerson delete, ActionRunner runner) : Page
 {
     private string _name = "";
     private VolumeAsk? _ask;
@@ -47,7 +47,7 @@ public sealed class VolumeDeleteConfirmPage(ReadVolumeAsk read, DeleteVolumeByPe
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var result = await c.Run(delete, new DeleteVolumeInput(c.Route("name") ?? "", form.Get("copy") == "1"));
-        return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Job) : Answers.Failed(result.Error!);
+        return result.Ok ? await Stay.Came(c, runner, form, "/volumes", result.Value.Job) : Answers.Failed(result.Error!);
     }
 
     public override void Define(PageBody page)
@@ -81,7 +81,7 @@ public sealed class VolumeDeleteConfirmPage(ReadVolumeAsk read, DeleteVolumeByPe
 /// The address only leads to the history; the answer is the job's page.
 /// </summary>
 [Page("/copies/{id}/restore", "docker.write", MaxBody = 4096)]
-public sealed class CopyRestorePage(RestoreVolumeCopy restore) : Page
+public sealed class CopyRestorePage(RestoreVolumeCopy restore, ActionRunner runner) : Page
 {
     private static Guid IdOf(PageContext c) => Guid.TryParse(c.Route("id"), out var id) ? id : Guid.Empty;
 
@@ -94,7 +94,7 @@ public sealed class CopyRestorePage(RestoreVolumeCopy restore) : Page
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var result = await c.Run(restore, IdOf(c));
-        return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Job) : Answers.Failed(result.Error!);
+        return result.Ok ? await Stay.Came(c, runner, form, "/history", result.Value.Job) : Answers.Failed(result.Error!);
     }
 
     public override void Define(PageBody page) => ActionFailed.Define(page, "restore", "/history", Form.Problem);
@@ -102,7 +102,7 @@ public sealed class CopyRestorePage(RestoreVolumeCopy restore) : Page
 
 /// <summary>Makes a copy of a volume (slice 3b, decision 70, 165): a small post from the row, the panel or the menu, no question (nothing is removed). The service says when there is no room or no backup folder. The address only leads to the volume list; the answer is the job's page.</summary>
 [Page("/volumes/{name}/copy", "docker.write", MaxBody = 4096)]
-public sealed class VolumeCopyPage(CopyVolume copy) : Page
+public sealed class VolumeCopyPage(CopyVolume copy, ActionRunner runner) : Page
 {
     private string _name = "";
 
@@ -116,7 +116,7 @@ public sealed class VolumeCopyPage(CopyVolume copy) : Page
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var result = await c.Run(copy, new VolumeName(c.Route("name") ?? ""));
-        return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Job) : Answers.Failed(result.Error!);
+        return result.Ok ? await Stay.Came(c, runner, form, "/volumes", result.Value.Job) : Answers.Failed(result.Error!);
     }
 
     public override void Define(PageBody page) => ActionFailed.Define(page, _name, "/volumes", Form.Problem);

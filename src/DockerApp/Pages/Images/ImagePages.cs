@@ -11,7 +11,7 @@ namespace DockerApp.Images;
 /// to the list; the answer is the job's page (the steps of a pull or a removal are worth following).
 /// </summary>
 [Page("/images/{id}/{verb}", "docker.write", MaxBody = 4096)]
-public sealed class ImageActionPage(PullImage pull, RemoveImage remove) : Page
+public sealed class ImageActionPage(PullImage pull, RemoveImage remove, ActionRunner runner) : Page
 {
     private string _id = "";
 
@@ -32,7 +32,7 @@ public sealed class ImageActionPage(PullImage pull, RemoveImage remove) : Page
             "remove" => await c.Run(remove, input),
             _ => Error.NotFound(),
         };
-        return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Id) : Answers.Failed(result.Error!);
+        return result.Ok ? await Stay.Came(c, runner, form, "/images", result.Value.Id) : Answers.Failed(result.Error!);
     }
 
     public override void Define(PageBody page) => ActionFailed.Define(page, _id.Length > 12 ? _id[..12] : _id, "/images", Form.Problem);
