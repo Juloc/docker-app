@@ -74,6 +74,7 @@ public sealed partial class InstallConfirmPage(ReadInstallPlan read, StartInstal
         var p = _plan!;
         page.TitleOf(p.App.Label).Sub("install.confirm_sub").Back("/install");
         page.Add(new ProblemNotice(Form.Problem));
+        if (p.App.Leftover == true) page.Add(new Notice("info", new T("install.leftover")));
         var facts = new ValuesBox(
             new ValueLine(new T("install.col.version"), InstallBodies.Version(p.App)),
             new ValueLine(new T("install.col.needs"), new T(p.App.Database ? "install.needs.db" : "install.needs.none")),

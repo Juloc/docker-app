@@ -319,13 +319,34 @@ public sealed partial class DeployDesk
         StackRow? row;
         await using (var tx = await Base.Data.SqlTx.BeginAsync(db, ct)) row = await stacks.FindAsync(tx, stack, ct);
         if (row is null) return Error.NotFound();
+        return await DropKeptAsync(actor, address, row, confirmed, null, ct);
+    }
+
+    /// <summary>
+    /// A person's install of an app whose kept row has no container left (a leftover) takes the row's place: the same drop as a forget (<see cref="DropKeptAsync"/>), but for the app itself and for any core or protected stack
+    /// it is refused outright (<c>self_stop</c>, <c>protected</c>), whatever is confirmed. Nothing of the volumes is touched. A row that is gone already is not an error.
+    /// </summary>
+    public async Task<Result<StackDone>> ReplaceLeftoverAsync(Actor actor, string? address, string stack, bool dryRun, CancellationToken ct)
+    {
+        if (!StackNames.IsValid(stack)) return Error.Invalid("invalid", "That is not a stack name.");
+        StackRow? row;
+        await using (var tx = await Base.Data.SqlTx.BeginAsync(db, ct)) row = await stacks.FindAsync(tx, stack, ct);
+        if (row is null) return new StackDone(stack, "forget", StackReach.Kept, 0);
+        return await DropKeptAsync(actor, address, row, true, "replaced by an install", ct, dryRun, installing: true);
+    }
+
+    private async Task<Result<StackDone>> DropKeptAsync(Actor actor, string? address, StackRow row, bool confirmed, string? replacedBy, CancellationToken ct, bool dryRun = false, bool installing = false)
+    {
+        var stack = row.Name;
         if (await docker.OwnNamesAsync(ct) is not { } own) return GuardError("self_unknown");
         var standing = own.Contains(stack) ? Standing.Self : Guard.StandingOfStack(Protected, stack);
         if (standing == Standing.Other && row.Kind == "core") standing = Standing.Core;
+        if (installing && standing != Standing.Other) return GuardError(standing == Standing.Self ? "self_stop" : "protected");
         if (Guard.Refusal(standing, "forget", new Asker(true, confirmed)) is { } code) return GuardError(code);
         var projects = await docker.ProjectsAsync(ct);
         if (!projects.Ok) return Error.Conflict("deploy_failed", "Docker cannot be asked now.");
         if (projects.Value!.Any(p => p.Name == stack && p.Containers.Count > 0)) return Error.Conflict("has_containers", "This stack still has containers: take it down first.");
+        if (dryRun) return new StackDone(stack, "forget", StackReach.Kept, 0);
         if (!await _one.WaitAsync(0, CancellationToken.None)) return Error.Conflict("deploy_busy", "Another deploy is running.");
         try
         {
@@ -333,7 +354,7 @@ public sealed partial class DeployDesk
             if (!await NoteAsync(actor.Id, address, StartEvent, "forget_stack " + stack)) return Error.Conflict("deploy_audit", "The note of this deploy could not be written, so it did not start.");
             await InTxAsync(async tx =>
             {
-                await history.AddAsync(tx, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack.forget", stack, row.CurrentVersion is { } v ? "version " + v : null, "ok"), CancellationToken.None);
+                await history.AddAsync(tx, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack.forget", stack, replacedBy is not null ? replacedBy : row.CurrentVersion is { } v ? "version " + v : null, "ok"), CancellationToken.None);
                 await stacks.DeleteAsync(tx, row.Id, CancellationToken.None);
             });
             try { files.Remove(stack); }

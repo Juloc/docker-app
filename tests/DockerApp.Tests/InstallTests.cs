@@ -1107,4 +1107,78 @@ public class InstallTests(SharedServer server)
         Assert.Contains("TOKEN=" + ForeignRules.Hidden, stripped);
         Assert.Contains("80:80", stripped);
     }
+
+    // ---- a leftover: a kept row without any container (decision 162)
+
+    private async Task KeepAsync(Rig rig, string name, string kind = "foreign")
+    {
+        var stacks = rig.Kit.App.Services.GetRequiredService<StackStore>();
+        await using var tx = await SqlTx.BeginAsync(rig.Db, default);
+        var id = await stacks.CreateAsync(tx, new NewStack(name, kind, null, null), default);
+        await stacks.AddVersionAsync(tx, id, new NewVersion("services:\n  web:\n    image: x\n", "", "adopted", "person", "x"), default);
+        await tx.CommitAsync(default);
+    }
+
+    private async Task<CatalogApp> DoorAppAsync(Rig rig) => (await rig.DoorAsync<DoorListApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App);
+
+    private static readonly System.Text.Json.JsonSerializerOptions Omit = new(System.Text.Json.JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+
+    [Fact]
+    public async Task A_kept_row_without_containers_is_listed_as_a_leftover_and_not_installed_but_only_when_the_machine_was_read()
+    {
+        await using var rig = await StartAsync(Catalog());
+        await KeepAsync(rig, App);
+        var machine = rig.Kit.App.Services.GetRequiredService<MachineSnapshot>();
+        typeof(MachineSnapshot).GetField("_current", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(machine, MachineView.NotRead);
+        var unread = await DoorAppAsync(rig);                                          // the machine was not read: nothing is guessed
+        Assert.True(unread.Installed);
+        Assert.Null(unread.Leftover);
+        await machine.RefreshAsync(default);
+        var left = await DoorAppAsync(rig);
+        Assert.False(left.Installed);
+        Assert.True(left.Leftover);
+        Assert.Null(left.Blocked);
+        Assert.Contains("\"leftover\":true", System.Text.Json.JsonSerializer.Serialize(left, Omit));
+        rig.Engine.AddProject(App, "web", "exited");                                    // a stopped container is still a container
+        await machine.RefreshAsync(default);
+        var kept = await DoorAppAsync(rig);
+        Assert.True(kept.Installed);
+        Assert.DoesNotContain("leftover", System.Text.Json.JsonSerializer.Serialize(kept, Omit));
+    }
+
+    [Fact]
+    public async Task A_persons_install_over_a_leftover_replaces_the_row_and_a_tool_or_the_app_itself_or_live_containers_keep_exists()
+    {
+        await using var rig = await StartAsync(Catalog());
+        Runs(rig, App, ImageRef);
+        await KeepAsync(rig, App);
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(default);
+        rig.Engine.AddVolume(App + "_data");
+        // a tool's install (not a person) is refused as before
+        Assert.Equal("exists", (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), false, default, byPerson: false)).Error!.Code);
+        // the core and the app itself are refused, the stack stays
+        await KeepAsync(rig, "julos", "core");
+        Assert.NotNull((await rig.Desk.StartAsync(rig.Person, null, new InstallRequest("julos", null, null, null, false), true, default, byPerson: true)).Error);
+        // a person's install replaces it
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default, byPerson: true);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("ok_no_address", view.Outcome);
+        Assert.Equal("family", await rig.ScalarAsync($"select kind from stacks where name = '{App}'"));
+        Assert.Equal("1", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+        Assert.Equal("1", await rig.ScalarAsync($"select count(*) from history where action = 'stack.forget' and stack = '{App}' and target = 'replaced by an install' and result = 'ok'"));
+        Assert.True(rig.Engine.HasVolume(App + "_data"));                              // volumes are never touched
+    }
+
+    [Fact]
+    public async Task An_install_over_a_kept_row_whose_name_shows_containers_in_docker_is_exists()
+    {
+        await using var rig = await StartAsync(Catalog());
+        Runs(rig, App, ImageRef);
+        await KeepAsync(rig, App);
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(default);     // read before the container appears: Docker is asked live
+        rig.Engine.AddProject(App, "web", "running");
+        Assert.Equal("exists", (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default, byPerson: true)).Error!.Code);
+        Assert.Equal("1", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+    }
 }

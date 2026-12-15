@@ -81,9 +81,12 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         var dbOk = shared.Source is not null;
         // a Compose project of the app's name that runs here but is not kept (installed by hand) counts as installed too (decision 105): an install would take over its containers
         var live = machine.Current.Stacks.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
-        bool Has(string app) => installed.Contains(app) || live.Contains(app);
+        // a kept row whose stack has no container on a machine that WAS read is a leftover and counts as not installed; an unread machine guesses nothing
+        var read = machine.Current.At is not null;
+        bool Left(string app) => read && installed.Contains(app) && !live.Contains(app);
+        bool Has(string app) => !Left(app) && (installed.Contains(app) || live.Contains(app));
         return new CatalogList([.. data.Installs.Select(i => new CatalogApp(i.AppId, i.Label, data.InstallVersion(i.AppId, now)?.Version, Has(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
-            InstallRules.Blocker(data, i, Has(i.AppId), dbOk, now), data.IsMarked(i.AppId), i.Summary, i.Symbol, i.HubScopes)).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
+            InstallRules.Blocker(data, i, Has(i.AppId), dbOk, now), data.IsMarked(i.AppId), i.Summary, i.Symbol, i.HubScopes, Left(i.AppId) ? true : null)).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
     }
 
     /// <summary>Caddy's proposal for an app's address with the catalog's defaults for it (decision 79). Without a key for Caddy there is no proposal and no guess: <c>caddy_not_connected</c>.</summary>
@@ -104,7 +107,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     /// Starts an install. Everything that can be refused before anything is made is refused here, with a fixed code: no such app, no version that may run, the stack exists, no shared database server, a name that is not allowed, another job running. The id of
     /// the job comes back; the work goes on in the background. <paramref name="fromBrowser"/> says whether a person's click started it: only then does <c>AllowExceptions</c> count.
     /// </summary>
-    public async Task<(string? Id, Error? Error)> StartAsync(Actor actor, string? client, InstallRequest request, bool fromBrowser, CancellationToken ct)
+    public async Task<(string? Id, Error? Error)> StartAsync(Actor actor, string? client, InstallRequest request, bool fromBrowser, CancellationToken ct, bool byPerson = false)
     {
         var foreign = request.Foreign;
         if (deploy.Refuse(request.App) is { } refused) return (null, refused);
@@ -135,7 +138,16 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             if (present is null) return (null, Error.Conflict("not_installed", "No stack of this app exists, so there is nothing to reinstall."));
             if (present.Kind != "family" || present.CurrentVersion is null) return (null, Error.Conflict("protected", "This stack was not installed from the catalog."));
         }
-        else if (present is not null) return (null, Error.Conflict("exists", "A stack of this name exists already."));
+        else if (present is not null)
+        {
+            // a kept row without any container (a leftover) is replaced by a person's catalog install; every other kept row is "exists" (a tool never replaces one)
+            if (!byPerson || foreign is not null) return (null, Error.Conflict("exists", "A stack of this name exists already."));
+            if (machine.Current.At is null) await machine.RefreshAsync(ct);
+            if (machine.Current.At is null || machine.Current.Stacks.Any(s => s.Name == request.App)) return (null, Error.Conflict("exists", "A stack of this name exists already."));
+            var may = await deploy.ReplaceLeftoverAsync(actor, client, request.App, true, ct);       // Docker is asked live, the guard is the forget's own
+            if (!may.Ok) return (null, may.Error!.Code == "has_containers" ? Error.Conflict("exists", "A stack of this name exists already.") : may.Error);
+            request = request with { TakeLeftover = true };
+        }
         else
         {
             // a Compose project of this name that the app does not keep (installed by hand) would be taken over by the install's "up" (decision 105); an unread machine is read first
@@ -248,6 +260,12 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         long? whole = await jobHistory.BeginAsync(actor, "app.install", app, null);
         try
         {
+            if (job.Request.TakeLeftover)
+            {
+                // the old row without containers goes first, as a forget does it (inside the deploy gate); its volumes stay
+                var dropped = await deploy.ReplaceLeftoverAsync(actor, job.Client, app, false, stop);
+                if (!dropped.Ok) throw new InstallFailure(dropped.Error!.Code == "has_containers" ? "exists" : dropped.Error.Code);
+            }
             string composeText, env;
             CatalogInstall? entry = null;
             string version = "";

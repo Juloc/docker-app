@@ -15,6 +15,7 @@ internal static class InstallBodies
     public static StackTag StateOf(CatalogApp a) =>
         a.Installed ? new("ok", "install.state.installed", "check-circle")
         : a.Blocked is { } why ? new("warn", "install.state.blocked." + why, "alert")
+        : a.Leftover == true ? new("off", "install.state.leftover", "check-circle")
         : new("off", "install.state.available", "check-circle");
 
     /// <summary>The version of a catalog app; a pre-release (<c>X.Y.Z-dev.N</c>) says so.</summary>
