@@ -14,7 +14,13 @@ public sealed partial class DeployDesk
     /// <summary>Brings <paramref name="version"/> up and keeps it as the version that runs when the containers run the images it names. Fixed codes: the check's, <c>deploy_busy</c>, <c>tool_failed</c>, <c>not_running</c>.</summary>
     public async Task<Result<DeployStarted>> UpTakenOverAsync(Actor actor, string? address, string stack, int version, CancellationToken ct)
     {
-        if (!await _one.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None)) return Error.Conflict("deploy_busy", "Another deploy is running.");
+        // waits up to 30 seconds for this stack's lock (a deploy of the same stack, or three running)
+        var until = time.GetUtcNow() + TimeSpan.FromSeconds(30);
+        while (Enter(stack) is { } locked)
+        {
+            if (time.GetUtcNow() >= until) return locked;
+            await Task.Delay(TimeSpan.FromMilliseconds(100), time, CancellationToken.None);
+        }
         try
         {
             StackRow row;
@@ -42,7 +48,7 @@ public sealed partial class DeployDesk
             _ = machine.RefreshAsync(CancellationToken.None);
             return seen ? new DeployStarted("", stack, target.Version, false, []) : Error.Conflict("not_running", "The containers did not run in time.");
         }
-        finally { _one.Release(); }
+        finally { Leave(stack); }
     }
 
     /// <summary>Waits until the stack's health row (when it has one) says the app answers, as the guard looks at it: false when it never does in the first-good time. A stack without a health row is fine at once.</summary>

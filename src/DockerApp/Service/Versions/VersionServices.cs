@@ -147,7 +147,7 @@ public sealed class SaveStackVersion(DeployDesk desk, AdoptDesk adopt, StackStor
                 basis = null;
             }
         }
-        return await desk.SaveAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Compose, null, (c.In.Note ?? "").Trim(), basis, c.In.DumpTaken, c.Caller.Via == Via.Browser, "stack.edit", c.Ct);
+        return await desk.SaveAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Compose, null, (c.In.Note ?? "").Trim(), basis, c.Caller.Via == Via.Browser, "stack.edit", c.Ct);
     }
 }
 
@@ -158,5 +158,5 @@ public sealed class RestoreStackVersion(DeployDesk desk) : Service<RestoreInput,
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(RestoreInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
     protected override async ValueTask<Result<SaveResult>> Run(Call<RestoreInput> c) =>
-        await desk.RestoreAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, c.In.DumpTaken, c.Caller.Via == Via.Browser, c.Ct);
+        await desk.RestoreAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, c.Caller.Via == Via.Browser, c.Ct);
 }

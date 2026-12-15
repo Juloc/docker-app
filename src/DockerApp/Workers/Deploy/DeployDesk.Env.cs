@@ -50,6 +50,6 @@ public sealed partial class DeployDesk
         }
         if (next is null) return Error.Invalid("invalid", "That cannot be written.");
         if (next == basis.Env) return Error.Conflict("env_unchanged", "Nothing changed.");
-        return await SaveAsync(actor, address, stack, basis.Compose, next, EnvNote(input.Op, input.Name), basis.Version, false, byClick, "stack.env", ct);
+        return await SaveAsync(actor, address, stack, basis.Compose, next, EnvNote(input.Op, input.Name), basis.Version, byClick, "stack.env", ct);
     }
 }

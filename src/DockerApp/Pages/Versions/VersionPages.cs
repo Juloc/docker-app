@@ -75,7 +75,7 @@ public sealed class StackVersionRestorePage(ReadStackVersion read, RestoreStackV
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var name = c.Route("name") ?? "";
-        var result = await c.Run(restore, new RestoreInput(name, N(c), form.Get("dump") == "1"));
+        var result = await c.Run(restore, new RestoreInput(name, N(c)));
         if (!result.Ok) return Failed(result.Error!);
         return PageResult.Redirect("/stacks/" + name + "?tab=versions", result.Value.DeployError is not null ? "edit.saved_not_started" : EnvTab.Hint(result.Value));
     }
@@ -84,7 +84,6 @@ public sealed class StackVersionRestorePage(ReadStackVersion read, RestoreStackV
     {
         var n = _view!.Row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var question = new List<IComponent> { new Muted(new TWith("versions.restore.text", "n", n)), new Muted("versions.restore.note") };
-        if (_view.Guarded) question.Add(new FormCheck("dump", "edit.dump_taken", Form));
         page.Title("versions.restore.title").AddDialog(new ConfirmDialog("versions.restore.title", [.. question], "versions.restore", VersionBodies.Address(_name, _view.Row.Version, "/restore"), VersionBodies.Address(_name, _view.Row.Version), danger: false, icon: Ic.Refresh, problem: Form.Problem));
     }
 }

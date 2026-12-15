@@ -39,7 +39,7 @@ public sealed class ForeignAddPage(ReviewForeign review, StartForeign start) : P
 
     private IComponent Result(ForeignReview r)
     {
-        var shown = new EditPreview(r.Compose, 0, r.Refusals, r.Warnings, [], [], [], 0, 0, false, false);
+        var shown = new EditPreview(r.Compose, 0, r.Refusals, r.Warnings, [], [], [], 0, 0, false);
         var panel = new Sequence().Add(VersionBodies.Check(shown, r.Name, false));
         panel.Add(new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("foreign.runs"))).Class("dk-dpanel-h"),
             new El(Tag.Div, r.Services.Count == 0 ? new QuietLine("info", new T("foreign.no_services")) : new El(Tag.Ul, [.. r.Services.Zip(r.Images, (s, i) => (IComponent)new El(Tag.Li, new El(Tag.B, new Text(s)), new Text(" "), new El(Tag.Span, new Text(i)).Class("mono").Class("quiet")))]).Class("mini-list")).Class("dk-pad")).Class("panel"));

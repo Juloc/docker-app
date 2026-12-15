@@ -108,7 +108,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
                 return PageResult.Render();
             case "save":
             {
-                var r = await c.Run(save, new StackSaveInput(_name, form.Get("compose"), form.Get("note").Trim(), basis, form.Get("dump") == "1"));
+                var r = await c.Run(save, new StackSaveInput(_name, form.Get("compose"), form.Get("note").Trim(), basis));
                 if (!r.Ok) { _draft = form.Get("compose"); _forceText = true; return Failed(r.Error!); }
                 if (r.Value.DeployError is null) return PageResult.Redirect("/stacks/" + _name + "?tab=versions", EnvTab.Hint(r.Value));
                 _saved = r.Value;
@@ -182,7 +182,6 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
         if (p.Ok)
         {
             form.Add(new FormControl("note", "adopt.note", Form, maxLength: 500).Hint("edit.note_hint"));
-            if (p.NeedsDump) form.Add(new FormCheck("dump", "edit.dump_taken", Form));
             pill.Add(new Button("edit.save_roll", ButtonKind.Primary) { FormId = "edit-review", IconName = "check", Name = "do", Value = "save" });
         }
         _pill = [.. pill];

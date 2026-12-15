@@ -106,7 +106,7 @@ public sealed partial class DeployDesk
         var by = new Asker(byPerson, byPerson && confirmed);
         var (judged, error) = await JudgeAsync(stack, verb, by, ct);
         if (error is not null) return error;
-        if (!await _one.WaitAsync(0, CancellationToken.None)) return Error.Conflict("deploy_busy", "Another deploy is running.");
+        if (Enter(stack) is { } locked) return locked;
         try
         {
             if (GuardWatches(stack)) return Error.Conflict("deploy_busy", "A guard is watching a deploy.");      // its files and containers are the guard's until it has its result (a down would be "put back" by it)
@@ -121,7 +121,7 @@ public sealed partial class DeployDesk
             _ = machine.RefreshAsync(CancellationToken.None);
             return code == "ok" ? new StackDone(stack, verb, judged.Reach, count) : CallError(code);
         }
-        finally { _one.Release(); }
+        finally { Leave(stack); }
     }
 
     private static Error CallError(string code) => code switch
@@ -211,8 +211,8 @@ public sealed partial class DeployDesk
         var (judged, error) = await JudgeAsync(stack, "update", by, ct);
         if (error is not null) return error;
         if (judged!.Reach != StackReach.InPlace) return Unreachable;
-        if (!await _one.WaitAsync(0, CancellationToken.None)) return Error.Conflict("deploy_busy", "Another deploy is running.");
-        var handed = false;                                  // the job's task releases the gate from then on (decision 159)
+        if (Enter(stack) is { } locked) return locked;
+        var handed = false;                                  // the job's task releases the stack's lock from then on (decision 159)
         try
         {
             if (GuardWatches(stack)) return Error.Conflict("deploy_busy", "A guard is watching a deploy.");
@@ -279,7 +279,7 @@ public sealed partial class DeployDesk
             handed = true;
             return await run;
         }
-        finally { if (!handed) _one.Release(); }
+        finally { if (!handed) Leave(stack); }
     }
 
     /// <summary>Looks at the files of a project where they are: their words as written, then the file as Compose renders it, checked by <see cref="ComposeCheck"/> with the stack's exceptions. Refusals end it with their codes (<c>unsafe_compose</c>).</summary>
@@ -347,7 +347,7 @@ public sealed partial class DeployDesk
         if (!projects.Ok) return Error.Conflict("deploy_failed", "Docker cannot be asked now.");
         if (projects.Value!.Any(p => p.Name == stack && p.Containers.Count > 0)) return Error.Conflict("has_containers", "This stack still has containers: take it down first.");
         if (dryRun) return new StackDone(stack, "forget", StackReach.Kept, 0);
-        if (!await _one.WaitAsync(0, CancellationToken.None)) return Error.Conflict("deploy_busy", "Another deploy is running.");
+        if (Enter(stack) is { } locked) return locked;
         try
         {
             if (GuardWatches(stack)) return Error.Conflict("deploy_busy", "A guard is watching a deploy.");
@@ -363,6 +363,6 @@ public sealed partial class DeployDesk
             _ = machine.RefreshAsync(CancellationToken.None);
             return new StackDone(stack, "forget", StackReach.Kept, 0);
         }
-        finally { _one.Release(); }
+        finally { Leave(stack); }
     }
 }

@@ -26,8 +26,8 @@ public sealed record StackCallInput(string Stack, bool Confirmed = false);
 /// <summary>The input of the tools that take one stack (the way back).</summary>
 public sealed record StackInput(string Stack);
 
-/// <summary>The input of an update: the stack, optionally a version of it (the one that runs when left out), and for a stack with a database that a dump has been taken.</summary>
-public sealed record UpdateInput(string Stack, int? Version = null, bool DumpTaken = false);
+/// <summary>The input of an update: the stack, optionally a version of it (the one that runs when left out). A <c>dump_taken</c> that an old caller still sends is ignored (decision 164).</summary>
+public sealed record UpdateInput(string Stack, int? Version = null);
 
 /// <summary>What an update did, or (guarded) what it started: the job to ask about, the version and the changes.</summary>
 public sealed record DeployStarted(string Job, string Stack, int Version, bool Guarded, IReadOnlyList<ImageChange> Changes);
@@ -55,15 +55,15 @@ public sealed record LogLines(IReadOnlyList<string> Lines);
 /// <summary>A new text of a stack's Compose file to be looked at, from the version it starts from (the one that runs when left out).</summary>
 public sealed record StackTextInput(string Stack, string Compose, int? BaseVersion = null);
 
-/// <summary>A new text to save as the next version and roll out: <c>BaseVersion</c> is the version the edit started from (a newer one since is refused: <c>stale_base</c>), <c>DumpTaken</c> says a dump of the database was taken (a guarded update of a stack with one needs it).</summary>
-public sealed record StackSaveInput(string Stack, string Compose, string? Note = null, int? BaseVersion = null, bool DumpTaken = false);
+/// <summary>A new text to save as the next version and roll out: <c>BaseVersion</c> is the version the edit started from (a newer one since is refused: <c>stale_base</c>).</summary>
+public sealed record StackSaveInput(string Stack, string Compose, string? Note = null, int? BaseVersion = null);
 
 /// <summary>A version to put back as a NEW version (history is never deleted).</summary>
-public sealed record RestoreInput(string Stack, int Version, bool DumpTaken = false);
+public sealed record RestoreInput(string Stack, int Version);
 
-/// <summary>What a new text would come to: the text itself, what the check says (refusals, warnings, what an exception allows), the images that would change, the difference to the version it starts from, and whether a dump is needed first.</summary>
+/// <summary>What a new text would come to: the text itself, what the check says (refusals, warnings, what an exception allows), the images that would change, the difference to the version it starts from.</summary>
 public sealed record EditPreview(string Compose, int BaseVersion, IReadOnlyList<DockerApp.Stacks.Finding> Refusals, IReadOnlyList<DockerApp.Stacks.Finding> Warnings, IReadOnlyList<DockerApp.Stacks.Finding> Allowed,
-    IReadOnlyList<ImageChange> Changes, IReadOnlyList<DockerApp.Stacks.DiffLine> Diff, int Added, int Removed, bool NeedsDump, bool Guarded)
+    IReadOnlyList<ImageChange> Changes, IReadOnlyList<DockerApp.Stacks.DiffLine> Diff, int Added, int Removed, bool Guarded)
 {
     public bool Ok => Refusals.Count == 0;
 }

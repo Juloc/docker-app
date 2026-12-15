@@ -16,8 +16,8 @@ namespace DockerApp.Deploy;
 /// <summary>
 /// What the deploy tools do (decision 66; the deployer's work, moved into the app): keeps the rules of what a tool may touch, takes a stack's version from the tables, checks its Compose file (<see cref="ComposeCheck"/>), writes its files, runs <c>docker compose</c>
 /// (<see cref="ComposeCli"/>) and, for a guarded update or a way back, watches the new version in a task of its own and puts the old one back by itself when it is not good (the deployer's guard mode). The history lines (<see cref="HistoryLog"/>) and the lines of the
-/// security history say who, what and how it ended: a stack, a job, a version and image references, never an environment value, a compose file, a log line, a key or a token. Limits: one deploy at a time, a stack's guarded update once in 20 minutes
-/// (60 after a way back), 10 deploys and 30 container calls an hour, 20 log reads and 6 stack lists a minute. The jobs of this process are kept in memory; a guard that is running when the app stops is not continued (the app cannot replace itself while
+/// security history say who, what and how it ended: a stack, a job, a version and image references, never an environment value, a compose file, a log line, a key or a token. Limits (decision 164): one deploy per stack and three at once, 10 minutes after a way back (that stack only),
+/// 30 deploys and 30 container calls an hour, 20 log reads and 6 stack lists a minute. The jobs of this process are kept in memory; a guard that is running when the app stops is not continued (the app cannot replace itself while
 /// it runs: its own stack is the core program's, <c>self_update_by_core_program</c>).
 /// </summary>
 public sealed partial class DeployDesk(
@@ -25,8 +25,8 @@ public sealed partial class DeployDesk(
     DockerAccess docker, ImportFiles import, ActionRunner actions, MachineSnapshot machine, AuditStore audit, IHostApplicationLifetime lifetime, TimeProvider time, ILogger<DeployDesk> log, SharedDbNetwork dbNetwork)
 {
     public const string StartEvent = "deploy.start", AcceptedEvent = "deploy.accepted", OkEvent = "deploy.ok", FailedEvent = "deploy.failed", RolledBackEvent = "deploy.rolled_back", RollbackFailedEvent = "deploy.rollback_failed";
-    public static readonly TimeSpan GuardedGap = TimeSpan.FromMinutes(20), AfterWayBack = TimeSpan.FromMinutes(60);
-    public const int DeploysPerHour = 10, ContainerCallsPerHour = 30, LogReadsPerMinute = 20, ListsPerMinute = 6;
+    public static readonly TimeSpan AfterWayBack = TimeSpan.FromMinutes(10);
+    public const int DeploysAtOnce = 3, DeploysPerHour = 30, ContainerCallsPerHour = 30, LogReadsPerMinute = 20, ListsPerMinute = 6;
 
     [GeneratedRegex(@"^[0-9a-f]{32}\z")] private static partial Regex JobPattern();
     [GeneratedRegex(@"[^A-Za-z0-9._:/@+-]")] private static partial Regex Unsafe();
@@ -61,11 +61,12 @@ public sealed partial class DeployDesk(
         public void End(string state, string? code, DateTimeOffset at) { Code = code; Finished = at; State = state; }
     }
 
-    private readonly SemaphoreSlim _one = new(1, 1);
+    private readonly object _gate = new();
+    private readonly HashSet<string> _deploying = [];       // the stacks with a deploy in its accepting or job phase (decision 164): one per stack, three machine-wide
     private readonly ConcurrentDictionary<string, Job> _jobs = new();
     private readonly ConcurrentDictionary<string, DateTimeOffset> _nextGuarded = new();
     private readonly Limiter _limits = new(time);
-    private volatile string? _guard;                      // the job of the guard that is watching now (one at a time)
+    private readonly ConcurrentDictionary<string, string> _guards = new();      // stack -> the job of the guard that watches it now (decision 164: one per stack)
     private string? _last;
 
     /// <summary>The names no tool may change: <c>DOCKER_PROTECTED</c> (comma separated; the root-owned stack file of the machine sets it; the same list as the access layer's). Names that are no plain name are left out.</summary>
@@ -96,11 +97,33 @@ public sealed partial class DeployDesk(
     private IReadOnlyDictionary<string, DeployHealth> Health() => healthFile.Read();
 
     /// <summary>Whether the guard that watches now (one at a time) watches this stack: nothing may change its files or its containers meanwhile.</summary>
-    private bool GuardWatches(string stack) => _guard is { } job && _jobs.TryGetValue(job, out var watching) && watching.Stack == stack;
+    private bool GuardWatches(string stack) => _guards.ContainsKey(stack);
 
-    /// <summary>The refusal of a deploy while a guard watches: any guarded run waits for it, a plain one only when it is the same stack.</summary>
-    private Error? GuardBusy(string stack, bool guarded) =>
-        _guard is not null && (guarded || GuardWatches(stack)) ? Error.Conflict("deploy_busy", "A guard is watching a deploy.") : null;
+    /// <summary>The refusal of a deploy while a guard watches the same stack (another stack's guard does not hold it back, decision 164).</summary>
+    private Error? GuardBusy(string stack) =>
+        GuardWatches(stack) ? Error.Conflict("deploy_busy", "A guard is watching a deploy.") : null;
+
+    /// <summary>Takes the deploy lock of a stack (decision 164): the same stack twice is <c>deploy_busy</c>, and at most <see cref="DeploysAtOnce"/> deploys run machine-wide. Null: taken, and <see cref="Leave"/> gives it back.</summary>
+    private Error? Enter(string stack)
+    {
+        lock (_gate)
+        {
+            if (_deploying.Contains(stack)) return Error.Conflict("deploy_busy", "Another deploy of this stack is running.");
+            if (_deploying.Count >= DeploysAtOnce) return Error.Conflict("deploy_busy", "Three deploys are running.");
+            _deploying.Add(stack);
+            return null;
+        }
+    }
+
+    private void Leave(string stack) { lock (_gate) _deploying.Remove(stack); }
+
+    /// <summary>Whether a deploy of this stack could not start now (its lock is taken or the machine-wide three are running): the edit looks before it saves anything.</summary>
+    private Error? WouldBeBusy(string stack)
+    {
+        lock (_gate)
+            return _deploying.Contains(stack) ? Error.Conflict("deploy_busy", "Another deploy of this stack is running.")
+                : _deploying.Count >= DeploysAtOnce ? Error.Conflict("deploy_busy", "Three deploys are running.") : null;
+    }
 
     /// <summary>Whether a health row is set for the stack: then an edit rolls out under the guard.</summary>
     public bool HasHealthRow(string stack) => Health().ContainsKey(stack);
@@ -109,13 +132,14 @@ public sealed partial class DeployDesk(
     /// What a tool or a click may not touch (before any read of the tables): a name that is no stack name; a protected or core stack unless the owner clicked (<paramref name="byClick"/>); the docker app itself, always (it cannot replace its own container
     /// while it runs: the core program does that); a protected or core stack by a plain update, which must be guarded. <paramref name="kind"/> is the kind in the table, once it is known.
     /// </summary>
-    public Error? Refuse(string stack, bool byClick = false, bool guarded = true, string? kind = null)
+    public Error? Refuse(string stack, bool byClick = false, bool guarded = true, string? kind = null, bool updating = false)
     {
         if (!StackNames.IsValid(stack)) return Error.Invalid("invalid", "That is not a stack name.");
         var core = Protected.Contains(stack) || Core.Names.Contains(stack) || kind == "core";
-        if (core && !byClick) return Error.Conflict("protected", "This stack is protected: no tool changes it.");
+        // an update, a guarded update or a way back of a core stack is open to a tool too (decision 164), but only under the guard; every other change of a core stack is a person's
+        if (core && !byClick && !updating) return Error.Conflict("protected", "This stack is protected: no tool changes it.");
         if (stack == ComposeContext.SelfStack) return Error.Conflict("self_update_by_core_program", "The docker app cannot replace itself while it runs.");
-        if (core && !guarded) return Error.Conflict("use_guarded", "A core stack is changed only with a guard.");
+        if (core && !guarded) return Error.Conflict("no_health", "A core stack is changed only with a guard, and this one has no health check.");
         return null;
     }
 
@@ -133,26 +157,32 @@ public sealed partial class DeployDesk(
 
     // ---- updates
 
-    /// <summary>The plain update: deploys a version of the stack (the one that runs, when none is named: "fetch the images again") and waits until the containers run. A stack with a health row takes the guarded update only (<c>use_guarded</c>).</summary>
-    public async Task<Result<DeployStarted>> UpdateAsync(Actor actor, string? address, string stack, int? version, bool byClick, CancellationToken ct, bool confirmed = false, bool wait = false) =>
-        version is null && StackNames.IsValid(stack) && !await IsKeptAsync(stack, ct)
-            ? await UpdateUnkeptAsync(actor, address, stack, byClick, confirmed, ct, wait)                    // not kept: in place, or refused (decision 102)
-            : await RunAsync(actor, address, stack, "update_stack", Mode.Plain, version, false, byClick, ct, wait: wait);
+    /// <summary>The plain update: deploys a version of the stack (the one that runs, when none is named: "fetch the images again") and waits until the containers run. A stack with a health row is updated under the guard by itself (decision 164).</summary>
+    public async Task<Result<DeployStarted>> UpdateAsync(Actor actor, string? address, string stack, int? version, bool byClick, CancellationToken ct, bool confirmed = false, bool wait = false, string tool = "update_stack")
+    {
+        if (version is null && StackNames.IsValid(stack) && !await IsKeptAsync(stack, ct))
+            return await UpdateUnkeptAsync(actor, address, stack, byClick, confirmed, ct, wait);                 // not kept: in place, or refused (decision 102)
+        // a stack with a health check is updated under the guard by itself (decision 164); fetching the images again (no version named) needs no changed, fixed image
+        return StackNames.IsValid(stack) && Health().ContainsKey(stack)
+            ? await RunAsync(actor, address, stack, tool, Mode.Guarded, version, byClick, ct, edit: version is null, wait: wait)
+            : await RunAsync(actor, address, stack, tool, Mode.Plain, version, byClick, ct, wait: wait);
+    }
 
     /// <summary>
     /// Rolls out a version that an edit or a way back to an old version has just saved (slice 4, decision 72): a stack with a health row takes it under the guard (which puts the running version back when the new one is not good), any other plainly.
     /// An edit of ports or settings changes no image, so the guard does not ask for a changed, fixed image here (<c>edit</c>); a database stack still needs its dump when an image changes.
     /// </summary>
-    private async Task<Result<DeployStarted>> RollOutAsync(Actor actor, string? address, string stack, int version, bool dumpTaken, bool byClick, CancellationToken ct, bool wait = false) =>
-        Health().ContainsKey(stack) ? await RunAsync(actor, address, stack, "save_stack_version", Mode.Guarded, version, dumpTaken, byClick, ct, edit: true, wait: wait)
-                                    : await RunAsync(actor, address, stack, "save_stack_version", Mode.Plain, version, false, byClick, ct, wait: wait);
+    private async Task<Result<DeployStarted>> RollOutAsync(Actor actor, string? address, string stack, int version, bool byClick, CancellationToken ct, bool wait = false) =>
+        Health().ContainsKey(stack) ? await RunAsync(actor, address, stack, "save_stack_version", Mode.Guarded, version, byClick, ct, edit: true, wait: wait)
+                                    : await RunAsync(actor, address, stack, "save_stack_version", Mode.Plain, version, byClick, ct, wait: wait);
 
-    public async Task<Result<DeployStarted>> GuardedAsync(Actor actor, string? address, string stack, int? version, bool dumpTaken, bool byClick, CancellationToken ct) =>
-        await RunAsync(actor, address, stack, "update_stack_guarded", Mode.Guarded, version, dumpTaken, byClick, ct);
+    /// <summary>The same as <see cref="UpdateAsync"/> (decision 164: <c>update_stack_guarded</c> is the alias of <c>update_stack</c>; only the name in the history differs).</summary>
+    public Task<Result<DeployStarted>> GuardedAsync(Actor actor, string? address, string stack, int? version, bool byClick, CancellationToken ct) =>
+        UpdateAsync(actor, address, stack, version, byClick, ct, tool: "update_stack_guarded");
 
     /// <summary>Puts the version before the one that runs back, under a guard (the restore record of the deployer is the previous row of <c>stack_versions</c>).</summary>
     public async Task<Result<DeployStarted>> RollbackAsync(Actor actor, string? address, string stack, bool byClick, CancellationToken ct) =>
-        await RunAsync(actor, address, stack, "rollback_stack", Mode.Rollback, null, false, byClick, ct);
+        await RunAsync(actor, address, stack, "rollback_stack", Mode.Rollback, null, byClick, ct);
 
     private sealed record Loaded(StackRow Stack, StackVersion Target, StackVersion? Current);
 
@@ -160,7 +190,7 @@ public sealed partial class DeployDesk(
     {
         await using var tx = await SqlTx.BeginAsync(db, ct);
         if (await stacks.FindAsync(tx, stack, ct) is not { } row) return (null, Error.NotFound());
-        if (Refuse(stack, byClick, mode != Mode.Plain, row.Kind) is { } refused) return (null, refused);
+        if (Refuse(stack, byClick, mode != Mode.Plain, row.Kind, updating: mode != Mode.Rollback) is { } refused) return (null, refused);
         var current = row.CurrentVersion is { } cv ? await stacks.VersionAsync(tx, row.Id, cv, ct) : null;
         if (mode != Mode.Plain && current is null) return (null, Error.Conflict("no_baseline", "This stack has no version that runs yet."));
         int? wanted = mode == Mode.Rollback ? await stacks.PreviousVersionAsync(tx, row.Id, current!.Version, ct) : version ?? row.CurrentVersion;
@@ -218,19 +248,18 @@ public sealed partial class DeployDesk(
     /// and the wait run as a job of the app (<see cref="Job"/>, followed by <see cref="Status"/>) with the app's own token, so a caller that goes away does not stop it. <paramref name="wait"/> is for the app's own jobs (an install, an update run), which need the end
     /// of the roll-out: they get the answer a deploy gave before (for a guarded one: when the guard starts to watch); the job still runs on if their token is cancelled.
     /// </summary>
-    private async Task<Result<DeployStarted>> RunAsync(Actor actor, string? address, string stack, string tool, Mode mode, int? version, bool dumpTaken, bool byClick, CancellationToken ct, bool edit = false, bool wait = false)
+    private async Task<Result<DeployStarted>> RunAsync(Actor actor, string? address, string stack, string tool, Mode mode, int? version, bool byClick, CancellationToken ct, bool edit = false, bool wait = false)
     {
         var guarded = mode != Mode.Plain;
-        if (Refuse(stack, byClick, guarded) is { } refused) return refused;
+        if (Refuse(stack, byClick, guarded, updating: mode != Mode.Rollback) is { } refused) return refused;
         DeployHealth? row = null;
         if (guarded && !Health().TryGetValue(stack, out row)) return Error.Conflict("no_health", "This stack has no health check, so it cannot be updated with a guard.");
-        if (!guarded && Health().ContainsKey(stack)) return Error.Conflict("use_guarded", "This stack has a health check: use the guarded update.");
         if (guarded && _nextGuarded.TryGetValue(stack, out var next) && next > time.GetUtcNow()) return Error.TooMany((int)Math.Ceiling((next - time.GetUtcNow()).TotalSeconds));
-        if (!await _one.WaitAsync(0, CancellationToken.None)) return Error.Conflict("deploy_busy", "Another deploy is running.");
-        var handed = false;                                  // the job's task releases the gate from then on
+        if (Enter(stack) is { } locked) return locked;
+        var handed = false;                                  // the job's task releases the stack's lock from then on
         try
         {
-            if (GuardBusy(stack, guarded) is { } busy) return busy;
+            if (GuardBusy(stack) is { } busy) return busy;
             var (loaded, error) = await LoadAsync(stack, mode, version, byClick, ct);
             if (error is not null) return error;
             var (row0, target, current) = (loaded!.Stack, loaded.Target, loaded.Current);
@@ -254,14 +283,13 @@ public sealed partial class DeployDesk(
             {
                 if (running.Rows.Count == 0 || !running.Rows.All(GuardWatch.Fine))
                 {
-                    if (!byClick) return await Refused(Error.Conflict("not_healthy", "The stack is not healthy now."));
-                    (guard, unhealthyBefore) = (false, "unhealthy_before");
+                    // a tool's update of a stack that is not healthy now keeps the guard (it compares with what runs); a person's roll-out of one runs without it
+                    if (byClick) (guard, unhealthyBefore) = (false, "unhealthy_before");
                 }
                 if (mode == Mode.Guarded)
                 {
                     if (!edit && changes.Count == 0) return await Refused(Error.Conflict("nothing_to_do", "Nothing changes."));
                     if (!edit && rendered.Images!.Values.Any(r => !ComposeCheck.Pinned(r))) return await Refused(Error.Conflict("unpinned", "An image has no fixed version."));
-                    if ((!edit || changes.Count > 0) && ComposeCheck.HasDatabase(rendered.Images!.Values) && !dumpTaken) return await Refused(Error.Conflict("needs_dump", "This stack has a database: take a dump first."));
                 }
             }
             if (HasNoRoom()) return await Refused(Error.Conflict("no_space", "There is not enough free disk space."));
@@ -332,11 +360,10 @@ public sealed partial class DeployDesk(
                     return;
                 }
 
-                _nextGuarded[stack] = time.GetUtcNow() + GuardedGap;
-                _guard = jobId;
+                _guards[stack] = jobId;
                 await NoteAsync(actor.Id, address, AcceptedEvent, Detail(stack, jobId, target.Version, changes, null));
                 state.Step("wait", StepState.Run);
-                release();                                   // the guard's watch is no deploy: the next one is held back by <c>_guard</c> instead
+                release();                                   // the guard's watch is no deploy: the next one of this stack is held back by <c>_guards</c> instead
                 early(started);
                 await GuardAsync(new Watching(jobId, state, actor, address, stack, row0, target, current!, images, running.Images!, digests, row!, line, mode == Mode.Rollback));
             }, async e =>
@@ -344,12 +371,12 @@ public sealed partial class DeployDesk(
                 // a crash of the job: it ends failed with a line in the history, never "running"; the gate is freed by the caller of this
                 var code = e is OperationCanceledException ? "cancelled" : "error";
                 if (state.State == "running") await Fail(Error.Conflict("deploy_failed", "The deploy stopped."), "failed:" + code);
-                if (_guard == jobId) _guard = null;
+                _guards.TryRemove(new KeyValuePair<string, string>(stack, jobId));
             });
             handed = true;
             return await run;
         }
-        finally { if (!handed) _one.Release(); }
+        finally { if (!handed) Leave(stack); }
     }
 
     /// <summary>
@@ -360,7 +387,7 @@ public sealed partial class DeployDesk(
     {
         var answer = new TaskCompletionSource<Result<DeployStarted>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var released = 0;
-        void Release() { if (Interlocked.Exchange(ref released, 1) == 0) _one.Release(); }
+        void Release() { if (Interlocked.Exchange(ref released, 1) == 0) Leave(state.Stack); }
         _ = Task.Run(async () =>
         {
             try { await body(Release, r => { Release(); answer.TrySetResult(r); }); }                // the work is done (or the guard's watch begins) when it answers: the gate is free for the caller's next deploy
@@ -468,7 +495,7 @@ public sealed partial class DeployDesk(
                 else { w.State.Add("{\"guard\": \"rollback_failed\", \"step\": \"health\"}"); result = "rollback_failed"; }
             }
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { w.State.End("guard_error", "cancelled", time.GetUtcNow()); _guard = null; return; }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { w.State.End("guard_error", "cancelled", time.GetUtcNow()); _guards.TryRemove(new KeyValuePair<string, string>(w.Stack, w.Id)); return; }
         catch (Exception e)
         {
             log.LogError(e, "The guard of a deploy failed");
@@ -484,7 +511,7 @@ public sealed partial class DeployDesk(
         finally
         {
             w.State.End(result, result == "ok" ? null : result, time.GetUtcNow());
-            _guard = null;
+            _guards.TryRemove(new KeyValuePair<string, string>(w.Stack, w.Id));
             _ = machine.RefreshAsync(CancellationToken.None);
         }
     }

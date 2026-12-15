@@ -178,7 +178,7 @@ public sealed partial class InstallDesk
             await BeginAsync(job, "stack");
             var (netNow, netCode) = await NetValuesAsync(app, entry, stop);
             if (netCode is not null) throw new InstallFailure(netCode);
-            var saved = await deploy.SaveAsync(actor, job.Client, app, InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netNow), null, "take over into the store " + chosen.Version, undo.Baseline, false, true, "app.take_over", stop, rollOut: false);
+            var saved = await deploy.SaveAsync(actor, job.Client, app, InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netNow), null, "take over into the store " + chosen.Version, undo.Baseline, true, "app.take_over", stop, rollOut: false);
             if (!saved.Ok) throw new InstallFailure(saved.Error!.Code);
             var number = saved.Value!.Version;
             await EndAsync(job, "stack", "v" + number.ToString(System.Globalization.CultureInfo.InvariantCulture));

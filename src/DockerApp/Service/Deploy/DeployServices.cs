@@ -49,7 +49,7 @@ public sealed class UpdateStackGuarded(DeployDesk desk) : Service<UpdateInput, D
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { Preview = typeof(PlanStackUpdate) };
     protected override Error? Validate(UpdateInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
-    protected override async ValueTask<Result<DeployStarted>> Run(Call<UpdateInput> c) => await desk.GuardedAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, c.In.DumpTaken, false, c.Ct);
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<UpdateInput> c) => await desk.GuardedAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, false, c.Ct);
 }
 
 /// <summary>Puts the version before the one that runs back, under a guard.</summary>

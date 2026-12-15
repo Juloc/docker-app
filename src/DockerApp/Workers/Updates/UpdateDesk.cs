@@ -21,7 +21,7 @@ public sealed record UpdateOutcome(string Code, string From = "", string To = ""
 /// One stack's update, from the copy to the way back (slice 6, decision 74; decisions 52, 60, 66): the images of the candidates that may run are written into the stack's Compose file as the next version (the text is changed only where an image is written,
 /// <see cref="ComposeModel"/>), then <list type="number">
 /// <item>a copy of every named volume of the stack, in the backup folder, for the days the setting says (<see cref="StorageDesk"/>); a stack with a database image is stopped for it and started again (a copy of a running database is not a consistent copy,
-/// and the app has no dump of its own, so the copy of the stopped volume is the dump: <c>needs_dump</c> is answered with it); no copy, no update;</item>
+/// and the app has no dump of its own, so the copy of the stopped volume is the dump); no copy, no update;</item>
 /// <item>the guarded update of <see cref="DeployDesk"/> (check the file, pull, up, watch the health through the proxy, take the old version back by itself when it is not good) for a stack with a health row, else the plain one that waits until the containers run and, when
 /// they do not, puts the old version back as a new version;</item>
 /// <item>the lines of the history (a line for each copy, the lines of the deploy, one line for the whole: <c>update.run</c>) and, on a failure that is not transient, a mark that the window does not try the same target again for three days.</item></list>
@@ -139,7 +139,7 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
         step("update", StepState.Run, "");
         var note = "update: " + Words(chosen, c => c.Service + " " + c.From + " -> " + c.To);
         if (note.Length > 500) note = note[..500];
-        var saved = await deploy.SaveAsync(actor, address, stack, text, null, note, current.Version, database && volumes.Count > 0, false, "update.version", ct, wait: true);
+        var saved = await deploy.SaveAsync(actor, address, stack, text, null, note, current.Version, false, "update.version", ct, wait: true);
         if (!saved.Ok) { step("update", StepState.Failed, ""); return new UpdateOutcome(saved.Error!.Code, Transient: saved.Error.Kind == ErrorKind.TooMany || UpdateRules.IsTransient(saved.Error.Code)); }
         if (saved.Value!.DeployError is { } code)
         {
@@ -180,7 +180,7 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
     {
         step("check", StepState.Failed, "");
         step("back", StepState.Run, "");
-        var back = await deploy.RestoreAsync(actor, address, stack, oldVersion, false, false, ct, wait: true);
+        var back = await deploy.RestoreAsync(actor, address, stack, oldVersion, false, ct, wait: true);
         var good = back.Ok && back.Value!.DeployError is null;
         step("back", good ? StepState.Done : StepState.Failed, "");
         return new UpdateOutcome(good ? "rolled_back" : "rollback_failed");

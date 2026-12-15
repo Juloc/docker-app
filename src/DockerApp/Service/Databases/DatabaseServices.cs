@@ -136,7 +136,7 @@ public sealed class SetDatabaseLimit(SharedDb shared, DatabaseSnapshot snapshot,
         if (await FollowingAsync(stacks, db, c.In.App, c.Ct) is not { } now) return "none";
         var env = InstallRules.SetPoolSize(now.Env, DbLimits.PoolFor(limit));
         if (env == now.Env) return "unchanged";
-        var saved = await deploy.SaveAsync(Actor.Of(c.Caller), c.Client.Address, c.In.App, now.Compose, env, "connection limit " + limit.ToString(System.Globalization.CultureInfo.InvariantCulture), now.Version, false, false, "db.limit", c.Ct);
+        var saved = await deploy.SaveAsync(Actor.Of(c.Caller), c.Client.Address, c.In.App, now.Compose, env, "connection limit " + limit.ToString(System.Globalization.CultureInfo.InvariantCulture), now.Version, false, "db.limit", c.Ct);
         return saved.Ok && saved.Value.DeployError is null ? "restarting" : "kept";
     }
 }

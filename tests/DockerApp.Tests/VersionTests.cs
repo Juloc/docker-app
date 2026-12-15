@@ -357,7 +357,7 @@ public partial class VersionTests
     {
         await using var rig = await StartAsync();
         var refused = await rig.RunAsync(rig.Service<SaveStackVersion>(), new StackSaveInput("caddy", File1));                    // a core stack that is not kept, with no health row: only a guarded roll-out may change it
-        Assert.Equal("use_guarded", refused.Error!.Code);
+        Assert.Equal("no_health", refused.Error!.Code);
         Assert.Equal("0", await rig.ScalarAsync("select count(*) from stacks"));
         Assert.Empty(rig.Compose.Commands());
 

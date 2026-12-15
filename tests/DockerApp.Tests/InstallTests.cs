@@ -359,7 +359,7 @@ public class InstallTests(SharedServer server)
         Assert.Equal("True", await rig.ScalarAsync($"select shared_db from stacks where name = '{App}'"));
         // a later save of the installed stack passes the same check
         var deploy = rig.Kit.App.Services.GetRequiredService<DeployDesk>();
-        var saved = await deploy.SaveAsync(rig.Person, null, App, "services:\n  web:\n    image: registry.example.com/x:2\n", null, "later", 1, false, true, "app.edit", default);
+        var saved = await deploy.SaveAsync(rig.Person, null, App, "services:\n  web:\n    image: registry.example.com/x:2\n", null, "later", 1, true, "app.edit", default);
         Assert.True(saved.Ok, saved.Error?.Code);
     }
 
@@ -772,7 +772,7 @@ public class InstallTests(SharedServer server)
         var (first, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
         Assert.Equal("ok_no_address", (await rig.DoneAsync(first!)).Outcome);
         var deploy = rig.Kit.App.Services.GetRequiredService<DeployDesk>();
-        var saved = await deploy.SaveAsync(rig.Person, null, App, rig.Compose.SeenCompose(1)!, envOf(rig.Compose.SeenEnv(rig.Compose.Calls().Count)!), "older settings", 1, false, true, "app.edit", default);
+        var saved = await deploy.SaveAsync(rig.Person, null, App, rig.Compose.SeenCompose(1)!, envOf(rig.Compose.SeenEnv(rig.Compose.Calls().Count)!), "older settings", 1, true, "app.edit", default);
         Assert.True(saved.Ok, saved.Error?.Code);
         for (var i = 0; i < 400 && deploy.Status(null) is { Ok: true, Value.State: "running" }; i++) await Task.Delay(25, TestContext.Current.CancellationToken);     // the save's roll-out is a job (decision 159)
         var before = rig.Compose.SeenEnv(rig.Compose.Calls().Count)!;
