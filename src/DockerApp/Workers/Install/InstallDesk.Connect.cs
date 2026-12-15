@@ -166,7 +166,8 @@ public sealed partial class InstallDesk
     {
         var facts = await docker.RunningFactsAsync(running.FullId, ct);
         if (!facts.Ok) throw new InstallFailure("link_failed");
-        var mount = facts.Value!.Mounts.FirstOrDefault(m => m.Kind == "volume" && (m.Source == app + "_" + entry.DataVolume || m.Source == entry.DataVolume)) ?? throw new InstallFailure("link_no_place");
+        var candidates = facts.Value!.Mounts.Where(m => m.Kind == "volume" && m.ReadWrite && (m.Source == app + "_" + entry.DataVolume || m.Source == entry.DataVolume)).ToList();
+        if (candidates.Count == 0) throw new InstallFailure("link_no_place");
         var value = facts.Value.BaseData;
         string? workingDir = null;
         if (string.IsNullOrEmpty(value) || !value.StartsWith('/'))
@@ -176,7 +177,11 @@ public sealed partial class InstallDesk
             workingDir = config.Value!.WorkingDir;
             value = string.IsNullOrEmpty(value) ? InstallRules.EnvValue(config.Value.Env, "BASE_DATA") : value;
         }
-        return InstallRules.LinkFolder(mount.Target, null, InstallRules.BaseDataPath(value, workingDir)) ?? throw new InstallFailure("link_no_place");
+        var baseData = InstallRules.BaseDataPath(value, workingDir);
+        // the volume may be mounted more than once (a secret folder, a subfolder): the mount that holds BASE_DATA is the one whose destination is the longest folder it lies under
+        var mount = candidates.Where(m => InstallRules.LinkFolder(m.Target, null, baseData) is not null).OrderByDescending(m => m.Target.TrimEnd('/').Length).FirstOrDefault() ?? throw new InstallFailure("link_no_place");
+        var subpath = facts.Value.HostMounts.FirstOrDefault(h => h.Target == mount.Target && h.Source == mount.Source && !h.ReadOnly)?.Subpath;       // the plain mount list does not show it
+        return InstallRules.LinkFolder(mount.Target, subpath, baseData) ?? throw new InstallFailure("link_no_place");
     }
 
     // ---- the route of a stack that has none (decision 167, the tool set_stack_address)

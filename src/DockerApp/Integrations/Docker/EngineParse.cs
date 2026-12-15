@@ -98,7 +98,11 @@ public static partial class EngineParse
         string? baseData = null;
         foreach (var e in Arr(Obj(raw, "Config"), "Env"))
             if (e.ValueKind == JsonValueKind.String && e.GetString() is { } line && line.StartsWith("BASE_DATA=", StringComparison.Ordinal)) baseData = Text(line["BASE_DATA=".Length..], PathText());
-        return new RunningFacts(MountsOf(raw), baseData);
+        var asked = new List<HostMount>();
+        foreach (var m in Arr(Obj(raw, "HostConfig"), "Mounts"))
+            if (Text(Str(m, "Target"), PathText()) is { } target && asked.Count < 100)
+                asked.Add(new HostMount(Text(Str(m, "Source"), PathText()), target, Text(Str(Obj(m, "VolumeOptions"), "Subpath"), PathText()), Flag(m, "ReadOnly")));
+        return new RunningFacts(MountsOf(raw), baseData, asked);
     }
 
     /// <summary>The first address a container has on a network (the one a person would use to reach it from this machine); null when it has none (stopped, or host network).</summary>

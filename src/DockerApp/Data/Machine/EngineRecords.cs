@@ -50,7 +50,10 @@ public sealed record PortMap(string? HostIp, int HostPort, int Port, string Prot
 public sealed record MountInfo(string Kind, string? Source, string Target, bool ReadWrite);
 
 /// <summary>What a connect reads of one running container (decision 174): its mounts, and the value of <c>BASE_DATA</c> in its environment (the one value read; every other stays unread).</summary>
-public sealed record RunningFacts(IReadOnlyList<MountInfo> Mounts, string? BaseData);
+public sealed record RunningFacts(IReadOnlyList<MountInfo> Mounts, string? BaseData, IReadOnlyList<HostMount> HostMounts);
+
+/// <summary>A mount as the container was asked for it (<c>HostConfig.Mounts</c>): the source, the target, the subfolder of a volume it shows (the plain mount list does not give it) and whether it is read-only.</summary>
+public sealed record HostMount(string? Source, string Target, string? Subpath, bool ReadOnly);
 
 /// <summary>A network a container is on, and its address there.</summary>
 public sealed record NetworkInfo(string Name, string? Address);

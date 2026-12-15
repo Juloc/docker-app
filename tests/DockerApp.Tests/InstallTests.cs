@@ -1341,7 +1341,7 @@ public class InstallTests(SharedServer server)
         }
         var name = rig.Engine.AddProject(App, "app", "running", image: image ?? ImageName + ":2.0.0");
         rig.Engine.EnvOf[name] = ["PATH=/usr/bin", "BASE_DATA=/srv/state", "ONLY_RUNNING=1"];
-        rig.Engine.MountsOf[name] = [(App + "_data", "/srv")];
+        rig.Engine.MountsOf[name] = [(App + "_data", "/srv", null, false)];
         await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(default);
         return rig;
     }
@@ -1374,6 +1374,20 @@ public class InstallTests(SharedServer server)
         Assert.Equal(versions, await rig.ScalarAsync($"select count(*) from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}'"));
         Assert.Equal(kind, await rig.ScalarAsync($"select kind from stacks where name = '{App}'"));
         Assert.DoesNotContain(HubCode, JsonSerializer.Serialize(view));
+    }
+
+    [Fact]
+    public async Task A_connect_reads_the_subfolder_of_the_mount_that_holds_base_data_and_not_a_read_only_second_mount_of_the_same_volume()
+    {
+        await using var rig = await DriftedAppAsync();
+        var name = App + "-app-1";
+        rig.Engine.EnvOf[name] = ["PATH=/usr/bin", "BASE_DATA=/data"];
+        rig.Engine.MountsOf[name] = [(App + "_data", "/run/db-secret", null, true), (App + "_data", "/data", "app", false)];
+        var (id, error) = await rig.Desk.ConnectAsync(rig.Person, null, Connect(), default);
+        Assert.Null(error);
+        Assert.Equal("ok", (await rig.DoneAsync(id!)).Outcome);
+        Assert.Contains("\"code\":\"" + HubCode + "\"", rig.Engine.Files[App + "_data/app/install.json"].Item1);
+        Assert.Single(rig.Engine.Files);
     }
 
     [Fact]
