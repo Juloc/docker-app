@@ -135,15 +135,42 @@ public sealed class UninstallAppByPerson(InstallDesk desk) : Service<AppName, In
 
 internal static class InstallToolText
 {
-    public const string NoLink = "The app has no link to the hub (needs JulOS's code): the store's Connect, or a later link, makes it.";
+    public const string NoLink = "The app has no link to the hub: the store's Connect, or a connect with a code from the hub, makes it.";
+    public const string Linked = "The app is linked to the hub: the install hands the one-time code over.";
+    public const string Pending = "The app is linked; the owner grants the rights it still waits for on its tile in JulOS.";
+    public const string NoRight = "The docker app's hub key lacks the right install: the owner gives it once by linking the docker app to JulOS again.";
+}
+
+/// <summary>What asking the hub for a link code came to (decision 177): the link to hand to the install (null for none), the <c>hubLink</c> word, the code that says why there is none, the note, or a refusal when the link was asked for explicitly.</summary>
+internal sealed record LinkOffer(HubLink? Link, string Word, string? Reason, string Note, Error? Refusal)
+{
+    /// <summary>
+    /// The code for the origin <c>https://&lt;host&gt;</c> of the app, only for the host the route gets and nowhere else. <paramref name="asked"/>: false asks nothing, true refuses on any error, null links when it can and goes on without a link otherwise.
+    /// </summary>
+    public static async Task<LinkOffer> AskAsync(HubStoreClient hub, string app, string? label, string? host, bool? asked, CancellationToken ct)
+    {
+        if (asked == false) return Missing(null, null);
+        if (host is null || !InstallRules.IsHost(host)) return Fail(asked, Error.Conflict("no_host", "The app has no address to link."));
+        var got = await hub.CodeAsync(app, host, label, ct);
+        if (!got.Ok) return Fail(asked, got.Error!);
+        var answer = got.Value!;
+        var link = new HubLink(answer.Hub, answer.Code, answer.Inner);
+        if (InstallRules.LinkProblem(link, host) is not null) return Fail(asked, Error.Conflict("hub_bad_answer", "The hub's answer is not understood."));
+        return answer.Pending.Count > 0 ? new LinkOffer(link, "pending:" + string.Join(',', answer.Pending), null, InstallToolText.Pending, null) : new LinkOffer(link, "linked", null, InstallToolText.Linked, null);
+    }
+
+    private static LinkOffer Fail(bool? asked, Error error) => asked == true ? new LinkOffer(null, "missing", error.Code, error.Message, error) : Missing(error.Code, error.Message);
+
+    private static LinkOffer Missing(string? reason, string? message) => new(null, "missing", reason, reason == "hub_no_install_right" ? InstallToolText.NoRight : InstallToolText.NoLink + (reason is null ? "" : " (" + reason + ")"), null);
 }
 
 /// <summary>
-/// A tool installs an app of the catalog as the store's door does: the database, the stack, the containers and the route (Caddy's proposal is taken without asking, or the given host). No link to the hub is made: the answer says <c>hubLink: "missing"</c> and the
-/// store's Connect (or a later link) makes it. An entry that names exceptions waits for a person's yes on the job's page (no tool says it). A leftover (a kept row with no container) is replaced as a person's install does (decision 162). Answers the job id; ask install_status.
+/// A tool installs an app of the catalog as the store's door does: the database, the stack, the containers and the route (Caddy's proposal is taken without asking, or the given host). With the hub connected the app is linked too (decision 177): the host is decided
+/// first, the hub gives a one-time code for <c>https://&lt;host&gt;</c> and the install hands it over as a store install does; <c>link</c> false installs without it, <c>link</c> true refuses when no code can be had. The answer says <c>hubLink</c>: <c>linked</c>, <c>pending:&lt;rights&gt;</c>
+/// or <c>missing</c> with a <c>reason</c> code. An entry that names exceptions waits for a person's yes on the job's page (no tool says it). A leftover (a kept row with no container) is replaced as a person's install does (decision 162). Answers the job id; ask install_status.
 /// </summary>
 [Tool(Main = true)]
-public sealed class InstallApp(InstallDesk desk) : Service<InstallAppInput, AppJobStarted>
+public sealed class InstallApp(InstallDesk desk, CatalogFile catalog, HubStoreClient hub) : Service<InstallAppInput, AppJobStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
@@ -152,9 +179,17 @@ public sealed class InstallApp(InstallDesk desk) : Service<InstallAppInput, AppJ
     protected override async ValueTask<Result<AppJobStarted>> Run(Call<InstallAppInput> c)
     {
         var host = string.IsNullOrEmpty(c.In.Host) ? null : c.In.Host;
-        var request = new InstallRequest(c.In.App, host, c.In.Reach, c.In.Protected, false, AutoAddress: true);
+        var offer = new LinkOffer(null, "missing", null, InstallToolText.NoLink, null);
+        if (c.In.Link != false && catalog.Read().InstallOf(c.In.App) is { } entry)
+        {
+            // the host is decided first (given, or Caddy's proposal); the code is for exactly that origin
+            if (host is null && await desk.ProposalAsync(c.In.App, c.Ct) is { Ok: true } proposal) host = proposal.Value!.Host;
+            offer = await LinkOffer.AskAsync(hub, c.In.App, entry.Label, host, c.In.Link, c.Ct);
+            if (offer.Refusal is { } refused) return refused;
+        }
+        var request = new InstallRequest(c.In.App, host, c.In.Reach, c.In.Protected, false, Link: offer.Link, AutoAddress: true);
         var (id, error) = await desk.StartAsync(Actor.Of(c.Caller), c.Client.Address, request, fromBrowser: false, c.Ct, byPerson: true);
-        return id is not null ? new AppJobStarted(id, "missing", InstallToolText.NoLink) : error!;
+        return id is not null ? new AppJobStarted(id, offer.Word, offer.Note, offer.Reason) : error!;
     }
 }
 
@@ -194,11 +229,12 @@ public sealed class UninstallApp(InstallDesk desk, DeployDesk deploy) : Service<
 }
 
 /// <summary>
-/// A tool connects an app of the catalog that runs here (started by hand, with a saved version) but has no route: its containers are made again from the version that runs (no new version, no pull, the data stays) and the route is set (the stack's own host, the
-/// given one or Caddy's proposal). There is no link to the hub (it needs JulOS's code): that step is <c>skipped</c> and the answer says <c>hubLink: "missing"</c>. Answers the job id.
+/// A tool connects an app of the catalog that runs here (started by hand, with a saved version) but has no route or no link: its containers are not made again (decision 174), the route is set (the stack's own host, the given one or Caddy's proposal) and, with the hub
+/// connected, the app is linked (decision 177): the hub gives a one-time code for <c>https://&lt;the address&gt;</c> and the connect hands it over, as the store's connect does. <c>link</c> false connects without it, true refuses when no code can be had. The answer says
+/// <c>hubLink</c> (<c>linked</c>, <c>pending:&lt;rights&gt;</c> or <c>missing</c> with a <c>reason</c>). Answers the job id.
 /// </summary>
 [Tool(Main = true)]
-public sealed class ConnectApp(InstallDesk desk, DeployDesk deploy) : Service<ConnectAppInput, AppJobStarted>
+public sealed class ConnectApp(InstallDesk desk, DeployDesk deploy, CatalogFile catalog, HubStoreClient hub, StackStore stacks, NpgsqlDataSource db) : Service<ConnectAppInput, AppJobStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
@@ -208,8 +244,41 @@ public sealed class ConnectApp(InstallDesk desk, DeployDesk deploy) : Service<Co
     {
         if (deploy.TakeBudget() is { } over) return over;
         var host = string.IsNullOrEmpty(c.In.Host) ? null : c.In.Host;
-        var (id, error) = await desk.ConnectAsync(Actor.Of(c.Caller), c.Client.Address, new InstallRequest(c.In.App, host, null, null, false), c.Ct, withoutLink: true);
-        return id is not null ? new AppJobStarted(id, "missing", InstallToolText.NoLink) : error!;
+        var offer = new LinkOffer(null, "missing", null, InstallToolText.NoLink, null);
+        if (c.In.Link != false && catalog.Read().InstallOf(c.In.App) is { } entry)
+        {
+            StackRow? row;
+            await using (var tx = await SqlTx.BeginAsync(db, c.Ct)) row = await stacks.FindAsync(tx, c.In.App, c.Ct);
+            // the address is the stack's own, else the given host, else Caddy's proposal; a stack that has another address than the given host is the desk's to refuse
+            var origin = row?.Address ?? host;
+            if (row is not null && origin is null && await desk.ProposalAsync(c.In.App, c.Ct) is { Ok: true } proposal) origin = host = proposal.Value!.Host;
+            if (row is not null && (row.Address is null || host is null || host == row.Address))
+            {
+                offer = await LinkOffer.AskAsync(hub, c.In.App, entry.Label, origin, c.In.Link, c.Ct);
+                if (offer.Refusal is { } refused) return refused;
+            }
+        }
+        var (id, error) = await desk.ConnectAsync(Actor.Of(c.Caller), c.Client.Address, new InstallRequest(c.In.App, host, null, null, false, Link: offer.Link), c.Ct, withoutLink: offer.Link is null);
+        return id is not null ? new AppJobStarted(id, offer.Word, offer.Note, offer.Reason) : error!;
+    }
+}
+
+/// <summary>Whether the stack's stored address is linked at the hub (decision 177): <c>linked</c>, the app the hub knows it as and its rights, as the hub says it. A stack with no address is <c>no_address</c>; no hub connection is <c>hub_not_connected</c>. Changes nothing.</summary>
+[Tool(Main = true)]
+public sealed class ReadLinkState(StackStore stacks, NpgsqlDataSource db, HubStoreClient hub) : Service<LinkStateInput, LinkStateView>
+{
+    public override ServiceInfo Info => new(Op.Read, "docker.read");
+
+    protected override Error? Validate(LinkStateInput input) => InstallChecks.App(input.Stack);
+
+    protected override async ValueTask<Result<LinkStateView>> Run(Call<LinkStateInput> c)
+    {
+        StackRow? row;
+        await using (var tx = await SqlTx.BeginAsync(db, c.Ct)) row = await stacks.FindAsync(tx, c.In.Stack, c.Ct);
+        if (row is null) return Error.NotFound();
+        if (row.Address is not { Length: > 0 } address) return Error.Conflict("no_address", "This stack has no address.");
+        var state = await hub.StateAsync(address, c.Ct);
+        return state.Ok ? new LinkStateView(state.Value!.Linked, state.Value.App, state.Value.Scopes, address) : state.Error!;
     }
 }
 

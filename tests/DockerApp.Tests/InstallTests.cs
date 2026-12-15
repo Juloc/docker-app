@@ -1807,4 +1807,154 @@ public class InstallTests(SharedServer server)
         Assert.Equal("ok", (await rig.DoneAsync(other!)).Outcome);
         Assert.DoesNotContain("adopt", rig.Caddy.Bodies.Single());
     }
+
+    // ---- the tools link the app to the hub (decision 177)
+
+    private const string HubKey = "hub_key_abc123_0123456789abcdefghij0123456789";
+
+    private static async Task<FakeHub> HubAsync(Rig rig, string? address = null)
+    {
+        var hub = new FakeHub();
+        await rig.Kit.App.Services.GetRequiredService<Base.Web.HubKeyStore>().SaveAsync(address ?? hub.Address, null, HubKey);
+        return hub;
+    }
+
+    [Fact]
+    public async Task The_tool_install_app_gets_a_code_for_the_proposed_host_and_installs_with_the_link_and_a_refusal_is_a_code()
+    {
+        await using var rig = await StartAsync(Catalog(compose: Short), caddy: true);
+        await using var hub = await HubAsync(rig);
+        Runs(rig, App, ImageRef);
+        rig.Engine.SetImageConfig(ImageRef, ["PATH=/usr/bin", "BASE_DATA=/data"], "/app");
+        var host = App + ".home.example.com";
+        var started = await rig.CallAsync<InstallApp, InstallAppInput, AppJobStarted>(new(App), Via.Token);
+        Assert.True(started.Ok, started.Error?.Code);
+        Assert.Equal("linked", started.Value!.HubLink);
+        Assert.Null(started.Value.Reason);
+        Assert.Equal("ok", (await rig.DoneAsync(started.Value.Id)).Outcome);
+        Assert.Equal("POST /api/store/v1/link-code", Assert.Single(hub.Calls));
+        Assert.Equal("Bearer " + HubKey, hub.Bearers.Single());
+        Assert.Equal("{\"app\":\"" + App + "\",\"origin\":\"https://" + host + "\",\"label\":\"Todo\"}", hub.Bodies.Single());      // no other field
+        Assert.Equal("{\"hub\":\"https://hub.example.com\",\"origin\":\"https://" + host + "\",\"code\":\"" + HubCode + "\"}", rig.Engine.Files[App + "_data/install.json"].Item1);
+        Assert.Equal(host, await rig.ScalarAsync($"select address from stacks where name = '{App}'"));
+    }
+
+    [Fact]
+    public async Task The_tool_install_app_says_pending_for_rights_the_owner_still_grants_and_a_given_host_is_the_origin()
+    {
+        await using var rig = await StartAsync(Catalog(compose: Short), caddy: true);
+        await using var hub = await HubAsync(rig);
+        hub.Pending = "\"agent\",\"vault\"";
+        Runs(rig, App, ImageRef);
+        rig.Engine.SetImageConfig(ImageRef, ["PATH=/usr/bin", "BASE_DATA=/data"], "/app");
+        var started = await rig.CallAsync<InstallApp, InstallAppInput, AppJobStarted>(new(App, "mine.home.example.com"), Via.Token);
+        Assert.True(started.Ok, started.Error?.Code);
+        Assert.Equal("pending:agent,vault", started.Value!.HubLink);
+        Assert.Contains("\"origin\":\"https://mine.home.example.com\"", hub.Bodies.Single());
+        Assert.Equal("ok", (await rig.DoneAsync(started.Value.Id)).Outcome);
+        Assert.Contains("\"origin\":\"https://mine.home.example.com\"", rig.Engine.Files[App + "_data/install.json"].Item1);
+    }
+
+    [Fact]
+    public async Task A_401_of_the_hub_is_hub_no_install_right_and_install_app_goes_on_without_a_link_unless_the_link_was_asked()
+    {
+        await using var rig = await StartAsync(Catalog(compose: Short), caddy: true);
+        await using var hub = await HubAsync(rig);
+        hub.Refuse = (401, "unauthorized");
+        var asked = await rig.CallAsync<InstallApp, InstallAppInput, AppJobStarted>(new(App, Link: true), Via.Token);
+        Assert.Equal("hub_no_install_right", asked.Error!.Code);
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));          // nothing started
+        Runs(rig, App, ImageRef);
+        var started = await rig.CallAsync<InstallApp, InstallAppInput, AppJobStarted>(new(App), Via.Token);
+        Assert.True(started.Ok, started.Error?.Code);
+        Assert.Equal("missing", started.Value!.HubLink);
+        Assert.Equal("hub_no_install_right", started.Value.Reason);
+        Assert.Contains("install", started.Value.Note);
+        Assert.Equal("ok", (await rig.DoneAsync(started.Value.Id)).Outcome);
+        Assert.DoesNotContain(rig.Engine.Files.Keys, k => k.EndsWith("install.json", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_hubs_other_codes_pass_through_as_link_codes_a_closed_hub_is_unreachable_no_hub_is_not_connected_and_link_false_asks_nothing()
+    {
+        await using var rig = await StartAsync(Catalog(compose: Short), caddy: true);
+        var none = await rig.CallAsync<InstallApp, InstallAppInput, AppJobStarted>(new(App, Link: true), Via.Token);
+        Assert.Equal("hub_not_connected", none.Error!.Code);
+        await using var hub = await HubAsync(rig);
+        hub.Refuse = (409, "taken_origin");
+        Assert.Equal("link_taken_origin", (await rig.CallAsync<InstallApp, InstallAppInput, AppJobStarted>(new(App, Link: true), Via.Token)).Error!.Code);
+        hub.Refuse = (429, "too_many");
+        Assert.Equal("link_too_many", (await rig.CallAsync<InstallApp, InstallAppInput, AppJobStarted>(new(App, Link: true), Via.Token)).Error!.Code);
+        await rig.Kit.App.Services.GetRequiredService<Base.Web.HubKeyStore>().SaveAsync("http://127.0.0.1:1", null, HubKey);
+        Assert.Equal("hub_unreachable", (await rig.CallAsync<InstallApp, InstallAppInput, AppJobStarted>(new(App, Link: true), Via.Token)).Error!.Code);
+        var calls = hub.Calls.Count;
+        Runs(rig, App, ImageRef);
+        var off = await rig.CallAsync<InstallApp, InstallAppInput, AppJobStarted>(new(App, Link: false), Via.Token);
+        Assert.True(off.Ok, off.Error?.Code);
+        Assert.Equal("missing", off.Value!.HubLink);
+        Assert.Equal(calls, hub.Calls.Count);
+        Assert.Equal("ok", (await rig.DoneAsync(off.Value.Id)).Outcome);
+    }
+
+    [Fact]
+    public async Task The_tool_connect_app_gets_a_code_for_the_address_of_the_stack_and_runs_the_link_step()
+    {
+        await using var rig = await RunningAppAsync(address: true);
+        await using var hub = await HubAsync(rig);
+        hub.Pending = "\"agent\"";
+        var host = App + ".home.example.com";
+        var started = await rig.CallAsync<ConnectApp, ConnectAppInput, AppJobStarted>(new(App), Via.Token);
+        Assert.True(started.Ok, started.Error?.Code);
+        Assert.Equal("pending:agent", started.Value!.HubLink);
+        var view = await rig.DoneAsync(started.Value.Id);
+        Assert.Equal("ok", view.Outcome);
+        Assert.Equal(["address", "link", "restart"], view.Steps.Select(s => s.Key));
+        Assert.Equal(StepState.Done, view.Steps.Single(s => s.Key == "link").State);
+        Assert.Contains("\"origin\":\"https://" + host + "\"", hub.Bodies.Single());
+        Assert.Equal("{\"hub\":\"https://hub.example.com\",\"origin\":\"https://" + host + "\",\"code\":\"" + HubCode + "\"}", rig.Engine.Files[App + "_data/install.json"].Item1);
+    }
+
+    [Fact]
+    public async Task The_tool_connect_app_without_an_address_asks_for_the_proposed_host_and_a_refusal_runs_without_the_link()
+    {
+        await using var rig = await RunningAppAsync(address: false);
+        await using var hub = await HubAsync(rig);
+        hub.Refuse = (409, "install_off");
+        var refused = await rig.CallAsync<ConnectApp, ConnectAppInput, AppJobStarted>(new(App, Link: true), Via.Token);
+        Assert.Equal("link_install_off", refused.Error!.Code);
+        var started = await rig.CallAsync<ConnectApp, ConnectAppInput, AppJobStarted>(new(App), Via.Token);
+        Assert.True(started.Ok, started.Error?.Code);
+        Assert.Equal("missing", started.Value!.HubLink);
+        Assert.Equal("link_install_off", started.Value.Reason);
+        Assert.Equal("ok", (await rig.DoneAsync(started.Value.Id)).Outcome);
+        Assert.Contains("\"origin\":\"https://" + App + ".home.example.com\"", hub.Bodies.Last());
+        Assert.False(rig.Engine.Files.ContainsKey(App + "_data/install.json"));
+    }
+
+    [Fact]
+    public async Task The_tool_read_link_state_asks_for_the_stored_address_maps_the_answer_and_()
+    {
+        await using var rig = await RunningAppAsync(address: true);
+        await using var hub = await HubAsync(rig);
+        hub.State = "{\"linked\":true,\"app\":\"" + App + "\",\"scopes\":[\"signin\",\"tools\"]}";
+        var read = await rig.CallAsync<ReadLinkState, LinkStateInput, LinkStateView>(new(App), Via.Token);
+        Assert.True(read.Ok, read.Error?.Code);
+        Assert.True(read.Value!.Linked);
+        Assert.Equal(App, read.Value.App);
+        Assert.Equal(["signin", "tools"], read.Value.Scopes);
+        Assert.Equal("GET /api/store/v1/link-state?origin=https%3A%2F%2F" + App + ".home.example.com", hub.Calls.Single());
+        Assert.Equal("Bearer " + HubKey, hub.Bearers.Single());
+        hub.State = "{\"linked\":false,\"app\":null,\"scopes\":[]}";
+        Assert.False((await rig.CallAsync<ReadLinkState, LinkStateInput, LinkStateView>(new(App), Via.Token)).Value!.Linked);
+        Assert.Equal(ErrorKind.NotFound, (await rig.CallAsync<ReadLinkState, LinkStateInput, LinkStateView>(new("nothing-here"), Via.Token)).Error!.Kind);
+    }
+
+    [Fact]
+    public async Task The_tool_read_link_state_of_a_stack_without_an_address_is_no_address_and_asks_nothing()
+    {
+        await using var rig = await RunningAppAsync(address: false);
+        await using var hub = await HubAsync(rig);
+        Assert.Equal("no_address", (await rig.CallAsync<ReadLinkState, LinkStateInput, LinkStateView>(new(App), Via.Token)).Error!.Code);
+        Assert.Empty(hub.Calls);
+    }
 }

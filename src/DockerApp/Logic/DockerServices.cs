@@ -63,6 +63,7 @@ public static class DockerServices
         services.AddSingleton<DeployDesk>();
         services.AddSingleton<CaddyKeyStore>();
         services.AddSingleton<CaddyClient>();
+        services.AddSingleton<HubStoreClient>();
         services.TryAddSingleton(InstallTiming.Default);
         services.AddSingleton<InstallDesk>();
         services.TryAddSingleton(RegistryRoutes.Default);

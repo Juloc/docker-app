@@ -101,16 +101,22 @@ public sealed record TakeInInput(string App, bool Confirmed = false, string? Hos
 // ---- the tools of the install (decision 167)
 
 /// <summary>A tool's install of an app of the catalog: the host (empty: Caddy's proposal is taken without asking), how it is reached and whether Caddy's sign-in guards it. No field for the exceptions: only a person says yes to them.</summary>
-public sealed record InstallAppInput(string App, string? Host = null, string? Reach = null, bool? Protected = null);
+public sealed record InstallAppInput(string App, string? Host = null, string? Reach = null, bool? Protected = null, bool? Link = null);
 
-/// <summary>The answer of a tool that starts a job of the install desk: its id and, for an install or a connect without a link, <c>hubLink: "missing"</c> with the note that the store's Connect (or a later link) makes it.</summary>
-public sealed record AppJobStarted(string Id, string? HubLink = null, string? Note = null);
+/// <summary>The answer of a tool that starts a job of the install desk: its id and, for an install or a connect, <c>hubLink</c>: <c>linked</c> (the install hands the code over), <c>pending:&lt;rights&gt;</c> (linked; the owner grants those on JulOS's tile) or <c>missing</c> with <see cref="Reason"/>, the code that says why (decision 177).</summary>
+public sealed record AppJobStarted(string Id, string? HubLink = null, string? Note = null, string? Reason = null);
 
 /// <summary>A tool's uninstall: the data (volumes, database) stays unless <see cref="DeleteData"/>, which needs <see cref="Confirm"/>.</summary>
 public sealed record UninstallInput(string App, bool DeleteData = false, bool Confirm = false);
 
-/// <summary>A tool's connect without a hub link (the route and a restart of the current version).</summary>
-public sealed record ConnectAppInput(string App, string? Host = null);
+/// <summary>A tool's connect (the route, the hub link and a restart of the current version); <see cref="Link"/> false connects without the link, true refuses when no code can be had, null links when it can.</summary>
+public sealed record ConnectAppInput(string App, string? Host = null, bool? Link = null);
+
+/// <summary>The stack whose link to the hub is asked.</summary>
+public sealed record LinkStateInput(string Stack);
+
+/// <summary>Whether the stack's stored address is linked at the hub, by which app and with which rights.</summary>
+public sealed record LinkStateView(bool Linked, string? App, IReadOnlyList<string> Scopes, string Address);
 
 /// <summary>A tool's route for a stack that has none: the host (empty: Caddy's proposal).</summary>
 public sealed record StackAddressInput(string Stack, string? Host = null, bool Move = false);
