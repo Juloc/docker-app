@@ -44,7 +44,7 @@ public sealed record InstallView(string Id, string Kind, string App, string Pers
     public string? AnswerHref => Question is null ? null : "/installs/" + Id + "/answer";
 
     public bool Done => Outcome is not null;
-    public bool Succeeded => Outcome is "ok" or "ok_no_address" or "ok_address_pending" or "address_failed";
+    public bool Succeeded => Outcome is "ok" or "ok_no_address" or "ok_address_pending" or "address_failed" or "data_left";
     public int Percent => ActionPlan.Percent(Steps, Done);
 }
 

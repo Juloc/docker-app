@@ -1114,6 +1114,7 @@ err.caddy_bad_answer = Caddy hat eine Antwort gegeben, die diese App nicht verst
 err.caddy_failed = Caddy konnte das nicht tun.
 err.caddy_refused = Caddy hat die Adresse abgelehnt.
 err.host_taken = Caddy hält diese Adresse für eine andere App. Wähle einen anderen Namen.
+err.data_left = Die App ist entfernt, aber ein Teil ihrer Daten ist noch da (siehe, was geblieben ist). Lösche ihn auf seiner eigenen Seite noch einmal.
 err.install_failed = Die Installation ist fehlgeschlagen.
 history.action.app.install = Installation
 history.action.app.reinstall = Neu installiert

@@ -638,9 +638,10 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             await BeginAsync(job, "forget");
             await ForgetStackAsync(app);
             await EndAsync(job, "forget", "");
-            if (job.Request.DeleteData) await DeleteDataAsync(job, row, dataVolumes, stop);
+            var dataLeft = false;
+            if (job.Request.DeleteData) dataLeft = !await DeleteDataAsync(job, row, dataVolumes, stop);
             else lock (job.Gate) { job.Kept.Add("volumes"); if (row.Database is not null) job.Kept.Add("database"); }
-            Finish(job, "ok");
+            Finish(job, dataLeft ? "data_left" : "ok");                      // the app is gone either way; data_left says a part of its data is still there (Kept names it)
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { await FailStepAsync(job, job.CurrentStep, "unreachable"); Finish(job, "unreachable"); }
         catch (InstallFailure f) { await FailStepAsync(job, job.CurrentStep, f.Code); Finish(job, f.Code); }
@@ -656,7 +657,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     /// The step <c>data</c> of an uninstall that was asked to delete the data (confirmed by the caller): every volume of the app goes with a copy made first (a volume without a copy is never deleted here), then the database and its user. What cannot go stays
     /// and is named in <see cref="Job.Kept"/>; the step then says why. The app is gone already, so a failure here changes nothing else.
     /// </summary>
-    private async Task DeleteDataAsync(Job job, StackRow row, IReadOnlyList<string> volumeNames, CancellationToken stop)
+    private async Task<bool> DeleteDataAsync(Job job, StackRow row, IReadOnlyList<string> volumeNames, CancellationToken stop)
     {
         await BeginAsync(job, "data");
         string? failure = null;
@@ -670,12 +671,19 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         if (row.Database is not null)
         {
             Result<None> removed = shared.Source is { } source ? await DatabaseAdmin.RemoveAsync(source, job.App, stop, log) : Error.Conflict("db_not_configured", "No shared database server.");
+            if (!removed.Ok && removed.Error!.Code is "db_left" or "db_failed" or "db_in_use" && shared.Source is { } again)
+            {
+                // the app's last connections close a moment after its containers stop, and a busy server may refuse one step: one more try (what is gone stays gone)
+                await Task.Delay(TimeSpan.FromSeconds(2), stop);
+                removed = await DatabaseAdmin.RemoveAsync(again, job.App, stop, log);
+            }
             if (!removed.Ok) { keepDatabase = true; failure ??= removed.Error!.Code; }
             _ = databases.RefreshAsync(CancellationToken.None);
         }
         lock (job.Gate) { if (keepVolumes) job.Kept.Add("volumes"); if (keepDatabase) job.Kept.Add("database"); }
         if (failure is null) await EndAsync(job, "data", "");
         else await FailStepAsync(job, "data", failure);
+        return failure is null;
     }
 
     // ---- steps, history, the end
