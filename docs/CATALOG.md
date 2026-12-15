@@ -32,3 +32,5 @@ One command after every release: `scripts/catalog-publish.sh <ssh host>` reads t
 Read the diff of `catalog.new.json` against the current file (new versions only), copy it to the machine as `/data/catalog.json` (the file named by `DOCKER_CATALOG`, mode readable by the app) and open the Install page: the app reads the file at every request and says `refused` if the real parser does not accept it. A version is vetoed by hand with `"vetoed": true` on its line; the builder keeps that.
 
 **The store's tile (decision 160).** An app's `store/install.json` may carry `summary` (`{"de"?, "en"?}`, 1 to 120 characters each) and `symbol` (an icon name, `^[a-z][a-z0-9-]{0,31}$`). The builder checks both exactly as `CatalogFile` does (`check_block`); a block with a bad one skips its app with a line, and the selftest covers the good and the bad cases.
+
+**The hub rights (decision 161).** `hub_scopes` is a list of 0 to 8 words (`^[a-z]{2,20}$`, no duplicate), the JulOS hub rights the app declares. `check_block` checks the form exactly as `CatalogFile` does and never the words against a list; an empty list counts as absent.

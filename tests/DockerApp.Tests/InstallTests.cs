@@ -995,6 +995,36 @@ public class InstallTests(SharedServer server)
         Assert.Null(none.Summary); Assert.Null(none.Symbol);
     }
 
+    [Fact]
+    public void The_catalog_reader_takes_hub_scopes_as_a_list_of_words_and_counts_an_empty_one_as_absent_and_refuses_a_bad_one()
+    {
+        CatalogData Read(string extra) => CatalogFile.Parse(System.Text.Encoding.UTF8.GetBytes(Catalog(extra)));
+        Assert.Null(Read("").InstallOf(App)!.HubScopes);
+        Assert.Null(Read(",\"hub_scopes\":[]").InstallOf(App)!.HubScopes);
+        Assert.Equal(["agent", "ai"], Read(",\"hub_scopes\":[\"agent\",\"ai\"]").InstallOf(App)!.HubScopes!);
+        Assert.Equal(CatalogState.Ok, Read(",\"hub_scopes\":[\"ab\",\"cd\",\"ef\",\"gh\",\"ij\",\"kl\",\"mn\",\"" + new string('o', 20) + "\"]").State);
+        foreach (var bad in new[]
+        {
+            ",\"hub_scopes\":[\"Agent\"]", ",\"hub_scopes\":[\"a\"]", ",\"hub_scopes\":[\"" + new string('a', 21) + "\"]", ",\"hub_scopes\":[\"ai\",\"ai\"]",
+            ",\"hub_scopes\":[\"ab\",\"cd\",\"ef\",\"gh\",\"ij\",\"kl\",\"mn\",\"op\",\"qr\"]", ",\"hub_scopes\":[5]", ",\"hub_scopes\":[null]", ",\"hub_scopes\":\"ai\"", ",\"hub_scopes\":{\"ai\":1}", ",\"hub_scopes\":[\"ai\\n\"]",
+        })
+            Assert.Equal(CatalogState.Refused, Read(bad).State);
+    }
+
+    [Fact]
+    public async Task The_store_door_carries_the_hub_scopes_of_an_app_as_hubScopes_and_leaves_them_out_when_it_has_none()
+    {
+        await using var rig = await StartAsync(Catalog(",\"hub_scopes\":[\"agent\",\"ai\"]"));
+        var app = (await rig.DoorAsync<DoorListApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App);
+        Assert.Equal(["agent", "ai"], app.HubScopes!);
+        var opts = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+        Assert.Contains("\"hubScopes\":[\"agent\",\"ai\"]", System.Text.Json.JsonSerializer.Serialize(app, opts));
+        await using var plain = await StartAsync(Catalog(",\"hub_scopes\":[]"));
+        var none = (await plain.DoorAsync<DoorListApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App);
+        Assert.Null(none.HubScopes);
+        Assert.DoesNotContain("hubScopes", System.Text.Json.JsonSerializer.Serialize(none, opts));
+    }
+
     private string SystemCatalog() => Catalog().Replace("\"versions\"", "\"system\":true,\"versions\"");
 
     [Fact]

@@ -139,6 +139,7 @@ public sealed partial class CatalogFile(IConfiguration configuration)
     [GeneratedRegex(@"^[a-z][a-z0-9-]{0,31}\z")] private static partial Regex ImageNamePattern();
     [GeneratedRegex(@"^[a-z0-9][a-z0-9_.-]{0,62}\z")] private static partial Regex NetworkNamePattern();
     [GeneratedRegex(@"^[a-z][a-z0-9-]{0,31}\z")] private static partial Regex SymbolPattern();
+    [GeneratedRegex(@"^[a-z]{2,20}\z")] private static partial Regex HubScopePattern();
 
     public const int MaxCompose = 16 * 1024, MaxImages = 8, MaxOwnNetworks = 8;
 
@@ -148,7 +149,7 @@ public sealed partial class CatalogFile(IConfiguration configuration)
     /// </summary>
     private static CatalogInstall? ParseInstall(string id, JsonElement e)
     {
-        string[] known = ["label", "image", "compose", "service", "port", "database", "reach", "protected", "exceptions", "data_volume", "data_user", "images", "owns_networks", "summary", "symbol"];
+        string[] known = ["label", "image", "compose", "service", "port", "database", "reach", "protected", "exceptions", "data_volume", "data_user", "images", "owns_networks", "summary", "symbol", "hub_scopes"];
         if (e.ValueKind != JsonValueKind.Object || e.EnumerateObject().Any(p => !known.Contains(p.Name))) return null;
         var label = Text(e, "label") ?? id; var image = Text(e, "image"); var compose = Text(e, "compose"); var service = Text(e, "service");
         if (label.Length is 0 or > 60 || label.Any(char.IsControl) || image is null || !ImagePattern().IsMatch(image) || image.Contains('@') || compose is null || compose.Length is 0 or > MaxCompose || compose.Contains('\0')) return null;
@@ -198,11 +199,21 @@ public sealed partial class CatalogFile(IConfiguration configuration)
         }
         string? symbol = null;
         if (e.TryGetProperty("symbol", out var sym) && (sym.ValueKind != JsonValueKind.String || (symbol = sym.GetString()) is null || !SymbolPattern().IsMatch(symbol))) return null;
+        // the JulOS hub rights the app declares (0 to 8 words, no duplicate): shown and granted by JulOS, which decides and caps them; never checked against a list, a new right must not break an older docker app. An empty list counts as absent
+        List<string>? hubScopes = null;
+        if (e.TryGetProperty("hub_scopes", out var hs))
+        {
+            if (hs.ValueKind != JsonValueKind.Array || hs.GetArrayLength() > 8) return null;
+            hubScopes = [];
+            foreach (var w in hs.EnumerateArray())
+                if (w.ValueKind != JsonValueKind.String || w.GetString() is not { } word || !HubScopePattern().IsMatch(word) || hubScopes.Contains(word)) return null; else hubScopes.Add(word);
+            if (hubScopes.Count == 0) hubScopes = null;
+        }
         var dataVolume = Text(e, "data_volume") ?? "data";
         if (!ServicePattern().IsMatch(dataVolume)) return null;
         var dataUser = 10020;
         if (e.TryGetProperty("data_user", out var u) && (!u.TryGetInt32(out dataUser) || dataUser is < 1 or > 65535)) return null;
-        return new CatalogInstall(id, label, image, compose, service, port, Flag(e, "database"), reach, isProtected, exceptions, dataVolume, dataUser, images, owned, summary, symbol);
+        return new CatalogInstall(id, label, image, compose, service, port, Flag(e, "database"), reach, isProtected, exceptions, dataVolume, dataUser, images, owned, summary, symbol, hubScopes);
     }
 
     /// <summary>A key twice in one object is refused (a strict reader): the parser would silently take one of them.</summary>

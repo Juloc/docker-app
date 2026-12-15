@@ -101,6 +101,10 @@ def check_block(block):
             return "summary"
     if "symbol" in block and not (isinstance(block["symbol"], str) and re.match(r"^[a-z][a-z0-9-]{0,31}\Z", block["symbol"])):
         return "symbol"
+    if "hub_scopes" in block:
+        hs = block["hub_scopes"]
+        if not isinstance(hs, list) or len(hs) > 8 or len(set(w for w in hs if isinstance(w, str))) != len(hs) or not all(isinstance(w, str) and re.match(r"^[a-z]{2,20}\Z", w) for w in hs):
+            return "hub_scopes"
     compose = block.get("compose")
     if not isinstance(compose, str) or "{{image}}" not in compose:
         return "compose"
@@ -211,7 +215,7 @@ class Fake:
         if name == "gone":
             return {"label": "Gone", "image": "ghcr.io/juloc/gone", "images": {"side": "ghcr.io/juloc/gone-side"}, "compose": "services:\n  g:\n    image: {{image}}\n  s:\n    image: {{image:side}}\n", "service": "g", "port": 1, "reach": "home"}
         if name == "duo":
-            return {"label": "Duo", "image": "ghcr.io/juloc/duo", "images": {"proxy": "ghcr.io/juloc/duo-proxy"}, "owns_networks": ["duo-edge"], "summary": {"de": "Zwei Dienste", "en": "Two services"}, "symbol": "grid", "exceptions": [{"kind": "port", "value": "80"}],
+            return {"label": "Duo", "image": "ghcr.io/juloc/duo", "images": {"proxy": "ghcr.io/juloc/duo-proxy"}, "owns_networks": ["duo-edge"], "summary": {"de": "Zwei Dienste", "en": "Two services"}, "symbol": "grid", "hub_scopes": ["agent", "ai"], "exceptions": [{"kind": "port", "value": "80"}],
                     "compose": "services:\n  duo:\n    image: {{image}}\n  p:\n    image: {{image:proxy}}\n    networks:\n      e:\n        ipv4_address: {{net:duo-edge:address:p}}\n", "service": "duo", "port": 8080, "reach": "home"}
         return {"label": name.title(), "image": "ghcr.io/juloc/" + name, "compose": "services:\n  %s:\n    image: {{image}}\n    restart: unless-stopped\n" % name,
                 "service": name, "port": 8080, "reach": "home"}
@@ -250,6 +254,10 @@ def selftest(out_path):
                 {"symbol": "Grid"}, {"symbol": "1x"}, {"symbol": "a" * 33}, {"symbol": ""}, {"symbol": 5}, {"symbol": "grid\n"}):
         assert check_block(dict(ok, **bad)) is not None, bad
     assert check_block(dict(ok, summary={"de": "x" * 120}, symbol="a" * 32)) is None
+    assert duo["install"]["hub_scopes"] == ["agent", "ai"] and check_block(dict(ok, hub_scopes=[])) is None and check_block({k: v for k, v in ok.items() if k != "hub_scopes"}) is None
+    for bad in ({"hub_scopes": ["Agent"]}, {"hub_scopes": ["a"]}, {"hub_scopes": ["a" * 21]}, {"hub_scopes": ["ai", "ai"]}, {"hub_scopes": ["ab"] * 9}, {"hub_scopes": [5]}, {"hub_scopes": "ai"}, {"hub_scopes": ["ai\n"]}, {"hub_scopes": {"ai": 1}}):
+        assert check_block(dict(ok, **bad)) is not None, bad
+    assert check_block(dict(ok, hub_scopes=["ab", "cd", "ef", "gh", "ij", "kl", "mn", "op"])) is None
     assert duo["versions"][0]["images"] == {"proxy": "sha256:" + "d" * 64}                                                              # and the further image's digest is carried per version
     # a bad block skips only its app; the catalog keeps what it had
     both = build({"apps": [{"id": "evil", "repo": "Juloc/evil", "image": "ghcr.io/juloc/evil"}, {"id": "duo", "repo": "Juloc/duo", "image": "ghcr.io/juloc/duo"}]}, {"apps": []}, Fake())
