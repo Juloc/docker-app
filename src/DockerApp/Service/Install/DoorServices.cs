@@ -42,6 +42,11 @@ public sealed class DoorStartInstall(InstallDesk desk) : Service<DoorStartInput,
     protected override async ValueTask<Result<InstallStarted>> Run(Call<DoorStartInput> c)
     {
         var host = string.IsNullOrEmpty(c.In.Host) ? null : c.In.Host;
+        if (c.In.Connect)
+        {
+            var (connectId, connectError) = await desk.ConnectAsync(StoreDoor.Actor, c.Client.Address, new InstallRequest(c.In.App, host, c.In.Reach, c.In.Protected, false, null, c.In.HubLink, c.In.Replace), c.Ct);
+            return connectId is not null ? new InstallStarted(connectId) : connectError!;
+        }
         var (id, error) = await desk.StartAsync(StoreDoor.Actor, c.Client.Address, new InstallRequest(c.In.App, host, c.In.Reach, c.In.Protected, false, null, c.In.HubLink, c.In.Replace), fromBrowser: false, c.Ct, byPerson: true);
         return id is not null ? new InstallStarted(id) : error!;
     }

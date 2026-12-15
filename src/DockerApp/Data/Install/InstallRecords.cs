@@ -79,8 +79,8 @@ public sealed record CaddyConnection(bool KeySet, string Address, IReadOnlyDicti
 /// <summary>The key of the connection to Caddy: a new one (<c>cdy_...</c>), nothing (keep what is there) or <see cref="Remove"/>.</summary>
 public sealed record CaddyKeyInput(string? Key, bool Remove);
 
-/// <summary>The store's start of an install through the door (decision 73): the app, an address if it chose one, how it is reached. There is no field for the exceptions: only a person says yes to them.</summary>
-public sealed record DoorStartInput(string App, string? Host, string? Reach, bool? Protected, HubLink? HubLink = null, bool Replace = false);
+/// <summary>The store's start of an install through the door (decision 73), or with <see cref="Connect"/> (decision 163) the connect of an app that runs without a route and a link to the hub: the app, an address if it chose one, how it is reached. There is no field for the exceptions: only a person says yes to them.</summary>
+public sealed record DoorStartInput(string App, string? Host, string? Reach, bool? Protected, HubLink? HubLink = null, bool Replace = false, bool Connect = false);
 
 /// <summary>Caddy's proposal for an app's address and the catalog's defaults for it, before an install (the door's <c>GET /proposal/{app}</c>).</summary>
 public sealed record AddressChoice(string Host, string Label, string Domain, string Reach, bool Protected);
