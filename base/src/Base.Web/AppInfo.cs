@@ -131,6 +131,13 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// </summary>
     public IReadOnlyList<string> HubScopes { get; init; } = [];
 
+    /// <summary>
+    /// The app tells the hub about its own crashes and server errors (decision 784), with nothing personal in them: an exception in a request, an answer with a status of 500 or more and an exception in a hosted worker become a report
+    /// (<see cref="ErrorReport"/>: type, own frames, route template, no message), grouped by fingerprint in memory and sent every 60 seconds to <c>POST {hub}/api/apps/errors</c> while the app is connected to a hub whose key carries the right
+    /// <c>report</c> (asked for with the connect, no tick). On by default; off, or without a link, nothing is caught, kept or sent.
+    /// </summary>
+    public bool ErrorReports { get; init; } = true;
+
     /// <summary>The app's own settings (the base brings language, light or dark and the trusted proxies).</summary>
     public IReadOnlyList<SettingRule> Settings { get; init; } = [];
 
@@ -289,6 +296,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// <c>MAT_API_KEY</c>, <c>/api/state</c>, <c>/api/connections</c> and <c>/api/actions/{id}</c> from what it already declares; this adds the rest. Null (the default): empty lists. <c>/api/configure</c> is there only while <see cref="PlatformOptions.Configure"/> has entries.
     /// </summary>
     public PlatformOptions? Platform { get; init; }
+
+    /// <summary>
+    /// The guided setup (decision 796): the steps the first administrator is led through at <c>/setup/steps</c>, with a step bar, skip and resume, a banner "N of M done" over the pages of an administrator and an end page that lists the steps put off. Null (the default): no setup, nothing
+    /// changes. A wrong declaration (no step, a key twice, a link that is no path of the app) stops the start. The state is one installation setting (<c>base.setup</c>), no table.
+    /// </summary>
+    public IReadOnlyList<SetupStep>? Setup { get; init; }
 }
 
 /// <summary>What an app that uses the file part says about it (<see cref="BaseAppOptions.Files"/>).</summary>

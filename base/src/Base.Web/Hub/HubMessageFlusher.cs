@@ -32,12 +32,13 @@ public sealed class HubMessageFlusher : BackgroundService
     private readonly HubKeyStore _keys;
     private readonly TimeProvider _clock;
     private readonly ILogger<HubMessageFlusher> _log;
+    private readonly ErrorBuffer? _errors;
     private readonly HttpClient _http;
     private readonly SemaphoreSlim _one = new(1, 1);
 
-    public HubMessageFlusher(NpgsqlDataSource db, AppConnectionStore connections, HubKeyStore keys, TimeProvider clock, ILogger<HubMessageFlusher> log)
+    public HubMessageFlusher(NpgsqlDataSource db, AppConnectionStore connections, HubKeyStore keys, TimeProvider clock, ILogger<HubMessageFlusher> log, ErrorBuffer? errors = null)
     {
-        (_db, _connections, _keys, _clock, _log) = (db, connections, keys, clock, log);
+        (_db, _connections, _keys, _clock, _log, _errors) = (db, connections, keys, clock, log, errors);
         // no redirect (the key must not travel on), no proxy, never to a link-local address; the time limit is ours, per call
         var handler = HubDirectory.CreateHandler();
         handler.PooledConnectionLifetime = TimeSpan.FromMinutes(5);
@@ -233,7 +234,7 @@ public sealed class HubMessageFlusher : BackgroundService
                     await FlushAsync(stoppingToken);
                     if (_clock.GetUtcNow() - purged > TimeSpan.FromHours(1)) { await PurgeAsync(stoppingToken); purged = _clock.GetUtcNow(); }
                 }
-                catch (Exception e) when (!stoppingToken.IsCancellationRequested) { _log.LogWarning("The outbox of hub messages could not be worked ({Type}); it is tried again.", e.GetType().Name); }
+                catch (Exception e) when (!stoppingToken.IsCancellationRequested) { _log.LogWarning("The outbox of hub messages could not be worked ({Type}); it is tried again.", e.GetType().Name); _errors?.Worker(nameof(HubMessageFlusher), e); }
             }
         }
         catch (OperationCanceledException) { /* the server stops */ }

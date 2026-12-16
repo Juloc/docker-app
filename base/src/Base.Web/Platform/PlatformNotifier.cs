@@ -22,14 +22,15 @@ public sealed class PlatformNotifier : BackgroundService
     private readonly PlatformEnv _env;
     private readonly TimeProvider _clock;
     private readonly ILogger<PlatformNotifier> _log;
+    private readonly ErrorBuffer? _errors;
     private readonly HttpClient _http;
     private readonly SemaphoreSlim _one = new(1, 1);
     private long _seen = -1;
     private bool _told;
 
-    public PlatformNotifier(NpgsqlDataSource db, PlatformEnv env, TimeProvider clock, ILogger<PlatformNotifier> log, HttpMessageHandler? handler = null)
+    public PlatformNotifier(NpgsqlDataSource db, PlatformEnv env, TimeProvider clock, ILogger<PlatformNotifier> log, HttpMessageHandler? handler = null, ErrorBuffer? errors = null)
     {
-        (_db, _env, _clock, _log) = (db, env, clock, log);
+        (_db, _env, _clock, _log, _errors) = (db, env, clock, log, errors);
         if (handler is null)
         {
             var own = HubDirectory.CreateHandler();         // no redirect, no proxy, never a link-local address
@@ -143,7 +144,7 @@ public sealed class PlatformNotifier : BackgroundService
             {
                 if (Paused) continue;
                 try { await PostNewAsync(stoppingToken); }
-                catch (Exception e) when (!stoppingToken.IsCancellationRequested) { _log.LogWarning("The platform's messages could not be worked ({Type}); they are tried again.", e.GetType().Name); }
+                catch (Exception e) when (!stoppingToken.IsCancellationRequested) { _log.LogWarning("The platform's messages could not be worked ({Type}); they are tried again.", e.GetType().Name); _errors?.Worker(nameof(PlatformNotifier), e); }
             }
         }
         catch (OperationCanceledException) { /* the server stops */ }

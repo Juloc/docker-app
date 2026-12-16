@@ -483,6 +483,7 @@ a.tile:hover, button.tile:hover { border-color: var(--accent); }
 .notice.warn { background: var(--warn-soft); color: var(--on-warn-soft); }
 .notice.danger { background: var(--danger-soft); color: var(--on-danger-soft); }
 .notice-text { flex: 1 1 auto; min-width: 0; }
+.setup-banner { margin-bottom: var(--s3); }      /* the banner of the guided setup above a page (decision 792) */
 /* buttons inside a notice (a step the notice asks for): room above them, and they start at the notice's own edge, under the icon, not at the text (the icon is 1.25em wide and the gap is --s3), so a phone keeps its room (1.0.2, found by caddy) */
 .notice-text > .cluster { margin-top: var(--s3); margin-left: calc(-1.25em - var(--s3)); }
 .sheet-body > .notice + :not(.notice) { margin-top: var(--s3); }

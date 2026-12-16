@@ -43,7 +43,7 @@ internal sealed class HistoryAiChangeNotifier(AuditStore audit) : IAiChangeNotif
 /// notice with the count, so two changes in a quarter of an hour are one notice and a person is never told more than once per window. Each hour it purges (<see cref="PurgeAsync"/>): the archive and the changes older than the setting <see cref="KeepDaysKey"/>
 /// (<see cref="DefaultKeepDays"/> days when nobody set it) go; nothing younger is touched. Both methods are public so a test runs one round at a chosen time.
 /// </summary>
-public sealed class AiChangeJob(NpgsqlDataSource db, IAiChangeNotifier notifier, SettingsStore settings, TimeProvider clock, ILogger<AiChangeJob> log) : BackgroundService
+public sealed class AiChangeJob(NpgsqlDataSource db, IAiChangeNotifier notifier, SettingsStore settings, TimeProvider clock, ILogger<AiChangeJob> log, ErrorBuffer? errors = null) : BackgroundService
 {
     /// <summary>The instance setting that says how many days the archive and the changes are kept.</summary>
     public const string KeepDaysKey = "ai.keepDays";
@@ -104,7 +104,7 @@ public sealed class AiChangeJob(NpgsqlDataSource db, IAiChangeNotifier notifier,
                     await NoticeAsync(stoppingToken);
                     if (clock.GetUtcNow() - purged > TimeSpan.FromHours(1)) { await PurgeAsync(stoppingToken); purged = clock.GetUtcNow(); }
                 }
-                catch (Exception e) when (!stoppingToken.IsCancellationRequested) { log.LogWarning("The job of the AI's changes failed ({Type}); it runs again in a minute.", e.GetType().Name); }
+                catch (Exception e) when (!stoppingToken.IsCancellationRequested) { log.LogWarning("The job of the AI's changes failed ({Type}); it runs again in a minute.", e.GetType().Name); errors?.Worker(nameof(AiChangeJob), e); }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }

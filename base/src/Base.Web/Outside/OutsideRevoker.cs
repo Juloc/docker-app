@@ -8,7 +8,7 @@ namespace Base.Web;
 /// later try that doubles from a minute up to an hour (<see cref="OutsideRules.Backoff"/>), until the week is over (<see cref="OutsideStore.PurgeRevokeQueueAsync"/>). A disconnect, another account, a refused grant and a deleted person (by trigger) all queue first,
 /// so a token is never forgotten here while it still lives at the provider. A hosted worker while the app names a provider; a service that has just queued a token calls <see cref="RunDueAsync"/> at once too.
 /// </summary>
-public sealed class OutsideRevoker(OutsideStore store, OutsideClient client, OutsideRegistry registry, TimeProvider clock, ILogger<OutsideRevoker> log) : BackgroundService
+public sealed class OutsideRevoker(OutsideStore store, OutsideClient client, OutsideRegistry registry, TimeProvider clock, ILogger<OutsideRevoker> log, ErrorBuffer? errors = null) : BackgroundService
 {
     private readonly SemaphoreSlim _one = new(1, 1);
 
@@ -57,7 +57,7 @@ public sealed class OutsideRevoker(OutsideStore store, OutsideClient client, Out
                     await RunDueAsync(stoppingToken);
                     if (clock.GetUtcNow() - purged > TimeSpan.FromHours(1)) { await store.PurgeRevokeQueueAsync(stoppingToken); purged = clock.GetUtcNow(); }
                 }
-                catch (Exception e) when (!stoppingToken.IsCancellationRequested) { log.LogWarning(e, "Revoking outside tokens failed; it is tried again in half a minute"); }      // never a token in the message
+                catch (Exception e) when (!stoppingToken.IsCancellationRequested) { log.LogWarning(e, "Revoking outside tokens failed; it is tried again in half a minute"); errors?.Worker(nameof(OutsideRevoker), e); }      // never a token in the message
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
