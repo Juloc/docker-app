@@ -59,6 +59,10 @@ public static class DockerServices
         services.AddSingleton<StorageDesk>();
         // decision 188: the backup of the whole machine (keys, store of runs, the run, the test restore, the clock)
         services.AddSingleton<BackupKeys>();
+        // addendum 3: the NAS as a target, through the NAS app's door (the connection is the base's)
+        services.TryAddSingleton<INasLinks, NasLinks>();
+        services.TryAddSingleton<NasDoor>();
+        services.AddSingleton<NasTargets>();
         services.AddSingleton<BackupStore>();
         services.AddSingleton<BackupTemp>();
         services.AddSingleton<BackupDesk>();

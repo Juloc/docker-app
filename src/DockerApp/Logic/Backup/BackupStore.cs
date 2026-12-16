@@ -33,8 +33,23 @@ public sealed class BackupStore(NpgsqlDataSource db, SecretBox secrets)
     // ---- targets
 
     public async Task<List<TargetRow>> TargetsAsync(bool onlyEnabled, CancellationToken ct) =>
-        await db.QueryAsync("select id, kind, name, path, enabled, host, port, user_name, host_key from backup_targets where enabled or not $1 order by created_at, name",
-            r => new TargetRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.IsDBNull(5) ? null : r.GetString(5), r.IsDBNull(6) ? null : r.GetInt32(6), r.IsDBNull(7) ? null : r.GetString(7), r.IsDBNull(8) ? null : r.GetString(8)), ct, onlyEnabled);
+        await db.QueryAsync("select id, kind, name, path, enabled, host, port, user_name, host_key, source, last_code from backup_targets where enabled or not $1 order by created_at, name",
+            r => new TargetRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.IsDBNull(5) ? null : r.GetString(5), r.IsDBNull(6) ? null : r.GetInt32(6), r.IsDBNull(7) ? null : r.GetString(7), r.IsDBNull(8) ? null : r.GetString(8), r.GetString(9), r.IsDBNull(10) ? null : r.GetString(10)), ct, onlyEnabled);
+
+    /// <summary>The id the NAS row has, or a new one (the password is sealed under it before the row is written). Null when there is no NAS row yet.</summary>
+    public async Task<Guid?> NasTargetIdAsync(CancellationToken ct) =>
+        (await db.QueryAsync("select id from backup_targets where source = 'nas'", r => (Guid?)r.GetGuid(0), ct)).FirstOrDefault();
+
+    /// <summary>Writes the NAS row from what the door said (decision 188, addendum 3): updates the one that is there (a rotation, a new host key pinned on purpose), else makes it. The kind is sftp; <c>enabled</c> and the name of an existing row stay as they are.</summary>
+    public async Task UpsertNasTargetAsync(Guid id, string host, int port, string user, string path, string hostKey, CancellationToken ct)
+    {
+        if (await db.ExecAsync("update backup_targets set host = $2, port = $3, user_name = $4, path = $5, host_key = $6, last_code = null where id = $1 and source = 'nas'", ct, id, host, port, user, path, hostKey) > 0) return;
+        await db.ExecAsync("insert into backup_targets (id, kind, name, path, host, port, user_name, host_key, source) values ($1, 'sftp', 'NAS', $5, $2, $3, $4, $6, 'nas')", ct, id, host, port, user, path, hostKey);   // the one index allows one nas row
+    }
+
+    /// <summary>What the last run ended a target with: a fixed code, or null when it went well.</summary>
+    public async Task SetTargetCodeAsync(Guid id, string? code, CancellationToken ct) =>
+        await db.ExecAsync("update backup_targets set last_code = $2 where id = $1", ct, id, code);
 
     /// <summary>The first target is the machine's own folder below the backup folder, made at the first look (the NAS and the cloud copy are the next slice's kinds).</summary>
     public async Task EnsureDefaultTargetAsync(string? backupDir, CancellationToken ct)

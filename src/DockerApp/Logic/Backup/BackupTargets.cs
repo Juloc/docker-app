@@ -2,8 +2,12 @@ using Base.Web.Backup;
 
 namespace DockerApp.Backup;
 
-/// <summary>A target as the table keeps it: a row with a kind (<c>folder</c> or <c>sftp</c>). An sftp row has host, port, user and the pinned host key; its password is not in the table (sealed in <c>connection_keys</c>, see <see cref="BackupKeys.TargetPasswordAsync"/>).</summary>
-public sealed record TargetRow(Guid Id, string Kind, string Name, string Path, bool Enabled, string? Host = null, int? Port = null, string? UserName = null, string? HostKey = null);
+/// <summary>A target as the table keeps it: a row with a kind (<c>folder</c> or <c>sftp</c>) and a source (<c>own</c>, or <c>nas</c> for the row made from the NAS app's door; <see cref="LastCode"/> is the fixed code the last run ended it with). An sftp row has host, port, user and the pinned host key; its password is not in the table (sealed in <c>connection_keys</c>, see <see cref="BackupKeys.TargetPasswordAsync"/>).</summary>
+public sealed record TargetRow(Guid Id, string Kind, string Name, string Path, bool Enabled, string? Host = null, int? Port = null, string? UserName = null, string? HostKey = null, string Source = "own", string? LastCode = null)
+{
+    /// <summary>The row was made from the NAS app's door (migration 023): the run wakes the NAS first (<see cref="NasTargets"/>).</summary>
+    public bool IsNas => Source == "nas";
+}
 
 /// <summary>
 /// A place a set of the machine backup goes to (decision 188): the sets are folders on it. The files of one set are reached through the base's <see cref="IBackupTarget"/> (put, read, list, delete), so a kind that is not a folder (SFTP) only has to say how to open a set.
