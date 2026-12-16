@@ -2,8 +2,8 @@ using Base.Web.Backup;
 
 namespace DockerApp.Backup;
 
-/// <summary>A target as the table keeps it: a row with a kind (only <c>folder</c> in this slice; the SFTP kinds are the next one).</summary>
-public sealed record TargetRow(Guid Id, string Kind, string Name, string Path, bool Enabled);
+/// <summary>A target as the table keeps it: a row with a kind (<c>folder</c> or <c>sftp</c>). An sftp row has host, port, user and the pinned host key; its password is not in the table (sealed in <c>connection_keys</c>, see <see cref="BackupKeys.TargetPasswordAsync"/>).</summary>
+public sealed record TargetRow(Guid Id, string Kind, string Name, string Path, bool Enabled, string? Host = null, int? Port = null, string? UserName = null, string? HostKey = null);
 
 /// <summary>
 /// A place a set of the machine backup goes to (decision 188): the sets are folders on it. The files of one set are reached through the base's <see cref="IBackupTarget"/> (put, read, list, delete), so a kind that is not a folder (SFTP) only has to say how to open a set.
@@ -78,12 +78,15 @@ public sealed class FolderMachineTarget(string name, string root) : IMachineTarg
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
 
-/// <summary>Makes the target of a row (one place for the kinds; the next slice adds SFTP here).</summary>
+/// <summary>Makes the target of a row (one place for the kinds). An sftp row needs the unsealed password (the caller unseals it; null when it cannot be: the sign-in then fails as <c>sftp_auth</c>).</summary>
 public static class MachineTargets
 {
-    public static IMachineTarget Open(TargetRow row) => row.Kind switch
+    public static IMachineTarget Open(TargetRow row, string? password = null) => row.Kind switch
     {
         "folder" => new FolderMachineTarget(row.Name, row.Path),
+        "sftp" when row.Host is { } h && row.Port is { } p && row.UserName is { } u && row.HostKey is { } k => password is null
+            ? throw new BackupTargetException("sftp_auth", "The sign-in to the backup server was refused.") : new SftpMachineTarget(row.Name, h, p, u, k, row.Path, password),
+        "sftp" => throw new BackupTargetException("io", "The target is not complete."),
         _ => throw new BackupTargetException("kind", "That kind of target is not known."),
     };
 }

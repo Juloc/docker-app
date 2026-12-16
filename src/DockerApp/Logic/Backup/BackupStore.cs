@@ -33,7 +33,8 @@ public sealed class BackupStore(NpgsqlDataSource db, SecretBox secrets)
     // ---- targets
 
     public async Task<List<TargetRow>> TargetsAsync(bool onlyEnabled, CancellationToken ct) =>
-        await db.QueryAsync("select id, kind, name, path, enabled from backup_targets where enabled or not $1 order by created_at, name", r => new TargetRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4)), ct, onlyEnabled);
+        await db.QueryAsync("select id, kind, name, path, enabled, host, port, user_name, host_key from backup_targets where enabled or not $1 order by created_at, name",
+            r => new TargetRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.IsDBNull(5) ? null : r.GetString(5), r.IsDBNull(6) ? null : r.GetInt32(6), r.IsDBNull(7) ? null : r.GetString(7), r.IsDBNull(8) ? null : r.GetString(8)), ct, onlyEnabled);
 
     /// <summary>The first target is the machine's own folder below the backup folder, made at the first look (the NAS and the cloud copy are the next slice's kinds).</summary>
     public async Task EnsureDefaultTargetAsync(string? backupDir, CancellationToken ct)

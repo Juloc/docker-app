@@ -225,7 +225,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
     {
         foreach (var row in await store.TargetsAsync(true, ct))
         {
-            var run = new TargetRun(MachineTargets.Open(row));
+            var run = new TargetRun(MachineTargets.Open(row, await keys.TargetPasswordAsync(row, ct)));
             cx.Targets.Add(run);
             try
             {

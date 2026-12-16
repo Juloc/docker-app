@@ -71,6 +71,7 @@ Things to know about a set:
 
 - Delete `/srv/restore/plain` and `/srv/restore/set` copies you do not need (`rm -r`; the plain files hold every secret).
 - Open `/backup`, make a **new recovery key** and save it (the old one stays valid for the old sets only), and press "Jetzt sichern" once. Add the NAS and the cloud copy again as targets.
+- A set on an SFTP target (the NAS) is the same folder of files as on a disk: copy the folder to the new machine (`sftp` or `scp -r`) and use it like a local set. The password of that target lives only in the app's sealed keys, so on a new machine you enter it again; the pinned host key is shown by `ssh-keygen -lf` on the server.
 
 ## If something does not fit
 

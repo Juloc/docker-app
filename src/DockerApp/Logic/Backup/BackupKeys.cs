@@ -28,6 +28,25 @@ public sealed class BackupKeys(SecretBox secrets, NpgsqlDataSource db, TimeProvi
         await db.ExecAsync("insert into connection_keys (name, id, sealed) values ($1, $2, $3) on conflict (name) do update set id = excluded.id, sealed = excluded.sealed, updated_at = now()", ct, name, id, secrets.Encrypt(Convert.ToBase64String(value), id));
     }
 
+    /// <summary>The name of the sealed password of an sftp target in <c>connection_keys</c> (migration 022 allows exactly this form).</summary>
+    public static string TargetKeyName(Guid target) => "backup-target:" + target.ToString("D");
+
+    /// <summary>Seals the password of an sftp target (never kept in <c>backup_targets</c>).</summary>
+    public async Task SetTargetPasswordAsync(Guid target, string password, CancellationToken ct)
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes(password);
+        try { await SetAsync(TargetKeyName(target), bytes, ct); }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
+    /// <summary>The password of an sftp row, unsealed; null for a folder row, a missing one, or one that cannot be opened (the secret key changed).</summary>
+    public async Task<string?> TargetPasswordAsync(TargetRow row, CancellationToken ct)
+    {
+        if (row.Kind != "sftp" || await OpenAsync(TargetKeyName(row.Id), ct) is not { } bytes) return null;
+        try { return System.Text.Encoding.UTF8.GetString(bytes); }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
     /// <summary>The backup key; made now when there is none (a lost race is settled by the database: the first one stays). Null when the stored one cannot be opened (the secret key of the app changed): the backup then fails and says so.</summary>
     public async Task<byte[]?> BackupKeyAsync(CancellationToken ct)
     {

@@ -182,7 +182,7 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
         DateTimeOffset bestTime = default;
         foreach (var row in await store.TargetsAsync(true, ct))
         {
-            var candidate = MachineTargets.Open(row);
+            var candidate = MachineTargets.Open(row, await keys.TargetPasswordAsync(row, ct));
             var keep = false;
             try
             {

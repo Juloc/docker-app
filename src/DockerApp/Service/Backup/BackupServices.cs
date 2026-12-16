@@ -30,7 +30,7 @@ public sealed class ReadMachineBackup(BackupStore store, BackupClock clock, Back
             long? free = null; string? error = null;
             try
             {
-                await using var target = MachineTargets.Open(row);
+                await using var target = MachineTargets.Open(row, await keys.TargetPasswordAsync(row, c.Ct));
                 await target.OpenAsync(c.Ct);
                 free = await target.FreeBytesAsync(c.Ct);
             }
