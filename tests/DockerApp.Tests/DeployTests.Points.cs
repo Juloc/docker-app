@@ -77,6 +77,29 @@ public partial class DeployTests
     }
 
     [Fact]
+    public async Task A_copy_changed_on_disk_is_found_before_any_volume_is_removed_and_the_job_says_so()
+    {
+        var folder = Backup();
+        await using var rig = await StartAsync(Health, backup: folder);
+        var changed = false;
+        await rig.SeedAsync();
+        rig.Engine.VolumesInUse.Clear();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        rig.Probe.Answer = () =>
+        {
+            if (!changed) { changed = true; foreach (var f in Directory.GetFiles(folder, "vol-*.tar.gz")) File.AppendAllText(f, "tampered"); }
+            return false;
+        };
+        var result = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2));
+        Assert.Equal("rollback_failed", await rig.FinishedAsync(result.Value!.Job));
+        Assert.DoesNotContain(rig.Engine.Requests(), r => r.StartsWith("DELETE") && r.Contains("/volumes/"));       // nothing was removed
+        Assert.True(rig.Engine.HasVolume("demo_data"));
+        Assert.Contains(rig.Desk.Status(result.Value.Job).Value!.Log, l => l.Contains("volume_changed"));
+        Assert.DoesNotContain("up", rig.Compose.ComposeCommands().Skip(4));                                           // config pull up down, and nothing more
+    }
+
+    [Fact]
     public async Task A_database_that_cannot_be_put_back_leaves_the_stack_stopped_with_a_line_and_a_hub_notice()
     {
         await using var rig = await StartAsync(Health, backup: Backup());
@@ -162,6 +185,59 @@ public partial class DeployTests
         Assert.Equal(["app_shop_g1", "app_shop"], restore[3..]);
         Assert.DoesNotContain("app_shop", restore[2]);                                              // no name in the shell line itself
         Assert.DoesNotContain("--all", string.Join(' ', dump));
+        // an own postgres is restored into a fresh database: dropped, then made again by --create from template1 (and never in one transaction)
+        var own = PointDesk.RestoreCommand("postgres")[2];
+        Assert.Contains("dropdb --if-exists", own);
+        Assert.Contains("pg_restore --create", own);
+        Assert.Contains("template1", own);
+        Assert.DoesNotContain("--single-transaction", own);
+        Assert.DoesNotContain("--clean", own);
+        Assert.Contains("--add-drop-database", PointDesk.DumpCommand("mariadb")[2]);
         Assert.True(PointDesk.Excluded("docker-app") && PointDesk.Excluded("db") && !PointDesk.Excluded("demo"));
+    }
+
+    [Fact]
+    public async Task The_pages_ask_the_short_question_when_there_is_no_room_and_the_yes_goes_on_without_the_point_and_a_tool_cannot_say_it()
+    {
+        await using var rig = await StartAsync(Health, backup: Path.Combine(Path.GetTempPath(), "no-such-backup-folder-" + Guid.NewGuid().ToString("N")));
+        await rig.SeedAsync("demo", current: 2);
+        rig.Compose.Config(Rendered(New));                                                          // what runs (the old image) differs from the file, so there is a roll-out and a point
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        async Task<(System.Net.HttpStatusCode Status, string Body)> PostAsync(string url, params (string, string)[] fields)
+        {
+            var response = await rig.Kit.Client.SendAsync(rig.Kit.Post(url, rig.Owner, fields), TestContext.Current.CancellationToken);
+            return (response.StatusCode, response.Headers.Location + await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        }
+        // the stack page: the question, with the yes posting skip=1 for the same action
+        var asked = await PostAsync("/stacks/demo", ("do", "update"));
+        Assert.Contains("Trotzdem ohne Sicherung aktualisieren?", asked.Body);
+        Assert.Contains("name=\"skip\"", asked.Body);
+        Assert.Contains("name=\"do\"", asked.Body);
+        Assert.DoesNotContain("up", rig.Compose.ComposeCommands());
+        // the version page: the same question for the put-back
+        var back = await PostAsync("/stacks/demo/versions/1/restore");
+        Assert.Contains("Trotzdem ohne Sicherung aktualisieren?", back.Body);
+        Assert.Contains("name=\"skip\"", back.Body);
+        // a tool cannot skip it, a person's yes goes on
+        var tool = await rig.Desk.UpdateAsync(new Actor("tool", "t", null), null, "demo", 1, false, default, noPoint: true);
+        Assert.Equal("backup_space", tool.Error?.Code);
+        var yes = await PostAsync("/stacks/demo", ("do", "update"), ("skip", "1"));
+        Assert.True((int)yes.Status is 302 or 303, yes.Status.ToString());
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from update_points"));
+    }
+
+    [Fact]
+    public async Task The_version_list_marks_the_versions_that_a_point_leads_back_to_so_the_row_menu_can_offer_the_data()
+    {
+        await using var rig = await StartAsync(Health, backup: Backup());
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        var result = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2));
+        Assert.Equal("ok", await rig.FinishedAsync(result.Value!.Job));
+        var list = await rig.CallAsync<DockerApp.Versions.ReadStackVersions, DockerApp.Machine.StackName, DockerApp.Versions.VersionList>(new("demo"));
+        Assert.Equal([true, false], list.Value!.Rows.OrderBy(r => r.Version).Select(r => r.Point));
+        var html = (await rig.Kit.Client.SendAsync(rig.Kit.Get("/stacks/demo?tab=versions", rig.Owner), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("mit den Daten vom Punkt", await html);
     }
 }

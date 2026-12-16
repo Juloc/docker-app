@@ -6,7 +6,7 @@ namespace DockerApp.Versions;
 public sealed record StackVersionIn(string Stack, int? Version = null);
 
 /// <summary>One version in the list: who made it and why, and whether it runs now. Never its settings.</summary>
-public sealed record VersionRow(int Version, DateTimeOffset At, string AuthorKind, string AuthorId, string Note, bool Current, string? Image);
+public sealed record VersionRow(int Version, DateTimeOffset At, string AuthorKind, string AuthorId, string Note, bool Current, string? Image, bool Point = false);
 
 /// <summary>The versions of a stack, newest first.</summary>
 public sealed record VersionList(string Stack, int? Current, string Kind, IReadOnlyList<VersionRow> Rows, bool Guarded, string? Address = null);

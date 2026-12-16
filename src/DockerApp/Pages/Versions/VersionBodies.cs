@@ -71,7 +71,11 @@ internal static class VersionBodies
             new("versions.col.note", static (ref Html h, VersionRow r) => NoteText(ref h, r)) { From = ColumnFrom.M, PhoneHide = true },
             new("versions.col.image", static (ref Html h, VersionRow r) => { if (r.Image is null) h.Text("–"); else { h.Open(Tag.Span); h.Class("mono"u8); h.Text(Short(r.Image)); h.Close(Tag.Span); } }) { From = ColumnFrom.L, PhoneHide = true },
         ];
-        TableMenu<VersionRow> menu = new(r => RowIds.Of(Path(stack, r)), MenuItem.Link("versions.see", Go("page"), Ic.Eye), MenuItem.Post("versions.restore", Go("restore"), "refresh"));
+        // a point from before an update leads back to some version: then the menu offers the two choices (with the data is the default; the page takes it only for a row that has a point), else it is as it was
+        var withPoints = list.Rows.Any(r => r.Point);
+        TableMenu<VersionRow> menu = withPoints
+            ? new(r => RowIds.Of(Path(stack, r)), MenuItem.Link("versions.see", Go("page"), Ic.Eye), MenuItem.Post("versions.restore_data_row", Go("restore"), "refresh", fields: ("data", "auto")), MenuItem.Post("versions.restore_nodata_row", Go("restore"), "refresh", fields: ("data", "0")))
+            : new(r => RowIds.Of(Path(stack, r)), MenuItem.Link("versions.see", Go("page"), Ic.Eye), MenuItem.Post("versions.restore", Go("restore"), "refresh"));
         var head = new El(Tag.Div, new El(Tag.B, new T("versions.title")), new El(Tag.Span, new T("versions.hint")).Class("rm")).Class("table-bar-head");
         return new Table<VersionRow>(list.Rows, columns, "versions.title")
         {

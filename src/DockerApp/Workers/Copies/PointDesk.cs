@@ -112,10 +112,12 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
     public static string[] DumpCommand(string engine) => engine == "postgres"
         ? ["sh", "-c", "exec pg_dump -Fc -U \"${POSTGRES_USER:-postgres}\" -d \"${POSTGRES_DB:-${POSTGRES_USER:-postgres}}\""]
         : ["sh", "-c", "if command -v mariadb-dump >/dev/null 2>&1; then D=mariadb-dump; else D=mysqldump; fi; export MYSQL_PWD=\"${MARIADB_ROOT_PASSWORD:-$MYSQL_ROOT_PASSWORD}\"; DB=\"${MARIADB_DATABASE:-$MYSQL_DATABASE}\"; "
-            + "if [ -n \"$DB\" ]; then exec $D --single-transaction -uroot --databases \"$DB\"; else exec $D --single-transaction -uroot --all-databases; fi"];
+            + "if [ -n \"$DB\" ]; then exec $D --single-transaction --add-drop-database -uroot --databases \"$DB\"; else exec $D --single-transaction --add-drop-database -uroot --all-databases; fi"];
 
     public static string[] RestoreCommand(string engine) => engine == "postgres"
-        ? ["sh", "-c", "exec pg_restore --single-transaction --clean --if-exists --no-owner -U \"${POSTGRES_USER:-postgres}\" -d \"${POSTGRES_DB:-${POSTGRES_USER:-postgres}}\""]
+        // into a FRESH database: the database is dropped (what the new version added goes with it) and made again by `pg_restore --create`, connected to template1. No --single-transaction: --create forbids it.
+        // The user and the database come from the container's own environment, never from a line of ours.
+        ? ["sh", "-c", "U=\"${POSTGRES_USER:-postgres}\"; D=\"${POSTGRES_DB:-$U}\"; dropdb --if-exists --force --maintenance-db=template1 -U \"$U\" \"$D\" && exec pg_restore --create -U \"$U\" -d template1"]
         : ["sh", "-c", "if command -v mariadb >/dev/null 2>&1; then C=mariadb; else C=mysql; fi; export MYSQL_PWD=\"${MARIADB_ROOT_PASSWORD:-$MYSQL_ROOT_PASSWORD}\"; exec $C -uroot"];
 
     public static string[] ReadyCommand(string engine) => engine == "postgres"
@@ -235,6 +237,8 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
                 CopyRow? copy = null;
                 if (f.CopyId is { } cid) await InTxAsync(async tx => copy = await copyStore.FindAsync(tx, cid, CancellationToken.None));
                 if (copy is null || !copy.Usable(now) || !File.Exists(copy.Path) || copy.Sha256 is null) return "point_gone";
+                // the fingerprint of the row decides, and it is checked here BEFORE the live volume is touched (the helper checks it again inside)
+                if ((await FingerprintAsync(copy.Path, ct)).Sha != copy.Sha256) { note("{\"data\": \"failed\", \"step\": \"volume_changed\"}"); return "point_gone"; }
                 rows[f.Id] = copy;
             }
             else

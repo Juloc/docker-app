@@ -26,6 +26,10 @@ public sealed class PointStore
     public async ValueTask<PointRow?> ForStepAsync(ISqlRead sql, string stack, int before, int after, CancellationToken ct) =>
         (await sql.QueryAsync($"select {Columns} from update_points where stack = $1 and version_before = $2 and version_after = $3 and removed_at is null order by created_at desc limit 1", Read, ct, stack, before, after)).FirstOrDefault();
 
+    /// <summary>The versions that a usable point leads back to from <paramref name="after"/> (the version that runs): the "version before" of each.</summary>
+    public async ValueTask<HashSet<int>> BeforeAsync(ISqlRead sql, string stack, int after, CancellationToken ct) =>
+        [.. await sql.QueryAsync("select distinct version_before from update_points where stack = $1 and version_after = $2 and removed_at is null and expires_at > now()", r => r.GetInt32(0), ct, stack, after)];
+
     public async ValueTask<PointRow?> OfJobAsync(ISqlRead sql, string job, CancellationToken ct) =>
         (await sql.QueryAsync($"select {Columns} from update_points where job = $1 order by created_at desc limit 1", Read, ct, job)).FirstOrDefault();
 

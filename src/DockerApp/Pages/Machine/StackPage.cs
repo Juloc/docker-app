@@ -100,7 +100,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         if (verb == "update")
         {
             var result = await c.Run(update, new StackCallInput(name, SkipBackup: form.Get("skip") == "1"));
-            return result.Ok ? await Came(c, form, verb, name, result.Value.Job) : Answers.Failed(result.Error!);
+            return result.Ok ? await Came(c, form, verb, name, result.Value.Job) : result.Error!.Code == "backup_space" ? PageResult.Again(result.Error) : Answers.Failed(result.Error!);
         }
         if (verb == "down")
         {
@@ -146,7 +146,8 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
     public override void Define(PageBody page)
     {
         page.TitleOf(_name == StackMath.Apps ? "Apps" : _name).WithoutHead();
-        page.Add(new ProblemNotice(Form.Problem));
+        if (Form.Problem is { Code: "backup_space" }) page.AddDialog(NoRoomDialog.Of("/stacks/" + Uri.EscapeDataString(_name), "/stacks/" + Uri.EscapeDataString(_name), "backup.nospace.yes_update", ("do", "update")));
+        else page.Add(new ProblemNotice(Form.Problem));
         if (_ran is { } ran) page.Add(StacksPage.NoteView(ran));
         page.Add(new Raw((ref Html h) => StacksMarkup.Header(ref h, _name, _head, _canWrite, _tab)));
         if (_tab == "overview")

@@ -67,6 +67,7 @@ public sealed class StackVersionPage(ReadStackVersion read, DeployDesk deploy) :
 public sealed class StackVersionRestorePage(RestoreStackVersion restore, DeployDesk deploy) : Page
 {
     private string _name = "", _n = "";
+    private bool _data;
 
     private static int N(PageContext c) => int.TryParse(c.Route("n"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0;
 
@@ -81,15 +82,21 @@ public sealed class StackVersionRestorePage(RestoreStackVersion restore, DeployD
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var name = c.Route("name") ?? "";
-        var result = await c.Run(restore, new RestoreInput(name, N(c), WithData: form.Get("data") == "1"));
+        // "1" with the data, "auto" (the row menu) with it when a point exists for exactly this step, anything else without
+        var data = form.Get("data");
+        _data = data == "1" || data == "auto" && await deploy.PointForAsync(name, N(c), c.Ct) is not null;
+        var result = await c.Run(restore, new RestoreInput(name, N(c), WithData: _data, SkipBackup: form.Get("skip") == "1"));
         if (!result.Ok) return Failed(result.Error!);
+        if (result.Value.DeployError == "backup_space") return PageResult.Again(Error.Conflict("backup_space", "There is no room for the backup before the update."));
         return PageResult.Redirect("/stacks/" + name + "?tab=versions", result.Value.DeployError is not null ? "edit.saved_not_started" : EnvTab.Hint(result.Value));
     }
 
     public override void Define(PageBody page)
     {
         var back = VersionBodies.Address(_name, int.TryParse(_n, out var n) ? n : 1);
-        if (Form.Problem is null && deploy.IsCore(_name))
+        if (Form.Problem is { Code: "backup_space" })
+            page.Title("versions.restore.title").AddDialog(NoRoomDialog.Of(back + "/restore", back, "backup.nospace.yes_restore", ("data", _data ? "1" : "0")));
+        else if (Form.Problem is null && deploy.IsCore(_name))
             page.Title("versions.restore.title").AddDialog(new ConfirmDialog("versions.restore.title", [new Muted(new TWith("versions.restore.text", "n", _n)), new Muted("versions.restore.note")], "versions.restore", back + "/restore", back, icon: Ic.Left));
         else ActionFailed.Define(page, _name + " · " + _n, back, Form.Problem);
     }
