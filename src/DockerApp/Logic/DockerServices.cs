@@ -10,6 +10,7 @@ using DockerApp.Terminal;
 using DockerApp.Schedules;
 using DockerApp.Updates;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using DockerApp.Backup;
 using DockerApp.Cleanup;
 using DockerApp.Deploy;
 
@@ -56,6 +57,13 @@ public static class DockerServices
         services.AddSingleton<PointStore>();
         services.AddSingleton<PointDesk>();
         services.AddSingleton<StorageDesk>();
+        // decision 188: the backup of the whole machine (keys, store of runs, the run, the test restore, the clock)
+        services.AddSingleton<BackupKeys>();
+        services.AddSingleton<BackupStore>();
+        services.AddSingleton<BackupDesk>();
+        services.AddSingleton<BackupTestDesk>();
+        services.AddSingleton<BackupClock>();
+        services.AddHostedService<BackupWatcher>();
         services.AddSingleton<CleanupDesk>();
         services.AddSingleton<BatchRunner>();
         services.AddSingleton<JobHistory>();

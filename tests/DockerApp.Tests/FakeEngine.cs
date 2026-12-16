@@ -56,7 +56,7 @@ internal sealed class FakeEngine : IAsyncDisposable
     private static string NetworkId(string name) => Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes("network-" + name))).ToLowerInvariant();
 
     /// <summary>A helper container of a copy: what it was made with, and its exit code once it ran.</summary>
-    public sealed record Helper(string Id, string Name, string Image, string[] Cmd, (string Type, string Source, string Target, bool ReadOnly)[] Mounts, bool NoNetwork, bool ReadonlyRootfs, int? Exit);
+    public sealed record Helper(string Id, string Name, string Image, string[] Cmd, (string Type, string Source, string Target, bool ReadOnly)[] Mounts, bool NoNetwork, bool ReadonlyRootfs, int? Exit, Dictionary<string, string>? Labels = null);
 
     private readonly Dictionary<string, Helper> _helpers = [];
     private bool _pulled;
@@ -585,7 +585,7 @@ internal sealed class FakeEngine : IAsyncDisposable
                     return;
                 }
             }
-            if (parts is ["images", var helperImage, "json"] && Uri.UnescapeDataString(helperImage).StartsWith("busybox@", StringComparison.Ordinal))
+            if (parts is ["images", var helperImage, "json"] && Uri.UnescapeDataString(helperImage) is var helperRef && (helperRef.StartsWith("busybox@", StringComparison.Ordinal) || helperRef.StartsWith("postgres:", StringComparison.Ordinal) && !_boxes.Values.Any(b => b.Image == helperRef)))
             {
                 if (!_pulled) { await Json(c, new { message = "no such image" }, 404); return; }
                 await Json(c, new { Id = ImageId(50), RepoTags = Array.Empty<string>(), Size = 1000, Os = "linux", Architecture = "amd64" });
@@ -734,7 +734,7 @@ internal sealed class FakeEngine : IAsyncDisposable
             var name = c.Request.Query["name"].ToString();
             var id = Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes("helper-" + name))).ToLowerInvariant();
             var mounts = host.GetProperty("Mounts").EnumerateArray().Select(m => (m.GetProperty("Type").GetString()!, m.GetProperty("Source").GetString()!, m.GetProperty("Target").GetString()!, m.GetProperty("ReadOnly").GetBoolean())).ToArray();
-            var h = new Helper(id, name, root.GetProperty("Image").GetString()!, [.. root.GetProperty("Cmd").EnumerateArray().Select(x => x.GetString()!)], mounts, root.GetProperty("NetworkDisabled").GetBoolean() && host.GetProperty("NetworkMode").GetString() == "none", host.GetProperty("ReadonlyRootfs").GetBoolean(), null);
+            var h = new Helper(id, name, root.GetProperty("Image").GetString()!, [.. root.GetProperty("Cmd").EnumerateArray().Select(x => x.GetString()!)], mounts, root.GetProperty("NetworkDisabled").GetBoolean() && host.GetProperty("NetworkMode").GetString() == "none", host.GetProperty("ReadonlyRootfs").GetBoolean(), null, root.TryGetProperty("Labels", out var labels) ? labels.EnumerateObject().ToDictionary(l => l.Name, l => l.Value.GetString() ?? "") : null);
             lock (_helpers) { _helpers[id] = h; Made.Add(h); }
             await Json(c, new { Id = id }, 201);
             return;
@@ -806,6 +806,15 @@ internal sealed class FakeEngine : IAsyncDisposable
         {
             lock (Files) Files.Remove(h.Mounts.First(m => m.Target == "/vol").Source + "/" + (h.Cmd[4].Length > 0 ? h.Cmd[4] + "/" : "") + h.Cmd[3]);
             lock (_helpers) _helpers[h.Id] = h with { Exit = HelperFails ? 1 : 0 };
+            return;
+        }
+        if (h.Cmd[2].Contains("tar tzf", StringComparison.Ordinal) || h.Cmd[2].Contains("pg_restore --list", StringComparison.Ordinal))
+        {
+            // the test restore of the machine backup (decision 188): the decrypted file is in the folder at /t; a restore leaves what a real one would (the list and the number of tables)
+            var folder = h.Mounts.First(m => m.Target == "/t").Source;
+            if (HelperFails || !File.Exists(System.IO.Path.Combine(folder, h.Cmd[3]))) code = 1;
+            else if (h.Cmd[2].Contains("pg_restore --list", StringComparison.Ordinal)) { File.WriteAllText(System.IO.Path.Combine(folder, "list.txt"), "; made-up list\n"); File.WriteAllText(System.IO.Path.Combine(folder, "count.txt"), "3\n"); }
+            lock (_helpers) _helpers[h.Id] = h with { Exit = code };
             return;
         }
         var backup = h.Mounts.FirstOrDefault(m => m.Target == "/backup").Source;

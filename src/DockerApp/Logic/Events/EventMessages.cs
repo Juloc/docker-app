@@ -37,6 +37,14 @@ public sealed class EventMessages(TextCatalog texts)
     public HubMessage DataBackFailed(string stack) =>
         Make("data_back_failed", texts, "data_back_failed", Plain(stack, 63), "/stacks/" + Path(stack), "data_back_failed:" + stack);
 
+    /// <summary>The message that a machine backup failed (decision 188): the name of its set, and the page of the backup.</summary>
+    public HubMessage BackupFailed(string set) =>
+        Make("backup_failed", texts, "backup_failed", Plain(set, 63), "/backup", "backup_failed");
+
+    /// <summary>The message that the test restore of the machine backup failed: the stack it tried.</summary>
+    public HubMessage BackupTestFailed(string stack) =>
+        Make("backup_test_failed", texts, "backup_test_failed", Plain(stack, 63), "/backup", "backup_test_failed");
+
     private HubMessage Make(string kind, TextCatalog catalog, string key, string container, string href, string dedupe) =>
         new(Cut(Slug(kind), Kind), Cut(Text(catalog, "msg." + key + ".title", container), Title), Cut(Text(catalog, "msg." + key + ".body", container), Body), Audience, Cut(href, Href), Cut(dedupe, Dedupe));
 

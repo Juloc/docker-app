@@ -1,0 +1,105 @@
+using Base.Accounts;
+using Base.Core;
+using Base.Service;
+using Base.Web;
+using DockerApp.Stacks;
+
+namespace DockerApp.Backup;
+
+/// <summary>A target of the machine backup as a page or a tool shows it: its name and kind, whether it is on, the free room (null: not known) and a fixed code when it could not be looked at. Never a path or a credential.</summary>
+public sealed record TargetView(string Name, string Kind, bool Enabled, long? FreeBytes, string? Error);
+
+/// <summary>What the page and the tool read of the machine backup (decision 188): the next daily run, the newest sets, the last test restore, the targets with free room. No key, no path, no file name of a target.</summary>
+public sealed record BackupView(DateTimeOffset Next, string At, bool Busy, bool RecoveryMade, long? Job, IReadOnlyList<RunRow> Sets, TestRow? LastTest, bool TestBusy, IReadOnlyList<TargetView> Targets);
+
+/// <summary>The newest sets of the machine backup (daily and manual) with their size, files and how they ended, the last test restore, the next daily run and the targets with their free room. Read only; no key is ever in the answer.</summary>
+[Tool(Main = true)]
+public sealed class ReadMachineBackup(BackupStore store, BackupClock clock, BackupDesk desk, BackupTestDesk tests, BackupKeys keys, VolumeCopies copies) : Service<None, BackupView>
+{
+    public const int Shown = 10;
+
+    // Docker's folder is looked at (free room), so this is no database read only
+    public override ServiceInfo Info => new(Op.Execute, "docker.read");
+
+    protected override async ValueTask<Result<BackupView>> Run(Call<None> c)
+    {
+        await store.EnsureDefaultTargetAsync(copies.Dir, c.Ct);
+        var targets = new List<TargetView>();
+        foreach (var row in await store.TargetsAsync(false, c.Ct))
+        {
+            long? free = null; string? error = null;
+            try
+            {
+                await using var target = MachineTargets.Open(row);
+                await target.OpenAsync(c.Ct);
+                free = await target.FreeBytesAsync(c.Ct);
+            }
+            catch (Base.Web.Backup.BackupTargetException e) { error = e.Code; }
+            targets.Add(new TargetView(row.Name, row.Kind, row.Enabled, free, error));
+        }
+        var sets = await store.RunsAsync(Shown, c.Ct);
+        return new BackupView(clock.Next, clock.At.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture), desk.Busy, await keys.HasRecoveryAsync(c.Ct), sets.FirstOrDefault(s => s.State == "running")?.JobRun, sets,
+            (await store.TestsAsync(1, c.Ct)).FirstOrDefault(), tests.Busy, targets);
+    }
+}
+
+public sealed record BackupStarted(string Set, long? Job);
+
+/// <summary>
+/// Makes one backup of the whole machine now: every database (the shared server too), every volume, the secret keys and the stored stacks, encrypted, onto every target, and removes the sets that are over their 30 days. It only makes a backup: it changes nothing on the machine.
+/// Answers at once; watch it with read_machine_backup. One at a time (backup_busy).
+/// </summary>
+[Tool(Main = true)]
+public sealed class RunMachineBackup(BackupDesk desk) : Service<None, BackupStarted>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Routine };
+
+    protected override async ValueTask<Result<BackupStarted>> Run(Call<None> c)
+    {
+        if (!desk.TryStart(BackupRules.KindManual, Actor.Of(c.Caller), out _)) return Error.Conflict("backup_busy", "A backup is running already.");
+        return new BackupStarted(desk.LastSet ?? "", null);
+    }
+}
+
+/// <summary>The button "Test a restore now" of the page: one test, and the stored result is what the page then shows. Not a tool: it starts containers on the machine.</summary>
+[NoTool("a test restore starts throw-away containers; it is a person's button on the backup page")]
+public sealed class RunBackupTest(BackupTestDesk tests) : Service<None, TestRow>
+{
+    public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings);
+
+    protected override async ValueTask<Result<TestRow>> Run(Call<None> c) =>
+        await tests.RunAsync(c.Ct) is { } row ? row : Error.Conflict("backup_busy", "A test restore is running already.");
+}
+
+/// <summary>The recovery key of the page: made on a click, shown once, gone when the owner says "I saved it". Never a tool: it is the one secret that opens every backup.</summary>
+[NoTool("it makes and shows the recovery key that opens every backup; a person's click only")]
+public sealed class MakeRecoveryKey(BackupKeys keys) : Service<None, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings) { Secret = true };
+
+    protected override async ValueTask<Result<None>> Run(Call<None> c) =>
+        await keys.MakeRecoveryAsync(c.Ct) ? new None() : Error.Conflict("backup_key", "The key of the backup cannot be opened.");
+}
+
+/// <summary>The recovery key as long as it has not been acknowledged (the page shows it once); null when there is none to show.</summary>
+public sealed record PendingKey(string? Text);
+
+[NoTool("it hands out the recovery key (once)")]
+public sealed class ReadRecoveryKey(BackupKeys keys) : Service<None, PendingKey>
+{
+    public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings) { Secret = true };
+
+    protected override async ValueTask<Result<PendingKey>> Run(Call<None> c) => new PendingKey(await keys.PendingRecoveryAsync(c.Ct));
+}
+
+[NoTool("a person's click: 'I saved it'")]
+public sealed class AcknowledgeRecoveryKey(BackupKeys keys) : Service<None, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings);
+
+    protected override async ValueTask<Result<None>> Run(Call<None> c)
+    {
+        await keys.AcknowledgeAsync(c.Ct);
+        return new None();
+    }
+}

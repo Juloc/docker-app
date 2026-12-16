@@ -487,6 +487,7 @@ public sealed partial class DockerEngine : IDisposable
         {
             Image = spec.Image,
             Cmd = spec.Cmd,
+            Labels = spec.Labels ?? new Dictionary<string, string>(),
             NetworkDisabled = true,
             HostConfig = new
             {
@@ -495,6 +496,7 @@ public sealed partial class DockerEngine : IDisposable
                 SecurityOpt = new[] { "no-new-privileges" },
                 Mounts = spec.Mounts.Select(m => m.Type == "volume"
                     ? (object)new { Type = m.Type, Source = m.Source, Target = m.Target, ReadOnly = m.ReadOnly, VolumeOptions = new { NoCopy = true } }
+                    : m.Type == "tmpfs" ? new { Type = m.Type, Source = "", Target = m.Target, ReadOnly = false }
                     : new { Type = m.Type, Source = m.Source, Target = m.Target, ReadOnly = m.ReadOnly }).ToArray(),
             },
         };

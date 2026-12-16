@@ -5,6 +5,7 @@ using Base.Service;
 using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
+using DockerApp.Backup;
 using DockerApp.Caddy;
 using DockerApp.Copies;
 using DockerApp.Events;
@@ -67,6 +68,8 @@ public static class DockerAppHost
             new("/settings/copies", "copies.settings.title", "disk", BasePermissions.Settings, SettingsGroup: AppGroup),
             // the terminals: limits and the days a recording is kept (decision 77)
             new("/settings/terminal", "term.settings.title", "monitor", BasePermissions.Settings, SettingsGroup: AppGroup),
+            // the backup of the whole machine (decision 188): sets, targets, the recovery key, the test restore
+            new("/backup", "backup.title", "disk", BasePermissions.Settings, SettingsGroup: AppGroup),
             // the connection to Caddy for the addresses of installed apps (decision 73)
             new("/settings/caddy", "install.caddy_title", "globe", BasePermissions.Settings, SettingsGroup: AppGroup),
         ],
@@ -95,7 +98,7 @@ public static class DockerAppHost
         // the messages to the administrators (events, an AI's terminal) go through the base's outbox to the hub (decision 78, CONTRACT-04)
         SendsHubMessages = true,
         // the one endpoint that is neither a page nor a service: the download of a log as a text file (docker.read, checked in the door)
-        RawDoors = LogDoors.Doors,
+        RawDoors = [.. LogDoors.Doors, .. BackupDoors.Doors],
         // the right "install" at the hub (decision 183): offered on the connect page, the hub link client (HubStoreClient) uses the stored hub connection
         HubScopes = ["install"],
         Connect = new ConnectOptions { Scopes = [new(StoreDoor.Scope, "connect.scope.install"), new(DockerApp.Apps.StateDoor.Scope, "connect.scope.apps_read")] },
@@ -124,6 +127,7 @@ public static class DockerAppHost
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
+        app.MapBackupDoors();   // GET /api/backup/job/{id}: the poll of the job panel of the backup page (decision 188)
         app.MapLogDoors();      // GET /api/logs/{name}/download: the recent log as a file (a raw door, LogDoors.Doors)
         // the live pages (DECISIONS 36): the machine, the log of one container, one action; each stream is guarded like a page
         app.MapLiveStream(LiveNames.StreamMachine, "docker.read", _ => LiveNames.Machine);
@@ -157,6 +161,9 @@ public static class DockerAppProgram
         // two helpers for scripts/measure.sh, throwaway data only: a person with a real password hash and known one-time codes, and the code of the moment for a made-up secret
         if (args is ["seed-person", var name, var password, var secret, var recoveryPrefix, var count]) { await DockerAppTools.SeedPersonAsync(name, password, secret, recoveryPrefix, int.Parse(count)); return; }
         if (args is ["code", var key]) { Console.WriteLine(DockerAppTools.CodeNow(key)); return; }
+
+        // decision 188: opens a set of the machine backup with the recovery key (docs/BACKUP.md); the key is read from standard input
+        if (args is ["backup-open", var set, var outFolder]) { Environment.ExitCode = await DockerApp.Backup.BackupOpen.RunAsync(set, outFolder, Console.In, Console.Out, Console.Error, CancellationToken.None); return; }
 
         if (args is ["store-export", ..]) { Environment.ExitCode = DockerApp.Install.StoreExport.RunCommand(args[1..]); return; }   // decision 181
 

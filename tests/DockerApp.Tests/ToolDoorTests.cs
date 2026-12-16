@@ -125,7 +125,7 @@ public class ToolDoorTests
                      "remove_container", "delete_volume", "restore_volume_copy", "copy_volume", "pull_image", "remove_image", "read_stack_versions", "preview_stack_text", "save_stack_version", "restore_stack_version", "list_adoptable",
                      "read_databases", "read_catalog_apps", "read_install", "install_app", "install_status", "reinstall_app", "uninstall_app", "uninstall_app_delete_data", "connect_app", "set_stack_address", "forget_stack", "down_stack",
                      "take_over_stack", "remove_database", "set_database_limit", "list_networks", "create_network", "remove_network", "pause_container", "unpause_container",
-                     "list_schedules", "run_schedule", "set_schedule_paused", "delete_schedule", "step_back_core_stack" }) Assert.Contains(name, all.Keys);
+                     "list_schedules", "run_schedule", "set_schedule_paused", "delete_schedule", "step_back_core_stack", "read_machine_backup", "run_machine_backup" }) Assert.Contains(name, all.Keys);
 
         // what the model is warned about: the ones that lose something with no copy and no undo (a network is made again by hand), and the terminal (a shell can do anything; the person is asked every time, decision 179)
         var destructive = all.Where(t => t.Value.GetProperty("annotations").GetProperty("destructiveHint").GetBoolean()).Select(t => t.Key).Order().ToArray();

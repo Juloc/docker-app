@@ -1,0 +1,136 @@
+using System.Globalization;
+using Base.Accounts;
+using Base.Service;
+using Base.Ui;
+using Base.Web;
+
+namespace DockerApp.Backup;
+
+/// <summary>A moment in the family's one way (decision 522).</summary>
+internal sealed class Stamped(DateTimeOffset at) : IComponent
+{
+    public void Write(ref Html h) => h.Stamp(at);
+}
+
+/// <summary>The words of a fixed code: the text <c>err.mb_&lt;code&gt;</c> when there is one, else the general one. Never the code itself in the person's face.</summary>
+internal sealed class CodeText(string code) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        if (!h.TryT("err.mb_" + code)) h.T("err.mb_failed");
+    }
+}
+
+/// <summary>
+/// The backup of the whole machine (decision 188): the last set (time, size, how it ended and where), the next daily run, the targets with their free room, the recovery key (shown ONCE, with "I saved it"), the last test restore and the two buttons. For whoever may
+/// change the installation's settings. A run in progress shows the base's job panel; without script the panel refreshes the page by itself. Without a recovery key the page says plainly that a restore on a new machine is impossible.
+/// </summary>
+[Page("/backup", BasePermissions.Settings, MaxBody = 4096)]
+public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, RunMachineBackup run, RunBackupTest test, MakeRecoveryKey make, AcknowledgeRecoveryKey ack, JobRuns runs) : Page
+{
+    private BackupView? _view;
+    private string? _pending;
+    private StepJobView? _job;
+    private long _jobId;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, default);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _view = result.Value;
+        var key = await c.Run(readKey, default);
+        _pending = key.Ok ? key.Value.Text : null;
+        if (_view.Job is { } job && await runs.ReadViewAsync(job, c.Ct) is { } found) { _job = found.View; _jobId = job; }
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        switch (form.Get("act"))
+        {
+            case "run":
+                var started = await c.Run(run, default);
+                return started.Ok ? PageResult.Redirect("/backup", "backup.started") : PageResult.Again(started.Error!);
+            case "test":
+                var tested = await c.Run(test, default);
+                return tested.Ok ? PageResult.Redirect("/backup", "backup.tested") : PageResult.Again(tested.Error!);
+            case "recovery":
+                var made = await c.Run(make, default);
+                return made.Ok ? PageResult.Redirect("/backup", "backup.recovery_made") : PageResult.Again(made.Error!);
+            case "ack":
+                await c.Run(ack, default);
+                return PageResult.Redirect("/backup", "backup.recovery_saved");
+            default:
+                return PageResult.Redirect("/backup");
+        }
+    }
+
+    private static IComponent Small(string act, string label, ButtonKind kind, string icon) =>
+        new Form("/backup", new Button(label, kind) { Name = "act", Value = act, IconName = icon }) { Layout = "" };
+
+    private static IComponent SetState(RunRow r) => r.State switch
+    {
+        "ok" => new StateTag("ok") { TextKey = "backup.state.ok" },
+        "running" => new StateTag("hidden") { TextKey = "backup.state.running" },
+        _ => new StateTag("blocked") { TextKey = "backup.state.failed" },
+    };
+
+    public override void Define(PageBody page)
+    {
+        page.Title("backup.title").Sub("backup.sub").Layout("narrow stack");
+        var v = _view!;
+        page.Add(new Card(null, new ProblemNotice(Form.Problem), new El(Tag.Div, Small("run", "backup.run_now", ButtonKind.Primary, Ic.Refresh), Small("test", "backup.test_now", ButtonKind.Tonal, Ic.Check)).Class("row")));
+
+        // the recovery key
+        if (_pending is { } key)
+            page.Add(new Card("backup.recovery_title",
+                new Notice("warn", new T("backup.recovery_once")),
+                new CopyText(key, "backup.recovery_copy"),
+                new El(Tag.P, new T("backup.recovery_hint")).Class("muted"),
+                Small("ack", "backup.recovery_saved_button", ButtonKind.Primary, Ic.Check)));
+        else if (!v.RecoveryMade)
+            page.Add(new Card("backup.recovery_title",
+                new Notice("danger", new T("backup.no_recovery")),
+                Small("recovery", "backup.recovery_make", ButtonKind.Primary, Ic.Plus)));
+        else
+            page.Add(new Card("backup.recovery_title",
+                new El(Tag.P, new T("backup.recovery_ok")).Class("muted"),
+                Small("recovery", "backup.recovery_new", ButtonKind.Quiet, Ic.Refresh)));
+
+        // the last set and the next run
+        var last = v.Sets.FirstOrDefault();
+        var lines = new List<(string, IComponent)> { ("backup.next", new Stamped(v.Next)) };
+        if (last is not null)
+        {
+            lines.Insert(0, ("backup.last", new El(Tag.Span, new Stamped(last.StartedAt), new Text(" "), SetState(last))));
+            lines.Add(("backup.last_kind", new T("backup.kind." + last.Kind)));
+            if (last.State == "ok")
+            {
+                lines.Add(("backup.last_size", new SayBytes("backup.size_value", [("size", last.SizeBytes)])));
+                lines.Add(("backup.last_files", new Say("backup.files_value", ("n", last.Files.ToString(CultureInfo.InvariantCulture)))));
+            }
+            else if (last.State == "failed")
+            {
+                lines.Add(("backup.last_step", new T("backup.step." + (last.Step ?? "dumps"))));
+                lines.Add(("backup.last_why", new CodeText(last.Error ?? "failed")));
+            }
+        }
+        var set = new List<IComponent> { new Facts([.. lines]) };
+        if (last is null) set.Insert(0, new El(Tag.P, new T("backup.none")).Class("muted"));
+        if (_job is not null) set.Add(new JobPanel(_job, BackupDoors.JobHref(_jobId)) { StepPrefix = "backup.step." });
+        page.Add(new Card("backup.last_title", [.. set]));
+
+        // the targets
+        page.Add(new Card("backup.targets_title", [.. v.Targets.Select(t => (IComponent)new Facts(
+            ("backup.target", new Text(t.Name + " (" + t.Kind + ")")),
+            ("backup.free", t.Error is { } e ? new T("backup.target_err." + e) : t.FreeBytes is { } free ? new SayBytes("backup.size_value", [("size", free)]) : new Text("–"))))]));
+
+        // the last test restore
+        page.Add(new Card("backup.test_title", v.LastTest is { } t1
+            ? new Facts(("backup.test_at", new Stamped(t1.RunAt)),
+                ("backup.test_state", new StateTag(t1.State == "ok" ? "ok" : t1.State == "failed" ? "blocked" : "hidden") { TextKey = "backup.test_state." + t1.State }),
+                ("backup.test_stack", new Text(t1.Stack ?? "–")),
+                ("backup.test_detail", new Text(t1.Detail)))
+            : new El(Tag.P, new T("backup.test_none")).Class("muted")));
+        page.Add(new El(Tag.P, new T("backup.foot")).Class("muted"));
+    }
+}

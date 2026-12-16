@@ -1,0 +1,70 @@
+using System.Security.Cryptography;
+using Base.Accounts;
+using Base.Core;
+using Base.Data;
+using Base.Web.Backup;
+using Npgsql;
+
+namespace DockerApp.Backup;
+
+/// <summary>
+/// The keys of the machine backup (decision 188). The 32-byte backup key is made once and kept SEALED with <see cref="SecretBox"/> in <c>connection_keys</c>; it encrypts every file (<see cref="EncryptedStream"/>). The owner's recovery key is made on a click: it wraps the backup
+/// key (<see cref="RecoveryKey.Wrap"/>, the app's own <see cref="BackupRules.WrapFormat"/>) and the WRAPPED key goes into every set as <c>key.wrapped</c>. The recovery key itself is kept (sealed) only until the owner has said "I saved it": the page shows it once. A new recovery key
+/// wraps the same backup key again; the sets made before keep the wrap they got. Nothing here ever returns the backup key to a page or a tool.
+/// </summary>
+public sealed class BackupKeys(SecretBox secrets, NpgsqlDataSource db, TimeProvider time)
+{
+    public const string KeyName = "machine-backup", WrappedName = "machine-backup-wrapped", PendingName = "machine-backup-recovery", MadeKey = "recovery_made_at";
+
+    private async Task<byte[]?> OpenAsync(string name, CancellationToken ct)
+    {
+        var row = (await db.QueryAsync("select id, sealed from connection_keys where name = $1", r => (r.GetGuid(0), r.GetFieldValue<byte[]>(1)), ct, name)).FirstOrDefault();
+        return row.Item2 is null ? null : secrets.Decrypt(row.Item2, row.Item1) is { } text ? Convert.FromBase64String(text) : null;
+    }
+
+    private async Task SetAsync(string name, byte[] value, CancellationToken ct)
+    {
+        var id = Ids.New();
+        await db.ExecAsync("insert into connection_keys (name, id, sealed) values ($1, $2, $3) on conflict (name) do update set id = excluded.id, sealed = excluded.sealed, updated_at = now()", ct, name, id, secrets.Encrypt(Convert.ToBase64String(value), id));
+    }
+
+    /// <summary>The backup key; made now when there is none (a lost race is settled by the database: the first one stays). Null when the stored one cannot be opened (the secret key of the app changed): the backup then fails and says so.</summary>
+    public async Task<byte[]?> BackupKeyAsync(CancellationToken ct)
+    {
+        if (await OpenAsync(KeyName, ct) is { } have) return have;
+        var id = Ids.New();
+        var made = RandomNumberGenerator.GetBytes(32);
+        await db.ExecAsync("insert into connection_keys (name, id, sealed) values ($1, $2, $3) on conflict (name) do nothing", ct, KeyName, id, secrets.Encrypt(Convert.ToBase64String(made), id));
+        CryptographicOperations.ZeroMemory(made);
+        return await OpenAsync(KeyName, ct);
+    }
+
+    /// <summary>Makes a recovery key, wraps the backup key with it, keeps the wrapped key and the recovery key (until it is acknowledged). False when there is no backup key to wrap.</summary>
+    public async Task<bool> MakeRecoveryAsync(CancellationToken ct)
+    {
+        var key = await BackupKeyAsync(ct);
+        if (key is null) return false;
+        var recovery = RecoveryKey.New();
+        try
+        {
+            await SetAsync(WrappedName, RecoveryKey.ToFile(RecoveryKey.Wrap(key, recovery, BackupRules.WrapFormat), BackupRules.WrapFormat), ct);
+            await SetAsync(PendingName, System.Text.Encoding.ASCII.GetBytes(RecoveryKey.Format(recovery)), ct);
+            await db.ExecAsync("insert into backup_state (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value", ct, MadeKey, time.GetUtcNow().ToString("o", System.Globalization.CultureInfo.InvariantCulture));
+            return true;
+        }
+        finally { CryptographicOperations.ZeroMemory(key); CryptographicOperations.ZeroMemory(recovery); }
+    }
+
+    /// <summary>The recovery key as it is shown, while it has not been acknowledged; null otherwise (it is never shown again).</summary>
+    public async Task<string?> PendingRecoveryAsync(CancellationToken ct) =>
+        await OpenAsync(PendingName, ct) is { } bytes ? System.Text.Encoding.ASCII.GetString(bytes) : null;
+
+    /// <summary>"I saved it": the recovery key is removed from the machine for good.</summary>
+    public async Task AcknowledgeAsync(CancellationToken ct) => await db.ExecAsync("delete from connection_keys where name = $1", ct, PendingName);
+
+    /// <summary>A recovery key has been made (shown or not).</summary>
+    public async Task<bool> HasRecoveryAsync(CancellationToken ct) => await OpenAsync(WrappedName, ct) is not null;
+
+    /// <summary>The content of <c>key.wrapped</c> (the header line and the wrapped key as Base64): worthless without the recovery key. Null until a recovery key exists.</summary>
+    public Task<byte[]?> WrappedFileAsync(CancellationToken ct) => OpenAsync(WrappedName, ct);
+}

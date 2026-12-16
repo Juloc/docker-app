@@ -24,6 +24,8 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
 
     [GeneratedRegex(@"^[0-9a-f]{64}\b")] private static partial Regex Fingerprint();
 
+    [GeneratedRegex(@"^\.[a-z0-9-]{1,40}/[a-z0-9-]{1,64}\z")] private static partial Regex SubFolder();
+
     private string? _hostDir;
 
     /// <summary>The backup folder inside the app, when one is set and exists.</summary>
@@ -49,16 +51,26 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
         return _hostDir = host is { Length: > 0 } && Path.IsPathRooted(host) ? host.TrimEnd('/') : null;
     }
 
+    /// <summary>The path of the HOST that a path below the backup folder (inside the app) has, for a helper that mounts it; null when there is no backup folder or the path is not below it.</summary>
+    public async Task<string?> HostPathAsync(string localPath, CancellationToken ct)
+    {
+        if (Dir is not { } dir || await HostDirAsync(ct) is not { } host) return null;
+        var full = System.IO.Path.GetFullPath(localPath);
+        return full.StartsWith(dir + "/", StringComparison.Ordinal) && !full.Contains("..") ? host + full[dir.Length..] : null;
+    }
+
     private static string HelperName() => "dockerapp-helper-" + Guid.NewGuid().ToString("N")[..12];
 
     private static string Code(EngineReply<int> reply) => reply.Ok ? (reply.Value == 0 ? "ok" : "failed") : reply.Code;
 
     /// <summary>Makes the copy of a volume as <c>vol-name-date-id.tar.gz</c> with its <c>.sha256</c>. The file is checked (it exists, it has a size, its fingerprint file holds a fingerprint); a failed copy leaves no file behind.</summary>
-    public async Task<BackupResult> BackupAsync(string volume, Guid id, CancellationToken ct)
+    public async Task<BackupResult> BackupAsync(string volume, Guid id, CancellationToken ct, string? subFolder = null)
     {
         if (Dir is not { } dir) return new BackupResult("no_backup_dir");
         if (await HostDirAsync(ct) is not { } host) return new BackupResult("no_backup_dir");
-        var file = CopyRules.FileName(volume, time.GetUtcNow(), id);
+        // the machine backup (decision 188) asks for a private folder below the backup folder: the file name is then a relative path, still an argument of the helper's command
+        if (subFolder is not null && !SubFolder().IsMatch(subFolder)) return new BackupResult("copy_failed");
+        var file = (subFolder is null ? "" : subFolder + "/") + CopyRules.FileName(volume, time.GetUtcNow(), id);
         var facts = await docker.InspectVolumeAsync(volume, ct);                                    // the Compose labels, to put back at a restore (STORAGE-3, ENGINE-7); a volume that cannot be read keeps none
         var project = facts.Ok ? facts.Value!.Stack : null;
         var key = project is null || !facts.Ok ? null : facts.Value!.Key;
