@@ -288,8 +288,8 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
     private async Task DumpToAsync(Ctx cx, string container, IReadOnlyList<string> command, string kind, string? stack, string part, string? engine, CancellationToken ct)
     {
         var path = Path.Combine(cx.Temp, "d" + (cx.Number + 1).ToString("D3") + ".plain");
-        var run = await compose.ExecToFileAsync(container, command, path, ComposeCli.ExecLimit, ct);
-        if (!run.Ok) { TryDelete(path); throw new StepFailed(cx.Step, "dump_failed"); }
+        var run = await compose.ExecToFileAsync(container, command, path, ComposeCli.ExecLimit, ct, PointDesk.ExecUser(engine));
+        if (!run.Ok) { TryDelete(path); log.LogWarning("A dump of the machine backup failed ({Stack}, {Part}): {Reason}", stack, part, PointDesk.Reason(run)); throw new StepFailed(cx.Step, "dump_failed"); }
         await AddFileAsync(cx, kind, stack, part, engine, path, false, ct);
     }
 
@@ -409,11 +409,11 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
     private async Task DumpSharedServerAsync(Ctx cx, string container, CancellationToken ct)
     {
         var list = Path.Combine(cx.Temp, "databases.txt");
-        var asked = await compose.ExecToFileAsync(container, ["sh", "-c", "exec psql -U \"${POSTGRES_USER:-postgres}\" -d postgres -Atc \"select datname from pg_database where not datistemplate and datallowconn order by 1\""], list, TimeSpan.FromMinutes(2), ct);
-        if (!asked.Ok) { TryDelete(list); throw new StepFailed("dumps", "dump_failed"); }
+        var asked = await compose.ExecToFileAsync(container, ["sh", "-c", PointDesk.PgUser + "exec psql -X -U \"$U\" -d postgres -Atc \"select datname from pg_database where not datistemplate and datallowconn order by 1\""], list, TimeSpan.FromMinutes(2), ct, PointDesk.ExecUser("postgres"));
+        if (!asked.Ok) { TryDelete(list); log.LogWarning("The shared server did not list its databases: {Reason}", PointDesk.Reason(asked)); throw new StepFailed("dumps", "dump_failed"); }
         var names = (await File.ReadAllLinesAsync(list, ct)).Select(l => l.Trim()).Where(l => l.Length is > 0 and <= 63).ToList();
         TryDelete(list);
-        await DumpToAsync(cx, container, ["sh", "-c", "exec pg_dumpall --globals-only -U \"${POSTGRES_USER:-postgres}\""], BackupRules.DbGlobals, "db", "globals", "postgres", ct);
+        await DumpToAsync(cx, container, ["sh", "-c", PointDesk.PgUser + "exec pg_dumpall --globals-only -U \"$U\""], BackupRules.DbGlobals, "db", "globals", "postgres", ct);
         foreach (var name in names) await DumpToAsync(cx, container, PointDesk.SharedDumpCommand(name), BackupRules.DbShared, "db", name, "postgres", ct);
     }
 

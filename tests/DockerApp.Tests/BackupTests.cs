@@ -153,7 +153,7 @@ public class BackupTests
         Assert.Contains("DB_PASSWORD=" + Secret, stacks);
         Assert.Contains("registry.example.com/demo/web:1.0", stacks);
         // the dump was made inside the database's own container, by the program the app already uses for the points
-        Assert.Contains(rig.Compose.Calls(), a => a[0] == "exec" && a[1] == "demo-db-1" && a[^1].Contains("pg_dump -Fc"));
+        Assert.Contains(rig.Compose.Calls(), a => a[0] == "exec" && a[1..4].SequenceEqual(["-u", "postgres", "demo-db-1"]) && a[^1].Contains("pg_dump -Fc"));
     }
 
     [Fact]
