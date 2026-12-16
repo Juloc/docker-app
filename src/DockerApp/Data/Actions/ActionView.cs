@@ -20,6 +20,9 @@ public sealed record ActionView(string Id, string Scope, string Verb, string Tar
     public DateTimeOffset? PointAt { get; init; }
     public DateTimeOffset? BackAt { get; init; }
 
+    /// <summary>A person's job whose backup point failed: the page offers to go on without it (decision 189).</summary>
+    public bool WithoutBackup { get; init; }
+
     public bool Done => Outcome is not null;
     public bool Succeeded => Outcome == "ok";
     public int Seconds => (int)Math.Round(((Finished ?? Started) - Started).TotalSeconds);

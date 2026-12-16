@@ -189,6 +189,15 @@ public sealed class UpdateStackByPerson(DeployDesk desk) : Service<StackCallInpu
     protected override async ValueTask<Result<DeployStarted>> Run(Call<StackCallInput> c) => await desk.UpdateAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, null, c.Caller.Via == Via.Browser, c.Ct, c.In.Confirmed, noPoint: c.In.SkipBackup && c.Caller.Via == Via.Browser);
 }
 
+/// <summary>A person goes on without a backup after a roll-out ended with <c>backup_failed</c>: the same roll-out starts again with no point. Never a tool.</summary>
+[NoTool("a person's click on the finished job; a tool's backup_failed stays a failure")]
+public sealed class ContinueWithoutBackup(DeployDesk desk) : Service<ActionId, DeployStarted>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(ActionId input) => input.Id is { Length: 32 } id && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f') ? null : Error.NotFound();
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<ActionId> c) => await desk.ContinueWithoutBackupAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Id, c.Caller.Via == Via.Browser, c.Ct);
+}
+
 /// <summary>Makes the app forget a kept stack that has no container left (its row, versions and files; the history stays). A person's click on the stack's page; a model has forget_stack.</summary>
 [NoTool("a person's click on the stack; a model has forget_stack")]
 public sealed class ForgetStackByPerson(DeployDesk desk) : Service<StackCallInput, StackDone>

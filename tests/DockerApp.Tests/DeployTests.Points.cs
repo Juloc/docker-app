@@ -129,6 +129,54 @@ public partial class DeployTests
     }
 
     [Fact]
+    public async Task A_failed_point_offers_a_person_to_go_on_without_a_backup_and_the_same_roll_out_runs_with_no_point_and_a_tool_cannot()
+    {
+        await using var rig = await StartAsync(Health, backup: Backup());
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        rig.Compose.FailExec(1);                                                                   // the dump of the point fails
+        var person = new Actor("person", "Test Owner", null);
+        var first = await rig.Desk.UpdateAsync(person, null, "demo", 2, true, default);
+        Assert.True(first.Ok, first.Error?.Code);
+        Assert.Equal("failed", await rig.FinishedAsync(first.Value!.Job));
+        Assert.Equal("backup_failed", rig.Desk.View(first.Value.Job)!.Outcome);
+        Assert.DoesNotContain("up", rig.Compose.ComposeCommands());
+        var view = rig.Desk.View(first.Value.Job)!;
+        Assert.True(view.WithoutBackup);
+        var page = await (await rig.Kit.Client.SendAsync(rig.Kit.Get("/actions/" + first.Value.Job, rig.Owner), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("/actions/" + first.Value.Job + "/without-backup", page);
+        var question = await (await rig.Kit.Client.SendAsync(rig.Kit.Get("/actions/" + first.Value.Job + "/without-backup", rig.Owner), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("without-backup", question);
+
+        // a tool cannot skip, and its own backup_failed shows no button
+        Assert.Equal("needs_person", (await rig.Desk.ContinueWithoutBackupAsync(new Actor("tool", "t", null), null, first.Value.Job, false, default)).Error!.Code);
+
+        var again = await rig.Kit.Client.SendAsync(rig.Kit.Post("/actions/" + first.Value.Job + "/without-backup", rig.Owner), TestContext.Current.CancellationToken);
+        Assert.True((int)again.StatusCode < 400, again.StatusCode.ToString());
+        var next = rig.Desk.View(first.Value.Job)!;
+        Assert.False(next.WithoutBackup);                                                          // continued once
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from update_points"));
+        for (var i = 0; i < 200 && !rig.Compose.ComposeCommands().Contains("up"); i++) await Task.Delay(25, TestContext.Current.CancellationToken);
+        Assert.Contains("up", rig.Compose.ComposeCommands());
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from update_points"));
+    }
+
+    [Fact]
+    public async Task A_tools_failed_point_stays_a_failure_without_a_button()
+    {
+        await using var rig = await StartAsync(Health, backup: Backup());
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.FailExec(1);
+        var tool = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2));
+        Assert.Equal("failed", await rig.FinishedAsync(tool.Value!.Job));
+        Assert.Equal("backup_failed", rig.Desk.View(tool.Value.Job)!.Outcome);
+        Assert.False(rig.Desk.View(tool.Value.Job)!.WithoutBackup);
+        Assert.Equal("not_continuable", (await rig.Desk.ContinueWithoutBackupAsync(new Actor("person", "Test Owner", null), null, tool.Value.Job, true, default)).Error!.Code);
+    }
+
+    [Fact]
     public async Task A_point_is_removed_with_its_dump_after_its_days()
     {
         var folder = Backup();

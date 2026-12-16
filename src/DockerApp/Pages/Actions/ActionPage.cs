@@ -1,6 +1,8 @@
 using Base.Core;
 using Base.Ui;
 using DockerApp.Machine;
+using DockerApp.Deploy;
+using static DockerApp.Databases.Answers;
 
 namespace DockerApp.Actions;
 
@@ -71,6 +73,7 @@ public static class ActionBody
         body.Add(new QuietLine(Ic.Lock, new SayAt("act.audited", "when", job.Started, ("person", job.Person))));
         // a deletion that made a copy: it is kept for a while and puts the volume back with one click
         if (ok && job.Verb == "delete" && job.CopyId is { } copy) body.Add(new PostButton("/copies/" + copy.ToString("N") + "/restore", "history.undo") { Kind = ButtonKind.Tonal, Mini = false, IconName = "left" });
+        if (job.WithoutBackup) body.Add(new LinkButton("/actions/" + job.Id + "/without-backup", "act.without_backup", ButtonKind.Tonal) { Wide = true, IconName = "left" });
         body.Add(new LinkButton(Back(job), "act.done_button", ButtonKind.Primary) { Wide = true });
         return body;
     }
@@ -95,5 +98,42 @@ public static class ActionBody
         var (badge, kind) = s.State switch { StepState.Done => ("act.state.done", "ok"), StepState.Run => ("act.state.run", "wait"), StepState.Failed => ("act.state.failed", "danger"), _ => ("act.state.wait", "no") };
         IComponent sub = s.Detail.Length > 0 ? new Text(s.Detail) : new T(s.State == StepState.Wait ? "act.waiting_for_start" : "act.step.no_names");
         return ListRow.Of(icon, s.State == StepState.Failed ? "d" : "", new T(key), sub, null, false, null, [new Badge(badge, kind)]);
+    }
+}
+
+/// <summary>
+/// The one question after a roll-out ended with <c>backup_failed</c> (decision 189): the update would run without a way back for the data. A get shows it (only for a job that offers it), the yes posts and starts the same roll-out again without the
+/// point; the page of the new job opens.
+/// </summary>
+[Page("/actions/{id}/without-backup", "docker.write", MaxBody = 4096)]
+public sealed class WithoutBackupPage(ReadAction read, ContinueWithoutBackup go) : Page
+{
+    private string _id = "";
+    private ActionView? _job;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _id = c.Route("id") ?? "";
+        var result = await c.Run(read, new ActionId(_id));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _job = result.Value;
+        if (c.Request.Method == "GET" && !_job.WithoutBackup) c.Redirect("/actions/" + _id);
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var result = await c.Run(go, new ActionId(c.Route("id") ?? ""));
+        return result.Ok ? PageResult.Redirect("/actions/" + result.Value.Job) : Failed(result.Error!);
+    }
+
+    public override void Define(PageBody page)
+    {
+        var back = "/actions/" + _id;
+        page.Title("act.without_backup").Back(back).Layout("narrow stack");
+        page.Add(new ProblemNotice(Form.Problem));
+        page.Add(new Card("act.without_backup_what",
+            new El(Tag.P, new Say("act.without_backup_text", ("target", _job?.Target ?? ""))),
+            new Form(back + "/without-backup") { Id = "without-backup" }));
+        page.Add(new ActionBar(null, null, new LinkButton(back, "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("act.without_backup_go", ButtonKind.Primary) { FormId = "without-backup", IconName = "left" }) { Pill = true });
     }
 }

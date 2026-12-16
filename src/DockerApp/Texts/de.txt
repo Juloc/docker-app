@@ -2101,3 +2101,7 @@ uninstall_data.what = Deinstallieren und die Daten löschen?
 uninstall_data.text = {name} wird gestoppt, seine Container, Adresse und sein Stack werden entfernt, und diese Volumes werden endgültig gelöscht:
 uninstall_data.copy = Von jedem Volume wird vorher eine Kopie gemacht und 7 Tage auf der Seite Kopien aufbewahrt.
 uninstall_data.go = Deinstallieren und Daten löschen
+act.without_backup = Ohne Sicherung fortsetzen
+act.without_backup_what = Ohne Sicherung fortsetzen?
+act.without_backup_text = Die Sicherung vor dem Update von {target} ließ sich nicht machen. Wenn du fortfährst, läuft das Update ohne Weg zurück für die Daten.
+act.without_backup_go = Ohne Sicherung fortsetzen

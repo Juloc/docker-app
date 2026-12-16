@@ -40,6 +40,8 @@ public sealed partial class DeployDesk(
     /// The state of a deploy's job, written by its task and read by <see cref="Status"/>: its steps (pull, up, wait), the state (<c>running</c>, then <c>ok</c> or <c>failed</c> for a plain one; a guarded one ends <c>ok</c>, <c>rolled_back</c>, <c>rollback_failed</c> or
     /// <c>guard_error</c>, or <c>failed</c> when the pull or <c>up</c> did not work) and the code of what went wrong.
     /// </summary>
+    private sealed record Again(string Tool, Mode Mode, int? Version, bool Edit, Guid? DataPoint, bool ByClick);
+
     private sealed class Job(string stack, string person, DateTimeOffset started)
     {
         public string Stack { get; } = stack;
@@ -49,6 +51,9 @@ public sealed partial class DeployDesk(
         /// <summary>The pre-update point this job made (decision 187) and, when the data was put back, the time of the point it came from.</summary>
         public volatile PointRow? Point;
         public DateTimeOffset? BackAt;
+        /// <summary>What the job was asked to do, to start the same roll-out again without the point (a person's "go on without a backup" after <c>backup_failed</c>).</summary>
+        public Again? Repeat;
+        public volatile bool Continued;
         public DateTimeOffset? Finished { get; private set; }
         public string? Code { get; private set; }
         private readonly List<string> _log = [];
@@ -367,6 +372,7 @@ public sealed partial class DeployDesk(
             var jobId = NewJob();
             var state = _jobs[jobId] = new Job(stack, actor.Id, time.GetUtcNow());
             _last = jobId;
+            state.Repeat = new Again(tool, mode, version, edit, dataPoint, byClick);
             if (drifted.JobLine is { } driftLine) state.Add(driftLine);
             var started = new DeployStarted(jobId, stack, target.Version, guard, changes);
             var images = rendered.Images!;
@@ -641,7 +647,25 @@ public sealed partial class DeployDesk(
         if (!JobPattern().IsMatch(id) || !_jobs.TryGetValue(id, out var j)) return null;
         var state = j.State;
         var outcome = state == "running" ? null : state == "ok" ? "ok" : j.Code ?? "failed";
-        return new ActionView(id, "project", "update", j.Stack, j.Person, [], [.. j.Steps().Select(x => new StepView(x.Key, x.State, ""))], [], j.Started, j.Finished, outcome) { PointAt = j.Point?.CreatedAt, BackAt = j.BackAt };
+        return new ActionView(id, "project", "update", j.Stack, j.Person, [], [.. j.Steps().Select(x => new StepView(x.Key, x.State, ""))], [], j.Started, j.Finished, outcome) { PointAt = j.Point?.CreatedAt, BackAt = j.BackAt, WithoutBackup = CanContinue(j) };
+    }
+
+    /// <summary>Whether a finished job may be started again without its backup: a person's roll-out whose point failed (<c>backup_failed</c>) and that was not continued yet. A tool's job never offers it.</summary>
+    private static bool CanContinue(Job j) => j.State == "failed" && j.Code == "backup_failed" && j.Repeat is { ByClick: true } && !j.Continued;
+
+    /// <summary>
+    /// A person's "go on without a backup" (decision 189) after a roll-out ended with <c>backup_failed</c>: the same stack, version, mode and way (an edit, a way back with data) are started again with no point. Only a person's click, and only for a job of a person;
+    /// a tool's <c>backup_failed</c> stays a failure. A job is continued once.
+    /// </summary>
+    public async Task<Result<DeployStarted>> ContinueWithoutBackupAsync(Actor actor, string? address, string id, bool byClick, CancellationToken ct)
+    {
+        if (!byClick) return Error.Forbidden("needs_person", "Only a person can go on without a backup.");
+        if (!JobPattern().IsMatch(id) || !_jobs.TryGetValue(id, out var j)) return Error.NotFound();
+        if (!CanContinue(j)) return Error.Conflict("not_continuable", "This job cannot go on without a backup.");
+        var r = j.Repeat!;
+        var started = await RunAsync(actor, address, j.Stack, r.Tool, r.Mode, r.Version, true, ct, edit: r.Edit, dataPoint: r.DataPoint, noPoint: true);
+        if (started.Ok) j.Continued = true;
+        return started;
     }
 
     // ---- containers (the access layer to Docker does the work and keeps its own protection)
