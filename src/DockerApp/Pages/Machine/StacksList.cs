@@ -57,7 +57,7 @@ public static class StacksMarkup
     {
         RowAct.Logs => new("sk.act.logs", "book"), RowAct.Terminal => new("container.tab_terminal", "monitor"), RowAct.Restart => new("act.restart", "refresh"), RowAct.Stop => new("act.stop", "power"), RowAct.Start => new("act.start", "play"),
         RowAct.Pause => new("act.pause", "pause"), RowAct.Resume => new("act.unpause", "play"), RowAct.Update => new("sk.act.update", "up"), RowAct.Down => new("sk.act.down", "down"), RowAct.Pull => new("act.pull", "download"), RowAct.Forget => new("sk.act.forget", "trash"), RowAct.Compose => new("sk.act.compose", "file"),
-        RowAct.Env => new("sk.act.env", "sliders"), RowAct.Versions => new("sk.act.versions", "clock"), RowAct.Exceptions => new("sk.act.exceptions", "alert"), RowAct.Adopt => new("sk.act.adopt", "download"), RowAct.TakeIn => new("sk.act.take_in", "download"), RowAct.Uninstall => new("sk.act.uninstall", "x"),
+        RowAct.Env => new("sk.act.env", "sliders"), RowAct.Versions => new("sk.act.versions", "clock"), RowAct.Exceptions => new("sk.act.exceptions", "alert"), RowAct.Adopt => new("sk.act.adopt", "download"), RowAct.TakeIn => new("sk.act.take_in", "download"), RowAct.Uninstall => new("sk.act.uninstall", "x"), RowAct.UninstallData => new("sk.act.uninstall_data", "trash"),
         RowAct.Inspect => new("sk.act.inspect", "info"), _ => new("sk.act.inspect", "info"),
     };
 
@@ -86,6 +86,7 @@ public static class StacksMarkup
                 RowAct.Adopt => ("/adopt/" + n, null),
                 RowAct.TakeIn => ("/stacks/" + n + "/take-over", null),
                 RowAct.Uninstall => ("/stacks/" + n + "/uninstall", [("do", "uninstall")]),
+                RowAct.UninstallData => ("/stacks/" + n + "/uninstall?data=1", null),
                 _ => ("/stacks/" + n, null),
             };
         }
@@ -159,7 +160,7 @@ public static class StacksMarkup
         {
             var look = LookOf(a.Act);
             var (url, fields) = Target(a.Act, a.Mode, s, k);
-            var danger = a.Act is RowAct.Down or RowAct.Forget;
+            var danger = a.Act is RowAct.Down or RowAct.Forget or RowAct.UninstallData;
             if (fields is null) items.Add(MenuItem.Link(look.Label, url, look.Icon, danger));
             else items.Add(MenuItem.Post(look.Label, url, look.Icon, danger, k is null ? fields.Append(("h", here)).ToArray() : fields));
         }

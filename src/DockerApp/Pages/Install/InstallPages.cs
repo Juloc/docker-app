@@ -230,26 +230,46 @@ public sealed class InstallAnswerPage(ReadInstall read, AnswerInstall answer) : 
     }
 }
 
-/// <summary>Takes an installed app away (decision 165: no question; its address and containers go, its data stays, so nothing is deleted for good). The post starts the job and leads to its page. A get leads to the stack.</summary>
+/// <summary>
+/// Takes an installed app away (decision 165: no question; its address and containers go, its data stays, so nothing is deleted for good). The post starts the job and leads to its page. A get leads to the stack, except with <c>data=1</c>: the one
+/// question of "uninstall and delete the data" (decision 189), which names the volumes that go and says a copy is made first and kept 7 days; its yes is the post with <c>do=data</c>.
+/// </summary>
 [Page("/stacks/{name}/uninstall", "docker.write", MaxBody = 4096)]
-public sealed class UninstallPage(UninstallAppByPerson uninstall) : Page
+public sealed class UninstallPage(UninstallAppByPerson uninstall, UninstallAppDataByPerson uninstallData, MachineSnapshot machine) : Page
 {
     private string _name = "";
+    private bool _question;
+    private IReadOnlyList<string> _volumes = [];
 
     public override ValueTask Load(PageContext c)
     {
         _name = c.Route("name") ?? "";
-        if (c.Request.Method == "GET") c.Redirect("/stacks/" + Uri.EscapeDataString(_name));
+        _question = c.Request.Method == "GET" && c.Query("data") == "1";
+        if (_question) _volumes = [.. DockerApp.Machine.OverviewBuild.VolumesOf(_name, machine.Current.Storage).Select(v => v.Name)];
+        if (c.Request.Method == "GET" && (!_question || _volumes.Count == 0)) c.Redirect("/stacks/" + Uri.EscapeDataString(_name));
         return ValueTask.CompletedTask;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(uninstall, new AppName(c.Route("name") ?? ""));
+        var name = c.Route("name") ?? "";
+        var result = form.Get("do") == "data" ? await c.Run(uninstallData, new AppName(name)) : await c.Run(uninstall, new AppName(name));
         return result.Ok ? PageResult.Redirect("/installs/" + result.Value.Id, "install.started") : Failed(result.Error!);
     }
 
-    public override void Define(PageBody page) => ActionFailed.Define(page, _name, "/stacks/" + Uri.EscapeDataString(_name), Form.Problem);
+    public override void Define(PageBody page)
+    {
+        var back = "/stacks/" + Uri.EscapeDataString(_name);
+        if (!_question) { ActionFailed.Define(page, _name, back, Form.Problem); return; }
+        page.Title("sk.act.uninstall_data").Back(back).Layout("narrow stack");
+        page.Add(new ProblemNotice(Form.Problem));
+        page.Add(new Card("uninstall_data.what",
+            new El(Tag.P, new Say("uninstall_data.text", ("name", _name))),
+            new El(Tag.Ul, [.. _volumes.Select(v => (IComponent)new El(Tag.Li, new Text(v)).Class("mono"))]).Class("mini-list"),
+            new El(Tag.P, new T("uninstall_data.copy")).Class("quiet"),
+            new Form(back + "/uninstall", new HiddenField("do", "data")) { Id = "uninstall-data" }));
+        page.Add(new ActionBar(null, null, new LinkButton(back, "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("uninstall_data.go", ButtonKind.Primary) { FormId = "uninstall-data", IconName = "trash" }) { Pill = true });
+    }
 }
 
 /// <summary>Renews an installed app from the catalog (decision 79, 165: no question; the next version of its stack is made and rolled out, the database and the volumes stay). The post starts the job and leads to its page. A get leads to the catalog.</summary>

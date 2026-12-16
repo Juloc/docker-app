@@ -262,6 +262,26 @@ public class SourceInstallTests(SharedServer server)
     }
 
     [Fact]
+    public async Task The_page_offers_uninstall_with_the_data_that_names_the_volumes_and_after_the_yes_they_are_gone_and_copies_exist()
+    {
+        await using var rig = await RunningForeignAsync(container: false);
+        rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RecountStorage();
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(default);
+        var page = await (await rig.Kit.Client.SendAsync(rig.Kit.Get("/stacks/" + App, rig.Owner), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("/stacks/" + App + "/uninstall?data=1", page);
+        var question = await (await rig.Kit.Client.SendAsync(rig.Kit.Get("/stacks/" + App + "/uninstall?data=1", rig.Owner), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains(App + "_data", question);
+        Assert.Contains("7", question);
+        rig.Engine.RemoveProject(App);                                                                          // the fake Compose leaves its containers: a real down takes them
+        var done = await rig.Kit.Client.SendAsync(rig.Kit.Post("/stacks/" + App + "/uninstall", rig.Owner, ("do", "data")), TestContext.Current.CancellationToken);
+        Assert.True((int)done.StatusCode < 400, done.StatusCode.ToString());
+        for (var i = 0; i < 200 && rig.Engine.HasVolume(App + "_data"); i++) await Task.Delay(25, TestContext.Current.CancellationToken);
+        Assert.False(rig.Engine.HasVolume(App + "_data"));
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+        Assert.Equal("1", await rig.ScalarAsync($"select count(*) from copies where target = '{App}_data' and removed_at is null"));
+    }
+
+    [Fact]
     public async Task A_required_input_that_is_missing_is_refused_before_anything_is_made()
     {
         await using var rig = await StartAsync();

@@ -142,6 +142,21 @@ public sealed class UninstallAppByPerson(InstallDesk desk) : Service<AppName, In
     }
 }
 
+/// <summary>A person takes an installed app away with its data, after the question that named the volumes: the volumes go after a copy made first (kept like every copy), the database with them. The post of the question page.</summary>
+[NoTool("a person's click on the question; a model has uninstall_app_delete_data")]
+public sealed class UninstallAppDataByPerson(InstallDesk desk) : Service<AppName, InstallStarted>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override Error? Validate(AppName input) => InstallChecks.App(input.App);
+
+    protected override async ValueTask<Result<InstallStarted>> Run(Call<AppName> c)
+    {
+        var (id, error) = await desk.UninstallAsync(Actor.Of(c.Caller), c.Client.Address, c.In.App, c.Ct, deleteData: true);
+        return id is not null ? new InstallStarted(id) : error!;
+    }
+}
+
 // ---- the tools (decision 167, the owner, 15 Dec: "everything by MCP")
 
 internal static class InstallToolText
