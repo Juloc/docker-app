@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Base.Core;
+using Base.Service;
 using Base.Web;
 using Base.Web.Net;
 using DockerApp.Stacks;
@@ -40,7 +41,7 @@ public sealed class HubStoreClient(HubKeyStore keys, ILogger<HubStoreClient> log
     public void Dispose() => _http.Dispose();
 
     /// <summary>One call: the status and the answer's JSON, or a fixed code.</summary>
-    private async Task<Result<JsonElement>> CallAsync(HttpMethod method, string pathAndQuery, string? body, CancellationToken ct)
+    private async Task<Result<JsonElement>> CallAsync(HttpMethod method, string pathAndQuery, string? body, CancellationToken ct, Func<int, Error?>? byStatus = null)
     {
         HubConnection hub;
         try { hub = await keys.GetAsync(ct); }
@@ -56,10 +57,11 @@ public sealed class HubStoreClient(HubKeyStore keys, ILogger<HubStoreClient> log
         {
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
             var status = (int)response.StatusCode;
+            if (byStatus?.Invoke(status) is { } special) return special;
             if (status == 401) return Error.Conflict("hub_no_install_right", "The hub does not accept this key for the right install: the owner gives it once by linking the docker app to JulOS again.");
             var bytes = await ReadBoundedAsync(await response.Content.ReadAsStreamAsync(limit.Token), limit.Token);
             if (bytes is null) return Error.Conflict("hub_bad_answer", "The hub's answer is not understood.");
-            using var doc = JsonDocument.Parse(bytes);
+            using var doc = JsonDocument.Parse(bytes.Length == 0 && status is 200 or 204 ? "{}"u8.ToArray() : bytes);
             var root = doc.RootElement.Clone();
             if (status == 200) return root;
             return Error.Conflict(HubCode(root), "The hub refused the link.");
@@ -150,4 +152,60 @@ public sealed class HubStoreClient(HubKeyStore keys, ILogger<HubStoreClient> log
         }
         return new LinkStateAnswer(linked.GetBoolean(), linked.GetBoolean() ? app : null, scopes);
     }
+
+    // ---- the sign-in client of an app (decision 184)
+
+    private static Error NeedsLink() => Error.Conflict("needs_hub_link", "The hub gives no sign-in client: connect this app to the hub and give it the install right.");
+
+    /// <summary>No link to the hub, no right for the door, or no such door: the app cannot sign in through the hub.</summary>
+    private static Error? NoLinkStatus(int status) => status is 401 or 403 or 404 ? NeedsLink() : null;
+
+    private static bool Token(string? s, int max) => s is { Length: > 0 } && s.Length <= max && s.All(c => c is > ' ' and < '\u007f');
+
+    /// <summary>
+    /// Asks the hub for the sign-in client of the app (<c>POST /api/store/v1/oidc-client</c>): the body is <c>{app, origin}</c> and, when given, <c>callback</c>, <c>signedOut</c> and <c>backchannel</c> (paths of the app). The answer is
+    /// <c>{authority, internalUrl, clientId, clientSecret, notifyUrl, notifyToken}</c>; the last three of the address fields may be left out. No link, no right (401, 403) or no such door (404) is <c>needs_hub_link</c>. The secrets are checked as short tokens and never printed.
+    /// </summary>
+    public async Task<Result<OidcClientAnswer>> OidcClientAsync(string app, string host, string? callback, string? signedOut, string? backchannel, CancellationToken ct)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))
+        {
+            w.WriteStartObject();
+            w.WriteString("app", app);
+            w.WriteString("origin", "https://" + host);
+            if (callback is not null) w.WriteString("callback", callback);
+            if (signedOut is not null) w.WriteString("signedOut", signedOut);
+            if (backchannel is not null) w.WriteString("backchannel", backchannel);
+            w.WriteEndObject();
+        }
+        var r = await CallAsync(HttpMethod.Post, "/api/store/v1/oidc-client", Encoding.UTF8.GetString(ms.ToArray()), ct, NoLinkStatus);
+        if (!r.Ok) return r.Error!.Code == "hub_not_connected" ? NeedsLink() : r.Error!;
+        var j = r.Value;
+        var bad = Error.Conflict("hub_bad_answer", "The hub's answer is not understood.");
+        string? authority = Str(j, "authority"), inner = Str(j, "internalUrl"), id = Str(j, "clientId"), secret = Str(j, "clientSecret"), notifyUrl = Str(j, "notifyUrl"), notifyToken = Str(j, "notifyToken");
+        if (!IsOrigin(authority) || inner is not null && !IsOrigin(inner) || !Token(id, 200) || !Token(secret, 500)) return bad;
+        if ((notifyUrl is null) != (notifyToken is null) || notifyUrl is not null && (!IsUrl(notifyUrl) || !Token(notifyToken, 500))) return bad;
+        return new OidcClientAnswer(authority!, inner, id!, secret!, notifyUrl, notifyToken);
+    }
+
+    /// <summary>An address of the hub's door for notices: http or https with a host, no user, no fragment, at most 300 characters.</summary>
+    private static bool IsUrl(string? s) =>
+        s is { Length: > 8 and <= 300 } && s.All(c => c is > ' ' and < '\u007f') && Uri.TryCreate(s, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u.UserInfo.Length == 0 && u.Fragment.Length == 0 && u.Host.Length > 0;
+
+    /// <summary>Takes the sign-in client of the app away again (<c>DELETE /api/store/v1/oidc-client?app=</c>). A client the hub does not know (404) is what was wanted.</summary>
+    public async Task<Result<None>> DeleteOidcClientAsync(string app, CancellationToken ct)
+    {
+        var r = await CallAsync(HttpMethod.Delete, "/api/store/v1/oidc-client?app=" + Uri.EscapeDataString(app), null, ct, s => s == 404 ? Gone : s is 401 or 403 ? NeedsLink() : null);
+        if (r.Ok) return default(None);
+        return r.Error!.Code == Gone.Code ? default(None) : r.Error!.Code == "hub_not_connected" ? NeedsLink() : r.Error!;
+    }
+
+    private static readonly Error Gone = Error.Conflict("already_gone", "Nothing to take away.");
+}
+
+/// <summary>What the hub's sign-in door answered (decision 184). The secrets are never printed.</summary>
+public sealed record OidcClientAnswer(string Authority, string? InternalUrl, string ClientId, string ClientSecret, string? NotifyUrl, string? NotifyToken)
+{
+    private bool PrintMembers(StringBuilder builder) { builder.Append("Authority = ").Append(Authority).Append(", ClientId = ").Append(ClientId).Append(", ClientSecret = ***"); return true; }
 }

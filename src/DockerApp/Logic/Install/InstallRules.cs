@@ -15,6 +15,8 @@ public static partial class InstallRules
     public static readonly string[] CatalogSteps = ["catalog", "database", "stack", "check", "start", "address"];
     public static readonly string[] ReinstallSteps = ["catalog", "stack", "start", "address"];
     public static readonly string[] ForeignSteps = ["stack", "check", "start"];
+    public static readonly string[] SourceSteps = ["entry", "oidc", "stack", "check", "start", "address"];
+    public static readonly string[] SourceReinstallSteps = ["entry", "oidc", "stack", "start", "address"];
     public static readonly string[] ConnectSteps = ["address", "link", "restart"];
     public static readonly string[] UninstallSteps = ["address", "stop", "forget"];
 
@@ -27,6 +29,8 @@ public static partial class InstallRules
         "ai_limit", "ai_used_up", "ai_failed", "timeout", "system_app",
         // taking a running stack into the store (decision 117)
         "net_unknown", "self", "not_in_catalog", "unreachable_file", "already_store", "database_take_over", "volume_missing", "env_missing", "failed_way_back", "confirm_take_over", "copy_failed", "disk_full", "self_stop", "docker_unavailable", "stop_failed", "host_taken",
+        // the install of an entry of a source (decision 184)
+        "needs_hub_link", "needs_address", "needs_input", "entry_unfit", "hub_unreachable", "hub_bad_answer",
     ];
 
     public static string ErrKey(string? code) => "err." + (code is not null && KnownCodes.Contains(code) ? code : "install_failed");
@@ -190,11 +194,11 @@ public static partial class InstallRules
         : null;
 
     /// <summary>The steps of a job, all waiting. An install that carries a link to the hub has one more, <c>link</c>, before the start; a reinstall has its own short list.</summary>
-    public static IReadOnlyList<StepView> NewSteps(string kind, bool foreign, bool link = false, bool replace = false)
+    public static IReadOnlyList<StepView> NewSteps(string kind, bool foreign, bool link = false, bool replace = false, bool sourced = false)
     {
         if (kind == "address") return [new StepView("address", StepState.Wait, "")];
         if (kind == "connect") return [.. ConnectSteps.Select(k => new StepView(k, StepState.Wait, ""))];
-        var keys = kind == "take_over" ? TakeIntoStoreRules.Steps : kind == "uninstall" ? UninstallSteps : foreign ? ForeignSteps : replace ? ReinstallSteps : CatalogSteps;
+        var keys = kind == "take_over" ? TakeIntoStoreRules.Steps : kind == "uninstall" ? UninstallSteps : foreign ? ForeignSteps : sourced ? (replace ? SourceReinstallSteps : SourceSteps) : replace ? ReinstallSteps : CatalogSteps;
         if (link) keys = [.. keys.TakeWhile(k => k != "start"), LinkStep, .. keys.SkipWhile(k => k != "start")];
         return [.. keys.Select(k => new StepView(k, StepState.Wait, ""))];
     }

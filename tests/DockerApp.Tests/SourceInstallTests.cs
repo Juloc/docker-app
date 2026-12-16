@@ -1,0 +1,363 @@
+using System.Text.Json;
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using Base.Web.Settings;
+using Npgsql;
+using DockerApp.Actions;
+using DockerApp.Caddy;
+using DockerApp.Install;
+using DockerApp.Stacks;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DockerApp.Tests;
+
+/// <summary>Decision 184: an entry of a source is installed like one of our own apps, and signs in through the hub. Against the stand-in engine, Compose, Caddy and hub.</summary>
+[Collection(SharedServerCollection.Name)]
+public class SourceInstallTests(SharedServer server)
+{
+    private const string HubKey = "hub_key_abc123_0123456789abcdefghij0123456789";
+    private const string CaddyKey = "cdy_abc123_0123456789abcdefghij0123456789";
+    private const string ClientSecret = "cs_test_secret_value_abcdef0123456789";
+
+    private readonly string _n = Guid.NewGuid().ToString("N")[..8];
+    private string App => "s" + _n + server.Suffix[..5];
+
+    private sealed class Rig : IAsyncDisposable
+    {
+        public required AppKit Kit; public required FakeEngine Engine; public required FakeCompose Compose; public required string Data;
+        public FakeCaddy? Caddy; public FakeHub? Hub;
+        public InstallDesk Desk => Kit.App.Services.GetRequiredService<InstallDesk>();
+        public NpgsqlDataSource Db => Kit.App.Services.GetRequiredService<NpgsqlDataSource>();
+        public Actor Person = new("person", "Test Owner", null);
+
+        public async ValueTask DisposeAsync()
+        {
+            await Kit.DisposeAsync();
+            Compose.Dispose();
+            await Engine.DisposeAsync();
+            if (Caddy is not null) await Caddy.DisposeAsync();
+            if (Hub is not null) await Hub.DisposeAsync();
+            try { Directory.Delete(Data, true); } catch (IOException) { }
+        }
+
+        public async Task<InstallView> DoneAsync(string id)
+        {
+            for (var i = 0; i < 600; i++)
+            {
+                if (Desk.Find(id) is { Done: true } v) return v;
+                await Task.Delay(25, TestContext.Current.CancellationToken);
+            }
+            throw new TimeoutException("the install did not end");
+        }
+
+        public required string Owner;
+
+        public async Task<Result<TOut>> CallAsync<TService, TIn, TOut>(TIn input, Via via = Via.Browser) where TService : Service<TIn, TOut>
+        {
+            Caller? person;
+            await using (var first = Kit.App.Services.CreateAsyncScope())
+            {
+                var reader = first.ServiceProvider.GetRequiredService<RequestScope>();
+                reader.Enter();
+                person = await reader.ResolveCallerAsync(Owner, TestContext.Current.CancellationToken);
+            }
+            await using var scope = Kit.App.Services.CreateAsyncScope();
+            var request = scope.ServiceProvider.GetRequiredService<RequestScope>();
+            request.Enter();
+            request.UseCaller(person! with { Via = via });
+            return await request.Run(scope.ServiceProvider.GetRequiredService<TService>(), input, TestContext.Current.CancellationToken);
+        }
+
+        public async Task ExecAsync(string sql, params object?[] args)
+        {
+            await using var tx = await SqlTx.BeginAsync(Db, default);
+            await tx.ExecAsync(sql, default, args);
+            await tx.CommitAsync(default);
+        }
+
+        public async Task<string> ScalarAsync(string sql) => (await Db.ScalarAsync<object>(sql, default))?.ToString() ?? "";
+
+        public async Task<string> EnvAsync(string app)
+        {
+            await using var tx = await SqlTx.BeginAsync(Db, default);
+            var stacks = Kit.App.Services.GetRequiredService<StackStore>();
+            var row = await stacks.FindAsync(tx, app, default) ?? throw new InvalidOperationException("no stack");
+            return (await stacks.VersionAsync(tx, row.Id, row.CurrentVersion!.Value, default))!.Env;
+        }
+
+        public async Task<string> EverythingAsync(InstallView view) =>
+            await ScalarAsync("select coalesce(string_agg(coalesce(target, '') || result || action, ' '), '') from history") + string.Join(" ", (await Kit.AuditAsync("")).Select(a => a.Detail)) + JsonSerializer.Serialize(view);
+    }
+
+    private async Task<Rig> StartAsync(bool hub = true)
+    {
+        var engine = new FakeEngine();
+        var compose = new FakeCompose(engine);
+        var data = Directory.CreateTempSubdirectory("sourceinstall").FullName;
+        var file = Path.Combine(data, "catalog.json");
+        File.WriteAllText(file, "{\"apps\":[]}");
+        var kit = await AppKit.StartAsync(background: false, more: b =>
+        {
+            b.Configuration["DOCKER_CLI"] = compose.Cli;
+            b.Configuration["DOCKER_SOCKET"] = engine.Path;
+            b.Configuration["DOCKER_SELF_ID"] = FakeEngine.SelfId;
+            b.Configuration["DOCKER_HEALTH"] = Path.Combine(data, "health.json");
+            b.Configuration["DOCKER_CATALOG"] = file;
+            b.Configuration["BASE_DATA"] = data;
+            Directory.CreateDirectory(Path.Combine(data, "backups"));
+            b.Configuration["DOCKER_BACKUP_DIR"] = Path.Combine(data, "backups");
+            b.Configuration["DOCKER_BACKUP_HOST_DIR"] = Path.Combine(data, "backups");
+            b.Configuration["DOCKER_PROTECTED"] = "julos,caddy";
+            b.Services.AddSingleton(new GuardTiming(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(20), 2, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(20), 0));
+            b.Services.AddSingleton(new InstallTiming(TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(20), TimeSpan.FromSeconds(1)));
+        });
+        var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        var rig = new Rig { Kit = kit, Engine = engine, Compose = compose, Data = data, Owner = owner.Token };
+        rig.Caddy = new FakeCaddy();
+        await kit.App.Services.GetRequiredService<SettingsStore>().SetInstanceAsync(CaddyClient.AddressKey, JsonSerializer.Serialize(rig.Caddy.Address));
+        await using (var tx = await SqlTx.BeginAsync(rig.Db, default))
+        {
+            await kit.App.Services.GetRequiredService<CaddyKeyStore>().SetAsync(tx, CaddyKey, default);
+            await tx.CommitAsync(default);
+        }
+        if (hub)
+        {
+            rig.Hub = new FakeHub();
+            await kit.App.Services.GetRequiredService<Base.Web.HubKeyStore>().SaveAsync(rig.Hub.Address, null, HubKey);
+        }
+        return rig;
+    }
+
+    private string Yml(bool oidc, string extraService = "", string volume = "") =>
+        "x-matos:\n  id: " + App + "\n  name: Notes\n  ui:\n    service: web\n    port: 8080\n  variables:\n    - key: SECRET_KEY\n      type: secret\n      generate: true\n      required: true\n    - key: ADMIN_MAIL\n      label: Admin mail\n      required: true\n    - key: MODE\n      default: fast\n"
+        + (oidc ? "  consumes:\n    - capability: identity.oidc\n      params:\n        callback: /auth/callback\n" : "")
+        + "services:\n  web:\n    image: registry.example.com/notes/web:1.2.0\n    environment:\n      - SECRET_KEY=${SECRET_KEY}\n      - ADMIN_MAIL=${ADMIN_MAIL}\n      - MODE=${MODE}\n" + volume + extraService;
+
+    /// <summary>A source with one entry, as the fetch would have stored it (the parser reads the file).</summary>
+    private async Task SeedAsync(Rig rig, string yml, string state = "ok")
+    {
+        var read = SourceEntryParser.Read(yml, null, new HashSet<string>());
+        Assert.True(read.Ok, string.Join("; ", read.Errors));
+        var source = Guid.NewGuid();
+        await rig.ExecAsync("insert into app_sources (id, name, url, added_by) values ($1, $2, $3, 'test')", source, "Example source", "https://git.example.com/team/apps");
+        await rig.ExecAsync("insert into app_source_entries (source_id, path, app_id, name, compose, fields, state) values ($1, $2, $3, $4, $5, $6::jsonb, $7)", source, App + "/matos.yml", App, "Notes", yml, read.Entry!.FieldsJson, state);
+    }
+
+    private static string Config(string name, string extra = "") =>
+        "{\"name\":\"" + name + "\",\"services\":{\"web\":{\"image\":\"registry.example.com/notes/web:1.2.0\"" + extra + "}}}";
+
+    private void Runs(Rig rig, string config)
+    {
+        rig.Compose.Config(config, App);
+        rig.Compose.Creates("up", 1, App, "web", "registry.example.com/notes/web:1.2.0");
+    }
+
+    private static readonly Dictionary<string, string> Inputs = new() { ["ADMIN_MAIL"] = "admin@example.com" };
+
+    [Fact]
+    public async Task An_entry_installs_with_its_settings_sealed_its_address_and_a_record_that_says_where_it_came_from()
+    {
+        await using var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: false));
+        Runs(rig, Config(App));
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true, Variables: Inputs), true, default, true);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("ok", view.Outcome);
+        Assert.True(view.Sourced);
+        Assert.Equal(App + ".home.example.com", view.Address);
+        Assert.Equal("foreign", await rig.ScalarAsync($"select kind from stacks where name = '{App}'"));
+        Assert.Equal("Example source", await rig.ScalarAsync($"select source_name from stacks where name = '{App}'"));
+        Assert.NotEqual("", await rig.ScalarAsync($"select coalesce(source_id::text, '') from stacks where name = '{App}'"));
+
+        var env = await rig.EnvAsync(App);
+        string Get(string k) => env.Split('\n').First(l => l.StartsWith(k + "=")).Split('=', 2)[1];
+        var secret = Get("SECRET_KEY");
+        Assert.True(secret.Length >= 32);
+        Assert.Equal("admin@example.com", Get("ADMIN_MAIL"));
+        Assert.Equal("fast", Get("MODE"));
+        Assert.Equal("https://" + App + ".home.example.com", Get("MAT_PUBLIC_URL"));
+        Assert.Equal("http://web:8080", Get("MAT_INTERNAL_URL"));
+        Assert.True(Get("MAT_API_KEY").Length >= 32);
+        Assert.Equal(new Uri(rig.Hub!.Address).GetLeftPart(UriPartial.Authority), Get("MAT_FRAME_ANCESTORS"));
+        Assert.DoesNotContain("MATIDENTITY", env);
+        Assert.Empty(rig.Hub.Calls);                                                                              // no sign-in asked: no hub call
+
+        // the file: the ui service joins the proxy network and reads the settings; the images stay as the entry has them
+        var text = await rig.ScalarAsync($"select v.compose from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}' and v.version = 1");
+        Assert.Contains("registry.example.com/notes/web:1.2.0", text);
+        Assert.Contains("- proxy", text);
+        Assert.Contains("  proxy:\n    external: true", text);
+        Assert.Contains("- MAT_PUBLIC_URL=${MAT_PUBLIC_URL}", text);
+        Assert.Contains("- MAT_API_KEY=${MAT_API_KEY}", text);
+
+        // no secret in an answer, a history line or the security history
+        var everything = await rig.EverythingAsync(view);
+        foreach (var value in new[] { secret, Get("MAT_API_KEY") }) Assert.DoesNotContain(value, everything);
+        Assert.Contains("PUT /routes/" + App + ".home.example.com", rig.Caddy!.Calls);
+    }
+
+    [Fact]
+    public async Task A_required_input_that_is_missing_is_refused_before_anything_is_made()
+    {
+        await using var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: false));
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true), true, default, true);
+        Assert.Null(id);
+        Assert.Equal("invalid", error!.Code);
+        Assert.Equal("required", error.Fields!["var_ADMIN_MAIL"]);
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+    }
+
+    [Fact]
+    public async Task An_entry_that_signs_in_through_the_hub_asks_for_its_client_before_the_start_and_gets_it_in_its_environment()
+    {
+        await using var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: true));
+        Runs(rig, Config(App));
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true, Variables: Inputs), true, default, true);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("ok", view.Outcome);
+        Assert.Equal("POST /api/store/v1/oidc-client", Assert.Single(rig.Hub!.Calls));
+        Assert.Equal("Bearer " + HubKey, rig.Hub.Bearers.Single());
+        Assert.Equal("{\"app\":\"" + App + "\",\"origin\":\"https://" + App + ".home.example.com\",\"callback\":\"/auth/callback\"}", rig.Hub.Bodies.Single());
+        // the call is a step of its own that ends before the start begins
+        var actions = (await rig.ScalarAsync("select string_agg(action, ',' order by id) from history")).Split(',');
+        Assert.True(Array.IndexOf(actions, "install.step.oidc") >= 0 && Array.IndexOf(actions, "install.step.oidc") < Array.IndexOf(actions, "install.step.start"));
+
+        var env = await rig.EnvAsync(App);
+        Assert.Contains("MATIDENTITY_AUTHORITY=https://hub.example.com", env);
+        Assert.Contains("MATIDENTITY_CLIENT_ID=cl_test_1", env);
+        Assert.Contains("MATIDENTITY_CLIENT_SECRET=" + ClientSecret, env);
+        Assert.Contains("MATOS_NOTIFY_URL=https://hub.example.com/api/notify", env);
+        Assert.Contains("MATOS_NOTIFY_TOKEN=nt_test_token_value_abcdef0123456789", env);
+        Assert.DoesNotContain("MATIDENTITY_INTERNAL_URL", env);                                                 // the door gave none
+        var text = await rig.ScalarAsync($"select v.compose from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}' and v.version = 1");
+        Assert.Contains("- MATIDENTITY_CLIENT_SECRET=${MATIDENTITY_CLIENT_SECRET}", text);
+        Assert.DoesNotContain(ClientSecret, text);
+        var everything = await rig.EverythingAsync(view);
+        Assert.DoesNotContain(ClientSecret, everything);
+        Assert.DoesNotContain("nt_test_token_value", everything);
+        // a tool sees no secret of it
+        var mask = new SecretMask(SecretMask.EnvValues(env));
+        Assert.DoesNotContain(ClientSecret, mask.Apply("x " + ClientSecret + " y").Text);
+    }
+
+    [Fact]
+    public async Task A_failed_install_takes_the_client_back_at_the_hub_and_leaves_no_stack()
+    {
+        await using var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: true));
+        Runs(rig, Config(App));
+        rig.Compose.Fail("up");
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true, Variables: Inputs), true, default, true);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(id!);
+        Assert.False(view.Succeeded);
+        Assert.Equal(["POST /api/store/v1/oidc-client", "DELETE /api/store/v1/oidc-client?app=" + App], rig.Hub!.Calls);
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+    }
+
+    [Fact]
+    public async Task An_uninstall_takes_the_client_back_and_a_reinstall_keeps_the_secrets_and_asks_the_hub_nothing()
+    {
+        await using var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: true));
+        Runs(rig, Config(App));
+        var (id, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true, Variables: Inputs), true, default, true);
+        Assert.Equal("ok", (await rig.DoneAsync(id!)).Outcome);
+        var before = await rig.EnvAsync(App);
+
+        rig.Compose.Creates("up", 2, App, "web", "registry.example.com/notes/web:1.2.0");
+        var (again, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, Replace: true, AutoAddress: true), true, default, true);
+        Assert.Null(error);
+        var renewed = await rig.DoneAsync(again!);
+        Assert.True(renewed.Succeeded, renewed.Outcome);
+        Assert.Equal("2", await rig.ScalarAsync($"select current_version from stacks where name = '{App}'"));
+        var after = await rig.EnvAsync(App);
+        foreach (var key in new[] { "SECRET_KEY", "MAT_API_KEY", "MATIDENTITY_CLIENT_SECRET", "MATIDENTITY_CLIENT_ID", "MATOS_NOTIFY_TOKEN", "ADMIN_MAIL" })
+            Assert.Equal(before.Split('\n').First(l => l.StartsWith(key + "=")), after.Split('\n').First(l => l.StartsWith(key + "=")));
+        Assert.Single(rig.Hub!.Calls);                                                                          // only the first install asked
+
+        var (gone, error2) = await rig.Desk.UninstallAsync(rig.Person, null, App, default);
+        Assert.Null(error2);
+        Assert.Equal("ok", (await rig.DoneAsync(gone!)).Outcome);
+        Assert.Equal(["POST /api/store/v1/oidc-client", "DELETE /api/store/v1/oidc-client?app=" + App], rig.Hub.Calls);
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+    }
+
+    [Fact]
+    public async Task Without_a_link_to_the_hub_an_entry_that_signs_in_is_refused_and_any_other_installs()
+    {
+        await using var rig = await StartAsync(hub: false);
+        await SeedAsync(rig, Yml(oidc: true));
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true, Variables: Inputs), true, default, true);
+        Assert.Null(id);
+        Assert.Equal("needs_hub_link", error!.Code);
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+
+        await rig.ExecAsync("delete from app_sources");
+        await SeedAsync(rig, Yml(oidc: false));
+        Runs(rig, Config(App));
+        var (plain, error2) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true, Variables: Inputs), true, default, true);
+        Assert.Null(error2);
+        var view = await rig.DoneAsync(plain!);
+        Assert.Equal("ok", view.Outcome);
+        Assert.DoesNotContain("MATIDENTITY", await rig.EnvAsync(App));
+        Assert.Contains("MAT_FRAME_ANCESTORS=\"'self'\"", await rig.EnvAsync(App));
+    }
+
+    [Theory]
+    [InlineData(404)]
+    [InlineData(403)]
+    public async Task A_door_that_does_not_know_the_sign_in_or_refuses_it_is_needs_hub_link_and_nothing_stays(int status)
+    {
+        await using var rig = await StartAsync();
+        rig.Hub!.OidcStatus = status;
+        await SeedAsync(rig, Yml(oidc: true));
+        Runs(rig, Config(App));
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true, Variables: Inputs), true, default, true);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("needs_hub_link", view.Outcome);
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+        Assert.Equal(["POST /api/store/v1/oidc-client"], rig.Hub.Calls);                                         // nothing was made at the hub, so nothing is taken back
+        Assert.DoesNotContain("up", rig.Compose.Commands());
+    }
+
+    [Fact]
+    public async Task An_entry_with_a_bind_mount_is_refused_by_the_check_and_nothing_stays()
+    {
+        await using var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: false, volume: "    volumes:\n      - ./data:/data\n"));
+        Runs(rig, Config(App, ",\"volumes\":[{\"type\":\"bind\",\"source\":\"/srv/other\",\"target\":\"/data\"}]"));
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true, Variables: Inputs), true, default, true);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("unsafe_compose", view.Outcome);
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+        Assert.DoesNotContain("up", rig.Compose.Commands());
+    }
+
+    [Fact]
+    public async Task The_tool_installs_an_entry_by_its_id_and_the_listing_marks_it_foreign_with_its_source()
+    {
+        await using var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: false).Replace("      required: true\n    - key: MODE", "      default: me@example.com\n    - key: MODE"));
+        Runs(rig, Config(App));
+        var listed = await rig.CallAsync<ReadCatalogApps, None, CatalogList>(default, Via.Token);
+        var app = Assert.Single(listed.Value!.Apps, a => a.Id == App);
+        Assert.True(app.Foreign);
+        Assert.Equal("Example source", app.Source);
+        Assert.False(app.Installed);
+        var started = await rig.CallAsync<InstallApp, InstallAppInput, AppJobStarted>(new(App), Via.Token);
+        Assert.True(started.Ok, started.Error?.Code);
+        Assert.Equal("ok", (await rig.DoneAsync(started.Value!.Id)).Outcome);
+        var after = await rig.CallAsync<ReadCatalogApps, None, CatalogList>(default, Via.Token);
+        var installed = Assert.Single(after.Value!.Apps, a => a.Id == App);
+        Assert.True(installed.Installed);
+        Assert.True(installed.Foreign);
+    }
+}

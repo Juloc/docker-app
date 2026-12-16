@@ -7,6 +7,9 @@ namespace DockerApp.Install;
 /// <summary>A file to be stored as an entry of a source.</summary>
 public sealed record NewEntry(string Path, string? AppId, string? Name, string? Tagline, string? Description, string? Category, string? IconUrl, string? Homepage, string Compose, string FieldsJson, string State, string? Error);
 
+/// <summary>An entry as an install reads it: where it came from, its Compose text and the parsed block (JSON). <see cref="State"/> is <c>ok</c> or <c>needs_grant</c>.</summary>
+public sealed record StoredEntry(Guid SourceId, string Source, string Path, string Name, string Compose, string FieldsJson, string State);
+
 /// <summary>A source with what a fetch needs: where, and the token opened from its seal (null for a public source or one whose seal cannot be opened).</summary>
 public sealed record SourceAccess(Guid Id, string Name, string Url, string Branch, string Folder, string? Token);
 
@@ -72,8 +75,17 @@ public sealed class SourceStore(SecretBox secrets)
         return id;
     }
 
-    /// <summary>How many installed apps came from the source. The install of an entry is a later slice, so none can have yet; the question is asked here so that the removal's confirm needs no change then.</summary>
-    public ValueTask<int> InstalledFromAsync(ISqlRead sql, Guid id, CancellationToken ct) => ValueTask.FromResult(0);
+    /// <summary>How many installed apps came from the source (decision 184): the removal asks for a short yes when there are some.</summary>
+    public async ValueTask<int> InstalledFromAsync(ISqlRead sql, Guid id, CancellationToken ct) =>
+        (await sql.QueryAsync("select count(*)::int from stacks where source_id = $1", r => r.GetInt32(0), ct, id)).Single();
+
+    /// <summary>The entry of an app id that the store lists (valid, the first of its id), with its Compose text and its parsed block; null when none.</summary>
+    public async ValueTask<StoredEntry?> EntryAsync(ISqlRead sql, string appId, CancellationToken ct) =>
+        (await sql.QueryAsync("""
+            select e.source_id, s.name, e.path, e.name, e.compose, e.fields::text, e.state
+            from app_source_entries e join app_sources s on s.id = e.source_id
+            where e.app_id = $1 and e.state <> 'error' order by s.added_at, s.id, e.path limit 1
+            """, r => new StoredEntry(r.GetGuid(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? appId : r.GetString(3), r.GetString(4), r.GetString(5), r.GetString(6)), ct, appId)).FirstOrDefault();
 
     public async ValueTask<bool> DeleteAsync(SqlTx tx, Guid id, CancellationToken ct) => await tx.ExecAsync("delete from app_sources where id = $1", ct, id) > 0;
 

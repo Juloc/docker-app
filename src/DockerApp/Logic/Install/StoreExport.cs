@@ -189,17 +189,17 @@ public static partial class StoreExport
 
     private static string Clean(string v) => new string(v.Replace('\'', '’').Select(ch => ch is '\n' or '\r' or '\t' || char.IsControl(ch) ? ' ' : ch).ToArray()).Trim();
 
-    private static int Indent(string l) { var i = 0; while (i < l.Length && l[i] == ' ') i++; return i; }
-    private static bool Blank(string l) => l.Trim().Length == 0 || l.TrimStart().StartsWith('#');
+    internal static int Indent(string l) { var i = 0; while (i < l.Length && l[i] == ' ') i++; return i; }
+    internal static bool Blank(string l) => l.Trim().Length == 0 || l.TrimStart().StartsWith('#');
 
-    private static int ChildIndent(List<string> lines, int at)
+    internal static int ChildIndent(List<string> lines, int at)
     {
         for (var i = at + 1; i < lines.Count; i++) if (!Blank(lines[i])) return Math.Max(Indent(lines[i]), 1);
         return 2;
     }
 
     /// <summary>The end (exclusive) of the block that the key line at <paramref name="at"/> opens: deeper lines, and list items at the key's own depth.</summary>
-    private static int BlockEnd(List<string> lines, int at)
+    internal static int BlockEnd(List<string> lines, int at)
     {
         var k = Indent(lines[at]); var j = at + 1;
         while (j < lines.Count && (Blank(lines[j]) || Indent(lines[j]) > k || (Indent(lines[j]) == k && lines[j].TrimStart().StartsWith("- ", StringComparison.Ordinal)))) j++;
@@ -207,14 +207,14 @@ public static partial class StoreExport
         return j;
     }
 
-    private static (int Start, int End)? TopBlock(List<string> lines, string key)
+    internal static (int Start, int End)? TopBlock(List<string> lines, string key)
     {
         var at = lines.FindIndex(l => l.TrimEnd() == key + ":");
         return at < 0 ? null : (at, BlockEnd(lines, at));
     }
 
     /// <summary>The direct children (<c>name:</c> keys) of the block at the key line <paramref name="start"/>.</summary>
-    private static List<(string Name, int Start, int End)> Children(List<string> lines, int start, int end)
+    internal static List<(string Name, int Start, int End)> Children(List<string> lines, int start, int end)
     {
         var found = new List<(string, int, int)>();
         if (start + 1 >= end) return found;
@@ -224,9 +224,9 @@ public static partial class StoreExport
         return found;
     }
 
-    private static List<(string Name, int Start, int End)> Services(List<string> lines) => TopBlock(lines, "services") is { } b ? Children(lines, b.Start, b.End) : [];
+    internal static List<(string Name, int Start, int End)> Services(List<string> lines) => TopBlock(lines, "services") is { } b ? Children(lines, b.Start, b.End) : [];
 
-    private static int FindKey(List<string> lines, int start, int end, int indent, string key)
+    internal static int FindKey(List<string> lines, int start, int end, int indent, string key)
     {
         for (var i = start + 1; i < end && i < lines.Count; i++) if (Indent(lines[i]) == indent && (lines[i].Trim() == key + ":" || lines[i].Trim().StartsWith(key + ": ", StringComparison.Ordinal))) return i;
         return -1;

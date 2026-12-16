@@ -31,14 +31,14 @@ public sealed record HubLink(string Hub, string Code, string? Inner = null)
 public sealed record ForeignSpec(string Compose, string Env);
 
 /// <summary>What one install or uninstall is asked to do. <see cref="Host"/> is the full name of the address (null: the person is asked, or the proposal is used; with <see cref="AutoAddress"/> the proposal is taken without asking, as a tool does; <see cref="DeleteData"/> makes an uninstall delete the volumes, with a copy, and the database), <see cref="Reach"/> and <see cref="Protected"/> null take the entry's defaults; <see cref="AllowExceptions"/> is a person's yes and is honoured only from a browser.</summary>
-public sealed record InstallRequest(string App, string? Host, string? Reach, bool? Protected, bool AllowExceptions, ForeignSpec? Foreign = null, HubLink? Link = null, bool Replace = false, bool TakeLeftover = false, bool AutoAddress = false, bool DeleteData = false, string? MoveFrom = null);
+public sealed record InstallRequest(string App, string? Host, string? Reach, bool? Protected, bool AllowExceptions, ForeignSpec? Foreign = null, HubLink? Link = null, bool Replace = false, bool TakeLeftover = false, bool AutoAddress = false, bool DeleteData = false, string? MoveFrom = null, IReadOnlyDictionary<string, string>? Variables = null);
 
 /// <summary>The question an install waits for: what the person has to confirm (<c>exceptions</c>: the entry's exceptions; <c>address</c>: the proposal of the address).</summary>
 public sealed record InstallQuestion(string Key, string? Host, string? Label, IReadOnlyList<StackException> Exceptions);
 
 /// <summary>An install or an uninstall as the page and the door show it. Nothing in it is a secret: the database's password is never here.</summary>
 public sealed record InstallView(string Id, string Kind, string App, string Person, IReadOnlyList<StepView> Steps, DateTimeOffset Started, DateTimeOffset? Finished, string? Outcome,
-    string? Address, string? AddressState, IReadOnlyList<string> Kept, IReadOnlyList<string> Warnings, InstallQuestion? Question, bool Foreign, bool Replace = false)
+    string? Address, string? AddressState, IReadOnlyList<string> Kept, IReadOnlyList<string> Warnings, InstallQuestion? Question, bool Foreign, bool Replace = false, bool Sourced = false)
 {
     /// <summary>Where a person answers the open question (a relative address of this app), null when nothing is asked: the store shows it as a link, it never answers itself (decision 73).</summary>
     public string? AnswerHref => Question is null ? null : "/installs/" + Id + "/answer";
@@ -54,13 +54,13 @@ public sealed record CatalogApp(string Id, string Label, string? Version, bool I
 public sealed record CatalogList(IReadOnlyList<CatalogApp> Apps, string State, bool CaddyConnected, bool DatabaseConfigured);
 
 /// <summary>What the confirm page shows before an install: the entry, the proposal of an address (null when Caddy is not connected or does not answer) and where things stand.</summary>
-public sealed record InstallPlan(CatalogApp App, IReadOnlyList<StackException> Exceptions, string? ProposedHost, string? ProposedLabel, string? Domain, bool CaddyConnected, string? CaddyCode, bool DatabaseConfigured);
+public sealed record InstallPlan(CatalogApp App, IReadOnlyList<StackException> Exceptions, string? ProposedHost, string? ProposedLabel, string? Domain, bool CaddyConnected, string? CaddyCode, bool DatabaseConfigured, IReadOnlyList<EntryVariable>? Asked = null, bool NeedsHub = false);
 
 public sealed record AppName(string App);
 public sealed record InstallId(string Id);
 
 /// <summary>A person's start of an install (the confirm page) or the store's (the door, where <c>AllowExceptions</c> is never read).</summary>
-public sealed record InstallInput(string App, string? Host, string? Reach, bool? Protected, bool AllowExceptions, bool Replace = false);
+public sealed record InstallInput(string App, string? Host, string? Reach, bool? Protected, bool AllowExceptions, bool Replace = false, IReadOnlyDictionary<string, string>? Variables = null);
 
 /// <summary>The answer to a question an install waits for (a person, in the browser).</summary>
 public sealed record InstallAnswer(string Id, string? Host, string? Reach, bool? Protected, bool AllowExceptions);

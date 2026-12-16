@@ -32,7 +32,7 @@ public sealed class ReadCatalogApps(InstallDesk desk, StackStore stacks, CaddyKe
     protected override async ValueTask<Result<CatalogList>> Run(Call<None> c)
     {
         var installed = (await stacks.ListAsync(c.Sql, c.Ct)).Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
-        return desk.List(installed, await keys.IsSetAsync(c.Sql, c.Ct), null, await sources.ListedAsync(c.Sql, c.Ct));
+        return desk.List(installed, await keys.IsSetAsync(c.Sql, c.Ct), null, await sources.ListedAsync(c.Sql, c.Ct), await stacks.SourcedAsync(c.Sql, c.Ct));
     }
 }
 
@@ -40,7 +40,7 @@ public sealed class ReadCatalogApps(InstallDesk desk, StackStore stacks, CaddyKe
 /// What the confirm page of an app shows: the entry, the exceptions it names, and Caddy's proposal for the address (a call to Caddy, so an execute step; without a connection or without an answer the page shows no proposal and says why). Changes nothing.
 /// </summary>
 [NoTool("it asks Caddy; the person's confirm page")]
-public sealed class ReadInstallPlan(InstallDesk desk, CatalogFile catalog, StackStore stacks, CaddyKeyStore keys, CaddyClient caddy, NpgsqlDataSource db) : Service<AppName, InstallPlan>
+public sealed class ReadInstallPlan(InstallDesk desk, CatalogFile catalog, StackStore stacks, CaddyKeyStore keys, CaddyClient caddy, NpgsqlDataSource db, SourceStore sources, Base.Web.HubKeyStore hubKeys) : Service<AppName, InstallPlan>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
@@ -49,15 +49,19 @@ public sealed class ReadInstallPlan(InstallDesk desk, CatalogFile catalog, Stack
     protected override async ValueTask<Result<InstallPlan>> Run(Call<AppName> c)
     {
         var data = catalog.Read();
-        if (data.State != DockerApp.Machine.CatalogState.Ok) return Error.Conflict("catalog_unavailable", "The catalog cannot be read.");
-        if (data.InstallOf(c.In.App) is not { } entry) return Error.NotFound();
+        var entry = data.State == DockerApp.Machine.CatalogState.Ok ? data.InstallOf(c.In.App) : null;
         bool installed, connected;
+        StoredEntry? stored = null;
+        IReadOnlyList<ForeignEntry> listed = [];
+        IReadOnlyDictionary<string, string> sourced = new Dictionary<string, string>();
         await using (var tx = await SqlTx.BeginAsync(db, c.Ct))
         {
             installed = await stacks.FindAsync(tx, c.In.App, c.Ct) is not null;
             connected = await keys.IsSetAsync(tx, c.Ct);
+            if (entry is null) { stored = await sources.EntryAsync(tx, c.In.App, c.Ct); listed = await sources.ListedAsync(tx, c.Ct); sourced = await stacks.SourcedAsync(tx, c.Ct); }
         }
-        var list = desk.List(installed ? new HashSet<string> { c.In.App } : [], connected);
+        if (entry is null && stored is null) return data.State != DockerApp.Machine.CatalogState.Ok ? Error.Conflict("catalog_unavailable", "The catalog cannot be read.") : Error.NotFound();
+        var list = desk.List(installed ? new HashSet<string> { c.In.App } : [], connected, null, listed, sourced);
         var app = list.Apps.First(a => a.Id == c.In.App);
         string? host = null, label = null, domain = null, code = connected ? null : "caddy_not_connected";
         if (connected)
@@ -65,6 +69,13 @@ public sealed class ReadInstallPlan(InstallDesk desk, CatalogFile catalog, Stack
             var proposal = await caddy.ProposalAsync(c.In.App, c.Ct);
             if (proposal.Ok) (host, label, domain) = (proposal.Value.Host, proposal.Value.Label, proposal.Value.Domain);
             else code = proposal.Error!.Code;
+        }
+        if (entry is null)
+        {
+            var fields = StoreEntryRules.Read(stored!.FieldsJson);
+            var linked = false;
+            try { linked = (await hubKeys.GetAsync(c.Ct)).Complete; } catch (Exception e) when (e is NpgsqlException or InvalidOperationException or System.Text.Json.JsonException) { }
+            return new InstallPlan(app, [], host, label, domain, connected, code, list.DatabaseConfigured, fields?.Asked ?? [], fields is { WantsOidc: true } && !linked);
         }
         return new InstallPlan(app, entry.Exceptions, host, label, domain, connected, code, list.DatabaseConfigured);
     }
@@ -84,7 +95,7 @@ public sealed class StartInstall(InstallDesk desk) : Service<InstallInput, Insta
     protected override async ValueTask<Result<InstallStarted>> Run(Call<InstallInput> c)
     {
         var host = string.IsNullOrEmpty(c.In.Host) ? null : c.In.Host;
-        var (id, error) = await desk.StartAsync(Actor.Of(c.Caller), c.Client.Address, new InstallRequest(c.In.App, host, c.In.Reach, c.In.Protected, c.In.AllowExceptions, null, null, c.In.Replace), c.Caller.Via == Via.Browser, c.Ct, c.Caller.Via == Via.Browser);
+        var (id, error) = await desk.StartAsync(Actor.Of(c.Caller), c.Client.Address, new InstallRequest(c.In.App, host, c.In.Reach, c.In.Protected, c.In.AllowExceptions, null, null, c.In.Replace, Variables: c.In.Variables), c.Caller.Via == Via.Browser, c.Ct, c.Caller.Via == Via.Browser);
         return id is not null ? new InstallStarted(id) : error!;
     }
 }
@@ -136,6 +147,7 @@ public sealed class UninstallAppByPerson(InstallDesk desk) : Service<AppName, In
 internal static class InstallToolText
 {
     public const string NoLink = "The app has no link to the hub: the store's Connect, or a connect with a code from the hub, makes it.";
+    public const string Source = "An app of another source has no link code of its own: when it signs in through the hub, the install asks the hub for its sign-in client.";
     public const string Linked = "The app is linked to the hub: the install hands the one-time code over.";
     public const string Pending = "The app is linked; the owner grants the rights it still waits for on its tile in JulOS.";
     public const string NoRight = "The docker app's hub key lacks the right install: the owner gives it once by linking the docker app to JulOS again.";
@@ -180,6 +192,8 @@ public sealed class InstallApp(InstallDesk desk, CatalogFile catalog, HubStoreCl
     {
         var host = string.IsNullOrEmpty(c.In.Host) ? null : c.In.Host;
         var offer = new LinkOffer(null, "missing", null, InstallToolText.NoLink, null);
+        if (c.In.Link == true && catalog.Read().InstallOf(c.In.App) is null) return Error.Invalid("invalid", "An app of another source has no link code: the install gives it a sign-in client when it needs one.");
+        if (c.In.Link == null && catalog.Read().InstallOf(c.In.App) is null) offer = new LinkOffer(null, "none", null, InstallToolText.Source, null);
         if (c.In.Link != false && catalog.Read().InstallOf(c.In.App) is { } entry)
         {
             // the host is decided first (given, or Caddy's proposal); the code is for exactly that origin

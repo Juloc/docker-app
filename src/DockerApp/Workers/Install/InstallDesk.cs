@@ -28,7 +28,7 @@ namespace DockerApp.Install;
 /// Nothing here is a tool: the person or the store starts it, never a model (decision 73).
 /// </summary>
 public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, DatabaseSnapshot databases, DeployDesk deploy, ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, DockerAccess docker, AdoptDesk adopt, StorageDesk storage,
-    JobHistory jobHistory, NpgsqlDataSource db, CaddyClient caddy, InstallTiming timing, MachineSnapshot machine, VolumeCopies volumes, AuditStore audit, LiveHub hub, TimeProvider time, ILogger<InstallDesk> log, IHostApplicationLifetime lifetime)
+    JobHistory jobHistory, NpgsqlDataSource db, CaddyClient caddy, InstallTiming timing, MachineSnapshot machine, VolumeCopies volumes, AuditStore audit, LiveHub hub, TimeProvider time, ILogger<InstallDesk> log, IHostApplicationLifetime lifetime, SourceStore sources, HubStoreClient hubClient, HubKeyStore hubKeys)
 {
     public const int KeepJobs = 20;
     private static readonly TimeSpan KeepFor = TimeSpan.FromHours(1);
@@ -54,6 +54,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         public bool? Protected;
         public bool Adopted;                    // Caddy took the owner's hand route on this host (decision 172)
         public bool AllowExceptions;
+        public StoredEntry? Entry;              // the entry of a source that this job installs (decision 184)
         public readonly List<string> Kept = [], Warnings = [];
         public InstallQuestion? Question;
         public TaskCompletionSource<bool>? Answer;
@@ -63,7 +64,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         /// <summary>How the work ended and when; made public (<see cref="Outcome"/>, <see cref="Finished"/>) only after the closing work, so whoever sees an outcome sees the new state.</summary>
         public (string Outcome, DateTimeOffset At)? Ending;
 
-        public InstallView View() { lock (Gate) return new InstallView(Id, Kind, App, Person, Steps, Started, Finished, Outcome, Host, AddressState, [.. Kept], [.. Warnings], Question, Request.Foreign is not null, Request.Replace); }
+        public InstallView View() { lock (Gate) return new InstallView(Id, Kind, App, Person, Steps, Started, Finished, Outcome, Host, AddressState, [.. Kept], [.. Warnings], Question, Request.Foreign is not null, Request.Replace, Entry is not null); }
     }
 
     private readonly ConcurrentDictionary<string, Job> _jobs = new();
@@ -76,7 +77,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     // ---- what the pages and the door read
 
     /// <summary>The apps of the catalog that have an install block, with the version an install would take and what stops one now.</summary>
-    public CatalogList List(IReadOnlySet<string> installed, bool caddyConnected, IReadOnlyDictionary<string, string>? addresses = null, IReadOnlyList<ForeignEntry>? foreign = null)
+    public CatalogList List(IReadOnlySet<string> installed, bool caddyConnected, IReadOnlyDictionary<string, string>? addresses = null, IReadOnlyList<ForeignEntry>? foreign = null, IReadOnlyDictionary<string, string>? sourced = null)
     {
         var data = catalog.Read();
         var now = time.GetUtcNow();
@@ -90,7 +91,11 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         bool Has(string app) => !Left(app) && (installed.Contains(app) || live.Contains(app));
         // the entries of the sources of apps from elsewhere (decision 182): listed with foreign and the source's name, never installed for now; an id of our own catalog is never theirs
         var own = data.Installs.Select(i => i.AppId).ToHashSet(StringComparer.Ordinal);
-        var others = (foreign ?? []).Where(f => !own.Contains(f.AppId)).Select(f => new CatalogApp(f.AppId, f.Label, null, false, false, "home", false, 0, null, false, SummaryOf(f), null, null, null, null, true, f.Source));
+        // an entry that is installed shows so, with the address it got (decision 184); one whose source was removed or whose entry is gone still shows while it runs here
+        var listed = (foreign ?? []).Where(f => !own.Contains(f.AppId)).ToList();
+        var gone = (sourced ?? new Dictionary<string, string>()).Where(x => !own.Contains(x.Key) && listed.All(f => f.AppId != x.Key)).Select(x => new ForeignEntry(x.Key, x.Key, x.Value, null, null, false));
+        var others = listed.Concat(gone).Select(f => new CatalogApp(f.AppId, f.Label, null, installed.Contains(f.AppId) && sourced is not null && sourced.ContainsKey(f.AppId), false, "home", false, 0, null, false, SummaryOf(f), null, null, null,
+            installed.Contains(f.AppId) && addresses is not null && addresses.TryGetValue(f.AppId, out var at) ? "https://" + at : null, true, f.Source));
         return new CatalogList([.. data.Installs.Select(i => new CatalogApp(i.AppId, i.Label, data.InstallVersion(i.AppId, now)?.Version, Has(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
             InstallRules.Blocker(data, i, Has(i.AppId), dbOk, now), data.IsMarked(i.AppId), i.Summary, i.Symbol, i.HubScopes, Left(i.AppId) ? true : null,
             Has(i.AppId) && addresses is not null && addresses.TryGetValue(i.AppId, out var host) ? "https://" + host : null)).Concat(others).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
@@ -130,14 +135,25 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         if (request.Host is not null && !InstallRules.IsHost(request.Host)) return (null, Error.Invalid("invalid", "That is not a host name."));
         if (request.Reach is not null and not ("home" or "internet")) return (null, Error.Invalid("invalid", "That is not a way to be reached."));
         if (request.Replace && foreign is null && catalog.Read().IsSystem(request.App)) return (null, Error.Conflict("system_app", SystemText));
-        if (request.Link is not null || request.Replace)
+        StoredEntry? stored = null;
+        if (foreign is null && catalog.Read() is { State: CatalogState.Ok } open && open.InstallOf(request.App) is null)
+            await using (var look = await SqlTx.BeginAsync(db, ct)) stored = await sources.EntryAsync(look, request.App, ct);
+        if (stored is not null)
+        {
+            if (request.Link is not null) return (null, Error.Invalid("invalid", "An app of another source has no link to the hub of its own: the install gives it a sign-in client."));
+        }
+        else if (request.Link is not null || request.Replace)
         {
             if (foreign is not null) return (null, Error.Invalid("invalid", "A foreign program has neither a link to the hub nor a reinstall."));
             if (request.Replace && request.Link is not null) return (null, Error.Invalid("invalid_link", "A reinstall keeps the app's link to the hub: it takes no new one."));
             if (InstallRules.LinkProblem(request.Link, request.Host) is { } problem) return (null, Error.Invalid("invalid_link", "The link to the hub is not valid (" + problem + ")."));
             if (request.Link is not null && volumes.Dir is null) return (null, Error.Conflict("no_backup_dir", "This machine has no folder to hand the link over through."));
         }
-        if (foreign is null)
+        if (stored is not null)
+        {
+            if (!request.Replace && await SourceStartProblemAsync(stored, request, ct) is { } problem) return (null, problem);
+        }
+        else if (foreign is null)
         {
             var data = catalog.Read();
             if (data.State != CatalogState.Ok) return (null, Error.Conflict("catalog_unavailable", "The catalog cannot be read."));
@@ -152,7 +168,12 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         {
             // a reinstall only where there is something to renew, and never a stack that is not a family app's (decision 79)
             if (present is null) return (null, Error.Conflict("not_installed", "No stack of this app exists, so there is nothing to reinstall."));
-            if (present.Kind != "family" || present.CurrentVersion is null) return (null, Error.Conflict("protected", "This stack was not installed from the catalog."));
+            if (stored is not null)
+            {
+                await using var from = await SqlTx.BeginAsync(db, ct);
+                if (present.CurrentVersion is null || await stacks.SourceOfAsync(from, request.App, ct) is null) return (null, Error.Conflict("protected", "This stack was not installed from a source."));
+            }
+            else if (present.Kind != "family" || present.CurrentVersion is null) return (null, Error.Conflict("protected", "This stack was not installed from the catalog."));
         }
         else if (present is not null)
         {
@@ -171,7 +192,12 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             if (machine.Current.At is null) return (null, Error.Conflict("unreachable", "Docker could not be asked whether this app runs here already."));
             if (machine.Current.Stacks.Any(s => s.Name == request.App)) return (null, Error.Conflict("exists", "A stack of this name exists already."));
         }
-        var job = New(actor, client, "install", request.App, request with { AllowExceptions = request.AllowExceptions && fromBrowser });
+        var job = New(actor, client, "install", request.App, request with { AllowExceptions = request.AllowExceptions && fromBrowser }, stored is not null);
+        if (stored is not null)
+        {
+            job.Entry = stored;
+            return await RegisterAsync(job, request.Replace ? RunSourceReinstallAsync : RunSourceInstallAsync);
+        }
         return await RegisterAsync(job, request.Replace ? RunReinstallAsync : RunInstallAsync);
     }
 
@@ -190,10 +216,10 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         return await RegisterAsync(job, RunUninstallAsync);
     }
 
-    private Job New(Actor actor, string? client, string kind, string app, InstallRequest request) => new()
+    private Job New(Actor actor, string? client, string kind, string app, InstallRequest request, bool sourced = false) => new()
     {
         Id = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(), Kind = kind, App = app, Person = actor.Id, Actor = actor, Client = client, Request = request, Started = time.GetUtcNow(),
-        Steps = InstallRules.NewSteps(kind, request.Foreign is not null, request.Link is not null, request.Replace), Host = request.Host, Reach = request.Reach, Protected = request.Protected, AllowExceptions = request.AllowExceptions,
+        Steps = InstallRules.NewSteps(kind, request.Foreign is not null, request.Link is not null, request.Replace, sourced), Host = request.Host, Reach = request.Reach, Protected = request.Protected, AllowExceptions = request.AllowExceptions,
     };
 
     private async Task<(string? Id, Error? Error)> RegisterAsync(Job job, Func<Job, Task> run)
@@ -509,7 +535,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     }
 
     /// <summary>What an install has made so far, so a failure takes back exactly that (<see cref="InstallRules.Undo"/>).</summary>
-    private sealed class Undo { public bool Started, StackMade, DatabaseMade, LinkWritten; public string? LinkVolume, LinkFolder; public string Password = ""; public (string Host, int Port)? Server; }
+    private sealed class Undo { public bool Started, StackMade, DatabaseMade, LinkWritten, OidcMade; public string? LinkVolume, LinkFolder; public string Password = ""; public (string Host, int Port)? Server; }
 
     private async Task WriteStackAsync(Job job, CatalogInstall? entry, string composeText, string env, string version, Undo undo)
     {
@@ -626,6 +652,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 _ = databases.RefreshAsync(CancellationToken.None);
             }
             if (plan.Forget) await ForgetStackAsync(job.App);
+            if (undo.OidcMade && !(await hubClient.DeleteOidcClientAsync(job.App, CancellationToken.None)).Ok) lock (job.Gate) job.Kept.Add("oidc");
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -656,7 +683,14 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         try
         {
             StackRow row;
-            await using (var tx = await SqlTx.BeginAsync(db, stop)) row = await stacks.FindAsync(tx, app, stop) ?? throw new InstallFailure("not_found");
+            (Guid Id, string Name)? sourced;
+            var hadClient = false;
+            await using (var tx = await SqlTx.BeginAsync(db, stop))
+            {
+                row = await stacks.FindAsync(tx, app, stop) ?? throw new InstallFailure("not_found");
+                sourced = await stacks.SourceOfAsync(tx, app, stop);
+                if (sourced is not null && row.CurrentVersion is { } now && await stacks.VersionAsync(tx, row.Id, now, stop) is { } running) hadClient = EnvFile.Parse(running.Env).Vars.Any(v => v.Name == StoreEntryRules.ClientIdName);
+            }
 
             await BeginAsync(job, "address");
             if (row.Address is { } host && await caddy.ConnectedAsync(stop))
@@ -681,6 +715,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             await EndAsync(job, "stop", "");
 
             await BeginAsync(job, "forget");
+            if (sourced is not null && hadClient && !(await hubClient.DeleteOidcClientAsync(app, stop)).Ok) lock (job.Gate) job.Warnings.Add("oidc_kept");     // the hub is not asked twice and not waited for: the app is going either way
             await ForgetStackAsync(app);
             await EndAsync(job, "forget", "");
             var dataLeft = false;

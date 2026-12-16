@@ -93,7 +93,8 @@ public sealed partial class InstallConfirmPage(ReadInstallPlan read, StartInstal
             if (!Label().IsMatch(label)) { var v = new Validator(); v.Fail("label", Validator.NotValid); return Failed(v.Error!); }
             host = label + "." + domain;
         }
-        var result = await c.Run(start, new InstallInput(_app, host, InstallRules.Asked(form.Get("reach")), form.Get("guard") == "1", form.Get("allow") == "1"));
+        var given = _plan.Asked?.Where(v => form.Get("var_" + v.Key) is { Length: > 0 }).ToDictionary(v => v.Key, v => form.Get("var_" + v.Key), StringComparer.Ordinal);
+        var result = await c.Run(start, new InstallInput(_app, host, InstallRules.Asked(form.Get("reach")), form.Get("guard") == "1", form.Get("allow") == "1", Variables: given is { Count: > 0 } ? given : null));
         return result.Ok ? PageResult.Redirect("/installs/" + result.Value.Id, "install.started") : Failed(result.Error!);
     }
 
@@ -103,10 +104,13 @@ public sealed partial class InstallConfirmPage(ReadInstallPlan read, StartInstal
         page.TitleOf(p.App.Label).Sub("install.confirm_sub").Back("/install");
         page.Add(new ProblemNotice(Form.Problem));
         if (p.App.Leftover == true) page.Add(new Notice("info", new T("install.leftover")));
-        var facts = new ValuesBox(
-            new ValueLine(new T("install.col.version"), InstallBodies.Version(p.App)),
-            new ValueLine(new T("install.col.needs"), new T(p.App.Database ? "install.needs.db" : "install.needs.none")),
-            new ValueLine(new T("install.col.reach"), new T("install.reach." + p.App.Reach)));
+        var sourced = p.App.Foreign == true;
+        var facts = sourced
+            ? new ValuesBox(new ValueLine(new T("install.src.col_source"), new Text(p.App.Source ?? "")), new ValueLine(new T("install.col.reach"), new T("install.reach." + p.App.Reach)))
+            : new ValuesBox(
+                new ValueLine(new T("install.col.version"), InstallBodies.Version(p.App)),
+                new ValueLine(new T("install.col.needs"), new T(p.App.Database ? "install.needs.db" : "install.needs.none")),
+                new ValueLine(new T("install.col.reach"), new T("install.reach." + p.App.Reach)));
         var fields = new List<IComponent>();
         if (p.Domain is not null)
         {
@@ -117,6 +121,12 @@ public sealed partial class InstallConfirmPage(ReadInstallPlan read, StartInstal
             fields.Add(new El(Tag.P, new T("install.guard_hint")).Class("quiet"));
         }
         else fields.Add(new Notice("info", new T(p.CaddyCode is null or "caddy_not_connected" ? "install.no_address" : "install.no_proposal"), new Text(" "), p.CaddyCode is { } code && code != "caddy_not_connected" ? new T(InstallRules.ErrKey(code)) : new Text("")));
+        foreach (var v in p.Asked ?? [])
+        {
+            fields.Add(new El(Tag.P, new Text(v.Label ?? v.Key)).Class("quiet"));
+            if (v.Help is { } help) fields.Add(new El(Tag.P, new Text(help)).Class("quiet"));
+            fields.Add(new FormControl("var_" + v.Key, "install.src.input", Form, v.Secret ? ControlKind.Password : ControlKind.Text, maxLength: StoreEntryRules.MaxValue).Required().LabelHidden().Hints("off"));
+        }
         if (p.Exceptions.Count > 0)
         {
             fields.Add(new Notice("warn", new T("install.exceptions")));
@@ -124,7 +134,7 @@ public sealed partial class InstallConfirmPage(ReadInstallPlan read, StartInstal
             fields.Add(new FormCheck("allow", "install.allow", Form));
         }
         page.Add(new El(Tag.Div,
-            new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("install.what"))).Class("dk-dpanel-h"), new El(Tag.Div, facts).Class("dk-pad")).Class("panel"),
+            new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("install.what"))).Class("dk-dpanel-h"), new El(Tag.Div, sourced ? new Sequence().Add(facts).Add(new Notice("warn", new T("install.src.warn"))).Add(p.NeedsHub ? new Notice("info", new T("install.src.hub_note")) : new Text("")) : facts).Class("dk-pad")).Class("panel"),
             new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("install.decide"))).Class("dk-dpanel-h"), new El(Tag.Div, new Form("/install/" + _app, [.. fields]) { Id = "install-go" }).Class("dk-pad")).Class("panel")).Class("dk-grid"));
         page.Add(new ActionBar(null, null, new LinkButton("/install", "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("install.start", ButtonKind.Primary) { FormId = "install-go", IconName = "download" }) { Pill = true });
     }

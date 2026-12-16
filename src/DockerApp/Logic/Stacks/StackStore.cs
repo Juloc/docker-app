@@ -121,6 +121,18 @@ public sealed class StackStore(SecretBox secrets)
     public async ValueTask<bool> SharedDbAsync(SqlTx tx, string name, CancellationToken ct) =>
         (await tx.QueryAsync("select shared_db from stacks where name = $1", r => r.GetBoolean(0), ct, name)).FirstOrDefault();
 
+    /// <summary>The source an installed stack came from (decision 184): null for a stack that did not come from an entry of a source.</summary>
+    public async ValueTask<(Guid Id, string Name)?> SourceOfAsync(ISqlRead sql, string name, CancellationToken ct) =>
+        (await sql.QueryAsync("select source_id, coalesce(source_name, '') from stacks where name = $1 and source_id is not null", r => (r.GetGuid(0), r.GetString(1)), ct, name)).Select(x => ((Guid, string)?)x).FirstOrDefault();
+
+    /// <summary>The installed stacks that came from an entry of a source: the app and the source's name.</summary>
+    public async ValueTask<Dictionary<string, string>> SourcedAsync(ISqlRead sql, CancellationToken ct) =>
+        (await sql.QueryAsync("select name, coalesce(source_name, '') from stacks where source_id is not null", r => (r.GetString(0), r.GetString(1)), ct)).ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal);
+
+    /// <summary>Written only by the install of an entry of a source (decision 184).</summary>
+    public async ValueTask SetSourceAsync(SqlTx tx, Guid stackId, Guid sourceId, string sourceName, CancellationToken ct) =>
+        await tx.ExecAsync("update stacks set source_id = $2, source_name = $3 where id = $1", ct, stackId, sourceId, sourceName.Length > 50 ? sourceName[..50] : sourceName);
+
     /// <summary>Written only by the store's own jobs (install, reinstall), from the catalog entry's <c>database</c>.</summary>
     public async ValueTask SetSharedDbAsync(SqlTx tx, Guid stackId, bool value, CancellationToken ct) =>
         await tx.ExecAsync("update stacks set shared_db = $2 where id = $1", ct, stackId, value);

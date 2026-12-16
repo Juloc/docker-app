@@ -18,6 +18,9 @@ internal sealed class FakeHub : IAsyncDisposable
     public string Code = "jos_inst_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789";
     public string Pending = "";
     public string State = "{\"linked\":false,\"app\":null,\"scopes\":[]}";
+    /// <summary>The status and the answer of the sign-in door (decision 184): POST gives the client, DELETE takes it away.</summary>
+    public int OidcStatus = 200;
+    public string OidcAnswer = "{\"authority\":\"https://hub.example.com\",\"internalUrl\":null,\"clientId\":\"cl_test_1\",\"clientSecret\":\"cs_test_secret_value_abcdef0123456789\",\"notifyUrl\":\"https://hub.example.com/api/notify\",\"notifyToken\":\"nt_test_token_value_abcdef0123456789\"}";
     public string Address { get; }
 
     public FakeHub()
@@ -35,6 +38,11 @@ internal sealed class FakeHub : IAsyncDisposable
             {
                 c.Response.StatusCode = r.Status;
                 await c.Response.WriteAsync("{\"error\":{\"code\":\"" + r.Code + "\",\"message\":\"no\"}}");
+            }
+            else if (c.Request.Path.Value == "/api/store/v1/oidc-client")
+            {
+                c.Response.StatusCode = OidcStatus;
+                if (OidcStatus == 200) await c.Response.WriteAsync(c.Request.Method == "POST" ? OidcAnswer : "{}");
             }
             else if (c.Request.Path.Value == "/api/store/v1/link-code") await c.Response.WriteAsync("{\"hub\":\"https://hub.example.com\",\"code\":\"" + Code + "\",\"inner\":null,\"pending\":[" + Pending + "]}");
             else if (c.Request.Path.Value == "/api/store/v1/link-state") await c.Response.WriteAsync(State);
