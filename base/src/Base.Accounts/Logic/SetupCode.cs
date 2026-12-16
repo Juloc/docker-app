@@ -9,7 +9,7 @@ namespace Base.Accounts;
 /// </summary>
 public sealed class SetupCode(string? fixedValue = null)
 {
-    private bool _used;
+    private int _used;
 
     public string Value { get; } = string.IsNullOrWhiteSpace(fixedValue) ? Generate() : fixedValue.Trim();
 
@@ -21,13 +21,20 @@ public sealed class SetupCode(string? fixedValue = null)
 
     public bool Matches(string? input)
     {
-        if (_used || input is null || input.Length > 64) return false;
+        if (IsUsed || input is null || input.Length > 64) return false;
         var a = Encoding.UTF8.GetBytes(Normalize(input));
         var b = Encoding.UTF8.GetBytes(Normalize(Value));
         return CryptographicOperations.FixedTimeEquals(a, b);
     }
 
-    public void MarkUsed() => _used = true;
+    public bool IsUsed => Volatile.Read(ref _used) != 0;
+
+    public void MarkUsed() => Volatile.Write(ref _used, 1);
+
+    /// <summary>Uses the code up, once: true for the one caller that got it, false for every other, also at the same moment. The first account takes it inside its transaction (under the lock of the first account) and gives it back with <see cref="Release"/> when the account was not made after all.</summary>
+    internal bool TryTake() => Interlocked.CompareExchange(ref _used, 1, 0) == 0;
+
+    internal void Release() => Volatile.Write(ref _used, 0);
 
     private static string Normalize(string s) => new(s.Where(c => c is not ('-' or ' ')).Select(char.ToUpperInvariant).ToArray());
 }

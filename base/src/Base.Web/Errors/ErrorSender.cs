@@ -43,6 +43,11 @@ public sealed class ErrorSender : BackgroundService
     /// <summary>The loop does nothing while this is set. For tests only, which flush by hand at the moment they choose.</summary>
     internal bool Paused { get; set; }
 
+    private readonly TaskCompletionSource _firstLook = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Done once the look at the link at the start of the loop has ended (also when it failed or the server stops). For tests only, which wait for it so that look cannot change the link under them.</summary>
+    internal Task FirstLook => _firstLook.Task;
+
     public override void Dispose()
     {
         _http.Dispose();
@@ -165,6 +170,7 @@ public sealed class ErrorSender : BackgroundService
         {
             try { await RefreshAsync(stoppingToken); }
             catch (Exception e) when (!stoppingToken.IsCancellationRequested) { _log.LogWarning("The link for the error reports could not be read ({Type}).", e.GetType().Name); }
+            finally { _firstLook.TrySetResult(); }
             using var timer = new PeriodicTimer(Period);
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {

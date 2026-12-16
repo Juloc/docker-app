@@ -49,6 +49,7 @@ public static class AccountsModule
         services.AddSingleton<InviteStore>();
         services.AddSingleton<HubSignInOffer>();          // told by the hub settings; the setup is closed while it is on (AUTH-09)
         services.AddSingleton<AccountService>();
+        services.AddSingleton<FirstAccountService>();     // the first account of the guided first start: with a password (second factor optional) or with a passkey (decision 802)
         services.AddSingleton<PeopleService>();
         services.AddSingleton<PeopleImport>();            // an app's people that come over once with their old password hash (decision 757)
         services.AddSingleton(new RegistrationPolicy(registration));

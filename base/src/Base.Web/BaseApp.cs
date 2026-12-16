@@ -107,17 +107,21 @@ public static class BaseApp
         services.AddSingleton(sp => new Base.Web.Desk.SearchSources(sp.GetServices<Base.Web.Desk.ISearchSource>()));
         services.AddSingleton(new SettingRules([.. SettingRules.OfTheBaseFor(options.Languages), .. (options.Files is null ? [] : SettingRules.OfFiles), .. (options.Desk is null ? [] : Base.Web.Desk.DeskRules.All), .. (options.Registration is null ? [] : SettingRules.OfRegistration), .. options.Settings]));
         services.AddSingleton<SettingsStore>();
+        services.AddSingleton<Base.Accounts.IFirstStartDefaults, Base.Web.Door.FirstStartDefaults>();       // the language and the time zone of the first start become the installation's defaults (decision 802)
         services.AddServices<SessionAccess>(options.Id, PermissionTable(options.Roles), [typeof(AccountsModule).Assembly, typeof(BaseApp).Assembly, .. AppAssemblies(options)]);
         services.AddSingleton<IClientReader, WebClientReader>();
         services.AddSingleton<ProxyTrust>();
         services.AddSingleton<LiveHub>();                // the live channel (step 7d): topics in this process
         services.AddSingleton(sp => ActivityLive.Wire(new ActivityList(), sp.GetRequiredService<LiveHub>()));      // what the app runs: the ring at the person button (decision 775), told over the person's own live stream
         services.AddSingleton<LiveStreams>();
+        services.AddSingleton<Base.Web.Notifications.QuietHoursReader>();      // the quiet hours of a person for code without a request (decision 783)
         services.AddSingleton<Base.Web.Notifications.Notifier>();      // what an app's code calls to tell a person something (decision 399)
         services.TryAddSingleton(_ => Base.Web.Push.PushHttp.Create());   // the phone push (decision 403): the one client that only connects to public addresses; a test puts in its own before AddBase
         services.AddSingleton<Base.Web.Push.PushSender>();
         services.AddSingleton<Base.Web.Push.PushDispatcher>();
         services.AddHostedService<Base.Web.Push.PushWorker>();
+        services.AddSingleton<Base.Web.Notifications.QuietSummary>();        // the one summary at the end of a person's quiet hours (decision 783)
+        services.AddHostedService<Base.Web.Notifications.QuietSummaryWorker>();
         services.AddSingleton<Notifications.INotificationSink, Base.Web.Push.PushSink>();     // the push is a sink of the notifications: the call returns at once, the sending is in the background
         services.AddSingleton<HealthState>();
         services.AddSingleton(sp => ToolCatalog.Build(sp.GetServices<IService>()));      // the tools of the app, made once; a tool without a description stops the start (MapBase asks for it)
@@ -137,8 +141,8 @@ public static class BaseApp
         services.AddSingleton(platformEnv);
         services.AddSingleton<PlatformDocs>();
         services.AddSingleton<PlatformConfig>();
-        services.AddSingleton<SetupFrame>();
-        if (options.Setup is not null) services.AddSingleton<Base.Ui.IShellSetup>(sp => sp.GetRequiredService<SetupFrame>());      // the banner and the first visit (decision 792)
+        services.AddSingleton<SetupService>();
+        if (options.Setup is not null) services.AddSingleton<Base.Ui.IShellSetup>(sp => sp.GetRequiredService<SetupService>());      // the banner and the first visit (decision 792)
         if (platformEnv.NotifyOn) services.AddHostedService<PlatformNotifier>();       // every message of the hub's outbox is also posted to the platform, in the background
         services.AddBaseAi();                            // the AI through the hub (AI-01): the key store and the one client; no code of it is new in 1.0
         services.AddBaseOidc(cfg);                       // sign-in through an outside OpenID Connect provider named in the environment (AUTH-19); nothing happens while it is empty
@@ -196,6 +200,7 @@ public static class BaseApp
         const string Person = "settings.group.person", System = "settings.group.system";
         if (options.BaseApp.HasFlag(BasePageSet.Account) && own.All(p => p.Path != "/account")) places.Add(new Place("/account", "account.title", Ic.Shield, Permissions.Session, MenuOnly: true, SettingsGroup: Person, SubKey: "settings.sub.account"));
         if (options.BaseApp.HasFlag(BasePageSet.Settings) && own.All(p => p.Path != AppearanceCard.Address)) places.Add(new Place(AppearanceCard.Address, "settings.appearance", Ic.Eye, Permissions.Session, SettingsGroup: Person, SubKey: "settings.sub.appearance"));
+        if (options.BaseApp.HasFlag(BasePageSet.Settings) && own.All(p => p.Path != Base.Web.Notifications.QuietHoursCard.Address)) places.Add(new Place(Base.Web.Notifications.QuietHoursCard.Address, "notif.title", Ic.Bell, Permissions.Session, SettingsGroup: Person, SubKey: "settings.sub.notifications"));
         // the tool door is in every app (1.3), so its two pages of the person are too, whatever pages of the base the app shows (TOOL-03)
         // one entry "AI" for the three pages of a person about their AI (tools, what it did, access tokens): they are its tabs, so a member's menu has two entries of the base, not five
         // with an app's own AI tab (decision 439) the area's entry leads to that tab, and the base's pages count as the same area
@@ -300,6 +305,7 @@ public static class BaseApp
         proxies.Apply(trusted);
         var instance = await app.Services.GetRequiredService<SettingsStore>().GetInstanceAsync();
         app.Services.GetRequiredService<Zones>().Apply(instance.GetValueOrDefault(Zones.Key));       // the installation's time zone, the one people on "as this device" see until their device has told
+        app.Services.GetRequiredService<TextCatalog>().ApplyDefault(instance.GetValueOrDefault(SettingRules.DefaultLanguageKey));       // the installation's default language (decision 802)
         app.Services.GetRequiredService<PasskeySite>().Apply(instance.GetValueOrDefault(PasskeySite.SettingKey));      // the address passkeys are bound to; none, no passkeys (AUTH-17)
         app.Services.GetRequiredService<RegistrationPolicy>().Apply(instance.GetValueOrDefault(RegistrationPolicy.SettingKey));      // how people come in; mode 1 until an administrator chose (decision 401)
         await app.Services.GetRequiredService<Base.Accounts.PushStore>().SealOldAsync();      // the push secrets stored before decision 449 are sealed once

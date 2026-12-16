@@ -14,6 +14,7 @@ namespace Base.Web.Door;
 /// <list type="bullet">
 /// <item><c>login/begin</c>, <c>login/finish</c>: sign in without a user name (the options with an empty list, then the answer). The answer sets the session cookie.</item>
 /// <item><c>invite/begin</c>: the options of the passkey that finishes an invitation (decision 788). No session, the link is the proof: the body names the token. There is no finish door: the invitation page's own post finishes it and shows the recovery codes once.</item>
+/// <item><c>setup/begin</c>: the options of the passkey that makes the first account (decision 802). No session, the setup code of the server log is the proof: the body names the code and the name. There is no finish door: the setup page's own post finishes it and shows the recovery codes once.</item>
 /// <item><c>register/begin</c>, <c>register/finish</c>: add a passkey: a plain press of the button, nobody is asked to sign in again (decision 762).</item>
 /// </list>
 /// The body of a finish is a few KiB (the attestation has no certificate chain: attestation is <c>none</c>); anything over <see cref="MaxBody"/> is refused before it is read.
@@ -30,6 +31,7 @@ internal static class PasskeyDoors
         app.MapPost(PasskeyPaths.LoginFinish, ctx => Handle(ctx, person: false, ctx.RequestServices.GetRequiredService<FinishPasskeyLogin>(), SignedIn)).ExcludeFromDescription();
         app.MapPost(PasskeyPaths.RegisterBegin, ctx => Begin<BeginPasskeyRegistration>(ctx, person: true)).ExcludeFromDescription();
         app.MapPost(PasskeyPaths.InviteBegin, InviteBegin).ExcludeFromDescription();
+        app.MapPost(PasskeyPaths.SetupBegin, SetupBegin).ExcludeFromDescription();
         app.MapPost(PasskeyPaths.RegisterFinish, ctx => Handle(ctx, person: true, ctx.RequestServices.GetRequiredService<FinishPasskeyRegistration>(), Added)).ExcludeFromDescription();
     }
 
@@ -61,6 +63,28 @@ internal static class PasskeyDoors
         catch (Exception e) when (e is JsonException or BadHttpRequestException or InvalidDataException) { await HttpErrors.WriteAsync(ctx, NotValid); return; }
         if (token is null) { await HttpErrors.WriteAsync(ctx, NotValid); return; }
         var result = await scope.Run(ctx.RequestServices.GetRequiredService<BeginInvitePasskey>(), new InviteToken(token), ctx.RequestAborted);
+        if (!result.Ok) await HttpErrors.WriteAsync(ctx, result.Error!);
+        else await Json(ctx, result.Value.Json);
+    }
+
+    /// <summary>The options for the passkey of the first account: the body is <c>{"code": "…", "user": "…"}</c>, the answer is the same options JSON as every begin. A wrong code is the setup's own answer (403, counted per address), a closed setup is 409.</summary>
+    private static async Task SetupBegin(HttpContext ctx)
+    {
+        if (await JsonDoor.EnterAsync(ctx, person: false, MaxBody) is not { } scope) return;
+        string? code = null, user = null;
+        try
+        {
+            using var doc = await JsonDocument.ParseAsync(ctx.Request.Body, cancellationToken: ctx.RequestAborted);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                code = Text(doc.RootElement, "code", 64);
+                user = Text(doc.RootElement, "user", 100);
+            }
+        }
+        catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge) { await HttpErrors.WriteAsync(ctx, TooLarge); return; }
+        catch (Exception e) when (e is JsonException or BadHttpRequestException or InvalidDataException) { await HttpErrors.WriteAsync(ctx, NotValid); return; }
+        if (code is null || user is null) { await HttpErrors.WriteAsync(ctx, NotValid); return; }
+        var result = await scope.Run(ctx.RequestServices.GetRequiredService<BeginFirstPasskey>(), new FirstPasskeyBegin(code, user), ctx.RequestAborted);
         if (!result.Ok) await HttpErrors.WriteAsync(ctx, result.Error!);
         else await Json(ctx, result.Value.Json);
     }

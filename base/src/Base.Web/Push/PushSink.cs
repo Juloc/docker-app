@@ -54,6 +54,7 @@ public sealed class PushSink(PushDispatcher dispatcher, PasskeySite site) : INot
     public ValueTask SentAsync(NotificationSent sent, CancellationToken ct)
     {
         if (!site.Available) return ValueTask.CompletedTask;
+        if (sent.HeldUntil is not null) return ValueTask.CompletedTask;      // the person's quiet hours (decision 783): the summary of the window's end tells it, the bell has it already
         var n = sent.Row;
         dispatcher.Enqueue(new PushJob(sent.Person, PushPayload.Build(n.Title, n.Body, n.Link, "n" + n.Id), PushPayload.Urgency(n.Level)));
         return ValueTask.CompletedTask;

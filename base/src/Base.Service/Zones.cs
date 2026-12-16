@@ -27,6 +27,7 @@ public sealed class Zones
     private static readonly ConcurrentDictionary<string, TimeZoneInfo?> Found = new(StringComparer.Ordinal);
 
     private volatile TimeZoneInfo _default = TimeZoneInfo.Utc;
+    private volatile bool _defaultSet;
 
     /// <summary>The installation's zone: what a person sees on "as this device" until their device has told.</summary>
     public TimeZoneInfo Default => _default;
@@ -40,7 +41,19 @@ public sealed class Zones
             try { using var doc = JsonDocument.Parse(json); id = doc.RootElement.ValueKind == JsonValueKind.String ? doc.RootElement.GetString() : null; }
             catch (JsonException) { /* an unreadable value counts as not set */ }
         }
+        _defaultSet = id is not null && TryFind(id, out _);
         _default = id is not null && TryFind(id, out var zone) ? zone : TimeZoneInfo.Utc;
+    }
+
+    /// <summary>
+    /// The zone of a person when it is really known: their own choice, else the zone their device told, else the installation's when an administrator set one; null when none of the three is there (the installation's UTC is then only a fallback for display, not a fact).
+    /// What must happen at the person's wall-clock time (quiet hours) uses this and does nothing when it is null.
+    /// </summary>
+    public TimeZoneInfo? Known(string? choice, string? device)
+    {
+        if (choice is { Length: > 0 } && choice != Device && TryFind(choice, out var chosen)) return chosen;
+        if (device is { Length: > 0 } && TryFind(device, out var told)) return told;
+        return _defaultSet ? _default : null;
     }
 
     /// <summary>The zone of a request's person: their choice, else the device's, else the installation's (a person without a session sees the installation's).</summary>

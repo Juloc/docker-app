@@ -9,13 +9,16 @@ namespace Base.Ui;
 /// </summary>
 public sealed class AuthCard(Glyph mark, string titleKey, IComponent? line, Error? problem, int step, int of, params IComponent[] body) : IComponent
 {
+    /// <summary>The title as a component, where it carries a word of the data (the first start's "Welcome to {app}"); without it the title is the text <c>titleKey</c>.</summary>
+    public IComponent? Title { get; init; }
+
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Class("auth-card"u8);
         h.Open(Tag.Div); h.Class("auth-head"u8);
         h.Open(Tag.Span); h.Class("btile"u8); mark.Write(ref h); h.Close(Tag.Span);
         h.Open(Tag.Div);
-        h.Open(Tag.H1); h.Class("auth-title"u8); h.T(titleKey); h.Close(Tag.H1);
+        h.Open(Tag.H1); h.Class("auth-title"u8); if (Title is not null) Title.Write(ref h); else h.T(titleKey); h.Close(Tag.H1);
         if (line is not null) { h.Open(Tag.P); h.Class("auth-line"u8); line.Write(ref h); h.Close(Tag.P); }
         h.Close(Tag.Div);
         h.Close(Tag.Div);

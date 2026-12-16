@@ -55,6 +55,7 @@ class BPasskey extends HTMLElement {
   get #button() { return this.querySelector('.passkey-go'); }
 
   connectedCallback() {
+    if (this.#mode === 'setup') { this.#setupWay(); return; }
     if (!window.PublicKeyCredential || !navigator.credentials) { this.classList.add('unsupported'); return; }     // no WebAuthn here: the part is not offered, and its room goes
     for (const el of this.querySelectorAll('[hidden]:not(.passkey-msg)')) el.hidden = false;
     this.classList.add('ready');
@@ -64,8 +65,59 @@ class BPasskey extends HTMLElement {
 
   disconnectedCallback() {
     this.#button?.removeEventListener('click', this.#onClick);
+    this.closest('form')?.removeEventListener('submit', this.#onSubmit);
     this.#conditional?.abort();
   }
+
+  /**
+   * The first account (decision 802): the form of the step holds the radio "way" (passkey or password), the fields of each way (data-way) and the form's own "Create account". With script the fields of the chosen way show without a post; a press with the passkey chosen
+   * makes the passkey first, writes the answer into the form and posts it, so the page finishes the account and shows the recovery codes once. A browser without passkeys takes that way out of the choice.
+   */
+  #setupWay() {
+    const form = this.closest('form');
+    if (!form) return;
+    const radios = [...form.querySelectorAll('input[name="way"]')];
+    const show = () => {
+      const chosen = radios.find((r) => r.checked)?.value;
+      for (const group of form.querySelectorAll('[data-way]')) group.hidden = group.dataset.way !== chosen;
+    };
+    if (!window.PublicKeyCredential || !navigator.credentials) {
+      this.classList.add('unsupported');
+      const password = radios.find((r) => r.value === 'password');
+      if (password) password.checked = true;
+      const passkey = radios.find((r) => r.value === 'passkey');
+      if (passkey) { passkey.checked = false; (passkey.closest('.choice') || passkey).hidden = true; }
+      show();
+      return;
+    }
+    this.classList.add('ready');
+    for (const radio of radios) radio.addEventListener('change', show);
+    show();
+    form.addEventListener('submit', this.#onSubmit);
+  }
+
+  #onSubmit = async (event) => {
+    const form = event.currentTarget;
+    const way = form.querySelector('input[name="way"]:checked')?.value;
+    if (way !== 'passkey' || form.elements.credential.value) return;       // the password way, or the second post that carries the answer
+    event.preventDefault();
+    if (this.#busy) return;
+    this.#busy = true;
+    const go = form.querySelector('button[type="submit"]:not([form])');
+    if (go) go.disabled = true;
+    this.#say(word(this, 'busy'));
+    try {
+      const options = await post(this.dataset.begin, { code: form.elements.code.value, user: form.elements.user.value });
+      const made = await navigator.credentials.create({ publicKey: creationOptions(options) });
+      form.elements.credential.value = JSON.stringify(attestation(made));
+      form.submit();
+    } catch (error) {
+      // the person closed the dialog of the browser: nothing went wrong, nothing is said
+      this.#say(error?.name === 'NotAllowedError' || error?.name === 'AbortError' ? '' : this.#wordFor(error));
+      this.#busy = false;
+      if (go) go.disabled = false;
+    }
+  };
 
   #say(text) {
     const msg = this.querySelector('.passkey-msg');

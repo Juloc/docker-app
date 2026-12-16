@@ -10,7 +10,7 @@ namespace Base.Accounts;
 /// and the session that asked), the lock and the throttle, one answer for every failure of a sign-in, and the history. Local accounts only: a person of the hub signs in at the hub.
 /// </summary>
 public sealed class PasskeyService(IPasskeys keys, PasskeyStore store, UserStore users, SessionStore sessions, AuditStore audit, LoginLimiter limiter, PasskeyThrottle throttle, PasskeySite site,
-    PeopleService people, AccountOptions options, TimeProvider clock, ILogger<PasskeyService> log)
+    PeopleService people, FirstAccountService first, AccountOptions options, TimeProvider clock, ILogger<PasskeyService> log)
 {
     // a failed sign-in says the same whatever was wrong: nothing tells whether the passkey or the person exists (AUTH-08)
     private static readonly Error Failed = new(ErrorKind.Unauthorized, "passkey.failed", "The passkey was not accepted.");
@@ -158,6 +158,57 @@ public sealed class PasskeyService(IPasskeys keys, PasskeyStore store, UserStore
         var done = await people.FinishInviteWithPasskeyAsync(invite, person, made, name, ip, userAgent, ct);
         if (!done.Ok) return done.Error!;
         limiter.Succeed("invite:" + ip);
+        return new InvitedByPasskey(done.Value.Done, done.Value.Recovery);
+    }
+
+    // ---- register with the setup code: the first account (decision 802) ----
+
+    /// <summary>
+    /// The options of the passkey that makes the first account: the setup code of the server log is the proof (AUTH-09), checked and counted as ever, so only somebody with access to the server can begin. The person is made here (active, not confirmed, no password; an earlier unfinished try is replaced) and the
+    /// challenge is bound to THIS person and to no session, as an invitation's is (decision 788): no other challenge can finish it, and it works once.
+    /// </summary>
+    public async Task<Result<PasskeyOptions>> BeginFirstRegistrationAsync(string? code, string? user, string ip, CancellationToken ct)
+    {
+        if (Gate(ip, out var where) is { } refused) return refused;
+        var made = await first.BeginPasskeyPersonAsync(code, user, ip, ct);
+        if (!made.Ok) return made.Error!;
+        var person = made.Value;
+        var (challenge, creation) = keys.RegistrationOptions(where!, PasskeyRules.UserHandle(person.Id), person.Name, []);
+        await store.IssueInviteChallengeAsync(PasskeyRules.ChallengeHash(challenge), person.Id, clock.GetUtcNow(), ct);
+        return new PasskeyOptions(creation);
+    }
+
+    /// <summary>
+    /// Checks the answer and finishes the first account with the passkey: the code is checked again (it is not used up before this succeeds, and it works once), the person is the one who began with this name, the challenge must be the one that person was given (taken once, no session), the library
+    /// checks the registration, and then person, passkey and recovery codes are written in one step. Every refusal of the ceremony is the same error and counts against the address (the limit of the setup code).
+    /// </summary>
+    public async Task<Result<InvitedByPasskey>> FinishFirstRegistrationAsync(string? code, string? user, PasskeyAnswer answer, string? language, string? zone, string ip, string? userAgent, CancellationToken ct)
+    {
+        if (Gate(ip, out var where) is { } refused) return refused;
+        var found = await first.PendingPasskeyPersonAsync(code, user, ip, ct);
+        if (!found.Ok) return found.Error!;
+        var person = found.Value;
+        if (PasskeyRules.CleanName(string.IsNullOrWhiteSpace(answer.Name) ? "Passkey" : answer.Name) is not { } name) return Error.Invalid("invalid", "The name is not valid.");
+
+        async Task<Error> Refused(string why)
+        {
+            limiter.Fail(AccountService.LimitKey(false, ip));
+            log.LogWarning("Passkey of the first setup refused for {User} from {Ip}: {Why}", person.Name, ip, why);
+            await AuditAsync(person.Name, "passkey.register_failed", ip, why);
+            return RegisterFailed;
+        }
+
+        if (Parse(answer.Credential) is not { } p) return await Refused("answer incomplete");
+        var taken = await store.TakeChallengeAsync(PasskeyRules.ChallengeHash(p.Challenge), clock.GetUtcNow(), ct);
+        // the person who began and no session: a challenge of another person, or of a signed-in session, cannot finish the first account
+        if (taken is not { Purpose: PasskeyRules.Register } || taken.UserId != person.Id || taken.SessionId is not null) return await Refused("challenge unknown, used, expired or foreign");
+
+        PasskeyNew made;
+        try { made = await keys.VerifyRegistrationAsync(where!, answer.Credential, p.Challenge, PasskeyRules.UserHandle(person.Id), person.Name, async id => !await store.CredentialExistsAsync(id, ct), ct); }
+        catch (PasskeyRejectedException e) { return await Refused(e.Message); }
+
+        var done = await first.FinishPasskeyAsync(person, made, name, language, zone, ip, userAgent, ct);
+        if (!done.Ok) return done.Error!;
         return new InvitedByPasskey(done.Value.Done, done.Value.Recovery);
     }
 

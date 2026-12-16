@@ -20,8 +20,11 @@ public sealed class TriState(string name, string labelKey, FormState state, bool
 /// <summary>The state of a step of an <see cref="ApplySteps"/> list.</summary>
 public enum ApplyState { Waiting, Running, Done, Failed }
 
-/// <summary>One step of an apply list: its words (a text key), its state and, perhaps, a line under it (a text key; the reason of a failure).</summary>
-public readonly record struct ApplyStep(string TextKey, ApplyState State, string? NoteKey = null);
+/// <summary>
+/// One step of an apply list: its words (a text key), its state, perhaps a short line under it (a text key; the reason of a failure in a few words) and perhaps
+/// the longer explanation (a text key), which stays folded under "Mehr" so the row stays one line high.
+/// </summary>
+public readonly record struct ApplyStep(string TextKey, ApplyState State, string? NoteKey = null, string? DetailKey = null);
 
 /// <summary>
 /// A list of the steps of a change that is applied to something live (check the config, apply it, verify it, roll back if it failed), each with its state (<c>apply</c>): waiting (an empty dot), running (a ring that turns), done (a check),
@@ -61,6 +64,13 @@ public sealed class ApplySteps(string labelKey, IReadOnlyList<ApplyStep> steps) 
             h.Open(Tag.Span); h.Class("ap-body"u8);
             h.Open(Tag.Span); h.Class("ap-name"u8); h.T(step.TextKey); h.Close(Tag.Span);
             if (step.NoteKey is not null) { h.Open(Tag.Span); h.Class("ap-note"u8); h.T(step.NoteKey); h.Close(Tag.Span); }
+            if (step.DetailKey is not null)
+            {
+                h.Open(Tag.Details); h.Class("ap-more"u8);
+                h.Open(Tag.Summary); Icon.Write(ref h, Ic.Down, "fold-chevron"); h.Open(Tag.Span); h.T("apply.more"); h.Close(Tag.Span); h.Close(Tag.Summary);
+                h.Open(Tag.P); h.T(step.DetailKey); h.Close(Tag.P);
+                h.Close(Tag.Details);
+            }
             h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("ap-state"u8); h.T(StateKeys[s]); h.Close(Tag.Span);
             h.Close(Tag.Li);

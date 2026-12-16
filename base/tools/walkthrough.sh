@@ -9,6 +9,9 @@
 #                                      the README pictures (0.5.1, DOC-04): the named pages at 375 and 1440 px, light and dark, in English, with the
 #                                      made-up rows of walkthrough-seed.sql, into <folder> (docs/screenshots); dev/screenshots.sh calls it
 #                                      (a picture whose name ends with "menu" shows the person menu open)
+#   base/tools/walkthrough.sh --styles <folder>
+#                                      the style dump (tools/style-diff.sh runs it): after the account is made the normal walk is skipped; for the catalogue, the door and the desktop at 375 and
+#                                      1440 px, light and dark, it writes <folder>/<case>-<phone|wide>-<light|dark>.txt, the computed style of every element (the header of walkthrough.cs says how)
 #
 # WALK_APP_ARGS gives the app command-line flags of its own (the start app's --connect-demo, for the pictures of the consent page).
 # Pictures and summary.md go outside the repository, to ~/.local/share/base-walkthrough/<app>-<mark of the checkout>/<time>/; only the last run is kept, and the folders of a checkout that is gone are removed.
@@ -17,7 +20,8 @@
 # (rows for the test account, run with psql once the account exists; "select id from users limit 1" is its person).
 # The app is walked with script and without it (PAGE-01), with the time and the counts of every page read from its headers. In the base repository the files of the start app lie in its project
 # folder (walkthrough-pages.txt, walkthrough-seed.sql); a line of the pages file may hold "{{select ...}}" for an id from the seed.
-# WALK_PROJECT names the app's project folder when the script cannot tell; WALK_CHROME the browser; WALK_BUILT=1 skips the build.
+# WALK_ONLY=<text> walks only the pages whose name holds it (and the cases of --styles); WALK_BEHAVE=<text> runs only the behaviours whose name holds it (and runs them also with WALK_ONLY).
+# WALK_PROJECT names the app's project folder when the script cannot tell; WALK_CHROME the browser; WALK_BUILT=1 skips the build; WALK_DOCKER_ARGS more arguments for the docker run of the throwaway PostgreSQL (a label of the caller).
 # Exit code 0: nothing found. 1: faults (listed). 2: the walkthrough itself failed. 3: it cannot run here (no Chromium or no Docker).
 set -uo pipefail
 # a machine with the job queue devq runs this script in one of its slots (C-08: builds and browsers one after another); a run inside a held slot
@@ -27,7 +31,12 @@ if [ -z "${DEVQ_HELD:-}" ] && command -v devq >/dev/null 2>&1; then exec devq en
 # a full disk stopped the whole machine once (LESSONS): nothing heavy starts above 85 % on /
 disk_full() { local used; used=$(df -P "$(dirname "$0")" | awk 'NR==2 { v = $(NF-1); sub("%", "", v); print v }'); case "$used" in ""|*[!0-9]*) return 1 ;; esac; [ "$used" -gt 85 ] && { echo "the disk is ${used} % full: free some room first (no build, browser or test above 85 %)" >&2; return 0; }; return 1; }
 if disk_full; then exit 2; fi
-pictures_dir=""; pictures=""
+pictures_dir=""; pictures=""; styles_dir=""
+if [ "${1:-}" = --styles ]; then
+  styles_dir="${2:-}"
+  [ -n "$styles_dir" ] || { echo 'usage: walkthrough.sh --styles <folder>' >&2; exit 2; }
+  mkdir -p "$styles_dir" && styles_dir="$(cd "$styles_dir" && pwd)"
+fi
 if [ "${1:-}" = --pictures ]; then
   pictures_dir="${2:-}"; pictures="${3:-}"
   [ "${4:-}" != --full-page ] || export WALK_FULLPAGE=1          # each picture is the whole page, not only the window
@@ -106,7 +115,7 @@ dll="$(dotnet msbuild "$csproj" -getProperty:TargetPath 2>/dev/null)"
 image="$(grep -ohE 'image: +postgres:[A-Za-z0-9._-]+' docker-compose.yml templates/app/docker-compose.yml 2>/dev/null | head -n1 | sed 's/image: *//')"
 . "$here/probe-db.sh"; probe_sweep; probe="$(probe_args "${image:-postgres}" walk)" || { echo "walkthrough: the PostgreSQL image is missing" >&2; exit 2; }
 # shellcheck disable=SC2086 # the probe arguments are words on purpose
-docker run -d --rm --name "$pg" $probe -e POSTGRES_PASSWORD=walk-throwaway -p 127.0.0.1::5432 "${image:-postgres}" >/dev/null || { echo "walkthrough: the throwaway PostgreSQL did not start" >&2; exit 2; }
+docker run -d --rm --name "$pg" $probe -e POSTGRES_PASSWORD=walk-throwaway -p 127.0.0.1::5432 ${WALK_DOCKER_ARGS:-} "${image:-postgres}" >/dev/null || { echo "walkthrough: the throwaway PostgreSQL did not start" >&2; exit 2; }
 port="$(docker port "$pg" 5432/tcp | head -n1 | sed 's/.*://')"
 for _ in $(seq 1 120); do docker exec "$pg" pg_isready -U postgres >/dev/null 2>&1 && break; sleep 0.5; done
 
@@ -129,10 +138,11 @@ export WALK_SQL="docker exec -i $pg psql -U postgres -At -q -v ON_ERROR_STOP=1"
 export WALK_IN_BASE="$in_base"          # the behaviours of the start app's own pages run in the base repository, or where the pages file says @behaviours
 [ ! -f "$extras/walkthrough-seed.sql" ] || export WALK_AFTER_SETUP="docker exec -i $pg psql -U postgres -q -v ON_ERROR_STOP=1 < '$extras/walkthrough-seed.sql' >/dev/null"
 [ -z "$pictures_dir" ] || { out="$pictures_dir"; export WALK_PICTURES="$pictures"; }
+[ -z "$styles_dir" ] || { out="$styles_dir"; export WALK_STYLES="$(native "$styles_dir")"; }
 mkdir -p "$out"
 status=0
 WALK_CHROME="$chrome" nice -n 10 dotnet run "$here/walkthrough.cs" -- "$address" "$(native "$out")" "$code" || status=$?
-[ -z "$pictures_dir" ] || exit "$status"           # the README's folder is not pruned
+[ -z "$pictures_dir" ] && [ -z "$styles_dir" ] || exit "$status"           # the README's folder and the style folder are not pruned
 # keep only the last run (the disk, decision 476)
 ls -1dt "$home"/*/ 2>/dev/null | tail -n +2 | xargs -r rm -rf
 # remember whose runs these are; the folders of a checkout or worktree that is gone are removed (only folders with this mark, decision 476)

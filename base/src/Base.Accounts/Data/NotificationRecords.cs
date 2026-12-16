@@ -11,6 +11,9 @@ public sealed record NotificationDraft(string Kind, string Title, string Body = 
 /// <summary>One notification as it is stored and shown.</summary>
 public sealed record NotificationRow(long Id, string App, string Kind, string Title, string Body, string? Link, string Level, DateTimeOffset At, bool Read);
 
+/// <summary>What waits for the end of a person's quiet hours: the number of unread notices held and when the first of them is told (null while none waits).</summary>
+public sealed record NotificationWaiting(int Count, DateTimeOffset? Until);
+
 /// <summary>The limits and the check of a draft: pure, so the app's code fails at the call that is wrong and nothing odd is ever stored.</summary>
 public static class NotificationRules
 {

@@ -8,6 +8,8 @@
 # PERF-04), and the walkthrough prints the table of times. Since decision 725 (the owner, 13 Dec) the check blocks only on the build, the tests (security
 # tests among them), the migration and the guards of the base; what the walkthrough measures (layout shifts, page times, budgets) and a page over its budget
 # are warnings, named under their step and counted in the last line. An app must HAVE a PageBudgetTests.
+# Two more guards of the kit layer (KIT-07): "ui guard" (an app only: tools/ui-guard.sh, no CSS beyond tokens and no free class beyond the layout helpers, today's hits on
+# scripts/ui-allow.txt that only shrinks) and "test count" (tools/test-count.sh: fewer tests than the target branch fail; no comparison possible is a skip).
 # --quick leaves the walkthrough out (for a change no page shows). A step that cannot run on this machine (no Docker, no Chromium) is
 # skipped and named in the last line; it never turns the check red. BASE_REPO names the base repository for the file rules (default: ../base).
 # Logs of a red run stay in ~/.cache/base-check/<app>/ for reading.
@@ -64,7 +66,7 @@ tests() {
   if [ -z "${BASE_TEST_DB:-}" ]; then
     command -v docker >/dev/null 2>&1 || { echo "Docker is not available and BASE_TEST_DB is not set"; return 3; }
     local pg="check-pg-$$" port probe
-    . "$here/probe-db.sh"; probe_sweep; probe="$(probe_args postgres:18 check)" || return 1
+    . "$here/probe-db.sh"; probe_sweep; probe="$(probe_args postgres:18 check)" || { echo "no PostgreSQL image for the tests"; return 1; }
     # shellcheck disable=SC2086 # the probe arguments are words on purpose
     docker run -d --rm --name "$pg" $probe -e POSTGRES_DB=base -e POSTGRES_USER=base -e POSTGRES_PASSWORD=test-throwaway -p 127.0.0.1::5432 postgres:18 >/dev/null || return 1
     trap 'docker rm -f -v "'"$pg"'" >/dev/null 2>&1' RETURN
@@ -120,6 +122,8 @@ sln="$(ls ./*.slnx ./*.sln 2>/dev/null | head -n1)"
 step "build" nice -n 10 dotnet build "$sln" -clp:ErrorsOnly
 if [ ${#failed[@]} -eq 0 ]; then
   [ "$is_app" -eq 0 ] || step "file rules" rules
+  [ "$is_app" -eq 0 ] || step "ui guard" "$here/ui-guard.sh"
+  step "test count" "$here/test-count.sh"
   # the base only: an app does not have these scripts. The guard of the major version, a fresh app that builds and is clean, and the move of a 0.x app
   if [ "$is_app" -eq 0 ]; then
     step "rules index" rules_index
@@ -129,6 +133,7 @@ if [ ${#failed[@]} -eq 0 ]; then
     step "new app" scripts/test-new-app.sh
     step "migration" scripts/test-migrate.sh
     step "layout check" scripts/test-check-layout.sh
+    step "ui guard script" scripts/test-ui-guard.sh
     step "walkthrough pages" scripts/test-walkthrough-pages.sh
   elif [ -d base/src/Base.Ui ]; then
     step "page budgets" budget_test

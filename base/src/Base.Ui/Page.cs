@@ -125,6 +125,18 @@ public sealed class PageContext
         Ct = ct;
     }
 
+    /// <summary>The key under which a page that was asked to speak another language says so (<see cref="SpeakIn"/>); the host reads it when it writes the answer.</summary>
+    internal const string SpeakKey = "base.speak";
+
+    /// <summary>
+    /// Writes THIS answer in <paramref name="language"/> (one of the app's languages, else nothing changes) and keeps it for this device as the language cookie, for a page nobody is signed in on: the welcome step of the first start, whose language choice is the first thing the person
+    /// does, so the next steps speak it (decision 802). A signed-in person's language is their own setting and wins.
+    /// </summary>
+    public void SpeakIn(string? language)
+    {
+        if (language is { Length: > 0 and <= 20 } && Caller is null) _request.HttpContext.Items[SpeakKey] = language;
+    }
+
     /// <summary>
     /// The token of the pending second step of a sign-in (the cookie the first step set, <see cref="PageResult.NextStep"/>), or null when the request has none. It only names a step, which the server looks up by its hash and checks (its address, its age, its tries);
     /// nothing else of a request is read through it.

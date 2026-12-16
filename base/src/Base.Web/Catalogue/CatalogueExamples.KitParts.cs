@@ -8,7 +8,7 @@ namespace Base.Web.Catalogue;
 /// </summary>
 internal static partial class CatalogueExamples
 {
-    [Example("Lists", "Rows with meters, links and tags", "A row is a round tile (Lead), a name, a second line, what stands under them (Extra: a meter) and the tags at the right. Href makes the whole row one link, Danger tints it. ListRow.Of takes the parts a stopgap had: icon, tone, name, second line, address, tint, extra, tags.", typeof(ListRow), typeof(Lead), typeof(RowList), typeof(StartedText), typeof(Counted))]
+    [Example("Lists", "Rows with meters, links and tags", "A row is a round tile (Lead), a name, a second line, what stands under them (Extra: a meter) and the tags at the right (a tag and a button go under the text on a phone). Href makes the whole row one link, Danger tints it. ListRow.Of takes the parts a stopgap had: icon, tone, name, second line, address, tint, extra, tags.", typeof(ListRow), typeof(Lead), typeof(RowList), typeof(StartedText), typeof(Counted))]
     private static IComponent KitRowsExample()
     {
         // show
@@ -22,6 +22,8 @@ internal static partial class CatalogueExamples
                 ListRow.Of(Ic.Memory, "f", new Text("cache"), new Counted("catalog.kp.items", 3), null, false,
                     tags: [new CountdownTag(now.AddMinutes(12)) { Now = now }]),
                 new ListRow(new Lead(Ic.Check, "c"), new Text("report"), new StartedText(false, null), new Badge("catalog.badge.done", "ok")),
+                new ListRow(new Lead(Ic.Lock, ""), new Text("files.example.com"), new T("catalog.kp.cert.left"), new Badge("catalog.kp.state.soon", "wait"),
+                    new PostButton("/base/catalog", "catalog.kp.cert.renew") { Kind = ButtonKind.Quiet, IconName = Ic.Refresh }),
                 new AddRow("/base/catalog", "catalog.list.add")));
         // end
     }

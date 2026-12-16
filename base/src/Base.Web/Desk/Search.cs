@@ -132,6 +132,7 @@ public sealed class SettingsSource(BaseAppOptions options, ShellInfo shell) : IS
     [
         ("/account", "account.title", Ic.User, Permissions.Session),
         ("/settings/appearance", "settings.appearance", Ic.Sliders, Permissions.Session),
+        ("/settings/notifications", "quiet.title", Ic.Bell, Permissions.Session),
         ("/settings/ai", "ai.title", "spark", Permissions.Session),
         ("/settings/ai-tools", "aitools.title", Ic.Bot, Permissions.Session),
         ("/settings/ai-activity", "aiact.title", Ic.Activity, Permissions.Session),

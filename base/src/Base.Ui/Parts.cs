@@ -6,11 +6,14 @@ namespace Base.Ui;
 /// </summary>
 public sealed class Notice(string kind, params IComponent[] content) : IComponent
 {
+    /// <summary>An icon of the one icon file in place of the one of the kind (a shield for "this still comes through", a clock for "this waits").</summary>
+    public string? IconName { get; init; }
+
     public void Write(ref Html h)
     {
         var quiet = kind.Length == 0 || kind == "info";
         h.Open(Tag.Div); h.Class("notice"u8); if (!quiet) h.Class(kind); h.Set(Attr.Role, kind == "danger" ? "alert" : "note");
-        Icon.Write(ref h, kind switch { "ok" => Ic.CheckCircle, "warn" or "danger" => Ic.Alert, _ => Ic.Info });
+        Icon.Write(ref h, IconName ?? kind switch { "ok" => Ic.CheckCircle, "warn" or "danger" => Ic.Alert, _ => Ic.Info });
         h.Open(Tag.Div); h.Class("notice-text"u8);
         foreach (var c in content) c.Write(ref h);
         h.Close(Tag.Div);

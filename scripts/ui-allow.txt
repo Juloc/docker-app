@@ -1,0 +1,1117 @@
+class	src/DockerApp/Components/CodeBox.cs	dk-code-ro
+class	src/DockerApp/Components/CodeBox.cs	dk-lines
+class	src/DockerApp/Components/CodeBox.cs	mono
+class	src/DockerApp/Components/DenseParts.cs	(expression)
+class	src/DockerApp/Components/DenseParts.cs	badge
+class	src/DockerApp/Components/DenseParts.cs	c-act
+class	src/DockerApp/Components/DenseParts.cs	c-act
+class	src/DockerApp/Components/DenseParts.cs	c-name
+class	src/DockerApp/Components/DenseParts.cs	cards
+class	src/DockerApp/Components/DenseParts.cs	dense
+class	src/DockerApp/Components/DenseParts.cs	dk-bar
+class	src/DockerApp/Components/DenseParts.cs	dk-search
+class	src/DockerApp/Components/DenseParts.cs	dk-up
+class	src/DockerApp/Components/DenseParts.cs	dk-x
+class	src/DockerApp/Components/DenseParts.cs	input
+class	src/DockerApp/Components/DenseParts.cs	m-hide
+class	src/DockerApp/Components/DenseParts.cs	m-orig
+class	src/DockerApp/Components/DenseParts.cs	m2
+class	src/DockerApp/Components/DenseParts.cs	m2-b
+class	src/DockerApp/Components/DenseParts.cs	m2-t
+class	src/DockerApp/Components/DenseParts.cs	m2-x
+class	src/DockerApp/Components/DenseParts.cs	m2t
+class	src/DockerApp/Components/DenseParts.cs	num
+class	src/DockerApp/Components/DenseParts.cs	rm
+class	src/DockerApp/Components/DenseParts.cs	search
+class	src/DockerApp/Components/DenseParts.cs	sr-only
+class	src/DockerApp/Components/DenseParts.cs	table
+class	src/DockerApp/Components/DenseParts.cs	table-wrap
+class	src/DockerApp/Components/DenseParts.cs	tight
+class	src/DockerApp/Components/DiffBox.cs	(expression)
+class	src/DockerApp/Components/DiffBox.cs	dk-diff
+class	src/DockerApp/Components/DiffBox.cs	dk-dl
+class	src/DockerApp/Components/DiffBox.cs	dk-dm
+class	src/DockerApp/Components/DiffBox.cs	dk-dn
+class	src/DockerApp/Components/DiffBox.cs	dk-dt
+class	src/DockerApp/Components/DiffBox.cs	dk-dt
+class	src/DockerApp/Components/DiffBox.cs	mono
+class	src/DockerApp/Components/EngineLine.cs	muted
+class	src/DockerApp/Components/ExplorerParts.cs	facts
+class	src/DockerApp/Components/ExplorerParts.cs	table-bar-head
+class	src/DockerApp/Components/ExplorerParts.cs	table-foot-row
+class	src/DockerApp/Components/LiveCells.cs	live-changed
+class	src/DockerApp/Components/TerminalScreen.cs	dk-term
+class	src/DockerApp/Pages/Actions/ActionPage.cs	page-sub
+class	src/DockerApp/Pages/Actions/ActionPage.cs	page-title
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	(expression)
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	(expression)
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	a
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-bad
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-decide
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-first
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-grid
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-pad
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	exc-find
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	field-hint
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	mini-list
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	mini-list
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	ml-find
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	ml-find
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	mono
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	mono
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	mono
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	panel
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	panel
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	panel
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	panel
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	panel
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	quiet
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	quiet
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	quiet
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	quiet
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	quiet
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	t
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	t
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	t
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	t
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	table-panel
+class	src/DockerApp/Pages/Adopt/AdoptPages.cs	w
+class	src/DockerApp/Pages/Backup/BackupPage.cs	mini-list
+class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
+class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
+class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
+class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
+class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
+class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
+class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
+class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
+class	src/DockerApp/Pages/Batches/BatchPages.cs	page-sub
+class	src/DockerApp/Pages/Batches/BatchPages.cs	page-title
+class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	card
+class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	card
+class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	card-head
+class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	card-head
+class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	dk-grid
+class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	g
+class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	list
+class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	muted
+class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	notice
+class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	notice-text
+class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	pad
+class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	pad
+class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	rm
+class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	rn
+class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	row
+class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	t-check
+class	src/DockerApp/Pages/Copies/CopyPages.cs	check
+class	src/DockerApp/Pages/Copies/CopyPages.cs	dk-copy
+class	src/DockerApp/Pages/Copies/CopyPages.cs	field-hint
+class	src/DockerApp/Pages/Copies/CopyPages.cs	switch-text
+class	src/DockerApp/Pages/Databases/DatabasePages.cs	mono
+class	src/DockerApp/Pages/Databases/DatabasePages.cs	mono
+class	src/DockerApp/Pages/Databases/DatabasePages.cs	muted
+class	src/DockerApp/Pages/Databases/DatabasePages.cs	muted
+class	src/DockerApp/Pages/Databases/DatabasePages.cs	muted
+class	src/DockerApp/Pages/Databases/DatabasePages.cs	muted
+class	src/DockerApp/Pages/Databases/DatabasePages.cs	table-foot-row
+class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	dk-pad
+class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	dk-pad
+class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	dk-pad
+class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	exc-row
+class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	mini-list
+class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	ml-exc
+class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	panel
+class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	panel
+class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	panel
+class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	quiet
+class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	quiet
+class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	quiet
+class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	quiet
+class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	quiet
+class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	t
+class	src/DockerApp/Pages/History/HistoryBodies.cs	mono
+class	src/DockerApp/Pages/History/HistoryBodies.cs	mono
+class	src/DockerApp/Pages/Install/CaddySettingsPage.cs	form-actions
+class	src/DockerApp/Pages/Install/ForeignPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Install/ForeignPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Install/ForeignPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Install/ForeignPages.cs	dk-edit
+class	src/DockerApp/Pages/Install/ForeignPages.cs	dk-pad
+class	src/DockerApp/Pages/Install/ForeignPages.cs	dk-pad
+class	src/DockerApp/Pages/Install/ForeignPages.cs	dk-pad
+class	src/DockerApp/Pages/Install/ForeignPages.cs	dk-text
+class	src/DockerApp/Pages/Install/ForeignPages.cs	foreign-ai
+class	src/DockerApp/Pages/Install/ForeignPages.cs	mini-list
+class	src/DockerApp/Pages/Install/ForeignPages.cs	mono
+class	src/DockerApp/Pages/Install/ForeignPages.cs	panel
+class	src/DockerApp/Pages/Install/ForeignPages.cs	panel
+class	src/DockerApp/Pages/Install/ForeignPages.cs	panel
+class	src/DockerApp/Pages/Install/ForeignPages.cs	quiet
+class	src/DockerApp/Pages/Install/InstallBodies.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Install/InstallBodies.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Install/InstallBodies.cs	dk-pad
+class	src/DockerApp/Pages/Install/InstallBodies.cs	mono
+class	src/DockerApp/Pages/Install/InstallBodies.cs	page-sub
+class	src/DockerApp/Pages/Install/InstallBodies.cs	page-title
+class	src/DockerApp/Pages/Install/InstallBodies.cs	panel
+class	src/DockerApp/Pages/Install/InstallBodies.cs	panel
+class	src/DockerApp/Pages/Install/InstallBodies.cs	quiet
+class	src/DockerApp/Pages/Install/InstallBodies.cs	stk-tag
+class	src/DockerApp/Pages/Install/InstallBodies.cs	table-panel
+class	src/DockerApp/Pages/Install/InstallBodies.cs	table-panel
+class	src/DockerApp/Pages/Install/InstallBodies.cs	tg-core
+class	src/DockerApp/Pages/Install/InstallPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Install/InstallPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Install/InstallPages.cs	dk-grid
+class	src/DockerApp/Pages/Install/InstallPages.cs	dk-pad
+class	src/DockerApp/Pages/Install/InstallPages.cs	dk-pad
+class	src/DockerApp/Pages/Install/InstallPages.cs	mini-list
+class	src/DockerApp/Pages/Install/InstallPages.cs	mini-list
+class	src/DockerApp/Pages/Install/InstallPages.cs	mini-list
+class	src/DockerApp/Pages/Install/InstallPages.cs	mono
+class	src/DockerApp/Pages/Install/InstallPages.cs	mono
+class	src/DockerApp/Pages/Install/InstallPages.cs	mono
+class	src/DockerApp/Pages/Install/InstallPages.cs	panel
+class	src/DockerApp/Pages/Install/InstallPages.cs	panel
+class	src/DockerApp/Pages/Install/InstallPages.cs	quiet
+class	src/DockerApp/Pages/Install/InstallPages.cs	quiet
+class	src/DockerApp/Pages/Install/InstallPages.cs	quiet
+class	src/DockerApp/Pages/Install/InstallPages.cs	quiet
+class	src/DockerApp/Pages/Install/InstallPages.cs	quiet
+class	src/DockerApp/Pages/Install/SourcePages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Install/SourcePages.cs	dk-pad
+class	src/DockerApp/Pages/Install/SourcePages.cs	form-actions
+class	src/DockerApp/Pages/Install/SourcePages.cs	form-actions
+class	src/DockerApp/Pages/Install/SourcePages.cs	panel
+class	src/DockerApp/Pages/Install/TakeOverPage.cs	mini-list
+class	src/DockerApp/Pages/Install/TakeOverPage.cs	mini-list
+class	src/DockerApp/Pages/Install/TakeOverPage.cs	mini-list
+class	src/DockerApp/Pages/Install/TakeOverPage.cs	mono
+class	src/DockerApp/Pages/Install/TakeOverPage.cs	mono
+class	src/DockerApp/Pages/Install/TakeOverPage.cs	quiet
+class	src/DockerApp/Pages/Install/TakeOverPage.cs	quiet
+class	src/DockerApp/Pages/Install/TakeOverPage.cs	quiet
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	(expression)
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	card
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	card
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	dk-kvs
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	dk-kvs
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	dk-ll
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	dk-lm
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	dk-log
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	dk-lt
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	dk-lv
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	field-hint
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	mono
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	mono
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	mono
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	mono
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	muted
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	muted
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	pad
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	pad
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	panel
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	quiet
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	quiet
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	quiet
+class	src/DockerApp/Pages/Machine/ContainerBodies.cs	tall
+class	src/DockerApp/Pages/Machine/ContainerPage.cs	dk-first
+class	src/DockerApp/Pages/Machine/ContainerPage.cs	dk-grid
+class	src/DockerApp/Pages/Machine/ContainersTable.cs	cl-img
+class	src/DockerApp/Pages/Machine/ContainersTable.cs	cl-more
+class	src/DockerApp/Pages/Machine/ListPages.cs	muted
+class	src/DockerApp/Pages/Machine/ListPanels.cs	mono
+class	src/DockerApp/Pages/Machine/LogsPage.cs	btn
+class	src/DockerApp/Pages/Machine/LogsPage.cs	check
+class	src/DockerApp/Pages/Machine/LogsPage.cs	dk-logs-check
+class	src/DockerApp/Pages/Machine/LogsPage.cs	dk-logs-checks
+class	src/DockerApp/Pages/Machine/LogsPage.cs	dk-logs-go
+class	src/DockerApp/Pages/Machine/LogsPage.cs	dk-logs-head
+class	src/DockerApp/Pages/Machine/LogsPage.cs	dk-logs-links
+class	src/DockerApp/Pages/Machine/LogsPage.cs	dk-logs-pick
+class	src/DockerApp/Pages/Machine/LogsPage.cs	dk-logs-set
+class	src/DockerApp/Pages/Machine/LogsPage.cs	panel
+class	src/DockerApp/Pages/Machine/LogsPage.cs	panel
+class	src/DockerApp/Pages/Machine/LogsPage.cs	primary
+class	src/DockerApp/Pages/Machine/LogsPage.cs	sm
+class	src/DockerApp/Pages/Machine/LogsPage.cs	sr-only
+class	src/DockerApp/Pages/Machine/LogsPage.cs	table-panel
+class	src/DockerApp/Pages/Machine/LogsPage.cs	table-panel
+class	src/DockerApp/Pages/Machine/StackPage.cs	quiet
+class	src/DockerApp/Pages/Machine/StackPage.cs	quiet
+class	src/DockerApp/Pages/Machine/StackPage.cs	table-bar-head
+class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksList.cs	ab
+class	src/DockerApp/Pages/Machine/StacksList.cs	btn
+class	src/DockerApp/Pages/Machine/StacksList.cs	btn
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-act
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-act
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-cpu
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-health
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-health
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-img
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-img
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-line
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-line
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-line
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-mem
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-mem
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-name
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-name
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-net
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-net
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-ports
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-ports
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-state
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-state
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-up
+class	src/DockerApp/Pages/Machine/StacksList.cs	c-up
+class	src/DockerApp/Pages/Machine/StacksList.cs	dot
+class	src/DockerApp/Pages/Machine/StacksList.cs	dot
+class	src/DockerApp/Pages/Machine/StacksList.cs	dot
+class	src/DockerApp/Pages/Machine/StacksList.cs	gap
+class	src/DockerApp/Pages/Machine/StacksList.cs	hi
+class	src/DockerApp/Pages/Machine/StacksList.cs	icon-only
+class	src/DockerApp/Pages/Machine/StacksList.cs	icon-only
+class	src/DockerApp/Pages/Machine/StacksList.cs	k
+class	src/DockerApp/Pages/Machine/StacksList.cs	kimg
+class	src/DockerApp/Pages/Machine/StacksList.cs	l3
+class	src/DockerApp/Pages/Machine/StacksList.cs	links
+class	src/DockerApp/Pages/Machine/StacksList.cs	mono
+class	src/DockerApp/Pages/Machine/StacksList.cs	mono
+class	src/DockerApp/Pages/Machine/StacksList.cs	mut
+class	src/DockerApp/Pages/Machine/StacksList.cs	mut
+class	src/DockerApp/Pages/Machine/StacksList.cs	mut
+class	src/DockerApp/Pages/Machine/StacksList.cs	mut
+class	src/DockerApp/Pages/Machine/StacksList.cs	mut
+class	src/DockerApp/Pages/Machine/StacksList.cs	mut
+class	src/DockerApp/Pages/Machine/StacksList.cs	n
+class	src/DockerApp/Pages/Machine/StacksList.cs	num
+class	src/DockerApp/Pages/Machine/StacksList.cs	num
+class	src/DockerApp/Pages/Machine/StacksList.cs	num
+class	src/DockerApp/Pages/Machine/StacksList.cs	num
+class	src/DockerApp/Pages/Machine/StacksList.cs	num
+class	src/DockerApp/Pages/Machine/StacksList.cs	num
+class	src/DockerApp/Pages/Machine/StacksList.cs	num
+class	src/DockerApp/Pages/Machine/StacksList.cs	off
+class	src/DockerApp/Pages/Machine/StacksList.cs	off
+class	src/DockerApp/Pages/Machine/StacksList.cs	on
+class	src/DockerApp/Pages/Machine/StacksList.cs	open
+class	src/DockerApp/Pages/Machine/StacksList.cs	open
+class	src/DockerApp/Pages/Machine/StacksList.cs	quiet
+class	src/DockerApp/Pages/Machine/StacksList.cs	quiet
+class	src/DockerApp/Pages/Machine/StacksList.cs	sep
+class	src/DockerApp/Pages/Machine/StacksList.cs	sep
+class	src/DockerApp/Pages/Machine/StacksList.cs	sm
+class	src/DockerApp/Pages/Machine/StacksList.cs	st
+class	src/DockerApp/Pages/Machine/StacksList.cs	st
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-acts
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-bar
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-bar
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-card
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-card
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-chev
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-extra
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-f
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-facts
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-ff
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-foot
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-grp
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-h1
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-h1
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-head
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-kids
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-kids
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-nm
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-nm
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-none
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-ov-facts
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-pa-row
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-pacts
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-ph
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-port
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-ports
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-pt
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-row
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-row
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-s
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-s
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-tabs
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-tag
+class	src/DockerApp/Pages/Machine/StacksList.cs	stk-up
+class	src/DockerApp/Pages/Machine/StacksList.cs	stopped
+class	src/DockerApp/Pages/Machine/StacksPage.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksPage.cs	(expression)
+class	src/DockerApp/Pages/Machine/StacksPage.cs	muted
+class	src/DockerApp/Pages/Machine/StacksPage.cs	on
+class	src/DockerApp/Pages/Machine/StacksPage.cs	on
+class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-chip
+class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-chips
+class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-count
+class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-find-btn
+class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-foot-line
+class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-h1
+class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-note
+class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-qa
+class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-strip
+class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-top
+class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-top-acts
+class	src/DockerApp/Pages/Machine/StacksPage.cs	vs
+class	src/DockerApp/Pages/Machine/StacksPage.cs	warn
+class	src/DockerApp/Pages/Machine/StoreBodies.cs	mono
+class	src/DockerApp/Pages/Machine/StoreBodies.cs	mono
+class	src/DockerApp/Pages/Machine/StoreBodies.cs	muted
+class	src/DockerApp/Pages/Machine/StoreBodies.cs	rm
+class	src/DockerApp/Pages/Networks/NetworkPages.cs	cl-more
+class	src/DockerApp/Pages/Networks/NetworkPages.cs	mono
+class	src/DockerApp/Pages/Networks/NetworkPages.cs	mono
+class	src/DockerApp/Pages/Networks/NetworkPages.cs	mono
+class	src/DockerApp/Pages/Networks/NetworkPages.cs	muted
+class	src/DockerApp/Pages/Networks/NetworkPages.cs	muted
+class	src/DockerApp/Pages/Schedules/SchedulePages.cs	muted
+class	src/DockerApp/Pages/Schedules/SchedulePages.cs	sch-sub
+class	src/DockerApp/Pages/Schedules/SchedulePages.cs	sch-sub
+class	src/DockerApp/Pages/Schedules/SchedulePages.cs	sch-why
+class	src/DockerApp/Pages/Settings/EventsSettingsPage.cs	field-hint
+class	src/DockerApp/Pages/Settings/EventsSettingsPage.cs	field-hint
+class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	card
+class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	card
+class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	dk-note
+class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	field-hint
+class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	field-hint
+class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	mono
+class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	mono
+class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	mono
+class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	muted
+class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	pad
+class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	pad
+class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	page-sub
+class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	page-title
+class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	table-bar-head
+class	src/DockerApp/Pages/Updates/UpdatesPage.cs	dk-grid
+class	src/DockerApp/Pages/Updates/UpdatesPage.cs	info
+class	src/DockerApp/Pages/Updates/UpdatesPage.cs	notice
+class	src/DockerApp/Pages/Updates/UpdatesPage.cs	notice-text
+class	src/DockerApp/Pages/Updates/UpdatesPage.cs	slim
+class	src/DockerApp/Pages/Updates/UpdatesPage.cs	upd-busy
+class	src/DockerApp/Pages/Versions/EditPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Versions/EditPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Versions/EditPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Versions/EditPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Versions/EditPages.cs	dk-edit
+class	src/DockerApp/Pages/Versions/EditPages.cs	dk-edit
+class	src/DockerApp/Pages/Versions/EditPages.cs	dk-grid
+class	src/DockerApp/Pages/Versions/EditPages.cs	dk-pad
+class	src/DockerApp/Pages/Versions/EditPages.cs	dk-pad
+class	src/DockerApp/Pages/Versions/EditPages.cs	dk-pad
+class	src/DockerApp/Pages/Versions/EditPages.cs	dk-pad
+class	src/DockerApp/Pages/Versions/EditPages.cs	dk-svc
+class	src/DockerApp/Pages/Versions/EditPages.cs	dk-text
+class	src/DockerApp/Pages/Versions/EditPages.cs	field-hint
+class	src/DockerApp/Pages/Versions/EditPages.cs	panel
+class	src/DockerApp/Pages/Versions/EditPages.cs	panel
+class	src/DockerApp/Pages/Versions/EditPages.cs	panel
+class	src/DockerApp/Pages/Versions/EditPages.cs	panel
+class	src/DockerApp/Pages/Versions/EditPages.cs	table-panel
+class	src/DockerApp/Pages/Versions/EnvPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Versions/EnvPages.cs	dk-pad
+class	src/DockerApp/Pages/Versions/EnvPages.cs	mono
+class	src/DockerApp/Pages/Versions/EnvPages.cs	panel
+class	src/DockerApp/Pages/Versions/EnvPages.cs	table-panel
+class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-pad
+class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-who
+class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-who
+class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-who
+class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-who
+class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-who
+class	src/DockerApp/Pages/Versions/VersionBodies.cs	mini-list
+class	src/DockerApp/Pages/Versions/VersionBodies.cs	mini-list
+class	src/DockerApp/Pages/Versions/VersionBodies.cs	ml-find
+class	src/DockerApp/Pages/Versions/VersionBodies.cs	mono
+class	src/DockerApp/Pages/Versions/VersionBodies.cs	mono
+class	src/DockerApp/Pages/Versions/VersionBodies.cs	panel
+class	src/DockerApp/Pages/Versions/VersionBodies.cs	panel
+class	src/DockerApp/Pages/Versions/VersionBodies.cs	quiet
+class	src/DockerApp/Pages/Versions/VersionBodies.cs	rm
+class	src/DockerApp/Pages/Versions/VersionBodies.cs	table-bar-head
+class	src/DockerApp/Pages/Versions/VersionPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Versions/VersionPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Versions/VersionPages.cs	dk-dpanel-h
+class	src/DockerApp/Pages/Versions/VersionPages.cs	dk-grid
+class	src/DockerApp/Pages/Versions/VersionPages.cs	dk-pad
+class	src/DockerApp/Pages/Versions/VersionPages.cs	dk-pad
+class	src/DockerApp/Pages/Versions/VersionPages.cs	panel
+class	src/DockerApp/Pages/Versions/VersionPages.cs	panel
+class	src/DockerApp/Pages/Versions/VersionPages.cs	panel
+class	src/DockerApp/Pages/Versions/VersionPages.cs	table-panel
+css	src/DockerApp/Assets/app.css	.ab
+css	src/DockerApp/Assets/app.css	.ab .icon
+css	src/DockerApp/Assets/app.css	.ab.gap
+css	src/DockerApp/Assets/app.css	.ab.gap:hover
+css	src/DockerApp/Assets/app.css	.ab.off
+css	src/DockerApp/Assets/app.css	.ab:hover
+css	src/DockerApp/Assets/app.css	.action-bar, .float-bar, .selection-bar
+css	src/DockerApp/Assets/app.css	.action-bar, .float-bar, .selection-bar, .pill-act
+css	src/DockerApp/Assets/app.css	.brief-counts
+css	src/DockerApp/Assets/app.css	.brief-counts .trio
+css	src/DockerApp/Assets/app.css	.brief-counts .trio b.danger
+css	src/DockerApp/Assets/app.css	.brief-counts .trio b.warn
+css	src/DockerApp/Assets/app.css	.brief-h
+css	src/DockerApp/Assets/app.css	.brief-meters
+css	src/DockerApp/Assets/app.css	.brief-more
+css	src/DockerApp/Assets/app.css	.card > .dk-kvs
+css	src/DockerApp/Assets/app.css	.check.dk-copy
+css	src/DockerApp/Assets/app.css	.check.dk-copy .field-hint
+css	src/DockerApp/Assets/app.css	.dash
+css	src/DockerApp/Assets/app.css	.dash .notice.slim
+css	src/DockerApp/Assets/app.css	.dash .notice.slim .btn
+css	src/DockerApp/Assets/app.css	.dash .notice.slim .notice-text
+css	src/DockerApp/Assets/app.css	.dash .table-panel .dk-dpanel-h
+css	src/DockerApp/Assets/app.css	.dash > .table-foot-row
+css	src/DockerApp/Assets/app.css	.dash-low
+css	src/DockerApp/Assets/app.css	.dash-low
+css	src/DockerApp/Assets/app.css	.dash-three
+css	src/DockerApp/Assets/app.css	.dash-two
+css	src/DockerApp/Assets/app.css	.dash-two, .dash-three
+css	src/DockerApp/Assets/app.css	.dk-bad
+css	src/DockerApp/Assets/app.css	.dk-bar
+css	src/DockerApp/Assets/app.css	.dk-bar .chips
+css	src/DockerApp/Assets/app.css	.dk-bar .chips.swipe
+css	src/DockerApp/Assets/app.css	.dk-chart
+css	src/DockerApp/Assets/app.css	.dk-chart .big
+css	src/DockerApp/Assets/app.css	.dk-chart .big .now
+css	src/DockerApp/Assets/app.css	.dk-chart .big .now
+css	src/DockerApp/Assets/app.css	.dk-chart .big .now:empty::before
+css	src/DockerApp/Assets/app.css	.dk-chart .big b
+css	src/DockerApp/Assets/app.css	.dk-chart .dk-mm
+css	src/DockerApp/Assets/app.css	.dk-chart .dk-mm:last-child
+css	src/DockerApp/Assets/app.css	.dk-code-ro
+css	src/DockerApp/Assets/app.css	.dk-diff
+css	src/DockerApp/Assets/app.css	.dk-dl
+css	src/DockerApp/Assets/app.css	.dk-dl.add
+css	src/DockerApp/Assets/app.css	.dk-dl.add .dk-dm
+css	src/DockerApp/Assets/app.css	.dk-dl.del
+css	src/DockerApp/Assets/app.css	.dk-dl.del .dk-dm
+css	src/DockerApp/Assets/app.css	.dk-dl.gap
+css	src/DockerApp/Assets/app.css	.dk-dm
+css	src/DockerApp/Assets/app.css	.dk-dn
+css	src/DockerApp/Assets/app.css	.dk-dpanel-h
+css	src/DockerApp/Assets/app.css	.dk-dpanel-h
+css	src/DockerApp/Assets/app.css	.dk-dpanel-h .grow
+css	src/DockerApp/Assets/app.css	.dk-dpanel-h .rm
+css	src/DockerApp/Assets/app.css	.dk-dpanel-h a
+css	src/DockerApp/Assets/app.css	.dk-dpanel-h a:hover
+css	src/DockerApp/Assets/app.css	.dk-edit .textarea
+css	src/DockerApp/Assets/app.css	.dk-edit.dk-text .textarea
+css	src/DockerApp/Assets/app.css	.dk-first > .dk-decide
+css	src/DockerApp/Assets/app.css	.dk-grid
+css	src/DockerApp/Assets/app.css	.dk-grid
+css	src/DockerApp/Assets/app.css	.dk-grid .card > .kv
+css	src/DockerApp/Assets/app.css	.dk-grid .card > .meter-row
+css	src/DockerApp/Assets/app.css	.dk-grid > .dk-first
+css	src/DockerApp/Assets/app.css	.dk-grid > .stack
+css	src/DockerApp/Assets/app.css	.dk-head-row
+css	src/DockerApp/Assets/app.css	.dk-head-row > *
+css	src/DockerApp/Assets/app.css	.dk-head-row.solo
+css	src/DockerApp/Assets/app.css	.dk-head-row:not(.solo)
+css	src/DockerApp/Assets/app.css	.dk-kind
+css	src/DockerApp/Assets/app.css	.dk-kvs
+css	src/DockerApp/Assets/app.css	.dk-kvs > .kv
+css	src/DockerApp/Assets/app.css	.dk-kvs > .kv .k
+css	src/DockerApp/Assets/app.css	.dk-kvs > .kv:nth-child(even)
+css	src/DockerApp/Assets/app.css	.dk-lines
+css	src/DockerApp/Assets/app.css	.dk-lines > li
+css	src/DockerApp/Assets/app.css	.dk-lines > li::before
+css	src/DockerApp/Assets/app.css	.dk-ll
+css	src/DockerApp/Assets/app.css	.dk-ll
+css	src/DockerApp/Assets/app.css	.dk-ll.e
+css	src/DockerApp/Assets/app.css	.dk-ll.e .dk-lv, .dk-ll.e .dk-lm
+css	src/DockerApp/Assets/app.css	.dk-ll.w .dk-lv, .dk-ll.w .dk-lm
+css	src/DockerApp/Assets/app.css	.dk-ll:hover
+css	src/DockerApp/Assets/app.css	.dk-lm
+css	src/DockerApp/Assets/app.css	.dk-log
+css	src/DockerApp/Assets/app.css	.dk-log > .quiet
+css	src/DockerApp/Assets/app.css	.dk-log.tall
+css	src/DockerApp/Assets/app.css	.dk-log.tall
+css	src/DockerApp/Assets/app.css	.dk-logs-checks
+css	src/DockerApp/Assets/app.css	.dk-logs-go
+css	src/DockerApp/Assets/app.css	.dk-logs-head
+css	src/DockerApp/Assets/app.css	.dk-logs-links
+css	src/DockerApp/Assets/app.css	.dk-logs-pick
+css	src/DockerApp/Assets/app.css	.dk-logs-set
+css	src/DockerApp/Assets/app.css	.dk-lt, .dk-lv
+css	src/DockerApp/Assets/app.css	.dk-lv
+css	src/DockerApp/Assets/app.css	.dk-mm
+css	src/DockerApp/Assets/app.css	.dk-mm b
+css	src/DockerApp/Assets/app.css	.dk-pad
+css	src/DockerApp/Assets/app.css	.dk-pad > form .form-actions
+css	src/DockerApp/Assets/app.css	.dk-search
+css	src/DockerApp/Assets/app.css	.dk-search
+css	src/DockerApp/Assets/app.css	.dk-search .input
+css	src/DockerApp/Assets/app.css	.dk-sp
+css	src/DockerApp/Assets/app.css	.dk-sp
+css	src/DockerApp/Assets/app.css	.dk-sp .s0
+css	src/DockerApp/Assets/app.css	.dk-sp .s1
+css	src/DockerApp/Assets/app.css	.dk-sp .s10
+css	src/DockerApp/Assets/app.css	.dk-sp .s11
+css	src/DockerApp/Assets/app.css	.dk-sp .s12
+css	src/DockerApp/Assets/app.css	.dk-sp .s13
+css	src/DockerApp/Assets/app.css	.dk-sp .s14
+css	src/DockerApp/Assets/app.css	.dk-sp .s15
+css	src/DockerApp/Assets/app.css	.dk-sp .s16
+css	src/DockerApp/Assets/app.css	.dk-sp .s17
+css	src/DockerApp/Assets/app.css	.dk-sp .s18
+css	src/DockerApp/Assets/app.css	.dk-sp .s19
+css	src/DockerApp/Assets/app.css	.dk-sp .s2
+css	src/DockerApp/Assets/app.css	.dk-sp .s20
+css	src/DockerApp/Assets/app.css	.dk-sp .s3
+css	src/DockerApp/Assets/app.css	.dk-sp .s4
+css	src/DockerApp/Assets/app.css	.dk-sp .s5
+css	src/DockerApp/Assets/app.css	.dk-sp .s6
+css	src/DockerApp/Assets/app.css	.dk-sp .s7
+css	src/DockerApp/Assets/app.css	.dk-sp .s8
+css	src/DockerApp/Assets/app.css	.dk-sp .s9
+css	src/DockerApp/Assets/app.css	.dk-sp i
+css	src/DockerApp/Assets/app.css	.dk-strip
+css	src/DockerApp/Assets/app.css	.dk-strip .k
+css	src/DockerApp/Assets/app.css	.dk-strip .v
+css	src/DockerApp/Assets/app.css	.dk-strip .v .u
+css	src/DockerApp/Assets/app.css	.dk-strip .v.d
+css	src/DockerApp/Assets/app.css	.dk-strip > div
+css	src/DockerApp/Assets/app.css	.dk-strip > div
+css	src/DockerApp/Assets/app.css	.dk-strip > div.dk-d
+css	src/DockerApp/Assets/app.css	.dk-sum
+css	src/DockerApp/Assets/app.css	.dk-svc + .dk-svc
+css	src/DockerApp/Assets/app.css	.dk-up
+css	src/DockerApp/Assets/app.css	.dk-up .icon
+css	src/DockerApp/Assets/app.css	.dk-who
+css	src/DockerApp/Assets/app.css	.dk-who .icon
+css	src/DockerApp/Assets/app.css	.exc-find
+css	src/DockerApp/Assets/app.css	.exc-find .t
+css	src/DockerApp/Assets/app.css	.live-changed
+css	src/DockerApp/Assets/app.css	.live-changed a
+css	src/DockerApp/Assets/app.css	.live-changed.on
+css	src/DockerApp/Assets/app.css	.m2
+css	src/DockerApp/Assets/app.css	.m2, .m2-b, .m2-x
+css	src/DockerApp/Assets/app.css	.m2-b
+css	src/DockerApp/Assets/app.css	.m2-t
+css	src/DockerApp/Assets/app.css	.m2-t
+css	src/DockerApp/Assets/app.css	.m2-x
+css	src/DockerApp/Assets/app.css	.mini-list
+css	src/DockerApp/Assets/app.css	.mini-list .d .icon
+css	src/DockerApp/Assets/app.css	.mini-list .icon
+css	src/DockerApp/Assets/app.css	.mini-list .w .icon
+css	src/DockerApp/Assets/app.css	.mini-list a
+css	src/DockerApp/Assets/app.css	.mini-list a:hover
+css	src/DockerApp/Assets/app.css	.mini-list li
+css	src/DockerApp/Assets/app.css	.mini-list li:nth-child(even)
+css	src/DockerApp/Assets/app.css	.ml-brief .btn
+css	src/DockerApp/Assets/app.css	.ml-brief .t
+css	src/DockerApp/Assets/app.css	.ml-brief .t .who
+css	src/DockerApp/Assets/app.css	.ml-brief .t span
+css	src/DockerApp/Assets/app.css	.ml-brief li
+css	src/DockerApp/Assets/app.css	.ml-exc .t
+css	src/DockerApp/Assets/app.css	.ml-exc li
+css	src/DockerApp/Assets/app.css	.ml-find .t
+css	src/DockerApp/Assets/app.css	.ml-find li
+css	src/DockerApp/Assets/app.css	.ml-need .t
+css	src/DockerApp/Assets/app.css	.ml-need .t span
+css	src/DockerApp/Assets/app.css	.ml-need li
+css	src/DockerApp/Assets/app.css	.ml-recent .what
+css	src/DockerApp/Assets/app.css	.ml-top b, .ml-recent .when
+css	src/DockerApp/Assets/app.css	.ml-top li, .ml-recent li
+css	src/DockerApp/Assets/app.css	.mono
+css	src/DockerApp/Assets/app.css	.panel > .dk-bad, .panel > .quiet
+css	src/DockerApp/Assets/app.css	.panel > .dk-code-ro
+css	src/DockerApp/Assets/app.css	.panel > .field-hint
+css	src/DockerApp/Assets/app.css	.panel > .quiet
+css	src/DockerApp/Assets/app.css	.pill .tab
+css	src/DockerApp/Assets/app.css	.pill .tab > span:last-child
+css	src/DockerApp/Assets/app.css	.pill .tab-pill
+css	src/DockerApp/Assets/app.css	.pill-act
+css	src/DockerApp/Assets/app.css	.pill-act .btn
+css	src/DockerApp/Assets/app.css	.pill:not(:has(.pill-act))
+css	src/DockerApp/Assets/app.css	.rm
+css	src/DockerApp/Assets/app.css	.row:has(> .t-check[name="g"]) .rn
+css	src/DockerApp/Assets/app.css	.row:has(> .t-check[name="g"]) > b
+css	src/DockerApp/Assets/app.css	.sch-sub
+css	src/DockerApp/Assets/app.css	.sch-why
+css	src/DockerApp/Assets/app.css	.shell
+css	src/DockerApp/Assets/app.css	.shell .btn
+css	src/DockerApp/Assets/app.css	.shell .btn .icon
+css	src/DockerApp/Assets/app.css	.shell .btn.icon-only
+css	src/DockerApp/Assets/app.css	.shell .btn.icon-only .icon
+css	src/DockerApp/Assets/app.css	.shell .card, .shell .card.pad
+css	src/DockerApp/Assets/app.css	.shell .chip
+css	src/DockerApp/Assets/app.css	.shell .chips
+css	src/DockerApp/Assets/app.css	.shell .ct
+css	src/DockerApp/Assets/app.css	.shell .dash
+css	src/DockerApp/Assets/app.css	.shell .dash-low
+css	src/DockerApp/Assets/app.css	.shell .dk-bar
+css	src/DockerApp/Assets/app.css	.shell .dk-grid
+css	src/DockerApp/Assets/app.css	.shell .dk-grid > .stack
+css	src/DockerApp/Assets/app.css	.shell .dk-log
+css	src/DockerApp/Assets/app.css	.shell .dk-search
+css	src/DockerApp/Assets/app.css	.shell .dk-search .input
+css	src/DockerApp/Assets/app.css	.shell .input, .shell .select, .shell b-dropdown .dd-button
+css	src/DockerApp/Assets/app.css	.shell .kv
+css	src/DockerApp/Assets/app.css	.shell .kv .k
+css	src/DockerApp/Assets/app.css	.shell .kv:nth-of-type(even)
+css	src/DockerApp/Assets/app.css	.shell .meter
+css	src/DockerApp/Assets/app.css	.shell .mini-list li
+css	src/DockerApp/Assets/app.css	.shell .nav
+css	src/DockerApp/Assets/app.css	.shell .nav-item
+css	src/DockerApp/Assets/app.css	.shell .nav-item .icon
+css	src/DockerApp/Assets/app.css	.shell .notice
+css	src/DockerApp/Assets/app.css	.shell .notice .icon
+css	src/DockerApp/Assets/app.css	.shell .page-head
+css	src/DockerApp/Assets/app.css	.shell .page-head-text
+css	src/DockerApp/Assets/app.css	.shell .page-sub
+css	src/DockerApp/Assets/app.css	.shell .page-title
+css	src/DockerApp/Assets/app.css	.shell .page.stack
+css	src/DockerApp/Assets/app.css	.shell .person
+css	src/DockerApp/Assets/app.css	.shell .person .avatar
+css	src/DockerApp/Assets/app.css	.shell .search .icon
+css	src/DockerApp/Assets/app.css	.shell .side
+css	src/DockerApp/Assets/app.css	.shell .side .brand
+css	src/DockerApp/Assets/app.css	.shell .side .brand .btile
+css	src/DockerApp/Assets/app.css	.shell .side .brand .btile .icon
+css	src/DockerApp/Assets/app.css	.shell .tabbar
+css	src/DockerApp/Assets/app.css	.shell .tabbar-item
+css	src/DockerApp/Assets/app.css	.shell .tabbar-item:hover
+css	src/DockerApp/Assets/app.css	.shell .tabbar-item[aria-current="page"]
+css	src/DockerApp/Assets/app.css	.shell .table-wrap
+css	src/DockerApp/Assets/app.css	.shell .table.dense
+css	src/DockerApp/Assets/app.css	.shell .table.dense .btn.sm.icon-only
+css	src/DockerApp/Assets/app.css	.shell .table.dense .btn.sm.icon-only .icon
+css	src/DockerApp/Assets/app.css	.shell .table.dense :is(th, td):first-child
+css	src/DockerApp/Assets/app.css	.shell .table.dense :is(th, td):last-child
+css	src/DockerApp/Assets/app.css	.shell .table.dense td
+css	src/DockerApp/Assets/app.css	.shell .table.dense th
+css	src/DockerApp/Assets/app.css	.shell .table.dense th.dk-x, .shell .table.dense td.dk-x
+css	src/DockerApp/Assets/app.css	.shell .table.dense th.num
+css	src/DockerApp/Assets/app.css	.shell :is(.card, .panel)
+css	src/DockerApp/Assets/app.css	.shell :is(.card, .panel):hover
+css	src/DockerApp/Assets/app.css	.shell :is(.dash-two, .dash-three)
+css	src/DockerApp/Assets/app.css	.shell-main
+css	src/DockerApp/Assets/app.css	.shell-main .sheet.as-page.size-s
+css	src/DockerApp/Assets/app.css	.shell-main .sheet.as-page.size-s .sheet-foot
+css	src/DockerApp/Assets/app.css	.shell-main:has(.sheet.as-page.size-s)
+css	src/DockerApp/Assets/app.css	.side-panel-foot .cluster.between
+css	src/DockerApp/Assets/app.css	.stk
+css	src/DockerApp/Assets/app.css	.stk
+css	src/DockerApp/Assets/app.css	.stk
+css	src/DockerApp/Assets/app.css	.stk .c-health, .stk .c-net, .stk .c-ports
+css	src/DockerApp/Assets/app.css	.stk .c-img, .stk .c-up
+css	src/DockerApp/Assets/app.css	.stk .c-name a
+css	src/DockerApp/Assets/app.css	.stk .c-name a:hover
+css	src/DockerApp/Assets/app.css	.stk .mut, .stk-card .mut
+css	src/DockerApp/Assets/app.css	.stk .num
+css	src/DockerApp/Assets/app.css	.stk-acts
+css	src/DockerApp/Assets/app.css	.stk-acts .ab
+css	src/DockerApp/Assets/app.css	.stk-acts .row-more
+css	src/DockerApp/Assets/app.css	.stk-acts .row-more .menu-wrap > summary
+css	src/DockerApp/Assets/app.css	.stk-acts .row-more .menu-wrap > summary:hover
+css	src/DockerApp/Assets/app.css	.stk-acts > *
+css	src/DockerApp/Assets/app.css	.stk-acts > .q-more, .stk-row.s:not(.stopped) .stk-acts > .q-run, .stk-row.s.stopped .stk-acts > .q-stopped, .stk-row.k .stk-acts > .q-logs
+css	src/DockerApp/Assets/app.css	.stk-bar
+css	src/DockerApp/Assets/app.css	.stk-bar.w0
+css	src/DockerApp/Assets/app.css	.stk-bar.w1
+css	src/DockerApp/Assets/app.css	.stk-bar.w10
+css	src/DockerApp/Assets/app.css	.stk-bar.w11
+css	src/DockerApp/Assets/app.css	.stk-bar.w12
+css	src/DockerApp/Assets/app.css	.stk-bar.w13
+css	src/DockerApp/Assets/app.css	.stk-bar.w14
+css	src/DockerApp/Assets/app.css	.stk-bar.w15
+css	src/DockerApp/Assets/app.css	.stk-bar.w16
+css	src/DockerApp/Assets/app.css	.stk-bar.w17
+css	src/DockerApp/Assets/app.css	.stk-bar.w18
+css	src/DockerApp/Assets/app.css	.stk-bar.w19
+css	src/DockerApp/Assets/app.css	.stk-bar.w2
+css	src/DockerApp/Assets/app.css	.stk-bar.w20
+css	src/DockerApp/Assets/app.css	.stk-bar.w3
+css	src/DockerApp/Assets/app.css	.stk-bar.w4
+css	src/DockerApp/Assets/app.css	.stk-bar.w5
+css	src/DockerApp/Assets/app.css	.stk-bar.w6
+css	src/DockerApp/Assets/app.css	.stk-bar.w7
+css	src/DockerApp/Assets/app.css	.stk-bar.w8
+css	src/DockerApp/Assets/app.css	.stk-bar.w9
+css	src/DockerApp/Assets/app.css	.stk-bar::after
+css	src/DockerApp/Assets/app.css	.stk-card
+css	src/DockerApp/Assets/app.css	.stk-card
+css	src/DockerApp/Assets/app.css	.stk-chev
+css	src/DockerApp/Assets/app.css	.stk-chev .icon
+css	src/DockerApp/Assets/app.css	.stk-chip
+css	src/DockerApp/Assets/app.css	.stk-chip
+css	src/DockerApp/Assets/app.css	.stk-chip .stk-tag
+css	src/DockerApp/Assets/app.css	.stk-chip.on
+css	src/DockerApp/Assets/app.css	.stk-chips
+css	src/DockerApp/Assets/app.css	.stk-chips
+css	src/DockerApp/Assets/app.css	.stk-chips .stk-group-p
+css	src/DockerApp/Assets/app.css	.stk-chips .stk-group-p
+css	src/DockerApp/Assets/app.css	.stk-chips .vs
+css	src/DockerApp/Assets/app.css	.stk-count
+css	src/DockerApp/Assets/app.css	.stk-extra, .stk-none
+css	src/DockerApp/Assets/app.css	.stk-f
+css	src/DockerApp/Assets/app.css	.stk-facts
+css	src/DockerApp/Assets/app.css	.stk-facts > div
+css	src/DockerApp/Assets/app.css	.stk-facts > div:last-child
+css	src/DockerApp/Assets/app.css	.stk-facts dd
+css	src/DockerApp/Assets/app.css	.stk-facts dt
+css	src/DockerApp/Assets/app.css	.stk-find-btn
+css	src/DockerApp/Assets/app.css	.stk-foot
+css	src/DockerApp/Assets/app.css	.stk-foot .links
+css	src/DockerApp/Assets/app.css	.stk-foot .links a
+css	src/DockerApp/Assets/app.css	.stk-foot .sep
+css	src/DockerApp/Assets/app.css	.stk-foot .stk-ff
+css	src/DockerApp/Assets/app.css	.stk-foot-line
+css	src/DockerApp/Assets/app.css	.stk-foot-line .muted
+css	src/DockerApp/Assets/app.css	.stk-foot-line p
+css	src/DockerApp/Assets/app.css	.stk-group
+css	src/DockerApp/Assets/app.css	.stk-group a
+css	src/DockerApp/Assets/app.css	.stk-group a.on
+css	src/DockerApp/Assets/app.css	.stk-group-p
+css	src/DockerApp/Assets/app.css	.stk-grp
+css	src/DockerApp/Assets/app.css	.stk-grp .n
+css	src/DockerApp/Assets/app.css	.stk-grp .stk-tag
+css	src/DockerApp/Assets/app.css	.stk-h1
+css	src/DockerApp/Assets/app.css	.stk-ha
+css	src/DockerApp/Assets/app.css	.stk-ha .icon
+css	src/DockerApp/Assets/app.css	.stk-ha[aria-disabled="true"], .stk-ha.off
+css	src/DockerApp/Assets/app.css	.stk-head
+css	src/DockerApp/Assets/app.css	.stk-head .c-act
+css	src/DockerApp/Assets/app.css	.stk-head, .stk-foot
+css	src/DockerApp/Assets/app.css	.stk-head, .stk-row
+css	src/DockerApp/Assets/app.css	.stk-kids
+css	src/DockerApp/Assets/app.css	.stk-nm
+css	src/DockerApp/Assets/app.css	.stk-nm, .stk-row.k .stk-nm
+css	src/DockerApp/Assets/app.css	.stk-ov-facts
+css	src/DockerApp/Assets/app.css	.stk-ov-facts .stk-facts
+css	src/DockerApp/Assets/app.css	.stk-pa
+css	src/DockerApp/Assets/app.css	.stk-pa .icon
+css	src/DockerApp/Assets/app.css	.stk-pa, .stk-chips a, .stk-group a, .stk-chip, .stk-acts a
+css	src/DockerApp/Assets/app.css	.stk-pa-row
+css	src/DockerApp/Assets/app.css	.stk-pa-row form
+css	src/DockerApp/Assets/app.css	.stk-pa.off
+css	src/DockerApp/Assets/app.css	.stk-pacts
+css	src/DockerApp/Assets/app.css	.stk-pacts .stk-f
+css	src/DockerApp/Assets/app.css	.stk-pacts, .stk-row .c-line
+css	src/DockerApp/Assets/app.css	.stk-ph
+css	src/DockerApp/Assets/app.css	.stk-port
+css	src/DockerApp/Assets/app.css	.stk-ports
+css	src/DockerApp/Assets/app.css	.stk-pt
+css	src/DockerApp/Assets/app.css	.stk-pt .dot
+css	src/DockerApp/Assets/app.css	.stk-pt .dot.bad
+css	src/DockerApp/Assets/app.css	.stk-pt .dot.ok
+css	src/DockerApp/Assets/app.css	.stk-pt .dot.warn
+css	src/DockerApp/Assets/app.css	.stk-pt .mut
+css	src/DockerApp/Assets/app.css	.stk-pt .st
+css	src/DockerApp/Assets/app.css	.stk-pt .st.bad
+css	src/DockerApp/Assets/app.css	.stk-pt .st.ok
+css	src/DockerApp/Assets/app.css	.stk-pt .st.warn
+css	src/DockerApp/Assets/app.css	.stk-qa
+css	src/DockerApp/Assets/app.css	.stk-qa
+css	src/DockerApp/Assets/app.css	.stk-qa .btn
+css	src/DockerApp/Assets/app.css	.stk-row
+css	src/DockerApp/Assets/app.css	.stk-row .c-act
+css	src/DockerApp/Assets/app.css	.stk-row .c-act
+css	src/DockerApp/Assets/app.css	.stk-row .c-cpu
+css	src/DockerApp/Assets/app.css	.stk-row .c-img, .stk-row .c-state, .stk-row .c-health, .stk-row .c-up, .stk-row .c-cpu, .stk-row .c-mem, .stk-row .c-net, .stk-row .c-ports
+css	src/DockerApp/Assets/app.css	.stk-row .c-line
+css	src/DockerApp/Assets/app.css	.stk-row .c-line
+css	src/DockerApp/Assets/app.css	.stk-row .c-line .st
+css	src/DockerApp/Assets/app.css	.stk-row .c-line.l3
+css	src/DockerApp/Assets/app.css	.stk-row .c-name
+css	src/DockerApp/Assets/app.css	.stk-row .c-name > .stk-tag
+css	src/DockerApp/Assets/app.css	.stk-row .dot
+css	src/DockerApp/Assets/app.css	.stk-row .dot.bad
+css	src/DockerApp/Assets/app.css	.stk-row .dot.ok
+css	src/DockerApp/Assets/app.css	.stk-row .dot.warn
+css	src/DockerApp/Assets/app.css	.stk-row .kimg
+css	src/DockerApp/Assets/app.css	.stk-row .kimg
+css	src/DockerApp/Assets/app.css	.stk-row .st
+css	src/DockerApp/Assets/app.css	.stk-row .st.bad
+css	src/DockerApp/Assets/app.css	.stk-row .st.neu
+css	src/DockerApp/Assets/app.css	.stk-row .st.ok
+css	src/DockerApp/Assets/app.css	.stk-row .st.warn
+css	src/DockerApp/Assets/app.css	.stk-row .stk-chev
+css	src/DockerApp/Assets/app.css	.stk-row .stk-chev .icon
+css	src/DockerApp/Assets/app.css	.stk-row > *
+css	src/DockerApp/Assets/app.css	.stk-row, .stk-row.k
+css	src/DockerApp/Assets/app.css	.stk-row.k
+css	src/DockerApp/Assets/app.css	.stk-row.k
+css	src/DockerApp/Assets/app.css	.stk-row.k .stk-nm
+css	src/DockerApp/Assets/app.css	.stk-row.k > .c-name
+css	src/DockerApp/Assets/app.css	.stk-row.k > .dot
+css	src/DockerApp/Assets/app.css	.stk-row.s
+css	src/DockerApp/Assets/app.css	.stk-row.s > .c-name
+css	src/DockerApp/Assets/app.css	.stk-row.s > .c-name, .stk-row.k > .c-name
+css	src/DockerApp/Assets/app.css	.stk-row.s > .dot
+css	src/DockerApp/Assets/app.css	.stk-row.s > .dot, .stk-row.k > .dot
+css	src/DockerApp/Assets/app.css	.stk-row.s:hover
+css	src/DockerApp/Assets/app.css	.stk-s.open > .stk-kids
+css	src/DockerApp/Assets/app.css	.stk-s.open > .stk-row .stk-chev .icon
+css	src/DockerApp/Assets/app.css	.stk-s.open > .stk-row .stk-chev .icon
+css	src/DockerApp/Assets/app.css	.stk-s.open > .stk-row.s
+css	src/DockerApp/Assets/app.css	.stk-s.open > .stk-row.s .stk-nm
+css	src/DockerApp/Assets/app.css	.stk-strip
+css	src/DockerApp/Assets/app.css	.stk-strip
+css	src/DockerApp/Assets/app.css	.stk-strip > span
+css	src/DockerApp/Assets/app.css	.stk-strip b
+css	src/DockerApp/Assets/app.css	.stk-strip b
+css	src/DockerApp/Assets/app.css	.stk-strip b.bad
+css	src/DockerApp/Assets/app.css	.stk-strip b.warn
+css	src/DockerApp/Assets/app.css	.stk-tabs
+css	src/DockerApp/Assets/app.css	.stk-tabs
+css	src/DockerApp/Assets/app.css	.stk-tabs a
+css	src/DockerApp/Assets/app.css	.stk-tabs a
+css	src/DockerApp/Assets/app.css	.stk-tabs a.on
+css	src/DockerApp/Assets/app.css	.stk-tag
+css	src/DockerApp/Assets/app.css	.stk-top
+css	src/DockerApp/Assets/app.css	.stk-top
+css	src/DockerApp/Assets/app.css	.stk-top .btn
+css	src/DockerApp/Assets/app.css	.stk-top .grow
+css	src/DockerApp/Assets/app.css	.stk-top .list-bar
+css	src/DockerApp/Assets/app.css	.stk-top .list-bar
+css	src/DockerApp/Assets/app.css	.stk-top .list-bar-search
+css	src/DockerApp/Assets/app.css	.stk-top .stk-group:not(.stk-group-p)
+css	src/DockerApp/Assets/app.css	.stk-top > .btn
+css	src/DockerApp/Assets/app.css	.stk-top-acts
+css	src/DockerApp/Assets/app.css	.stk-top-acts
+css	src/DockerApp/Assets/app.css	.stk-top.js .stk-find-btn
+css	src/DockerApp/Assets/app.css	.stk-top.js:not(.find-open) .list-bar
+css	src/DockerApp/Assets/app.css	.stk-up.hi .ab
+css	src/DockerApp/Assets/app.css	.t-explorer .table-foot-row
+css	src/DockerApp/Assets/app.css	.t-explorer .table-foot-row > :first-child
+css	src/DockerApp/Assets/app.css	.t-explorer .table-foot-row > p.muted
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers"] .table.rich th.c-title
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers"] .table.rich th.c-title + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers"] .table.rich th.c-title + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .badge.fixed
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .cl-img
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .cl-more
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .t-acts > .cl-sheet
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .t-acts > :not(.cl-sheet)
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table-wrap
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td)
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-act
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-act
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-act
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-title
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-title
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td).c-title
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich :is(th, td):is(.c-title, .c-act)
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich th.r .t-sort
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich th.r .t-sort .icon
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich.rich :is(th, td).c-act
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(1)
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(11)
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(12)
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(13)
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(2)
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(3), .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(4)
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(5)
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(6)
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(7)
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(8)
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(9), .t-explorer[data-key="containers-list"] .table.rich.rich th:nth-child(10)
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] [data-live="net"], .t-explorer[data-key="containers-list"] [data-live="disk"]
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] td.c-title a
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] td:nth-child(13) a
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="databases"] .table.rich th.c-title
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="databases"] .table.rich th.c-title + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="databases"] .table.rich th.c-title + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="databases"] .table.rich th.c-title + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="databases"] .table.rich th.c-title + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="history"] .table.rich th.c-title
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="history"] .table.rich th.c-title + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="history"] .table.rich th.c-title + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="history"] .table.rich th.c-title + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="history"] .table.rich th.c-title + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="history"] .table.rich th.c-title + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="images"] .table.rich th.c-title
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="images"] .table.rich th.c-title + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="images"] .table.rich th.c-title + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="images"] .table.rich th.c-title + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="images"] .table.rich th.c-title + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="images"] .table.rich th.c-title + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="images"] .table.rich th.c-title + th + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="networks"] .table.rich th.c-title
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="networks"] .table.rich th.c-title + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="networks"] .table.rich th.c-title + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .sch-sub
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .sch-sub::before
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .table.rich td
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .table.rich th.c-title
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .table.rich th.c-title + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-containers"] .table.rich th.c-title
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-volumes"] .table.rich th.c-title
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-volumes"] .table.rich th.c-title + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-volumes"] .table.rich th.c-title + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-volumes"] .table.rich th.c-title + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stacks"] .table.rich th.c-title
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stacks"] .table.rich th.c-title + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates"] .table.rich th.c-title
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates"] .table.rich th.c-title + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates"] .table.rich th.c-title + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates"] .table.rich th.c-title + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates"] .table.rich th.c-title + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates"] .table.rich th.c-title + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates-done"] .table.rich th.c-title
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates-done"] .table.rich th.c-title + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates-done"] .table.rich th.c-title + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates-done"] .table.rich th.c-title + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates-done"] .table.rich th.c-title + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="versions"] .table.rich th.c-title
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="versions"] .table.rich th.c-title + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="versions"] .table.rich th.c-title + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="versions"] .table.rich th.c-title + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="versions"] .table.rich th.c-title + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="versions"] .table.rich th.c-title + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="volumes"] .table.rich th.c-title
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="volumes"] .table.rich th.c-title + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th + th + th + th
+css	src/DockerApp/Assets/app.css	.table-panel > .muted
+css	src/DockerApp/Assets/app.css	.table.dense
+css	src/DockerApp/Assets/app.css	.table.dense .btn.sm
+css	src/DockerApp/Assets/app.css	.table.dense .btn.sm.icon-only
+css	src/DockerApp/Assets/app.css	.table.dense .c-act
+css	src/DockerApp/Assets/app.css	.table.dense .c-name a
+css	src/DockerApp/Assets/app.css	.table.dense .c-name a:hover
+css	src/DockerApp/Assets/app.css	.table.dense .dk-x
+css	src/DockerApp/Assets/app.css	.table.dense :is(th, td):first-child
+css	src/DockerApp/Assets/app.css	.table.dense :is(th, td):last-child
+css	src/DockerApp/Assets/app.css	.table.dense tbody tr:hover > td
+css	src/DockerApp/Assets/app.css	.table.dense tbody tr:nth-child(even) > td
+css	src/DockerApp/Assets/app.css	.table.dense td
+css	src/DockerApp/Assets/app.css	.table.dense th
+css	src/DockerApp/Assets/app.css	.table.dense th.num, .table.dense td.num
+css	src/DockerApp/Assets/app.css	.table.dense.cards td.m-hide, .table.dense.cards th.m-hide
+css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards tbody tr:nth-child(even)
+css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards tbody tr:nth-child(even) > td
+css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td.c-name
+css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td.c-name .m-orig
+css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td.c-name > .m-orig
+css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td.c-name > a
+css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td.c-name > a > b
+css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td.c-name > a::after
+css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td.c-name::before
+css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td.c-name:has(> a)
+css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td.c-name:has(> a)::after
+css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td:not(.c-name)
+css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards thead
+css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards tr
+css	src/DockerApp/Assets/app.css	.tg-app
+css	src/DockerApp/Assets/app.css	.tg-core
+css	src/DockerApp/Assets/app.css	.tg-foreign
+css	src/DockerApp/Assets/app.css	.tg-update
+css	src/DockerApp/Assets/app.css	.trio.n5
+css	src/DockerApp/Assets/app.css	.trio.n5
+css	src/DockerApp/Assets/app.css	@container stk (max-width: 1099px)
+css	src/DockerApp/Assets/app.css	@container stk (max-width: 859px)
+css	src/DockerApp/Assets/app.css	@container t-table (max-width: 639px)
+css	src/DockerApp/Assets/app.css	@container t-table (min-width: 640px)
+css	src/DockerApp/Assets/app.css	@media (max-width: 1023px)
+css	src/DockerApp/Assets/app.css	@media (max-width: 599px)
+css	src/DockerApp/Assets/app.css	@media (max-width: 599px)
+css	src/DockerApp/Assets/app.css	@media (max-width: 599px)
+css	src/DockerApp/Assets/app.css	@media (max-width: 599px)
+css	src/DockerApp/Assets/app.css	@media (max-width: 599px)
+css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
+css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
+css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
+css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
+css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
+css	src/DockerApp/Assets/app.css	@media (max-width: 899px)
+css	src/DockerApp/Assets/app.css	@media (max-width: 899px)
+css	src/DockerApp/Assets/app.css	@media (max-width: 899px)
+css	src/DockerApp/Assets/app.css	@media (min-width: 1024px)
+css	src/DockerApp/Assets/app.css	@media (min-width: 1024px)
+css	src/DockerApp/Assets/app.css	@media (min-width: 640px)
+css	src/DockerApp/Assets/app.css	@media (min-width: 900px)
+css	src/DockerApp/Assets/app.css	@media (min-width: 900px)
+css	src/DockerApp/Assets/app.css	@media (min-width: 900px)
+css	src/DockerApp/Assets/app.css	@media (min-width: 900px)
+css	src/DockerApp/Assets/app.css	@media (min-width: 900px)
+css	src/DockerApp/Assets/app.css	b-dropdown.dd
+css	src/DockerApp/Assets/app.css	b-dropdown.dd
+css	src/DockerApp/Assets/app.css	body:has(.sheet.as-page.size-s) .shell-main
+css	src/DockerApp/Assets/app.css	body:has(.stk-qa) .action-bar.action-pill
+css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term
+css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-bar
+css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-cursor
+css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-input
+css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-pre
+css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-probe
+css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-screen
+css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-screen
+css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-screen:focus-within
+css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-screen:focus-within .dk-term-cursor
+css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-screen:focus-within .dk-term-cursor
+css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-state
+css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term[hidden]
+css	src/DockerApp/Pages/Terminal/TerminalPage.css	50%
+css	src/DockerApp/Pages/Terminal/TerminalPage.css	@keyframes dk-term-blink
+css	src/DockerApp/Pages/Terminal/TerminalPage.css	@media (max-width: 599px)
+css	src/DockerApp/Pages/Terminal/TerminalPage.css	@media (prefers-reduced-motion: no-preference)

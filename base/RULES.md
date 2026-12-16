@@ -166,6 +166,7 @@ Long texts: `docs/history/RULES-2.0.1-dev.46.md` (older: `RULES-2.0.1-dev.6.md`)
 - **KIT-04 (GUIDE)** An app's icon on the desk is one kit symbol (`AppEntry.Symbol`) in the theme's tint, never a foreign picture.
 - **KIT-05 (GUIDE)** A list entry's state (active, attention, blocked, hidden, waiting) is a `StateTag`: soft tag with icon, never colour alone.
 - **KIT-06 (GUIDE)** Tags, chips, badges and pills keep a gap of at least 3 px to text and other parts (`h.Gap()`).
+- **KIT-07 (MUST)** No selector of the kit is redefined in the same context (the count in `tests/Base.Tests/css-overrides.txt` only goes down: change the one rule at its place); an app's CSS sets only its tokens on `:root` (colours and logo); an app uses no free class beyond the layout helpers (`stack`, `cluster`, `line`, `between`, `end`, `center`, `grow`, `page`, `narrow`, `columns`, `section-title`); today's hits stand on `scripts/ui-allow.txt`, a list that only shrinks; a missing part or variant is built in base on its own branch (CODE-07). *Why:* overrides kept breaking pages (the owner's decision of 16 December). *Test:* `CssOverrideTests.The_kit_gains_no_redefined_selector_and_the_count_only_falls` and the `check.sh` steps "ui guard" (`tools/ui-guard.sh`, `scripts/test-ui-guard.sh`) and "test count" (`tools/test-count.sh`: fewer tests than the target branch fail)
 
 ## TEST: tests and checking
 

@@ -15,7 +15,7 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
     private static readonly Error LoginFailed = new(ErrorKind.Unauthorized, "auth.failed", "Sign-in failed. Check your entries.");
     /// <summary>The pending second step is missing, ran out, was used, had its tries used or belongs to another address: the person begins again (the page leads to the first step).</summary>
     public static readonly Error StepGone = new(ErrorKind.Unauthorized, "auth.step_gone", "The sign-in took too long or was interrupted. Please start again.");
-    private static readonly Error SetupDone = Error.Conflict("setup.done", "The setup is already finished.");
+    internal static readonly Error SetupDone = Error.Conflict("setup.done", "The setup is already finished.");
     private static readonly Error BadInput = Error.Invalid("input", "The input is not valid.");
     private static readonly Error WrongCode = new(ErrorKind.Unauthorized, "totp.wrong", "The code is not right. Check the entry in the app and the clock of the phone; a code works once.");
     private static readonly Error TotpExpired = Error.Invalid("totp.expired", "The new key has expired. Please start again.");
@@ -23,7 +23,7 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
     private static readonly Error EmergencyClosed = Error.NotFound("emergency.closed", "The emergency access is not open.");
     private static readonly Error WrongEmergencyCode = new(ErrorKind.Forbidden, "emergency.code", "The emergency code is not right. It stands in the log of the server.", new Dictionary<string, string> { ["code"] = "emergency.code" });
 
-    private static readonly Error WrongSetupCode = new(ErrorKind.Forbidden, "setup.code", "The setup code is not right. It stands in the server log.", new Dictionary<string, string> { ["code"] = "setup.code" });
+    internal static readonly Error WrongSetupCode = new(ErrorKind.Forbidden, "setup.code", "The setup code is not right. It stands in the server log.", new Dictionary<string, string> { ["code"] = "setup.code" });
 
     private static Error Field(string field, string code, string message) =>
         new(ErrorKind.Invalid, code, message, new Dictionary<string, string> { [field] = code });
@@ -122,7 +122,7 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         return setupCode;
     }
 
-    private static string LimitKey(bool emergencyAccess, string ip) => (emergencyAccess ? "emergency:" : "setup:") + ip;
+    internal static string LimitKey(bool emergencyAccess, string ip) => (emergencyAccess ? "emergency:" : "setup:") + ip;
 
     /// <summary>A person who began the setup (or the emergency access) and did not finish: active, no authenticator confirmed, not of the hub. The one kind of row a new try replaces.</summary>
     private static bool IsUnfinishedTry(UserRow row) => row.State == PersonState.Active && !row.TotpConfirmed && !row.Outside && !row.Imported && !row.NoTotp;

@@ -8,7 +8,8 @@ using Microsoft.Extensions.Logging;
 namespace Base.Web.Notifications;
 
 /// <summary>A notification was stored for a person: the row as it is, and the number of unread ones the person has now. What a <see cref="INotificationSink"/> is told.</summary>
-public sealed record NotificationSent(Guid Person, NotificationRow Row, int Unread);
+/// <param name="HeldUntil">Set while the person's quiet hours hold the push back (decision 783): the end of the window. A sink that reaches the person's phone or mail waits (the summary of the window's end tells them); the bell has the row already.</param>
+public sealed record NotificationSent(Guid Person, NotificationRow Row, int Unread, DateTimeOffset? HeldUntil = null);
 
 /// <summary>
 /// The seam for what happens beside the bell when a notification is stored (decision 399): the host registers one with <c>services.AddSingleton&lt;INotificationSink, MySink&gt;()</c> and <see cref="Notifier"/> tells it after the commit, in the order of
@@ -22,10 +23,10 @@ public interface INotificationSink
 /// <summary>
 /// What an app's code calls to tell a person something (decision 399, SHELL-05, GUIDE "Sending a notification"): <see cref="SendAsync"/> checks the draft (<see cref="NotificationRules"/>; a wrong call is an <see cref="ArgumentException"/> at the line
 /// that made it, nothing odd is ever stored), stores it for the person in a short transaction of its own with the cap and the replacement of a keyed one, then tells the live channel of that person (the bell and the toast of every page they have open)
-/// and every <see cref="INotificationSink"/>. It is a logic class, not a door: nothing outside the server's own code can call it, so a person can never be sent a notification by another person's request. Call it AFTER the write it tells about has committed
+/// and every <see cref="INotificationSink"/> (told with <see cref="NotificationSent.HeldUntil"/> while the person's quiet hours hold the push back, decision 783). It is a logic class, not a door: nothing outside the server's own code can call it, so a person can never be sent a notification by another person's request. Call it AFTER the write it tells about has committed
 /// (a page's service has returned, a worker's job is done), never inside that write's transaction. In this process only, like the live channel.
 /// </summary>
-public sealed class Notifier(DataSources data, AppId app, LiveHub live, IEnumerable<INotificationSink> sinks, TimeProvider time, ILogger<Notifier> log)
+public sealed class Notifier(DataSources data, AppId app, LiveHub live, IEnumerable<INotificationSink> sinks, TimeProvider time, ILogger<Notifier> log, QuietHoursReader quiet)
 {
     /// <summary>The topic of a person's notifications on the live channel; the stream <c>/api/live/notifications</c> of the base is subscribed to it.</summary>
     public static string Topic(Guid person) => "notify:" + person.ToString("N");
@@ -39,13 +40,23 @@ public sealed class Notifier(DataSources data, AppId app, LiveHub live, IEnumera
         if (NotificationRules.Problem(draft) is { } problem) throw new ArgumentException(problem, nameof(draft));
         long id;
         int unread;
+        DateTimeOffset? heldUntil;
         await using (var tx = await SqlTx.BeginAsync(data.Write, ct))
         {
-            (id, unread) = await NotificationStore.AddAsync(tx, person, app.Value, draft, ct);
+            // quiet hours (decision 783): inside the person's window a notice that is not urgent is stored and shown in the bell at once, its push waits for the window's end;
+            // the settings are read on the connection of this very write, so the call costs no trip of its own
+            DateTimeOffset? held = null;
+            if (!QuietHours.Urgent(draft.Kind))
+            {
+                var who = await quiet.ForAsync(tx, person, ct);
+                held = QuietHours.WindowEnd(who.Settings, time.GetUtcNow(), who.Zone);
+            }
+            heldUntil = held;
+            (id, unread) = await NotificationStore.AddAsync(tx, person, app.Value, draft, ct, held);
             await tx.CommitAsync(ct);
         }
         live.Publish(Topic(person), EventName, "{\"id\":" + id.ToString(CultureInfo.InvariantCulture) + ",\"unread\":" + unread.ToString(CultureInfo.InvariantCulture) + "}");
-        var sent = new NotificationSent(person, new NotificationRow(id, app.Value, draft.Kind, draft.Title.Trim(), draft.Body, draft.Link, draft.Level, time.GetUtcNow(), false), unread);
+        var sent = new NotificationSent(person, new NotificationRow(id, app.Value, draft.Kind, draft.Title.Trim(), draft.Body, draft.Link, draft.Level, time.GetUtcNow(), false), unread, heldUntil);
         foreach (var sink in sinks)
         {
             try { await sink.SentAsync(sent, ct); }

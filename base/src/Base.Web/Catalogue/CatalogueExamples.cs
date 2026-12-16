@@ -542,6 +542,24 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Messages", "Step card", "One step of a wizard: \"Step n of m\" on one line with what the step is called beside it and the bar under it (StepHeader), a title and the body (StepCard), and one end row that stays on one line at 375 px (StepEnd, the way back quiet at the left, the main action at the right). The first start of an app and the guided setup use this very card, so the numbers run on from step 1 to the last.", typeof(StepCard), typeof(StepHeader), typeof(StepEnd))]
+    private static IComponent StepCardExample()
+    {
+        // show
+        return new StepCard(new StepHeader(3, 7, "catalog.step.name"), "catalog.step.title", null,
+            new Muted("catalog.step.line"),
+            new StepEnd(new LinkButton("/", "common.back", ButtonKind.Quiet) { IconName = Ic.Left }, new LinkButton("/", "common.next", ButtonKind.Primary) { IconName = Ic.Right }));
+        // end
+    }
+
+    [Example("Forms", "Time zone pick", "A select of the zones a person is likely to need, and with script the zone of the browser chosen and named under it (\"Europe/Berlin detected. You can change it.\"). A zone the person chose stays. Without script it is the select with its hint.", typeof(ZonePick))]
+    private static IComponent ZonePickExample()
+    {
+        // show
+        return new ZonePick("zone", FormState.Empty, "Europe/Berlin");
+        // end
+    }
+
     // ---- Dialogs ----
 
     [Example("Dialogs", "Dialog page", "A dialog is a page of its own address: head, body and foot. Delete stands bottom left, cancel and the main action bottom right; a button outside the form names it with FormId, and a secondary one may send the form to an address of its own (FormAction; the form's token travels with it). On a phone the foot is fixed (held here). A link to a dialog page marked Dialog = true (LinkButton, MenuItem.Link(dialog: true), TableSelection.Dialog) opens this card as a modal dialog over the page with script, and the form posts by fetch; without script it is a page (decision 483). Delete is a danger button set apart at the left of the one-row foot (decision 490). A dialog's form id is made unique by the host; prefer ids of your own.", typeof(DialogCard))]

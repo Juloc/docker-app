@@ -167,6 +167,16 @@ public sealed class FormControl : IComponent
         return this;
     }
 
+    /// <summary>
+    /// A time of day in 24 hours, written <c>HH:MM</c> (a plain text field, never the browser's time control, which shows AM or PM by the device): the numeric keyboard of a phone, five characters and the pattern <c>[0-2][0-9]:[0-5][0-9]</c>
+    /// for the browser; the server checks the value again (the pattern is only a hint, FORM-02).
+    /// </summary>
+    public FormControl Clock()
+    {
+        _inputmode = "numeric"; _pattern = "[0-2][0-9]:[0-5][0-9]"; _maxLength = 5; _raw = true; _capitalize = "none"; _autocomplete = "off";
+        return this;
+    }
+
     public FormControl Required() { _required = true; return this; }
 
     /// <summary>
@@ -532,6 +542,9 @@ public sealed class Button(string labelKey, ButtonKind kind) : IComponent
     public string? Name { get; init; }
     public string? Value { get; init; }
 
+    /// <summary>The button sends the form without the browser's check of the required fields (<c>formnovalidate</c>): a button that only asks the server to show the form again with another choice (the first start's choice of the way without script), not one that saves it.</summary>
+    public bool NoValidate { get; init; }
+
     internal ButtonKind Kind => kind;
     internal string LabelKey => labelKey;
 
@@ -549,6 +562,7 @@ public sealed class Button(string labelKey, ButtonKind kind) : IComponent
             h.Set(Attr.FormAction, FormAction);
         }
         if (Name is not null) { h.Set(Attr.NameOf, Name); h.Set(Attr.Value, Value ?? ""); }
+        if (NoValidate) h.Flag(Attr.FormNoValidate);
         ButtonLook.Content(ref h, labelKey, IconName, iconOnly);
         ButtonLook.Inside(ref h, labelKey, IconName, iconOnly, Words, slot);
         h.Close(Tag.Button);

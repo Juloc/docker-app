@@ -20,9 +20,16 @@ internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenti
     private TotpStart? _started;
     private string[]? _codes;
     private bool _stepTwo, _remove;
+    private string? _next;
+
+    /// <summary>Where the dialogs lead back to: the page that sent the person here (<c>?next=</c>, a path of this server, the first start's offer of an authenticator), else the account.</summary>
+    private string Back => _next ?? "/account";
+
+    private IEnumerable<IComponent> Carry() => _next is null ? [] : [new HiddenField("next", _next)];
 
     public override ValueTask Load(PageContext c)
     {
+        _next = RequestChecks.LocalOrNull(c.Query("next"));
         if (c.Caller!.ViaHub || c.Caller.ViaOidc) c.Redirect("/account");
         _remove = options.SecondFactorOptional && c.Query("remove") == "1";
         return ValueTask.CompletedTask;
@@ -30,6 +37,7 @@ internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenti
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
+        _next = RequestChecks.LocalOrNull(form.Get("next"));
         if (form.Get("remove") == "1")
         {
             _remove = true;
@@ -75,28 +83,29 @@ internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenti
         }
         if (_codes is not null)
         {
-            page.AddDialog(new DialogCard("setup.recovery_title", "/account",
+            page.AddDialog(new DialogCard("setup.recovery_title", Back,
                 [
                     new Notice("ok", new T("account.totp_done")),
                     new Muted("setup.recovery_intro"),
                     new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), _codes),
                 ],
-                [], [new LinkButton("/account", "account.codes_saved", ButtonKind.Primary) { IconName = Ic.Check }]));
+                [], [new LinkButton(Back, "account.codes_saved", ButtonKind.Primary) { IconName = Ic.Check }]));
             return;
         }
         if (!_stepTwo && Form.Value("step") != "2")
         {
-            page.AddDialog(new DialogCard("account.totp", "/account",
+            page.AddDialog(new DialogCard("account.totp", Back,
                 [
                     new ProblemNotice(Form.Problem),
-                    new Form("/account/authenticator",
+                    new Form("/account/authenticator", [.. Carry(),
                         new Muted("account.totp_intro"),
-                        new FormControl("current", "account.current", Form, ControlKind.Password).Hints("current-password").Reveal().Required().NoEcho().Autofocus()) { Id = id },
+                        new FormControl("current", "account.current", Form, ControlKind.Password).Hints("current-password").Reveal().Required().NoEcho().Autofocus()]) { Id = id },
                 ],
-                [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.next") { FormId = id, IconName = Ic.Right }]));
+                [], [new LinkButton(Back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.next") { FormId = id, IconName = Ic.Right }]));
             return;
         }
         var parts = new List<IComponent> { new ProblemNotice(Form.Problem), new HiddenField("step", "2") };
+        parts.AddRange(Carry());
         if (_started is { } s)
         {
             parts.Add(new El(Tag.Div,
@@ -106,8 +115,8 @@ internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenti
         }
         else parts.Add(new Muted("setup.totp_retry"));
         parts.Add(new FormControl("code", "setup.totp_code", Form).LabelHidden().Code().Required().NoEcho().Autofocus());
-        page.AddDialog(new DialogCard("account.totp", "/account",
+        page.AddDialog(new DialogCard("account.totp", Back,
             [new Form("/account/authenticator", [.. parts]) { Id = id }],
-            [], [new LinkButton("/account/authenticator", "common.back", ButtonKind.Quiet) { IconName = Ic.Left }, new Button("account.totp_confirm") { FormId = id, IconName = Ic.Check }]));
+            [], [new LinkButton("/account/authenticator" + (_next is null ? "" : "?next=" + Uri.EscapeDataString(_next)), "common.back", ButtonKind.Quiet) { IconName = Ic.Left }, new Button("account.totp_confirm") { FormId = id, IconName = Ic.Check }]));
     }
 }

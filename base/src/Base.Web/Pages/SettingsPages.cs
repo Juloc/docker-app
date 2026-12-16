@@ -90,9 +90,9 @@ internal sealed class AppearancePage(SaveSettings save, ShellInfo? shell = null)
 /// list takes the setting back to its default (every private network counts as a proxy). A wrong line stands at the field.
 /// </summary>
 [Page("/settings/installation", BasePermissions.Settings, MaxBody = 8192)]
-internal sealed class InstallationSettingsPage(ReadInstallationSettings read, SaveInstallationSettings save, RegistrationPolicy registration, BaseAppOptions options, ShellInfo? shell = null) : Page
+internal sealed class InstallationSettingsPage(ReadInstallationSettings read, SaveInstallationSettings save, RegistrationPolicy registration, BaseAppOptions options, TextCatalog texts, ShellInfo? shell = null) : Page
 {
-    private string _proxies = "", _zone = "", _site = "", _registration = RegistrationWords.Of(RegistrationMode.Invite), _filesMax = "", _filesQuota = "";
+    private string _proxies = "", _zone = "", _lang = "", _site = "", _registration = RegistrationWords.Of(RegistrationMode.Invite), _filesMax = "", _filesQuota = "";
 
     public override async ValueTask Load(PageContext c)
     {
@@ -123,6 +123,11 @@ internal sealed class InstallationSettingsPage(ReadInstallationSettings read, Sa
             try { _zone = JsonSerializer.Deserialize<string>(zoneJson) ?? ""; }
             catch (JsonException) { _zone = ""; }
         }
+        if (settings.Value.TryGetValue(SettingRules.DefaultLanguageKey, out var langJson))
+        {
+            try { _lang = JsonSerializer.Deserialize<string>(langJson) ?? ""; }
+            catch (JsonException) { _lang = ""; }
+        }
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -131,9 +136,11 @@ internal sealed class InstallationSettingsPage(ReadInstallationSettings read, Sa
         var change = list.Length == 0 ? SettingChange.Reset(ProxyTrust.SettingKey) : new SettingChange(ProxyTrust.SettingKey, JsonSerializer.Serialize(list));
         var zone = form.Get(Zones.Key).Trim();
         var zoneChange = zone.Length == 0 ? SettingChange.Reset(Zones.Key) : SettingChange.Text(Zones.Key, zone);
+        var lang = form.Get("lang").Trim();
+        var langChange = lang.Length == 0 ? SettingChange.Reset(SettingRules.DefaultLanguageKey) : SettingChange.Text(SettingRules.DefaultLanguageKey, lang);
         var site = form.Get("site").Trim();
         var siteChange = site.Length == 0 ? SettingChange.Reset(PasskeySite.SettingKey) : SettingChange.Text(PasskeySite.SettingKey, site);
-        var changes = new List<SettingChange> { change, zoneChange, siteChange };
+        var changes = new List<SettingChange> { change, zoneChange, langChange, siteChange };
         if (registration.Enabled && form.Get(RegistrationPolicy.SettingKey) is { Length: > 0 } mode) changes.Add(SettingChange.Text(RegistrationPolicy.SettingKey, mode));       // how people come in (decision 401); a form without the field leaves it alone
         // the file part (decision 407): two whole numbers; empty takes the setting back to its default
         if (options.Files is not null)
@@ -150,6 +157,7 @@ internal sealed class InstallationSettingsPage(ReadInstallationSettings read, Sa
             var fields = new Dictionary<string, string>();
             if (wrong.ContainsKey(ProxyTrust.SettingKey)) fields["proxies"] = "install.proxies_bad";
             if (wrong.ContainsKey(Zones.Key)) fields[Zones.Key] = "install.zone_bad";
+            if (wrong.ContainsKey(SettingRules.DefaultLanguageKey)) fields["lang"] = "install.lang_bad";
             if (wrong.ContainsKey(PasskeySite.SettingKey)) fields["site"] = "install.site_bad";
             if (wrong.ContainsKey(RegistrationPolicy.SettingKey)) fields[RegistrationPolicy.SettingKey] = "install.registration_bad";
             if (wrong.ContainsKey(FileRules.MaxMbKey)) fields["files_max"] = "install.files_bad";
@@ -172,6 +180,7 @@ internal sealed class InstallationSettingsPage(ReadInstallationSettings read, Sa
             new FormControl("proxies", "install.proxies", Form, ControlKind.Multiline, start: _proxies).Hint("install.proxies_hint").Raw(),
             new FormControl("site", "install.site", Form, ControlKind.Text, 200, _site).Hint("install.site_hint").Raw(),
             new FormControl(Zones.Key, "install.zone", Form, ControlKind.Text, 40, _zone).Hint("install.zone_hint"),
+            new FormSelect("lang", "install.lang", Form, [new Choice("", "install.lang_none"), .. texts.Languages.Select(l => new Choice(l, "lang." + l))], _lang).Hint("install.lang_hint"),
         };
         // how people come into the app (decision 401): only for an app that takes people in by itself
         if (registration.Enabled)

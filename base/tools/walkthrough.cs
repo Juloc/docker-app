@@ -7,7 +7,7 @@
 //
 //   dotnet run walkthrough.cs -- <address> <output folder> [setup code]
 //
-// An app is server pages that work without script. The tool makes its account through the door's own forms (the setup, then a sign-in in two steps with a recovery code), walks the door, every place of the menu, the paths of the pages
+// An app is server pages that work without script. The tool makes its account through the door's own forms (the first-start wizard: code, Welcome, Account with the Password card, "Later" for the second factor; then an authenticator on the account page, and a sign-in in two steps with a recovery code), walks the door, every place of the menu, the paths of the pages
 // file and one unknown address at 375, 820 and 1440 px, light and dark, once with script and once with script off (PAGE-01), and reads the server time and the counts of every page from its
 // answer headers (PERF-01, PERF-02). A line of the pages file may hold "{{select ...}}": the query runs in the throwaway database (WALK_SQL is the command that runs it) and its answer stands there.
 //
@@ -21,6 +21,11 @@
 // WALK_PICTURES (0.5.1, DOC-04) turns it into the maker of the README pictures: "name=path name=path" are the pages, each taken at 375 px
 // (sharp, twice the pixels) and 1440 px, light and dark, as the window shows it, in English, named <name>-<phone|wide>-<light|dark>.png;
 // the door is not taken. WALK_FULLPAGE=1 makes each picture the whole page (up to 6000 px high, 8000 for pictures), not only the window. WALK_ACCENT=#rrggbb sets a person's colour on every picture. The checks still run and are reported.
+// WALK_STYLES=<folder> (walkthrough.sh --styles <folder>, tools/style-diff.sh) turns it into the maker of the style dump: after the account is made the normal walk is skipped and, for
+// every case at 375 and 1440 px, light and dark, with reduced motion, fonts loaded and the browser's clock fixed, it writes <folder>/<case>-<phone|wide>-<light|dark>.txt: one line per element
+// in document order (a path of tag:nth-of-type), then its computed style as property=value, sorted by property, written only where the value differs from the parent's (the first line, html, in full),
+// and the ::before and ::after that have content. Cases: every page of the catalogue (/base/catalog and its own ?only= pages), the door (setup, sign-in, the unknown address) and the real desktop
+// (/base/catalog/desk: two overlapping windows and the dock, the start menu, the person menu, on a phone the launcher, its drawer and the overview of open apps). style-diff.sh compares two such folders.
 // The test account is made here with a random password that is never printed or stored, and only on this machine (localhost).
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -57,6 +62,36 @@ var setupCode = args.Length > 2 ? args[2] : null;
 var chrome = Environment.GetEnvironmentVariable("WALK_CHROME") is { Length: > 0 } c ? c : "chromium";
 // more than this much of the window moving while a page loads is a fault (the layout shift score of the browser; 0 is a page that never jumps)
 const double ShiftLimit = 0.05;
+// the page side of the dump. The properties are the browser's own list of the computed style, sorted. A property is written only where its value differs from the one of the parent element (a pseudo-element: from its element);
+// the first element is written in full. Whatever changes the computed style of an element therefore changes its own line, or the one of an element above it that it takes the value from.
+const string StyleDumpScript = """
+    (() => {
+      const lines = [], vals = new Map(), seen = new Map();
+      let names = null;
+      const read = (cs) => { const v = []; for (const n of names) v.push(cs.getPropertyValue(n)); return v; };
+      const diff = (v, base) => { let s = ''; for (let i = 0; i < names.length; i++) if (!base || v[i] !== base[i]) s += '\t' + names[i] + '=' + v[i]; return s; };
+      const walk = (el, path, parent) => {
+        const cs = getComputedStyle(el);
+        if (!names) names = [...cs].sort();
+        const v = read(cs);
+        lines.push(path + diff(v, parent));
+        for (const pseudo of ['::before', '::after']) {
+          const ps = getComputedStyle(el, pseudo), c = ps.content;
+          if (c && c !== 'none' && c !== 'normal') lines.push(path + pseudo + diff(read(ps), v));
+        }
+        const count = {};
+        for (const child of el.children) {
+          const tag = child.localName;
+          if (tag === 'head' || tag === 'script' || tag === 'style' || tag === 'noscript') continue;
+          count[tag] = (count[tag] || 0) + 1;
+          walk(child, path + '/' + tag + ':' + count[tag], v);
+        }
+      };
+      walk(document.documentElement, 'html', null);
+      window.__styleLines = lines;
+      return lines.length;
+    })()
+    """;
 Directory.CreateDirectory(output);
 // the pages file of the app: its start page and whether the behaviours of the start app's own pages run (only in the base repository, or when the file says "@behaviours")
 var pageList = ReadPageList(Environment.GetEnvironmentVariable("WALK_PAGES") is { Length: > 0 } listFile && File.Exists(listFile) ? File.ReadAllLines(listFile) : [], Environment.GetEnvironmentVariable("WALK_IN_BASE") == "1");
@@ -69,6 +104,8 @@ const double ServerMsLimit = 30;
 const int WarmRuns = 3, MeasuredRuns = 10;
 // WALK_FULLPAGE=1 (with WALK_PICTURES): each README picture shows the whole page, not only the window (an example below the fold can be pictured)
 var fullPage = Environment.GetEnvironmentVariable("WALK_FULLPAGE") == "1";
+// WALK_STYLES=<folder>: the style dump (see the header) instead of the walk
+var styleDir = Environment.GetEnvironmentVariable("WALK_STYLES") is { Length: > 0 } stylesFolder ? stylesFolder : null;
 var views = pictures.Count > 0
     ? new (string Name, int Width, int Height, bool Dark, int Scale)[] { ("phone-light", 375, 812, false, 2), ("phone-dark", 375, 812, true, 2), ("wide-light", 1440, 900, false, 1), ("wide-dark", 1440, 900, true, 1) }
     : [("phone", 375, 812, false, 1), ("phone-dark", 375, 812, true, 1), ("tablet", 820, 1180, false, 1), ("tablet-dark", 820, 1180, true, 1), ("wide", 1440, 900, false, 1), ("wide-dark", 1440, 900, true, 1)];
@@ -139,6 +176,14 @@ try
                     current?.Requests.Add(Short($"{status} {Rel((string?)p["response"]?["url"] ?? "")}"));
                 break;
             case "Fetch.requestPaused":
+                // an embedded app of the desk demo (an example.com address, which does not exist): a small page of its own, so a frame is a real frame without the network
+                if (Uri.TryCreate((string?)p["request"]?["url"], UriKind.Absolute, out var paused) && paused.Host.EndsWith(".example.com", StringComparison.Ordinal))
+                {
+                    _ = cdp.Send("Fetch.fulfillRequest", new JsonObject { ["requestId"] = (string)p["requestId"]!, ["responseCode"] = 200,
+                        ["responseHeaders"] = new JsonArray(new JsonObject { ["name"] = "Content-Type", ["value"] = "text/html; charset=utf-8" }),
+                        ["body"] = Convert.ToBase64String(Encoding.UTF8.GetBytes("<!doctype html><meta charset=utf-8><title>" + paused.Host + "</title><body style=\"margin:0;font:14px sans-serif;background:#fff;color:#111;min-height:100vh\"><p style=\"padding:12px\">" + paused.Host + "</p><button id=a style=\"margin:12px\">One</button> <button id=b>Two</button>")) });
+                    break;
+                }
                 _ = cdp.Send(failParts ? "Fetch.failRequest" : "Fetch.continueRequest", failParts
                     ? new JsonObject { ["requestId"] = (string)p["requestId"]!, ["errorReason"] = "Failed" }
                     : new JsonObject { ["requestId"] = (string)p["requestId"]! });
@@ -173,6 +218,11 @@ try
 var behaviourNote = "";
 var walkedPages = new List<string>();      // the paths the walk visited (the menu's and the app's pages file), so a behaviour can look for its page where the app has it
 var skippedBehaviours = new List<string>();
+    if (styleDir is not null)
+    {
+        if (await StyleWalkAsync(styleDir) is { } styleFailure) { Console.Error.WriteLine(styleFailure); return 2; }
+        return 0;
+    }
     if (await WalkPagesAsync() is { } failure) { Console.Error.WriteLine(failure); return 2; }
 
     // ---- the summary: one line per view, then the faults, then one table of what the server said ----
@@ -557,6 +607,156 @@ var skippedBehaviours = new List<string>();
     }
 
 
+    // ---- the style dump (WALK_STYLES, tools/style-diff.sh): the computed style of every element of the catalogue, the door and the desktop ----
+
+    // Returns null, or what went wrong with the walk itself. The cases need an account (the catalogue and the desk are for a session), so the walk has three parts: the door before the account
+    // (the setup), the signed-in cases, the door again after signing out.
+    async Task<string?> StyleWalkAsync(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        if (new Uri(address).Host is not ("localhost" or "127.0.0.1" or "[::1]")) return "The test account is only made on this machine (localhost).";
+        if (setupCode is null) return "The style dump needs the setup code of a fresh instance.";
+        // what varies between two runs and is not a change of style is made equal here, and only here: the browser's clock is fixed (the clock of the taskbar and every "today" written by script),
+        // and motion is reduced (prefers-reduced-motion) and awaited, so no animation is caught half way. The server's own clock is not touched; nothing in the cases depends on it between two runs minutes apart.
+        await cdp.Send("Page.addScriptToEvaluateOnNewDocument", new JsonObject
+        {
+            ["source"] = "(() => { const T = Date.UTC(2026, 0, 5, 10, 30, 0), R = Date; class D extends R { constructor(...a) { if (a.length) super(...a); else super(T); } static now() { return T; } } window.Date = D; })();",
+        });
+        (string Size, int W, int H, bool Dark)[] sizes = [("phone", 375, 812, false), ("phone", 375, 812, true), ("wide", 1440, 900, false), ("wide", 1440, 900, true)];
+        var who = "walker";
+        var pass = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+
+        // one case at all four sizes: the prepare step brings the page to the state to be written (false: the case does not exist at this size)
+        async Task Cases(List<(string Name, Func<bool, Task<bool>> Prepare)> cases)
+        {
+            foreach (var (size, w, h, dark) in sizes)
+            {
+                await cdp.Send("Emulation.setScriptExecutionDisabled", new JsonObject { ["value"] = false });
+                scriptOn = true;
+                await cdp.Send("Emulation.setDeviceMetricsOverride", new JsonObject { ["width"] = w, ["height"] = h, ["deviceScaleFactor"] = 1, ["mobile"] = false });
+                await cdp.Send("Emulation.setEmulatedMedia", new JsonObject { ["features"] = new JsonArray(
+                    new JsonObject { ["name"] = "prefers-color-scheme", ["value"] = dark ? "dark" : "light" },
+                    new JsonObject { ["name"] = "prefers-reduced-motion", ["value"] = "reduce" }) });
+                foreach (var (name, prepare) in cases)
+                {
+                    // WALK_ONLY=<text>: only the cases whose name holds it (to look at one case again and again)
+                    if (Environment.GetEnvironmentVariable("WALK_ONLY") is { Length: > 0 } only && !name.Contains(only, StringComparison.Ordinal)) continue;
+                    var began = Stopwatch.GetTimestamp();
+                    if (!await prepare(size == "phone")) continue;
+                    var prepared = Stopwatch.GetElapsedTime(began);
+                    await StyleDump(Path.Combine(folder, $"{name}-{size}-{(dark ? "dark" : "light")}.txt"));
+                    Console.WriteLine($"style: {name} {size} {(dark ? "dark" : "light")} (page {prepared.TotalMilliseconds:0} ms, dump {Stopwatch.GetElapsedTime(began).TotalMilliseconds - prepared.TotalMilliseconds:0} ms)");
+                }
+            }
+        }
+        Func<bool, Task<bool>> Page(string path) => async _ => { await Open(address + path); return true; };
+        // the first visible one of an element that the wide desk and the phone's launcher both have
+        async Task ClickVisible(string selector)
+        {
+            var at = await Eval($"[...document.querySelectorAll({JsonSerializer.Serialize(selector)})].findIndex((e) => {{ const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }})");
+            if (at == "-1") throw new InvalidOperationException($"'{selector}' is not visible");
+            await Click(selector, int.Parse(at));
+        }
+        async Task Settled()
+        {
+            for (var i = 0; i < 30 && await Eval("document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity)") == "true"; i++) await Task.Delay(100);
+            await Drawn();
+        }
+
+        // part 1, signed out: the first setup (the code, Welcome, Account), as a person meets it
+        async Task<bool> SetupTo(int step)
+        {
+            await Open(address + "/setup");
+            if (step == 0) return true;
+            await Fill(("code", setupCode));
+            await Navigate("document.querySelector('main form button[type=submit]').click()");
+            if (step == 1) return true;
+            await Navigate("document.querySelector('main form button[type=submit]').click()");
+            await Eval("document.querySelector('input[name=way][value=password]')?.click()");
+            return true;
+        }
+        await Open(address + "/setup");
+        if (await Eval("location.pathname") != "/setup") return "The instance is already set up: the style dump needs a fresh one.";
+        await Cases([("door-setup-code", _ => SetupTo(0)), ("door-setup-welcome", _ => SetupTo(1)), ("door-setup-account", _ => SetupTo(2))]);
+
+        // the account, through the door's own forms (as the normal walk does), no second factor
+        await SetupTo(2);
+        await Fill(("user", who), ("password", pass));
+        await Navigate("document.querySelector('main form button[type=submit]').click()");
+        if (await Eval("!!document.querySelector('.vals a[href^=\"/account/authenticator\"]')") != "true") return "The account was not made (" + Short(await Eval("document.body.innerText")) + ")";
+        await Navigate("document.querySelector('.vals a:not([href^=\"/account/authenticator\"])').click()");
+        if (await Eval("!!document.querySelector('.shell')") != "true") { await Open(address + startPath); if (await Eval("!!document.querySelector('.shell')") != "true") return "The setup did not sign the test account in."; }
+
+        // part 2, signed in: the catalogue (its own pages, found by its links) and the desktop
+        await cdp.Send("Emulation.setDeviceMetricsOverride", new JsonObject { ["width"] = 1440, ["height"] = 900, ["deviceScaleFactor"] = 1, ["mobile"] = false });
+        var seen = new List<string> { "/base/catalog" };
+        for (var i = 0; i < seen.Count && i < 400; i++)
+        {
+            await Open(address + seen[i]);
+            var links = JsonNode.Parse(await Eval("JSON.stringify([...document.querySelectorAll('a[href]')].map((a) => { const u = new URL(a.href, location.href); return u.origin === location.origin ? u.pathname + u.search : ''; }).filter((p) => (p === '/base/catalog' || p.startsWith('/base/catalog?')) ))"))!.AsArray();
+            foreach (var l in links.Select(n => (string)n!).Where(l => l.StartsWith("/base/catalog?only=", StringComparison.Ordinal) && !l.Contains('&') && !seen.Contains(l))) seen.Add(l);
+        }
+        var cases = seen.Select(p => ((string Name, Func<bool, Task<bool>> Prepare))(p == "/base/catalog" ? "catalog" : "catalog-" + new string(p["/base/catalog?only=".Length..].Select(ch => char.IsLetterOrDigit(ch) || ch == '-' ? ch : '_').ToArray()), Page(p))).ToList();
+        const string desk = "/base/catalog/desk";
+        async Task<bool> DeskOpen()
+        {
+            await Open(address + desk);
+            if (!await Until("customElements.get('b-desk') !== undefined && document.querySelectorAll('.d-work > .d-win').length >= 2")) throw new InvalidOperationException("the desk shows no windows");
+            await Task.Delay(300);
+            await Settled();
+            return true;
+        }
+        cases.Add(("desk-windows", async _ => await DeskOpen()));          // wide: two overlapping windows and the dock; phone: the launcher's home screen
+        cases.Add(("desk-start", async phone =>
+        {
+            await DeskOpen();
+            await ClickVisible(phone ? ".l-pill" : ".d-dock .d-start-btn");              // wide: the start menu (the app grid); phone: the drawer of all apps
+            if (!await Until(phone ? "document.getElementById('l-drawer')?.matches(':popover-open')" : "document.getElementById('d-start')?.matches(':popover-open')")) throw new InvalidOperationException("the start menu did not open");
+            await Settled();
+            return true;
+        }));
+        cases.Add(("desk-person-menu", async _ =>
+        {
+            await DeskOpen();
+            await ClickVisible(".d-person");
+            if (!await Until("document.getElementById('person-menu')?.matches(':popover-open')")) throw new InvalidOperationException("the person menu did not open");
+            await Settled();
+            return true;
+        }));
+        cases.Add(("desk-overview", async phone =>
+        {
+            if (!phone) return false;                                  // the overview of open apps is the phone's
+            await DeskOpen();
+            await Click(".launcher .l-fav a[data-frame]", 0);
+            await Until("document.querySelector('b-desk').classList.contains('sw-app')");
+            await Click("[data-switch='home']");
+            await Click("button[popovertarget='l-recents']");
+            if (!await Until("document.querySelector('b-desk').classList.contains('sw-cards')")) throw new InvalidOperationException("the overview did not open");
+            await Settled();
+            return true;
+        }));
+        await Cases(cases);
+
+        // part 3, signed out again: the sign-in and an address nobody answers
+        await Open(address + "/settings");
+        await Navigate("document.querySelector('form[action=\"/sign-out\"] button').click()");
+        await Cases([("door-sign-in", Page("/sign-in")), ("door-unknown-address", Page("/this-address-is-not-a-page"))]);
+        return null;
+    }
+
+    // writes the style of the page as it stands: one line per element in document order ("path", then property=value separated by tabs), then its ::before and ::after that have content
+    async Task StyleDump(string file)
+    {
+        await Eval("document.fonts.ready.then(() => true)");
+        for (var i = 0; i < 30 && await Eval("document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity)") == "true"; i++) await Task.Delay(100);
+        await Drawn();
+        var count = int.Parse(await Eval(StyleDumpScript));
+        using var w = new StreamWriter(file, false, new UTF8Encoding(false)) { NewLine = "\n" };
+        for (var at = 0; at < count; at += 500) w.WriteLine(await Eval($"window.__styleLines.slice({at}, {at + 500}).join('\\n')"));
+        await Eval("delete window.__styleLines; 0");
+    }
+
+
     // ---- the pages of an app of 1.0 ----
 
     // The whole walk of server pages. Returns null, or what went wrong with the walk itself (not a fault of a page).
@@ -577,25 +777,37 @@ var skippedBehaviours = new List<string>();
             who = "walker";
             pass = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
             walkPass = pass;
+            // the wizard of decision 802: the setup code, step 1 Welcome (the defaults stay), step 2 Account (the Password card, one name, one password), then the offer of a second factor ("Later")
+            await Behave("the setup without script: the wizard goes on from the code to the Password card, whose field is the plain password field", expect => DoorNoScript(expect, "/setup", async () => await SetupToAccountAsync(setupCode, password: true)));
             await Open(address + "/setup");
-            await Behave("the setup, step 1: the password has an eye that shows it and hides it again", expect => DoorFields(expect, "the setup, step 1", password: true, code: false, codes: false));
-            await Behave("the setup without script: the password field is the plain password field", expect => DoorNoScript(expect, "/setup"));
-            await Open(address + "/setup");
-            await DoorPicture("setup-1-password", "main form", "f-password", "correct horse battery");
-            await Open(address + "/setup");
-            await Fill(("code", setupCode), ("user", who), ("password", pass));
+            await DoorPicture("setup-0-code", "main form", "f-code", "123456");
+            await Fill(("code", setupCode));
             await Navigate("document.querySelector('main form button[type=submit]').click()");
-            secretOfAccount = (await Eval("(document.querySelector('code.secret') || { textContent: '' }).textContent")).Replace(" ", "").Trim();
-            if (secretOfAccount.Length == 0) return "The setup was refused: step 2 shows no secret (" + Short(await Eval("document.body.innerText")) + ")";
-            recovery.AddRange(JsonNode.Parse(await Eval("JSON.stringify([...document.querySelectorAll('.codes span')].map((e) => e.textContent.trim()))"))!.AsArray().Select(n => (string)n!));
-            await Behave("the setup, step 2: one code input with the one-time-code attributes, big and in the middle; the recovery codes with Copy and a download whose file holds them all", expect => DoorFields(expect, "the setup, step 2", password: false, code: true, codes: true));
-            await DoorPicture("setup-2-code", "#f-totp", "f-totp", "482913");
-            await DoorPicture("setup-3-recovery", ".rc");
-            var totp = Totp.Hotp(Base32.Decode(secretOfAccount), TimeProvider.System.GetUtcNow().ToUnixTimeSeconds() / Totp.StepSeconds);
-            await Fill(("totp", totp));
-            await Eval("document.querySelector('main form input[name=saved]').checked = true");
+            if (await Eval("!!document.querySelector('[name=step][value=welcome]')") != "true") return "The setup code was refused or step 1 has no form (" + Short(await Eval("document.body.innerText")) + ")";
+            await DoorPicture("setup-1-welcome", "main form");
             await Navigate("document.querySelector('main form button[type=submit]').click()");
+            if (await Eval("!!document.querySelector('[name=step][value=account]')") != "true") return "Step 1 did not lead to the account step (" + Short(await Eval("document.body.innerText")) + ")";
+            await Eval("document.querySelector('input[name=way][value=password]')?.click()");
+            await Behave("the setup, step 2: the password has an eye that shows it and hides it again", expect => DoorFields(expect, "the setup, step 2", password: true, code: false, codes: false));
+            await DoorPicture("setup-2-account", "main form", "f-password", "correct horse battery");
+            await Fill(("user", who), ("password", pass));
+            await Navigate("document.querySelector('main form button[type=submit]').click()");
+            if (await Eval("!!document.querySelector('code.secret')") == "true") return "The app requires the second factor at the setup: this walk has no step for it.";
+            if (await Eval("!!document.querySelector('.vals a[href^=\"/account/authenticator\"]')") != "true") return "The account was not made: step 2 shows no offer of a second factor (" + Short(await Eval("document.body.innerText")) + ")";
+            await DoorPicture("setup-3-created", ".vals");
+            await Navigate("document.querySelector('.vals a:not([href^=\"/account/authenticator\"])').click()");
             if (!await Shell()) return "The setup did not sign the test account in.";
+            // a second factor through the account's own authenticator page (the key as the old setup showed it): the sign-in then asks for a code, and the recovery codes are the way in
+            await Open(address + "/account/authenticator");
+            await Fill(("current", pass));
+            await Eval("document.querySelector('[name=current]').form.requestSubmit()");
+            await Until("document.querySelector('code.secret') !== null");
+            secretOfAccount = (await Eval("(document.querySelector('code.secret') || { textContent: '' }).textContent")).Replace(" ", "").Trim();
+            if (secretOfAccount.Length == 0) return "The account's authenticator page showed no key (" + Short(await Eval("document.body.innerText")) + ")";
+            await Fill(("code", Totp.Hotp(Base32.Decode(secretOfAccount), TimeProvider.System.GetUtcNow().ToUnixTimeSeconds() / Totp.StepSeconds)));
+            await Eval("document.querySelector('[name=code]').form.requestSubmit()");
+            await Until("document.querySelector('.codes span') !== null");
+            recovery.AddRange(JsonNode.Parse(await Eval("JSON.stringify([...document.querySelectorAll('.codes span')].map((e) => e.textContent.trim()))"))!.AsArray().Select(n => (string)n!));
             if (Environment.GetEnvironmentVariable("WALK_AFTER_SETUP") is { Length: > 0 } after)
             {
                 using var seed = Process.Start(new ProcessStartInfo(Bash()) { ArgumentList = { "-c", after } })!;
@@ -603,14 +815,14 @@ var skippedBehaviours = new List<string>();
                 if (seed.ExitCode != 0) return "The step after the setup failed (WALK_AFTER_SETUP).";
             }
 
-            // the door with an account: sign out through the form that ends the settings menu (decision 423), walk it, and sign in again through its two forms (decision 417): name and password, then a recovery code
+            // the door with an account: sign out through the form that ends the settings menu (decision 423), walk it, and sign in again through its two forms (decision 417): name and password, then a recovery code (the second factor was set on the account page above)
             await Open(address + "/settings");
             await Navigate("document.querySelector('form[action=\"/sign-out\"] button').click()");
             if (pictures.Count == 0 && recovery.Count > 0) await WalkAsync("sign-in", "/sign-in");
             await Open(address + "/sign-in");
             await Behave("the sign-in, step 1: the password has an eye and there is no code input", expect => DoorFields(expect, "the sign-in", password: true, code: false, codes: false));
             await Behave("the sign-in without script: the password field is the plain password field", expect => DoorNoScript(expect, "/sign-in"));
-            if (recovery.Count == 0) return "The setup showed no recovery codes to sign in with.";
+            if (recovery.Count == 0) return "The account page showed no recovery codes to sign in with.";
             await Open(address + "/sign-in");
             await Fill(("user", who), ("password", pass));
             await Navigate("document.querySelector('main form button[type=submit]').click()");
@@ -668,7 +880,7 @@ var skippedBehaviours = new List<string>();
         // an address nobody answers: the card of the 404, in the look of the others
         await WalkAsync("unknown-address", "/this-address-is-not-a-page", expect: 404, measure: false);
         walkedPages = pages.Where(p => p.StartsWith('/')).Distinct().ToList();
-        if (Environment.GetEnvironmentVariable("WALK_ONLY") is not { Length: > 0 }) { await BehaveAsync(); await BehaveDoorAsync(); }
+        if (Environment.GetEnvironmentVariable("WALK_ONLY") is not { Length: > 0 } || Environment.GetEnvironmentVariable("WALK_BEHAVE") is { Length: > 0 }) { await BehaveAsync(); await BehaveDoorAsync(); }
         if (!pageList.OwnBehaviours) behaviourNote = "The behaviours of the start app's own pages (rows, the head over a long list, a deferred part) are not run: they belong to the base repository; an app that has such pages says so with @behaviours in scripts/walkthrough-pages.txt.";
         return null;
 
@@ -734,7 +946,7 @@ var skippedBehaviours = new List<string>();
 
     async Task Press(string key)
     {
-        var code = key switch { "Enter" => 13, "Escape" => 27, "ArrowDown" => 40, "ArrowUp" => 38, _ => 0 };
+        var code = key switch { "Tab" => 9, "Enter" => 13, "Escape" => 27, "ArrowDown" => 40, "ArrowUp" => 38, _ => 0 };
         await cdp.Send("Input.dispatchKeyEvent", new JsonObject { ["type"] = "rawKeyDown", ["key"] = key, ["code"] = key, ["windowsVirtualKeyCode"] = code });
         await cdp.Send("Input.dispatchKeyEvent", new JsonObject { ["type"] = "keyUp", ["key"] = key, ["code"] = key, ["windowsVirtualKeyCode"] = code });
         await Task.Delay(100);
@@ -772,6 +984,8 @@ var skippedBehaviours = new List<string>();
     {
         string? fault = null;
         void Expect(bool ok, string what) { if (!ok && fault is null) fault = what; }
+        // WALK_BEHAVE=<text>: only the behaviours whose name holds it (with WALK_ONLY set the behaviours do not run at all, unless this is set)
+        if (Environment.GetEnvironmentVariable("WALK_BEHAVE") is { Length: > 0 } only && !name.Contains(only, StringComparison.Ordinal)) return;
         try { await steps(Expect); }
         catch (Exception e) when (e is TimeoutException or InvalidOperationException or JsonException or WebSocketException) { fault ??= "the step could not be done: " + Short(e.Message.Split('\n')[0]); }
         behaviours.Add((name, fault));
@@ -799,6 +1013,7 @@ var skippedBehaviours = new List<string>();
         await Behave("the account: change password has an eye on both password fields", async expect =>
         {
             await Open(address + "/account/password");
+            expect(await Eval("!!document.querySelector('input[type=password]')") == "true", "change password: at " + await Eval("location.pathname") + " the page says: " + Short(await Eval("document.body.innerText")));
             await DoorFields(expect, "change password", password: true, code: false, codes: false);
             await SheetFootClear(expect, "the password dialog");
         });
@@ -915,14 +1130,28 @@ var skippedBehaviours = new List<string>();
         if (field is not null) await Eval($"document.getElementById({JsonSerializer.Serialize(field)}).value = ''");
     }
 
+    // the wizard from the setup code to the account step (called with script off); the choice of the Password card is the button of a browser without script (do=way). Makes nobody.
+    async Task SetupToAccountAsync(string code, bool password)
+    {
+        await Open(address + "/setup");
+        await Fill(("code", code));
+        await Navigate("document.querySelector('main form button[type=submit]').click()");
+        await Navigate("document.querySelector('main form button[type=submit]').click()");
+        if (password && await Eval("!!document.querySelector('input[name=way][value=password]')") == "true")
+        {
+            await Eval("document.querySelector('input[name=way][value=password]').checked = true");
+            await Navigate("document.querySelector('button[name=do][value=way]').click()");
+        }
+    }
+
     // Without script the password field is the plain field (PAGE-01): it is there, it takes the typed text, and the eye (which needs the script) is not drawn.
-    async Task DoorNoScript(Action<bool, string> expect, string path)
+    async Task DoorNoScript(Action<bool, string> expect, string path, Func<Task>? reach = null)
     {
         await cdp.Send("Emulation.setScriptExecutionDisabled", new JsonObject { ["value"] = true });
         scriptOn = false;
         try
         {
-            await Open(address + path);
+            if (reach is null) await Open(address + path); else await reach();
             var seen = await Q("(() => { const f = document.querySelector('input[type=password]'); if (!f) return null; const e = document.querySelector('.pw-eye'); return { w: f.getBoundingClientRect().width, type: f.type, ac: f.autocomplete, eye: e ? e.getBoundingClientRect().width : 0 }; })()");
             expect(seen is not null, $"{path} without script: no password field");
             if (seen is null) return;
@@ -1297,6 +1526,133 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             await Shot("desk-icon-cell");
             await Open(address + "/base/catalog/desk?save=1");
             expect(await Until($"document.querySelector('{icon}')?.classList.contains('ic-c1') && document.querySelector('{icon}').classList.contains('ic-r7')"), "the icon is not in its cell after a reload");
+        });
+
+        // the windows of the desk with real mouse and key events (plan UI layer, step 1: what a style dump cannot see). The two example apps of the demo are shown as frames (?live=1); their addresses
+        // (example.com, which does not exist) are answered with a small page of their own by the Fetch handler above, so each frame is a real frame.
+        async Task DeskLive()
+        {
+            await cdp.Send("Fetch.enable", new JsonObject { ["patterns"] = new JsonArray(new JsonObject { ["urlPattern"] = "https://*.example.com/*" }) });
+            await Open(address + "/base/catalog/desk?live=1");
+            if (!await Until("customElements.get('b-desk') !== undefined && document.querySelectorAll('.d-work > .d-win iframe').length === 2 && document.querySelectorAll('.d-work > .d-win').length === 3", 5000)) throw new InvalidOperationException("the live desk does not show its two frames");
+            await Task.Delay(800);
+            await Eval("document.activeElement?.blur?.(); 0");
+        }
+        async Task<JsonNode?> DeskWins() => await Q("[...document.querySelectorAll('.d-work > .d-win')].map((w) => { const r = w.getBoundingClientRect(); return { app: w.dataset.app, focus: w.classList.contains('focus'), z: parseInt(w.style.zIndex, 10) || 0, left: r.left, top: r.top }; })");
+        // a point inside the element where it is what the pointer would hit (not covered by another window); null when there is none
+        async Task<(double X, double Y)?> FreePoint(string selector, string rows = "0.5, 0.3, 0.7, 0.85, 0.15")
+        {
+            var r = await Q($"(() => {{ const el = document.querySelector({JsonSerializer.Serialize(selector)}); if (!el) return null; const b = el.getBoundingClientRect(); for (const fy of [{rows}]) for (let fx = 0.05; fx < 1; fx += 0.05) {{ const x = b.left + b.width * fx, y = b.top + b.height * fy; const t = document.elementFromPoint(x, y); if (t && el.contains(t)) return [x, y]; }} return null; }})()");
+            return r is null ? null : ((double)r[0]!, (double)r[1]!);
+        }
+        async Task ClickAt(double x, double y) { await Mouse("mouseMoved", x, y); await Mouse("mousePressed", x, y); await Mouse("mouseReleased", x, y); await Task.Delay(150); }
+        string Active(JsonNode? wins) => string.Join(", ", wins!.AsArray().Where(w => (bool)w!["focus"]!).Select(w => (string)w!["app"]!)) is { Length: > 0 } a ? a : "none";
+        // the window that is active and has the highest z-index, as the only one
+        bool IsFront(JsonNode? wins, string app) => wins!.AsArray().Count(w => (bool)w!["focus"]!) == 1 && (bool)wins.AsArray().First(w => (string)w!["app"]! == app)!["focus"]! && wins.AsArray().All(w => (int)w!["z"]! <= (int)wins.AsArray().First(x => (string)x!["app"]! == app)!["z"]!);
+
+        await BehaveOwn("a window dragged by its title bar across another window's embedded app keeps following the pointer and ends where the mouse is released, within 4 px (wide)", async expect =>
+        {
+            await DeskLive();
+            var before = await DeskWins();
+            var (gx, gy) = await Center(".d-work > .d-win[data-app=todo] .d-wbar b");
+            var todo0 = before!.AsArray().First(w => (string)w!["app"]! == "todo")!;
+            // the pointer jumps onto the frame of the notes window, at a place that no other window covers
+            var spot = await FreePoint(".d-work > .d-win[data-app=notes] .d-wbody", "0.3, 0.15");       // high up, so the window dragged there stays inside the work area; the body of a window behind is its frame under a shield (the first press brings the window forward)
+            expect(spot is not null, "no part of the notes frame is uncovered by the other windows: " + await Eval("JSON.stringify([...document.querySelectorAll('.d-work > .d-win, .d-work > .d-win iframe')].map((e) => (e.dataset?.app || 'frame') + ' ' + [...Object.values(e.getBoundingClientRect().toJSON())].slice(0, 4).map(Math.round).join(',')))"));
+            if (spot is null) return;
+            var (tx, ty) = spot.Value;
+            expect(await Eval($"!!document.querySelector('.d-work > .d-win[data-app=notes] iframe') && document.elementFromPoint({tx.ToString(System.Globalization.CultureInfo.InvariantCulture)}, {ty.ToString(System.Globalization.CultureInfo.InvariantCulture)})?.closest('.d-win.live[data-app=notes]') !== null") == "true", "the point over the notes window is not on its embedded app");
+            await Mouse("mouseMoved", gx, gy);
+            await Mouse("mousePressed", gx, gy);
+            await Mouse("mouseMoved", gx - 6, gy + 6);                 // over the slop: the drag starts
+            await Mouse("mouseMoved", tx, ty);                         // one jump onto the frame: nothing of the window is under the pointer yet
+            await Task.Delay(200);
+            double Off(JsonNode? w, string k, double from) => (double)w!.AsArray().First(x => (string)x!["app"]! == "todo")![k]! - from;
+            var mid = await DeskWins();
+            expect(Math.Abs(Off(mid, "left", (double)todo0["left"]!) - (tx - gx)) <= 4 && Math.Abs(Off(mid, "top", (double)todo0["top"]!) - (ty - gy)) <= 4,
+                $"the window did not follow the pointer onto the frame (moved {Off(mid, "left", (double)todo0["left"]!):0}, {Off(mid, "top", (double)todo0["top"]!):0} px for a pointer that moved {tx - gx:0}, {ty - gy:0})");
+            // on along the frame, then released there
+            double fx = tx, fy = ty;
+            for (var i = 1; i <= 4; i++) { fx = tx + i * 6; fy = ty + i * 8; await Mouse("mouseMoved", fx, fy); await Task.Delay(40); }
+            await Mouse("mouseReleased", fx, fy);
+            await Task.Delay(500);
+            var end = await DeskWins();
+            expect(Math.Abs(Off(end, "left", (double)todo0["left"]!) - (fx - gx)) <= 4 && Math.Abs(Off(end, "top", (double)todo0["top"]!) - (fy - gy)) <= 4,
+                $"the window does not end where the mouse was released (moved {Off(end, "left", (double)todo0["left"]!):0}, {Off(end, "top", (double)todo0["top"]!):0} px for a pointer that moved {fx - gx:0}, {fy - gy:0})");
+            expect(await Eval("document.querySelector('b-desk').classList.contains('dragging') || document.querySelector('.d-win.moving') !== null") == "false", "the desk is still in a drag after the mouse was released");
+            await Shot("desk-drag-over-frame");
+            await cdp.Send("Fetch.disable");
+        });
+
+        await BehaveOwn("a click into a window makes it the active one and brings it to the front: its title bar, its own content (wide)", async expect =>
+        {
+            await DeskLive();
+            var w = await DeskWins();
+            expect(IsFront(w, "todo"), "the demo desk does not start with the todo window in front (active: " + Active(w) + ")");
+            // the title bar of the window at the back
+            var (bx, by) = await Center(".d-work > .d-win[data-app=calendar] .d-wbar b");
+            await ClickAt(bx, by);
+            w = await DeskWins();
+            expect(IsFront(w, "calendar"), "a click on the title bar of the calendar did not make it the active window in front (active: " + Active(w) + ")");
+            // the content of a window whose body is text (todo), at a place that the window in front does not cover
+            var text = await FreePoint(".d-work > .d-win[data-app=todo] .d-wbody");
+            expect(text is not null, "no part of the todo window's content is uncovered");
+            if (text is { } t) { await ClickAt(t.X, t.Y); w = await DeskWins(); expect(IsFront(w, "todo"), "a click into the content of the todo window did not make it the active window in front (active: " + Active(w) + ")"); }
+            await cdp.Send("Fetch.disable");
+        });
+
+        await BehaveOwn("a click into an embedded app's frame makes its window the active one and brings it to the front (wide)", async expect =>
+        {
+            await DeskLive();
+            var inFrame = await FreePoint(".d-work > .d-win[data-app=notes] .d-wbody");
+            expect(inFrame is not null, "no part of the notes frame is uncovered: " + await Eval("JSON.stringify([...document.querySelectorAll('.d-work > .d-win, .d-work > .d-win iframe')].map((e) => (e.dataset?.app || 'frame') + ' ' + [...Object.values(e.getBoundingClientRect().toJSON())].slice(0, 4).map(Math.round).join(',')))"));
+            if (inFrame is { } f)
+            {
+                var w = await DeskWins();
+                expect(!IsFront(w, "notes"), "the notes window is in front before the click");
+                await ClickAt(f.X, f.Y);
+                w = await DeskWins();
+                expect(IsFront(w, "notes"), "a click into the frame of the notes window did not make it the active window in front (active: " + Active(w) + ")");
+            }
+            await cdp.Send("Fetch.disable");
+        });
+
+        await BehaveOwn("with a window active, Tab keeps the keyboard focus inside that window (wide)", async expect =>
+        {
+            await DeskLive();
+            var (bx, by) = await Center(".d-work > .d-win[data-app=todo] .d-wbar b");
+            await ClickAt(bx, by);
+            var where = new List<string>();
+            var left = -1;
+            for (var i = 1; i <= 16; i++)
+            {
+                await Press("Tab");
+                var at = await Eval("(() => { const a = document.activeElement; if (!a || a === document.body) return 'the page'; const w = a.closest('.d-win'); return (w ? w.dataset.app : 'outside the windows') + ' ' + a.localName + (a.className && typeof a.className === 'string' ? '.' + a.className.split(' ')[0] : ''); })()");
+                where.Add(at);
+                if (left < 0 && !at.StartsWith("todo ", StringComparison.Ordinal)) left = i;
+            }
+            expect(left < 0, $"Tab number {left} moved the focus out of the todo window; the first 16 stops: {string.Join(" > ", where)}");
+            await cdp.Send("Fetch.disable");
+        });
+
+        await BehaveOwn("closing the active window gives the focus to the window below (wide)", async expect =>
+        {
+            await DeskLive();
+            var (bx, by) = await Center(".d-work > .d-win[data-app=todo] .d-wbar b");
+            await ClickAt(bx, by);
+            var w = await DeskWins();
+            var below = w!.AsArray().Where(x => (string)x!["app"]! != "todo").OrderByDescending(x => (int)x!["z"]!).Select(x => (string)x!["app"]!).First();
+            var (cx, cy) = await Center(".d-work > .d-win[data-app=todo] .d-wc[data-act=close]");
+            await ClickAt(cx, cy);
+            await Task.Delay(300);
+            w = await DeskWins();
+            var faults = new List<string>();
+            if (w!.AsArray().Count != 2) faults.Add($"the window was not closed ({w.AsArray().Count} windows left)");
+            if (!IsFront(w, below)) faults.Add($"the window below ({below}) is not the active one in front (active: {Active(w)})");
+            var key = await Eval($"(() => {{ const a = document.activeElement, w = a?.closest?.('.d-win'); return w && w.dataset.app === {JsonSerializer.Serialize(below)} ? 'inside' : (a && a !== document.body ? 'elsewhere: ' + a.localName : 'on the page'); }})()");
+            if (key != "inside") faults.Add($"the keyboard focus is not in the window below ({key})");
+            expect(faults.Count == 0, string.Join("; ", faults));
+            await cdp.Send("Fetch.disable");
         });
 
         await Behave("dropdown with search: same room, filter as you type, arrows, Enter, Escape, nothing found (wide)", async expect =>

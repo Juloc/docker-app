@@ -25,6 +25,23 @@ public sealed class TextCatalog(IReadOnlyDictionary<string, TextSet> sets)
 
     public TextSet For(string? language) => language is not null && sets.TryGetValue(language, out var s) ? s : sets[Texts.Default];
 
+    private volatile string _fallback = Texts.Default;
+
+    /// <summary>The language of a request that names none (no choice, no cookie, no browser language the app offers): the installation's default language (decision 802, the setting <c>lang</c> of the installation), else German, the default of the family.</summary>
+    public string Fallback => _fallback;
+
+    /// <summary>Takes over the stored installation setting (a JSON string); null, unreadable or a language the app does not offer means the family's default.</summary>
+    public void ApplyDefault(string? json)
+    {
+        string? chosen = null;
+        if (json is not null)
+        {
+            try { using var doc = System.Text.Json.JsonDocument.Parse(json); chosen = doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.String ? doc.RootElement.GetString() : null; }
+            catch (System.Text.Json.JsonException) { /* an unreadable value counts as not set */ }
+        }
+        _fallback = chosen is not null && sets.ContainsKey(chosen) ? chosen : Texts.Default;
+    }
+
     /// <summary>
     /// The language of a request: the person's own choice when they have one (one of the app's languages), else what the browser asks for (<c>Accept-Language</c>, the highest
     /// weight first), else German, the default of the family. A person who is not signed in (the door) so reads the page in the language of their browser.
@@ -32,7 +49,7 @@ public sealed class TextCatalog(IReadOnlyDictionary<string, TextSet> sets)
     public TextSet For(string? language, string? acceptLanguage)
     {
         if (language is not null && sets.TryGetValue(language, out var own)) return own;
-        if (string.IsNullOrEmpty(acceptLanguage) || acceptLanguage.Length > 200) return sets[Texts.Default];
+        if (string.IsNullOrEmpty(acceptLanguage) || acceptLanguage.Length > 200) return sets[_fallback];
         TextSet? best = null;
         var bestWeight = -1.0;
         foreach (var part in acceptLanguage.Split(','))
@@ -43,7 +60,7 @@ public sealed class TextCatalog(IReadOnlyDictionary<string, TextSet> sets)
             if (pieces.Length == 2 && pieces[1].StartsWith("q=", StringComparison.Ordinal) && !double.TryParse(pieces[1][2..], System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out weight)) weight = 0;
             if (weight > bestWeight && weight > 0 && sets.TryGetValue(tag, out var found)) { best = found; bestWeight = weight; }
         }
-        return best ?? sets[Texts.Default];
+        return best ?? sets[_fallback];
     }
 }
 
@@ -189,6 +206,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
 
     /// <summary>The texts of this request: the person's language, else the browser's.</summary>
     private TextSet SetFor(HttpContext ctx, Caller? caller) =>
+        caller is null && ctx.Items.TryGetValue(PageContext.SpeakKey, out var spoken) && spoken is string say && texts.Offers(say) ? texts.For(say) :
         texts.For(caller?.Language ?? (caller is null ? Cookies.LanguageValue(ctx.Request.Cookies[Cookies.LanguageName(app, ctx.Request.IsHttps)], texts.Languages) : null), ctx.Request.Headers.AcceptLanguage);
 
     /// <summary>
@@ -516,14 +534,17 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     {
         // render: the body into a pooled buffer, then the head (it knows the title and which files the parts used), then one write
         var set = SetFor(ctx, caller);
+        // a page that spoke another language for this device (PageContext.SpeakIn) keeps it for the pages that follow
+        if (caller is null && ctx.Items.TryGetValue(PageContext.SpeakKey, out var spoke) && spoke is string spokenLanguage && texts.Offers(spokenLanguage))
+            ctx.Response.Cookies.Append(Cookies.LanguageName(app, ctx.Request.IsHttps), spokenLanguage, Cookies.LanguageOptions(ctx.Request));
         var body = new PageBody();
         page.Define(body);
         if (page.Really is { } really) body.Children.Add(really);          // the question of a critical step stands over the page (decision 762)
         if (body.DesktopFrame is { } desktop) DesktopAnswer(ctx, scope, desktop);
-        // the banner of the guided setup (decision 792) is asked before the writer exists: only the frame of a signed-in person, never a window of the desk or a part
+        // the banner of the guided setup (decision 792) is asked before the writer exists: only the frame of a signed-in person, never a part; a window of the desk gets only the step header of a page opened with ?setup= (decision 803), never the general banner
         IComponent? banner = null;
-        if (setup is not null && !isPart && caller is not null && shell is not null && !body.IsBare && !body.IsDoor && body.DesktopFrame is null && !InDeskWindow(ctx) && !ctx.Request.Headers.ContainsKey(DialogHeader) && !ctx.Request.Headers.ContainsKey(ProbeHeader))
-            banner = await setup.BannerAsync(scope, caller, ctx.Request.Path.ToString(), RequestChecks.LocalOrNull(ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent()) ?? "/", ctx.RequestAborted);
+        if (setup is not null && !isPart && caller is not null && shell is not null && !body.IsBare && !body.IsDoor && body.DesktopFrame is null && (!InDeskWindow(ctx) || ctx.Request.Query.ContainsKey("setup")) && !ctx.Request.Headers.ContainsKey(DialogHeader) && !ctx.Request.Headers.ContainsKey(ProbeHeader))
+            banner = await setup.BannerAsync(scope, caller, ctx.Request.Path.ToString(), RequestChecks.LocalOrNull(ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent()) ?? "/", ctx.RequestAborted, stepOnly: InDeskWindow(ctx));
         using var content = new PooledBuffer(16 * 1024);
         using var head = new PooledBuffer(2048);
         var uses = new PageUses();

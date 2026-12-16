@@ -26,18 +26,32 @@ public static class NotificationStore
     /// Stores one notification and returns its id and the number of unread the person has now. A notification with the same kind and key replaces the earlier one (it is deleted first), and the older rows beyond
     /// <see cref="NotificationRules.Keep"/> go in the same transaction, so the table of a person never grows past the cap.
     /// </summary>
-    public static async ValueTask<(long Id, int Unread)> AddAsync(SqlTx tx, Guid person, string app, NotificationDraft d, CancellationToken ct)
+    public static async ValueTask<(long Id, int Unread)> AddAsync(SqlTx tx, Guid person, string app, NotificationDraft d, CancellationToken ct, DateTimeOffset? heldUntil = null)
     {
         if (d.Key is not null) await tx.ExecAsync("delete from notifications where user_id = $1 and app = $2 and kind = $3 and key = $4", ct, person, app, d.Kind, d.Key);
         var ids = await tx.QueryAsync("""
-            insert into notifications (user_id, app, kind, key, title, body, link, level) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id
-            """, static r => r.GetInt64(0), ct, person, app, d.Kind, d.Key, d.Title.Trim(), d.Body, d.Link, d.Level);
+            insert into notifications (user_id, app, kind, key, title, body, link, level, held_until) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id
+            """, static r => r.GetInt64(0), ct, person, app, d.Kind, d.Key, d.Title.Trim(), d.Body, d.Link, d.Level, heldUntil);
         await tx.ExecAsync("""
             delete from notifications where user_id = $1 and id < coalesce((select min(id) from (select id from notifications where user_id = $1 order by id desc limit $2) k), 0)
             """, ct, person, NotificationRules.Keep);
         var unread = await tx.QueryAsync(UnreadSql, static r => (int)r.GetInt64(0), ct, person);
         return (ids[0], unread[0]);
     }
+
+    /// <summary>What waits for the end of the person's quiet hours: how many unread notices are held, and when the first of them comes (<c>$1</c> the person).</summary>
+    public const string WaitingSql = "select count(*), min(held_until) from notifications where user_id = $1 and held_until is not null and read_at is null";
+
+    public static NotificationWaiting ReadWaiting(NpgsqlDataReader r) => new((int)r.GetInt64(0), r.IsDBNull(1) ? null : r.Time(1));
+
+    /// <summary>
+    /// Takes every held notification whose time has come (<c>$1</c> is now) in ONE statement and says, per person, how many of them are still unread: that is the count of the summary. The rows are released in the same statement,
+    /// so a second worker or a restart can never take them again (a summary is told once; a crash between the claim and the push loses the push, never doubles it, and the bell has every row anyway).
+    /// </summary>
+    public const string ClaimDueSql = """
+        with c as (update notifications set held_until = null where held_until <= $1 returning user_id, read_at)
+        select user_id, count(*) filter (where read_at is null) from c group by user_id
+        """;
 
     /// <summary>Marks one of the person's notifications read (it stays read when it was). False: no such notification of theirs.</summary>
     public static async ValueTask<bool> MarkReadAsync(SqlTx tx, Guid person, long id, CancellationToken ct) =>

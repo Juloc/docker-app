@@ -69,6 +69,9 @@ public sealed record SettingRule(string Key, SettingScope Scope, Func<JsonElemen
 /// <summary>Every setting of the app, by key. There are only these.</summary>
 public sealed class SettingRules
 {
+    /// <summary>The installation's default language (decision 802): not <c>lang</c>, which is the person's own key, so a key means one thing in each place it is read.</summary>
+    public const string DefaultLanguageKey = "default_lang";
+
     private readonly Dictionary<(SettingScope, string), SettingRule> _rules = [];
 
     public SettingRules(IEnumerable<SettingRule> rules)
@@ -96,6 +99,7 @@ public sealed class SettingRules
     public static IReadOnlyList<SettingRule> OfTheBaseFor(IReadOnlyList<string> languages) =>
     [
         SettingRule.OneOf("lang", SettingScope.Person, [.. languages, "system"]),
+        SettingRule.OneOf(DefaultLanguageKey, SettingScope.Instance, [.. languages]),       // the installation's language for whoever has no choice and whose browser says none the app offers (decision 802); the first start's welcome step sets it
         SettingRule.OneOf("scheme", SettingScope.Person, "auto", "light", "dark"),
         SettingRule.Colour("accent", SettingScope.Person),
         SettingRule.OneOf("density", SettingScope.Person, "app", "compact", "normal", "airy"),     // the person's density wins over the app's; "app" gives it back (COLOR-01)
@@ -106,6 +110,7 @@ public sealed class SettingRules
         SettingRule.TextList(ProxyTrust.SettingKey, SettingScope.Instance, maxItems: 20, maxLength: 50, itemOk: s => ProxyTrust.TryParseNetwork(s, out _)),
         SettingRule.Int(AiChangeJob.KeepDaysKey, SettingScope.Instance, AiChangeJob.MinKeepDays, AiChangeJob.MaxKeepDays),         // how many days the archive and the changes of an AI are kept (TOOL-06)
         SettingRule.OneOf(AiToolsSwitch.Key, SettingScope.Person, AiToolsSwitch.On, AiToolsSwitch.Off),          // "The AI may use my tools" (TOOL-02, decision 557); without a value the app's default counts
+        .. Base.Web.Notifications.QuietHours.Rules,
         .. HubAi.Rules,
     ];
 }

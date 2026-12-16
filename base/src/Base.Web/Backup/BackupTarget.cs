@@ -33,7 +33,7 @@ public interface IBackupTarget : IAsyncDisposable
 /// A folder of the file system (a second disk, a mounted share). Files are 0600; the root is never created or changed (it must be there and writable). It touches only names that pass its name rule
 /// (default: letters, digits, dot, dash and underscore, starting with a letter or digit, no <c>.tmp</c> ending); a name outside the rule is refused and never listed, so a folder shared with other files stays safe.
 /// </summary>
-public sealed partial class FolderTarget(string root, Func<string, bool>? ownsName = null) : IBackupTarget
+public sealed partial class FolderTarget(string root, Func<string, bool>? ownsName = null, TimeProvider? time = null) : IBackupTarget
 {
     private readonly Func<string, bool> _owns = ownsName ?? (_ => true);
 
@@ -124,6 +124,34 @@ public sealed partial class FolderTarget(string root, Func<string, bool>? ownsNa
         try { File.Delete(path); }
         catch (Exception e) when (IsFault(e)) { throw Fault(e); }
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Deletes this target's own leftovers: <c>name.tmp</c> files (name by the same rule as <see cref="PutAsync"/>) whose last write is older than <paramref name="olderThan"/>, so a Put still running is not hit.
+    /// A link is never followed or deleted; any other file stays. Returns how many were deleted.
+    /// </summary>
+    public Task<int> CleanLeftoversAsync(TimeSpan olderThan, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(olderThan, TimeSpan.Zero);
+        var deleted = 0;
+        try
+        {
+            var limit = (time ?? TimeProvider.System).GetUtcNow().UtcDateTime - olderThan;
+            foreach (var path in Directory.EnumerateFiles(root, "*.tmp"))
+            {
+                ct.ThrowIfCancellationRequested();
+                var f = new FileInfo(path);
+                if (!f.Name.EndsWith(".tmp", StringComparison.Ordinal)) continue;
+                var name = f.Name[..^4];
+                if (!IsSafeName(name) || !_owns(name)) continue;
+                if (f.Attributes.HasFlag(FileAttributes.ReparsePoint) || f.LinkTarget is not null) continue;
+                if (f.LastWriteTimeUtc >= limit) continue;
+                f.Delete();
+                deleted++;
+            }
+        }
+        catch (Exception e) when (IsFault(e)) { throw Fault(e); }
+        return Task.FromResult(deleted);
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

@@ -167,6 +167,7 @@ How to use: find the number here, then read only that rule: `grep -n 'AUTH-03 ' 
 - KIT-04 (GUIDE) An app's icon on the desk is one kit symbol (AppEntry.Symbol) in the theme's tint, never a foreign picture.
 - KIT-05 (GUIDE) A list entry's state (active, attention, blocked, hidden, waiting) is a StateTag: soft tag with icon,...
 - KIT-06 (GUIDE) Tags, chips, badges and pills keep a gap of at least 3 px to text and other parts (h.Gap()).
+- KIT-07 (MUST) No selector of the kit is redefined in the same context (the count in tests/Base.Tests/css-overrides.txt...
 
 ## TEST: tests and checking
 
