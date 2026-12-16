@@ -367,21 +367,32 @@ public class NasDoorTests
     }
 
     [Fact]
-    public async Task Adding_by_a_persons_click_sends_the_setup_lease_and_by_a_tool_or_a_person_without_hub_id_sends_neither_confirmed_nor_person()
+    public async Task Adding_by_a_persons_click_sends_the_setup_lease_and_by_a_tool_sends_neither_confirmed_nor_person()
     {
         await using var rig = await StartAsync();
         await rig.Nas.AddAsync(true, default, HubId);
         Assert.Contains("\"confirmed\":true,\"person\":\"" + HubId + "\"", LeaseBody(rig.App));
         Assert.Contains("\"minutes\":15", LeaseBody(rig.App));
         await using var rig2 = await StartAsync();
-        await rig2.Nas.AddAsync(false, default);                    // the tool, and a person without hub id: the service passes null for both
+        await rig2.Nas.AddAsync(false, default);                    // the tool: the service passes null
         Assert.DoesNotContain("confirmed", LeaseBody(rig2.App));
         Assert.DoesNotContain("person", LeaseBody(rig2.App));
         Assert.Contains("\"reason\":\"Nachtsicherung\"", LeaseBody(rig2.App));
     }
 
     [Fact]
-    public async Task Only_a_person_in_the_browser_with_a_hub_id_confirms()
+    public async Task A_person_in_the_browser_without_a_hub_id_confirms_by_the_local_name()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var hub = kit.App.Services.GetRequiredService<Base.Accounts.HubPeople>();
+        var id = Guid.NewGuid();                                                     // no such person in the database: no hub id, so the local name
+        var who = new Caller(id, "admin", "x", "en", "auto", null, Guid.NewGuid(), "t", false, Via: Via.Browser);
+        Assert.Equal("local:" + id.ToString("N"), await NasConfirm.PersonAsync(who, hub, default));
+        Assert.Null(await NasConfirm.PersonAsync(who with { Via = Via.Token }, hub, default));
+    }
+
+    [Fact]
+    public async Task Only_a_person_in_the_browser_confirms()
     {
         var hub = new Base.Accounts.HubPeople(NpgsqlDataSource.Create("Host=127.0.0.1;Port=1"));      // never asked: a caller that is no browser person is null before the read
         Caller Who(Via via) => new(Guid.NewGuid(), "admin", "x", "en", "auto", null, Guid.NewGuid(), "t", false, Via: via);

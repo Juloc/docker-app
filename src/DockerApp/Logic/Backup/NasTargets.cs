@@ -47,7 +47,7 @@ public sealed class NasTargets(NasDoor door, INasLinks links, BackupKeys keys, B
 
     /// <summary>
     /// Sets the NAS up. A tool (<paramref name="acceptNewKey"/> false) never pins a CHANGED key: when the row is there, the door is only READ first; the same key refreshes host, port, user and folder and keeps the password (a password is asked for only when none is sealed);
-    /// another key is refused as <c>host_key_changed</c> and the key seen is kept for the page. <paramref name="confirmedBy"/> is the hub id of the person whose click on the page this is (the setup lease, which the NAS app grants by day); null for a tool or a person with no hub id. A person's click on the page (<paramref name="acceptNewKey"/> true) re-pins the key the door names now and rotates the password. One at a time: a second call is <c>busy</c>.
+    /// another key is refused as <c>host_key_changed</c> and the key seen is kept for the page. <paramref name="confirmedBy"/> names the person whose click on the page this is (the setup lease, which the NAS app grants by day); null for a tool. A person's click on the page (<paramref name="acceptNewKey"/> true) re-pins the key the door names now and rotates the password. One at a time: a second call is <c>busy</c>.
     /// </summary>
     public async Task<NasTargetAdded> AddAsync(bool acceptNewKey, CancellationToken ct, string? confirmedBy = null)
     {

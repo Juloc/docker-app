@@ -62,11 +62,16 @@ public sealed class RunMachineBackup(BackupDesk desk) : Service<None, BackupStar
     }
 }
 
-/// <summary>Who confirms a setup lease: only a person in the browser (a click on the page), by the hub id the hub gave them; a tool call, an AI or a person who signs in locally confirms nothing (null).</summary>
+/// <summary>
+/// Who confirms a setup lease: only a person in the browser (a click on the page). They are named by the hub id the hub gave them, or, for a person who signs in locally (no hub id), by <c>local:</c> and their id in this app, so a local person's
+/// click is a person's click too (the NAS app keeps the name only for its history). A tool call or an AI confirms nothing (null).
+/// </summary>
 public static class NasConfirm
 {
     public static async Task<string?> PersonAsync(Caller caller, HubPeople hub, CancellationToken ct) =>
-        caller.Via == Via.Browser ? await hub.SubOfAsync(caller.UserId, ct) : null;
+        caller.Via == Via.Browser ? await hub.SubOfAsync(caller.UserId, ct) ?? LocalName(caller.UserId) : null;
+
+    public static string LocalName(Guid userId) => "local:" + userId.ToString("N");
 }
 
 /// <summary>

@@ -194,8 +194,8 @@ public sealed partial class NasDoor : IDisposable
     // ---- leases
 
     /// <summary>
-    /// Asks for a lease for the job (<c>POST /api/nas/v1/leases</c>). Without <paramref name="confirmedBy"/> it is the nightly lease (120 minutes, no person: the rule of the app <c>docker</c> is the NAS app's). With the hub id of a person who pressed a button on the page
-    /// it is the setup lease (15 minutes, <c>confirmed</c> and that person), which the NAS app also grants by day. The hub id is sent to the NAS app only; it is never logged and never in an error.
+    /// Asks for a lease for the job (<c>POST /api/nas/v1/leases</c>). Without <paramref name="confirmedBy"/> it is the nightly lease (120 minutes, no person: the rule of the app <c>docker</c> is the NAS app's). With the name of a person who pressed a button on the page (their hub id, or <c>local:</c> and their id here)
+    /// it is the setup lease (15 minutes, <c>confirmed</c> and that person), which the NAS app also grants by day. The name is sent to the NAS app only; it is never logged and never in an error.
     /// </summary>
     public async Task<NasLease> StartLeaseAsync(CancellationToken ct, string? confirmedBy = null)
     {
