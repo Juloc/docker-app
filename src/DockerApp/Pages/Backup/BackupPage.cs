@@ -78,7 +78,7 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
     {
         page.Title("backup.title").Sub("backup.sub").Layout("narrow stack");
         var v = _view!;
-        page.Add(new Card(null, new ProblemNotice(Form.Problem), new El(Tag.Div, Small("run", "backup.run_now", ButtonKind.Primary, Ic.Refresh), Small("test", "backup.test_now", ButtonKind.Tonal, Ic.Check)).Class("row")));
+        page.Add(new Card(null, new ProblemNotice(Form.Problem), new El(Tag.Div, Small("run", "backup.run_now", ButtonKind.Primary, Ic.Refresh), Small("test", "backup.test_now", ButtonKind.Tonal, Ic.Check)).Class("cluster")));   // the two buttons wrap on a phone
 
         // the recovery key
         if (_pending is { } key)
@@ -124,7 +124,8 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
         page.Add(new Card("backup.last_title", [.. set]));
 
         // the targets
-        page.Add(new Card("backup.targets_title", [.. v.Targets.Select(t => (IComponent)new Facts(
+        if (v.Targets.Count == 0) page.Add(new Card("backup.targets_title", new El(Tag.P, new T("backup.no_target")).Class("muted")));
+        else page.Add(new Card("backup.targets_title", [.. v.Targets.Select(t => (IComponent)new Facts(
             ("backup.target", new Text(t.Name + " (" + t.Kind + ")")),
             ("backup.free", t.Error is { } e ? new T("backup.target_err." + e) : t.FreeBytes is { } free ? new SayBytes("backup.size_value", [("size", free)]) : new Text("–"))))]));
 

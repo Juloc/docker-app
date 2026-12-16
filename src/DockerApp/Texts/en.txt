@@ -2151,6 +2151,7 @@ backup.step.stacks = Exporting the stacks
 backup.step.write = Writing the manifest
 backup.step.retention = Removing old sets
 backup.targets_title = Targets
+backup.no_target = No target yet. The backup folder of the installation becomes the first target as soon as it is set; until then no backup is made.
 backup.target = Target
 backup.free = Free room
 backup.target_err.folder_missing = The folder is missing.

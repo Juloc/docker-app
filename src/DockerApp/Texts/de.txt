@@ -2151,6 +2151,7 @@ backup.step.stacks = Stacks werden exportiert
 backup.step.write = Das Verzeichnis wird geschrieben
 backup.step.retention = Alte Sicherungen werden entfernt
 backup.targets_title = Ziele
+backup.no_target = Noch kein Ziel. Der Backup-Ordner der Installation wird das erste Ziel, sobald er gesetzt ist; bis dahin wird kein Backup gemacht.
 backup.target = Ziel
 backup.free = Freier Platz
 backup.target_err.folder_missing = Der Ordner fehlt.
