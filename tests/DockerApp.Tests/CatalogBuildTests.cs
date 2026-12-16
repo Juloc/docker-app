@@ -111,6 +111,23 @@ public class CatalogBuildTests : IDisposable
     }
 
     [Fact]
+    public async Task A_new_version_is_pinned_and_a_changed_install_block_of_a_known_version_keeps_the_first()
+    {
+        var tags = new Dictionary<string, string[]> { ["juloc/todo"] = ["0.1.0"] };
+        var first = await Build(tags).RunAsync(Sources(("todo", false)), new JsonObject { ["apps"] = new JsonArray() }, default);
+        var pin = (string)first.Catalog["apps"]![0]!["versions"]![0]!["install_sha256"]!;
+        Assert.Matches("^sha256:[0-9a-f]{64}$", pin);
+        Assert.Equal(CatalogState.Ok, CatalogFile.Parse(Encoding.UTF8.GetBytes(CatalogBuild.Text(first.Catalog))).State);
+        // the same block again: nothing changes, and a block with its keys in another order is the same block
+        var same = await Build(tags).RunAsync(Sources(("todo", false)), first.Catalog, default);
+        Assert.Equal(CatalogBuild.Text(first.Catalog), CatalogBuild.Text(same.Catalog));
+        // another block for the same version: kept as it was, with a warning
+        var changed = await Build(tags, (_, _) => Block("todo", ",\"owns_networks\":[]").Replace("8080", "9090")).RunAsync(Sources(("todo", false)), first.Catalog, default);
+        Assert.Contains(changed.Warnings, w => w == "install block of todo 0.1.0 changed; kept the first");
+        Assert.Equal(CatalogBuild.Text(first.Catalog), CatalogBuild.Text(changed.Catalog));
+    }
+
+    [Fact]
     public async Task The_system_mark_of_the_source_is_carried_and_replaces_the_catalogs()
     {
         var tags = new Dictionary<string, string[]> { ["juloc/todo"] = ["0.1.0"] };

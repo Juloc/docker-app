@@ -96,6 +96,8 @@ public static class DockerAppHost
         SendsHubMessages = true,
         // the one endpoint that is neither a page nor a service: the download of a log as a text file (docker.read, checked in the door)
         RawDoors = LogDoors.Doors,
+        // the right "install" at the hub (decision 183): offered on the connect page, the hub link client (HubStoreClient) uses the stored hub connection
+        HubScopes = ["install"],
         Connect = new ConnectOptions { Scopes = [new(StoreDoor.Scope, "connect.scope.install")] },
         Doors = [new ApiDoor(StoreDoor.Prefix, ctx => ctx.RequestServices.GetRequiredService<ConnectedApps>().PassAsync(ctx, StoreDoor.Scope), 4096)],
         // the owner of the family and the administrator; the centre sends one of these two keys as the role (AUTH-13)

@@ -312,7 +312,7 @@ public partial class VersionTests
         foreach (var stack in new[] { "caddy", "docker-app" })
         {
             Assert.Equal("protected", (await rig.RunAsync(rig.Service<SaveStackVersion>(), new StackSaveInput(stack, File1), Via.Token)).Error!.Code);
-            Assert.Equal("protected", (await rig.RunAsync(rig.Service<RestoreStackVersion>(), new RestoreInput(stack, 1), Via.Token)).Error!.Code);
+            Assert.Contains((await rig.RunAsync(rig.Service<RestoreStackVersion>(), new RestoreInput(stack, 1), Via.Token)).Error!.Code, new[] { "protected", "back_needs_person" });          // a step back of a core stack is a person's (decision 183)
             Assert.Equal("protected", (await rig.RunAsync(rig.Service<PreviewStackText>(), new StackTextInput(stack, File1), Via.Token)).Error!.Code);
         }
         Assert.Equal("self_update_by_core_program", (await rig.RunAsync(rig.Service<SaveStackVersion>(), new StackSaveInput("docker-app", File1))).Error!.Code);     // not even by a click

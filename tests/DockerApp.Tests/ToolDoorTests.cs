@@ -125,12 +125,15 @@ public class ToolDoorTests
                      "remove_container", "delete_volume", "restore_volume_copy", "copy_volume", "pull_image", "remove_image", "read_stack_versions", "preview_stack_text", "save_stack_version", "restore_stack_version", "list_adoptable",
                      "read_databases", "read_catalog_apps", "read_install", "install_app", "install_status", "reinstall_app", "uninstall_app", "uninstall_app_delete_data", "connect_app", "set_stack_address", "forget_stack", "down_stack",
                      "take_over_stack", "remove_database", "set_database_limit", "list_networks", "create_network", "remove_network", "pause_container", "unpause_container",
-                     "list_schedules", "run_schedule", "set_schedule_paused", "delete_schedule", "publish_catalog" }) Assert.Contains(name, all.Keys);
+                     "list_schedules", "run_schedule", "set_schedule_paused", "delete_schedule", "step_back_core_stack" }) Assert.Contains(name, all.Keys);
 
         // what the model is warned about: the ones that lose something with no copy and no undo (a network is made again by hand), and the terminal (a shell can do anything; the person is asked every time, decision 179)
         var destructive = all.Where(t => t.Value.GetProperty("annotations").GetProperty("destructiveHint").GetBoolean()).Select(t => t.Key).Order().ToArray();
-        Assert.Equal(["delete_schedule", "open_terminal", "remove_container", "remove_database", "remove_image", "remove_network", "uninstall_app_delete_data"], destructive);
+        Assert.Equal(["delete_schedule", "open_terminal", "remove_container", "remove_database", "remove_image", "remove_network", "step_back_core_stack", "uninstall_app_delete_data"], destructive);
         Assert.All(new[] { "read_machine", "list_stacks", "container_logs", "read_install", "list_networks", "list_schedules" }, n => Assert.True(all[n].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean()));
+
+        // the store catalog is published by a person only (decision 183): critical, so the tool door neither lists nor runs it
+        Assert.DoesNotContain("publish_catalog", all.Keys);
 
         // no tool for: skipping a copy, the exceptions, a person's answers, a foreign program, the take-over's person-only page service, the settings of a stack, a file of a version, the history, the terminal-less page actions
         foreach (var never in new[] { "delete_volume_by_person", "grant_exception", "remove_exception", "read_exceptions", "adopt_stack", "read_adoptable", "start_install", "answer_install", "add_foreign_app",
@@ -142,6 +145,18 @@ public class ToolDoorTests
         Assert.All(all.Keys.Where(k => k.StartsWith("read_my", StringComparison.Ordinal) is false && k != "read_person_settings" && k != "set_person_settings" && typeof(DockerApp.Deploy.DeployDesk).Assembly.GetTypes().Any(x => x.GetCustomAttributes(false).Any(a => a.GetType().Name == "ToolAttribute") && Base.Service.ToolMarks.Name(x) == k)), k => Assert.Contains(k, main));
         Assert.Contains("install_app", main);
         Assert.Contains("remove_container", main);
+    }
+
+    [Fact]
+    public async Task The_connect_page_offers_the_right_to_install_among_the_rights_of_the_hub()
+    {
+        await using var w = await World.StartAsync();
+        var admin = await w.Kit.AddPersonAsync("Test Admin", "admin");
+        var page = await w.Kit.Client.SendAsync(w.Kit.Get("/settings/connect", admin.Token), Ct);
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        var html = await page.Content.ReadAsStringAsync(Ct);
+        Assert.Contains("want_hub_install", html);
+        Assert.Contains("Apps aus dem Store installieren und verbinden", html);
     }
 
     [Fact]
@@ -207,8 +222,19 @@ public class ToolDoorTests
             Assert.True(error, tool);
             Assert.Contains("approval_needed", text);
         }
+        // the one way a tool puts a core stack back asks even when a row frees it
+        await w.FreeAsync("step_back_core_stack");
+        var (back, backText) = await w.CallAsync("step_back_core_stack", new { stack = "caddy", version = 1 });
+        Assert.True(back);
+        Assert.Contains("approval_needed", backText);
         Assert.True(w.Engine.HasContainer("shop-api-1"));
         Assert.True(w.Engine.HasImage(FakeEngine.DanglingId));
+        Assert.Empty(w.Engine.Writes());
+
+        // the store catalog is a person's act: the door refuses it whatever a row says
+        var (pub, pubText) = await w.CallAsync("publish_catalog", new { dryRun = true });
+        Assert.True(pub);
+        Assert.False(pubText.Contains("approval_needed"), pubText);
         Assert.Empty(w.Engine.Writes());
 
         // the core: freed tools still never touch it
@@ -220,7 +246,7 @@ public class ToolDoorTests
             var (error, text) = await w.CallAsync(tool, args);
             Assert.True(error, tool);
             Assert.False(text.Contains("approval_needed"), tool + ": " + text);
-            Assert.True(text.Contains("protected"), tool + ": " + text);
+            Assert.True(text.Contains(tool == "rollback_stack" ? "back_needs_person" : "protected"), tool + ": " + text);
         }
         Assert.Empty(w.Engine.Writes());
     }

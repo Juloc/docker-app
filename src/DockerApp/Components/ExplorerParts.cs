@@ -35,7 +35,7 @@ public static class RowIds
 /// </summary>
 [Page("/go/{id}/{what}", "docker.read", MaxBody = 4096)]
 public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot machine, DockerApp.Images.PullImage pullImage, DockerApp.Images.RemoveImage removeImage, DockerApp.Networks.RemoveNetwork removeNetwork,
-    DockerApp.Copies.CopyVolume copyVolume, DockerApp.Versions.RestoreStackVersion restoreVersion, DockerApp.Updates.StartUpdates startUpdates, ActionRunner runner) : Page
+    DockerApp.Copies.CopyVolume copyVolume, DockerApp.Versions.RestoreStackVersion restoreVersion, DockerApp.Updates.StartUpdates startUpdates, ActionRunner runner, DockerApp.Deploy.DeployDesk deploy) : Page
 {
     private static readonly Dictionary<string, string> Ends = new()
     {
@@ -105,6 +105,8 @@ public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot 
         }
         if (parts.Length == 4 && parts[0] == "stacks" && parts[2] == "versions" && what == "restore" && int.TryParse(parts[3], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n))
         {
+            // a core stack is put back only after the short question on the version's own page (decision 183)
+            if (deploy.IsCore(parts[1])) return PageResult.Redirect("/stacks/" + parts[1] + "/versions/" + n.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/restore");
             var done = await c.Run(restoreVersion, new DockerApp.Deploy.RestoreInput(parts[1], n));
             return done.Ok ? PageResult.Redirect("/stacks/" + parts[1] + "?tab=versions", done.Value.DeployError is not null ? "edit.saved_not_started" : DockerApp.Versions.EnvTab.Hint(done.Value)) : PageResult.From(done.Error!);
         }

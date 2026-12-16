@@ -143,7 +143,7 @@ public class DeployTests
         rig.Engine.Clear();
         Assert.Equal("protected", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("julos"))).Error!.Code);
         Assert.Equal("protected", (await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("caddy"))).Error!.Code);
-        Assert.Equal("protected", (await rig.CallAsync<RollbackStack, StackInput, DeployStarted>(new("julos"))).Error!.Code);
+        Assert.Equal("back_needs_person", (await rig.CallAsync<RollbackStack, StackInput, DeployStarted>(new("julos"))).Error!.Code);
         Assert.Equal("protected", (await rig.CallAsync<PlanStackUpdate, UpdateInput, StackPlan>(new("julos"))).Error!.Code);
         Assert.Equal("protected", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("docker-app"))).Error!.Code);        // the app itself is never a tool's
         Assert.Equal("protected", (await rig.CallAsync<StopContainer, ContainerInput, ActionId>(new("julos"))).Error!.Code);
@@ -168,6 +168,34 @@ public class DeployTests
         Assert.Equal("no_health", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo"))).Error!.Code);
         Assert.Equal("no_health", (await rig.Desk.UpdateAsync(actor, null, "demo", null, true, default)).Error!.Code);
         Assert.Empty(rig.Compose.Commands());
+    }
+
+    [Fact]
+    public async Task A_core_stack_goes_only_forward_by_a_tool_and_a_person_may_go_back_and_a_stack_that_is_not_core_is_as_before()
+    {
+        await using var rig = await StartAsync(Health);
+        var person = new Actor("person", "Test Owner", null);
+        await rig.SeedAsync("demo", "core", current: 2);                                                                                  // version 2 runs
+        rig.Compose.Config(Rendered(Old));
+        // a tool: back to version 1 or to the one before is refused, and nothing runs
+        Assert.Equal("back_needs_person", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 1))).Error!.Code);
+        Assert.Equal("back_needs_person", (await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 1))).Error!.Code);
+        Assert.Equal("back_needs_person", (await rig.CallAsync<RollbackStack, StackInput, DeployStarted>(new("demo"))).Error!.Code);
+        Assert.Equal("back_needs_person", (await rig.Desk.RestoreAsync(person, null, "demo", 1, false, default)).Error!.Code);
+        Assert.DoesNotContain("up", rig.Compose.Commands());
+        // the same version (fetch again) is not a step back
+        Assert.NotEqual("back_needs_person", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 2))).Error?.Code);
+        // the dangerous tool is the way: it is not refused for that reason (the hub asks the owner before it is called)
+        Assert.NotEqual("back_needs_person", (await rig.CallAsync<StepBackCoreStack, RestoreInput, DeployStarted>(new("demo", 1))).Error?.Code);
+        // a person on the page may go back
+        Assert.NotEqual("back_needs_person", (await rig.Desk.UpdateAsync(person, null, "demo", 1, true, default)).Error?.Code);
+        await rig.SeedAsync("other-core", "core", current: 1);
+        // forward works: a higher version is not refused for being a step back
+        Assert.NotEqual("back_needs_person", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("other-core", 2))).Error?.Code);
+        // a stack that is not core: a tool goes back as before
+        await rig.SeedAsync("plain", "family", current: 2);
+        Assert.NotEqual("back_needs_person", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("plain", 1))).Error?.Code);
+        Assert.NotEqual("back_needs_person", (await rig.CallAsync<RollbackStack, StackInput, DeployStarted>(new("plain"))).Error?.Code);
     }
 
     [Fact]

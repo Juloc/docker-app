@@ -38,7 +38,7 @@ public sealed class SharedDb(IConfiguration configuration) : IDisposable
     public (string Host, int Port)? Server()
     {
         if (ConnectionString(out _) is not { } text) return null;
-        try { var b = new NpgsqlConnectionStringBuilder(text); return b.Host is { Length: > 0 } h ? (h.Split(',')[0], b.Port) : null; }
+        try { var b = new NpgsqlConnectionStringBuilder(text) { GssEncryptionMode = GssEncryptionMode.Disable }; return b.Host is { Length: > 0 } h ? (h.Split(',')[0], b.Port) : null; }
         catch (Exception e) when (e is ArgumentException or FormatException) { return null; }
     }
 
@@ -65,7 +65,7 @@ public sealed class SharedDb(IConfiguration configuration) : IDisposable
             {
                 if (_source is not null && _built == connection) return _source;
                 NpgsqlDataSource made;
-                try { made = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(connection) { MaxPoolSize = 4, Timeout = 5, CommandTimeout = 20, ApplicationName = "docker-app" }.ConnectionString); }
+                try { made = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(connection) { MaxPoolSize = 4, Timeout = 5, CommandTimeout = 20, ApplicationName = "docker-app", GssEncryptionMode = GssEncryptionMode.Disable }.ConnectionString); }
                 catch (Exception) { Retire(); return null; }    // whatever the driver says about the string, it is never repeated
                 Retire();
                 _source = made; _built = connection;

@@ -13,7 +13,7 @@ namespace DockerApp.Versions;
 /// </summary>
 // a file is shown whole, and again as a difference: more than the default 100 kB of HTML
 [Page("/stacks/{name}/versions/{n}", "docker.write", MaxBody = 4096), Budget(Kb = 300)]
-public sealed class StackVersionPage(ReadStackVersion read) : Page
+public sealed class StackVersionPage(ReadStackVersion read, DeployDesk deploy) : Page
 {
     private VersionView? _view;
     private string _name = "";
@@ -45,6 +45,7 @@ public sealed class StackVersionPage(ReadStackVersion read) : Page
             new QuietLine("user", VersionBodies.Who(v.Row)),
             new QuietLine("info", VersionBodies.Note(v.Row.Note))).Class("dk-pad").Class("stack");
         if (v.Row.Current) facts.Add(StackTags.Of(new StackTag("ok", "versions.current", "check-circle")));
+        else if (deploy.IsCore(_name)) facts.Add(new LinkButton(VersionBodies.Address(_name, v.Row.Version, "/restore"), "versions.restore_long", ButtonKind.Primary) { IconName = "refresh" });     // a core stack asks first (decision 183)
         else facts.Add(new PostButton(VersionBodies.Address(_name, v.Row.Version, "/restore"), "versions.restore_long") { Kind = ButtonKind.Primary, Mini = false, IconName = "refresh" });
         var side = new El(Tag.Div, new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new TWith("versions.version_n", "n", n))).Class("dk-dpanel-h"), facts).Class("panel")).Class("stack");
         page.Add(new El(Tag.Div, main, side).Class("dk-grid"));
@@ -56,7 +57,7 @@ public sealed class StackVersionPage(ReadStackVersion read) : Page
 /// (under the guard when the stack has a health check). The address only leads to the version.
 /// </summary>
 [Page("/stacks/{name}/versions/{n}/restore", "docker.write", MaxBody = 4096)]
-public sealed class StackVersionRestorePage(RestoreStackVersion restore) : Page
+public sealed class StackVersionRestorePage(RestoreStackVersion restore, DeployDesk deploy) : Page
 {
     private string _name = "", _n = "";
 
@@ -66,7 +67,7 @@ public sealed class StackVersionRestorePage(RestoreStackVersion restore) : Page
     {
         _name = c.Route("name") ?? "";
         _n = c.Route("n") ?? "";
-        if (c.Request.Method == "GET") c.Redirect(VersionBodies.Address(_name, N(c)));
+        if (c.Request.Method == "GET" && !deploy.IsCore(_name)) c.Redirect(VersionBodies.Address(_name, N(c)));
         return ValueTask.CompletedTask;
     }
 
@@ -78,5 +79,11 @@ public sealed class StackVersionRestorePage(RestoreStackVersion restore) : Page
         return PageResult.Redirect("/stacks/" + name + "?tab=versions", result.Value.DeployError is not null ? "edit.saved_not_started" : EnvTab.Hint(result.Value));
     }
 
-    public override void Define(PageBody page) => ActionFailed.Define(page, _name + " · " + _n, VersionBodies.Address(_name, int.TryParse(_n, out var n) ? n : 1), Form.Problem);
+    public override void Define(PageBody page)
+    {
+        var back = VersionBodies.Address(_name, int.TryParse(_n, out var n) ? n : 1);
+        if (Form.Problem is null && deploy.IsCore(_name))
+            page.Title("versions.restore.title").AddDialog(new ConfirmDialog("versions.restore.title", [new Muted(new TWith("versions.restore.text", "n", _n)), new Muted("versions.restore.note")], "versions.restore", back + "/restore", back, icon: Ic.Left));
+        else ActionFailed.Define(page, _name + " · " + _n, back, Form.Problem);
+    }
 }

@@ -98,7 +98,7 @@ public static class DatabaseAdmin
     {
         try
         {
-            var text = new NpgsqlConnectionStringBuilder { Host = host, Port = port, Database = DbNames.Database(app), Username = DbNames.Role(app), Password = password, Pooling = false, Timeout = 5, CommandTimeout = 10 }.ConnectionString;
+            var text = new NpgsqlConnectionStringBuilder { Host = host, Port = port, Database = DbNames.Database(app), Username = DbNames.Role(app), Password = password, Pooling = false, Timeout = 5, CommandTimeout = 10, GssEncryptionMode = GssEncryptionMode.Disable }.ConnectionString;
             await using var conn = new NpgsqlConnection(text);
             await conn.OpenAsync(ct);
             await using var cmd = new NpgsqlCommand("select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname not in ('pg_catalog', 'information_schema', 'pg_toast') and n.nspname not like 'pg_temp%'", conn);

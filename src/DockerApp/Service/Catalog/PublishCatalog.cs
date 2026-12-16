@@ -9,9 +9,8 @@ public sealed record PublishCatalogInput(bool? DryRun = null);
 
 /// <summary>
 /// Publishes the store catalog (decision 171, the owner's order "everything by MCP"): reads the new versions of the family's apps from the registry, adds only new versions, keeps a copy of the old file and swaps the new one in.
-/// With <c>dryRun</c> nothing changes and the answer says what would be new. Routine: nothing is deleted and the copy is the way back. One line of the history.
+/// With <c>dryRun</c> nothing changes and the answer says what would be new. A person's act (decision 183): it has no tool mark, so the tool door neither lists nor runs it; only the Install page does; nothing is deleted and the copy is the way back. One line of the history.
 /// </summary>
-[Tool(Main = true)]
 public sealed class PublishCatalog(CatalogPublisher publisher, HistoryLog history) : Service<PublishCatalogInput, PublishAnswer>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");

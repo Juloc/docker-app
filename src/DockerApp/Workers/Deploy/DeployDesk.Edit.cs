@@ -120,8 +120,14 @@ public sealed partial class DeployDesk
     }
 
     /// <summary>Puts an old version back as a NEW version (its file and its settings), checked again as today's rules see it, and rolls it out. Nothing is deleted.</summary>
-    public async Task<Result<SaveResult>> RestoreAsync(Actor actor, string? address, string stack, int version, bool byClick, CancellationToken ct, bool wait = false)
+    public async Task<Result<SaveResult>> RestoreAsync(Actor actor, string? address, string stack, int version, bool byClick, CancellationToken ct, bool wait = false, bool stepBack = false)
     {
+        // a tool never puts a core stack back to a lower version (decision 183); every other refusal below is as it was
+        if (!byClick && !stepBack && StackNames.IsValid(stack))
+        {
+            await using var look = await SqlTx.BeginAsync(db, ct);
+            if (await stacks.FindAsync(look, stack, ct) is { CurrentVersion: { } running } found && IsCore(stack, found.Kind) && version < running) return BackNeedsPerson;
+        }
         if (Refuse(stack, byClick, Health().ContainsKey(stack)) is { } refused) return refused;
         StackVersion? old;
         await using (var tx = await SqlTx.BeginAsync(db, ct))

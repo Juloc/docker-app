@@ -100,7 +100,8 @@ New services without a step-up, next to `read_machine`. Names are the class name
 | `plan_stack_update` | `stack` | None | no | `stack.plan`, and why a real update would be refused |
 | `update_stack` | `stack` | Routine | yes | `stack.deploy`; a stack with a health row is updated under the guard by itself (decision 164), a core stack only under the guard; refuses the docker app and deployer themselves; answers at once with a job id, the pull, `up` and the wait run as a job of the app (DECISIONS 159) |
 | `update_stack_guarded` | `stack` | Routine | yes | the same as `update_stack` (alias, decision 164); answers `accepted` with a job id |
-| `rollback_stack` | `stack` | Routine | yes | `stack.rollback` |
+| `rollback_stack` | `stack` | Routine | yes | `stack.rollback`; a core stack is refused `back_needs_person` (decision 183) |
+| `step_back_core_stack` | `stack`, `version` | Dangerous | yes | decision 183: the one way a tool puts a core stack back to an older stored version, under the guard; the hub asks the owner every time. The other tools move a core stack only forward (`back_needs_person`) |
 | `deploy_status` | `job` or none | None | no | state (`running`, then `ok` or `failed`; a guarded one also `rolled_back`, `rollback_failed`, `guard_error`), the code why it failed, the steps `pull`, `up`, `wait` (each `wait`, `running`, `done`, `failed`: a pull that goes on is `running`), the last 20 guard log lines (cut to 200 characters, controls removed) |
 | `save_stack_version`, `restore_stack_version` | `stack`, text or version | Routine | yes | save the next version and roll it out as a job (answer at once with its job id); a text and settings equal to the newest version save nothing: that version is rolled out when it has not run (`outcome: existing_version`), else the answer is `outcome: nothing_changed` with no job (DECISIONS 159) |
 | `start_container`, `stop_container`, `restart_container` | `name` | Routine | yes | the filter's V1 commands; separate so the owner can free restart and keep stop on "ask first" |
@@ -114,7 +115,7 @@ New services without a step-up, next to `read_machine`. Names are the class name
 | `forget_stack`, `down_stack` | `stack` | Routine | yes | forget a kept stack with no container / take a stack down (volumes stay); the core and the docker app are `protected` |
 | `take_over_stack` | `stack`, `host?` | Routine | yes | decision 117's take-over; `exceptions_need_person` when it would grant any |
 | `remove_database` | `app`, `confirm` | Routine | yes | removes the app's database for good (`confirm_needed` without `confirm: true`) |
-| `publish_catalog` | `dryRun?` | Routine | yes | decision 171: builds the store catalog from the public registry, adds only new versions, keeps `catalog.json.bak-<time>`, swaps the file; answers `added`, `unchanged`, `backup`, `warnings`; `would_lose`, `catalog_refused`, `too_many` (once a minute), `busy` |
+| (not a tool) | | | | decision 183: publishing the catalog is the Install page's two buttons only (decision 171's build and its refusals stay: `would_lose`, `catalog_refused`, `too_many`, `busy`); a tool does not run it |
 | `set_database_limit` | `app`, `connections` | Routine | yes | the role's limit; the pool size follows in a new version |
 
 - Inputs are only a stack name, a container name, a number or a job id, checked by `\A[a-z0-9][a-z0-9_-]{0,62}\z` and **looked up in a list the deployer or filter returns** (`not_found` otherwise). No path, image, command, variable or port from a caller.

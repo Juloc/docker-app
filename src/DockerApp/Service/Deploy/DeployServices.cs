@@ -62,6 +62,17 @@ public sealed class RollbackStack(DeployDesk desk) : Service<StackInput, DeployS
     protected override async ValueTask<Result<DeployStarted>> Run(Call<StackInput> c) => await desk.RollbackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct);
 }
 
+/// <summary>
+/// Puts a core stack back to an older stored version (decision 183). The other tools move a core stack only forward; this is the one way back for a tool, and the hub asks the owner every time. Under the guard.
+/// </summary>
+[Tool(Main = true)]
+public sealed class StepBackCoreStack(DeployDesk desk) : Service<RestoreInput, DeployStarted>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    protected override Error? Validate(RestoreInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<RestoreInput> c) => await desk.StepBackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, c.Ct);
+}
+
 /// <summary>How a guarded update stands.</summary>
 [Tool(Main = true)]
 public sealed class DeployStatus(DeployDesk desk) : Service<JobInput, DeployState>

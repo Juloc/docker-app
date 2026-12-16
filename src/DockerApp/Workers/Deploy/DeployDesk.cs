@@ -135,13 +135,16 @@ public sealed partial class DeployDesk(
     public Error? Refuse(string stack, bool byClick = false, bool guarded = true, string? kind = null, bool updating = false)
     {
         if (!StackNames.IsValid(stack)) return Error.Invalid("invalid", "That is not a stack name.");
-        var core = Protected.Contains(stack) || Core.Names.Contains(stack) || kind == "core";
+        var core = IsCore(stack, kind);
         // an update, a guarded update or a way back of a core stack is open to a tool too (decision 164), but only under the guard; every other change of a core stack is a person's
         if (core && !byClick && !updating) return Error.Conflict("protected", "This stack is protected: no tool changes it.");
         if (stack == ComposeContext.SelfStack) return Error.Conflict("self_update_by_core_program", "The docker app cannot replace itself while it runs.");
         if (core && !guarded) return Error.Conflict("no_health", "A core stack is changed only with a guard, and this one has no health check.");
         return null;
     }
+
+    /// <summary>Whether a stack is a core or protected one (by its name or its kind in the table).</summary>
+    public bool IsCore(string stack, string? kind = null) => Protected.Contains(stack) || Core.Names.Contains(stack) || kind == "core";
 
     // ---- reads
 
@@ -184,17 +187,26 @@ public sealed partial class DeployDesk(
     public async Task<Result<DeployStarted>> RollbackAsync(Actor actor, string? address, string stack, bool byClick, CancellationToken ct) =>
         await RunAsync(actor, address, stack, "rollback_stack", Mode.Rollback, null, byClick, ct);
 
+    /// <summary>The one way a tool puts a core stack back to an older version (decision 183): the hub asks the owner for each call. Runs under the guard like any other way back.</summary>
+    public async Task<Result<DeployStarted>> StepBackAsync(Actor actor, string? address, string stack, int version, CancellationToken ct) =>
+        await RunAsync(actor, address, stack, "step_back_core_stack", Mode.Guarded, version, false, ct, edit: true, stepBack: true);
+
+    /// <summary>The answer to a tool that would put a core stack back (decision 183).</summary>
+    public static Error BackNeedsPerson => Error.Forbidden("back_needs_person", "A core stack goes only forward through a tool. A person puts it back on the page, or the owner allows the tool step_back_core_stack.");
+
     private sealed record Loaded(StackRow Stack, StackVersion Target, StackVersion? Current);
 
-    private async Task<(Loaded? Loaded, Error? Error)> LoadAsync(string stack, Mode mode, int? version, bool byClick, CancellationToken ct)
+    private async Task<(Loaded? Loaded, Error? Error)> LoadAsync(string stack, Mode mode, int? version, bool byClick, CancellationToken ct, bool stepBack = false)
     {
         await using var tx = await SqlTx.BeginAsync(db, ct);
         if (await stacks.FindAsync(tx, stack, ct) is not { } row) return (null, Error.NotFound());
-        if (Refuse(stack, byClick, mode != Mode.Plain, row.Kind, updating: mode != Mode.Rollback) is { } refused) return (null, refused);
+        if (Refuse(stack, byClick, mode != Mode.Plain, row.Kind, updating: true) is { } refused) return (null, refused);
         var current = row.CurrentVersion is { } cv ? await stacks.VersionAsync(tx, row.Id, cv, ct) : null;
         if (mode != Mode.Plain && current is null) return (null, Error.Conflict("no_baseline", "This stack has no version that runs yet."));
         int? wanted = mode == Mode.Rollback ? await stacks.PreviousVersionAsync(tx, row.Id, current!.Version, ct) : version ?? row.CurrentVersion;
         if (wanted is null) return (null, mode == Mode.Rollback ? Error.Conflict("no_previous", "This stack has no earlier version.") : Error.Conflict("no_baseline", "This stack has no version that runs yet."));
+        // a core stack goes only forward through a tool (decision 183): a lower version number, or the way back to the previous one, needs a person or step_back_core_stack
+        if (!byClick && !stepBack && IsCore(stack, row.Kind) && (mode == Mode.Rollback || current is not null && wanted < current.Version)) return (null, BackNeedsPerson);
         return await stacks.VersionAsync(tx, row.Id, wanted.Value, ct) is { } target ? (new Loaded(row, target, current), null) : (null, Error.NotFound());
     }
 
@@ -254,10 +266,11 @@ public sealed partial class DeployDesk(
     /// and the wait run as a job of the app (<see cref="Job"/>, followed by <see cref="Status"/>) with the app's own token, so a caller that goes away does not stop it. <paramref name="wait"/> is for the app's own jobs (an install, an update run), which need the end
     /// of the roll-out: they get the answer a deploy gave before (for a guarded one: when the guard starts to watch); the job still runs on if their token is cancelled.
     /// </summary>
-    private async Task<Result<DeployStarted>> RunAsync(Actor actor, string? address, string stack, string tool, Mode mode, int? version, bool byClick, CancellationToken ct, bool edit = false, bool wait = false)
+    private async Task<Result<DeployStarted>> RunAsync(Actor actor, string? address, string stack, string tool, Mode mode, int? version, bool byClick, CancellationToken ct, bool edit = false, bool wait = false, bool stepBack = false)
     {
         var guarded = mode != Mode.Plain;
-        if (Refuse(stack, byClick, guarded, updating: mode != Mode.Rollback) is { } refused) return refused;
+        if (mode == Mode.Rollback && !byClick && !stepBack && StackNames.IsValid(stack) && IsCore(stack)) return BackNeedsPerson;     // a tool never puts a core stack back (decision 183)
+        if (Refuse(stack, byClick, guarded, updating: true) is { } refused) return refused;
         DeployHealth? row = null;
         if (guarded && !Health().TryGetValue(stack, out row)) return Error.Conflict("no_health", "This stack has no health check, so it cannot be updated with a guard.");
         if (guarded && _nextGuarded.TryGetValue(stack, out var next) && next > time.GetUtcNow()) return Error.TooMany((int)Math.Ceiling((next - time.GetUtcNow()).TotalSeconds));
@@ -266,7 +279,7 @@ public sealed partial class DeployDesk(
         try
         {
             if (GuardBusy(stack) is { } busy) return busy;
-            var (loaded, error) = await LoadAsync(stack, mode, version, byClick, ct);
+            var (loaded, error) = await LoadAsync(stack, mode, version, byClick, ct, stepBack);
             if (error is not null) return error;
             var (row0, target, current) = (loaded!.Stack, loaded.Target, loaded.Current);
             if (!await NoteAsync(actor.Id, address, StartEvent, tool + " " + stack)) return Error.Conflict("deploy_audit", "The note of this deploy could not be written, so it did not start.");

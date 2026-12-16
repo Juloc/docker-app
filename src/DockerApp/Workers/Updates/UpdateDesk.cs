@@ -180,7 +180,7 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
     {
         step("check", StepState.Failed, "");
         step("back", StepState.Run, "");
-        var back = await deploy.RestoreAsync(actor, address, stack, oldVersion, false, ct, wait: true);
+        var back = await deploy.RestoreAsync(actor, address, stack, oldVersion, false, ct, wait: true, stepBack: true);
         var good = back.Ok && back.Value!.DeployError is null;
         step("back", good ? StepState.Done : StepState.Failed, "");
         return new UpdateOutcome(good ? "rolled_back" : "rollback_failed");

@@ -108,6 +108,10 @@ public partial class CatalogBuild(IHttpClientFactory http)
                     if ((string?)have["fingerprint"] != d) throw new CatalogRefused($"{aid} {t}: the registry says {d}, the catalog says {(string?)have["fingerprint"]}. A version never changes: refused.");
                     // a version that is in the catalog never changes (T6): the digest of a further image is not read now, the version stays as it is
                     if (more.Any(m => (have["images"] as JsonObject)?.ContainsKey(m.Key) != true)) warnings.Add($"{aid} {t}: already in the catalog without all its further images, kept as it is");
+                    // the install block of a version is pinned when the version first enters the catalog (decision 183): a different block for the same version is not taken, the first one stays
+                    var pin = Pin(block!);
+                    if ((string?)have["install_sha256"] is { } pinned && pinned != pin) { warnings.Add($"install block of {aid} {t} changed; kept the first"); continue; }
+                    if (have["install_sha256"] is null) have["install_sha256"] = pin;     // a version from before the pins: pinned at the first build that sees it
                     install = block;                           // the tags run oldest to newest: the last one that has a block wins
                     continue;
                 }
@@ -128,13 +132,13 @@ public partial class CatalogBuild(IHttpClientFactory http)
                     continue;
                 }
                 install = block;
-                var made = new JsonObject { ["version"] = t, ["fingerprint"] = d };
+                var made = new JsonObject { ["version"] = t, ["fingerprint"] = d, ["install_sha256"] = Pin(block!) };
                 if (extra.Count > 0) made["images"] = extra;
                 added.Add(made);
             }
             if (bad) continue;
-            if (install is null) { warnings.Add($"{aid}: no tag has a store/install.json yet, skipped"); continue; }
-            app["install"] = install;
+            if (install is null && app["install"] is null) { warnings.Add($"{aid}: no tag has a store/install.json yet, skipped"); continue; }
+            if (install is not null) app["install"] = install;
             if (src["system"] is { } s && (bool)s) app["system"] = true;      // a system app (decision 106): set by the owner in the sources, never guessed; absent means false
             else app.Remove("system");
             var all = new JsonArray();
@@ -158,6 +162,17 @@ public partial class CatalogBuild(IHttpClientFactory http)
         existing["apps"] = result;
         return new CatalogBuilt(existing, addedAll, warnings);
     }
+
+    /// <summary>The pin of an install block: the sha256 of its canonical JSON (keys in order, no spaces), so the same block gives the same pin whatever its layout.</summary>
+    public static string Pin(JsonNode block) => "sha256:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Canonical(block)))).ToLowerInvariant();
+
+    private static string Canonical(JsonNode? n) => n switch
+    {
+        JsonObject o => "{" + string.Join(",", o.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => JsonSerializer.Serialize(p.Key) + ":" + Canonical(p.Value))) + "}",
+        JsonArray a => "[" + string.Join(",", a.Select(Canonical)) + "]",
+        null => "null",
+        _ => n.ToJsonString(),
+    };
 
     /// <summary>The reason the store would not read the block, or null: <see cref="CatalogFile"/>'s own parser, and that every further image is on ghcr.io (the build reads its digest there).</summary>
     private static string? Problem(string id, JsonNode block)
