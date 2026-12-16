@@ -79,3 +79,9 @@ Things to know about a set:
 - `The fingerprint does not fit`: that file changed on the target; use another set. The weekly test restore on `/backup` is there to find this early.
 - A dump that will not restore into a server of an older major version: restore it into the major version named in its header (`pg_restore --list <dump>` shows it, the line "Dumped from database version").
 - A stack that was stopped when the set was made is not in it (its volumes are listed under `skipped` in the manifest, reason `stack_stopped`): take its volumes from an older set or from the stack's own copies, or start it fresh.
+
+## The NAS as a target (through the NAS app)
+
+1. Connect the docker app to the NAS app once: `/settings/connect`, "Connect to another app", the address of the NAS app, rights `nas.backup`, `nas.wake`, `nas.status`. The NAS app needs a rule for the app `docker` (the nightly job: 03:00 to 05:00 in the NAS's time zone, once in 20 hours) and a way to wake the NAS.
+2. Press "NAS als Ziel einrichten" on `/backup` (only shown when the connection exists), or call the tool `add_nas_backup_target`. It wakes the NAS, takes the SFTP target from the NAS app, pins the host key and keeps the password sealed. Press it again to renew the password and the pin on purpose (for example after the NAS's key changed).
+3. Every night the backup wakes the NAS with a lease, writes the set, and releases the lease. The row shows "NAS" and the last code in words. If the NAS app's key for the NAS changed, the target fails with "host key changed" until you set the NAS up again; the backup never trusts a new key by itself.

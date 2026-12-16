@@ -7,14 +7,14 @@ using DockerApp.Stacks;
 namespace DockerApp.Backup;
 
 /// <summary>A target of the machine backup as a page or a tool shows it: its name and kind, whether it is on, the free room (null: not known) and a fixed code when it could not be looked at. Never a path or a credential.</summary>
-public sealed record TargetView(string Name, string Kind, bool Enabled, long? FreeBytes, string? Error);
+public sealed record TargetView(string Name, string Kind, bool Enabled, long? FreeBytes, string? Error, string Source = "own", string? LastCode = null);
 
 /// <summary>What the page and the tool read of the machine backup (decision 188): the next daily run, the newest sets, the last test restore, the targets with free room. No key, no path, no file name of a target.</summary>
-public sealed record BackupView(DateTimeOffset Next, string At, bool Busy, bool RecoveryMade, long? Job, IReadOnlyList<RunRow> Sets, TestRow? LastTest, bool TestBusy, IReadOnlyList<TargetView> Targets);
+public sealed record BackupView(DateTimeOffset Next, string At, bool Busy, bool RecoveryMade, long? Job, IReadOnlyList<RunRow> Sets, TestRow? LastTest, bool TestBusy, IReadOnlyList<TargetView> Targets, bool NasConnected = false);
 
 /// <summary>The newest sets of the machine backup (daily and manual) with their size, files and how they ended, the last test restore, the next daily run and the targets with their free room. Read only; no key is ever in the answer.</summary>
 [Tool(Main = true)]
-public sealed class ReadMachineBackup(BackupStore store, BackupClock clock, BackupDesk desk, BackupTestDesk tests, BackupKeys keys, VolumeCopies copies) : Service<None, BackupView>
+public sealed class ReadMachineBackup(BackupStore store, BackupClock clock, BackupDesk desk, BackupTestDesk tests, BackupKeys keys, VolumeCopies copies, INasLinks nasLinks) : Service<None, BackupView>
 {
     public const int Shown = 10;
 
@@ -28,6 +28,7 @@ public sealed class ReadMachineBackup(BackupStore store, BackupClock clock, Back
         foreach (var row in await store.TargetsAsync(false, c.Ct))
         {
             long? free = null; string? error = null;
+            if (row.IsNas) { targets.Add(new TargetView(row.Name, row.Kind, row.Enabled, null, null, row.Source, row.LastCode)); continue; }   // the NAS sleeps: a look at the page never wakes it
             try
             {
                 await using var target = MachineTargets.Open(row, await keys.TargetPasswordAsync(row, c.Ct));
@@ -39,7 +40,7 @@ public sealed class ReadMachineBackup(BackupStore store, BackupClock clock, Back
         }
         var sets = await store.RunsAsync(Shown, c.Ct);
         return new BackupView(clock.Next, clock.At.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture), desk.Busy, await keys.HasRecoveryAsync(c.Ct), sets.FirstOrDefault(s => s.State == "running")?.JobRun, sets,
-            (await store.TestsAsync(1, c.Ct)).FirstOrDefault(), tests.Busy, targets);
+            (await store.TestsAsync(1, c.Ct)).FirstOrDefault(), tests.Busy, targets, await nasLinks.ExistsAsync(c.Ct));
     }
 }
 
@@ -58,6 +59,23 @@ public sealed class RunMachineBackup(BackupDesk desk) : Service<None, BackupStar
     {
         if (!desk.TryStart(BackupRules.KindManual, Actor.Of(c.Caller), out _)) return Error.Conflict("backup_busy", "A backup is running already.");
         return new BackupStarted(desk.LastSet ?? "", null);
+    }
+}
+
+/// <summary>
+/// Makes the NAS the backup target (decision 188, addendum 3): needs the connection to the NAS app (rights nas.backup, nas.wake, nas.status, made on the connect page). It wakes the NAS with a lease, asks the NAS app's door for the SFTP target, keeps the row and the sealed password,
+/// pins the host key it got and releases the lease. Called again it renews the password and the pin of the row that is there. Can take up to ten minutes while the NAS wakes; the NAS app allows a wake only in its own hours (03:00 to 05:00). Answers only whether the row was there; never a host, a path or a password.
+/// A refusal is a fixed code starting with nas_ (for example nas_quiet_hours, nas_paused, nas_not_connected).
+/// </summary>
+[Tool(Main = true)]
+public sealed class AddNasBackupTarget(NasTargets nas) : Service<None, NasTargetAdded>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Routine };
+
+    protected override async ValueTask<Result<NasTargetAdded>> Run(Call<None> c)
+    {
+        try { return await nas.AddAsync(c.Ct); }
+        catch (Base.Web.Backup.BackupTargetException e) { return Error.Conflict(e.Code, "The NAS could not be made the backup target (" + e.Code + ")."); }
     }
 }
 

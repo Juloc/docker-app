@@ -60,7 +60,7 @@ public class BackupTests
         public string Newest() => Sets().Last();
     }
 
-    private static async Task<Rig> StartAsync(Action<IDictionary<string, string?>>? config = null)
+    private static async Task<Rig> StartAsync(Action<IDictionary<string, string?>>? config = null, Action<IServiceCollection>? services = null)
     {
         var engine = new FakeEngine();
         var compose = new FakeCompose(engine);
@@ -69,6 +69,7 @@ public class BackupTests
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(compose.Cli)!, "exec-out"), PgHeader);
         var kit = await AppKit.StartAsync(background: false, more: b =>
         {
+            services?.Invoke(b.Services);
             b.Configuration["DOCKER_CLI"] = compose.Cli;
             b.Configuration["DOCKER_SOCKET"] = engine.Path;
             b.Configuration["DOCKER_SELF_ID"] = FakeEngine.SelfId;
@@ -665,5 +666,92 @@ public class BackupTests
         Assert.False(BackupDesk.Fits(disk, 16, 85));
         Assert.False(BackupDesk.Fits(BackupSpace.None, 0, 85));              // no folder: never
         Assert.Equal(["set-20261201-033000-daily", "set-20261202-033000-daily"], BackupRules.OldestFirst(["set-20261202-033000-daily", "junk", "set-20261201-033000-daily"]));
+    }
+
+    // ---- the NAS as a target (decision 188, addendum 3)
+
+    private const string NasPin = "ssh-ed25519 SHA256:ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0";
+
+    private sealed class NasLinksStub : INasLinks
+    {
+        public Task<NasLink?> FindAsync(CancellationToken ct) => Task.FromResult<NasLink?>(new NasLink("https://nas.example.com", "nas-key-throwaway", NasTargets.Scopes));
+        public Task<bool> ExistsAsync(CancellationToken ct) => Task.FromResult(true);
+    }
+
+    private static async Task<(Rig Rig, NasDoorTests.NasApp Nas, string Dir)> StartWithNasAsync(Func<TargetRow, string?, IMachineTarget>? make = null)
+    {
+        var app = new NasDoorTests.NasApp { HostKey = NasPin };
+        var rig = await StartAsync(services: s =>
+        {
+            s.AddSingleton<INasLinks>(new NasLinksStub());
+            s.AddSingleton(p => new NasDoor(p.GetRequiredService<INasLinks>(), new NasDoorTests.ManualTime(), Microsoft.Extensions.Logging.Abstractions.NullLogger<NasDoor>.Instance, app));
+        });
+        var dir = Directory.CreateTempSubdirectory("nasfolder").FullName;
+        var id = Guid.NewGuid();
+        await rig.Get<BackupKeys>().SetTargetPasswordAsync(id, "made-up-password-0-0000", default);
+        await rig.Kit.ScalarAsync($"insert into backup_targets (id, kind, name, path, host, port, user_name, host_key, source) values ('{id}', 'sftp', 'NAS', '/app-backup', '192.0.2.20', 22, 'app-backup', '{NasPin}', 'nas')");
+        rig.Get<NasTargets>().Make = make ?? ((_, _) => new FolderMachineTarget("NAS", dir));
+        return (rig, app, dir);
+    }
+
+    [Fact]
+    public async Task A_run_wakes_the_NAS_writes_the_set_to_it_and_deletes_the_lease_after_the_end()
+    {
+        var (rig, nas, dir) = await StartWithNasAsync();
+        await using var _ = rig;
+        var outcome = await rig.Desk.RunAsync("manual");
+        Assert.True(outcome.Ok, outcome.Code + " " + outcome.Step);
+        Assert.Single(Directory.GetDirectories(dir));
+        Assert.Equal(1, nas.Count("POST /api/nas/v1/leases"));
+        Assert.Equal(1, nas.Count("DELETE /api/nas/v1/leases/lease-1"));
+        Assert.Equal("2", await rig.ScalarAsync("select targets_ok from backup_runs"));
+        Assert.Equal("", await rig.ScalarAsync("select last_code from backup_targets where source = 'nas'"));
+        // the page's read does not wake the NAS and shows the row as the NAS
+        var before = nas.Calls.Count;
+        var view = await rig.CallAsync<ReadMachineBackup, None, BackupView>((await rig.Kit.AddPersonAsync("admin", "admin")).Token, default);
+        Assert.Equal(before, nas.Calls.Count);
+        Assert.Contains(view.Targets, t => t.Source == "nas" && t.LastCode is null);
+        Assert.True(view.NasConnected);
+    }
+
+    [Fact]
+    public async Task A_NAS_that_cannot_be_woken_fails_with_its_code_and_the_other_targets_still_run()
+    {
+        var (rig, nas, dir) = await StartWithNasAsync();
+        await using var _ = rig;
+        nas.Script = c => c == "POST /api/nas/v1/leases" ? NasDoorTests.NasApp.Refuse(System.Net.HttpStatusCode.Forbidden, "quiet_hours") : null;
+        var outcome = await rig.Desk.RunAsync("manual");
+        Assert.True(outcome.Ok, outcome.Code);
+        Assert.Single(rig.Sets());
+        Assert.Empty(Directory.GetDirectories(dir));
+        Assert.Equal("nas_quiet_hours", await rig.ScalarAsync("select last_code from backup_targets where source = 'nas'"));
+        Assert.Equal("1", await rig.ScalarAsync("select targets_bad from backup_runs"));
+        Assert.Equal(0, nas.Count("DELETE /api/nas/v1/leases/lease-1"));                // no lease was made
+    }
+
+    [Fact]
+    public async Task A_NAS_that_fails_to_sign_in_fails_alone_and_its_lease_is_deleted()
+    {
+        var (rig, nas, _) = await StartWithNasAsync((_, _) => new SftpMachineTarget("NAS", "127.0.0.1", 1, "u", NasPin, "/b", "x"));
+        await using var _ = rig;
+        var outcome = await rig.Desk.RunAsync("manual");
+        Assert.True(outcome.Ok, outcome.Code);
+        Assert.Equal("sftp_unreachable", await rig.ScalarAsync("select last_code from backup_targets where source = 'nas'"));
+        Assert.Equal(1, nas.Count("DELETE /api/nas/v1/leases/lease-1"));
+        Assert.Equal(0, nas.Count("POST /api/nas/v1/backup-target"));                    // not a refused sign-in: no rotation
+    }
+
+    [Fact]
+    public async Task A_changed_host_key_fails_the_NAS_target_only_and_pins_nothing()
+    {
+        var (rig, nas, dir) = await StartWithNasAsync();
+        await using var _ = rig;
+        nas.HostKey = "ssh-ed25519 SHA256:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ";
+        var outcome = await rig.Desk.RunAsync("manual");
+        Assert.True(outcome.Ok, outcome.Code);
+        Assert.Equal("host_key_changed", await rig.ScalarAsync("select last_code from backup_targets where source = 'nas'"));
+        Assert.Equal(NasPin, await rig.ScalarAsync("select host_key from backup_targets where source = 'nas'"));
+        Assert.Empty(Directory.GetDirectories(dir));
+        Assert.Equal(1, nas.Count("DELETE /api/nas/v1/leases/lease-1"));
     }
 }

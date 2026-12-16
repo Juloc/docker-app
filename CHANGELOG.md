@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The NAS can be a target of the machine backup through the NAS app (decision 188, addendum 3). Connect docker to the NAS app once on the connect page (rights nas.backup, nas.wake, nas.status), then press "NAS als Ziel einrichten" on `/backup` (or the tool `add_nas_backup_target`): the NAS app makes the SFTP target, docker pins its host key and keeps the password sealed. The nightly backup wakes the NAS with a lease, waits until it is awake, renews the lease while it writes and always releases it after; a NAS that cannot be woken fails only its own target, with a code the page says in words. A changed host key is never accepted by itself, and a refused sign-in gets one new password and one more try.
 - The machine backup can write its sets to an SFTP target (the first half of the NAS target): sign-in by password (sealed in the app, never in the target's row), the server's host key pinned and checked before the password is sent. New package SSH.NET 2026.0.1. No page or tool to add one yet.
 - The machine backup keeps the disk safe: a set starts only when the disk stays at most 85 % full, older sets make way first, a folder on this machine keeps the newest 3, stopped stacks are not copied, and a refused set tells the owner.
 - The backup before an update reaches a database server that lets in only its own system user, and a failed dump says why in the job.

@@ -27,7 +27,7 @@ public sealed record RunOutcome(string Code, string? Set = null, long? Job = nul
 /// a manifest. Every file is encrypted with the base's <see cref="EncryptedStream"/> under the machine's backup key BEFORE it reaches a target; a plain file lives in the private temp folder only until it is encrypted and is deleted at once, also on failure.
 /// The manifest is written last, so a set without it is incomplete and is removed at the next run. Retention (<see cref="BackupRetention"/>) runs on every target after a good set only. One run at a time. The steps are shown by the base's JobRuns.
 /// </summary>
-public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCopies copies, PointDesk points, SharedDb shared, BackupKeys keys, BackupStore store, BackupTemp temps, JobRuns runs, HubMessages messages, EventMessages texts,
+public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCopies copies, PointDesk points, SharedDb shared, BackupKeys keys, NasTargets nas, BackupStore store, BackupTemp temps, JobRuns runs, HubMessages messages, EventMessages texts,
     NpgsqlDataSource db, JobHistory history, TimeProvider time, IHostApplicationLifetime lifetime, ILogger<BackupDesk> log, IConfiguration configuration)
 {
     public const string TempFolder = ".machine-tmp", JobKind = "machine-backup";
@@ -68,6 +68,11 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         public IMachineTarget Target { get; } = target;
         public IBackupTarget? Set { get; set; }
         public bool Failed { get; set; }
+
+        /// <summary>A nas row: its id (for the last code), the lease the NAS is held awake under and the fixed code it failed with.</summary>
+        public Guid? NasRow { get; init; }
+        public NasSession? Lease { get; set; }
+        public string? Code { get; set; }
 
         /// <summary>The manifest is on this target: its set is good there and is never deleted by the end of the run.</summary>
         public bool HasManifest { get; set; }
@@ -134,13 +139,23 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
 
     private async Task<RunOutcome> RunHeldAsync(string kind, Actor actor, DateTimeOffset now, CancellationToken ct)
     {
+        var targets = new List<TargetRun>();
+        try { return await RunCoreAsync(kind, actor, now, targets, ct); }
+        finally
+        {
+            // the NAS is held awake only for this run: every lease is deleted here, after the end of the run (which may still remove a half set), whatever happened (a fault, a stop, a cancel)
+            foreach (var t in targets) if (t.Lease is { } lease) await lease.DisposeAsync();
+        }
+    }
+
+    private async Task<RunOutcome> RunCoreAsync(string kind, Actor actor, DateTimeOffset now, List<TargetRun> targets, CancellationToken ct)
+    {
         var set = BackupRules.SetName(now, kind);
         var id = Ids.New();
         long job = 0;
         var line = await history.BeginAsync(actor, "backup.run", null, set);
         string step = "dumps", code = "ok";
         Ctx? cx = null;
-        var targets = new List<TargetRun>();
         string? temp = null;
         var tempName = id.ToString("N");
         using var lease = temps.Begin(tempName);                         // this folder is work in progress: the sweep leaves it alone
@@ -205,6 +220,8 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         foreach (var t in targets) await t.Target.DisposeAsync();
         try
         {
+            foreach (var t in targets.Where(t => t.NasRow is not null))        // what the page says of the NAS: the code this run ended it with, or nothing
+                await store.SetTargetCodeAsync(t.NasRow!.Value, t.Failed ? t.Code ?? "failed" : null, CancellationToken.None);
             if (job != 0 && !ok) await runs.StepAsync(job, step, "failed", CancellationToken.None);
             if (job != 0) await runs.EndAsync(job, ok ? "ok" : "mb_" + code, CancellationToken.None);
             await store.EndRunAsync(id, time.GetUtcNow(), ok ? "ok" : "failed", ok ? null : step, ok ? null : code, cx?.Bytes ?? 0, cx?.Files.Count ?? 0, targets.Count(t => !t.Failed), targets.Count(t => t.Failed), cx?.Skipped ?? [], cx?.Changed ?? [], CancellationToken.None);
@@ -225,11 +242,31 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
     {
         foreach (var row in await store.TargetsAsync(true, ct))
         {
-            var run = new TargetRun(MachineTargets.Open(row, await keys.TargetPasswordAsync(row, ct)));
-            cx.Targets.Add(run);
+            TargetRun run;
+            if (row.IsNas)
+            {
+                // the NAS sleeps: wake it with a lease first (the lease stays until the run has ended); a NAS that cannot be woken fails this target only
+                try
+                {
+                    var opened = await nas.OpenAsync(row, ct);
+                    run = new TargetRun(opened.Target) { NasRow = row.Id, Lease = opened.Lease };
+                }
+                catch (BackupTargetException e)
+                {
+                    run = new TargetRun(new UnavailableTarget(row.Name, e.Code)) { NasRow = row.Id, Failed = true, Code = e.Code };
+                    log.LogWarning("The NAS target is not usable: {Code}", e.Code);
+                }
+                cx.Targets.Add(run);
+                if (run.Failed) continue;
+            }
+            else
+            {
+                run = new TargetRun(MachineTargets.Open(row, await keys.TargetPasswordAsync(row, ct)));
+                cx.Targets.Add(run);
+            }
             try
             {
-                await run.Target.OpenAsync(ct);
+                if (!row.IsNas) await run.Target.OpenAsync(ct);
                 // a set without a manifest is incomplete (an earlier run stopped): it goes before a new one starts
                 foreach (var name in await run.Target.ListSetsAsync(ct))
                 {
@@ -238,7 +275,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
                 }
                 run.Set = await run.Target.SetAsync(cx.Set, true, ct);
             }
-            catch (BackupTargetException e) { run.Failed = true; log.LogWarning("A target is not usable: {Code}", e.Code); }
+            catch (BackupTargetException e) { run.Failed = true; run.Code = e.Code; log.LogWarning("A target is not usable: {Code}", e.Code); }
         }
         if (cx.Targets.All(t => t.Failed)) throw new StepFailed("dumps", cx.Targets.Count == 0 ? "no_target" : "target_failed");
     }
@@ -251,12 +288,16 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             try
             {
                 await using var stream = open();
-                await t.Set!.PutAsync(name, stream, ct);
+                // a nas target stops writing when its lease has ended under the job
+                using var guard = CancellationTokenSource.CreateLinkedTokenSource(ct, t.Lease?.Lost ?? CancellationToken.None);
+                try { await t.Set!.PutAsync(name, stream, guard.Token); }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested && t.Lease is { LostCode: { } lost }) { throw NasDoor.Fail(lost); }
                 if (name == BackupRules.ManifestFileName) t.HasManifest = true;
             }
             catch (BackupTargetException e)
             {
                 t.Failed = true;
+                t.Code = e.Code;
                 log.LogWarning("A target could not take a file: {Code}", e.Code);
                 try { await t.Target.DeleteSetAsync(cx.Set, CancellationToken.None); } catch (Exception d) when (d is BackupTargetException or IOException) { }
             }

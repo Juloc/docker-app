@@ -21,12 +21,21 @@ internal sealed class CodeText(string code) : IComponent
     }
 }
 
+/// <summary>The words of the last code of a nas target (<c>backup.nas_code.&lt;code&gt;</c>), else the general ones.</summary>
+internal sealed class NasCodeText(string code) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        if (!h.TryT("backup.nas_code." + code)) h.T("backup.nas_code.failed");
+    }
+}
+
 /// <summary>
 /// The backup of the whole machine (decision 188): the last set (time, size, how it ended and where), the next daily run, the targets with their free room, the recovery key (shown ONCE, with "I saved it"), the last test restore and the two buttons. For whoever may
 /// change the installation's settings. A run in progress shows the base's job panel; without script the panel refreshes the page by itself. Without a recovery key the page says plainly that a restore on a new machine is impossible.
 /// </summary>
 [Page("/backup", BasePermissions.Settings, MaxBody = 4096)]
-public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, RunMachineBackup run, RunBackupTest test, MakeRecoveryKey make, AcknowledgeRecoveryKey ack, JobRuns runs) : Page
+public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, RunMachineBackup run, RunBackupTest test, AddNasBackupTarget addNas, MakeRecoveryKey make, AcknowledgeRecoveryKey ack, JobRuns runs) : Page
 {
     private BackupView? _view;
     private string? _pending;
@@ -53,6 +62,9 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
             case "test":
                 var tested = await c.Run(test, default);
                 return tested.Ok ? PageResult.Redirect("/backup", "backup.tested") : PageResult.Again(tested.Error!);
+            case "nas":
+                var added = await c.Run(addNas, default);
+                return added.Ok ? PageResult.Redirect("/backup", "backup.nas_added") : PageResult.Again(added.Error!);
             case "recovery":
                 var made = await c.Run(make, default);
                 return made.Ok ? PageResult.Redirect("/backup", "backup.recovery_made") : PageResult.Again(made.Error!);
@@ -125,9 +137,17 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
 
         // the targets
         if (v.Targets.Count == 0) page.Add(new Card("backup.targets_title", new El(Tag.P, new T("backup.no_target")).Class("muted")));
-        else page.Add(new Card("backup.targets_title", [.. v.Targets.Select(t => (IComponent)new Facts(
-            ("backup.target", new Text(t.Name + " (" + t.Kind + ")")),
-            ("backup.free", t.Error is { } e ? new T("backup.target_err." + e) : t.FreeBytes is { } free ? new SayBytes("backup.size_value", [("size", free)]) : new Text("–"))))]));
+        else page.Add(new Card("backup.targets_title", [.. v.Targets.Select(t => t.Source == "nas"
+            ? (IComponent)new Facts(
+                ("backup.target", new T("backup.nas")),
+                ("backup.nas_last", t.LastCode is { } code ? new NasCodeText(code) : new T("backup.nas_fine")))
+            : new Facts(
+                ("backup.target", new Text(t.Name + " (" + t.Kind + ")")),
+                ("backup.free", t.Error is { } e ? new T("backup.target_err." + e) : t.FreeBytes is { } free ? new SayBytes("backup.size_value", [("size", free)]) : new Text("–"))))]));
+        // the NAS as a target: one button when this app is connected to the NAS app, else one line to the connect page of the base
+        page.Add(v.NasConnected
+            ? Small("nas", "backup.nas_setup", ButtonKind.Tonal, Ic.Plus)
+            : new El(Tag.P, new T("backup.nas_not_connected"), new Text(" "), new LinkButton("/settings/connect", "backup.nas_connect_link")).Class("muted"));
 
         // the last test restore
         page.Add(new Card("backup.test_title", v.LastTest is { } t1
