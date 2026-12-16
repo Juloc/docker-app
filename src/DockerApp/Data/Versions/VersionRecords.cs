@@ -12,7 +12,7 @@ public sealed record VersionRow(int Version, DateTimeOffset At, string AuthorKin
 public sealed record VersionList(string Stack, int? Current, string Kind, IReadOnlyList<VersionRow> Rows, bool Guarded, string? Address = null);
 
 /// <summary>One version's file against the one that runs, as hunks of a difference.</summary>
-public sealed record VersionView(string Stack, VersionRow Row, string Compose, int? Current, IReadOnlyList<DiffLine> Diff, int Added, int Removed, bool Guarded);
+public sealed record VersionView(string Stack, VersionRow Row, string Compose, int? Current, IReadOnlyList<DiffLine> Diff, int Added, int Removed, bool Guarded, DateTimeOffset? PointAt = null);
 
 /// <summary>The file a stack is edited from: its text, who made it, and the form of it (the services, or why the form cannot be offered: the text view always can).</summary>
 public sealed record StackFile(string Stack, string Kind, VersionRow Row, string Compose, string? Why, IReadOnlyList<ServiceModel> Services, bool Guarded, bool Kept = true, bool Rebuilt = false);

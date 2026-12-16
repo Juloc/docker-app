@@ -3,6 +3,9 @@ using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Base.Accounts;
 using Base.Core;
+using Base.Web;
+using DockerApp.Copies;
+using DockerApp.Events;
 using Base.Data;
 using DockerApp.Actions;
 using DockerApp.Deploy;
@@ -22,7 +25,7 @@ namespace DockerApp.Deploy;
 /// </summary>
 public sealed partial class DeployDesk(
     ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, HistoryLog history, NpgsqlDataSource db, HealthFile healthFile, HealthProbe probe, GuardTiming timing,
-    DockerAccess docker, ImportFiles import, ActionRunner actions, MachineSnapshot machine, AuditStore audit, IHostApplicationLifetime lifetime, TimeProvider time, ILogger<DeployDesk> log, SharedDbNetwork dbNetwork, DriftDesk drift)
+    DockerAccess docker, ImportFiles import, ActionRunner actions, MachineSnapshot machine, AuditStore audit, IHostApplicationLifetime lifetime, TimeProvider time, ILogger<DeployDesk> log, SharedDbNetwork dbNetwork, DriftDesk drift, PointDesk points, HubMessages messages, EventMessages eventTexts)
 {
     public const string StartEvent = "deploy.start", AcceptedEvent = "deploy.accepted", OkEvent = "deploy.ok", FailedEvent = "deploy.failed", RolledBackEvent = "deploy.rolled_back", RollbackFailedEvent = "deploy.rollback_failed";
     public static readonly TimeSpan AfterWayBack = TimeSpan.FromMinutes(10);
@@ -43,6 +46,9 @@ public sealed partial class DeployDesk(
         public string Person { get; } = person;
         public DateTimeOffset Started { get; } = started;
         public volatile string State = "running";
+        /// <summary>The pre-update point this job made (decision 187) and, when the data was put back, the time of the point it came from.</summary>
+        public volatile PointRow? Point;
+        public DateTimeOffset? BackAt;
         public DateTimeOffset? Finished { get; private set; }
         public string? Code { get; private set; }
         private readonly List<string> _log = [];
@@ -54,6 +60,9 @@ public sealed partial class DeployDesk(
         public string[] Lines(int max) { lock (_log) return [.. _log.Take(max)]; }
 
         public void Step(string key, StepState state) { lock (_steps) { var i = _steps.FindIndex(s => s.Key == key); if (i >= 0) _steps[i] = (key, state); } }
+
+        /// <summary>A step that only some jobs have (the backup point): put in after the one named.</summary>
+        public void InsertStep(string key, string after) { lock (_steps) { var i = _steps.FindIndex(s => s.Key == after); if (i >= 0) _steps.Insert(i + 1, (key, StepState.Wait)); } }
 
         public IReadOnlyList<(string Key, StepState State)> Steps() { lock (_steps) return [.. _steps]; }
 
@@ -161,31 +170,58 @@ public sealed partial class DeployDesk(
     // ---- updates
 
     /// <summary>The plain update: deploys a version of the stack (the one that runs, when none is named: "fetch the images again") and waits until the containers run. A stack with a health row is updated under the guard by itself (decision 164).</summary>
-    public async Task<Result<DeployStarted>> UpdateAsync(Actor actor, string? address, string stack, int? version, bool byClick, CancellationToken ct, bool confirmed = false, bool wait = false, string tool = "update_stack")
+    public async Task<Result<DeployStarted>> UpdateAsync(Actor actor, string? address, string stack, int? version, bool byClick, CancellationToken ct, bool confirmed = false, bool wait = false, string tool = "update_stack", bool noPoint = false)
     {
         if (version is null && StackNames.IsValid(stack) && !await IsKeptAsync(stack, ct))
             return await UpdateUnkeptAsync(actor, address, stack, byClick, confirmed, ct, wait);                 // not kept: in place, or refused (decision 102)
         // a stack with a health check is updated under the guard by itself (decision 164); fetching the images again (no version named) needs no changed, fixed image
         return StackNames.IsValid(stack) && Health().ContainsKey(stack)
-            ? await RunAsync(actor, address, stack, tool, Mode.Guarded, version, byClick, ct, edit: version is null, wait: wait)
-            : await RunAsync(actor, address, stack, tool, Mode.Plain, version, byClick, ct, wait: wait);
+            ? await RunAsync(actor, address, stack, tool, Mode.Guarded, version, byClick, ct, edit: version is null, wait: wait, noPoint: noPoint)
+            : await RunAsync(actor, address, stack, tool, Mode.Plain, version, byClick, ct, wait: wait, noPoint: noPoint);
     }
 
     /// <summary>
     /// Rolls out a version that an edit or a way back to an old version has just saved (slice 4, decision 72): a stack with a health row takes it under the guard (which puts the running version back when the new one is not good), any other plainly.
     /// An edit of ports or settings changes no image, so the guard does not ask for a changed, fixed image here (<c>edit</c>); a database stack still needs its dump when an image changes.
     /// </summary>
-    private async Task<Result<DeployStarted>> RollOutAsync(Actor actor, string? address, string stack, int version, bool byClick, CancellationToken ct, bool wait = false) =>
-        Health().ContainsKey(stack) ? await RunAsync(actor, address, stack, "save_stack_version", Mode.Guarded, version, byClick, ct, edit: true, wait: wait)
-                                    : await RunAsync(actor, address, stack, "save_stack_version", Mode.Plain, version, byClick, ct, wait: wait);
+    private async Task<Result<DeployStarted>> RollOutAsync(Actor actor, string? address, string stack, int version, bool byClick, CancellationToken ct, bool wait = false, Guid? dataPoint = null, bool noPoint = false) =>
+        Health().ContainsKey(stack) ? await RunAsync(actor, address, stack, "save_stack_version", Mode.Guarded, version, byClick, ct, edit: true, wait: wait, dataPoint: dataPoint, noPoint: noPoint)
+                                    : await RunAsync(actor, address, stack, "save_stack_version", Mode.Plain, version, byClick, ct, wait: wait, dataPoint: dataPoint, noPoint: noPoint);
 
     /// <summary>The same as <see cref="UpdateAsync"/> (decision 164: <c>update_stack_guarded</c> is the alias of <c>update_stack</c>; only the name in the history differs).</summary>
     public Task<Result<DeployStarted>> GuardedAsync(Actor actor, string? address, string stack, int? version, bool byClick, CancellationToken ct) =>
         UpdateAsync(actor, address, stack, version, byClick, ct, tool: "update_stack_guarded");
 
     /// <summary>Puts the version before the one that runs back, under a guard (the restore record of the deployer is the previous row of <c>stack_versions</c>).</summary>
-    public async Task<Result<DeployStarted>> RollbackAsync(Actor actor, string? address, string stack, bool byClick, CancellationToken ct) =>
-        await RunAsync(actor, address, stack, "rollback_stack", Mode.Rollback, null, byClick, ct);
+    public async Task<Result<DeployStarted>> RollbackAsync(Actor actor, string? address, string stack, bool byClick, CancellationToken ct, bool withData = false, bool noPoint = false)
+    {
+        Guid? dataPoint = null;
+        if (withData)
+        {
+            if (!StackNames.IsValid(stack)) return Error.Invalid("invalid", "That is not a stack name.");
+            var (id, error) = await DataPointAsync(stack, null, ct);
+            if (error is not null) return error;
+            dataPoint = id;
+        }
+        return await RunAsync(actor, address, stack, "rollback_stack", Mode.Rollback, null, byClick, ct, dataPoint: dataPoint, noPoint: noPoint);
+    }
+
+    /// <summary>The backup point for the step back to <paramref name="wanted"/> (null: the previous version) from the version that runs: the point made when that very step was done forward (decision 187). Null when there is none.</summary>
+    public async Task<PointRow?> PointForAsync(string stack, int? wanted, CancellationToken ct)
+    {
+        int cur, want;
+        await using (var tx = await SqlTx.BeginAsync(db, ct))
+        {
+            if (await stacks.FindAsync(tx, stack, ct) is not { CurrentVersion: { } c } row) return null;
+            cur = c;
+            if ((wanted ?? await stacks.PreviousVersionAsync(tx, row.Id, c, ct)) is not { } w) return null;
+            want = w;
+        }
+        return await points.ForStepAsync(stack, want, cur, ct);
+    }
+
+    private async Task<(Guid? Id, Error? Error)> DataPointAsync(string stack, int? wanted, CancellationToken ct) =>
+        await PointForAsync(stack, wanted, ct) is { } p ? (p.Id, null) : (null, Error.Conflict("no_point", "There is no backup point from before the update that this step undoes."));
 
     /// <summary>The one way a tool puts a core stack back to an older version (decision 183): the hub asks the owner for each call. Runs under the guard like any other way back.</summary>
     public async Task<Result<DeployStarted>> StepBackAsync(Actor actor, string? address, string stack, int version, CancellationToken ct) =>
@@ -266,7 +302,7 @@ public sealed partial class DeployDesk(
     /// and the wait run as a job of the app (<see cref="Job"/>, followed by <see cref="Status"/>) with the app's own token, so a caller that goes away does not stop it. <paramref name="wait"/> is for the app's own jobs (an install, an update run), which need the end
     /// of the roll-out: they get the answer a deploy gave before (for a guarded one: when the guard starts to watch); the job still runs on if their token is cancelled.
     /// </summary>
-    private async Task<Result<DeployStarted>> RunAsync(Actor actor, string? address, string stack, string tool, Mode mode, int? version, bool byClick, CancellationToken ct, bool edit = false, bool wait = false, bool stepBack = false)
+    private async Task<Result<DeployStarted>> RunAsync(Actor actor, string? address, string stack, string tool, Mode mode, int? version, bool byClick, CancellationToken ct, bool edit = false, bool wait = false, bool stepBack = false, Guid? dataPoint = null, bool noPoint = false)
     {
         var guarded = mode != Mode.Plain;
         if (mode == Mode.Rollback && !byClick && !stepBack && StackNames.IsValid(stack) && IsCore(stack)) return BackNeedsPerson;     // a tool never puts a core stack back (decision 183)
@@ -313,6 +349,14 @@ public sealed partial class DeployDesk(
                     if (!edit && rendered.Images!.Values.Any(r => !ComposeCheck.Pinned(r))) return await Refused(Error.Conflict("unpinned", "An image has no fixed version."));
                 }
             }
+            // decision 187: a point (dumps and volume copies) before the new images start; no folder or a full disk refuses a tool, a person may go on without it
+            PointPlan? plan = null;
+            if (points.Enabled && !PointDesk.Excluded(stack) && current is not null && running.Rows.Count > 0 && (changes.Count > 0 || target.Version != current.Version))
+            {
+                plan = await points.PlanAsync(stack, row0.Database, running.Rows, ct);
+                if (!plan.Any || byClick && noPoint) plan = null;
+                else if (points.SpaceRefusal(plan) is { } space) return await Refused(Error.Conflict(space, "There is no room for the backup before the update."));
+            }
             if (HasNoRoom()) return await Refused(Error.Conflict("no_space", "There is not enough free disk space."));
             if (_limits.TryTake("deploy", DeploysPerHour, TimeSpan.FromHours(1)) is { } wait0) return await Refused(Error.TooMany(wait0));      // only a deploy that really starts uses the hour's budget
 
@@ -345,6 +389,32 @@ public sealed partial class DeployDesk(
                 var pulled = await compose.PullAsync(stack, paths.Compose, paths.Env, null, stop);
                 if (!pulled.Ok) { state.Step("pull", StepState.Failed); early(await Fail(ComposeFailure(pulled))); return; }
                 state.Step("pull", StepState.Done);
+                // the pre-update point (decision 187): the data as it is now, before the new images start
+                PointRow? madePoint = null;
+                if (plan is not null)
+                {
+                    state.InsertStep("backup", "pull");
+                    state.Step("backup", StepState.Run);
+                    var (taken, why) = await points.TakeAsync(jobId, stack, current!.Version, target.Version, plan, state.Add, stop);
+                    if (taken is null) { state.Step("backup", StepState.Failed); early(await Fail(Error.Conflict(why ?? "backup_failed", "The backup before the update could not be made, so nothing was changed."))); return; }
+                    state.Point = madePoint = taken;
+                    state.Step("backup", StepState.Done);
+                }
+                // a person's (or a tool's) way back with data: the stack is stopped, the data of the point put back, and the files of this version start on it
+                if (dataPoint is { } backTo)
+                {
+                    var down = await compose.DownAsync(stack, paths.Compose, paths.Env, null, stop);
+                    var old = down.Ok ? await points.GetAsync(backTo, stop) : null;
+                    var put = old is null ? "point_gone" : await points.PutBackAsync(old, stack, paths, state.Add, stop);
+                    if (put != "ok")
+                    {
+                        state.Add("{\"data\": \"not_back\", \"stack\": \"stopped\"}");
+                        await InTxAsync(async tx => await messages.QueueAsync(tx, eventTexts.DataBackFailed(stack), CancellationToken.None));
+                        early(await Fail(Error.Conflict("data_failed", "The data could not be put back; the stack stays stopped."), "failed:data_failed"));
+                        return;
+                    }
+                    state.BackAt = old!.Row.CreatedAt;
+                }
                 state.Step("up", StepState.Run);
                 // the way back makes again only what differs from what runs now (decision 92); null (a file we cannot read) is all, as before
                 var up = mode == Mode.Rollback
@@ -387,7 +457,7 @@ public sealed partial class DeployDesk(
                 state.Step("wait", StepState.Run);
                 release();                                   // the guard's watch is no deploy: the next one of this stack is held back by <c>_guards</c> instead
                 early(started);
-                await GuardAsync(new Watching(jobId, state, actor, address, stack, row0, target, current!, images, running.Images!, digests, row!, line, mode == Mode.Rollback));
+                await GuardAsync(new Watching(jobId, state, actor, address, stack, row0, target, current!, images, running.Images!, digests, row!, line, mode == Mode.Rollback, madePoint));
             }, async e =>
             {
                 // a crash of the job: it ends failed with a line in the history, never "running"; the gate is freed by the caller of this
@@ -467,7 +537,7 @@ public sealed partial class DeployDesk(
     // ---- the guard (the deployer's guard mode, in a task of the app)
 
     private sealed record Watching(string Id, Job State, Actor Actor, string? Address, string Stack, StackRow Row, StackVersion Target, StackVersion Old,
-        IReadOnlyDictionary<string, string> NewImages, IReadOnlyDictionary<string, string> OldImages, IReadOnlyDictionary<string, string> OldDigests, DeployHealth Health, long Line, bool WayBack);
+        IReadOnlyDictionary<string, string> NewImages, IReadOnlyDictionary<string, string> OldImages, IReadOnlyDictionary<string, string> OldDigests, DeployHealth Health, long Line, bool WayBack, PointRow? Point = null);
 
     /// <summary>True when the stack becomes good within <paramref name="firstGood"/> and then stays good for <c>Need</c> looks in a row (a bad look starts the count again); false when the time is up or a container has failed or restarts again and again.</summary>
     private async Task<bool> WatchAsync(string stack, IReadOnlyDictionary<string, string> expected, DeployHealth health, TimeSpan firstGood, CancellationToken ct)
@@ -511,8 +581,27 @@ public sealed partial class DeployDesk(
             {
                 w.State.Add("{\"guard\": \"bad_update\", \"action\": \"way_back\"}");
                 var back = files.Write(w.Stack, w.Old.Compose, w.Old.Env);
-                var up = await WayBackUpAsync(w.Stack, back, w.Target, w.Old, stop);
-                if (!up.Ok) { w.State.Add("{\"guard\": \"rollback_failed\", \"step\": \"compose\"}"); result = "rollback_failed"; }
+                var dataBack = true;
+                if (w.Point is { } made)
+                {
+                    // decision 187: with data. The new version is stopped, the data of the point put back, and then the old version starts
+                    var newFiles = files.Write(w.Stack, w.Target.Compose, w.Target.Env);
+                    var down = await compose.DownAsync(w.Stack, newFiles.Compose, newFiles.Env, null, stop);
+                    back = files.Write(w.Stack, w.Old.Compose, w.Old.Env);
+                    var point = down.Ok ? await points.GetAsync(made.Id, stop) : null;
+                    var put = point is null ? "point_gone" : await points.PutBackAsync(point, w.Stack, back, w.State.Add, stop);
+                    if (put != "ok")
+                    {
+                        dataBack = false;
+                        w.State.Add("{\"guard\": \"rollback_failed\", \"step\": \"data\", \"stack\": \"stopped\"}");
+                        await InTxAsync(async tx => await messages.QueueAsync(tx, eventTexts.DataBackFailed(w.Stack), CancellationToken.None));
+                        result = "rollback_failed";
+                    }
+                    else w.State.BackAt = point!.Row.CreatedAt;
+                }
+                var up = dataBack ? await WayBackUpAsync(w.Stack, back, w.Target, w.Old, stop) : null;
+                if (up is null) { }
+                else if (!up.Ok) { w.State.Add("{\"guard\": \"rollback_failed\", \"step\": \"compose\"}"); result = "rollback_failed"; }
                 else if (await WatchAsync(w.Stack, w.OldImages, w.Health, timing.BackWait, stop)) { w.State.Add("{\"guard\": \"rolled_back\"}"); result = "rolled_back"; }
                 else { w.State.Add("{\"guard\": \"rollback_failed\", \"step\": \"health\"}"); result = "rollback_failed"; }
             }
@@ -543,7 +632,7 @@ public sealed partial class DeployDesk(
     {
         job ??= _last;
         if (job is null || !JobPattern().IsMatch(job) || !_jobs.TryGetValue(job, out var state)) return Error.NotFound();
-        return new DeployState(job, state.Stack, state.State, state.Lines(20), [.. state.Steps().Select(x => new DeployStep(x.Key, x.State switch { StepState.Run => "running", StepState.Done => "done", StepState.Failed => "failed", _ => "wait" }))], state.Code);
+        return new DeployState(job, state.Stack, state.State, state.Lines(20), [.. state.Steps().Select(x => new DeployStep(x.Key, x.State switch { StepState.Run => "running", StepState.Done => "done", StepState.Failed => "failed", StepState.Skipped => "skipped", _ => "wait" }))], state.Code);
     }
 
     /// <summary>A deploy job as the page of an action shows it (a click on update or on a save leads to <c>/actions/{id}</c>); null when there is no such job.</summary>
@@ -552,7 +641,7 @@ public sealed partial class DeployDesk(
         if (!JobPattern().IsMatch(id) || !_jobs.TryGetValue(id, out var j)) return null;
         var state = j.State;
         var outcome = state == "running" ? null : state == "ok" ? "ok" : j.Code ?? "failed";
-        return new ActionView(id, "project", "update", j.Stack, j.Person, [], [.. j.Steps().Select(x => new StepView(x.Key, x.State, ""))], [], j.Started, j.Finished, outcome);
+        return new ActionView(id, "project", "update", j.Stack, j.Person, [], [.. j.Steps().Select(x => new StepView(x.Key, x.State, ""))], [], j.Started, j.Finished, outcome) { PointAt = j.Point?.CreatedAt, BackAt = j.BackAt };
     }
 
     // ---- containers (the access layer to Docker does the work and keeps its own protection)

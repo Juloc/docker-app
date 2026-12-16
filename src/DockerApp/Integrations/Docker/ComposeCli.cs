@@ -60,6 +60,112 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
         return first.Ok ? await UpAsync(project, file, envFile, false, line, ct) : first;
     }
 
+    /// <summary>
+    /// Starts only the named services and nothing they depend on (<c>up -d --no-deps</c>): the way back of the data starts the OLD version's database alone (decision 187). A name that is not a Compose service name fails before any call.
+    /// </summary>
+    public Task<ComposeResult> UpServicesAsync(string project, string file, string? envFile, IReadOnlyList<string> services, CancellationToken ct) =>
+        services.Count == 0 || services.Any(n => !ServiceName.IsMatch(n)) ? Task.FromResult(ComposeResult.Failed("failed"))
+            : RunAsync(project, file, envFile, ["up", "-d", "--no-deps", .. services], UpLimit, null, ct);
+
+    public static readonly TimeSpan ExecLimit = TimeSpan.FromMinutes(30);
+
+    /// <summary>
+    /// <c>docker exec &lt;container&gt; &lt;command...&gt;</c> with what the program writes streamed into a file (mode 0600 from the first byte), for a dump made INSIDE the database's own container (decision 187). The command is an argument list the app
+    /// writes (a script of ours and names that passed their patterns); the container's own environment gives the program its user and password, so nothing secret passes through here. A failed call leaves no file. The answer's tail holds the program's error lines.
+    /// </summary>
+    public Task<ComposeResult> ExecToFileAsync(string container, IReadOnlyList<string> command, string outPath, TimeSpan limit, CancellationToken ct) =>
+        ExecAsync(container, command, null, outPath, limit, ct);
+
+    /// <summary>The same with a file as the program's input (<c>docker exec -i</c>): the restore of a dump.</summary>
+    public Task<ComposeResult> ExecFromFileAsync(string container, IReadOnlyList<string> command, string inPath, TimeSpan limit, CancellationToken ct) =>
+        ExecAsync(container, command, inPath, null, limit, ct);
+
+    /// <summary>A short exec that only says whether it went well (is the database ready).</summary>
+    public Task<ComposeResult> ExecAsync(string container, IReadOnlyList<string> command, TimeSpan limit, CancellationToken ct) =>
+        ExecAsync(container, command, null, null, limit, ct);
+
+    private async Task<ComposeResult> ExecAsync(string container, IReadOnlyList<string> command, string? inPath, string? outPath, TimeSpan limit, CancellationToken ct)
+    {
+        if (!DockerApp.Machine.EngineNames.IsPlain(container)) return ComposeResult.Failed("failed");
+        var start = new ProcessStartInfo(Program) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true };
+        start.ArgumentList.Add("exec");
+        if (inPath is not null) start.ArgumentList.Add("-i");
+        start.ArgumentList.Add(container);
+        foreach (var word in command) start.ArgumentList.Add(word);
+        Environment(start);
+        var tail = new Queue<string>();
+        Process process;
+        try { process = Process.Start(start) ?? throw new InvalidOperationException("no process"); }
+        catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException)
+        {
+            log.LogWarning("docker exec cannot be started: {Reason}", e.Message);
+            return ComposeResult.Failed("unavailable");
+        }
+        FileStream? target = null;
+        try
+        {
+            if (outPath is not null)
+            {
+                var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+                if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                target = new FileStream(outPath, options);
+            }
+            using (process)
+            {
+                using var timer = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timer.CancelAfter(limit);
+                var input = Task.Run(async () =>
+                {
+                    try
+                    {
+                        if (inPath is not null) { await using var file = File.OpenRead(inPath); await file.CopyToAsync(process.StandardInput.BaseStream, timer.Token); }
+                    }
+                    catch (Exception e) when (e is IOException or ObjectDisposedException) { }
+                    finally { try { process.StandardInput.Close(); } catch (Exception e) when (e is IOException or InvalidOperationException) { } }
+                }, CancellationToken.None);
+                var output = Task.Run(async () =>
+                {
+                    if (target is not null) await process.StandardOutput.BaseStream.CopyToAsync(target, timer.Token);
+                    else { while (await process.StandardOutput.ReadLineAsync(timer.Token) is not null) { } }
+                }, CancellationToken.None);
+                var errors = Task.Run(async () =>
+                {
+                    string? text;
+                    while ((text = await process.StandardError.ReadLineAsync(timer.Token)) is not null)
+                        lock (tail) { tail.Enqueue(text.Length > 300 ? text[..300] : text); while (tail.Count > TailLines) tail.Dequeue(); }
+                }, CancellationToken.None);
+                try
+                {
+                    await process.WaitForExitAsync(timer.Token);
+                    await Task.WhenAll(input, output, errors);
+                }
+                catch (OperationCanceledException)
+                {
+                    try { process.Kill(entireProcessTree: true); } catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
+                    try { await Task.WhenAll(input, output, errors); } catch (OperationCanceledException) { }
+                    target?.Dispose(); target = null;
+                    if (outPath is not null) TryDelete(outPath);
+                    if (ct.IsCancellationRequested) throw;
+                    return new ComposeResult("timeout", -1, "", Snapshot(tail));
+                }
+                var ok = process.ExitCode == 0;
+                target?.Dispose(); target = null;
+                if (!ok && outPath is not null) TryDelete(outPath);
+                return new ComposeResult(ok ? "ok" : "failed", process.ExitCode, "", Snapshot(tail));
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            log.LogWarning("A file of docker exec could not be used: {Reason}", e.GetType().Name);
+            try { process.Kill(entireProcessTree: true); } catch (Exception k) when (k is InvalidOperationException or Win32Exception) { }
+            target?.Dispose();
+            if (outPath is not null) TryDelete(outPath);
+            return ComposeResult.Failed("failed");
+        }
+    }
+
+    private static void TryDelete(string path) { try { File.Delete(path); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+
     private static readonly System.Text.RegularExpressions.Regex ServiceName = new(@"^[a-zA-Z0-9][a-zA-Z0-9._-]*\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     public Task<ComposeResult> DownAsync(string project, string file, string? envFile, Action<string>? line, CancellationToken ct) =>

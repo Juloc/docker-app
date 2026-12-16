@@ -55,6 +55,8 @@ internal sealed class AppKit : IAsyncDisposable
             // the drift check before a roll-out (decision 185) is off unless a test of it asks for it: the other tests seed stored versions that do not describe the stand-in engine's containers
             b.Configuration["DOCKER_DRIFT"] = "off";
             b.Configuration["DOCKER_CATALOG_AUTO"] = "off";
+            // the backup point before a roll-out (decision 187) is off unless a test of it asks for it: the other tests have no backup folder
+            b.Configuration["DOCKER_POINTS"] = "off";
             b.WebHost.UseTestServer();
             more?.Invoke(b);
             // the test server knows no client address: every request comes from the same made-up one, as it would from one browser

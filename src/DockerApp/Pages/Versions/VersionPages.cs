@@ -46,6 +46,13 @@ public sealed class StackVersionPage(ReadStackVersion read, DeployDesk deploy) :
             new QuietLine("info", VersionBodies.Note(v.Row.Note))).Class("dk-pad").Class("stack");
         if (v.Row.Current) facts.Add(StackTags.Of(new StackTag("ok", "versions.current", "check-circle")));
         else if (deploy.IsCore(_name)) facts.Add(new LinkButton(VersionBodies.Address(_name, v.Row.Version, "/restore"), "versions.restore_long", ButtonKind.Primary) { IconName = "refresh" });     // a core stack asks first (decision 183)
+        else if (v.PointAt is { } at)
+        {
+            // decision 187: a point from before the update that this step undoes: with the data is the default
+            facts.Add(new QuietLine("clock", new SayAt("versions.point_at", "when", at)));
+            facts.Add(new PostButton(VersionBodies.Address(_name, v.Row.Version, "/restore"), "versions.restore_data") { Kind = ButtonKind.Primary, Mini = false, IconName = "refresh", Fields = [("data", "1")] });
+            facts.Add(new PostButton(VersionBodies.Address(_name, v.Row.Version, "/restore"), "versions.restore_nodata") { Kind = ButtonKind.Tonal, Mini = false, IconName = "refresh" });
+        }
         else facts.Add(new PostButton(VersionBodies.Address(_name, v.Row.Version, "/restore"), "versions.restore_long") { Kind = ButtonKind.Primary, Mini = false, IconName = "refresh" });
         var side = new El(Tag.Div, new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new TWith("versions.version_n", "n", n))).Class("dk-dpanel-h"), facts).Class("panel")).Class("stack");
         page.Add(new El(Tag.Div, main, side).Class("dk-grid"));
@@ -74,7 +81,7 @@ public sealed class StackVersionRestorePage(RestoreStackVersion restore, DeployD
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var name = c.Route("name") ?? "";
-        var result = await c.Run(restore, new RestoreInput(name, N(c)));
+        var result = await c.Run(restore, new RestoreInput(name, N(c), WithData: form.Get("data") == "1"));
         if (!result.Ok) return Failed(result.Error!);
         return PageResult.Redirect("/stacks/" + name + "?tab=versions", result.Value.DeployError is not null ? "edit.saved_not_started" : EnvTab.Hint(result.Value));
     }

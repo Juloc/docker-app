@@ -162,6 +162,27 @@ public class DatabaseTests(SharedServer server)
     }
 
     [Fact]
+    public async Task A_database_made_again_for_a_restore_is_only_the_apps_own_keeps_its_owner_and_limits_and_leaves_the_others_alone()
+    {
+        var app = server.NewApp("pt-a");
+        var other = server.NewApp("pt-b");
+        var made = await MakeAsync(app, new DbLimits(5, 7, 40, 9));
+        var beside = await MakeAsync(other);
+        var otherOid = await server.InstallerScalarAsync<uint>($"select oid from pg_database where datname = '{beside.Database}'");
+        var before = await server.InstallerScalarAsync<uint>($"select oid from pg_database where datname = '{made.Database}'");
+        var again = await DatabaseAdmin.RecreateAsync(server.InstallerSource, app, made.Database, default);
+        Assert.True(again.Ok, again.Error?.Code);
+        Assert.NotEqual(before, await server.InstallerScalarAsync<uint>($"select oid from pg_database where datname = '{made.Database}'"));          // dropped and made again
+        Assert.Equal(otherOid, await server.InstallerScalarAsync<uint>($"select oid from pg_database where datname = '{beside.Database}'"));         // another app's database is not touched
+        Assert.Equal(made.Role, await server.InstallerScalarAsync<string>($"select r.rolname from pg_database d join pg_roles r on r.oid = d.datdba where d.datname = '{made.Database}'"));
+        Assert.Equal("7s", await server.InstallerScalarAsync<string>($"select split_part(c, '=', 2) from pg_db_role_setting s join pg_database d on d.oid = s.setdatabase, unnest(s.setconfig) c where d.datname = '{made.Database}' and c like 'statement_timeout=%'"));
+        // another app's database, or a name that is not the app's, is refused before anything is dropped
+        Assert.Equal("invalid", (await DatabaseAdmin.RecreateAsync(server.InstallerSource, app, beside.Database, default)).Error!.Code);
+        Assert.Equal("invalid", (await DatabaseAdmin.RecreateAsync(server.InstallerSource, "postgres", "postgres", default)).Error!.Code);
+        Assert.Equal(otherOid, await server.InstallerScalarAsync<uint>($"select oid from pg_database where datname = '{beside.Database}'"));
+    }
+
+    [Fact]
     public async Task The_connection_limit_of_a_role_is_changed_within_the_range_only_and_an_unknown_role_is_not_found()
     {
         var app = server.NewApp();

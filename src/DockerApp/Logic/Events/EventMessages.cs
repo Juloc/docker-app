@@ -33,6 +33,10 @@ public sealed class EventMessages(TextCatalog texts)
     public HubMessage ScheduleFailed(string name, Guid id) =>
         Make("schedule_failed", texts, "schedule_failed", Plain(name, 50), "/schedules/" + id.ToString("D"), "schedule_failed:" + id.ToString("N"));
 
+    /// <summary>The message that the data of a stack could not be put back after a bad update (decision 187): the stack stays stopped, its page says more.</summary>
+    public HubMessage DataBackFailed(string stack) =>
+        Make("data_back_failed", texts, "data_back_failed", Plain(stack, 63), "/stacks/" + Path(stack), "data_back_failed:" + stack);
+
     private HubMessage Make(string kind, TextCatalog catalog, string key, string container, string href, string dedupe) =>
         new(Cut(Slug(kind), Kind), Cut(Text(catalog, "msg." + key + ".title", container), Title), Cut(Text(catalog, "msg." + key + ".body", container), Body), Audience, Cut(href, Href), Cut(dedupe, Dedupe));
 

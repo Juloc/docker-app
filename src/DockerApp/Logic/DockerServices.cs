@@ -53,6 +53,8 @@ public static class DockerServices
         services.AddSingleton<HistoryStore>();
         services.AddSingleton<CopyStore>();
         services.AddSingleton<VolumeCopies>();
+        services.AddSingleton<PointStore>();
+        services.AddSingleton<PointDesk>();
         services.AddSingleton<StorageDesk>();
         services.AddSingleton<CleanupDesk>();
         services.AddSingleton<BatchRunner>();

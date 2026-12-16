@@ -45,6 +45,15 @@ internal sealed class FakeCompose : IDisposable
     public void Creates(string command, int k, string project, string service, string image) =>
         File.WriteAllText(System.IO.Path.Combine(_dir.FullName, $"creates-{command}-{k}"), $"{project} {service} {image}\n");
 
+    /// <summary>The k-th call of `docker exec` (1, 2, ...) fails.</summary>
+    public void FailExec(int k) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, $"fail-exec-{k}"), "");
+
+    /// <summary>What the k-th `docker exec -i` was given on its standard input, or null.</summary>
+    public string? ExecInput(int k) => System.IO.Path.Combine(_dir.FullName, $"exec-in-{k}") is var p && File.Exists(p) ? File.ReadAllText(p) : null;
+
+    /// <summary>The compose commands only (the `docker exec` calls are in <see cref="Calls"/>).</summary>
+    public string[] ComposeCommands() => [.. Calls().Where(a => a[0] == "compose").Select(CommandOf)];
+
     /// <summary>Every call, in order, as its arguments.</summary>
     public List<string[]> Calls()
     {

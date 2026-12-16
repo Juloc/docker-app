@@ -66,6 +66,8 @@ public static class ActionBody
             new Say(ok ? "act.title.done." + job.Verb : "act.title.failed", ("target", job.Label ?? job.Target)),
             ok ? job.Freed is { } freed ? new SayBytes("act.done_cleanup", [("size", freed)], ("seconds", job.Seconds.ToString(System.Globalization.CultureInfo.InvariantCulture))) : new Say("act.done_text", ("seconds", job.Seconds.ToString(System.Globalization.CultureInfo.InvariantCulture))) : new T("act.err." + ActionPlan.Word(job.Outcome!))));
         body.Add(new Card(null, new RowList(job.Steps.Where(s => s.State != StepState.Wait).Select(Step))));
+        if (job.PointAt is { } pointAt) body.Add(new QuietLine(Ic.Clock, new SayAt("act.point_at", "when", pointAt)));
+        if (job.BackAt is { } backAt) body.Add(new QuietLine(Ic.Clock, new SayAt("act.data_back", "when", backAt)));
         body.Add(new QuietLine(Ic.Lock, new SayAt("act.audited", "when", job.Started, ("person", job.Person))));
         // a deletion that made a copy: it is kept for a while and puts the volume back with one click
         if (ok && job.Verb == "delete" && job.CopyId is { } copy) body.Add(new PostButton("/copies/" + copy.ToString("N") + "/restore", "history.undo") { Kind = ButtonKind.Tonal, Mini = false, IconName = "left" });
@@ -89,7 +91,7 @@ public static class ActionBody
 
     private static ListRow Step(StepView s)
     {
-        var (icon, key) = s.Key switch { "stop" => ("power", "act.step.stop"), "start" => ("bolt", "act.step.start"), "copy" => ("download", "act.step.copy"), "remove" => ("trash", "act.step.remove"), "restore" => ("left", "act.step.restore"), "pull" => ("download", "act.step.pull"), "create" => ("plus", "act.step.create"), "pause" => ("pause", "act.step.pause"), "unpause" => ("play", "act.step.unpause"), "images" => ("trash", "act.step.images"), "containers" => ("trash", "act.step.containers"), "cache" => ("trash", "act.step.cache"), _ => ("check-circle", "act.step.health") };
+        var (icon, key) = s.Key switch { "stop" => ("power", "act.step.stop"), "start" => ("bolt", "act.step.start"), "copy" => ("download", "act.step.copy"), "remove" => ("trash", "act.step.remove"), "restore" => ("left", "act.step.restore"), "pull" => ("download", "act.step.pull"), "backup" => ("download", "act.step.backup"), "create" => ("plus", "act.step.create"), "pause" => ("pause", "act.step.pause"), "unpause" => ("play", "act.step.unpause"), "images" => ("trash", "act.step.images"), "containers" => ("trash", "act.step.containers"), "cache" => ("trash", "act.step.cache"), _ => ("check-circle", "act.step.health") };
         var (badge, kind) = s.State switch { StepState.Done => ("act.state.done", "ok"), StepState.Run => ("act.state.run", "wait"), StepState.Failed => ("act.state.failed", "danger"), _ => ("act.state.wait", "no") };
         IComponent sub = s.Detail.Length > 0 ? new Text(s.Detail) : new T(s.State == StepState.Wait ? "act.waiting_for_start" : "act.step.no_names");
         return ListRow.Of(icon, s.State == StepState.Failed ? "d" : "", new T(key), sub, null, false, null, [new Badge(badge, kind)]);

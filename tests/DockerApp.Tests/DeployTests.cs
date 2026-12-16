@@ -27,7 +27,7 @@ internal sealed class FakeProbe() : HealthProbe(new ConfigurationBuilder().Build
 /// The deploy tools on a started app with a stand-in <c>docker compose</c> and Docker engine, and the app's own tables (decision 66): the stack's files are written from the version in the table, the Compose file is checked before anything runs,
 /// the protected names and the docker app itself are refused before Compose is asked, the guard takes a bad update back, the limits hold, the lines of the history carry image references and nothing else. Needs the test database (BASE_TEST_DB).
 /// </summary>
-public class DeployTests
+public partial class DeployTests
 {
     private const string Health = "{\"demo\":{\"host\":\"app.example.com\",\"path\":\"/health\"}}";
     private const string Old = "registry.example.com/demo/web:1.0", New = "registry.example.com/demo/web:2.0";
@@ -104,7 +104,7 @@ public class DeployTests
         }
     }
 
-    private static async Task<Rig> StartAsync(string health = "{}", string? protectedNames = "julos,caddy", string? cli = null, GuardTiming? timing = null)
+    private static async Task<Rig> StartAsync(string health = "{}", string? protectedNames = "julos,caddy", string? cli = null, GuardTiming? timing = null, string? backup = null, Action<WebApplicationBuilder>? extra = null)
     {
         var engine = new FakeEngine();
         var compose = new FakeCompose(engine);
@@ -122,6 +122,8 @@ public class DeployTests
             if (protectedNames is not null) b.Configuration["DOCKER_PROTECTED"] = protectedNames;
             b.Services.AddSingleton(timing ?? new GuardTiming(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(20), 2, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(20), 0));
             b.Services.AddSingleton<HealthProbe>(probe);
+            if (backup is not null) { b.Configuration["DOCKER_BACKUP_DIR"] = backup; b.Configuration["DOCKER_BACKUP_HOST_DIR"] = backup; b.Configuration["DOCKER_POINTS"] = "on"; }
+            extra?.Invoke(b);
         });
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
         return new Rig { Kit = kit, Engine = engine, Compose = compose, Probe = probe, Data = data, Owner = owner.Token };
@@ -143,7 +145,7 @@ public class DeployTests
         rig.Engine.Clear();
         Assert.Equal("protected", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("julos"))).Error!.Code);
         Assert.Equal("protected", (await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("caddy"))).Error!.Code);
-        Assert.Equal("back_needs_person", (await rig.CallAsync<RollbackStack, StackInput, DeployStarted>(new("julos"))).Error!.Code);
+        Assert.Equal("back_needs_person", (await rig.CallAsync<RollbackStack, RollbackInput, DeployStarted>(new("julos"))).Error!.Code);
         Assert.Equal("protected", (await rig.CallAsync<PlanStackUpdate, UpdateInput, StackPlan>(new("julos"))).Error!.Code);
         Assert.Equal("protected", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("docker-app"))).Error!.Code);        // the app itself is never a tool's
         Assert.Equal("protected", (await rig.CallAsync<StopContainer, ContainerInput, ActionId>(new("julos"))).Error!.Code);
@@ -180,7 +182,7 @@ public class DeployTests
         // a tool: back to version 1 or to the one before is refused, and nothing runs
         Assert.Equal("back_needs_person", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 1))).Error!.Code);
         Assert.Equal("back_needs_person", (await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 1))).Error!.Code);
-        Assert.Equal("back_needs_person", (await rig.CallAsync<RollbackStack, StackInput, DeployStarted>(new("demo"))).Error!.Code);
+        Assert.Equal("back_needs_person", (await rig.CallAsync<RollbackStack, RollbackInput, DeployStarted>(new("demo"))).Error!.Code);
         Assert.Equal("back_needs_person", (await rig.Desk.RestoreAsync(person, null, "demo", 1, false, default)).Error!.Code);
         Assert.DoesNotContain("up", rig.Compose.Commands());
         // the same version (fetch again) is not a step back
@@ -195,7 +197,7 @@ public class DeployTests
         // a stack that is not core: a tool goes back as before
         await rig.SeedAsync("plain", "family", current: 2);
         Assert.NotEqual("back_needs_person", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("plain", 1))).Error?.Code);
-        Assert.NotEqual("back_needs_person", (await rig.CallAsync<RollbackStack, StackInput, DeployStarted>(new("plain"))).Error?.Code);
+        Assert.NotEqual("back_needs_person", (await rig.CallAsync<RollbackStack, RollbackInput, DeployStarted>(new("plain"))).Error?.Code);
     }
 
     [Fact]
@@ -217,7 +219,7 @@ public class DeployTests
         rig.Compose.Config(Rendered(Old));
         Assert.Equal("nothing_to_do", (await rig.CallAsync<UpdateStack, UpdateInput, DeployStarted>(new("demo", 2))).Error!.Code);        // the guard's own check: update_stack took the guard
         await rig.SeedAsync("other");
-        Assert.Equal("no_health", (await rig.CallAsync<RollbackStack, StackInput, DeployStarted>(new("other"))).Error!.Code);
+        Assert.Equal("no_health", (await rig.CallAsync<RollbackStack, RollbackInput, DeployStarted>(new("other"))).Error!.Code);
         Assert.DoesNotContain("pull", rig.Compose.Commands());
         Assert.DoesNotContain("up", rig.Compose.Commands());
     }
@@ -428,7 +430,7 @@ public class DeployTests
         rig.Engine.SetImage("demo-web-1", New);                                                                       // version 2 runs
         rig.Compose.Config(Rendered(Old));
         rig.Compose.Effect("up", 1, ("demo-web-1", Old));
-        var result = await rig.CallAsync<RollbackStack, StackInput, DeployStarted>(new("demo"));
+        var result = await rig.CallAsync<RollbackStack, RollbackInput, DeployStarted>(new("demo"));
         Assert.True(result.Error is null, result.Error?.Code);
         Assert.Equal(1, result.Value!.Version);
         Assert.Equal("ok", await rig.FinishedAsync(result.Value.Job));
@@ -440,7 +442,7 @@ public class DeployTests
         Assert.Equal("stack.rollback|ok", await rig.ScalarAsync("select action || '|' || result from history"));
         await rig.SeedAsync("single", current: 1, versions: 1);
         File.WriteAllText(Path.Combine(rig.Data, "health.json"), "{\"single\":{\"host\":\"app.example.com\",\"path\":\"/\"}}");
-        Assert.Equal("no_previous", (await rig.CallAsync<RollbackStack, StackInput, DeployStarted>(new("single"))).Error!.Code);
+        Assert.Equal("no_previous", (await rig.CallAsync<RollbackStack, RollbackInput, DeployStarted>(new("single"))).Error!.Code);
     }
 
     private const string HealthTwo = "{\"demo\":{\"host\":\"app.example.com\",\"path\":\"/health\"},\"other\":{\"host\":\"b.example.com\",\"path\":\"/\"}}";

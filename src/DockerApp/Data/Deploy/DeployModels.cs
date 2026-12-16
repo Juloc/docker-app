@@ -21,7 +21,7 @@ public sealed record StackPlan(int Version, IReadOnlyList<ImageChange> Changes, 
 public sealed record StackDone(string Stack, string Verb, string Reach, int Count);
 
 /// <summary>The input of a person's pull, update or down: the stack, and the yes to the guard's question (<c>confirm_core</c>, <c>confirm_down</c>).</summary>
-public sealed record StackCallInput(string Stack, bool Confirmed = false);
+public sealed record StackCallInput(string Stack, bool Confirmed = false, bool SkipBackup = false);
 
 /// <summary>The input of the tools that take one stack (the way back).</summary>
 public sealed record StackInput(string Stack);
@@ -59,7 +59,10 @@ public sealed record StackTextInput(string Stack, string Compose, int? BaseVersi
 public sealed record StackSaveInput(string Stack, string Compose, string? Note = null, int? BaseVersion = null);
 
 /// <summary>A version to put back as a NEW version (history is never deleted).</summary>
-public sealed record RestoreInput(string Stack, int Version);
+public sealed record RestoreInput(string Stack, int Version, bool WithData = false, bool SkipBackup = false);
+
+/// <summary>The way back of a stack by a tool: <see cref="WithData"/> puts the data of the point from before the update back too (decision 187); without it only the files and images go back.</summary>
+public sealed record RollbackInput(string Stack, bool WithData = false);
 
 /// <summary>What a new text would come to: the text itself, what the check says (refusals, warnings, what an exception allows), the images that would change, the difference to the version it starts from. <c>Masked</c> (an AI's answer only) is how many secret values were hidden as <c>***</c> in the text and the difference.</summary>
 public sealed record EditPreview(string Compose, int BaseVersion, IReadOnlyList<DockerApp.Stacks.Finding> Refusals, IReadOnlyList<DockerApp.Stacks.Finding> Warnings, IReadOnlyList<DockerApp.Stacks.Finding> Allowed,

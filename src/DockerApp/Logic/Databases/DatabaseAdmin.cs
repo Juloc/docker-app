@@ -145,6 +145,53 @@ public static class DatabaseAdmin
         return default(None);
     }
 
+    /// <summary>The settings an app's role has in its database (the three time limits the make gives it); anything else is not put back.</summary>
+    private static readonly string[] RoleSettingNames = ["statement_timeout", "idle_in_transaction_session_timeout", "lock_timeout"];
+
+    /// <summary>
+    /// Makes an app's database empty again for a restore of its dump (decision 187): drops THAT database (the app's own, named like its role, never another) and makes it again owned by the app's user, with the connect right taken from everybody else and the time
+    /// limits the role had in it (they belong to the database and go with it). Refused for an id that is no app's, a user the installer did not make, a database that does not belong to the user and one that someone is connected to (no FORCE: the app must be stopped).
+    /// Nothing is dropped before every refusal has been looked at; the answer is the database's name.
+    /// </summary>
+    public static async Task<Result<string>> RecreateAsync(NpgsqlDataSource server, string app, string database, CancellationToken ct, ILogger? log = null)
+    {
+        if (!DbNames.ValidId(app)) return Error.Invalid("invalid", "Not a valid app id.");
+        var role = DbNames.Role(app);
+        if (!System.Text.RegularExpressions.Regex.IsMatch(database, "^" + role + "_g[0-9]+$")) return Error.Invalid("invalid", "That is not the database of this app.");
+        await using var conn = await server.OpenConnectionAsync(ct);
+        if (!await ScalarAsync<bool>(conn, "select exists (select 1 from pg_roles where rolname = $1)", ct, role)) return Error.NotFound("db_missing", "This app has no database.");
+        if (!await MadeByInstallerAsync(conn, role, ct)) return Error.Forbidden("db_not_ours", "This database was not made by the installer.");
+        try
+        {
+            if (!await ScalarAsync<bool>(conn, "select pg_has_role(current_user, $1, 'SET')", ct, role))
+                await RunAsync(conn, "grant %I to %I with inherit false, set true", ct, role, (await ScalarAsync<string>(conn, "select session_user", ct))!);
+            if (await ScalarAsync<bool>(conn, "select exists (select 1 from pg_stat_activity where datname = $1)", ct, database)) return Error.Conflict("db_in_use", "Someone is still connected to this database.");
+            var settings = new List<(string Name, string Value)>();
+            await using (var cmd = new NpgsqlCommand("select s.setconfig from pg_db_role_setting s join pg_database d on d.oid = s.setdatabase join pg_roles r on r.oid = s.setrole where d.datname = $1 and r.rolname = $2", conn) { Parameters = { new() { Value = database }, new() { Value = role } } })
+            await using (var rows = await cmd.ExecuteReaderAsync(ct))
+                while (await rows.ReadAsync(ct))
+                    foreach (var entry in rows.GetFieldValue<string[]>(0).Select(c => c.Split('=', 2)).Where(p => p.Length == 2 && RoleSettingNames.Contains(p[0])))
+                        settings.Add((entry[0], entry[1]));
+            if (await ScalarAsync<bool>(conn, "select exists (select 1 from pg_database d join pg_roles r on r.oid = d.datdba where d.datname = $1 and r.rolname <> $2)", ct, database, role)) return Error.Forbidden("db_not_ours", "This database is not the user's own.");
+            if (await ScalarAsync<bool>(conn, "select exists (select 1 from pg_database where datname = $1)", ct, database))
+            {
+                await AsAsync(conn, role, "alter database %I is_template false", ct, database);
+                await AsAsync(conn, role, "drop database %I", ct, database);
+            }
+            await RunAsync(conn, "create database %I owner %I", ct, database, role);
+            await RunAsync(conn, "set role %I", ct, role);
+            try { await RunAsync(conn, "revoke all on database %I from public", ct, database); }
+            finally { await new NpgsqlCommand("reset role", conn).ExecuteNonQueryAsync(CancellationToken.None); }
+            foreach (var (name, value) in settings) await RunAsync(conn, "alter role %I in database %I set %s = %L", ct, role, database, name, value);
+        }
+        catch (PostgresException e)
+        {
+            log?.LogWarning(e, "Making the database of {App} again failed", app);
+            return Error.Conflict("db_failed", "The server refused a step.");
+        }
+        return database;
+    }
+
     /// <summary>One the installer made: it holds a membership in it (the grant PostgreSQL 16 gives the maker of a role, or the one of Make), and it is no superuser.</summary>
     private static async Task<bool> MadeByInstallerAsync(NpgsqlConnection conn, string role, CancellationToken ct) =>
         await ScalarAsync<bool>(conn, "select not r.rolsuper and exists (select 1 from pg_auth_members m where m.roleid = r.oid and m.member = (select oid from pg_roles where rolname = current_user)) from pg_roles r where r.rolname = $1", ct, role);

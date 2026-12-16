@@ -68,7 +68,9 @@ public sealed class ReadStackVersion(StackStore stacks, DeployDesk desk) : Servi
         var running = both.FirstOrDefault(v => v.Version == row.CurrentVersion);
         var all = LineDiff.Compute(running?.Compose ?? "", version.Compose);
         var (added, removed) = LineDiff.Counts(all);
-        return new VersionView(row.Name, VersionBuild.Row(version, row.CurrentVersion), version.Compose, row.CurrentVersion, LineDiff.Hunks(all), added, removed, desk.HasHealthRow(row.Name));
+        // a point made when this very step was done forward: the way back may take the data with it (decision 187)
+        var point = row.CurrentVersion is { } cur && cur != n && !desk.IsCore(row.Name, row.Kind) ? await desk.PointForAsync(row.Name, n, c.Ct) : null;
+        return new VersionView(row.Name, VersionBuild.Row(version, row.CurrentVersion), version.Compose, row.CurrentVersion, LineDiff.Hunks(all), added, removed, desk.HasHealthRow(row.Name), point?.CreatedAt);
     }
 }
 
@@ -167,5 +169,5 @@ public sealed class RestoreStackVersion(DeployDesk desk) : Service<RestoreInput,
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(RestoreInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
     protected override async ValueTask<Result<SaveResult>> Run(Call<RestoreInput> c) =>
-        await desk.RestoreAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, c.Caller.Via == Via.Browser, c.Ct);
+        await desk.RestoreAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, c.Caller.Via == Via.Browser, c.Ct, withData: c.In.WithData, noPoint: c.In.SkipBackup && c.Caller.Via == Via.Browser);
 }

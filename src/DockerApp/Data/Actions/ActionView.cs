@@ -16,6 +16,10 @@ public sealed record ActionLine(DateTimeOffset At, string Phase, string Name, st
 public sealed record ActionView(string Id, string Scope, string Verb, string Target, string Person, IReadOnlyList<string> Names, IReadOnlyList<StepView> Steps, IReadOnlyList<ActionLine> Log,
     DateTimeOffset Started, DateTimeOffset? Finished, string? Outcome, Guid? CopyId = null, long? Freed = null, string? Label = null, long? HistoryId = null)
 {
+    /// <summary>The time of the pre-update point this job made (decision 187), and the time of the point whose data it put back.</summary>
+    public DateTimeOffset? PointAt { get; init; }
+    public DateTimeOffset? BackAt { get; init; }
+
     public bool Done => Outcome is not null;
     public bool Succeeded => Outcome == "ok";
     public int Seconds => (int)Math.Round(((Finished ?? Started) - Started).TotalSeconds);

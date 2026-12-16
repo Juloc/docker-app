@@ -55,11 +55,11 @@ public sealed class UpdateStackGuarded(DeployDesk desk) : Service<UpdateInput, D
 
 /// <summary>Puts the version before the one that runs back, under a guard.</summary>
 [Tool(Main = true)]
-public sealed class RollbackStack(DeployDesk desk) : Service<StackInput, DeployStarted>
+public sealed class RollbackStack(DeployDesk desk) : Service<RollbackInput, DeployStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
-    protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
-    protected override async ValueTask<Result<DeployStarted>> Run(Call<StackInput> c) => await desk.RollbackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct);
+    protected override Error? Validate(RollbackInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<RollbackInput> c) => await desk.RollbackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct, c.In.WithData);
 }
 
 /// <summary>
@@ -186,7 +186,7 @@ public sealed class UpdateStackByPerson(DeployDesk desk) : Service<StackCallInpu
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(StackCallInput input) => Checks.Stack(input.Stack);
-    protected override async ValueTask<Result<DeployStarted>> Run(Call<StackCallInput> c) => await desk.UpdateAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, null, c.Caller.Via == Via.Browser, c.Ct, c.In.Confirmed);
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<StackCallInput> c) => await desk.UpdateAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, null, c.Caller.Via == Via.Browser, c.Ct, c.In.Confirmed, noPoint: c.In.SkipBackup && c.Caller.Via == Via.Browser);
 }
 
 /// <summary>Makes the app forget a kept stack that has no container left (its row, versions and files; the history stays). A person's click on the stack's page; a model has forget_stack.</summary>

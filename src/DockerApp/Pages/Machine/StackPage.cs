@@ -99,7 +99,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         }
         if (verb == "update")
         {
-            var result = await c.Run(update, new StackCallInput(name));
+            var result = await c.Run(update, new StackCallInput(name, SkipBackup: form.Get("skip") == "1"));
             return result.Ok ? await Came(c, form, verb, name, result.Value.Job) : Answers.Failed(result.Error!);
         }
         if (verb == "down")

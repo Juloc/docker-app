@@ -85,6 +85,9 @@ internal sealed class FakeEngine : IAsyncDisposable
     public long OrphanSize { get; set; } = -1;
 
     /// <summary>The names of the volumes now.</summary>
+    /// <summary>The volumes a delete refuses as in use (a container mounts them); a test of the way back with data empties it, as `docker compose down` would.</summary>
+    public HashSet<string> VolumesInUse { get; } = ["demo_data"];
+
     public string[] VolumeNames() { lock (_volumes) return [.. _volumes.Keys.Order(StringComparer.Ordinal)]; }
 
     public Dictionary<string, string> VolumeLabels(string name) { lock (_volumes) return new(_volumes[name]); }
@@ -771,7 +774,7 @@ internal sealed class FakeEngine : IAsyncDisposable
             lock (_volumes)
             {
                 if (!_volumes.ContainsKey(vn)) { c.Response.StatusCode = 404; return; }
-                if (vn == "demo_data") { c.Response.StatusCode = 409; return; }
+                if (VolumesInUse.Contains(vn)) { c.Response.StatusCode = 409; return; }
                 _volumes.Remove(vn);
             }
             c.Response.StatusCode = 204;

@@ -9,6 +9,7 @@
 #   fail-<cmd>           exists: that command prints "boom" to standard error and exits 1
 #   fail-once-<cmd>      exists: the next call of that command fails like fail-<cmd> and the file is taken away (a later call goes well)
 #   lease-once-<cmd>     exists: the next call of that command fails with containerd's "lease does not exist" and the file is taken away
+#   exec (docker exec ...): see the block below; calls.log has its arguments
 #   sleep-<cmd>          holds the seconds that command waits before it answers
 #   creates-<cmd>-<k>    for the k-th call of that command, when it went well: lines "project service image", containers the stand-in engine gets made (as `up` makes them)
 #   effects-<cmd>-<k>    for the k-th call of that command (1, 2, ...): lines "container image", told to the stand-in engine (engine.sock names its socket) when the call went well
@@ -17,6 +18,14 @@ n=$(( $(cat "$dir/count" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$dir/count"
 args=("$@")
 printf '%s\x1f' "$@" >> "$dir/calls.log"; printf '\n' >> "$dir/calls.log"
 env > "$dir/env.last"
+if [ "${args[0]}" = "exec" ]; then
+  # docker exec: a dump prints exec-out (or DUMP-<k>), a restore (-i) keeps its input in exec-in-<k>; fail-exec, fail-once-exec and fail-exec-<k> make a call fail
+  k=$(( $(cat "$dir/k-exec" 2>/dev/null || echo 0) + 1 )); echo "$k" > "$dir/k-exec"
+  if [ -f "$dir/fail-once-exec" ]; then rm -f "$dir/fail-once-exec"; echo "boom" >&2; exit 1; fi
+  if [ -f "$dir/fail-exec" ] || [ -f "$dir/fail-exec-$k" ]; then echo "boom" >&2; exit 1; fi
+  if [ "${args[1]}" = "-i" ]; then cat > "$dir/exec-in-$k"; elif [ -f "$dir/exec-out" ]; then cat "$dir/exec-out"; else printf 'DUMP-%s' "$k"; fi
+  exit 0
+fi
 [ "${args[0]}" = "compose" ] || { echo "not compose" >&2; exit 2; }
 i=1; project=""; file=""; envfile=""
 while [ "$i" -lt "$#" ]; do

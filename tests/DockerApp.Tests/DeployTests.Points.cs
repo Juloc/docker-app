@@ -1,0 +1,167 @@
+using Base.Core;
+using Base.Data;
+using DockerApp.Copies;
+using DockerApp.Deploy;
+using DockerApp.Stacks;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DockerApp.Tests;
+
+/// <summary>The backup before every update and the way back with the data (decision 187), on the stand-in engine, the stand-in `docker` and a backup folder of its own.</summary>
+public partial class DeployTests
+{
+    private static string Backup() => Directory.CreateTempSubdirectory("pointsbackup").FullName;
+
+    /// <summary>A guarded update 1 to 2 of "demo" whose new version is never good until the old one runs again.</summary>
+    private static async Task<(string Job, string State)> BadUpdateAsync(Rig rig)
+    {
+        await rig.SeedAsync();
+        rig.Engine.VolumesInUse.Clear();                                                            // the stack is taken down before the data goes back
+        rig.Engine.SetImage("demo-db-1", "postgres:18");
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        rig.Compose.Effect("up", 3, ("demo-web-1", Old));
+        rig.Probe.Answer = () => rig.Engine.ImageNow("demo-web-1") == Old;
+        var result = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2));
+        Assert.True(result.Error is null, result.Error?.Code);
+        return (result.Value!.Job, await rig.FinishedAsync(result.Value.Job));
+    }
+
+    [Fact]
+    public async Task A_guarded_update_takes_a_point_with_a_dump_and_a_volume_copy_before_the_new_images_start()
+    {
+        var folder = Backup();
+        await using var rig = await StartAsync(Health, backup: folder);
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        var result = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2));
+        Assert.Equal("ok", await rig.FinishedAsync(result.Value!.Job));
+        var calls = rig.Compose.Calls();
+        var dump = calls.FindIndex(a => a[0] == "exec");
+        var up = calls.FindIndex(a => a[0] == "compose" && a.Contains("up"));
+        Assert.InRange(dump, 0, up - 1);                                                         // the dump is made before the new images start
+        Assert.Equal(["exec", "demo-db-1", "sh", "-c"], calls[dump][..4]);
+        Assert.Contains("pg_dump -Fc", calls[dump][4]);
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from update_points where stack = 'demo' and version_before = 1 and version_after = 2"));
+        Assert.Equal("db_own|db,volume|demo_data", await rig.ScalarAsync("select string_agg(kind || '|' || name, ',' order by kind) from update_point_files"));
+        var file = await rig.ScalarAsync("select path from update_point_files where kind = 'db_own'");
+        Assert.Equal("DUMP-1", File.ReadAllText(file));
+        if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
+        Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes("DUMP-1"))), await rig.ScalarAsync("select sha256 from update_point_files where kind = 'db_own'"));
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from copies where target = 'demo_data'"));
+        var view = rig.Desk.View(result.Value.Job)!;
+        Assert.Contains("backup", view.Steps.Select(s => s.Key));
+        Assert.NotNull(view.PointAt);
+    }
+
+    [Fact]
+    public async Task A_bad_update_puts_the_volumes_and_the_database_back_starts_the_old_version_and_says_so_in_the_job()
+    {
+        await using var rig = await StartAsync(Health, backup: Backup());
+        var (job, state) = await BadUpdateAsync(rig);
+        Assert.True(state == "rolled_back", string.Join(" ", rig.Desk.Status(job).Value!.Log));
+        Assert.Equal(["config", "pull", "up", "down", "up", "up", "up"], rig.Compose.ComposeCommands());
+        Assert.Equal("up -d --no-deps db", string.Join(' ', rig.Compose.Calls().Where(a => a[0] == "compose").ElementAt(4)[^4..]));      // only the database of the old version first
+        var lines = rig.Desk.Status(job).Value!.Log;
+        Assert.Contains(lines, l => l.Contains("\"data\": \"back\"") && l.Contains("\"from\""));
+        Assert.Contains(lines, l => l.Contains("bad_update"));
+        var restore = rig.Compose.Calls().FindIndex(a => a[0] == "exec" && a.Contains("-i"));
+        Assert.True(restore > 0);
+        Assert.Contains("pg_restore", rig.Compose.Calls()[restore].Last());
+        Assert.Equal("DUMP-1", rig.Compose.ExecInput(3));                                           // dump (1), ready (2), restore (3)
+        Assert.True(rig.Engine.HasVolume("demo_data"));                                             // taken away and made again from the copy
+        Assert.Contains(rig.Engine.Requests(), r => r.StartsWith("DELETE") && r.Contains("/volumes/demo_data"));
+        Assert.NotNull(rig.Desk.View(job)!.BackAt);
+        Assert.Equal("1", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+    }
+
+    [Fact]
+    public async Task A_database_that_cannot_be_put_back_leaves_the_stack_stopped_with_a_line_and_a_hub_notice()
+    {
+        await using var rig = await StartAsync(Health, backup: Backup());
+        rig.Compose.FailExec(3);                                                                    // the restore
+        var (job, state) = await BadUpdateAsync(rig);
+        Assert.Equal("rollback_failed", state);
+        Assert.Equal(["config", "pull", "up", "down", "up"], rig.Compose.ComposeCommands());      // the old version is never started on half-restored data
+        Assert.Contains(rig.Desk.Status(job).Value!.Log, l => l.Contains("\"stack\": \"stopped\""));
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'data_back_failed'"));
+    }
+
+    [Fact]
+    public async Task Without_a_backup_folder_or_room_a_tool_is_refused_backup_space_and_a_person_may_go_on_without_the_point()
+    {
+        await using var rig = await StartAsync(Health, backup: Path.Combine(Path.GetTempPath(), "no-such-backup-folder-" + Guid.NewGuid().ToString("N")));
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        var tool = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2));
+        Assert.Equal("backup_space", tool.Error!.Code);
+        Assert.DoesNotContain("up", rig.Compose.ComposeCommands());
+        var person = new Actor("person", "Test Owner", null);
+        Assert.Equal("backup_space", (await rig.Desk.UpdateAsync(person, null, "demo", 2, true, default)).Error!.Code);        // a person is asked first
+        var go = await rig.Desk.UpdateAsync(person, null, "demo", 2, true, default, noPoint: true);
+        Assert.Equal("ok", await rig.FinishedAsync(go.Value!.Job));
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from update_points"));
+    }
+
+    [Fact]
+    public async Task A_point_is_removed_with_its_dump_after_its_days()
+    {
+        var folder = Backup();
+        await using var rig = await StartAsync(Health, backup: folder);
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        var result = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2));
+        Assert.Equal("ok", await rig.FinishedAsync(result.Value!.Job));
+        var dump = await rig.ScalarAsync("select path from update_point_files where kind = 'db_own'");
+        var points = rig.Kit.App.Services.GetRequiredService<PointDesk>();
+        Assert.Equal(7, (long)Math.Round((DateTimeOffset.Parse(await rig.ScalarAsync("select expires_at from update_points")) - DateTimeOffset.Parse(await rig.ScalarAsync("select created_at from update_points"))).TotalDays));
+        Assert.Equal(0, await points.RemoveExpiredAsync(default));                                  // not yet
+        Assert.True(File.Exists(dump));
+        await using (var tx = await SqlTx.BeginAsync(rig.Db, default)) { await tx.ExecAsync("update update_points set created_at = created_at - interval '8 days', expires_at = expires_at - interval '8 days'", default); await tx.CommitAsync(default); }
+        Assert.Equal(1, await points.RemoveExpiredAsync(default));
+        Assert.False(File.Exists(dump));
+        Assert.NotEqual("", await rig.ScalarAsync("select removed_at from update_points"));
+        Assert.Null(await points.ForStepAsync("demo", 1, 2, default));                              // an old point offers no way back with data
+    }
+
+    [Fact]
+    public async Task A_way_back_by_hand_takes_the_data_only_when_it_is_asked_for_and_a_point_for_that_step_exists()
+    {
+        await using var rig = await StartAsync(Health, backup: Backup());
+        await rig.SeedAsync();
+        rig.Engine.VolumesInUse.Clear();
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.Effect("up", 1, ("demo-web-1", New));
+        rig.Compose.Effect("up", 3, ("demo-web-1", Old));
+        var forward = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2));
+        Assert.Equal("ok", await rig.FinishedAsync(forward.Value!.Job));                          // makes the point of 1 to 2
+        rig.Compose.Config(Rendered(Old));
+        var back = await rig.CallAsync<RollbackStack, RollbackInput, DeployStarted>(new("demo", true));
+        Assert.True(back.Error is null, back.Error?.Code);
+        Assert.Equal("ok", await rig.FinishedAsync(back.Value!.Job));
+        Assert.Contains("down", rig.Compose.ComposeCommands());
+        Assert.Contains(rig.Compose.Calls(), a => a[0] == "exec" && a.Contains("-i"));          // the dump was restored
+        Assert.NotNull(rig.Desk.View(back.Value.Job)!.BackAt);
+        // without a point for that step the choice is refused, and nothing is touched
+        await using (var tx = await SqlTx.BeginAsync(rig.Db, default)) { await tx.ExecAsync("delete from update_points where version_before = 1 and version_after = 2", default); await tx.CommitAsync(default); }
+        await using (var tx = await SqlTx.BeginAsync(rig.Db, default)) { await tx.ExecAsync("update stacks set current_version = 2 where name = 'demo'", default); await tx.CommitAsync(default); }
+        var calls = rig.Compose.Calls().Count;
+        Assert.Equal("no_point", (await rig.CallAsync<RollbackStack, RollbackInput, DeployStarted>(new("demo", true))).Error?.Code);
+        Assert.Equal(calls, rig.Compose.Calls().Count);
+    }
+
+    [Fact]
+    public void The_shared_server_dump_and_restore_name_only_the_apps_own_database_as_an_argument()
+    {
+        var dump = PointDesk.SharedDumpCommand("app_shop_g1");
+        Assert.Equal(["sh", "-c", "exec pg_dump -Fc -U \"${POSTGRES_USER:-postgres}\" -d \"$0\"", "app_shop_g1"], dump);
+        var restore = PointDesk.SharedRestoreCommand("app_shop_g1", "app_shop");
+        Assert.Equal(["app_shop_g1", "app_shop"], restore[3..]);
+        Assert.DoesNotContain("app_shop", restore[2]);                                              // no name in the shell line itself
+        Assert.DoesNotContain("--all", string.Join(' ', dump));
+        Assert.True(PointDesk.Excluded("docker-app") && PointDesk.Excluded("db") && !PointDesk.Excluded("demo"));
+    }
+}
