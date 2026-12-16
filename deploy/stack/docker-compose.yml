@@ -12,7 +12,7 @@ name: docker-app
 
 services:
   app:
-    image: ghcr.io/juloc/docker-app:0.2.1-dev.24
+    image: ghcr.io/juloc/docker-app:0.2.1-dev.25
     restart: unless-stopped
     networks:
       - default
