@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace DockerApp.Stacks;
 
 /// <summary>One thing the check found: where (a service, a network, a volume, or "file") and which rule. <see cref="Family"/> is the rule without its variable part, the key of its text (<c>compose.&lt;family&gt;</c>, I18N-02).</summary>
-public sealed record Finding(string Where, string Rule, StackException? Needs = null)
+public sealed record Finding(string Where, string Rule, StackException? Needs = null, bool OtherImage = false)
 {
     public string Code => Where + ":" + Rule;
 
@@ -202,12 +202,25 @@ public static partial class ComposeCheck
         var allowed = new HashSet<Finding>();
 
         // false when an exception of the owner covers it (it goes to the list of what is allowed), true when it refuses the file; a refusal that needs nothing grantable cannot be allowed
+        // an exception belongs to the image it was given for (decision 180): what a service needs carries the repository of that service's image; OtherImage says the same exception is granted, but for another image
+        string? serviceImage = null;
         bool Bad(string where, string rule, StackException? needs = null, bool hard = false)
         {
+            if (needs is not null && needs.Image is null && serviceImage is not null) needs = needs with { Image = serviceImage };
             var finding = new Finding(where, rule, needs);
             if (!hard && needs is not null && grants.Any(g => Covers(g, needs, link))) { allowed.Add(finding); return false; }
+            if (!hard && needs is not null && grants.Any(g => Covers(g with { Image = needs.Image }, needs, link))) finding = finding with { OtherImage = true };
             broken.Add(finding);
             return true;
+        }
+
+        // what a network needs is given for the images of the services that use it: one need for each repository
+        void BadNetwork(string key, string rule, StackException? needs, bool hard)
+        {
+            var users = needs is null ? [] : Props(Get(config, "services")).Where(sv => Props(Get(sv.Value, "networks")).Any(n => n.Name == key) && Truthy(Get(sv.Value, "image"))).Select(sv => ImageRepo.Of(Text(Get(sv.Value, "image")))).Distinct(StringComparer.Ordinal).ToList();
+            if (users.Count == 0) { Bad(key, rule, needs, hard); return; }
+            foreach (var repo in users) { serviceImage = repo; Bad(key, rule, needs, hard); }
+            serviceImage = null;
         }
 
         // `config` is rendered with --no-env-resolution, so a `$` left in a value that the rules compare as text is resolved only at `up`, from the .env file, after the check (GUARD-1): refused for every value a rule reads as text
@@ -231,6 +244,7 @@ public static partial class ComposeCheck
         foreach (var service in Props(Get(config, "services")))
         {
             var (name, svc) = (service.Name, service.Value);
+            serviceImage = Truthy(Get(svc, "image")) ? ImageRepo.Of(Text(Get(svc, "image"))) : null;
             foreach (var key in Props(svc))
             {
                 if (HardKeys.Contains(key.Name)) Bad(name, key.Name, hard: true);
@@ -335,6 +349,7 @@ public static partial class ComposeCheck
             if (Truthy(Get(svc, "image")) && !Pinned(Text(Get(svc, "image")))) warnings.Add(new Finding(name, "image_unpinned"));
             foreach (var key in InlineSecrets(Get(svc, "environment"))) warnings.Add(new Finding(name + ":" + key, "secret_env"));
         }
+        serviceImage = null;
 
         foreach (var volume in Props(Get(config, "volumes")))
         {
@@ -366,8 +381,8 @@ public static partial class ComposeCheck
             // joining a named, existing external network can be granted by a person (decision 118, kind "network"): it lets exactly that one network through. host, none, bridge, default and the docker app's own networks never; an alias or an address on it never (external_network_attach)
             var joinNeed = Truthy(Get(item, "external")) && !NeverNames.Contains(key) && NetworkGrantable(nname) ? new StackException("network", nname) : null;
             var owns = !Truthy(Get(item, "external")) && ctx.OwnNetworks is { } mine && mine.Contains(nname);
-            if (!joined && !owns && ReservedName(nname, ctx.Reserved)) Bad(key, "network_of_reserved", joinNeed, hard: joinNeed is null);
-            if (Truthy(Get(item, "external")) && !external.Contains(nname)) Bad(key, "external_not_allowed", joinNeed, hard: joinNeed is null);
+            if (!joined && !owns && ReservedName(nname, ctx.Reserved)) BadNetwork(key, "network_of_reserved", joinNeed, joinNeed is null);
+            if (Truthy(Get(item, "external")) && !external.Contains(nname)) BadNetwork(key, "external_not_allowed", joinNeed, joinNeed is null);
             Labels(key, item);
         }
 
@@ -393,11 +408,11 @@ public static partial class ComposeCheck
 
     /// <summary>
     /// Does this grant cover this use? Exactly, never by a prefix: a folder is covered by the same folder (both made plain, links followed as far as <paramref name="link"/> sees them) with the same path in the container, or, when the owner said
-    /// "and below", by a folder inside it (any path in the container); a read-write use is not covered by a read-only grant, a read-only use is covered by either. Any other kind is covered by the same value.
+    /// "and below", by a folder inside it (any path in the container); a read-write use is not covered by a read-only grant, a read-only use is covered by either. Any other kind is covered by the same value. Always only for the same image repository (decision 180): a grant for another repository, or for none, covers nothing.
     /// </summary>
     public static bool Covers(StackException grant, StackException need, Func<string, string?>? link = null)
     {
-        if (grant.Kind != need.Kind) return false;
+        if (grant.Kind != need.Kind || !string.Equals(grant.Image, need.Image, StringComparison.Ordinal)) return false;
         switch (need.Kind)
         {
             case "bind_mount":

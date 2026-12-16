@@ -44,7 +44,7 @@ public sealed record Analysis(FoundProject Project, AdoptSource Source, string C
     /// What the owner looked at, as one fingerprint: the adopt takes over only what still has this fingerprint (nothing is taken over unseen, DECISIONS 59). It also covers the exceptions a one-click take-over would grant (decision 80), so one
     /// that was revoked between the page and the click is never granted again unseen.
     /// </summary>
-    public string Seen => Fingerprint(Compose, Env, (Check?.Refusals ?? []).Select(f => f.Needs?.Short).OfType<string>().Distinct().Order(StringComparer.Ordinal));
+    public string Seen => Fingerprint(Compose, Env, (Check?.Refusals ?? []).Select(f => f.Needs?.WithImage).OfType<string>().Distinct().Order(StringComparer.Ordinal));
 
     public static string Fingerprint(string compose, string env, IEnumerable<string> grants) =>
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(compose + "\0" + env + "\0" + string.Join('\n', grants)))).ToLowerInvariant()[..32];

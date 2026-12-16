@@ -110,7 +110,7 @@ public class CaddyStoreTests
     private static CheckResult Check(string compose, bool ports, bool own)
     {
         var grants = ports ? new[] { new StackException("port", "80"), new StackException("port", "443") } : [];
-        return ComposeCheck.Run(Config(compose), ComposeContext.For("caddy", ["julos"], grants, own ? ["julos-edge"] : null));
+        return ComposeCheck.Run(Config(compose), ComposeContext.For("caddy", ["julos"], [.. grants.SelectMany(g => g.For(ImageRepo.OfCompose(compose)))], own ? ["julos-edge"] : null));
     }
 
     /// <summary>The file as Compose renders it (JSON). The real tool when it is there, else the hand-made shape of what it renders.</summary>
@@ -176,7 +176,8 @@ public class CaddyStoreTests
         Assert.Equal("192.0.2.0/29", net.GetProperty("ipam").GetProperty("config")[0].GetProperty("subnet").GetString());
         Assert.Equal("192.0.2.2", doc.RootElement.GetProperty("services").GetProperty("caddy").GetProperty("networks").GetProperty("julos-edge").GetProperty("ipv4_address").GetString());
         Assert.Equal(3, doc.RootElement.GetProperty("services").GetProperty("caddy").GetProperty("ports").GetArrayLength());
-        Assert.True(ComposeCheck.Run(config, ComposeContext.For("caddy", ["julos"], [new("port", "80"), new("port", "443")], ["julos-edge"])).Ok);
+        var caddyRepo = ImageRepo.Of(ComposeCheck.Images(config)["caddy"]);
+        Assert.True(ComposeCheck.Run(config, ComposeContext.For("caddy", ["julos"], [new("port", "80", Image: caddyRepo), new("port", "443", Image: caddyRepo)], ["julos-edge"])).Ok);
         Assert.False(ComposeCheck.Run(config, ComposeContext.For("caddy", ["julos"], [new("port", "80"), new("port", "443")])).Ok);
     }
 

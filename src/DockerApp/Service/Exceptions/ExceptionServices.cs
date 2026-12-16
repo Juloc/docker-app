@@ -37,7 +37,7 @@ public sealed class GrantException(ExceptionStore store, HistoryLog history, Ado
         var at = time.GetUtcNow();
         if (!await store.AddAsync(c.Tx, id, c.In.Stack, grant, c.Caller.Name, at, c.In.Note.Trim(), c.Ct)) return Error.Conflict("exception_exists", "This exception is already allowed.");
         var actor = Actor.Of(c.Caller);
-        await history.AddAsync(c.Tx, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack.exception_grant", c.In.Stack, grant.Short, "ok"), c.Ct);
+        await history.AddAsync(c.Tx, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack.exception_grant", c.In.Stack, grant.WithImage, "ok"), c.Ct);
         adopt.Forget(c.In.Stack);
         return new StackExceptionRow(id, c.In.Stack, grant, c.Caller.Name, at, c.In.Note.Trim());
     }
@@ -57,7 +57,7 @@ public sealed class RemoveException(ExceptionStore store, HistoryLog history, Ad
         if (await store.FindAsync(c.Tx, c.In.Id, c.Ct) is not { } row || c.In.Stack is not null && row.Stack != c.In.Stack) return Error.NotFound();
         await store.RemoveAsync(c.Tx, row.Id, c.Ct);
         var actor = Actor.Of(c.Caller);
-        await history.AddAsync(c.Tx, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack.exception_remove", row.Stack, row.Grant.Short, "ok"), c.Ct);
+        await history.AddAsync(c.Tx, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack.exception_remove", row.Stack, row.Grant.WithImage, "ok"), c.Ct);
         adopt.Forget(row.Stack);
         return row;
     }

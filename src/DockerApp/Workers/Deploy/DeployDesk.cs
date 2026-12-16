@@ -199,8 +199,14 @@ public sealed partial class DeployDesk(
     }
 
     /// <summary>The refusal of a file that breaks a rule: the rules by their codes, from the file's own words only after they are made safe.</summary>
-    private static Error Unsafe(IEnumerable<Finding> refusals) =>
-        Error.Conflict("unsafe_compose", "The compose file of this stack breaks a rule: " + string.Join(", ", refusals.Take(10).Select(f => Safe(f.Where, 63) + ":" + Safe(f.Rule, 40))) + ".");
+    private static Error Unsafe(IEnumerable<Finding> refusals, bool byClick = false)
+    {
+        var list = refusals.ToList();
+        // an exception belongs to the image it was given for (decision 180): a service that runs another image than that one needs it granted again, and only a person on the page does that
+        if (!byClick && list.Where(f => f.OtherImage && f.Needs?.Image is not null).Select(f => Safe(f.Where, 63) + " (" + Safe(f.Needs!.Image, 120) + ")").Distinct().Take(10).ToList() is { Count: > 0 } other)
+            return Error.Forbidden("exceptions_need_person", "These services run another image than the one their exceptions were given for: " + string.Join(", ", other) + ". Only a person grants them again for the new image, on the stack's page.");
+        return Error.Conflict("unsafe_compose", "The compose file of this stack breaks a rule: " + string.Join(", ", list.Take(10).Select(f => Safe(f.Where, 63) + ":" + Safe(f.Rule, 40))) + ".");
+    }
 
     /// <summary>Looks at a Compose text without deploying it: the words of the file as written, then the file as Compose renders it, checked by <see cref="ComposeCheck"/> with the stack's exceptions. An error only when the file cannot be rendered at all; refusals are in the result.</summary>
     private async Task<(CheckResult? Check, IReadOnlyDictionary<string, string>? Images, Error? Error)> CheckFileAsync(string stack, string composeText, string env, CancellationToken ct)

@@ -9,10 +9,10 @@ namespace DockerApp.Stacks;
 /// </summary>
 public sealed class ExceptionStore
 {
-    private const string Columns = "id, stack, kind, value, target, read_only, below, granted_by, granted_at, note";
+    private const string Columns = "id, stack, kind, value, target, read_only, below, granted_by, granted_at, note, image";
 
     private static StackExceptionRow Read(NpgsqlDataReader r) =>
-        new(r.GetGuid(0), r.GetString(1), new(r.GetString(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), r.GetBoolean(5), r.GetBoolean(6)), r.GetString(7), r.GetFieldValue<DateTimeOffset>(8), r.GetString(9));
+        new(r.GetGuid(0), r.GetString(1), new(r.GetString(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), r.GetBoolean(5), r.GetBoolean(6), r.IsDBNull(10) ? null : r.GetString(10)), r.GetString(7), r.GetFieldValue<DateTimeOffset>(8), r.GetString(9));
 
     public async ValueTask<List<StackExceptionRow>> OfAsync(SqlScope sql, string stack, CancellationToken ct) =>
         await sql.QueryAsync($"select {Columns} from stack_exceptions where stack = $1 order by granted_at, id", Read, ct, stack);
@@ -34,8 +34,8 @@ public sealed class ExceptionStore
 
     /// <summary>Adds one; false when the same exception is there already.</summary>
     public async ValueTask<bool> AddAsync(SqlTx tx, Guid id, string stack, StackException g, string grantedBy, DateTimeOffset at, string note, CancellationToken ct) =>
-        (await tx.QueryAsync("insert into stack_exceptions (id, stack, kind, value, target, read_only, below, granted_by, granted_at, note) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) on conflict do nothing returning id", r => r.GetGuid(0), ct,
-            id, stack, g.Kind, g.Value, g.Target, g.ReadOnly, g.Below, grantedBy, at, note)).Count == 1;
+        (await tx.QueryAsync("insert into stack_exceptions (id, stack, kind, value, target, read_only, below, granted_by, granted_at, note, image) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) on conflict do nothing returning id", r => r.GetGuid(0), ct,
+            id, stack, g.Kind, g.Value, g.Target, g.ReadOnly, g.Below, grantedBy, at, note, g.Image)).Count == 1;
 
     /// <summary>Every exception of a stack that is forgotten (an install that is taken back, an uninstall).</summary>
     public async ValueTask RemoveOfStackAsync(SqlTx tx, string stack, CancellationToken ct) => await tx.ExecAsync("delete from stack_exceptions where stack = $1", ct, stack);

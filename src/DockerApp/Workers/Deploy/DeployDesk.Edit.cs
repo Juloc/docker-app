@@ -87,7 +87,7 @@ public sealed partial class DeployDesk
         }
         var (check, _, error) = await CheckFileAsync(stack, composeText, basisEnv, ct);
         if (error is not null) return error;
-        if (!check!.Ok) return Unsafe(check.Refusals);
+        if (!check!.Ok) return Unsafe(check.Refusals, byClick);
         var number = 0;
         var stale = false;
         int? same = null;                                    // the newest version equals this text and these settings: nothing is saved

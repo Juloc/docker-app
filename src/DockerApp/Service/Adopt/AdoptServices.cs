@@ -69,7 +69,7 @@ public sealed class ReadAdoptAll(AdoptDesk desk, StackStore stacks, ExceptionSto
                 : a.Check.Refusals.Any(f => f.Needs is null) ? "refused"
                 : null;
             if (why is not null) left.Add(new AdoptAllLeft(name, why));
-            else items.Add(new AdoptAllItem(name, a.Kind, a.Seen, [.. a.Check!.Refusals.Select(f => f.Needs!.Short).Distinct()], a.Check.Warnings.Count));
+            else items.Add(new AdoptAllItem(name, a.Kind, a.Seen, [.. a.Check!.Refusals.Select(f => f.Needs!.WithImage).Distinct()], a.Check.Warnings.Count));
         }
         return new AdoptAllPlan(null, items, left);
     }

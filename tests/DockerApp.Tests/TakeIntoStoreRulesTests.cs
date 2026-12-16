@@ -27,7 +27,7 @@ public class TakeIntoStoreRulesTests
         Assert.True(ok.Ok);
         Assert.Equal(["port 8080", "network lan"], ok.Grant.Select(x => x.Short));
         // what is granted already is not asked again; a stack that is kept (foreign or core) may be taken in too
-        var some = TakeIntoStoreRules.Decide(Facts(f => f with { Granted = [new("port", "8080")], RowKind = "foreign", Reach = StackReach.Kept }));
+        var some = TakeIntoStoreRules.Decide(Facts(f => f with { Granted = [new("port", "8080", Image: "registry.example.com/remote/web")], RowKind = "foreign", Reach = StackReach.Kept }));
         Assert.True(some.Ok);
         Assert.Equal(["network lan"], some.Grant.Select(x => x.Short));
         Assert.True(TakeIntoStoreRules.Decide(Facts(f => f with { RowKind = "core" })).Ok);

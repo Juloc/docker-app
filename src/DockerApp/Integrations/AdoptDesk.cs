@@ -101,10 +101,10 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
             if (!byPerson) return Error.Forbidden("person_only", "Only a person can allow an exception.");
             if (refused.Refusals.Any(f => f.Needs is null)) return Error.Conflict("unsafe_compose", "The compose file of this stack breaks a rule: " + string.Join(", ", refused.Refusals.Where(f => f.Needs is null).Take(10).Select(f => f.Code)) + ".");
             var at = time.GetUtcNow();
-            foreach (var need in refused.Refusals.Select(f => f.Needs!).DistinctBy(n => n.Short))
+            foreach (var need in refused.Refusals.Select(f => f.Needs!).DistinctBy(n => n.WithImage))
             {
                 if (!await exceptions.AddAsync(tx, Ids.New(), name, need, actor.Id, at, input.Note.Trim(), ct)) continue;
-                await history.AddAsync(tx, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack.exception_grant", name, need.Short, "ok"), ct);
+                await history.AddAsync(tx, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack.exception_grant", name, need.WithImage, "ok"), ct);
             }
             (look, error) = await OneAsync(name, await exceptions.GrantsAsync(tx, name, ct), ct, ownNetworks);
             if (error is not null) return Error.Conflict("docker_unavailable", "Docker cannot be asked now.");

@@ -41,7 +41,7 @@ public static class TakeIntoStoreRules
         if (missingVolumes.Count > 0) return new("volume_missing", missingVolumes, [], []);
         var missingEnv = EnvText.Missing(f.Rendered, f.EnvNames);
         if (missingEnv.Count > 0) return new("env_missing", [], missingEnv, []);
-        return new(null, [], [], [.. f.Block.Exceptions.Where(x => !f.Granted.Any(g => ComposeCheck.Covers(g, x)))]);
+        return new(null, [], [], [.. f.Block.Exceptions.SelectMany(x => x.For(ImageRepo.OfCompose(f.Rendered))).Where(x => !f.Granted.Any(g => ComposeCheck.Covers(g, x)))]);
     }
 
     /// <summary>The volumes the block declares: the key and the name Docker has it under (its own <c>name:</c>, else <c>&lt;app&gt;_&lt;key&gt;</c>), from the block as Compose renders it. A text that is no JSON declares none (the caller has refused it before).</summary>

@@ -418,7 +418,8 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 row = await stacks.FindAsync(tx, app, stop) ?? throw new InstallFailure("not_installed");
                 granted = await exceptions.GrantsAsync(tx, app, stop);
             }
-            var missing = entry.Exceptions.Where(x => !granted.Contains(x)).ToList();
+            var given = entry.Exceptions.SelectMany(x => x.For(ImageRepo.OfCompose(InstallRules.Render(entry, chosen.Fingerprint, chosen.Images, netValues)))).ToList();   // an exception is given for the images of the file (decision 180)
+            var missing = given.Where(x => !granted.Contains(x)).ToList();
             await EndAsync(job, "catalog", entry.Label + " " + chosen.Version);
             if (missing.Count > 0 && !job.AllowExceptions && !await WaitAsync(job, Open(job, new InstallQuestion("exceptions", null, null, missing)), stop)) throw new InstallFailure("not_confirmed");
 
@@ -508,7 +509,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             await stacks.AddVersionAsync(tx, id, new NewVersion(composeText, env, job.Request.Foreign is null ? "install " + version : "foreign program", "person", actor.Id.Length > 64 ? actor.Id[..64] : actor.Id, actor.Chat), CancellationToken.None);
             if (entry is not null) { await stacks.SetOwnNetworksAsync(tx, id, entry.OwnsNetworks, CancellationToken.None); await stacks.SetSharedDbAsync(tx, id, entry.Database, CancellationToken.None); }   // before the check of the file reads them
             if (entry is not null && job.AllowExceptions)
-                foreach (var x in entry.Exceptions) await exceptions.AddAsync(tx, Ids.New(), job.App, x, actor.Id.Length > 64 ? actor.Id[..64] : actor.Id, time.GetUtcNow(), "install", CancellationToken.None);
+                foreach (var x in entry.Exceptions.SelectMany(x => x.For(ImageRepo.OfCompose(composeText)))) await exceptions.AddAsync(tx, Ids.New(), job.App, x, actor.Id.Length > 64 ? actor.Id[..64] : actor.Id, time.GetUtcNow(), "install", CancellationToken.None);
             await tx.CommitAsync(CancellationToken.None);
             undo.StackMade = true;
         }

@@ -25,7 +25,7 @@ public class ComposeCheckTests
     private static Dictionary<string, object?> F(params (string, object?)[] pairs) => pairs.ToDictionary(p => p.Item1, p => p.Item2);
 
     private static CheckResult Check(object config, string stack = "web", IEnumerable<StackException>? allow = null, IEnumerable<string>? reserved = null, IEnumerable<string>? external = null, IEnumerable<int>? ports = null) =>
-        ComposeCheck.Run(JsonSerializer.Serialize(config), new ComposeContext(stack, (reserved ?? []).ToHashSet(), (allow ?? []).ToList(), (external ?? ComposeContext.DefaultExternal).ToHashSet(), ports is null ? null : ports.ToHashSet()));
+        ComposeCheck.Run(JsonSerializer.Serialize(config), new ComposeContext(stack, (reserved ?? []).ToHashSet(), (allow ?? []).Select(g => g with { Image = g.Image ?? "x" }).ToList(), (external ?? ComposeContext.DefaultExternal).ToHashSet(), ports is null ? null : ports.ToHashSet()));
 
     private static string[] Codes(object config, string stack = "web", IEnumerable<StackException>? allow = null, IEnumerable<string>? reserved = null, IEnumerable<string>? external = null, IEnumerable<int>? ports = null) =>
         [.. Check(config, stack, allow, reserved, external, ports).Refusals.Select(f => f.Code)];
@@ -128,7 +128,7 @@ public class ComposeCheckTests
         Assert.Equal(["a:container_name"], Codes(named("julos"), allow: [new("container_name", "julos")], reserved: reserved));   // a reserved name: no exception, and no grant to ask for
         Assert.Null(Check(named("julos"), reserved: reserved).Refusals.Single().Needs);
         Assert.Equal(["a:container_name"], Codes(named("mine"), reserved: reserved));
-        Assert.Equal(new StackException("container_name", "mine"), Check(named("mine"), reserved: reserved).Refusals.Single().Needs);   // grantable (decision 80)
+        Assert.Equal(new StackException("container_name", "mine", Image: "x"), Check(named("mine"), reserved: reserved).Refusals.Single().Needs);   // grantable (decision 80)
         Assert.Equal(["a:container_name"], Codes(named("mine"), allow: EveryGrant, reserved: reserved));                   // only the grant of that very name covers it
         Assert.Empty(Codes(named("mine"), allow: [new("container_name", "mine")], reserved: reserved));
     }
@@ -207,7 +207,7 @@ public class ComposeCheckTests
         var reserved = new[] { "caddy" };
         var refused = Check(Joins("caddy_lan"), reserved: reserved);
         Assert.Equal(["caddy_lan:external_not_allowed", "caddy_lan:network_of_reserved"], refused.Refusals.Select(f => f.Code));
-        Assert.All(refused.Refusals, f => Assert.Equal(new StackException("network", "caddy_lan"), f.Needs));
+        Assert.All(refused.Refusals, f => Assert.Equal(new StackException("network", "caddy_lan", Image: "x"), f.Needs));
         Assert.Equal("caddy", ComposeCheck.ReservedOwner("caddy_lan", new HashSet<string>(reserved)));
         // the grant lets exactly that network through and lists it as allowed
         var granted = Check(Joins("caddy_lan"), reserved: reserved, allow: [new("network", "caddy_lan")]);

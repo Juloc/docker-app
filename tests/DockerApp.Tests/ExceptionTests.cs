@@ -62,7 +62,7 @@ public partial class ExceptionTests
     // ------------------------------------------------------------------ pure: what a grant covers
 
     private static CheckResult Check(object config, IEnumerable<StackException>? grants = null, string stack = "web", Func<string, string?>? link = null) =>
-        ComposeCheck.Run(JsonSerializer.Serialize(config), new ComposeContext(stack, new HashSet<string>(), grants?.ToList(), PathLink: link));
+        ComposeCheck.Run(JsonSerializer.Serialize(config), new ComposeContext(stack, new HashSet<string>(), grants?.Select(g => g with { Image = g.Image ?? "x" }).ToList(), PathLink: link));   // the services of these files run x:1: a grant given without an image is for x
 
     private static Dictionary<string, object?> Svc(params (string, object?)[] fields)
     {
@@ -125,7 +125,7 @@ public partial class ExceptionTests
         Assert.True(Check(Svc(("volumes", new[] { Bind("/srv/x", readOnly: true) })), [ro]).Ok);
         Assert.True(Check(Svc(("volumes", new[] { Bind("/srv/x", readOnly: true) })), [rw]).Ok);
         Assert.True(Check(Svc(("volumes", new[] { Bind("/srv/x") })), [rw]).Ok);
-        Assert.Equal(new StackException("bind_mount", "/srv/x", "/h", true), Check(Svc(("volumes", new[] { Bind("/srv/x", readOnly: true) }))).Refusals.Single().Needs);   // the refusal says ro
+        Assert.Equal(new StackException("bind_mount", "/srv/x", "/h", true, Image: "x"), Check(Svc(("volumes", new[] { Bind("/srv/x", readOnly: true) }))).Refusals.Single().Needs);   // the refusal says ro
     }
 
     [Fact]
@@ -149,7 +149,7 @@ public partial class ExceptionTests
         var port = (int n) => Svc(("ports", new[] { new Dictionary<string, object?> { ["mode"] = "ingress", ["target"] = 80, ["published"] = n.ToString(), ["protocol"] = "tcp" } }));
         Assert.True(Check(port(81), [new("port", "81")]).Ok);
         Assert.Equal(["web:port_reserved"], Refused(Check(port(80), [new("port", "81")])));
-        Assert.Equal(new StackException("port", "80"), Check(port(80)).Refusals.Single().Needs);
+        Assert.Equal(new StackException("port", "80", Image: "x"), Check(port(80)).Refusals.Single().Needs);
 
         var caps = Svc(("cap_add", new[] { "NET_ADMIN", "SYS_TIME", "chown" }));
         Assert.Equal(["NET_ADMIN", "SYS_TIME"], Check(caps).Refusals.Select(f => f.Needs!.Value).Order());            // one finding for each capability beyond the usual set
@@ -333,9 +333,11 @@ public partial class ExceptionTests
     /// <summary>The same with one thing no exception can allow: the network of another container.</summary>
     private static readonly string HardConfig = ArrConfig.Replace("\"name\":\"arr\"", "\"name\":\"hard\"").Replace("\"container_name\":\"radarr\"", "\"container_name\":\"radarr\",\"network_mode\":\"container:other\"");
 
+    private const string Edge = "registry.example.com/edge/web";
+
     private static readonly NewException[] EdgeGrants =
     [
-        new("edge", "bind_mount", "/srv/edge/data", "/data", false, false, "the data of the proxy"), new("edge", "cap_add", "NET_ADMIN", "", false, false, ""), new("edge", "port", "80", "", false, false, ""),
+        new("edge", "bind_mount", "/srv/edge/data", "/data", false, false, "the data of the proxy", Edge), new("edge", "cap_add", "NET_ADMIN", "", false, false, "", Edge), new("edge", "port", "80", "", false, false, "", Edge),
     ];
 
     private static void KeepsItsBudget(string url, HttpResponseMessage response)
@@ -375,7 +377,7 @@ public partial class ExceptionTests
 
         // the history tells who and what, both ways
         var lines = await rig.Db.QueryAsync("select who_kind, who_id, action, stack, target from history order by id", r => (r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4)), default);
-        Assert.Equal([("person", "Test Owner", "stack.exception_grant", "edge", "bind_mount /srv/edge/data -> /data rw"), ("person", "Test Owner", "stack.exception_remove", "edge", "bind_mount /srv/edge/data -> /data rw")], lines);
+        Assert.Equal([("person", "Test Owner", "stack.exception_grant", "edge", "bind_mount /srv/edge/data -> /data rw for registry.example.com/edge/web"), ("person", "Test Owner", "stack.exception_remove", "edge", "bind_mount /srv/edge/data -> /data rw for registry.example.com/edge/web")], lines);
     }
 
     [Fact]
@@ -384,7 +386,7 @@ public partial class ExceptionTests
         await using var rig = await StartAsync();
         var (before, _) = await rig.GetAsync("/adopt/edge");
         Assert.Contains("Allow as an exception", before);                                                           // a button on each refusal
-        Assert.Contains("/stacks/edge/exceptions/new?kind=bind_mount&amp;value=%2Fsrv%2Fedge%2Fdata&amp;target=%2Fdata&amp;from=adopt", before);
+        Assert.Contains("/stacks/edge/exceptions/new?kind=bind_mount&amp;value=%2Fsrv%2Fedge%2Fdata&amp;target=%2Fdata&amp;image=registry.example.com%2Fedge%2Fweb&amp;from=adopt", before);
         Assert.Contains("Allow these exceptions and take over", before);                                           // everything is grantable: one click for all (decision 80)
         var seen = "0".PadLeft(32, '0');
         Assert.NotEqual(HttpStatusCode.SeeOther, (await rig.PostAsync("/adopt/edge", ("kind", "core"), ("note", ""), ("seen", seen))).Response.StatusCode);
@@ -510,7 +512,7 @@ public partial class ExceptionTests
     public async Task Taking_an_exception_back_makes_the_next_look_refuse_it_again()
     {
         await using var rig = await StartAsync();
-        var made = await rig.RunAsync(rig.Service<GrantException>(), new NewException("edge2", "cap_add", "NET_ADMIN", "", false, false, ""));
+        var made = await rig.RunAsync(rig.Service<GrantException>(), new NewException("edge2", "cap_add", "NET_ADMIN", "", false, false, "", Edge));
         var (allowed, _) = await rig.GetAsync("/adopt/edge2");
         Assert.Contains("cap_add NET_ADMIN", allowed);
         Assert.DoesNotContain("A capability beyond the usual set cannot be added.", allowed);                      // allowed, so the rule's words are not shown

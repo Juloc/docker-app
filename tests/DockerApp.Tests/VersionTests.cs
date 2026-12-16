@@ -432,7 +432,7 @@ public partial class VersionTests
         await rig.SeedAsync();
         rig.Compose.Config(Rendered(Web1, ",\"cap_add\":[\"NET_ADMIN\"]"));
         var (review, _) = await rig.PostAsync("/stacks/demo/edit?tab=text", ("do", "check_text"), ("base", "2"), ("compose", File1 + "\n"));
-        Assert.Contains("/stacks/demo/exceptions/new?kind=cap_add&amp;value=NET_ADMIN&amp;from=edit", review);
+        Assert.Contains("/stacks/demo/exceptions/new?kind=cap_add&amp;value=NET_ADMIN&amp;image=registry.example.com%2Fdemo%2Fweb&amp;from=edit", review);
         Assert.DoesNotContain("name=\"do\" value=\"save\"", review);
         Assert.Contains("name=\"do\" value=\"back\"", review);
         var (back, _) = await rig.PostAsync("/stacks/demo/edit", ("do", "back"), ("base", "2"), ("compose", File1 + "# a draft\n"));

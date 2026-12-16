@@ -18,9 +18,12 @@ internal static class ExceptionBodies
         return new Say(key, ("value", e.Value), ("target", e.Target ?? ""));
     }
 
+    /// <summary>Which image the exception is for (decision 180), one plain line; an exception without one covers nothing and says so.</summary>
+    public static IComponent ImageLine(StackException e) => e.Image is { } image ? new TWith("exceptions.for_image", "image", image) : new T("exceptions.no_image");
+
     /// <summary>The address of the question that grants this refusal; <paramref name="from"/> is where "back" leads (<c>adopt</c> or empty).</summary>
     public static string AskAddress(string stack, StackException e, string from) =>
-        "/stacks/" + stack + "/exceptions/new?kind=" + Uri.EscapeDataString(e.Kind) + "&value=" + Uri.EscapeDataString(e.Value) + (e.Target is { } t ? "&target=" + Uri.EscapeDataString(t) : "") + (e.ReadOnly ? "&ro=1" : "") + (from.Length > 0 ? "&from=" + from : "");
+        "/stacks/" + stack + "/exceptions/new?kind=" + Uri.EscapeDataString(e.Kind) + "&value=" + Uri.EscapeDataString(e.Value) + (e.Target is { } t ? "&target=" + Uri.EscapeDataString(t) : "") + (e.ReadOnly ? "&ro=1" : "") + (e.Image is { } im ? "&image=" + Uri.EscapeDataString(im) : "") + (from.Length > 0 ? "&from=" + from : "");
 
     public static string BackAddress(string stack, string from) => from == "adopt" ? "/adopt/" + stack : from == "edit" ? "/stacks/" + stack + "/edit" : "/stacks/" + stack + "?tab=exceptions";
 
@@ -30,7 +33,7 @@ internal static class ExceptionBodies
         if (list.Rows.Count == 0) return new El(Tag.Section, head, new El(Tag.Div, new QuietLine("check-circle", new T("exceptions.none"))).Class("dk-pad")).Class("panel");
         var rows = list.Rows.Select(r => (IComponent)new El(Tag.Li,
             new Icon("alert"),
-            new El(Tag.Div, new El(Tag.B, ExceptionBodies.Sentence(r.Grant)),
+            new El(Tag.Div, new El(Tag.B, ExceptionBodies.Sentence(r.Grant)), new El(Tag.Div, ExceptionBodies.ImageLine(r.Grant)).Class("quiet"),
                 new El(Tag.Div, new Text(r.GrantedBy + " · "), new Moment(r.GrantedAt), (IComponent)(r.Note.Length > 0 ? new Text(" · " + r.Note) : new Text(""))).Class("quiet")).Class("t"),
             canWrite ? (IComponent)new LinkButton("/stacks/" + list.Stack + "/exceptions/" + r.Id.ToString("N") + "/remove", "exceptions.remove", ButtonKind.Quiet) { IconName = Ic.Trash } : new Text(""))
             .Class("exc-row")).ToArray();
@@ -49,7 +52,7 @@ public sealed class ExceptionNewPage(GrantException grant) : Page
     private StackException? _need;
 
     private static StackException? Needs(PageContext c) =>
-        new NewException(c.Route("name") ?? "", c.Query("kind") ?? "", c.Query("value") ?? "", c.Query("target") ?? "", c.Query("ro") == "1", false, "") is { } n && n.Check() is null ? n.Grant() : null;
+        new NewException(c.Route("name") ?? "", c.Query("kind") ?? "", c.Query("value") ?? "", c.Query("target") ?? "", c.Query("ro") == "1", false, "", c.Query("image")) is { } n && n.Check() is null ? n.Grant() : null;
 
     public override ValueTask Load(PageContext c)
     {
@@ -64,7 +67,7 @@ public sealed class ExceptionNewPage(GrantException grant) : Page
     {
         var name = c.Route("name") ?? "";
         var from = form.Get("from") is "adopt" or "edit" ? form.Get("from") : "";
-        var result = await c.Run(grant, new NewException(name, form.Get("kind"), form.Get("value"), form.Get("target"), form.Get("ro") == "1", form.Get("below") == "1", form.Get("note")));
+        var result = await c.Run(grant, new NewException(name, form.Get("kind"), form.Get("value"), form.Get("target"), form.Get("ro") == "1", form.Get("below") == "1", form.Get("note"), form.Get("image")));
         return result.Ok ? PageResult.Redirect(ExceptionBodies.BackAddress(name, from), "exceptions.granted") : Failed(result.Error!);
     }
 
@@ -73,9 +76,10 @@ public sealed class ExceptionNewPage(GrantException grant) : Page
         var need = _need!;
         page.Title("exceptions.new.title").Sub("exceptions.new.sub").Back(ExceptionBodies.BackAddress(_name, _from)).Layout("narrow stack");
         page.Add(new ProblemNotice(Form.Problem));
-        var fields = new List<IComponent> { new HiddenField("kind", need.Kind), new HiddenField("value", need.Value), new HiddenField("target", need.Target ?? ""), new HiddenField("from", _from) };
+        var fields = new List<IComponent> { new HiddenField("kind", need.Kind), new HiddenField("value", need.Value), new HiddenField("target", need.Target ?? ""), new HiddenField("image", need.Image ?? ""), new HiddenField("from", _from) };
         if (need.ReadOnly) fields.Add(new HiddenField("ro", "1"));
         fields.Add(new El(Tag.P, new El(Tag.B, ExceptionBodies.Sentence(need))));
+        fields.Add(new El(Tag.P, ExceptionBodies.ImageLine(need)).Class("quiet"));
         fields.Add(new El(Tag.P, new T("exceptions.risk." + need.Kind)).Class("quiet"));
         if (need.Kind == "bind_mount") fields.Add(new FormCheck("below", "exceptions.below", Form));
         fields.Add(new FormControl("note", "adopt.note", Form, maxLength: 500).Hint("exceptions.note_hint"));
