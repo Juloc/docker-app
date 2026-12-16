@@ -31,6 +31,8 @@ public static partial class InstallRules
         "net_unknown", "self", "not_in_catalog", "unreachable_file", "already_store", "database_take_over", "volume_missing", "env_missing", "failed_way_back", "confirm_take_over", "copy_failed", "disk_full", "self_stop", "docker_unavailable", "stop_failed", "host_taken",
         // the install of an entry of a source (decision 184)
         "needs_hub_link", "needs_address", "needs_input", "entry_unfit", "hub_unreachable", "hub_bad_answer",
+        // the hub's sign-in door refuses with its own word (decision 186)
+        "link_unauthorized", "link_request_too_large", "link_bad_request", "link_bad_origin", "link_not_in_catalog", "link_not_foreign", "link_own_origin", "link_taken_origin", "link_taken_app", "link_install_off", "link_too_many", "link_origin_changed",
     ];
 
     public static string ErrKey(string? code) => "err." + (code is not null && KnownCodes.Contains(code) ? code : "install_failed");

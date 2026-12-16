@@ -67,11 +67,70 @@ public sealed partial class InstallDesk
     private async Task<OidcValues> AskOidcAsync(Job job, EntryFields fields, Undo undo, CancellationToken stop)
     {
         if (job.Host is null) throw new InstallFailure(await caddy.ConnectedAsync(stop) ? "needs_address" : "caddy_not_connected");
-        var got = await hubClient.OidcClientAsync(job.App, job.Host, fields.Paths.Callback, fields.Paths.SignedOut, fields.Paths.Backchannel, stop);
+        var got = await hubClient.OidcClientAsync(job.App, job.Host, fields.Paths.Callback, fields.Paths.SignedOut, fields.Paths.Backchannel, false, stop);
         if (!got.Ok) throw new InstallFailure(got.Error!.Code);
         undo.OidcMade = true;
-        var a = got.Value!;
-        return new OidcValues(a.Authority, a.InternalUrl, a.ClientId, a.ClientSecret, a.NotifyUrl, a.NotifyToken);
+        // the secret and the notice token come once: a client the hub already holds answers null, and with no stored secret the one way on is a new secret (asked once)
+        if (Incomplete(got.Value!))
+        {
+            got = await hubClient.OidcClientAsync(job.App, job.Host, fields.Paths.Callback, fields.Paths.SignedOut, fields.Paths.Backchannel, true, stop);
+            if (!got.Ok) throw new InstallFailure(got.Error!.Code);
+            if (Incomplete(got.Value!)) throw new InstallFailure("hub_bad_answer");
+        }
+        return ValuesOf(got.Value!);
+    }
+
+    private static bool Incomplete(OidcClientAnswer a) => a.ClientSecret is null || a.NotifyUrl is not null && a.NotifyToken is null;
+
+    private static OidcValues ValuesOf(OidcClientAnswer a) => new(a.Authority, a.InternalUrl, a.ClientId, a.ClientSecret!, a.NotifyUrl, a.NotifyToken);
+
+    /// <summary>The entry of a stack installed from a source, as the address step reads an app; null when the stack has none or its entry has no ui.</summary>
+    private async Task<CatalogInstall?> ForeignEntryAsync(string app, CancellationToken ct)
+    {
+        StoredEntry? stored;
+        try { await using var look = await SqlTx.BeginAsync(db, ct); stored = await sources.EntryAsync(look, app, ct); }
+        catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { return null; }
+        return stored is not null && StoreEntryRules.Read(stored.FieldsJson) is { UiService: not null, UiPort: not null } fields ? Synthetic(app, stored, fields) : null;
+    }
+
+    /// <summary>
+    /// After a foreign app's address moved (decision 186): the hub is asked for the client again with the new origin and <c>rotate</c> (a new secret and notice token), the new values are sealed in the next version and rolled out. Only a stack that holds a client is
+    /// touched. When the hub refuses the move stands and the job notes <c>sign_in_not_moved:&lt;code&gt;</c>.
+    /// </summary>
+    private async Task MoveSignInAsync(Job job, CancellationToken stop)
+    {
+        var app = job.App;
+        try
+        {
+            StackRow row;
+            StackVersion running;
+            StoredEntry? stored;
+            await using (var tx = await SqlTx.BeginAsync(db, stop))
+            {
+                if (await stacks.FindAsync(tx, app, stop) is not { Kind: "foreign", CurrentVersion: { } now } found) return;
+                row = found;
+                running = await stacks.VersionAsync(tx, row.Id, now, stop) ?? throw new InstallFailure("not_installed");
+                stored = await sources.EntryAsync(tx, app, stop);
+            }
+            var kept = KeptOf(running.Env);
+            if (stored is null || StoreEntryRules.Read(stored.FieldsJson) is not { WantsOidc: true } fields || StoreEntryRules.KeptOidc(kept) is null || job.Host is null) return;
+            var got = await hubClient.OidcClientAsync(app, job.Host, fields.Paths.Callback, fields.Paths.SignedOut, fields.Paths.Backchannel, true, stop);
+            if (!got.Ok || Incomplete(got.Value!)) { lock (job.Gate) job.Warnings.Add("sign_in_not_moved:" + (got.Ok ? "hub_bad_answer" : got.Error!.Code)); return; }
+            var oidc = ValuesOf(got.Value!);
+            var hubOrigin = await HubOriginAsync(stop) ?? StoreEntryRules.OriginOf(oidc.Authority);
+            var (env, uiNames) = StoreEntryRules.Env(fields, null, kept, job.Host, hubOrigin, oidc);
+            var compose = fields.UiService is not null ? StoreEntryRules.Compose(stored.Compose, fields.UiService, uiNames) : stored.Compose;
+            if (compose is null) { lock (job.Gate) job.Warnings.Add("sign_in_not_moved:entry_unfit"); return; }
+            var saved = await deploy.SaveAsync(job.Actor, job.Client, app, compose, env, "address moved: sign-in client renewed", row.CurrentVersion, false, "app.address", stop, wait: true, again: true);
+            if (!saved.Ok) lock (job.Gate) job.Warnings.Add("sign_in_not_moved:" + saved.Error!.Code);
+            else if (saved.Value.DeployError is { } failure) lock (job.Gate) job.Warnings.Add("sign_in_not_moved:" + failure);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
+        catch (Exception e) when (e is InstallFailure or NpgsqlException or InvalidOperationException)
+        {
+            log.LogWarning(e, "The sign-in client could not be moved with the address");
+            lock (job.Gate) job.Warnings.Add("sign_in_not_moved:failed");
+        }
     }
 
     private async Task RunSourceInstallAsync(Job job)

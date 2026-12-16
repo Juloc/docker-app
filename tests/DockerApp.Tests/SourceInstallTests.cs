@@ -245,6 +245,134 @@ public class SourceInstallTests(SharedServer server)
         Assert.DoesNotContain(ClientSecret, mask.Apply("x " + ClientSecret + " y").Text);
     }
 
+    private static string Answer(string? secret, string? token, string id = "cl_test_1") =>
+        "{\"authority\":\"https://hub.example.com\",\"internalUrl\":null,\"clientId\":\"" + id + "\",\"clientSecret\":" + (secret is null ? "null" : "\"" + secret + "\"")
+        + ",\"notifyUrl\":\"https://hub.example.com/api/notify\",\"notifyToken\":" + (token is null ? "null" : "\"" + token + "\"") + "}";
+
+    [Fact]
+    public async Task A_repeat_answer_without_a_secret_is_asked_again_once_with_rotate_and_its_values_are_stored()
+    {
+        await using var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: true));
+        Runs(rig, Config(App));
+        rig.Hub!.OidcQueue.Enqueue((200, Answer(null, null)));
+        rig.Hub.OidcQueue.Enqueue((200, Answer("cs_rotated_secret_abcdef0123456789", "nt_rotated_token_abcdef0123456789")));
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true, Variables: Inputs), true, default, true);
+        Assert.Null(error);
+        Assert.Equal("ok", (await rig.DoneAsync(id!)).Outcome);
+        Assert.Equal(["POST /api/store/v1/oidc-client", "POST /api/store/v1/oidc-client"], rig.Hub.Calls);
+        Assert.DoesNotContain("rotate", rig.Hub.Bodies[0]);
+        Assert.Contains("\"rotate\":true", rig.Hub.Bodies[1]);
+        var env = await rig.EnvAsync(App);
+        Assert.Contains("MATIDENTITY_CLIENT_SECRET=cs_rotated_secret_abcdef0123456789", env);
+        Assert.Contains("MATOS_NOTIFY_TOKEN=nt_rotated_token_abcdef0123456789", env);
+    }
+
+    [Fact]
+    public async Task A_notice_address_without_its_token_counts_as_a_repeat_answer()
+    {
+        await using var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: true));
+        Runs(rig, Config(App));
+        rig.Hub!.OidcQueue.Enqueue((200, Answer("cs_first_secret_abcdef0123456789", null)));
+        var (id, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true, Variables: Inputs), true, default, true);
+        Assert.Equal("ok", (await rig.DoneAsync(id!)).Outcome);
+        Assert.Equal(2, rig.Hub.Calls.Count);
+        Assert.Contains("MATOS_NOTIFY_TOKEN=nt_test_token_value_abcdef0123456789", await rig.EnvAsync(App));
+    }
+
+    [Fact]
+    public async Task A_null_secret_after_rotate_is_hub_bad_answer_and_the_client_is_taken_back()
+    {
+        await using var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: true));
+        Runs(rig, Config(App));
+        rig.Hub!.OidcQueue.Enqueue((200, Answer(null, null)));
+        rig.Hub.OidcQueue.Enqueue((200, Answer(null, null)));
+        var (id, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true, Variables: Inputs), true, default, true);
+        Assert.Equal("hub_bad_answer", (await rig.DoneAsync(id!)).Outcome);
+        Assert.Equal(["POST /api/store/v1/oidc-client", "POST /api/store/v1/oidc-client", "DELETE /api/store/v1/oidc-client?app=" + App], rig.Hub.Calls);
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+    }
+
+    [Fact]
+    public async Task A_path_the_entry_does_not_give_is_not_sent_and_an_empty_callback_is_never_sent()
+    {
+        await using var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: true).Replace("        callback: /auth/callback\n", ""));
+        Runs(rig, Config(App));
+        var (id, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true, Variables: Inputs), true, default, true);
+        Assert.Equal("ok", (await rig.DoneAsync(id!)).Outcome);
+        Assert.Equal("{\"app\":\"" + App + "\",\"origin\":\"https://" + App + ".home.example.com\"}", rig.Hub!.Bodies.Single());
+    }
+
+    [Theory]
+    [InlineData(400, "request_too_large")]
+    [InlineData(400, "bad_request")]
+    [InlineData(400, "bad_origin")]
+    [InlineData(409, "not_in_catalog")]
+    [InlineData(409, "not_foreign")]
+    [InlineData(409, "own_origin")]
+    [InlineData(409, "taken_origin")]
+    [InlineData(409, "taken_app")]
+    [InlineData(409, "install_off")]
+    [InlineData(429, "too_many")]
+    [InlineData(409, "origin_changed")]
+    public async Task Each_refusal_of_the_door_is_a_link_code_with_a_text_in_both_languages(int status, string code)
+    {
+        await using var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: true));
+        Runs(rig, Config(App));
+        rig.Hub!.OidcQueue.Enqueue((status, "{\"error\":{\"code\":\"" + code + "\"}}"));
+        var (id, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true, Variables: Inputs), true, default, true);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("link_" + code, view.Outcome);
+        Assert.Contains("link_" + code, InstallRules.KnownCodes);
+        foreach (var file in new[] { "en", "de" })
+            Assert.Contains("\nerr.link_" + code + " = ", "\n" + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "DockerApp", "Texts", file + ".txt")));
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+    }
+
+    [Fact]
+    public async Task A_move_of_the_address_asks_the_door_again_with_the_new_origin_and_rotate_and_redeploys_with_the_new_secret()
+    {
+        await using var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: true));
+        Runs(rig, Config(App));
+        var (id, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true, Variables: Inputs), true, default, true);
+        Assert.Equal("ok", (await rig.DoneAsync(id!)).Outcome);
+        rig.Hub!.OidcQueue.Enqueue((200, Answer("cs_moved_secret_abcdef0123456789", "nt_moved_token_abcdef0123456789")));
+        rig.Compose.Creates("up", 2, App, "web", "registry.example.com/notes/web:1.2.0");
+        var (moveId, host, error) = await rig.Desk.SetAddressAsync(rig.Person, null, App, "new-" + App + ".home.example.com", null, null, default, move: true);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(moveId!);
+        Assert.True(view.Succeeded, view.Outcome);
+        Assert.Equal(2, rig.Hub.Calls.Count);
+        Assert.Contains("\"origin\":\"https://" + host + "\"", rig.Hub.Bodies[1]);
+        Assert.Contains("\"rotate\":true", rig.Hub.Bodies[1]);
+        var env = await rig.EnvAsync(App);
+        Assert.Contains("MATIDENTITY_CLIENT_SECRET=cs_moved_secret_abcdef0123456789", env);
+        Assert.Contains("MAT_PUBLIC_URL=https://" + host, env);
+        Assert.Equal("2", await rig.ScalarAsync($"select current_version from stacks where name = '{App}'"));
+    }
+
+    [Fact]
+    public async Task When_the_hub_refuses_the_moved_sign_in_the_move_stands_and_the_job_says_so()
+    {
+        await using var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: true));
+        Runs(rig, Config(App));
+        var (id, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true, Variables: Inputs), true, default, true);
+        Assert.Equal("ok", (await rig.DoneAsync(id!)).Outcome);
+        rig.Hub!.OidcQueue.Enqueue((409, "{\"error\":{\"code\":\"taken_origin\"}}"));
+        var (moveId, host, error) = await rig.Desk.SetAddressAsync(rig.Person, null, App, "new-" + App + ".home.example.com", null, null, default, move: true);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(moveId!);
+        Assert.Contains("sign_in_not_moved:link_taken_origin", view.Warnings);
+        Assert.Equal(host, await rig.ScalarAsync($"select address from stacks where name = '{App}'"));
+        Assert.Equal("1", await rig.ScalarAsync($"select current_version from stacks where name = '{App}'"));
+    }
+
     [Fact]
     public async Task A_failed_install_takes_the_client_back_at_the_hub_and_leaves_no_stack()
     {

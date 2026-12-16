@@ -164,9 +164,9 @@ public sealed class HubStoreClient(HubKeyStore keys, ILogger<HubStoreClient> log
 
     /// <summary>
     /// Asks the hub for the sign-in client of the app (<c>POST /api/store/v1/oidc-client</c>): the body is <c>{app, origin}</c> and, when given, <c>callback</c>, <c>signedOut</c> and <c>backchannel</c> (paths of the app). The answer is
-    /// <c>{authority, internalUrl, clientId, clientSecret, notifyUrl, notifyToken}</c>; the last three of the address fields may be left out. No link, no right (401, 403) or no such door (404) is <c>needs_hub_link</c>. The secrets are checked as short tokens and never printed.
+    /// <c>{authority, internalUrl, clientId, clientSecret, notifyUrl, notifyToken}</c>; the secret and the token come once (a repeat call answers null for both; <paramref name="rotate"/> gives new ones). No link, no right (401, 403) or no such door (404) is <c>needs_hub_link</c>. The secrets are checked as short tokens and never printed.
     /// </summary>
-    public async Task<Result<OidcClientAnswer>> OidcClientAsync(string app, string host, string? callback, string? signedOut, string? backchannel, CancellationToken ct)
+    public async Task<Result<OidcClientAnswer>> OidcClientAsync(string app, string host, string? callback, string? signedOut, string? backchannel, bool rotate, CancellationToken ct)
     {
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms))
@@ -174,9 +174,11 @@ public sealed class HubStoreClient(HubKeyStore keys, ILogger<HubStoreClient> log
             w.WriteStartObject();
             w.WriteString("app", app);
             w.WriteString("origin", "https://" + host);
-            if (callback is not null) w.WriteString("callback", callback);
+            // an absent path means the hub's default; "" means none, except for the callback, which must be set: it is sent only when the entry gives one
+            if (!string.IsNullOrEmpty(callback)) w.WriteString("callback", callback);
             if (signedOut is not null) w.WriteString("signedOut", signedOut);
             if (backchannel is not null) w.WriteString("backchannel", backchannel);
+            if (rotate) w.WriteBoolean("rotate", true);
             w.WriteEndObject();
         }
         var r = await CallAsync(HttpMethod.Post, "/api/store/v1/oidc-client", Encoding.UTF8.GetString(ms.ToArray()), ct, NoLinkStatus);
@@ -184,8 +186,9 @@ public sealed class HubStoreClient(HubKeyStore keys, ILogger<HubStoreClient> log
         var j = r.Value;
         var bad = Error.Conflict("hub_bad_answer", "The hub's answer is not understood.");
         string? authority = Str(j, "authority"), inner = Str(j, "internalUrl"), id = Str(j, "clientId"), secret = Str(j, "clientSecret"), notifyUrl = Str(j, "notifyUrl"), notifyToken = Str(j, "notifyToken");
-        if (!IsOrigin(authority) || inner is not null && !IsOrigin(inner) || !Token(id, 200) || !Token(secret, 500)) return bad;
-        if ((notifyUrl is null) != (notifyToken is null) || notifyUrl is not null && (!IsUrl(notifyUrl) || !Token(notifyToken, 500))) return bad;
+        if (!IsOrigin(authority) || inner is not null && !IsOrigin(inner) || !Token(id, 200) || secret is not null && !Token(secret, 500)) return bad;
+        // the secret and the notice token come once: a repeat call for an existing client has null for both
+        if (notifyToken is not null && (notifyUrl is null || !Token(notifyToken, 500)) || notifyUrl is not null && !IsUrl(notifyUrl)) return bad;
         return new OidcClientAnswer(authority!, inner, id!, secret!, notifyUrl, notifyToken);
     }
 
@@ -205,7 +208,7 @@ public sealed class HubStoreClient(HubKeyStore keys, ILogger<HubStoreClient> log
 }
 
 /// <summary>What the hub's sign-in door answered (decision 184). The secrets are never printed.</summary>
-public sealed record OidcClientAnswer(string Authority, string? InternalUrl, string ClientId, string ClientSecret, string? NotifyUrl, string? NotifyToken)
+public sealed record OidcClientAnswer(string Authority, string? InternalUrl, string ClientId, string? ClientSecret, string? NotifyUrl, string? NotifyToken)
 {
     private bool PrintMembers(StringBuilder builder) { builder.Append("Authority = ").Append(Authority).Append(", ClientId = ").Append(ClientId).Append(", ClientSecret = ***"); return true; }
 }

@@ -199,10 +199,12 @@ public sealed partial class InstallDesk
         if (reach is not null and not ("home" or "internet")) return (null, null, Error.Invalid("invalid", "That is not a way to be reached."));
         if (app == "caddy" || deploy.Refuse(app) is not null) return (null, null, Error.Conflict("protected", "This stack is protected: no tool changes it."));
         var data = catalog.Read();
-        if (data.State != CatalogState.Ok) return (null, null, Error.Conflict("catalog_unavailable", "The catalog cannot be read."));
-        if (data.InstallOf(app) is null) return (null, null, Error.NotFound());
         StackRow? row;
         await using (var tx = await SqlTx.BeginAsync(db, ct)) row = await stacks.FindAsync(tx, app, ct);
+        // an app of the store (decision 184) is not in the catalog: its entry stands in for the install block
+        var wanted0 = data.State == CatalogState.Ok ? data.InstallOf(app) : null;
+        if (wanted0 is null && row?.Kind == "foreign") wanted0 = await ForeignEntryAsync(app, ct);
+        if (wanted0 is null) return (null, null, data.State != CatalogState.Ok && row?.Kind != "foreign" ? Error.Conflict("catalog_unavailable", "The catalog cannot be read.") : Error.NotFound());
         if (row is null || row.CurrentVersion is null) return (null, null, Error.Conflict("not_installed", "This app is not installed here."));
         if (row.Kind == "core") return (null, null, Error.Conflict("protected", "This stack is protected: no tool changes it."));
         // a stack with a route keeps it unless the caller moves it to another host (decision 173): the new route first, then the old one goes
@@ -221,7 +223,7 @@ public sealed partial class InstallDesk
         if (host is null)
         {
             // the running container, not the catalog's service name, gives the upstream and the published port (decision 176, as a connect does)
-            var (running, wanted) = await FindRunningAsync(app, data.InstallOf(app)!, ct);
+            var (running, wanted) = await FindRunningAsync(app, wanted0, ct);
             var proposal = await caddy.ProposalAsync(app, ct, UpstreamOf(app, wanted, running), SameAs(app, wanted));
             if (!proposal.Ok) return (null, null, proposal.Error);
             host = proposal.Value.Host;
@@ -237,7 +239,7 @@ public sealed partial class InstallDesk
         long? whole = await jobHistory.BeginAsync(job.Actor, "app.address", job.App, null);
         try
         {
-            var entry = catalog.Read().InstallOf(job.App) ?? throw new InstallFailure("not_found");
+            var entry = catalog.Read().InstallOf(job.App) ?? await ForeignEntryAsync(job.App, stop) ?? throw new InstallFailure("not_found");
             // a route goes to what runs (decision 176): an app run under another service name than the catalog's (pages runs as "app") is routed to its own container
             var (running, real) = await FindRunningAsync(job.App, entry, stop);
             await AddressStepAsync(job, real, stop, UpstreamOf(job.App, real, running));
@@ -246,6 +248,7 @@ public sealed partial class InstallDesk
                 // the new route stands and is stored: the old one goes (a failure leaves it, named as a warning; the app is reached at the new one)
                 var gone = await caddy.DeleteRouteAsync(old, stop);
                 if (!gone.Ok) lock (job.Gate) job.Warnings.Add("old_route_left:" + old);
+                await MoveSignInAsync(job, stop);
             }
             Finish(job, job.AddressOutcome ?? "ok");
         }

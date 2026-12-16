@@ -21,6 +21,8 @@ internal sealed class FakeHub : IAsyncDisposable
     /// <summary>The status and the answer of the sign-in door (decision 184): POST gives the client, DELETE takes it away.</summary>
     public int OidcStatus = 200;
     public string OidcAnswer = "{\"authority\":\"https://hub.example.com\",\"internalUrl\":null,\"clientId\":\"cl_test_1\",\"clientSecret\":\"cs_test_secret_value_abcdef0123456789\",\"notifyUrl\":\"https://hub.example.com/api/notify\",\"notifyToken\":\"nt_test_token_value_abcdef0123456789\"}";
+    /// <summary>Answers for the next POSTs of the sign-in door, in order (status and body); when it is empty the fixed ones above answer.</summary>
+    public readonly Queue<(int Status, string Body)> OidcQueue = new();
     public string Address { get; }
 
     public FakeHub()
@@ -41,8 +43,11 @@ internal sealed class FakeHub : IAsyncDisposable
             }
             else if (c.Request.Path.Value == "/api/store/v1/oidc-client")
             {
-                c.Response.StatusCode = OidcStatus;
-                if (OidcStatus == 200) await c.Response.WriteAsync(c.Request.Method == "POST" ? OidcAnswer : "{}");
+                var (status, answer) = (OidcStatus, c.Request.Method == "POST" ? OidcAnswer : "{\"removed\":true}");
+                lock (OidcQueue) if (c.Request.Method == "POST" && OidcQueue.Count > 0) (status, answer) = OidcQueue.Dequeue();
+                c.Response.StatusCode = status;
+                if (status != 200 && answer == OidcAnswer) answer = "{\"error\":{\"code\":\"x\"}}";
+                if (status == 200 || answer != OidcAnswer) await c.Response.WriteAsync(answer);
             }
             else if (c.Request.Path.Value == "/api/store/v1/link-code") await c.Response.WriteAsync("{\"hub\":\"https://hub.example.com\",\"code\":\"" + Code + "\",\"inner\":null,\"pending\":[" + Pending + "]}");
             else if (c.Request.Path.Value == "/api/store/v1/link-state") await c.Response.WriteAsync(State);
