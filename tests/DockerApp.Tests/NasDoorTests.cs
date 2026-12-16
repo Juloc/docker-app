@@ -185,7 +185,6 @@ public class NasDoorTests
 
     [Theory]
     [InlineData("{\"leaseId\":\"../x\",\"state\":\"awake\"}")]
-    [InlineData("{\"leaseId\":\"lease-1\",\"state\":\"gone\"}")]
     [InlineData("{\"state\":\"awake\"}")]
     public async Task A_lease_answer_that_is_not_valid_is_bad_answer(string body)
     {
@@ -357,7 +356,7 @@ public class NasDoorTests
     public async Task Adding_makes_the_row_pins_the_key_seals_the_password_releases_the_lease_and_a_second_call_updates_the_one_row()
     {
         await using var rig = await StartAsync();
-        var added = await rig.Nas.AddAsync(default);
+        var added = await rig.Nas.AddAsync(false, default);
         Assert.False(added.Updated);
         var row = Assert.Single(await rig.Kit.App.Services.GetRequiredService<BackupStore>().TargetsAsync(false, default));
         Assert.Equal(("sftp", "nas", "/app-backup", "192.0.2.20", 22, "app-backup", Pin), (row.Kind, row.Source, row.Path, row.Host, row.Port, row.UserName, row.HostKey));
@@ -366,14 +365,146 @@ public class NasDoorTests
         var sealedBytes = (byte[])(await rig.Kit.ScalarAsync("select sealed from connection_keys where name like 'backup-target:%'"))!;
         Assert.DoesNotContain("made-up-password", Encoding.Latin1.GetString(sealedBytes));
         Assert.Equal(0L, Convert.ToInt64(await rig.Kit.ScalarAsync("select count(*) from backup_targets where host_key like '%made-up%' or name like '%made-up%' or path like '%made-up%'")));
-        // rotation: the same row, a new password, the new key pinned on purpose
+        var store = rig.Kit.App.Services.GetRequiredService<BackupStore>();
+        var keys = rig.Kit.App.Services.GetRequiredService<BackupKeys>();
+        // the tool again with the same key: the row is refreshed, the password is kept, nothing is rotated
+        Assert.True((await rig.Nas.AddAsync(false, default)).Updated);
+        Assert.True((await rig.Nas.AddAsync(false, default)).Updated);
+        Assert.Equal(1, rig.App.Count("POST /api/nas/v1/backup-target"));
+        Assert.Equal("made-up-password-1-0000", await keys.TargetPasswordAsync(row, default));
+        Assert.Equal(3, rig.App.Count("DELETE /api/nas/v1/leases/lease-1"));
+        // the tool with a changed key: refused, nothing changes, the key seen is kept for the page
         rig.App.HostKey = OtherPin;
-        Assert.True((await rig.Nas.AddAsync(default)).Updated);
-        var again = Assert.Single(await rig.Kit.App.Services.GetRequiredService<BackupStore>().TargetsAsync(false, default));
+        Assert.Equal("host_key_changed", (await FailureAsync(() => rig.Nas.AddAsync(false, default))).Code);
+        var same = Assert.Single(await store.TargetsAsync(false, default));
+        Assert.Equal(Pin, same.HostKey);
+        Assert.Equal(OtherPin, same.SeenHostKey);
+        Assert.Equal(1, rig.App.Count("POST /api/nas/v1/backup-target"));
+        Assert.Equal("made-up-password-1-0000", await keys.TargetPasswordAsync(same, default));
+        // a person accepts it: the same row, the new key pinned, a new password
+        Assert.True((await rig.Nas.AddAsync(true, default)).Updated);
+        var again = Assert.Single(await store.TargetsAsync(false, default));
         Assert.Equal(row.Id, again.Id);
         Assert.Equal(OtherPin, again.HostKey);
-        Assert.Equal("made-up-password-2-0000", await rig.Kit.App.Services.GetRequiredService<BackupKeys>().TargetPasswordAsync(again, default));
-        Assert.Equal(2, rig.App.Count("DELETE /api/nas/v1/leases/lease-1"));
+        Assert.Null(again.SeenHostKey);
+        Assert.Equal("made-up-password-2-0000", await keys.TargetPasswordAsync(again, default));
+    }
+
+    [Fact]
+    public async Task A_second_call_while_one_is_going_is_busy_and_a_row_that_cannot_be_written_leaves_no_sealed_secret()
+    {
+        await using var rig = await StartAsync(new NasApp { LeaseState = "waking", Status = "waking" });
+        var first = rig.Nas.AddAsync(false, default);
+        await WaitAsync(() => rig.App.Count("GET /api/nas/v1/status") >= 1);
+        Assert.Equal("busy", (await FailureAsync(() => rig.Nas.AddAsync(false, default))).Code);
+        rig.App.Status = "awake";
+        await rig.Time.AdvanceAsync(TimeSpan.FromSeconds(10));
+        await first;
+        Assert.Equal(1, rig.App.Count("POST /api/nas/v1/backup-target"));
+        // a row that cannot be written (the one index allows one nas row; here a different row stands in the way of the insert)
+        await using var rig2 = await StartAsync();
+        await rig2.Kit.ScalarAsync("create unique index test_block on backup_targets (name)");
+        await rig2.Kit.ScalarAsync("insert into backup_targets (id, kind, name, path) values ('" + Guid.NewGuid() + "', 'folder', 'NAS', '/x')");
+        await Assert.ThrowsAnyAsync<Exception>(() => rig2.Nas.AddAsync(false, default));
+        Assert.Equal(0L, Convert.ToInt64(await rig2.Kit.ScalarAsync("select count(*) from connection_keys where name like 'backup-target:%'")));
+        Assert.Equal(1, rig2.App.Count("DELETE /api/nas/v1/leases/lease-1"));
+    }
+
+    [Fact]
+    public async Task A_lease_answer_is_read_leniently_and_one_without_a_readable_id_is_bad_answer()
+    {
+        // any 2xx, an unknown state is a wake under way (the status is polled)
+        var app = new NasApp { Status = "awake", Script = c => c == "POST /api/nas/v1/leases" ? NasApp.Json(HttpStatusCode.Created, "{\"leaseId\":\"lease-1\",\"state\":\"gone\"}") : null };
+        using var door = Door(app);
+        await using (await door.WakeAsync(default)) Assert.Equal(1, app.Count("GET /api/nas/v1/status"));
+        foreach (var body in new[] { "{\"state\":\"awake\"}", "{\"leaseId\":\"../x\",\"state\":\"awake\"}", "{\"leaseId\":5}" })
+        {
+            var bad = new NasApp { Script = c => c == "POST /api/nas/v1/leases" ? NasApp.Json(HttpStatusCode.Accepted, body) : null };
+            using var d = Door(bad);
+            Assert.Equal("nas_bad_answer", (await FailureAsync(() => d.WakeAsync(default))).Code);
+            Assert.Equal(0, bad.Count("DELETE /api/nas/v1/leases/lease-1"));        // there is no id to delete: the lease ends by itself
+        }
+    }
+
+    [Theory]
+    [InlineData("nas.example.com", true)]
+    [InlineData("nas-1", true)]
+    [InlineData("192.0.2.20", true)]
+    [InlineData("10.0.0.5", true)]
+    [InlineData("2001:db8::20", true)]
+    [InlineData("127.0.0.1", false)]
+    [InlineData("127.1", false)]
+    [InlineData("::1", false)]
+    [InlineData("169.254.169.254", false)]
+    [InlineData("169.254.1.1", false)]
+    [InlineData("fe80::1", false)]
+    [InlineData("224.0.0.1", false)]
+    [InlineData("ff02::1", false)]
+    [InlineData("0.0.0.0", false)]
+    [InlineData("::", false)]
+    [InlineData("::ffff:127.0.0.1", false)]
+    [InlineData("localhost", false)]
+    [InlineData("x.localhost", false)]
+    [InlineData("1.2.3.4.5", false)]
+    [InlineData("nas_1.example.com", false)]
+    [InlineData("nas..example.com", false)]
+    [InlineData("-nas.example.com", false)]
+    [InlineData("nas.example.com/x", false)]
+    [InlineData("[2001:db8::1]", false)]
+    public void The_host_of_the_door_is_a_name_or_an_address_that_is_not_this_machine(string host, bool ok) => Assert.Equal(ok, NasDoor.HostOk(host));
+
+    [Fact]
+    public async Task A_host_that_is_not_allowed_is_bad_answer()
+    {
+        using var door = Door(new NasApp { Script = c => c.StartsWith("POST") ? NasApp.Json(HttpStatusCode.OK, "{\"host\":\"169.254.169.254\",\"port\":22,\"user\":\"u\",\"folder\":\"f\",\"password\":\"abcdefgh12\",\"hostKey\":\"" + Pin + "\"}") : null });
+        Assert.Equal("nas_bad_answer", (await FailureAsync(() => door.MakeTargetAsync(default))).Code);
+    }
+
+    [Fact]
+    public async Task A_release_that_fails_unreachable_or_5xx_is_tried_once_more_after_five_seconds_and_not_more()
+    {
+        var time = new ManualTime();
+        var app = new NasApp();
+        using var door = Door(app, time);
+        var session = await door.WakeAsync(default);
+        var fails = 0;
+        app.Script = c => c.StartsWith("DELETE") && fails++ < 5 ? NasApp.Refuse(HttpStatusCode.ServiceUnavailable, "x") : null;
+        var dispose = session.DisposeAsync().AsTask();
+        await WaitAsync(() => app.Count("DELETE /api/nas/v1/leases/lease-1") == 1);
+        await WaitAsync(() => time.Waiting == 1);
+        await time.AdvanceAsync(TimeSpan.FromSeconds(5));
+        await dispose;
+        Assert.Equal(2, app.Count("DELETE /api/nas/v1/leases/lease-1"));
+        // a refusal that is not a wait is not tried again
+        var other = new NasApp();
+        using var d2 = Door(other, time);
+        var s2 = await d2.WakeAsync(default);
+        other.Script = c => c.StartsWith("DELETE") ? NasApp.Refuse(HttpStatusCode.Forbidden, "x") : null;
+        await s2.DisposeAsync();
+        Assert.Equal(1, other.Count("DELETE /api/nas/v1/leases/lease-1"));
+    }
+
+    private sealed class BreaksAfter(int good) : INasLinks
+    {
+        private int _n;
+        public Task<NasLink?> FindAsync(CancellationToken ct) => ++_n > good ? throw new InvalidOperationException(Said + Key) : Task.FromResult<NasLink?>(new NasLink("https://nas.example.com", Key, NasTargets.Scopes));
+        public Task<bool> ExistsAsync(CancellationToken ct) => Task.FromResult(true);
+    }
+
+    [Fact]
+    public async Task A_renewal_that_breaks_in_any_way_raises_lost_with_a_code_and_never_ends_in_silence()
+    {
+        var time = new ManualTime();
+        var app = new NasApp();
+        using var door = Door(app, time, new BreaksAfter(2));         // the lease POST and the first renewal go through; the next look for the connection throws
+        await using var session = await door.WakeAsync(default);
+        await WaitAsync(() => time.Waiting == 1);
+        await time.AdvanceAsync(TimeSpan.FromMinutes(5));
+        await WaitAsync(() => app.Count("POST /api/nas/v1/leases/lease-1/renew") == 1);
+        await WaitAsync(() => time.Waiting == 1);
+        await time.AdvanceAsync(TimeSpan.FromMinutes(5));
+        await WaitAsync(() => session.Lost.IsCancellationRequested);
+        Assert.Equal("nas_renew_failed", session.LostCode);
     }
 
     [Fact]
@@ -382,18 +513,18 @@ public class NasDoorTests
         await using var rig = await StartAsync();
         var store = rig.Kit.App.Services.GetRequiredService<BackupStore>();
         var noScope = new NasTargets(rig.Door, new Links(["nas.backup"]), rig.Kit.App.Services.GetRequiredService<BackupKeys>(), store);
-        Assert.Equal("nas_scope_missing", (await FailureAsync(() => noScope.AddAsync(default))).Code);
+        Assert.Equal("nas_scope_missing", (await FailureAsync(() => noScope.AddAsync(false, default))).Code);
         var none = new NasTargets(rig.Door, new NoLink(), rig.Kit.App.Services.GetRequiredService<BackupKeys>(), store);
-        Assert.Equal("nas_not_connected", (await FailureAsync(() => none.AddAsync(default))).Code);
+        Assert.Equal("nas_not_connected", (await FailureAsync(() => none.AddAsync(false, default))).Code);
         Assert.Equal(0, rig.App.Count("POST /api/nas/v1/leases"));
         // the target cannot be made: the lease is still deleted
         rig.App.Script = c => c == "POST /api/nas/v1/backup-target" ? NasApp.Refuse(HttpStatusCode.Conflict, "nas.backup_name_taken") : null;
-        Assert.Equal("nas_backup_name_taken", (await FailureAsync(() => rig.Nas.AddAsync(default))).Code);
+        Assert.Equal("nas_backup_name_taken", (await FailureAsync(() => rig.Nas.AddAsync(false, default))).Code);
         Assert.Equal(1, rig.App.Count("DELETE /api/nas/v1/leases/lease-1"));
         Assert.Empty(await store.TargetsAsync(false, default));
         // quiet hours: no lease was made, so none is deleted
         rig.App.Script = c => c == "POST /api/nas/v1/leases" ? NasApp.Refuse(HttpStatusCode.Forbidden, "quiet_hours") : null;
-        Assert.Equal("nas_quiet_hours", (await FailureAsync(() => rig.Nas.AddAsync(default))).Code);
+        Assert.Equal("nas_quiet_hours", (await FailureAsync(() => rig.Nas.AddAsync(false, default))).Code);
         Assert.Equal(1, rig.App.Count("DELETE /api/nas/v1/leases/lease-1"));
     }
 
@@ -401,7 +532,7 @@ public class NasDoorTests
     public async Task A_sign_in_that_is_refused_gets_one_new_password_and_one_more_try_and_then_the_lease_is_the_run_s_to_release()
     {
         await using var rig = await StartAsync();
-        await rig.Nas.AddAsync(default);
+        await rig.Nas.AddAsync(false, default);
         var store = rig.Kit.App.Services.GetRequiredService<BackupStore>();
         var keys = rig.Kit.App.Services.GetRequiredService<BackupKeys>();
         var row = (await store.TargetsAsync(true, default)).Single();
@@ -422,7 +553,7 @@ public class NasDoorTests
     public async Task A_second_refusal_after_the_rotation_fails_the_target_without_a_loop_and_deletes_the_lease()
     {
         await using var rig = await StartAsync();
-        await rig.Nas.AddAsync(default);
+        await rig.Nas.AddAsync(false, default);
         var row = (await rig.Kit.App.Services.GetRequiredService<BackupStore>().TargetsAsync(true, default)).Single();
         var tried = new List<string?>();
         rig.Nas.Make = (_, password) => new Opens("never", tried) { Password = password };
@@ -438,7 +569,7 @@ public class NasDoorTests
     public async Task A_fault_that_is_not_a_refused_sign_in_is_not_rotated_and_the_lease_is_deleted()
     {
         await using var rig = await StartAsync();
-        await rig.Nas.AddAsync(default);
+        await rig.Nas.AddAsync(false, default);
         var row = (await rig.Kit.App.Services.GetRequiredService<BackupStore>().TargetsAsync(true, default)).Single();
         rig.Nas.Make = (_, _) => new Fails("sftp_unreachable");
         var posts = rig.App.Count("POST /api/nas/v1/backup-target");
@@ -462,7 +593,7 @@ public class NasDoorTests
     public async Task A_changed_host_key_fails_as_host_key_changed_and_is_never_pinned_again_by_a_run()
     {
         await using var rig = await StartAsync();
-        await rig.Nas.AddAsync(default);
+        await rig.Nas.AddAsync(false, default);
         var store = rig.Kit.App.Services.GetRequiredService<BackupStore>();
         var row = (await store.TargetsAsync(true, default)).Single();
         rig.App.HostKey = OtherPin;

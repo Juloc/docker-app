@@ -174,16 +174,36 @@ public sealed partial class NasDoor : IDisposable
     [GeneratedRegex(@"^[A-Za-z0-9_-]{1,64}\z")] private static partial Regex Word();
     [GeneratedRegex(@"^[A-Za-z0-9._-]{1,64}\z")] private static partial Regex UserName();
 
+    /// <summary>The host of the target: a DNS name (letters, digits, dash, dot) or an IP literal, never this machine, a link-local (169.254.169.254 too), a multicast or an unspecified address.</summary>
+    public static bool HostOk(string? host)
+    {
+        if (host is not { Length: >= 1 and <= 253 } || host.Contains('[') || host.Contains(']')) return false;
+        if (System.Net.IPAddress.TryParse(host, out var ip))
+        {
+            if (host.Contains('%')) return false;
+            if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+            return !(System.Net.IPAddress.IsLoopback(ip) || ip.Equals(System.Net.IPAddress.Any) || ip.Equals(System.Net.IPAddress.IPv6Any) || ip.IsIPv6LinkLocal || ip.IsIPv6Multicast
+                || ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && (ip.GetAddressBytes() is [169, 254, ..] or [>= 224, ..] or [0, ..]));
+        }
+        if (host.All(c => char.IsAsciiDigit(c) || c == '.')) return false;                 // numbers that are no address (127.1 is parsed above; 1.2.3.4.5 is nothing)
+        if (!System.Text.RegularExpressions.Regex.IsMatch(host, @"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\z") || host.Contains("..")) return false;
+        return !(host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase));
+    }
+
     // ---- leases
 
     /// <summary>Asks for a lease for the job (<c>POST /api/nas/v1/leases</c>, 120 minutes, no person: the rule of the app <c>docker</c> is the NAS app's).</summary>
     public async Task<NasLease> StartLeaseAsync(CancellationToken ct)
     {
-        var (status, json) = await SendAsync(HttpMethod.Post, "/api/nas/v1/leases", JsonSerializer.Serialize(new { reason = Reason, minutes = LeaseMinutes }), ct);
+        var (_, json) = await SendAsync(HttpMethod.Post, "/api/nas/v1/leases", JsonSerializer.Serialize(new { reason = Reason, minutes = LeaseMinutes }), ct);
         var id = Str(json, "leaseId");
-        var state = Str(json, "state");
-        if (status is not (200 or 202) || id is null || !Word().IsMatch(id) || state is not ("waking" or "awake")) throw Fail("nas_bad_answer");
-        return new NasLease(id, state);
+        if (id is null || !Word().IsMatch(id))
+        {
+            // the NAS may have made a lease we cannot name: it is not renewed, so it ends by itself
+            _log.LogWarning("The NAS app answered a lease request without a lease id that can be read; the lease ends by itself.");
+            throw Fail("nas_bad_answer");
+        }
+        return new NasLease(id, Str(json, "state") == "awake" ? "awake" : "waking");       // a state that is not known is a wake under way: the status is polled
     }
 
     /// <summary>The NAS's state as the NAS app stored it (<c>awake</c>, <c>waking</c>, <c>asleep</c>, <c>sleeping_soon</c>, <c>unknown</c>); a word it does not know is <c>unknown</c>.</summary>
@@ -250,12 +270,12 @@ public sealed partial class NasDoor : IDisposable
         var key = Str(o, "hostKey");
         var password = Str(o, "password");
         if (!o.TryGetProperty("port", out var p) || p.ValueKind != JsonValueKind.Number || !p.TryGetInt32(out var port) || port is < 1 or > 65535) throw bad;
-        if (host is not { Length: >= 1 and <= 253 } || host.Any(c => c <= ' ' || c >= '\u007f' || c is '/' or '\\')) throw bad;
+        if (!HostOk(host)) throw bad;
         if (user is null || !UserName().IsMatch(user)) throw bad;
         if (folder is not { Length: >= 1 and <= 200 } || folder.Any(c => c < ' ' || c == '\u007f' || c == '\\') || folder.Split('/').Any(s => s is "" or "." or "..")) throw bad;
         if (!SftpPin.IsWellFormed(key)) throw bad;
         if (withPassword && (password is not { Length: >= 8 and <= 200 } || password.Any(c => c <= ' ' || c >= '\u007f'))) throw bad;
-        return new NasBackupTarget(host, port, user, folder, key!, withPassword ? password : null);
+        return new NasBackupTarget(host!, port, user, folder, key!, withPassword ? password : null);
     }
 }
 
@@ -265,7 +285,7 @@ public sealed partial class NasDoor : IDisposable
 /// </summary>
 public sealed class NasSession : IAsyncDisposable
 {
-    public static readonly TimeSpan RenewEvery = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan RenewEvery = TimeSpan.FromMinutes(5), ReleaseRetry = TimeSpan.FromSeconds(5);
 
     private readonly NasDoor _door;
     private readonly CancellationTokenSource _stop = new(), _lost = new();
@@ -293,14 +313,25 @@ public sealed class NasSession : IAsyncDisposable
                 try { await _door.RenewAsync(LeaseId, _stop.Token); }
                 catch (BackupTargetException e) when (e.Code is "nas_lease_not_found" or "nas_unauthorized" or "nas_not_connected")
                 {
-                    LostCode = e.Code;
-                    _lost.Cancel();
+                    Lose(e.Code);
                     return;
                 }
-                catch (BackupTargetException e) { _door.Log.LogWarning("The NAS lease could not be renewed: {Code}", e.Code); }
+                catch (BackupTargetException e) { _door.Log.LogWarning("The NAS lease could not be renewed: {Code}", e.Code); }      // tried again at the next tick
             }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+        catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException))
+        {
+            // the loop never ends in silence: whatever broke it, the write stops with a code
+            _door.Log.LogWarning("The renewal of the NAS lease broke: {Kind}", e.GetType().Name);
+            Lose("nas_renew_failed");
+        }
+    }
+
+    private void Lose(string code)
+    {
+        LostCode = code;
+        try { _lost.Cancel(); } catch (ObjectDisposedException) { }
     }
 
     public async ValueTask DisposeAsync()
@@ -308,9 +339,18 @@ public sealed class NasSession : IAsyncDisposable
         if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
         _stop.Cancel();
         try { await _loop; } catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException)) { }
-        try { await _door.ReleaseAsync(LeaseId, CancellationToken.None); }
-        catch (BackupTargetException e) when (e.Code == "nas_lease_not_found") { }           // it had ended already
-        catch (BackupTargetException e) { _door.Log.LogWarning("The NAS lease could not be released: {Code}", e.Code); }
+        for (var attempt = 1; ; attempt++)
+        {
+            try { await _door.ReleaseAsync(LeaseId, CancellationToken.None); break; }
+            catch (BackupTargetException e) when (e.Code == "nas_lease_not_found") { break; }           // it had ended already
+            catch (BackupTargetException e) when (attempt == 1 && e.Code is "nas_app_unreachable" or "nas_error")
+            {
+                _door.Log.LogWarning("The NAS lease could not be released ({Code}); one more try in five seconds", e.Code);
+                try { await Task.Delay(ReleaseRetry, _door.Time); } catch (OperationCanceledException) { }
+            }
+            catch (BackupTargetException e) { _door.Log.LogWarning("The NAS lease could not be released: {Code}", e.Code); break; }
+            catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException)) { _door.Log.LogWarning("The NAS lease could not be released: {Kind}", e.GetType().Name); break; }      // a release never throws
+        }
         _stop.Dispose();
         _lost.Dispose();
     }

@@ -14,7 +14,13 @@ insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, link
 -- What this app is connected to (CONTRACT-03, the asking half; the page /settings/connect): the hub (with the sign-in client and the AI connection its connect made) and another app. Made-up names and addresses; no key (the hub's key is the hub's setting).
 insert into app_connections (id, origin, kind, name, base_url, key_sealed, scopes, app_id, signin_issuer, ai_base, linked_at) values
   ('00000000-0000-7000-8000-0000000000d1', 'https://hub.example', 'hub', 'hub.example', 'https://hub.example', null, array['ai', 'signin'], 'app-seed-1', 'https://hub.example', 'https://ai.example', now() - interval '2 days'),
-  ('00000000-0000-7000-8000-0000000000d2', 'https://notes.example', 'app', 'notes.example', 'https://notes.example', null, array['notes.read'], 'app-seed-2', null, null, now() - interval '5 hours');
+  ('00000000-0000-7000-8000-0000000000d2', 'https://notes.example', 'app', 'notes.example', 'https://notes.example', null, array['notes.read'], 'app-seed-2', null, null, now() - interval '5 hours'),
+  ('00000000-0000-7000-8000-0000000000d3', 'https://nas.example', 'app', 'nas.example', 'https://nas.example', null, array['nas.backup', 'nas.wake', 'nas.status'], 'app-seed-3', null, null, now() - interval '1 hour');
+
+-- The machine backup's targets (/backup): a folder on this machine and the NAS (made-up address and key; its last night could not wake it).
+insert into backup_targets (id, kind, name, path, enabled, host, port, user_name, host_key, source, last_code) values
+  ('00000000-0000-7000-8000-0000000000e1', 'folder', 'Second disk', '/srv/backups', true, null, null, null, null, 'own', null),
+  ('00000000-0000-7000-8000-0000000000e2', 'sftp', 'NAS', '/app-backup', true, '192.0.2.20', 22, 'app-backup', 'ssh-ed25519 SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU', 'nas', 'nas_quiet_hours');
 
 -- The history (slice 3a, /history): a copy that can still be put back, one that has expired, and lines of a person, an AI, a failure, an action that is still running and one of the update window. Made-up names and paths.
 insert into copies (id, kind, target, path, size_bytes, sha256, created_at, expires_at, removed_at) values

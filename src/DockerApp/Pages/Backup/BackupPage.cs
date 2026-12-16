@@ -35,7 +35,7 @@ internal sealed class NasCodeText(string code) : IComponent
 /// change the installation's settings. A run in progress shows the base's job panel; without script the panel refreshes the page by itself. Without a recovery key the page says plainly that a restore on a new machine is impossible.
 /// </summary>
 [Page("/backup", BasePermissions.Settings, MaxBody = 4096)]
-public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, RunMachineBackup run, RunBackupTest test, AddNasBackupTarget addNas, MakeRecoveryKey make, AcknowledgeRecoveryKey ack, JobRuns runs) : Page
+public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, RunMachineBackup run, RunBackupTest test, AddNasBackupTarget addNas, AcceptNasHostKey acceptKey, MakeRecoveryKey make, AcknowledgeRecoveryKey ack, JobRuns runs) : Page
 {
     private BackupView? _view;
     private string? _pending;
@@ -65,6 +65,9 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
             case "nas":
                 var added = await c.Run(addNas, default);
                 return added.Ok ? PageResult.Redirect("/backup", "backup.nas_added") : PageResult.Again(added.Error!);
+            case "nas_key":
+                var accepted = await c.Run(acceptKey, default);
+                return accepted.Ok ? PageResult.Redirect("/backup", "backup.nas_key_accepted") : PageResult.Again(accepted.Error!);
             case "recovery":
                 var made = await c.Run(make, default);
                 return made.Ok ? PageResult.Redirect("/backup", "backup.recovery_made") : PageResult.Again(made.Error!);
@@ -135,19 +138,33 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
         if (_job is not null) set.Add(new JobPanel(_job, BackupDoors.JobHref(_jobId)) { StepPrefix = "backup.step." });
         page.Add(new Card("backup.last_title", [.. set]));
 
-        // the targets
-        if (v.Targets.Count == 0) page.Add(new Card("backup.targets_title", new El(Tag.P, new T("backup.no_target")).Class("muted")));
-        else page.Add(new Card("backup.targets_title", [.. v.Targets.Select(t => t.Source == "nas"
-            ? (IComponent)new Facts(
-                ("backup.target", new T("backup.nas")),
-                ("backup.nas_last", t.LastCode is { } code ? new NasCodeText(code) : new T("backup.nas_fine")))
-            : new Facts(
-                ("backup.target", new Text(t.Name + " (" + t.Kind + ")")),
-                ("backup.free", t.Error is { } e ? new T("backup.target_err." + e) : t.FreeBytes is { } free ? new SayBytes("backup.size_value", [("size", free)]) : new Text("–"))))]));
+        // the targets, and under them the way to set the NAS up
+        var rows = new List<IComponent>();
+        if (v.Targets.Count == 0) rows.Add(new El(Tag.P, new T("backup.no_target")).Class("muted"));
+        foreach (var t in v.Targets)
+        {
+            if (t.Source == "nas")
+            {
+                var facts = new List<(string, IComponent)> { ("backup.target", new T("backup.nas")), ("backup.nas_last", t.LastCode is { } code ? new NasCodeText(code) : new T("backup.nas_fine")) };
+                if (t.FreeBytes is { } nasFree) facts.Add(("backup.free", new SayBytes("backup.size_value", [("size", nasFree)])));
+                rows.Add(new Facts([.. facts]));
+                if (t.SeenKey is { } seen)             // a person decides whether the NAS's new key is right
+                {
+                    rows.Add(new Facts(("backup.nas_key_old", new Text(t.HostKey ?? "–")), ("backup.nas_key_new", new Text(seen))));
+                    rows.Add(new El(Tag.P, new T("backup.nas_key_hint")).Class("muted"));
+                    rows.Add(Small("nas_key", "backup.nas_key_accept", ButtonKind.Tonal, Ic.Check));
+                }
+            }
+            else
+                rows.Add(new Facts(
+                    ("backup.target", new Text(t.Name + " (" + t.Kind + ")")),
+                    ("backup.free", t.Error is { } e ? new T("backup.target_err." + e) : t.FreeBytes is { } free ? new SayBytes("backup.size_value", [("size", free)]) : new Text("–"))));
+        }
         // the NAS as a target: one button when this app is connected to the NAS app, else one line to the connect page of the base
-        page.Add(v.NasConnected
+        rows.Add(v.NasConnected
             ? Small("nas", "backup.nas_setup", ButtonKind.Tonal, Ic.Plus)
             : new El(Tag.P, new T("backup.nas_not_connected"), new Text(" "), new LinkButton("/settings/connect", "backup.nas_connect_link")).Class("muted"));
+        page.Add(new Card("backup.targets_title", [.. rows]));
 
         // the last test restore
         page.Add(new Card("backup.test_title", v.LastTest is { } t1

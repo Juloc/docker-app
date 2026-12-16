@@ -250,6 +250,8 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
                 {
                     var opened = await nas.OpenAsync(row, ct);
                     run = new TargetRun(opened.Target) { NasRow = row.Id, Lease = opened.Lease };
+                    try { await store.SetTargetFreeAsync(row.Id, await opened.Target.FreeBytesAsync(ct), CancellationToken.None); }   // for the page, which never wakes the NAS
+                    catch (BackupTargetException) { }
                 }
                 catch (BackupTargetException e)
                 {

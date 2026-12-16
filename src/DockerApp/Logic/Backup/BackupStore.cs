@@ -33,19 +33,26 @@ public sealed class BackupStore(NpgsqlDataSource db, SecretBox secrets)
     // ---- targets
 
     public async Task<List<TargetRow>> TargetsAsync(bool onlyEnabled, CancellationToken ct) =>
-        await db.QueryAsync("select id, kind, name, path, enabled, host, port, user_name, host_key, source, last_code from backup_targets where enabled or not $1 order by created_at, name",
-            r => new TargetRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.IsDBNull(5) ? null : r.GetString(5), r.IsDBNull(6) ? null : r.GetInt32(6), r.IsDBNull(7) ? null : r.GetString(7), r.IsDBNull(8) ? null : r.GetString(8), r.GetString(9), r.IsDBNull(10) ? null : r.GetString(10)), ct, onlyEnabled);
+        await db.QueryAsync("select id, kind, name, path, enabled, host, port, user_name, host_key, source, last_code, seen_host_key, last_free from backup_targets where enabled or not $1 order by created_at, name",
+            r => new TargetRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.IsDBNull(5) ? null : r.GetString(5), r.IsDBNull(6) ? null : r.GetInt32(6), r.IsDBNull(7) ? null : r.GetString(7), r.IsDBNull(8) ? null : r.GetString(8), r.GetString(9), r.IsDBNull(10) ? null : r.GetString(10), r.IsDBNull(11) ? null : r.GetString(11), r.IsDBNull(12) ? null : r.GetInt64(12)), ct, onlyEnabled);
 
-    /// <summary>The id the NAS row has, or a new one (the password is sealed under it before the row is written). Null when there is no NAS row yet.</summary>
-    public async Task<Guid?> NasTargetIdAsync(CancellationToken ct) =>
-        (await db.QueryAsync("select id from backup_targets where source = 'nas'", r => (Guid?)r.GetGuid(0), ct)).FirstOrDefault();
+    /// <summary>The NAS row, or null when there is none yet (the password is sealed under its id before a new row is written).</summary>
+    public async Task<TargetRow?> NasTargetAsync(CancellationToken ct) => (await TargetsAsync(false, ct)).FirstOrDefault(t => t.IsNas);
 
     /// <summary>Writes the NAS row from what the door said (decision 188, addendum 3): updates the one that is there (a rotation, a new host key pinned on purpose), else makes it. The kind is sftp; <c>enabled</c> and the name of an existing row stay as they are.</summary>
     public async Task UpsertNasTargetAsync(Guid id, string host, int port, string user, string path, string hostKey, CancellationToken ct)
     {
-        if (await db.ExecAsync("update backup_targets set host = $2, port = $3, user_name = $4, path = $5, host_key = $6, last_code = null where id = $1 and source = 'nas'", ct, id, host, port, user, path, hostKey) > 0) return;
+        if (await db.ExecAsync("update backup_targets set host = $2, port = $3, user_name = $4, path = $5, host_key = $6, last_code = null, seen_host_key = null where id = $1 and source = 'nas'", ct, id, host, port, user, path, hostKey) > 0) return;
         await db.ExecAsync("insert into backup_targets (id, kind, name, path, host, port, user_name, host_key, source) values ($1, 'sftp', 'NAS', $5, $2, $3, $4, $6, 'nas')", ct, id, host, port, user, path, hostKey);   // the one index allows one nas row
     }
+
+    /// <summary>The key the NAS app named when it was not the pinned one (null clears it): the page shows it beside the pinned one.</summary>
+    public async Task SetSeenKeyAsync(Guid id, string? key, CancellationToken ct) =>
+        await db.ExecAsync("update backup_targets set seen_host_key = $2 where id = $1", ct, id, key);
+
+    /// <summary>The free room a run saw on a target (bytes), or null.</summary>
+    public async Task SetTargetFreeAsync(Guid id, long? free, CancellationToken ct) =>
+        await db.ExecAsync("update backup_targets set last_free = $2 where id = $1", ct, id, free);
 
     /// <summary>What the last run ended a target with: a fixed code, or null when it went well.</summary>
     public async Task SetTargetCodeAsync(Guid id, string? code, CancellationToken ct) =>

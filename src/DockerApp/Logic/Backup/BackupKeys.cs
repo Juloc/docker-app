@@ -39,6 +39,10 @@ public sealed class BackupKeys(SecretBox secrets, NpgsqlDataSource db, TimeProvi
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 
+    /// <summary>Removes a sealed password (a password that was sealed for a row that could not be written).</summary>
+    public async Task DeleteTargetPasswordAsync(Guid target, CancellationToken ct) =>
+        await db.ExecAsync("delete from connection_keys where name = $1", ct, TargetKeyName(target));
+
     /// <summary>The password of an sftp row, unsealed; null for a folder row, a missing one, or one that cannot be opened (the secret key changed).</summary>
     public async Task<string?> TargetPasswordAsync(TargetRow row, CancellationToken ct)
     {

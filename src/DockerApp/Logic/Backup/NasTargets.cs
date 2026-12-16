@@ -43,18 +43,48 @@ public sealed class NasTargets(NasDoor door, INasLinks links, BackupKeys keys, B
 
     private static string Normal(string pin) { var space = pin.IndexOf(' '); return SftpPin.Algorithm(pin[..space]) + pin[space..]; }
 
-    public async Task<NasTargetAdded> AddAsync(CancellationToken ct)
+    private readonly SemaphoreSlim _one = new(1, 1);
+
+    /// <summary>
+    /// Sets the NAS up. A tool (<paramref name="acceptNewKey"/> false) never pins a CHANGED key: when the row is there, the door is only READ first; the same key refreshes host, port, user and folder and keeps the password (a password is asked for only when none is sealed);
+    /// another key is refused as <c>host_key_changed</c> and the key seen is kept for the page. A person's click on the page (<paramref name="acceptNewKey"/> true) re-pins the key the door names now and rotates the password. One at a time: a second call is <c>busy</c>.
+    /// </summary>
+    public async Task<NasTargetAdded> AddAsync(bool acceptNewKey, CancellationToken ct)
     {
         var link = await links.FindAsync(ct) ?? throw NasDoor.Fail("nas_not_connected");
         if (!Scopes.All(s => link.Scopes.Contains(s, StringComparer.Ordinal))) throw NasDoor.Fail("nas_scope_missing");
+        if (!await _one.WaitAsync(0, CancellationToken.None)) throw NasDoor.Fail("busy");
+        try { return await AddHeldAsync(acceptNewKey, ct); }
+        finally { _one.Release(); }
+    }
+
+    private async Task<NasTargetAdded> AddHeldAsync(bool acceptNewKey, CancellationToken ct)
+    {
+        var row = await store.NasTargetAsync(ct);
         await using var lease = await door.WakeAsync(ct);
+        if (row is not null && !acceptNewKey)
+        {
+            NasBackupTarget? told = null;
+            try { told = await door.ReadTargetAsync(ct); }
+            catch (BackupTargetException e) when (e.Code == "nas_backup_not_found") { }       // the NAS app lost it: a new one is asked for below, and its key must be the pinned one
+            if (told is not null)
+            {
+                if (!SameKey(row.HostKey, told.HostKey)) { await store.SetSeenKeyAsync(row.Id, told.HostKey, CancellationToken.None); throw NasDoor.Fail("host_key_changed"); }
+                if (await keys.TargetPasswordAsync(row, ct) is not null)
+                {
+                    await store.UpsertNasTargetAsync(row.Id, told.Host, told.Port, told.User, told.Path, row.HostKey!, CancellationToken.None);   // the pinned key stays as it is
+                    return new NasTargetAdded("NAS", true);
+                }
+            }
+        }
         var made = await door.MakeTargetAsync(ct);
-        var there = await store.NasTargetIdAsync(ct);
-        var id = there ?? Ids.New();
+        if (row is not null && !acceptNewKey && !SameKey(row.HostKey, made.HostKey)) { await store.SetSeenKeyAsync(row.Id, made.HostKey, CancellationToken.None); throw NasDoor.Fail("host_key_changed"); }
+        var id = row?.Id ?? Ids.New();
         // the password exists only in this answer: from here on nothing is cancelled, so it is never lost between the door and the seal
         await keys.SetTargetPasswordAsync(id, made.Password!, CancellationToken.None);
-        await store.UpsertNasTargetAsync(id, made.Host, made.Port, made.User, made.Path, made.HostKey, CancellationToken.None);
-        return new NasTargetAdded("NAS", there is not null);
+        try { await store.UpsertNasTargetAsync(id, made.Host, made.Port, made.User, made.Path, made.HostKey, CancellationToken.None); }
+        catch when (row is null) { await keys.DeleteTargetPasswordAsync(id, CancellationToken.None); throw; }   // no row, so no secret that belongs to nothing
+        return new NasTargetAdded("NAS", row is not null);
     }
 
     private async Task<IMachineTarget> TryOpenAsync(TargetRow row, string? password, CancellationToken ct)
@@ -70,11 +100,11 @@ public sealed class NasTargets(NasDoor door, INasLinks links, BackupKeys keys, B
         try
         {
             var told = await door.ReadTargetAsync(ct);
-            if (!SameKey(row.HostKey, told.HostKey)) throw NasDoor.Fail("host_key_changed");
+            if (!SameKey(row.HostKey, told.HostKey)) { await store.SetSeenKeyAsync(row.Id, told.HostKey, CancellationToken.None); throw NasDoor.Fail("host_key_changed"); }
             try { return new NasOpened(await TryOpenAsync(row, await keys.TargetPasswordAsync(row, ct), ct), lease); }
             catch (BackupTargetException e) when (e.Code == "sftp_auth") { }
             var made = await door.MakeTargetAsync(ct);                       // once: a new password
-            if (!SameKey(row.HostKey, made.HostKey)) throw NasDoor.Fail("host_key_changed");
+            if (!SameKey(row.HostKey, made.HostKey)) { await store.SetSeenKeyAsync(row.Id, made.HostKey, CancellationToken.None); throw NasDoor.Fail("host_key_changed"); }
             await keys.SetTargetPasswordAsync(row.Id, made.Password!, CancellationToken.None);
             return new NasOpened(await TryOpenAsync(row, made.Password, ct), lease);   // a second refusal ends here
         }

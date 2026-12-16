@@ -7,7 +7,7 @@ using DockerApp.Stacks;
 namespace DockerApp.Backup;
 
 /// <summary>A target of the machine backup as a page or a tool shows it: its name and kind, whether it is on, the free room (null: not known) and a fixed code when it could not be looked at. Never a path or a credential.</summary>
-public sealed record TargetView(string Name, string Kind, bool Enabled, long? FreeBytes, string? Error, string Source = "own", string? LastCode = null);
+public sealed record TargetView(string Name, string Kind, bool Enabled, long? FreeBytes, string? Error, string Source = "own", string? LastCode = null, string? HostKey = null, string? SeenKey = null);
 
 /// <summary>What the page and the tool read of the machine backup (decision 188): the next daily run, the newest sets, the last test restore, the targets with free room. No key, no path, no file name of a target.</summary>
 public sealed record BackupView(DateTimeOffset Next, string At, bool Busy, bool RecoveryMade, long? Job, IReadOnlyList<RunRow> Sets, TestRow? LastTest, bool TestBusy, IReadOnlyList<TargetView> Targets, bool NasConnected = false);
@@ -28,7 +28,7 @@ public sealed class ReadMachineBackup(BackupStore store, BackupClock clock, Back
         foreach (var row in await store.TargetsAsync(false, c.Ct))
         {
             long? free = null; string? error = null;
-            if (row.IsNas) { targets.Add(new TargetView(row.Name, row.Kind, row.Enabled, null, null, row.Source, row.LastCode)); continue; }   // the NAS sleeps: a look at the page never wakes it
+            if (row.IsNas) { targets.Add(new TargetView(row.Name, row.Kind, row.Enabled, row.LastFree, null, row.Source, row.LastCode, row.HostKey, row.LastCode == "host_key_changed" ? row.SeenHostKey : null)); continue; }   // the NAS sleeps: a look at the page never wakes it
             try
             {
                 await using var target = MachineTargets.Open(row, await keys.TargetPasswordAsync(row, c.Ct));
@@ -65,7 +65,7 @@ public sealed class RunMachineBackup(BackupDesk desk) : Service<None, BackupStar
 /// <summary>
 /// Makes the NAS the backup target (decision 188, addendum 3): needs the connection to the NAS app (rights nas.backup, nas.wake, nas.status, made on the connect page). It wakes the NAS with a lease, asks the NAS app's door for the SFTP target, keeps the row and the sealed password,
 /// pins the host key it got and releases the lease. Called again it renews the password and the pin of the row that is there. Can take up to ten minutes while the NAS wakes; the NAS app allows a wake only in its own hours (03:00 to 05:00). Answers only whether the row was there; never a host, a path or a password.
-/// A refusal is a fixed code starting with nas_ (for example nas_quiet_hours, nas_paused, nas_not_connected).
+/// A refusal is a fixed code starting with nas_ (for example nas_quiet_hours, nas_paused, nas_not_connected). A NAS whose host key changed is refused as host_key_changed: only a person accepts a new key, on the page.
 /// </summary>
 [Tool(Main = true)]
 public sealed class AddNasBackupTarget(NasTargets nas) : Service<None, NasTargetAdded>
@@ -74,8 +74,21 @@ public sealed class AddNasBackupTarget(NasTargets nas) : Service<None, NasTarget
 
     protected override async ValueTask<Result<NasTargetAdded>> Run(Call<None> c)
     {
-        try { return await nas.AddAsync(c.Ct); }
+        try { return await nas.AddAsync(false, c.Ct); }
         catch (Base.Web.Backup.BackupTargetException e) { return Error.Conflict(e.Code, "The NAS could not be made the backup target (" + e.Code + ")."); }
+    }
+}
+
+/// <summary>The button "Accept the new key" of the page: the NAS app names another host key than the pinned one (a run or the tool refused it as host_key_changed); a person says it is right. Re-pins the key the door names now and makes a new password. Never a tool.</summary>
+[NoTool("accepting a new host key is a person's decision on the page; a tool never pins a changed key")]
+public sealed class AcceptNasHostKey(NasTargets nas) : Service<None, NasTargetAdded>
+{
+    public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings);
+
+    protected override async ValueTask<Result<NasTargetAdded>> Run(Call<None> c)
+    {
+        try { return await nas.AddAsync(true, c.Ct); }
+        catch (Base.Web.Backup.BackupTargetException e) { return Error.Conflict(e.Code, "The NAS could not be set up (" + e.Code + ")."); }
     }
 }
 
