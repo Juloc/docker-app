@@ -156,6 +156,8 @@ public static class DockerAppProgram
         if (args is ["seed-person", var name, var password, var secret, var recoveryPrefix, var count]) { await DockerAppTools.SeedPersonAsync(name, password, secret, recoveryPrefix, int.Parse(count)); return; }
         if (args is ["code", var key]) { Console.WriteLine(DockerAppTools.CodeNow(key)); return; }
 
+        if (args is ["store-export", ..]) { Environment.ExitCode = DockerApp.Install.StoreExport.RunCommand(args[1..]); return; }   // decision 181
+
         var app = DockerAppHost.Build(args);
         await DockerAppHost.StartAsync(app);
         await app.WaitForShutdownAsync();
