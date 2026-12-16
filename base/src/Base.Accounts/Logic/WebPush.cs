@@ -1,11 +1,10 @@
-using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 
 namespace Base.Accounts;
 
 /// <summary>
-/// Web Push (decision 403, CODE-03): the VAPID identity of the server (RFC 8292, ES256) and the encryption of a message for the browser (RFC 8291, content coding aes128gcm of RFC 8188, one single record), made from the primitives of .NET
+/// Web Push (decision 403, CODE-03): the VAPID identity of the server (RFC 8292, ES256) and the encryption of a message for the browser (RFC 8291, content coding aes128gcm of RFC 8188, one single record, made by <see cref="Rfc8188"/>), made from the primitives of .NET
 /// (<see cref="ECDsa"/>, <see cref="ECDiffieHellman"/>, <see cref="HKDF"/>, <see cref="AesGcm"/>) and nothing else. The push service of the browser sees only the encrypted content. Pure functions, checked against the test vectors of RFC 8291
 /// appendix A (<c>WebPushTests</c>).
 /// <para>
@@ -89,26 +88,12 @@ public static class WebPush
         using var peer = ECDiffieHellman.Create(Params(browserPublic));
         var shared = server.DeriveRawSecretAgreement(peer.PublicKey);
 
-        // RFC 8291, sections 3.3 and 3.4
+        // RFC 8291, sections 3.3 and 3.4: the input keying material; the record itself is RFC 8188 (the key id of the header is the server's public key)
         var prkKey = HKDF.Extract(HashAlgorithmName.SHA256, shared, authSecret);
         var keyInfo = Concat("WebPush: info\0"u8.ToArray(), browserPublic, serverPub);
         var ikm = HKDF.Expand(HashAlgorithmName.SHA256, prkKey, 32, keyInfo);
         salt ??= RandomNumberGenerator.GetBytes(16);
-        var prk = HKDF.Extract(HashAlgorithmName.SHA256, ikm, salt);
-        var cek = HKDF.Expand(HashAlgorithmName.SHA256, prk, 16, "Content-Encoding: aes128gcm\0"u8.ToArray());
-        var nonce = HKDF.Expand(HashAlgorithmName.SHA256, prk, 12, "Content-Encoding: nonce\0"u8.ToArray());
-
-        var plain = new byte[payload.Length + 1];
-        payload.CopyTo(plain, 0);
-        plain[^1] = 2;                                  // the end of the one record, without further padding
-        var body = new byte[16 + 4 + 1 + 65 + plain.Length + 16];
-        salt.CopyTo(body, 0);
-        BinaryPrimitives.WriteUInt32BigEndian(body.AsSpan(16, 4), 4096);
-        body[20] = 65;
-        serverPub.CopyTo(body, 21);
-        using var aes = new AesGcm(cek, 16);
-        aes.Encrypt(nonce, plain, body.AsSpan(86, plain.Length), body.AsSpan(86 + plain.Length, 16));
-        return body;
+        return Rfc8188.Encrypt(ikm, salt, 4096, serverPub, payload);
     }
 
     private static byte[] Concat(params byte[][] parts)

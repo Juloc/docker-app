@@ -61,6 +61,28 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
         return (await tx.QueryAsync($"update connected_apps set key_hash = null, revoked_at = $2 where id = $1 and revoked_at is null returning {Columns}", Read, ct, id, clock.GetUtcNow())).FirstOrDefault();
     }
 
+    /// <summary>
+    /// The granter adds rights to a live link (decision 776), inside the write's transaction and under the lock of the origin, with no reconnect and no new key: only a live row (key not taken back) of this origin, only rights this app offers
+    /// (<see cref="ConnectOptions.Scopes"/>, the same set the grant and the install are cut to; the row does not record more), only rights it does not hold yet. The rights only grow, the key and its hash stay as they are. One line <c>connect.widen</c>
+    /// with the rights before and after (never a key), then <see cref="NotifyChangedAsync"/> in this transaction: if the hook throws, the widen is undone. Returns the row as it is now, or null when nothing changed (no such origin, taken back, nothing new that is allowed).
+    /// </summary>
+    public async Task<ConnectedApp?> WidenAsync(SqlTx tx, string origin, IReadOnlyList<string> addScopes, CancellationToken ct, string by = "(connect)", string? ip = null)
+    {
+        var offered = options.Scopes.Select(s => s.Key).ToHashSet(StringComparer.Ordinal);
+        var wanted = addScopes.Where(offered.Contains).Distinct(StringComparer.Ordinal).ToArray();
+        if (wanted.Length == 0 || string.IsNullOrEmpty(origin)) return null;
+        await tx.ExecAsync(LockSql, ct, origin);
+        var live = (await tx.QueryAsync($"select {Columns} from connected_apps where lower(origin) = lower($1) and key_hash is not null and revoked_at is null", Read, ct, origin)).FirstOrDefault();
+        if (live is null) return null;
+        var add = wanted.Where(s => !live.Scopes.Contains(s, StringComparer.Ordinal)).ToArray();
+        if (add.Length == 0) return null;
+        var app = (await tx.QueryAsync($"update connected_apps set scopes = scopes || $2 where id = $1 and key_hash is not null and revoked_at is null returning {Columns}", Read, ct, live.Id, add)).FirstOrDefault();
+        if (app is null) return null;
+        await audit.AddAsync(tx, by, "connect.widen", ip, $"{app.Name} ({app.Origin}) scopes {string.Join(",", live.Scopes)} -> {string.Join(",", app.Scopes)}", ct);
+        await NotifyChangedAsync(tx, app, live.Scopes, app.Scopes, ct);
+        return app;
+    }
+
     // ---- the exchange: a transaction of its own ----
 
     /// <summary>
@@ -230,6 +252,35 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
         await audit.AddAsync(conn, tx, who, "connect.installed", ip, $"{made.App.Name} ({made.App.Origin}) scopes={string.Join(",", made.App.Scopes)}", ct);
         await tx.CommitAsync(ct);
         return new ConnectRedeemResult(ConnectRedeem.Ok, new ConnectRedeemed(made.App.Id, made.App.Scopes, made.Key, baseUrl, made.App, made.Extra), Known: true);
+    }
+
+    /// <summary>
+    /// A key this app makes for a granter on its own (no page, no person, no code): the same row and the same write as a connect makes (<see cref="MakeAsync"/>: the one statement, then <see cref="ConnectOptions.OnChanged"/> and
+    /// <see cref="ConnectOptions.OnGranted"/> with <see cref="ConnectGrant.Own"/>), in ONE transaction under the lock of the origin, with a line <c>connect.own_key</c> in the history (the name, the origin and the rights, never the key). The key is always a fresh one:
+    /// a key of this origin that stood is replaced and stops working. Only rights the app declares (<see cref="ConnectOptions.Scopes"/>) may be given, at least one; <paramref name="baseUrl"/> is this app's own address (an https origin, or http for this machine).
+    /// Returns the key, once, or the refusal. Used by <see cref="HubGrantKeys"/>.
+    /// </summary>
+    /// <summary>What the origin of an own key ends with: its row is apart from the one a connect of that granter makes.</summary>
+    public const string OwnSuffix = "#own-key";
+
+    public async Task<Result<string>> MakeOwnKeyAsync(string origin, string name, string baseUrl, IReadOnlyList<string> scopes, CancellationToken ct)
+    {
+        // the own key has a row of its own (the origin of the granter plus a fixed suffix), so the grant the granter holds through a connect (its rights, its client id, its key) is never touched
+        var granter = origin;
+        var declared = options.Scopes.Select(s => s.Key).ToArray();
+        var wanted = scopes.Distinct(StringComparer.Ordinal).ToArray();
+        if (wanted.Length == 0 || wanted.Any(s => !declared.Contains(s, StringComparer.Ordinal))) return Error.Invalid("connect.scope", "A key can only hold rights this app declares.");
+        if (ConnectRules.OriginOf(origin) != origin || ConnectRules.NameProblem(name) is not null) return Error.Invalid("connect.own_origin", "The origin or the name of the key is not valid.");
+        if (ConnectRules.IssProblem(baseUrl) is not null) return Error.Conflict("connect.address", "This app has no address a key could name.");
+        var now = clock.GetUtcNow();
+        await using var conn = await db.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        origin += OwnSuffix;
+        await using (var lk = conn.Cmd(tx, LockSql, origin)) await lk.ExecuteNonQueryAsync(ct);
+        var made = await MakeAsync(conn, tx, new Make(origin, name + " (own key)", granter, wanted, null, baseUrl, null, NewKey: true, HeldKey: null, ConnectGrant.Own, new Dictionary<string, string>()), declared, now, ct);
+        await audit.AddAsync(conn, tx, "(connect)", "connect.own_key", null, $"{name} ({granter}) scopes={string.Join(",", made.App.Scopes)}", ct);
+        await tx.CommitAsync(ct);
+        return made.Key ?? throw new InvalidOperationException("Connect: a new key was asked for and none was made.");
     }
 
     /// <summary>The short word a hook gives for a refusal, as the history may hold it: letters, digits, space, dash, underscore and dot, at most 40; anything else is "refused".</summary>

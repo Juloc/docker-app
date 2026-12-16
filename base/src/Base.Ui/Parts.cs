@@ -233,11 +233,11 @@ public sealed class Tabs(string labelKey, params NavLink[] items) : IComponent
 
 /// <summary>
 /// The bar of actions of a page (<c>actionBar()</c> of 0.x): for the main step of a page ("New entry") or something that waits for a decision. The actions are buttons or links; the text and the icon are
-/// optional. On a wide screen it floats at the bottom of the content. On a phone (1.1, Lavender crisp) it has no bar of its own: a page put into the frame of a signed-in person hands it to the pill of the
-/// phone, where the first primary link becomes the "+" and every other action stands in the menu of the "⋯" (<see cref="ShellFrame"/>). Anywhere else it is written in place as before.
-/// With <see cref="Pill"/> (decision 422) it is the page's action pill instead: a round, soft box at the bottom centre of the content (on a phone above the bar of places) that shows ALL its actions as they are, a form's "Discard" and "Save"
-/// (a <see cref="Button"/> with <see cref="Button.FormId"/> sends a form that stands elsewhere on the page). A list's bulk actions are its <see cref="SelectionActions"/>: script turns the pill into "N selected · actions · ✕" while a check box
-/// of the <see cref="SelectionForm"/> is ticked; without script the pill stays as it is and the bulk actions are the buttons of the form itself (PAGE-01).
+/// optional. A page put into the frame of a signed-in person never has the bar in place (decision of 2026-12-14, the owner: "Ja, base für alle"): the frame writes its actions in the TOP BAR (<see cref="PageActions"/>)
+/// and an app changes nothing. The first primary action (<see cref="LinkButton"/> or <see cref="Button"/> of <see cref="ButtonKind.Primary"/>) is the one main action: an icon beside the title on a phone, a button with its text in the
+/// page's head on a computer; every other action stands behind the three dots (a popover, so it opens without script). Nothing floats over the content on a phone. Anywhere else (no frame) it is written in place as before.
+/// <see cref="Pill"/> (decision 422) only matters for <see cref="SelectionForm"/> now. A list's bulk actions are its <see cref="SelectionActions"/>: while a check box of the <see cref="SelectionForm"/> is ticked the top bar becomes
+/// the selection bar (clear, "n selected", the actions as icons, the rest behind the three dots) and a computer also shows the floating bar at the bottom; without script nothing changes and the bulk actions are the buttons of the form itself (PAGE-01).
 /// </summary>
 public sealed class ActionBar(string? textKey, string? iconName, params IComponent[] actions) : IComponent
 {
@@ -245,7 +245,7 @@ public sealed class ActionBar(string? textKey, string? iconName, params ICompone
     internal string? IconName => iconName;
     internal IReadOnlyList<IComponent> Actions => actions;
 
-    /// <summary>The pill mode (decision 422): every action stands in the pill, none is folded into the "+" and "⋯" of the phone.</summary>
+    /// <summary>The pill mode (decision 422); since 2026-12-14 only the switch for <see cref="SelectionForm"/>: every bar's actions stand in the top bar either way.</summary>
     public bool Pill { get; init; }
 
     /// <summary>The id of the form whose check boxes choose rows (<see cref="Form.Id"/>): while one is ticked the pill shows <see cref="SelectionActions"/> and the count. Only with <see cref="Pill"/>; it needs script and is hidden without it.</summary>
@@ -257,8 +257,32 @@ public sealed class ActionBar(string? textKey, string? iconName, params ICompone
     /// <summary>The id of a form whose Save and Cancel these actions are (decision 488, UI-12): with script the pill appears only once something in that form has changed; without script it stays, as a page without script keeps all its buttons.</summary>
     public string? ShowOnChangeOf { get; init; }
 
-    /// <summary>The page's own actions stand in the page head, at the right of the title, on a computer (P1, P6); the bar then floats there only while rows are chosen. On a phone nothing changes: the pill and its round button.</summary>
+    /// <summary>No effect since 2026-12-14: every bar's actions stand in the page's head on a computer and in the top bar on a phone; the bar floats only while rows are chosen (computer).</summary>
     public bool InHeadWide { get; init; }
+
+    /// <summary>Only the selection state, as the floating bar a computer shows while rows are chosen (the phone's selection stands in its top bar, <see cref="PageActions"/>).</summary>
+    internal void WriteSelectionOnly(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("action-bar"u8); h.Class("float-bar"u8); h.Class("action-pill"u8); h.Class("in-head-wide"u8); h.Class("sel-only"u8); h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, textKey ?? "bar.actions");
+        WriteSelection(ref h);
+        h.Close(Tag.Div);
+    }
+
+    private void WriteSelection(ref Html h)
+    {
+        if (!(Pill && SelectionForm is not null)) return;
+        h.Use("c/ActionPill.js");
+        h.Open(Tag.BPillSel); h.Class("pill-sel"u8); h.Set(Attr.Hidden, ""); h.Set(Attr.DataSelectForm, SelectionForm);
+        h.Open(Tag.Span); h.Class("pill-sel-count"u8); h.Set(Attr.AriaLive, "polite");
+        h.Open(Tag.B); h.Class("pill-sel-n"u8); h.Text("0"); h.Close(Tag.B);
+        h.Open(Tag.Span); h.T("bar.selected"); h.Close(Tag.Span);
+        h.Close(Tag.Span);
+        if (SelectionActions is not null) foreach (var a in SelectionActions) a.Write(ref h);
+        h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("pill-sel-clear"u8); h.Set(Attr.Type, "button"); h.AttrT(Attr.AriaLabel, "bar.clear"); h.AttrT(Attr.Title, "bar.clear");
+        Icon.Write(ref h, Ic.X);
+        h.Close(Tag.Button);
+        h.Close(Tag.BPillSel);
+    }
 
     public void Write(ref Html h)
     {
@@ -267,21 +291,25 @@ public sealed class ActionBar(string? textKey, string? iconName, params ICompone
         if (textKey is not null) { h.Open(Tag.Span); h.Class("action-bar-text"u8); h.T(textKey); h.Close(Tag.Span); }
         foreach (var a in actions) a.Write(ref h);
         if (ShowOnChangeOf is { } changing) { h.Use("c/ActionPill.js"); h.Open(Tag.BChanged); h.Set(Attr.DataSelectForm, changing); h.Close(Tag.BChanged); }
-        if (Pill && SelectionForm is not null)
-        {
-            // the selection state: written hidden, the script of the pill shows it (a pill that needs script is no part of the page without it)
-            h.Use("c/ActionPill.js");
-            h.Open(Tag.BPillSel); h.Class("pill-sel"u8); h.Set(Attr.Hidden, ""); h.Set(Attr.DataSelectForm, SelectionForm);
-            h.Open(Tag.Span); h.Class("pill-sel-count"u8); h.Set(Attr.AriaLive, "polite");
-            h.Open(Tag.B); h.Class("pill-sel-n"u8); h.Text("0"); h.Close(Tag.B);
-            h.Open(Tag.Span); h.T("bar.selected"); h.Close(Tag.Span);
-            h.Close(Tag.Span);
-            if (SelectionActions is not null) foreach (var a in SelectionActions) a.Write(ref h);
-            h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("pill-sel-clear"u8); h.Set(Attr.Type, "button"); h.AttrT(Attr.AriaLabel, "bar.clear"); h.AttrT(Attr.Title, "bar.clear");
-            Icon.Write(ref h, Ic.X);
-            h.Close(Tag.Button);
-            h.Close(Tag.BPillSel);
-        }
+        WriteSelection(ref h);
+        h.Close(Tag.Div);
+    }
+}
+
+/// <summary>
+/// The bar at the foot of a step flow (decision 768): the first action on the left (a way back, "Zurück"), an optional text in the middle, the step's main action on the right. On a phone it is fixed at the bottom above the tab pill,
+/// on a wide screen at the foot of the content; the frame never moves it into the top bar (it is no <see cref="ActionBar"/>, the frame collects only those), and a spacer before it lets the page's last line scroll clear of it.
+/// Use it only for a flow whose main button must always be visible (an import's steps); a page's ordinary actions stay an <see cref="ActionBar"/>.
+/// </summary>
+public sealed class FootBar(IComponent? text, params IComponent[] actions) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("foot-bar-space"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("action-bar"u8); h.Class("float-bar"u8); h.Class("foot-bar"u8); h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, "bar.actions");
+        for (var i = 0; i < actions.Length && i < 1; i++) actions[i].Write(ref h);
+        if (text is not null) { h.Open(Tag.Span); h.Class("action-bar-text"u8); text.Write(ref h); h.Close(Tag.Span); }
+        for (var i = 1; i < actions.Length; i++) actions[i].Write(ref h);
         h.Close(Tag.Div);
     }
 }
@@ -322,14 +350,17 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
     /// <summary>The address is a dialog page (a <see cref="DialogCard"/>): with script the link opens that card as a dialog over the page the person is on (<c>DialogHost.js</c>, decision 483); without script it is a page of the shell.</summary>
     public bool Dialog { get; init; }
 
-    public void Write(ref Html h)
+    /// <summary>The link as the top bar writes it (<see cref="PageActions"/>); see <see cref="Button.WriteSlot"/>.</summary>
+    internal void WriteSlot(ref Html h, bool iconOnly, string? extra, bool slot = false)
     {
-        h.Open(Tag.A); ButtonLook.Classes(ref h, kind, IconOnly, Wide); if (Mini) h.Class("sm"u8); if (NativeApp) h.SetHandBack(Attr.Href, href); else h.Set(Attr.Href, href); if (NewTab) h.NewTab();
+        h.Open(Tag.A); ButtonLook.Classes(ref h, kind, iconOnly, Wide); if (extra is not null) h.Class(extra); if (Mini) h.Class("sm"u8); if (NativeApp) h.SetHandBack(Attr.Href, href); else h.Set(Attr.Href, href); if (NewTab) h.NewTab();
         if (Dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
-        ButtonLook.Content(ref h, labelKey, IconName, IconOnly);
-        ButtonLook.Inside(ref h, labelKey, IconName, IconOnly);
+        ButtonLook.Content(ref h, labelKey, IconName, iconOnly);
+        ButtonLook.Inside(ref h, labelKey, IconName, iconOnly, null, slot);
         h.Close(Tag.A);
     }
+
+    public void Write(ref Html h) => WriteSlot(ref h, IconOnly, null);
 }
 
 /// <summary>The link to the next rows of a list (LIST-01): a cursor in the address, never an offset. Nothing is written when there is no next page.</summary>
@@ -347,6 +378,9 @@ public sealed class Pager(string? nextHref) : IComponent
 /// <summary>The head of a page (<c>.page-head</c> of the 0.x shell): a way back, one title, a second line and the main action at the right.</summary>
 public sealed class PageHead(string? titleKey, string? titleText, string? subKey, string? subText, string? back, IReadOnlyList<IComponent> actions, IReadOnlyList<IComponent>? wide = null, bool keepOnPhone = false) : IComponent
 {
+    /// <summary>The page's actions of its bars, as the frame writes them at the right of the title on a computer (<see cref="PageActions"/>).</summary>
+    internal PageActions? Acts { get; init; }
+
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Class("page-head"u8); if (keepOnPhone) h.Class("keep-title"u8);
@@ -362,6 +396,7 @@ public sealed class PageHead(string? titleKey, string? titleText, string? subKey
         else if (subText is not null) { h.Open(Tag.P); h.Class("page-sub"u8); h.Text(subText); h.Close(Tag.P); }
         h.Close(Tag.Div);
         // the actions of a bar that opted in (ActionBar.InHeadWide): at the right of the title on a computer, in the round button above the pill on a phone (P1, P6)
+        Acts?.WriteButtons(ref h, ShellFrame.PageMorePage, "page-acts");
         if (wide is { Count: > 0 }) { h.Open(Tag.Div); h.Class("page-actions-wide"u8); foreach (var a in wide) a.Write(ref h); h.Close(Tag.Div); }
         if (actions.Count > 0)
         {

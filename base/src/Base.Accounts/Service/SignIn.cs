@@ -71,3 +71,68 @@ public sealed class ReadSignInStep(AccountService accounts) : Service<string, bo
 
     protected override async ValueTask<Result<bool>> Run(Call<string> c) => await accounts.SignInStepOpenAsync(c.In, c.Client.Address, c.Ct);
 }
+
+/// <summary>What the setup of the second factor sends (an imported person, decision 757): the token of the pending step of the purpose "setup" (from its cookie) and the first code of the new authenticator.</summary>
+public sealed record SignInSetupInput(string Step, string Code)
+{
+    internal static (SignInSetupInput Clean, Validator Check) Check(SignInSetupInput input)
+    {
+        var v = new Validator();
+        var code = v.Text("code", input.Code, 40);
+        return (new SignInSetupInput(input.Step, code), v);
+    }
+}
+
+/// <summary>
+/// The end of the sign-in of an imported person (decision 757, AUTH-06): the first code of the authenticator that the sign-in with the old password set up. A right code makes the person a normal one and the session; a wrong one counts against the address, the person and the step;
+/// a step that is gone says <see cref="AccountService.StepGone"/>. The password is not in this call.
+/// </summary>
+public sealed class SignInSetup(AccountService accounts) : Service<SignInSetupInput, SignedIn>
+{
+    public override ServiceInfo Info => ServiceInfo.Public(Op.Execute);
+
+    protected override Error? Validate(SignInSetupInput input) => SignInSetupInput.Check(input).Check.Error;
+
+    protected override async ValueTask<Result<SignedIn>> Run(Call<SignInSetupInput> c)
+    {
+        var (i, _) = SignInSetupInput.Check(c.In);
+        return await accounts.FinishImportSetupAsync(i.Step, i.Code, c.Client.Address, c.Client.UserAgent, c.Ct);
+    }
+}
+
+/// <summary>Is the setup step of this cookie open for this address (nothing is counted): true while it can still be used. Public: the page of the setup asks it before it shows the field.</summary>
+public sealed class ReadSignInSetupStep(AccountService accounts) : Service<string, bool>
+{
+    public override ServiceInfo Info => ServiceInfo.Public(Op.Execute);
+
+    protected override async ValueTask<Result<bool>> Run(Call<string> c) => await accounts.SignInSetupOpenAsync(c.In, c.Client.Address, c.Ct);
+}
+
+/// <summary>What the way back of a lost passkey sends: the name and one recovery code (AUTH-07, AUTH-17).</summary>
+public sealed record LostPasskeyInput(string User, string Code)
+{
+    internal static (LostPasskeyInput Clean, Validator Check) Check(LostPasskeyInput input)
+    {
+        var v = new Validator();
+        var user = v.Text("user", input.User, 100);
+        var code = v.Text("code", input.Code, 40);
+        return (new LostPasskeyInput(user, code), v);
+    }
+}
+
+/// <summary>
+/// The way back for a person without a password who lost the passkey: the name and one recovery code make a session whose fresh window is open (AUTH-07, AUTH-17). For everyone else every answer is the failure of any wrong sign-in (AUTH-08).
+/// Hashes the dummy first, so like the password sign-in it is exempt from the trip budgets (PERF-01).
+/// </summary>
+public sealed class SignInLost(AccountService accounts) : Service<LostPasskeyInput, SignedIn>
+{
+    public override ServiceInfo Info => ServiceInfo.Public(Op.Execute);
+
+    protected override Error? Validate(LostPasskeyInput input) => LostPasskeyInput.Check(input).Check.Error;
+
+    protected override async ValueTask<Result<SignedIn>> Run(Call<LostPasskeyInput> c)
+    {
+        var (i, _) = LostPasskeyInput.Check(c.In);
+        return await accounts.LostPasskeyAsync(i.User, i.Code, c.Client.Address, c.Client.UserAgent, c.Ct);
+    }
+}

@@ -11,7 +11,7 @@ namespace Base.Web.Pages;
 /// moves on, not a 303, which the content policy refuses for the answer of a form); the key never passes through the browser (the way back, <see cref="ConnectBackPage"/>, exchanges a code server to server). Below the form, what this app is
 /// connected to, each with a link to disconnect. How a connect ended stands in a notice from a fixed list of words (<see cref="ConnectOutcome"/>, in the language of the page), never as a text of the granter. Everything works without script (PAGE-01).
 /// </summary>
-[Page(ConnectAskPage.Address, BasePermissions.Settings, MaxBody = 8192, KeepOnStepUp = ["kind", "granter", "want_ai", "want_signin", "want_notify", "want_hub_*", "scopes"])]
+[Page(ConnectAskPage.Address, BasePermissions.Settings, MaxBody = 8192)]
 internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin, BaseAppOptions options, TextCatalog texts, ShellInfo? shell = null) : Page
 {
     public const string Address = "/settings/connect";

@@ -21,7 +21,7 @@ internal sealed class PeoplePage(ListPeople list, AppRoles roles) : Page
         new("people.col.name", static (ref Html h, PersonListed p) => h.Text(p.Person.Name)) { Link = static (ref Html h, PersonListed p) => h.SetUrl(Attr.Href, "/people/", p.Person.Id) },
         new("people.col.role", (ref Html h, PersonListed p) => h.Text(Words.Role(roles, p.Person.Role, h.Texts.Language))),
         new("people.col.state", static (ref Html h, PersonListed p) => Badge.Write(ref h, "people.state." + p.Person.State, StateKind(p.Person.State))),
-        new("people.col.origin", static (ref Html h, PersonListed p) => h.T(p.Person.ViaHub ? "people.via_hub" : "people.local")) { From = ColumnFrom.M, PhoneHide = true },
+        new("people.col.origin", static (ref Html h, PersonListed p) => h.T(p.Person.ViaOidc ? "people.via_oidc" : p.Person.ViaHub ? "people.via_hub" : "people.local")) { From = ColumnFrom.M, PhoneHide = true },
         new("people.col.last", static (ref Html h, PersonListed p) =>
         {
             if (p.Person.State == PersonState.Invited) { if (p.InviteUntil is { } until) h.T("people.invite_until", ("date", h.StampText(until))); else h.T("people.invite_expired"); }
@@ -76,7 +76,7 @@ internal sealed class PersonPage(ReadPerson read, AppRoles roles) : Page
             h.Open(Tag.Dt); h.T("people.col.state"); h.Close(Tag.Dt);
             h.Open(Tag.Dd); Badge.Write(ref h, "people.state." + p.State, p.State == PersonState.Active ? "ok" : p.State == PersonState.Blocked ? "danger" : "accent"); h.Close(Tag.Dd);
             h.Open(Tag.Dt); h.T("people.col.origin"); h.Close(Tag.Dt);
-            h.Open(Tag.Dd); h.T(p.ViaHub ? "people.via_hub" : "people.local"); h.Close(Tag.Dd);
+            h.Open(Tag.Dd); h.T(p.ViaOidc ? "people.via_oidc" : p.ViaHub ? "people.via_hub" : "people.local"); h.Close(Tag.Dd);
             h.Open(Tag.Dt); h.T("people.col.last"); h.Close(Tag.Dt);
             h.Open(Tag.Dd);
             if (p.State == PersonState.Invited) { if (listed.InviteUntil is { } until) h.T("people.invite_until", ("date", h.StampText(until))); else h.T("people.invite_expired"); }
@@ -93,7 +93,7 @@ internal sealed class PersonPage(ReadPerson read, AppRoles roles) : Page
         var id = p.Id;
         page.TitleOf(p.Name).Back("/people").Layout("narrow stack");
         var actions = new List<IComponent>();
-        if (!p.ViaHub) actions.Add(new LinkButton($"/people/{id}/role", "people.change_role", ButtonKind.Outline) { IconName = Ic.Edit });
+        if (!p.ViaHub && !p.ViaOidc) actions.Add(new LinkButton($"/people/{id}/role", "people.change_role", ButtonKind.Outline) { IconName = Ic.Edit });
         if (p.State == PersonState.Invited) actions.Add(new LinkButton($"/people/{id}/invite", "people.reinvite", ButtonKind.Outline) { IconName = Ic.Refresh });
         if (p.State == PersonState.Pending)
         {
@@ -104,6 +104,6 @@ internal sealed class PersonPage(ReadPerson read, AppRoles roles) : Page
         if (!_self && p.State == PersonState.Blocked) actions.Add(new LinkButton($"/people/{id}/unblock", "people.unblock", ButtonKind.Outline) { IconName = Ic.Check });
         actions.Add(new LinkButton($"/people/{id}/history", "people.history", ButtonKind.Outline) { IconName = Ic.Clock });
         page.Add(new Card(null, new Facts(_person, roles), new El(Tag.Div, [.. actions]).Class("cluster")));
-        if (!_self) page.Add(new El(Tag.Div, new LinkButton($"/people/{id}/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }).Class("cluster"));
+        if (!_self && !p.ViaOidc) page.Add(new El(Tag.Div, new LinkButton($"/people/{id}/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }).Class("cluster"));
     }
 }

@@ -73,6 +73,16 @@ public sealed class HubTokens(HubDirectory directory, TimeProvider clock)
         return Invalid;
     }
 
+    /// <summary>The checks that cost nothing and need no network, for a statement that comes without a key: not too long, three non-empty parts, parses, header <c>typ</c> is <c>tool+jwt</c>.</summary>
+    internal static bool CheapShapeOk(string jwt)
+    {
+        if (string.IsNullOrEmpty(jwt) || jwt.Length > MaxStatementChars) return false;
+        var parts = jwt.Split('.');
+        if (parts.Length != 3 || parts.Any(x => x.Length == 0)) return false;
+        try { return string.Equals(new JsonWebToken(jwt).Typ, ToolType, StringComparison.Ordinal); }
+        catch (Exception) { return false; }
+    }
+
     /// <summary>The claims of a token whose signature, issuer, audience and lifetime are already checked, read from its own JSON.</summary>
     private sealed class Payload(JsonElement root)
     {

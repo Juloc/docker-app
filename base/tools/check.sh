@@ -125,6 +125,7 @@ if [ ${#failed[@]} -eq 0 ]; then
     step "rules index" rules_index
     warn_lines "$logs/index-stale.txt"
     step "sync guard" scripts/test-sync-guard.sh
+    step "lift apps" scripts/test-lift-apps.sh
     step "new app" scripts/test-new-app.sh
     step "migration" scripts/test-migrate.sh
     step "layout check" scripts/test-check-layout.sh

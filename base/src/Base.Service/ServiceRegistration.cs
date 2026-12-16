@@ -23,8 +23,11 @@ public static class ServiceRegistration
         services.AddSingleton<PersonRequestNotifier>();
         services.AddHostedService<PersonRequestPump>();
         services.AddScoped<RequestScope>();
-        foreach (var type in assemblies.SelectMany(a => a.GetTypes()).Where(IsService))
+        var named = new Dictionary<string, Type>(StringComparer.Ordinal);
+        foreach (var type in assemblies.Distinct().SelectMany(a => a.GetTypes()).Where(IsService))
         {
+            // two assemblies (the base, a part, the app) may not both have a service of one name (decision 791)
+            if (!named.TryAdd(type.FullName ?? type.Name, type)) throw new InvalidOperationException($"The service {type.FullName} exists twice: in {named[type.FullName ?? type.Name].Assembly.GetName().Name} and in {type.Assembly.GetName().Name}. Rename one.");
             services.AddSingleton(type);
             services.AddSingleton(sp => (IService)sp.GetRequiredService(type));
         }
@@ -46,12 +49,6 @@ public static class ServiceRegistration
     {
         var all = services.GetServices<IService>().ToList();
         ToolMarks.Verify(all);
-        foreach (var s in all)
-        {
-            var info = s.Info;
-            // a proof that is used up needs a step-up to spend and a transaction of its own to spend it in
-            if (info.SpendsProof && (info.StepUp is null || info.Op != Op.Write))
-                throw new InvalidOperationException($"The service {s.GetType().Name} spends the proof of a step-up: it must be a Write service that names a StepUp.");
-        }
+        foreach (var s in all) _ = s.Info;          // a service that cannot make its info stops the start here
     }
 }

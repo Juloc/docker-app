@@ -16,6 +16,7 @@ internal static class HubModule
         services.AddSingleton<HubStatementReader>();
         services.AddSingleton<HubFlowStore>();
         services.AddSingleton<HubSignIn>();
+        services.AddSingleton<SilentHubStart>();             // the silent sign-in through the hub (decision 758)
         services.TryAddSingleton<ConnectClient>(_ => new ConnectClient());      // the asking half of connect (CONTRACT-03); a test registers one with a handler before this
         services.AddSingleton<ConnectionForgetter>();
         services.AddSingleton<Base.Accounts.IHubKeySource, HubKeySource>();      // the hub's one key for AppConnections.GetAsync (decision 416)

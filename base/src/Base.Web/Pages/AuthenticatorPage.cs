@@ -10,24 +10,32 @@ namespace Base.Web.Pages;
 /// A new authenticator, step by step (AUTH-07, AUTH-10). Step 1 asks for the current password and makes a new key; its answer is step 2, never a redirect: the key as text and as a QR code drawn by the server, and the form for the first
 /// code. Step 2 sends the code; its answer is the NEW recovery codes, shown once and never after a redirect or a reload (the old codes are dead, the other devices are signed out). A wrong code shows step 2 again without the key (it was shown
 /// once and is not kept; the key the person scanned stays valid for ten minutes). A person of the hub has no authenticator here and goes back to the account.
+/// In an app that signs in with a password alone (<c>BaseAppOptions.SecondFactor</c>, decision 769) the same address with <c>?remove=1</c> takes the authenticator away: one form with the current password (AUTH-10); the same page adds one for a person who has none.
 /// </summary>
 // Budget: the proof and the new secret with its recovery codes are Execute logic on its own connections (16 trips), PERF-02.
 [Budget(Calls = 3, Trips = 16)]
 [Page("/account/authenticator", Permissions.Session, MaxBody = 4096)]
-internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenticator finish, DoorBrand brand, TimeProvider clock) : Page
+internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenticator finish, RemoveAuthenticator remove, BaseAppOptions options, DoorBrand brand, TimeProvider clock) : Page
 {
     private TotpStart? _started;
     private string[]? _codes;
-    private bool _stepTwo;
+    private bool _stepTwo, _remove;
 
     public override ValueTask Load(PageContext c)
     {
-        if (c.Caller!.ViaHub) c.Redirect("/account");
+        if (c.Caller!.ViaHub || c.Caller.ViaOidc) c.Redirect("/account");
+        _remove = options.SecondFactorOptional && c.Query("remove") == "1";
         return ValueTask.CompletedTask;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
+        if (form.Get("remove") == "1")
+        {
+            _remove = true;
+            var removed = await c.Run(remove, new BeginAuthenticatorInput(form.Get("current")));
+            return removed.Ok ? PageResult.Redirect("/account", "account.totp_removed") : PageResult.Again(removed.Error!);
+        }
         if (form.Get("step") != "2")
         {
             var started = await c.Run(begin, new BeginAuthenticatorInput(form.Get("current")));
@@ -52,6 +60,19 @@ internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenti
     {
         page.Title("account.totp");
         const string id = "totp-form";
+        if (_remove || options.SecondFactorOptional && Form.Value("remove") == "1")
+        {
+            page.AddDialog(new DialogCard("account.totp", "/account",
+                [
+                    new ProblemNotice(Form.Problem),
+                    new Form("/account/authenticator",
+                        new HiddenField("remove", "1"),
+                        new Muted("account.totp_remove_intro"),
+                        new FormControl("current", "account.current", Form, ControlKind.Password).Hints("current-password").Reveal().Required().NoEcho().Autofocus()) { Id = id },
+                ],
+                [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("account.totp_remove") { FormId = id, IconName = Ic.X }]));
+            return;
+        }
         if (_codes is not null)
         {
             page.AddDialog(new DialogCard("setup.recovery_title", "/account",

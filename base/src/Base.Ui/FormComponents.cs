@@ -15,7 +15,7 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
     public string? Id { get; init; }
 
     /// <summary>
-    /// The purpose of the dangerous step this form posts to (the <c>StepUp</c> of its service): then the button of the form IS the confirmation of that step (decision 465, AUTH-15) and the person presses once. The button must name the action ("Install") and the page
+    /// The purpose of the critical step this form posts to (the <c>StepUp</c> of its service): then the button of the form IS the confirmation of that step (decision 465, AUTH-15) and the person presses once. A form that does not say so is answered with "Really?" on the same page (decision 762, <see cref="ReallyStep"/>). The button must name the action ("Install") and the page
     /// must show what it does (the words <c>stepup.for.&lt;purpose&gt;</c> or the page's own question). It counts only for a service that declares this very purpose, for a person's session, with the form token and the own origin; never for another purpose.
     /// </summary>
     public string? Confirms { get; init; }
@@ -50,12 +50,13 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
     }
 
     /// <summary>Opens a form and writes its hidden token. For a component that writes its own markup (a button of a row): it closes the form itself.</summary>
-    internal static void Begin(ref Html h, string action, string layout, string? id = null, bool get = false, bool dialog = false)
+    internal static void Begin(ref Html h, string action, string layout, string? id = null, bool get = false, bool dialog = false, bool newTab = false)
     {
         h.Open(Tag.Form); if (layout.Length > 0) h.Class(layout);
         if (id is not null) h.Set(Attr.Id, id);
         h.Set(Attr.Method, get ? "get" : "post"); h.Set(Attr.Action, action);
         if (dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
+        if (newTab) h.NewTab();
         if (!get && h.FormToken is { } token) Token(ref h, token);
     }
 
@@ -108,7 +109,6 @@ public sealed class FormControl : IComponent
     /// <param name="start">The value shown when nothing was entered yet.</param>
     public FormControl(string name, string labelKey, FormState state, ControlKind kind = ControlKind.Text, int maxLength = 0, string start = "")
     {
-        if (kind == ControlKind.Password && state.IsKept(name)) throw new InvalidOperationException($"The field '{name}' is a password and cannot be kept across a step-up (KeepOnStepUp).");
         _name = name;
         _labelKey = labelKey;
         _state = state;
@@ -196,14 +196,12 @@ public sealed class FormControl : IComponent
     /// <summary>The value is never written back into the page, even when the form is shown again (a password, a code: they must be typed anew).</summary>
     public FormControl NoEcho()
     {
-        if (_state.IsKept(_name)) throw new InvalidOperationException($"The field '{_name}' shows no value (NoEcho) and cannot be kept across a step-up (KeepOnStepUp).");
         _echo = false;
         return this;
     }
 
     public void Write(ref Html h)
     {
-        if (_state.IsKept(_name) && (_kind == ControlKind.Password || !_echo)) throw new InvalidOperationException($"The field '{_name}' cannot be kept across a step-up (KeepOnStepUp): it is a password or shows no value.");
         var error = _state.Error(_name);
         var value = _echo ? _state.ValueIn(h.FormId, _name, _start) : "";
         FieldFrame.Begin(ref h, error);
@@ -309,9 +307,11 @@ internal static class FieldFrame
 
 /// <summary>
 /// An option of a choice: the value that is posted and the key of its text. <paramref name="Text"/> is for a choice whose words are not a text of the base but of the app or of the data (the name of a role, written in the
-/// language of the page by the caller): it is written, encoded, in place of the key.
+/// language of the page by the caller): it is written, encoded, in place of the key. <paramref name="Sub"/>, <paramref name="Badge"/> and <paramref name="Group"/> are words of the data (written encoded) that only a
+/// <see cref="FormSelect"/> with <c>Dropdown</c> or <c>Search</c> shows: a second line under the label, a quiet tag at the right, and the header of the group the option stands in (options with the same group
+/// next to each other form one group).
 /// </summary>
-public readonly record struct Choice(string Value, string TextKey, string? IconName = null, string? Text = null);
+public readonly record struct Choice(string Value, string TextKey, string? IconName = null, string? Text = null, string? Sub = null, string? Badge = null, string? Group = null);
 
 /// <summary>
 /// A choice in the look of <c>.select</c> (FORM-01: label above, hint, error in words). It is a native <c>select</c>, so the browser's own list opens and it works without script. With
@@ -321,7 +321,7 @@ public readonly record struct Choice(string Value, string TextKey, string? IconN
 /// </summary>
 public sealed class FormSelect(string name, string labelKey, FormState state, Choice[] choices, string start = "") : IComponent
 {
-    private static readonly Attr DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataSearch = Attr.Data("search"), DataSearchLabel = Attr.Data("search-label"), DataNothing = Attr.Data("nothing");
+    private static readonly Attr DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataSearch = Attr.Data("search"), DataSearchLabel = Attr.Data("search-label"), DataNothing = Attr.Data("nothing"), DataSub = Attr.Data("sub"), DataBadge = Attr.Data("badge");
 
     private string? _hintKey;
     private (string Name, string Value)[]? _hintWords;
@@ -358,12 +358,22 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
         h.Open(Tag.Select); h.Class("select"u8); h.Set(Attr.Id, id); h.Set(Attr.NameOf, name);
         if (error is not null && state.ClaimFocus()) h.Flag(Attr.Autofocus);
         FieldFrame.Described(ref h, id, _hintKey, error);
+        string? group = null;
         foreach (var c in choices)
         {
+            if (c.Group != group)
+            {
+                if (group is not null) h.Close(Tag.Optgroup);
+                group = c.Group;
+                if (group is not null) { h.Open(Tag.Optgroup); h.Set(Attr.Label, group); }
+            }
             h.Open(Tag.Option); h.Set(Attr.Value, c.Value); if (c.Value == chosen) h.Flag(Attr.Selected);
+            if (c.Sub is not null) h.Set(DataSub, c.Sub);
+            if (c.Badge is not null) h.Set(DataBadge, c.Badge);
             if (c.Text is not null) h.Text(c.Text); else h.T(c.TextKey);
             h.Close(Tag.Option);
         }
+        if (group is not null) h.Close(Tag.Optgroup);
         h.Close(Tag.Select);
         if (scripted) h.Close(Tag.BDropdown);
         FieldFrame.End(ref h, id, _hintKey, error, _hintWords);
@@ -485,11 +495,13 @@ internal static class ButtonLook
         if (iconOnly) { h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey); }
     }
 
-    public static void Inside(ref Html h, string labelKey, string? icon, bool iconOnly, (string Name, string Value)[]? words = null)
+    public static void Inside(ref Html h, string labelKey, string? icon, bool iconOnly, (string Name, string Value)[]? words = null, bool slot = false)
     {
         if (icon is not null) Icon.Write(ref h, icon);
         if (iconOnly) return;
+        if (slot) { h.Open(Tag.Span); h.Class("act-label"u8); }
         if (words is null) h.T(labelKey); else h.T(labelKey, words);
+        if (slot) h.Close(Tag.Span);
     }
 }
 
@@ -520,9 +532,15 @@ public sealed class Button(string labelKey, ButtonKind kind) : IComponent
     public string? Name { get; init; }
     public string? Value { get; init; }
 
-    public void Write(ref Html h)
+    internal ButtonKind Kind => kind;
+    internal string LabelKey => labelKey;
+
+    public void Write(ref Html h) => WriteSlot(ref h, IconOnly, null);
+
+    /// <summary>The button as the top bar and the selection bar write it (<see cref="PageActions"/>): <paramref name="extra"/> is a class; with <paramref name="slot"/> the label stays in a span the stylesheet shows on a computer and hides on a phone (the label is still the button's name for a screen reader).</summary>
+    internal void WriteSlot(ref Html h, bool iconOnly, string? extra, bool slot = false)
     {
-        h.Open(Tag.Button); ButtonLook.Classes(ref h, kind, IconOnly, Wide);
+        h.Open(Tag.Button); ButtonLook.Classes(ref h, kind, iconOnly, Wide); if (extra is not null) h.Class(extra);
         h.Set(Attr.Type, "submit");
         if (FormId is not null) h.Set(Attr.FormId, FormId);
         if (FormAction is not null)
@@ -531,8 +549,8 @@ public sealed class Button(string labelKey, ButtonKind kind) : IComponent
             h.Set(Attr.FormAction, FormAction);
         }
         if (Name is not null) { h.Set(Attr.NameOf, Name); h.Set(Attr.Value, Value ?? ""); }
-        ButtonLook.Content(ref h, labelKey, IconName, IconOnly);
-        ButtonLook.Inside(ref h, labelKey, IconName, IconOnly, Words);
+        ButtonLook.Content(ref h, labelKey, IconName, iconOnly);
+        ButtonLook.Inside(ref h, labelKey, IconName, iconOnly, Words, slot);
         h.Close(Tag.Button);
     }
 }

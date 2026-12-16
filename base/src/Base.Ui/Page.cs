@@ -56,18 +56,6 @@ public sealed class PageAttribute : Attribute
     /// <summary>The query field that marks a visit as already bounced once.</summary>
     public const string BounceMark = "_bounced";
 
-    /// <summary>
-    /// The fields of this page's form that are kept when a post is answered with "confirm it is you first" and shown again when the person comes back (AUTH-15). Nothing is kept unless it is named here: the page says on purpose which fields are
-    /// plain text of the person's own (a name, a note, a host). A password, a control that shows no value (<c>NoEcho</c>) or a hidden field can never be named: the page fails when it is written. An entry that ends with <c>*</c> names every field that starts with it (<c>"want_hub_*"</c>), for fields that come from a list of the app.
-    /// </summary>
-    public string[] KeepOnStepUp { get; init; } = [];
-
-    /// <summary>
-    /// When a post of this page is answered with "confirm it is you first" (AUTH-15), the server keeps the whole post (its fields, secrets too, in its memory only, for this session, five minutes, once) and, after the proof, runs the page's <c>Post</c> again itself,
-    /// so one press is enough. On by default; a page whose <c>Post</c> reads from <see cref="PageContext.Request"/> something that only the original request had (a header, an upload) turns it off, and the person presses again as before.
-    /// </summary>
-    public bool ResumeOnStepUp { get; init; } = true;
-
     public PageAttribute(string route, string permission)
     {
         if (string.IsNullOrWhiteSpace(route) || route[0] != '/') throw new ArgumentException("A page route starts with a slash.", nameof(route));
@@ -112,16 +100,10 @@ public abstract class Page
     /// <summary>The entered values and the errors of a failed post, while <see cref="Define"/> runs (empty on a first visit). Give it to the fields.</summary>
     public FormState Form { get; private set; } = FormState.Empty;
 
-    /// <summary>The fields the page's attribute keeps across a step-up; set by the pipeline when the page is made.</summary>
-    internal IReadOnlySet<string>? KeepNames { get; set; }
+    internal void SetForm(FormState state) => Form = state;
 
-    internal void SetForm(FormState state) { Form = state; state.Keep = KeepNames; }
-
-    internal void Begin(IReadOnlySet<string>? keep)
-    {
-        KeepNames = keep;
-        if (keep is not null) SetForm(new FormState(null, null));
-    }
+    /// <summary>"Really?" over this page, set by the pipeline when a post reached a critical step that no press confirmed (<see cref="ReallyStep"/>); never set by a page.</summary>
+    internal IComponent? Really { get; set; }
 
     internal FormState PostedForm => Form;
 }
@@ -132,27 +114,16 @@ public sealed class PageContext
     private readonly RequestScope _scope;
     private readonly Microsoft.AspNetCore.Http.HttpRequest _request;
 
-    private readonly ResumedPost? _resumed;
-    private readonly Dictionary<string, Microsoft.Extensions.Primitives.StringValues>? _resumedQuery;
-    private readonly ResumeMemory? _memory;
     private readonly AppId? _app;
 
-    internal PageContext(RequestScope scope, Caller? caller, Microsoft.AspNetCore.Http.HttpRequest request, CancellationToken ct, ResumedPost? resumed = null, ResumeMemory? memory = null, AppId? app = null)
+    internal PageContext(RequestScope scope, Caller? caller, Microsoft.AspNetCore.Http.HttpRequest request, CancellationToken ct, AppId? app = null)
     {
         _app = app;
         _scope = scope;
         Caller = caller;
         _request = request;
         Ct = ct;
-        _resumed = resumed;
-        _resumedQuery = resumed is null ? null : Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(resumed.Query);
-        _memory = memory;
     }
-
-    /// <summary>
-    /// Whether this person's session still keeps the post that the resume id (<c>resume</c> of the confirm page's address) names; false for no id, a wrong one, one of another session, or an old one. Takes nothing and tells nothing else: the kept post is never readable.
-    /// </summary>
-    public bool ResumeKept(string? id) => Caller is { } c && _memory?.Exists(c.SessionId, id) == true;
 
     /// <summary>
     /// The token of the pending second step of a sign-in (the cookie the first step set, <see cref="PageResult.NextStep"/>), or null when the request has none. It only names a step, which the server looks up by its hash and checks (its address, its age, its tries);
@@ -181,25 +152,19 @@ public sealed class PageContext
 
     public string? Query(string name)
     {
-        // a post that is run again after a proof (AUTH-15) reads the address of the original post
-        if (_resumedQuery is not null) return _resumedQuery.TryGetValue(name, out var kept) ? kept.ToString() : null;
         return _request.Query.TryGetValue(name, out var v) ? v.ToString() : null;
     }
 
-    /// <summary>The person cancelled: drops the post this session keeps under the id (the confirm page's Cancel). Another session's id does nothing.</summary>
-    public void ResumeDrop(string? id) { if (Caller is { } c) _memory?.Drop(c.SessionId, id); }
-
-    /// <summary>A value of the query that was given exactly once; null when it is missing or given more than once (nobody may hide a second value behind the first). Reads the address of the original post when a post is run again after a proof (AUTH-15).</summary>
+    /// <summary>A value of the query that was given exactly once; null when it is missing or given more than once (nobody may hide a second value behind the first).</summary>
     public string? QueryOnce(string name)
     {
-        var values = _resumedQuery is not null ? (_resumedQuery.TryGetValue(name, out var kept) ? kept : default) : (_request.Query.TryGetValue(name, out var v) ? v : default);
+        var values = _request.Query.TryGetValue(name, out var v) ? v : default;
         return values.Count == 1 ? values[0] : null;
     }
 
     /// <summary>A value of the page's route (<c>/items/{id:guid}</c>), as text; null when the route has no such value.</summary>
     public string? Route(string name) =>
-        _resumed is not null ? (_resumed.Route.TryGetValue(name, out var kept) ? kept : null)
-        : _request.RouteValues.TryGetValue(name, out var v) ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : null;
+        _request.RouteValues.TryGetValue(name, out var v) ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : null;
 
     /// <summary>A route value that is an id; null when it is missing or not an id (a route written with <c>:guid</c> never lets one through).</summary>
     public Guid? RouteGuid(string name) => Guid.TryParse(Route(name), out var id) ? id : null;
@@ -213,12 +178,12 @@ public sealed class PageContext
     public bool? QueryFlag(string name) => Query(name) switch { "1" => true, "0" => false, _ => null };
 
     /// <summary>The path and the query of this request, where a form of the page returns to (the 0.x person menu came back to the same page too).</summary>
-    public string Here => RequestChecks.LocalOrNull(_resumed is not null ? _resumed.PathAndQuery : _request.Path.ToUriComponent() + _request.QueryString.ToUriComponent()) ?? "/";
+    public string Here => RequestChecks.LocalOrNull(_request.Path.ToUriComponent() + _request.QueryString.ToUriComponent()) ?? "/";
 
     public async ValueTask<Result<TOut>> Run<TIn, TOut>(Service<TIn, TOut> service, TIn input)
     {
         var result = await _scope.Run(service, input, Ct);
-        // a service with a step-up that the session has not confirmed: the pipeline, not the page, leads to the confirm page and back (AUTH-15), whatever the page does with the error
+        // a critical step that no press confirmed: the pipeline, not the page, answers with "Really?" on the same page (AUTH-15, decision 762), whatever the page does with the error
         if (!result.Ok && result.Error!.Code == StepUpRule.NeededCode) StepUp = result.Error;
         return result;
     }
@@ -232,7 +197,7 @@ public sealed class PageContext
         return Run(service, input);
     }
 
-    /// <summary>Set when a service refused the call because the session has no fresh proof (see <see cref="StepUpRule"/>); the answer is then a redirect to the confirm page.</summary>
+    /// <summary>Set when a service refused the call because no press confirmed it (see <see cref="StepUpRule"/>); the answer is then the same page with "Really?".</summary>
     internal Error? StepUp { get; private set; }
 
     /// <summary>The status of the page when it is shown (200 unless the page says otherwise: a link that leads nowhere is 404). Set by <see cref="Respond"/>.</summary>
@@ -266,6 +231,23 @@ public sealed class PageContext
     /// a step-up that the page also asks for wins, and the stream is closed.
     /// </summary>
     public void File(IFileAnswer answer) => (_files ??= []).Add(answer ?? throw new ArgumentNullException(nameof(answer)));
+
+    /// <summary>Set by <see cref="Away"/>: the answer is then a 302 to this address of another server and nothing is rendered.</summary>
+    public string? AwayTo { get; private set; }
+
+    /// <summary>
+    /// Whether an address may be sent to with <see cref="Away"/>: absolute, <c>https</c> (<c>http</c> for this machine), no user, no fragment, no backslash and no control character. The same rule as <see cref="PageResult.GoOn"/>.
+    /// </summary>
+    public static bool CanSendAway(string? url) =>
+        url is not null && Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback))
+        && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0 && url.All(c => c >= 0x20 && c != 0x7f && c != '\\' && c != '#');
+
+    /// <summary>
+    /// Does not show this page: the browser is sent on to another server with a 302 (decision 758: the silent sign-in through the hub, a GET that has no form to refuse). Only for an address the server made itself from its own settings (the hub's authorization address with
+    /// its state), never a value a request said; anything that fails <see cref="CanSendAway"/> is a mistake of the code that throws. A get only: a post answers with <see cref="PageResult.GoOn"/>.
+    /// </summary>
+    public void Away(string url) =>
+        AwayTo = CanSendAway(url) ? url : throw new ArgumentException("Going away takes an absolute https address (http for this machine), without user, fragment or backslash.", nameof(url));
 
     /// <summary>Set by <see cref="Redirect"/>: the answer is then a 303 to this path and nothing is rendered.</summary>
     public string? RedirectTo { get; private set; }

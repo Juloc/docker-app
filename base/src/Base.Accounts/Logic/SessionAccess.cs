@@ -30,7 +30,8 @@ public sealed class SessionAccess(SessionStore sessions, AuditStore audit) : ICa
                (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone_device'),
                (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'density'),
                (select count(*) from notifications n where n.user_id = u.id and n.read_at is null),
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'ai.tools')
+               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'ai.tools'),
+               s.oidc_hint is not null, u.entitlements::text, u.quotas::text
         from sessions s join users u on u.id = s.user_id
         where (s.hash = $1 or (s.prev_hash = $1 and s.prev_until > now())) and {SessionStore.Valid}
         """;
@@ -44,10 +45,10 @@ public sealed class SessionAccess(SessionStore sessions, AuditStore audit) : ICa
 
     private static (Caller Caller, bool Due, bool Stale) Read(NpgsqlDataReader r) =>
         (new Caller(r.GetGuid(1), r.GetString(2), r.GetString(3), r.TextOrNull(6) ?? Caller.DefaultLanguage, r.TextOrNull(7) ?? Caller.DefaultTheme, r.TextOrNull(8),
-            r.GetGuid(0), r.GetString(4), r.GetBoolean(5), r.IsDBNull(11) ? null : r.Time(11), r.TextOrNull(12) ?? Zones.Device, r.TextOrNull(13), Density: r.TextOrNull(14), Unread: (int)r.GetInt64(15)) { AiTools = r.TextOrNull(16) },
+            r.GetGuid(0), r.GetString(4), r.GetBoolean(5), r.IsDBNull(11) ? null : r.Time(11), r.TextOrNull(12) ?? Zones.Device, r.TextOrNull(13), Density: r.TextOrNull(14), Unread: (int)r.GetInt64(15)) { AiTools = r.TextOrNull(16), ViaOidc = r.GetBoolean(17), Entitlements = OidcClaims.ReadList(r.TextOrNull(18)), Quotas = OidcClaims.ReadMap(r.TextOrNull(19)) },
          r.GetBoolean(9), r.GetBoolean(10));
 
-    public async ValueTask<CallerRead> ReadAsync(SqlScope sql, string sessionToken, CancellationToken ct)
+    public async ValueTask<CallerRead> ReadAsync(SqlScope sql, string sessionToken, bool renew, CancellationToken ct)
     {
         if (sessionToken.Length > 100) return default;                       // as SessionStore.ResolveAsync: no cookie of ours is longer
         var rows = await sql.QueryAsync(CallerSql, Read, ct, SessionTokens.Hash(sessionToken));
@@ -56,16 +57,12 @@ public sealed class SessionAccess(SessionStore sessions, AuditStore audit) : ICa
         if (!due && !stale) return new CallerRead(caller, null);
 
         // rare: the cookie is due for renewal, or last_seen is old. The existing code does that on the write source (and sends the new value back);
-        // the statement above already said who it is, so only the side effect and the new cookie value are taken from it
-        var renewed = await sessions.ResolveAsync(sessionToken, rotate: true, ct);
+        // the statement above already said who it is, so only the side effect and the new cookie value are taken from it.
+        // The cookie is renewed only when this request may (renew: a top-level page load, decision 750): a request whose answer may not reach the browser (a stream, a frame, a fetch) leaves the cookie alone, so a lost answer signs nobody out
+        if (!renew && !stale) return new CallerRead(caller, null);           // due, but not on this request, and nothing to touch
+        var renewed = await sessions.ResolveAsync(sessionToken, rotate: renew, ct);
         return renewed is null ? default : new CallerRead(caller, renewed.NewToken);
     }
-
-    /// <summary>One statement: clears the proof of the session if there is one. The row lock makes the first of two simultaneous calls the one that gets it.</summary>
-    public async ValueTask<bool> SpendProofAsync(SqlTx tx, Caller caller, CancellationToken ct) =>
-        caller.Via == Via.Browser &&         // a token never confirms who a person is: it has no proof to spend
-        (caller.PressedFor is not null ||    // the button of this call's form was the confirmation (decision 465; only the request scope sets it, for the purpose of the service being called): used up by the call itself, nothing stands in the database
-         await tx.ExecAsync("update sessions set confirmed_at = null where id = $1 and confirmed_at is not null", ct, caller.SessionId) == 1);
 
     public async ValueTask RecordPressAsync(SqlTx? tx, Caller caller, string? ip, CancellationToken ct)
     {
@@ -78,5 +75,6 @@ public sealed class SessionAccess(SessionStore sessions, AuditStore audit) : ICa
     public async ValueTask<bool> HoldsAsync(SqlTx tx, Caller caller, CancellationToken ct) =>
         caller.Via == Via.Token ? await TokenCallerReader.HoldsAsync(tx, caller, ct)
         : caller.Via == Via.Hub ? await HubCallerReader.HoldsAsync(tx, caller, ct)
+        : caller.Via == Via.Platform ? true          // the system caller of the platform door (decision 782): it has no session; the door checked its key, and only the base's door makes it
         : caller.Via == Via.Browser && (await tx.QueryAsync(HoldsSql, static r => r.GetInt32(0), ct, caller.SessionId, caller.Role)).Count == 1;
 }

@@ -31,10 +31,13 @@ public sealed class PostButton(string action, string labelKey) : IComponent
     /// <summary>The purpose of the dangerous step this button posts to: the button is then the confirmation of that step (decision 465, <see cref="Form.Confirms"/>), so no page asks first. The button must name the action and the page show what it does.</summary>
     public string? Confirms { get; init; }
 
+    /// <summary>The answer opens in a new tab: the form gets <c>target="_blank"</c> and <c>rel="noopener noreferrer"</c> (the link of <see cref="ConfirmHref"/> too). For a post whose answer is another place (the preview of a page, a one-time link). Works without script.</summary>
+    public bool NewTab { get; init; }
+
     public void Write(ref Html h)
     {
-        if (ConfirmHref is not null) { Link(ref h, ConfirmHref, labelKey, Kind, Mini, IconName, IconOnly); return; }
-        Form.Begin(ref h, action, "");
+        if (ConfirmHref is not null) { Link(ref h, ConfirmHref, labelKey, Kind, Mini, IconName, IconOnly, NewTab); return; }
+        Form.Begin(ref h, action, "", newTab: NewTab);
         if (Confirms is { } purpose) Form.WriteConfirms(ref h, purpose);
         foreach (var f in Fields) Hidden(ref h, f.Name, f.Value);
         Button(ref h, labelKey, Kind, Mini, IconName, IconOnly, Name, Value);
@@ -94,9 +97,9 @@ public sealed class PostButton(string action, string labelKey) : IComponent
         h.Close(Tag.Button);
     }
 
-    private static void Link(ref Html h, string href, string labelKey, ButtonKind kind, bool mini, string? icon, bool iconOnly)
+    private static void Link(ref Html h, string href, string labelKey, ButtonKind kind, bool mini, string? icon, bool iconOnly, bool newTab)
     {
-        h.Open(Tag.A); ButtonLook.Classes(ref h, kind, iconOnly, false); if (mini) h.Class("sm"u8); h.Set(Attr.Href, href);
+        h.Open(Tag.A); ButtonLook.Classes(ref h, kind, iconOnly, false); if (mini) h.Class("sm"u8); h.Set(Attr.Href, href); if (newTab) h.NewTab();
         ButtonLook.Content(ref h, labelKey, icon, iconOnly);
         ButtonLook.Inside(ref h, labelKey, icon, iconOnly);
         h.Close(Tag.A);

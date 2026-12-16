@@ -32,6 +32,8 @@ public static class GoOn
             .Append("<!doctype html><html lang=\"").Append(set.Language).Append("\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"color-scheme\" content=\"light dark\">")
             .Append("<meta http-equiv=\"refresh\" content=\"0;url=").Append(href).Append("\"><title>").Append(Encoding.UTF8.GetString(set.Get("goon.title"))).Append("</title></head><body><p><a href=\"").Append(href).Append("\">")
             .Append(Encoding.UTF8.GetString(set.Get("goon.go"))).Append("</a></p></body></html>").ToString();
+        // a hub's page on the way of a popup that an app in a cross-site frame opened keeps the opener (decision 759, BaseAppOptions.OpenerPaths): only for a target that is a local path on one of the paths the app named
+        if (Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<OpenerPaths>(ctx.RequestServices) is { } opener && opener.Matches(url)) SecurityHeaders.KeepOpener(ctx);
         ctx.Response.StatusCode = StatusCodes.Status200OK;
         ctx.Response.ContentType = "text/html; charset=utf-8";
         ctx.Response.Headers.CacheControl = "no-store";

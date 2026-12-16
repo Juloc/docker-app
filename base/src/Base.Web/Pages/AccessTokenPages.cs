@@ -64,8 +64,7 @@ internal sealed class AccessTokensPage(ListAccessTokens list, BaseAppOptions opt
 }
 
 /// <summary>
-/// Makes a token: a name, how long it lives, whether it is read only (ticked at first: the least a token can do) and, for an administrator, the person it is for. The post makes it, asks the person to confirm who they are first (AUTH-15, the proof is used up
-/// and the post is run again after it, so Make is pressed once) and answers with the page that shows the token ONCE: it is the answer to the post, never the answer to a visit and never after a redirect, so nothing keeps it and a reload asks to send the form again,
+/// Makes a token: a name, how long it lives, whether it is read only (ticked at first: the least a token can do) and, for an administrator, the person it is for. The post makes it (AUTH-15: the button of the form is the press that confirms it, decision 465, so Make is pressed once; nobody is asked to sign in again, decision 762) and answers with the page that shows the token ONCE: it is the answer to the post, never the answer to a visit and never after a redirect, so nothing keeps it and a reload asks to send the form again,
 /// which makes another token.
 /// </summary>
 [Page(AccessTokensPage.Address + "/new", BasePermissions.Settings, MaxBody = 4096)]

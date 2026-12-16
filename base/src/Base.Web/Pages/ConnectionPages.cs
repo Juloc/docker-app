@@ -11,7 +11,7 @@ namespace Base.Web.Pages;
 /// The connections page (0.x: <c>hubCard()</c> and <c>connectionsCard()</c> of <c>ui/hub.js</c>, in their words and order), for whoever holds <see cref="BasePermissions.Settings"/> (the role admin always). Three cards, each a plain form to this page:
 /// the hub for signing in (address, client id, secret, the switch, what to enter at the hub), the hub for the AI (public address, optional inner address, the app key) and the level of the AI (model, effort, the cap, the pseudonym switch). Which button was
 /// pressed is the field <c>do</c>: every button carries its own value, the first button of a form (Save) is what Enter presses, and no form has a second <c>do</c> of its own. Nothing needs script: "Check connection" is a post that shows its result on the page. The secret and the key are stored encrypted, never written into a page again (the field is empty and says "a secret is stored"), and
-/// saving one is a step with a step-up (AUTH-15): without a fresh proof the post leads to the confirm page and back, and the page says so above, so the person confirms before typing. A wrong address stands at its field in words. The checks call another
+/// saving one is a step with a step-up (AUTH-15): a post that no press confirmed shows the same page with "Really?" over it, and its button saves at once (decision 762). A wrong address stands at its field in words. The checks call another
 /// server, which the services mark as exempt from the time budget; the page itself reads one service.
 /// </summary>
 // Budget: saving a connection checks it against the other server and writes through its own connection (5 trips), PERF-02.
@@ -75,7 +75,7 @@ internal sealed class ConnectionsPage(ReadConnections read, SaveHubSettings save
         if (!saved.Ok) return Again(saved.Error!, names);
         if (secret.Length > 0)
         {
-            // a secret needs a fresh proof: without one nothing of it is stored and the pipeline leads to the confirm page (what was saved above stays, and the switch waits for the secret)
+            // a secret is a critical step: without a press nothing of it is stored and the pipeline shows "Really?" on this page (what was saved above stays, and the switch waits for the secret)
             var stored = await c.Run(setSecret, secret);
             if (!stored.Ok) return Again(stored.Error!, names);
         }

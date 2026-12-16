@@ -48,3 +48,26 @@ public sealed class FinishAuthenticator(AccountService accounts) : Service<Finis
     protected override async ValueTask<Result<string[]>> Run(Call<FinishAuthenticatorInput> c) =>
         await accounts.FinishTotpChangeAsync(CallerIdentity.Of(c), c.In.Code, c.Client.Address, c.Ct);
 }
+
+/// <summary>
+/// Takes the authenticator away, with the current password (<c>BaseAppOptions.SecondFactor</c>, decision 769, AUTH-06, AUTH-10): only an app that signs in with a password alone allows it, any other answers "totp.required" and the last factor stays. The recovery codes go,
+/// the other devices are signed out and the remembered devices forgotten. Execute: the current password is checked here (AUTH-01).
+/// </summary>
+[NoTool("a service of the accounts is never a tool (TOOL-04)")]
+public sealed class RemoveAuthenticator(AccountService accounts) : Service<BeginAuthenticatorInput, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { Danger = Danger.Dangerous };
+
+    protected override Error? Validate(BeginAuthenticatorInput input)
+    {
+        var v = new Validator();
+        DoorInput.Password(v, "current", input.Current);
+        return v.Error;
+    }
+
+    protected override async ValueTask<Result<None>> Run(Call<BeginAuthenticatorInput> c)
+    {
+        var done = await accounts.RemoveTotpAsync(CallerIdentity.Of(c), c.In.Current, c.Client.Address, c.Ct);
+        return done.Ok ? new None() : done.Error!;
+    }
+}

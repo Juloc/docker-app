@@ -1,6 +1,7 @@
 // <b-dropdown>: the dropdown with search of 0.x over a real <select> (CODE-06). The select stays the value of the form and is changed by this script (and fires input and change), so the page
 // works without it. A button in the look of a field covers the select; its list is a sheet from below on a phone and hangs at the button on a wide screen. Keyboard: arrows, Page keys, Home and End,
-// Enter, Escape, type-ahead; the list has the roles listbox and option. The words (search, nothing found) come from data- attributes written by the server.
+// Enter, Escape, type-ahead; the list has the roles listbox, group and option. An option may carry data-sub (a second line) and data-badge (a quiet tag); an optgroup becomes a group with a header
+// that is no entry (the keys skip it, search hides it when nothing of the group is left). The words (search, nothing found) come from data- attributes written by the server.
 import { h, icon, nextId, word } from './dom.js';
 
 const fold = (text) => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -47,9 +48,14 @@ class BDropdown extends HTMLElement {
 
   #options() { return [...this.#select.options].filter((o) => !o.disabled); }
 
+  #sub(option) { return option.dataset.sub || ''; }
+
   #paint() {
     const chosen = this.#select.selectedOptions[0];
-    this.#valueEl.textContent = chosen ? chosen.textContent : '';
+    const sub = chosen ? this.#sub(chosen) : '';
+    this.#valueEl.replaceChildren(chosen ? chosen.textContent : '');
+    if (sub) this.#valueEl.append(h('span', { class: 'dd-sub', text: sub }));
+    this.#valueEl.classList.toggle('two', !!sub);
     this.#valueEl.classList.toggle('none', !chosen);
   }
 
@@ -65,7 +71,8 @@ class BDropdown extends HTMLElement {
 
   #filter() {
     const q = this.#ui.search ? fold(this.#ui.search.value.trim()) : '';
-    for (const i of this.#items) i.el.hidden = !!q && !fold(i.label).includes(q);
+    for (const i of this.#items) i.el.hidden = !!q && !fold(i.label + ' ' + i.sub).includes(q);
+    for (const g of this.#ui.groups) g.el.hidden = g.items.every((i) => i.el.hidden);
     const shown = this.#visible();
     this.#ui.none.hidden = shown.length > 0;
     this.#setActive(shown.find((i) => i.value === this.#select.value && !q) || shown[0] || null);
@@ -158,14 +165,29 @@ class BDropdown extends HTMLElement {
     const searchEl = this.#useSearch
       ? h('input', { type: 'text', role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'true', 'aria-controls': listId, 'aria-label': word(this, 'searchLabel'), placeholder: word(this, 'searchLabel'), autocomplete: 'off', spellcheck: 'false' })
       : null;
+    const made = new Map();
     this.#items = this.#options().map((option, n) => {
-      const selected = option.value === this.#select.value;
-      const el = h('div', { class: 'dd-option', role: 'option', id: `${id}-o${n}`, 'aria-selected': String(selected) },
-        h('span', { class: 'dd-label', text: option.textContent }), selected ? icon(this, 'check') : null);
-      return { value: option.value, label: option.textContent, el };
+      const selected = option.value === this.#select.value, sub = this.#sub(option), badge = option.dataset.badge || '';
+      const el = h('div', { class: 'dd-option' + (sub ? ' two' : ''), role: 'option', id: `${id}-o${n}`, 'aria-selected': String(selected) },
+        h('span', { class: 'dd-text' }, h('span', { class: 'dd-label', text: option.textContent }), sub ? h('span', { class: 'dd-sub', text: sub }) : null),
+        badge ? h('span', { class: 'badge dd-badge', text: badge }) : null, selected ? icon(this, 'check') : null);
+      const item = { value: option.value, label: option.textContent, sub, el };
+      made.set(option, item);
+      return item;
     });
+    // the children of the list: options, and an optgroup as a group with its header (the header is no entry, so the keys never reach it)
+    const groups = [], children = [];
+    for (const child of this.#select.children) {
+      if (child.tagName === 'OPTGROUP') {
+        const items = [...child.children].map((o) => made.get(o)).filter(Boolean);
+        if (!items.length) continue;
+        const name = child.label || '';
+        const el = h('div', { class: 'dd-group', role: 'group', 'aria-label': name }, h('div', { class: 'dd-head', 'aria-hidden': 'true', text: name }), items.map((i) => i.el));
+        groups.push({ el, items }); children.push(el);
+      } else if (made.has(child)) children.push(made.get(child).el);
+    }
     const none = h('div', { class: 'dd-none', text: word(this, 'nothing'), hidden: true });
-    const optionsEl = h('div', { class: 'dd-options', role: 'listbox', id: listId, 'aria-label': label }, this.#items.map((i) => i.el), none);
+    const optionsEl = h('div', { class: 'dd-options', role: 'listbox', id: listId, 'aria-label': label }, children, none);
     const list = h('div', { class: 'dd-list' }, phone ? h('div', { class: 'dd-title', text: label }) : null,
       searchEl ? h('div', { class: 'dd-search' }, icon(this, 'search'), searchEl) : null, optionsEl);
     const scrim = phone ? h('div', { class: 'dd-scrim' }) : null;
@@ -183,13 +205,15 @@ class BDropdown extends HTMLElement {
       removeEventListener('resize', reposition); removeEventListener('scroll', reposition, true);
       if (window.visualViewport) window.visualViewport.removeEventListener('resize', reposition);
     };
-    this.#ui = { list, scrim, search: searchEl, none, off };
+    this.#ui = { list, scrim, search: searchEl, none, groups, off };
     if (searchEl) { searchEl.addEventListener('keydown', (e) => this.#onKey(e)); searchEl.addEventListener('input', () => this.#filter()); }
     document.body.append(...(scrim ? [scrim] : []), list);
     this.classList.add('open');
     this.#button.setAttribute('aria-expanded', 'true');
     this.#place();
-    if (searchEl) { searchEl.focus(); if (first) searchEl.value = first; }
+    // on a phone the search field waits for a tap: focused at once, the keyboard opened over half the sheet and hid the list (seen live, 15 Dec 2026, decision 765);
+    // a key typed on the button (a hardware keyboard) still goes to the search
+    if (searchEl && (!phone || first)) { searchEl.focus(); if (first) searchEl.value = first; }
     this.#filter();
     if (first && !searchEl) this.#jump(first);
   }

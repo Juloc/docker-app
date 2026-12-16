@@ -52,7 +52,7 @@ internal static class OutsideDoors
         var scope = ctx.RequestServices.GetRequiredService<RequestScope>();
         scope.Enter();
         scope.SetClient(ctx.RequestServices.GetRequiredService<IClientReader>().Read(ctx));
-        var caller = await scope.ResolveCallerAsync(request.Cookies[Cookies.SessionName(ctx.RequestServices.GetRequiredService<AppId>(), request.IsHttps)], ctx.RequestAborted);
+        var caller = await scope.ResolveCallerAsync(Cookies.ReadSession(ctx.RequestServices.GetRequiredService<AppId>(), request).Value, ctx.RequestAborted);
         if (caller is null) { await ctx.RequestServices.GetRequiredService<ErrorPages>().WriteAsync(ctx, Error.Unauthorized()); return Results.Empty; }
         // SEC-04 (c): the session's token in the form; and the permission the provider names (what is connected may send the person's data out)
         if (!RequestChecks.TokenEquals(HubDoors.OneOf(form, RequestChecks.TokenField), caller.FormToken) || !scope.Allows(p.Permission)) { await HubDoors.Refuse(ctx, caller); return Results.Empty; }

@@ -16,7 +16,7 @@ public sealed class BeginPasskeyLogin(PasskeyService passkeys) : Service<None, P
     protected override async ValueTask<Result<PasskeyOptions>> Run(Call<None> c) => await passkeys.BeginLoginAsync(c.Client.Address, c.Ct);
 }
 
-/// <summary>Checks the answer of the browser and signs the person in: the session has the strength <c>passkey</c> and a proof for the window of AUTH-15. Every failure is the same error.</summary>
+/// <summary>Checks the answer of the browser and signs the person in: the session has the strength <c>passkey</c>. Every failure is the same error.</summary>
 [NoTool("a service of the accounts is never a tool (TOOL-04)")]
 public sealed class FinishPasskeyLogin(PasskeyService passkeys) : Service<PasskeyAnswer, SignedIn>
 {
@@ -26,18 +26,18 @@ public sealed class FinishPasskeyLogin(PasskeyService passkeys) : Service<Passke
 }
 
 /// <summary>
-/// The options for a new passkey. Adding one needs a fresh proof (AUTH-15, purpose <c>passkey.add</c>): a stolen cookie alone must not leave a way in that survives a new password. The answer is bound to the session that asked
-/// (<see cref="FinishPasskeyRegistration"/>), so it needs no proof of its own.
+/// The options for a new passkey. Adding one is a plain press of the "Add" button (AUTH-17, decision 762): nobody is asked to sign in again. The answer is bound to the session that asked
+/// (<see cref="FinishPasskeyRegistration"/>).
 /// </summary>
 [NoTool("a service of the accounts is never a tool (TOOL-04)")]
 public sealed class BeginPasskeyRegistration(PasskeyService passkeys) : Service<None, PasskeyOptions>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = "passkey.add" };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<PasskeyOptions>> Run(Call<None> c) => await passkeys.BeginRegistrationAsync(CallerIdentity.Of(c), c.Client.Address, c.Ct);
 }
 
-/// <summary>Checks the answer and stores the new passkey under the name the person gave. The challenge is the one of this session, made after the proof, and works once.</summary>
+/// <summary>Checks the answer and stores the new passkey under the name the person gave. The challenge is the one of this session and works once.</summary>
 [NoTool("a service of the accounts is never a tool (TOOL-04)")]
 public sealed class FinishPasskeyRegistration(PasskeyService passkeys) : Service<PasskeyAnswer, PasskeyAdded>
 {
@@ -73,11 +73,11 @@ public sealed class RenamePasskey(PasskeyService passkeys) : Service<PasskeyRena
         await passkeys.RenameAsync(CallerIdentity.Of(c), c.In.Id, c.In.Name, c.Ct) is { Ok: false } failed ? failed.Error! : new None();
 }
 
-/// <summary>Removes a passkey of the person, after a fresh proof (AUTH-15, purpose <c>passkey.remove</c>); the other sessions that began with a passkey end (AUTH-17).</summary>
+/// <summary>Removes a passkey of the person, by the press of the button of its question page (AUTH-17, decision 762); the other sessions that began with a passkey end (AUTH-17).</summary>
 [NoTool("a service of the accounts is never a tool (TOOL-04)")]
 public sealed class RemovePasskey(PasskeyService passkeys) : Service<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = "passkey.remove", Danger = Danger.Critical };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { Danger = Danger.Critical };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
         await passkeys.RemoveAsync(CallerIdentity.Of(c), c.In, c.Client.Address, c.Ct) is { Ok: false } failed ? failed.Error! : new None();

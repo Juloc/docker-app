@@ -49,8 +49,7 @@ internal sealed class ConnectedAppsPage(ListConnectedApps list) : Page
 }
 
 /// <summary>
-/// The question before a key is taken back (DIALOG-01): the app stops at once, and its entry stays in the list as taken back; connecting again revives it. A dangerous step (AUTH-15): the proof is asked for at the post, the pipeline leads to the confirm page and
-/// back here, and the call uses it up. An app that is not there (or whose key is gone) is a 404.
+/// The question before a key is taken back (DIALOG-01): the app stops at once, and its entry stays in the list as taken back; connecting again revives it. A dangerous step (AUTH-15): the button of this question is the press that confirms it (decision 465), and it serves this one call. An app that is not there (or whose key is gone) is a 404.
 /// </summary>
 [Page(ConnectedAppsPage.Address + "/{id:guid}/revoke", BasePermissions.Settings, MaxBody = 4096)]
 internal sealed class ConnectedAppRevokePage(ListConnectedApps list, RevokeConnectedApp revoke) : Page

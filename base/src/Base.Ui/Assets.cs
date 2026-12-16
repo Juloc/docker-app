@@ -36,6 +36,7 @@ public sealed class Assets
     public Assets(Assembly[] assemblies, IReadOnlyDictionary<string, byte[]>? generated)
     {
         var raw = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+        var owner = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var assembly in assemblies)
             foreach (var resource in assembly.GetManifestResourceNames())
             {
@@ -47,7 +48,8 @@ public sealed class Assets
                 using var ms = new MemoryStream();
                 stream.CopyTo(ms);
                 CheckVendored(path, ms.Length);
-                if (!raw.TryAdd(path, ms.ToArray())) throw new InvalidOperationException($"The file '{path}' exists twice.");
+                if (!raw.TryAdd(path, ms.ToArray())) throw new InvalidOperationException($"The file '{path}' exists twice: in {owner[path]} and in {assembly.GetName().Name}. Rename one.");
+                owner[path] = assembly.GetName().Name!;
             }
 
         if (generated is not null)

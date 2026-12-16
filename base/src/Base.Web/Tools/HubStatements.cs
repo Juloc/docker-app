@@ -60,7 +60,7 @@ internal readonly record struct StatementEntry(HubStatement? Statement, Connecte
 /// 2 and 3: <see cref="HubTokens.ValidateStatementAsync"/> against the hub this app is connected to (it must be connected and switched on: no hub, no statement) and the audience, which is the address of THIS app the grant named when the key's app connected (<see cref="ConnectedApp.BaseUrl"/>, the <c>iss</c> of connect), never what the request says it was sent to (a Host header is written by whoever reaches the app, decision 352; a connected app without one cannot use a statement: <c>audience</c>). 4: the hub's <c>azp</c> is the id the connected app gave when it connected
 /// (<see cref="ConnectedApp.ClientId"/>, the <c>client_id</c> of the connect request; a connected app that gave none can never use a statement), compared in constant time. The checks that need the request (the tool, the arguments, the single use, the person) come after the body is read, in the door.
 /// </summary>
-internal sealed class HubStatementReader(ConnectedApps connected, HubSettingsStore settings, HubDirectory directory, HubTokens tokens, AppId thisApp)
+internal sealed class HubStatementReader(ConnectedApps connected, HubSettingsStore settings, HubDirectory directory, HubTokens tokens, AppId thisApp, PasskeySite site, LoginLimiter limiter, TimeProvider clock)
 {
     /// <summary>The <see cref="StatementEntry.Failure"/> that says the key was wrong, not the statement.</summary>
     public const string KeyWord = "key";
@@ -77,6 +77,50 @@ internal sealed class HubStatementReader(ConnectedApps connected, HubSettingsSto
         if (read.Statement is not { } st) return new(null, app, read.Reason ?? "signature");
         if (app.ClientId is null || !Same(app.ClientId, st.Azp)) return new(null, app, "azp");
         return new(st, app, null);
+    }
+
+    /// <summary>
+    /// The statement alone, no connect key (decision of 14 Dec, the owner's one-click order): the hub signs only for the key of its own AI app and this app already trusts the hub for sign-in, so the same checks as above pass without a key's app to compare with:
+    /// the hub this app is linked to and switched on (<c>no_hub</c>), its keys (<see cref="HubTokens.ValidateStatementAsync"/>: type, signature, <c>iss</c>, <c>aud</c>, <c>exp</c>, <c>iat</c>, the claims, the chat), and the audience is the address of THIS app that the
+    /// installation holds (<see cref="PasskeySite"/>, <c>site.address</c>, which the install link sets to the origin the hub signs for), never the request's Host; an app with no such address cannot use a statement alone (<c>audience</c>). The <c>azp</c> must be the id the hub publishes for its AI app (<c>julos_ai_azp</c> of its description); without one there is no statement alone. The tool, the arguments and the single use are the door's, as always. <see cref="StatementEntry.App"/> stays null: <see cref="HubCallerReader.HubAiApp"/> stands in for it.
+    /// </summary>
+    public async Task<StatementEntry> ReadAloneAsync(string statement, string client, CancellationToken ct)
+    {
+        // what anybody can send costs next to nothing first: the failures of an address are counted and a locked address is told to wait, BEFORE the hub is asked for anything or a signature is checked
+        var key = LimitKey(client);
+        if (limiter.Wait(key) > TimeSpan.Zero) return new(null, null, LockedWord);
+        if (!HubTokens.CheapShapeOk(statement)) return Fail(key, "malformed");
+        if (settings.ActiveOrigin is not { } hub) return Fail(key, "no_hub");
+        if (site.Where?.Origin is not { Length: > 0 } audience) return Fail(key, "audience");
+        var meta = await directory.DiscoverAsync(hub, ct, rememberFailure: true);
+        if (!meta.Ok) return Fail(key, "hub_unreachable");
+        // the statement must be for the hub's AI app: the hub publishes its id (julos_ai_azp); a hub that does not, or another id, is no statement for this door
+        if (meta.Value.AiAzp is not { } wantAzp) return Fail(key, "azp_unknown");
+        var read = await tokens.ValidateStatementAsync(statement, meta.Value, audience, thisApp.Value, ct);
+        if (read.Statement is not { } st) return Fail(key, read.Reason ?? "signature");
+        if (!Same(wantAzp, st.Azp)) return Fail(key, "azp");
+        return new(st, null, null);
+    }
+
+    /// <summary>The <see cref="StatementEntry.Failure"/> of an address that failed too often: the door answers 429 (<see cref="WaitSeconds"/>).</summary>
+    public const string LockedWord = "locked";
+
+    private static string LimitKey(string client) => "ip:statement:" + client;
+
+    private StatementEntry Fail(string key, string word) { limiter.Fail(key); return new(null, null, word); }
+
+    public int WaitSeconds(string client) => Math.Max(1, (int)Math.Ceiling(limiter.Wait(LimitKey(client)).TotalSeconds));
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> _logged = new();
+
+    /// <summary>True at most once a minute per address: a refused statement without a key is logged then, so a flood cannot fill the log.</summary>
+    public bool LogDue(string client)
+    {
+        var now = clock.GetUtcNow();
+        if (_logged.Count > 5000) foreach (var (k, v) in _logged) if (now - v > TimeSpan.FromMinutes(1)) _logged.TryRemove(k, out _);
+        if (_logged.TryGetValue(client, out var last) && now - last < TimeSpan.FromMinutes(1)) return false;
+        _logged[client] = now;
+        return true;
     }
 
     private static bool Same(string a, string b) => CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(a), Encoding.UTF8.GetBytes(b));

@@ -187,7 +187,7 @@ var skippedBehaviours = new List<string>();
         var at = $"{r.Page} @{r.Name}{(r.Script ? "" : " without script")}";
         void Fault(string what) => faults.Add((r.Page, $"{at}: {what}"));
         if (r.Failed) Fault($"did not open ({r.Note})");
-        if (r.Wide) Fault($"the page is {r.ScrollWidth} px wide in a window of {r.Width} px (MOBILE-02)");
+        if (r.Wide) Fault($"the page is {r.ScrollWidth} px wide in a window of {r.Width} px (MOBILE-02){(r.WideBy.Length > 0 ? "; furthest part: " + r.WideBy : "")}");
         if (r.Tables > 0) Fault("a table is wider than the window and no wrapper of its own holds it (MOBILE-02)");
         if (r.Script && r.Shift > ShiftLimit) Fault($"the layout jumped while loading (shift {r.Shift:0.000}, limit {ShiftLimit:0.00}; SHELL-02)");
         if (!r.Script && !r.Failed && !r.HasContent) Fault("the page shows nothing without script (PAGE-01)");
@@ -198,6 +198,8 @@ var skippedBehaviours = new List<string>();
         foreach (var form in r.FormsWithoutSubmit.Distinct()) Fault($"the form '{form}' has no way to be sent without script (PAGE-01)");
         if (r.FillCards > 1) Fault($"{r.FillCards} cards have the accent fill, at most one per page (decision 387)");
         foreach (var x in r.Sticking.Distinct()) Fault($"sticks out: {x} px (UI-06)");
+        foreach (var x in r.TextButtons.Distinct()) Fault($"look: button {x} (report only)");
+        foreach (var x in r.Clipped.Distinct()) Fault($"look: {x} px (cut or drawn over a corner; report only)");
         foreach (var x in r.Touching.Distinct()) Fault($"{x} (KIT-06)");
         if (r.BadRows.Count > 0) Fault($"{r.BadRows.Count} explorer row(s) are {string.Join("/", r.BadRows.Distinct().Order())} px high, not 32 to 36 (UI-17)");
         foreach (var b in r.ButtonsWithoutIcon.Distinct()) Fault($"the button '{b}' in an action row has no icon at its start (KIT-03)");
@@ -404,6 +406,66 @@ var skippedBehaviours = new List<string>();
                     const x = reach(e);
                     if (x) { outside.push(x); if (outside.length >= 6) break; }
                   }
+                  // which part makes a page wider than its window: the visible part that reaches furthest to the right (not in a scroller, not fixed), named so the fault can be found
+                  let wideBy = '';
+                  if (Math.max(d.scrollWidth, document.body ? document.body.scrollWidth : 0) > w + 1) {
+                    let best = w + 1;
+                    for (const e of document.body.querySelectorAll('*')) {
+                      if (e.closest('svg, template, [hidden], .sr-only, [popover]:not(:popover-open)') && e.tagName.toLowerCase() !== 'svg') continue;
+                      const q = e.getBoundingClientRect(); if (q.width === 0 || q.right <= best) continue;
+                      let clip = false; for (let p = e; p && p !== document.body; p = p.parentElement) { const ps = getComputedStyle(p); if (p !== e && (ps.overflowX !== 'visible')) { clip = true; break; } if (ps.position === 'fixed' || ps.display === 'none') { clip = true; break; } }
+                      if (!clip) { best = q.right; wideBy = nameOf(e) + (e.getAttribute('aria-label') ? ' "' + e.getAttribute('aria-label') + '"' : '') + ' in ' + nameOf(e.parentElement) + ' ends at ' + Math.round(q.right) + ' (width ' + Math.round(q.width) + ')'; }
+                    }
+                  }
+                  // look check (owner's direction of 14 Dec): every button, chip, nav item and icon stays inside its nearest clipping parent (overflow hidden, clip, auto or scroll: on the clipped axis) and inside its nearest rounded parent;
+                  // a part that sticks out is cut or drawn over a corner. Reported, never blocking (C-10).
+                  const clipped = [];
+                  const controls = 'button, a.btn, .btn, .chip, .tab, .nav-item, .capsule-item, .tabbar-item, [role="tab"], .person-button, .icon, svg.ic';
+                  for (const e of document.body.querySelectorAll(controls)) {
+                    if (clipped.length >= 8) break;
+                    if (e.closest('template, dialog:not([open]), [hidden], [inert], .sr-only, svg svg, [popover], details:not([open]) > :not(summary), .menu, .dd-list, .toast, .sheet') || (e.tagName.toLowerCase() !== 'svg' && e.closest('svg'))) continue;
+                    const q = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+                    if (q.width === 0 || q.height === 0 || cs.visibility === 'hidden' || cs.display === 'none' || cs.opacity === '0' || cs.position === 'fixed') continue;
+                    let found = null;
+                    for (let p = e.parentElement; p && p !== document.body && p !== d && !found; p = p.parentElement) {
+                      const ps = getComputedStyle(p);
+                      if (ps.display === 'contents') continue;
+                      if (ps.position === 'fixed' && p.matches(':popover-open')) break;
+                      const b = p.getBoundingClientRect();
+                      if (b.width === 0 || b.height === 0) continue;
+                      const clipX = ps.overflowX === 'hidden' || ps.overflowX === 'clip', clipY = ps.overflowY === 'hidden' || ps.overflowY === 'clip';
+                      const scrollX = ps.overflowX === 'auto' || ps.overflowX === 'scroll';
+                      const rounded = parseFloat(ps.borderTopLeftRadius) >= 8 && isBox(ps);
+                      const mx = Math.max(q.right - b.right, b.left - q.left), my = Math.max(q.bottom - b.bottom, b.top - q.top);
+                      const out = Math.max(clipX ? mx : 0, clipY || scrollX ? my : 0, rounded ? Math.max(mx, my) : 0);
+                      if (out > 1.5) found = nameOf(e) + ' out of ' + nameOf(p) + (clipX || clipY || scrollX ? ' (clips)' : ' (rounded)') + ' by ' + Math.round(out);
+                      if (clipX || clipY || scrollX) break;
+                    }
+                    if (found) clipped.push(found);
+                  }
+                  // look check, buttons with a text: the text stays on ONE line and the icon sits on the line of the text (a grid made the icon stand above the text once). Reported, never blocking.
+                  const textBtn = [];
+                  for (const e of document.body.querySelectorAll('button, a.btn, .btn, .chip')) {
+                    if (textBtn.length >= 8) break;
+                    if (e.closest('template, dialog:not([open]), [hidden], [inert], .sr-only, [popover], details:not([open]) > :not(summary), .menu, .tab, .pill, .nav-item')) continue;
+                    const q = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+                    if (q.width === 0 || q.height === 0 || cs.visibility === 'hidden' || cs.display === 'none' || cs.position === 'fixed') continue;
+                    const rects = []; const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+                    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+                      if (!n.textContent.trim() || n.parentElement.closest('.sr-only, [hidden]')) continue;
+                      const pcs = getComputedStyle(n.parentElement); if (pcs.position === 'absolute' && n.parentElement.getBoundingClientRect().width <= 1) continue;
+                      const rg = document.createRange(); rg.selectNodeContents(n); for (const r of rg.getClientRects()) if (r.width > 1 && r.height > 1) rects.push(r);
+                    }
+                    if (rects.length === 0) continue;
+                    const lines = new Set(rects.map((r) => Math.round((r.top + r.bottom) / 2 / 4)));
+                    const lineH = Math.max(...rects.map((r) => r.height));
+                    const ic = [...e.children].find((c) => c.matches('svg, .icon'));
+                    let why = '';
+                    if (lines.size > 1) why = 'its text wraps to ' + lines.size + ' lines';
+                    else if (q.height > lineH * 3 + 8) why = 'it is ' + Math.round(q.height) + ' px high for a line of ' + Math.round(lineH);
+                    else if (ic) { const ir = ic.getBoundingClientRect(); const tr = rects[0]; if (ir.width > 0 && Math.abs((ir.top + ir.bottom) / 2 - (tr.top + tr.bottom) / 2) > 4) why = 'its icon is not on the line of its text'; }
+                    if (why) textBtn.push(nameOf(e) + ' "' + e.textContent.trim().replace(/\s+/g, ' ').slice(0, 24) + '": ' + why);
+                  }
                   // KIT-06: a tag, chip, badge or pill keeps at least 3 px (a word space is 3.3 to 4.8 px at 13 to 16 px fonts; a glued one is 0 to 1 px) to the text or part next to it on its line; the kit parts write a gap themselves, so a glued one is a part that forgot it
                   const touching = [];
                   const gapOf = (a, b) => (a.right <= b.left ? b.left - a.right : b.right <= a.left ? a.left - b.right : -1);
@@ -440,7 +502,7 @@ var skippedBehaviours = new List<string>();
                     pending: parts.filter((e) => e.dataset.state !== 'done' && e.dataset.state !== 'failed').length, failed: parts.filter((e) => e.dataset.state === 'failed').length,
                     noLink: parts.filter((e) => { const a = e.querySelector('a.deferred-link'); if (!a) return true; const b = a.getBoundingClientRect(); return b.width === 0 || b.height === 0; }).length };
                   return JSON.stringify({ width: Math.max(d.scrollWidth, document.body ? document.body.scrollWidth : 0), view: w, shift: window.__shift || 0, shiftInfo: (window.__shiftInfo || []).join(' | ') + ' || font: ' + performance.getEntriesByType('resource').filter((e) => e.name.includes('.woff2')).map((e) => Math.round(e.startTime) + '-' + Math.round(e.responseEnd)).join(',') + ' paint: ' + performance.getEntriesByType('paint').map((e) => e.name + '@' + Math.round(e.startTime)).join(','), tables: loose, height: Math.max(d.scrollHeight, window.innerHeight),
-                    fills, outside, touching, rowHeights: tall, content: main.innerText.trim().length, title: document.title.trim().length > 0 && !!heading && heading.innerText.trim().length > 0, unsent, bare, deferred });
+                    fills, outside, clipped, textBtn, wideBy, touching, rowHeights: tall, content: main.innerText.trim().length, title: document.title.trim().length > 0 && !!heading && heading.innerText.trim().length > 0, unsent, bare, deferred });
                 })()
                 """))!;
             current = null;
@@ -451,6 +513,9 @@ var skippedBehaviours = new List<string>();
             if ((r.Shift > ShiftLimit && Environment.GetEnvironmentVariable("WALK_SHIFTINFO") == "1") || Environment.GetEnvironmentVariable("WALK_SHIFTINFO") == "all") Console.Error.WriteLine($"shift {page} {view.Name} {r.Shift:0.000}: {(string)m["shiftInfo"]!}");
             r.FillCards = (int)m["fills"]!;
             r.Sticking.AddRange(m["outside"]!.AsArray().Select(n => (string)n!));
+            r.WideBy = (string)m["wideBy"]!;
+            r.TextButtons.AddRange(m["textBtn"]!.AsArray().Select(n => (string)n!));
+            r.Clipped.AddRange(m["clipped"]!.AsArray().Select(n => (string)n!));
             r.Touching.AddRange(m["touching"]!.AsArray().Select(n => (string)n!));
             r.BadRows.AddRange(m["rowHeights"]!.AsArray().Select(n => (int)n!));
             r.HasContent = (int)m["content"]! > 0;
@@ -469,9 +534,15 @@ var skippedBehaviours = new List<string>();
                 await cdp.Send("Emulation.setDeviceMetricsOverride", new JsonObject { ["width"] = view.Width, ["height"] = Math.Clamp((int)m["height"]!, view.Height, pictures.Count > 0 ? 8000 : 6000), ["deviceScaleFactor"] = pictures.Count > 0 ? view.Scale : 1, ["mobile"] = false });
                 await Drawn();
             }
+            // a picture whose name ends with "select" ticks the first two rows (the top bar turns into the selection bar); "morehead" and "morepage" open the "⋮" of the head and of the page's own head (decision of 2026-12-14)
+            if (pictures.Count > 0 && page.EndsWith("select")) { await Eval("for (const b of [...document.querySelectorAll('input[type=checkbox]:not([data-all])')].slice(0, 2)) { b.checked = true; b.dispatchEvent(new Event('change', { bubbles: true })); }"); await Task.Delay(400); }
+            if (pictures.Count > 0 && page.EndsWith("morehead")) { await Eval("document.getElementById('page-more-head')?.showPopover() ?? document.getElementById('head-more')?.showPopover()"); await Task.Delay(400); }
+            if (pictures.Count > 0 && page.EndsWith("morepage")) { await Eval("document.getElementById('page-more-page')?.showPopover()"); await Task.Delay(400); }
             if (pictures.Count > 0 && page.EndsWith("menu")) { await Eval("document.getElementById('person-menu')?.showPopover()"); await Task.Delay(400); }
             if (takePicture)
             {
+                // a bar that grows (.mfill, 1.3 s with its delay) or a page that rises is drawn whole only when its animations are over: the picture waits for them (4 s at most; an endless spinner does not count)
+                for (var i = 0; i < 40 && await Eval("document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity)") == "true"; i++) await Task.Delay(100);
                 // optimizeForSpeed: a quicker PNG coder, a somewhat larger file (a check's pictures are looked at once; README pictures keep the small file)
                 var shot = await cdp.Send("Page.captureScreenshot", new JsonObject { ["format"] = "png", ["optimizeForSpeed"] = pictures.Count == 0 });
                 File.WriteAllBytes(picture, Convert.FromBase64String((string)shot!["data"]!));
@@ -1604,6 +1675,12 @@ sealed class View(string page, string name, int width)
     public int FillCards { get; set; }
     /// <summary>Parts that stick out of their box or the window (UI-06) and the heights of explorer rows outside 32 to 36 px on a wide window (UI-17).</summary>
     public List<string> Sticking { get; } = [];
+    /// <summary>Buttons, chips, nav items and icons that reach outside their clipping or rounded parent (look check, report only).</summary>
+    public List<string> Clipped { get; } = [];
+    /// <summary>The part that reaches furthest right when the page is wider than its window.</summary>
+    public string WideBy { get; set; } = "";
+    /// <summary>Buttons with a text whose text wraps or whose icon is off the text's line (look check, report only).</summary>
+    public List<string> TextButtons { get; } = [];
     /// <summary>A tag, chip or badge with under 3 px to the text or part next to it on its line (KIT-06).</summary>
     public List<string> Touching { get; } = [];
     public List<int> BadRows { get; } = [];

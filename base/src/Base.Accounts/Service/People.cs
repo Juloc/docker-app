@@ -145,8 +145,8 @@ public sealed class BlockPerson(PeopleService people) : Service<BlockInput, None
 }
 
 /// <summary>
-/// Deletes a person for good: the person, their devices, their settings and invitations go with the row. Nobody deletes themselves and the last active administrator stays (AUTH-12). It is a step with a step-up (1.2, AUTH-15, decision 346): the
-/// administrator confirms who they are first (the purpose <c>people.delete</c>), so a session left open cannot be used to remove a person; the page asks "Delete anna?" and the post that meets the missing proof is run again after it (one press).
+/// Deletes a person for good: the person, their devices, their settings and invitations go with the row. Nobody deletes themselves and the last active administrator stays (AUTH-12). It is a step with a step-up (1.2, AUTH-15, decision 346): it runs
+/// only after the press of the "Really?" that names it (the purpose <c>people.delete</c>); nobody is asked to sign in again (decision 762), so a person at an open device can do it. The page asks "Delete anna?" and the button is the press.
 /// </summary>
 [NoTool("a service of the accounts is never a tool (TOOL-04)")]
 public sealed class DeletePerson(PeopleService people, IEnumerable<IPersonDeleting>? hooks = null, ILogger<DeletePerson>? log = null) : Service<DeletePersonInput, None>

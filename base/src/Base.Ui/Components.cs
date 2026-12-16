@@ -162,7 +162,6 @@ public sealed class HiddenField(string name, string value) : IComponent
 {
     public void Write(ref Html h)
     {
-        if (h.Posted?.IsKept(name) == true) throw new InvalidOperationException($"The hidden field '{name}' cannot be kept across a step-up (KeepOnStepUp): a hidden value is the page's own, not the person's.");
         h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value);
     }
 }

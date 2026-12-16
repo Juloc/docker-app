@@ -38,20 +38,20 @@
   --accent-hue: 286;
   /* the colour of the app: --accent-color (any CSS colour) when the app names one, else the old look from --accent-hue; every token below derives from --accent-base.
    * A person may choose their own (0.5.1): --accent-person, set on the page by base.js and boot.js from the setting 'accent', wins over the app's; without one the app's colour stays. */
-  --accent-from-hue: oklch(0.58 0.2 var(--accent-hue));     /* lavender at 286: #7c5ce6 */
+  --accent-from-hue: oklch(0.55 0.25 var(--accent-hue));     /* a clear violet at 286 (look polish, 14 Dec: it was 0.58 0.2, a dusty lavender) */
   --accent-base: var(--accent-person, var(--accent-color, var(--accent-from-hue)));
 
   /* ---- surfaces: near white (light) or near black (dark) with a trace of the colour's hue. The page is flat: one colour, --bg (decision 368); --glass is the card, --surface a solid card
    * colour (dialogs, menus, fields, the knob of a segment), --glass-strong what floats (the pill, the side menu); --surface-1 to -4 are the quiet fills above it (tracks, chips). ---- */
-  --bg: light-dark(oklch(from var(--accent-base) 0.985 min(c, 0.008) h), oklch(from var(--accent-base) 0.165 min(c, 0.02) h));
-  --surface: light-dark(oklch(from var(--accent-base) 0.995 min(c, 0.004) h), oklch(from var(--accent-base) 0.245 min(c, 0.028) h));
-  --surface-1: light-dark(oklch(from var(--accent-base) 0.968 min(c, 0.01) h), oklch(from var(--accent-base) 0.27 min(c, 0.03) h));
-  --surface-2: light-dark(oklch(from var(--accent-base) 0.945 min(c, 0.014) h), oklch(from var(--accent-base) 0.3 min(c, 0.03) h));
-  --surface-3: light-dark(oklch(from var(--accent-base) 0.92 min(c, 0.018) h), oklch(from var(--accent-base) 0.34 min(c, 0.032) h));
-  --surface-4: light-dark(oklch(from var(--accent-base) 0.89 min(c, 0.02) h), oklch(from var(--accent-base) 0.38 min(c, 0.034) h));
-  --text: light-dark(oklch(from var(--accent-base) 0.224 min(c, 0.02) h), oklch(from var(--accent-base) 0.95 min(c, 0.01) h));
-  --text-2: light-dark(oklch(from var(--accent-base) 0.45 min(c, 0.03) h), oklch(from var(--accent-base) 0.78 min(c, 0.03) h));
-  --text-3: light-dark(oklch(from var(--accent-base) 0.66 min(c, 0.025) h), oklch(from var(--accent-base) 0.68 min(c, 0.03) h));     /* hints and what is switched off; 0.68 in dark gives 4.5:1 and more on every surface (K21, it was 0.58 = 3.5:1) */
+  --bg: light-dark(oklch(from var(--accent-base) 0.997 min(c, 0.003) h), oklch(from var(--accent-base) 0.115 min(c, 0.01) h));
+  --surface: light-dark(oklch(1 0 0), oklch(from var(--accent-base) 0.185 min(c, 0.016) h));
+  --surface-1: light-dark(oklch(from var(--accent-base) 0.972 min(c, 0.02) h), oklch(from var(--accent-base) 0.22 min(c, 0.022) h));
+  --surface-2: light-dark(oklch(from var(--accent-base) 0.955 min(c, 0.026) h), oklch(from var(--accent-base) 0.255 min(c, 0.03) h));
+  --surface-3: light-dark(oklch(from var(--accent-base) 0.93 min(c, 0.032) h), oklch(from var(--accent-base) 0.295 min(c, 0.034) h));
+  --surface-4: light-dark(oklch(from var(--accent-base) 0.9 min(c, 0.038) h), oklch(from var(--accent-base) 0.34 min(c, 0.038) h));
+  --text: light-dark(oklch(from var(--accent-base) 0.18 min(c, 0.03) h), oklch(from var(--accent-base) 0.97 min(c, 0.008) h));
+  --text-2: light-dark(oklch(from var(--accent-base) 0.4 min(c, 0.04) h), oklch(from var(--accent-base) 0.84 min(c, 0.03) h));
+  --text-3: light-dark(oklch(from var(--accent-base) 0.52 min(c, 0.04) h), oklch(from var(--accent-base) 0.72 min(c, 0.03) h));     /* hints and what is switched off; 0.68 in dark gives 4.5:1 and more on every surface (K21, it was 0.58 = 3.5:1) */
   /* NO LINES (decision 354): the old names stay so that no part breaks, and they are nothing. A thing is told from its neighbour by space and by its shadow. What needs a visible
    * track (the bar of a progress, the dots of the steps, a skeleton) uses --track. */
   --line: transparent;
@@ -90,22 +90,26 @@
    * The soft surface of each is the colour thinned out over the card. ---- */
   /* faults: a clear red; an app may turn it with one more variable, --danger-hue (caddy keeps its raspberry with 5), COLOR-01 */
   --danger-hue: 27;
-  --danger: light-dark(oklch(0.58 0.21 var(--danger-hue)), oklch(0.74 0.15 var(--danger-hue)));
+  --danger: light-dark(oklch(0.57 0.24 var(--danger-hue)), oklch(0.72 0.2 var(--danger-hue)));
   --on-danger: light-dark(oklch(0.99 0.01 var(--danger-hue)), oklch(0.2 0.05 var(--danger-hue)));
   --danger-soft: color-mix(in oklab, var(--danger) 13%, var(--surface));
   --on-danger-soft: light-dark(oklch(0.5 0.2 var(--danger-hue)), oklch(0.8 0.13 var(--danger-hue)));
   --danger-glow: light-dark(oklch(0.6 0.2 var(--danger-hue) / 0.34), oklch(0.74 0.15 var(--danger-hue) / 0.45));
   --danger-tint: light-dark(oklch(0.62 0.2 var(--danger-hue) / 0.11), oklch(0.74 0.15 var(--danger-hue) / 0.13));     /* the thin red of a tag */
-  --amber: light-dark(oklch(0.6 0.14 70), oklch(0.82 0.15 80));     /* the tag of something gone (the reference's amber) */
+  --amber: light-dark(oklch(0.62 0.17 68), oklch(0.84 0.17 82));     /* the tag of something gone (the reference's amber) */
   --amber-soft: light-dark(oklch(0.75 0.15 75 / 0.16), oklch(0.82 0.15 80 / 0.13));
-  --ok: light-dark(oklch(0.47 0.12 150), oklch(0.78 0.14 150));
-  --ok-soft: light-dark(oklch(0.6 0.12 150 / 0.13), oklch(0.78 0.14 150 / 0.13));
-  --on-ok-soft: light-dark(oklch(0.33 0.09 150), oklch(0.90 0.07 150));
+  --ok: light-dark(oklch(0.52 0.18 152), oklch(0.82 0.23 152));     /* success and "connected": a fresh, saturated green (look polish, 14 Dec; it was an olive 0.47 0.12) */
+  --ok-soft: light-dark(oklch(0.68 0.2 152 / 0.15), oklch(0.82 0.23 152 / 0.15));
+  --on-ok-soft: light-dark(oklch(0.4 0.14 152), oklch(0.9 0.15 152));
   /* money that comes in (0.4.7, finance): a stronger green than --ok for a positive amount as text */
-  --income: light-dark(oklch(0.50 0.15 150), oklch(0.80 0.18 150));
-  --warn: light-dark(oklch(0.70 0.17 75), oklch(0.80 0.15 80));
+  --income: light-dark(oklch(0.51 0.19 152), oklch(0.85 0.25 152));
+  --warn: light-dark(oklch(0.74 0.18 68), oklch(0.85 0.18 82));
   --warn-soft: color-mix(in oklab, var(--warn) 18%, var(--surface));
-  --on-warn-soft: light-dark(oklch(0.42 0.12 70), oklch(0.91 0.07 85));
+  --on-warn-soft: light-dark(oklch(0.42 0.13 65), oklch(0.92 0.12 85));
+  /* info (look polish, 14 Dec): a clear blue for hints and neutral notices */
+  --info: light-dark(oklch(0.55 0.21 255), oklch(0.78 0.16 250));
+  --info-soft: color-mix(in oklab, var(--info) 14%, var(--surface));
+  --on-info-soft: light-dark(oklch(0.42 0.17 255), oklch(0.88 0.1 250));
 
   /* ---- categories (0.4.4, decision 87): ten calm colours for things an app sorts into kinds (a dot, a chip, a series of a chart), the same in every app and not
    * tied to the accent. Ordered so that neighbours differ (chart() takes them in this order when the app gives no colour). Distinct from each other in both schemes
@@ -143,9 +147,9 @@
   --screen-dim: oklch(0.75 0.02 270);
 
   /* ---- the card of the look: near white and a little see-through in light, a solid lifted surface in dark (no muddy see-through boxes); the old names stay (every part uses them) ---- */
-  --glass: light-dark(oklch(1 0 0 / 0.8), oklch(from var(--accent-base) 0.215 min(c, 0.024) h));
-  --lifted: light-dark(var(--surface), oklch(from var(--accent-base) 0.215 min(c, 0.024) h));     /* a sheet: solid, in dark the lifted card tone */
-  --glass-strong: light-dark(oklch(1 0 0 / 0.88), oklch(from var(--accent-base) 0.26 min(c, 0.03) h));     /* the pill, the side menu, a menu that floats */
+  --glass: light-dark(oklch(1 0 0), oklch(from var(--accent-base) 0.185 min(c, 0.016) h));
+  --lifted: light-dark(var(--surface), oklch(from var(--accent-base) 0.2 min(c, 0.018) h));     /* a sheet: solid, in dark the lifted card tone */
+  --glass-strong: light-dark(oklch(1 0 0 / 0.94), oklch(from var(--accent-base) 0.23 min(c, 0.022) h));     /* the pill, the side menu, a menu that floats */
   --blur: blur(20px) saturate(140%);
   --blur-bar: blur(22px) saturate(150%);
   --scrim: light-dark(oklch(from var(--accent-base) 0.2 min(c, 0.03) h / 0.26), oklch(0 0 0 / 0.55));
@@ -164,14 +168,14 @@
   --text-xxl: 2rem;
   --text-label: 0.6875rem; /* 11 px: section labels (uppercase) and the labels of number values */
 
-  /* ---- spacing: steps of 4 px ---- */
+  /* ---- spacing: look polish 14 Dec, about +20 % (4, 10, 15, 20, 29, 38, 56) ---- */
   --s1: 4px;
-  --s2: 8px;
-  --s3: 12px;
-  --s4: 16px;
-  --s5: 24px;
-  --s6: 32px;
-  --s7: 48px;
+  --s2: 10px;
+  --s3: 15px;
+  --s4: 20px;
+  --s5: 29px;
+  --s6: 38px;
+  --s7: 56px;
 
   /* ---- radii (Lavender crisp): cards and sheets 24, inner parts 14 to 16, buttons, the pill and chips fully round, tick boxes round ---- */
   --r-k: 1;                      /* the factor of the look's radius step (data-radius: round 1, soft 0.6, square 0.33); every radius of 6 px or more is written calc(Npx * var(--r-k)) */
@@ -193,8 +197,8 @@
   --head-h: 56px;
   --pill-h: 64px;                /* the pill of a phone: one floating box, the page leaves room for it */
   --input-h: 44px;               /* fields and dropdowns: as high as a finger needs (B2: was 46) */
-  --row-h: 58px;                 /* the least height of a list row: the density of the look sets it (data-density, at the end of this file) */
-  --pad-card: 8px 18px 10px;     /* the padding of a card: the density sets it too */
+  --row-h: 64px;                 /* the least height of a list row: the density of the look sets it (data-density, at the end of this file) */
+  --pad-card: 12px 22px 14px;     /* the padding of a card: the density sets it too */
 
   /* ---- elevation: nothing has an edge; a card, a button and a tile lie on a soft coloured shadow (--sh), what floats (a menu, a dropdown list, a dialog, a toast) has a deeper one ---- */
   --shadow-1: none;
@@ -233,12 +237,12 @@
 :root {
   --shc: light-dark(oklch(from var(--accent-base) 0.42 min(c, 0.14) h), oklch(from var(--accent-base) 0.55 min(c, 0.2) h));
   --hair-2: light-dark(oklch(from var(--accent-base) 0.55 min(c, 0.12) h / 0.13), oklch(from var(--accent-base) 0.8 min(c, 0.1) h / 0.13));
-  --sh: 0 14px 34px -20px oklch(from var(--shc) l c h / 0.38), 0 2px 8px -4px oklch(from var(--shc) l c h / 0.14);
+  --sh: 0 0 0 1px oklch(from var(--shc) l c h / 0.08), 0 12px 30px -20px oklch(from var(--shc) l c h / 0.3), 0 1px 4px -2px oklch(from var(--shc) l c h / 0.1);     /* a hairline ring (a shadow, so it never changes a size) and a soft drop */
 }
 /* dark (the owner, 2026-12-03, decision 361, after 357 and 360): the black whisper. Every shadow is black at a low alpha (the card: top edge, one black drop at 0.30 and only a trace of the accent at 0.06), no coloured halo; light is unchanged; the dangerous button stays red glass (decision 357). The parts are in kit.css */
 @media (prefers-color-scheme: dark) {
   :root:not([data-scheme="light"]) {
-    --sh: inset 0 1px 0 oklch(1 0 0 / 0.05), 0 12px 30px -22px oklch(0 0 0 / 0.30), 0 10px 30px -22px oklch(from var(--accent-base) l c h / 0.06);
+    --sh: 0 0 0 1px oklch(1 0 0 / 0.07), 0 12px 30px -22px oklch(0 0 0 / 0.5);
     --shadow-float: var(--sh);
     --shadow-btn: 0 4px 12px -8px oklch(0 0 0 / 0.22);
     --shadow-btn-up: 0 4px 12px -8px oklch(0 0 0 / 0.22);
@@ -247,7 +251,7 @@
   }
 }
 :root[data-scheme="dark"] {
-  --sh: inset 0 1px 0 oklch(1 0 0 / 0.05), 0 12px 30px -22px oklch(0 0 0 / 0.30), 0 10px 30px -22px oklch(from var(--accent-base) l c h / 0.06);
+  --sh: 0 0 0 1px oklch(1 0 0 / 0.07), 0 12px 30px -22px oklch(0 0 0 / 0.5);
   --shadow-float: var(--sh);
   --shadow-btn: 0 4px 12px -8px oklch(0 0 0 / 0.22);
   --shadow-btn-up: 0 4px 12px -8px oklch(0 0 0 / 0.22);
@@ -271,8 +275,8 @@
 :root[data-radius="round"] { --r-k: 1; --r-btn: 999px; }
 
 :root[data-density="compact"] { --row-h: 34px; --pad-card: 6px 14px 8px; }
-:root[data-density="normal"] { --row-h: 44px; --pad-card: 7px 16px 9px; }
-:root[data-density="airy"] { --row-h: 58px; --pad-card: 8px 18px 10px; }
+:root[data-density="normal"] { --row-h: 48px; --pad-card: 9px 18px 11px; }
+:root[data-density="airy"] { --row-h: 64px; --pad-card: 12px 22px 14px; }
 /* a mouse on a wide screen may be denser; a phone (a finger, or a narrow window) never goes below a 48 px row and a 44 px target (MOBILE-01), whatever the look says (compact and normal are both under 48, so the row is the plain 48px there) */
 @media (min-width: 900px) and (not (pointer: coarse)) {
   :root[data-density="compact"] { --control-h: 32px; --input-h: 36px; }

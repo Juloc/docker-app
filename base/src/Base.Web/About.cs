@@ -40,7 +40,9 @@ internal static partial class Describe
     {
         var about = new About(AppInfo.ContractVersion, info.Id, info.Name, options.Description ?? new Base.Core.Localized(info.Name), info.Version, info.BaseVersion,
             options.Icon, options.AccentHue, options.Start, [.. options.Roles], new EmbedInfo(false),
-            options.Widgets.Count == 0 ? null : [.. options.Widgets.Select(w => new Desk.WidgetAbout(w.Id, w.Name, [.. w.Sizes], w.Path))]);
+            options.Widgets.Count == 0 ? null : [.. options.Widgets.Select(w => new Desk.WidgetAbout(w.Id, w.Name, [.. w.Sizes], w.Path))],
+            // how this app wants to be connected: the same return path, roles (signin_roles) and rights the connect page of the app sends and shows, so a hub's store asks exactly that and a reconnect asks nothing extra
+            new ConnectInfo(BeginConnectAsk.ReturnPath, [.. options.Roles.Select(r => r.Key)], [.. AskRules.HubAllowed(options)]));
         app.MapGet(RawDoors.About, (HttpContext ctx, RateLimit limit) =>
         {
             // a host without the hub's store says the app cannot be shown in the hub's window

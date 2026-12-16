@@ -27,7 +27,7 @@ public readonly record struct FlowStep(string Key, string TextKey, string? Href 
 
 /// <summary>
 /// Named steps of a flow such as an import (<c>flowSteps()</c> of 0.x): the done steps carry a check, the current one is marked (<c>aria-current="step"</c>), the rest wait. A done step with an address is a link
-/// back to it (the state of the flow lives in the page's address). The current step is given by its key; an unknown key is the first step, as in 0.x. On a phone the row scrolls sideways.
+/// back to it (the state of the flow lives in the page's address). The current step is given by its key; an unknown key is the first step, as in 0.x. On a phone only the current step shows its name, the others show their mark (one line, no scrolling).
 /// </summary>
 public sealed class FlowSteps(string labelKey, string current, params FlowStep[] items) : IComponent
 {
