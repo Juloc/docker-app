@@ -110,4 +110,15 @@ public class StoreExportTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void A_system_app_is_skipped_and_a_quoted_command_without_a_variable_stays()
+    {
+        var c = Catalog("caddy", "services:\n  web:\n    image: {{image}}\n");
+        Assert.Equal(StoreExport.SystemReason, StoreExport.Generate(c.Installs[0], "1.0.0", system: true).Skipped);
+        var ok = Export(Catalog("cmd", "services:\n  web:\n    image: {{image}}\n    entrypoint:\n      - sh\n      - -c\n      - |\n        echo 'hi'\n        # kept\n"));
+        Assert.Null(ok.Skipped);
+        Assert.Contains("echo 'hi'", ok.Yaml);
+        Assert.Contains("quote", Export(Catalog("env", "services:\n  web:\n    image: {{image}}\n    environment:\n      A: 'x ${MAT_PUBLIC_URL}'\n")).Skipped);
+    }
 }

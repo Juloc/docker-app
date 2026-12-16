@@ -16,6 +16,7 @@ public sealed record StoreExportResult(string? Yaml, string? Skipped);
 public static partial class StoreExport
 {
     public const string SignInNote = "Signs in with its own accounts when run outside its family hub.";
+    public const string SystemReason = "a system app of the family";
     private const string DbVolume = "db-data";
 
     private static readonly Dictionary<string, string> Categories = new(StringComparer.Ordinal)
@@ -31,8 +32,9 @@ public static partial class StoreExport
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9_.-]*\z")] private static partial Regex VolumeName();
     [GeneratedRegex(@"^[A-Za-z0-9_][A-Za-z0-9_ ./-]*\z")] private static partial Regex PlainText();
 
-    public static StoreExportResult Generate(CatalogInstall entry, string? version)
+    public static StoreExportResult Generate(CatalogInstall entry, string? version, bool system = false)
     {
+        if (system || entry.Protected) return Skip(SystemReason);
         if (version is null) return Skip("no installable version");
         if (entry.Exceptions.Count > 0) return Skip("needs exceptions: " + string.Join(", ", entry.Exceptions.Select(x => x.Kind).Distinct().Order(StringComparer.Ordinal)));
         var text = entry.Compose.Replace("\r\n", "\n").Replace("\t", "  ");
@@ -40,10 +42,16 @@ public static partial class StoreExport
         foreach (var (name, image) in entry.Images) text = text.Replace("{{image:" + name + "}}", image + ":" + version);
         if (text.Contains("{{", StringComparison.Ordinal)) return Skip("the file needs a value only the installer knows");
 
-        var lines = text.Split('\n').Where(l => !l.TrimStart().StartsWith('#')).ToList();
+        var lines = text.Split('\n').ToList();
         while (lines.Count > 0 && lines[^1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
-        if (lines.Any(l => l.Contains('\'', StringComparison.Ordinal))) return Skip("a value holds a quote");
-        if (lines.Any(l => BlockScalar().IsMatch(l))) return Skip("a value spans several lines");
+        // the quote and line-break rule is for values that carry a ${...} (the platform writes those into the env); the rest of the file stays as it is
+        var scalarIndent = -1;
+        foreach (var l in lines)
+        {
+            if (scalarIndent >= 0 && (Blank(l) || Indent(l) > scalarIndent)) { if (l.Contains("${", StringComparison.Ordinal)) return Skip("a value with a variable spans several lines"); continue; }
+            scalarIndent = BlockScalar().IsMatch(l) ? Indent(l) : -1;
+            if (l.Contains("${", StringComparison.Ordinal) && l.Contains('\'', StringComparison.Ordinal)) return Skip("a value with a variable holds a quote");
+        }
 
         var services = Services(lines);
         if (services.Count == 0) return Skip("no services");
@@ -182,7 +190,7 @@ public static partial class StoreExport
     private static string Clean(string v) => new string(v.Replace('\'', '’').Select(ch => ch is '\n' or '\r' or '\t' || char.IsControl(ch) ? ' ' : ch).ToArray()).Trim();
 
     private static int Indent(string l) { var i = 0; while (i < l.Length && l[i] == ' ') i++; return i; }
-    private static bool Blank(string l) => l.Trim().Length == 0;
+    private static bool Blank(string l) => l.Trim().Length == 0 || l.TrimStart().StartsWith('#');
 
     private static int ChildIndent(List<string> lines, int at)
     {
@@ -246,7 +254,7 @@ public static partial class StoreExport
         var written = new List<string>(); var skipped = new List<(string, string)>();
         foreach (var entry in catalog.Installs.OrderBy(i => i.AppId, StringComparer.Ordinal))
         {
-            var r = Generate(entry, catalog.InstallVersion(entry.AppId, now)?.Version);
+            var r = Generate(entry, catalog.InstallVersion(entry.AppId, now)?.Version, catalog.IsSystem(entry.AppId));
             if (r.Yaml is null) { skipped.Add((entry.AppId, r.Skipped!)); continue; }
             var dir = Path.Combine(target, entry.AppId);
             Directory.CreateDirectory(dir);
