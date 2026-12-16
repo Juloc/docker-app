@@ -41,8 +41,8 @@ public partial class DeployTests
         var dump = calls.FindIndex(a => a[0] == "exec");
         var up = calls.FindIndex(a => a[0] == "compose" && a.Contains("up"));
         Assert.InRange(dump, 0, up - 1);                                                         // the dump is made before the new images start
-        Assert.Equal(["exec", "demo-db-1", "sh", "-c"], calls[dump][..4]);
-        Assert.Contains("pg_dump -Fc", calls[dump][4]);
+        Assert.Equal(["exec", "-u", "postgres", "demo-db-1", "sh", "-c"], calls[dump][..6]);       // as the system user postgres: a server whose local socket trusts only it (peer) lets it in
+        Assert.Contains("pg_dump -Fc", calls[dump][6]);
         Assert.Equal("1", await rig.ScalarAsync("select count(*) from update_points where stack = 'demo' and version_before = 1 and version_after = 2"));
         Assert.Equal("db_own|db,volume|demo_data", await rig.ScalarAsync("select string_agg(kind || '|' || name, ',' order by kind) from update_point_files"));
         var file = await rig.ScalarAsync("select path from update_point_files where kind = 'db_own'");
@@ -108,6 +108,7 @@ public partial class DeployTests
         Assert.Equal("rollback_failed", state);
         Assert.Equal(["config", "pull", "up", "down", "up"], rig.Compose.ComposeCommands());      // the old version is never started on half-restored data
         Assert.Contains(rig.Desk.Status(job).Value!.Log, l => l.Contains("\"stack\": \"stopped\""));
+        Assert.Contains(rig.Desk.Status(job).Value!.Log, l => l.Contains("\"step\": \"db_restore\"") && l.Contains("\"reason\": \"boom\""));   // why it failed: the last line the program wrote to its errors
         Assert.Equal("1", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'data_back_failed'"));
     }
 
@@ -180,7 +181,8 @@ public partial class DeployTests
     public void The_shared_server_dump_and_restore_name_only_the_apps_own_database_as_an_argument()
     {
         var dump = PointDesk.SharedDumpCommand("app_shop_g1");
-        Assert.Equal(["sh", "-c", "exec pg_dump -Fc -U \"${POSTGRES_USER:-postgres}\" -d \"$0\"", "app_shop_g1"], dump);
+        Assert.Equal(["sh", "-c", PointDesk.PgUser + "exec pg_dump -Fc -U \"$U\" -d \"$0\"", "app_shop_g1"], dump);
+        Assert.DoesNotContain("app_shop", dump[2]);                                                 // the name only as an argument
         var restore = PointDesk.SharedRestoreCommand("app_shop_g1", "app_shop");
         Assert.Equal(["app_shop_g1", "app_shop"], restore[3..]);
         Assert.DoesNotContain("app_shop", restore[2]);                                              // no name in the shell line itself

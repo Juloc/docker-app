@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The backup before an update reaches a database server that lets in only its own system user, and a failed dump says why in the job.
 - The backup point before an update finds the shared database's container by the host of its connection (name, service or network alias), wherever its stack is; a failed point is logged as a warning.
 - base 2.0.1-dev.46
 
