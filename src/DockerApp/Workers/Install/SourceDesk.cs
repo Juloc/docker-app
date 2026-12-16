@@ -14,7 +14,7 @@ public sealed record SourceFetched(Guid Id, string State, string? Error, int Fil
 /// The sources of apps (decision 182): adds one, fetches it (on add, on demand, daily), reads every file's <c>x-matos</c> block, asks <see cref="ComposeCheck"/> about its Compose file, and stores what each file came to. One fetch at a time. A failed fetch keeps the
 /// entries of the last good one and says why on the source. Nothing here installs: an entry is only listed. The token is opened only to be sent to the host of the source's address, and is in no answer, no history line and no log.
 /// </summary>
-public sealed class SourceDesk(SourceStore store, SourceFetcher fetcher, DeployDesk deploy, CatalogFile catalog, HistoryLog history, NpgsqlDataSource db, TimeProvider time, ILogger<SourceDesk> log)
+public sealed class SourceDesk(SourceStore store, SourceFetcher fetcher, ISourceResolver resolver, DeployDesk deploy, CatalogFile catalog, HistoryLog history, NpgsqlDataSource db, TimeProvider time, ILogger<SourceDesk> log)
 {
     public static readonly TimeSpan Every = TimeSpan.FromHours(24);
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -33,6 +33,7 @@ public sealed class SourceDesk(SourceStore store, SourceFetcher fetcher, DeployD
         if (!SourceRules.IsFolder(folder)) v.Fail("folder", Validator.NotValid);
         if (token is { } t && (t.Length > 500 || t.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)))) v.Fail("token", Validator.NotValid);
         if (v.Error is { } invalid) return invalid;
+        if ((await SourceAddresses.VetAsync(resolver, new Uri(url!).Host, ct)).Error == SourceAddresses.NotAllowed) return Error.Invalid(SourceAddresses.NotAllowed, "That address is on this machine or a private network; only public forges are accepted.");
         Guid id;
         await using (var tx = await SqlTx.BeginAsync(db, ct))
         {

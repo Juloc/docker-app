@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Net.Sockets;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -19,7 +20,7 @@ public sealed record FetchResult(IReadOnlyList<SourceFile> Files, string? Error)
 /// Fetches the archive of a branch of a source over https (decision 182). The image has no git, so the forge's archive address is asked (a zip, read with the framework's own reader). Caps: an https address only, no more than three redirects (each again https), a
 /// time limit, 20 MB downloaded, 200 files read, 2 MB a file and 20 MB in all. The token goes only to the host of the source's address, as a Bearer header, and never follows a redirect to another host.
 /// </summary>
-public sealed partial class SourceFetcher(IHttpClientFactory http, ILogger<SourceFetcher> log)
+public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolver resolver, ILogger<SourceFetcher> log)
 {
     public const string ClientName = "app-sources";
 
@@ -34,22 +35,26 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ILogger<Sourc
         try
         {
             using var client = http.CreateClient(ClientName);
-            var got = await DownloadAsync(client, SourceRules.ArchiveUrl(url, branch), token, limit.Token);
+            var got = await DownloadAsync(client, resolver, SourceRules.ArchiveUrl(url, branch), token, limit.Token);
             if (got.Error is not null) return FetchResult.Failed(got.Error);
             archive = got.Bytes!;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return FetchResult.Failed("timeout"); }
+        catch (HttpRequestException e) when (e.InnerException is AddressNotAllowedException) { return FetchResult.Failed(SourceAddresses.NotAllowed); }
         catch (HttpRequestException e) { log.LogInformation("A source could not be fetched: {Reason}", e.HttpRequestError); return FetchResult.Failed("unreachable"); }
         try { return Read(archive, folder); }
         catch (InvalidDataException) { return FetchResult.Failed("not_an_archive"); }
     }
 
-    private static async Task<(byte[]? Bytes, string? Error)> DownloadAsync(HttpClient client, string first, string? token, CancellationToken ct)
+    private static async Task<(byte[]? Bytes, string? Error)> DownloadAsync(HttpClient client, ISourceResolver resolver, string first, string? token, CancellationToken ct)
     {
         var current = new Uri(first);
         var home = current.Host;
         for (var hop = 0; hop <= 3; hop++)
         {
+            // the host is resolved and vetted before every hop; the real handler connects to the vetted address itself (SourceAddresses.Connect)
+            var vetted = await SourceAddresses.VetAsync(resolver, current.Host, ct);
+            if (vetted.Error is { } refused) return (null, refused);
             using var request = new HttpRequestMessage(HttpMethod.Get, current);
             if (token is { Length: > 0 } && string.Equals(current.Host, home, StringComparison.OrdinalIgnoreCase)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);

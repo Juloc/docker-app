@@ -40,6 +40,14 @@ internal sealed class FakeForge : HttpMessageHandler, IHttpClientFactory
     public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
 }
 
+/// <summary>What a host name resolves to: a public documentation address unless the test says otherwise.</summary>
+internal sealed class FakeResolver : ISourceResolver
+{
+    public readonly Dictionary<string, string[]> Hosts = new();
+    public Task<IReadOnlyList<System.Net.IPAddress>> ResolveAsync(string host, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<System.Net.IPAddress>>([.. (Hosts.TryGetValue(host, out var ips) ? ips : ["192.0.2.10"]).Select(System.Net.IPAddress.Parse)]);
+}
+
 internal sealed class CapturedLog : ILoggerProvider, ILogger
 {
     public readonly List<string> Lines = [];
@@ -202,7 +210,7 @@ public class SourceTests
 
     // ---- the fetch and its caps
 
-    private static SourceFetcher Fetcher(FakeForge forge) => new(forge, Microsoft.Extensions.Logging.Abstractions.NullLogger<SourceFetcher>.Instance);
+    private static SourceFetcher Fetcher(FakeForge forge, FakeResolver? resolver = null) => new(forge, resolver ?? new FakeResolver(), Microsoft.Extensions.Logging.Abstractions.NullLogger<SourceFetcher>.Instance);
 
     [Fact]
     public async Task The_fetch_reads_the_three_layouts_and_takes_off_the_top_folder_of_the_archive()
@@ -259,6 +267,47 @@ public class SourceTests
         Assert.Equal("unauthorized", (await Fetcher(forge).FetchAsync("https://git.example.com/t/c", "main", "", "tok-secret-1", Ct)).Error);
     }
 
+    [Theory]
+    [InlineData("127.0.0.1", false)] [InlineData("127.9.9.9", false)] [InlineData("::1", false)] [InlineData("0.0.0.0", false)] [InlineData("::", false)]
+    [InlineData("10.1.2.3", false)] [InlineData("172.16.0.1", false)] [InlineData("172.31.255.1", false)] [InlineData("192.168.1.5", false)]
+    [InlineData("169.254.169.254", false)] [InlineData("fe80::1", false)] [InlineData("fc00::5", false)] [InlineData("fd12::1", false)]
+    [InlineData("100.64.0.1", false)] [InlineData("100.127.255.1", false)] [InlineData("224.0.0.1", false)] [InlineData("ff02::1", false)] [InlineData("::ffff:10.0.0.1", false)]
+    [InlineData("172.32.0.1", true)] [InlineData("100.128.0.1", true)] [InlineData("192.0.2.10", true)] [InlineData("2001:db8::1", true)] [InlineData("8.8.8.8", true)]
+    public void Only_public_addresses_are_allowed(string ip, bool allowed) => Assert.Equal(allowed, SourceAddresses.Allowed(System.Net.IPAddress.Parse(ip)));
+
+    [Fact]
+    public async Task A_host_that_resolves_to_a_local_or_private_address_is_refused_before_anything_is_sent_and_the_token_stays_home()
+    {
+        var forge = new FakeForge();
+        forge.Zip("https://git.example.com/t/a/archive/main.zip", ("m.yml", "x-matos:\n"));
+        var resolver = new FakeResolver();
+        resolver.Hosts["git.example.com"] = ["127.0.0.1"];
+        Assert.Equal("source_address_not_allowed", (await Fetcher(forge, resolver).FetchAsync("https://git.example.com/t/a", "main", "", "tok-secret-1", Ct)).Error);
+        resolver.Hosts["git.example.com"] = ["192.0.2.10", "10.0.0.7"];                                  // one bad address among good ones refuses the name
+        Assert.Equal("source_address_not_allowed", (await Fetcher(forge, resolver).FetchAsync("https://git.example.com/t/a", "main", "", null, Ct)).Error);
+        Assert.Empty(forge.Requests);
+        // a redirect to a host that resolves to a private address is refused, and the token went only to the first host
+        resolver.Hosts["git.example.com"] = ["192.0.2.10"];
+        resolver.Hosts["cdn.example.net"] = ["192.168.0.9"];
+        forge.Routes["https://git.example.com/t/b/archive/main.zip"] = () => new(HttpStatusCode.Found) { Headers = { Location = new Uri("https://cdn.example.net/x.zip") } };
+        Assert.Equal("source_address_not_allowed", (await Fetcher(forge, resolver).FetchAsync("https://git.example.com/t/b", "main", "", "tok-secret-1", Ct)).Error);
+        Assert.Single(forge.Requests);
+    }
+
+    [Fact]
+    public async Task Adding_a_source_on_a_private_host_is_refused_for_the_page_and_the_tool_alike()
+    {
+        await using var r = await Rig.StartAsync();
+        r.Resolver.Hosts["forge.example.com"] = ["127.0.0.1"];
+        var added = await r.Desk.AddAsync(r.Person, new SourceInput("Local", "https://forge.example.com/t/a", null, null, null), Ct);
+        Assert.Equal("source_address_not_allowed", added.Error!.Code);
+        var page = await r.Kit.Client.SendAsync(r.Kit.Post("/install/sources", r.Admin.Token, ("do", "add"), ("name", "Local"), ("url", "https://forge.example.com/t/a")), Ct);
+        Assert.NotEqual(HttpStatusCode.Redirect, page.StatusCode);                                       // the form is shown again, not "added"
+        Assert.NotEqual(HttpStatusCode.SeeOther, page.StatusCode);
+        Assert.Equal(0L, await r.Kit.ScalarAsync("select count(*) from app_sources"));
+        Assert.Empty(r.Forge.Requests);
+    }
+
     // ---- the app: sources, listing, token, page
 
     private sealed class Rig : IAsyncDisposable
@@ -268,6 +317,7 @@ public class SourceTests
         public required FakeEngine Engine;
         public required FakeForge Forge;
         public required CapturedLog Log;
+        public required FakeResolver Resolver;
         public required (Guid Id, string Token) Admin, Owner;
         public SourceDesk Desk => Kit.App.Services.GetRequiredService<SourceDesk>();
         public Actor Person = new("person", "Test Admin", null);
@@ -278,6 +328,7 @@ public class SourceTests
             var compose = new FakeCompose(engine);
             var forge = new FakeForge();
             var log = new CapturedLog();
+            var resolver = new FakeResolver();
             compose.Config("{\"name\":\"x\",\"services\":{\"web\":{\"image\":\"registry.example.com/team/notes:1.0\"}}}");
             var kit = await AppKit.StartAsync(background: false, more: b =>
             {
@@ -285,9 +336,10 @@ public class SourceTests
                 b.Configuration["DOCKER_SOCKET"] = engine.Path;
                 b.Configuration["DOCKER_SELF_ID"] = FakeEngine.SelfId;
                 b.Services.AddSingleton<IHttpClientFactory>(forge);
+                b.Services.AddSingleton<ISourceResolver>(resolver);
                 b.Logging.AddProvider(log);
             });
-            return new Rig { Kit = kit, Compose = compose, Engine = engine, Forge = forge, Log = log, Admin = await kit.AddPersonAsync("Test Admin", "admin"), Owner = await kit.AddPersonAsync("Test Owner", "owner") };
+            return new Rig { Kit = kit, Compose = compose, Engine = engine, Forge = forge, Log = log, Resolver = resolver, Admin = await kit.AddPersonAsync("Test Admin", "admin"), Owner = await kit.AddPersonAsync("Test Owner", "owner") };
         }
 
         public async Task<(string Body, HttpStatusCode Status)> GetAsync(string url, string token)
