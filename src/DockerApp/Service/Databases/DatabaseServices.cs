@@ -54,7 +54,7 @@ public sealed record RemoveDatabaseInput(string App);
 
 /// <summary>
 /// Removes an app's databases and its user. The person confirms in the dialog; it is refused while a container of that app still runs, and for anything the installer did not make (the core's databases are out of its reach).
-/// Permission <c>docker.write</c>. A person's click on the databases page; a model has remove_database (with <c>confirm: true</c>).
+/// Permission <c>docker.write</c>. A person's click on the databases page; a model has remove_database.
 /// </summary>
 [NoTool("a person's dialog on the databases page; a model has remove_database")]
 public sealed class RemoveDatabaseByPerson(SharedDb shared, DatabaseSnapshot snapshot, MachineSnapshot machine, AuditStore audit, TimeProvider time, ILogger<RemoveDatabaseByPerson> log) : Service<RemoveDatabaseInput, None>
@@ -66,17 +66,16 @@ public sealed class RemoveDatabaseByPerson(SharedDb shared, DatabaseSnapshot sna
     protected override async ValueTask<Result<None>> Run(Call<RemoveDatabaseInput> c) => await DatabaseRemoval.RunAsync(shared, snapshot, machine, audit, time, log, c.Caller.Name, c.Client.Address, c.In.App, c.Ct);
 }
 
-/// <summary>Removes an app's databases and its user for good. Needs <c>confirm: true</c> (<c>confirm_needed</c> without it). Refused while a container of the app runs (<c>db_running</c>) and for anything the installer did not make.</summary>
+/// <summary>Removes an app's databases and its user for good. DANGEROUS: the hub asks the person once per call (decision 178). Refused while a container of the app runs (<c>db_running</c>) and for anything the installer did not make.</summary>
 [Tool(Main = true)]
 public sealed class RemoveDatabase(SharedDb shared, DatabaseSnapshot snapshot, MachineSnapshot machine, AuditStore audit, TimeProvider time, ILogger<RemoveDatabase> log) : Service<RemoveDatabaseToolInput, None>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
 
     protected override Error? Validate(RemoveDatabaseToolInput input) => DatabaseRemoval.Check(input.App);
 
     protected override async ValueTask<Result<None>> Run(Call<RemoveDatabaseToolInput> c)
     {
-        if (!c.In.Confirm) return Error.Conflict("confirm_needed", "Removing a database deletes its data for good: call again with confirm true.");
         return await DatabaseRemoval.RunAsync(shared, snapshot, machine, audit, time, log, c.Caller.Name, c.Client.Address, c.In.App, c.Ct);
     }
 }

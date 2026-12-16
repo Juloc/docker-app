@@ -209,21 +209,42 @@ public sealed class ReinstallApp(InstallDesk desk) : Service<AppName, AppJobStar
 }
 
 /// <summary>
-/// A tool takes an installed app away: its route, its containers, its row and files. Its data (the volumes and the database) stays unless <c>deleteData</c> is true, and then <c>confirm: true</c> is required (<c>confirm_needed</c> without it): the volumes go with a copy
-/// made first and the database with its user, for good. Answers the job id.
+/// A tool takes an installed app away: its route, its containers, its row and files. Its data (the volumes and the database) stays. A call that sets <c>deleteData</c> is refused (<c>invalid</c>): removing the data is
+/// <see cref="UninstallAppDeleteData"/>. Answers the job id.
 /// </summary>
 [Tool(Main = true)]
 public sealed class UninstallApp(InstallDesk desk, DeployDesk deploy) : Service<UninstallInput, AppJobStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
-    protected override Error? Validate(UninstallInput input) => InstallChecks.App(input.App);
+    protected override Error? Validate(UninstallInput input)
+    {
+        if (input.DeleteData is not null) return Error.Invalid("invalid", "deleteData is not accepted here: uninstall_app keeps the data. To remove the app with its data, call uninstall_app_delete_data.");
+        return InstallChecks.App(input.App);
+    }
 
     protected override async ValueTask<Result<AppJobStarted>> Run(Call<UninstallInput> c)
     {
-        if (c.In.DeleteData && !c.In.Confirm) return Error.Conflict("confirm_needed", "Deleting the data of an app is for good: call again with confirm true.");
         if (deploy.TakeBudget() is { } over) return over;
-        var (id, error) = await desk.UninstallAsync(Actor.Of(c.Caller), c.Client.Address, c.In.App, c.Ct, c.In.DeleteData);
+        var (id, error) = await desk.UninstallAsync(Actor.Of(c.Caller), c.Client.Address, c.In.App, c.Ct);
+        return id is not null ? new AppJobStarted(id) : error!;
+    }
+}
+
+/// <summary>
+/// A tool takes an installed app away together with its data: the volumes go after a copy was made, the database goes with its user, for good. DANGEROUS: the hub asks the person once per call (decision 178). Answers the job id.
+/// </summary>
+[Tool(Main = true)]
+public sealed class UninstallAppDeleteData(InstallDesk desk, DeployDesk deploy) : Service<UninstallDeleteDataInput, AppJobStarted>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+
+    protected override Error? Validate(UninstallDeleteDataInput input) => InstallChecks.App(input.App);
+
+    protected override async ValueTask<Result<AppJobStarted>> Run(Call<UninstallDeleteDataInput> c)
+    {
+        if (deploy.TakeBudget() is { } over) return over;
+        var (id, error) = await desk.UninstallAsync(Actor.Of(c.Caller), c.Client.Address, c.In.App, c.Ct, deleteData: true);
         return id is not null ? new AppJobStarted(id) : error!;
     }
 }

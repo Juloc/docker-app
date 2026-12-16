@@ -318,6 +318,32 @@ public class ComposeCheckTests
         Assert.Equal("", Words("services: {web: {image: \"x:${TAG}\"}}\n"));                                                                       // a variable is how the .env file is used
     }
 
+    [Theory]
+    [InlineData("services:\n  web:\n    image: x:1\n    \"\\x65xtends\": base\n", "source:extends,source:quoted_key")]                // a key written with an escape is read as the key it means
+    [InlineData("services:\n  web:\n    image: x:1\n    \"\\u0069nclude\": a.yml\n", "source:include,source:quoted_key")]
+    [InlineData("services:\n  web:\n    image: x:1\n    \"\\U00000062uild\": .\n", "source:build,source:quoted_key")]
+    [InlineData("services:\n  web:\n    image: x:1\n    \"extends\": base\n", "source:extends")]
+    [InlineData("services:\n  web:\n    image: x:1\n    'extends': base\n", "source:extends")]
+    [InlineData("services:\n  web:\n    image: x:1\n    \"ext\\\nends\": base\n", "source:extends,source:quoted_key")]                  // a folded line
+    [InlineData("services:\n  web:\n    image: x:1\n    \"ext\n      ends\": base\n", "source:quoted_key")]
+    [InlineData("services:\n  web: {image: x:1, \"\\x65xtends\": base}\n", "source:extends,source:quoted_key")]                           // in a flow mapping
+    [InlineData("services:\n  web:\n    image: x:1\n    <<: *base\n", "source:key_form")]                                            // a merge key
+    [InlineData("services:\n  web:\n    image: x:1\n    *k : base\n", "source:key_form")]                                            // an alias as a key
+    [InlineData("services:\n  web:\n    image: x:1\n    !!str foo: base\n", "source:key_form")]                                       // a tag on a key
+    [InlineData("services:\n  web:\n    image: x:1\n    !!str \"\\x65xtends\": base\n", "source:extends,source:quoted_key")]
+    [InlineData("services:\n  web:\n    image: x:1\n    command: a \"b\n    \"\\x65xtends\": base\n", "source:extends,source:quoted_key")]  // a stray quote in a plain value does not open a scalar
+    public void A_key_is_read_as_YAML_means_it_before_the_words_are_checked(string text, string expected) =>
+        Assert.Equal(expected, string.Join(",", ComposeCheck.Source(text).Select(f => f.Rule)));
+
+    [Fact]
+    public void Plain_files_and_quoted_values_with_escapes_pass_the_source_look()
+    {
+        string Words(string text) => string.Join(",", ComposeCheck.Source(text).Select(f => f.Rule));
+        Assert.Equal("", Words("services:\n  web:\n    image: \"x:1\"\n    command: [\"sh\", \"-c\", \"echo a\\tb\"]\n    environment:\n      A: 'it''s'\n      \"B\": \"c\"\n    labels: {\"a.b\": c}\n"));
+        Assert.Equal("", Words("services:\n  web:\n    image: x:1\n    command: |\n      echo \"it's\n      'x\n    restart: always # \"quoted\" comment\n"));
+        Assert.Equal("", Words("x-a: &a {restart: always}\nservices:\n  web: {image: \"x:1\", environment: {\"K\": \"v\"}}\n"));          // an anchor on a mapping is no key
+    }
+
     [Fact]
     public void Secrets_and_configs_from_a_file_of_the_host_are_refused()
     {
@@ -419,7 +445,7 @@ public class ComposeCheckTests
         var all = new[] { "label_reserved", "privileged", "pid_host", "ipc_host", "uts_host", "userns_mode_host", "cgroup_host", "network_mode_container", "network_mode_host", "network_mode_other", "container_name", "cap_add", "devices",
             "device_cgroup_rules", "sysctls", "cgroup_parent", "security_opt", "oom_score_adj", "pids_limit", "external_network_attach", "port_form", "host_ip", "port_low", "port_reserved", "port_unreadable", "volume_type", "docker_socket",
             "bind_mount", "root_with_bind", "variable_left", "service_name_shared", "network_shared_name", "volume_driver", "volume_of_reserved", "external_not_allowed", "network_driver", "network_name", "network_of_reserved", "secrets_from_host", "configs_from_host", "build", "volumes_from", "env_file",
-            "port_all_interfaces", "image_unpinned", "secret_env", "source:build", "source:env_file", "source:include", "source:extends", "source:volumes_from", "key_x", "key_deploy_x", "top_x", "volume_x", "network_x" };
+            "port_all_interfaces", "image_unpinned", "secret_env", "source:build", "source:env_file", "source:include", "source:extends", "source:volumes_from", "source:quoted_key", "source:key_form", "key_x", "key_deploy_x", "top_x", "volume_x", "network_x" };
         foreach (var language in new[] { "de", "en" })
         {
             var keys = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "DockerApp", "Texts", language + ".txt")).Where(l => l.Contains('=')).Select(l => l.Split('=')[0].Trim()).ToHashSet();

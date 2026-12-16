@@ -106,8 +106,11 @@ public sealed record InstallAppInput(string App, string? Host = null, string? Re
 /// <summary>The answer of a tool that starts a job of the install desk: its id and, for an install or a connect, <c>hubLink</c>: <c>linked</c> (the install hands the code over), <c>pending:&lt;rights&gt;</c> (linked; the owner grants those on JulOS's tile) or <c>missing</c> with <see cref="Reason"/>, the code that says why (decision 177).</summary>
 public sealed record AppJobStarted(string Id, string? HubLink = null, string? Note = null, string? Reason = null);
 
-/// <summary>A tool's uninstall: the data (volumes, database) stays unless <see cref="DeleteData"/>, which needs <see cref="Confirm"/>.</summary>
-public sealed record UninstallInput(string App, bool DeleteData = false, bool Confirm = false);
+/// <summary>A tool's uninstall: the data (volumes, database) stays. <see cref="DeleteData"/> is not accepted (a call that sets it is refused and told to use uninstall_app_delete_data).</summary>
+public sealed record UninstallInput(string App, bool? DeleteData = null);
+
+/// <summary>A tool's uninstall that deletes the data (volumes and database) for good; the hub asks the person once per call.</summary>
+public sealed record UninstallDeleteDataInput(string App);
 
 /// <summary>A tool's connect (the route, the hub link and a restart of the current version); <see cref="Link"/> false connects without the link, true refuses when no code can be had, null links when it can.</summary>
 public sealed record ConnectAppInput(string App, string? Host = null, bool? Link = null);
@@ -127,5 +130,5 @@ public sealed record AddressStarted(string Id, string Stack, string Address);
 /// <summary>A tool's take-over of a running stack into the store (no yes to ask: the call is the act).</summary>
 public sealed record TakeOverStackInput(string Stack, string? Host = null);
 
-/// <summary>Removes the shared database of an app: the app's id and the yes (<see cref="Confirm"/>) that the data goes for good.</summary>
-public sealed record RemoveDatabaseToolInput(string App, bool Confirm = false);
+/// <summary>Removes the shared database of an app: the app's id. The hub asks the person once per call.</summary>
+public sealed record RemoveDatabaseToolInput(string App);

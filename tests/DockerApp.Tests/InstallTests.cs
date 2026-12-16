@@ -1569,12 +1569,13 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
-    public async Task The_tool_uninstall_app_keeps_the_data_and_deleting_it_needs_confirm_and_then_drops_the_database()
+    public async Task The_tool_uninstall_app_keeps_the_data_and_deleting_it_is_refused_as_invalid_and_names_the_other_tool()
     {
         await using var rig = await RunningAppAsync(address: true);
         var calls = rig.Compose.Calls().Count;
         var refused = await rig.CallAsync<UninstallApp, UninstallInput, AppJobStarted>(new(App, DeleteData: true), Via.Token);
-        Assert.Equal("confirm_needed", refused.Error!.Code);
+        Assert.Equal("invalid", refused.Error!.Code);
+        Assert.Contains("uninstall_app_delete_data", refused.Error.Message);
         Assert.Equal(calls, rig.Compose.Calls().Count);
         Assert.Null(rig.Desk.Running);
         Assert.Equal("1", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
@@ -1589,10 +1590,10 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
-    public async Task The_tool_uninstall_app_with_delete_data_and_confirm_removes_the_database_and_names_the_data_step()
+    public async Task The_tool_uninstall_app_delete_data_removes_the_database_and_names_the_data_step()
     {
         await using var rig = await RunningAppAsync(address: true);
-        var gone = await rig.CallAsync<UninstallApp, UninstallInput, AppJobStarted>(new(App, DeleteData: true, Confirm: true), Via.Token);
+        var gone = await rig.CallAsync<UninstallAppDeleteData, UninstallDeleteDataInput, AppJobStarted>(new(App), Via.Token);
         Assert.True(gone.Ok, gone.Error?.Code);
         var view = await rig.DoneAsync(gone.Value!.Id);
         Assert.Equal("ok", view.Outcome);
@@ -1604,19 +1605,17 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
-    public async Task The_tool_remove_database_needs_confirm_and_refuses_while_the_app_runs()
+    public async Task The_tool_remove_database_refuses_while_the_app_runs()
     {
         await using var rig = await RunningAppAsync(address: true);
-        Assert.Equal("confirm_needed", (await rig.CallAsync<RemoveDatabase, RemoveDatabaseToolInput, None>(new(App), Via.Token)).Error!.Code);
-        Assert.Equal("db_running", (await rig.CallAsync<RemoveDatabase, RemoveDatabaseToolInput, None>(new(App, true), Via.Token)).Error!.Code);
+        Assert.Equal("db_running", (await rig.CallAsync<RemoveDatabase, RemoveDatabaseToolInput, None>(new(App), Via.Token)).Error!.Code);
         Assert.Equal("1", (await server.SuperScalarAsync<long>($"select count(*) from pg_database where datname = '{DockerApp.Databases.DbNames.Database(App)}'")).ToString());
 
-        // an app that does not run: its database goes with the yes
+        // an app that does not run: its database goes on the call
         var other = "t" + _n + server.Suffix[..4] + "z";
         var made = await DatabaseAdmin.MakeAsync(server.InstallerSource, other, DbLimits.Default, DatabaseAdmin.NewPassword(), default);
         Assert.True(made.Ok, made.Error?.Code);
-        Assert.Equal("confirm_needed", (await rig.CallAsync<RemoveDatabase, RemoveDatabaseToolInput, None>(new(other), Via.Token)).Error!.Code);
-        var removed = await rig.CallAsync<RemoveDatabase, RemoveDatabaseToolInput, None>(new(other, true), Via.Token);
+        var removed = await rig.CallAsync<RemoveDatabase, RemoveDatabaseToolInput, None>(new(other), Via.Token);
         Assert.True(removed.Ok, removed.Error?.Code);
         Assert.Equal("0", (await server.SuperScalarAsync<long>($"select count(*) from pg_database where datname = '{DockerApp.Databases.DbNames.Database(other)}'")).ToString());
     }

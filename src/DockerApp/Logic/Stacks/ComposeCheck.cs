@@ -96,7 +96,7 @@ public static partial class ComposeCheck
         "device_cgroup_rules", "sysctls", "cgroup_parent", "security_opt", "oom_score_adj", "pids_limit", "external_network_attach", "port_form", "host_ip", "port_low", "port_reserved", "port_unreadable", "volume_type", "docker_socket",
         "bind_mount", "root_with_bind", "variable_left", "service_name_shared", "network_shared_name", "volume_driver", "volume_of_reserved", "external_not_allowed", "network_driver", "network_name", "network_of_reserved", "secrets_from_host", "configs_from_host",
         "build", "volumes_from", "env_file", "port_all_interfaces", "image_unpinned", "secret_env",
-        "source:build", "source:env_file", "source:include", "source:extends", "source:volumes_from",
+        "source:build", "source:env_file", "source:include", "source:extends", "source:volumes_from", "source:quoted_key", "source:key_form",
     ];
 
     /// <summary>The key of the text of a rule: the rule itself, or its prefix for the rules that carry a name (<c>key_deploy</c>, <c>key</c>, <c>top</c>, <c>volume_field</c>, <c>network_field</c>).</summary>
@@ -154,9 +154,20 @@ public static partial class ComposeCheck
         return null;
     }
 
-    /// <summary>The words of the file as written that must not hide in it: a comment or a value too (better a refusal than a hiding place). The rendered file is checked as well; this is the second look.</summary>
-    public static IReadOnlyList<Finding> Source(string composeText) =>
-        [.. SourceWords().Matches(composeText).Select(m => m.Groups[1].Value).Distinct().Order(StringComparer.Ordinal).Select(w => new Finding("file", "source:" + w))];
+    /// <summary>
+    /// The words of the file as written that must not hide in it: a comment or a value too (better a refusal than a hiding place). A quoted name is read as YAML means it first (<c>"\x65xtends"</c> is <c>extends</c>), and the words are looked
+    /// for in what it means as well. A quoted key that needs an escape or a line break to be written is refused (<c>source:quoted_key</c>, <c>line N</c>), and so is a key that is a tag, an alias or a merge (<c>source:key_form</c>). The rendered file is checked as well; this is the second look.
+    /// </summary>
+    public static IReadOnlyList<Finding> Source(string composeText)
+    {
+        var scan = ComposeKeys.Read(composeText);
+        var words = SourceWords().Matches(composeText).Select(m => m.Groups[1].Value)
+            .Concat(scan.Scalars.SelectMany(q => SourceWords().Matches(q.Value).Select(m => m.Groups[1].Value)))
+            .Distinct().Order(StringComparer.Ordinal).Select(w => new Finding("file", "source:" + w));
+        var keys = scan.Scalars.Where(q => q.IsKey && (q.Escaped || q.Broken)).Select(q => new Finding("line" + q.Line, "source:quoted_key"))
+            .Concat(scan.Keys.Select(k => new Finding("line" + k.Line, "source:key_form")));
+        return [.. words, .. keys.Distinct()];
+    }
 
     /// <summary>An image reference is pinned when it has a digest, or a tag that is not <c>latest</c>.</summary>
     public static bool Pinned(string reference)

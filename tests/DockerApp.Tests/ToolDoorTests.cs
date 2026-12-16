@@ -123,13 +123,13 @@ public class ToolDoorTests
         var all = await w.ToolsAsync(all: true);
         foreach (var name in new[] { "read_machine", "list_stacks", "plan_stack_update", "update_stack", "update_stack_guarded", "rollback_stack", "deploy_status", "start_container", "stop_container", "restart_container", "container_logs",
                      "remove_container", "delete_volume", "restore_volume_copy", "copy_volume", "pull_image", "remove_image", "read_stack_versions", "preview_stack_text", "save_stack_version", "restore_stack_version", "list_adoptable",
-                     "read_databases", "read_catalog_apps", "read_install", "install_app", "install_status", "reinstall_app", "uninstall_app", "connect_app", "set_stack_address", "forget_stack", "down_stack",
+                     "read_databases", "read_catalog_apps", "read_install", "install_app", "install_status", "reinstall_app", "uninstall_app", "uninstall_app_delete_data", "connect_app", "set_stack_address", "forget_stack", "down_stack",
                      "take_over_stack", "remove_database", "set_database_limit", "list_networks", "create_network", "remove_network", "pause_container", "unpause_container",
                      "list_schedules", "run_schedule", "set_schedule_paused", "delete_schedule", "publish_catalog" }) Assert.Contains(name, all.Keys);
 
         // what the model is warned about: the ones that lose something with no copy and no undo (a network is made again by hand)
         var destructive = all.Where(t => t.Value.GetProperty("annotations").GetProperty("destructiveHint").GetBoolean()).Select(t => t.Key).Order().ToArray();
-        Assert.Equal(["delete_schedule", "remove_container", "remove_image", "remove_network"], destructive);
+        Assert.Equal(["delete_schedule", "remove_container", "remove_database", "remove_image", "remove_network", "uninstall_app_delete_data"], destructive);
         Assert.All(new[] { "read_machine", "list_stacks", "container_logs", "read_install", "list_networks", "list_schedules" }, n => Assert.True(all[n].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean()));
 
         // no tool for: skipping a copy, the exceptions, a person's answers, a foreign program, the take-over's person-only page service, the settings of a stack, a file of a version, the history, the terminal-less page actions
@@ -199,6 +199,14 @@ public class ToolDoorTests
         var (ri, riText) = await w.CallAsync("remove_image", new { id = FakeEngine.DanglingId[7..] });
         Assert.True(ri);
         Assert.Contains("approval_needed", riText);
+        // the tools that delete an app's data or database for good ask even when a row frees them, and nothing starts
+        foreach (var tool in new[] { "remove_database", "uninstall_app_delete_data" }) await w.FreeAsync(tool);
+        foreach (var tool in new[] { "remove_database", "uninstall_app_delete_data" })
+        {
+            var (error, text) = await w.CallAsync(tool, new { app = "demo" });
+            Assert.True(error, tool);
+            Assert.Contains("approval_needed", text);
+        }
         Assert.True(w.Engine.HasContainer("shop-api-1"));
         Assert.True(w.Engine.HasImage(FakeEngine.DanglingId));
         Assert.Empty(w.Engine.Writes());
