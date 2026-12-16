@@ -119,26 +119,39 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
 
     private string DumpPath(string dir, string stack, string part, Guid id) => $"{dir}/db-{stack}-{part}-{time.GetUtcNow().UtcDateTime:yyyyMMdd}-{id.ToString("N")[..8]}.dump";
 
+    /// <summary>
+    /// The database user of a postgres command, chosen inside the container: the image's own superuser (<c>POSTGRES_USER</c>) when the local socket lets it in, else <c>postgres</c>.
+    /// The commands run as the system user <c>postgres</c> (<see cref="ExecUser"/>), so a server whose local socket trusts only its own system user (peer) lets them in too.
+    /// </summary>
+    public const string PgUser = "U=\"${POSTGRES_USER:-postgres}\"; psql -X -q -U \"$U\" -d template1 -Atc 'select 1' >/dev/null 2>&1 || U=postgres; ";
+
+    /// <summary>The system user a command of this engine runs as inside its container: <c>postgres</c> for postgres, the image's default otherwise.</summary>
+    public static string? ExecUser(string? engine) => engine == "postgres" ? "postgres" : null;
+
+    /// <summary>The last line the program wrote to its error stream, made safe for a job line (printable, at most 200 characters): why a dump or a restore failed.</summary>
+    public static string Reason(ComposeResult run) =>
+        run.Tail.LastOrDefault(l => !string.IsNullOrWhiteSpace(l)) is { } line ? new string([.. line.Where(ch => ch >= ' ' && ch != '\u007f').Take(200)]) : run.Code;
+
     public static string[] DumpCommand(string engine) => engine == "postgres"
-        ? ["sh", "-c", "exec pg_dump -Fc -U \"${POSTGRES_USER:-postgres}\" -d \"${POSTGRES_DB:-${POSTGRES_USER:-postgres}}\""]
+        ? ["sh", "-c", PgUser + "D=\"${POSTGRES_DB:-${POSTGRES_USER:-postgres}}\"; exec pg_dump -Fc -U \"$U\" -d \"$D\""]
         : ["sh", "-c", "if command -v mariadb-dump >/dev/null 2>&1; then D=mariadb-dump; else D=mysqldump; fi; export MYSQL_PWD=\"${MARIADB_ROOT_PASSWORD:-$MYSQL_ROOT_PASSWORD}\"; DB=\"${MARIADB_DATABASE:-$MYSQL_DATABASE}\"; "
             + "if [ -n \"$DB\" ]; then exec $D --single-transaction --add-drop-database -uroot --databases \"$DB\"; else exec $D --single-transaction --add-drop-database -uroot --all-databases; fi"];
 
     public static string[] RestoreCommand(string engine) => engine == "postgres"
         // into a FRESH database: the database is dropped (what the new version added goes with it) and made again by `pg_restore --create`, connected to template1. No --single-transaction: --create forbids it.
         // The user and the database come from the container's own environment, never from a line of ours.
-        ? ["sh", "-c", "U=\"${POSTGRES_USER:-postgres}\"; D=\"${POSTGRES_DB:-$U}\"; dropdb --if-exists --force --maintenance-db=template1 -U \"$U\" \"$D\" && exec pg_restore --create -U \"$U\" -d template1"]
+        ? ["sh", "-c", PgUser + "D=\"${POSTGRES_DB:-${POSTGRES_USER:-postgres}}\"; dropdb --if-exists --force --maintenance-db=template1 -U \"$U\" \"$D\" && exec pg_restore --create -U \"$U\" -d template1"]
         : ["sh", "-c", "if command -v mariadb >/dev/null 2>&1; then C=mariadb; else C=mysql; fi; export MYSQL_PWD=\"${MARIADB_ROOT_PASSWORD:-$MYSQL_ROOT_PASSWORD}\"; exec $C -uroot"];
 
     public static string[] ReadyCommand(string engine) => engine == "postgres"
-        ? ["sh", "-c", "pg_isready -q -U \"${POSTGRES_USER:-postgres}\""]
+        ? ["sh", "-c", "pg_isready -q"]
         : ["sh", "-c", "if command -v mariadb-admin >/dev/null 2>&1; then A=mariadb-admin; else A=mysqladmin; fi; export MYSQL_PWD=\"${MARIADB_ROOT_PASSWORD:-$MYSQL_ROOT_PASSWORD}\"; exec $A -uroot ping --silent"];
 
     /// <summary>Only that database of the shared server: the name is an argument (<c>$0</c>), never part of the line.</summary>
-    public static string[] SharedDumpCommand(string database) => ["sh", "-c", "exec pg_dump -Fc -U \"${POSTGRES_USER:-postgres}\" -d \"$0\"", database];
+    public static string[] SharedDumpCommand(string database) => ["sh", "-c", PgUser + "exec pg_dump -Fc -U \"$U\" -d \"$0\"", database];
 
     public static string[] SharedRestoreCommand(string database, string role) =>
-        ["sh", "-c", "exec pg_restore --single-transaction --no-owner --role=\"$1\" -U \"${POSTGRES_USER:-postgres}\" -d \"$0\"", database, role];
+        ["sh", "-c", PgUser + "exec pg_restore --single-transaction --no-owner --role=\"$1\" -U \"$U\" -d \"$0\"", database, role];
 
     private static async Task<(long Size, string Sha)> FingerprintAsync(string path, CancellationToken ct)
     {
@@ -170,8 +183,8 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
             foreach (var d in plan.Databases)
             {
                 var path = DumpPath(dir, stack, d.Service, id);
-                var run = await compose.ExecToFileAsync(d.Container, DumpCommand(d.Engine), path, ComposeCli.ExecLimit, ct);
-                if (!run.Ok) { note("{\"point\": \"failed\", \"step\": \"dump\", \"service\": \"" + d.Service + "\"}"); Undo(); return (null, "backup_failed"); }
+                var run = await compose.ExecToFileAsync(d.Container, DumpCommand(d.Engine), path, ComposeCli.ExecLimit, ct, ExecUser(d.Engine));
+                if (!run.Ok) { note("{\"point\": \"failed\", \"step\": \"dump\", \"service\": \"" + d.Service + "\"" + ", \"reason\": " + System.Text.Json.JsonSerializer.Serialize(Reason(run)) + "}"); Undo(); return (null, "backup_failed"); }
                 made.Add(path);
                 var (size, sha) = await FingerprintAsync(path, ct);
                 if (size == 0) { note("{\"point\": \"failed\", \"step\": \"dump_empty\", \"service\": \"" + d.Service + "\"}"); Undo(); return (null, "backup_failed"); }
@@ -181,8 +194,8 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
             {
                 if (plan.SharedContainer is not { } container) { note("{\"point\": \"failed\", \"step\": \"shared_container\"}"); Undo(); return (null, "backup_failed"); }
                 var path = DumpPath(dir, stack, "shared", id);
-                var run = await compose.ExecToFileAsync(container, SharedDumpCommand(shareddb), path, ComposeCli.ExecLimit, ct);
-                if (!run.Ok) { note("{\"point\": \"failed\", \"step\": \"dump\", \"service\": \"shared\"}"); Undo(); return (null, "backup_failed"); }
+                var run = await compose.ExecToFileAsync(container, SharedDumpCommand(shareddb), path, ComposeCli.ExecLimit, ct, ExecUser("postgres"));
+                if (!run.Ok) { note("{\"point\": \"failed\", \"step\": \"dump\", \"service\": \"shared\"" + ", \"reason\": " + System.Text.Json.JsonSerializer.Serialize(Reason(run)) + "}"); Undo(); return (null, "backup_failed"); }
                 made.Add(path);
                 var (size, sha) = await FingerprintAsync(path, ct);
                 if (size == 0) { note("{\"point\": \"failed\", \"step\": \"dump_empty\", \"service\": \"shared\"}"); Undo(); return (null, "backup_failed"); }
@@ -279,8 +292,8 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
             if (container is null) { note("{\"data\": \"failed\", \"step\": \"shared_container\"}"); return "db_failed"; }
             var made = await DatabaseAdmin.RecreateAsync(server, stack, sharedFile.Name, ct, log);
             if (!made.Ok) { note("{\"data\": \"failed\", \"step\": \"shared_recreate\"}"); return "db_failed"; }
-            var run = await compose.ExecFromFileAsync(container, SharedRestoreCommand(sharedFile.Name, DbNames.Role(stack)), sharedFile.Path!, ComposeCli.ExecLimit, ct);
-            if (!run.Ok) { note("{\"data\": \"failed\", \"step\": \"shared_restore\"}"); return "db_failed"; }
+            var run = await compose.ExecFromFileAsync(container, SharedRestoreCommand(sharedFile.Name, DbNames.Role(stack)), sharedFile.Path!, ComposeCli.ExecLimit, ct, ExecUser("postgres"));
+            if (!run.Ok) { note("{\"data\": \"failed\", \"step\": \"shared_restore\"" + ", \"reason\": " + System.Text.Json.JsonSerializer.Serialize(Reason(run)) + "}"); return "db_failed"; }
         }
         foreach (var f in point.Files.Where(f => f.Kind == "db_own"))
         {
@@ -292,12 +305,12 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
             var ready = false;
             for (var i = 0; i < ReadyTries && !ready; i++)
             {
-                ready = (await compose.ExecAsync(container, ReadyCommand(engine), TimeSpan.FromSeconds(30), ct)).Ok;
+                ready = (await compose.ExecAsync(container, ReadyCommand(engine), TimeSpan.FromSeconds(30), ct, ExecUser(engine))).Ok;
                 if (!ready) await Task.Delay(timing.Every, time, ct);
             }
             if (!ready) { note("{\"data\": \"failed\", \"step\": \"db_ready\"}"); return "db_failed"; }
-            var run = await compose.ExecFromFileAsync(container, RestoreCommand(engine), f.Path!, ComposeCli.ExecLimit, ct);
-            if (!run.Ok) { note("{\"data\": \"failed\", \"step\": \"db_restore\"}"); return "db_failed"; }
+            var run = await compose.ExecFromFileAsync(container, RestoreCommand(engine), f.Path!, ComposeCli.ExecLimit, ct, ExecUser(engine));
+            if (!run.Ok) { note("{\"data\": \"failed\", \"step\": \"db_restore\"" + ", \"reason\": " + System.Text.Json.JsonSerializer.Serialize(Reason(run)) + "}"); return "db_failed"; }
         }
         note("{\"data\": \"back\", \"from\": \"" + point.Row.CreatedAt.UtcDateTime.ToString("o", System.Globalization.CultureInfo.InvariantCulture) + "\"}");
         return "ok";

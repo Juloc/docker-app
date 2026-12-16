@@ -73,23 +73,25 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
     /// <c>docker exec &lt;container&gt; &lt;command...&gt;</c> with what the program writes streamed into a file (mode 0600 from the first byte), for a dump made INSIDE the database's own container (decision 187). The command is an argument list the app
     /// writes (a script of ours and names that passed their patterns); the container's own environment gives the program its user and password, so nothing secret passes through here. A failed call leaves no file. The answer's tail holds the program's error lines.
     /// </summary>
-    public Task<ComposeResult> ExecToFileAsync(string container, IReadOnlyList<string> command, string outPath, TimeSpan limit, CancellationToken ct) =>
-        ExecAsync(container, command, null, outPath, limit, ct);
+    public Task<ComposeResult> ExecToFileAsync(string container, IReadOnlyList<string> command, string outPath, TimeSpan limit, CancellationToken ct, string? user = null) =>
+        ExecAsync(container, command, null, outPath, limit, ct, user);
 
     /// <summary>The same with a file as the program's input (<c>docker exec -i</c>): the restore of a dump.</summary>
-    public Task<ComposeResult> ExecFromFileAsync(string container, IReadOnlyList<string> command, string inPath, TimeSpan limit, CancellationToken ct) =>
-        ExecAsync(container, command, inPath, null, limit, ct);
+    public Task<ComposeResult> ExecFromFileAsync(string container, IReadOnlyList<string> command, string inPath, TimeSpan limit, CancellationToken ct, string? user = null) =>
+        ExecAsync(container, command, inPath, null, limit, ct, user);
 
     /// <summary>A short exec that only says whether it went well (is the database ready).</summary>
-    public Task<ComposeResult> ExecAsync(string container, IReadOnlyList<string> command, TimeSpan limit, CancellationToken ct) =>
-        ExecAsync(container, command, null, null, limit, ct);
+    public Task<ComposeResult> ExecAsync(string container, IReadOnlyList<string> command, TimeSpan limit, CancellationToken ct, string? user = null) =>
+        ExecAsync(container, command, null, null, limit, ct, user);
 
-    private async Task<ComposeResult> ExecAsync(string container, IReadOnlyList<string> command, string? inPath, string? outPath, TimeSpan limit, CancellationToken ct)
+    /// <param name="user">The user inside the container (<c>docker exec -u</c>): a database server whose local socket trusts only its own system user (peer) needs it; a plain name or null.</param>
+    private async Task<ComposeResult> ExecAsync(string container, IReadOnlyList<string> command, string? inPath, string? outPath, TimeSpan limit, CancellationToken ct, string? user = null)
     {
-        if (!DockerApp.Machine.EngineNames.IsPlain(container)) return ComposeResult.Failed("failed");
+        if (!DockerApp.Machine.EngineNames.IsPlain(container) || user is not null && !DockerApp.Machine.EngineNames.IsPlain(user)) return ComposeResult.Failed("failed");
         var start = new ProcessStartInfo(Program) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true };
         start.ArgumentList.Add("exec");
         if (inPath is not null) start.ArgumentList.Add("-i");
+        if (user is not null) { start.ArgumentList.Add("-u"); start.ArgumentList.Add(user); }
         start.ArgumentList.Add(container);
         foreach (var word in command) start.ArgumentList.Add(word);
         Environment(start);
