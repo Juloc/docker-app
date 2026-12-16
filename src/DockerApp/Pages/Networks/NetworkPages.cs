@@ -160,7 +160,7 @@ public sealed class NetworkPage(ReadNetworks read) : Page
 }
 
 /// <summary>A new network: its name and whether it has no way out. The post starts a job and leads to its page.</summary>
-[Page("/networks/new", "docker.write", MaxBody = 4096, KeepOnStepUp = ["name", "internal"])]
+[Page("/networks/new", "docker.write", MaxBody = 4096)]
 public sealed class NetworkNewPage(CreateNetwork create) : Page
 {
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;

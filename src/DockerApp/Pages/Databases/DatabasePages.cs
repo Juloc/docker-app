@@ -101,7 +101,7 @@ internal static class Answers
 }
 
 /// <summary>Makes an app's database. The password is shown ONCE, on the answer of the post (the page is rendered as the post left it; nothing is kept for a later visit). A step with a step-up (AUTH-15).</summary>
-[Page("/databases/new", "docker.write", MaxBody = 4096, KeepOnStepUp = ["app", "connections", "statement"])]
+[Page("/databases/new", "docker.write", MaxBody = 4096)]
 public sealed class DatabaseNewPage(MakeDatabase make) : Page
 {
     private MadeDatabase? _made;
