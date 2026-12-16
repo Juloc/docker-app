@@ -84,5 +84,13 @@ internal sealed class FakeCompose : IDisposable
     /// <summary>The environment the last call ran with.</summary>
     public string[] LastEnvironment() => File.ReadAllLines(System.IO.Path.Combine(_dir.FullName, "env.last"));
 
-    public void Dispose() => _dir.Delete(true);
+    /// <summary>Best effort: a fake call a job started may still write a file here while the test ends, so a few tries, then it is left to the system's temp clean-up.</summary>
+    public void Dispose()
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            try { _dir.Delete(true); return; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Thread.Sleep(100); }
+        }
+    }
 }
