@@ -76,7 +76,7 @@ The docker app keeps the one list of apps, versions and addresses; the store and
 
 | Call | Answer |
 |---|---|
-| `GET /state[?cursor=<app>&limit=<1..200>]` | `{ apps: [{ app, kind, version, tag, image, address, updatedAt }], next }`: `kind` is `family`, `core` or `foreign`; `version` the stored version that runs (null when none), `tag` and `image` those of the app's main service in that version's file (the service named like the app, else the first that is no database), `address` the host (left null when there is none), `updatedAt` when that version was stored. `next` is the cursor of the next page (null at the end). No setting, no secret, no compose text. |
+| `GET /state[?cursor=<app>&limit=<1..200>]` | `{ apps: [{ app, kind, version, tag, image, address, updatedAt, source? }], next }`: `kind` is `family`, `core` or `foreign` (then `source` is the name of the source it came from, decision 184; left out otherwise); `version` the stored version that runs (null when none), `tag` and `image` those of the app's main service in that version's file (the service named like the app, else the first that is no database), `address` the host (left null when there is none), `updatedAt` when that version was stored. `next` is the cursor of the next page (null at the end). No setting, no secret, no compose text. |
 
 What the list says is what runs: before every roll-out the docker app compares the stored version with the running containers and takes the running state as the new stored version when they differ; at start it takes over the core projects (julos, docker-app, caddy, db) it does not know.
 

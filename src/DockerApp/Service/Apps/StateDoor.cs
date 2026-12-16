@@ -18,8 +18,8 @@ internal static class StateDoor
 /// <summary>What the page of the list asks: the cursor (the last app of the page before) and how many (1 to 200).</summary>
 public sealed record StateIn(string? Cursor = null, int Limit = StateDoor.DefaultLimit);
 
-/// <summary>One app of the list: <c>kind</c> is family, core or foreign; <c>version</c> the stored version that runs, <c>tag</c> and <c>image</c> those of its main service, <c>address</c> the host (null when it has none), <c>updatedAt</c> when that version was stored.</summary>
-public sealed record StateApp(string App, string Kind, int? Version, string? Tag, string? Image, string? Address, DateTimeOffset? UpdatedAt);
+/// <summary>One app of the list: <c>kind</c> is family, core or foreign (then <c>source</c> names the source it came from); <c>version</c> the stored version that runs, <c>tag</c> and <c>image</c> those of its main service, <c>address</c> the host (null when it has none), <c>updatedAt</c> when that version was stored.</summary>
+public sealed record StateApp(string App, string Kind, int? Version, string? Tag, string? Image, string? Address, DateTimeOffset? UpdatedAt, string? Source = null);
 
 public sealed record StateList(IReadOnlyList<StateApp> Apps, string? Next);
 
@@ -36,13 +36,13 @@ public sealed class DoorReadState(NpgsqlDataSource db) : Service<StateIn, StateL
     {
         await using var tx = await SqlTx.BeginAsync(db, c.Ct);
         var rows = await tx.QueryAsync(
-            "select s.name, s.kind, s.current_version, s.address, v.compose, v.created_at from stacks s left join stack_versions v on v.stack_id = s.id and v.version = s.current_version where ($1::text is null or s.name > $1) order by s.name limit $2",
-            r => (Name: r.GetString(0), Kind: r.GetString(1), Version: r.IsDBNull(2) ? (int?)null : r.GetInt32(2), Address: r.IsDBNull(3) ? null : r.GetString(3), Compose: r.IsDBNull(4) ? null : r.GetString(4), At: r.IsDBNull(5) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(5)),
+            "select s.name, s.kind, s.current_version, s.address, v.compose, v.created_at, s.source_name from stacks s left join stack_versions v on v.stack_id = s.id and v.version = s.current_version where ($1::text is null or s.name > $1) order by s.name limit $2",
+            r => (Name: r.GetString(0), Kind: r.GetString(1), Version: r.IsDBNull(2) ? (int?)null : r.GetInt32(2), Address: r.IsDBNull(3) ? null : r.GetString(3), Compose: r.IsDBNull(4) ? null : r.GetString(4), At: r.IsDBNull(5) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(5), Source: r.IsDBNull(6) ? null : r.GetString(6)),
             c.Ct, c.In.Cursor!, c.In.Limit + 1);
         var page = rows.Take(c.In.Limit).Select(r =>
         {
             var (image, tag) = MainImage(r.Name, r.Compose);
-            return new StateApp(r.Name, r.Kind, r.Version, tag, image, r.Address is { Length: > 0 } ? r.Address : null, r.At);
+            return new StateApp(r.Name, r.Kind, r.Version, tag, image, r.Address is { Length: > 0 } ? r.Address : null, r.At, r.Source);
         }).ToList();
         return new StateList(page, rows.Count > c.In.Limit ? page[^1].App : null);
     }
