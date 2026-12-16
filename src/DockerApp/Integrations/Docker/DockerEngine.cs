@@ -483,22 +483,25 @@ public sealed partial class DockerEngine : IDisposable
     {
         if (!EngineNames.IsPlain(name)) return EngineReply<string>.Failed("bad_value");
         if (await GateAsync(ct) is { } gate) return EngineReply<string>.Failed(gate);
+        var host = new Dictionary<string, object>
+        {
+            ["NetworkMode"] = "none",
+            ["ReadonlyRootfs"] = true,
+            ["SecurityOpt"] = new[] { "no-new-privileges" },
+            ["Mounts"] = spec.Mounts.Select(m => m.Type == "volume"
+                ? (object)new { Type = m.Type, Source = m.Source, Target = m.Target, ReadOnly = m.ReadOnly, VolumeOptions = new { NoCopy = true } }
+                : m.Type == "tmpfs" ? new { Type = m.Type, Source = "", Target = m.Target, ReadOnly = false, TmpfsOptions = new { SizeBytes = m.SizeBytes } }
+                : new { Type = m.Type, Source = m.Source, Target = m.Target, ReadOnly = m.ReadOnly }).ToArray(),
+        };
+        if (spec.MemoryBytes > 0) { host["Memory"] = spec.MemoryBytes; host["MemorySwap"] = spec.MemoryBytes; }
+        if (spec.PidsLimit > 0) host["PidsLimit"] = spec.PidsLimit;
         var body = new
         {
             Image = spec.Image,
             Cmd = spec.Cmd,
             Labels = spec.Labels ?? new Dictionary<string, string>(),
             NetworkDisabled = true,
-            HostConfig = new
-            {
-                NetworkMode = "none",
-                ReadonlyRootfs = true,
-                SecurityOpt = new[] { "no-new-privileges" },
-                Mounts = spec.Mounts.Select(m => m.Type == "volume"
-                    ? (object)new { Type = m.Type, Source = m.Source, Target = m.Target, ReadOnly = m.ReadOnly, VolumeOptions = new { NoCopy = true } }
-                    : m.Type == "tmpfs" ? new { Type = m.Type, Source = "", Target = m.Target, ReadOnly = false }
-                    : new { Type = m.Type, Source = m.Source, Target = m.Target, ReadOnly = m.ReadOnly }).ToArray(),
-            },
+            HostConfig = host,
         };
         var raw = await SendAsync(HttpMethod.Post, "/containers/create", Query(("name", name)), WriteLimit, 64 * 1024, ct, json: JsonSerializer.Serialize(body));
         if (raw.Code != "ok") return EngineReply<string>.Failed(raw.Code);

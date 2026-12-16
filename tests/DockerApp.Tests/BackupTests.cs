@@ -1,12 +1,16 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using Base.Accounts;
 using Base.Core;
 using Base.Data;
 using Base.Service;
 using Base.Web.Backup;
 using DockerApp.Backup;
+using DockerApp.Machine;
 using DockerApp.Stacks;
+using Base.Web;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DockerApp.Tests;
@@ -107,7 +111,7 @@ public class BackupTests
         var files = Directory.GetFiles(rig.SetDir(set)).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray();
         Assert.Contains("manifest.enc", files);
         Assert.Contains("key.wrapped", files);
-        Assert.Equal(3, files.Count(f => f!.EndsWith(".enc", StringComparison.Ordinal) && f != "manifest.enc"));      // the dump of demo's database, the volume demo_data, the stacks
+        Assert.Equal(4, files.Count(f => f!.EndsWith(".enc", StringComparison.Ordinal) && f != "manifest.enc"));      // the dump of demo's database, the volume demo_data, the volume "orphan" that no project owns, the stacks
         // nothing of the content is readable in a file of the set (it is all encrypted), and the wrapped key is not the key
         foreach (var f in Directory.GetFiles(rig.SetDir(set)).Where(f => !f.EndsWith("key.wrapped", StringComparison.Ordinal)))
         {
@@ -133,7 +137,7 @@ public class BackupTests
         var manifest = BackupRules.ReadManifest(await DecryptAsync(rig, set, "manifest.enc"))!;
         Assert.Equal(set, manifest.Set);
         Assert.Equal("daily", manifest.Kind);
-        Assert.Equal(3, manifest.Files.Count);
+        Assert.Equal(4, manifest.Files.Count);
         foreach (var f in manifest.Files)
         {
             var plain = await DecryptAsync(rig, set, f.File);
@@ -143,7 +147,7 @@ public class BackupTests
         var db = manifest.Files.Single(f => f.Kind == "db_own");
         Assert.Equal(("demo", "db", "postgres"), (db.Stack, db.Part, db.Engine));
         Assert.Contains("PGDMP", Encoding.ASCII.GetString(await DecryptAsync(rig, set, db.File)));
-        Assert.Equal("demo_data", manifest.Files.Single(f => f.Kind == "volume").Part);
+        Assert.Equal(["demo_data", "orphan"], manifest.Files.Where(f => f.Kind == "volume").Select(f => f.Part).Order(StringComparer.Ordinal));
         // the stacks: every version, the env in clear (the set is encrypted)
         var stacks = Encoding.UTF8.GetString(await DecryptAsync(rig, set, manifest.Files.Single(f => f.Kind == "stacks").File));
         Assert.Contains("DB_PASSWORD=" + Secret, stacks);
@@ -271,6 +275,7 @@ public class BackupTests
         var broken = (byte[])original.Clone();
         broken[^3] ^= 0x55;
         await File.WriteAllBytesAsync(dump, broken);
+        await rig.Get<BackupStore>().SetStateAsync(BackupTestDesk.StackKey, BackupRules.LooseStack, default);      // the round robin is at "demo" again (the dump's stack)
         var corrupt = (await tests.RunAsync(default))!;
         Assert.Equal("failed", corrupt.State);
         Assert.StartsWith("corrupt ", corrupt.Detail);
@@ -279,6 +284,7 @@ public class BackupTests
         var key = (await rig.Get<BackupKeys>().BackupKeyAsync(default))!;
         await using (var other = new FileStream(dump, FileMode.Create))
             await EncryptedStream.EncryptAsync(new MemoryStream(Encoding.ASCII.GetBytes("a different dump")), other, key, default);
+        await rig.Get<BackupStore>().SetStateAsync(BackupTestDesk.StackKey, BackupRules.LooseStack, default);
         var changed = (await tests.RunAsync(default))!;
         Assert.Equal("failed", changed.State);
         Assert.StartsWith("sha_mismatch ", changed.Detail);
@@ -337,7 +343,7 @@ public class BackupTests
             var listed = new StringWriter();
             Assert.Equal(0, await BackupOpen.RunAsync(set, outFolder, new StringReader(recovery.ToLowerInvariant().Replace("-", " ") + "\n"), listed, new StringWriter(), default));       // case, dashes and spaces do not matter
             var names = Directory.GetFiles(outFolder).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray();
-            Assert.Equal(3, names.Length);
+            Assert.Equal(4, names.Length);
             Assert.Contains(names, n => n!.EndsWith(".dump", StringComparison.Ordinal));
             Assert.Contains(names, n => n!.EndsWith(".tar.gz", StringComparison.Ordinal));
             Assert.Contains(Secret, await File.ReadAllTextAsync(Path.Combine(outFolder, names.Single(n => n!.EndsWith(".json", StringComparison.Ordinal))!), TestContext.Current.CancellationToken));
@@ -398,5 +404,210 @@ public class BackupTests
         Assert.Equal(new DateTimeOffset(2026, 12, 16, 2, 30, 0, TimeSpan.Zero), BackupRules.LastDue(now, berlin, at));
         Assert.Equal(new DateTimeOffset(2026, 12, 17, 2, 30, 0, TimeSpan.Zero), BackupRules.NextDue(now, berlin, at));
         Assert.Equal(new DateTimeOffset(2026, 12, 15, 2, 30, 0, TimeSpan.Zero), BackupRules.LastDue(new DateTimeOffset(2026, 12, 16, 1, 0, 0, TimeSpan.Zero), berlin, at));
+    }
+
+    // ---- the review fixes
+
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private static string TempRoot(Rig rig) => Path.Combine(rig.Backup, BackupDesk.TempFolder);
+
+    [Fact]
+    public async Task What_a_kill_left_in_the_temp_folder_is_swept_at_the_start_at_every_run_and_every_test_but_not_what_is_really_going()
+    {
+        await using var rig = await StartAsync();
+        var root = TempRoot(rig);
+        void Leave(string name) { Directory.CreateDirectory(Path.Combine(root, name)); File.WriteAllText(Path.Combine(root, name, "d001.plain"), "PLAIN"); }
+        // the start of the app
+        Leave("deadrun");
+        File.WriteAllText(Path.Combine(root, "stray.plain"), "PLAIN");
+        await rig.Get<BackupClock>().SettleAsync();
+        Assert.Empty(Directory.GetFileSystemEntries(root));
+        // a run
+        Leave("deadrun2");
+        Assert.True((await rig.Desk.RunAsync("manual")).Ok);
+        Assert.Empty(Directory.GetFileSystemEntries(root));
+        // a test restore
+        Leave("deadtest");
+        Assert.Equal("ok", (await rig.Get<BackupTestDesk>().RunAsync(default))!.State);
+        Assert.Empty(Directory.GetFileSystemEntries(root));
+        // work that really goes on here is left alone
+        var temps = rig.Get<BackupTemp>();
+        using (temps.Begin("live")) { Leave("live"); Leave("dead"); Assert.Equal(1, temps.Sweep()); Assert.True(Directory.Exists(Path.Combine(root, "live"))); }
+        Assert.Equal(1, temps.Sweep());
+        Assert.Empty(Directory.GetFileSystemEntries(root));
+    }
+
+    [Fact]
+    public async Task A_fault_in_the_retention_never_deletes_the_good_set()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        await using var rig = await StartAsync();
+        var old = rig.SetDir("set-20260101-033000-daily");
+        Directory.CreateDirectory(Path.Combine(old, "locked"));
+        File.WriteAllText(Path.Combine(old, "manifest.enc"), "x");
+        File.WriteAllText(Path.Combine(old, "locked", "f"), "x");
+        string[] more = ["set-20260102-033000-daily", "set-20260103-033000-daily", "set-20260104-033000-daily"];
+        foreach (var name in more) { Directory.CreateDirectory(rig.SetDir(name)); File.WriteAllText(Path.Combine(rig.SetDir(name), "manifest.enc"), "x"); }
+        File.SetUnixFileMode(Path.Combine(old, "locked"), UnixFileMode.UserRead | UnixFileMode.UserExecute);       // the old set cannot be removed
+        try
+        {
+            var outcome = await rig.Desk.RunAsync("manual");
+            Assert.True(outcome.Ok, outcome.Code);
+            Assert.True(File.Exists(Path.Combine(rig.SetDir(outcome.Set!), "manifest.enc")));      // the new set stays, complete
+            Assert.Equal("ok", await rig.ScalarAsync("select state from backup_runs"));
+            Assert.Equal("0", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_failed'"));
+        }
+        finally { File.SetUnixFileMode(Path.Combine(old, "locked"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
+    }
+
+    [Fact]
+    public async Task Any_fault_ends_the_run_as_failed_with_its_step_and_cleans_up()
+    {
+        await using var rig = await StartAsync();
+        // a stored backup key that is no Base64: opening it throws a FormatException, which no filter of the run named
+        var db = rig.Get<Npgsql.NpgsqlDataSource>();
+        var id = Ids.New();
+        await db.ExecAsync("insert into connection_keys (name, id, sealed) values ('machine-backup', $1, $2)", default, id, rig.Get<SecretBox>().Encrypt("***not base64***", id));
+        var outcome = await rig.Desk.RunAsync("manual");
+        Assert.False(outcome.Ok);
+        Assert.Equal("failed", outcome.Code);
+        Assert.Equal("failed", await rig.ScalarAsync("select state from backup_runs"));           // never left at "running"
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_failed'"));
+        Assert.Empty(rig.Sets());
+        Assert.Empty(Directory.GetFileSystemEntries(TempRoot(rig)));
+        Assert.False(rig.Desk.Busy);
+    }
+
+    [Fact]
+    public async Task A_test_restore_gives_each_helper_only_its_own_input_limits_and_a_throw_away_volume_and_never_writes_the_stacks_file()
+    {
+        await using var rig = await StartAsync();
+        Assert.True((await rig.Desk.RunAsync("daily")).Ok);
+        rig.Engine.Made.Clear();
+        var result = (await rig.Get<BackupTestDesk>().RunAsync(default))!;
+        Assert.True(result.State == "ok", result.Detail);
+        var views = rig.Engine.Views.ToList();
+        Assert.NotEmpty(views);
+        foreach (var v in views.Where(v => v.Target is "/t" or "/in"))
+        {
+            Assert.True(v.ReadOnly);
+            Assert.Single(v.Files);                                                            // its own file and nothing else
+            Assert.DoesNotContain(v.Files, f => f.Contains("stacks", StringComparison.Ordinal));
+        }
+        Assert.All(views.Where(v => v.Target == "/out"), v => { Assert.False(v.ReadOnly); Assert.Empty(v.Files); });
+        Assert.DoesNotContain(rig.Engine.Made.SelectMany(h => h.Mounts), m => m.Source.TrimEnd('/') == TempRoot(rig) || m.Source.Contains("test-", StringComparison.Ordinal) && m.Target == "/t" && !m.Source.EndsWith("/in", StringComparison.Ordinal));
+        var pg = rig.Engine.Made.Single(h => h.Image.StartsWith("postgres:", StringComparison.Ordinal));
+        Assert.Equal(1L << 30, pg.Memory);
+        Assert.Equal(512, pg.Pids);
+        Assert.All(pg.Tmpfs!, t => Assert.True(t.Size > 0));                                   // no tmpfs without a size
+        var data = pg.Mounts.Single(m => m.Target == "/pgdata");
+        Assert.Equal("volume", data.Type);
+        Assert.StartsWith("dockerapp-restoretest-", data.Source);
+        Assert.False(rig.Engine.HasVolume(data.Source));                                       // the throw-away volume is gone again
+        Assert.Contains(rig.Engine.Requests(), r => r.StartsWith("POST") && r.Contains("/volumes/create"));
+        Assert.Empty(Directory.GetFileSystemEntries(TempRoot(rig)));
+    }
+
+    [Fact]
+    public async Task Containers_and_volumes_without_a_project_are_backed_up_and_what_cannot_be_is_named_in_the_set_and_on_the_page()
+    {
+        await using var rig = await StartAsync();
+        rig.Engine.AddPlain("hand-pg", "postgres:17");
+        rig.Engine.MountsOf["hand-pg"] = [("hand_pgdata", "/var/lib/postgresql/data", null, false)];
+        rig.Engine.AddVolume("hand_pgdata");
+        rig.Engine.AddVolume("loose_files");
+        rig.Engine.AddPlain("hand-mongo", "mongo:7");
+        var outcome = await rig.Desk.RunAsync("manual");
+        Assert.True(outcome.Ok, outcome.Code + " " + outcome.Step);
+        var manifest = BackupRules.ReadManifest(await DecryptAsync(rig, outcome.Set!, "manifest.enc"))!;
+        Assert.Contains(manifest.Files, f => f.Kind == "db_own" && f.Stack == BackupRules.LooseStack && f.Part == "hand-pg" && f.Engine == "postgres");
+        Assert.Contains(manifest.Files, f => f.Kind == "volume" && f.Stack == BackupRules.LooseStack && f.Part == "loose_files");
+        Assert.DoesNotContain(manifest.Files, f => f.Part == "hand_pgdata");                   // a database's data is its dump, not a volume
+        Assert.Contains(manifest.Skipped!, s => s.Item == "demo-web-1:/config" && s.Reason == "bind_mount");
+        Assert.Contains(manifest.Skipped!, s => s.Item == "hand-mongo" && s.Reason == "no_dump_engine");
+        // the same on the page
+        var admin = await rig.Kit.AddPersonAsync("Test Admin", "admin");
+        var html = await (await rig.Kit.Client.SendAsync(rig.Kit.Get("/backup", admin.Token), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("demo-web-1:/config", html);
+        Assert.Contains("Nicht gesichert", html);
+    }
+
+    [Fact]
+    public async Task A_volume_that_changed_while_it_was_read_is_kept_and_marked_other_failures_still_fail_the_set()
+    {
+        await using var rig = await StartAsync();
+        rig.Engine.TarChanged = true;
+        var outcome = await rig.Desk.RunAsync("manual");
+        Assert.True(outcome.Ok, outcome.Code + " " + outcome.Step);
+        var manifest = BackupRules.ReadManifest(await DecryptAsync(rig, outcome.Set!, "manifest.enc"))!;
+        var volume = manifest.Files.First(f => f.Kind == "volume");
+        Assert.All(manifest.Files.Where(f => f.Kind == "volume"), f => Assert.True(f.ChangedWhileRead));
+        Assert.DoesNotContain(manifest.Files, f => f.Kind != "volume" && f.ChangedWhileRead);
+        Assert.Contains("changed_while_read", Encoding.UTF8.GetString(BackupRules.WriteManifest(manifest)));
+        Assert.Contains(volume.Part, await rig.ScalarAsync("select changed from backup_runs"));
+        Assert.Empty(Directory.GetFiles(Path.Combine(rig.Backup), "*.changed", SearchOption.AllDirectories));
+        // any other exit code of the archive fails the set
+        rig.Engine.HelperFails = true;
+        var failed = await rig.Desk.RunAsync("manual");
+        Assert.Equal(("volume_failed", "volumes"), (failed.Code, failed.Step));
+    }
+
+    [Fact]
+    public async Task A_failed_daily_run_does_not_block_the_retry_which_comes_at_most_every_sixty_minutes_in_the_catch_up_window()
+    {
+        await using var rig = await StartAsync();
+        var db = rig.Get<Npgsql.NpgsqlDataSource>();
+        var zones = rig.Get<Zones>();
+        var probe = rig.Get<BackupClock>();
+        var due = BackupRules.LastDue(DateTimeOffset.UtcNow, zones.Default, probe.At);
+        var time = new FixedTime(due.AddMinutes(30));
+        var clock = new BackupClock(rig.Desk, rig.Get<BackupTestDesk>(), rig.Get<BackupStore>(), rig.Get<BackupTemp>(), rig.Get<JobRuns>(), zones, rig.Get<IConfiguration>(), time);
+        // a daily run that failed five minutes after the due moment
+        await db.ExecAsync("insert into backup_runs (id, set_name, kind, started_at, state, error) values ($1, 'set-20200101-000000-daily', 'daily', $2, 'failed', 'dump_failed')", default, Ids.New(), due.AddMinutes(5));
+        Assert.DoesNotContain("daily", await clock.TickAsync(default));                        // too soon: 25 minutes since the failed try
+        time.Now = due.AddMinutes(70);
+        Assert.Contains("daily", await clock.TickAsync(default));                              // an hour since the failed try: tried again
+        await rig.Desk.Idle;
+        Assert.DoesNotContain("daily", await clock.TickAsync(default));                        // it ended ok: never twice for one due moment
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from backup_runs where state = 'ok'"));
+        // a window that is over starts nothing
+        time.Now = due.AddHours(7);
+        await db.ExecAsync("delete from backup_runs where state = 'ok'", default);
+        Assert.DoesNotContain("daily", await clock.TickAsync(default));
+    }
+
+    [Fact]
+    public async Task The_recovery_key_is_removed_by_I_saved_it_only_after_it_was_shown_and_a_damaged_file_leaves_no_output_under_its_name()
+    {
+        await using var rig = await StartAsync();
+        var keys = rig.Get<BackupKeys>();
+        Assert.True(await keys.MakeRecoveryAsync(default));
+        Assert.False(await keys.AcknowledgeAsync(default));                                    // never shown: it stays
+        var shown = await keys.PendingRecoveryAsync(default);
+        Assert.NotNull(shown);
+        Assert.True(await keys.AcknowledgeAsync(default));
+        Assert.Null(await keys.PendingRecoveryAsync(default));
+        Assert.True(await keys.MakeRecoveryAsync(default));                                    // a new key is not shown yet
+        Assert.False(await keys.AcknowledgeAsync(default));
+
+        var recovery = (await keys.PendingRecoveryAsync(default))!;
+        Assert.True((await rig.Desk.RunAsync("manual")).Ok);
+        var set = rig.SetDir(rig.Newest());
+        var file = Directory.GetFiles(set, "001-*").Single();
+        var bytes = await File.ReadAllBytesAsync(file, TestContext.Current.CancellationToken);
+        bytes[^2] ^= 0x33;
+        await File.WriteAllBytesAsync(file, bytes, TestContext.Current.CancellationToken);
+        var outFolder = Directory.CreateTempSubdirectory("backupopen").FullName;
+        try
+        {
+            Assert.Equal(4, await BackupOpen.RunAsync(set, outFolder, new StringReader(recovery), new StringWriter(), new StringWriter(), default));
+            Assert.Empty(Directory.GetFileSystemEntries(outFolder));                          // not even a partial file
+        }
+        finally { Directory.Delete(outFolder, true); }
     }
 }

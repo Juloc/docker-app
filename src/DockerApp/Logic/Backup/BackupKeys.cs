@@ -14,7 +14,7 @@ namespace DockerApp.Backup;
 /// </summary>
 public sealed class BackupKeys(SecretBox secrets, NpgsqlDataSource db, TimeProvider time)
 {
-    public const string KeyName = "machine-backup", WrappedName = "machine-backup-wrapped", PendingName = "machine-backup-recovery", MadeKey = "recovery_made_at";
+    public const string KeyName = "machine-backup", WrappedName = "machine-backup-wrapped", PendingName = "machine-backup-recovery", MadeKey = "recovery_made_at", ShownKey = "recovery_shown";
 
     private async Task<byte[]?> OpenAsync(string name, CancellationToken ct)
     {
@@ -47,20 +47,32 @@ public sealed class BackupKeys(SecretBox secrets, NpgsqlDataSource db, TimeProvi
         var recovery = RecoveryKey.New();
         try
         {
-            await SetAsync(WrappedName, RecoveryKey.ToFile(RecoveryKey.Wrap(key, recovery, BackupRules.WrapFormat), BackupRules.WrapFormat), ct);
+            // the key to show is written FIRST, the wrapped key second: a stop between them leaves the old wrap in the sets (still valid), never a wrap whose recovery key was not kept
             await SetAsync(PendingName, System.Text.Encoding.ASCII.GetBytes(RecoveryKey.Format(recovery)), ct);
+            await db.ExecAsync("delete from backup_state where key = $1", ct, ShownKey);
+            await SetAsync(WrappedName, RecoveryKey.ToFile(RecoveryKey.Wrap(key, recovery, BackupRules.WrapFormat), BackupRules.WrapFormat), ct);
             await db.ExecAsync("insert into backup_state (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value", ct, MadeKey, time.GetUtcNow().ToString("o", System.Globalization.CultureInfo.InvariantCulture));
             return true;
         }
         finally { CryptographicOperations.ZeroMemory(key); CryptographicOperations.ZeroMemory(recovery); }
     }
 
-    /// <summary>The recovery key as it is shown, while it has not been acknowledged; null otherwise (it is never shown again).</summary>
-    public async Task<string?> PendingRecoveryAsync(CancellationToken ct) =>
-        await OpenAsync(PendingName, ct) is { } bytes ? System.Text.Encoding.ASCII.GetString(bytes) : null;
+    /// <summary>The recovery key as it is shown, while it has not been acknowledged; null otherwise (it is never shown again). Handing it out counts as "shown": only then can "I saved it" remove it.</summary>
+    public async Task<string?> PendingRecoveryAsync(CancellationToken ct)
+    {
+        if (await OpenAsync(PendingName, ct) is not { } bytes) return null;
+        await db.ExecAsync("insert into backup_state (key, value) values ($1, '1') on conflict (key) do update set value = '1'", ct, ShownKey);
+        return System.Text.Encoding.ASCII.GetString(bytes);
+    }
 
-    /// <summary>"I saved it": the recovery key is removed from the machine for good.</summary>
-    public async Task AcknowledgeAsync(CancellationToken ct) => await db.ExecAsync("delete from connection_keys where name = $1", ct, PendingName);
+    /// <summary>"I saved it": a recovery key that the page showed at least once is removed from the machine for good; one that was never shown stays (a click without a sight is no saving). False when nothing was removed.</summary>
+    public async Task<bool> AcknowledgeAsync(CancellationToken ct)
+    {
+        if (await db.ScalarAsync<long>("select count(*) from backup_state where key = $1", ct, ShownKey) == 0) return false;
+        await db.ExecAsync("delete from connection_keys where name = $1", ct, PendingName);
+        await db.ExecAsync("delete from backup_state where key = $1", ct, ShownKey);
+        return true;
+    }
 
     /// <summary>A recovery key has been made (shown or not).</summary>
     public async Task<bool> HasRecoveryAsync(CancellationToken ct) => await OpenAsync(WrappedName, ct) is not null;

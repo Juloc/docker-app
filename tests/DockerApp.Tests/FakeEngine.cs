@@ -56,7 +56,15 @@ internal sealed class FakeEngine : IAsyncDisposable
     private static string NetworkId(string name) => Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes("network-" + name))).ToLowerInvariant();
 
     /// <summary>A helper container of a copy: what it was made with, and its exit code once it ran.</summary>
-    public sealed record Helper(string Id, string Name, string Image, string[] Cmd, (string Type, string Source, string Target, bool ReadOnly)[] Mounts, bool NoNetwork, bool ReadonlyRootfs, int? Exit, Dictionary<string, string>? Labels = null);
+    public sealed record Helper(string Id, string Name, string Image, string[] Cmd, (string Type, string Source, string Target, bool ReadOnly)[] Mounts, bool NoNetwork, bool ReadonlyRootfs, int? Exit, Dictionary<string, string>? Labels = null, long Memory = 0, int Pids = 0, (string Target, long Size)[]? Tmpfs = null);
+
+    /// <summary>What each bind mount of a helper held when the helper started: its target, whether it was read-only, and the names of the files in it.</summary>
+    public sealed record HelperView(string Image, string Target, bool ReadOnly, string[] Files);
+
+    public List<HelperView> Views { get; } = [];
+
+    /// <summary>The next volume archive is made while a file changes: tar exits 1, the archive stays, the marker file says so.</summary>
+    public bool TarChanged { get; set; }
 
     private readonly Dictionary<string, Helper> _helpers = [];
     private bool _pulled;
@@ -203,6 +211,15 @@ internal sealed class FakeEngine : IAsyncDisposable
         var n = 100 + _boxes.Count;
         _boxes[n] = new Box(n, name, new Dictionary<string, string> { ["io.julos.kind"] = "app", ["io.julos.app"] = app }, "registry.example.com/" + app + ":1.0", n, state, null);
         lock (_state) _state[n] = state;
+        return name;
+    }
+
+    /// <summary>A running container that belongs to no Compose project (made by hand), with the volume mounts a test gives it through <see cref="MountsOf"/>.</summary>
+    public string AddPlain(string name, string image)
+    {
+        var n = 100 + _boxes.Count;
+        _boxes[n] = new Box(n, name, [], image, n, "running", null);
+        lock (_state) _state[n] = "running";
         return name;
     }
 
@@ -734,7 +751,9 @@ internal sealed class FakeEngine : IAsyncDisposable
             var name = c.Request.Query["name"].ToString();
             var id = Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes("helper-" + name))).ToLowerInvariant();
             var mounts = host.GetProperty("Mounts").EnumerateArray().Select(m => (m.GetProperty("Type").GetString()!, m.GetProperty("Source").GetString()!, m.GetProperty("Target").GetString()!, m.GetProperty("ReadOnly").GetBoolean())).ToArray();
-            var h = new Helper(id, name, root.GetProperty("Image").GetString()!, [.. root.GetProperty("Cmd").EnumerateArray().Select(x => x.GetString()!)], mounts, root.GetProperty("NetworkDisabled").GetBoolean() && host.GetProperty("NetworkMode").GetString() == "none", host.GetProperty("ReadonlyRootfs").GetBoolean(), null, root.TryGetProperty("Labels", out var labels) ? labels.EnumerateObject().ToDictionary(l => l.Name, l => l.Value.GetString() ?? "") : null);
+            var h = new Helper(id, name, root.GetProperty("Image").GetString()!, [.. root.GetProperty("Cmd").EnumerateArray().Select(x => x.GetString()!)], mounts, root.GetProperty("NetworkDisabled").GetBoolean() && host.GetProperty("NetworkMode").GetString() == "none", host.GetProperty("ReadonlyRootfs").GetBoolean(), null, root.TryGetProperty("Labels", out var labels) ? labels.EnumerateObject().ToDictionary(l => l.Name, l => l.Value.GetString() ?? "") : null,
+                host.TryGetProperty("Memory", out var mem) ? mem.GetInt64() : 0, host.TryGetProperty("PidsLimit", out var pl) ? pl.GetInt32() : 0,
+                [.. host.GetProperty("Mounts").EnumerateArray().Where(m => m.GetProperty("Type").GetString() == "tmpfs").Select(m => (m.GetProperty("Target").GetString()!, m.TryGetProperty("TmpfsOptions", out var to) && to.TryGetProperty("SizeBytes", out var sz) ? sz.GetInt64() : 0L))]);
             lock (_helpers) { _helpers[id] = h; Made.Add(h); }
             await Json(c, new { Id = id }, 201);
             return;
@@ -811,16 +830,18 @@ internal sealed class FakeEngine : IAsyncDisposable
         if (h.Cmd[2].Contains("tar tzf", StringComparison.Ordinal) || h.Cmd[2].Contains("pg_restore --list", StringComparison.Ordinal))
         {
             // the test restore of the machine backup (decision 188): the decrypted file is in the folder at /t; a restore leaves what a real one would (the list and the number of tables)
-            var folder = h.Mounts.First(m => m.Target == "/t").Source;
+            lock (Views) foreach (var m in h.Mounts.Where(m => m.Type == "bind")) Views.Add(new HelperView(h.Image, m.Target, m.ReadOnly, Directory.Exists(m.Source) ? [.. Directory.GetFiles(m.Source).Select(System.IO.Path.GetFileName).OfType<string>()] : []));
+            var folder = (h.Mounts.FirstOrDefault(m => m.Target == "/t").Source ?? h.Mounts.First(m => m.Target == "/in").Source);
+            var outFolder = h.Mounts.FirstOrDefault(m => m.Target == "/out").Source ?? folder;
             if (HelperFails || !File.Exists(System.IO.Path.Combine(folder, h.Cmd[3]))) code = 1;
-            else if (h.Cmd[2].Contains("pg_restore --list", StringComparison.Ordinal)) { File.WriteAllText(System.IO.Path.Combine(folder, "list.txt"), "; made-up list\n"); File.WriteAllText(System.IO.Path.Combine(folder, "count.txt"), "3\n"); }
+            else if (h.Cmd[2].Contains("pg_restore --list", StringComparison.Ordinal)) { File.WriteAllText(System.IO.Path.Combine(outFolder, "list.txt"), "; made-up list\n"); File.WriteAllText(System.IO.Path.Combine(outFolder, "count.txt"), "3\n"); }
             lock (_helpers) _helpers[h.Id] = h with { Exit = code };
             return;
         }
         var backup = h.Mounts.FirstOrDefault(m => m.Target == "/backup").Source;
         var file = h.Cmd[3];
         if (HelperFails) code = 1;
-        else if (h.Cmd[2].Contains("tar czf", StringComparison.Ordinal)) { File.WriteAllText(System.IO.Path.Combine(backup, file), "made-up archive"); File.WriteAllText(System.IO.Path.Combine(backup, file + ".sha256"), Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(System.IO.Path.Combine(backup, file)))) + "  " + file + "\n"); }
+        else if (h.Cmd[2].Contains("tar czf", StringComparison.Ordinal)) { File.WriteAllText(System.IO.Path.Combine(backup, file), "made-up archive"); File.WriteAllText(System.IO.Path.Combine(backup, file + ".sha256"), Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(System.IO.Path.Combine(backup, file)))) + "  " + file + "\n"); if (TarChanged && h.Cmd[2].Contains("r=$?", StringComparison.Ordinal)) File.WriteAllText(System.IO.Path.Combine(backup, file + ".changed"), ""); }
         else if (!File.Exists(System.IO.Path.Combine(backup, file)) || !File.Exists(System.IO.Path.Combine(backup, file + ".sha256"))) code = 1;
         lock (_helpers) _helpers[h.Id] = h with { Exit = code };
     }

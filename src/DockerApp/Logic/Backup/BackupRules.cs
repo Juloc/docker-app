@@ -1,16 +1,20 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Base.Web.Backup;
 
 namespace DockerApp.Backup;
 
 /// <summary>One file of a set as the manifest tells of it: the file on the target (encrypted), what it is, and the size and the SHA-256 of the PLAIN content.</summary>
-public sealed record ManifestFile(string File, string Kind, string? Stack, string Part, long Size, string Sha256, string? Engine = null);
+public sealed record ManifestFile(string File, string Kind, string? Stack, string Part, long Size, string Sha256, string? Engine = null, [property: JsonPropertyName("changed_while_read")] bool ChangedWhileRead = false);
+
+/// <summary>Something the set does NOT hold, and why (<c>bind_mount</c>, <c>no_dump_engine</c>): never silently left out.</summary>
+public sealed record SkippedItem(string Item, string Reason);
 
 /// <summary>The manifest of a set (decision 188): written last, so a set without one is incomplete. It is itself encrypted like every other file of the set.</summary>
-public sealed record Manifest(string Set, DateTimeOffset Time, string App, string Kind, IReadOnlyList<ManifestFile> Files);
+public sealed record Manifest(string Set, DateTimeOffset Time, string App, string Kind, IReadOnlyList<ManifestFile> Files, IReadOnlyList<SkippedItem>? Skipped = null);
 
 /// <summary>The rules of the machine backup that need no machine (decision 188): names of sets and files, the key wrap format, the manifest, the stack the test restore takes next, the major version a dump needs.</summary>
 public static partial class BackupRules
@@ -20,6 +24,12 @@ public static partial class BackupRules
 
     public const string ManifestFileName = "manifest.enc", KeyFileName = "key.wrapped";
     public const string KindDaily = "daily", KindManual = "manual";
+
+    /// <summary>The stack name under which the databases and volumes that belong to no Compose project are kept (a plain container, a volume made by hand).</summary>
+    public const string LooseStack = "no-project";
+
+    /// <summary>A failed daily run is tried again at most this often inside the catch-up window.</summary>
+    public static readonly TimeSpan RetryEvery = TimeSpan.FromMinutes(60);
 
     /// <summary>The kinds of files in a set.</summary>
     public const string DbOwn = "db_own", DbShared = "db_shared", DbGlobals = "db_globals", Volume = "volume", Stacks = "stacks";

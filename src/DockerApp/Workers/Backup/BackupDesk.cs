@@ -27,7 +27,7 @@ public sealed record RunOutcome(string Code, string? Set = null, long? Job = nul
 /// a manifest. Every file is encrypted with the base's <see cref="EncryptedStream"/> under the machine's backup key BEFORE it reaches a target; a plain file lives in the private temp folder only until it is encrypted and is deleted at once, also on failure.
 /// The manifest is written last, so a set without it is incomplete and is removed at the next run. Retention (<see cref="BackupRetention"/>) runs on every target after a good set only. One run at a time. The steps are shown by the base's JobRuns.
 /// </summary>
-public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCopies copies, PointDesk points, SharedDb shared, BackupKeys keys, BackupStore store, JobRuns runs, HubMessages messages, EventMessages texts,
+public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCopies copies, PointDesk points, SharedDb shared, BackupKeys keys, BackupStore store, BackupTemp temps, JobRuns runs, HubMessages messages, EventMessages texts,
     NpgsqlDataSource db, JobHistory history, TimeProvider time, IHostApplicationLifetime lifetime, ILogger<BackupDesk> log)
 {
     public const string TempFolder = ".machine-tmp", JobKind = "machine-backup";
@@ -57,6 +57,9 @@ public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCo
         public IMachineTarget Target { get; } = target;
         public IBackupTarget? Set { get; set; }
         public bool Failed { get; set; }
+
+        /// <summary>The manifest is on this target: its set is good there and is never deleted by the end of the run.</summary>
+        public bool HasManifest { get; set; }
     }
 
     private sealed class Ctx(string set, string kind, DateTimeOffset now, string temp, byte[] key, List<TargetRun> targets)
@@ -68,6 +71,11 @@ public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCo
         public byte[] Key { get; } = key;
         public List<TargetRun> Targets { get; } = targets;
         public List<ManifestFile> Files { get; } = [];
+        public List<SkippedItem> Skipped { get; } = [];
+        public List<string> Changed { get; } = [];
+
+        /// <summary>The manifest is written on at least one target: the set is good, whatever comes after (a stop, a fault in the retention).</summary>
+        public bool Complete => Targets.Any(t => t.HasManifest && !t.Failed);
         public long Bytes { get; set; }
         public int Number { get; set; }
         public long Job { get; set; }
@@ -120,13 +128,16 @@ public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCo
         Ctx? cx = null;
         var targets = new List<TargetRun>();
         string? temp = null;
+        var tempName = id.ToString("N");
+        using var lease = temps.Begin(tempName);                         // this folder is work in progress: the sweep leaves it alone
         try
         {
             job = await runs.StartAsync(JobKind, "Machine backup " + set, Steps, set, null, CancellationToken.None);
             await store.InsertRunAsync(id, set, kind, now, job, CancellationToken.None);
             var dir = copies.Dir ?? throw new StepFailed("dumps", "no_backup_dir");
             await store.EnsureDefaultTargetAsync(dir, ct);
-            temp = Path.Combine(dir, TempFolder, id.ToString("N"));
+            temps.Sweep();                                               // what a kill or a crash of an earlier run left (plain files) goes first
+            temp = Path.Combine(dir, TempFolder, tempName);
             BackupRules.PrivateDirectory(temp);
             var key = await keys.BackupKeyAsync(ct) ?? throw new StepFailed("dumps", "key");
             await runs.StepAsync(job, "dumps", "running", ct);
@@ -139,19 +150,24 @@ public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCo
             await runs.StepAsync(job, "stacks", "done", ct);
             step = cx.Step = "write";
             await runs.StepAsync(job, "write", "running", ct);
-            await FinishSetAsync(cx, ct);
+            await FinishSetAsync(cx, ct);                                // from here on cx.Complete: the set is good
             await runs.StepAsync(job, "write", "done", ct);
             step = cx.Step = "retention";
-            await runs.StepAsync(job, "retention", "running", ct);
+            await runs.StepAsync(job, "retention", "running", CancellationToken.None);
             await RetentionAsync(cx, ct);
-            await runs.StepAsync(job, "retention", "done", ct);
+            await runs.StepAsync(job, "retention", "done", CancellationToken.None);
         }
-        catch (Exception e) when (e is StepFailed or OperationCanceledException or IOException or UnauthorizedAccessException or BackupException or BackupTargetException or NpgsqlException or InvalidOperationException)
+        catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException))
         {
-            code = e switch { StepFailed f => f.Code, OperationCanceledException => "cancelled", BackupTargetException t => "target_" + t.Code, BackupException b => b.Code, _ => "failed" };
-            if (e is StepFailed sf) step = sf.Step;
-            else if (cx is not null) step = cx.Step;
-            log.LogWarning("The machine backup {Set} failed at {Step} ({Code}): {Kind}", set, step, code, e.GetType().Name);
+            // every other fault ends the run as failed with its step (the row never stays "running"); but once the manifest is on a target the set is good and a later fault or a stop does not undo it
+            if (cx?.Complete == true) log.LogWarning("The machine backup {Set} is complete; a later fault did not change that: {Kind}", set, e.GetType().Name);
+            else
+            {
+                code = e switch { StepFailed f => f.Code, OperationCanceledException => "cancelled", BackupTargetException t => "target_" + t.Code, BackupException b => b.Code, _ => "failed" };
+                if (e is StepFailed sf) step = sf.Step;
+                else if (cx is not null) step = cx.Step;
+                log.LogWarning("The machine backup {Set} failed at {Step} ({Code}): {Kind}", set, step, code, e.GetType().Name);
+            }
         }
         finally
         {
@@ -167,17 +183,17 @@ public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCo
     {
         var ok = code == "ok";
         if (!ok)
-            foreach (var t in targets.Where(t => t.Set is not null))       // no half set stays on any target
+            foreach (var t in targets.Where(t => t.Set is not null && !t.HasManifest))       // no half set stays on any target; a set with its manifest is good there and stays
             {
                 try { await t.Target.DeleteSetAsync(set, CancellationToken.None); }
-                catch (Exception e) when (e is BackupTargetException or IOException) { log.LogWarning("A set that failed could not be removed from a target"); }
+                catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException)) { log.LogWarning("A set that failed could not be removed from a target: {Kind}", e.GetType().Name); }
             }
         foreach (var t in targets) await t.Target.DisposeAsync();
         try
         {
             if (job != 0 && !ok) await runs.StepAsync(job, step, "failed", CancellationToken.None);
             if (job != 0) await runs.EndAsync(job, ok ? "ok" : "mb_" + code, CancellationToken.None);
-            await store.EndRunAsync(id, time.GetUtcNow(), ok ? "ok" : "failed", ok ? null : step, ok ? null : code, cx?.Bytes ?? 0, cx?.Files.Count ?? 0, targets.Count(t => !t.Failed), targets.Count(t => t.Failed), CancellationToken.None);
+            await store.EndRunAsync(id, time.GetUtcNow(), ok ? "ok" : "failed", ok ? null : step, ok ? null : code, cx?.Bytes ?? 0, cx?.Files.Count ?? 0, targets.Count(t => !t.Failed), targets.Count(t => t.Failed), cx?.Skipped ?? [], cx?.Changed ?? [], CancellationToken.None);
             if (!ok && code != "cancelled")
             {
                 await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);
@@ -185,7 +201,7 @@ public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCo
                 await tx.CommitAsync(CancellationToken.None);
             }
         }
-        catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { log.LogError(e, "The end of a machine backup could not be written"); }
+        catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException)) { log.LogError(e, "The end of a machine backup could not be written"); }
         return new RunOutcome(code, set, job == 0 ? null : job, ok ? null : step);
     }
 
@@ -222,6 +238,7 @@ public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCo
             {
                 await using var stream = open();
                 await t.Set!.PutAsync(name, stream, ct);
+                if (name == BackupRules.ManifestFileName) t.HasManifest = true;
             }
             catch (BackupTargetException e)
             {
@@ -235,7 +252,7 @@ public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCo
 
     // ---- one file: sha of the plain content, encrypt, put on every target, plain and encrypted removed at once
 
-    private async Task AddFileAsync(Ctx cx, string kind, string? stack, string part, string? engine, string plainPath, bool mayBeEmpty, CancellationToken ct)
+    private async Task AddFileAsync(Ctx cx, string kind, string? stack, string part, string? engine, string plainPath, bool mayBeEmpty, CancellationToken ct, bool changed = false)
     {
         var enc = plainPath + ".enc";
         try
@@ -254,7 +271,7 @@ public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCo
             var name = BackupRules.FileName(++cx.Number, kind, stack, part);
             await PutAsync(cx, name, () => new FileStream(enc, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true), ct);
             cx.Bytes += new FileInfo(enc).Length;
-            cx.Files.Add(new ManifestFile(name, kind, stack, part, size, sha, engine));
+            cx.Files.Add(new ManifestFile(name, kind, stack, part, size, sha, engine, changed));
         }
         finally { TryDelete(plainPath); TryDelete(enc); }
     }
@@ -281,6 +298,16 @@ public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCo
 
     private sealed record Project(string Name, IReadOnlyList<ContainerFacts> Containers, PointPlan Plan, IReadOnlyList<string> Volumes);
 
+    [System.Text.RegularExpressions.GeneratedRegex("^[0-9a-f]{64}$")] private static partial System.Text.RegularExpressions.Regex AnonymousVolume();
+
+    /// <summary>Images of databases this app cannot dump (no engine of its own): their volumes are archived as they are and the container is named as not dumped.</summary>
+    private static readonly HashSet<string> OtherEngines = new(StringComparer.Ordinal)
+    {
+        "mongo", "mongodb", "redis", "valkey", "keydb", "dragonfly", "cassandra", "couchdb", "influxdb", "clickhouse", "clickhouse-server", "neo4j", "rethinkdb", "timescaledb", "percona", "mssql",
+    };
+
+    private static bool IsDataPath(string target) => target.StartsWith("/var/lib/postgresql", StringComparison.Ordinal) || target.StartsWith("/var/lib/mysql", StringComparison.Ordinal);
+
     private async Task DumpsAndVolumesAsync(Ctx cx, CancellationToken ct)
     {
         var all = await docker.ContainersAsync(ct);
@@ -289,18 +316,64 @@ public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCo
         if (!storage.Ok) throw new StepFailed("dumps", "docker");
         var sharedContainer = SharedContainer(all.Value!, shared.Server()?.Host);
         var projects = new List<Project>();
+        var claimed = new HashSet<string>(StringComparer.Ordinal);                // volumes a project holds, and the data volumes of databases (their dump is their backup)
         foreach (var group in all.Value!.Where(c => c.Stack is not null).GroupBy(c => c.Stack!).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
             var plan = await points.PlanAsync(group.Key, null, [.. group], ct);
             var dataVolumes = plan.Databases.Select(d => d.DataVolume).OfType<string>().ToHashSet(StringComparer.Ordinal);
             var volumes = plan.Volumes.Concat(storage.Value!.Volumes.Where(v => v.Stack == group.Key).Select(v => v.Name)).Where(v => !dataVolumes.Contains(v)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+            claimed.UnionWith(dataVolumes);
+            claimed.UnionWith(volumes);
             projects.Add(new Project(group.Key, [.. group], plan, volumes));
         }
         // the volumes of kept stacks that have no container now (a stopped project is not listed above only when it was never made): the label of the volume says whose it is
         var known = projects.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var stack in await store.StackNamesAsync(ct))
             if (!known.Contains(stack))
-                projects.Add(new Project(stack, [], new PointPlan([], null, null, [], 0), [.. storage.Value!.Volumes.Where(v => v.Stack == stack).Select(v => v.Name).Order(StringComparer.Ordinal)]));
+            {
+                var volumes = storage.Value!.Volumes.Where(v => v.Stack == stack).Select(v => v.Name).Order(StringComparer.Ordinal).ToList();
+                claimed.UnionWith(volumes);
+                known.Add(stack);
+                projects.Add(new Project(stack, [], new PointPlan([], null, null, [], 0), volumes));
+            }
+
+        // what has no Compose project: a plain database container (dumped the same way), the named volumes nobody owns (archived), and what cannot be backed up (named in the set)
+        var hidden = await docker.HiddenContainersAsync(ct);                       // the app does not show a container made by hand; the backup still looks at it
+        if (!hidden.Ok) throw new StepFailed("dumps", "docker");
+        var everything = all.Value!.Concat(hidden.Value!).DistinctBy(c => c.FullId).ToList();
+        var plain = everything.Where(c => c.Stack is null && c.Running).OrderBy(c => c.Name, StringComparer.Ordinal).ToList();
+        var looseDbs = new List<OwnDb>();
+        foreach (var c in everything.Where(c => c.Running).OrderBy(c => c.Name, StringComparer.Ordinal))
+        {
+            var facts = await docker.RunningFactsAsync(c.FullId, ct);
+            var isPlain = c.Stack is null;
+            string? dataVolume = null;
+            if (facts.Ok)
+            {
+                foreach (var m in facts.Value!.Mounts)
+                {
+                    if (m.Kind == "bind" && !(m.Source ?? "").EndsWith(".sock", StringComparison.Ordinal)) cx.Skipped.Add(new SkippedItem(c.Name + ":" + m.Target, "bind_mount"));
+                    if (isPlain && PointDesk.EngineOf(c.Image) is not null && m.Kind == "volume" && m.Source is not null && IsDataPath(m.Target)) dataVolume ??= m.Source;
+                }
+            }
+            if (isPlain && PointDesk.EngineOf(c.Image) is { } engine && c.Name != sharedContainer)
+            {
+                looseDbs.Add(new OwnDb(c.Name, c.Name, engine, dataVolume));
+                if (dataVolume is not null) claimed.Add(dataVolume);
+            }
+            else if (PointDesk.EngineOf(c.Image) is null && OtherEngines.Contains(PointDesk.Repository(c.Image))) cx.Skipped.Add(new SkippedItem(c.Name, "no_dump_engine"));
+        }
+        var looseVolumes = plain.SelectMany(c => c.VolumeNames ?? []).Concat(storage.Value!.Volumes.Where(v => v.Stack is null).Select(v => v.Name))
+            .Where(v => !claimed.Contains(v) && !AnonymousVolume().IsMatch(v)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        claimed.UnionWith(looseVolumes);
+        if (looseDbs.Count > 0 || looseVolumes.Count > 0) projects.Add(new Project(BackupRules.LooseStack, plain, new PointPlan(looseDbs, null, null, looseVolumes, 0), looseVolumes));
+        // a volume that carries a project label of a project that is not known at all (its stack was removed): kept under that name, nothing is dropped silently
+        foreach (var group in storage.Value!.Volumes.Where(v => v.Stack is not null && !claimed.Contains(v.Name) && !AnonymousVolume().IsMatch(v.Name)).GroupBy(v => v.Stack!))
+        {
+            var volumes = group.Select(v => v.Name).Order(StringComparer.Ordinal).ToList();
+            claimed.UnionWith(volumes);
+            projects.Add(new Project(group.Key, [], new PointPlan([], null, null, [], 0), volumes));
+        }
         projects = [.. projects.OrderBy(p => p.Name, StringComparer.Ordinal)];
 
         var dumps = projects.Sum(p => p.Plan.Databases.Count(d => !(d.Container == sharedContainer))) + (sharedContainer is null ? 0 : 1);
@@ -321,10 +394,12 @@ public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCo
         foreach (var p in projects)
             foreach (var volume in p.Volumes)
             {
-                var made = await copies.BackupAsync(volume, Guid.NewGuid(), ct, TempFolder + "/" + Path.GetFileName(cx.Temp));
+                // tar's exit 1 ("a file changed as we read it") is a warning of that volume: the archive is kept and marked; any other failure fails the set
+                var made = await copies.BackupAsync(volume, Guid.NewGuid(), ct, TempFolder + "/" + Path.GetFileName(cx.Temp), tolerateChange: true);
                 if (!made.Ok || made.Path is null) throw new StepFailed("volumes", "volume_failed");
                 TryDelete(made.Path + ".sha256");
-                await AddFileAsync(cx, BackupRules.Volume, p.Name, volume, null, made.Path, true, ct);
+                if (made.Changed) { cx.Changed.Add(volume); log.LogWarning("A volume changed while it was read; its archive is kept and marked"); }
+                await AddFileAsync(cx, BackupRules.Volume, p.Name, volume, null, made.Path, true, ct, made.Changed);
                 await runs.ProgressAsync(cx.Job, "volumes", ++done, total, "volumes", ct);
             }
         await runs.StepAsync(cx.Job, "volumes", "done", ct);
@@ -348,7 +423,7 @@ public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCo
     {
         if (await keys.WrappedFileAsync(ct) is { } wrapped)       // without a recovery key the set has none (the page says what that means)
             await PutAsync(cx, BackupRules.KeyFileName, () => new MemoryStream(wrapped), ct);
-        var manifest = BackupRules.WriteManifest(new Manifest(cx.Set, cx.Now, AppVersion(), cx.Kind, cx.Files));
+        var manifest = BackupRules.WriteManifest(new Manifest(cx.Set, cx.Now, AppVersion(), cx.Kind, cx.Files, cx.Skipped.Count == 0 ? null : cx.Skipped));
         var plain = Path.Combine(cx.Temp, "manifest.plain");
         await using (var f = CreatePrivate(plain)) await f.WriteAsync(manifest, ct);
         var enc = plain + ".enc";
@@ -363,7 +438,7 @@ public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCo
         finally { TryDelete(plain); TryDelete(enc); }
     }
 
-    /// <summary>Only after a good set, on every target that took it: the sets <see cref="BackupRetention"/> does not keep are removed. A fault here never makes the good set a bad one.</summary>
+    /// <summary>Only after a good set, on every target that took it: the sets <see cref="BackupRetention"/> does not keep are removed. A stop or a fault here (of any kind) never makes the good set a bad one.</summary>
     private async Task RetentionAsync(Ctx cx, CancellationToken ct)
     {
         foreach (var t in cx.Targets.Where(t => !t.Failed))
@@ -373,7 +448,7 @@ public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCo
                 var sets = (await t.Target.ListSetsAsync(ct)).Select(BackupRules.AsRetentionSet).ToList();
                 foreach (var name in BackupRetention.ToDelete(sets, time.GetUtcNow())) await t.Target.DeleteSetAsync(name, ct);
             }
-            catch (Exception e) when (e is BackupTargetException or IOException) { log.LogWarning("The retention of a target could not be done: {Kind}", e.GetType().Name); }
+            catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException)) { log.LogWarning("The retention of a target could not be done (the set stays good): {Kind}", e.GetType().Name); }       // a stop or any fault: the set is good, only the old ones stay
         }
     }
 }

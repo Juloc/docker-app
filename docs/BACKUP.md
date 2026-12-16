@@ -61,6 +61,12 @@ For each stack, in this order:
 2. A database in the stack's own container: write the files (step 2), start only that service (`docker compose ... up -d --no-deps <service>`), wait until it answers, then put the dump back: PostgreSQL `docker exec -i <container> pg_restore -U <user> -d template1 --create --clean --if-exists < NNN-db_own-<stack>-<service>.dump` (the user is the container's `POSTGRES_USER`, `postgres` when unset); MariaDB or MySQL `docker exec -i <container> sh -c 'exec mariadb -uroot' < NNN-db_own-<stack>-<service>.sql` (the program is `mysql` in a MySQL image; the root password is in the container's own environment).
 3. Start the whole stack, from the docker app (its page of the stack) or with `docker compose up -d`.
 
+Things to know about a set:
+
+- The stack name `no-project` holds what had no Compose project: a database container made by hand (restore it like step 5.2, with the container you make yourself) and named volumes that no project owned (step 4.1).
+- A volume marked `changed_while_read` in the manifest was in use while it was copied; its archive is complete up to the file that changed, so check that application's data after you put it back.
+- The manifest lists what the set does NOT hold under `skipped` (a bind mount of a container, a database engine the app cannot dump). Those files are on the host or need their own backup; the page `/backup` shows the same list as "Nicht gesichert".
+
 ## 6. After it works
 
 - Delete `/srv/restore/plain` and `/srv/restore/set` copies you do not need (`rm -r`; the plain files hold every secret).

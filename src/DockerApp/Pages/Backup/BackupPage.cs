@@ -107,6 +107,10 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
             {
                 lines.Add(("backup.last_size", new SayBytes("backup.size_value", [("size", last.SizeBytes)])));
                 lines.Add(("backup.last_files", new Say("backup.files_value", ("n", last.Files.ToString(CultureInfo.InvariantCulture)))));
+                if (last.Skipped is { Count: > 0 } skipped)           // what the set does not hold, with the reason: never silently left out
+                    lines.Add(("backup.skipped", new El(Tag.Ul, [.. skipped.Select(i => (IComponent)new El(Tag.Li, new Text(i.Item + " – "), new T("backup.skip." + i.Reason)))]).Class("mini-list")));
+                if (last.Changed is { Count: > 0 } changed)
+                    lines.Add(("backup.changed", new Text(string.Join(", ", changed))));
             }
             else if (last.State == "failed")
             {

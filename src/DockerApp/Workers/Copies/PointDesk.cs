@@ -61,7 +61,7 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
 
     // ---- what a point holds
 
-    private static string Repository(string? image)
+    public static string Repository(string? image)
     {
         if (image is null) return "";
         var name = image.Split('@')[0];

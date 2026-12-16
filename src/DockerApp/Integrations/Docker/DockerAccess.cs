@@ -50,6 +50,24 @@ public sealed partial class DockerAccess
     private static bool LeftOut(string code) => code is "not_found" or "refused" or "bad_answer";
 
     /// <summary>
+    /// The RUNNING containers the app does not show (no Compose project, no family label: made by hand). Only the machine backup reads them, to dump a plain database and to say what it cannot back up; nothing is changed on them.
+    /// A container that goes away between the list and the look is left out.
+    /// </summary>
+    public async Task<EngineReply<IReadOnlyList<ContainerFacts>>> HiddenContainersAsync(CancellationToken ct)
+    {
+        var list = await _engine.ListContainersAsync(false, ct);
+        if (!list.Ok) return list.Carry<IReadOnlyList<ContainerFacts>>();
+        var rows = new List<ContainerFacts>();
+        foreach (var s in list.Value!.Where(c => !Protection.IsVisible(c.Labels)).DistinctBy(c => c.FullId).Take(MaxContainers))
+        {
+            var one = await _engine.InspectContainerAsync(s.FullId, ct);
+            if (!one.Ok) { if (LeftOut(one.Code)) continue; return one.Carry<IReadOnlyList<ContainerFacts>>(); }
+            rows.Add(one.Value!);
+        }
+        return EngineReply<IReadOnlyList<ContainerFacts>>.Done(rows);
+    }
+
+    /// <summary>
     /// The shown containers with their state, health and image fingerprints: the list, one look at each container and one at each of their images. A container that goes away or loses its label between the requests is left out;
     /// an image that is gone leaves its container without a fingerprint.
     /// </summary>

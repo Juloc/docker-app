@@ -7,7 +7,7 @@ using Npgsql;
 namespace DockerApp.Backup;
 
 /// <summary>One run (one set) as the table keeps it.</summary>
-public sealed record RunRow(Guid Id, string SetName, string Kind, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, string State, string? Step, string? Error, long SizeBytes, int Files, int TargetsOk, int TargetsBad, long? JobRun);
+public sealed record RunRow(Guid Id, string SetName, string Kind, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, string State, string? Step, string? Error, long SizeBytes, int Files, int TargetsOk, int TargetsBad, long? JobRun, IReadOnlyList<SkippedItem>? Skipped = null, IReadOnlyList<string>? Changed = null);
 
 /// <summary>One test restore.</summary>
 public sealed record TestRow(Guid Id, DateTimeOffset RunAt, string SetName, string? Stack, string State, string Detail);
@@ -18,10 +18,17 @@ public sealed record TestRow(Guid Id, DateTimeOffset RunAt, string SetName, stri
 /// </summary>
 public sealed class BackupStore(NpgsqlDataSource db, SecretBox secrets)
 {
-    private const string RunColumns = "id, set_name, kind, started_at, finished_at, state, step, error, size_bytes, files, targets_ok, targets_bad, job_run";
+    private const string RunColumns = "id, set_name, kind, started_at, finished_at, state, step, error, size_bytes, files, targets_ok, targets_bad, job_run, skipped, changed";
 
     private static RunRow ReadRun(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetFieldValue<DateTimeOffset>(3), r.IsDBNull(4) ? null : r.GetFieldValue<DateTimeOffset>(4), r.GetString(5),
-        r.IsDBNull(6) ? null : r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7), r.GetInt64(8), r.GetInt32(9), r.GetInt32(10), r.GetInt32(11), r.IsDBNull(12) ? null : r.GetInt64(12));
+        r.IsDBNull(6) ? null : r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7), r.GetInt64(8), r.GetInt32(9), r.GetInt32(10), r.GetInt32(11), r.IsDBNull(12) ? null : r.GetInt64(12),
+        r.IsDBNull(13) ? null : Parse<SkippedItem>(r.GetString(13)), r.IsDBNull(14) ? null : Parse<string>(r.GetString(14)));
+
+    private static List<T>? Parse<T>(string json)
+    {
+        try { return JsonSerializer.Deserialize<List<T>>(json, JsonSerializerOptions.Web); }
+        catch (JsonException) { return null; }
+    }
 
     // ---- targets
 
@@ -42,8 +49,9 @@ public sealed class BackupStore(NpgsqlDataSource db, SecretBox secrets)
     public async Task InsertRunAsync(Guid id, string set, string kind, DateTimeOffset now, long? job, CancellationToken ct) =>
         await db.ExecAsync("insert into backup_runs (id, set_name, kind, started_at, state, job_run) values ($1, $2, $3, $4, 'running', $5)", ct, id, set, kind, now, job);
 
-    public async Task EndRunAsync(Guid id, DateTimeOffset now, string state, string? step, string? error, long size, int files, int targetsOk, int targetsBad, CancellationToken ct) =>
-        await db.ExecAsync("update backup_runs set finished_at = $2, state = $3, step = $4, error = $5, size_bytes = $6, files = $7, targets_ok = $8, targets_bad = $9 where id = $1", ct, id, now, state, step, error, size, files, targetsOk, targetsBad);
+    public async Task EndRunAsync(Guid id, DateTimeOffset now, string state, string? step, string? error, long size, int files, int targetsOk, int targetsBad, IReadOnlyList<SkippedItem> skipped, IReadOnlyList<string> changed, CancellationToken ct) =>
+        await db.ExecAsync("update backup_runs set finished_at = $2, state = $3, step = $4, error = $5, size_bytes = $6, files = $7, targets_ok = $8, targets_bad = $9, skipped = $10, changed = $11 where id = $1", ct, id, now, state, step, error, size, files, targetsOk, targetsBad,
+            skipped.Count == 0 ? null : JsonSerializer.Serialize(skipped, JsonSerializerOptions.Web), changed.Count == 0 ? null : JsonSerializer.Serialize(changed, JsonSerializerOptions.Web));
 
     /// <summary>A run that was running when the app stopped did not end.</summary>
     public async Task<int> SettleRunsAsync(DateTimeOffset now, CancellationToken ct) =>
@@ -55,9 +63,13 @@ public sealed class BackupStore(NpgsqlDataSource db, SecretBox secrets)
     public async Task<RunRow?> LastGoodAsync(CancellationToken ct) =>
         (await db.QueryAsync($"select {RunColumns} from backup_runs where state = 'ok' order by started_at desc limit 1", ReadRun, ct)).FirstOrDefault();
 
-    /// <summary>The newest run of the given kind that started at or after <paramref name="since"/> (the daily one is not made twice in a day).</summary>
-    public async Task<bool> AnySinceAsync(string kind, DateTimeOffset since, CancellationToken ct) =>
-        await db.ScalarAsync<long>("select count(*) from backup_runs where kind = $1 and started_at >= $2", ct, kind, since) > 0;
+    /// <summary>A run of the given kind that started at or after <paramref name="since"/> and ENDED OK (the daily one is not made twice for one due moment; a failed one does not count, it is tried again).</summary>
+    public async Task<bool> AnyGoodSinceAsync(string kind, DateTimeOffset since, CancellationToken ct) =>
+        await db.ScalarAsync<long>("select count(*) from backup_runs where kind = $1 and started_at >= $2 and state = 'ok'", ct, kind, since) > 0;
+
+    /// <summary>When the newest run of the given kind started at or after <paramref name="since"/>, whatever its state (a run that is going counts too); null when there is none.</summary>
+    public async Task<DateTimeOffset?> LastStartSinceAsync(string kind, DateTimeOffset since, CancellationToken ct) =>
+        (await db.QueryAsync("select max(started_at) from backup_runs where kind = $1 and started_at >= $2", r => r.IsDBNull(0) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(0), ct, kind, since)).FirstOrDefault();
 
     // ---- tests
 

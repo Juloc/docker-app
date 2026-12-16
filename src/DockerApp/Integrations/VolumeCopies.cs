@@ -6,7 +6,7 @@ using DockerApp.Machine;
 namespace DockerApp;
 
 /// <summary>What a backup of a volume gave: <c>ok</c> or a fixed code, and the file, its size and its fingerprint.</summary>
-public sealed record BackupResult(string Code, string? Path = null, long Size = 0, string? Sha256 = null, string? StackProject = null, string? StackVolume = null)
+public sealed record BackupResult(string Code, string? Path = null, long Size = 0, string? Sha256 = null, string? StackProject = null, string? StackVolume = null, bool Changed = false)
 {
     public bool Ok => Code == "ok";
 }
@@ -64,7 +64,7 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
     private static string Code(EngineReply<int> reply) => reply.Ok ? (reply.Value == 0 ? "ok" : "failed") : reply.Code;
 
     /// <summary>Makes the copy of a volume as <c>vol-name-date-id.tar.gz</c> with its <c>.sha256</c>. The file is checked (it exists, it has a size, its fingerprint file holds a fingerprint); a failed copy leaves no file behind.</summary>
-    public async Task<BackupResult> BackupAsync(string volume, Guid id, CancellationToken ct, string? subFolder = null)
+    public async Task<BackupResult> BackupAsync(string volume, Guid id, CancellationToken ct, string? subFolder = null, bool tolerateChange = false)
     {
         if (Dir is not { } dir) return new BackupResult("no_backup_dir");
         if (await HostDirAsync(ct) is not { } host) return new BackupResult("no_backup_dir");
@@ -75,7 +75,11 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
         var project = facts.Ok ? facts.Value!.Stack : null;
         var key = project is null || !facts.Ok ? null : facts.Value!.Key;
         var path = dir + "/" + file;
-        HelperSpec spec = new(ImageRef, ["sh", "-c", "set -e; umask 077; tar czf \"/backup/$0\" -C /vol .; cd /backup; sha256sum \"$0\" > \"$0.sha256\"", file],
+        // tar's exit 1 means "a file changed as we read it" (a volume in use): with tolerateChange that is a warning (the archive is kept, a marker file says so), any other code fails
+        var script = tolerateChange
+            ? "set -e; umask 077; r=0; tar czf \"/backup/$0\" -C /vol . || r=$?; if [ \"$r\" = 1 ]; then : > \"/backup/$0.changed\"; elif [ \"$r\" != 0 ]; then exit \"$r\"; fi; cd /backup; sha256sum \"$0\" > \"$0.sha256\""
+            : "set -e; umask 077; tar czf \"/backup/$0\" -C /vol .; cd /backup; sha256sum \"$0\" > \"$0.sha256\"";
+        HelperSpec spec = new(ImageRef, ["sh", "-c", script, file],
             [new HelperMount("volume", volume, "/vol", true), new HelperMount("bind", host, "/backup", false)]);
         var run = await docker.RunHelperAsync(HelperName(), ImageName, ImageTag, spec, ct);
         var code = Code(run);
@@ -85,7 +89,9 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
             var size = new FileInfo(path) is { Exists: true } info ? info.Length : -1;
             var sha = Fingerprint().Match(File.ReadAllText(path + ".sha256")) is { Success: true } m ? m.Value : null;
             if (size < 0 || sha is null) { Discard(path); return new BackupResult("copy_failed"); }
-            return new BackupResult("ok", path, size, sha, project, key);
+            var changed = File.Exists(path + ".changed");
+            if (changed) File.Delete(path + ".changed");
+            return new BackupResult("ok", path, size, sha, project, key, changed);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -200,7 +206,7 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
 
     private void Discard(string path)
     {
-        try { File.Delete(path); File.Delete(path + ".sha256"); }
+        try { File.Delete(path); File.Delete(path + ".sha256"); File.Delete(path + ".changed"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 }

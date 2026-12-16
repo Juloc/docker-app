@@ -95,11 +95,11 @@ public sealed record VolumeFacts(string Name, string? Stack, string? Key = null)
 /// <summary>What an image says of itself that a start depends on: its own environment (<c>NAME=value</c> lines) and its working folder (empty when it sets none).</summary>
 public sealed record ImageConfig(IReadOnlyList<string> Env, string WorkingDir);
 
-/// <summary>A mount of the helper container of a copy: <c>volume</c> (the source is its name) or <c>bind</c> (the source is a path of the host), where it is in the helper and whether it can be written.</summary>
-public sealed record HelperMount(string Type, string Source, string Target, bool ReadOnly);
+/// <summary>A mount of the helper container of a copy: <c>volume</c> (the source is its name) or <c>bind</c> (the source is a path of the host), where it is in the helper and whether it can be written; a <c>tmpfs</c> has a size (bytes, 0 = Docker's default of half the memory).</summary>
+public sealed record HelperMount(string Type, string Source, string Target, bool ReadOnly, long SizeBytes = 0);
 
-/// <summary>What a helper container runs: the image (name with a fingerprint), the command as a list (never a shell line with a name in it), its mounts (a mount of the type <c>tmpfs</c> has no source) and the labels it carries (the test restore of the machine backup marks its helpers, decision 188).</summary>
-public sealed record HelperSpec(string Image, IReadOnlyList<string> Cmd, IReadOnlyList<HelperMount> Mounts, IReadOnlyDictionary<string, string>? Labels = null);
+/// <summary>What a helper container runs: the image (name with a fingerprint), the command as a list (never a shell line with a name in it), its mounts (a mount of the type <c>tmpfs</c> has no source) the labels it carries (the test restore of the machine backup marks its helpers, decision 188) and its limits: memory in bytes (swap as much, so none) and the number of processes (0 = none set).</summary>
+public sealed record HelperSpec(string Image, IReadOnlyList<string> Cmd, IReadOnlyList<HelperMount> Mounts, IReadOnlyDictionary<string, string>? Labels = null, long MemoryBytes = 0, int PidsLimit = 0);
 
 /// <summary>An image as <c>/system/df</c> counts it: its id, its tags, its size and how many containers (running or not) use it.</summary>
 public sealed record DfImage(string Id, IReadOnlyList<string> Tags, long Size, int Containers);

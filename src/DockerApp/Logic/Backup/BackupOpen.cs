@@ -41,9 +41,16 @@ public static class BackupOpen
                 await using var stream = await files.OpenReadAsync(f.File, ct);
                 if (stream is null) { await error.WriteLineAsync("Missing file: " + f.File); return 4; }
                 var target = Path.Combine(outFolder, OutputName(f));
-                await EncryptedStream.DecryptToFileAsync(stream, target, key, ct);
-                await using (var check = File.OpenRead(target))
-                    if (check.Length != f.Size || Convert.ToHexStringLower(await SHA256.HashDataAsync(check, ct)) != f.Sha256) { File.Delete(target); await error.WriteLineAsync("The fingerprint does not fit: " + f.File); return 4; }
+                // decrypted beside the final name and moved there only after the fingerprint fits: a damaged or stopped run leaves no file under a real name
+                var part = target + ".part";
+                try
+                {
+                    await EncryptedStream.DecryptToFileAsync(stream, part, key, ct);
+                    await using (var check = File.OpenRead(part))
+                        if (check.Length != f.Size || Convert.ToHexStringLower(await SHA256.HashDataAsync(check, ct)) != f.Sha256) { await error.WriteLineAsync("The fingerprint does not fit: " + f.File); return 4; }
+                    File.Move(part, target, true);
+                }
+                finally { if (File.Exists(part)) File.Delete(part); }
                 await output.WriteLineAsync(Path.GetFileName(target));
             }
             return 0;

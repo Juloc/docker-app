@@ -60,6 +60,7 @@ public static class DockerServices
         // decision 188: the backup of the whole machine (keys, store of runs, the run, the test restore, the clock)
         services.AddSingleton<BackupKeys>();
         services.AddSingleton<BackupStore>();
+        services.AddSingleton<BackupTemp>();
         services.AddSingleton<BackupDesk>();
         services.AddSingleton<BackupTestDesk>();
         services.AddSingleton<BackupClock>();
