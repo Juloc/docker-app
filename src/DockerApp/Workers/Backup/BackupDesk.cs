@@ -276,16 +276,8 @@ public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCo
         await AddFileAsync(cx, kind, stack, part, engine, path, false, ct);
     }
 
-    /// <summary>
-    /// The container of the shared database server: never found by a stack name (on the real machine it is the service <c>db</c> of another stack). The host of the shared connection is matched against the container's name and its Compose service; exactly one running
-    /// postgres container must match, else null (then no server is dumped and nothing is guessed). The coordinator's <c>PointDesk.SharedContainer</c> also matches network aliases; the two are made one at the merge.
-    /// </summary>
-    public static string? SharedContainer(IEnumerable<ContainerFacts> all, string? host)
-    {
-        if (string.IsNullOrEmpty(host)) return null;
-        var found = all.Where(c => c.Running && PointDesk.EngineOf(c.Image) == "postgres" && (string.Equals(c.Name, host, StringComparison.OrdinalIgnoreCase) || string.Equals(c.Service, host, StringComparison.OrdinalIgnoreCase))).ToList();
-        return found.Count == 1 ? found[0].Name : null;
-    }
+    /// <summary>The container of the shared database server: the one rule of <see cref="PointDesk.SharedContainer"/> (name, service or network alias of the connection's host; never a stack name).</summary>
+    public static string? SharedContainer(IEnumerable<ContainerFacts> all, string? host) => PointDesk.SharedContainer(all, host);
 
     private sealed record Project(string Name, IReadOnlyList<ContainerFacts> Containers, PointPlan Plan, IReadOnlyList<string> Volumes);
 
