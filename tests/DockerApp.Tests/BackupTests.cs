@@ -354,6 +354,18 @@ public class BackupTests
     }
 
     [Fact]
+    public void The_shared_server_is_found_by_the_host_of_its_connection_never_by_a_stack_name()
+    {
+        static DockerApp.Machine.ContainerFacts C(string name, string stack, string service, string image) =>
+            new("id" + name, name, stack, service, null, null, image, null, "running", true, "none", 0, false, 0, null, [], null);
+        var all = new[] { C("julos-db-1", "julos", "db", "postgres:18"), C("db-web-1", "db", "web", "nginx:1"), C("demo-db-1", "demo", "db", "postgres:17") };
+        Assert.Null(BackupDesk.SharedContainer(all, "julos-db-1") is { } n && n != "julos-db-1" ? n : null);
+        Assert.Equal("julos-db-1", BackupDesk.SharedContainer(all.Take(2), "db"));          // the service name "db" fits one postgres container here
+        Assert.Null(BackupDesk.SharedContainer(all, "db"));                                  // two postgres containers have the service "db": nothing is guessed
+        Assert.Null(BackupDesk.SharedContainer(all, null));
+    }
+
+    [Fact]
     public void The_rules_name_sets_pick_the_next_stack_read_the_dump_version_and_keep_the_clock()
     {
         var time = new DateTimeOffset(2026, 12, 16, 3, 30, 5, TimeSpan.Zero);

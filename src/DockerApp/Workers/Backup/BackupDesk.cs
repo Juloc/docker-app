@@ -27,7 +27,7 @@ public sealed record RunOutcome(string Code, string? Set = null, long? Job = nul
 /// a manifest. Every file is encrypted with the base's <see cref="EncryptedStream"/> under the machine's backup key BEFORE it reaches a target; a plain file lives in the private temp folder only until it is encrypted and is deleted at once, also on failure.
 /// The manifest is written last, so a set without it is incomplete and is removed at the next run. Retention (<see cref="BackupRetention"/>) runs on every target after a good set only. One run at a time. The steps are shown by the base's JobRuns.
 /// </summary>
-public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCopies copies, PointDesk points, BackupKeys keys, BackupStore store, JobRuns runs, HubMessages messages, EventMessages texts,
+public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCopies copies, PointDesk points, SharedDb shared, BackupKeys keys, BackupStore store, JobRuns runs, HubMessages messages, EventMessages texts,
     NpgsqlDataSource db, JobHistory history, TimeProvider time, IHostApplicationLifetime lifetime, ILogger<BackupDesk> log)
 {
     public const string TempFolder = ".machine-tmp", JobKind = "machine-backup";
@@ -276,6 +276,17 @@ public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCo
         await AddFileAsync(cx, kind, stack, part, engine, path, false, ct);
     }
 
+    /// <summary>
+    /// The container of the shared database server: never found by a stack name (on the real machine it is the service <c>db</c> of another stack). The host of the shared connection is matched against the container's name and its Compose service; exactly one running
+    /// postgres container must match, else null (then no server is dumped and nothing is guessed). The coordinator's <c>PointDesk.SharedContainer</c> also matches network aliases; the two are made one at the merge.
+    /// </summary>
+    public static string? SharedContainer(IEnumerable<ContainerFacts> all, string? host)
+    {
+        if (string.IsNullOrEmpty(host)) return null;
+        var found = all.Where(c => c.Running && PointDesk.EngineOf(c.Image) == "postgres" && (string.Equals(c.Name, host, StringComparison.OrdinalIgnoreCase) || string.Equals(c.Service, host, StringComparison.OrdinalIgnoreCase))).ToList();
+        return found.Count == 1 ? found[0].Name : null;
+    }
+
     private sealed record Project(string Name, IReadOnlyList<ContainerFacts> Containers, PointPlan Plan, IReadOnlyList<string> Volumes);
 
     private async Task DumpsAndVolumesAsync(Ctx cx, CancellationToken ct)
@@ -284,7 +295,7 @@ public sealed class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCo
         if (!all.Ok) throw new StepFailed("dumps", "docker");
         var storage = await docker.StorageAsync(ct);
         if (!storage.Ok) throw new StepFailed("dumps", "docker");
-        var sharedContainer = all.Value!.FirstOrDefault(c => c.Stack == "db" && c.Running && PointDesk.EngineOf(c.Image) == "postgres")?.Name;
+        var sharedContainer = SharedContainer(all.Value!, shared.Server()?.Host);
         var projects = new List<Project>();
         foreach (var group in all.Value!.Where(c => c.Stack is not null).GroupBy(c => c.Stack!).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
