@@ -100,6 +100,9 @@ public sealed class LiveHub
         });
     }
 
+    /// <summary>The names of the topics that have a subscriber now and start with <paramref name="prefix"/> (the activity ring tells every person who is connected).</summary>
+    public string[] TopicsStartingWith(string prefix) { lock (_gate) return [.. _topics.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal))]; }
+
     /// <summary>How many subscribers a topic has (for tests and the page of performance).</summary>
     public int Subscribers(string topic) { lock (_gate) return _topics.TryGetValue(topic, out var l) ? l.Count : 0; }
 }
@@ -219,7 +222,7 @@ public static class LiveChannel
             if (!RequestChecks.FetchSiteOk(request)) { await HttpErrors.WriteAsync(ctx, Error.Forbidden("request.refused", "Request refused.")); return; }
             var scope = ctx.RequestServices.GetRequiredService<RequestScope>();
             scope.Enter();
-            var caller = await scope.ResolveCallerAsync(request.Cookies[Cookies.SessionName(app, request.IsHttps)], ct);
+            var caller = await scope.ResolveCallerAsync(Cookies.ReadSession(app, request).Value, ct);
             if (caller is null) { await HttpErrors.WriteAsync(ctx, Error.Unauthorized()); return; }
             if (!scope.Allows(permission)) { await HttpErrors.WriteAsync(ctx, Error.Forbidden()); return; }
             // the values of the address: each declared one is checked; a value that is not one of the app's is no such stream

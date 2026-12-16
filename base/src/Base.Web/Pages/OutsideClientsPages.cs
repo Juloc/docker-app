@@ -7,7 +7,7 @@ namespace Base.Web.Pages;
 
 /// <summary>
 /// The clients of the outside providers (decision 367, 381), for whoever holds <see cref="BasePermissions.Settings"/>: per provider the app names, a card with the address to register at the provider, the client id and the secret. The secret is write-only:
-/// the field is empty and only says whether one is stored; saving needs a fresh proof (AUTH-15), without one the post leads to the confirm page and back, and the page says so above. An empty secret keeps the stored one. Exists only for an app that names a provider.
+/// the field is empty and only says whether one is stored; saving is a critical step (AUTH-15): the Save button is the press that confirms it (decision 465). An empty secret keeps the stored one. Exists only for an app that names a provider.
 /// </summary>
 // Budget: the read is one statement; a save writes through the store's own connection.
 [Budget(Calls = 2, Trips = 4)]

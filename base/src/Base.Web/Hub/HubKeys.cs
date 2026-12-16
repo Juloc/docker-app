@@ -33,6 +33,15 @@ public sealed record AiConnection(string? Url, string? Key, string? InnerUrl, bo
 {
     public bool Complete => Url is not null && Key is not null;
 
+    /// <summary>
+    /// The AI is at the address of the hosting platform (<c>MATAI_URL</c>, <c>MATAI_KEY</c>, <c>MATAI_MODEL</c>, decision 782): an OpenAI-style <c>POST {url}/chat/completions</c> with that key and model. Only while no hub and no AI of its own is linked (<see cref="HubKeyStore.AiFrom"/>);
+    /// the platform's key never goes to the hub's address nor the hub's key to the platform's.
+    /// </summary>
+    public bool Platform { get; init; }
+
+    /// <summary>The model the platform names (<c>MATAI_MODEL</c>), only with <see cref="Platform"/>.</summary>
+    public string? Model { get; init; }
+
     /// <summary>Where the server sends its AI calls: the inner address when it is set, else the public one.</summary>
     public string? CallUrl => InnerUrl ?? Url;
 
@@ -47,7 +56,7 @@ public sealed record AiConnection(string? Url, string? Key, string? InnerUrl, bo
 /// Calendar's own client kept the key as <c>ai.hub_url</c> and <c>ai.hub_key</c> with the same owner id: the base's migration <c>web/004</c> renames those rows,
 /// so an app that had that client keeps its key when it switches to this one.
 /// </summary>
-public sealed class HubKeyStore(SettingsStore store, SecretBox box)
+public sealed class HubKeyStore(SettingsStore store, SecretBox box, PlatformEnv? platform = null)
 {
     public const string UrlKey = "hub.api_url", InnerUrlKey = "hub.inner_url", KeyKey = "hub.app_key";
 
@@ -95,6 +104,8 @@ public sealed class HubKeyStore(SettingsStore store, SecretBox box)
         var own = OwnFrom(all);
         if (own.Url is not null) return new AiConnection(own.Url, own.Key, own.InnerUrl, true);
         var hub = From(all);
+        // no hub AI and none of its own: the platform's, when it set the three variables (an address with the path /v1, a key and a model); otherwise the hub's, as it always was
+        if (!hub.Complete && platform is { AiOn: true } env) return new AiConnection(PlatformEnv.Joined(env.AiUrl!, ""), env.AiKey, null, false) { Platform = true, Model = env.AiModel };
         return new AiConnection(hub.Url, hub.Key, hub.InnerUrl, false);
     }
 

@@ -29,16 +29,16 @@ public sealed class ListAccessTokens : Service<None, AccessTokenList>
 }
 
 /// <summary>
-/// Makes an access token (TOOL-02): for the caller, or, for the administrator, for another active person. A step with a step-up whose proof is USED UP (AUTH-15, <see cref="ServiceInfo.SpendsProof"/>), so every token asks again; critical (SVC-02), so never a tool
-/// (TOOL-04). The input is checked first (a name of 1 to 60 characters, 1 to 365 days), so a wrong request never asks for the proof. The answer holds the token ONCE; the history gets <c>token.create</c> with the name, the rights and the days, and, for another
-/// person, the administrator's name and an entry in that person's own history too, never the token or its hash. The token, the entry and the proof go in one transaction.
+/// Makes an access token (TOOL-02): for the caller, or, for the administrator, for another active person. A step with a step-up (AUTH-15): the press of the "Really?" serves this one call, so every token asks again; critical (SVC-02), so never a tool
+/// (TOOL-04). The input is checked first (a name of 1 to 60 characters, 1 to 365 days), so a wrong request never asks "Really?". The answer holds the token ONCE; the history gets <c>token.create</c> with the name, the rights and the days, and, for another
+/// person, the administrator's name and an entry in that person's own history too, never the token or its hash. The token and the entry go in one transaction.
 /// </summary>
 [NoTool("a service of the accounts is never a tool (TOOL-04)")]
 public sealed class CreateAccessToken(AccessTokenStore tokens, AuditStore audit, TimeProvider clock) : Service<NewAccessToken, AccessTokenCreated>
 {
     public const string Purpose = "token.create";
 
-    public override ServiceInfo Info => new(Op.Write, BasePermissions.Settings, Area.Admin) { StepUp = Purpose, SpendsProof = true };
+    public override ServiceInfo Info => new(Op.Write, BasePermissions.Settings, Area.Admin) { StepUp = Purpose };
 
     protected override Error? Validate(NewAccessToken input)
     {
@@ -64,7 +64,7 @@ public sealed class CreateAccessToken(AccessTokenStore tokens, AuditStore audit,
 }
 
 /// <summary>
-/// Takes an access token back: it stops at once and stays in the list as revoked. The administrator reaches any token, anyone else only their own (another person's id is "not found" for them). A step with a step-up whose proof is used up, like making one. The
+/// Takes an access token back: it stops at once and stays in the list as revoked. The administrator reaches any token, anyone else only their own (another person's id is "not found" for them). A step with a step-up, like making one. The
 /// history gets <c>token.revoke</c> with the name, and, for another person's token, an entry in that person's history too.
 /// </summary>
 [NoTool("a service of the accounts is never a tool (TOOL-04)")]
@@ -72,8 +72,8 @@ public sealed class RevokeAccessToken(AccessTokenStore tokens, AuditStore audit,
 {
     public const string Purpose = "token.revoke";
 
-    // any signed-in person may take back their OWN tokens (decision 352); the administrator any. Still a step with a proof that is used up
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { StepUp = Purpose, SpendsProof = true };
+    // any signed-in person may take back their OWN tokens (decision 352); the administrator any. Still a step with a step-up
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { StepUp = Purpose };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c)
     {

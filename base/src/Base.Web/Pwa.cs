@@ -37,6 +37,8 @@ internal static class Pwa
             ["/apple-touch-icon.png"] = ("image/png", new(() => Raster.Png(180, glyph, bg, fg, Raster.Kind.Apple))),
             ["/sw.js"] = ("text/javascript; charset=utf-8", new(() => Encoding.UTF8.GetBytes(pages.Worker()))),
         };
+        if (options.AppIcon is { } set)      // opt-in: the designed files replace the drawn ones and add the small favicons
+            foreach (var (path, type) in AppIcons.Served) files[path] = (type, new(() => AppIcons.Read(set, path)));
         // an app always has its page without a network: the worker answers a page with it, never with a kept page
         files["/offline.html"] = ("text/html; charset=utf-8", new(() => Encoding.UTF8.GetBytes(pages.OfflineHtml())));
         var own = app.ServiceProvider.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider;
@@ -179,7 +181,7 @@ internal static class Pwa
     /// The worker of an app of pages (SEC-08 in the words of 1.0): it keeps ONLY the files under the build id (they never change, so the copy is as good as the file and is answered without the network) and the page without a network,
     /// and it NEVER keeps a page, an answer of the API or anything that needs a session. A page that cannot be had from the network is answered with the page without a network. The cache is named after the versions and the build id, so a new build
     /// starts with an empty cache and the old ones are deleted when the new worker takes over. A new worker takes over at once and asks nobody (decision 742): the pages are never kept and the files
-    /// are under the build id, so the next page load shows the new version by itself.
+    /// are under the build id, so the next page load shows the new version by itself. A page comes through navigation preload (decision 744): the browser asks the server while the worker starts.
     /// </summary>
     public static string PagesWorker(AppInfo info, string buildId)
     {
@@ -200,7 +202,9 @@ internal static class Pwa
               e.waitUntil(caches.open(CACHE).then((c) => Promise.all(PRECACHE.map((p) => c.add(new Request(p, { cache: 'reload' })).catch(() => {})))).then(() => self.skipWaiting()));
             });
             self.addEventListener('activate', (e) => {
-              e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+              // navigation preload (decision 744): the browser asks the server for a page while this worker starts, so the worker costs a page load no time
+              const preload = self.registration.navigationPreload ? self.registration.navigationPreload.enable().catch(() => {}) : Promise.resolve();
+              e.waitUntil(Promise.all([preload, caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))]).then(() => self.clients.claim()));
             });
             self.addEventListener('fetch', (e) => {
               const req = e.request, url = new URL(req.url);
@@ -214,7 +218,11 @@ internal static class Pwa
                 return;
               }
               // a page: always from the network; without one, the page that says there is no connection
-              if (req.mode === 'navigate') { e.respondWith(fetch(req).catch(() => caches.match(OFFLINE).then((m) => m || Response.error()))); return; }
+              // the answer the browser already asked for (navigation preload) comes first, else the network; the page is never kept
+              if (req.mode === 'navigate') {
+                e.respondWith(Promise.resolve(e.preloadResponse).then((pre) => pre || fetch(req)).catch(() => caches.match(OFFLINE).then((m) => m || Response.error())));
+                return;
+              }
               // anything else (a part that arrives later, the colour of the person, the API): the network, never kept
             });
 

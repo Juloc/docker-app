@@ -9,7 +9,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace Base.Web;
 
 /// <summary>What the hub says about itself at <c>/.well-known/openid-configuration</c>, checked: one origin, the issuer equal to the address that was asked.</summary>
-public sealed record HubMetadata(string Issuer, string AuthorizationEndpoint, string TokenEndpoint, string JwksUri, string? EndSessionEndpoint);
+public sealed record HubMetadata(string Issuer, string AuthorizationEndpoint, string TokenEndpoint, string JwksUri, string? EndSessionEndpoint, string? AiAzp = null);
 
 /// <summary>
 /// The calls from this server to the hub: its description, its public keys, the exchange of the code (AUTH-13). Everything is bounded: five seconds, no redirect,
@@ -27,6 +27,8 @@ public sealed class HubDirectory : IDisposable
     private readonly SemaphoreSlim _lock = new(1, 1);
     private (string Url, HubMetadata Meta, DateTimeOffset At)? _meta;
     private (string Url, SecurityKey[] Keys, DateTimeOffset At)? _keys;
+    private (string Url, Error Error, DateTimeOffset At)? _failed;
+    private static readonly TimeSpan FailedKeep = TimeSpan.FromSeconds(15);
 
     public HubDirectory(TimeProvider clock, HttpMessageHandler? handler = null)
     {
@@ -38,7 +40,7 @@ public sealed class HubDirectory : IDisposable
     public void Dispose() { _http.Dispose(); _lock.Dispose(); }
 
     /// <summary>Forgets what was read (the settings changed, or the person asked to check the connection).</summary>
-    public void Forget() { _meta = null; _keys = null; }
+    public void Forget() { _meta = null; _keys = null; _failed = null; }
 
     /// <summary>
     /// What a connection to the hub, to a service the hub names or to another app of the family may reach: this machine and private networks too, numbers and local names too
@@ -81,9 +83,18 @@ public sealed class HubDirectory : IDisposable
     }
 
     /// <summary>The description of the hub at <paramref name="url"/> (already normalised, see <see cref="HubUrl"/>).</summary>
-    public async Task<Result<HubMetadata>> DiscoverAsync(string url, CancellationToken ct = default, TimeSpan? maxAge = null)
+    public async Task<Result<HubMetadata>> DiscoverAsync(string url, CancellationToken ct = default, TimeSpan? maxAge = null, bool rememberFailure = false)
     {
         if (_meta is { } m && m.Url == url && _clock.GetUtcNow() - m.At < (maxAge ?? Keep)) return m.Meta;
+        // for what anybody can trigger (a statement without a key): a failed read is remembered for a few seconds, so a flood costs one request to the hub, not one each
+        if (rememberFailure && _failed is { } f && f.Url == url && _clock.GetUtcNow() - f.At < FailedKeep) return f.Error;
+        var result = await ReadDescriptionAsync(url, ct);
+        if (rememberFailure) _failed = result.Ok ? null : (url, result.Error!, _clock.GetUtcNow());
+        return result;
+    }
+
+    private async Task<Result<HubMetadata>> ReadDescriptionAsync(string url, CancellationToken ct)
+    {
         try
         {
             using var doc = JsonDocument.Parse(await GetAsync(url + "/.well-known/openid-configuration", ct));
@@ -98,7 +109,8 @@ public sealed class HubDirectory : IDisposable
             if (auth is null || token is null || jwks is null) return Error.Conflict("hub.metadata", "The description of the hub is not valid (endpoints).");
             if (root.TryGetProperty("code_challenge_methods_supported", out var methods) && methods.ValueKind == JsonValueKind.Array && !methods.EnumerateArray().Any(x => x.GetString() == "S256"))
                 return Error.Conflict("hub.metadata", "The hub does not support PKCE S256.");
-            var meta = new HubMetadata(url, auth, token, jwks, Endpoint(root, "end_session_endpoint", origin));
+            var aiAzp = root.TryGetProperty("julos_ai_azp", out var az) && az.ValueKind == JsonValueKind.String && az.GetString() is { Length: > 0 and <= 64 } azText ? azText : null;          // the id of the hub's AI app a statement without a key must be for
+            var meta = new HubMetadata(url, auth, token, jwks, Endpoint(root, "end_session_endpoint", origin), aiAzp);
             _meta = (url, meta, _clock.GetUtcNow());
             return meta;
         }

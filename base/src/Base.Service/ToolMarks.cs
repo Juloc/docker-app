@@ -115,8 +115,8 @@ public static class ToolMarks
             if (NeverBecause(t, info) is { } why) throw new InvalidOperationException($"The service {t.Name} carries [Tool] but may never be a tool: {why} (TOOL-04).");
             var name = Name(t);
             if (name.Length > MaxNameLength) throw new InvalidOperationException($"The tool name {name} of {t.Name} has {name.Length} characters; at most {MaxNameLength} (a client takes 64, 16 stay for the app in front).");
-            if (names.TryGetValue(name, out var other)) throw new InvalidOperationException($"The services {other} and {t.Name} would both be the tool {name}: rename one.");
-            names[name] = t.Name;
+            if (names.TryGetValue(name, out var other)) throw new InvalidOperationException($"The services {other} and {t.Name} ({t.Assembly.GetName().Name}) would both be the tool {name}: rename one.");
+            names[name] = $"{t.Name} ({t.Assembly.GetName().Name})";
         }
     }
 

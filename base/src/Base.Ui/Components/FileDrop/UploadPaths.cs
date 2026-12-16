@@ -44,6 +44,7 @@ public static class UploadPaths
         foreach (var file in files)
         {
             if (file.Name != field) continue;
+            if (file.Length == 0 && string.IsNullOrEmpty(file.FileName)) continue;   // a chooser left empty (the other of FilesAndFolder) posts a part with no name and no bytes
             if (list.Count >= limits.MaxFiles) return Error.Invalid("upload.too_many", "Too many files.");
             if (!TryClean(file.FileName, limits, out var path)) return Error.Invalid("upload.path", "A file has a path that is not allowed.");
             total += file.Length;

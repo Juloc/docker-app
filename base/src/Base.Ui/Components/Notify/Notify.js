@@ -12,6 +12,7 @@ const SHOWN_WITH_LINK_MS = 12000;
 
 class BNotify extends HTMLElement {
   #off = null;
+  #offActivity = null;
   #run = new Set();
   #panel = null;
   #panelRun = null;
@@ -19,6 +20,7 @@ class BNotify extends HTMLElement {
 
   connectedCallback() {
     this.#off = subscribe(this.dataset.stream, 'notify', this.#told);
+    this.#offActivity = subscribe(this.dataset.stream, 'activity', this.#activity);
     const body = document.querySelector('.notice-panel[data-src]');
     this.#panel = body?.closest('[popover]') ?? null;
     this.#panel?.addEventListener('toggle', this.#toggled);
@@ -27,6 +29,7 @@ class BNotify extends HTMLElement {
 
   disconnectedCallback() {
     if (this.#off) { this.#off(); this.#off = null; }
+    if (this.#offActivity) { this.#offActivity(); this.#offActivity = null; }
     for (const control of this.#run) control.abort();
     this.#run.clear();
     this.#panelRun?.abort();
@@ -43,6 +46,72 @@ class BNotify extends HTMLElement {
     else if (event.id > this.#seen) this.#toast(event.id);
     this.#seen = Math.max(this.#seen, event.id);
   };
+
+  // what the app runs (decision 775): data is [{"l":"Update Calendar","p":40}], {p} left out when not known, [] when nothing runs. The ring of the person button, its name and the lines of the person menus follow it, in the markup
+  // ActivityRing.cs writes (keep both in step). Labels are put in as text.
+  #activity = (data) => {
+    let list;
+    try { list = JSON.parse(data); } catch { return; }
+    if (!Array.isArray(list)) return;
+    list = list.filter((a) => a && typeof a.l === 'string').map((a) => ({ l: a.l, p: Number.isFinite(a.p) ? Math.min(100, Math.max(0, Math.round(a.p))) : null }));
+    const say = list.map((a) => (a.p === null ? a.l : `${a.l}, ${a.p} %`)).join('; ');
+    const known = list.length > 0 && list.every((a) => a.p !== null);
+    const arc = known ? Math.round(list.reduce((sum, a) => sum + a.p, 0) / list.length) : 25;
+    // the ring: around the avatar of each person button and row, and on the "⋮" button of a phone
+    for (const host of document.querySelectorAll('.person .avatar, .person-button .avatar, .head-more-menu .menu-item .avatar, .head-more')) {
+      host.querySelector(':scope > .act-ring')?.remove();
+      if (list.length > 0) host.append(this.#ring(known, arc));
+    }
+    // the name and tooltip of the buttons: the idle name is kept the first time it changes
+    for (const button of document.querySelectorAll('.person, .person-button, .head-more')) {
+      button.dataset.idleName ??= button.getAttribute('aria-label') ?? '';
+      if (list.length > 0) { const name = `${button.dataset.idleName}: ${say}`; button.setAttribute('aria-label', name); button.setAttribute('title', name); }
+      else {
+        button.setAttribute('aria-label', button.dataset.idleName);
+        if (button.matches('.head-more')) button.setAttribute('title', button.dataset.idleName); else button.removeAttribute('title');
+      }
+    }
+    // the lines on top of the person menus
+    for (const menu of document.querySelectorAll('.foot-menu, .head-more-menu')) {
+      menu.querySelector(':scope > .act-list')?.remove();
+      if (list.length === 0) continue;
+      const box = document.createElement('div');
+      box.className = 'act-list';
+      box.setAttribute('role', 'group');
+      for (const a of list) {
+        const row = document.createElement('div');
+        row.className = 'act-row';
+        const name = document.createElement('span');
+        name.className = 'act-name';
+        name.textContent = a.l;
+        row.append(name);
+        if (a.p !== null) { const pct = document.createElement('span'); pct.className = 'act-pct'; pct.textContent = `${a.p} %`; row.append(pct); }
+        box.append(row);
+      }
+      const line = document.createElement('div');
+      line.className = 'menu-sep';
+      line.setAttribute('role', 'separator');
+      box.append(line);
+      menu.prepend(box);
+    }
+  };
+
+  #ring(known, arc) {
+    const svg = 'http://www.w3.org/2000/svg';
+    const ring = document.createElementNS(svg, 'svg');
+    ring.setAttribute('class', known ? 'act-ring' : 'act-ring act-spin');
+    ring.setAttribute('viewBox', '0 0 40 40');
+    ring.setAttribute('aria-hidden', 'true');
+    ring.setAttribute('focusable', 'false');
+    for (const [kind, extra] of [['act-track', null], ['act-arc', arc]]) {
+      const circle = document.createElementNS(svg, 'circle');
+      circle.setAttribute('class', kind);
+      circle.setAttribute('cx', '20'); circle.setAttribute('cy', '20'); circle.setAttribute('r', '18.5');
+      if (extra !== null) { circle.setAttribute('pathLength', '100'); circle.setAttribute('stroke-dasharray', `${extra} 100`); }
+      ring.append(circle);
+    }
+    return ring;
+  }
 
   // every bell of the page shows the same number: the badge that is there changes, one that is missing is made (inside the bell's own box), one at 0 goes
   #counts(unread) {

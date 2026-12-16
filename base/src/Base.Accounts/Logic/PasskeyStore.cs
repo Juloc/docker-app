@@ -37,13 +37,20 @@ public sealed class PasskeyStore(NpgsqlDataSource db)
         await using (var lck = conn.Cmd(tx, "select 1 from users where id = $1 for update", userId)) if (await lck.ExecuteScalarAsync(ct) is null) return null;
         await using (var count = conn.Cmd(tx, "select count(*) from passkeys where user_id = $1", userId))
             if ((long)(await count.ExecuteScalarAsync(ct))! >= PasskeyRules.MaxPerUser) return null;
+        var added = await InsertAsync(conn, tx, userId, name, key, now, ct);
+        if (added is null) return null;
+        await tx.CommitAsync(ct);
+        return added;
+    }
+
+    /// <summary>The insert of a passkey inside a transaction that is already open (a registration of a signed-in person, and an invitation finished with a passkey, decision 788). Null when the credential id is taken.</summary>
+    internal static async Task<PasskeyAdded?> InsertAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid userId, string name, PasskeyNew key, DateTimeOffset now, CancellationToken ct)
+    {
         var id = Guid.NewGuid();
         var added = await conn.ExecAsync(tx,
             "insert into passkeys (id, user_id, credential_id, public_key, sign_count, name, aaguid, backup_eligible, backed_up, created_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) on conflict (credential_id) do nothing",
             ct, id, userId, key.CredentialId, key.PublicKey, (long)key.Counter, name, key.Aaguid == Guid.Empty ? null : key.Aaguid, key.BackupEligible, key.BackedUp, now);
-        if (added != 1) return null;
-        await tx.CommitAsync(ct);
-        return new PasskeyAdded(id, name);
+        return added == 1 ? new PasskeyAdded(id, name) : null;
     }
 
     public async Task<PasskeyKey?> FindByCredentialAsync(byte[] credentialId, CancellationToken ct = default) =>
@@ -59,6 +66,26 @@ public sealed class PasskeyStore(NpgsqlDataSource db)
         await db.ExecAsync("update passkeys set name = $3 where id = $1 and user_id = $2", ct, id, userId, name) == 1;
 
     /// <summary>Deletes a passkey of the person; its name (for the history), or null when there is none or it belongs to another person.</summary>
+    /// <summary>
+    /// Removes a passkey unless it is the last way in of the person: the row of the person is locked first, then the count, the way in without the passkey (a password with an authenticator, or a password alone where the second factor is optional) and the delete are one transaction, so two removals at the same moment cannot both pass the check and leave a person without a way in, and a password added at the same moment is seen
+    /// (<see cref="PasskeyService.RemoveAsync"/>). <c>Last</c>: refused for that reason; a null <c>Name</c> without it: no such passkey.
+    /// </summary>
+    public async Task<(string? Name, bool Last)> DeleteUnlessLastWayAsync(Guid userId, Guid id, bool secondFactorOptional, CancellationToken ct = default)
+    {
+        await using var conn = await db.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        bool wayWithoutPasskey;
+        await using (var person = conn.Cmd(tx, "select password_hash <> '' and (not no_totp or $2) from users where id = $1 for update", userId, secondFactorOptional))
+            if (await person.ExecuteScalarAsync(ct) is not bool way) return (null, false); else wayWithoutPasskey = way;
+        long count;
+        await using (var c = conn.Cmd(tx, "select count(*) from passkeys where user_id = $1", userId)) count = (long)(await c.ExecuteScalarAsync(ct))!;
+        if (count <= 1 && !wayWithoutPasskey) return (null, true);
+        string? name;
+        await using (var del = conn.Cmd(tx, "delete from passkeys where id = $1 and user_id = $2 returning name", id, userId)) name = await del.ExecuteScalarAsync(ct) as string;
+        await tx.CommitAsync(ct);
+        return (name, false);
+    }
+
     public async Task<string?> DeleteAsync(Guid userId, Guid id, CancellationToken ct = default) =>
         await db.ScalarAsync<string>("delete from passkeys where id = $1 and user_id = $2 returning name", ct, id, userId);
 
@@ -78,6 +105,16 @@ public sealed class PasskeyStore(NpgsqlDataSource db)
             await conn.ExecAsync(null, "delete from passkey_challenges where hash in (select hash from passkey_challenges where purpose = 'login' order by expires_at desc, hash offset $1)", ct, PasskeyRules.MaxOpenLoginChallenges - 1);
         }
         await conn.ExecAsync(null, "insert into passkey_challenges (hash, purpose, user_id, session_id, ip, expires_at) values ($1, $2, $3, $4, $5, $6)", ct, hash, purpose, userId, sessionId, ip, now + PasskeyRules.ChallengeLifetime);
+    }
+
+    /// <summary>
+    /// The challenge of the passkey that finishes an invitation (decision 788): bound to the invited person and to no session. One is open per person at a time, so a visitor with a link cannot fill the table; the ones that ran out go as with any challenge.
+    /// </summary>
+    public async Task IssueInviteChallengeAsync(byte[] hash, Guid userId, DateTimeOffset now, CancellationToken ct = default)
+    {
+        await using var conn = await db.OpenConnectionAsync(ct);
+        await conn.ExecAsync(null, "delete from passkey_challenges where expires_at < $1 or (user_id = $2 and session_id is null and purpose = 'register')", ct, now, userId);
+        await conn.ExecAsync(null, "insert into passkey_challenges (hash, purpose, user_id, session_id, ip, expires_at) values ($1, 'register', $2, null, null, $3)", ct, hash, userId, now + PasskeyRules.ChallengeLifetime);
     }
 
     /// <summary>Uses a challenge up. Null when there is none (any more), it was used, or it ran out; after this it is gone in every case.</summary>

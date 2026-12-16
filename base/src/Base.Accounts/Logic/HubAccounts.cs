@@ -11,17 +11,9 @@ public sealed class HubAccounts(UserStore users, SessionStore sessions, AuditSto
 {
     private static readonly Error NoAccess = Error.Forbidden("hub.no_access", "The central sign-in gave no role this app knows.");
     private static readonly Error NoAdminYet = Error.Forbidden("hub.no_admin_yet", "No administrator exists yet, and the central sign-in did not give the role admin.");
-    private static readonly Error Other = Error.Forbidden("hub.other", "The hub signed in another person than the one who asked to confirm.");
 
-    /// <param name="confirm">set when the sign-in only confirms the person of a session (AUTH-15): the hub must have signed in that same person, and their old
-    /// session is replaced by the new one</param>
-    public async Task<Result<SignedIn>> SignInAsync(HubIdentity who, string ip, string? userAgent, CancellationToken ct = default, HubConfirm? confirm = null)
+    public async Task<Result<SignedIn>> SignInAsync(HubIdentity who, string ip, string? userAgent, CancellationToken ct = default)
     {
-        if (confirm is not null && (await users.FindByHubSubAsync(who.Sub, ct))?.Id != confirm.UserId)
-        {
-            log.LogWarning("Central confirmation refused: the hub signed in another person");
-            return Other;
-        }
         if (!roles.Knows(who.Role))
         {
             log.LogWarning("Central sign-in refused: the role '{Role}' is not known to this app", Truncate(who.Role));
@@ -53,23 +45,29 @@ public sealed class HubAccounts(UserStore users, SessionStore sessions, AuditSto
             await users.SetRoleByHubAsync(user.Id, who.Role!, ct);
             await AuditAsync(user.Name, "person.role", ip, $"by the central sign-in, {user.Role} to {who.Role}");
         }
-        var token = await sessions.CreateAsync(user.Id, ip, userAgent, ct, hubSid: who.Sid, hubHint: who.Hint, confirmedAt: who.AuthTime);
-        if (confirm is not null)
+        if (user.State == PersonState.Active)
         {
-            await sessions.DeleteByIdAsync(user.Id, confirm.SessionId, ct);
-            await AuditAsync(user.Name, "stepup.hub", ip, confirm.Purpose);
-            log.LogInformation("Confirmed through the central sign-in: {User} from {Ip}", user.Name, ip);
-            return new SignedIn(user.Name, [who.Role!], token, 0);
+            // decision 786: the plain name comes back once it is free (a local account of that name was deleted, or the name changed at the hub); a taken name keeps the current one, silently
+            var wanted = WantedName(who);
+            if (wanted != user.Name && await users.TryRenameHubPersonAsync(user.Id, wanted, ct))
+            {
+                await AuditAsync(wanted, "person.renamed", ip, $"by the central sign-in, {user.Name} to {wanted}");
+                user = user with { Name = wanted };
+            }
         }
+        var token = await sessions.CreateAsync(user.Id, ip, userAgent, ct, hubSid: who.Sid, hubHint: who.Hint, confirmedAt: who.AuthTime);
         await AuditAsync(user.Name, "hub.login", ip);
         log.LogInformation("Signed in through the central sign-in: {User} from {Ip}", user.Name, ip);
         return new SignedIn(user.Name, [who.Role!], token, 0);
     }
 
+    private static string WantedName(HubIdentity who) =>
+        PasswordPolicy.NormalizeUserName(who.Name) ?? "hub-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(who.Sub)))[..8];
+
     private async Task<UserRow> CreateAsync(HubIdentity who, CancellationToken ct)
     {
         // the name is only a label here: no sign-in by name for these people, and never a link to an existing local account of the same name
-        var baseName = PasswordPolicy.NormalizeUserName(who.Name) ?? "hub-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(who.Sub)))[..8];
+        var baseName = WantedName(who);
         for (var i = 0; i < 20; i++)
         {
             var name = i == 0 ? baseName : (baseName.Length > 28 ? baseName[..28] : baseName) + "-" + (i + 1);

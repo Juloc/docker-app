@@ -47,10 +47,12 @@ public sealed class BeginInvite(PeopleService people) : Service<BeginInviteInput
         await people.BeginInviteAsync(c.In.Token, c.In.Password, c.Client.Address, c.Ct);
 }
 
-/// <summary>The token and the first code of the authenticator.</summary>
-public sealed record FinishInviteInput(string Token, string Code);
+/// <summary>The token and the first code of the authenticator. <c>Later</c>: the person leaves the authenticator for later (only while the second factor is optional, decision 789); no code is asked.</summary>
+public sealed record FinishInviteInput(string Token, string Code, bool Later = false);
 
-/// <summary>Step 2 behind the link: the first code. The link is used up, the person is active and signed in (the token of the session goes to the page, which puts it into the cookie). A wrong code counts against the address (AUTH-05). Execute.</summary>
+/// <summary>
+/// Step 2 behind the link: the first code (or "later", while the second factor is optional). The link is used up, the person is active and signed in (the token of the session goes to the page, which puts it into the cookie). A wrong code counts against the address (AUTH-05). Execute.
+/// </summary>
 public sealed class FinishInvite(PeopleService people) : Service<FinishInviteInput, SignedIn>
 {
     public override ServiceInfo Info => ServiceInfo.Public(Op.Execute);
@@ -59,10 +61,46 @@ public sealed class FinishInvite(PeopleService people) : Service<FinishInviteInp
     {
         if (InviteToken.Check(input.Token) is { } dead) return dead;
         var v = new Validator();
-        v.Text("totp", input.Code, 40);
+        if (!input.Later) v.Text("totp", input.Code, 40);
         return v.Error;
     }
 
     protected override async ValueTask<Result<SignedIn>> Run(Call<FinishInviteInput> c) =>
-        await people.FinishInviteAsync(c.In.Token, c.In.Code, c.Client.Address, c.Client.UserAgent, c.Ct);
+        await people.FinishInviteAsync(c.In.Token, c.In.Later ? null : c.In.Code, c.Client.Address, c.Client.UserAgent, c.Ct, c.In.Later);
+}
+
+/// <summary>
+/// The options of the passkey that finishes an invitation (decision 788, AUTH-11, AUTH-17). Public: the link is the only proof, every try is limited per address, and a link that is wrong, used, out of date or replaced is the one dead-link answer. The challenge is bound to the invited person
+/// (<see cref="FinishInvitePasskey"/>). Execute.
+/// </summary>
+[NoTool("a service of the accounts is never a tool (TOOL-04)")]
+public sealed class BeginInvitePasskey(PasskeyService passkeys) : Service<InviteToken, PasskeyOptions>
+{
+    public override ServiceInfo Info => ServiceInfo.Public(Op.Execute);
+
+    protected override Error? Validate(InviteToken input) => InviteToken.Check(input.Token);
+
+    protected override async ValueTask<Result<PasskeyOptions>> Run(Call<InviteToken> c) => await passkeys.BeginInviteRegistrationAsync(c.In.Token, c.Client.Address, c.Ct);
+}
+
+/// <summary>The token of the link and the browser's answer of the registration (the credential as JSON text), and the name of the passkey (optional).</summary>
+public sealed record FinishInvitePasskeyInput(string Token, string Credential, string? Name = null);
+
+/// <summary>
+/// Finishes the invitation with the passkey (decision 788): the link is used up once, the person is active, signed in, and the recovery codes come back to be shown once (AUTH-07). A finish without the begin of the same link, a second finish and every wrong answer are refused.
+/// Execute: the library check and the writes take their own time and connections.
+/// </summary>
+[NoTool("a service of the accounts is never a tool (TOOL-04)")]
+public sealed class FinishInvitePasskey(PasskeyService passkeys) : Service<FinishInvitePasskeyInput, InvitedByPasskey>
+{
+    public override ServiceInfo Info => ServiceInfo.Public(Op.Execute);
+
+    protected override Error? Validate(FinishInvitePasskeyInput input)
+    {
+        if (InviteToken.Check(input.Token) is { } dead) return dead;
+        return string.IsNullOrEmpty(input.Credential) || input.Credential.Length > 8192 ? Error.Invalid("passkey.failed", "The passkey could not be set up.") : null;
+    }
+
+    protected override async ValueTask<Result<InvitedByPasskey>> Run(Call<FinishInvitePasskeyInput> c) =>
+        await passkeys.FinishInviteRegistrationAsync(c.In.Token, new PasskeyAnswer(c.In.Credential, c.In.Name), c.Client.Address, c.Client.UserAgent, c.Ct);
 }

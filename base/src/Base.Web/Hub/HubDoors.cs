@@ -9,11 +9,10 @@ using Microsoft.AspNetCore.Http.Features;
 namespace Base.Web;
 
 /// <summary>
-/// The four doors of the hub's flow in the 1.0 host (AUTH-13, AUTH-14), at the paths of 0.x because the hub knows them (<see cref="HubPaths"/>, listed with their proofs in <see cref="RawDoors"/>). They are thin: the steps of the flow, the token checks and the key
+/// The three doors of the hub's flow in the 1.0 host (AUTH-13, AUTH-14), at the paths of 0.x because the hub knows them (<see cref="HubPaths"/>, listed with their proofs in <see cref="RawDoors"/>). They are thin: the steps of the flow, the token checks and the key
 /// store are <see cref="HubSignIn"/> and its stores, unchanged. What is new here is only how a request is guarded and answered, since these are not pages:
 /// <list type="bullet">
 /// <item><c>POST begin</c>: the form of the sign-in page. Its own origin; nobody needs to be signed in. It answers with a page that moves on to the hub (<see cref="GoOn"/>: a 303 from a form to another server is refused by <c>form-action 'self'</c>), or a 303 back to the sign-in page with the code of what went wrong.</item>
-/// <item><c>POST confirm</c>: the form of the confirm page of a person of the hub (AUTH-15). The origin, the session and the session's form token, as a page's post; the same page to the hub with <c>prompt=login</c>.</item>
 /// <item><c>GET callback</c>: the hub sends the browser here. The state and the cookie of the flow bind it to the browser that began it; a failure signs nobody in.</item>
 /// <item><c>POST backchannel-logout</c>: the hub's server. A signed logout token is the proof; it can carry no origin and no form token.</item>
 /// </list>
@@ -24,7 +23,6 @@ internal static class HubDoors
     public static void MapHubDoors(this IEndpointRouteBuilder app)
     {
         app.MapPost(HubPaths.Begin, BeginAsync).ExcludeFromDescription();
-        app.MapPost(HubPaths.Confirm, ConfirmAsync).ExcludeFromDescription();
         app.MapGet(HubPaths.Callback, CallbackAsync).ExcludeFromDescription();
         app.MapPost(HubPaths.BackChannelLogout, LogoutAsync).ExcludeFromDescription();
     }
@@ -75,39 +73,21 @@ internal static class HubDoors
         return parts.Length == 0 ? path : path + (path.Contains('?') ? "&" : "?") + string.Join('&', parts);
     }
 
+    /// <summary>The way back of a window a frame of another site's desk opened (decision 759): <c>/sign-in/window?frame=1...</c>. The documents on the way of that window keep the opener (<see cref="SecurityHeaders.KeepOpener"/>); every other keeps <c>same-origin</c>.</summary>
+    internal static bool IsFrameWindow(string? back) =>
+        back is not null && back.StartsWith(HubWindow.DonePath + "?" + HubFrame.FrameMark, StringComparison.Ordinal);
+
     // ---- begin ----
 
     private static async Task<IResult> BeginAsync(HttpContext ctx, HubSignIn hub)
     {
         if (await OwnFormAsync(ctx) is not { } form) return Results.Empty;
         var next = HubSignIn.SafePath(OneOf(form, "next"));
-        var begun = await hub.BeginAsync(ctx, null, next);
+        var begun = await hub.BeginAsync(ctx, next);
+        Cookies.ClearSignedOut(ctx.Response, ctx.Request, ctx.RequestServices.GetRequiredService<AppId>());          // a press of the button is a sign-in on purpose (decision 758)
+        if (IsFrameWindow(next)) SecurityHeaders.KeepOpener(ctx);
         // a failure goes back to the sign-in page with the code of its text: the own form still works whatever the hub does
         return begun.Ok ? Landing(ctx, begun.Value) : SeeOther(WithQuery("/sign-in", ("hub_error", ShownCode(begun.Error!)), ("next", next)));
-    }
-
-    // ---- confirm ----
-
-    private static async Task<IResult> ConfirmAsync(HttpContext ctx, HubSignIn hub, ReadStepUp stepUp)
-    {
-        if (await OwnFormAsync(ctx) is not { } form) return Results.Empty;
-        var scope = ctx.RequestServices.GetRequiredService<RequestScope>();
-        scope.Enter();
-        scope.SetClient(ctx.RequestServices.GetRequiredService<IClientReader>().Read(ctx));
-        var cookie = ctx.Request.Cookies[Cookies.SessionName(ctx.RequestServices.GetRequiredService<AppId>(), ctx.Request.IsHttps)];
-        var caller = await scope.ResolveCallerAsync(cookie, ctx.RequestAborted);
-        if (caller is null) { await ctx.RequestServices.GetRequiredService<ErrorPages>().WriteAsync(ctx, Error.Unauthorized()); return Results.Empty; }
-        // SEC-04 (c): the session's token in the form
-        if (!RequestChecks.TokenEquals(OneOf(form, RequestChecks.TokenField), caller.FormToken)) { await Refuse(ctx, caller); return Results.Empty; }
-
-        var back = HubSignIn.SafePath(OneOf(form, "next")) ?? "/";
-        var purpose = new string([.. OneOf(form, "purpose").Where(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-').Take(60)]);
-        var confirmPath = WithQuery(StepUpRule.ConfirmPath, ("purpose", purpose.Length == 0 ? null : purpose), ("next", back));
-        // only a person who confirms at the hub (no authenticator here) is sent there; anybody else confirms with a password or a code
-        var way = await scope.Run(stepUp, default, ctx.RequestAborted);
-        if (!way.Ok || way.Value.Way != StepUpWays.Hub) return SeeOther(confirmPath);
-        var begun = await hub.BeginAsync(ctx, new HubConfirm(caller.UserId, caller.SessionId, purpose.Length == 0 ? null : purpose), back);
-        return begun.Ok ? Landing(ctx, begun.Value) : SeeOther(WithQuery(confirmPath, ("hub_error", ShownCode(begun.Error!))));
     }
 
     internal static Task Refuse(HttpContext ctx, Caller caller) => ctx.RequestServices.GetRequiredService<ErrorPages>().WriteAsync(ctx, Error.Forbidden("request.refused", "Request refused."), caller);
@@ -119,15 +99,19 @@ internal static class HubDoors
         var done = await hub.CompleteCoreAsync(ctx);
         var flow = done.Flow;
         var back = HubSignIn.SafePath(flow?.Back);
+        if (IsFrameWindow(back))
+        {
+            SecurityHeaders.KeepOpener(ctx);
+            // the server's word that this flow began for a frame: the end page reads it (and spends it) before it makes a code
+            if (done.Code is null) ctx.Response.Cookies.Append(Cookies.FrameFlowName(ctx.RequestServices.GetRequiredService<AppId>(), ctx.Request.IsHttps), "1", Cookies.FrameFlowOptions(ctx.Request));
+        }
+        // a silent try that found nobody signed in at the hub (decision 758) is no failure: the sign-in page, no error text, the hub's button first
+        if (done.Code == HubSignIn.NoSession) return SeeOther(WithQuery("/sign-in", ("next", back)));
         if (done.Code is null)
         {
-            var confirmed = flow!.Confirm is not null;
-            if (confirmed) ctx.Response.Cookies.Append(Cookies.HintName(ctx.RequestServices.GetRequiredService<AppId>(), ctx.Request.IsHttps), "stepup.done", Cookies.Options(ctx.Request, TimeSpan.FromSeconds(30)));
             return Landing(ctx, back ?? "/");
         }
-        // a failure: a person who only confirms is still signed in as before and goes back to the confirm page, which says why; anybody else to the sign-in page
-        if (flow?.Confirm is { } confirm)
-            return Landing(ctx, WithQuery(StepUpRule.ConfirmPath, ("purpose", confirm.Purpose), ("next", back ?? "/"), ("hub_error", done.Code)));
+        // a failure: back to the sign-in page, which says why
         return SeeOther(WithQuery("/sign-in", ("hub_error", done.Code), ("next", back)));
     }
 

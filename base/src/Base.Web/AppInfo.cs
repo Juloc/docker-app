@@ -37,6 +37,13 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// </summary>
     public IReadOnlyList<string> Languages { get; init; } = ["de", "en"];
 
+    /// <summary>
+    /// Further assemblies whose parts the base finds exactly like the app's own (decision 791): their services, pages and parts, texts (<c>texts/de.txt</c>, <c>texts/en.txt</c>), embedded files (<c>assets/...</c>) and tools. The order is the base, then these in list order, then the app.
+    /// A page path, a service or a tool name or a file path that two assemblies both have, and a text key that two parts both have, stops the start with a message naming both. A text key of the app that is also a part's needs <c>#! override</c> on the line above it,
+    /// as any text that replaces an earlier one. Migrations are not scanned: the app names the migration sets of a part in <see cref="Migrations"/>. Default empty: nothing changes.
+    /// </summary>
+    public IReadOnlyList<Assembly> PartAssemblies { get; init; } = [];
+
     /// <summary>The app's own numbered SQL scripts; they run after those of the base.</summary>
     public IReadOnlyList<MigrationSet> Migrations { get; init; } = [];
 
@@ -45,6 +52,39 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// (a plain identifier: letters, digits, underscore). Apps made by <c>new-app.sh</c> keep the default.
     /// </summary>
     public string MigrationTable { get; init; } = Migrator.DefaultTable;
+
+    /// <summary>
+    /// A step of the app that runs right before the base applies pending migrations, for example a backup. It gets the ids of the scripts that are pending (the base's own and the app's, in the order they run).
+    /// Called once per start, under the advisory lock of the migrator (so no second copy of the app migrates meanwhile), and only when at least one script is pending: a start with an up-to-date database does not call it.
+    /// An exception (of any kind, wrapped in an <see cref="InvalidOperationException"/>) stops the start at once and nothing is applied; the start's retry for an unreachable database never calls the step twice. On a first install the step runs on an empty database (every script is pending). Not called by a restore (the restore runs in its own transaction).
+    /// Null (the default): no step.
+    /// </summary>
+    public Func<IReadOnlyList<string>, CancellationToken, Task>? BeforeMigrations { get; init; }
+
+    /// <summary>
+    /// An own schema for everything the base and the app's migrations create: the history table, the accounts, the settings and the app's own scripts. Null (the default) leaves things as they were: the schema of the connection (<c>public</c>).
+    /// Only an app whose database already holds tables of its own sets this, so the base's tables stay out of their way. A plain lower-case identifier (not <c>public</c>, not <c>pg_*</c>), checked at the start.
+    /// It becomes the Search Path of every connection the base opens, and the base creates it before the migrations when it is missing; a connection string that names another Search Path stops the start.
+    /// The app's own SQL then sees only that schema: a table of the app in <c>public</c> must be named <c>public.name</c> there.
+    /// </summary>
+    public string? Schema { get; init; }
+
+    /// <summary>
+    /// How long a person imported with an old password hash (<c>PeopleImport</c>, decision 757) can still move over by signing in with it: from the import, 30 days by default (between a moment and ten years). After that the old hash is refused as any wrong password is,
+    /// and the person becomes an invited one: an administrator sends an invitation. Only an app that imports people sets this.
+    /// </summary>
+    public TimeSpan? ImportValidFor { get; init; }
+
+    /// <summary>
+    /// Whether the second factor is the person's choice or the app's rule (AUTH-06, the owner's decision of 17 Dec, decision 789). <see cref="SecondFactorMode.Optional"/> (the default): a right name and password alone sign a person in who has set no authenticator up, every role, administrators too (AUTH-05 limits,
+    /// AUTH-08 alike answers and the history stay); a person who has an authenticator is still asked for its code; the invitation offers a passkey first and an authenticator only as a step that can be left for later; a person can add an authenticator in the account and take it away again with the current
+    /// password. A passkey is a way in of its own and needs no password. An administrator who has a password alone gets a notice, never a block. <see cref="SecondFactorMode.Required"/>: the second factor is always part of the sign-in (the behaviour before 2.0.1): a password alone opens nothing, the authenticator
+    /// step of an invitation cannot be left out and the last factor cannot be taken away. Remembered devices (AUTH-18) are unchanged. An app that keeps the default accepts that a stolen password opens an account that has no second factor.
+    /// </summary>
+    public SecondFactorMode SecondFactor { get; init; } = SecondFactorMode.Optional;
+
+    /// <summary>The second factor is the person's choice here (<see cref="SecondFactor"/> is Optional), the one question the pages ask.</summary>
+    public bool SecondFactorOptional => SecondFactor == SecondFactorMode.Optional;
 
     /// <summary>
     /// Own doors: path prefixes under /api that the app protects itself, for a device or another app with a key instead of a person with a session (SEC-07).
@@ -101,11 +141,26 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// </summary>
     public Func<Microsoft.AspNetCore.Http.HttpRequest, string?>? SignInHost { get; init; }
 
+    /// <summary>
+    /// For an app that is itself a hub (decision 759): the local paths whose pages a popup passes that an app in a cross-site frame of this hub's desktop opened, for example its authorize path (<c>"/oidc/authorize"</c>). The sign-in page whose <c>next</c> and the page that goes on to a target
+    /// (<c>GoOn</c>) begin with one of them send <c>Cross-Origin-Opener-Policy: unsafe-none</c>, so the popup keeps its opener; every other page keeps <c>same-origin</c>. Plain local paths without query; a wrong one stops the start. Default empty.
+    /// </summary>
+    public IReadOnlyList<string> OpenerPaths { get; init; } = [];
+
     /// <summary>What the app is, in a sentence people read (English required, German expected). The app's name when not given.</summary>
     public Localized? Description { get; init; }
 
     /// <summary>The icon of the app: a name from the icon file of the base (<c>Base.Ui/Kit/icons.svg</c>).</summary>
     public string Icon { get; init; } = "grid";
+
+    /// <summary>
+    /// Opt-in to the designed JulOS icons: the id of the app's set (for example <c>"finance"</c>; ids: julos, ai, to-do, school, mail, calendar, caddy, docker, pages, jularr, remote, nas, receipts,
+    /// salary, purchases, products, photos, cookbook, health, life, meter, home, renovate, piano, kata, finance, files, paper, icon-studio). Default null: the icon is drawn from <see cref="Icon"/> as before.
+    /// With an id the base serves that set at <c>/icon.svg</c>, <c>/icon-maskable.svg</c>, <c>/icon-192.png</c>, <c>/icon-512.png</c>, <c>/icon-maskable-512.png</c> and <c>/apple-touch-icon.png</c>, plus the small favicons
+    /// <c>/favicon.svg</c>, <c>/favicon-32.png</c> and <c>/favicon.ico</c>, and the pages link them. Only the app's own set is embedded: the app's <c>Directory.Build.props</c> must name the same id,
+    /// <c>&lt;BaseAppIcon&gt;finance&lt;/BaseAppIcon&gt;</c>; an id that is not embedded stops the start. A file of the same name in the app's <c>wwwroot</c> still wins.
+    /// </summary>
+    public string? AppIcon { get; init; }
 
     /// <summary>
     /// The places of the app's menu (SHELL-01): path, text key, icon, permission. A place the signed-in person may not open is not shown; the place with <c>Foot</c> is the
@@ -150,7 +205,7 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public bool TagAdminAreas { get; init; }
 
     /// <summary>
-    /// Which of the base's own pages the app shows (1.0): by default all of them. A page the app does not show is not there (404) and not in its menu. The pages of the door and the confirm page that a step with a step-up leads to are always there.
+    /// Which of the base's own pages the app shows (1.0): by default all of them. A page the app does not show is not there (404) and not in its menu. The pages of the door are always there.
     /// </summary>
     public BasePageSet BaseApp { get; init; } = BasePageSet.All;
 
@@ -167,10 +222,11 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public bool Dock { get; init; }
 
     /// <summary>
-    /// The app may be shown inside a window of the connected hub (contract: <c>about.embed.hub</c>). Only while a hub is connected and switched on does the base then
-    /// allow that one origin as frame ancestor (SEC-01, SEC-02); otherwise nobody may frame the app. Declared in code, so the answer belongs to a version.
+    /// The app may be shown inside a window of the connected hub (contract: <c>about.embed.hub</c>). On by default: every app opens in the hub's window without a code change. Only while a hub is connected and switched on does the base
+    /// allow that one origin as frame ancestor (SEC-01, SEC-02); with no hub linked, or with the hub switched off, nobody may frame the app, and the pages that are never framed (sign-in, connect) stay <c>DENY</c> either way. An app that must never be shown in a frame sets
+    /// <c>false</c>. Declared in code, so the answer belongs to a version.
     /// </summary>
-    public bool Embeddable { get; init; }
+    public bool Embeddable { get; init; } = true;
 
     /// <summary>
     /// The app runs vendored WebAssembly in the browser (an Argon2 library, say, also inside a Web Worker its own server serves): every answer of the app then has <c>script-src 'self' 'wasm-unsafe-eval'</c> (SEC-02, decision 450). Nothing else changes: never
@@ -227,6 +283,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// <c>/f/&lt;token&gt;</c>, the pages <c>/files...</c>, the two settings and the worker that purges are not there at all; the services and the tables are in every app. <see cref="FilesOptions.Share"/> switches the link and its public door off for an app that wants files only inside.
     /// </summary>
     public FilesOptions? Files { get; init; }
+
+    /// <summary>
+    /// What the app tells a hosting platform (decision 782, CONTRACT-05): its numbers (<see cref="PlatformOptions.State"/>), its buttons (<see cref="PlatformOptions.Actions"/>) and the settings the platform may change (<see cref="PlatformOptions.Configure"/>). Every app answers <c>GET /api</c> and, with the platform's key in
+    /// <c>MAT_API_KEY</c>, <c>/api/state</c>, <c>/api/connections</c> and <c>/api/actions/{id}</c> from what it already declares; this adds the rest. Null (the default): empty lists. <c>/api/configure</c> is there only while <see cref="PlatformOptions.Configure"/> has entries.
+    /// </summary>
+    public PlatformOptions? Platform { get; init; }
 }
 
 /// <summary>What an app that uses the file part says about it (<see cref="BaseAppOptions.Files"/>).</summary>
@@ -259,7 +321,7 @@ public sealed record ApiDoor(string Prefix, Func<HttpContext, ValueTask<bool>> C
     /// <summary>The first segment under /api that the base itself serves; a door cannot sit on any of them.</summary>
     public static readonly IReadOnlySet<string> ReservedFirstSegments = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "auth", "setup", "invite", "account", "health", "about", "people", "settings", "instance-settings", "hub-settings", "hub-connection", "connect",
+        "auth", "setup", "invite", "account", "health", "about", "people", "settings", "instance-settings", "hub-settings", "hub-connection", "connect", "state", "connections", "configure", "actions",
     };
 
     /// <summary>

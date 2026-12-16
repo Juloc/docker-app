@@ -289,7 +289,7 @@ internal sealed class PersonUnblockPage(ReadPerson read, BlockPerson block) : Pe
 }
 
 /// <summary>
-/// The question before a person is deleted for good: the person, their devices and their settings go, and it cannot be undone; the question names the person. It asks the administrator to confirm who they are first (AUTH-15: the button of the question is the confirmation, decision 465, so Delete is pressed once; a post without it leads to the confirm page and, after it, is run again). Nobody deletes themselves; the last administrator stays (AUTH-12).
+/// The question before a person is deleted for good: the person, their devices and their settings go, and it cannot be undone; the question names the person. It is a critical step (AUTH-15): the button of the question is the confirmation (decision 465), so Delete is pressed once and nobody is asked to sign in again (decision 762). Nobody deletes themselves; the last administrator stays (AUTH-12).
 /// </summary>
 [Page("/people/{id:guid}/delete", BasePermissions.People, MaxBody = 4096)]
 internal sealed class PersonDeletePage(ReadPerson read, DeletePerson delete, IEnumerable<IPersonDeleting> hooks) : PersonDialogPage(read)

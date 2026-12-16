@@ -17,7 +17,7 @@ public sealed record DeclaredEndpoint(string Method, string Path, Type Service, 
 /// answering the way 0.x answered under <c>/api</c>: JSON in and out by <c>System.Text.Json</c> (camel case, nothing written for a null), an error as <c>{"error": code, "message": English, "fields": ...}</c> with the status of its kind (I18N-02).
 /// Everything this maps is on the list <see cref="Declared"/> gives, which a test compares with the endpoints the host really maps, together with <see cref="RawDoors.All"/>: an endpoint nobody listed, or a listed one that is not mapped, is red.
 /// The order of a request, the same as a page's and before anything is asked of the database: the Origin and <c>X-Base: 1</c> of a changing request (a session or public endpoint), the size of the body, the session and the permission, then the body is read,
-/// the input checked, the step-up asked for (<c>stepup.needed</c> with its purpose, as 0.x), the service run. Under a door (<see cref="Area.Door"/>) neither the Origin nor the cookie plays a part: the door's own check runs first, with its limit.
+/// the input checked, a critical step refused (<c>stepup.needed</c> with its purpose: the JSON door has no button to press, so only a page confirms one, decision 762), the service run. Under a door (<see cref="Area.Door"/>) neither the Origin nor the cookie plays a part: the door's own check runs first, with its limit.
 /// </summary>
 public static class ServiceEndpoints
 {
@@ -162,8 +162,9 @@ public static class ServiceEndpoints
                 if (!LimitBody(ctx, max, _info.Area != Area.Public ? at.MaxBody : max)) { await Refuse(ctx, TooLarge); return; }
                 if (_info.Area != Area.Public)
                 {
-                    var caller = await scope.ResolveCallerAsync(request.Cookies[Cookies.SessionName(app, request.IsHttps)], ct);
-                    if (scope.NewSessionToken is { } fresh) ctx.Response.Cookies.Append(Cookies.SessionName(app, request.IsHttps), fresh, Cookies.Options(request, TimeSpan.FromDays(Cookies.SessionDays)));
+                    var read = Cookies.ReadSession(app, request);
+                    var caller = await scope.ResolveCallerAsync(read.Value, ct);
+                    if (scope.NewSessionToken is { } fresh) Cookies.WriteSession(ctx.Response, request, app, fresh, read.Framed);
                     if (caller is null) { await Refuse(ctx, Error.Unauthorized()); return; }
                     if (!scope.Allows(_info.Permission)) { await Refuse(ctx, Error.Forbidden()); return; }
                     // a larger limit the endpoint declares counts only behind a session and the permission: an anonymous caller never gets it

@@ -278,6 +278,7 @@ public sealed partial class HubAi : IDisposable
         }
         if (!await TakeCallAsync(userId, ct)) return (AiCodes.LimitError(), null);                    // nothing goes to the hub
 
+        if (hub.Platform) return (await CallPlatformAsync(hub, system, text, maxTokens, images, ct), null);
         var instance = await _settings.GetInstanceAsync(ct);
         var model = instance.TryGetValue(ModelKey, out var m) && JsonDocument.Parse(m).RootElement.GetString() is { } chosen ? chosen : "default";
         var effort = instance.TryGetValue(EffortKey, out var e) ? JsonDocument.Parse(e).RootElement.GetString() : null;
@@ -303,11 +304,83 @@ public sealed partial class HubAi : IDisposable
         catch (Exception x) when (x is HttpRequestException or OperationCanceledException or IOException) { return (AiCodes.UnavailableError(), null); }   // away, or our own time limit
     }
 
+    /// <summary>
+    /// The call to the platform's AI (decision 782): the OpenAI-style <c>POST {MATAI_URL}/chat/completions</c> with the platform's key as Bearer and its model, 60 seconds at most, an answer of 200 KB at most. The text is <c>choices[0].message.content</c>.
+    /// Counted before it is made like every other call; the platform's refusals become the same codes as the hub's (<see cref="AiCodes.FromHub"/> with no hub code: 429 is used up, 401, 403 and 5xx unavailable, any other failed). No question, answer or key is ever logged.
+    /// </summary>
+    private async Task<Result<string>> CallPlatformAsync(AiConnection ai, string system, string text, int maxTokens, IReadOnlyList<AiImage>? images, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ai.Url!.TrimEnd('/') + "/chat/completions") { Content = new ByteArrayContent(PlatformChatBody(ai.Model!, maxTokens, system, text, images)) };
+        req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ai.Key);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(Timeout);
+        try
+        {
+            using var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+            var body = await ReadCappedAsync(res, limit.Token);
+            if (!res.IsSuccessStatusCode) return AiCodes.FromHub((int)res.StatusCode, null, null);
+            return body is not null && PlatformAnswerText(body) is { Length: > 0 } answer ? answer : AiCodes.FailedError();
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception x) when (x is HttpRequestException or OperationCanceledException or IOException) { return AiCodes.UnavailableError(); }
+    }
+
+    /// <summary>The body of the OpenAI-style call: the model, the messages (a system one and the person's, pictures as <c>image_url</c> parts with a data address) and the largest answer.</summary>
+    internal static byte[] PlatformChatBody(string model, int maxTokens, string system, string text, IReadOnlyList<AiImage>? images)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))
+        {
+            w.WriteStartObject();
+            w.WriteString("model", model);
+            w.WriteNumber("max_tokens", maxTokens);
+            w.WriteBoolean("stream", false);
+            w.WriteStartArray("messages");
+            if (system.Length > 0) { w.WriteStartObject(); w.WriteString("role", "system"); w.WriteString("content", system); w.WriteEndObject(); }
+            w.WriteStartObject(); w.WriteString("role", "user");
+            if (images is null) w.WriteString("content", text);
+            else
+            {
+                w.WriteStartArray("content");
+                if (text.Length > 0) { w.WriteStartObject(); w.WriteString("type", "text"); w.WriteString("text", text); w.WriteEndObject(); }
+                foreach (var image in images)
+                {
+                    w.WriteStartObject(); w.WriteString("type", "image_url");
+                    w.WriteStartObject("image_url"); w.WriteString("url", "data:" + image.MediaType + ";base64," + Convert.ToBase64String(image.Data)); w.WriteEndObject();
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+            }
+            w.WriteEndObject();
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        return ms.ToArray();
+    }
+
+    /// <summary>The text of an OpenAI-style answer: <c>choices[0].message.content</c> as a string, or the joined <c>text</c> parts of a list.</summary>
+    internal static string? PlatformAnswerText(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0) return null;
+            var first = choices[0];
+            if (first.ValueKind != JsonValueKind.Object || !first.TryGetProperty("message", out var message) || message.ValueKind != JsonValueKind.Object || !message.TryGetProperty("content", out var content)) return null;
+            if (content.ValueKind == JsonValueKind.String) return content.GetString();
+            if (content.ValueKind != JsonValueKind.Array) return null;
+            return string.Concat(content.EnumerateArray().Where(p => p.ValueKind == JsonValueKind.Object && p.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String).Select(p => p.GetProperty("text").GetString()));
+        }
+        catch (JsonException) { return null; }
+    }
+
     /// <summary>The models the hub lets this app use, for the administrator's choice of the level. Not counted: it is no AI call.</summary>
     public async Task<Result<AiModels>> ModelsAsync(CancellationToken ct = default)
     {
         var hub = await _keys.GetAiAsync(ct);
         if (!hub.Complete) return AiCodes.OffError();
+        if (hub.Platform) return new AiModels([new AiModel(hub.Model!, null, hub.Model, [], true)], null, []);      // the platform names the one model; nothing to ask
         using var req = new HttpRequestMessage(HttpMethod.Get, hub.CallUrl + "/api/ai/v1/models");
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", hub.Key);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);

@@ -19,6 +19,15 @@ public sealed record ConnectScope(string Key, string TextKey)
 
     /// <summary>The scope <see cref="NotifyKey"/> with the base's own text for the consent page.</summary>
     public static ConnectScope Notify { get; } = new(NotifyKey, "connect.scope.notify");
+
+    /// <summary>
+    /// The scope <c>jobs</c> (decision 785): a hub that holds it may follow the jobs with steps this app reports (<c>GET /api/jobs/v1</c>, the events of a run and the list of runs), to show an update of this app in its own page. It reads, it never starts or stops a job.
+    /// An app that wants to be followed lists it in <see cref="ConnectOptions.Scopes"/>; without it the door answers 401 to everybody.
+    /// </summary>
+    public const string JobsKey = "jobs";
+
+    /// <summary>The scope <see cref="JobsKey"/> with the base's own text for the consent page.</summary>
+    public static ConnectScope Jobs { get; } = new(JobsKey, "connect.scope.jobs");
 }
 
 /// <summary>How an extra request parameter of connect is checked (decision 405): an address on the same origin as <c>return</c> (https, http only to this machine, no fragment), or a comma list of role keys.</summary>
@@ -45,7 +54,7 @@ public sealed record ConnectExtra(string Name, ConnectExtraKind Kind, string Tex
 /// </summary>
 public sealed record ConnectGrant(ConnectedApp App, bool KeyMade, string Via, Guid? GrantedBy, IReadOnlyDictionary<string, string> Extras)
 {
-    public const string Consent = "consent", Install = "install";
+    public const string Consent = "consent", Install = "install", Own = "own";
 }
 
 /// <summary>What the install hook is asked (<see cref="ConnectOptions.Install"/>): the code as the app sent it, the origin the app says it is (a lower case origin and nothing else), the address of the caller, and the live connection of that origin, if there is one.</summary>
@@ -176,6 +185,9 @@ public sealed record ConnectGrantInput(ConnectRequest Request, string[] Scopes, 
 
 /// <summary>What the install exchange needs: the code the granter made and the origin the app says it is (<c>POST /api/connect/token</c> with <c>grant: "install"</c>), and this app's own address as the request came to it (the fallback of <see cref="ConnectInstallGrant.Base"/>).</summary>
 public sealed record ConnectInstallInput(string Code, string Origin, string RequestBase);
+
+/// <summary>The rights a granter adds to a live link (<c>WidenConnect</c>): the origin of the connected app and the rights to add.</summary>
+public sealed record ConnectWidenInput(string Origin, string[] Scopes);
 
 /// <summary>The one-time code of a grant, and whether the origin was connected before.</summary>
 public sealed record ConnectGranted(string Code, bool Reconnect);

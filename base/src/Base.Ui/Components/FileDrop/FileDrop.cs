@@ -33,9 +33,19 @@ public sealed class FileDrop(string action, string name) : IComponent
 
     /// <summary>
     /// Choose a folder (<c>webkitdirectory</c>): every file of it is sent, and the browser puts the file's path inside the folder (<c>site/css/a.css</c>) into its name. The page reads them with
-    /// <see cref="UploadPaths.Read"/>, which refuses a path that leaves the folder. Implies several files; dropping a folder on the field is not supported (the chooser is), as a drop gives no paths.
+    /// <see cref="UploadPaths.Read"/>, which refuses a path that leaves the folder. Implies several files; dropping a folder on this field is not supported (the chooser is); <see cref="FilesAndFolder"/> takes a dropped folder.
     /// </summary>
     public bool Folder { get; init; }
+
+    /// <summary>
+    /// One box for both: two choose buttons ("choose files", "choose folder"; two real inputs under the same field name, the second with <c>webkitdirectory</c>) and, with script, a drop that takes files and folders alike (a dropped
+    /// folder is walked, every file arrives with its path inside the folder, like <see cref="Folder"/>). Read the files with <see cref="UploadPaths.Read"/>: a plain file has its name as path, a file of a folder its relative path.
+    /// Implies several files; <see cref="Folder"/> and <see cref="Multiple"/> are not needed with it. Without script both inputs post natively.
+    /// </summary>
+    public bool FilesAndFolder { get; init; }
+
+    /// <summary>With script the form is sent as soon as files are chosen or dropped, and the send button is hidden. Without script the button stays and works.</summary>
+    public bool SendOnChoose { get; init; }
 
     /// <summary>The label of the sending button (a text key).</summary>
     public string SubmitKey { get; init; } = "drop.upload";
@@ -46,15 +56,15 @@ public sealed class FileDrop(string action, string name) : IComponent
     /// <summary>The id of the input on its page (the label is tied to it); two drops on one page need two.</summary>
     public string Id { get; init; } = "drop";
 
-    private static readonly Attr Enctype = Attr.Of("enctype"), AcceptAttr = Attr.Of("accept"), CaptureAttr = Attr.Of("capture"), MultipleAttr = Attr.Of("multiple"), DirectoryAttr = Attr.Of("webkitdirectory"), DataFolder = Attr.Data("folder"), DataRefused = Attr.Data("refused"), DataRemove = Attr.Data("remove"),
+    private static readonly Attr Enctype = Attr.Of("enctype"), AcceptAttr = Attr.Of("accept"), CaptureAttr = Attr.Of("capture"), MultipleAttr = Attr.Of("multiple"), DirectoryAttr = Attr.Of("webkitdirectory"), DataFolder = Attr.Data("folder"), DataBoth = Attr.Data("both"), DataAuto = Attr.Data("auto"), DataRefused = Attr.Data("refused"), DataRemove = Attr.Data("remove"),
         DataAccept = Attr.Data("accept"), DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataMultiple = Attr.Data("multiple"), DataSize = Attr.Data("size-b"), DataSizeK = Attr.Data("size-k"), DataSizeM = Attr.Data("size-m");
 
     public void Write(ref Html h)
     {
         if (Capture is not null and not ("environment" or "user")) throw new ArgumentException("Capture is null, \"environment\" or \"user\".", nameof(Capture));
         h.Use("c/FileDrop.js");
-        var multiple = Multiple || Folder;
-        var titleKey = Folder && TitleKey == "drop.title" ? "drop.title_folder" : TitleKey;
+        var multiple = Multiple || Folder || FilesAndFolder;
+        var titleKey = TitleKey != "drop.title" ? TitleKey : FilesAndFolder ? "drop.title_both" : Folder ? "drop.title_folder" : TitleKey;
         h.Open(Tag.Form); h.Class("drop-form"u8); h.Set(Attr.Method, "post"); h.Set(Attr.Action, action); h.Set(Enctype, "multipart/form-data");
         // the token comes first: the server can refuse a post before it reads a file
         if (h.FormToken is { } token) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, RequestChecks.TokenField); h.Set(Attr.Value, token); }
@@ -64,19 +74,31 @@ public sealed class FileDrop(string action, string name) : IComponent
         h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled");
         if (Accept.Length > 0) h.Set(DataAccept, Accept);
         if (multiple) h.Flag(DataMultiple);
-        if (Folder) h.Flag(DataFolder);
+        if (Folder && !FilesAndFolder) h.Flag(DataFolder);
+        if (FilesAndFolder) h.Flag(DataBoth);
+        if (SendOnChoose) h.Flag(DataAuto);
         h.Open(Tag.Span); h.Class("drop-mark"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, "upload"); h.Close(Tag.Span);
         h.Open(Tag.P); h.Class("drop-title"u8); h.T(titleKey); h.Close(Tag.P);
         if (HintKey is not null) { h.Open(Tag.P); h.Class("drop-hint"u8); h.T(HintKey); h.Close(Tag.P); }
         // with script the label is the button (it opens the chooser by itself); without script the input shows as the browser draws it (FileDrop.css)
         h.Open(Tag.Label); h.Class("btn"u8); h.Class("go"u8); h.Class("drop-pick"u8); h.Set(Attr.For, Id);
-        Icon.Write(ref h, "upload"); h.Open(Tag.Span); h.T(Folder ? "drop.choose_folder" : multiple ? "drop.choose_many" : "drop.choose"); h.Close(Tag.Span);
+        Icon.Write(ref h, "upload"); h.Open(Tag.Span); h.T(FilesAndFolder ? "drop.choose_many" : Folder ? "drop.choose_folder" : multiple ? "drop.choose_many" : "drop.choose"); h.Close(Tag.Span);
         h.Close(Tag.Label);
         h.Open(Tag.Input); h.Class("drop-input"u8); h.Set(Attr.Id, Id); h.Set(Attr.Type, "file"); h.Set(Attr.NameOf, name);
         if (Accept.Length > 0) h.Set(AcceptAttr, Accept);
         if (Capture is not null) h.Set(CaptureAttr, Capture);
         if (multiple) h.Flag(MultipleAttr);
-        if (Folder) h.Flag(DirectoryAttr);
+        if (Folder && !FilesAndFolder) h.Flag(DirectoryAttr);
+        if (FilesAndFolder)
+        {
+            // the second chooser: a folder, under the same field name (the browser puts each file's path inside the folder into its name, as Folder does)
+            h.Open(Tag.Label); h.Class("btn"u8); h.Class("go"u8); h.Class("drop-pick"u8); h.Class("drop-pick-folder"u8); h.Set(Attr.For, Id + "-folder");
+            Icon.Write(ref h, "upload"); h.Open(Tag.Span); h.T("drop.choose_folder"); h.Close(Tag.Span);
+            h.Close(Tag.Label);
+            h.Open(Tag.Input); h.Class("drop-input"u8); h.Class("drop-input-folder"u8); h.Set(Attr.Id, Id + "-folder"); h.Set(Attr.Type, "file"); h.Set(Attr.NameOf, name);
+            if (Accept.Length > 0) h.Set(AcceptAttr, Accept);
+            h.Flag(MultipleAttr); h.Flag(DirectoryAttr);
+        }
         h.Open(Tag.Ul); h.Class("drop-files"u8); h.Flag(Attr.Hidden); h.Close(Tag.Ul);
         h.Open(Tag.P); h.Class("drop-error"u8); h.Set(Attr.Role, "alert"); h.Flag(Attr.Hidden); h.Close(Tag.P);
         h.Open(Tag.Button); h.Class("btn"u8); h.Class("go"u8); h.Class("drop-send"u8); h.Set(Attr.Type, "submit"); h.T(SubmitKey); h.Close(Tag.Button);

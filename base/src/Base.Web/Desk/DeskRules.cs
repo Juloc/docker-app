@@ -14,9 +14,9 @@ namespace Base.Web.Desk;
 /// </summary>
 public static partial class DeskRules
 {
-    public const string Dock = "desk.dock", Pinned = "desk.pinned", Favourites = "desk.favourites", Folders = "desk.folders", Widgets = "desk.widgets", Windows = "desk.windows", Sources = "desk.sources", Arranged = "desk.arranged", Icons = "desk.icons";
+    public const string Dock = "desk.dock", Pinned = "desk.pinned", Favourites = "desk.favourites", Folders = "desk.folders", Widgets = "desk.widgets", Windows = "desk.windows", Sources = "desk.sources", Arranged = "desk.arranged", Icons = "desk.icons", Known = "desk.known";
 
-    public const int MaxPinned = 20, MaxFavourites = 200, MaxFolders = 20, MaxFolderName = 40, MaxFolderApps = 24, MaxWidgets = 12, MaxWindows = 20, MaxDevices = 8, MaxSources = 20, MaxHref = 500, IconCols = 32, IconRows = 24;
+    public const int MaxPinned = 20, MaxFavourites = 200, MaxFolders = 20, MaxFolderName = 40, MaxFolderApps = 24, MaxWidgets = 12, MaxWindows = 20, MaxDevices = 8, MaxSources = 20, MaxKnown = 400, MaxHref = 500, IconCols = 32, IconRows = 24;
 
     public static readonly string[] DockSides = ["bottom", "left", "right"];
     public static readonly string[] WidgetSizes = WidgetSize.All;
@@ -30,7 +30,7 @@ public static partial class DeskRules
 
     private static readonly JsonWriterOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    /// <summary>The nine rules, all for a person.</summary>
+    /// <summary>The ten rules, all for a person.</summary>
     public static IReadOnlyList<SettingRule> All { get; } =
     [
         SettingRule.OneOf(Dock, SettingScope.Person, DockSides),
@@ -42,6 +42,7 @@ public static partial class DeskRules
         new(Sources, SettingScope.Person, v => IdList(v, MaxSources)),
         SettingRule.Bool(Arranged, SettingScope.Person),
         new(Icons, SettingScope.Person, NormalizeIcons),
+        new(Known, SettingScope.Person, v => IdList(v, MaxKnown)),
     ];
 
     private static string Write(Action<Utf8JsonWriter> write)

@@ -28,7 +28,7 @@ public sealed class ReadHubSignOut(AccountService accounts, HubSignIn hub) : Ser
 
     protected override async ValueTask<Result<string>> Run(Call<string> c)
     {
-        if (!c.Caller.ViaHub) return "";
+        if (!c.Caller.ViaHub || await accounts.IsFramedSessionAsync(c.Caller.SessionId, c.Ct)) return "";       // a framed session (decision 759) ends here only: the hub's desk around the frame stays
         var who = new SessionIdentity(c.UserId, c.Caller.Name, [c.Caller.Role], "", null, c.Caller.SessionId, "hub");
         var hint = await accounts.HubHintAsync(who, c.Ct);
         return await hub.EndSessionUrlAsync(c.In, hint, c.Ct) ?? "";

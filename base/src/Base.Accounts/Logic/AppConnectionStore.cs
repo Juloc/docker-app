@@ -107,6 +107,10 @@ public sealed class AppConnectionStore(NpgsqlDataSource db, SecretBox box, TimeP
     public async Task<ConnectionRow?> FindHubAsync(CancellationToken ct) =>
         (await db.QueryAsync($"select {Columns} from app_connections where kind = 'hub' order by linked_at desc limit 1", Read, ct)).FirstOrDefault();
 
+    /// <summary>Whether the hub of this origin is the one this app's settings hold and switched on (<c>hub.url</c> is exactly this origin, <c>hub.enabled</c> is true).</summary>
+    public async Task<bool> HubIsActiveAsync(string origin, CancellationToken ct) =>
+        await db.ScalarAsync<bool>("select exists (select 1 from instance_settings u, instance_settings e where u.key = 'hub.url' and u.value #>> '{}' = $1 and e.key = 'hub.enabled' and e.value::text = 'true')", ct, origin);
+
     /// <summary>The connection of this origin whatever its kind (one row per origin), if there is one.</summary>
     public async Task<ConnectionRow?> FindRowByOriginAsync(string origin, CancellationToken ct) => (await db.QueryAsync(ByOriginSql, Read, ct, origin)).FirstOrDefault();
 

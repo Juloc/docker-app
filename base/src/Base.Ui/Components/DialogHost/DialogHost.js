@@ -114,17 +114,35 @@ async function post(e) {
   const form = e.target;
   if (!(form instanceof HTMLFormElement) || (form.method || '').toLowerCase() !== 'post') return;
   e.preventDefault();
+  // one post at a time: a second tap or Enter while the first is on its way does nothing, so a bank login is never sent twice (Finanzen, 15 Dec)
+  if (sending.has(form)) return;
   const own = e.currentTarget;      // read before the await: after the dispatch it is null, and null is also what host is before a dialog was opened
   const data = new FormData(form, e.submitter);
   const multipart = (form.enctype || '').startsWith('multipart');
+  const button = e.submitter || form.querySelector('button[type=submit], button:not([type])');
+  sending.add(form);
+  form.setAttribute('aria-busy', 'true');
+  button?.classList.add('busy');     // the kit's spinner on the button; it also takes no more taps
   let got = {};
-  // a button's formAction is the page's own address when it has no formaction attribute (HTML), so the form's action counts then (Calendar, 12 Dec)
-  try { got = await send(dialogUrl(e.submitter && e.submitter.hasAttribute('formaction') ? e.submitter.formAction : form.action, location.href) || location.pathname, { method: 'POST', body: multipart ? data : new URLSearchParams(data) }); } catch { /* below */ }
-  if (got.card) { if (own === host) show(got.card); else fill(own, got.card); return; }
-  if (got.say && own && own.open) { tell(own, got.say); return; }
-  if (got.to) { if (own === host) await done(got.to); else location.replace(dialogUrl(got.to, location.href) || '/'); return; }
-  form.submit();
+  let leaving = false;
+  try {
+    // a button's formAction is the page's own address when it has no formaction attribute (HTML), so the form's action counts then (Calendar, 12 Dec)
+    try { got = await send(dialogUrl(e.submitter && e.submitter.hasAttribute('formaction') ? e.submitter.formAction : form.action, location.href) || location.pathname, { method: 'POST', body: multipart ? data : new URLSearchParams(data) }); } catch { /* below */ }
+    if (got.card) { if (own === host) show(got.card); else fill(own, got.card); return; }
+    if (got.say && own && own.open) { tell(own, got.say); return; }
+    if (got.to) { if (own === host) await done(got.to); else { leaving = true; location.replace(dialogUrl(got.to, location.href) || '/'); } return; }
+    leaving = true;
+    form.submit();
+  } finally {
+    // the page goes away: the form stays busy until it is gone, so nothing is sent again meanwhile
+    if (!leaving) {
+      sending.delete(form);
+      form.removeAttribute('aria-busy');
+      button?.classList.remove('busy');
+    }
+  }
 }
+const sending = new WeakSet();
 
 document.addEventListener('click', (e) => {
   const a = e.target instanceof Element ? e.target.closest('a[data-dialog][href]') : null;

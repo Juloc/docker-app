@@ -69,7 +69,7 @@ public sealed class TokenCallerReader(NpgsqlDataSource write, LoginLimiter limit
     /// <summary>
     /// The caller of a token. <paramref name="token"/> is the token itself (without <c>Bearer </c>). A string that cannot be a token of ours is answered without asking the database. This does not count failures: <see cref="ReadBearerAsync"/> does.
     /// </summary>
-    public async ValueTask<CallerRead> ReadAsync(SqlScope sql, string token, CancellationToken ct)
+    public async ValueTask<CallerRead> ReadAsync(SqlScope sql, string token, bool renew, CancellationToken ct)
     {
         if (!AccessTokenStore.LooksLikeToken(token)) return default;
         var rows = await sql.QueryAsync(CallerSql, Read, ct, AccessTokenStore.Hash(token));
@@ -94,7 +94,7 @@ public sealed class TokenCallerReader(NpgsqlDataSource write, LoginLimiter limit
         if (authorization is null || !authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return new BearerRead(null, BearerOutcome.NoCredentials);
         var token = authorization["Bearer ".Length..].Trim();
         var key = LimitKey(clientKey);
-        if (token.Length > 0 && (await ReadAsync(sql, token, ct)).Caller is { } caller) return new BearerRead(caller, BearerOutcome.Accepted);
+        if (token.Length > 0 && (await ReadAsync(sql, token, false, ct)).Caller is { } caller) return new BearerRead(caller, BearerOutcome.Accepted);
         limiter.Fail(key);
         var wait = limiter.WaitSeconds(key);
         return wait > 0 ? new BearerRead(null, BearerOutcome.Locked, wait) : new BearerRead(null, BearerOutcome.Refused);

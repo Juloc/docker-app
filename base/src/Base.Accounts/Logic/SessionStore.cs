@@ -19,6 +19,8 @@ public static class SessionTokens
 /// Nothing lives in memory and nothing depends on a key made at start: an update or a restart signs nobody out.
 /// Idle 30 days, at most 180 days. Every 12 hours the session gets a new cookie; the old one stays valid for 10 minutes,
 /// so requests already on their way and a lost answer do not sign anybody out.
+/// The renewal happens only on a top-level page load (decision 750): every other request (a stream, a door, a frame, a fetch, a post) reads the session with <c>rotate: false</c>, because the new cookie rides on the answer, and
+/// an answer that is not the page itself may never reach the browser (a stream that reconnects, a frame torn down, a phone that falls asleep). Such a request still moves <c>last_seen</c>, so the idle time goes on.
 /// </summary>
 public sealed class SessionStore(NpgsqlDataSource db)
 {
@@ -31,27 +33,18 @@ public sealed class SessionStore(NpgsqlDataSource db)
     public const int TouchMinutes = 10;
 
     /// <summary>The one condition of a valid session (aliases <c>s</c> for the session and <c>u</c> for the person); the page pipeline's statements reuse this text.</summary>
-    internal static readonly string Valid = $"s.created_at > now() - interval '{MaxDays} days' and s.last_seen > now() - interval '{IdleDays} days' and u.state = 'active' and (u.totp_confirmed or u.hub_sub is not null)";
+    internal static readonly string Valid = $"s.created_at > now() - interval '{MaxDays} days' and s.last_seen > now() - interval '{IdleDays} days' and u.state = 'active' and (u.totp_confirmed or u.outside)";
 
     /// <param name="confirmedAt">when the person last proved who they are (AUTH-15): the time of a sign-in with password and code, or the hub's <c>auth_time</c></param>
     /// <param name="strength">how the session began: <see cref="PasskeyRules.Password"/> (also the hub, a recovery code, the setup) or <see cref="PasskeyRules.Passkey"/> (AUTH-17)</param>
-    public async Task<string> CreateAsync(Guid userId, string? ip, string? userAgent, CancellationToken ct = default, string? hubSid = null, string? hubHint = null, DateTimeOffset? confirmedAt = null, string strength = PasskeyRules.Password)
+    /// <param name="framed">the session was made by a hand-over for an app in a cross-site frame of a desk (decision 759): its cookie is the framed one, and the person's devices say so</param>
+    public async Task<string> CreateAsync(Guid userId, string? ip, string? userAgent, CancellationToken ct = default, string? hubSid = null, string? hubHint = null, DateTimeOffset? confirmedAt = null, string strength = PasskeyRules.Password, bool framed = false, string? oidcSid = null, string? oidcHint = null)
     {
         var token = SessionTokens.New();
-        await db.ExecAsync("insert into sessions (id, hash, user_id, created_at, last_seen, rotated_at, user_agent, ip, hub_sid, hub_hint, confirmed_at, form_token, strength) values ($1, $2, $3, now(), now(), now(), $4, $5, $6, $7, $8, $9, $10)", ct,
-            Ids.New(), SessionTokens.Hash(token), userId, userAgent is { Length: > 200 } ? userAgent[..200] : userAgent, ip, hubSid, hubHint, confirmedAt, Ids.Token(32), strength);
+        await db.ExecAsync("insert into sessions (id, hash, user_id, created_at, last_seen, rotated_at, user_agent, ip, hub_sid, hub_hint, confirmed_at, form_token, strength, framed, oidc_sid, oidc_hint) values ($1, $2, $3, now(), now(), now(), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)", ct,
+            Ids.New(), SessionTokens.Hash(token), userId, userAgent is { Length: > 200 } ? userAgent[..200] : userAgent, ip, hubSid, hubHint, confirmedAt, Ids.Token(32), strength, framed, oidcSid, oidcHint);
         return token;
     }
-
-    /// <summary>When the person behind this session last proved who they are (AUTH-15), or null.</summary>
-    public async Task<DateTimeOffset?> ConfirmedAtAsync(Guid sessionId, CancellationToken ct = default)
-    {
-        var at = await db.QueryAsync("select confirmed_at from sessions where id = $1 and confirmed_at is not null", r => r.Time(0), ct, sessionId);
-        return at.Count == 1 ? at[0] : null;
-    }
-
-    public Task SetConfirmedAsync(Guid sessionId, DateTimeOffset at, CancellationToken ct = default) =>
-        db.ExecAsync("update sessions set confirmed_at = $2 where id = $1", ct, sessionId, at);
 
     /// <param name="rotate">False where no new cookie can be sent back (a WebSocket handshake, a stream).</param>
     public async Task<SessionIdentity?> ResolveAsync(string token, bool rotate, CancellationToken ct = default)
@@ -90,6 +83,14 @@ public sealed class SessionStore(NpgsqlDataSource db)
     public Task<string?> HubHintAsync(Guid sessionId, CancellationToken ct = default) =>
         db.ScalarAsync<string>("select hub_hint from sessions where id = $1", ct, sessionId);
 
+    /// <summary>The ID token of the outside provider that made this session (the hint for its end-session, AUTH-19), or null.</summary>
+    public Task<string?> OidcHintAsync(Guid sessionId, CancellationToken ct = default) =>
+        db.ScalarAsync<string>("select oidc_hint from sessions where id = $1", ct, sessionId);
+
+    /// <summary>Whether the session was made by a hand-over for an app in a cross-site frame (decision 759).</summary>
+    public async Task<bool> IsFramedAsync(Guid sessionId, CancellationToken ct = default) =>
+        await db.ScalarAsync<bool>("select framed from sessions where id = $1", ct, sessionId);
+
     public Task DeleteAsync(string hash, CancellationToken ct = default) => db.ExecAsync("delete from sessions where hash = $1", ct, hash);
 
     /// <summary>Ends one session of a person (a device in the list). Only the person's own sessions can be ended this way.</summary>
@@ -107,10 +108,10 @@ public sealed class SessionStore(NpgsqlDataSource db)
         await db.QueryAsync(ListSql, r => ReadItem(r, currentId), ct, userId);
 
     /// <summary>The statement of <see cref="ListAsync"/>, for the 1.0 service that reads the devices on the request's read connection.</summary>
-    internal static readonly string ListSql = $"select s.id, s.created_at, s.last_seen, s.user_agent, s.ip from sessions s join users u on u.id = s.user_id where s.user_id = $1 and {Valid} order by s.last_seen desc";
+    internal static readonly string ListSql = $"select s.id, s.created_at, s.last_seen, s.user_agent, s.ip, s.framed from sessions s join users u on u.id = s.user_id where s.user_id = $1 and {Valid} order by s.last_seen desc";
 
     internal static SessionListItem ReadItem(NpgsqlDataReader r, Guid currentId) =>
-        new(r.GetGuid(0), r.GetGuid(0) == currentId, r.Time(1), r.Time(2), r.TextOrNull(3), r.TextOrNull(4));
+        new(r.GetGuid(0), r.GetGuid(0) == currentId, r.Time(1), r.Time(2), r.TextOrNull(3), r.TextOrNull(4), r.GetBoolean(5));
 
     /// <summary>Ends every session of a person (they were blocked, or their role no longer exists).</summary>
     public Task<int> DeleteAllOfAsync(Guid userId, CancellationToken ct = default) => db.ExecAsync("delete from sessions where user_id = $1", ct, userId);
@@ -121,6 +122,16 @@ public sealed class SessionStore(NpgsqlDataSource db)
     /// </summary>
     public Task<int> DeleteByHubAsync(string? sid, string? sub, CancellationToken ct = default) =>
         db.ExecAsync("delete from sessions s using users u where u.id = s.user_id and u.hub_sub is not null and ($1::text is null or s.hub_sid = $1) and ($2::text is null or u.hub_sub = $2) and ($1::text is not null or $2::text is not null)", ct, sid, sub);
+
+    /// <summary>
+    /// The back-channel logout of the outside provider (AUTH-19): ends the sessions made for that provider's session (<paramref name="sid"/>) and/or person (<paramref name="sub"/>) of this <paramref name="issuer"/>. With only one of the two, that one decides.
+    /// </summary>
+    public Task<int> DeleteByOidcAsync(string issuer, string? sid, string? sub, CancellationToken ct = default) =>
+        db.InTransactionAsync((conn, tx) => DeleteByOidcAsync(conn, tx, issuer, sid, sub, ct), ct);
+
+    /// <summary>The same inside a transaction of the caller (the back-channel logout notes its token in the same one).</summary>
+    public Task<int> DeleteByOidcAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string issuer, string? sid, string? sub, CancellationToken ct = default) =>
+        conn.ExecAsync(tx, "delete from sessions s using users u where u.id = s.user_id and u.oidc_issuer = $3 and ($1::text is null or s.oidc_sid = $1) and ($2::text is null or u.oidc_sub = $2) and ($1::text is not null or $2::text is not null)", ct, sid, sub, issuer);
 
     /// <summary>Removes sessions that have run out and old grace entries.</summary>
     public async Task<int> PurgeAsync(CancellationToken ct = default)

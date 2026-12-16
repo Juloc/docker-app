@@ -17,14 +17,13 @@ public sealed class ReadConnectedApp : Service<string, ConnectedApp?>
 }
 
 /// <summary>
-/// What the person allowed (Allow on the consent page): issues the one-time code. A dangerous step (AUTH-15): the person must have confirmed it is them in the last five minutes, and that proof is USED UP by this very call
-/// (<see cref="ServiceInfo.SpendsProof"/>), so every grant asks again. The input is checked first, so a wrong request never asks for the proof, and a refusal after it (a changed return address without the tick) rolls the spending back. The key is not
-/// made here but when the code is redeemed; the history names the person and the app, never a code. Write: the code row, the history entry and the proof go in one transaction.
+/// What the person allowed (Allow on the consent page): issues the one-time code. A critical step (AUTH-15): it runs only when the person pressed the button of the "Really?" that names it, and that press serves this one call, so every grant asks again. The input is checked first, so a wrong request never asks "Really?". The key is not
+/// made here but when the code is redeemed; the history names the person and the app, never a code. Write: the code row and the history entry go in one transaction.
 /// </summary>
 [NoTool("a service of the accounts is never a tool (TOOL-04)")]
 public sealed class GrantConnect(ConnectStore store, ConnectOptions options, AuditStore audit) : Service<ConnectGrantInput, ConnectGranted>
 {
-    public override ServiceInfo Info => new(Op.Write, BasePermissions.Settings) { StepUp = "connect.grant", SpendsProof = true };
+    public override ServiceInfo Info => new(Op.Write, BasePermissions.Settings) { StepUp = "connect.grant" };
 
     protected override Error? Validate(ConnectGrantInput input) =>
         DenyConnect.Check(options, input.Request) is { } bad ? bad
@@ -138,13 +137,13 @@ public sealed class ListConnectedApps : Service<None, IReadOnlyList<ConnectedApp
 }
 
 /// <summary>
-/// The administrator takes back the key of a connected app (a key that leaked, an app that is retired): it stops at once, and the entry stays in the list as taken back (connecting again revives it). A dangerous step (AUTH-15): the proof is asked for and
-/// used up by the call (<see cref="ServiceInfo.SpendsProof"/>). The history gets <c>connect.revoke</c> with the person and the app, in the same transaction. An app that is not there, or whose key is already gone, is not found.
+/// The administrator takes back the key of a connected app (a key that leaked, an app that is retired): it stops at once, and the entry stays in the list as taken back (connecting again revives it). A critical step (AUTH-15): the press of the "Really?" serves
+/// this one call. The history gets <c>connect.revoke</c> with the person and the app, in the same transaction. An app that is not there, or whose key is already gone, is not found.
 /// </summary>
 [NoTool("a service of the accounts is never a tool (TOOL-04)")]
 public sealed class RevokeConnectedApp(ConnectStore store, AuditStore audit) : Service<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, BasePermissions.Settings) { StepUp = "connect.revoke", SpendsProof = true };
+    public override ServiceInfo Info => new(Op.Write, BasePermissions.Settings) { StepUp = "connect.revoke" };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c)
     {
@@ -153,5 +152,46 @@ public sealed class RevokeConnectedApp(ConnectStore store, AuditStore audit) : S
         await audit.AddAsync(c.Tx, c.Caller.Name, "connect.revoke", c.Client.Address, $"{app.Name} ({app.Origin})", c.Ct);
         await store.NotifyChangedAsync(c.Tx, app, app.Scopes, [], c.Ct);       // the granter's hook (ConnectOptions.OnChanged) runs in this transaction; if it throws, the revoke is undone
         return new None();
+    }
+}
+
+/// <summary>
+/// The rights a connected app declares for itself, as the hub knows them (JulOS: from its catalog), by the app's origin. The hub app registers one; the base registers none, so without it <see cref="WidenConnect"/> refuses every request (decision 776).
+/// An origin that is not known, or an app that declares nothing, answers an empty list.
+/// </summary>
+public interface IDeclaredScopes
+{
+    ValueTask<IReadOnlyCollection<string>> ForAsync(string origin, CancellationToken ct);
+}
+
+/// <summary>
+/// The granter adds rights the app itself declares to a live link (a tap on a tile of the store): no reconnect, no new key, no write to the tables by the app (decision 776). It is a critical step by its danger (it hands out rights, so it is never a tool,
+/// TOOL-04) but asks no "Really?": the owner of the family chose one tap on 15 December 2026 for a right the app declared, and it is the one exception of AUTH-15. Only rights in both lists are added: the ones the hub's <see cref="IDeclaredScopes"/> says the app
+/// declares AND the ones this app offers (<see cref="ConnectOptions.Scopes"/>, checked again in <see cref="ConnectStore.WidenAsync"/>), and only to a live link, never a removal. Without a registered <see cref="IDeclaredScopes"/> every request is refused. A refusal, an unknown or
+/// taken-back origin, or nothing new that is allowed is not found (<c>connect.widen_none</c>) and changes nothing. The history gets <c>connect.widen</c> with the rights before and after, in the same transaction as the change and the granter's hook.
+/// </summary>
+[NoTool("it hands out rights, so it is never a tool (TOOL-04)")]
+public sealed class WidenConnect(ConnectStore store, IEnumerable<IDeclaredScopes> declared) : Service<ConnectWidenInput, ConnectedApp>
+{
+    private const string None = "There is no live link of this app, or it holds no new right it declares.";
+
+    public override ServiceInfo Info => new(Op.Write, BasePermissions.Settings) { Danger = Danger.Critical };
+
+    protected override Error? Validate(ConnectWidenInput input)
+    {
+        var v = new Validator();
+        if (input.Origin is not { Length: > 0 and <= 200 } || ConnectRules.UriProblem(input.Origin) is not null || ConnectRules.OriginOf(input.Origin) != input.Origin) v.Fail("origin", Validator.NotValid);
+        if (input.Scopes is not { Length: > 0 and <= 32 } || input.Scopes.Any(s => string.IsNullOrEmpty(s) || s.Length > 100)) v.Fail("scopes", Validator.NotValid);
+        return v.Error;
+    }
+
+    protected override async ValueTask<Result<ConnectedApp>> Run(Call<ConnectWidenInput> c)
+    {
+        var provider = declared.FirstOrDefault();
+        if (provider is null) return Error.NotFound("connect.widen_none", None);
+        var theirs = (await provider.ForAsync(c.In.Origin, c.Ct)).ToHashSet(StringComparer.Ordinal);
+        var allowed = c.In.Scopes.Where(theirs.Contains).Distinct(StringComparer.Ordinal).ToArray();
+        if (allowed.Length == 0) return Error.NotFound("connect.widen_none", None);
+        return await store.WidenAsync(c.Tx, c.In.Origin, allowed, c.Ct, c.Caller.Name, c.Client.Address) is { } app ? app : Error.NotFound("connect.widen_none", None);
     }
 }

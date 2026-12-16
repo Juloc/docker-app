@@ -128,7 +128,7 @@ internal sealed class FilesPage(ListFiles list, BaseAppOptions options) : Page
 /// Making a link asks the person to confirm it is them first (AUTH-15), and the answer to the post shows the address ONCE: it is never stored and never in a redirect, so a reload asks to send the form again, which makes another link. Only the owner's own files:
 /// another person's id is a 404.
 /// </summary>
-[Page("/files/{id:guid}/share", Permissions.Session, MaxBody = 4096, KeepOnStepUp = ["days", "max"])]
+[Page("/files/{id:guid}/share", Permissions.Session, MaxBody = 4096)]
 internal sealed class FileSharePage(ReadFileWithLinks read, CreateFileLink create, TimeProvider clock) : Page
 {
     private FileWithLinks? _file;

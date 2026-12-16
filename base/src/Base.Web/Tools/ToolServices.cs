@@ -56,7 +56,7 @@ internal sealed class ReadFreedTools(IServiceProvider services, Permissions perm
 }
 
 /// <summary>
-/// Frees a write tool for the person, or changes how it is freed (TOOL-03). A step with a step-up whose proof is USED UP (AUTH-15): to let an AI act without asking is a decision that needs a fresh proof of who the person is, and the next one asks again. Only a routine
+/// Frees a write tool for the person, or changes how it is freed (TOOL-03). A critical step (AUTH-15): to let an AI act without asking is a decision that needs the press of a "Really?", and the next one asks again. Only a routine
 /// tool the person's role may use can be freed (a dangerous or critical one never, an unknown or a read one is "not found"); <c>do_and_tell</c> needs a tool that names its undo. The history gets <c>tool.free</c> with the tool and the mode.
 /// </summary>
 [NoTool("an AI never frees a tool for itself (TOOL-03, TOOL-04)")]
@@ -64,7 +64,7 @@ internal sealed class FreeTool(IServiceProvider services, Permissions permission
 {
     public const string Purpose = "tool.free";
 
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { StepUp = Purpose, SpendsProof = true };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { StepUp = Purpose };
 
     protected override Error? Validate(FreeToolInput input)
     {

@@ -144,7 +144,16 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
             if (list.Count >= 2) { folders.Add((i, state.Folders[i].Name, list)); foreach (var a in list) inFolder.Add(a.Id); }
         }
         var favourites = state.Favourites.Where(id => byId.ContainsKey(id) && !inFolder.Contains(id)).Distinct(StringComparer.Ordinal).ToList();
-        var shown = state.Favourites.Count > 0 || state.Arranged ? favourites : [.. apps.Select(a => a.Id).Distinct(StringComparer.Ordinal).Where(id => !inFolder.Contains(id))];
+        var arranged = state.Favourites.Count > 0 || state.Arranged;
+        // an app new to the person (not in Known, in no folder) is put at the end of an arranged grid, like a phone puts a new app on its home screen;
+        // a desk stored without Known counts the favourites, the apps of folders and the pinned ones as known, every other app is new once
+        if (arranged)
+        {
+            var seen = state.Known is { } known ? new HashSet<string>(known, StringComparer.Ordinal) : new HashSet<string>(state.Favourites.Concat(state.Pinned).Concat(state.Folders.SelectMany(f => f.Apps)), StringComparer.Ordinal);
+            var have = new HashSet<string>(favourites, StringComparer.Ordinal);
+            foreach (var a in apps) if (!seen.Contains(a.Id) && !inFolder.Contains(a.Id) && have.Add(a.Id)) favourites.Add(a.Id);
+        }
+        var shown = arranged ? favourites : [.. apps.Select(a => a.Id).Distinct(StringComparer.Ordinal).Where(id => !inFolder.Contains(id))];
         var made = folders.Select(f => new AppFolder(prefix + f.N.ToString(CultureInfo.InvariantCulture), f.Name, f.Apps) { AllApps = apps, Action = action }).ToList();
         return (shown, made);
     }

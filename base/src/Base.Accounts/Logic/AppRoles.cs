@@ -33,5 +33,10 @@ public sealed partial class AppRoles
         All = roles;
     }
 
+    /// <summary>
+    /// The least powerful role of the app, for a person an outside provider names no (known) role for (AUTH-19): the role with the fewest permissions in the app's table; <c>admin</c> counts as all of them, a role without a list as none. With the same number the one that stands last in the list.
+    /// </summary>
+    public AppRole Least => All.Select((r, i) => (Role: r, Index: i)).OrderBy(x => x.Role.Key == Roles.Admin ? int.MaxValue : x.Role.Permissions?.Count ?? 0).ThenByDescending(x => x.Index).First().Role;
+
     public bool Knows(string? key) => key is not null && All.Any(r => r.Key == key);
 }

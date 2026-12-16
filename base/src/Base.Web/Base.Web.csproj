@@ -24,6 +24,15 @@
     <!-- the catalogue shows the C# of its examples, read from the very file that runs them (KIT-02) -->
     <EmbeddedResource Include="Catalogue\CatalogueExamples*.cs" LogicalName="catalogue/%(Filename)%(Extension)" />
   </ItemGroup>
+  <!-- the designed icons of the app's own id (BaseAppOptions.AppIcon): only the folder(s) named by the property BaseAppIcon (";" separates ids) are embedded, so no app carries the other sets.
+       A target, because a glob made from an item's name cannot be written in a plain item group. -->
+  <Target Name="EmbedAppIcons" BeforeTargets="AssignTargetPaths" Condition="'$(BaseAppIcon)' != ''">
+    <ItemGroup>
+      <BaseAppIconId Include="$(BaseAppIcon)" />
+      <AppIconFile Include="AppIcons\%(BaseAppIconId.Identity)\*.*" Set="%(BaseAppIconId.Identity)" />
+      <EmbeddedResource Include="@(AppIconFile)" LogicalName="appicons/%(AppIconFile.Set)/%(AppIconFile.Filename)%(AppIconFile.Extension)" />
+    </ItemGroup>
+  </Target>
   <ItemGroup>
     <!-- checks the signed tokens of the central sign-in (CODE-03: signatures are never checked by our own code) -->
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />

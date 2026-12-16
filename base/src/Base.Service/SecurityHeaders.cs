@@ -70,27 +70,72 @@ public static class SecurityHeaders
     /// The origin as <c>connect-src</c> writes it (<c>https://name.example.com[:port]</c>, lower case, the default port left out, an international host in punycode), or null: only <c>https</c>, an absolute address, no user, no path but a single <c>/</c>,
     /// no query, no fragment, no wildcard, no character that could end or widen a source (space, semicolon, comma, quote, backslash).
     /// </summary>
-    public static string? ConnectOrigin(string? given)
+    public static string? ConnectOrigin(string? given) => OriginOf(given, httpToo: false);
+
+    /// <summary>
+    /// The same shape for an origin that may FRAME the app (<c>MAT_FRAME_ANCESTORS</c>, decision 782): <c>https</c> (<c>http</c> only for <c>localhost</c> and <c>127.0.0.1</c>), an absolute address, no user, no path but a single <c>/</c>, no query, no fragment, no wildcard, none of the characters that could end or widen a source.
+    /// </summary>
+    public static string? FrameOrigin(string? given) => OriginOf(given, httpToo: true);
+
+    private static bool IsThisMachine(string host) => host is "localhost" or "127.0.0.1";
+
+    private static string? OriginOf(string? given, bool httpToo)
     {
         if (string.IsNullOrEmpty(given) || given.Length > 255 || given.Any(c => c <= ' ' || c >= 127 && c <= 159 || c == ';' || c == ',' || c == '\'' || c == '"' || c == '\\' || c == '*' || c == '?' || c == '#' || c == '@' || c == '%')) return null;
-        if (!Uri.TryCreate(given, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.UserInfo.Length > 0 || uri.Host.Length == 0) return null;
+        if (!Uri.TryCreate(given, UriKind.Absolute, out var uri) || uri.Scheme != "https" && !(httpToo && uri.Scheme == "http" && IsThisMachine(uri.IdnHost)) || uri.UserInfo.Length > 0 || uri.Host.Length == 0) return null;
         var rest = given[(uri.Scheme.Length + 3)..];       // a Uri turns "https://a.example" into the path "/", so the text decides
         if (rest.Contains('/') && (rest.IndexOf('/') != rest.Length - 1)) return null;
         var host = uri.IdnHost.ToLowerInvariant();
-        var text = "https://" + host + (uri.IsDefaultPort ? "" : ":" + uri.Port.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        return System.Text.RegularExpressions.Regex.IsMatch(text, @"^https://[a-z0-9.\-\[\]:]+$") ? text : null;
+        var text = uri.Scheme + "://" + host + (uri.IsDefaultPort ? "" : ":" + uri.Port.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return System.Text.RegularExpressions.Regex.IsMatch(text, @"^https?://[a-z0-9.\-\[\]:]+$") ? text : null;
     }
+
+    /// <summary>
+    /// Set by server code only, never from a request (decision 759): a <c>ctx.Items</c> key a door or a page sets before <see cref="Apply"/>, whose string value REPLACES <c>Cross-Origin-Opener-Policy: same-origin</c>. Only two values are allowed
+    /// (<see cref="OpenerAllowed"/>), any other is ignored: <c>unsafe-none</c> for the documents a popup passes that a frame of another site's desk opened (the begin door, the way back, <c>/sign-in/window?frame=1</c>, and the pages of a hub on the
+    /// paths <c>BaseAppOptions.OpenerPaths</c> names), because a popup whose chain passes a document with <c>same-origin</c> loses <c>window.opener</c> for good; and <c>same-origin-allow-popups</c> for the desk page, whose popups keep their opener
+    /// when they reach another origin. Every other answer keeps <c>same-origin</c>.
+    /// </summary>
+    public const string OpenerKey = "base.opener";
+
+    /// <summary>The two values a server may put in place of <c>same-origin</c>.</summary>
+    public static bool OpenerAllowed(string? value) => value is "unsafe-none" or "same-origin-allow-popups";
+
+    /// <summary>Sets the policy of this answer (<see cref="OpenerKey"/>), also on the header already written. A value that is not allowed is a mistake of the code that throws.</summary>
+    public static void SetOpener(HttpContext ctx, string value)
+    {
+        if (!OpenerAllowed(value)) throw new ArgumentException("Only unsafe-none and same-origin-allow-popups replace same-origin.", nameof(value));
+        ctx.Items[OpenerKey] = value;
+        ctx.Response.Headers["Cross-Origin-Opener-Policy"] = value;
+    }
+
+    /// <summary>Lets the answer of this request keep the opener of its window: <c>unsafe-none</c> (<see cref="OpenerKey"/>).</summary>
+    public static void KeepOpener(HttpContext ctx) => SetOpener(ctx, "unsafe-none");
 
     public const string Permissions = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 
     /// <summary>Where the middleware keeps the allowed frame ancestor for the rest of the request, so the pages and files that apply the headers again keep it (they know nothing of the hub).</summary>
     public const string FrameKey = "base.frame-ancestor";
 
-    /// <param name="frameAncestor">The origin of the connected hub when the app may be shown in its window (<see cref="BaseAppOptions.Embeddable"/>), else null: no framing at all. When a middleware gave one earlier in this request, a later call without one keeps it.</param>
+    /// <summary>
+    /// Set by server code only, never from a request (decision 782): the origins <c>MAT_FRAME_ANCESTORS</c> allows to frame the pages, already through <see cref="FrameOrigin"/> and joined by one space. The policy then says <c>frame-ancestors 'self' &lt;origins&gt;</c> (and the hub's, when it is connected)
+    /// and no <c>X-Frame-Options</c>. A page that is never framed removes it with <see cref="FrameKey"/>.
+    /// </summary>
+    public const string PlatformFrameKey = "base.platform-frames";
+
+    /// <summary>What may frame this answer, as the text after <c>frame-ancestors</c>: <c>'self'</c> and the origins of the platform, then the connected hub's origin; null when nobody may.</summary>
+    public static string? AncestorsOf(HttpContext ctx)
+    {
+        var hub = ctx.Items.TryGetValue(FrameKey, out var kept) ? kept as string : null;
+        var platform = ctx.Items.TryGetValue(PlatformFrameKey, out var origins) && origins is string { Length: > 0 } list ? list : null;
+        return platform is null ? hub : "'self' " + platform + (hub is null ? "" : " " + hub);
+    }
+
+    /// <param name="frameAncestor">The origin of the connected hub when the app may be shown in its window (<c>BaseAppOptions.Embeddable</c>, on by default), else null: no framing at all. When a middleware gave one earlier in this request, a later call without one keeps it.</param>
     public static void Apply(HttpContext ctx, string? frameAncestor = null)
     {
         if (frameAncestor is not null) ctx.Items[FrameKey] = frameAncestor;
-        else frameAncestor = ctx.Items.TryGetValue(FrameKey, out var kept) ? kept as string : null;
+        frameAncestor = AncestorsOf(ctx);          // the hub's origin and, when MAT_FRAME_ANCESTORS is set, 'self' and its origins
         var h = ctx.Response.Headers;
         h["X-Content-Type-Options"] = "nosniff";
         h["Referrer-Policy"] = "no-referrer";
@@ -98,14 +143,15 @@ public static class SecurityHeaders
         if (frameAncestor is null) h["X-Frame-Options"] = widget ? "SAMEORIGIN" : "DENY";       // with an allowed ancestor only frame-ancestors speaks (X-Frame-Options cannot name one)
         var csp = frameAncestor is null ? Csp : CspFramedBy(frameAncestor);
         // a widget page may be framed by this origin too (the desk of an app that shows its own widgets)
-        if (widget) csp = csp.Replace("frame-ancestors 'none'", "frame-ancestors 'self'", StringComparison.Ordinal).Replace("frame-ancestors " + frameAncestor, "frame-ancestors 'self' " + frameAncestor, StringComparison.Ordinal);
+        if (widget) csp = csp.Replace("frame-ancestors 'none'", "frame-ancestors 'self'", StringComparison.Ordinal);
+        if (widget && frameAncestor is not null && !frameAncestor.StartsWith("'self'", StringComparison.Ordinal)) csp = csp.Replace("frame-ancestors " + frameAncestor, "frame-ancestors 'self' " + frameAncestor, StringComparison.Ordinal);
         if (ctx.Items.TryGetValue(FrameSrcKey, out var frames) && frames is IReadOnlyList<string> origins) csp = CspFraming(csp, origins, ctx.Items.ContainsKey(FrameSelfKey));
         if (ctx.Items.TryGetValue(StyleNonceKey, out var nonce) && nonce is string n) csp = csp.Replace("style-src 'self';", "style-src 'self'; style-src-elem 'self' 'nonce-" + n + "';", StringComparison.Ordinal);
         if (ctx.Items.ContainsKey(WasmKey)) csp = csp.Replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';", StringComparison.Ordinal);
         if (ctx.Items.TryGetValue(ConnectKey, out var connect) && connect is IReadOnlyList<string> { Count: > 0 } extra) csp = csp.Replace("connect-src 'self';", "connect-src 'self' " + string.Join(' ', extra) + ";", StringComparison.Ordinal);
         h["Content-Security-Policy"] = csp;
         h["Permissions-Policy"] = Permissions;
-        h["Cross-Origin-Opener-Policy"] = "same-origin";
+        h["Cross-Origin-Opener-Policy"] = ctx.Items.TryGetValue(OpenerKey, out var opener) && opener is string o && OpenerAllowed(o) ? o : "same-origin";
         h["Cross-Origin-Resource-Policy"] = "same-origin";
         if (ctx.Request.IsHttps) h["Strict-Transport-Security"] = "max-age=31536000";
         // answers of the API are never kept by a browser or a proxy

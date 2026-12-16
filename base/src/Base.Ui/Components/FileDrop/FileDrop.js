@@ -1,6 +1,8 @@
 // <b-drop>: what the file drop does with script (CODE-06). The real <input type="file"> in the form already works; this adds dropping files on the field (it lights up while you drag over it), the list of the chosen
 // files with their sizes and a button that removes one, and a refusal in words for a file that does not match accept. The chosen files stay in the real input (through a DataTransfer), so the form sends them as
-// it always does: this script sends nothing and reads no file. The words come from data- attributes written by the server.
+// it always does: this script sends nothing and reads no file (with data-auto it submits the form itself once files are chosen or dropped).
+// data-both (FilesAndFolder): two choosers (files, folder) and a drop of files and folders. A folder's files are put into the first input as files named by their path inside the folder (a File name keeps its slashes, and
+// a form posts that name, exactly what the browser itself does for a folder chooser), so the server reads them with UploadPaths as before. The words come from data- attributes written by the server.
 import { h, icon, word } from './dom.js';
 
 class BDrop extends HTMLElement {
@@ -11,6 +13,10 @@ class BDrop extends HTMLElement {
   #depth = 0;
   #multiple = false;
   #files = [];
+  #folderInput = null;
+  #both = false;
+  #auto = false;
+  #sent = false;
 
   connectedCallback() {
     this.#input = this.querySelector('input[type="file"]');
@@ -19,7 +25,16 @@ class BDrop extends HTMLElement {
     this.#send = this.querySelector('.drop-send');
     if (!this.#input || !this.#list) return;
     this.#multiple = this.hasAttribute('data-multiple');
-    this.#input.addEventListener('change', () => this.#take([...this.#input.files], false));
+    this.#both = this.hasAttribute('data-both');
+    this.#auto = this.hasAttribute('data-auto');
+    this.#folderInput = this.querySelector('.drop-input-folder');
+    if (this.#auto) this.classList.add('auto-send');
+    this.#input.addEventListener('change', () => this.#take([...this.#input.files], this.#both));
+    if (this.#folderInput) this.#folderInput.addEventListener('change', () => {
+      const chosen = [...this.#folderInput.files].map((f) => this.#named(f, f.webkitRelativePath || f.name));
+      this.#folderInput.value = '';
+      this.#take(chosen, true);
+    });
     this.addEventListener('dragenter', (e) => { e.preventDefault(); this.#depth++; this.classList.add('over'); });
     this.addEventListener('dragover', (e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; });
     // dragenter and dragleave also fire for the children: count them, so the field does not flicker
@@ -28,11 +43,40 @@ class BDrop extends HTMLElement {
       e.preventDefault();
       this.#depth = 0;
       this.classList.remove('over');
-      // a dropped folder gives no paths: only the chooser takes a folder
+      if (this.#both && e.dataTransfer) { this.#dropEntries(e.dataTransfer); return; }
+      // a dropped folder gives no paths here: only the chooser takes a folder (data-both walks it, above)
       if (!this.hasAttribute('data-folder') && e.dataTransfer && e.dataTransfer.files.length) this.#take([...e.dataTransfer.files], true);
     });
     this.#files = [...this.#input.files];
     this.#paint();
+  }
+
+  // a copy of the file under a name with its path inside the folder (a File built by hand keeps the slashes of its name)
+  #named(file, path) {
+    return path === file.name ? file : new File([file], path, { type: file.type, lastModified: file.lastModified });
+  }
+
+  // the dropped items, files and folders: the entries must be taken in the event itself, the walk then goes on
+  async #dropEntries(transfer) {
+    const entries = [...transfer.items].map((i) => (i.kind === 'file' && i.webkitGetAsEntry ? i.webkitGetAsEntry() : null)).filter(Boolean);
+    if (!entries.length) { if (transfer.files.length) this.#take([...transfer.files], true); return; }
+    const found = [];
+    const walk = async (entry) => {
+      if (found.length >= 5000) return;    // the server's caps (UploadPaths) are far lower; this only keeps the page from freezing
+      if (entry.isFile) {
+        const file = await new Promise((ok, no) => entry.file(ok, no)).catch(() => null);
+        if (file) found.push(this.#named(file, entry.fullPath.replace(/^\/+/, '')));
+      } else if (entry.isDirectory) {
+        const reader = entry.createReader();
+        for (;;) {
+          const batch = await new Promise((ok, no) => reader.readEntries(ok, no)).catch(() => []);
+          if (!batch.length) break;
+          for (const child of batch) await walk(child);
+        }
+      }
+    };
+    for (const entry of entries) await walk(entry);
+    this.#take(found, true);
   }
 
   #fits(file) {
@@ -49,9 +93,13 @@ class BDrop extends HTMLElement {
     this.#error.textContent = refused.length ? word(this, 'refused').replace('{name}', refused[0].name) : '';
     const fitting = files.filter((f) => this.#fits(f));
     if (!fitting.length && dropped) return;
-    this.#files = dropped && this.#multiple ? [...this.#files, ...fitting] : this.#multiple ? fitting : fitting.slice(0, 1);
+    const known = new Set(this.#files.map((f) => `${f.name}\u0000${f.size}\u0000${f.lastModified}`));
+    const added = dropped && this.#multiple ? fitting.filter((f) => !known.has(`${f.name}\u0000${f.size}\u0000${f.lastModified}`)) : fitting;
+    this.#files = dropped && this.#multiple ? [...this.#files, ...added] : this.#multiple ? fitting : fitting.slice(0, 1);
     this.#store();
     this.#paint();
+    // with data-auto the form goes as soon as there is something to send (once: the page is left)
+    if (this.#auto && fitting.length && this.#input.form && !this.#sent) { this.#sent = true; this.#input.form.requestSubmit(); }
   }
 
   #store() {

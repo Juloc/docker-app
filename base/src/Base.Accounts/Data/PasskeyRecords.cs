@@ -34,3 +34,6 @@ public sealed class PasskeyRejectedException(string reason, bool clone = false) 
 {
     public bool Clone { get; } = clone;
 }
+
+/// <summary>An invitation finished with a passkey (decision 788): the person is signed in, and the recovery codes are shown once (AUTH-07).</summary>
+public sealed record InvitedByPasskey(SignedIn Done, string[] Recovery);

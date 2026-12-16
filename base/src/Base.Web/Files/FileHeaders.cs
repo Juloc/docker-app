@@ -15,7 +15,7 @@ internal static class FileHeaders
     public static string Policy(HttpContext ctx, bool sandbox = true)
     {
         // the ancestor the middleware kept for this request (the hub's origin from HubUrl.Normalize: no space, no semicolon), never a value of the request
-        var ancestor = ctx.Items.TryGetValue(SecurityHeaders.FrameKey, out var kept) && kept is string origin && origin.Length > 0 ? origin : "'none'";
+        var ancestor = SecurityHeaders.AncestorsOf(ctx) is { Length: > 0 } origin ? origin : "'none'";
         return (sandbox ? "default-src 'none'; style-src 'unsafe-inline'; sandbox; " : "default-src 'none'; ") + "frame-ancestors " + ancestor;
     }
 

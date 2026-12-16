@@ -10,7 +10,7 @@ namespace Base.Accounts;
 /// and the session that asked), the lock and the throttle, one answer for every failure of a sign-in, and the history. Local accounts only: a person of the hub signs in at the hub.
 /// </summary>
 public sealed class PasskeyService(IPasskeys keys, PasskeyStore store, UserStore users, SessionStore sessions, AuditStore audit, LoginLimiter limiter, PasskeyThrottle throttle, PasskeySite site,
-    TimeProvider clock, ILogger<PasskeyService> log)
+    PeopleService people, AccountOptions options, TimeProvider clock, ILogger<PasskeyService> log)
 {
     // a failed sign-in says the same whatever was wrong: nothing tells whether the passkey or the person exists (AUTH-08)
     private static readonly Error Failed = new(ErrorKind.Unauthorized, "passkey.failed", "The passkey was not accepted.");
@@ -18,6 +18,7 @@ public sealed class PasskeyService(IPasskeys keys, PasskeyStore store, UserStore
     private static readonly Error Unavailable = new(ErrorKind.Unavailable, "passkey.unavailable", "Passkeys need the address of this app as a host name (Installation settings).");
     private static readonly Error LocalOnly = Error.Forbidden("passkey.local_only", "Passkeys belong to accounts of this app; sign in and confirm at the hub.");
     private static readonly Error LimitReached = Error.Conflict("passkey.limit", "At most 20 passkeys.");
+    private static readonly Error LastWay = Error.Conflict("passkey.last", "This passkey is the only way into the account: add a password first.");
     private static readonly Error NoneYet = Error.Invalid("passkey.none", "No passkey is set up yet.");
 
     private async Task AuditAsync(string user, string evt, string? ip, string? detail = null)
@@ -39,7 +40,7 @@ public sealed class PasskeyService(IPasskeys keys, PasskeyStore store, UserStore
 
     /// <summary>Whether the person has a local account (not of the hub): only those have passkeys here.</summary>
     private async Task<UserRow?> LocalPersonAsync(Guid userId, CancellationToken ct) =>
-        await users.FindByIdAsync(userId, ct) is { CanSignInLocally: true, HubSub: null } user ? user : null;
+        await users.FindByIdAsync(userId, ct) is { CanSignInLocally: true, Outside: false } user ? user : null;
 
     // ---- rename and remove ----
 
@@ -48,12 +49,14 @@ public sealed class PasskeyService(IPasskeys keys, PasskeyStore store, UserStore
         : await store.RenameAsync(who.UserId, id, clean, ct) ? Result.Success : Error.NotFound();
 
     /// <summary>
-    /// Removes a passkey of the person (the service asks for a fresh proof before: AUTH-15). The other sessions that began with a passkey end: a stolen device must not stay signed in. This session stays. The way with password and authenticator is always
-    /// there for a local account, so the last way in cannot go.
+    /// Removes a passkey of the person (the service asks for a fresh proof before: AUTH-15). The other sessions that began with a passkey end: a stolen device must not stay signed in. This session stays. The last way in cannot go: a person who has no password (an invitation finished with a passkey) keeps their last passkey.
     /// </summary>
     public async Task<Result> RemoveAsync(SessionIdentity who, Guid id, string ip, CancellationToken ct)
     {
-        var name = await store.DeleteAsync(who.UserId, id, ct);
+        // the last passkey of a person who could not sign in without it stays (no password; or a password that opens nothing alone while the second factor is required and they have no authenticator): the check and the delete are one
+        // transaction with the row of the person locked, so two removals at the same moment cannot both pass it
+        var (name, last) = await store.DeleteUnlessLastWayAsync(who.UserId, id, options.SecondFactorOptional, ct);
+        if (last) return LastWay;
         if (name is null) return Error.NotFound();
         var ended = await sessions.DeleteByStrengthAsync(who.UserId, PasskeyRules.Passkey, who.Id, ct);
         await AuditAsync(who.UserName, "passkey.deleted", ip, $"{name}; {ended} session(s) ended");
@@ -104,6 +107,58 @@ public sealed class PasskeyService(IPasskeys keys, PasskeyStore store, UserStore
         await AuditAsync(who.UserName, "passkey.added", ip, name);
         log.LogWarning("Passkey set up: {User}, {Name}", who.UserName, name);
         return added;
+    }
+
+    // ---- register with an invitation (decision 788) ----
+
+    /// <summary>
+    /// The options of the passkey that finishes an invitation: the link is the only proof (AUTH-11), so it is opened as every step behind it is (one answer for every dead link, the tries counted per address). The challenge is bound to the invited person and to no session
+    /// (a registration of a signed-in person is bound to its session, so neither can stand in for the other); a new one replaces the open one of the same person.
+    /// </summary>
+    public async Task<Result<PasskeyOptions>> BeginInviteRegistrationAsync(string? token, string ip, CancellationToken ct)
+    {
+        if (Gate(ip, out var where) is { } refused) return refused;
+        var open = await people.OpenAsync(token, ip, ct);
+        if (!open.Ok) return open.Error!;
+        var person = open.Value.Person;
+        var (challenge, options) = keys.RegistrationOptions(where!, PasskeyRules.UserHandle(person.Id), person.Name, []);
+        await store.IssueInviteChallengeAsync(PasskeyRules.ChallengeHash(challenge), person.Id, clock.GetUtcNow(), ct);
+        return new PasskeyOptions(options);
+    }
+
+    /// <summary>
+    /// Checks the answer and finishes the invitation with the passkey: the same link opens again (a link that was used meanwhile is the one dead-link answer, so the token stays single use), the challenge must be the one that THIS link's person was given (taken once, bound to the person, no session),
+    /// the library checks the registration, and then the link, the person, the passkey and the recovery codes are written in one step (<see cref="PeopleService"/>). Every refusal of the ceremony is the same error and counts against the address.
+    /// </summary>
+    public async Task<Result<InvitedByPasskey>> FinishInviteRegistrationAsync(string? token, PasskeyAnswer answer, string ip, string? userAgent, CancellationToken ct)
+    {
+        if (Gate(ip, out var where) is { } refused) return refused;
+        var open = await people.OpenAsync(token, ip, ct);
+        if (!open.Ok) return open.Error!;
+        var (invite, person) = open.Value;
+        if (PasskeyRules.CleanName(string.IsNullOrWhiteSpace(answer.Name) ? "Passkey" : answer.Name) is not { } name) return Error.Invalid("invalid", "The name is not valid.");
+
+        async Task<Error> Refused(string why)
+        {
+            limiter.Fail("invite:" + ip);
+            log.LogWarning("Passkey of an invitation refused for {User} from {Ip}: {Why}", person.Name, ip, why);
+            await AuditAsync(person.Name, "passkey.register_failed", ip, why);
+            return RegisterFailed;
+        }
+
+        if (Parse(answer.Credential) is not { } p) return await Refused("answer incomplete");
+        var taken = await store.TakeChallengeAsync(PasskeyRules.ChallengeHash(p.Challenge), clock.GetUtcNow(), ct);
+        // the person of THIS link and no session: a challenge of another person, or of a signed-in session, cannot finish this invitation
+        if (taken is not { Purpose: PasskeyRules.Register } || taken.UserId != person.Id || taken.SessionId is not null) return await Refused("challenge unknown, used, expired or foreign");
+
+        PasskeyNew made;
+        try { made = await keys.VerifyRegistrationAsync(where!, answer.Credential, p.Challenge, PasskeyRules.UserHandle(person.Id), person.Name, async id => !await store.CredentialExistsAsync(id, ct), ct); }
+        catch (PasskeyRejectedException e) { return await Refused(e.Message); }
+
+        var done = await people.FinishInviteWithPasskeyAsync(invite, person, made, name, ip, userAgent, ct);
+        if (!done.Ok) return done.Error!;
+        limiter.Succeed("invite:" + ip);
+        return new InvitedByPasskey(done.Value.Done, done.Value.Recovery);
     }
 
     // ---- sign in ----

@@ -30,6 +30,9 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
     public ButtonKind Kind { get; init; } = ButtonKind.Quiet;
     public bool AlignStart { get; init; }
 
+    /// <summary>The entries, for a frame that shows them in another place (a page's toolbar on a phone: they move into the top bar's one "⋮").</summary>
+    internal MenuItem[] Entries => items;
+
     public void Write(ref Html h)
     {
         h.Use("c/Menu.js");

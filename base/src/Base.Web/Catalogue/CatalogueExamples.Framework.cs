@@ -162,6 +162,22 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Hub sign-in in its own window", "The hub's sign-in form of an installed app (decision 749): in an app on the home screen a press opens the hub's flow in a window of its own, whose way back ends on the small page of HubWindowDone; that page tells the app's window and closes, and the app goes on signed in. In a browser tab, in a frame and without script the form posts in place. HubWindowDone is shown only on that page, never here, because it closes its window.", typeof(HubWindow), typeof(HubWindowDone))]
+    private static IComponent HubWindowExample()
+    {
+        // show
+        return new HubWindow(new Form(Here, [new Button("catalog.btn.primary", ButtonKind.Primary)]));
+        // end
+    }
+
+    [Example("Forms", "Hub sign-in in a frame of another site", "The hub's button of an app in a frame of another site's desk (decision 759): the press opens a window with the normal top-level flow, which posts a one-time code back to this frame (its own origin only); the second form trades the code for the frame's own session. Without script the first form posts in place.", typeof(HubFrame))]
+    private static IComponent HubFrameExample()
+    {
+        // show
+        return new HubFrame(new Form(Here, [new Button("catalog.btn.primary", ButtonKind.Primary)]), null);
+        // end
+    }
+
     [Example("Forms", "Start by script", "A form that is pressed for the person once the page is there (decision 463): the sign-in page of an app linked to the hub, where the hub's button is the only way in. Without script the button waits for a press. A page that must not start again writes the form without the part. Paused here, so this page does not leave.", typeof(AutoStart))]
     private static IComponent AutoStartExample()
     {
@@ -184,7 +200,7 @@ internal static partial class CatalogueExamples
         // show
         return new El(Tag.Div,
             new Passkey(PasskeyMode.SignIn) { Next = "/", DividerKey = "passkey.or_password" },
-            new Passkey(PasskeyMode.Add) { ConfirmUrl = "/confirm?purpose=passkey.add&next=%2Faccount" }).Class("stack");
+            new Passkey(PasskeyMode.Add)).Class("stack");
         // end
     }
 

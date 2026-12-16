@@ -1,5 +1,5 @@
 // <b-passkey>: the passkey ceremony (AUTH-17, CODE-06). The browser's WebAuthn API is script, so this is the one part whose button exists only with script: without it the button stays hidden and the page is the password way and the rest
-// of the page (PAGE-01). The server's markup works around it; this module talks to the six doors with the own origin and the header X-Base: 1 (SEC-04), turns the base64url members of the options into bytes and the browser's answer back
+// of the page (PAGE-01). The server's markup works around it; this module talks to the doors with the own origin and the header X-Base: 1 (SEC-04), turns the base64url members of the options into bytes and the browser's answer back
 // into JSON, and goes on. No word of a person lives here: every message comes from a data- attribute the server wrote (I18N-01), and nothing is made into markup (SEC-05).
 import { word } from './dom.js';
 
@@ -92,7 +92,6 @@ class BPasskey extends HTMLElement {
     } catch (error) {
       // the person closed the dialog of the browser: nothing went wrong, nothing is said
       this.#say(error?.name === 'NotAllowedError' || error?.name === 'AbortError' ? '' : this.#wordFor(error));
-      if (error instanceof Refused && error.status === 403 && error.message === 'stepup.needed' && this.dataset.confirm) { location.assign(this.dataset.confirm); return; }
       if (this.#mode === 'signin') this.#autofill();
     } finally {
       this.#busy = false;
@@ -102,6 +101,15 @@ class BPasskey extends HTMLElement {
 
   async #ceremony() {
     const mode = this.#mode;
+    if (mode === 'invite') {
+      // an invitation (decision 788): the options of the link, the new passkey, and then the page's own form is posted: the page finishes the invitation and shows the recovery codes once
+      const invited = await post(this.dataset.begin, { token: this.dataset.token });
+      const made = await navigator.credentials.create({ publicKey: creationOptions(invited) });
+      const form = this.closest('form');
+      form.elements.credential.value = JSON.stringify(attestation(made));
+      form.submit();
+      return;
+    }
     const options = await post(this.dataset.begin);
     if (mode === 'add') {
       const created = await navigator.credentials.create({ publicKey: creationOptions(options) });

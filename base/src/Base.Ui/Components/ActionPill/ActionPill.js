@@ -34,12 +34,14 @@ class BPillSel extends HTMLElement {
     this.querySelector('.pill-sel-n').textContent = String(n);
     this.hidden = n === 0;
     this.closest('.action-pill')?.classList.toggle('selecting', n > 0);
+    // in the top bar (decision of 2026-12-14) the bar turns into the selection bar: the stylesheet hides what else the head holds
+    this.closest('.shell-head')?.classList.toggle('sel-on', n > 0);
   }
 }
 
 customElements.define('b-pillsel', BPillSel);
 
-// <b-changed data-select-form="id"> inside an action bar (decision 488, UI-12): the bar of Save and Cancel appears only once something in that form has changed. Without this script the bar stays, so the page keeps all its buttons (PAGE-01).
+// <b-changed data-select-form="id"> inside an action bar or the top bar's change group (decision 488, UI-12): the bar of Save and Cancel appears only once something in that form has changed. Without this script the bar stays, so the page keeps all its buttons (PAGE-01).
 class BChanged extends HTMLElement {
   #form = null;
   #bar = null;
@@ -47,7 +49,7 @@ class BChanged extends HTMLElement {
 
   connectedCallback() {
     this.#form = document.getElementById(this.dataset.selectForm);
-    this.#bar = this.closest('.action-bar, .pill-act');
+    this.#bar = this.closest('.action-bar, .top-change');
     if (!this.#form || !this.#bar) return;
     this.#bar.classList.add('unchanged');
     this.#form.addEventListener('input', this.#show);

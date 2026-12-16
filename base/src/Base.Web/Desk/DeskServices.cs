@@ -117,7 +117,7 @@ internal static class DeskServices
         var dock = DeskState.DefaultDock;
         if (stored.TryGetValue(DeskRules.Dock, out var d))
             try { if (JsonSerializer.Deserialize<string>(d, Json) is { } side && DeskRules.DockSides.Contains(side)) dock = side; } catch (JsonException) { }
-        return new DeskState(dock, List<string>(DeskRules.Pinned), List<string>(DeskRules.Favourites), List<DeskFolder>(DeskRules.Folders), List<DeskWidget>(DeskRules.Widgets), Windows(), List<string>(DeskRules.Sources), stored.TryGetValue(DeskRules.Arranged, out var arranged) && arranged.Trim() == "true", Icons());
+        return new DeskState(dock, List<string>(DeskRules.Pinned), List<string>(DeskRules.Favourites), List<DeskFolder>(DeskRules.Folders), List<DeskWidget>(DeskRules.Widgets), Windows(), List<string>(DeskRules.Sources), stored.TryGetValue(DeskRules.Arranged, out var arranged) && arranged.Trim() == "true", Icons(), stored.ContainsKey(DeskRules.Known) ? List<string>(DeskRules.Known) : null);
     }
 }
 
@@ -220,6 +220,7 @@ public sealed class ChangeDesk(SettingRules rules, BaseAppOptions options) : Ser
             v.Fail("icons", Validator.NotValid);                         // an app the host does not know has no place on the wall
             return v.Error!;
         }
+        await Settle(c);
         if (i.Kind == "home") return await Home(c);
         if (i.Kind is "folder" or "folders") return await Folders(c);
         (string Key, object Value) change = i.Kind switch
@@ -244,8 +245,40 @@ public sealed class ChangeDesk(SettingRules rules, BaseAppOptions options) : Ser
             v.Fail("value", Validator.OutOfRange);
             return v.Error!;
         }
-        await c.Tx.ExecAsync(SettingsStore.UpsertManySql, c.Ct, c.UserId, new[] { key }, new[] { stored });
+        var (keys, values) = WithKnown(c, [key], [stored]);
+        await c.Tx.ExecAsync(SettingsStore.UpsertManySql, c.Ct, c.UserId, keys, values);
         return new None();
+    }
+
+    /// <summary>
+    /// Before a change: an app that is new to the person and shown at the end of their arranged grid becomes a favourite for good (decision 773), so saving anything else never makes it vanish and removing it afterwards works like for any icon.
+    /// Nothing happens for a desk without Known (none counts as new) or one that shows every app anyway.
+    /// </summary>
+    private async ValueTask Settle(Call<DeskChange> c)
+    {
+        if (options.Desk?.Apps?.Invoke(c.Caller) is not { } apps) return;
+        var favourites = (await Current(c, DeskRules.Favourites)).Favourites;
+        if (favourites.Count == 0 && !(await Current(c, DeskRules.Arranged)).Arranged) return;
+        var folders = (await Current(c, DeskRules.Folders)).Folders;
+        var inFolder = folders.Where(f => f.Apps.Count >= 2).SelectMany(f => f.Apps).ToHashSet(StringComparer.Ordinal);
+        // no Known stored (a desk from before): the favourites, the apps of folders and the pinned ones count as known
+        var known = (await Current(c, DeskRules.Known)).Known ?? [.. favourites, .. folders.SelectMany(f => f.Apps), .. (await Current(c, DeskRules.Pinned)).Pinned];
+        var added = apps.Select(a => a.Id).Distinct(StringComparer.Ordinal).Where(id => DeskRules.IsId(id) && !known.Contains(id) && !inFolder.Contains(id) && !favourites.Contains(id)).ToList();
+        if (added.Count == 0) return;
+        var after = favourites.Concat(added).Take(DeskRules.MaxFavourites).ToList();
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(after, DeskServices.Json));
+        if (rules.Find(SettingScope.Person, DeskRules.Favourites)!.Normalize(doc.RootElement.Clone()) is not { } stored) return;
+        await c.Tx.ExecAsync(SettingsStore.UpsertManySql, c.Ct, c.UserId, new[] { DeskRules.Favourites }, new[] { stored });
+        return;
+    }
+
+    /// <summary>Every save of the desk also keeps the apps the person has now as known, so an icon they removed stays removed and only an app that comes later is new to them (decision 773). The host knows no apps: nothing is added.</summary>
+    private (string[] Keys, string[] Values) WithKnown(Call<DeskChange> c, string[] keys, string[] values)
+    {
+        if (options.Desk?.Apps?.Invoke(c.Caller) is not { } apps) return (keys, values);
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(apps.Select(a => a.Id).Where(DeskRules.IsId).Distinct(StringComparer.Ordinal).Take(DeskRules.MaxKnown).ToList(), DeskServices.Json));
+        if (rules.Find(SettingScope.Person, DeskRules.Known)!.Normalize(doc.RootElement.Clone()) is not { } known) return (keys, values);
+        return ([.. keys.Where(k => k != DeskRules.Known), DeskRules.Known], [.. values.Where((_, n) => keys[n] != DeskRules.Known), known]);
     }
 
     /// <summary>Normalizes each value by the rule of its key and stores them all in one write; nothing is written when one is refused.</summary>
@@ -263,7 +296,8 @@ public sealed class ChangeDesk(SettingRules rules, BaseAppOptions options) : Ser
             }
             stored.Add(one);
         }
-        await c.Tx.ExecAsync(SettingsStore.UpsertManySql, c.Ct, c.UserId, changes.Select(x => x.Key).ToArray(), stored.ToArray());
+        var (keys, values) = WithKnown(c, [.. changes.Select(x => x.Key)], [.. stored]);
+        await c.Tx.ExecAsync(SettingsStore.UpsertManySql, c.Ct, c.UserId, keys, values);
         return new None();
     }
 

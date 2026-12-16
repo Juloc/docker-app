@@ -84,13 +84,12 @@ public sealed class ReadConnectAsk : Service<None, AskView>
 
 /// <summary>
 /// Starts a connect (CONTRACT-03, the asking half): makes the state and the code verifier (256 random bits each), keeps them on the server (the state as a hash, the verifier sealed) bound to this session and this person for ten minutes and
-/// once, and answers the address of the granter's consent page to go on to. A dangerous step (AUTH-15): it points the app's key, and for the hub its sign-in, at another server, so a fresh proof is asked for and USED UP by it (a stolen session
-/// cannot start one). The granter's address is checked like the hub's (https, http only for this machine); this app's own address must be https or this machine as well, since the granter sends its code back there.
+/// once, and answers the address of the granter's consent page to go on to. A critical step (AUTH-15): it points the app's key, and for the hub its sign-in, at another server, so it runs only after the press of a "Really?", which serves this one call (decision 762; whoever sits at an open device can start one). The granter's address is checked like the hub's (https, http only for this machine); this app's own address must be https or this machine as well, since the granter sends its code back there.
 /// </summary>
 [NoTool("part of the connect flow, guarded by a step-up")]
 public sealed class BeginConnectAsk(AppConnectionStore store, AppInfo info, AppRoles roles, AuditStore audit, HubKeyStore hubKeys, BaseAppOptions options) : Service<ConnectStartInput, ConnectStarted>
 {
-    public override ServiceInfo Info => new(Op.Write, BasePermissions.Settings, Area.Admin) { StepUp = "connect.ask", SpendsProof = true };
+    public override ServiceInfo Info => new(Op.Write, BasePermissions.Settings, Area.Admin) { StepUp = "connect.ask" };
 
     /// <summary>The path the granter sends the person back to: fixed for the app, so a granter that remembers a return address (CONTRACT-03) never sees it change.</summary>
     public const string ReturnPath = "/connect/back";
@@ -285,7 +284,7 @@ public sealed class FinishConnectAsk(DataSources data, AppConnectionStore store,
 }
 
 /// <summary>
-/// Forgets a connection here in ONE transaction that USES UP the proof (AUTH-15): the check that the session still holds, the proof, the settings it made, the row and the history entry commit together or not at all. The hub's key and address, the sign-in
+/// Forgets a connection here in ONE transaction (AUTH-15): the check that the session still holds, the settings it made, the row and the history entry commit together or not at all. The hub's key and address, the sign-in
 /// client and the AI connection are removed only while each is still what this connect stored (the key by its SHA-256, the sign-in client by its issuer and id, the AI connection by its address and the SHA-256 of its key), so something the administrator set by
 /// hand since is never taken for it. The settings are read and deleted through the same transaction.
 /// </summary>
@@ -299,7 +298,6 @@ public sealed class ConnectionForgetter(DataSources data, ISessionGate gate, Hub
         try
         {
             if (!await gate.HoldsAsync(tx, caller, ct)) { await tx.RollbackAsync(); return Error.Unauthorized(); }
-            if (!await gate.SpendProofAsync(tx, caller, ct)) { await tx.RollbackAsync(); return StepUpRule.Needed(Purpose); }
             if ((await tx.QueryAsync(AppConnectionStore.ByIdSql, AppConnectionStore.Read, ct, id)).FirstOrDefault() is not { } row) { await tx.RollbackAsync(); return Error.NotFound("connect.unknown", "This connection is not there (anymore)."); }
             var removed = new List<string>();
             if (row.Kind == ConnectionKind.Hub)
@@ -340,8 +338,8 @@ public sealed class ConnectionForgetter(DataSources data, ISessionGate gate, Hub
 
 /// <summary>
 /// Unlinks from the granter: <c>DELETE {base}/api/connect/me</c> with the key as Bearer, so the granter takes the key back (and, at the hub, the sign-in client); only when that worked (or the granter no longer knows the key) is the connection forgotten here,
-/// by <see cref="ConnectionForgetter"/>, in one transaction that uses up the proof. A granter that cannot be told leaves everything as it was, the proof included, so the person can try again or forget on purpose (<see cref="ForgetConnection"/>). The hub's
-/// key is sent only while it is still the one this connect stored (an address or a key set by hand since is not this connect's to revoke). A dangerous step (AUTH-15): the proof is asked for and used up. Execute: it calls another server.
+/// by <see cref="ConnectionForgetter"/>, in one transaction. A granter that cannot be told leaves everything as it was, the press included, so the person can try again or forget on purpose (<see cref="ForgetConnection"/>). The hub's
+/// key is sent only while it is still the one this connect stored (an address or a key set by hand since is not this connect's to revoke). A critical step (AUTH-15): the press of its question serves this one call. Execute: it calls another server.
 /// </summary>
 [NoTool("part of the connect flow, guarded by a step-up")]
 public sealed class UnlinkConnection(AppConnectionStore store, ConnectClient client, HubKeyStore hubKeys, ConnectionForgetter forgetter, AuditStore audit) : Service<Guid, string>
@@ -374,7 +372,7 @@ public sealed class UnlinkConnection(AppConnectionStore store, ConnectClient cli
 }
 
 /// <summary>
-/// Forgets the connection here WITHOUT telling the granter (it could not be reached, or the person wants it so): the same one transaction as <see cref="UnlinkConnection"/> ends with, which uses up the proof. The history says <c>remote=skipped</c>.
+/// Forgets the connection here WITHOUT telling the granter (it could not be reached, or the person wants it so): the same one transaction as <see cref="UnlinkConnection"/> ends with. The history says <c>remote=skipped</c>.
 /// A dangerous step (AUTH-15). Execute: the transaction is the forgetter's own.
 /// </summary>
 [NoTool("part of the connect flow, guarded by a step-up")]

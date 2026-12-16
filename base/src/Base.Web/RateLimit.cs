@@ -10,6 +10,15 @@ public sealed class RateLimit(TimeProvider clock)
 {
     private readonly ConcurrentDictionary<string, (long Window, int Count)> _counts = new();
 
+    /// <summary>True while the address has used up its limit in this bucket (so many counted tries in this minute); nothing is counted. For a bucket that only failures fill (<see cref="Allow"/> counts one).</summary>
+    public bool IsOver(string bucket, string ip, int perMinute, out int retryAfter)
+    {
+        var now = clock.GetUtcNow().ToUnixTimeSeconds();
+        var window = now / 60;
+        retryAfter = (int)((window + 1) * 60 - now);
+        return _counts.TryGetValue(bucket + "|" + ip, out var entry) && entry.Window == window && entry.Count >= perMinute;
+    }
+
     /// <summary>True while the address is within its limit for this bucket; the request is counted. Otherwise the seconds to wait are in <paramref name="retryAfter"/>.</summary>
     public bool Allow(string bucket, string ip, int perMinute, out int retryAfter)
     {

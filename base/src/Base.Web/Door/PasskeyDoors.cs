@@ -13,7 +13,8 @@ namespace Base.Web.Door;
 /// the throttle per address and the lock after wrong answers. Every door only reads, calls its service through the request scope (permission, step-up and counting as for a page) and writes the answer; the rules are <see cref="PasskeyService"/>'s.
 /// <list type="bullet">
 /// <item><c>login/begin</c>, <c>login/finish</c>: sign in without a user name (the options with an empty list, then the answer). The answer sets the session cookie.</item>
-/// <item><c>register/begin</c>, <c>register/finish</c>: add a passkey. <c>begin</c> asks for a fresh proof (<c>stepup.needed</c> with the purpose <c>passkey.add</c>, which the script leads to the confirm page).</item>
+/// <item><c>invite/begin</c>: the options of the passkey that finishes an invitation (decision 788). No session, the link is the proof: the body names the token. There is no finish door: the invitation page's own post finishes it and shows the recovery codes once.</item>
+/// <item><c>register/begin</c>, <c>register/finish</c>: add a passkey: a plain press of the button, nobody is asked to sign in again (decision 762).</item>
 /// </list>
 /// The body of a finish is a few KiB (the attestation has no certificate chain: attestation is <c>none</c>); anything over <see cref="MaxBody"/> is refused before it is read.
 /// </summary>
@@ -28,6 +29,7 @@ internal static class PasskeyDoors
         app.MapPost(PasskeyPaths.LoginBegin, ctx => Begin<BeginPasskeyLogin>(ctx, person: false)).ExcludeFromDescription();
         app.MapPost(PasskeyPaths.LoginFinish, ctx => Handle(ctx, person: false, ctx.RequestServices.GetRequiredService<FinishPasskeyLogin>(), SignedIn)).ExcludeFromDescription();
         app.MapPost(PasskeyPaths.RegisterBegin, ctx => Begin<BeginPasskeyRegistration>(ctx, person: true)).ExcludeFromDescription();
+        app.MapPost(PasskeyPaths.InviteBegin, InviteBegin).ExcludeFromDescription();
         app.MapPost(PasskeyPaths.RegisterFinish, ctx => Handle(ctx, person: true, ctx.RequestServices.GetRequiredService<FinishPasskeyRegistration>(), Added)).ExcludeFromDescription();
     }
 
@@ -39,8 +41,28 @@ internal static class PasskeyDoors
 
     private static Task SignedIn(HttpContext ctx, PasskeyAnswer answer, SignedIn done)
     {
-        ctx.Response.Cookies.Append(Cookies.SessionName(ctx.RequestServices.GetRequiredService<AppId>(), ctx.Request.IsHttps), done.Token, Cookies.Options(ctx.Request, TimeSpan.FromDays(Cookies.SessionDays)));
+        var app = ctx.RequestServices.GetRequiredService<AppId>();
+        ctx.Response.Cookies.Append(Cookies.SessionName(app, ctx.Request.IsHttps), done.Token, Cookies.Options(ctx.Request, TimeSpan.FromDays(Cookies.SessionDays)));
+        Cookies.ClearSignedOut(ctx.Response, ctx.Request, app);          // a sign-in on purpose (decision 758)
         return Json(ctx, JsonSerializer.Serialize(new { next = RequestChecks.LocalOrNull(answer.Next) ?? "/" }));
+    }
+
+    /// <summary>The options for the passkey of an invitation: the body is <c>{"token": "…"}</c>, the answer is the same options JSON as every begin. A dead link is the one dead-link answer (403), as behind the page.</summary>
+    private static async Task InviteBegin(HttpContext ctx)
+    {
+        if (await JsonDoor.EnterAsync(ctx, person: false, MaxBody) is not { } scope) return;
+        string? token;
+        try
+        {
+            using var doc = await JsonDocument.ParseAsync(ctx.Request.Body, cancellationToken: ctx.RequestAborted);
+            token = doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("token", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
+        }
+        catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge) { await HttpErrors.WriteAsync(ctx, TooLarge); return; }
+        catch (Exception e) when (e is JsonException or BadHttpRequestException or InvalidDataException) { await HttpErrors.WriteAsync(ctx, NotValid); return; }
+        if (token is null) { await HttpErrors.WriteAsync(ctx, NotValid); return; }
+        var result = await scope.Run(ctx.RequestServices.GetRequiredService<BeginInvitePasskey>(), new InviteToken(token), ctx.RequestAborted);
+        if (!result.Ok) await HttpErrors.WriteAsync(ctx, result.Error!);
+        else await Json(ctx, result.Value.Json);
     }
 
     private static Task Added(HttpContext ctx, PasskeyAnswer _, PasskeyAdded added) => Json(ctx, JsonSerializer.Serialize(new { id = added.Id, name = added.Name }));
