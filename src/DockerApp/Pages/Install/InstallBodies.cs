@@ -26,11 +26,14 @@ internal static class InstallBodies
         var body = new Sequence();
         if (list.State != "ok") body.Add(new Notice("danger", new T("install.catalog." + list.State)));
         if (!list.CaddyConnected) body.Add(new Notice("info", new T("install.no_caddy")));
-        if (list.Apps.Count == 0)
+        var own = list.Apps.Where(a => a.Foreign != true).ToList();
+        var others = list.Apps.Where(a => a.Foreign == true).ToList();
+        if (own.Count == 0)
         {
-            if (list.State == "ok") body.Add(new EmptyState(Ic.Inbox, "install.none", "install.none.text"));
-            return body;
+            if (list.State == "ok" && others.Count == 0) body.Add(new EmptyState(Ic.Inbox, "install.none", "install.none.text"));
         }
+        if (others.Count > 0) body.Add(Foreign(others));
+        if (own.Count == 0) return body;
         DenseCol[] columns = [new("install.col.version"), new("install.col.needs", PhoneHide: true), new("install.col.reach", PhoneHide: true), new("col.state")];
         DenseRow Row(CatalogApp a)
         {
@@ -41,9 +44,20 @@ internal static class InstallBodies
                 new Sequence().Add(Version(a)).Add(new Text(" · ")).Add(new T("install.reach." + a.Reach)));
         }
         body.Add(new El(Tag.Section,
-            new El(Tag.Div, new El(Tag.Span, new Say("install.found", ("n", N(list.Apps.Count))))).Class("dk-dpanel-h"),
-            new DenseTable<CatalogApp>("install.label", "col.name", columns, list.Apps, Row, actions: true)).Class("panel").Class("table-panel"));
+            new El(Tag.Div, new El(Tag.Span, new Say("install.found", ("n", N(own.Count))))).Class("dk-dpanel-h"),
+            new DenseTable<CatalogApp>("install.label", "col.name", columns, own, Row, actions: true)).Class("panel").Class("table-panel"));
         return body;
+    }
+
+    /// <summary>The apps of sources from elsewhere (decision 182): their own group with the warning, each with its source; not installable yet.</summary>
+    private static IComponent Foreign(IReadOnlyList<CatalogApp> apps)
+    {
+        DenseCol[] columns = [new("install.src.col_source"), new("col.state")];
+        DenseRow Row(CatalogApp a) => new(null, new Text(a.Label), [new Text(a.Source ?? ""), new T("install.src.later")], null, null, new Text(a.Source ?? ""));
+        return new El(Tag.Section,
+            new El(Tag.Div, new El(Tag.Span, new Say("install.src.group", ("n", N(apps.Count))))).Class("dk-dpanel-h"),
+            new El(Tag.Div, new Notice("warn", new T("install.src.warn"))).Class("dk-pad"),
+            new DenseTable<CatalogApp>("install.src.group_label", "col.name", columns, apps, Row, actions: false)).Class("panel").Class("table-panel");
     }
 
     private static ListRow Step(StepView s, string kind)

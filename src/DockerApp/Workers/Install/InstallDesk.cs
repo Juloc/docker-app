@@ -76,7 +76,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     // ---- what the pages and the door read
 
     /// <summary>The apps of the catalog that have an install block, with the version an install would take and what stops one now.</summary>
-    public CatalogList List(IReadOnlySet<string> installed, bool caddyConnected, IReadOnlyDictionary<string, string>? addresses = null)
+    public CatalogList List(IReadOnlySet<string> installed, bool caddyConnected, IReadOnlyDictionary<string, string>? addresses = null, IReadOnlyList<ForeignEntry>? foreign = null)
     {
         var data = catalog.Read();
         var now = time.GetUtcNow();
@@ -88,9 +88,21 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         var read = machine.Current.At is not null;
         bool Left(string app) => read && installed.Contains(app) && !live.Contains(app);
         bool Has(string app) => !Left(app) && (installed.Contains(app) || live.Contains(app));
+        // the entries of the sources of apps from elsewhere (decision 182): listed with foreign and the source's name, never installed for now; an id of our own catalog is never theirs
+        var own = data.Installs.Select(i => i.AppId).ToHashSet(StringComparer.Ordinal);
+        var others = (foreign ?? []).Where(f => !own.Contains(f.AppId)).Select(f => new CatalogApp(f.AppId, f.Label, null, false, false, "home", false, 0, null, false, SummaryOf(f), null, null, null, null, true, f.Source));
         return new CatalogList([.. data.Installs.Select(i => new CatalogApp(i.AppId, i.Label, data.InstallVersion(i.AppId, now)?.Version, Has(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
             InstallRules.Blocker(data, i, Has(i.AppId), dbOk, now), data.IsMarked(i.AppId), i.Summary, i.Symbol, i.HubScopes, Left(i.AppId) ? true : null,
-            Has(i.AppId) && addresses is not null && addresses.TryGetValue(i.AppId, out var host) ? "https://" + host : null)).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
+            Has(i.AppId) && addresses is not null && addresses.TryGetValue(i.AppId, out var host) ? "https://" + host : null)).Concat(others).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
+    }
+
+    /// <summary>The store's one-sentence tile text of a foreign entry: its tagline, else the start of its description (at most 120 characters, one line).</summary>
+    private static IReadOnlyDictionary<string, string>? SummaryOf(ForeignEntry f)
+    {
+        var text = (f.Tagline ?? f.Description)?.Split('\n')[0].Trim();
+        if (string.IsNullOrEmpty(text)) return null;
+        if (text.Length > 120) text = text[..117].TrimEnd() + "...";
+        return new Dictionary<string, string> { ["de"] = text, ["en"] = text };
     }
 
     /// <summary>Caddy's proposal for an app's address with the catalog's defaults for it (decision 79). Without a key for Caddy there is no proposal and no guess: <c>caddy_not_connected</c>.</summary>

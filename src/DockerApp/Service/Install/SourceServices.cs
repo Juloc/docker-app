@@ -1,0 +1,46 @@
+using Base.Core;
+using Base.Service;
+using DockerApp.Stacks;
+
+namespace DockerApp.Install;
+
+// Decision 182: sources of apps. The list needs docker.read; adding, fetching and removing need docker.write (a Routine tool, so the owner may free them). The page of the sources is the administrator's (base.settings). The token that a source may carry is
+// given once, sealed, and is in no answer: a source only says whether it has one (`authed`).
+
+/// <summary>The sources of apps with the files of the last fetch of each: what each file came to (listed, listed but needing the owner's grant, or its error). Never a token.</summary>
+[Tool(Main = true)]
+public sealed class ListAppSources(SourceStore store) : Service<None, SourceList>
+{
+    public override ServiceInfo Info => new(Op.Read, "docker.read");
+
+    protected override async ValueTask<Result<SourceList>> Run(Call<None> c) => await store.ListAsync(c.Sql, c.Ct);
+}
+
+/// <summary>
+/// Adds a source: the https address of a repository, a branch (main), a folder in it (the root), and a token if it is private (sent only to the address's host). It is fetched at once; the answer says how that went. Entries are only listed; installing them is not possible yet.
+/// </summary>
+[Tool(Main = true)]
+public sealed class AddAppSource(SourceDesk desk) : Service<SourceInput, SourceRow>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override async ValueTask<Result<SourceRow>> Run(Call<SourceInput> c) => await desk.AddAsync(Actor.Of(c.Caller), c.In, c.Ct);
+}
+
+/// <summary>Fetches a source now and reads its files again.</summary>
+[Tool(Main = true)]
+public sealed class FetchAppSource(SourceDesk desk) : Service<SourceKey, SourceFetched>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override async ValueTask<Result<SourceFetched>> Run(Call<SourceKey> c) => await desk.FetchAsync(c.In.Id, c.Ct);
+}
+
+/// <summary>Removes a source and its entries. Apps that were installed from it are not touched; when there are some, the call needs <c>confirm: true</c>.</summary>
+[Tool(Main = true)]
+public sealed class RemoveAppSource(SourceDesk desk) : Service<SourceRemoval, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override async ValueTask<Result<None>> Run(Call<SourceRemoval> c) => await desk.RemoveAsync(Actor.Of(c.Caller), c.In.Id, c.In.Confirm == true, c.Ct);
+}

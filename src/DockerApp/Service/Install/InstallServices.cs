@@ -25,14 +25,14 @@ internal static class InstallChecks
 
 /// <summary>The apps of the catalog that can be installed, with the version an install would take, whether they run here and what stops an install now. Names and codes only.</summary>
 [Tool(Main = true)]
-public sealed class ReadCatalogApps(InstallDesk desk, StackStore stacks, CaddyKeyStore keys) : Service<None, CatalogList>
+public sealed class ReadCatalogApps(InstallDesk desk, StackStore stacks, CaddyKeyStore keys, SourceStore sources) : Service<None, CatalogList>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
 
     protected override async ValueTask<Result<CatalogList>> Run(Call<None> c)
     {
         var installed = (await stacks.ListAsync(c.Sql, c.Ct)).Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
-        return desk.List(installed, await keys.IsSetAsync(c.Sql, c.Ct));
+        return desk.List(installed, await keys.IsSetAsync(c.Sql, c.Ct), null, await sources.ListedAsync(c.Sql, c.Ct));
     }
 }
 

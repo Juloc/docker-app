@@ -1,0 +1,463 @@
+using System.IO.Compression;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using DockerApp.Install;
+using DockerApp.Stacks;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace DockerApp.Tests;
+
+/// <summary>A stand-in for the forge: answers by address, records what was asked and with which Authorization header. The https addresses never reach a network.</summary>
+internal sealed class FakeForge : HttpMessageHandler, IHttpClientFactory
+{
+    public readonly Dictionary<string, Func<HttpResponseMessage>> Routes = new();
+    public readonly List<(string Url, string Auth)> Requests = [];
+
+    public void Zip(string url, params (string Path, string Text)[] files) => Routes[url] = () => Ok(MakeZip(files));
+
+    public static byte[] MakeZip(params (string Path, string Text)[] files)
+    {
+        using var ms = new MemoryStream();
+        using (var z = new ZipArchive(ms, ZipArchiveMode.Create, true))
+            foreach (var (path, text) in files)
+                using (var w = new StreamWriter(z.CreateEntry(path).Open(), new UTF8Encoding(false))) w.Write(text);
+        return ms.ToArray();
+    }
+
+    public static HttpResponseMessage Ok(byte[] bytes) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        lock (Requests) Requests.Add((request.RequestUri!.ToString(), request.Headers.Authorization?.ToString() ?? ""));
+        return Task.FromResult(Routes.TryGetValue(request.RequestUri!.ToString(), out var make) ? make() : new HttpResponseMessage(HttpStatusCode.NotFound));
+    }
+
+    public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+}
+
+internal sealed class CapturedLog : ILoggerProvider, ILogger
+{
+    public readonly List<string> Lines = [];
+    public ILogger CreateLogger(string categoryName) => this;
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+    public bool IsEnabled(LogLevel logLevel) => true;
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+    { lock (Lines) Lines.Add(formatter(state, exception) + exception); }
+    public void Dispose() { }
+}
+
+/// <summary>Decision 182: sources of apps from elsewhere. The reading of an entry, each refusal, the caps of the fetch, the token, the listing and the page.</summary>
+public class SourceTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+    private static readonly IReadOnlySet<string> Own = new HashSet<string> { "todo", "files" };
+
+    private const string Good = """
+        # a good entry
+        x-matos:
+          id: notes
+          name: Notes
+          tagline: Write things down
+          description: |
+            A small notes app.
+            Second line.
+          category: office
+          role: app
+          icon: icon.png
+          homepage: https://notes.example.com
+          screenshots:
+            - src: shots/one.png
+              caption: The list
+          state: beta
+          ui:
+            service: web
+            port: 8080
+            hostPort: 8081
+            path: /app
+            https: true
+          shared: [web]
+          platform: [linux/amd64]
+          consumes:
+            - capability: files.read
+              version: "1"
+              params: {scope: mine}
+            - capability: notify
+          variables:
+            - key: SITE_NAME
+              label: Site name
+              default: My notes
+              required: true
+            - key: SECRET_SALT
+              generate: password
+              hidden: true
+          folders:
+            - volume: data
+              name: Data
+              readOnly: false
+          notes:
+            - Be kind
+        services:
+          web:
+            image: registry.example.com/team/notes:1.0
+            volumes:
+              - data:/data
+        volumes:
+          data:
+        """;
+
+    private static EntryRead Read(string text, string? fallback = null) => SourceEntryParser.Read(text, fallback, Own);
+
+    [Fact]
+    public void A_good_entry_is_read_with_all_its_fields()
+    {
+        var r = Read(Good);
+        Assert.True(r.Ok, string.Join("; ", r.Errors));
+        var e = r.Entry!;
+        Assert.Equal(("notes", "Notes", "Write things down", "office", "icon.png", "https://notes.example.com"), (e.Id, e.Name, e.Tagline, e.Category, e.IconUrl, e.Homepage));
+        Assert.Equal("A small notes app.\nSecond line.", e.Description);
+        var f = JsonDocument.Parse(e.FieldsJson).RootElement;
+        Assert.Equal(8080, f.GetProperty("ui").GetProperty("port").GetInt32());
+        Assert.True(f.GetProperty("ui").GetProperty("https").GetBoolean());
+        Assert.Equal("files.read", f.GetProperty("consumes")[0].GetProperty("capability").GetString());
+        Assert.Equal("mine", f.GetProperty("consumes")[0].GetProperty("params").GetProperty("scope").GetString());
+        Assert.Equal("SITE_NAME", f.GetProperty("variables")[0].GetProperty("key").GetString());
+        Assert.True(f.GetProperty("variables")[1].GetProperty("hidden").GetBoolean());
+        Assert.Equal("data", f.GetProperty("folders")[0].GetProperty("volume").GetString());
+    }
+
+    [Fact]
+    public void The_id_falls_back_to_the_folder_and_the_older_identity_and_mail_words_mean_consumes()
+    {
+        var r = Read("x-matos:\n  name: Mailer\n  identity: {}\n  mail:\n    mode: send\nservices:\n  web:\n    image: x/y:1\n", "mailer");
+        Assert.True(r.Ok, string.Join("; ", r.Errors));
+        Assert.Equal("mailer", r.Entry!.Id);
+        var c = JsonDocument.Parse(r.Entry.FieldsJson).RootElement.GetProperty("consumes");
+        Assert.Equal(["identity", "mail"], c.EnumerateArray().Select(x => x.GetProperty("capability").GetString()).ToArray());
+        Assert.Equal("send", c[1].GetProperty("params").GetProperty("mode").GetString());
+        Assert.False(Read("services:\n  web:\n    image: x/y:1\n").IsEntry);                       // no block: no entry
+    }
+
+    [Theory]
+    [InlineData("role: proxy", "role")]
+    [InlineData("role: mail", "role")]
+    [InlineData("role: gadget", "role")]
+    [InlineData("core: true", "core")]
+    [InlineData("provision: {db: x}", "provision")]
+    [InlineData("ui: {service: nope, port: 80}", "ui.service")]
+    [InlineData("ui: {service: web, port: 0}", "ui.port")]
+    [InlineData("ui: {service: web, port: 65536}", "ui.port")]
+    [InlineData("ui: {service: web, port: abc}", "ui.port")]
+    [InlineData("ui: {service: web, hostPort: 70000}", "ui.hostPort")]
+    [InlineData("shared: [web, ghost]", "shared")]
+    [InlineData("consumes: [{capability: Files}]", "consumes.capability")]
+    [InlineData("consumes: [{capability: a.b.c}]", "consumes.capability")]
+    [InlineData("icon: http://example.com/i.png", "icon")]
+    [InlineData("icon: ../up.png", "icon")]
+    [InlineData("homepage: https://user:pw@example.com", "homepage")]
+    [InlineData("folders: [{volume: gone}]", "folders.volume")]
+    [InlineData("folders: [{volume: loose}]", "folders.volume")]
+    [InlineData("folders: [{volume: far}]", "folders.volume")]
+    [InlineData("id: Bad_Id", "id")]
+    [InlineData("id: todo", "id")]
+    [InlineData("variables: [{key: A}, {key: A}]", "variables.key")]
+    public void Each_rule_refuses_the_file_and_names_the_field(string line, string where)
+    {
+        var text = "x-matos:\n  name: N\n  id: ok-id\n  " + line + "\nservices:\n  web:\n    image: x/y:1\n    volumes:\n      - data:/d\n      - far:/f\nvolumes:\n  data:\n  loose:\n  far:\n    external: true\n";
+        text = line.StartsWith("id:", StringComparison.Ordinal) ? text.Replace("  id: ok-id\n", "") : text;
+        var r = Read(text);
+        Assert.False(r.Ok);
+        Assert.Contains(r.Errors, e => e.StartsWith(where + ":", StringComparison.Ordinal));
+        Assert.Contains(line.StartsWith("id: todo", StringComparison.Ordinal) ? "an id of our own catalog" : "", string.Join(";", r.Errors));
+    }
+
+    [Fact]
+    public void A_name_is_required_and_a_text_that_is_not_yaml_is_an_error_of_the_file()
+    {
+        Assert.Contains(Read("x-matos:\n  id: abc\n").Errors, e => e.StartsWith("name:", StringComparison.Ordinal));
+        foreach (var bad in new[] { "x-matos:\n  name: &a N\n", "x-matos:\n\tname: N\n", "a: 1\na: 2\n", "x-matos:\n  name: [N\n", "x-matos:\n  <<: *x\n" })
+        {
+            var r = Read(bad);
+            Assert.False(r.Ok, bad);
+            Assert.Contains(r.Errors, e => e.StartsWith("file: not readable", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void The_address_is_https_only_without_credentials_and_the_archive_address_follows_the_forge()
+    {
+        Assert.Equal("https://git.example.com/team/apps", SourceRules.NormalUrl(" https://Git.Example.com/team/apps.git/ "));
+        foreach (var bad in new[] { "http://git.example.com/a", "https://user:pw@git.example.com/a", "https://localhost/a", "https://git.example.com:8443/a", "https://git.example.com/a?x=1", "ftp://x.example.com", "https://git.example.com/../a", "", "https://git.example.com/a b" })
+            Assert.Null(SourceRules.NormalUrl(bad));
+        Assert.Equal("https://github.com/o/r/archive/refs/heads/main.zip", SourceRules.ArchiveUrl("https://github.com/o/r", "main"));
+        Assert.Equal("https://git.example.com/o/r/archive/feature/x.zip", SourceRules.ArchiveUrl("https://git.example.com/o/r", "feature/x"));
+        Assert.Equal("https://gitlab.example.com/o/r/-/archive/main/r.zip", SourceRules.ArchiveUrl("https://gitlab.example.com/o/r", "main"));
+        Assert.Equal("https://x.example.com/a.zip", SourceRules.ArchiveUrl("https://x.example.com/a.zip", "main"));
+        Assert.True(SourceRules.IsFolder("") && SourceRules.IsFolder("apps/store") && !SourceRules.IsFolder("../x") && !SourceRules.IsFolder("/x"));
+    }
+
+    // ---- the fetch and its caps
+
+    private static SourceFetcher Fetcher(FakeForge forge) => new(forge, Microsoft.Extensions.Logging.Abstractions.NullLogger<SourceFetcher>.Instance);
+
+    [Fact]
+    public async Task The_fetch_reads_the_three_layouts_and_takes_off_the_top_folder_of_the_archive()
+    {
+        var forge = new FakeForge();
+        forge.Zip("https://git.example.com/t/a/archive/main.zip", ("a-main/apps/one/matos.yml", "x"), ("a-main/apps/two/matos.yml", "y"), ("a-main/apps/notes.yml", "x-matos:\n"), ("a-main/other/z.yml", "q"), ("a-main/apps/deep/er/matos.yml", "no"));
+        var got = await Fetcher(forge).FetchAsync("https://git.example.com/t/a", "main", "apps", null, Ct);
+        Assert.Null(got.Error);
+        Assert.Equal(["notes.yml", "one/matos.yml", "two/matos.yml"], got.Files.Select(f => f.Path).Order().ToArray());
+        Assert.Equal(["notes", "one", "two"], SourceFetcher.Entries(got.Files).Select(e => e.FallbackId).Order().ToArray());
+        // one matos.yml at the root is the one entry; the rest is ignored
+        var root = new[] { new SourceFile("matos.yml", "x", null), new SourceFile("other.yml", "x-matos:\n", null) };
+        Assert.Single(SourceFetcher.Entries(root));
+    }
+
+    [Fact]
+    public async Task The_caps_of_the_fetch_hold()
+    {
+        var forge = new FakeForge();
+        var many = Enumerable.Range(0, SourceRules.MaxFiles + 1).Select(i => ($"f{i:000}.yml", "x-matos:\n")).ToArray();
+        forge.Zip("https://git.example.com/t/many/archive/main.zip", many);
+        Assert.Equal("too_many_files", (await Fetcher(forge).FetchAsync("https://git.example.com/t/many", "main", "", null, Ct)).Error);
+
+        var big = new string('a', SourceRules.MaxFileBytes + 1);
+        forge.Zip("https://git.example.com/t/big/archive/main.zip", ("big.yml", big), ("small.yml", "x-matos:\n"));
+        var got = await Fetcher(forge).FetchAsync("https://git.example.com/t/big", "main", "", null, Ct);
+        Assert.Equal("too_large", got.Files.Single(f => f.Path == "big.yml").Error);                // one file is the error of that file
+        Assert.NotNull(got.Files.Single(f => f.Path == "small.yml").Text);
+
+        var each = new string('b', SourceRules.MaxFileBytes - 10);
+        forge.Zip("https://git.example.com/t/sum/archive/main.zip", Enumerable.Range(0, 11).Select(i => ($"s{i}.yml", each)).ToArray());
+        Assert.Equal("too_large", (await Fetcher(forge).FetchAsync("https://git.example.com/t/sum", "main", "", null, Ct)).Error);      // 22 MB of files
+
+        forge.Routes["https://git.example.com/t/huge/archive/main.zip"] = () => FakeForge.Ok(new byte[SourceRules.MaxTotalBytes + 1]);
+        Assert.Equal("too_large", (await Fetcher(forge).FetchAsync("https://git.example.com/t/huge", "main", "", null, Ct)).Error);
+        forge.Routes["https://git.example.com/t/junk/archive/main.zip"] = () => FakeForge.Ok("not a zip"u8.ToArray());
+        Assert.Equal("not_an_archive", (await Fetcher(forge).FetchAsync("https://git.example.com/t/junk", "main", "", null, Ct)).Error);
+        Assert.Equal("not_found", (await Fetcher(forge).FetchAsync("https://git.example.com/t/none", "main", "", null, Ct)).Error);
+    }
+
+    [Fact]
+    public async Task A_redirect_must_be_https_and_the_token_goes_only_to_the_host_of_the_address()
+    {
+        var forge = new FakeForge();
+        forge.Routes["https://git.example.com/t/a/archive/main.zip"] = () => new(HttpStatusCode.Found) { Headers = { Location = new Uri("https://cdn.example.net/blob/a.zip") } };
+        forge.Zip("https://cdn.example.net/blob/a.zip", ("m.yml", "x-matos:\n"));
+        var got = await Fetcher(forge).FetchAsync("https://git.example.com/t/a", "main", "", "tok-secret-1", Ct);
+        Assert.Null(got.Error);
+        Assert.Equal("Bearer tok-secret-1", forge.Requests[0].Auth);
+        Assert.Equal("", forge.Requests[1].Auth);                                                       // the other host never sees the token
+        forge.Routes["https://git.example.com/t/b/archive/main.zip"] = () => new(HttpStatusCode.Found) { Headers = { Location = new Uri("http://cdn.example.net/blob/a.zip") } };
+        Assert.Equal("bad_redirect", (await Fetcher(forge).FetchAsync("https://git.example.com/t/b", "main", "", "tok-secret-1", Ct)).Error);
+        forge.Routes["https://git.example.com/t/c/archive/main.zip"] = () => new(HttpStatusCode.Forbidden);
+        Assert.Equal("unauthorized", (await Fetcher(forge).FetchAsync("https://git.example.com/t/c", "main", "", "tok-secret-1", Ct)).Error);
+    }
+
+    // ---- the app: sources, listing, token, page
+
+    private sealed class Rig : IAsyncDisposable
+    {
+        public required AppKit Kit;
+        public required FakeCompose Compose;
+        public required FakeEngine Engine;
+        public required FakeForge Forge;
+        public required CapturedLog Log;
+        public required (Guid Id, string Token) Admin, Owner;
+        public SourceDesk Desk => Kit.App.Services.GetRequiredService<SourceDesk>();
+        public Actor Person = new("person", "Test Admin", null);
+
+        public static async Task<Rig> StartAsync()
+        {
+            var engine = new FakeEngine();
+            var compose = new FakeCompose(engine);
+            var forge = new FakeForge();
+            var log = new CapturedLog();
+            compose.Config("{\"name\":\"x\",\"services\":{\"web\":{\"image\":\"registry.example.com/team/notes:1.0\"}}}");
+            var kit = await AppKit.StartAsync(background: false, more: b =>
+            {
+                b.Configuration["DOCKER_CLI"] = compose.Cli;
+                b.Configuration["DOCKER_SOCKET"] = engine.Path;
+                b.Configuration["DOCKER_SELF_ID"] = FakeEngine.SelfId;
+                b.Services.AddSingleton<IHttpClientFactory>(forge);
+                b.Logging.AddProvider(log);
+            });
+            return new Rig { Kit = kit, Compose = compose, Engine = engine, Forge = forge, Log = log, Admin = await kit.AddPersonAsync("Test Admin", "admin"), Owner = await kit.AddPersonAsync("Test Owner", "owner") };
+        }
+
+        public async Task<(string Body, HttpStatusCode Status)> GetAsync(string url, string token)
+        {
+            var res = await Kit.Client.SendAsync(Kit.Get(url, token), Ct);
+            return (await res.Content.ReadAsStringAsync(Ct), res.StatusCode);
+        }
+
+        public async Task<SourceList> ListAsync()
+        {
+            await using var tx = await SqlTx.BeginAsync(Kit.App.Services.GetRequiredService<Npgsql.NpgsqlDataSource>(), Ct);
+            return await Kit.App.Services.GetRequiredService<SourceStore>().ListAsync(tx, Ct);
+        }
+
+        public async Task<List<ForeignEntry>> ListedAsync()
+        {
+            await using var tx = await SqlTx.BeginAsync(Kit.App.Services.GetRequiredService<Npgsql.NpgsqlDataSource>(), Ct);
+            return await Kit.App.Services.GetRequiredService<SourceStore>().ListedAsync(tx, Ct);
+        }
+
+        public async ValueTask DisposeAsync() { await Kit.DisposeAsync(); Compose.Dispose(); await Engine.DisposeAsync(); }
+    }
+
+    private static string Entry(string id, string name = "N") => $"x-matos:\n  id: {id}\n  name: {name}\n  tagline: About {id}\nservices:\n  web:\n    image: registry.example.com/team/notes:1.0\n";
+
+    [Fact]
+    public async Task A_source_is_added_fetched_listed_with_the_first_added_winning_an_id_and_our_own_ids_refused()
+    {
+        await using var r = await Rig.StartAsync();
+        r.Forge.Zip("https://git.example.com/t/one/archive/main.zip", ("one-main/notes.yml", Entry("notes", "Notes")), ("one-main/ai.yml", Entry("ai")), ("one-main/bad.yml", "x-matos:\n  name: B\n  role: proxy\n"), ("one-main/readme.yml", "a: 1\n"));
+        r.Forge.Zip("https://git.example.com/t/two/archive/main.zip", ("matos.yml", Entry("notes", "Other notes")));
+        var one = await r.Desk.AddAsync(r.Person, new SourceInput("First", "https://git.example.com/t/one", null, null, null), Ct);
+        Assert.True(one.Ok, one.Error?.Code);
+        Assert.Equal(("ok", 3, 1), (one.Value.State, one.Value.Entries, one.Value.Listed));
+        var two = await r.Desk.AddAsync(r.Person, new SourceInput("Second", "https://git.example.com/t/two", null, null, null), Ct);
+        Assert.Equal(("ok", 1, 0), (two.Value.State, two.Value.Entries, two.Value.Listed));
+
+        var list = await r.ListAsync();
+        Assert.Contains(list.Entries, e => e.Source == "First" && e.Path == "ai.yml" && e.Error!.Contains("an id of our own catalog", StringComparison.Ordinal));
+        Assert.Contains(list.Entries, e => e.Path == "bad.yml" && e.State == "error" && e.Error!.Contains("engine roles are refused", StringComparison.Ordinal));
+        Assert.Contains(list.Entries, e => e.Source == "Second" && e.State == "error" && e.Error!.Contains("First", StringComparison.Ordinal));
+        Assert.DoesNotContain(list.Entries, e => e.Path == "readme.yml");                               // no block: not an entry
+
+        // a duplicate place or name is refused; a fetch that fails keeps the entries of the good one
+        Assert.Equal("source_exists", (await r.Desk.AddAsync(r.Person, new SourceInput("first", "https://git.example.com/t/three", null, null, null), Ct)).Error!.Code);
+        r.Forge.Routes.Remove("https://git.example.com/t/one/archive/main.zip");
+        var again = await r.Desk.FetchAsync(one.Value.Id, Ct);
+        Assert.Equal(("error", "not_found"), (again.Value.State, again.Value.Error));
+        Assert.Equal(1, (await r.Desk.FindAsync(one.Value.Id, Ct))!.Listed);
+        // removing a source removes its entries; none installed from it, so no confirm
+        Assert.True((await r.Desk.RemoveAsync(r.Person, one.Value.Id, false, Ct)).Ok);
+        Assert.Equal(0L, await r.Kit.ScalarAsync($"select count(*) from app_source_entries where source_id = '{one.Value.Id}'"));
+    }
+
+    [Fact]
+    public async Task A_file_that_needs_exceptions_is_listed_with_that_word_and_one_the_check_refuses_is_an_error()
+    {
+        await using var r = await Rig.StartAsync();
+        r.Compose.Config("{\"name\":\"x\",\"services\":{\"web\":{\"image\":\"registry.example.com/team/notes:1.0\",\"privileged\":true}}}");
+        r.Forge.Zip("https://git.example.com/t/g/archive/main.zip", ("notes.yml", Entry("notes")));
+        var got = await r.Desk.AddAsync(r.Person, new SourceInput("G", "https://git.example.com/t/g", null, null, null), Ct);
+        var list = await r.ListAsync();
+        var e = list.Entries.Single();
+        Assert.True(e.State is "needs_grant" or "error", e.State + " " + e.Error);
+        if (e.State == "needs_grant") Assert.Contains("needs the owner's grant", e.Error);
+        else Assert.StartsWith("compose:", e.Error);
+        Assert.True(got.Ok);
+    }
+
+    [Fact]
+    public async Task The_store_list_carries_foreign_and_source_for_source_entries_only()
+    {
+        await using var r = await Rig.StartAsync();
+        r.Forge.Zip("https://git.example.com/t/one/archive/main.zip", ("notes.yml", Entry("notes", "Notes")));
+        await r.Desk.AddAsync(r.Person, new SourceInput("Elsewhere", "https://git.example.com/t/one", null, null, null), Ct);
+        var desk = r.Kit.App.Services.GetRequiredService<InstallDesk>();
+        var listed = await r.ListedAsync();
+        var json = JsonSerializer.Serialize(desk.List(new HashSet<string>(), false, null, listed), new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
+        var apps = JsonDocument.Parse(json).RootElement.GetProperty("apps");
+        var notes = apps.EnumerateArray().Single(a => a.GetProperty("id").GetString() == "notes");
+        Assert.True(notes.GetProperty("foreign").GetBoolean());
+        Assert.Equal("Elsewhere", notes.GetProperty("source").GetString());
+        Assert.Equal("Notes", notes.GetProperty("label").GetString());
+        Assert.Equal("About notes", notes.GetProperty("summary").GetProperty("en").GetString());
+        Assert.False(notes.GetProperty("installed").GetBoolean());
+        foreach (var a in apps.EnumerateArray().Where(a => a.GetProperty("id").GetString() != "notes")) { Assert.False(a.TryGetProperty("foreign", out _)); Assert.False(a.TryGetProperty("source", out _)); }
+
+        // the read tool and the page show them too, in their own group with the warning
+        var tool = (await r.GetAsync("/install", r.Owner.Token)).Body;
+        Assert.Contains("Elsewhere", tool);
+        Assert.Contains("Zugriff auf Docker auf dieser Maschine", tool);
+        Assert.Contains("Apps aus anderen Quellen", tool);
+    }
+
+    [Fact]
+    public async Task The_page_of_the_sources_is_the_administrators_and_a_token_is_never_shown_stored_plain_or_logged()
+    {
+        await using var r = await Rig.StartAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await r.GetAsync("/install/sources", r.Owner.Token)).Status);
+        var denied = await r.Kit.Client.SendAsync(r.Kit.Post("/install/sources", r.Owner.Token, ("do", "add"), ("name", "X"), ("url", "https://git.example.com/t/p")), Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Equal(0L, await r.Kit.ScalarAsync("select count(*) from app_sources"));
+
+        const string Token = "tok-throwaway-7f3a9c1d2e";
+        r.Forge.Zip("https://git.example.com/t/p/archive/dev.zip", ("notes.yml", Entry("notes")));
+        var res = await r.Kit.Client.SendAsync(r.Kit.Post("/install/sources", r.Admin.Token, ("do", "add"), ("name", "Private"), ("url", "https://git.example.com/t/p"), ("branch", "dev"), ("folder", ""), ("token", Token)), Ct);
+        Assert.True((int)res.StatusCode is 200 or 302 or 303, res.StatusCode.ToString());
+        Assert.Equal("Bearer " + Token, r.Forge.Requests.Single().Auth);                                // sent to the source's host
+        var (page, status) = await r.GetAsync("/install/sources", r.Admin.Token);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("Private", page);
+        Assert.Contains("mit Token", page);
+        Assert.DoesNotContain(Token, page);
+        Assert.DoesNotContain(Token, (await r.GetAsync("/install", r.Admin.Token)).Body);
+        Assert.Equal(1L, await r.Kit.ScalarAsync("select count(*) from app_sources where token_sealed is not null and position(convert_to('" + Token + "', 'UTF8') in token_sealed) = 0"));
+        Assert.DoesNotContain(r.Log.Lines, l => l.Contains(Token, StringComparison.Ordinal));
+        // the list service (a tool) answers without it
+        var listed = await r.ListAsync();
+        var answer = JsonSerializer.Serialize(listed);
+        Assert.DoesNotContain(Token, answer);
+        Assert.True(listed.Sources.Single().Authed);
+        // a bad address is refused with a message that does not hold the token
+        var bad = await r.Desk.AddAsync(r.Person, new SourceInput("Bad", "http://git.example.com/x", null, null, Token), Ct);
+        Assert.Equal("invalid", bad.Error!.Code);
+        Assert.DoesNotContain(Token, JsonSerializer.Serialize(bad.Error));
+    }
+
+    [Fact]
+    public async Task The_four_tools_run_freed_and_no_answer_holds_the_token()
+    {
+        await using var r = await Rig.StartAsync();
+        var data = r.Kit.App.Services.GetRequiredService<DataSources>().Write;
+        string bearer;
+        await using (var tx = await SqlTx.BeginAsync(data, Ct))
+        {
+            bearer = (await new Base.Accounts.AccessTokenStore(data).CreateAsync(tx, r.Admin.Id, r.Admin.Id, "laptop", 30, false, DateTimeOffset.UtcNow, Ct))!.Token;
+            await tx.CommitAsync(Ct);
+        }
+        foreach (var tool in new[] { "add_app_source", "fetch_app_source", "remove_app_source" })
+            await r.Kit.ScalarAsync($"insert into freed_tools (user_id, tool, mode, freed_at) values ('{r.Admin.Id}', '{tool}', 'free', now()) returning 1");
+
+        async Task<(bool Error, string Text)> Call(string tool, object args)
+        {
+            var body = JsonSerializer.Serialize(new Dictionary<string, object?> { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/call", ["params"] = new { name = tool, arguments = args } });
+            var req = new HttpRequestMessage(HttpMethod.Post, "/api/mcp/v1") { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+            req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + bearer);
+            var res = JsonDocument.Parse(await (await r.Kit.Client.SendAsync(req, Ct)).Content.ReadAsStringAsync(Ct)).RootElement;
+            if (res.TryGetProperty("error", out var rpc)) return (true, rpc.ToString());
+            var result = res.GetProperty("result");
+            return (result.GetProperty("isError").GetBoolean(), result.GetProperty("content")[0].GetProperty("text").GetString()!);
+        }
+
+        const string Token = "tok-throwaway-55aa77bb99";
+        r.Forge.Zip("https://git.example.com/t/p/archive/main.zip", ("notes.yml", Entry("notes")));
+        var added = await Call("add_app_source", new { name = "Tooled", url = "https://git.example.com/t/p", token = Token });
+        Assert.False(added.Error, added.Text);
+        Assert.DoesNotContain(Token, added.Text);
+        var id = JsonDocument.Parse(added.Text).RootElement.GetProperty("id").GetString()!;
+        var listed = await Call("list_app_sources", new { });
+        Assert.False(listed.Error, listed.Text);
+        Assert.Contains("Tooled", listed.Text);
+        Assert.Contains("notes", listed.Text);
+        Assert.DoesNotContain(Token, listed.Text);
+        var fetched = await Call("fetch_app_source", new { id });
+        Assert.False(fetched.Error, fetched.Text);
+        Assert.DoesNotContain(Token, fetched.Text);
+        Assert.DoesNotContain(r.Log.Lines, l => l.Contains(Token, StringComparison.Ordinal));
+        Assert.Equal(0L, await r.Kit.ScalarAsync("select count(*) from history where target like '%" + Token + "%' or result like '%" + Token + "%'"));
+        var removed = await Call("remove_app_source", new { id });
+        Assert.False(removed.Error, removed.Text);
+        Assert.Equal(0L, await r.Kit.ScalarAsync("select count(*) from app_sources"));
+    }
+}

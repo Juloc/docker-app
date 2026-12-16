@@ -16,7 +16,7 @@ namespace DockerApp.Install;
 public sealed class InstallListPage(ReadCatalogApps read, PublishCatalog publish) : Page
 {
     private CatalogList _list = new([], "ok", false, false);
-    private bool _canWrite;
+    private bool _canWrite, _admin;
     private PublishAnswer? _report;
     private bool _published;
 
@@ -26,6 +26,7 @@ public sealed class InstallListPage(ReadCatalogApps read, PublishCatalog publish
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _list = result.Value;
         _canWrite = c.Allows("docker.write");
+        _admin = c.Allows(Base.Accounts.BasePermissions.Settings);
     }
 
     /// <summary>"Check for new versions" (the dry run: nothing changes) and "Publish catalog" (decision 171): the answer is shown on the page as the post left it. No confirm: nothing is deleted, the copy of the old file is the way back.</summary>
@@ -52,6 +53,7 @@ public sealed class InstallListPage(ReadCatalogApps read, PublishCatalog publish
             foreach (var w in r.Warnings) page.Add(new Notice("warn", new Text(w)));
         }
         page.Add(InstallBodies.Catalog(_list, _canWrite));
+        if (_admin) page.Add(new ActionBar(null, null, new LinkButton("/install/sources", "install.src.manage", ButtonKind.Quiet) { IconName = "list" }) { Pill = true });
         if (_canWrite)
             page.Add(new ActionBar(null, null,
                 new PostButton("/install", "install.pub.check") { Kind = ButtonKind.Quiet, Mini = false, IconName = "search", Fields = [("do", "check")] },

@@ -27,6 +27,12 @@ public static class DockerServices
         services.AddHttpClient(CatalogBuild.ClientName, c => c.Timeout = Timeout.InfiniteTimeSpan);
         services.AddSingleton<CatalogBuild>();
         services.AddSingleton<CatalogPublisher>();
+        // decision 182: sources of apps from elsewhere, fetched over https (no redirect is followed by the client itself: the fetcher follows at most three, each to https)
+        services.AddHttpClient(SourceFetcher.ClientName, c => c.Timeout = Timeout.InfiniteTimeSpan).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.AddSingleton<SourceStore>();
+        services.AddSingleton<SourceFetcher>();
+        services.AddSingleton<SourceDesk>();
+        services.AddHostedService<SourceWatcher>();
         services.AddSingleton<MachineSnapshot>();
         services.AddHostedService<MachineWatcher>();
         services.AddSingleton<LoadSnapshot>();
