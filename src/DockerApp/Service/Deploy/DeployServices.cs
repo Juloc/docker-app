@@ -3,6 +3,7 @@ using Base.Service;
 using DockerApp.Machine;
 using DockerApp.Actions;
 using DockerApp.Stacks;
+using DockerApp.Versions;
 
 namespace DockerApp.Deploy;
 
@@ -117,11 +118,19 @@ public sealed class UnpauseContainer(DeployDesk desk) : Service<ContainerInput, 
 
 /// <summary>The last lines of one container's log.</summary>
 [Tool(Main = true)]
-public sealed class ContainerLogs(DeployDesk desk) : Service<LogsInput, LogLines>
+public sealed class ContainerLogs(DeployDesk desk, MachineSnapshot machine, StackStore stacks) : Service<LogsInput, LogLines>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
     protected override Error? Validate(LogsInput input) => Checks.Container(input.Name) ?? (input.Lines is >= 1 and <= 200 ? null : Error.Invalid("invalid", "Lines are 1 to 200."));
-    protected override async ValueTask<Result<LogLines>> Run(Call<LogsInput> c) => await desk.LogsAsync(c.In.Name, c.In.Lines, c.Ct);
+    protected override async ValueTask<Result<LogLines>> Run(Call<LogsInput> c)
+    {
+        var logs = await desk.LogsAsync(c.In.Name, c.In.Lines, c.Ct);
+        if (!logs.Ok) return logs;
+        // what the container printed may hold a secret of its stack: an AI reads it hidden (decision 179)
+        var stack = machine.Current.Stacks.SelectMany(x => x.Containers).FirstOrDefault(x => x.Name == c.In.Name)?.Stack;
+        var (lines, count) = (await MaskSources.ForStackAsync(stacks, c.Sql, stack, c.Ct)).ApplyAll(logs.Value!.Lines);
+        return new LogLines(lines, count);
+    }
 }
 
 internal static class ContainerCalls

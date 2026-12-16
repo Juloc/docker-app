@@ -127,9 +127,9 @@ public class ToolDoorTests
                      "take_over_stack", "remove_database", "set_database_limit", "list_networks", "create_network", "remove_network", "pause_container", "unpause_container",
                      "list_schedules", "run_schedule", "set_schedule_paused", "delete_schedule", "publish_catalog" }) Assert.Contains(name, all.Keys);
 
-        // what the model is warned about: the ones that lose something with no copy and no undo (a network is made again by hand)
+        // what the model is warned about: the ones that lose something with no copy and no undo (a network is made again by hand), and the terminal (a shell can do anything; the person is asked every time, decision 179)
         var destructive = all.Where(t => t.Value.GetProperty("annotations").GetProperty("destructiveHint").GetBoolean()).Select(t => t.Key).Order().ToArray();
-        Assert.Equal(["delete_schedule", "remove_container", "remove_database", "remove_image", "remove_network", "uninstall_app_delete_data"], destructive);
+        Assert.Equal(["delete_schedule", "open_terminal", "remove_container", "remove_database", "remove_image", "remove_network", "uninstall_app_delete_data"], destructive);
         Assert.All(new[] { "read_machine", "list_stacks", "container_logs", "read_install", "list_networks", "list_schedules" }, n => Assert.True(all[n].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean()));
 
         // no tool for: skipping a copy, the exceptions, a person's answers, a foreign program, the take-over's person-only page service, the settings of a stack, a file of a version, the history, the terminal-less page actions
@@ -254,6 +254,49 @@ public class ToolDoorTests
         await w.FreeAsync("restore_volume_copy");
         var (undo, undoText) = await w.CallAsync("restore_volume_copy", Guid.Parse((string)copy!).ToString());
         Assert.True(undo || w.Engine.HasVolume("orphan"), undoText);
+    }
+
+    [Fact]
+    public async Task What_a_tool_shows_has_the_secrets_of_the_stack_hidden_and_says_how_many_while_the_persons_page_shows_the_text()
+    {
+        await using var w = await World.StartAsync();
+        const string pass = "correct-horse-battery";
+        var store = w.Kit.App.Services.GetRequiredService<DockerApp.Stacks.StackStore>();
+        var db = w.Kit.App.Services.GetRequiredService<DataSources>().Write;
+        const string compose = "services:\n  web:\n    image: nginx:1.27\n    command: serve --login " + pass + "\n";
+        await using (var tx = await SqlTx.BeginAsync(db, Ct))
+        {
+            var id = await store.CreateAsync(tx, new DockerApp.Stacks.NewStack("demo", "family"), default);
+            await store.AddVersionAsync(tx, id, new DockerApp.Stacks.NewVersion(compose, "ADMIN_LOGIN=" + pass + "\nMODE=prod\n", "first", "adopt", "test"), default);
+            await store.SetCurrentAsync(tx, id, 1, default);
+            await tx.CommitAsync(Ct);
+        }
+        w.Engine.LogExtra = "started with " + pass + " and TOKEN=abcdef123456";
+        await w.FreeAsync("preview_stack_text");
+
+        var (logsError, logs) = await w.CallAsync("container_logs", new { name = "demo-web-1", lines = 50 });
+        Assert.False(logsError, logs);
+        Assert.DoesNotContain(pass, logs);
+        Assert.DoesNotContain("abcdef123456", logs);
+        Assert.Contains("started with *** and TOKEN ***", logs);
+        Assert.Equal(2, JsonDocument.Parse(logs).RootElement.GetProperty("masked").GetInt32());
+
+        var (previewError, preview) = await w.CallAsync("preview_stack_text", new { stack = "demo", compose = compose + "    environment:\n      - API_KEY=zzzzzz-key-1\n" });
+        Assert.False(previewError, preview);
+        Assert.DoesNotContain(pass, preview);
+        Assert.DoesNotContain("zzzzzz-key-1", preview);
+        Assert.Contains("serve --login ***", preview);
+        Assert.True(JsonDocument.Parse(preview).RootElement.GetProperty("masked").GetInt32() > 0);
+
+        // the person's own call shows the text as it is, with no count
+        await using var scope = w.Kit.App.Services.CreateAsyncScope();
+        var request = scope.ServiceProvider.GetRequiredService<Base.Service.RequestScope>();
+        request.Enter();
+        await request.ResolveCallerAsync(w.Session, Ct);
+        var own = await request.Run(scope.ServiceProvider.GetRequiredService<DockerApp.Versions.PreviewStackText>(), new DockerApp.Deploy.StackTextInput("demo", compose), Ct);
+        Assert.True(own.Ok, own.Error?.Code);
+        Assert.Contains(pass, own.Value!.Compose);
+        Assert.Null(own.Value.Masked);
     }
 
     [Fact]

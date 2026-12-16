@@ -47,8 +47,8 @@ public sealed record ContainerInput(string Name);
 /// <summary>The input of the log tool.</summary>
 public sealed record LogsInput(string Name, int Lines = 50);
 
-/// <summary>The last lines of a container's log.</summary>
-public sealed record LogLines(IReadOnlyList<string> Lines);
+/// <summary>The last lines of a container's log; for an AI the secrets are hidden as <c>***</c> and <c>Masked</c> says how many values (decision 179).</summary>
+public sealed record LogLines(IReadOnlyList<string> Lines, int? Masked = null);
 
 // ---- slice 4: editing a stack and its versions (decision 72)
 
@@ -61,9 +61,9 @@ public sealed record StackSaveInput(string Stack, string Compose, string? Note =
 /// <summary>A version to put back as a NEW version (history is never deleted).</summary>
 public sealed record RestoreInput(string Stack, int Version);
 
-/// <summary>What a new text would come to: the text itself, what the check says (refusals, warnings, what an exception allows), the images that would change, the difference to the version it starts from.</summary>
+/// <summary>What a new text would come to: the text itself, what the check says (refusals, warnings, what an exception allows), the images that would change, the difference to the version it starts from. <c>Masked</c> (an AI's answer only) is how many secret values were hidden as <c>***</c> in the text and the difference.</summary>
 public sealed record EditPreview(string Compose, int BaseVersion, IReadOnlyList<DockerApp.Stacks.Finding> Refusals, IReadOnlyList<DockerApp.Stacks.Finding> Warnings, IReadOnlyList<DockerApp.Stacks.Finding> Allowed,
-    IReadOnlyList<ImageChange> Changes, IReadOnlyList<DockerApp.Stacks.DiffLine> Diff, int Added, int Removed, bool Guarded)
+    IReadOnlyList<ImageChange> Changes, IReadOnlyList<DockerApp.Stacks.DiffLine> Diff, int Added, int Removed, bool Guarded, int? Masked = null)
 {
     public bool Ok => Refusals.Count == 0;
 }

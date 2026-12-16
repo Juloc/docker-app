@@ -102,6 +102,16 @@ public class TerminalTests
 
         public TerminalHub Hub => Kit.App.Services.GetRequiredService<TerminalHub>();
 
+        /// <summary>The owner an AI's call comes as: the person's name and the client of its token. Opening a terminal is dangerous (the tool door asks the person), so a test opens as the AI at the hub, where the approval has already been given.</summary>
+        public static Actor Ai(string client = "laptop") => new("ai", "Test Owner", client);
+
+        public async Task<string> OpenAsAiAsync(string container, string client = "laptop")
+        {
+            var (info, code) = await Hub.OpenAsync(Ai(client), container, new TerminalLimits(4, TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(120), 7), Ct);
+            Assert.True(info is not null, "open as AI: " + code);
+            return info!.Id;
+        }
+
         /// <summary>What the script of the page sends: JSON, this origin, the header X-Base and the person's session.</summary>
         public async Task<(HttpStatusCode Status, JsonElement Body)> BrowserAsync(HttpMethod method, string url, object? body = null)
         {
@@ -230,10 +240,7 @@ public class TerminalTests
         Assert.Equal((first, true), (again.GetProperty("id").GetString(), again.GetProperty("resumed").GetBoolean()));
         Assert.Single(w.Engine.Execs());
 
-        await w.FreeAsync("open_terminal");
-        var (error, text) = await w.ToolAsync("open_terminal", new { name = "demo-web-1" });
-        Assert.False(error, text);
-        var ai = JsonDocument.Parse(text).RootElement.GetProperty("id").GetString()!;
+        var ai = await w.OpenAsAiAsync("demo-web-1");
         Assert.NotEqual(first, ai);
         Assert.Equal(2, w.Engine.Execs().Length);
         Assert.Equal(2, w.Hub.Sessions("demo-web-1").Count);
@@ -257,18 +264,20 @@ public class TerminalTests
     public async Task An_own_a_stopped_a_hidden_and_an_unknown_container_have_no_terminal_for_a_person_and_for_an_AI_and_the_core_has_none_for_an_AI()
     {
         await using var w = await World.StartAsync();
-        await w.FreeAsync("open_terminal");
-        foreach (var (name, status, code) in new[] { ("caddy-caddy-1", HttpStatusCode.Forbidden, "terminal_protected"), ("docker-app-app-1", HttpStatusCode.Forbidden, "terminal_protected"),
-                     ("shop-api-1", HttpStatusCode.Conflict, "terminal_not_running"), ("hand-made", HttpStatusCode.NotFound, "not_found"), ("nothing-here", HttpStatusCode.NotFound, "not_found"), ("bad name;x", HttpStatusCode.NotFound, "not_found") })
+        foreach (var (name, status, code, hubCodes) in new[] { ("caddy-caddy-1", HttpStatusCode.Forbidden, "terminal_protected", "protected"), ("docker-app-app-1", HttpStatusCode.Forbidden, "terminal_protected", "protected self_unknown"),
+                     ("shop-api-1", HttpStatusCode.Conflict, "terminal_not_running", "not_running"), ("hand-made", HttpStatusCode.NotFound, "not_found", "not_found"), ("nothing-here", HttpStatusCode.NotFound, "not_found", "not_found"), ("bad name;x", HttpStatusCode.NotFound, "not_found", "") })
         {
             if (name != "caddy-caddy-1")                                                             // the core's is closed to an AI only (decision 100)
             {
                 var (got, body) = await w.BrowserAsync(HttpMethod.Post, "/api/terminal/open", new { name });
                 Assert.Equal((status, code), (got, body.GetProperty("error").GetString()));
             }
-            var (error, text) = await w.ToolAsync("open_terminal", new { name });
-            Assert.True(error, name);
-            Assert.Contains(code, text);
+            if (hubCodes.Length > 0)                                                                 // an AI: the same refusals, at the hub (the tool door asks the person first)
+            {
+                var (info, aiCode) = await w.Hub.OpenAsync(World.Ai(), name, new TerminalLimits(4, TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(120), 7), Ct);
+                Assert.Null(info);
+                Assert.Contains(aiCode!, hubCodes.Split(' '));
+            }
         }
         Assert.Empty(w.Engine.Execs());                                                              // nothing was made in any of them
         Assert.Empty(await w.HistoryAsync("terminal."));
@@ -280,10 +289,8 @@ public class TerminalTests
     public async Task An_AI_that_opens_one_is_told_to_the_owner_by_the_history_and_the_outbox_and_uses_only_its_own_and_the_owner_may_watch_and_close_it()
     {
         await using var w = await World.StartAsync();
-        await w.FreeAsync("open_terminal", "terminal_send", "close_terminal");
-        var (error, text) = await w.ToolAsync("open_terminal", new { name = "demo-web-1" });
-        Assert.False(error, text);
-        var id = JsonDocument.Parse(text).RootElement.GetProperty("id").GetString()!;
+        await w.FreeAsync("terminal_send", "close_terminal");
+        var id = await w.OpenAsAiAsync("demo-web-1");
 
         // told: a line of the history by an AI, and a message through the hub that links to the recording
         var open = Assert.Single(await w.HistoryAsync("terminal.open"));
@@ -330,27 +337,83 @@ public class TerminalTests
     }
 
     [Fact]
-    public async Task A_terminal_tool_that_is_not_freed_asks_and_opens_nothing_and_the_four_are_routine()
+    public async Task Opening_a_terminal_always_asks_even_when_freed_and_only_that_one_is_marked_dangerous()
     {
         await using var w = await World.StartAsync();
-        var (error, text) = await w.ToolAsync("open_terminal", new { name = "demo-web-1" });
-        Assert.True(error);
-        Assert.Contains("approval_needed", text);
+        await w.FreeAsync("open_terminal");                                                          // a row does not free a dangerous tool
+        for (var i = 0; i < 2; i++)
+        {
+            var (error, text) = await w.ToolAsync("open_terminal", new { name = "demo-web-1" });
+            Assert.True(error);
+            Assert.Contains("approval_needed", text);
+        }
         Assert.Empty(w.Engine.Execs());
         Assert.Empty(await w.HistoryAsync("terminal."));
 
-        // the four are listed, and none of them is marked destructive: the terminal is routine, its safety is the recording and the message (decision 64)
+        // the four are listed; only the opening is marked (destructiveHint comes from the danger), the others act on what a client opened
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/mcp/v1") { Content = new StringContent("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"all\":true}}", Encoding.UTF8, "application/json") };
         request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + w.Token);
         var tools = JsonDocument.Parse(await (await w.Kit.Client.SendAsync(request, Ct)).Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("result").GetProperty("tools").EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!);
         foreach (var name in new[] { "open_terminal", "terminal_send", "terminal_read", "close_terminal" })
         {
             Assert.Contains(name, tools.Keys);
-            Assert.False(tools[name].GetProperty("annotations").GetProperty("destructiveHint").GetBoolean(), name);
+            Assert.Equal(name == "open_terminal", tools[name].GetProperty("annotations").GetProperty("destructiveHint").GetBoolean());
         }
         Assert.True(tools["terminal_read"].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
         Assert.DoesNotContain("resize_terminal", tools.Keys);                                        // the screen's size is the browser's
         Assert.DoesNotContain("read_recording", tools.Keys);
+    }
+
+    [Fact]
+    public async Task A_terminal_of_one_client_is_not_found_by_another_client_of_the_same_person_and_the_same_client_gets_its_own_back()
+    {
+        await using var w = await World.StartAsync();
+        await w.FreeAsync("terminal_send", "close_terminal");
+        var mine = await w.OpenAsAiAsync("demo-web-1", "laptop");
+        var other = await w.OpenAsAiAsync("demo-web-1", "phone");
+        Assert.NotEqual(mine, other);                                                                // one each, as for a person and an AI
+        Assert.Equal(mine, await w.OpenAsAiAsync("demo-web-1", "laptop"));                            // the same client gets the same one back
+
+        // the token of this world is the client "laptop": it has its own terminal and not the other's
+        Assert.False((await w.ToolAsync("terminal_read", new { id = mine })).Error);
+        foreach (var (tool, args) in new (string, object)[] { ("terminal_read", new { id = other }), ("terminal_send", new { id = other, data = "x" }), ("close_terminal", new { id = other }) })
+        {
+            var (error, text) = await w.ToolAsync(tool, args);
+            Assert.True(error, tool);
+            Assert.Contains("not_found", text);
+        }
+        Assert.Single(w.Hub.Sessions("demo-web-1"), s => s.Id == other && !s.Ended);            // the other's is still open, untouched
+        Assert.DoesNotContain("x", w.Engine.ExecInput());
+    }
+
+    [Fact]
+    public async Task What_an_AI_reads_from_a_terminal_has_its_secrets_hidden_and_counted_and_the_person_sees_the_text_and_raw_is_the_browsers()
+    {
+        await using var w = await World.StartAsync();
+        var id = await w.OpenAsAiAsync("demo-web-1");
+        await w.FreeAsync("terminal_send");
+        await ReadToolAsync(w, id, 0, "demo$");
+        Assert.False((await w.ToolAsync("terminal_send", new { id, data = "API_TOKEN=abcdef123456\r" })).Error);
+        var seen = "";
+        var masked = 0;
+        long from = 0;
+        for (var i = 0; i < 20 && !seen.Contains("got: API_TOKEN ***", StringComparison.Ordinal); i++)
+        {
+            var (error, text) = await w.ToolAsync("terminal_read", new { id, from, wait = 2 });
+            Assert.False(error, text);
+            var read = JsonDocument.Parse(text).RootElement;
+            seen += read.GetProperty("text").GetString();
+            from = read.GetProperty("next").GetInt64();
+            masked = Math.Max(masked, read.GetProperty("masked").GetInt32());
+        }
+        Assert.Contains("got: API_TOKEN ***", seen);
+        Assert.DoesNotContain("abcdef123456", seen);
+        Assert.True(masked > 0);
+
+        // the person's page reads the same bytes as they are; a tool may not ask for the raw bytes
+        Assert.Contains("abcdef123456", (await w.BrowserAsync(HttpMethod.Get, $"/api/terminal/{id}/output?from=0")).Body.GetProperty("text").GetString());
+        var (rawError, rawText) = await w.ToolAsync("terminal_read", new { id, format = "raw" });
+        Assert.True(rawError, rawText);
     }
 
     [Fact]

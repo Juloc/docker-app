@@ -100,7 +100,16 @@ public sealed class PreviewStackText(DeployDesk desk, AdoptDesk adopt, StackStor
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(StackTextInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.BaseVersion);
-    protected override async ValueTask<Result<EditPreview>> Run(Call<StackTextInput> c) => await desk.PreviewAsync(c.In.Stack, c.In.Compose, c.In.BaseVersion, c.Caller.Via == Via.Browser, c.Ct, await VersionBuild.UnkeptAsync(adopt, stacks, exceptions, db, c, c.In.Stack, personOnly: true));
+    protected override async ValueTask<Result<EditPreview>> Run(Call<StackTextInput> c)
+    {
+        var preview = await desk.PreviewAsync(c.In.Stack, c.In.Compose, c.In.BaseVersion, c.Caller.Via == Via.Browser, c.Ct, await VersionBuild.UnkeptAsync(adopt, stacks, exceptions, db, c, c.In.Stack, personOnly: true));
+        if (!preview.Ok || c.Caller.Via == Via.Browser) return preview;
+        // an AI sees the text and the difference with the stack's secrets hidden (decision 179); the person's page shows them as they are
+        var mask = await MaskSources.ForStackAsync(stacks, db, c.In.Stack, c.In.Compose, c.Ct);
+        var text = mask.Apply(preview.Value!.Compose);
+        var lines = preview.Value.Diff.Select(d => mask.Apply(d.Text)).ToList();
+        return preview.Value with { Compose = text.Text, Diff = [.. preview.Value.Diff.Select((d, i) => d with { Text = lines[i].Text })], Masked = text.Count + lines.Sum(l => l.Count) };
+    }
 }
 
 /// <summary>The same for the form: what its fields come to as text, then the look at that text. A wrong field answers with the field's name (every wrong one at once).</summary>

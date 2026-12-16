@@ -5,12 +5,15 @@ using Base.Web.Settings;
 using DockerApp.Docker;
 using DockerApp.Machine;
 using DockerApp.Stacks;
+using DockerApp.Versions;
 
 namespace DockerApp.Terminal;
 
 // Slice 9 (decision 77): the terminal of a container. The five services that a browser's script and an AI both call (open, send, read, resize, close) are one class each and carry [ServiceEndpoint] for the script; the first, the second,
-// the third and the last are tools too. They are ROUTINE, not dangerous (decision 64: with "auto" an AI may open a terminal itself): what makes it visible is not a copy or an undo but the recording, the history and the message to the owner.
-// Who an owner is: a person in the browser, or an AI (Actor.Of). An AI reaches only the sessions it opened; a person in the browser may also watch and close an AI's.
+// the third and the last are tools too. Opening one is DANGEROUS (decision 179): a shell runs anything, so the person is asked for every terminal an AI opens (JulOS offers "only this time" and "for this chat"); the other three act only on a
+// terminal the same client opened. What stays visible besides is the recording, the history and the message to the owner.
+// Who an owner is: a person in the browser, or an AI (Actor.Of: the person's name and the client of the token). An AI reaches only the sessions its own client opened; a person in the browser may also watch and close an AI's.
+// What an AI reads from a terminal has the secrets hidden (SecretMask); the person's page and recordings show what is there.
 
 internal static class TerminalAnswers
 {
@@ -46,7 +49,7 @@ public sealed record TerminalSendIn(string Id, string Data);
 public sealed record TerminalReadIn(string Id, long From = 0, int Wait = 0, string Format = "text");
 
 /// <summary>What a read gives: the text (or, raw, the base64 bytes), the offset to ask next, whether the oldest part was already dropped, and whether and how the session ended.</summary>
-public sealed record TerminalOutputView(string? Text, string? Data, long Next, bool Lost, bool Ended, string? Reason, int? Exit);
+public sealed record TerminalOutputView(string? Text, string? Data, long Next, bool Lost, bool Ended, string? Reason, int? Exit, int? Masked = null);
 
 /// <summary>The size of the screen: rows (1 to 500) and columns (1 to 1000).</summary>
 public sealed record TerminalSizeIn(string Id, int Rows, int Cols);
@@ -59,7 +62,7 @@ public sealed record TerminalSizeIn(string Id, int Rows, int Cols);
 [ServiceEndpoint("POST", "/api/terminal/open")]
 public sealed class OpenTerminal(TerminalHub hub, SettingsStore settings) : Service<TerminalTarget, TerminalOpened>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
 
     protected override Error? Validate(TerminalTarget input) => EngineNames.IsPlain(input.Name) ? null : Error.NotFound();
 
@@ -90,7 +93,7 @@ public sealed class TerminalSend(TerminalHub hub) : Service<TerminalSendIn, None
 /// </summary>
 [Tool(Main = true)]
 [ServiceEndpoint("GET", "/api/terminal/{id}/output")]
-public sealed class TerminalRead(TerminalHub hub) : Service<TerminalReadIn, TerminalOutputView>
+public sealed class TerminalRead(TerminalHub hub, StackStore stacks) : Service<TerminalReadIn, TerminalOutputView>
 {
     public const int TextMax = 32 * 1024;
 
@@ -101,11 +104,15 @@ public sealed class TerminalRead(TerminalHub hub) : Service<TerminalReadIn, Term
 
     protected override async ValueTask<Result<TerminalOutputView>> Run(Call<TerminalReadIn> c)
     {
+        if (c.In.Format == "raw" && c.Caller.Via != Via.Browser) return Error.Invalid("invalid", "The bytes as they are are for the browser; ask for text.");   // an AI reads text, which has its secrets hidden
         var read = await hub.ReadAsync(c.In.Id, Actor.Of(c.Caller), c.Caller.Via == Via.Browser, c.In.From, TimeSpan.FromSeconds(c.In.Wait), c.In.Format == "raw" ? int.MaxValue : TextMax, c.Ct);
         if (read is null) return Error.NotFound();
-        return c.In.Format == "raw"
-            ? new TerminalOutputView(null, Convert.ToBase64String(read.Bytes), read.Next, read.Lost, read.Ended, read.Reason, read.Exit)
-            : new TerminalOutputView(TerminalRules.Plain(Encoding.UTF8.GetString(read.Bytes)), null, read.Next, read.Lost, read.Ended, read.Reason, read.Exit);
+        if (c.In.Format == "raw") return new TerminalOutputView(null, Convert.ToBase64String(read.Bytes), read.Next, read.Lost, read.Ended, read.Reason, read.Exit);
+        var text = TerminalRules.Plain(Encoding.UTF8.GetString(read.Bytes));
+        if (c.Caller.Via == Via.Browser) return new TerminalOutputView(text, null, read.Next, read.Lost, read.Ended, read.Reason, read.Exit);
+        var mask = await MaskSources.ForStackAsync(stacks, c.Sql, hub.StackOf(c.In.Id), c.Ct);       // an AI's read: the stack's secrets are hidden (decision 179)
+        var shown = mask.Apply(text);
+        return new TerminalOutputView(shown.Text, null, read.Next, read.Lost, read.Ended, read.Reason, read.Exit, shown.Count);
     }
 }
 

@@ -21,7 +21,11 @@ public sealed class TerminalHub(DockerAccess docker, TerminalStore store, Npgsql
     private readonly ConcurrentDictionary<string, TerminalSession> _sessions = new();
     private readonly SemaphoreSlim _opening = new(1, 1);
 
-    private static bool Same(Actor a, Actor b) => a.Kind == b.Kind && a.Id == b.Id;
+    // an AI is the same owner only with the same client of the same token: another client of the same person has its own terminals (it gets not_found for these)
+    private static bool Same(Actor a, Actor b) => a.Kind == b.Kind && a.Id == b.Id && (a.Kind != "ai" || a.Chat == b.Chat);
+
+    /// <summary>The stack of the container a session runs in (null when it has none or there is no such session); for the hiding of secrets in what a tool reads.</summary>
+    public string? StackOf(string id) => Find(id)?.Stack;
 
     // ---- what is there
 

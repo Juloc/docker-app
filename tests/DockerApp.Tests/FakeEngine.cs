@@ -146,6 +146,9 @@ internal sealed class FakeEngine : IAsyncDisposable
     /// <summary>Text added to every line of a log, so a few lines are over the byte cap.</summary>
     public string LogPad { get; set; } = "";
 
+    /// <summary>A line that the log of every container ends with (before the error line), to see what a tool does with a secret in a log.</summary>
+    public string? LogExtra { get; set; }
+
     /// <summary>A container with a terminal sends plain text instead of frames.</summary>
     public bool PlainLogs { get; set; }
 
@@ -600,7 +603,7 @@ internal sealed class FakeEngine : IAsyncDisposable
                     case "stats": await Json(c, Stats(box)); return;
                     case "logs":
                         var tail = int.TryParse(query["tail"], out var t) ? t : 100;
-                        var lines = Enumerable.Range(1, LogLines).Select(i => (1, $"2026-12-03T10:00:{i % 60:00}.000000000Z ready <b>now</b> {i}{LogPad}\n")).Append((2, "2026-12-03T10:01:00.000000000Z \u001b[31ma warning\u001b[0m\u0007\n")).ToList();
+                        var lines = Enumerable.Range(1, LogLines).Select(i => (1, $"2026-12-03T10:00:{i % 60:00}.000000000Z ready <b>now</b> {i}{LogPad}\n")).Append((2, "2026-12-03T10:01:00.000000000Z \u001b[31ma warning\u001b[0m\u0007\n")).Concat(LogExtra is null ? [] : [(1, "2026-12-03T10:01:30.000000000Z " + LogExtra + "\n")]).ToList();
                         lines = tail == 0 ? [] : [.. lines.TakeLast(tail)];
                         c.Response.ContentType = "application/vnd.docker.multiplexed-stream";
                         await c.Response.Body.WriteAsync(Log(lines));
