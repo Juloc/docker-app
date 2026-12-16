@@ -55,6 +55,10 @@ public static partial class BackupRules
             ? (new DateTimeOffset(t, TimeSpan.Zero), m.Groups[3].Value) : null;
     }
 
+    /// <summary>The names of sets, the oldest first (by the time in the name); names that are not sets are left out.</summary>
+    public static IEnumerable<string> OldestFirst(IEnumerable<string> names) =>
+        names.Select(n => (n, p: ParseSet(n))).Where(x => x.p is not null).OrderBy(x => x.p!.Value.Time).ThenBy(x => x.n, StringComparer.Ordinal).Select(x => x.n);
+
     public static BackupSet AsRetentionSet(string name) => ParseSet(name) is { } p ? new BackupSet(name, p.Time, BackupKind.Daily) : throw new ArgumentException("Not a set name.", nameof(name));
 
     /// <summary>The name of an encrypted file on the target: a number (so two names never meet), what it is and a cleaned part of the name, always a plain name a folder target accepts.</summary>

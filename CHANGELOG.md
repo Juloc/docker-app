@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The machine backup keeps the disk safe: a set starts only when the disk stays at most 85 % full, older sets make way first, a folder on this machine keeps the newest 3, stopped stacks are not copied, and a refused set tells the owner.
 - The backup before an update reaches a database server that lets in only its own system user, and a failed dump says why in the job.
 - The backup point before an update finds the shared database's container by the host of its connection (name, service or network alias), wherever its stack is; a failed point is logged as a warning.
 - base 2.0.1-dev.46

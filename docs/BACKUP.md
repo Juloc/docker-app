@@ -77,3 +77,4 @@ Things to know about a set:
 - `This recovery key does not open this set`: you have another key than the one that wrapped this set, or the set was made before any recovery key existed (it has no `key.wrapped` and cannot be opened on a machine that lost the backup key). Try the next older or newer set.
 - `The fingerprint does not fit`: that file changed on the target; use another set. The weekly test restore on `/backup` is there to find this early.
 - A dump that will not restore into a server of an older major version: restore it into the major version named in its header (`pg_restore --list <dump>` shows it, the line "Dumped from database version").
+- A stack that was stopped when the set was made is not in it (its volumes are listed under `skipped` in the manifest, reason `stack_stopped`): take its volumes from an older set or from the stack's own copies, or start it fresh.

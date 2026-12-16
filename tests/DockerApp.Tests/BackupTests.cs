@@ -1,3 +1,4 @@
+using DockerApp.Copies;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -59,7 +60,7 @@ public class BackupTests
         public string Newest() => Sets().Last();
     }
 
-    private static async Task<Rig> StartAsync()
+    private static async Task<Rig> StartAsync(Action<IDictionary<string, string?>>? config = null)
     {
         var engine = new FakeEngine();
         var compose = new FakeCompose(engine);
@@ -74,6 +75,10 @@ public class BackupTests
             b.Configuration["BASE_DATA"] = data;
             b.Configuration["DOCKER_BACKUP_DIR"] = backup;
             b.Configuration["DOCKER_BACKUP_HOST_DIR"] = backup;
+            b.Configuration["DOCKER_BACKUP_MAX_PERCENT"] = "95";               // the disk of a test machine may be fuller than a real one should be
+            var more = new Dictionary<string, string?>();
+            config?.Invoke(more);
+            foreach (var (k, v) in more) b.Configuration[k] = v;
         });
         var rig = new Rig { Kit = kit, Engine = engine, Compose = compose, Backup = backup, Data = data, Target = Path.Combine(backup, "machine") };
         // one kept stack with a secret in its env
@@ -609,5 +614,56 @@ public class BackupTests
             Assert.Empty(Directory.GetFileSystemEntries(outFolder));                          // not even a partial file
         }
         finally { Directory.Delete(outFolder, true); }
+    }
+
+    private static string RecentSet(int daysAgo) => BackupRules.SetName(DateTimeOffset.UtcNow.AddDays(-daysAgo), "daily");
+
+    private static void FakeSet(Rig rig, string name) { Directory.CreateDirectory(rig.SetDir(name)); File.WriteAllText(Path.Combine(rig.SetDir(name), "manifest.enc"), "x"); }
+
+    [Fact]
+    public async Task A_stopped_stack_is_not_copied_and_is_named_as_not_backed_up()
+    {
+        await using var rig = await StartAsync();
+        rig.Engine.AddVolume("idle_models", "idle", "models");                 // a stack with no running container (models that can be fetched again)
+        var outcome = await rig.Desk.RunAsync("manual");
+        Assert.True(outcome.Ok, outcome.Code + " " + outcome.Step);
+        var manifest = BackupRules.ReadManifest(await DecryptAsync(rig, outcome.Set!, "manifest.enc"))!;
+        Assert.DoesNotContain(manifest.Files, f => f.Part == "idle_models");
+        Assert.Contains(manifest.Skipped!, s => s.Item == "idle_models" && s.Reason == "stack_stopped");
+    }
+
+    [Fact]
+    public async Task A_folder_on_this_machine_keeps_only_the_newest_sets_even_inside_the_days()
+    {
+        await using var rig = await StartAsync(c => c["DOCKER_BACKUP_KEEP"] = "2");
+        foreach (var d in new[] { 4, 3, 2, 1 }) FakeSet(rig, RecentSet(d));
+        var outcome = await rig.Desk.RunAsync("daily");
+        Assert.True(outcome.Ok, outcome.Code + " " + outcome.Step);
+        Assert.Equal([RecentSet(1), outcome.Set!], rig.Sets().Order(StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public async Task Without_room_the_oldest_sets_go_first_the_newest_stays_the_run_is_refused_and_the_owner_is_told()
+    {
+        await using var rig = await StartAsync(c => c["DOCKER_BACKUP_MAX_PERCENT"] = "1");     // no real disk is this empty
+        foreach (var d in new[] { 3, 2, 1 }) FakeSet(rig, RecentSet(d));
+        var outcome = await rig.Desk.RunAsync("daily");
+        Assert.False(outcome.Ok);
+        Assert.Equal("backup_space", outcome.Code);
+        Assert.Equal([RecentSet(1)], rig.Sets());                                                // the older ones made way, the newest good one stays, no half set
+        var tmp = Path.Combine(rig.Backup, BackupDesk.TempFolder);
+        Assert.True(!Directory.Exists(tmp) || !Directory.EnumerateFileSystemEntries(tmp).Any());     // no plain file stays
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_no_room'"));
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_failed'"));
+    }
+
+    [Fact]
+    public void The_room_rule_counts_what_is_used_plus_what_comes_against_the_limit()
+    {
+        var disk = new BackupSpace("/backup", 100, 30);                       // 70 % used
+        Assert.True(BackupDesk.Fits(disk, 15, 85));
+        Assert.False(BackupDesk.Fits(disk, 16, 85));
+        Assert.False(BackupDesk.Fits(BackupSpace.None, 0, 85));              // no folder: never
+        Assert.Equal(["set-20261201-033000-daily", "set-20261202-033000-daily"], BackupRules.OldestFirst(["set-20261202-033000-daily", "junk", "set-20261201-033000-daily"]));
     }
 }

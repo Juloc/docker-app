@@ -28,11 +28,22 @@ public sealed record RunOutcome(string Code, string? Set = null, long? Job = nul
 /// The manifest is written last, so a set without it is incomplete and is removed at the next run. Retention (<see cref="BackupRetention"/>) runs on every target after a good set only. One run at a time. The steps are shown by the base's JobRuns.
 /// </summary>
 public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCopies copies, PointDesk points, SharedDb shared, BackupKeys keys, BackupStore store, BackupTemp temps, JobRuns runs, HubMessages messages, EventMessages texts,
-    NpgsqlDataSource db, JobHistory history, TimeProvider time, IHostApplicationLifetime lifetime, ILogger<BackupDesk> log)
+    NpgsqlDataSource db, JobHistory history, TimeProvider time, IHostApplicationLifetime lifetime, ILogger<BackupDesk> log, IConfiguration configuration)
 {
     public const string TempFolder = ".machine-tmp", JobKind = "machine-backup";
 
     public static readonly JobStepDef[] Steps = [new("dumps", 3), new("volumes", 6), new("stacks", 1), new("write", 1), new("retention", 1)];
+
+    /// <summary>The fullest the disk of the backup folder may be after a step of the backup (percent); <c>DOCKER_BACKUP_MAX_PERCENT</c> may set it lower or higher (1 to 95).</summary>
+    public int MaxPercent => int.TryParse(configuration["DOCKER_BACKUP_MAX_PERCENT"], out var p) && p is >= 1 and <= 95 ? p : 85;
+
+    /// <summary>How many sets a folder on this machine keeps at most (<c>DOCKER_BACKUP_KEEP</c>, 1 to 30, default 3): the disk of the machine is not a place for a month of full sets.</summary>
+    public int KeepLocal => int.TryParse(configuration["DOCKER_BACKUP_KEEP"], out var k) && k is >= 1 and <= 30 ? k : 3;
+
+    /// <summary>Whether <paramref name="extra"/> more bytes on the disk of the backup folder leave it at or below <see cref="MaxPercent"/>.</summary>
+    public static bool Fits(BackupSpace space, long extra, int maxPercent) => space.Total > 0 && 100.0 * (space.Total - space.Free + Math.Max(0, extra)) / space.Total <= maxPercent;
+
+    private bool Fits(long extra) => Fits(copies.Space(), extra, MaxPercent);
 
     private readonly SemaphoreSlim _one = new(1, 1);
     private Task? _running;
@@ -77,6 +88,9 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         /// <summary>The manifest is written on at least one target: the set is good, whatever comes after (a stop, a fault in the retention).</summary>
         public bool Complete => Targets.Any(t => t.HasManifest && !t.Failed);
         public long Bytes { get; set; }
+
+        /// <summary>What the set was estimated to need on the disk before it began (the plain sizes).</summary>
+        public long Estimate { get; set; }
         public int Number { get; set; }
         public long Job { get; set; }
         public string Step { get; set; } = "dumps";
@@ -197,7 +211,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             if (!ok && code != "cancelled")
             {
                 await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);
-                await messages.QueueAsync(tx, texts.BackupFailed(set), CancellationToken.None);
+                await messages.QueueAsync(tx, code == "backup_space" ? texts.BackupNoRoom(set) : texts.BackupFailed(set), CancellationToken.None);
                 await tx.CommitAsync(CancellationToken.None);
             }
         }
@@ -264,6 +278,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
                 sha = Convert.ToHexStringLower(await SHA256.HashDataAsync(plain, ct));
             }
             if (size == 0 && !mayBeEmpty) throw new StepFailed(cx.Step, "empty");
+            if (!Fits(2 * size)) throw new StepFailed(cx.Step, "backup_space");                   // the encrypted file and its copy on the target must fit
             await using (var plain = new FileStream(plainPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true))
             await using (var output = CreatePrivate(enc))
                 await EncryptedStream.EncryptAsync(plain, output, cx.Key, ct);
@@ -374,7 +389,16 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             claimed.UnionWith(volumes);
             projects.Add(new Project(group.Key, [], new PointPlan([], null, null, [], 0), volumes));
         }
-        projects = [.. projects.OrderBy(p => p.Name, StringComparer.Ordinal)];
+        // a stack with no running container is not backed up (decision 188, addendum): its data does not change while it is stopped, and big stopped stacks (models that can be fetched again) would fill the disk; named, never silent
+        var stopped = projects.Where(p => p.Name != BackupRules.LooseStack && !p.Containers.Any(c => c.Running) && p.Volumes.Count > 0).ToList();
+        foreach (var p in stopped) foreach (var v in p.Volumes) cx.Skipped.Add(new SkippedItem(v, "stack_stopped"));
+        projects = [.. projects.Select(p => stopped.Contains(p) ? p with { Volumes = [] } : p).OrderBy(p => p.Name, StringComparer.Ordinal)];
+
+        // room first: the plain size of what is copied (dumps are smaller than their data), and the biggest piece twice for the plain and the encrypted file of one step
+        var sizes = storage.Value!.Volumes.GroupBy(v => v.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => Math.Max(0, g.First().Size), StringComparer.Ordinal);
+        var pieces = projects.SelectMany(p => p.Volumes.Concat(p.Plan.Databases.Select(d => d.DataVolume).OfType<string>())).Distinct(StringComparer.Ordinal).Select(v => sizes.GetValueOrDefault(v)).ToList();
+        cx.Estimate = pieces.Sum() + (pieces.Count == 0 ? 0 : pieces.Max());
+        await MakeRoomAsync(cx, cx.Estimate, ct);
 
         var dumps = projects.Sum(p => p.Plan.Databases.Count(d => !(d.Container == sharedContainer))) + (sharedContainer is null ? 0 : 1);
         var done = 0;
@@ -395,6 +419,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             foreach (var volume in p.Volumes)
             {
                 // tar's exit 1 ("a file changed as we read it") is a warning of that volume: the archive is kept and marked; any other failure fails the set
+                if (!Fits(2 * sizes.GetValueOrDefault(volume))) throw new StepFailed("volumes", "backup_space");      // the archive and its encrypted copy must fit
                 var made = await copies.BackupAsync(volume, Guid.NewGuid(), ct, TempFolder + "/" + Path.GetFileName(cx.Temp), tolerateChange: true);
                 if (!made.Ok || made.Path is null) throw new StepFailed("volumes", "volume_failed");
                 TryDelete(made.Path + ".sha256");
@@ -438,6 +463,26 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         finally { TryDelete(plain); TryDelete(enc); }
     }
 
+    /// <summary>
+    /// Before the first dump: when the estimate does not fit under <see cref="MaxPercent"/>, the oldest sets in a folder on this machine are removed first, but never the newest one
+    /// (a fresh set that then fails must not leave nothing). When it still does not fit, the run is refused with <c>backup_space</c> and the owner gets a notice.
+    /// </summary>
+    private async Task MakeRoomAsync(Ctx cx, long estimate, CancellationToken ct)
+    {
+        if (Fits(estimate)) return;
+        foreach (var t in cx.Targets.Where(t => !t.Failed && t.Target is FolderMachineTarget))
+        {
+            var older = BackupRules.OldestFirst(await t.Target.ListSetsAsync(ct)).Where(s => s != cx.Set).ToList();
+            foreach (var name in older.Take(Math.Max(0, older.Count - 1)))
+            {
+                if (Fits(estimate)) break;
+                await t.Target.DeleteSetAsync(name, ct);
+                log.LogInformation("An older set was removed to make room for the new one");
+            }
+        }
+        if (!Fits(estimate)) throw new StepFailed("dumps", "backup_space");
+    }
+
     /// <summary>Only after a good set, on every target that took it: the sets <see cref="BackupRetention"/> does not keep are removed. A stop or a fault here (of any kind) never makes the good set a bad one.</summary>
     private async Task RetentionAsync(Ctx cx, CancellationToken ct)
     {
@@ -446,7 +491,10 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             try
             {
                 var sets = (await t.Target.ListSetsAsync(ct)).Select(BackupRules.AsRetentionSet).ToList();
-                foreach (var name in BackupRetention.ToDelete(sets, time.GetUtcNow())) await t.Target.DeleteSetAsync(name, ct);
+                var drop = BackupRetention.ToDelete(sets, time.GetUtcNow()).ToHashSet(StringComparer.Ordinal);
+                if (t.Target is FolderMachineTarget)                    // a folder on this machine keeps at most KeepLocal sets, the newest
+                    drop.UnionWith(BackupRules.OldestFirst(sets.Select(s => s.Name)).Reverse().Skip(KeepLocal));
+                foreach (var name in drop) await t.Target.DeleteSetAsync(name, ct);
             }
             catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException)) { log.LogWarning("The retention of a target could not be done (the set stays good): {Kind}", e.GetType().Name); }       // a stop or any fault: the set is good, only the old ones stay
         }
