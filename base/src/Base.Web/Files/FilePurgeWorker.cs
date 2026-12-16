@@ -10,7 +10,7 @@ namespace Base.Web.Files;
 /// (an upload that stopped between the move and the row, a person who was deleted: their rows went with them) once they are a day old; it removes the temporary files an upload left (older than six hours); and it forgets links that ran out a month ago.
 /// <see cref="RunOnceAsync"/> is public so a test runs one round. A fault is logged and the next round tries again; nothing here is ever fatal.
 /// </summary>
-public sealed class FilePurgeWorker(NpgsqlDataSource db, FileDisk disk, IEnumerable<IFileObserver> observers, TimeProvider clock, ILogger<FilePurgeWorker> log) : BackgroundService
+public sealed class FilePurgeWorker(NpgsqlDataSource db, FileDisk disk, IEnumerable<IFileObserver> observers, TimeProvider clock, ILogger<FilePurgeWorker> log, ErrorBuffer? errors = null) : BackgroundService
 {
     private const int Batch = 200;
 
@@ -74,7 +74,7 @@ public sealed class FilePurgeWorker(NpgsqlDataSource db, FileDisk disk, IEnumera
             do
             {
                 try { await RunOnceAsync(stoppingToken); }
-                catch (Exception e) when (!stoppingToken.IsCancellationRequested) { log.LogWarning(e, "The upkeep of the files failed; it is tried again in an hour."); }
+                catch (Exception e) when (!stoppingToken.IsCancellationRequested) { log.LogWarning(e, "The upkeep of the files failed; it is tried again in an hour."); errors?.Worker(nameof(FilePurgeWorker), e); }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }

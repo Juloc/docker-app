@@ -161,7 +161,7 @@ internal sealed class PlatformDocs(BaseAppOptions options, AppInfo info, Platfor
 
     /// <summary>What the app takes: the rights it asks the hub for (the built-in ones it uses and its own), and what it names itself.</summary>
     public IEnumerable<string> Consumes() =>
-        (options.BaseApp.HasFlag(BasePageSet.Ai) ? ["ai"] : Enumerable.Empty<string>()).Concat(options.SendsHubMessages ? ["notify"] : []).Concat(options.HubScopes).Concat(Platform.Consumes).Distinct(StringComparer.Ordinal);
+        (options.BaseApp.HasFlag(BasePageSet.Ai) ? ["ai"] : Enumerable.Empty<string>()).Concat(options.SendsHubMessages ? ["notify"] : []).Concat(options.ErrorReports ? [AskRules.ReportScope] : []).Concat(options.HubScopes).Concat(Platform.Consumes).Distinct(StringComparer.Ordinal);
 
     private static string TextOr(TextSet set, string key) => set.TryGet(key, out var v) ? Encoding.UTF8.GetString(v) : key;
 }

@@ -23,12 +23,15 @@ public sealed record AskView(IReadOnlyList<ConnectionRow> Connections);
 internal static class AskRules
 {
     /// <summary>The rights the hub (JulOS) knows and a person may ask for from this app.</summary>
-    public static readonly string[] HubScopes = ["ai", "signin", ConnectScope.NotifyKey];
+    public static readonly string[] HubScopes = ["ai", "signin", ConnectScope.NotifyKey, ReportScope];
+
+    /// <summary>The right to send the app's error reports to the hub (decision 784): asked for with the connect of every app whose <see cref="BaseAppOptions.ErrorReports"/> is on, with no tick.</summary>
+    public const string ReportScope = "report";
 
     public const int MaxScopes = 10;
 
     /// <summary>The rights a person may ask the hub for in this app (decision 416): the built-in ones and the app's declared <see cref="BaseAppOptions.HubScopes"/>.</summary>
-    public static IEnumerable<string> HubAllowed(BaseAppOptions options) => HubScopes.Concat(options.HubScopes);
+    public static IEnumerable<string> HubAllowed(BaseAppOptions options) => HubScopes.Where(s => s != ReportScope || options.ErrorReports).Concat(options.HubScopes);
 
     /// <summary>The declared extra rights of the hub: each a scope name, none of the built-in ones, no duplicate, all together at most <see cref="MaxScopes"/>. A wrong list stops the start.</summary>
     public static void CheckHubScopes(BaseAppOptions options)
@@ -56,6 +59,10 @@ internal static class AskRules
     /// <summary>Whether this app holds the key of the hub that its connection <paramref name="row"/> stored: the row names the hub's origin and the SHA-256 of the key, and the hub settings still hold exactly that key for that address (not one typed by hand since).</summary>
     public static bool HoldsHubKey(ConnectionRow? row, HubConnection hub, string granter) =>
         row is { KeyHash: not null } && row.Origin == granter && hub.Url == row.BaseUrl && hub.Key is not null && ConnectRules.Hash(hub.Key) == row.KeyHash;
+
+    /// <summary>Whether this app holds the right <paramref name="scope"/> at the hub: the connection <paramref name="row"/> carries it and the hub's key in the settings is the very one this connect stored (<see cref="HoldsHubKey"/>).</summary>
+    public static bool HoldsHubScope(ConnectionRow? row, HubConnection hub, string scope) =>
+        row is not null && hub.Complete && row.Scopes.Contains(scope, StringComparer.Ordinal) && HoldsHubKey(row, hub, row.Origin);
 
     /// <summary>Whether this app holds the AI's own key that its connection <paramref name="row"/> stored (address and SHA-256 of the key), still as the connect made it.</summary>
     public static bool HoldsAiKey(ConnectionRow? row, HubConnection own) =>
@@ -91,6 +98,8 @@ public sealed class BeginConnectAsk(AppConnectionStore store, AppInfo info, AppR
 {
     public override ServiceInfo Info => new(Op.Write, BasePermissions.Settings, Area.Admin) { StepUp = "connect.ask" };
 
+    private const string ReportScopeName = AskRules.ReportScope;
+
     /// <summary>The path the granter sends the person back to: fixed for the app, so a granter that remembers a return address (CONTRACT-03) never sees it change.</summary>
     public const string ReturnPath = "/connect/back";
 
@@ -103,7 +112,7 @@ public sealed class BeginConnectAsk(AppConnectionStore store, AppInfo info, AppR
         {
             // the hub's rights are the built-in ones and the app's declared HubScopes (decision 416): ONE connection to the hub carries them all
             var allowed = AskRules.HubAllowed(options).ToArray();
-            if (input.Scopes.Length == 0 || !input.Scopes.All(s => allowed.Contains(s, StringComparer.Ordinal))) return ConnectionRules.Wrong("want_signin", "linkto.want", "Ask for at least one right: AI or sign-in.");
+            if (!input.Scopes.Any(s => s != ReportScopeName) || !input.Scopes.All(s => allowed.Contains(s, StringComparer.Ordinal))) return ConnectionRules.Wrong("want_signin", "linkto.want", "Ask for at least one right: AI or sign-in.");
             // messages (decision 404): only an app that sends them asks for the right, and the hub writes only to people who sign in through it, so the two are asked for together
             if (input.Scopes.Contains(ConnectScope.NotifyKey, StringComparer.Ordinal))
             {
@@ -133,11 +142,13 @@ public sealed class BeginConnectAsk(AppConnectionStore store, AppInfo info, AppR
 
         var state = ConnectRules.NewState();
         var verifier = ConnectRules.NewVerifier();
-        await store.AddAskAsync(c.Tx, c.UserId, c.Caller.SessionId, ConnectRules.Hash(state), verifier, granter, c.In.Kind, c.In.Scopes, ret, c.Ct);
+        // the right to report errors (decision 784) goes with every connect to the hub of an app that reports: no tick, the app's own switch BaseAppOptions.ErrorReports decides
+        string[] scopes = c.In.Kind == ConnectionKind.Hub && options.ErrorReports ? [.. c.In.Scopes.Append(ReportScopeName).Distinct(StringComparer.Ordinal)] : c.In.Scopes;
+        await store.AddAskAsync(c.Tx, c.UserId, c.Caller.SessionId, ConnectRules.Hash(state), verifier, granter, c.In.Kind, scopes, ret, c.Ct);
 
         var fields = new List<(string, string?)>
         {
-            ("app", ConnectRules.NameProblem(info.Name) is null ? info.Name.Trim() : null), ("return", ret), ("want", string.Join(",", c.In.Scopes)), ("state", state),
+            ("app", ConnectRules.NameProblem(info.Name) is null ? info.Name.Trim() : null), ("return", ret), ("want", string.Join(",", scopes)), ("state", state),
             ("code_challenge", ConnectRules.S256(verifier)), ("code_challenge_method", "S256"),
             ("client_id", ConnectRules.ClientIdOk(info.Id) ? info.Id : null),          // the id this app has at the hub: the granter keeps it, and the hub's statements for tool calls name it (azp)
         };
@@ -149,7 +160,7 @@ public sealed class BeginConnectAsk(AppConnectionStore store, AppInfo info, AppR
             fields.Add(("signin_backchannel_logout", own + HubPaths.BackChannelLogout));
             fields.Add(("signin_roles", string.Join(",", roles.All.Select(r => r.Key))));
         }
-        await audit.AddAsync(c.Tx, c.Caller.Name, "connect.link.start", c.Client.Address, $"{c.In.Kind} {granter} want={string.Join(",", c.In.Scopes)}", c.Ct);
+        await audit.AddAsync(c.Tx, c.Caller.Name, "connect.link.start", c.Client.Address, $"{c.In.Kind} {granter} want={string.Join(",", scopes)}", c.Ct);
         return new ConnectStarted(ConnectRules.WithQuery(granter + "/connect", [.. fields]));
     }
 }

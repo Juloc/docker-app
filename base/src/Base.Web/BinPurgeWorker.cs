@@ -8,7 +8,7 @@ namespace Base.Web;
 
 /// <summary>The housekeeping of the bins (decision 484): once an hour it removes the rows older than <see cref="Bin.Keep"/> from the tables an app named with <see cref="BinPurgeExtensions.AddBinPurge"/>. <see cref="RunOnceAsync"/> is public so a test runs one round; a fault is logged and the next round tries again, also a timeout (a <see cref="TaskCanceledException"/> while the server is not stopping).</summary>
 /// <param name="every">The time between two rounds (an hour; a test shortens it).</param>
-public sealed class BinPurgeWorker(NpgsqlDataSource db, TimeProvider clock, BinTables tables, ILogger<BinPurgeWorker> log, TimeSpan? every = null) : BackgroundService
+public sealed class BinPurgeWorker(NpgsqlDataSource db, TimeProvider clock, BinTables tables, ILogger<BinPurgeWorker> log, TimeSpan? every = null, ErrorBuffer? errors = null) : BackgroundService
 {
     /// <summary>One round: how many rows were removed.</summary>
     public async Task<int> RunOnceAsync(CancellationToken ct)
@@ -26,7 +26,7 @@ public sealed class BinPurgeWorker(NpgsqlDataSource db, TimeProvider clock, BinT
             do
             {
                 try { await RunOnceAsync(stoppingToken); }
-                catch (Exception e) when (!stoppingToken.IsCancellationRequested) { log.LogWarning(e, "The housekeeping of the bin failed; it is tried again in an hour."); }
+                catch (Exception e) when (!stoppingToken.IsCancellationRequested) { log.LogWarning(e, "The housekeeping of the bin failed; it is tried again in an hour."); errors?.Worker(nameof(BinPurgeWorker), e); }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }

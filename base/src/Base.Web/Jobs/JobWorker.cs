@@ -25,11 +25,12 @@ public sealed class JobWorker : BackgroundService
     private readonly string[] _kinds;
     private readonly TimeProvider _clock;
     private readonly ILogger<JobWorker> _log;
+    private readonly ErrorBuffer? _errors;
     private DateTimeOffset _purgedAt = DateTimeOffset.MinValue;
 
-    public JobWorker(NpgsqlDataSource db, IEnumerable<IJobHandler> handlers, TimeProvider clock, ILogger<JobWorker> log)
+    public JobWorker(NpgsqlDataSource db, IEnumerable<IJobHandler> handlers, TimeProvider clock, ILogger<JobWorker> log, ErrorBuffer? errors = null)
     {
-        (_db, _clock, _log) = (db, clock, log);
+        (_db, _clock, _log, _errors) = (db, clock, log, errors);
         _handlers = [];
         foreach (var handler in handlers)
             if (!_handlers.TryAdd(handler.Kind, handler)) throw new ArgumentException($"Two handlers work the job kind '{handler.Kind}'.", nameof(handlers));
@@ -66,6 +67,7 @@ public sealed class JobWorker : BackgroundService
         catch (Exception e)
         {
             var now = _clock.GetUtcNow();
+            _errors?.Worker(nameof(JobWorker), e);        // a job that went wrong is a worker's exception: the handler's own frames tell which (decision 784)
             var failed = job.Tries >= handler.MaxTries;
             var next = now + Backoff(job.Tries);
             await _db.ExecAsync(JobStore.FailSql, CancellationToken.None, job.Id, job.Tries, failed, next, ErrorText(e, run.IsCancellationRequested), now);
@@ -129,7 +131,7 @@ public sealed class JobWorker : BackgroundService
                     }
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
-                catch (Exception e) { _log.LogWarning(e, "The job queue could not be read or written; it is tried again."); }
+                catch (Exception e) { _log.LogWarning(e, "The job queue could not be read or written; it is tried again."); _errors?.Worker(nameof(JobWorker), e); }
                 if (!ran) await Task.Delay(Period, stoppingToken);
             }
         }

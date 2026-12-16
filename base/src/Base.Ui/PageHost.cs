@@ -100,7 +100,7 @@ public static class PageHost
         foreach (var type in pageTypes)
         {
             var info = type.GetCustomAttribute<PageAttribute>() ?? throw new InvalidOperationException($"The page {type.Name} has no [Page(route, permission)].");
-            var runner = new PageRunner(ActivatorUtilities.CreateFactory(type, Type.EmptyTypes), OwnFiles(assets, type), info, type.GetCustomAttribute<BudgetAttribute>() ?? new BudgetAttribute { IsDefault = true }, assets, texts, app, log, shell, errors);
+            var runner = new PageRunner(ActivatorUtilities.CreateFactory(type, Type.EmptyTypes), OwnFiles(assets, type), info, type.GetCustomAttribute<BudgetAttribute>() ?? new BudgetAttribute { IsDefault = true }, assets, texts, app, log, shell, errors, setup: sp.GetService<IShellSetup>());
             if (!info.PostOnly) endpoints.MapGet(info.Route, runner.GetAsync).ExcludeFromDescription();
             // a page takes a post only when it overrides Post: any other page answers 405 to it
             if (type.GetMethod(nameof(Page.Post))!.DeclaringType != typeof(Page)) endpoints.MapPost(info.Route, runner.PostAsync).ExcludeFromDescription();
@@ -172,7 +172,7 @@ public static class PageHost
 /// The steps of one request for one page. Made once per page at start; holds nothing of a request. This is the one place where a page is guarded
 /// (SEC-03): the session, the permission and, for a changing request, the origin and the form token (SEC-04).
 /// </summary>
-internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttribute info, BudgetAttribute budget, Assets assets, TextCatalog texts, AppId app, ILogger log, ShellInfo? shell, ErrorPages errors, bool isPart = false, bool isWidget = false)
+internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttribute info, BudgetAttribute budget, Assets assets, TextCatalog texts, AppId app, ILogger log, ShellInfo? shell, ErrorPages errors, bool isPart = false, bool isWidget = false, IShellSetup? setup = null)
 {
     /// <summary>The body of a posted page at most (SEC-04), unless the page declares its own limit: a form is small; a larger body is refused while it is read.</summary>
     private int MaxPostBytes => info.MaxBody;
@@ -262,6 +262,13 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         {
             ctx.Response.Headers.Append("Vary", "Sec-Fetch-Dest");
             SeeOther(ctx, scope, toDesk, t0, t1);
+            return;
+        }
+
+        // the guided setup (decision 792): an administrator who opens the home of an app with steps for the first time is led into it, once
+        if (setup is not null && caller is not null && !isPart && !info.IsPublic && ctx.Request.Path == "/" && IsRealVisit(ctx.Request) && await setup.FirstVisitAsync(scope, caller, ct) is { } first)
+        {
+            SeeOther(ctx, scope, first, t0, t1);
             return;
         }
 
@@ -513,6 +520,10 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         page.Define(body);
         if (page.Really is { } really) body.Children.Add(really);          // the question of a critical step stands over the page (decision 762)
         if (body.DesktopFrame is { } desktop) DesktopAnswer(ctx, scope, desktop);
+        // the banner of the guided setup (decision 792) is asked before the writer exists: only the frame of a signed-in person, never a window of the desk or a part
+        IComponent? banner = null;
+        if (setup is not null && !isPart && caller is not null && shell is not null && !body.IsBare && !body.IsDoor && body.DesktopFrame is null && !InDeskWindow(ctx) && !ctx.Request.Headers.ContainsKey(DialogHeader) && !ctx.Request.Headers.ContainsKey(ProbeHeader))
+            banner = await setup.BannerAsync(scope, caller, ctx.Request.Path.ToString(), RequestChecks.LocalOrNull(ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent()) ?? "/", ctx.RequestAborted);
         using var content = new PooledBuffer(16 * 1024);
         using var head = new PooledBuffer(2048);
         var uses = new PageUses();
@@ -562,6 +573,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.TitleKey, body.TitleText, body.Badges, body.TopSlot, headItems, inDesk: inDesk, place: body.NamedPlace, bars: bars, toolbar: toolbar);
             if (ctx.Request.Query.ContainsKey(DeskPlaces.NoDesk)) b.Use("kit.js");     // kit.js takes ?nodesk=1 out of the address (decision 509); a plain page loads it only then (JulOS)
             Hint.Of(hint).Write(ref b);
+            banner?.Write(ref b);      // "N of M done" for an administrator (decision 792)
             var acts = inDesk ? null : PageActions.Of(bars);
             // the way back is ONE, top left (UI-13): the page's own, or under the settings the settings (decision 488)
             if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, body.BackHref ?? ShellFrame.SettingsBack(shell, path), body.ActionList, null, body.KeepsTitle) { Acts = acts }.Write(ref b);
@@ -718,6 +730,10 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     }
 
     /// <summary>The request header of a fetch made by the dialog script; <c>X-Base-Probe</c> asks for a page without reading the hint.</summary>
+    /// <summary>A person opening a page: the browser says so (a document, not a prefetch, a prerender, a frame or a fetch). A request that says nothing is no visit: a tool or a link checker must not start the guided setup.</summary>
+    private static bool IsRealVisit(HttpRequest request) =>
+        RequestChecks.IsSilentCandidate(request) && request.Headers.TryGetValue("Sec-Fetch-Dest", out var dest) && dest.ToString() == "document" && !request.Headers.ContainsKey(DialogHeader) && !request.Headers.ContainsKey(ProbeHeader);
+
     internal const string DialogHeader = "X-Base-Dialog", ProbeHeader = "X-Base-Probe";
 
     /// <summary>A 302 to another server (<see cref="PageContext.Away"/>, a get): the silent sign-in through the hub (decision 758).</summary>
