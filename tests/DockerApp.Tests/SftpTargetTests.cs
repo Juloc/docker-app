@@ -134,6 +134,129 @@ public class SftpTargetTests
     private static string Pw => Env("DOCKER_TEST_SFTP_PASSWORD");
     private static SftpMachineTarget Target(string pin, string? password = null, string? root = null) { var s = Server(); return new("probe", s.Host, s.Port, User, pin, root ?? Root, password ?? Pw); }
 
+    private static Renci.SshNet.SftpClient Look(string pin)
+    {
+        var look = new Renci.SshNet.SftpClient(Server().Host, Server().Port, User, Pw);
+        look.HostKeyReceived += (_, e) => e.CanTrust = SftpPin.Matches(pin, e.HostKeyName, e.HostKey);
+        look.Connect();
+        return look;
+    }
+
+    /// <summary>The log of the probe's sshd (LogLevel VERBOSE), as a plain string.</summary>
+    private static string ProbeLog()
+    {
+        var name = Env("DOCKER_TEST_SFTP_CONTAINER");
+        Assert.SkipWhen(name == "", "DOCKER_TEST_SFTP_CONTAINER is not set (the probe's name, to read its log)");
+        var psi = new System.Diagnostics.ProcessStartInfo("docker") { RedirectStandardOutput = true, RedirectStandardError = true };
+        psi.ArgumentList.Add("logs"); psi.ArgumentList.Add(name);
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        var err = p.StandardError.ReadToEndAsync();
+        var text = p.StandardOutput.ReadToEnd() + err.Result;
+        p.WaitForExit();
+        return text;
+    }
+
+    [Fact]
+    public async Task A_second_put_keeps_the_content_and_leaves_no_old_or_part_file_with_posix_rename_and_without()
+    {
+        var pin = Server().Pin;
+        await using var target = Target(pin);
+        await target.OpenAsync(default);
+        var set = "set-20261216-030002-manual";
+        try
+        {
+            var files = await target.SetAsync(set, true, default);
+            foreach (var posix in new[] { true, false })
+            {
+                SftpSetTarget.PosixRename = posix;
+                await files.PutAsync("r.enc", new MemoryStream("first"u8.ToArray()), default);
+                await files.PutAsync("r.enc", new MemoryStream("second"u8.ToArray()), default);
+                Assert.Equal("second"u8.ToArray(), await files.ReadAsync("r.enc", default));
+                using var look = Look(pin);
+                Assert.Equal(["r.enc"], look.ListDirectory(Root + "/" + set).Where(f => !f.IsDirectory).Select(f => f.Name));
+                await files.DeleteAsync("r.enc", default);
+            }
+            // a stale .old or .part of an earlier fault is never listed, never taken for a file, and goes with the set
+            using (var look = Look(pin)) { look.WriteAllText(Root + "/" + set + "/z.enc.old", "x"); look.WriteAllText(Root + "/" + set + "/z.enc.part", "x"); }
+            Assert.Empty(await files.ListAsync(default));
+            SftpSetTarget.PosixRename = false;
+            await files.PutAsync("z.enc", new MemoryStream("a"u8.ToArray()), default);
+            await files.PutAsync("z.enc", new MemoryStream("b"u8.ToArray()), default);
+            Assert.Equal("b"u8.ToArray(), await files.ReadAsync("z.enc", default));
+        }
+        finally { SftpSetTarget.PosixRename = true; await target.DeleteSetAsync(set, default); }
+        using var after = Look(pin);
+        Assert.False(after.Exists(Root + "/" + set));
+    }
+
+    [Fact]
+    public async Task A_set_folder_made_open_is_private_again_when_it_is_opened()
+    {
+        var pin = Server().Pin;
+        await using var target = Target(pin);
+        await target.OpenAsync(default);
+        var set = "set-20261216-030003-manual";
+        using var look = Look(pin);
+        look.CreateDirectory(Root + "/" + set);
+        look.ChangePermissions(Root + "/" + set, 755);
+        try
+        {
+            await target.SetAsync(set, false, default);
+            var dir = look.Get(Root + "/" + set);
+            Assert.True(!dir.GroupCanRead && !dir.OthersCanRead && !dir.OthersCanExecute && dir.OwnerCanWrite);
+        }
+        finally { await target.DeleteSetAsync(set, default); }
+    }
+
+    [Fact]
+    public async Task A_root_that_is_empty_relative_or_a_file_is_refused()
+    {
+        var pin = Server().Pin;
+        foreach (var bad in new[] { "", "relative/path" })
+        {
+            await using var t = Target(pin, root: bad == "" ? "" : bad);
+            Assert.Equal("name", (await Assert.ThrowsAsync<BackupTargetException>(() => t.OpenAsync(default))).Code);
+        }
+        await using var file = Target(pin, root: "/etc/hostname");
+        Assert.Equal("io", (await Assert.ThrowsAsync<BackupTargetException>(() => file.OpenAsync(default))).Code);
+    }
+
+    [Fact]
+    public async Task A_cancelled_open_is_a_cancel_and_leaves_no_probe_file()
+    {
+        var pin = Server().Pin;
+        await using var target = Target(pin);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => target.OpenAsync(cts.Token));
+        using var look = Look(pin);
+        Assert.DoesNotContain(look.ListDirectory(Root), f => f.Name.StartsWith(".probe-", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_rsa_host_key_is_pinned_by_the_sha256_of_its_blob_under_the_name_ssh_rsa()
+    {
+        var at = Environment.GetEnvironmentVariable("DOCKER_TEST_SFTP_RSA");
+        var pin = Environment.GetEnvironmentVariable("DOCKER_TEST_SFTP_RSA_PIN");
+        Assert.SkipWhen(string.IsNullOrEmpty(at) || string.IsNullOrEmpty(pin) || Pw == "" || User == "" || Root == "", "DOCKER_TEST_SFTP_RSA and DOCKER_TEST_SFTP_RSA_PIN are not set (an RSA-only throw-away SFTP server)");
+        var parts = at!.Split(':');
+        Assert.StartsWith("127.0.0.1", parts[0]);
+        // what SSH.NET reports for the key, looked at once (the name the server signed with, and that the blob is the key as sent)
+        string? name = null; string? sha = null; string? own = null;
+        using (var c = new Renci.SshNet.SftpClient(parts[0], int.Parse(parts[1]), User, Pw))
+        {
+            c.HostKeyReceived += (_, e) => { name = e.HostKeyName; sha = "SHA256:" + e.FingerPrintSHA256; own = SftpPin.Format(e.HostKeyName, e.HostKey); e.CanTrust = true; };
+            c.Connect();
+        }
+        Assert.NotNull(name);
+        Assert.Equal(pin, own);                              // the pin made from the blob equals ssh-keygen's
+        Assert.EndsWith(sha!, pin);                          // and SSH.NET's own SHA-256 says the same
+        await using var target = new SftpMachineTarget("rsa", parts[0], int.Parse(parts[1]), User, pin!, Root, Pw);
+        await target.OpenAsync(default);
+        await using var wrong = new SftpMachineTarget("rsa", parts[0], int.Parse(parts[1]), User, pin![..^3] + "AAA", Root, Pw);
+        Assert.Equal("host_key_mismatch", (await Assert.ThrowsAsync<BackupTargetException>(() => wrong.OpenAsync(default))).Code);
+    }
+
     [Fact]
     public async Task A_set_is_put_listed_read_and_deleted_on_the_server()
     {
@@ -209,6 +332,12 @@ public class SftpTargetTests
     {
         var pin = Server().Pin;
         var wrong = pin[..^2] + (pin[^2] == 'A' ? "B" : "A") + pin[^1];
+        await using var control = Target(pin, "wrong-password");
+        var before = ProbeLog();
+        await Assert.ThrowsAsync<BackupTargetException>(() => control.OpenAsync(default));     // control: a refused sign-in leaves a trace in the log
+        await Task.Delay(1000);
+        var afterControl = ProbeLog();
+        Assert.Contains("Failed password for " + User, afterControl[before.Length..]);
         await using var target = Target(wrong);
         // the right password with the wrong pin still ends as the key refusal, never as a sign-in (nothing was sent), and the text names nothing
         var e = await Assert.ThrowsAsync<BackupTargetException>(() => target.OpenAsync(default));
@@ -218,6 +347,14 @@ public class SftpTargetTests
         // a wrong pin with a wrong password is also the key refusal: the key is judged first
         await using var both = Target(wrong, "wrong-password");
         Assert.Equal("host_key_mismatch", (await Assert.ThrowsAsync<BackupTargetException>(() => both.OpenAsync(default))).Code);
+        // proof that no sign-in was tried: the server's log of the two wrong-pin opens has no password line and no accepted or failed sign-in of the user
+        await Task.Delay(1000);
+        var added = ProbeLog()[afterControl.Length..];
+        Assert.Contains("Connection", added);                // the connections did happen
+        Assert.DoesNotContain("password", added, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Accepted", added);
+        Assert.DoesNotContain("Failed", added);
+        Assert.DoesNotContain("Authenticat", added, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

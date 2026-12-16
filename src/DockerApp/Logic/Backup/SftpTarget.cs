@@ -20,10 +20,18 @@ public static partial class SftpPin
 
     public static bool IsWellFormed(string? pin) => pin is not null && pin.Length <= 120 && Form().IsMatch(pin);
 
-    public static string Format(string algorithm, byte[] keyBlob) => algorithm + " SHA256:" + Convert.ToBase64String(SHA256.HashData(keyBlob)).TrimEnd('=');
+    /// <summary>An RSA key is one key whatever signature the server names (<c>rsa-sha2-256</c>, <c>rsa-sha2-512</c>); the pin says <c>ssh-rsa</c>.</summary>
+    public static string Algorithm(string name) => name is "rsa-sha2-256" or "rsa-sha2-512" ? "ssh-rsa" : name;
 
-    public static bool Matches(string? pin, string algorithm, byte[] keyBlob) =>
-        IsWellFormed(pin) && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(pin!), Encoding.ASCII.GetBytes(Format(algorithm, keyBlob)));
+    public static string Format(string algorithm, byte[] keyBlob) => Algorithm(algorithm) + " SHA256:" + Convert.ToBase64String(SHA256.HashData(keyBlob)).TrimEnd('=');
+
+    public static bool Matches(string? pin, string algorithm, byte[] keyBlob)
+    {
+        if (!IsWellFormed(pin)) return false;
+        var space = pin!.IndexOf(' ');
+        var normal = Algorithm(pin[..space]) + pin[space..];
+        return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(normal), Encoding.ASCII.GetBytes(Format(algorithm, keyBlob)));
+    }
 }
 
 /// <summary>
@@ -36,6 +44,7 @@ public sealed class SftpMachineTarget(string name, string host, int port, string
 
     public string Name => name;
 
+    /// <summary>Every fault of the library or the network is a fixed code; the text of an exception (the server's, a host, a path) never leaves.</summary>
     internal static BackupTargetException Fault(Exception e) => e switch
     {
         BackupTargetException b => b,
@@ -44,7 +53,13 @@ public sealed class SftpMachineTarget(string name, string host, int port, string
         _ => new("io", "The backup server could not be read or written."),
     };
 
-    private static bool IsFault(Exception e) => e is SshException or SocketException or IOException or UnauthorizedAccessException or TimeoutException or ObjectDisposedException;
+    /// <summary>Runs work: a cancel goes on as it is, everything else that fails becomes a <see cref="BackupTargetException"/> with a fixed code.</summary>
+    internal static async Task<T> GuardAsync<T>(Func<Task<T>> work)
+    {
+        try { return await work(); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception e) { throw Fault(e); }
+    }
 
     private SftpClient Client => _client is { IsConnected: true } c ? c : throw new BackupTargetException("io", "The backup server could not be read or written.");
 
@@ -52,34 +67,33 @@ public sealed class SftpMachineTarget(string name, string host, int port, string
 
     public async Task OpenAsync(CancellationToken ct)
     {
+        if (!root.StartsWith('/') || root.Contains('\0')) throw new BackupTargetException("name", "The backup folder is not an absolute path.");
         if (!SftpPin.IsWellFormed(hostKey)) throw new BackupTargetException("host_key_mismatch", "The key of the backup server is not the pinned one.");
         var info = new Renci.SshNet.ConnectionInfo(host, port, user, new PasswordAuthenticationMethod(user, password)) { Timeout = TimeSpan.FromSeconds(15) };
         var client = new SftpClient(info) { OperationTimeout = TimeSpan.FromSeconds(60), KeepAliveInterval = TimeSpan.FromSeconds(30) };
         var mismatch = false;
         // the key is judged in the key exchange, before the password goes out: a wrong key refuses here and nothing is sent
         client.HostKeyReceived += (_, e) => { e.CanTrust = SftpPin.Matches(hostKey, e.HostKeyName, e.HostKey); mismatch |= !e.CanTrust; };
+        var probe = Combine(root, ".probe-" + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
             await client.ConnectAsync(ct);
             _client = client;
-            var probe = Combine(root, ".probe-" + Guid.NewGuid().ToString("N") + ".tmp");
-            if (!await client.ExistsAsync(root, ct)) throw new BackupTargetException("io", "The backup folder is missing.");
-            try { await using (client.Create(probe)) { } }
-            finally { try { if (await client.ExistsAsync(probe, CancellationToken.None)) client.DeleteFile(probe); } catch (Exception e) when (IsFault(e)) { } }
+            if (!await client.ExistsAsync(root, ct) || !client.GetAttributes(root).IsDirectory) throw new BackupTargetException("io", "The backup folder is missing.");
+            await using (client.Create(probe)) { }
         }
-        catch (Exception e) when (IsFault(e) || e is BackupTargetException)
+        catch (Exception e)
         {
+            try { if (client.IsConnected && client.Exists(probe)) client.DeleteFile(probe); } catch (Exception) { }   // also after a cancel
             client.Dispose();
             _client = null;
+            if (e is OperationCanceledException) throw;
             throw mismatch ? new BackupTargetException("host_key_mismatch", "The key of the backup server is not the pinned one.") : Fault(e);
         }
+        try { if (await client.ExistsAsync(probe, CancellationToken.None)) client.DeleteFile(probe); } catch (Exception) { }
     }
 
-    private async Task<T> RunAsync<T>(Func<Task<T>> work)
-    {
-        try { return await work(); }
-        catch (Exception e) when (IsFault(e)) { throw Fault(e); }
-    }
+    private static Task<T> RunAsync<T>(Func<Task<T>> work) => GuardAsync(work);
 
     public Task<IReadOnlyList<string>> ListSetsAsync(CancellationToken ct) => RunAsync<IReadOnlyList<string>>(async () =>
     {
@@ -94,10 +108,13 @@ public sealed class SftpMachineTarget(string name, string host, int port, string
     public Task<IBackupTarget> SetAsync(string set, bool create, CancellationToken ct) => RunAsync<IBackupTarget>(async () =>
     {
         var path = SetPath(set);
-        if (create && !await Client.ExistsAsync(path, ct))
+        var there = await Client.ExistsAsync(path, ct);
+        if (create && !there) { await Client.CreateDirectoryAsync(path, ct); there = true; }
+        if (there)
         {
-            await Client.CreateDirectoryAsync(path, ct);
-            Client.ChangePermissions(path, 700);   // 0700 (SSH.NET reads the digits as octal)
+            // private every time a set is opened (also one an earlier run made); for a read only, a folder that cannot be changed is not a fault
+            try { Client.ChangePermissions(path, 700); }   // 0700 (SSH.NET reads the digits as octal)
+            catch (Exception) when (!create) { }
         }
         return new SftpSetTarget(Client, path);
     });
@@ -122,7 +139,7 @@ public sealed class SftpMachineTarget(string name, string host, int port, string
             var size = s.BlockSize != 0 ? s.BlockSize : s.FileSystemBlockSize;
             return size == 0 || s.AvailableBlocks > long.MaxValue / size ? null : (long)(s.AvailableBlocks * size);
         }
-        catch (Exception e) when (IsFault(e)) { return null; }   // a server without statvfs says nothing
+        catch (Exception e) when (e is not OperationCanceledException) { return null; }   // a server without statvfs says nothing
     }
 
     public ValueTask DisposeAsync()
@@ -133,22 +150,24 @@ public sealed class SftpMachineTarget(string name, string host, int port, string
     }
 }
 
-/// <summary>The files of one set on the server; the same behaviour as the base's <see cref="FolderTarget"/>: <c>name.part</c> then rename, an old file removed first, a listing without <c>.part</c> files.</summary>
-internal sealed class SftpSetTarget(SftpClient client, string dir) : IBackupTarget
+/// <summary>
+/// The files of one set on the server; the same behaviour as the base's <see cref="FolderTarget"/>: <c>name.part</c> then rename, a listing without <c>.part</c> and <c>.old</c> files. An old file is never removed before the new one is in place:
+/// it is replaced in one step (posix rename) or moved aside to <c>name.old</c> and moved back when the rename fails, so a fault leaves the old or the new version, never none.
+/// </summary>
+public sealed class SftpSetTarget(SftpClient client, string dir) : IBackupTarget
 {
-    private const string Part = ".part";
+    private const string Part = ".part", Old = ".old";
+
+    /// <summary>The tests turn it off to run the fallback (a server without posix rename).</summary>
+    public static bool PosixRename = true;
 
     public string Description => "sftp";
 
-    private string PathOf(string name) => FolderTarget.IsSafeName(name) && !name.EndsWith(Part, StringComparison.Ordinal) ? dir + "/" + name : throw new BackupTargetException("name", "The name is not one of this backup's.");
+    private static bool Internal(string name) => name.EndsWith(Part, StringComparison.Ordinal) || name.EndsWith(Old, StringComparison.Ordinal);
 
-    private static bool IsFault(Exception e) => e is SshException or SocketException or IOException or UnauthorizedAccessException or TimeoutException or ObjectDisposedException;
+    private string PathOf(string name) => FolderTarget.IsSafeName(name) && !Internal(name) ? dir + "/" + name : throw new BackupTargetException("name", "The name is not one of this backup's.");
 
-    private async Task<T> RunAsync<T>(Func<Task<T>> work)
-    {
-        try { return await work(); }
-        catch (Exception e) when (IsFault(e)) { throw SftpMachineTarget.Fault(e); }
-    }
+    private static Task<T> RunAsync<T>(Func<Task<T>> work) => SftpMachineTarget.GuardAsync(work);
 
     public Task OpenAsync(CancellationToken ct) => Task.CompletedTask;
 
@@ -156,7 +175,7 @@ internal sealed class SftpSetTarget(SftpClient client, string dir) : IBackupTarg
     {
         var list = new List<BackupTargetFile>();
         await foreach (var f in client.ListDirectoryAsync(dir, ct))
-            if (!f.IsDirectory && FolderTarget.IsSafeName(f.Name) && !f.Name.EndsWith(Part, StringComparison.Ordinal))
+            if (!f.IsDirectory && FolderTarget.IsSafeName(f.Name) && !Internal(f.Name))
                 list.Add(new BackupTargetFile(f.Name, f.Length, new DateTimeOffset(f.LastWriteTimeUtc, TimeSpan.Zero)));
         return list;
     });
@@ -181,22 +200,46 @@ internal sealed class SftpSetTarget(SftpClient client, string dir) : IBackupTarg
     {
         var final = PathOf(name);
         var part = final + Part;
+        var old = final + Old;
+        var keepPart = false;       // the new version lives only in the .part: it stays when the old one could not be put back
         try
         {
             if (await client.ExistsAsync(part, ct)) await client.DeleteFileAsync(part, ct);   // a stale one
-            await client.UploadFileAsync(content, part, ct);
-            client.ChangePermissions(part, 600);   // 0600
-            if (await client.ExistsAsync(final, ct)) await client.DeleteFileAsync(final, ct);
-            await client.RenameFileAsync(part, final, ct);
+            await using (var file = client.Create(part))
+            {
+                client.ChangePermissions(part, 600);   // 0600 before the first byte is written
+                await content.CopyToAsync(file, ct);
+                await file.FlushAsync(ct);
+            }
+            if (!await client.ExistsAsync(final, ct)) client.RenameFile(part, final);
+            else if (!TryPosix(part, final))
+            {
+                if (await client.ExistsAsync(old, ct)) await client.DeleteFileAsync(old, ct);     // a stale one
+                client.RenameFile(final, old);
+                try { client.RenameFile(part, final); }
+                catch
+                {
+                    try { client.RenameFile(old, final); } catch (Exception) { keepPart = true; }
+                    throw;
+                }
+                try { client.DeleteFile(old); } catch (Exception) { }   // the new version is in place; a stale .old is swept by the next put and with the set
+            }
         }
-        catch when (Cleanup(part)) { throw; }
+        catch when (Cleanup(part, () => keepPart)) { throw; }
         return 0;
     });
 
-    // best effort and without a cancellation: a half file is never left when the put fails; always false, so the exception goes on
-    private bool Cleanup(string part)
+    private bool TryPosix(string part, string final)
     {
-        try { if (client.IsConnected && client.Exists(part)) client.DeleteFile(part); } catch (Exception e) when (IsFault(e)) { }
+        if (!PosixRename) return false;
+        try { client.RenameFile(part, final, true); return true; }
+        catch (Exception e) when (e is not OperationCanceledException && client.IsConnected) { return false; }   // no posix rename here (both files are still as they were)
+    }
+
+    // best effort and without a cancellation: a half file is never left when the put fails (except the only copy of the new version); always false, so the exception goes on
+    private bool Cleanup(string part, Func<bool> keep)
+    {
+        try { if (!keep() && client.IsConnected && client.Exists(part)) client.DeleteFile(part); } catch (Exception) { }
         return false;
     }
 
@@ -223,18 +266,18 @@ internal sealed class GuardedStream(Stream inner) : Stream
     public override void SetLength(long value) => throw new NotSupportedException();
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
-    private static bool IsFault(Exception e) => e is SshException or SocketException or IOException or TimeoutException or ObjectDisposedException;
-
     public override int Read(byte[] buffer, int offset, int count)
     {
         try { return inner.Read(buffer, offset, count); }
-        catch (Exception e) when (IsFault(e)) { throw SftpMachineTarget.Fault(e); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception e) { throw SftpMachineTarget.Fault(e); }
     }
 
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
     {
         try { return await inner.ReadAsync(buffer, ct); }
-        catch (Exception e) when (IsFault(e)) { throw SftpMachineTarget.Fault(e); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception e) { throw SftpMachineTarget.Fault(e); }
     }
 
     protected override void Dispose(bool disposing) { if (disposing) inner.Dispose(); base.Dispose(disposing); }
