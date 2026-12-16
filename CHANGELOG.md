@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The backup point before an update finds the shared database's container by the host of its connection (name, service or network alias), wherever its stack is; a failed point is logged as a warning.
 - base 2.0.1-dev.46
 
 - The hub's real sign-in door and a store that fills itself (decision 186, the owner's decisions). An entry of a source asks the hub's sign-in door as it is: paths are sent only when the entry gives one; the secret and the notice token come once, so a repeat answer without them is asked again once with `rotate` and a second one is `hub_bad_answer`; each refusal of the door is shown as `link_<code>` in plain English and German. Moving the address of an app of a source moves its sign-in client too (new origin, new secret, redeploy); when the hub refuses, the move stands and the job says `sign_in_not_moved:<code>`. The catalog is published by the app itself at start (when the file is missing or older than a day) and once a day at a quiet hour; a failure leaves the file. `DOCKER_CATALOG_AUTO=off` switches it off.

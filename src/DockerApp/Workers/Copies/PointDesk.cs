@@ -40,6 +40,16 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
     public bool Enabled => !string.Equals(configuration["DOCKER_POINTS"], "off", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The stacks that have no point: the docker app and the shared database server's own stack (their update goes through the core program later).</summary>
+    /// <summary>The running postgres container that serves the shared database: the one the connection's host names (its container name, its compose service or one of its network aliases), wherever its stack is; null when none or more than one fit.</summary>
+    public static string? SharedContainer(IEnumerable<ContainerFacts> all, string? host)
+    {
+        if (string.IsNullOrEmpty(host)) return null;
+        var fits = all.Where(c => c.Running && EngineOf(c.Image) == "postgres"
+            && (string.Equals(c.Name, host, StringComparison.OrdinalIgnoreCase) || string.Equals(c.Service, host, StringComparison.OrdinalIgnoreCase)
+                || (c.Aliases ?? []).Contains(host, StringComparer.OrdinalIgnoreCase))).Select(c => c.Name).Distinct(StringComparer.Ordinal).ToList();
+        return fits.Count == 1 ? fits[0] : null;
+    }
+
     public static bool Excluded(string stack) => stack is "docker-app" or "db";
 
     private async Task InTxAsync(Func<SqlTx, ValueTask> work)
@@ -87,7 +97,7 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
         if (sharedDatabase is not null && shared.Source is not null)
         {
             var all = await docker.ContainersAsync(ct);
-            container = all.Ok ? all.Value!.FirstOrDefault(c => c.Stack == "db" && c.Running && EngineOf(c.Image) == "postgres")?.Name : null;
+            container = all.Ok ? SharedContainer(all.Value!, shared.Server()?.Host) : null;
         }
         else sharedDatabase = null;
         var sizes = machine.Current.Storage?.Volumes.ToDictionary(v => v.Name, v => Math.Max(0, v.Size)) ?? [];
@@ -141,6 +151,8 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
     /// </summary>
     public async Task<(PointRow? Point, string? Code)> TakeAsync(string job, string stack, int before, int after, PointPlan plan, Action<string> note, CancellationToken ct)
     {
+        var said = note;
+        note = line => { if (line.Contains("\"failed\"", StringComparison.Ordinal)) log.LogWarning("The backup point of {Stack} failed: {Line}", stack, line); said(line); };
         var dir = copies.Dir;
         if (dir is null) return (null, "no_backup_dir");
         var id = Guid.NewGuid();
@@ -263,7 +275,7 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
         {
             if (shared.Source is not { } server || !DbNames.ValidId(stack)) { note("{\"data\": \"failed\", \"step\": \"shared_server\"}"); return "db_failed"; }
             var all = await docker.ContainersAsync(ct);
-            var container = all.Ok ? all.Value!.FirstOrDefault(c => c.Stack == "db" && c.Running && EngineOf(c.Image) == "postgres")?.Name : null;
+            var container = all.Ok ? SharedContainer(all.Value!, shared.Server()?.Host) : null;
             if (container is null) { note("{\"data\": \"failed\", \"step\": \"shared_container\"}"); return "db_failed"; }
             var made = await DatabaseAdmin.RecreateAsync(server, stack, sharedFile.Name, ct, log);
             if (!made.Ok) { note("{\"data\": \"failed\", \"step\": \"shared_recreate\"}"); return "db_failed"; }

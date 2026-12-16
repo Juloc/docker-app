@@ -89,8 +89,21 @@ public static partial class EngineParse
             Label(labels, "com.docker.compose.depends_on", DependsOnText()), Label(labels, "io.julos.app", EngineNames.Pattern()), Text(Str(config, "Image"), Reference()), Text(Str(raw, "Image"), ImageId()),
             status is not null && States.Contains(status) ? status : "unknown", Flag(state, "Running"), health is not null && Healths.Contains(health) ? health : "none",
             (int)Num(state, "ExitCode", 0, 65535), Flag(state, "OOMKilled"), (int)Num(raw, "RestartCount", 0, 1_000_000_000), Text(Str(state, "StartedAt"), Stamp()), [], null, PortMaps(raw), MountsOf(raw).Where(m => m.Kind == "volume" && m.Source is not null).Select(m => m.Source!).Distinct().ToList(),
-            FirstAddress(raw), Num(Obj(raw, "HostConfig"), "Memory", 0, 1L << 50));
+            FirstAddress(raw), Num(Obj(raw, "HostConfig"), "Memory", 0, 1L << 50), AliasesOf(raw));
     }
+
+    /// <summary>The names other containers reach this one by, on any of its networks (<c>Aliases</c> and <c>DNSNames</c>), each once: how a connection string's host is matched to its container.</summary>
+    private static IReadOnlyList<string> AliasesOf(JsonElement raw)
+    {
+        var names = new List<string>();
+        if (Obj(Obj(raw, "NetworkSettings"), "Networks") is { ValueKind: JsonValueKind.Object } nets)
+            foreach (var n in nets.EnumerateObject())
+                foreach (var key in new[] { "Aliases", "DNSNames" })
+                    foreach (var a in Arr(n.Value, key))
+                        if (a.ValueKind == JsonValueKind.String && Text(a.GetString(), HostName()) is { } h && !names.Contains(h, StringComparer.OrdinalIgnoreCase)) names.Add(h);
+        return names;
+    }
+
 
     /// <summary>The mounts of a container and the value of its <c>BASE_DATA</c> (decision 174): no other value of the environment is read.</summary>
     public static RunningFacts Running(JsonElement raw)
@@ -111,6 +124,7 @@ public static partial class EngineParse
             ? nets.EnumerateObject().Select(n => Text(Str(n.Value, "IPAddress"), HostAddress())).FirstOrDefault(a => a is not null) : null;
 
     [GeneratedRegex(@"^[0-9]{1,5}/(tcp|udp|sctp)\z")] private static partial Regex PortKey();
+    [GeneratedRegex(@"^[A-Za-z0-9]([A-Za-z0-9_.-]{0,252}[A-Za-z0-9])?\z")] private static partial Regex HostName();
     [GeneratedRegex(@"^[0-9A-Fa-f:.\[\]]{1,60}\z")] private static partial Regex HostAddress();
     /// <summary>A network mode: a plain name (host, none, bridge, a network) or <c>container:</c> / <c>service:</c> and a plain name or id. Not the name pattern alone: its colon-less shape would drop <c>container:&lt;id&gt;</c>, and the check would never see it.</summary>
     [GeneratedRegex(@"^((container|service):)?[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z")] private static partial Regex NetworkMode();
