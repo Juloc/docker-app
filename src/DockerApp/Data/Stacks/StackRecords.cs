@@ -15,7 +15,7 @@ public static partial class StackNames
 }
 
 /// <summary>A stack as the table holds it.</summary>
-public sealed record StackRow(Guid Id, string Name, string Kind, DateTimeOffset AdoptedAt, int? CurrentVersion, bool AutoUpdate, string? Address, string? Database);
+public sealed record StackRow(Guid Id, string Name, string Kind, DateTimeOffset AdoptedAt, int? CurrentVersion, bool AutoUpdate, string? Address, string? Database, string? Reach = null);
 
 /// <summary>One version of a stack: the Compose file, its settings (the .env text, opened from its seal; never leave the server unmasked), who made it and the image fingerprints.</summary>
 public sealed record StackVersion(Guid Id, Guid StackId, int Version, string Compose, string Env, string Note, string AuthorKind, string AuthorId, string? Chat, IReadOnlyDictionary<string, string> Digests, DateTimeOffset CreatedAt);

@@ -124,6 +124,12 @@ public sealed record LinkStateView(bool Linked, string? App, IReadOnlyList<strin
 /// <summary>A tool's route for a stack that has none: the host (empty: Caddy's proposal).</summary>
 public sealed record StackAddressInput(string Stack, string? Host = null, bool Move = false);
 
+/// <summary>A tool's or a person's change of how a stack is reached: "home" or "internet".</summary>
+public sealed record StackReachInput(string Stack, string Reach);
+
+/// <summary>The answer of a reach change: the job that puts the route again and the reach it asks for.</summary>
+public sealed record ReachStarted(string Id, string Stack, string Reach);
+
 /// <summary>The job that sets a stack's route and the address it asks Caddy for.</summary>
 public sealed record AddressStarted(string Id, string Stack, string Address);
 

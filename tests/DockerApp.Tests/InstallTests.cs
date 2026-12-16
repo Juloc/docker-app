@@ -1713,6 +1713,73 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
+    public void The_reach_of_a_route_is_the_asked_one_then_the_stored_one_then_the_entrys()
+    {
+        var entry = new CatalogInstall(App, "Todo", ImageName, "", "web", 8080, true, "home", false, []);
+        Assert.Equal("home", InstallRules.Reach(null, null, entry));
+        Assert.Equal("internet", InstallRules.Reach(null, "internet", entry));
+        Assert.Equal("home", InstallRules.Reach("home", "internet", entry));
+        Assert.Equal("internet", InstallRules.Reach("internet", null, entry));
+        Assert.Equal("home", InstallRules.Reach("none", "bad", entry));
+    }
+
+    [Fact]
+    public async Task The_tool_set_stack_reach_puts_the_route_once_with_the_new_reach_for_the_same_host_and_a_reinstall_keeps_it()
+    {
+        await using var rig = await RunningAppAsync(address: true);
+        var host = App + ".home.example.com";
+        Assert.Equal("home", await rig.ScalarAsync($"select reach from stacks where name = '{App}'"));
+        var puts = rig.Caddy!.Calls.Count(x => x == "PUT /routes/" + host);
+        var started = await rig.CallAsync<SetStackReach, StackReachInput, ReachStarted>(new(App, "internet"), Via.Token);
+        Assert.True(started.Ok, started.Error?.Code);
+        Assert.Equal("ok", (await rig.DoneAsync(started.Value!.Id)).Outcome);
+        Assert.Equal(puts + 1, rig.Caddy.Calls.Count(x => x == "PUT /routes/" + host));
+        Assert.Contains("\"reach\":\"internet\"", rig.Caddy.Bodies.Last());
+        Assert.Equal("internet", await rig.ScalarAsync($"select reach from stacks where name = '{App}'"));
+        Assert.Equal(host, await rig.ScalarAsync($"select address from stacks where name = '{App}'"));
+        Assert.Equal("nothing_to_do", (await rig.CallAsync<SetStackReach, StackReachInput, ReachStarted>(new(App, "internet"), Via.Token)).Error!.Code);
+        // a reinstall that asks for no reach puts the stored one, not the entry's
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, null, null, true), true, default);
+        Assert.Null(error);
+        Assert.Equal("ok", (await rig.DoneAsync(id!)).Outcome);
+        Assert.Contains("\"reach\":\"internet\"", rig.Caddy.Bodies.Last());
+        Assert.Equal("internet", await rig.ScalarAsync($"select reach from stacks where name = '{App}'"));
+    }
+
+    [Fact]
+    public async Task The_tool_set_stack_reach_refuses_with_its_fixed_codes()
+    {
+        await using var rig = await RunningAppAsync(address: false);
+        Task<string?> Code(string stack, string reach) => rig.CallAsync<SetStackReach, StackReachInput, ReachStarted>(new(stack, reach), Via.Token).ContinueWith(t => t.Result.Error?.Code);
+        Assert.Equal("invalid", await Code(App, "everywhere"));
+        Assert.Equal("invalid", await Code("not a stack", "home"));
+        Assert.Equal("protected", await Code("caddy", "home"));
+        Assert.Equal("not_found", await Code("nothing-here", "home"));
+        Assert.Equal("no_address", await Code(App, "internet"));
+        var answer = await rig.CallAsync<SetStackAddress, StackAddressInput, AddressStarted>(new(App), Via.Token);
+        Assert.Equal("ok", (await rig.DoneAsync(answer.Value!.Id)).Outcome);
+        Assert.Equal("nothing_to_do", await Code(App, "home"));
+        // no Caddy connected
+        await using (var tx = await SqlTx.BeginAsync(rig.Db, default))
+        {
+            await rig.Kit.App.Services.GetRequiredService<CaddyKeyStore>().ClearAsync(tx, default);
+            await tx.CommitAsync(default);
+        }
+        Assert.Equal("caddy_not_connected", (await rig.CallAsync<SetStackReach, StackReachInput, ReachStarted>(new(App, "internet"), Via.Token)).Error!.Code);
+    }
+
+    [Fact]
+    public async Task A_protected_app_cannot_be_switched_to_home_and_the_route_of_the_protected_internet_stays_protected()
+    {
+        await using var rig = await RunningAppAsync(address: false, catalog: Catalog(",\"protected\":true", Short).Replace("\"reach\":\"home\"", "\"reach\":\"internet\"", StringComparison.Ordinal));
+        var made = await rig.CallAsync<SetStackAddress, StackAddressInput, AddressStarted>(new(App), Via.Token);
+        Assert.Equal("ok", (await rig.DoneAsync(made.Value!.Id)).Outcome);
+        Assert.Contains("\"protected\":true", rig.Caddy!.Bodies.Last());
+        Assert.Equal("protected_needs_internet", (await rig.CallAsync<SetStackReach, StackReachInput, ReachStarted>(new(App, "home"), Via.Token)).Error!.Code);
+        Assert.Equal("nothing_to_do", (await rig.CallAsync<SetStackReach, StackReachInput, ReachStarted>(new(App, "internet"), Via.Token)).Error!.Code);
+    }
+
+    [Fact]
     public async Task A_connect_finds_the_service_of_a_hand_built_stack_by_the_image_of_its_running_container_and_a_stack_with_no_such_container_is_refused()
     {
         await using (var rig = await DriftedAppAsync())

@@ -233,6 +233,43 @@ public sealed partial class InstallDesk
         return (id, host, error);
     }
 
+    /// <summary>The reach of the app's catalog entry (or the stand-in of a kept foreign stack); null when there is none. The page shows it while the stack keeps no reach of its own.</summary>
+    public async Task<string?> EntryReachAsync(string app, CancellationToken ct)
+    {
+        var data = catalog.Read();
+        var entry = data.State == CatalogState.Ok ? data.InstallOf(app) : null;
+        return (entry ?? await ForeignEntryAsync(app, ct))?.Reach;
+    }
+
+    /// <summary>
+    /// Changes how an installed app is reached, "home" or "internet" (decision 190): stores it on the stack and puts the route of the stored host again through the address job (the same step, upstream and outcome). Refused before anything is done, with a fixed code:
+    /// <c>invalid</c>, <c>protected</c> (the docker app, caddy, a core stack), <c>not_found</c>, <c>not_installed</c>, <c>no_address</c>, <c>caddy_not_connected</c>, <c>nothing_to_do</c> (it is that way already),
+    /// <c>protected_needs_internet</c> (the entry is protected by the proxy's sign-in, which only an address on the internet has), <c>install_busy</c>. The reach is stored when Caddy has taken the route.
+    /// </summary>
+    public async Task<(string? Id, Error? Error)> SetReachAsync(Actor actor, string? client, string app, string reach, CancellationToken ct)
+    {
+        if (!StackNames.IsValid(app)) return (null, Error.Invalid("invalid", "That is not a stack name."));
+        if (reach is not ("home" or "internet")) return (null, Error.Invalid("invalid", "That is not a way to be reached."));
+        if (app == "caddy" || deploy.Refuse(app) is not null) return (null, Error.Conflict("protected", "This stack is protected: no tool changes it."));
+        var data = catalog.Read();
+        StackRow? row;
+        await using (var tx = await SqlTx.BeginAsync(db, ct)) row = await stacks.FindAsync(tx, app, ct);
+        var entry = data.State == CatalogState.Ok ? data.InstallOf(app) : null;
+        if (entry is null && row?.Kind == "foreign") entry = await ForeignEntryAsync(app, ct);
+        if (entry is null) return (null, data.State != CatalogState.Ok && row?.Kind != "foreign" ? Error.Conflict("catalog_unavailable", "The catalog cannot be read.") : Error.NotFound());
+        if (row is null || row.CurrentVersion is null) return (null, Error.Conflict("not_installed", "This app is not installed here."));
+        if (row.Kind == "core") return (null, Error.Conflict("protected", "This stack is protected: no tool changes it."));
+        if (row.Address is null) return (null, Error.Conflict("no_address", "This stack has no address yet."));
+        if (machine.Current.At is null) await machine.RefreshAsync(ct);
+        if (machine.Current.At is null) return (null, Error.Conflict("unreachable", "Docker could not be asked whether this app runs here."));
+        if (!machine.Current.Stacks.Any(s => s.Name == app)) return (null, Error.Conflict("not_installed", "This app is not installed here."));
+        if (!await caddy.ConnectedAsync(ct)) return (null, Error.Conflict("caddy_not_connected", "Caddy is not connected."));
+        if (InstallRules.Reach(null, row.Reach, entry) == reach) return (null, Error.Conflict("nothing_to_do", "The stack is reached that way already."));
+        if (reach == "home" && entry.Protected) return (null, Error.Conflict("protected_needs_internet", "This app is protected by the proxy's sign-in, which only an address on the internet has."));
+        var job = New(actor, client, "address", app, new InstallRequest(app, row.Address, reach, null, false));
+        return await RegisterAsync(job, RunAddressAsync);
+    }
+
     private async Task RunAddressAsync(Job job)
     {
         var stop = lifetime.ApplicationStopping;

@@ -579,7 +579,9 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             if (job.AddressAnswer is { } answer) await WaitAsync(job, answer, stop);
         }
         if (job.Reach == "none" || job.Host is null) { job.AddressOutcome = "ok_no_address"; await EndAsync(job, "address", ""); return; }
-        var reach = InstallRules.Reach(job.Reach, entry);
+        string? kept;
+        await using (var look = await SqlTx.BeginAsync(db, CancellationToken.None)) kept = (await stacks.FindAsync(look, job.App, CancellationToken.None))?.Reach;
+        var reach = InstallRules.Reach(job.Reach, kept, entry);
         var guarded = InstallRules.IsProtected(job.Protected, reach, entry);
         var upstream = upstreamOverride ?? InstallRules.Upstream(job.App, entry);
         await machine.RefreshAsync(stop);                                // the containers that were just started publish their ports now
@@ -613,7 +615,11 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         try
         {
             await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);
-            if (await stacks.FindAsync(tx, job.App, CancellationToken.None) is { } row) await stacks.SetAddressAsync(tx, row.Id, job.Host, CancellationToken.None);
+            if (await stacks.FindAsync(tx, job.App, CancellationToken.None) is { } row)
+            {
+                await stacks.SetAddressAsync(tx, row.Id, job.Host, CancellationToken.None);
+                if (job.Reach is "home" or "internet") await stacks.SetReachAsync(tx, row.Id, job.Reach, CancellationToken.None);       // an asked reach is kept (decision 190)
+            }
             await tx.CommitAsync(CancellationToken.None);
         }
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { log.LogWarning(e, "The address of an installed stack could not be written"); }

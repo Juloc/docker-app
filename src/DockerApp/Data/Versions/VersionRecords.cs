@@ -9,7 +9,7 @@ public sealed record StackVersionIn(string Stack, int? Version = null);
 public sealed record VersionRow(int Version, DateTimeOffset At, string AuthorKind, string AuthorId, string Note, bool Current, string? Image, bool Point = false);
 
 /// <summary>The versions of a stack, newest first.</summary>
-public sealed record VersionList(string Stack, int? Current, string Kind, IReadOnlyList<VersionRow> Rows, bool Guarded, string? Address = null);
+public sealed record VersionList(string Stack, int? Current, string Kind, IReadOnlyList<VersionRow> Rows, bool Guarded, string? Address = null, string? Reach = null);
 
 /// <summary>One version's file against the one that runs, as hunks of a difference.</summary>
 public sealed record VersionView(string Stack, VersionRow Row, string Compose, int? Current, IReadOnlyList<DiffLine> Diff, int Added, int Removed, bool Guarded, DateTimeOffset? PointAt = null);

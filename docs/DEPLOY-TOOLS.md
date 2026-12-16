@@ -112,6 +112,7 @@ New services without a step-up, next to `read_machine`. Names are the class name
 | `uninstall_app` | `app`, `deleteData?`, `confirm?` | Routine | yes | takes the app away, data stays; `deleteData` needs `confirm: true` (`confirm_needed`) and deletes the volumes (after a copy) and the database |
 | `connect_app` | `app`, `host?` | Routine | yes | route and restart of the running version, no hub link (step skipped) |
 | `set_stack_address` | `stack`, `host?` | Routine | yes | Caddy route for a stack with none (`has_address` otherwise) |
+| `set_stack_reach` | `stack`, `reach` (`home`\|`internet`) | Routine | yes | switches an installed stack with an address between home only and from everywhere, kept on the stack (decision 190); `invalid`, `protected`, `not_installed`, `no_address`, `caddy_not_connected`, `nothing_to_do`, `protected_needs_internet` |
 | `forget_stack`, `down_stack` | `stack` | Routine | yes | forget a kept stack with no container / take a stack down (volumes stay); the core and the docker app are `protected` |
 | `take_over_stack` | `stack`, `host?` | Routine | yes | decision 117's take-over; `exceptions_need_person` when it would grant any |
 | `remove_database` | `app`, `confirm` | Routine | yes | removes the app's database for good (`confirm_needed` without `confirm: true`) |

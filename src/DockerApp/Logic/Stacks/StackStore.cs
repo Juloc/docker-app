@@ -13,13 +13,13 @@ namespace DockerApp.Stacks;
 /// </summary>
 public sealed class StackStore(SecretBox secrets)
 {
-    private const string StackColumns = "id, name, kind, adopted_at, current_version, auto_update, address, database";
+    private const string StackColumns = "id, name, kind, adopted_at, current_version, auto_update, address, database, reach";
     private const string VersionColumns = "id, stack_id, version, compose, env, note, author_kind, author_id, chat, digests::text, created_at";
 
     private static StackRow ReadStack(NpgsqlDataReader r) => ReadStack(r, 0);
 
     private static StackRow ReadStack(NpgsqlDataReader r, int o) =>
-        new(r.GetGuid(o), r.GetString(o + 1), r.GetString(o + 2), r.GetFieldValue<DateTimeOffset>(o + 3), r.IsDBNull(o + 4) ? null : r.GetInt32(o + 4), r.GetBoolean(o + 5), r.IsDBNull(o + 6) ? null : r.GetString(o + 6), r.IsDBNull(o + 7) ? null : r.GetString(o + 7));
+        new(r.GetGuid(o), r.GetString(o + 1), r.GetString(o + 2), r.GetFieldValue<DateTimeOffset>(o + 3), r.IsDBNull(o + 4) ? null : r.GetInt32(o + 4), r.GetBoolean(o + 5), r.IsDBNull(o + 6) ? null : r.GetString(o + 6), r.IsDBNull(o + 7) ? null : r.GetString(o + 7), r.IsDBNull(o + 8) ? null : r.GetString(o + 8));
 
     private StackVersion ReadVersion(NpgsqlDataReader r) => ReadVersion(r, 0);
 
@@ -55,7 +55,7 @@ public sealed class StackStore(SecretBox secrets)
     /// <summary>A stack with every version of it (or, with <paramref name="only"/>, that one and the one that runs), newest first, in ONE trip (the settings are opened: the callers carry them over or leave them out, never show them). A stack without a version has no row here: ask <see cref="FindAsync(SqlScope, string, CancellationToken)"/>.</summary>
     public async ValueTask<(StackRow? Stack, List<StackVersion> Versions)> WithVersionsAsync(SqlScope sql, string name, CancellationToken ct, int? only = null)
     {
-        const int o = 8;
+        const int o = 9;
         var cols = string.Join(", ", StackColumns.Split(", ").Select(c => "s." + c)) + ", " + string.Join(", ", VersionColumns.Split(", ").Select(c => c.EndsWith("::text") ? "v." + c : "v." + c));
         var rows = await sql.QueryAsync($"select {cols} from stacks s join stack_versions v on v.stack_id = s.id where s.name = $1 and ($2::int is null or v.version = $2 or v.version = s.current_version) order by v.version desc", r => (ReadStack(r, 0), ReadVersion(r, o)), ct, name, (object?)only ?? DBNull.Value);
         return (rows.FirstOrDefault().Item1, [.. rows.Select(x => x.Item2)]);
@@ -150,6 +150,10 @@ public sealed class StackStore(SecretBox secrets)
     /// <summary>The address a stack has (the host name the proxy serves it under); null takes it away.</summary>
     public async ValueTask SetAddressAsync(SqlTx tx, Guid stackId, string? address, CancellationToken ct) =>
         await tx.ExecAsync("update stacks set address = $2 where id = $1", ct, stackId, address);
+
+    /// <summary>How the stack is reached (home or internet); null goes back to the catalog entry's.</summary>
+    public async ValueTask SetReachAsync(SqlTx tx, Guid stackId, string? reach, CancellationToken ct) =>
+        await tx.ExecAsync("update stacks set reach = $2 where id = $1", ct, stackId, reach);
 
     /// <summary>Forgets a stack: its row and, by cascade, its versions. History lines stay (they carry the name). Only for a stack that an install made and takes back, or that an uninstall removes (decision 73).</summary>
     public async ValueTask DeleteAsync(SqlTx tx, Guid stackId, CancellationToken ct) =>

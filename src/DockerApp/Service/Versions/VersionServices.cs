@@ -50,7 +50,7 @@ public sealed class ReadStackVersions(StackStore stacks, DeployDesk desk, Docker
         if ((found ?? await stacks.FindAsync(c.Sql, c.In.Name, c.Ct)) is not { } row) return Error.NotFound();
         // the versions that a backup point from before an update leads back to (decision 187): the row menu offers the data with them
         var back = row.CurrentVersion is { } cur && !desk.IsCore(row.Name, row.Kind) ? await points.BeforeAsync(c.Sql, row.Name, cur, c.Ct) : [];
-        return new VersionList(row.Name, row.CurrentVersion, row.Kind, [.. all.Select(v => VersionBuild.Row(v, row.CurrentVersion) with { Point = back.Contains(v.Version) })], desk.HasHealthRow(row.Name), row.Address);
+        return new VersionList(row.Name, row.CurrentVersion, row.Kind, [.. all.Select(v => VersionBuild.Row(v, row.CurrentVersion) with { Point = back.Contains(v.Version) })], desk.HasHealthRow(row.Name), row.Address, row.Reach);
     }
 }
 

@@ -18,7 +18,7 @@ namespace DockerApp.Machine;
 /// the versions. A post is a button of the head and does its action at once, the core's too: start, stop, restart, pull, update, take down and forget (decision 165: the button is the confirmation; only deleting data asks).
 /// </summary>
 [Page("/stacks/{name}", "docker.read", MaxBody = 4096)]
-public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadStackVersions readVersions, StartAction start, PullStack pull, UpdateStackByPerson update, DownStackByPerson down, ForgetStackByPerson forget, SetStackAddressByPerson setAddress, InstallDesk install, ActionRunner runner, TimeProvider time) : Page
+public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadStackVersions readVersions, StartAction start, PullStack pull, UpdateStackByPerson update, DownStackByPerson down, ForgetStackByPerson forget, SetStackAddressByPerson setAddress, SetStackReachByPerson setReach, InstallDesk install, ActionRunner runner, TimeProvider time) : Page
 {
     private StackLine? _head;
     private HistoryPageView? _history;
@@ -28,7 +28,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
     private (string Verb, bool Ok, string? Job, string Name)? _ran;
     private bool _canWrite, _forgettable;
     private string _name = "";
-    private string? _address, _proposal;
+    private string? _address, _proposal, _reach;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -59,6 +59,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         var kept = await c.Run(readVersions, new StackName(_name));
         _head = kept.Ok ? heads.Of(_name, kept.Value.Kind, kept.Value.Current, kept.Value.Address) : heads.Of(_name, null, null, null);
         _address = kept.Ok ? kept.Value.Address : null;
+        _reach = kept.Ok ? kept.Value.Reach : null;
         if (_tab == "overview")
         {
             // a kept stack has a page even when nothing of it runs; a stack that is neither kept nor shown is not found
@@ -66,6 +67,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
             // kept, and no container of its project is left: only then the page offers to forget it (the guard of the service says the same)
             // the plain name that Caddy proposes is the host field's start (decision 175); no answer, an empty field
             if (_head is { Catalog: true } && _canWrite) _proposal = await ProposalAsync(c);
+            if (_address is not null && _head is { Catalog: true }) _reach ??= await install.EntryReachAsync(_name, c.Ct);
             _forgettable = kept.Ok && _canWrite && !heads.Runs(_name) && _name != StackMath.Apps;
             return;
         }
@@ -114,6 +116,11 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
             var move = kept.Ok && kept.Value.Address is not null;
             var result = await c.Run(setAddress, new StackAddressInput(name, form.Get("host").Trim().ToLowerInvariant(), move));
             return result.Ok ? PageResult.Redirect("/installs/" + result.Value.Id, "stack.address.started") : Answers.Failed(result.Error!);
+        }
+        if (verb == "reach")
+        {
+            var result = await c.Run(setReach, new StackReachInput(name, form.Get("reach")));
+            return result.Ok ? PageResult.Redirect("/installs/" + result.Value.Id, "stack.reach.started") : Answers.Failed(result.Error!);
         }
         if (verb == "forget")
         {
@@ -165,6 +172,12 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
                     new Form("/stacks/" + Uri.EscapeDataString(_name),
                         new FormControl("host", "stack.address.host", Form, maxLength: 253, start: _proposal ?? "").Hints("off").Raw(),
                         new Button(_address is null ? "stack.address.set" : "stack.address.move", ButtonKind.Primary) { Name = "do", Value = "address", IconName = "check" }) { Id = "stack-address" }));
+            if (_head.Catalog && _canWrite && _address is not null && _reach is not null)
+                page.Add(new Card("stack.reach.title",
+                    new El(Tag.P, new T("stack.reach.text")).Class("quiet"),
+                    new Form("/stacks/" + Uri.EscapeDataString(_name),
+                        new FormSegmented("reach", "stack.reach.title", Form, [new("home", "install.reach.home"), new("internet", "install.reach.internet")], _reach),
+                        new Button("stack.reach.save", ButtonKind.Primary) { Name = "do", Value = "reach", IconName = "check" }) { Id = "stack-reach" }));
             return;
         }
         if (_tab == "versions")

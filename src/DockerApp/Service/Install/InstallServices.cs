@@ -365,6 +365,37 @@ public sealed class SetStackAddressByPerson(InstallDesk desk) : Service<StackAdd
     }
 }
 
+/// <summary>A tool changes how an installed stack is reached, "home" or "internet" (decision 190): the choice is kept on the stack and its route is put again, as a job. Answers the job id.</summary>
+[Tool(Main = true)]
+public sealed class SetStackReach(InstallDesk desk, DeployDesk deploy) : Service<StackReachInput, ReachStarted>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override Error? Validate(StackReachInput input) => InstallChecks.App(input.Stack) ?? (input.Reach is "home" or "internet" ? null : Error.Invalid("invalid", "That is not a way to be reached."));
+
+    protected override async ValueTask<Result<ReachStarted>> Run(Call<StackReachInput> c)
+    {
+        if (deploy.TakeBudget() is { } over) return over;
+        var (id, error) = await desk.SetReachAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Reach, c.Ct);
+        return id is not null ? new ReachStarted(id, c.In.Stack, c.In.Reach) : error!;
+    }
+}
+
+/// <summary>A person's click on "Save" of the reach on a stack's page: the same desk and job as the tool set_stack_reach, without the tools' hourly budget.</summary>
+[NoTool("a person's click on the stack's page; a model has set_stack_reach")]
+public sealed class SetStackReachByPerson(InstallDesk desk) : Service<StackReachInput, ReachStarted>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override Error? Validate(StackReachInput input) => InstallChecks.App(input.Stack) ?? (input.Reach is "home" or "internet" ? null : Error.Invalid("invalid", "That is not a way to be reached."));
+
+    protected override async ValueTask<Result<ReachStarted>> Run(Call<StackReachInput> c)
+    {
+        var (id, error) = await desk.SetReachAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Reach, c.Ct);
+        return id is not null ? new ReachStarted(id, c.In.Stack, c.In.Reach) : error!;
+    }
+}
+
 /// <summary>The steps and the outcome of an install, reinstall, uninstall, connect, address or take-over job by its id (the store's door reads the same). Read only; it never shows a secret.</summary>
 [Tool(Main = true)]
 public sealed class InstallStatus(InstallDesk desk) : Service<InstallId, InstallView>

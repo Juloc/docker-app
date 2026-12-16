@@ -123,7 +123,7 @@ public class ToolDoorTests
         var all = await w.ToolsAsync(all: true);
         foreach (var name in new[] { "read_machine", "list_stacks", "plan_stack_update", "update_stack", "update_stack_guarded", "rollback_stack", "deploy_status", "start_container", "stop_container", "restart_container", "container_logs",
                      "remove_container", "delete_volume", "restore_volume_copy", "copy_volume", "pull_image", "remove_image", "read_stack_versions", "preview_stack_text", "save_stack_version", "restore_stack_version", "list_adoptable",
-                     "read_databases", "read_catalog_apps", "read_install", "install_app", "install_status", "reinstall_app", "uninstall_app", "uninstall_app_delete_data", "connect_app", "set_stack_address", "forget_stack", "down_stack",
+                     "read_databases", "read_catalog_apps", "read_install", "install_app", "install_status", "reinstall_app", "uninstall_app", "uninstall_app_delete_data", "connect_app", "set_stack_address", "set_stack_reach", "forget_stack", "down_stack",
                      "take_over_stack", "remove_database", "set_database_limit", "list_networks", "create_network", "remove_network", "pause_container", "unpause_container",
                      "list_schedules", "run_schedule", "set_schedule_paused", "delete_schedule", "step_back_core_stack", "read_machine_backup", "run_machine_backup" }) Assert.Contains(name, all.Keys);
 
