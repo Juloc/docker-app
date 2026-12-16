@@ -62,32 +62,39 @@ public sealed class RunMachineBackup(BackupDesk desk) : Service<None, BackupStar
     }
 }
 
+/// <summary>Who confirms a setup lease: only a person in the browser (a click on the page), by the hub id the hub gave them; a tool call, an AI or a person who signs in locally confirms nothing (null).</summary>
+public static class NasConfirm
+{
+    public static async Task<string?> PersonAsync(Caller caller, HubPeople hub, CancellationToken ct) =>
+        caller.Via == Via.Browser ? await hub.SubOfAsync(caller.UserId, ct) : null;
+}
+
 /// <summary>
 /// Makes the NAS the backup target (decision 188, addendum 3): needs the connection to the NAS app (rights nas.backup, nas.wake, nas.status, made on the connect page). It wakes the NAS with a lease, asks the NAS app's door for the SFTP target, keeps the row and the sealed password,
-/// pins the host key it got and releases the lease. Called again it renews the password and the pin of the row that is there. Can take up to ten minutes while the NAS wakes; the NAS app allows a wake only in its own hours (03:00 to 05:00). Answers only whether the row was there; never a host, a path or a password.
+/// pins the host key it got and releases the lease. Called again it renews the password and the pin of the row that is there. Can take up to ten minutes while the NAS wakes; the NAS app allows a wake by a tool only in its own hours (03:00 to 05:00); a person's click on the page is confirmed by the person and works by day too (daily cap and a least time between wakes still apply: nas_too_soon, nas_daily_cap). Answers only whether the row was there; never a host, a path or a password.
 /// A refusal is a fixed code starting with nas_ (for example nas_quiet_hours, nas_paused, nas_not_connected). A NAS whose host key changed is refused as host_key_changed: only a person accepts a new key, on the page.
 /// </summary>
 [Tool(Main = true)]
-public sealed class AddNasBackupTarget(NasTargets nas) : Service<None, NasTargetAdded>
+public sealed class AddNasBackupTarget(NasTargets nas, HubPeople hub) : Service<None, NasTargetAdded>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Routine };
 
     protected override async ValueTask<Result<NasTargetAdded>> Run(Call<None> c)
     {
-        try { return await nas.AddAsync(false, c.Ct); }
+        try { return await nas.AddAsync(false, c.Ct, await NasConfirm.PersonAsync(c.Caller, hub, c.Ct)); }
         catch (Base.Web.Backup.BackupTargetException e) { return Error.Conflict(e.Code, "The NAS could not be made the backup target (" + e.Code + ")."); }
     }
 }
 
 /// <summary>The button "Accept the new key" of the page: the NAS app names another host key than the pinned one (a run or the tool refused it as host_key_changed); a person says it is right. Re-pins the key the door names now and makes a new password. Never a tool.</summary>
 [NoTool("accepting a new host key is a person's decision on the page; a tool never pins a changed key")]
-public sealed class AcceptNasHostKey(NasTargets nas) : Service<None, NasTargetAdded>
+public sealed class AcceptNasHostKey(NasTargets nas, HubPeople hub) : Service<None, NasTargetAdded>
 {
     public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings);
 
     protected override async ValueTask<Result<NasTargetAdded>> Run(Call<None> c)
     {
-        try { return await nas.AddAsync(true, c.Ct); }
+        try { return await nas.AddAsync(true, c.Ct, await NasConfirm.PersonAsync(c.Caller, hub, c.Ct)); }
         catch (Base.Web.Backup.BackupTargetException e) { return Error.Conflict(e.Code, "The NAS could not be set up (" + e.Code + ")."); }
     }
 }

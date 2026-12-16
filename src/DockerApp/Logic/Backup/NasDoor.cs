@@ -60,7 +60,8 @@ public sealed record NasBackupTarget(string Host, int Port, string User, string 
 public sealed partial class NasDoor : IDisposable
 {
     public const int MaxBody = 16 * 1024, LeaseMinutes = 120;
-    public const string Reason = "Nachtsicherung";
+    public const string Reason = "Nachtsicherung", SetupReason = "Sicherungsziel einrichten";
+    public const int SetupMinutes = 15;
     public static readonly TimeSpan CallLimit = TimeSpan.FromSeconds(10), PollEvery = TimeSpan.FromSeconds(10), WakeLimit = TimeSpan.FromMinutes(10);
 
     /// <summary>The codes of the NAS app that are passed on as <c>nas_&lt;code&gt;</c> (the dot of <c>nas.agent_offline</c> becomes an underscore of the word after it); any other code is a code by status.</summary>
@@ -192,10 +193,16 @@ public sealed partial class NasDoor : IDisposable
 
     // ---- leases
 
-    /// <summary>Asks for a lease for the job (<c>POST /api/nas/v1/leases</c>, 120 minutes, no person: the rule of the app <c>docker</c> is the NAS app's).</summary>
-    public async Task<NasLease> StartLeaseAsync(CancellationToken ct)
+    /// <summary>
+    /// Asks for a lease for the job (<c>POST /api/nas/v1/leases</c>). Without <paramref name="confirmedBy"/> it is the nightly lease (120 minutes, no person: the rule of the app <c>docker</c> is the NAS app's). With the hub id of a person who pressed a button on the page
+    /// it is the setup lease (15 minutes, <c>confirmed</c> and that person), which the NAS app also grants by day. The hub id is sent to the NAS app only; it is never logged and never in an error.
+    /// </summary>
+    public async Task<NasLease> StartLeaseAsync(CancellationToken ct, string? confirmedBy = null)
     {
-        var (_, json) = await SendAsync(HttpMethod.Post, "/api/nas/v1/leases", JsonSerializer.Serialize(new { reason = Reason, minutes = LeaseMinutes }), ct);
+        var body = confirmedBy is null
+            ? JsonSerializer.Serialize(new { reason = Reason, minutes = LeaseMinutes })
+            : JsonSerializer.Serialize(new { reason = SetupReason, minutes = SetupMinutes, confirmed = true, person = confirmedBy });
+        var (_, json) = await SendAsync(HttpMethod.Post, "/api/nas/v1/leases", body, ct);
         var id = Str(json, "leaseId");
         if (id is null || !Word().IsMatch(id))
         {
@@ -223,9 +230,9 @@ public sealed partial class NasDoor : IDisposable
     /// A lease the NAS is awake under: asks for it, and when the NAS is only being woken, asks the status every ten seconds until it is awake, at most ten minutes (<c>nas_wake_timeout</c>). When anything goes wrong on the way (also a cancel) the lease is
     /// deleted before the fault goes on. The session renews the lease every five minutes until it is disposed.
     /// </summary>
-    public async Task<NasSession> WakeAsync(CancellationToken ct)
+    public async Task<NasSession> WakeAsync(CancellationToken ct, string? confirmedBy = null)
     {
-        var lease = await StartLeaseAsync(ct);
+        var lease = await StartLeaseAsync(ct, confirmedBy);
         var session = new NasSession(this, lease.Id);
         try
         {

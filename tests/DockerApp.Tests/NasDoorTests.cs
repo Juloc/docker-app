@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using Base.Service;
 using Base.Web.Backup;
 using DockerApp.Backup;
 using Microsoft.Extensions.DependencyInjection;
@@ -317,6 +318,76 @@ public class NasDoorTests
     {
         for (var i = 0; i < 400 && !until(); i++) await Task.Delay(5);
         Assert.True(until(), "waited for a state that did not come");
+    }
+
+    // ---- the setup lease: confirmed by a person's click (page), never by a tool or the night
+
+    private const string HubId = "hub-person-0123456789";
+
+    private static string LeaseBody(NasApp app) => app.Bodies[app.Calls.IndexOf("POST /api/nas/v1/leases")];
+
+    [Fact]
+    public async Task The_nightly_lease_sends_the_night_reason_and_neither_confirmed_nor_person()
+    {
+        var app = new NasApp();
+        using var door = Door(app);
+        await using (await door.WakeAsync(default)) { }
+        Assert.Equal("{\"reason\":\"Nachtsicherung\",\"minutes\":120}", LeaseBody(app));
+    }
+
+    [Fact]
+    public async Task A_lease_confirmed_by_a_person_is_the_setup_lease_of_fifteen_minutes_with_the_hub_id()
+    {
+        var app = new NasApp();
+        using var door = Door(app);
+        await using (await door.WakeAsync(default, HubId)) { }
+        Assert.Equal("{\"reason\":\"Sicherungsziel einrichten\",\"minutes\":15,\"confirmed\":true,\"person\":\"" + HubId + "\"}", LeaseBody(app));
+    }
+
+    [Theory]
+    [InlineData("too_soon", "nas_too_soon")]
+    [InlineData("daily_cap", "nas_daily_cap")]
+    public async Task A_refused_setup_lease_is_a_fixed_code_that_never_holds_the_hub_id(string said, string code)
+    {
+        var logs = new ListLog();
+        var app = new NasApp { Script = _ => NasApp.Refuse(HttpStatusCode.TooManyRequests, said) };
+        using var door = new NasDoor(new Links(), new ManualTime(), logs, app);
+        var e = await FailureAsync(() => door.WakeAsync(default, HubId));
+        Assert.Equal(code, e.Code);
+        Assert.DoesNotContain(HubId, e.Message + e.ToString() + string.Join("\n", logs.Lines));
+    }
+
+    private sealed class ListLog : Microsoft.Extensions.Logging.ILogger<NasDoor>
+    {
+        public readonly List<string> Lines = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Add(formatter(state, exception) + exception);
+    }
+
+    [Fact]
+    public async Task Adding_by_a_persons_click_sends_the_setup_lease_and_by_a_tool_or_a_person_without_hub_id_sends_neither_confirmed_nor_person()
+    {
+        await using var rig = await StartAsync();
+        await rig.Nas.AddAsync(true, default, HubId);
+        Assert.Contains("\"confirmed\":true,\"person\":\"" + HubId + "\"", LeaseBody(rig.App));
+        Assert.Contains("\"minutes\":15", LeaseBody(rig.App));
+        await using var rig2 = await StartAsync();
+        await rig2.Nas.AddAsync(false, default);                    // the tool, and a person without hub id: the service passes null for both
+        Assert.DoesNotContain("confirmed", LeaseBody(rig2.App));
+        Assert.DoesNotContain("person", LeaseBody(rig2.App));
+        Assert.Contains("\"reason\":\"Nachtsicherung\"", LeaseBody(rig2.App));
+    }
+
+    [Fact]
+    public async Task Only_a_person_in_the_browser_with_a_hub_id_confirms()
+    {
+        var hub = new Base.Accounts.HubPeople(NpgsqlDataSource.Create("Host=127.0.0.1;Port=1"));      // never asked: a caller that is no browser person is null before the read
+        Caller Who(Via via) => new(Guid.NewGuid(), "admin", "x", "en", "auto", null, Guid.NewGuid(), "t", false, Via: via);
+        Assert.Null(await NasConfirm.PersonAsync(Who(Via.Token), hub, default));
+        Assert.Null(await NasConfirm.PersonAsync(Who(Via.Hub), hub, default));
+        Assert.Null(await NasConfirm.PersonAsync(Who(Via.Rule), hub, default));
     }
 
     // ---- opening a nas row, adding it (test database)
