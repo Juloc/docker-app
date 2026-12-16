@@ -50,6 +50,13 @@ public sealed partial class InstallDesk
     private static CatalogInstall Synthetic(string app, StoredEntry stored, EntryFields fields) =>
         new(app, stored.Name, "", stored.Compose, fields.UiService ?? "", fields.UiPort ?? 0, false, "home", false, []);
 
+    /// <summary>The warnings of the check without the <c>secret_env</c> of a value this job made itself (decision 189): a generated setting, the hub's client secret and notice token are in the sealed env the job wrote, so they are no finding for the person; a secret typed into the file stays one.</summary>
+    internal static List<Finding> Unmade(IEnumerable<Finding> warnings, string env)
+    {
+        var own = EnvFile.Parse(env).Vars.Select(v => v.Name).ToHashSet(StringComparer.Ordinal);
+        return [.. warnings.Where(w => !(w.Rule == "secret_env" && own.Contains(w.Where[(w.Where.LastIndexOf(':') + 1)..])))];
+    }
+
     private static IReadOnlyDictionary<string, string> KeptOf(string env)
     {
         var kept = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -204,9 +211,10 @@ public sealed partial class InstallDesk
             var check = await deploy.CheckTextAsync(app, composeText, env, stop);
             if (!check.Ok) throw new InstallFailure(check.Error!.Code);
             var (result, _) = check.Value;
-            lock (job.Gate) job.Warnings.AddRange(result.Warnings.Take(10).Select(w => w.Code));
+            var seen = Unmade(result.Warnings, env);
+            lock (job.Gate) job.Warnings.AddRange(seen.Take(10).Select(w => w.Code));
             if (!result.Ok) throw new InstallFailure("unsafe_compose");
-            await EndAsync(job, "check", result.Warnings.Count == 0 ? "" : result.Warnings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            await EndAsync(job, "check", seen.Count == 0 ? "" : seen.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
             await BeginAsync(job, "start");
             undo.Started = true;

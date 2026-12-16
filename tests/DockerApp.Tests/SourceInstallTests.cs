@@ -199,6 +199,69 @@ public class SourceInstallTests(SharedServer server)
     }
 
     [Fact]
+    public async Task A_secret_the_installer_made_is_no_finding_for_the_person_and_a_secret_typed_into_the_file_stays_one()
+    {
+        await using var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: true));
+        rig.Compose.Config(Config(App, ",\"environment\":{\"SECRET_KEY\":\"generated-value-0123456789\",\"MAT_API_KEY\":\"generated-value-0123456789\",\"MATIDENTITY_CLIENT_SECRET\":\"" + ClientSecret + "\",\"MATOS_NOTIFY_TOKEN\":\"nt_test_token_value_abcdef0123456789\",\"TYPED_PASSWORD\":\"typed-by-a-person-1\"}"), App);
+        rig.Compose.Creates("up", 1, App, "web", "registry.example.com/notes/web:1.2.0");
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true, Variables: Inputs), true, default, true);
+        Assert.Null(error);
+        var view = await rig.DoneAsync(id!);
+        Assert.Equal("ok", view.Outcome);
+        Assert.Equal(["web:TYPED_PASSWORD:secret_env"], view.Warnings.Where(w => w.EndsWith(":secret_env", StringComparison.Ordinal)));
+        Assert.Equal("1", view.Steps.Single(s => s.Key == "check").Detail);
+    }
+
+    private async Task<Rig> RunningForeignAsync(bool container = true)
+    {
+        var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: true));
+        Runs(rig, Config(App));
+        var (id, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true, Variables: Inputs), true, default, true);
+        Assert.Equal("ok", (await rig.DoneAsync(id!)).Outcome);
+        if (container) rig.Engine.AddProject(App, "web", "running", image: "registry.example.com/notes/web:1.2.0");
+        rig.Engine.AddVolume(App + "_data", App, "data");
+        rig.Engine.VolumesInUse.Clear();                                                                        // the containers are down when the data goes
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(default);
+        return rig;
+    }
+
+    [Fact]
+    public async Task The_page_of_a_foreign_stack_offers_Uninstall_and_the_uninstall_removes_row_route_and_client_and_keeps_the_volumes()
+    {
+        await using var rig = await RunningForeignAsync();
+        var response = await rig.Kit.Client.SendAsync(rig.Kit.Get("/stacks/" + App, rig.Owner), TestContext.Current.CancellationToken);
+        Assert.Contains("/stacks/" + App + "/uninstall", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        var gone = await rig.CallAsync<UninstallApp, UninstallInput, AppJobStarted>(new(App), Via.Token);
+        Assert.True(gone.Ok, gone.Error?.Code);
+        var view = await rig.DoneAsync(gone.Value!.Id);
+        Assert.Equal("ok", view.Outcome);
+        Assert.Contains("volumes", view.Kept);
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+        Assert.Contains("DELETE /routes/" + App + ".home.example.com", rig.Caddy!.Calls);
+        Assert.Equal("DELETE /api/store/v1/oidc-client?app=" + App, rig.Hub!.Calls[^1]);
+        Assert.True(rig.Engine.HasVolume(App + "_data"));
+    }
+
+    [Fact]
+    public async Task The_tool_uninstall_with_data_removes_the_volumes_of_a_foreign_stack_too()
+    {
+        await using var rig = await RunningForeignAsync(container: false);
+        rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RecountStorage();
+        rig.Engine.RemoveProject(App);                                                                          // the fake Compose leaves its containers: a real down takes them
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(default);
+        var gone = await rig.CallAsync<UninstallAppDeleteData, UninstallDeleteDataInput, AppJobStarted>(new(App), Via.Token);
+        Assert.True(gone.Ok, gone.Error?.Code);
+        var view = await rig.DoneAsync(gone.Value!.Id);
+        Assert.True(view.Outcome == "ok", view.Outcome + " " + string.Join(",", view.Steps.Select(x => x.Key + ":" + x.State + ":" + x.Detail)));
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+        Assert.Equal("DELETE /api/store/v1/oidc-client?app=" + App, rig.Hub!.Calls[^1]);
+        Assert.False(rig.Engine.HasVolume(App + "_data"));
+    }
+
+    [Fact]
     public async Task A_required_input_that_is_missing_is_refused_before_anything_is_made()
     {
         await using var rig = await StartAsync();

@@ -29,7 +29,7 @@ public sealed class DoorListApps(InstallDesk desk, CaddyKeyStore keys, SourceSto
         var rows = await tx.QueryAsync("select name, address from stacks", r => (Name: r.GetString(0), Address: r.IsDBNull(1) ? null : r.GetString(1)), c.Ct);
         var installed = rows.Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
         var addresses = rows.Where(r => r.Address is { Length: > 0 }).ToDictionary(r => r.Name, r => r.Address!, StringComparer.Ordinal);
-        return desk.List(installed, await keys.IsSetAsync(tx, c.Ct), addresses, await sources.ListedAsync(tx, c.Ct), await stacks.SourcedAsync(tx, c.Ct));
+        return desk.List(installed, await keys.IsSetAsync(tx, c.Ct), addresses, await sources.ListedAsync(tx, c.Ct), await stacks.SourcedAsync(tx, c.Ct), await stacks.CurrentComposesAsync(tx, c.Ct));
     }
 }
 

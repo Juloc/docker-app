@@ -19,7 +19,17 @@ internal static class InstallBodies
         : new("off", "install.state.available", "check-circle");
 
     /// <summary>The version of a catalog app; a pre-release (<c>X.Y.Z-dev.N</c>) says so.</summary>
-    public static IComponent Version(CatalogApp a) => CatalogFile.IsPreRelease(a.Version) ? new Sequence().Add(new Text(a.Version!)).Add(new Text(" · ")).Add(new T("install.prerelease")) : new Text(a.Version ?? "–");
+    public static IComponent Version(CatalogApp a) => a.Installed && a.RunningVersion is { Length: > 0 } run ? Running(a, run) : Store(a);
+
+    /// <summary>An installed app shows the version that runs ("läuft x"), and the catalog's newest only as "Store: y" when it differs (decision 189); a running version newer than the catalog's says nothing more.</summary>
+    private static IComponent Running(CatalogApp a, string run)
+    {
+        var seq = new Sequence().Add(new Say("install.running", ("version", run)));
+        if (a.Version is { Length: > 0 } v && v != run) seq.Add(new Text(" · ")).Add(new Say("install.store_version", ("version", v)));
+        return seq;
+    }
+
+    private static IComponent Store(CatalogApp a) => CatalogFile.IsPreRelease(a.Version) ? new Sequence().Add(new Text(a.Version!)).Add(new Text(" · ")).Add(new T("install.prerelease")) : new Text(a.Version ?? "–");
 
     public static IComponent Catalog(CatalogList list, bool canWrite)
     {

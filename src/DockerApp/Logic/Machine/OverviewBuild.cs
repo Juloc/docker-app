@@ -29,7 +29,7 @@ public static class OverviewBuild
         return new StackLine(stack.Name, kind, Attention.TagOf(stack), stack.Containers.Count(c => c.Running), stack.Containers.Count, StackMath.CpuShare(sum, load.Host), sum.MemUsed, newer, row?.Address, row is not null, covered, kids,
             StackHints.OfStack(stack, newer is not null, row is not null, covered), isOwn, FootOf(stack.Name, row, storage),
             TakeIn: !isOwn && stack.Name != StackMath.Apps && kind != "family" && (installable ?? store?.InstallNames()) is { } names && names.Contains(stack.Name),
-            Catalog: fromStore, Uninstallable: fromStore && !store!.IsSystem(stack.Name));
+            Catalog: fromStore, Uninstallable: (fromStore || kind == "foreign" && row is not null && !covered && !isOwn && stack.Name != StackMath.Apps) && store?.IsSystem(stack.Name) != true);
     }
 
     /// <summary>The repository of an image reference (no tag, no fingerprint): the part that says which image it is.</summary>

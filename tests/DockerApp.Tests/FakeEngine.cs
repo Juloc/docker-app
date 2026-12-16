@@ -103,6 +103,9 @@ internal sealed class FakeEngine : IAsyncDisposable
     /// <summary>The names of the containers still on the machine.</summary>
     public bool HasContainer(string name) => _boxes.Values.Any(b => b.Name == name);
 
+    /// <summary>Takes the containers of a Compose project away (what a real <c>compose down</c> does).</summary>
+    public void RemoveProject(string project) { foreach (var n in _boxes.Where(b => b.Value.Labels.GetValueOrDefault("com.docker.compose.project") == project).Select(b => b.Key).ToList()) _boxes.Remove(n); }
+
     /// <summary>
     /// What the next connections to the events stream say, one script each (lines of JSON; <see cref="Hold"/> keeps the stream open until the client goes; a script that ends closes the stream). With no script the stream says one old
     /// <c>die</c> of demo-web-1 and a line that is no JSON.

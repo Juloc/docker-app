@@ -1129,6 +1129,43 @@ public class InstallTests(SharedServer server)
         await tx.CommitAsync(default);
     }
 
+    private static async Task ExecAsync(Rig rig, string sql, params object?[] args)
+    {
+        await using var tx = await SqlTx.BeginAsync(rig.Db, default);
+        await tx.ExecAsync(sql, default, args);
+        await tx.CommitAsync(default);
+    }
+
+    private async Task SetComposeAsync(Rig rig, string compose)
+    {
+        await ExecAsync(rig, "update stack_versions set compose = $2 where stack_id = (select id from stacks where name = $1)", App, compose);
+        await ExecAsync(rig, "update stacks set current_version = (select max(version) from stack_versions v where v.stack_id = stacks.id) where name = $1", App);
+    }
+
+    [Fact]
+    public async Task The_list_of_an_installed_app_says_which_version_runs_and_the_catalogs_newest_only_when_it_differs()
+    {
+        await using var rig = await StartAsync(Catalog());
+        await KeepAsync(rig, App, "family");
+        rig.Engine.AddProject(App, "web", "running", image: ImageRef);
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(default);
+        // a tag that is newer than the catalog's newest: it runs, and nothing says an update is due
+        await SetComposeAsync(rig, "services:\n  web:\n    image: " + ImageName + ":1.0.1@" + Digest + "\n");
+        var app = (await rig.CallAsync<ReadCatalogApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App);
+        Assert.Equal("1.0.1", app.RunningVersion);
+        Assert.Equal("1.0.0", app.Version);
+        var html = await PageAsync(rig, "/install");
+        Assert.Contains("1.0.1", html);
+        Assert.Contains("Store: 1.0.0", html);
+        // an image pinned by its fingerprint only: the catalog version of that fingerprint
+        await SetComposeAsync(rig, "services:\n  web:\n    image: " + ImageRef + "\n");
+        Assert.Equal("1.0.0", (await rig.CallAsync<ReadCatalogApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App).RunningVersion);
+        Assert.DoesNotContain("Store: ", await PageAsync(rig, "/install"));
+        // not installed: no running version
+        await ExecAsync(rig, "delete from stacks where name = $1", App);
+        Assert.Null((await rig.CallAsync<ReadCatalogApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App).RunningVersion);
+    }
+
     [Fact]
     public async Task The_store_door_carries_the_route_of_an_installed_stack_as_an_https_origin_and_leaves_it_out_otherwise()
     {
@@ -1188,7 +1225,7 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
-    public async Task A_kept_foreign_stack_that_runs_another_image_stays_foreign_and_offers_take_in_and_no_uninstall()
+    public async Task A_kept_foreign_stack_that_runs_another_image_stays_foreign_and_offers_take_in_and_uninstall()
     {
         await using var rig = await StartAsync(Catalog(), caddy: true);
         await KeepAsync(rig, App);
@@ -1197,7 +1234,7 @@ public class InstallTests(SharedServer server)
         var html = await PageAsync(rig, "/stacks/" + App);
         Assert.Contains("/stacks/" + App + "/take-over", html);
         Assert.Contains(">Fremd<", html);
-        Assert.DoesNotContain("/uninstall", html);
+        Assert.Contains("/uninstall", html);                                                 // decision 189: a foreign stack is uninstalled like an app of ours
         Assert.DoesNotContain("Adresse setzen", html);
     }
 

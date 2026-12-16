@@ -77,7 +77,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     // ---- what the pages and the door read
 
     /// <summary>The apps of the catalog that have an install block, with the version an install would take and what stops one now.</summary>
-    public CatalogList List(IReadOnlySet<string> installed, bool caddyConnected, IReadOnlyDictionary<string, string>? addresses = null, IReadOnlyList<ForeignEntry>? foreign = null, IReadOnlyDictionary<string, string>? sourced = null)
+    public CatalogList List(IReadOnlySet<string> installed, bool caddyConnected, IReadOnlyDictionary<string, string>? addresses = null, IReadOnlyList<ForeignEntry>? foreign = null, IReadOnlyDictionary<string, string>? sourced = null, IReadOnlyDictionary<string, string>? composes = null)
     {
         var data = catalog.Read();
         var now = time.GetUtcNow();
@@ -98,7 +98,17 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             installed.Contains(f.AppId) && addresses is not null && addresses.TryGetValue(f.AppId, out var at) ? "https://" + at : null, true, f.Source));
         return new CatalogList([.. data.Installs.Select(i => new CatalogApp(i.AppId, i.Label, data.InstallVersion(i.AppId, now)?.Version, Has(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
             InstallRules.Blocker(data, i, Has(i.AppId), dbOk, now), data.IsMarked(i.AppId), i.Summary, i.Symbol, i.HubScopes, Left(i.AppId) ? true : null,
-            Has(i.AppId) && addresses is not null && addresses.TryGetValue(i.AppId, out var host) ? "https://" + host : null)).Concat(others).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
+            Has(i.AppId) && addresses is not null && addresses.TryGetValue(i.AppId, out var host) ? "https://" + host : null, RunningVersion: installed.Contains(i.AppId) ? RunningOf(data, i.AppId, composes) : null)).Concat(others).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
+    }
+
+    /// <summary>The version that runs (decision 189): the tag of the main service's image in the stored current version, else the catalog version whose fingerprint that image is pinned to; null when neither is known.</summary>
+    private static string? RunningOf(CatalogData data, string app, IReadOnlyDictionary<string, string>? composes)
+    {
+        if (composes is null || !composes.TryGetValue(app, out var compose)) return null;
+        var (image, tag) = DockerApp.Apps.DoorReadState.MainImage(app, compose);
+        if (tag is not null) { var at = tag.IndexOf('@'); return at > 0 ? tag[..at] : tag; }
+        var print = image is not null && image.Contains("@sha256:", StringComparison.Ordinal) ? image[(image.IndexOf('@') + 1)..] : null;
+        return print is null ? null : data.Versions.FirstOrDefault(v => v.AppId == app && v.Fingerprint == print)?.Version;
     }
 
     /// <summary>The store's one-sentence tile text of a foreign entry: its tagline, else the start of its description (at most 120 characters, one line).</summary>
@@ -368,9 +378,10 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             var check = await deploy.CheckTextAsync(app, composeText, env, stop);
             if (!check.Ok) throw new InstallFailure(check.Error!.Code);
             var (result, _) = check.Value;
-            lock (job.Gate) job.Warnings.AddRange(result.Warnings.Take(10).Select(w => w.Code));
+            var seen = foreign is null ? Unmade(result.Warnings, env) : [.. result.Warnings];
+            lock (job.Gate) job.Warnings.AddRange(seen.Take(10).Select(w => w.Code));
             if (!result.Ok) throw new InstallFailure("unsafe_compose");
-            await EndAsync(job, "check", result.Warnings.Count == 0 ? "" : result.Warnings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            await EndAsync(job, "check", seen.Count == 0 ? "" : seen.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
             if (job.Request.Link is { } link)
             {
