@@ -27,7 +27,7 @@ public sealed record UpdateOutcome(string Code, string From = "", string To = ""
 /// <item>the lines of the history (a line for each copy, the lines of the deploy, one line for the whole: <c>update.run</c>) and, on a failure that is not transient, a mark that the window does not try the same target again for three days.</item></list>
 /// Core stacks are never updated here: <see cref="UpdateRunner"/> asks the core program for them. Steps are told to the caller (the page of the run).
 /// </summary>
-public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk storage, DockerAccess docker, JobHistory jobHistory, UpdateStore store, UpdateScanner scanner, NpgsqlDataSource db, GuardTiming timing, TimeProvider time, ILogger<UpdateDesk> log)
+public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk storage, DockerAccess docker, JobHistory jobHistory, UpdateStore store, UpdateScanner scanner, NpgsqlDataSource db, GuardTiming timing, DriftDesk drift, TimeProvider time, ILogger<UpdateDesk> log)
 {
     public static readonly Actor Window = new("window", "update window", null);
 
@@ -50,6 +50,8 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
         // the window (and a schedule, which is the same) leaves a target alone that failed lately; a person's click does not
         if (window) { var marks = scanner.Failures; var now = time.GetUtcNow(); chosen = [.. chosen.Where(c => !UpdateRules.Held(marks, c, now))]; }
         if (chosen.Count == 0) return new UpdateOutcome("nothing_to_do", Transient: true);
+        // one truth (decision 185): what runs is compared with the stored version first; after an adopt the candidates (found against the old stored version) are stale, so the next look decides again
+        if ((await drift.CheckAsync(actor, stack, ct)).Code == "adopted") return new UpdateOutcome("nothing_to_do", Transient: true);
         var from = Words(chosen, c => c.From);
         var to = Words(chosen, c => c.To);
 

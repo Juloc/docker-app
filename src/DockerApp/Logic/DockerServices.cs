@@ -67,6 +67,8 @@ public static class DockerServices
         services.TryAddSingleton(GuardTiming.Default);
         services.TryAddSingleton<HealthProbe>();
         services.AddSingleton<HealthFile>();
+        services.AddSingleton<DriftDesk>();
+        services.AddHostedService<StartAdopter>();
         services.AddSingleton<DeployDesk>();
         services.AddSingleton<CaddyKeyStore>();
         services.AddSingleton<CaddyClient>();

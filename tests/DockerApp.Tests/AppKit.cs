@@ -28,7 +28,7 @@ internal sealed class AppKit : IAsyncDisposable
     /// <c>AppKit.StartAsync(background: false)</c> starts the app without them, so a test of a page or a service is not disturbed by work that nobody asked for. The base's own hosted services are not
     /// background work in this sense and always run. A service registered by its class (<c>AddHostedService&lt;T&gt;()</c>) or by a factory (<c>AddHostedService(sp =&gt; new T(...))</c>, found by the type the factory returns) can be named; a factory that returns the interface (<c>Func&lt;IServiceProvider, IHostedService&gt;</c>) hides its class, so it cannot.
     /// </summary>
-    private static readonly Type[] BackgroundWork = [];
+    private static readonly Type[] BackgroundWork = [typeof(StartAdopter)];
 
     private static readonly string Key = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
     private const string Ip = "192.0.2.7";
@@ -52,6 +52,8 @@ internal sealed class AppKit : IAsyncDisposable
             b.Configuration["BASE_SETUP_CODE"] = "TEST-CODE-0000";
             // never the machine's real engine: a CI runner has /var/run/docker.sock, so "no Docker" is a path that cannot exist; a test with an engine sets its fake's socket in `more`
             b.Configuration["DOCKER_SOCKET"] = "/nonexistent/docker.sock";
+            // the drift check before a roll-out (decision 185) is off unless a test of it asks for it: the other tests seed stored versions that do not describe the stand-in engine's containers
+            b.Configuration["DOCKER_DRIFT"] = "off";
             b.WebHost.UseTestServer();
             more?.Invoke(b);
             // the test server knows no client address: every request comes from the same made-up one, as it would from one browser

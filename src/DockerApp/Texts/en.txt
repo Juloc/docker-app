@@ -936,6 +936,7 @@ aitool.restore_stack_version.text = Writes an old version as a new one and rolls
 # install (slice 5, decision 73)
 stacks.install = Install an app
 connect.scope.install = Install and remove apps of the catalog (the store of JulOS)
+connect.scope.apps_read = Read the list of apps, versions and addresses
 stepup.for.docker.caddy.key = The key lets this app ask Caddy to serve a name. Confirm that it is you before it is set or removed.
 install.heading = Install
 install.sub = The apps of the catalog. The store in JulOS starts the same install; this page shows what can be installed here.

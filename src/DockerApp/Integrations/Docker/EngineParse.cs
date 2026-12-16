@@ -207,12 +207,32 @@ public static partial class EngineParse
         var imageConfig = Obj(image, "Config");
 
         var imageEnv = Arr(imageConfig, "Env").Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!.Split('=', 2)[0]).ToHashSet(StringComparer.Ordinal);
+        var imageEnvLines = Arr(imageConfig, "Env").Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).ToHashSet(StringComparer.Ordinal);
         var env = new List<string>();
+        // for the drift check only (decision 185): all values, and the names that are not the image's own; a line that does not fit leaves both out (null = not read whole)
+        var envAll = new Dictionary<string, string>(StringComparer.Ordinal);
+        var envOwn = new List<string>();
+        var envWhole = true;
         foreach (var e in Arr(config, "Env"))
-            if (e.ValueKind == JsonValueKind.String && Text(e.GetString()!.Split('=', 2)[0], EnvName()) is { } key && !imageEnv.Contains(key) && !env.Contains(key)) env.Add(key);
+        {
+            if (e.ValueKind != JsonValueKind.String) continue;
+            var line = e.GetString()!;
+            var parts = line.Split('=', 2);
+            if (Text(parts[0], EnvName()) is { } key)
+            {
+                if (!imageEnv.Contains(key) && !env.Contains(key)) env.Add(key);
+                if (parts.Length == 2 && parts[1].Length <= 8000) { envAll[key] = parts[1]; if ((!imageEnv.Contains(key) || !imageEnvLines.Contains(line)) && !envOwn.Contains(key)) envOwn.Add(key); }
+                else envWhole = false;
+            }
+            else if (!imageEnv.Contains(parts[0])) envWhole = false;
+        }
+        if (envAll.Count > 300) envWhole = false;
 
         var imageLabels = Obj(imageConfig, "Labels");
         var labels = new List<KeyValuePair<string, string>>();
+        var labelsAll = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (theirs.ValueKind == JsonValueKind.Object)
+            foreach (var l in theirs.EnumerateObject().Where(l => l.Value.ValueKind == JsonValueKind.String && l.Value.GetString()!.Length <= 8000)) labelsAll[l.Name] = l.Value.GetString()!;
         if (theirs.ValueKind == JsonValueKind.Object)
             foreach (var l in theirs.EnumerateObject())
                 if (l.Value.ValueKind == JsonValueKind.String && l.Value.GetString() is { Length: <= 400 } v && Text(l.Name, LabelKey()) is { } key && !OwnLabelPrefixes.Any(p => key.StartsWith(p, StringComparison.Ordinal))
@@ -246,7 +266,8 @@ public static partial class EngineParse
         var differs = !Same(Words(config, "Cmd"), Words(imageConfig, "Cmd")) || !Same(Words(config, "Entrypoint"), Words(imageConfig, "Entrypoint"));
         var user = Text(Str(config, "User"), PathText());
         return new RebuildService(service, ImageReference(Text(Str(config, "Image"), Reference()), image), [.. env.Take(300)], PortMaps(container), MountsOf(container), [.. networks.Order(StringComparer.Ordinal).Take(40)], networkMode, restart,
-            user is { Length: > 0 } ? user : null, [.. labels.OrderBy(l => l.Key, StringComparer.Ordinal).Take(60)], health, depends, differs);
+            user is { Length: > 0 } ? user : null, [.. labels.OrderBy(l => l.Key, StringComparer.Ordinal).Take(60)], health, depends, differs,
+            envWhole ? envAll : null, envWhole ? envOwn : null, labelsAll);
     }
 
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,199}\z")] private static partial Regex LabelKey();

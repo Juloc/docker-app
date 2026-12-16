@@ -69,3 +69,14 @@ The tools `install_app` and `connect_app` link the app to the hub without the st
 | `GET /api/store/v1/link-state?origin=https://<host>` | answer `{"linked": bool, "app", "scopes": [...]}` (120 calls an hour), for the tool `read_link_state`. |
 
 Errors are `{"error":{"code","message"}}`; the tools show the hub's code as `link_<code>` (`bad_request`, `bad_origin`, `not_in_catalog`, `own_origin`, `taken_origin`, `app_linked_elsewhere`, `install_off`, `too_many`, `request_too_large`); a hub that is not connected is `hub_not_connected`, one that does not answer `hub_unreachable`, an answer that is not understood `hub_bad_answer`. The answer is data: `hub` and `inner` must be http or https origins and `code` a short token before the install uses them. The code goes the same way as a store install's: written once into the app's data folder, never into a log, a history line or an answer. The tool's answer says `hubLink`: `linked`, `pending:<rights>` (the owner grants those on the app's tile in JulOS) or `missing` with a `reason`.
+
+## 4. JulOS's store and Caddy read the docker app's list (`/api/apps/v1`, decision 185)
+
+The docker app keeps the one list of apps, versions and addresses; the store and Caddy only read it. They are connected through the base's connect with the scope `apps.read` ("Read the list of apps, versions and addresses"); the key is sent as `Authorization: Bearer <key>`. The door is guarded as every own door (SEC-07): the key, the scope, a 4 KiB body limit; every refusal (no key, a wrong key, a key without the scope) is `401`.
+
+| Call | Answer |
+|---|---|
+| `GET /state[?cursor=<app>&limit=<1..200>]` | `{ apps: [{ app, kind, version, tag, image, address, updatedAt }], next }`: `kind` is `family`, `core` or `foreign`; `version` the stored version that runs (null when none), `tag` and `image` those of the app's main service in that version's file (the service named like the app, else the first that is no database), `address` the host (left null when there is none), `updatedAt` when that version was stored. `next` is the cursor of the next page (null at the end). No setting, no secret, no compose text. |
+
+What the list says is what runs: before every roll-out the docker app compares the stored version with the running containers and takes the running state as the new stored version when they differ; at start it takes over the core projects (julos, docker-app, caddy, db) it does not know.
+

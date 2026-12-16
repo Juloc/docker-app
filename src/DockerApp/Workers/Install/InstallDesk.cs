@@ -28,7 +28,7 @@ namespace DockerApp.Install;
 /// Nothing here is a tool: the person or the store starts it, never a model (decision 73).
 /// </summary>
 public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, DatabaseSnapshot databases, DeployDesk deploy, ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, DockerAccess docker, AdoptDesk adopt, StorageDesk storage,
-    JobHistory jobHistory, NpgsqlDataSource db, CaddyClient caddy, InstallTiming timing, MachineSnapshot machine, VolumeCopies volumes, AuditStore audit, LiveHub hub, TimeProvider time, ILogger<InstallDesk> log, IHostApplicationLifetime lifetime, SourceStore sources, HubStoreClient hubClient, HubKeyStore hubKeys)
+    JobHistory jobHistory, NpgsqlDataSource db, CaddyClient caddy, InstallTiming timing, MachineSnapshot machine, VolumeCopies volumes, AuditStore audit, LiveHub hub, TimeProvider time, ILogger<InstallDesk> log, IHostApplicationLifetime lifetime, SourceStore sources, HubStoreClient hubClient, HubKeyStore hubKeys, DriftDesk drift)
 {
     public const int KeepJobs = 20;
     private static readonly TimeSpan KeepFor = TimeSpan.FromHours(1);
@@ -449,6 +449,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             if (InstallRules.UnpinnedImage(entry, chosen) is not null) throw new InstallFailure("unpinned");
             var (netValues, netCode) = await NetValuesAsync(app, entry, stop);
             if (netCode is not null) throw new InstallFailure(netCode);
+            await drift.CheckAsync(actor, app, stop);                // one truth (decision 185): the reinstall starts from what runs
             StackRow row;
             IReadOnlyList<StackException> granted;
             await using (var tx = await SqlTx.BeginAsync(db, stop))

@@ -98,8 +98,10 @@ public static class DockerAppHost
         RawDoors = LogDoors.Doors,
         // the right "install" at the hub (decision 183): offered on the connect page, the hub link client (HubStoreClient) uses the stored hub connection
         HubScopes = ["install"],
-        Connect = new ConnectOptions { Scopes = [new(StoreDoor.Scope, "connect.scope.install")] },
-        Doors = [new ApiDoor(StoreDoor.Prefix, ctx => ctx.RequestServices.GetRequiredService<ConnectedApps>().PassAsync(ctx, StoreDoor.Scope), 4096)],
+        Connect = new ConnectOptions { Scopes = [new(StoreDoor.Scope, "connect.scope.install"), new(DockerApp.Apps.StateDoor.Scope, "connect.scope.apps_read")] },
+        Doors = [new ApiDoor(StoreDoor.Prefix, ctx => ctx.RequestServices.GetRequiredService<ConnectedApps>().PassAsync(ctx, StoreDoor.Scope), 4096),
+            // decision 185: the read door of the hub and Caddy for the one list of apps
+            new ApiDoor(DockerApp.Apps.StateDoor.Prefix, ctx => ctx.RequestServices.GetRequiredService<ConnectedApps>().PassAsync(ctx, DockerApp.Apps.StateDoor.Scope), 4096)],
         // the owner of the family and the administrator; the centre sends one of these two keys as the role (AUTH-13)
         Roles =
         [

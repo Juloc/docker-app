@@ -22,7 +22,7 @@ namespace DockerApp.Deploy;
 /// </summary>
 public sealed partial class DeployDesk(
     ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, HistoryLog history, NpgsqlDataSource db, HealthFile healthFile, HealthProbe probe, GuardTiming timing,
-    DockerAccess docker, ImportFiles import, ActionRunner actions, MachineSnapshot machine, AuditStore audit, IHostApplicationLifetime lifetime, TimeProvider time, ILogger<DeployDesk> log, SharedDbNetwork dbNetwork)
+    DockerAccess docker, ImportFiles import, ActionRunner actions, MachineSnapshot machine, AuditStore audit, IHostApplicationLifetime lifetime, TimeProvider time, ILogger<DeployDesk> log, SharedDbNetwork dbNetwork, DriftDesk drift)
 {
     public const string StartEvent = "deploy.start", AcceptedEvent = "deploy.accepted", OkEvent = "deploy.ok", FailedEvent = "deploy.failed", RolledBackEvent = "deploy.rolled_back", RollbackFailedEvent = "deploy.rollback_failed";
     public static readonly TimeSpan AfterWayBack = TimeSpan.FromMinutes(10);
@@ -279,6 +279,8 @@ public sealed partial class DeployDesk(
         try
         {
             if (GuardBusy(stack) is { } busy) return busy;
+            // one truth (decision 185): what runs is compared with the stored current version first; a difference is adopted as a new version, and the roll-out (a way back too) goes on from it
+            var drifted = await drift.CheckAsync(actor, stack, ct);
             var (loaded, error) = await LoadAsync(stack, mode, version, byClick, ct, stepBack);
             if (error is not null) return error;
             var (row0, target, current) = (loaded!.Stack, loaded.Target, loaded.Current);
@@ -321,6 +323,7 @@ public sealed partial class DeployDesk(
             var jobId = NewJob();
             var state = _jobs[jobId] = new Job(stack, actor.Id, time.GetUtcNow());
             _last = jobId;
+            if (drifted.JobLine is { } driftLine) state.Add(driftLine);
             var started = new DeployStarted(jobId, stack, target.Version, guard, changes);
             var images = rendered.Images!;
             var digests = running.Rows.Where(r => r.Service is not null && r.Fingerprints.Count > 0).GroupBy(r => r.Service!).ToDictionary(g => g.Key, g => g.First().Fingerprints[0]);

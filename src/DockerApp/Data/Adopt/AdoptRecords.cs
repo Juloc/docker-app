@@ -19,10 +19,13 @@ public sealed record RebuildHealth(IReadOnlyList<string> Test, string? Interval,
 /// <summary>
 /// What of one running container goes into a rebuilt Compose file (from the engine's inspect): the image with its fingerprint, the NAMES of the environment (never a value), the ports, the mounts, the networks, the restart policy, the labels
 /// that are not the image's own and the health check when it differs from the image's. <see cref="CommandDiffers"/> says that the start command or the entry point is not the image's: it is not written (a command may carry a secret) and the
-/// page says so.
+/// page says so. The last three members are for the drift check (decision 185) and nothing else: every value of the environment, the names that are not the image's own (a name the image has with another value counts) and every
+/// label; null when a value could not be read whole. They never reach a page, a log or a history line.
 /// </summary>
 public sealed record RebuildService(string Service, string? Image, IReadOnlyList<string> EnvNames, IReadOnlyList<PortMap> Ports, IReadOnlyList<MountInfo> Mounts, IReadOnlyList<string> Networks, string? NetworkMode,
-    string? Restart, string? User, IReadOnlyList<KeyValuePair<string, string>> Labels, RebuildHealth? Health, IReadOnlyList<string> DependsOn, bool CommandDiffers);
+    string? Restart, string? User, IReadOnlyList<KeyValuePair<string, string>> Labels, RebuildHealth? Health, IReadOnlyList<string> DependsOn, bool CommandDiffers,
+    [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyDictionary<string, string>? EnvAll = null, [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<string>? EnvOwn = null,
+    [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyDictionary<string, string>? LabelsAll = null);
 
 /// <summary>A rebuilt file: the text, the same file as Compose would render it (what <see cref="DockerApp.Stacks.ComposeCheck"/> reads), and the names of the environment that have no value in it.</summary>
 public sealed record RebuiltFile(string Yaml, string ConfigJson, IReadOnlyList<string> EnvNames, IReadOnlyList<string> CommandDiffers);

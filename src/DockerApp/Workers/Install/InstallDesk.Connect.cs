@@ -97,6 +97,7 @@ public sealed partial class InstallDesk
             var entry = catalog.Read().InstallOf(app) ?? throw new InstallFailure("not_found");
             StackRow row;
             await using (var tx = await SqlTx.BeginAsync(db, stop)) row = await stacks.FindAsync(tx, app, stop) ?? throw new InstallFailure("not_installed");
+            await drift.CheckAsync(actor, app, stop);                // one truth (decision 185): the stored list follows what runs
             // a connect never deploys (decision 174): it works on what RUNS, not on the stored version (which may be old). The app's container is found by service, else by image (decision 168).
             var all = await docker.ContainersAsync(stop);
             if (!all.Ok) throw new InstallFailure("unreachable");
