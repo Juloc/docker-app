@@ -5,6 +5,7 @@
 #
 # Usage: dev/demo.sh            the pictures into docs/screenshots (SHOTS_OUT, SHOTS_PAGES as in dev/screenshots.sh)
 #        dev/demo.sh --flows flows/*.flow   the flow tests (base docs/FLOWS.md) against this made-up machine, never against the real Docker
+#        dev/demo.sh --walk [args]          base's walkthrough (base/tools/walkthrough.sh, its arguments as they are) against this made-up machine
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
@@ -42,4 +43,8 @@ self="$(python3 -c 'import sys; sys.path.insert(0, "dev"); import fake_docker as
 mkdir -p "$dir/backup"
 export DOCKER_BACKUP_DIR="$dir/backup" DOCKER_BACKUP_HOST_DIR="$dir/backup"
 export DOCKER_SOCKET="$dir/d.sock" DOCKER_SELF_ID="$self" DOCKER_CATALOG="$dir/catalog.json" DOCKER_CLI="$dir/cli/docker" DOCKER_IMPORT_ROOTS="/opt/stacks=$dir/import"
-if [ "${1:-}" = --flows ]; then shift; base/tools/walkthrough.sh --flows "$@"; else dev/screenshots.sh "$@"; fi
+case "${1:-}" in
+  --flows) shift; base/tools/walkthrough.sh --flows "$@" ;;
+  --walk) shift; base/tools/walkthrough.sh "$@" ;;
+  *) dev/screenshots.sh "$@" ;;
+esac
