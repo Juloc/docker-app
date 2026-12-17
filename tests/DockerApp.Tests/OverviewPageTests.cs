@@ -137,6 +137,10 @@ public partial class OverviewPageTests
     [GeneratedRegex(@"<span class=""grow"">([^<]+)</span>")]
     private static partial Regex MenuWords();
 
+    /// <summary>The words of the actions behind the top bar's three dots: the text after each icon of a link or a button.</summary>
+    [GeneratedRegex(@"</svg>([^<]+)</(?:a|button)>")]
+    private static partial Regex TopWords();
+
     [Fact]
     public async Task The_row_menu_and_the_head_of_a_stack_show_the_same_actions_in_the_same_order()
     {
@@ -150,7 +154,11 @@ public partial class OverviewPageTests
         var row = list.IndexOf("data-name=\"demo\"", StringComparison.Ordinal);
         var menu = list.IndexOf("class=\"menu\"", row, StringComparison.Ordinal);
         var inMenu = MenuWords().Matches(list[menu..list.IndexOf("</b-menu>", menu, StringComparison.Ordinal)]).Select(m => m.Groups[1].Value).ToArray();
-        var inHead = ButtonsOf(page, "stk-pa-row");
+        var at = page.IndexOf("act-menu", StringComparison.Ordinal);           // the page's actions stand behind the top bar's three dots (base decision 748); the head has no row of its own
+        Assert.True(at >= 0, "the page has its actions in the top bar");
+        Assert.DoesNotContain("stk-pa-row", page);
+        var block = page[at..page.IndexOf("</div>", at, StringComparison.Ordinal)];
+        var inHead = TopWords().Matches(block).Select(m => m.Groups[1].Value).ToArray();
         Assert.True(inMenu.Length > 6, "the menu has the whole set");
         // the page's own tabs (Compose, Env, Versions) are not repeated in its head: the rest is the menu's set in the menu's order
         string[] tabs = ["Compose", "Env", "Versionen"];
