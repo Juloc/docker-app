@@ -36,7 +36,7 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
 
     private sealed class Failure(string detail) : Exception(detail);
 
-    /// <summary>The script of the postgres helper. As root it copies the dump (mounted read-only at /in) to the throw-away volume at /pgdata, then every program runs as the postgres user (<c>gosu</c>, which the image has). Arguments: $0 the dump's file name, $1 the database's name. The results go to /out.</summary>
+    /// <summary>The script of the postgres helper. As root it copies the dump (mounted read-only at /in) to the throw-away volume at /pgdata, then every program runs as the postgres user (<c>gosu</c>, which the image has). The database's name is read from the dump itself (the <c>; dbname: X</c> line of <c>pg_restore --list</c>): <c>postgres</c> is restored into the existing one, any other name with <c>--create</c>. Arguments: $0 the dump's file name, $1 the part (only for the notes, never the database). The results go to /out.</summary>
     public const string PostgresScript = """
         set -e
         cp "/in/$0" /pgdata/dump
@@ -44,11 +44,13 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
         PATH="$(ls -d /usr/lib/postgresql/*/bin | head -n 1):$PATH"
         export PATH
         gosu postgres pg_restore --list /pgdata/dump > /out/list.txt
+        DB="$(sed -n 's/^; *dbname: //p' /out/list.txt | head -n 1)"
+        [ -n "$DB" ] || exit 3
         gosu postgres initdb -D /pgdata/data -U postgres --auth=trust > /dev/null
         gosu postgres pg_ctl -D /pgdata/data -o "-c listen_addresses= -c unix_socket_directories=/tmp" -w -s start
-        if [ "$1" = postgres ]; then gosu postgres pg_restore --no-owner --no-privileges -h /tmp -U postgres -d postgres /pgdata/dump
+        if [ "$DB" = postgres ]; then gosu postgres pg_restore --no-owner --no-privileges -h /tmp -U postgres -d postgres /pgdata/dump
         else gosu postgres pg_restore --create --no-owner --no-privileges -h /tmp -U postgres -d postgres /pgdata/dump; fi
-        gosu postgres psql -h /tmp -U postgres -d "$1" -Atc "select count(*) from information_schema.tables where table_schema not in ('pg_catalog', 'information_schema')" > /out/count.txt
+        gosu postgres psql -h /tmp -U postgres --dbname="$DB" -Atc "select count(*) from information_schema.tables where table_schema not in ('pg_catalog', 'information_schema')" > /out/count.txt
         """;
 
     public bool Busy => _one.CurrentCount == 0;
