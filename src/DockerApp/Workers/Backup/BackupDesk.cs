@@ -45,6 +45,16 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
 
     private bool Fits(long extra) => Fits(copies.Space(), extra, MaxPercent);
 
+    /// <summary>
+    /// What a new set is expected to need on the disk. With an earlier run that ended ok: its size (the encrypted bytes it really took) times 1.25, plus the biggest plain piece (the plain file of one step beside its encrypted one).
+    /// Without one: the plain sizes of all pieces plus the biggest piece (the plain size overstates a dump; it is only the first guess).
+    /// </summary>
+    public static long EstimateBytes(long? lastGoodBytes, IReadOnlyList<long> pieces)
+    {
+        var biggest = pieces.Count == 0 ? 0 : pieces.Max();
+        return lastGoodBytes is > 0 ? (long)Math.Ceiling(lastGoodBytes.Value * 1.25) + biggest : pieces.Sum() + biggest;
+    }
+
     private readonly SemaphoreSlim _one = new(1, 1);
     private Task? _running;
 
@@ -321,7 +331,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
                 sha = Convert.ToHexStringLower(await SHA256.HashDataAsync(plain, ct));
             }
             if (size == 0 && !mayBeEmpty) throw new StepFailed(cx.Step, "empty");
-            if (!Fits(2 * size)) throw new StepFailed(cx.Step, "backup_space");                   // the encrypted file and its copy on the target must fit
+            await MakeRoomAsync(cx, 2 * size, cx.Step, ct);                                       // the encrypted file and its copy on the target must fit; older sets make way first
             await using (var plain = new FileStream(plainPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true))
             await using (var output = CreatePrivate(enc))
                 await EncryptedStream.EncryptAsync(plain, output, cx.Key, ct);
@@ -440,8 +450,8 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         // room first: the plain size of what is copied (dumps are smaller than their data), and the biggest piece twice for the plain and the encrypted file of one step
         var sizes = storage.Value!.Volumes.GroupBy(v => v.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => Math.Max(0, g.First().Size), StringComparer.Ordinal);
         var pieces = projects.SelectMany(p => p.Volumes.Concat(p.Plan.Databases.Select(d => d.DataVolume).OfType<string>())).Distinct(StringComparer.Ordinal).Select(v => sizes.GetValueOrDefault(v)).ToList();
-        cx.Estimate = pieces.Sum() + (pieces.Count == 0 ? 0 : pieces.Max());
-        await MakeRoomAsync(cx, cx.Estimate, ct);
+        cx.Estimate = EstimateBytes((await store.LastGoodAsync(ct))?.SizeBytes, pieces);
+        await MakeRoomAsync(cx, cx.Estimate, "dumps", ct);
 
         var dumps = projects.Sum(p => p.Plan.Databases.Count(d => !(d.Container == sharedContainer))) + (sharedContainer is null ? 0 : 1);
         var done = 0;
@@ -462,7 +472,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             foreach (var volume in p.Volumes)
             {
                 // tar's exit 1 ("a file changed as we read it") is a warning of that volume: the archive is kept and marked; any other failure fails the set
-                if (!Fits(2 * sizes.GetValueOrDefault(volume))) throw new StepFailed("volumes", "backup_space");      // the archive and its encrypted copy must fit
+                await MakeRoomAsync(cx, 2 * sizes.GetValueOrDefault(volume), "volumes", ct);                          // the archive and its encrypted copy must fit; older sets make way first
                 var made = await copies.BackupAsync(volume, Guid.NewGuid(), ct, TempFolder + "/" + Path.GetFileName(cx.Temp), tolerateChange: true);
                 if (!made.Ok || made.Path is null) throw new StepFailed("volumes", "volume_failed");
                 TryDelete(made.Path + ".sha256");
@@ -507,10 +517,10 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
     }
 
     /// <summary>
-    /// Before the first dump: when the estimate does not fit under <see cref="MaxPercent"/>, the oldest sets in a folder on this machine are removed first, but never the newest one
+    /// Before the first dump, and before each file that does not fit: when the estimate does not fit under <see cref="MaxPercent"/>, the oldest sets in a folder on this machine are removed first, but never the newest one
     /// (a fresh set that then fails must not leave nothing). When it still does not fit, the run is refused with <c>backup_space</c> and the owner gets a notice.
     /// </summary>
-    private async Task MakeRoomAsync(Ctx cx, long estimate, CancellationToken ct)
+    private async Task MakeRoomAsync(Ctx cx, long estimate, string step, CancellationToken ct)
     {
         if (Fits(estimate)) return;
         foreach (var t in cx.Targets.Where(t => !t.Failed && t.Target is FolderMachineTarget))
@@ -523,7 +533,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
                 log.LogInformation("An older set was removed to make room for the new one");
             }
         }
-        if (!Fits(estimate)) throw new StepFailed("dumps", "backup_space");
+        if (!Fits(estimate)) throw new StepFailed(step, "backup_space");
     }
 
     /// <summary>Only after a good set, on every target that took it: the sets <see cref="BackupRetention"/> does not keep are removed. A stop or a fault here (of any kind) never makes the good set a bad one.</summary>

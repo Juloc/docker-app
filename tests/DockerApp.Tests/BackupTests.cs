@@ -668,6 +668,18 @@ public class BackupTests
         Assert.Equal(["set-20261201-033000-daily", "set-20261202-033000-daily"], BackupRules.OldestFirst(["set-20261202-033000-daily", "junk", "set-20261201-033000-daily"]));
     }
 
+    [Fact]
+    public void The_estimate_is_the_last_good_size_times_one_and_a_quarter_plus_the_biggest_piece_else_the_plain_sum()
+    {
+        long gb = 1_000_000_000;
+        long[] pieces = [20 * gb, 5 * gb, 2 * gb];
+        Assert.Equal(27 * gb + 20 * gb, BackupDesk.EstimateBytes(null, pieces));                 // no good run: plain sum plus the biggest
+        Assert.Equal(27 * gb + 20 * gb, BackupDesk.EstimateBytes(0, pieces));
+        Assert.Equal((long)(6.2 * gb * 1.25) + 20 * gb, BackupDesk.EstimateBytes((long)(6.2 * gb), pieces));
+        Assert.Equal(0, BackupDesk.EstimateBytes(null, []));
+        Assert.Equal(125, BackupDesk.EstimateBytes(100, []));
+    }
+
     // ---- the NAS as a target (decision 188, addendum 3)
 
     private const string NasPin = "ssh-ed25519 SHA256:ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0";
