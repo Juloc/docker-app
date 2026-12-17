@@ -4,12 +4,17 @@
 # Everything lives in a temporary folder that is removed on any exit; only the processes started here are stopped, by their ids.
 #
 # Usage: dev/demo.sh            the pictures into docs/screenshots (SHOTS_OUT, SHOTS_PAGES as in dev/screenshots.sh)
+#        dev/demo.sh --flows flows/*.flow   the flow tests (base docs/FLOWS.md) against this made-up machine, never against the real Docker
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
+# the folder target of the walkthrough's seed rows (scripts/walkthrough-seed.sql): a fixed path, so one demo runs at a time
+disk=/tmp/docker-app-demo-disk
+[ ! -e "$disk" ] || { echo "demo: $disk exists (another demo runs, or remove it)" >&2; exit 2; }
+mkdir -m 700 "$disk"
 dir="$(mktemp -d "${TMPDIR:-/tmp}/docker-app-demo.XXXXXX")"
 pids=()
-trap 'for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$dir"' EXIT
+trap 'for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$dir" "$disk"' EXIT
 
 python3 dev/fake_docker.py "$dir/d.sock" >"$dir/fake.log" 2>&1 & pids+=($!)
 for _ in $(seq 50); do [ -S "$dir/d.sock" ] && break; sleep 0.1; done
@@ -37,4 +42,4 @@ self="$(python3 -c 'import sys; sys.path.insert(0, "dev"); import fake_docker as
 mkdir -p "$dir/backup"
 export DOCKER_BACKUP_DIR="$dir/backup" DOCKER_BACKUP_HOST_DIR="$dir/backup"
 export DOCKER_SOCKET="$dir/d.sock" DOCKER_SELF_ID="$self" DOCKER_CATALOG="$dir/catalog.json" DOCKER_CLI="$dir/cli/docker" DOCKER_IMPORT_ROOTS="/opt/stacks=$dir/import"
-dev/screenshots.sh "$@"
+if [ "${1:-}" = --flows ]; then shift; base/tools/walkthrough.sh --flows "$@"; else dev/screenshots.sh "$@"; fi

@@ -1,0 +1,6 @@
+# A machine backup on the made-up machine ends good. It writes a backup set: run it only with dev/demo.sh --flows, never against a machine with real data.
+open /backup
+press Back up now
+expect text The backup has started.
+open /backup
+expect text Size (encrypted)
