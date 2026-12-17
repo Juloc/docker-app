@@ -607,7 +607,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             var beside = shell.SettingsBeside && ShellFrame.InSettings(shell, path) && !body.Children.Any(c => c is SettingsLayout);
             if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, body.BackHref ?? (beside ? null : ShellFrame.SettingsBack(shell, path)), body.ActionList, null, body.KeepsTitle) { Acts = acts }.Write(ref b);
             else if (acts is not null) { b.Open(Tag.Div); b.Class("page-head"u8); b.Class("acts-only"u8); acts.WriteButtons(ref b, ShellFrame.PageMorePage, "page-acts"); b.Close(Tag.Div); }
-            b.Open(Tag.Div); b.Class("page"u8); b.Class(body.LayoutClasses);
+            b.Open(Tag.Div); b.Class("page"u8); b.Class(body.LayoutClasses); if (beside) b.Class("settings-beside"u8);
             if (beside)
             {
                 // the settings beside their areas: the page's own content is the section (the settings page itself has none: the list, then what else the page wrote); a list the page wrote itself is not written twice
