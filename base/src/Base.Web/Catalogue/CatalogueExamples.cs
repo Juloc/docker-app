@@ -87,18 +87,13 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Settings layout", "The settings areas beside the area's section (UI-12): on a wide screen a list of 320 px with the section (at most 720 px) beside it, the open area marked; on a phone the list alone on the settings page, and on an area page only the section with a way back. An app sets ShellInfo.SettingsBeside once and the frame lays out every page under the settings, so the app's own side menu stays; a page does not use it itself. Here the markup is shown with made-up areas.", typeof(SettingsLayout))]
+    [Example("Frame", "Settings layout", "The areas beside the section (UI-12); a phone shows the list, then the section with a way back. The frame writes it when the app sets SettingsBeside.", typeof(SettingsLayout))]
     private static IComponent SettingsLayoutExample()
     {
         // show
-        static IComponent Area(string icon, string title, string sub, bool current = false)
-        {
-            var a = new El(Tag.A, new El(Tag.Span, new Icon(icon)).Class("area-mark"), new El(Tag.Span, new El(Tag.B, new T(title)), new El(Tag.Span, new T(sub))).Class("area-text"), new Icon(Ic.Right)).Class("area-item").Set(Attr.Href, "/base/catalog");
-            return current ? a.Set(Attr.AriaCurrent, "page") : a;
-        }
-        var list = new El(Tag.Nav, Area(Ic.Eye, "settings.appearance", "settings.sub.appearance", true), Area(Ic.Shield, "account.title", "settings.sub.account"), Area(Ic.Sliders, "install.title", "settings.sub.install")).Class("area-list");
-        var section = new El(Tag.Div, new El(Tag.Div, new LinkButton("/base/catalog", "common.back", ButtonKind.Quiet) { IconName = Ic.Left }).Class("settings-back"), new Card("settings.appearance", new Text("settings.sub.appearance"))).Class("settings-section");
-        return new El(Tag.Div, list, section).Class("settings-layout has-section");
+        var area = new El(Tag.A, new T("settings.appearance")).Class("area-item").Set(Attr.Href, "/base/catalog").Set(Attr.AriaCurrent, "page");
+        var section = new El(Tag.Div, new Text("settings.sub.appearance")).Class("settings-section");
+        return new El(Tag.Div, new El(Tag.Nav, area).Class("area-list"), section).Class("settings-layout has-section");
         // end
     }
 
