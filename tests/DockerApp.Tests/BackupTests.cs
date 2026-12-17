@@ -617,7 +617,12 @@ public class BackupTests
         finally { Directory.Delete(outFolder, true); }
     }
 
-    private static string RecentSet(int daysAgo) => BackupRules.SetName(DateTimeOffset.UtcNow.AddDays(-daysAgo), "daily");
+    /// The clock is read once: a name made again for the assert could fall on the next second and name a set that was never made.
+    private static string[] RecentSets(params int[] daysAgo)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return [.. daysAgo.Select(d => BackupRules.SetName(now.AddDays(-d), "daily"))];
+    }
 
     private static void FakeSet(Rig rig, string name) { Directory.CreateDirectory(rig.SetDir(name)); File.WriteAllText(Path.Combine(rig.SetDir(name), "manifest.enc"), "x"); }
 
@@ -637,21 +642,23 @@ public class BackupTests
     public async Task A_folder_on_this_machine_keeps_only_the_newest_sets_even_inside_the_days()
     {
         await using var rig = await StartAsync(c => c["DOCKER_BACKUP_KEEP"] = "2");
-        foreach (var d in new[] { 4, 3, 2, 1 }) FakeSet(rig, RecentSet(d));
+        var sets = RecentSets(4, 3, 2, 1);
+        foreach (var name in sets) FakeSet(rig, name);
         var outcome = await rig.Desk.RunAsync("daily");
         Assert.True(outcome.Ok, outcome.Code + " " + outcome.Step);
-        Assert.Equal([RecentSet(1), outcome.Set!], rig.Sets().Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal([sets[^1], outcome.Set!], rig.Sets().Order(StringComparer.Ordinal).ToArray());
     }
 
     [Fact]
     public async Task Without_room_the_oldest_sets_go_first_the_newest_stays_the_run_is_refused_and_the_owner_is_told()
     {
         await using var rig = await StartAsync(c => c["DOCKER_BACKUP_MAX_PERCENT"] = "1");     // no real disk is this empty
-        foreach (var d in new[] { 3, 2, 1 }) FakeSet(rig, RecentSet(d));
+        var sets = RecentSets(3, 2, 1);
+        foreach (var name in sets) FakeSet(rig, name);
         var outcome = await rig.Desk.RunAsync("daily");
         Assert.False(outcome.Ok);
         Assert.Equal("backup_space", outcome.Code);
-        Assert.Equal([RecentSet(1)], rig.Sets());                                                // the older ones made way, the newest good one stays, no half set
+        Assert.Equal([sets[^1]], rig.Sets());                                                // the older ones made way, the newest good one stays, no half set
         var tmp = Path.Combine(rig.Backup, BackupDesk.TempFolder);
         Assert.True(!Directory.Exists(tmp) || !Directory.EnumerateFileSystemEntries(tmp).Any());     // no plain file stays
         Assert.Equal("1", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_no_room'"));
