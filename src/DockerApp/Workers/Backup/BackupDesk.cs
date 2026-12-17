@@ -241,6 +241,12 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
                 await messages.QueueAsync(tx, code == "backup_space" ? texts.BackupNoRoom(set) : texts.BackupFailed(set), CancellationToken.None);
                 await tx.CommitAsync(CancellationToken.None);
             }
+            else if (ok && targets.Any(t => t.Failed))              // the set is good, but a target did not take it: ONE notice that names it (a failed run has its own notice)
+            {
+                await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);
+                await messages.QueueAsync(tx, texts.BackupTargetFailed(targets.Where(t => t.Failed).Select(t => (t.Target.Name, t.Code ?? "failed"))), CancellationToken.None);
+                await tx.CommitAsync(CancellationToken.None);
+            }
         }
         catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException)) { log.LogError(e, "The end of a machine backup could not be written"); }
         return new RunOutcome(code, set, job == 0 ? null : job, ok ? null : step);

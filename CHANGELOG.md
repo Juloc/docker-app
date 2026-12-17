@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A backup that ended ok but was not taken by one target (the NAS asleep or not found) now tells the owner in one hub notice that names the target and the reason (decision 188, addendum 6).
 - A NAS fault is named: the NAS app's waker and sign-in codes (`host_not_found`, `unknown_person`, `waker_failed`, `auth_failed`, `two_step` and more) have a plain German and English text instead of "nas_error" (decision 188, addendum 6).
 - The weekly test restore of a stack's own PostgreSQL dump takes the database name from the dump (not from the service name), so a dump of the database "postgres" is restored into it and counted (decision 188, addendum 6).
 - The night backup no longer fails on a too big guess: the room check uses the size of the last good set times 1.25 plus the biggest piece (the plain sum only before a first good set), and a file that does not fit first lets older sets on this machine make way (decision 188, addendum 6).

@@ -742,6 +742,22 @@ public class BackupTests
     }
 
     [Fact]
+    public async Task A_run_that_ends_ok_with_a_failed_target_queues_one_notice_that_names_the_target_and_the_code()
+    {
+        var (rig, nas, _) = await StartWithNasAsync();
+        await using var _ = rig;
+        nas.Script = c => c == "POST /api/nas/v1/leases" ? NasDoorTests.NasApp.Refuse(System.Net.HttpStatusCode.ServiceUnavailable, "nas.host_not_found") : null;
+        var outcome = await rig.Desk.RunAsync("manual");
+        Assert.True(outcome.Ok, outcome.Code);
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_target_failed'"));
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_failed'"));
+        var body = await rig.ScalarAsync("select body from hub_messages where kind = 'backup_target_failed'");
+        Assert.Contains("NAS: ", body);
+        Assert.Contains("findet das NAS", body);
+        Assert.Equal("nas_host_not_found", await rig.ScalarAsync("select last_code from backup_targets where source = 'nas'"));
+    }
+
+    [Fact]
     public async Task A_NAS_that_fails_to_sign_in_fails_alone_and_its_lease_is_deleted()
     {
         var (rig, nas, _) = await StartWithNasAsync((_, _) => new SftpMachineTarget("NAS", "127.0.0.1", 1, "u", NasPin, "/b", "x"));

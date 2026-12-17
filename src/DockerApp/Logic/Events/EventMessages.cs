@@ -41,6 +41,14 @@ public sealed class EventMessages(TextCatalog texts)
     public HubMessage BackupFailed(string set) =>
         Make("backup_failed", texts, "backup_failed", Plain(set, 63), "/backup", "backup_failed");
 
+    /// <summary>The message that a machine backup ended ok but a target did not take it (decision 188, addendum 6): the target's name and the words of its code (the words of <c>backup.nas_code.&lt;code&gt;</c>, else the general ones), several targets one after the other.</summary>
+    public HubMessage BackupTargetFailed(IEnumerable<(string Name, string Code)> failed)
+    {
+        var set = texts.For(null);
+        var lines = failed.Select(t => Plain(t.Name, 40) + ": " + Plain(WebUtility.HtmlDecode(Encoding.UTF8.GetString(set.TryGet("backup.nas_code." + t.Code, out var own) ? own : set.Get("backup.nas_code.failed"))), 160));
+        return Make("backup_target_failed", texts, "backup_target_failed", string.Join("; ", lines), "/backup", "backup_target_failed");
+    }
+
     /// <summary>The message that a machine backup was not made because the disk of the backup folder had no room for it (decision 188, addendum).</summary>
     public HubMessage BackupNoRoom(string set) =>
         Make("backup_no_room", texts, "backup_no_room", Plain(set, 63), "/backup", "backup_no_room");
