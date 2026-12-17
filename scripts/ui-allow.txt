@@ -352,7 +352,6 @@ class	src/DockerApp/Pages/Machine/StacksList.cs	stk-nm
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-nm
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-none
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-ov-facts
-class	src/DockerApp/Pages/Machine/StacksList.cs	stk-pa-row
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-pacts
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-ph
 class	src/DockerApp/Pages/Machine/StacksList.cs	stk-port
@@ -378,10 +377,8 @@ class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-find-btn
 class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-foot-line
 class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-h1
 class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-note
-class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-qa
 class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-strip
 class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-top
-class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-top-acts
 class	src/DockerApp/Pages/Machine/StacksPage.cs	vs
 class	src/DockerApp/Pages/Machine/StacksPage.cs	warn
 class	src/DockerApp/Pages/Machine/StoreBodies.cs	mono
@@ -479,7 +476,6 @@ css	src/DockerApp/Assets/app.css	.ab.gap:hover
 css	src/DockerApp/Assets/app.css	.ab.off
 css	src/DockerApp/Assets/app.css	.ab:hover
 css	src/DockerApp/Assets/app.css	.action-bar, .float-bar, .selection-bar
-css	src/DockerApp/Assets/app.css	.action-bar, .float-bar, .selection-bar, .pill-act
 css	src/DockerApp/Assets/app.css	.brief-counts
 css	src/DockerApp/Assets/app.css	.brief-counts .trio
 css	src/DockerApp/Assets/app.css	.brief-counts .trio b.danger
@@ -656,9 +652,6 @@ css	src/DockerApp/Assets/app.css	.panel > .quiet
 css	src/DockerApp/Assets/app.css	.pill .tab
 css	src/DockerApp/Assets/app.css	.pill .tab > span:last-child
 css	src/DockerApp/Assets/app.css	.pill .tab-pill
-css	src/DockerApp/Assets/app.css	.pill-act
-css	src/DockerApp/Assets/app.css	.pill-act .btn
-css	src/DockerApp/Assets/app.css	.pill:not(:has(.pill-act))
 css	src/DockerApp/Assets/app.css	.rm
 css	src/DockerApp/Assets/app.css	.row:has(> .t-check[name="g"]) .rn
 css	src/DockerApp/Assets/app.css	.row:has(> .t-check[name="g"]) > b
@@ -803,9 +796,6 @@ css	src/DockerApp/Assets/app.css	.stk-grp
 css	src/DockerApp/Assets/app.css	.stk-grp .n
 css	src/DockerApp/Assets/app.css	.stk-grp .stk-tag
 css	src/DockerApp/Assets/app.css	.stk-h1
-css	src/DockerApp/Assets/app.css	.stk-ha
-css	src/DockerApp/Assets/app.css	.stk-ha .icon
-css	src/DockerApp/Assets/app.css	.stk-ha[aria-disabled="true"], .stk-ha.off
 css	src/DockerApp/Assets/app.css	.stk-head
 css	src/DockerApp/Assets/app.css	.stk-head .c-act
 css	src/DockerApp/Assets/app.css	.stk-head, .stk-foot
@@ -818,8 +808,6 @@ css	src/DockerApp/Assets/app.css	.stk-ov-facts .stk-facts
 css	src/DockerApp/Assets/app.css	.stk-pa
 css	src/DockerApp/Assets/app.css	.stk-pa .icon
 css	src/DockerApp/Assets/app.css	.stk-pa, .stk-chips a, .stk-group a, .stk-chip, .stk-acts a
-css	src/DockerApp/Assets/app.css	.stk-pa-row
-css	src/DockerApp/Assets/app.css	.stk-pa-row form
 css	src/DockerApp/Assets/app.css	.stk-pa.off
 css	src/DockerApp/Assets/app.css	.stk-pacts
 css	src/DockerApp/Assets/app.css	.stk-pacts .stk-f
@@ -837,9 +825,6 @@ css	src/DockerApp/Assets/app.css	.stk-pt .st
 css	src/DockerApp/Assets/app.css	.stk-pt .st.bad
 css	src/DockerApp/Assets/app.css	.stk-pt .st.ok
 css	src/DockerApp/Assets/app.css	.stk-pt .st.warn
-css	src/DockerApp/Assets/app.css	.stk-qa
-css	src/DockerApp/Assets/app.css	.stk-qa
-css	src/DockerApp/Assets/app.css	.stk-qa .btn
 css	src/DockerApp/Assets/app.css	.stk-row
 css	src/DockerApp/Assets/app.css	.stk-row .c-act
 css	src/DockerApp/Assets/app.css	.stk-row .c-act
@@ -904,8 +889,6 @@ css	src/DockerApp/Assets/app.css	.stk-top .list-bar
 css	src/DockerApp/Assets/app.css	.stk-top .list-bar-search
 css	src/DockerApp/Assets/app.css	.stk-top .stk-group:not(.stk-group-p)
 css	src/DockerApp/Assets/app.css	.stk-top > .btn
-css	src/DockerApp/Assets/app.css	.stk-top-acts
-css	src/DockerApp/Assets/app.css	.stk-top-acts
 css	src/DockerApp/Assets/app.css	.stk-top.js .stk-find-btn
 css	src/DockerApp/Assets/app.css	.stk-top.js:not(.find-open) .list-bar
 css	src/DockerApp/Assets/app.css	.stk-up.hi .ab
@@ -1082,7 +1065,6 @@ css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
-css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 899px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 899px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 899px)
@@ -1091,13 +1073,9 @@ css	src/DockerApp/Assets/app.css	@media (min-width: 1024px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 640px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 900px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 900px)
-css	src/DockerApp/Assets/app.css	@media (min-width: 900px)
-css	src/DockerApp/Assets/app.css	@media (min-width: 900px)
-css	src/DockerApp/Assets/app.css	@media (min-width: 900px)
 css	src/DockerApp/Assets/app.css	b-dropdown.dd
 css	src/DockerApp/Assets/app.css	b-dropdown.dd
 css	src/DockerApp/Assets/app.css	body:has(.sheet.as-page.size-s) .shell-main
-css	src/DockerApp/Assets/app.css	body:has(.stk-qa) .action-bar.action-pill
 css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term
 css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-bar
 css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-cursor

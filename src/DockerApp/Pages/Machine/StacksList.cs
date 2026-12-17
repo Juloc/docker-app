@@ -358,6 +358,29 @@ public static class StacksMarkup
     /// </summary>
     private static void TabLink(ref Html h, string tab, string key, string href, string name) { h.Open(Tag.A); h.Set(Attr.Href, href); if (tab == name) { h.Class("on"); h.Set(Attr.AriaCurrent, "page"); } h.T(key); h.Close(Tag.A); }
 
+    /// <summary>
+    /// The actions of a stack's page (the same set and order as the "..." sheet of the list, without Compose, Env and Versions, which are this page's tabs) as ONE bar of the page: the base turns it into the top bar (decision 748, UI-25, UI-30).
+    /// None is primary, so there is no main action: all stand behind "...". A link is a LinkButton; a post is a Button that names the one small form after the bar (it carries the token); the button is the confirmation.
+    /// An action that is not possible is left out (a button of the bar cannot be greyed; the list's menu says why).
+    /// </summary>
+    public static IComponent[] PageActions(StackLine? l, bool canWrite)
+    {
+        if (l is null) return [];
+        const string formId = "stack-acts";
+        var n = Esc(l.Name);
+        List<IComponent> acts = [];
+        foreach (var a in StackRules.StackActions(l, canWrite).Where(a => a.Act is not (RowAct.Compose or RowAct.Env or RowAct.Versions) && a.Mode != ActMode.Disabled))
+        {
+            var look = LookOf(a.Act);
+            var (url, fields) = Target(a.Act, a.Mode, l, null);
+            if (fields is null) { acts.Add(new LinkButton(url, look.Label, ButtonKind.Quiet) { IconName = look.Icon }); continue; }
+            var (name, value) = fields[0];
+            acts.Add(new Button(look.Label, ButtonKind.Quiet) { FormId = formId, IconName = look.Icon, Name = name, Value = value, FormAction = url == "/stacks/" + n ? null : url });
+        }
+        if (acts.Count == 0) return [];
+        return [new ActionBar(null, null, [.. acts]), new Form("/stacks/" + n) { Id = formId, Layout = "" }];
+    }
+
     public static void Header(ref Html h, string name, StackLine? line, bool canWrite, string tab)
     {
         var n = Esc(name);
@@ -376,11 +399,6 @@ public static class StacksMarkup
             h.Open(Tag.Span); h.Class("mut"); h.Text(StackRules.Ready(s)); h.Text(" "); h.T("sk.ready"); h.Close(Tag.Span);
         }
         else { h.Open(Tag.H1); h.Class("stk-h1"); h.Text(name); h.Close(Tag.H1); }
-        h.Close(Tag.Div);
-        // the same actions in the same order as the "..." sheet of the list (owner's C1): one set, written by one place; Compose, Env and Versions are this page's tabs, so the head leaves them out (never two ways on one page)
-        h.Open(Tag.Div); h.Class("stk-pa-row");
-        if (line is { } l)
-            foreach (var a in StackRules.StackActions(l, canWrite).Where(a => a.Act is not (RowAct.Compose or RowAct.Env or RowAct.Versions))) Act(ref h, a, l, null, "stk-ha", true, null, here);
         h.Close(Tag.Div);
         h.Open(Tag.Nav); h.Class("stk-tabs"); h.AttrT(Attr.AriaLabel, "stack.tabs");
         TabLink(ref h, tab, "sk.tab.overview", here, "overview");

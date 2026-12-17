@@ -133,25 +133,7 @@ public sealed class StacksPage(ReadOverview read) : Page
         if (_open.Count > 0) keep.Add(("open", string.Join(',', _open.Order(StringComparer.Ordinal))));
         new Toolbar("stacks.search", "/stacks") { SearchValue = _query ?? "", SearchPlaceholderKey = "stacks.search", Keep = keep }.Write(ref h);
         GroupLinks(ref h, "stk-group");
-        // the page's actions stand in the head on a computer (the base's bar hides itself there, ActionBar.InHeadWide); this page has a head of its own, so it writes them here
-        if (_canWrite)
-        {
-            h.Open(Tag.Span); h.Class("stk-top-acts");
-            new LinkButton("/install", "stacks.install", ButtonKind.Primary) { IconName = "download" }.Write(ref h);
-            new LinkButton("/updates", "stacks.updates_all", ButtonKind.Quiet) { IconName = "up" }.Write(ref h);
-            new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = "trash" }.Write(ref h);
-            h.Close(Tag.Span);
-        }
         h.Close(Tag.Div);
-        // a phone has no floating bar here: the same three places as one small row under the head (CSS shows it under 640 px only)
-        if (_canWrite)
-        {
-            h.Open(Tag.Div); h.Class("stk-qa");
-            new LinkButton("/install", "stacks.install", ButtonKind.Quiet) { IconName = "download" }.Write(ref h);
-            new LinkButton("/updates", "stacks.updates_all", ButtonKind.Quiet) { IconName = "up" }.Write(ref h);
-            new LinkButton("/cleanup", "cleanup.link", ButtonKind.Quiet) { IconName = "trash" }.Write(ref h);
-            h.Close(Tag.Div);
-        }
     }
 
     /// <summary>"Group by": none or tag. Written twice: in the head (wide screens) and in the row of the chips (a phone, one scrolling row, F11); the style shows one of them.</summary>

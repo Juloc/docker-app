@@ -157,6 +157,7 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
         else page.Add(new ProblemNotice(Form.Problem));
         if (_ran is { } ran) page.Add(StacksPage.NoteView(ran));
         page.Add(new Raw((ref Html h) => StacksMarkup.Header(ref h, _name, _head, _canWrite, _tab)));
+        foreach (var part in StacksMarkup.PageActions(_head, _canWrite)) page.Add(part);
         if (_tab == "overview")
         {
             if (_head is null || _head.Total == 0)

@@ -87,8 +87,6 @@
   /* the labels the base writes but hides in the pill: shown under the icons. The four places and "More" share the room the page's actions leave (up to 62 px each), so a page with the "+" and "..." never lays them over a place */
   .pill .tab { flex: 1 1 0; min-width: 0; max-width: 62px; width: auto; height: 54px; align-content: center; gap: 1px; }
   .pill .tab-pill { height: 24px; }
-  .pill-act { margin-left: 0; padding-left: 4px; gap: 2px; }
-  .pill-act .btn { width: 40px; min-width: 40px; min-height: 40px; }
   .pill .tab > span:last-child { position: static; width: auto; height: auto; margin: 0; clip-path: none; max-width: 100%; font-size: 9.5px; line-height: 1.2; text-overflow: ellipsis; }
 }
 .dk-bar .chips.swipe { flex-wrap: wrap; overflow: visible; padding: 0; margin: 0; -webkit-mask-image: none; mask-image: none; }
@@ -250,8 +248,6 @@
   .shell :is(.dash-two, .dash-three) { gap: 8px; }
   .shell .dk-log { font-size: 12px; }
 }
-/* the kit draws the empty frame of the phone's pill as a bubble on a wide screen; there it is only a frame */
-@media (min-width: 900px) { .pill:not(:has(.pill-act)) { display: none; } }
 
 /* the history (slice 3a): who did it, with the icon of the kind of doer; a time that says what it is on a phone */
 .dk-who { display: inline-flex; align-items: center; gap: 6px; }
@@ -391,8 +387,7 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 /* the foot of a side panel: its buttons in a row that wraps, from the left (on a phone four buttons do not fit in one line) */
 .side-panel-foot .cluster.between { justify-content: flex-start; flex-wrap: wrap; gap: var(--s2) var(--s3); }
 
-/* the pill of actions sticks to the very bottom of the viewport on every page (UI-RULES D2): nearer to the edge than the base's 24 px on a wide screen, and on a phone it sits directly on the bar of places */
-@media (min-width: 900px) { .action-bar, .float-bar, .selection-bar, .pill-act { bottom: var(--s3); } }
+/* on a phone the floating bar sits directly on the bar of places */
 @media (max-width: 899px) { .action-bar, .float-bar, .selection-bar { bottom: calc(var(--pill-h) + var(--s3) + var(--s2) + env(safe-area-inset-bottom)); } }
 /* ============================================================================================
  * The stacks list (owner's decision of 11 Dec 2026, the approved mockup): rows of cells in a grid, the same cells as columns on a wide screen and as cards under 640 px. A stack row opens its containers below it
@@ -500,8 +495,6 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .stk-acts .row-more { display: inline-grid; }
 .stk-acts .row-more .menu-wrap > summary { width: 28px; height: 28px; min-height: 0; min-width: 0; padding: 0; border-radius: 8px; color: var(--text-2); }
 .stk-acts .row-more .menu-wrap > summary:hover { background: var(--surface-3); color: var(--text); }
-.stk-top-acts { display: none; gap: 6px; }
-@media (min-width: 900px) { .stk-top-acts { display: flex; } }
 /* a phone: the same cells as cards (the approved mockup) */
 @media (max-width: 639px) {
   .stk-top { gap: 8px; }
@@ -629,11 +622,6 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .stk-pt .st.ok { background: var(--ok-soft); color: var(--on-ok-soft); }
 .stk-pt .st.warn { background: var(--warn-soft); color: var(--on-warn-soft); }
 .stk-pt .st.bad { background: var(--danger-soft); color: var(--on-danger-soft); }
-.stk-pa-row { display: flex; flex-wrap: wrap; gap: 8px; }
-.stk-pa-row form { display: contents; }
-.stk-ha { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 999px; border: 0; font: inherit; font-size: 13px; font-weight: 600; background: var(--surface-2); color: var(--text); text-decoration: none; cursor: pointer; }
-.stk-ha .icon { width: 16px; height: 16px; }
-.stk-ha[aria-disabled="true"], .stk-ha.off { opacity: 0.4; cursor: default; }
 .stk-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--hair); overflow-x: auto; scrollbar-width: none; }
 .stk-tabs a { white-space: nowrap; flex: none; padding: 9px 14px; font-size: 14px; font-weight: 600; color: var(--text-2); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 @media (max-width: 639px) { .stk-tabs { gap: 0; } .stk-tabs a { padding: 9px 8px; font-size: 13px; } }   /* all area tabs fit 375 px without touching the edge (coordinator look, 15 Dec) */
@@ -641,13 +629,6 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .stk-pa, .stk-chips a, .stk-group a, .stk-chip, .stk-acts a { text-decoration: none; }
 .stk-pt .dot.ok { background: var(--ok); } .stk-pt .dot.warn { background: var(--warn); } .stk-pt .dot.bad { background: var(--danger); }
 
-/* a phone: the three places of the floating bar are one small row in the head instead (chief review of 12 Dec) */
-.stk-qa { display: none; }
-@media (max-width: 639px) {
-  .stk-qa { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 0 10px; }
-  .stk-qa .btn { flex: none; min-height: 32px; padding: 0 12px; font-size: 12.5px; white-space: nowrap; }
-  body:has(.stk-qa) .action-bar.action-pill { display: none; }   /* only the stacks page: its three places are the row above; every other page keeps its own buttons (F19) */
-}
 
 
 /* F13: a word of a tile never breaks in the middle (the German "Herunter-fahren" carries a soft hyphen), and the tile text is a little smaller */
