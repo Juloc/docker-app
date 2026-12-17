@@ -144,6 +144,10 @@ catalog.empty.title = Nothing on the list yet.
 catalog.empty.text = Entries you add stand here.
 catalog.empty.none = Nothing found
 catalog.empty.none_text = Try another word, or clear the filter.
+catalog.states.loading = Loading
+catalog.states.empty = Empty
+catalog.states.error = Error
+catalog.states.disabled = Disabled
 catalog.notice.info = A quiet note that stays in the page.
 catalog.notice.ok = It worked.
 catalog.notice.warn = Check this before you go on.
@@ -349,7 +353,9 @@ stepup.for.people.delete = Deleting a person cannot be undone.
 
 install.title = Installation
 install.proxies = Trusted proxies
-install.proxies_hint = Addresses or networks of the reverse proxy in front of this app, one per line (for example 192.0.2.10 or 192.0.2.0/24). Empty: every private network counts as a proxy.
+install.proxies_hint = Addresses, networks or host names of the reverse proxy in front of this app, one per line (for example 192.0.2.10, 192.0.2.0/24 or caddy). The variable BASE_PROXY_TRUSTED adds to this list. This machine is always believed; nothing else unless it is listed.
+install.proxies_ignored = A proxy in your network sent forwarded headers (X-Forwarded-For, -Proto, -Host) and they were ignored: every request seems to come from the proxy over plain http. Add the proxy below.
+install.proxies_unresolved = A host name in the list of proxies does not resolve (yet), so it is not trusted and its forwarded headers are ignored. The app tries again every few seconds.
 install.zone = Time zone
 install.zone_hint = The zone of every date and time for a person who has not chosen one and whose device has not told it (for example Europe/Berlin). Empty: UTC.
 settings.saved = Settings saved.
@@ -381,7 +387,7 @@ form.error.password.same = The new password must differ from the current one.
 form.error.people.name_taken = This name is taken.
 form.error.people.role = This role does not exist.
 form.error.import.hash = The hash is not an ASP.NET Core Identity version 3 hash.
-form.error.install.proxies_bad = Every line must be an address or a network.
+form.error.install.proxies_bad = Every line must be an address, a network or a host name.
 form.error.install.zone_bad = This is not a time zone of this system (for example Europe/Berlin).
 
 # Sign in through the hub (1.0 step 6b; the wording of 0.x: ui/i18n)

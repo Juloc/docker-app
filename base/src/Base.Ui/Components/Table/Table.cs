@@ -320,7 +320,7 @@ public sealed class Table<TRow> : IComponent
     /// <summary>Choosing several rows and acting on them together (see <see cref="TableSelection{TRow}"/>); null for a table whose rows are not chosen.</summary>
     public TableSelection<TRow>? Selection { get; init; }
 
-    /// <summary>What stands in place of the table when there is no row (an <see cref="EmptyState"/>); the plain text of <c>emptyKey</c> when null.</summary>
+    /// <summary>What stands in place of the table when there is no row (an <see cref="EmptyState"/>); an <see cref="EmptyState"/> with the words of <c>emptyKey</c> when null (decision 810).</summary>
     public IComponent? Empty { get; init; }
 
     /// <summary>On a phone the row's quiet buttons stay in the row (they are hidden there otherwise: the row's own page has them). A table with no "⋯" menu whose row link opens something else (a column with <see cref="Column{TRow}.NewTab"/>) has this on by itself (Remote, round 2b), because then no page of the row offers its actions.</summary>
@@ -339,15 +339,11 @@ public sealed class Table<TRow> : IComponent
             {
                 h.Open(Tag.Div); h.Class("panel"u8); h.Class("table-panel"u8); h.Class("t-explorer"u8);
                 h.Open(Tag.Div); h.Class("table-bar"u8); Head.Write(ref h); h.Close(Tag.Div);
-                if (Empty is not null) Empty.Write(ref h);
-                else { h.Open(Tag.Div); h.Class("empty"u8); h.Open(Tag.P); h.Class("empty-text"u8); h.T(emptyKey); h.Close(Tag.P); h.Close(Tag.Div); }
+                (Empty ?? new EmptyState(Ic.Inbox, emptyKey)).Write(ref h);
                 h.Close(Tag.Div);
                 return;
             }
-            if (Empty is not null) { Empty.Write(ref h); return; }
-            h.Open(Tag.Div); h.Class("empty"u8);
-            h.Open(Tag.P); h.Class("empty-text"u8); h.T(emptyKey); h.Close(Tag.P);
-            h.Close(Tag.Div);
+            (Empty ?? new EmptyState(Ic.Inbox, emptyKey)).Write(ref h);
             return;
         }
         var rowLink = Detail is not null || Panel is not null;      // a click on a row with a detail opens it (script), as a click on a row with a link opens the link or the panel

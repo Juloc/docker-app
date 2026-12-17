@@ -1,0 +1,18 @@
+/* Notice: every rule whose subject is the notice (.notice or its text .notice-text), in the order they had in legacy.css, with their contexts.
+   Not in a @layer yet: a layered rule loses to every unlayered rule of legacy.css and the look would change; the layers come when legacy.css is empty (docs/PLAN-UI-LAYER.md, section 2).
+   Stays in Styles/legacy.css on purpose:
+   - `.sheet-body > .notice + :not(.notice)`: its subject is the next sibling, not the notice (the sheet owns it).
+   - `.notice-list`, `.notice-item`, `.notice-title`, ... `.d-notices`: the notification list and the bell (Components/Notify), another part with the same prefix.
+   - `.card .notice { font-size }` is here because the notice is its subject; its owner (Card) only owns the context. */
+/* ---------- notice: a message that stays in the page ---------- */
+.notice { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3) var(--s3); border-radius: var(--r-l); background: var(--secondary-soft); color: var(--on-secondary-soft); font-size: var(--text-s); line-height: 1.45; }
+.notice.accent { background: var(--accent-soft); color: var(--on-accent-soft); }
+.notice.tertiary { background: var(--tertiary-soft); color: var(--on-tertiary-soft); }
+.notice .icon { margin-top: 2px; }
+.notice.ok { background: var(--ok-soft); color: var(--on-ok-soft); }
+.notice.warn { background: var(--warn-soft); color: var(--on-warn-soft); }
+.notice.danger { background: var(--danger-soft); color: var(--on-danger-soft); }
+.notice-text { flex: 1 1 auto; min-width: 0; }
+/* buttons inside a notice (a step the notice asks for): room above them, and they start at the notice's own edge, under the icon, not at the text (the icon is 1.25em wide and the gap is --s3), so a phone keeps its room (1.0.2, found by caddy) */
+.notice-text > .cluster { margin-top: var(--s3); margin-left: calc(-1.25em - var(--s3)); }
+.card .notice { font-size: var(--text-xs); }

@@ -39,13 +39,23 @@ public sealed class ListRow(IComponent? lead, IComponent title, IComponent? sub,
     public static ListRow Of(string? icon, string tone, IComponent title, IComponent? sub, string? href, bool danger, IEnumerable<IComponent>? extra = null, IEnumerable<IComponent>? tags = null) =>
         new(icon is null ? null : new Lead(icon, tone), title, sub, tags is null ? [] : [.. tags]) { Href = href, Danger = danger, Extra = extra is null ? null : [.. extra] };
 
+    private static uint Fnv(string s)
+    {
+        var x = 2166136261u;
+        foreach (var c in s) x = (x ^ c) * 16777619u;
+        return x;
+    }
+
     public void Write(ref Html h)
     {
         h.Open(Tag.Li);
         h.Open(Href is null ? Tag.Div : Tag.A); h.Class("row"u8); h.Class("wrap"u8); if (Danger) h.Class("danger"u8); if (Href is not null) h.Set(Attr.Href, Href);
+        // the link is named by the title alone (the same at every width), not by the whole row: the lead, the columns that show on a wide screen, the tags (the id is unique per row and per address, so a part written apart does not clash)
+        string? titleId = null;
+        if (Href is not null) { var seq = ++h.RowSeq; titleId = "rn" + Fnv(Href).ToString("x") + "-" + seq; h.Set(Attr.AriaLabelledBy, titleId); }
         lead?.Write(ref h);
         h.Open(Tag.Div); h.Class("g"u8);
-        h.Open(Tag.Span); h.Class("rn"u8); title.Write(ref h); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("rn"u8); if (titleId is not null) h.Set(Attr.Id, titleId); title.Write(ref h); h.Close(Tag.Span);
         if (sub is not null) { h.Open(Tag.Span); h.Class("rm"u8); sub.Write(ref h); h.Close(Tag.Span); }
         if (Extra is not null) foreach (var e in Extra) e.Write(ref h);
         h.Close(Tag.Div);

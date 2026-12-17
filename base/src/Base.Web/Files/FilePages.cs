@@ -65,7 +65,7 @@ internal sealed class FilesPage(ListFiles list, BaseAppOptions options) : Page
         new("files.col.name", static (ref Html h, AttachmentEntry f) => h.Text(f.Name)) { Link = static (ref Html h, AttachmentEntry f) => { if (FileMenu.OpensInBrowser(f.MediaType)) h.SetUrl(Attr.Href, "/files/", f.Id, "?inline=1"); else h.SetUrl(Attr.Href, "/files/", f.Id); }, Wrap = true },
         new("files.col.size", static (ref Html h, AttachmentEntry f) => h.Bytes(f.Size)) { End = true },
         new("files.col.date", static (ref Html h, AttachmentEntry f) => h.Stamp(f.CreatedAt)) { From = ColumnFrom.M },
-        new("files.col.shared", static (ref Html h, AttachmentEntry f) => { if (f.Links > 0) Badge.Write(ref h, "files.shared", "accent"); }) { From = ColumnFrom.L, PhoneHide = true },
+        new("files.col.shared", static (ref Html h, AttachmentEntry f) => { if (f.Links > 0) Badge.Write(ref h, "files.shared", BadgeKind.Wait); }) { From = ColumnFrom.L, PhoneHide = true },
     ];
 
     public override void Define(PageBody page)
@@ -185,7 +185,7 @@ internal sealed class FileSharePage(ReadFileWithLinks read, CreateFileLink creat
         {
             IComponent end;
             if (link.Live(now)) end = new LinkButton(FilePaths.RevokeLink(link.Id) + "?return=" + Uri.EscapeDataString(back), "files.revoke", ButtonKind.QuietDanger);
-            else end = new Badge(EndedText(), "gone");
+            else end = Badge.Gone(EndedText());
             new ListRow(new Lead(Ic.Globe, link.Live(now) ? null : "f"), new Inline<DateTimeOffset>(static (ref Html w, DateTimeOffset at) => w.T("files.link_title", ("date", w.When(at))), link.CreatedAt), new Sub(link), end).Write(ref h);
         }
     }
@@ -198,7 +198,7 @@ internal sealed class FileSharePage(ReadFileWithLinks read, CreateFileLink creat
             var url = _origin + FilePaths.Public(made.Token);
             page.AddDialog(new DialogCard("files.link_made", FilePaths.Share(_id, _back),
                 [
-                    new Notice("warn", new T("files.link_once")),
+                    Notice.Warn("files.link_once"),
                     new El(Tag.Div, new CopyText(url, "files.copy")).Class("line"),
                     new Muted(new Inline<DateTimeOffset>(static (ref Html h, DateTimeOffset at) => h.T("files.link_expires", ("date", h.StampText(at))), made.ExpiresAt)),
                 ],
@@ -211,7 +211,7 @@ internal sealed class FileSharePage(ReadFileWithLinks read, CreateFileLink creat
         var form = new Form(FilePaths.Share(_id, _back),
             new FormControl("days", "files.days", Form, ControlKind.Number, 3, FileRules.DefaultLinkDays.ToString(System.Globalization.CultureInfo.InvariantCulture)).Range("1", FileRules.MaxLinkDays.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("files.days_hint").Required(),
             new FormControl("max", "files.max", Form, ControlKind.Number, 5).Range("1", FileRules.MaxLinkDownloads.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("files.max_hint"),
-            new El(Tag.Div, new Button("files.link_make") { IconName = Ic.Globe }).Class("form-actions")) { Confirms = CreateFileLink.Purpose };
+            new El(Tag.Div, Button.Primary("files.link_make", Ic.Globe)).Class("form-actions")) { Confirms = CreateFileLink.Purpose };
         page.Add(new Card("files.link_new", new ProblemNotice(Form.Problem), new Muted("files.link_warning"), form));
         page.Add(new Card("files.links", _file.Links.Count == 0 ? new Muted("files.links_none") : new RowList([.. _file.Links.Select(l => (IComponent)new LinkRow(l, now, _back))])));
     }

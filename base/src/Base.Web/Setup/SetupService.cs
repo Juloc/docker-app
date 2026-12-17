@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using Base.Accounts;
+using Base.Data;
 using Base.Service;
 using Base.Ui;
 using Base.Web.Settings;
@@ -66,10 +67,14 @@ internal sealed class SetupService(BaseAppOptions options, SettingsStore store, 
         if (person is { } id) _views.TryRemove(id, out _); else _views.Clear();
     }
 
-    private async ValueTask<SetupView> CachedViewAsync(Func<string, bool> allows, Caller caller, CancellationToken ct)
+    /// <summary>A page that finds the view run out refills it, and the trips of the refill are told apart (<see cref="RequestScope.Refill"/>): the page's budget counts the page's own trips, the same on every run, not the one visit in thirty seconds that pays for all.</summary>
+    private async ValueTask<SetupView> CachedViewAsync(RequestScope scope, Caller caller, CancellationToken ct)
     {
         if (_views.TryGetValue(caller.UserId, out var hit) && hit.Role == caller.Role && time.GetUtcNow() < hit.Until) return hit.View;
-        var view = await ViewAsync(allows, caller, ct);
+        SetupView view;
+        var before = RequestDb.Enter(scope.Refill);
+        try { view = await ViewAsync(scope.Allows, caller, ct); }
+        finally { RequestDb.Enter(before); }
         _views[caller.UserId] = (caller.Role, time.GetUtcNow() + ViewCacheFor, view);
         return view;
     }
@@ -209,7 +214,7 @@ internal sealed class SetupService(BaseAppOptions options, SettingsStore store, 
         if (Steps.Count == 0 || caller.UserId == Guid.Empty) return null;
         try
         {
-            var view = await CachedViewAsync(scope.Allows, caller, ct);       // asked at most every 30 seconds per person, so a visit of the home costs nothing once everything is begun
+            var view = await CachedViewAsync(scope, caller, ct);       // asked at most every 30 seconds per person, so a visit of the home costs nothing once everything is begun
             var fresh = view.Parts.Where(p => !p.State.Started && !p.State.Dismissed).ToList();
             if (fresh.Count == 0) return null;
             foreach (var part in fresh) await UpdateAsync(part.Scope, caller, st => st.Started || st.Dismissed ? null : st with { Started = true }, ct);
@@ -228,7 +233,7 @@ internal sealed class SetupService(BaseAppOptions options, SettingsStore store, 
         if (Steps.Count == 0 || path.StartsWith(SetupFrame.Address, StringComparison.OrdinalIgnoreCase)) return null;
         try
         {
-            var view = await CachedViewAsync(scope.Allows, caller, ct);
+            var view = await CachedViewAsync(scope, caller, ct);
             if (view.Steps.Count == 0) return null;
             // a page the frame opened (?setup=<key>): the way back and the press that finishes the step, whatever the state of the banner
             if (FromKey(here) is { } key && view.Steps.FirstOrDefault(s => s.Key == key) is { } step)
@@ -258,7 +263,7 @@ internal sealed class SetupService(BaseAppOptions options, SettingsStore store, 
     {
         // the same numbering as the header of the step pages and the door: the number of the step that is open now (decision 803)
         var (n, m) = SetupPlan.Next(view.Steps, view.Done, view.Merged) is { } current ? view.Number(current) : view.Number(view.Steps[^1]);
-        return new El(Tag.Div, new Notice("",
+        return new El(Tag.Div, Notice.Info(
             new Say("guided.banner", ("n", Num(n)), ("m", Num(m))),
             new El(Tag.Div,
                 new LinkButton(SetupFrame.Address, "guided.banner_go", ButtonKind.Tonal) { IconName = Ic.Right, Mini = true },

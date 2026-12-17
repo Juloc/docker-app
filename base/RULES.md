@@ -86,7 +86,7 @@ Long texts: `docs/history/RULES-2.0.1-dev.46.md` (older: `RULES-2.0.1-dev.6.md`)
 
 - **OPS-01 (GUIDE)** One container plus one PostgreSQL, two volumes: `data` (app folder, key file) and `db`.
 - **OPS-02 (GUIDE)** Compose is minimal: `image` or `build`, `restart`, `ports`, `environment`, `volumes`, `networks`, `depends_on` only; no variables, `.env` or init container.
-- **OPS-03 (GUIDE)** Configuration is a setting in the app, stored in the database and checked by a server rule. The environment sets only `BASE_DB`, `BASE_DB_PASSWORD_FILE`, `BASE_DATA`, `BASE_SECRET_KEY`, `BASE_SETUP_CODE`, `BASE_OUTSIDE_STANDIN` and the platform ones (CONTRACT-05).
+- **OPS-03 (GUIDE)** Configuration is a setting in the app, stored in the database and checked by a server rule. The environment sets only `BASE_DB`, `BASE_DB_PASSWORD_FILE`, `BASE_DATA`, `BASE_SECRET_KEY`, `BASE_SETUP_CODE`, `BASE_OUTSIDE_STANDIN`, `BASE_PROXY_TRUSTED` (the name or address of the reverse proxy, comma-separated, beside the setting `proxy.trusted`) and the platform ones (CONTRACT-05).
 - **OPS-04 (GUIDE)** `GET /api/health` answers without a session: app id, versions, time and status `ok`, `degraded` (200) or `down` (503).
 - **OPS-05 (GUIDE)** SemVer in one place (base: `VERSION`; app: `Directory.Build.props`); every release has a `CHANGELOG.md` entry.
 - **OPS-06 (MUST)** Workflows use actions pinned by commit hash and ask for the fewest permissions. *Why:* a moved tag must not change what builds our code. *Test:* `RuleFileTests.Actions_are_pinned_by_commit`

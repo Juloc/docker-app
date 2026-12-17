@@ -541,6 +541,13 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         page.Define(body);
         if (page.Really is { } really) body.Children.Add(really);          // the question of a critical step stands over the page (decision 762)
         if (body.DesktopFrame is { } desktop) DesktopAnswer(ctx, scope, desktop);
+        // the catalogue's preview: the bare answer may be framed by this origin only, the single view frames this origin only (set by server code, never from a request)
+        if (body.FramedBySelf || body.FramesOwn)
+        {
+            if (body.FramedBySelf) ctx.Items[Base.Service.SecurityHeaders.WidgetPageKey] = true;
+            if (body.FramesOwn) { ctx.Items[Base.Service.SecurityHeaders.FrameSrcKey] = (IReadOnlyList<string>)[]; ctx.Items[Base.Service.SecurityHeaders.FrameSelfKey] = true; }
+            Base.Service.SecurityHeaders.Apply(ctx);
+        }
         // the banner of the guided setup (decision 792) is asked before the writer exists: only the frame of a signed-in person, never a part; a window of the desk gets only the step header of a page opened with ?setup= (decision 803), never the general banner
         IComponent? banner = null;
         if (setup is not null && !isPart && caller is not null && shell is not null && !body.IsBare && !body.IsDoor && body.DesktopFrame is null && (!InDeskWindow(ctx) || ctx.Request.Query.ContainsKey("setup")) && !ctx.Request.Headers.ContainsKey(DialogHeader) && !ctx.Request.Headers.ContainsKey(ProbeHeader))
@@ -597,13 +604,24 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             banner?.Write(ref b);      // "N of M done" for an administrator (decision 792)
             var acts = inDesk ? null : PageActions.Of(bars);
             // the way back is ONE, top left (UI-13): the page's own, or under the settings the settings (decision 488)
-            if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, body.BackHref ?? ShellFrame.SettingsBack(shell, path), body.ActionList, null, body.KeepsTitle) { Acts = acts }.Write(ref b);
+            var beside = shell.SettingsBeside && ShellFrame.InSettings(shell, path) && !body.Children.Any(c => c is SettingsLayout);
+            if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, body.BackHref ?? (beside ? null : ShellFrame.SettingsBack(shell, path)), body.ActionList, null, body.KeepsTitle) { Acts = acts }.Write(ref b);
             else if (acts is not null) { b.Open(Tag.Div); b.Class("page-head"u8); b.Class("acts-only"u8); acts.WriteButtons(ref b, ShellFrame.PageMorePage, "page-acts"); b.Close(Tag.Div); }
             b.Open(Tag.Div); b.Class("page"u8); b.Class(body.LayoutClasses);
-            foreach (var c in body.Children)
+            if (beside)
+            {
+                // the settings beside their areas: the page's own content is the section (the settings page itself has none: the list, then what else the page wrote); a list the page wrote itself is not written twice
+                // a list of sub areas (Connections' pages, decision 488) stays in the section, written by the frame like everywhere
+                var rest = body.Children.Where(c => c is not ActionBar and not SettingsAreas { Parent: null }).Select(c => c is SettingsAreas sub ? new SubAreas(shell, scope, sub.Parent) : c).ToList();
+                var onSettings = ShellFrame.SettingsBack(shell, path) is null;
+                ShellFrame.SettingsBeside(ref b, shell, scope, path, onSettings ? null : new Many(rest));
+                if (onSettings) foreach (var c in rest) c.Write(ref b);
+            }
+            else foreach (var c in body.Children)
             {
                 if (c is ActionBar) continue;
-                if (c is SettingsAreas areas) ShellFrame.AreaList(ref b, shell, scope, areas.Parent);
+                if (c is SettingsLayout layout) ShellFrame.SettingsBeside(ref b, shell, scope, path, layout.Section);
+                else if (c is SettingsAreas areas) ShellFrame.AreaList(ref b, shell, scope, areas.Parent);
                 else c.Write(ref b);
             }
             b.Close(Tag.Div);
@@ -619,8 +637,8 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         }
         b.Close(Tag.Body);
         b.Close(Tag.Html);
-        PageDocument.WriteHead(new Html(head, set), body.TitleKey, body.TitleText, shell?.AppName, set, caller, assets, uses, shell?.Installable ?? false, shell?.Look, ctx.Items[Base.Service.SecurityHeaders.StyleNonceKey] as string,
-            shell is { Dock: true } && caller is not null ? ctx.Items[Base.Service.SecurityHeaders.FrameKey] as string : null, shell?.DesignedIcons ?? false);
+        PageDocument.WriteHead(new Html(head, set), body.TitleKey, body.TitleText, shell?.AppName, set, caller, assets, uses, (shell?.Installable ?? false) && !body.FramedBySelf, shell?.Look, ctx.Items[Base.Service.SecurityHeaders.StyleNonceKey] as string,
+            shell is { Dock: true } && caller is not null ? ctx.Items[Base.Service.SecurityHeaders.FrameKey] as string : null, shell?.DesignedIcons ?? false, body.Scheme);
         var t3 = Stopwatch.GetTimestamp();
 
         var bytes = head.WrittenCount + content.WrittenCount;
@@ -781,9 +799,13 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         SetCountsHeader(ctx.Response, scope, bytes);
     }
 
-    private static void SetCountsHeader(HttpResponse response, RequestScope scope, int bytes) =>
+    private static void SetCountsHeader(HttpResponse response, RequestScope scope, int bytes)
+    {
         response.Headers["X-Base-Counts"] = string.Create(CultureInfo.InvariantCulture,
             $"calls={scope.ServiceCalls}, trips={scope.Trips}, statements={scope.Statements}, bytes={bytes}, wtrips={scope.WriteTrips}, wstatements={scope.WriteStatements}, conns={scope.Connections}, fconns={scope.ForeignConnections}, rtrips={scope.Renewal.Trips}");
+        // what this page paid to refill a shared cache that ran out (RequestScope.Refill): told apart, only when there was any, and never in the counts above
+        if (scope.Refill.Trips > 0) response.Headers["X-Base-Refill"] = string.Create(CultureInfo.InvariantCulture, $"trips={scope.Refill.Trips}, statements={scope.Refill.Statements}");
+    }
 
     private void CheckBudget(RequestScope scope, int bytes)
     {

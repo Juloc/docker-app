@@ -78,7 +78,7 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
             hub.Add(HasText("linkto.want." + scope) ? new FormCheck("want_hub_" + scope, "linkto.want." + scope, Form, false) : new FormCheck("want_hub_" + scope, "", Form, false) { PlainLabel = scope });
         yield return new El(Tag.Div, [.. hub]).Class("stack").Class("only-hub");
         yield return new FormControl("scopes", "linkto.scopes", Form, maxLength: 400).Hint("linkto.scopes_hint").Hints("off").Raw();
-        yield return new El(Tag.Div, new Button("linkto.connect") { Name = "do", Value = "start", IconName = Ic.Check }).Class("form-actions").Class("reverse");
+        yield return new El(Tag.Div, new Button("linkto.connect", ButtonKind.Primary) { Name = "do", Value = "start", IconName = Ic.Check }).Class("form-actions").Class("reverse");
     }
 
     private bool HasText(string key) => texts.For("de").Has(key) && texts.For("en").Has(key);
@@ -89,11 +89,11 @@ internal sealed class ConnectAskPage(ReadConnectAsk read, BeginConnectAsk begin,
         SettingsBack.Apply(page, shell);
         if (_result is not null)
         {
-            var kind = _result is ConnectOutcome.Ok or ConnectOutcome.Unlinked or ConnectOutcome.Forgotten ? "ok" : "warn";
+            var kind = _result is ConnectOutcome.Ok or ConnectOutcome.Unlinked or ConnectOutcome.Forgotten ? NoticeKind.Ok : NoticeKind.Warn;
             page.Add(new Notice(kind, new T("linkto.r." + _result)));
             // the AI may live at another origin than the hub (the system app): say where its traffic goes now
             if (_result == ConnectOutcome.Ok && _view.Connections.FirstOrDefault(r => r.AiBase is not null) is { } withAi)
-                page.Add(new Notice("", new Say("linkto.r.ok_ai", ("host", AskRules.NameOf(withAi.AiBase!)))));
+                page.Add(Notice.Info(new Say("linkto.r.ok_ai", ("host", AskRules.NameOf(withAi.AiBase!)))));
         }
         page.Add(new Card("linkto.start",
             new Muted("linkto.start_hint"),
@@ -174,7 +174,7 @@ internal sealed class ConnectUnlinkPage(ReadConnectAsk read, UnlinkConnection un
             question.Add(new Muted(new Text(row.Origin)));
         }
         question.Add(new Muted("linkto.unlink_text"));
-        if (row?.SigninIssuer is not null) question.Add(new Notice("warn", new T("linkto.unlink_signin")));
+        if (row?.SigninIssuer is not null) question.Add(Notice.Warn("linkto.unlink_signin"));
         if (_problem is not null && row is not null)
         {
             question.Add(new Muted("linkto.unlink_unreachable"));
@@ -209,7 +209,7 @@ internal sealed class ConnectForgetPage(ReadConnectAsk read, ForgetConnection fo
 
     public override void Define(PageBody page) =>
         page.Title("linkto.forget_title").AddDialog(new ConfirmDialog("linkto.forget_title",
-            [new Muted(new El(Tag.Strong, new Text(_row?.Name ?? ""))), new Muted(new Text(_row?.Origin ?? "")), new Muted("linkto.forget_text"), .. (_row?.SigninIssuer is not null ? new IComponent[] { new Notice("warn", new T("linkto.unlink_signin")) } : [])],
+            [new Muted(new El(Tag.Strong, new Text(_row?.Name ?? ""))), new Muted(new Text(_row?.Origin ?? "")), new Muted("linkto.forget_text"), .. (_row?.SigninIssuer is not null ? new IComponent[] { Notice.Warn("linkto.unlink_signin") } : [])],
             "linkto.forget", $"{ConnectAskPage.Address}/{IdOf2()}/forget", ConnectAskPage.Address, problem: Form.Problem) { Confirms = ConnectionForgetter.Purpose });
 
     private Guid IdOf2() => _row?.Id ?? Guid.Empty;

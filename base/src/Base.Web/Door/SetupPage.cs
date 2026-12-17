@@ -157,7 +157,7 @@ internal sealed class SetupPage(ReadSetupState setupState, CheckSetupCode check,
         new AuthCard(brand.Mark, "first.title", new Intro(brand.Name, Total), Form.Problem, 0, 0,
             new Form(Address,
                 new FormControl("code", "first.code", Form, maxLength: 64).Placeholder("setup.code_placeholder").Hints("off").Raw("characters").Hint("first.code_hint").Required().Autofocus(),
-                new Button("common.next") { Wide = true, IconName = Ic.Right }) { Layout = "auth-form" })
+                new Button("common.next", ButtonKind.Primary) { Wide = true, IconName = Ic.Right }) { Layout = "auth-form" })
         { Title = new WelcomeTitle(brand.Name) };
 
     /// <summary>A hidden field with a fixed word (the step, the way back): not <c>HiddenField(name, "word")</c> in the page, which the scan of error codes reads as a code.</summary>
@@ -178,7 +178,7 @@ internal sealed class SetupPage(ReadSetupState setupState, CheckSetupCode check,
             new Form(Address, [Fixed("step", "welcome"), .. Carry(withName: true),
                 new LanguageSelect(texts, _lang, Form),
                 new ZonePick("zone", Form, _zone.Length > 0 ? _zone : zones.Default.Id) { Kept = _zoneKept },
-                new StepEnd(new Button("common.next") { IconName = Ic.Right })]) { Layout = "auth-form" });
+                new StepEnd(Button.Primary("common.next", Ic.Right))]) { Layout = "auth-form" });
 
     private IComponent AccountCard()
     {
@@ -194,7 +194,7 @@ internal sealed class SetupPage(ReadSetupState setupState, CheckSetupCode check,
             parts.Add(Group("passkey", way != "passkey", new Passkey(PasskeyMode.Setup) { HintKey = "first.passkey_hint" }));
         }
         parts.Add(Group("password", withPasskey && way != "password", new FormControl("password", "first.password", Form, ControlKind.Password).Placeholder("first.password_placeholder").Hints("new-password").Reveal().NoEcho()));
-        parts.Add(new StepEnd(new Button("common.back", ButtonKind.Quiet) { FormId = BackForm, IconName = Ic.Left }, new Button("first.create") { IconName = Ic.Check }));
+        parts.Add(new StepEnd(new Button("common.back", ButtonKind.Quiet) { FormId = BackForm, IconName = Ic.Left }, Button.Primary("first.create", Ic.Check)));
         return new El(Tag.Div,
             new StepCard(new StepHeader(2, Total, "first.account"), "first.account_title", Form.Problem, new Form(Address, [.. parts]) { Layout = "auth-form", Id = AccountForm }),
             // the way back is a form of its own (the button above names it), so Enter in a field sends "Create account", never "Back"
@@ -227,7 +227,7 @@ internal sealed class SetupPage(ReadSetupState setupState, CheckSetupCode check,
         parts.Add(new FormControl("totp", "setup.totp_code", Form).LabelHidden().Code().Required().NoEcho().Autofocus());
         if (_started is not null || !saved) parts.Add(new SavedBox(Form.Error("saved") is not null));
         else parts.Add(new HiddenField("saved", "1"));
-        parts.Add(new StepEnd(new Button("common.back", ButtonKind.Quiet) { FormId = BackForm, IconName = Ic.Left }, new Button("setup.finish") { IconName = Ic.Check }));
+        parts.Add(new StepEnd(new Button("common.back", ButtonKind.Quiet) { FormId = BackForm, IconName = Ic.Left }, Button.Primary("setup.finish", Ic.Check)));
         return new El(Tag.Div,
             new StepCard(new StepHeader(2, Total, "setup.totp_title"), "setup.totp_title", Form.Problem, new Form(Address, [.. parts]) { Layout = "auth-form" }),
             new Form(Address, [Fixed("step", "totp"), Fixed("do", "back"), .. Carry(withName: true)]) { Layout = "", Id = BackForm }).Class("auth-pair");
@@ -249,7 +249,7 @@ internal sealed class SetupPage(ReadSetupState setupState, CheckSetupCode check,
     {
         var next = options.Setup is { Count: > 0 } ? SetupFrame.Address : "/";
         return new StepCard(new StepHeader(2, Total, "first.created"), "first.created", null,
-            new Notice("ok", new T("first.passkey_done")),
+            Notice.Ok("first.passkey_done"),
             new El(Tag.P, new T("first.recovery_intro")).Class("field-hint"),
             new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), _recovery),
             new StepEnd(new LinkButton(next, "common.next", ButtonKind.Primary) { IconName = Ic.Right }));

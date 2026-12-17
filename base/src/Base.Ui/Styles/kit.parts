@@ -1,3 +1,9 @@
 # The ordered source files of Kit/kit.css, one path per line, relative to src/Base.Ui.
 # Edit the parts, never Kit/kit.css; write it again with KIT_CSS_WRITE=1 (KitCssTests).
 Styles/legacy.css
+Components/Badge/Badge.css
+Components/Notice/Notice.css
+Components/Card/Card.css
+Components/Button/Button.css
+Components/States/States.css
+Components/SettingsLayout/SettingsLayout.css

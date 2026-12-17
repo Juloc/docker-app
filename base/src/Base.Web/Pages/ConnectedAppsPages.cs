@@ -24,8 +24,8 @@ internal sealed class ConnectedAppsPage(ListConnectedApps list) : Page
         new("connect.col.linked", static (ref Html h, ConnectedApp a) => h.Stamp(a.LinkedAt)) { PhoneHide = true },
         new("connect.col.state", static (ref Html h, ConnectedApp a) =>
         {
-            if (a.RevokedAt is null) Badge.Write(ref h, "connect.state.live", "ok");
-            else Badge.Write(ref h, "connect.state.revoked", "danger");
+            if (a.RevokedAt is null) Badge.Write(ref h, "connect.state.live", BadgeKind.Ok);
+            else Badge.Write(ref h, "connect.state.revoked", BadgeKind.Danger);
         }),
         new("connect.col.action", static (ref Html h, ConnectedApp a) =>
         {

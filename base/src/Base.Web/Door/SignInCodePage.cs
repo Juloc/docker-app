@@ -67,7 +67,7 @@ internal sealed class SignInCodePage(SignInCode signInCode, ReadSignInStep readS
         };
         if (next is not null) fields.Add(new HiddenField("next", next));
         if (recovery) fields.Add(new HiddenField("recovery", "1"));
-        fields.Add(new Button("auth.sign_in") { Wide = true });
+        fields.Add(new Button("auth.sign_in", ButtonKind.Primary) { Wide = true });
         fields.Add(new El(Tag.Div, new QuietLink(Back(next), "auth.start_again")).Class("auth-aside"));
 
         var card = new AuthCard(brand.Mark, "auth.code_title", new LocalizedText(brand.Line), Form.Problem, 0, 0, new Form(Path, [.. fields]) { Layout = "auth-form" });

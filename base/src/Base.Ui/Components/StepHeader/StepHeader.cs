@@ -39,7 +39,7 @@ public sealed class StepCard(StepHeader head, string titleKey, Error? problem, p
         h.Open(Tag.Div); h.Class("auth-card"u8); h.Class("step-card"u8);
         head.Write(ref h);
         h.Open(Tag.H1); h.Class("auth-title"u8); h.T(titleKey); h.Close(Tag.H1);
-        if (problem is not null) new Notice("danger", new ProblemText(problem)).Write(ref h);
+        if (problem is not null) Notice.Danger(new ProblemText(problem)).Write(ref h);
         foreach (var part in body) part.Write(ref h);
         h.Close(Tag.Div);
     }

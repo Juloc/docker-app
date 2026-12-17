@@ -42,7 +42,7 @@ public sealed class Attr
 
     public static readonly Attr Id = Of("id"), Rel = Of("rel"), Type = Of("type"), Lang = Of("lang"), Charset = Of("charset"), NameOf = Of("name"),
         Content = Of("content"), Role = Of("role"), Title = Of("title"), Alt = Of("alt"), Scope = Of("scope"), Value = Of("value"), Label = Of("label"), Method = Of("method"),
-        DataLabel = Data("label"), AriaLabel = Of("aria-label"), AriaCurrent = Of("aria-current"),
+        DataLabel = Data("label"), AriaLabel = Of("aria-label"), AriaCurrent = Of("aria-current"), AriaDisabled = Of("aria-disabled"),
         For = Of("for"), Maxlength = Of("maxlength"), Rows = Of("rows"), AriaDescribedBy = Of("aria-describedby"), AriaInvalid = Of("aria-invalid"), Href = UrlOf("href"), Src = UrlOf("src"), Action = UrlOf("action"), FormAction = UrlOf("formaction"), Target = Of("target"), As = Of("as"), Crossorigin = Of("crossorigin"), Sizes = Of("sizes");
 
     // the attributes of a form control that help the browser and the keyboard of a phone (the door's fields)

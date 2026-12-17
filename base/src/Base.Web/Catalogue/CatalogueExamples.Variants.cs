@@ -29,11 +29,11 @@ internal static partial class CatalogueExamples
         // show
         return new Card("catalog.var.list.dense",
             new RowList(
-                new ListRow(new Lead(Ic.Cpu, "c"), new Text("web-server"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok")),
-                new ListRow(new Lead(Ic.Memory, "c"), new Text("database"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok")),
-                new ListRow(new Lead(Ic.Disk, "d"), new Text("backups"), new T("catalog.var.sub.late"), new Badge("catalog.badge.failed", "danger")) { Danger = true },
-                new ListRow(new Lead(Ic.Inbox), new Text("queue"), new T("catalog.var.sub.idle"), new Badge("catalog.badge.new", "wait")),
-                new ListRow(new Lead(Ic.Check, "c"), new Text("report"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok"))
+                new ListRow(new Lead(Ic.Cpu, "c"), new Text("web-server"), new T("catalog.var.sub.up"), Badge.Ok("catalog.badge.done")),
+                new ListRow(new Lead(Ic.Memory, "c"), new Text("database"), new T("catalog.var.sub.up"), Badge.Ok("catalog.badge.done")),
+                new ListRow(new Lead(Ic.Disk, "d"), new Text("backups"), new T("catalog.var.sub.late"), Badge.Danger("catalog.badge.failed")) { Danger = true },
+                new ListRow(new Lead(Ic.Inbox), new Text("queue"), new T("catalog.var.sub.idle"), Badge.Wait("catalog.badge.new")),
+                new ListRow(new Lead(Ic.Check, "c"), new Text("report"), new T("catalog.var.sub.up"), Badge.Ok("catalog.badge.done"))
             ) { Variant = ListVariant.Dense });
         // end
     }
@@ -44,11 +44,11 @@ internal static partial class CatalogueExamples
         // show
         return new RowList(
             new RowGroup("catalog.var.group.running",
-                new ListRow(new Lead(Ic.Cpu, "c"), new Text("web-server"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok")),
-                new ListRow(new Lead(Ic.Memory, "c"), new Text("database"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok"))),
+                new ListRow(new Lead(Ic.Cpu, "c"), new Text("web-server"), new T("catalog.var.sub.up"), Badge.Ok("catalog.badge.done")),
+                new ListRow(new Lead(Ic.Memory, "c"), new Text("database"), new T("catalog.var.sub.up"), Badge.Ok("catalog.badge.done"))),
             new RowGroup("catalog.var.group.attention",
-                new ListRow(new Lead(Ic.Disk, "d"), new Text("backups"), new T("catalog.var.sub.late"), new Badge("catalog.badge.failed", "danger")) { Danger = true },
-                new ListRow(new Lead(Ic.Inbox), new Text("queue"), new T("catalog.var.sub.idle"), new Badge("catalog.badge.new", "wait")))
+                new ListRow(new Lead(Ic.Disk, "d"), new Text("backups"), new T("catalog.var.sub.late"), Badge.Danger("catalog.badge.failed")) { Danger = true },
+                new ListRow(new Lead(Ic.Inbox), new Text("queue"), new T("catalog.var.sub.idle"), Badge.Wait("catalog.badge.new")))
         ) { Variant = ListVariant.Group };
         // end
     }
@@ -58,10 +58,10 @@ internal static partial class CatalogueExamples
     {
         // show
         return new RowList(
-            new ListRow(new Lead(Ic.Cpu, "c"), new Text("web-server"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok")),
-            new ListRow(new Lead(Ic.Memory, "c"), new Text("database"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok")),
-            new ListRow(new Lead(Ic.Disk, "d"), new Text("backups"), new T("catalog.var.sub.late"), new Badge("catalog.badge.failed", "danger")) { Danger = true },
-            new ListRow(new Lead(Ic.Inbox), new Text("queue"), new T("catalog.var.sub.idle"), new Badge("catalog.badge.new", "wait"))
+            new ListRow(new Lead(Ic.Cpu, "c"), new Text("web-server"), new T("catalog.var.sub.up"), Badge.Ok("catalog.badge.done")),
+            new ListRow(new Lead(Ic.Memory, "c"), new Text("database"), new T("catalog.var.sub.up"), Badge.Ok("catalog.badge.done")),
+            new ListRow(new Lead(Ic.Disk, "d"), new Text("backups"), new T("catalog.var.sub.late"), Badge.Danger("catalog.badge.failed")) { Danger = true },
+            new ListRow(new Lead(Ic.Inbox), new Text("queue"), new T("catalog.var.sub.idle"), Badge.Wait("catalog.badge.new"))
         ) { Variant = ListVariant.Tiles };
         // end
     }
@@ -71,9 +71,9 @@ internal static partial class CatalogueExamples
     {
         // show
         return new RowList(
-            new ListRow(new AppLead("Mail", Ic.Inbox), new Text("Mail"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok")),
-            new ListRow(new AppLead("Notes", "no-such-symbol"), new Text("Notes"), new T("catalog.var.sub.up"), new Badge("catalog.badge.new", "wait")),
-            new ListRow(new AppLead("Zeta"), new Text("Zeta"), new T("catalog.var.sub.idle"), new Badge("catalog.badge.new", "wait"))
+            new ListRow(new AppLead("Mail", Ic.Inbox), new Text("Mail"), new T("catalog.var.sub.up"), Badge.Ok("catalog.badge.done")),
+            new ListRow(new AppLead("Notes", "no-such-symbol"), new Text("Notes"), new T("catalog.var.sub.up"), Badge.Wait("catalog.badge.new")),
+            new ListRow(new AppLead("Zeta"), new Text("Zeta"), new T("catalog.var.sub.idle"), Badge.Wait("catalog.badge.new"))
         ) { Variant = ListVariant.Tiles };
         // end
     }

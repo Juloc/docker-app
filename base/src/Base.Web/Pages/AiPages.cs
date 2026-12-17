@@ -27,7 +27,7 @@ public sealed class AiCard(FormState state, AiState ai, string next) : IComponen
     {
         if (!ai.Configured)
         {
-            new Card(Titled ? "ai.title" : null, new Muted("ai.intro"), new Notice("", new T("ai.not_available"))).Write(ref h);
+            new Card(Titled ? "ai.title" : null, new Muted("ai.intro"), Notice.Info("ai.not_available")).Write(ref h);
             return;
         }
         new Card(Titled ? "ai.title" : null,
@@ -37,7 +37,7 @@ public sealed class AiCard(FormState state, AiState ai, string next) : IComponen
                 new FormSwitch("ai_enabled", "ai.enable", state, ai.Enabled, "ai.enable_hint"),
                 new FormControl("ai_limit", "ai.limit", state, ControlKind.Number, start: ai.Limit.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("ai.limit_hint").Range("1", "100").Hints(inputmode: "numeric"),
                 new Muted(new Say("ai.today", ("used", ai.UsedToday.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("limit", ai.Limit.ToString(System.Globalization.CultureInfo.InvariantCulture)))),
-                new El(Tag.Div, new Button("common.save") { IconName = Ic.Check }).Class("form-actions"))).Write(ref h);
+                new El(Tag.Div, Button.Primary("common.save", Ic.Check)).Class("form-actions"))).Write(ref h);
     }
 }
 

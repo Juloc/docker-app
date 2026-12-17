@@ -69,7 +69,7 @@ internal sealed class PasskeyRenamePage(ReadPasskey read, RenamePasskey rename) 
         var path = $"/account/passkeys/{_passkey?.Id}/rename";
         page.Title("passkey.rename_title").AddDialog(new DialogCard("passkey.rename_title", "/account",
             [new ProblemNotice(Form.Problem), new Form(path, new FormControl("name", "passkey.name", Form, ControlKind.Text, PasskeyRules.NameMax, _passkey?.Name ?? "").Required().Autofocus()) { Id = id }],
-            [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save") { FormId = id, IconName = Ic.Check }], size: 's'));
+            [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }], size: 's'));
     }
 }
 

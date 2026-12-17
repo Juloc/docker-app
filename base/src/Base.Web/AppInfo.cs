@@ -202,6 +202,9 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// <summary>The frame of the app's pages (decision 438): <see cref="AppFrame.Menu"/> (the side menu on a wide screen and the pill of places on a phone, SHELL-01) or <see cref="AppFrame.TopBar"/> (no menu: one bar at the top with the app, a slot of the page, the bell, a gear to the settings and the person; for an app that is one workspace, the Files app). Under the settings both keep the menu of the areas.</summary>
     public Base.Ui.AppFrame Frame { get; init; } = Base.Ui.AppFrame.Menu;
 
+    /// <summary>The app lays its settings out as <c>SettingsLayout</c> (UI-12): every page under the settings, the app's and the base's, shows the list of areas beside the page and the side menu keeps the app's places. False: the menu swaps to the areas (decision 745).</summary>
+    public bool SettingsBeside { get; init; }
+
     /// <summary>
     /// The app's own tab of the person's AI area (decision 439, from the To-Do app): it stands first in the tab bar over the base's AI pages, and the area's entry ("AI") leads to it, so the app's AI
     /// switches and the base's pages are ONE area. The app's page writes the same bar with <see cref="AiTabs.Bar"/> and is no place of its own. Null (default): the base's pages alone.

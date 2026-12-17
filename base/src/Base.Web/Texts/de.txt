@@ -144,6 +144,10 @@ catalog.empty.title = Nothing on the list yet.
 catalog.empty.text = Entries you add stand here.
 catalog.empty.none = Nothing found
 catalog.empty.none_text = Try another word, or clear the filter.
+catalog.states.loading = Loading
+catalog.states.empty = Empty
+catalog.states.error = Error
+catalog.states.disabled = Disabled
 catalog.notice.info = A quiet note that stays in the page.
 catalog.notice.ok = It worked.
 catalog.notice.warn = Check this before you go on.
@@ -349,7 +353,9 @@ stepup.for.people.delete = Eine Person zu löschen lässt sich nicht rückgängi
 
 install.title = Installation
 install.proxies = Vertraute Proxys
-install.proxies_hint = Adressen oder Netze des Reverse-Proxys vor dieser App, eine je Zeile (zum Beispiel 192.0.2.10 oder 192.0.2.0/24). Leer: jedes private Netz gilt als Proxy.
+install.proxies_hint = Adressen, Netze oder Hostnamen des Reverse-Proxys vor dieser App, eine je Zeile (zum Beispiel 192.0.2.10, 192.0.2.0/24 oder caddy). Die Variable BASE_PROXY_TRUSTED ergänzt diese Liste. Dieser Rechner wird immer geglaubt; sonst nur, was hier steht.
+install.proxies_ignored = Ein Proxy in Ihrem Netz hat Weiterleitungs-Header gesendet (X-Forwarded-For, -Proto, -Host); sie wurden ignoriert: jede Anfrage scheint vom Proxy über einfaches http zu kommen. Tragen Sie den Proxy unten ein.
+install.proxies_unresolved = Ein Hostname in der Liste der Proxys lässt sich (noch) nicht auflösen; er wird nicht vertraut und seine Weiterleitungs-Header werden ignoriert. Die App versucht es alle paar Sekunden erneut.
 install.zone = Zeitzone
 install.zone_hint = Die Zone aller Daten und Zeiten für Personen, die keine gewählt haben und deren Gerät keine gemeldet hat (zum Beispiel Europe/Berlin). Leer: UTC.
 settings.saved = Einstellungen gespeichert.
@@ -381,7 +387,7 @@ form.error.password.same = Das neue Passwort muss sich vom aktuellen unterscheid
 form.error.people.name_taken = Dieser Name ist vergeben.
 form.error.people.role = Diese Rolle gibt es nicht.
 form.error.import.hash = Der Hash ist kein ASP.NET-Core-Identity-Hash der Version 3.
-form.error.install.proxies_bad = Jede Zeile muss eine Adresse oder ein Netz sein.
+form.error.install.proxies_bad = Jede Zeile muss eine Adresse, ein Netz oder ein Hostname sein.
 form.error.install.zone_bad = Das ist keine Zeitzone dieses Systems (zum Beispiel Europe/Berlin).
 
 # Anmeldung über die Zentrale (1.0 Schritt 6b; der Wortlaut von 0.x: ui/i18n)

@@ -43,6 +43,13 @@ public sealed class RequestScope(DataSources data, ICallerReader callers, ISessi
     /// </summary>
     public DbCounter Renewal { get; } = new();
 
+    /// <summary>
+    /// What this request paid to refill a cache that is shared by many requests and ran out just now (the guided setup's view of a person, every 30 seconds at most). The page happened to find it empty, so the trips are not its own:
+    /// counted and shown (the header <c>X-Base-Refill</c>, only when there was any), but not part of <see cref="Trips"/>, <see cref="Statements"/> or <see cref="ForeignConnections"/>, so a page's budget and the budget test count the same on every run.
+    /// Enter it with <see cref="RequestDb.Enter"/> around the refill only (and put the previous counter back).
+    /// </summary>
+    public DbCounter Refill { get; } = new();
+
     /// <summary>Trips and statements of the read connection plus those of foreign connections: what the page really asked. The write transactions are counted apart.</summary>
     public int Trips => Sql.Trips + Foreign.Trips;
     public int Statements => Sql.Statements + Foreign.Statements;
@@ -51,7 +58,7 @@ public sealed class RequestScope(DataSources data, ICallerReader callers, ISessi
     public int ForeignConnections => Foreign.Connections;
 
     /// <summary>Every connection the request took from a pool: the read connection (each time), one per write transaction and the foreign ones.</summary>
-    public int Connections => Sql.Opened + WriteTransactions + Foreign.Connections + Renewal.Connections;
+    public int Connections => Sql.Opened + WriteTransactions + Foreign.Connections + Renewal.Connections + Refill.Connections;
     private int WriteTransactions { get; set; }
 
     /// <summary>

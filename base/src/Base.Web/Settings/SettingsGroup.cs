@@ -76,7 +76,7 @@ public sealed class SettingsGroup(string titleKey, IReadOnlyList<SettingField> f
     /// </summary>
     public string? Id { get; init; }
 
-    /// <summary>False: the group has no Save button of its own (the page's action pill saves it: <c>new Button(key) { FormId = group.Id }</c>, so give the group an <see cref="Id"/>). The default is a button in the card.</summary>
+    /// <summary>False: the group has no Save button of its own (the page's action pill saves it: <c>new Button(key, ButtonKind.Primary) { FormId = group.Id }</c>, so give the group an <see cref="Id"/>). The default is a button in the card.</summary>
     public bool Save { get; init; } = true;
 
     /// <summary>False: the fields stand in the form without a card or a title (a page that wraps the form itself). The default is a card with the title.</summary>
@@ -122,7 +122,7 @@ public sealed class SettingsGroup(string titleKey, IReadOnlyList<SettingField> f
     {
         var controls = new List<IComponent>(fields.Count + 1);
         foreach (var f in fields) controls.Add(Control(f, stored, state));
-        if (Save) controls.Add(new El(Tag.Div, new Button(SaveKey) { IconName = Ic.Check }).Class("form-actions"));
+        if (Save) controls.Add(new El(Tag.Div, Button.Primary(SaveKey, Ic.Check)).Class("form-actions"));
         var problem = new ProblemNotice(Id is null || state.WasPosted(Id) ? state.Problem : null);
         var form = new Form(action, controls.ToArray()) { Id = Id };
         if (Card) new Card(titleKey, problem, form).Write(ref h);
@@ -221,7 +221,7 @@ public sealed record SettingsSection(string TitleKey, IReadOnlyList<SettingField
 
 /// <summary>
 /// Several groups of settings under ONE form (UI-26, UI-27): a card for each <see cref="SettingsSection"/>, the field names are the setting keys, so <see cref="SettingsGroup.Read(FormData, IReadOnlyList{SettingField})"/> takes the fields of all sections at once
-/// (<c>sections.SelectMany(s => s.Fields)</c>). With <see cref="Save"/> false the page's action pill saves it: <c>new ActionBar { Pill = true, ... new Button("common.save") { FormId = SettingsForm.DefaultId } }</c>; without script the pill is still a button of the page.
+/// (<c>sections.SelectMany(s => s.Fields)</c>). With <see cref="Save"/> false the page's action pill saves it: <c>new ActionBar { Pill = true, ... new Button("common.save", ButtonKind.Primary) { FormId = SettingsForm.DefaultId } }</c>; without script the pill is still a button of the page.
 /// </summary>
 /// <param name="sections">The cards, in the order shown.</param>
 /// <param name="stored">The stored settings by key as JSON (the read service's answer).</param>
@@ -250,7 +250,7 @@ public sealed class SettingsForm(IReadOnlyList<SettingsSection> sections, IReadO
             parts.Add(new Card(section.TitleKey, new El(Tag.Div, controls.ToArray()).Class("stack")));
             if (section.NoteKey is not null) parts.Add(section.Note());
         }
-        if (Save) parts.Add(new El(Tag.Div, new Button(SaveKey) { IconName = Ic.Check }).Class("form-actions"));
+        if (Save) parts.Add(new El(Tag.Div, Button.Primary(SaveKey, Ic.Check)).Class("form-actions"));
         new Form(action, parts.ToArray()) { Id = Id }.Write(ref h);
     }
 }

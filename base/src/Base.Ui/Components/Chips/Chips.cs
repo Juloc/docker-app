@@ -2,9 +2,10 @@ namespace Base.Ui;
 
 /// <summary>
 /// A chip: a link that says where choosing (or leaving) it leads. <paramref name="On"/> is a state of the page, read from its own address, so it shows the same after a reload. The words are a key or,
-/// for a word from data, a text. <paramref name="Count"/> is the number of entries behind it, written small after the words (decision 439, from the To-Do app's NumberChips).
+/// for a word from data, a text. <paramref name="Count"/> is the number of entries behind it, written small after the words (decision 439, from the To-Do app's NumberChips). A <paramref name="Disabled"/> chip
+/// cannot be chosen now: it has no address (so no tap and no tab stop), says so for a screen reader (<c>aria-disabled</c>) and is drawn faded (decision 810).
 /// </summary>
-public readonly record struct Chip(string Href, string? TextKey, bool On = false, string? Text = null, string? IconName = null, bool Add = false, int? Count = null);
+public readonly record struct Chip(string Href, string? TextKey, bool On = false, string? Text = null, string? IconName = null, bool Add = false, int? Count = null, bool Disabled = false);
 
 /// <summary>
 /// A row of filter chips (<c>chips()</c> of 0.x): wraps on a wide screen, one row you swipe on a phone. Every chip is a link, so it works without script and the choice lives in the address; the chosen
@@ -24,7 +25,7 @@ public sealed class Chips(string labelKey, params Chip[] items) : IComponent
         {
             ref readonly var c = ref items[i];
             h.Gap(); h.Open(Tag.A); h.Class("chip"u8); if (c.On) h.Class("on"u8); if (c.Add) h.Class("add"u8);
-            h.Set(Attr.Href, c.Href); if (c.On) h.Set(Attr.AriaCurrent, "true");
+            if (c.Disabled) h.Set(Attr.AriaDisabled, "true"); else h.Set(Attr.Href, c.Href); if (c.On) h.Set(Attr.AriaCurrent, "true");
             if (c.IconName is not null) Icon.Write(ref h, c.IconName);
             PartWords.Put(ref h, c.TextKey, c.Text);
             if (c.Count is { } n) { h.Gap(); h.Open(Tag.Span); h.Class("chip-count"u8); h.Number(n); h.Close(Tag.Span); }

@@ -86,10 +86,10 @@ public sealed class JobPanel(JobProgress? job, string then, string retry) : ICom
                 new LinkButton(_then, "jobpanel.go_on", true) { IconName = Ic.Right }.Write(ref h);
                 break;
             case "failed":
-                h.Open(Tag.P); h.Class("job-error"u8); Icon.Write(ref h, Ic.Alert);
+                h.Open(Tag.Div); h.Class("line-error"u8); h.Class("job-error"u8); Icon.Write(ref h, Ic.Alert);
                 h.Open(Tag.Span); if (job!.Value.Error is null || !h.TryT("err." + job.Value.Error)) h.T("err.failed"); h.Close(Tag.Span);
-                h.Close(Tag.P);
-                new LinkButton(_retry, "jobpanel.retry", true) { IconName = Ic.Refresh }.Write(ref h);
+                new LinkButton(_retry, "jobpanel.retry") { IconName = Ic.Refresh, Mini = true }.Write(ref h);
+                h.Close(Tag.Div);
                 break;
             default:
                 h.Open(Tag.P); h.T("jobpanel.gone"); h.Close(Tag.P);

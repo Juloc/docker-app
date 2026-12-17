@@ -25,7 +25,7 @@ internal sealed class WebClientReader : IClientReader
 
 /// <summary>
 /// The four calls of an app (pages, services, Data/Logic/Service): <see cref="AddBase"/>, <see cref="StartBaseAsync"/>, <see cref="UseBase"/>, <see cref="MapBase"/>.
-/// Only these settings come from outside (OPS-02, OPS-03): <c>BASE_DB</c>, <c>BASE_DB_PASSWORD_FILE</c>, <c>BASE_DATA</c> (which may hold an <c>install.json</c>, decision 370, and an empty file <c>emergency</c>, decision 384), and for tests <c>BASE_SECRET_KEY</c> and <c>BASE_SETUP_CODE</c>.
+/// Only these settings come from outside (OPS-02, OPS-03): <c>BASE_DB</c>, <c>BASE_DB_PASSWORD_FILE</c>, <c>BASE_DATA</c> (which may hold an <c>install.json</c>, decision 370, and an empty file <c>emergency</c>, decision 384), <c>BASE_PROXY_TRUSTED</c> (the reverse proxy whose X-Forwarded-* headers are believed, beside the setting <c>proxy.trusted</c>), and for tests <c>BASE_SECRET_KEY</c> and <c>BASE_SETUP_CODE</c>.
 /// </summary>
 public static class BaseApp
 {
@@ -110,7 +110,7 @@ public static class BaseApp
         services.AddSingleton<Base.Accounts.IFirstStartDefaults, Base.Web.Door.FirstStartDefaults>();       // the language and the time zone of the first start become the installation's defaults (decision 802)
         services.AddServices<SessionAccess>(options.Id, PermissionTable(options.Roles), [typeof(AccountsModule).Assembly, typeof(BaseApp).Assembly, .. AppAssemblies(options)]);
         services.AddSingleton<IClientReader, WebClientReader>();
-        services.AddSingleton<ProxyTrust>();
+        services.AddSingleton(sp => new ProxyTrust(cfg[ProxyTrust.EnvName], sp.GetRequiredService<ILoggerFactory>().CreateLogger("Base.ProxyTrust")));       // the trusted proxies: the setting proxy.trusted and BASE_PROXY_TRUSTED (read once, here)
         services.AddSingleton<LiveHub>();                // the live channel (step 7d): topics in this process
         services.AddSingleton(sp => ActivityLive.Wire(new ActivityList(), sp.GetRequiredService<LiveHub>()));      // what the app runs: the ring at the person button (decision 775), told over the person's own live stream
         services.AddSingleton<LiveStreams>();
@@ -172,7 +172,7 @@ public static class BaseApp
         services.AddUi(options.Languages, [typeof(BaseApp).Assembly, .. AppAssemblies(options)]);
         if (options.IconPack is not ("outline" or "filled")) throw new ArgumentException($"The icon pack '{options.IconPack}' is not one of outline and filled.", nameof(options));
         // the shell: the app's name, its mark (the same drawing as at the door), the places of its menu and its icon pack; a place with an icon the base does not have stops the start
-        services.AddSingleton(sp => new ShellInfo(options.Name, sp.GetRequiredService<DoorBrand>().Mark, WithBasePlaces(options), options.IconPack == "filled", options.Installable) { Badges = sp.GetService<IMenuBadges>(), Look = options.Look, Frame = options.Frame, Activity = sp.GetRequiredService<ActivityList>(), Dock = options.Dock, DesignedIcons = options.AppIcon is not null });
+        services.AddSingleton(sp => new ShellInfo(options.Name, sp.GetRequiredService<DoorBrand>().Mark, WithBasePlaces(options), options.IconPack == "filled", options.Installable) { Badges = sp.GetService<IMenuBadges>(), Look = options.Look, Frame = options.Frame, SettingsBeside = options.SettingsBeside, Activity = sp.GetRequiredService<ActivityList>(), Dock = options.Dock, DesignedIcons = options.AppIcon is not null });
         // The middleware itself believes any address, but only requests from a trusted proxy reach it at all (UseWhen in UseBase, ProxyTrust).
         services.Configure<ForwardedHeadersOptions>(o =>
         {
@@ -303,6 +303,8 @@ public static class BaseApp
         var proxies = app.Services.GetRequiredService<ProxyTrust>();
         (await app.Services.GetRequiredService<SettingsStore>().GetInstanceAsync()).TryGetValue(ProxyTrust.SettingKey, out var trusted);
         proxies.Apply(trusted);
+        try { await proxies.Settled.WaitAsync(TimeSpan.FromSeconds(3)); }       // the names of the list are looked up in the background; the start gives them a moment so the first requests are judged right
+        catch (TimeoutException) { /* the lookups go on and are tried again every few seconds */ }
         var instance = await app.Services.GetRequiredService<SettingsStore>().GetInstanceAsync();
         app.Services.GetRequiredService<Zones>().Apply(instance.GetValueOrDefault(Zones.Key));       // the installation's time zone, the one people on "as this device" see until their device has told
         app.Services.GetRequiredService<TextCatalog>().ApplyDefault(instance.GetValueOrDefault(SettingRules.DefaultLanguageKey));       // the installation's default language (decision 802)
@@ -311,7 +313,7 @@ public static class BaseApp
         await app.Services.GetRequiredService<Base.Accounts.PushStore>().SealOldAsync();      // the push secrets stored before decision 449 are sealed once
         await app.Services.GetRequiredService<HubSettingsStore>().RefreshAsync();      // the origin the security headers name while the hub is connected
         if (proxies.Unset)
-            log.LogInformation("Trusted proxies are not set: X-Forwarded-* is believed from every private network. Behind a reverse proxy, restrict it in the app (Installation).");
+            log.LogInformation("Trusted proxies are not set: X-Forwarded-* is believed from this machine only. Behind a reverse proxy, name it (BASE_PROXY_TRUSTED or Installation).");
 
         if (await app.Services.GetRequiredService<AccountService>().SetupNeededAsync())
             log.LogWarning("FIRST SETUP: there is no account yet. Open the page in a browser and enter this setup code: {Code}", app.Services.GetRequiredService<SetupCode>().Value);
@@ -323,7 +325,8 @@ public static class BaseApp
     public static void UseBase(this WebApplication app)
     {
         var proxies = app.Services.GetRequiredService<ProxyTrust>();
-        app.UseWhen(ctx => proxies.IsTrusted(ctx.Connection.RemoteIpAddress), branch => branch.UseForwardedHeaders());
+        app.Use((ctx, next) => { proxies.Watch(ctx); return next(ctx); });       // while nothing is set: says once that a proxy's forwarded headers are ignored
+        app.UseWhen(ctx => proxies.IsTrusted(ctx.Connection.RemoteIpAddress), branch => branch.UseForwardedHeaders());       // the only place X-Forwarded-For, -Proto and -Host are believed
         app.UseMiddleware<ErrorReportMiddleware>();       // before the boundary: it sees the statuses of 500 and more, and what the boundary cannot take (an answer that began)
         app.UseMiddleware<PagesErrorBoundary>();
         app.UseMiddleware<UnknownAddress>();

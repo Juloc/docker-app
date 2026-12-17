@@ -93,7 +93,7 @@ internal sealed class SignInPage(OpenerPaths openerPaths, ReadDoorState doorStat
             new FormControl("password", "auth.password", Form, ControlKind.Password).LabelHidden().Hints("current-password").Reveal().Required().NoEcho(),
         };
         if (next is not null) fields.Add(new HiddenField("next", next));
-        fields.Add(new Button("auth.next") { Wide = true });
+        fields.Add(new Button("auth.next", ButtonKind.Primary) { Wide = true });
 
         // a flow of the hub that failed says why in the head of the card; a failed post of the own form says its own words
         var problem = Form.Problem ?? (_hubError is null && _oidcError is null ? null : new Error(ErrorKind.Invalid, _hubError ?? _oidcError!, ""));

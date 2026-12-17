@@ -96,9 +96,9 @@ internal sealed class GuidedSetupPage(SetupService frame) : Page
         var skipped = !isDone && _view.Merged.Skipped.Contains(step.Key);
         List<IComponent> body = [new El(Tag.H2, Of(step.Title)).Class("ct")];
         List<IComponent> marks = [];
-        if (_view.HasBothScopes) marks.Add(new Badge("guided.scope." + (step.Scope == SetupScope.App ? "app" : "person"), "info"));
-        if (isDone) marks.Add(new Badge("guided.state.done", "ok"));
-        else if (skipped) marks.Add(new Badge("guided.state.skipped", "accent"));
+        if (_view.HasBothScopes) marks.Add(Badge.Info("guided.scope." + (step.Scope == SetupScope.App ? "app" : "person")));
+        if (isDone) marks.Add(Badge.Ok("guided.state.done"));
+        else if (skipped) marks.Add(Badge.Wait("guided.state.skipped"));
         if (marks.Count > 0) body.Add(new El(Tag.Div, [.. marks]).Class("cluster"));
         if (step.Text is { } text) body.Add(new El(Tag.P, Of(text)));
         List<IComponent> actions = [new HiddenField("key", step.Key), new LinkButton(SetupFrame.OpenLink(step), "guided.open", ButtonKind.Primary) { IconName = Ic.Right }];
@@ -118,12 +118,12 @@ internal sealed class GuidedSetupPage(SetupService frame) : Page
         var open = SetupPlan.SkippedOpen(Steps, _view.Done, _view.Merged);
         var done = Steps.Where(s => _view.Done.Contains(s.Key)).ToList();
         yield return new El(Tag.H2, new T("guided.end.title"));
-        yield return new Notice("ok", new Say("guided.end.ready", ("app", frame.AppName)));
+        yield return Notice.Ok(new Say("guided.end.ready", ("app", frame.AppName)));
         if (done.Count > 0)
-            yield return new Card(null, new RowList(done.Select(s => (IComponent)new ListRow(new Lead(Ic.CheckCircle, "c"), Of(s.Title), s.Text is { } t ? Of(t) : null, new Badge("guided.end.fine", "ok")))));
+            yield return new Card(null, new RowList(done.Select(s => (IComponent)new ListRow(new Lead(Ic.CheckCircle, "c"), Of(s.Title), s.Text is { } t ? Of(t) : null, Badge.Ok("guided.end.fine")))));
         if (open.Count > 0)
         {
-            yield return new Notice("warn", new SetupTitles("guided.end.skipped", open));
+            yield return Notice.Warn(new SetupTitles("guided.end.skipped", open));
             yield return new Card(null, new RowList(open.Select(s => (IComponent)new ListRow(new Lead(Ic.Clock), Of(s.Title), s.Text is { } t ? Of(t) : new T("guided.end.later"),
                 new LinkButton(SetupFrame.OpenLink(s), "guided.end.setup", ButtonKind.Tonal) { Mini = true }))));
         }

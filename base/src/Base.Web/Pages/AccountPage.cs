@@ -29,7 +29,7 @@ internal sealed class AccountPage(ReadAccount read, Base.Web.Files.ReadFileUse r
         new("history.event", static (ref Html h, AuditEntry e) =>
         {
             var key = "history." + e.Event;
-            if (e.Event == "login.failed") Badge.Write(ref h, key, "danger");
+            if (e.Event == "login.failed") Badge.Write(ref h, key, BadgeKind.Danger);
             else if (h.Texts.Has(key)) h.T(key);
             else h.Text(e.Event);       // an event the base has no words for stays readable as its code
         }),
@@ -67,7 +67,7 @@ internal sealed class AccountPage(ReadAccount read, Base.Web.Files.ReadFileUse r
         page.Title("account.title").Layout("narrow stack");
         var rows = new List<IComponent> { new ListRow(new Initial(_name), new Text(_name), new RoleName(roles, _role)) };
         if (_viaHub || _viaOidc)
-            rows.Add(new El(Tag.Li, new El(Tag.Div, new Notice("", new T(_viaOidc ? "account.via_oidc" : "account.via_hub"))).Class("row")));
+            rows.Add(new El(Tag.Li, new El(Tag.Div, Notice.Info(new T(_viaOidc ? "account.via_oidc" : "account.via_hub"))).Class("row")));
         else
         {
             // a person who made the account with a passkey has no password: they may add one (decision 788), and an authenticator needs the password to be asked for
@@ -86,7 +86,7 @@ internal sealed class AccountPage(ReadAccount read, Base.Web.Files.ReadFileUse r
         }
         // an administrator whose password is all there is: a notice, never a block (decision 789)
         if (_local && AdminHint.Applies([_role], _hasPassword, _passkeys.Count > 0, !_noAuthenticator))
-            page.Add(new Card(null, new Notice("warn", new T("account.admin_hint")), new LinkButton("#passkeys", "account.admin_hint_add", ButtonKind.Outline) { IconName = Ic.Key }));
+            page.Add(new Card(null, Notice.Warn("account.admin_hint"), new LinkButton("#passkeys", "account.admin_hint_add", ButtonKind.Outline) { IconName = Ic.Key }));
         page.Add(new HeadedCard("account.security", null, new RowList([.. rows])));
         // passkeys are for the accounts of this app: a person of the hub signs in and confirms there (AUTH-17)
         if (_local) page.Add(new PasskeysCard(_passkeys, passkeySite.Available, options.BaseApp.HasFlag(BasePageSet.Settings)));
@@ -160,7 +160,7 @@ internal sealed class DeviceRow(SessionListItem d) : IComponent
 
     public void Write(ref Html h)
     {
-        IComponent end = d.Current ? new Badge("devices.this", "accent") : new LinkButton($"/account/devices/{d.Id}/end", "devices.end", ButtonKind.QuietDanger);
+        IComponent end = d.Current ? Badge.Wait("devices.this") : new LinkButton($"/account/devices/{d.Id}/end", "devices.end", ButtonKind.QuietDanger);
         new ListRow(new Lead(DeviceName.Of(d.UserAgent).Icon), new DeviceLabel(d.UserAgent), new Sub(d), end).Write(ref h);
     }
 }

@@ -60,7 +60,7 @@ internal sealed class OutsideClientsPage(ReadOutsideClients read, SaveOutsideCli
                 new Form(Address,
                     new FormControl(p.Name + "_client_id", "outside.client_id", Form, maxLength: 200, start: p.ClientId ?? "").Hints("off").Raw(),
                     p.SecretSet ? secret.Placeholder("hub.secret_mask") : secret,
-                    new El(Tag.Div, new Button("common.save") { Name = "do", Value = "save:" + p.Name, IconName = Ic.Check }).Class("form-actions").Class("reverse")) { Confirms = "outside.client" }));
+                    new El(Tag.Div, new Button("common.save", ButtonKind.Primary) { Name = "do", Value = "save:" + p.Name, IconName = Ic.Check }).Class("form-actions").Class("reverse")) { Confirms = "outside.client" }));
         }
     }
 }

@@ -90,7 +90,7 @@ class BDrop extends HTMLElement {
   #take(files, dropped) {
     const refused = files.filter((f) => !this.#fits(f));
     this.#error.hidden = refused.length === 0;
-    this.#error.textContent = refused.length ? word(this, 'refused').replace('{name}', refused[0].name) : '';
+    this.#error.querySelector('span').textContent = refused.length ? word(this, 'refused').replace('{name}', refused[0].name) : '';
     const fitting = files.filter((f) => this.#fits(f));
     if (!fitting.length && dropped) return;
     const known = new Set(this.#files.map((f) => `${f.name}\u0000${f.size}\u0000${f.lastModified}`));

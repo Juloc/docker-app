@@ -48,8 +48,10 @@ step() {
     # colour codes off first (decision 620): on a GitHub runner the test lines start with them, and the grep found nothing
     local plain="$log.plain"
     sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g' "$log" >"$plain"
-    if grep -qE '^failed |^- |: error |^error' "$plain"; then grep -E -A4 '^failed |^- |: error |^error' "$plain" | head -n 30 | sed 's/^/       /'
+    if grep -qE '^failed |^- |: error |^error' "$plain"; then grep -E -A8 '^failed |^- |: error |^error' "$plain" | head -n 40 | sed 's/^/       /'
     else tail -n 25 "$plain" | sed 's/^/       /'; fi
+    # on GitHub (CI is set) also the last 30 lines, since the log file stays on the runner
+    if [ -n "${CI:-}" ]; then echo "       --- the last 30 lines of the log:"; tail -n 30 "$plain" | sed 's/^/       /'; fi
     printf '       log: %s\n' "$log"
     failed+=("$name")
   fi
@@ -135,6 +137,7 @@ if [ ${#failed[@]} -eq 0 ]; then
     step "layout check" scripts/test-check-layout.sh
     step "ui guard script" scripts/test-ui-guard.sh
     step "walkthrough pages" scripts/test-walkthrough-pages.sh
+    step "walkthrough project" scripts/test-walkthrough-project.sh
   elif [ -d base/src/Base.Ui ]; then
     step "page budgets" budget_test
   fi

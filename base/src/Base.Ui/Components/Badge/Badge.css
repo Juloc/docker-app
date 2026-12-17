@@ -1,0 +1,60 @@
+/* Badge: every rule whose subject is the badge (.badge as the rightmost compound selector), in the order they had in legacy.css, with their at-rule contexts.
+   Not in a @layer yet: a layered rule loses to every unlayered rule of legacy.css and the look would change; the layers come when legacy.css is empty (docs/PLAN-UI-LAYER.md, section 2).
+   Stays in Styles/legacy.css on purpose:
+   - selector lists where the badge is not the subject or sets no style of its own: the user-select list (.badge among the controls), the icon rules `.badge > .icon`, `.badge.countdown .icon` and
+     `:is(.btn, .chip, .badge, ...) > :is(.icon, svg.ic)`, `:is(.btn, .chip, .tab, .badge, ...):not(.nav-item) { align-items }`, `.row.wrap:has(> .badge)...` (the subject is the row) and `.nav-badge`, `.dd-badge` (other parts).
+   - the dark sheen of the badge (`:root[data-scheme="dark"] .badge` and its prefers-color-scheme twin): it holds the one raw colour of the badge, and a part file holds tokens only (RuleFileTests); it waits for a token, so the style diff stays at 0. It sits at the same place in legacy.css.
+   - the context rules written in Badge.css (`.t-explorer .badge`, `.t-sub-m .badge`, `.row > .badge`, `.tool .badge`, ...) are here because the badge is their subject; their owners (Table, Row) only own the context. */
+/* ---------- badge ---------- */
+.badge.tertiary { background: var(--tertiary-soft); color: var(--on-tertiary-soft); }
+.t-gname .badge { margin-left: var(--s2); vertical-align: middle; }     /* a mark after the name of a group (TableGroup.Head) */
+@container t-table (max-width: 639px) {
+  .t-sub-m .badge { min-height: 0; padding: 0; border-radius: 0; background: none; font: 500 var(--text-xs)/1.3 var(--font); color: var(--text-2); }
+  .t-sub-m .badge.accent { color: var(--accent-ink); }
+  .t-sub-m .badge.ok { color: var(--ok); }
+  .t-sub-m .badge.warn { color: var(--on-warn-soft); }
+  .t-sub-m .badge.danger { color: var(--danger); }
+}
+.badge.cat-soft { border-color: transparent; background: color-mix(in oklab, var(--cat, var(--text-2)) 18%, var(--surface)); color: color-mix(in oklab, var(--cat, var(--text-2)) 48%, var(--text)); }
+.feed-title-line .badge { margin-left: var(--s2); vertical-align: middle; }
+@container t-table (min-width: 640px) {
+  .t-explorer .badge { min-height: 21px; padding: 0 8px; font-size: 0.71rem; }
+}
+.t-explorer td.c-col .badge { vertical-align: middle; }
+/* ---- tags: one family with a coloured dot in front; they never move. wait (the colour), ok, danger, gone (amber), no (quiet), fail ---- */
+.badge { display: inline-flex; align-items: center; gap: 6px; height: 24px; min-height: 0; padding: 0 10px 0 9px; border: 0; border-radius: var(--r-btn); background-color: var(--accent-soft); background-image: none; color: var(--accent-ink); font: 600 11.5px/1.45 var(--font); letter-spacing: 0.01em; white-space: nowrap; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 16%, transparent); transition: transform 0.3s var(--spring); }
+.badge::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.badge.wait::before { animation: breathe 1.8s ease-in-out infinite; box-shadow: 0 0 8px currentColor; }
+.badge.danger::before { box-shadow: 0 0 8px currentColor; }
+.badge.gone { background-color: var(--amber-soft); color: var(--amber); }
+.badge.no { background-color: var(--accent-soft); color: var(--text-2); box-shadow: none; }
+.badge.no::before { opacity: 0.5; }
+.badge:has(.icon)::before, .t-sub-m .badge::before, .badge.cat-soft::before { display: none; }
+/* a state tag is strong, with a slight shadow in its own colour (the owner, 9 Dec: "the colours must be stronger, maybe a minimally coloured shadow"; decision 437) */
+.badge.ok { background-color: color-mix(in oklab, var(--ok) 24%, transparent); color: var(--ok); }
+.badge.danger, .badge.fail { background-color: color-mix(in oklab, var(--danger) 22%, transparent); }
+.badge.warn { background-color: color-mix(in oklab, var(--warn) 26%, transparent); color: var(--on-warn-soft); }
+.badge.gone { background-color: color-mix(in oklab, var(--amber) 24%, transparent); color: var(--amber); }
+.badge.wait, .badge.accent { background-color: color-mix(in oklab, var(--accent-ink) 20%, transparent); color: var(--accent-ink); }
+.badge:is(.ok, .danger, .fail, .warn, .gone, .wait, .accent) { box-shadow: 0 2px 8px -3px color-mix(in oklab, currentColor 50%, transparent); }
+.t-sub-m .badge:is(.ok, .danger, .fail, .warn, .gone, .wait, .accent) { box-shadow: none; }     /* the second line of a phone row is plain coloured text */
+.t-sub-m .badge.wait, .t-sub-m .badge.ok, .t-sub-m .badge.gone, .t-sub-m .badge.danger { background-color: transparent; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-scheme="light"]) .badge { filter: saturate(1.1) brightness(1.08); }
+}
+:root[data-scheme="dark"] .badge { filter: saturate(1.1) brightness(1.08); }
+.t-sub-m .badge { height: auto; box-shadow: none; padding: 0; border-radius: 0; background-image: none; background-color: transparent; }
+.tool .badge { height: 22px; font-size: 11.5px; }
+.row > .badge { flex: none; margin-left: auto; }
+@container row-tag (max-width: 559px) {
+  .row.wrap:has(> .badge):has(> :is(.btn, .row-end), > form > .btn) > .badge { margin-left: 0; }
+  .row.wrap:has(> .dot):has(> .badge):has(> :is(.btn, .row-end), > form > .btn) > .badge { margin-left: calc(32px + 16px); }     /* 48 px: the tile (36 px) and the gap of the row (12 px), written in the steps of UI-04 */
+}
+.title-row > .badge, .big-head > .badge { flex: none; margin-left: auto; }
+/* .fixed gives every tag of a column one width */
+.badge.fixed { box-sizing: border-box; width: 9rem; max-width: 100%; justify-content: center; overflow: hidden; }     /* one width wide enough for the longest word of a state column ("Fehlgeschlagen"); a longer word is cut, never wrapped, never wider (UI-06, UI-08) */
+@container t-table (max-width: 799px) { .t-sub-m .badge.fixed { width: auto; } }     /* the second line of a phone row is plain text: no room kept for a column */
+/* K21: small text in dark reaches 4.5:1: the danger badge and a countdown in danger read in the "on" colour of the soft danger tint (4.2 and 3.7 before) */
+.badge.danger, .badge.fail, .badge.countdown.danger { color: var(--on-danger-soft); }
+.t-sub-m .badge.danger { color: var(--on-danger-soft); }
+.badge.info { background: var(--info-soft); color: var(--on-info-soft); }
