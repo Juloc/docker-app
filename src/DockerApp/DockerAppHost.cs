@@ -42,6 +42,8 @@ public static class DockerAppHost
         AccentColor = "#1f1f1f",
         // this app has no use for the AI of the centre: its pages and cards stay out
         BaseApp = BasePageSet.All & ~BasePageSet.Ai,
+        // the settings stand beside their areas (SettingsLayout, UI-12): the menu stays the app's own, a phone shows the list and then one area with a way back
+        SettingsBeside = true,
         // the menu: what runs, and the settings at the foot (and in the person menu). Signing in goes through the centre (JulOS): /settings/connect, as in every app of the family.
         Places =
         [
