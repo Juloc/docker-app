@@ -122,6 +122,18 @@ public class NasDoorTests
     // ---- the codes
 
     [Theory]
+    [InlineData("{\"code\":\"nas.host_not_found\"}", "nas_host_not_found")]
+    [InlineData("{\"error\":{\"code\":\"nas.host_not_found\"}}", "nas_host_not_found")]
+    [InlineData("{\"code\":\"waker_failed\"}", "nas_waker_failed")]
+    [InlineData("{\"error\":{\"code\":\"nas.waker_failed\",\"message\":\"x\"}}", "nas_waker_failed")]
+    [InlineData("{\"code\":\"nas.two_step\"}", "nas_two_step")]
+    public void The_code_is_read_at_the_top_and_inside_error_and_a_503_with_a_known_code_is_not_nas_error(string json, string code)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        Assert.Equal(code, NasDoor.CodeOf(503, doc.RootElement.Clone()));
+    }
+
+    [Theory]
     [InlineData(403, "quiet_hours", "nas_quiet_hours")]
     [InlineData(403, "not_confirmed", "nas_not_confirmed")]
     [InlineData(403, "wake_not_allowed", "nas_wake_not_allowed")]
@@ -133,6 +145,9 @@ public class NasDoorTests
     [InlineData(503, "nas.agent_offline", "nas_agent_offline")]
     [InlineData(503, "nas.agent_timeout", "nas_agent_timeout")]
     [InlineData(503, "nas.hub_unreachable", "nas_hub_unreachable")]
+    [InlineData(503, "nas.host_not_found", "nas_host_not_found")]
+    [InlineData(503, "nas.waker_failed", "nas_waker_failed")]
+    [InlineData(503, "nas.unknown_person", "nas_unknown_person")]
     [InlineData(503, "nas.asleep", "nas_asleep")]
     [InlineData(503, "nas.unreachable", "nas_unreachable")]
     [InlineData(409, "nas.backup_name_taken", "nas_backup_name_taken")]

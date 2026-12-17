@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A NAS fault is named: the NAS app's waker and sign-in codes (`host_not_found`, `unknown_person`, `waker_failed`, `auth_failed`, `two_step` and more) have a plain German and English text instead of "nas_error" (decision 188, addendum 6).
 - The weekly test restore of a stack's own PostgreSQL dump takes the database name from the dump (not from the service name), so a dump of the database "postgres" is restored into it and counted (decision 188, addendum 6).
 - The night backup no longer fails on a too big guess: the room check uses the size of the last good set times 1.25 plus the biggest piece (the plain sum only before a first good set), and a file that does not fit first lets older sets on this machine make way (decision 188, addendum 6).
 - "NAS als Ziel einrichten" and "Accept the new key" now also work by day for a person who signs in locally (no hub id): the NAS app is told the person confirmed, named `local:<id>` (decision 188, addendum 5). Before, such a click was sent like the nightly lease and refused outside the night hours.

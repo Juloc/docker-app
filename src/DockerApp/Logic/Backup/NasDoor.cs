@@ -69,6 +69,7 @@ public sealed partial class NasDoor : IDisposable
     {
         "quiet_hours", "not_confirmed", "wake_not_allowed", "outside_care", "paused", "too_soon", "daily_cap", "lease_not_found", "backup_not_found", "backup_name_taken",
         "no_waker", "agent_offline", "agent_timeout", "hub_unreachable", "asleep", "not_configured", "backup_no_volume", "host_key_failed", "unreachable", "denied", "api_unsupported", "unknown_answer",
+        "host_not_found", "unknown_person", "no_agent", "agent_bad_answer", "waker_refused", "waker_busy", "waker_failed", "no_agent_right", "hub_denied", "hub_busy", "auth_failed", "two_step",
     };
 
     private readonly INasLinks _links;
@@ -96,7 +97,7 @@ public sealed partial class NasDoor : IDisposable
     public static BackupTargetException Fail(string code) => new(code, "The NAS app did not take the request (" + code + ").");
 
     /// <summary>The fixed code of a refusal: the NAS app's own code when it is a known one, else one by the status.</summary>
-    internal static string CodeOf(int status, JsonElement? body)
+    public static string CodeOf(int status, JsonElement? body)
     {
         string? said = null;
         if (body is { ValueKind: JsonValueKind.Object } root)
