@@ -698,9 +698,9 @@ public class InstallTests(SharedServer server)
         rig.Engine.HelperFails = false;
         var (second, _) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, host, null, null, false, null, Link()), true, default);
         var view = await rig.DoneAsync(second!);
-        Assert.Equal("not_running", view.Outcome);
+        Assert.True(view.Outcome == "not_running", "outcome " + view.Outcome + ", the job: " + JsonSerializer.Serialize(view));      // the whole job when it ends otherwise (its code is checked to be gone below)
         Assert.Empty(rig.Engine.Files);
-        Assert.Empty(view.Kept);
+        Assert.True(view.Kept.Count == 0, "kept " + string.Join(",", view.Kept) + ", the job: " + JsonSerializer.Serialize(view));
         Assert.DoesNotContain(HubCode, JsonSerializer.Serialize(view));
     }
 

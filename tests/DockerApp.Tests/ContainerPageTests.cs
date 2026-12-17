@@ -319,6 +319,7 @@ public partial class ContainerPageTests
         await using var engine = new FakeEngine();
         await using var kit = await StartAsync(engine);
         var owner = await kit.AddPersonAsync("Test Owner", "owner");
+        await kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);   // a row is found in the machine's last look, read here (no watcher runs in the tests)
         var id = DockerApp.RowIds.Of("/containers/demo-web-1");                      // written on a page: the id of a row is made of its path
         var go = await kit.Client.SendAsync(kit.Get("/go/" + id + "/restart", owner.Token), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.SeeOther, go.StatusCode);
