@@ -386,12 +386,13 @@ public sealed partial class DeployDesk(
                 return e;
             }
 
+            // the job begins with its pull: the status says so from the moment the deploy is accepted, not only once the job's task has been picked up by a thread
+            state.Step("pull", StepState.Run);
             var run = RunJob(state, started, wait, ct, async (release, early) =>
             {
                 var stop = lifetime.ApplicationStopping;
                 // the files of the version, written before every call (0600), then pull and up
                 var paths = files.Write(stack, target.Compose, target.Env);
-                state.Step("pull", StepState.Run);
                 var pulled = await compose.PullAsync(stack, paths.Compose, paths.Env, null, stop);
                 if (!pulled.Ok) { state.Step("pull", StepState.Failed); early(await Fail(ComposeFailure(pulled))); return; }
                 state.Step("pull", StepState.Done);
