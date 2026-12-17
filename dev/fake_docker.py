@@ -2,14 +2,20 @@
 
 It records every request it gets. It answers GET, and POST only for the start, stop, pause and unpause of a container (recorded in `posts`, and the container's state changes),
 the making of a network and, with DELETE, the removal of a network (recorded in `posts` as `network-create` and `network-remove`); any other method, or a POST to another path, is answered 405 and counted in `violations`.
+It also plays the throw-away helper container of a volume copy (busybox, the calls of DockerAccess.RunHelperAsync): the helper image is "on the machine", a pull is answered, a container is made, started, waited for (exit 0) and
+removed (recorded in `posts` as `helper-create`, `helper-start`, `helper-wait`, `helper-remove`). Its command is not run; for the backup script it does what the real one writes: an empty valid tar.gz at <bind source>/<file argument>
+and `<sha256>  <file>` in <file>.sha256. Any other helper command (a restore) just ends with 0 and writes nothing.
 """
 import hashlib
+import gzip
 import http.server
+import io
 import json
 import os
 import re
 import socketserver
 import struct
+import tarfile
 import threading
 import time
 import urllib.parse
@@ -75,6 +81,28 @@ NETWORKS = [
     (8, "backup_default", "bridge", "172.18.10.0/24", False, {"com.docker.compose.project": "backup"}, []),
     (9, "old-test_default", "bridge", "172.18.11.0/24", False, {"com.docker.compose.project": "old-test"}, []),
 ]
+# the helper image of the volume copies (VolumeCopies.ImageRef)
+HELPER_IMAGE = "busybox@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"
+
+
+def helper_backup(cmd, mounts):
+    """What the backup script of VolumeCopies writes: an empty tar.gz and its .sha256 beside it, in the folder bound to /backup."""
+    bind = next((m["Source"] for m in mounts if m.get("Target") == "/backup"), None)
+    if not bind or len(cmd) < 4 or "tar czf" not in cmd[2]:
+        return
+    file = cmd[3]
+    path = os.path.join(bind, file)
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w") as t:
+        pass
+    data = gzip.compress(raw.getvalue(), mtime=0)
+    with open(path, "wb") as f:
+        f.write(data)
+    with open(path + ".sha256", "w") as f:
+        f.write("%s  %s\n" % (hashlib.sha256(data).hexdigest(), file))
+
+
 # containers that have a memory limit of their own (the others may take the whole machine)
 MEM_LIMIT = {1: 512 * 2 ** 20, 2: 2 ** 30, 7: 512 * 2 ** 20, 8: 2 ** 30, 9: 256 * 2 ** 20, 13: 2 ** 30, 16: 512 * 2 ** 20}
 
@@ -108,6 +136,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_DELETE(self):
         fake = self.server.fake
         url = urllib.parse.urlsplit(self.path)
+        m = re.fullmatch(r"/v1\.47/containers/([0-9a-f]{64})", url.path)
+        if m and m.group(1) in fake.helpers:
+            fake.posts.append(("helper-remove", list(fake.helpers).index(m.group(1)) + 1, ""))
+            del fake.helpers[m.group(1)]
+            return self._send(204, b"", "text/plain")
         m = re.fullmatch(r"/v1\.47/networks/([0-9a-f]{64})", url.path)
         if not m:
             return self._not_allowed()
@@ -133,6 +166,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
             fake.networks.append((number, body["Name"], body.get("Driver", "bridge"), "172.20.%d.0/24" % number, bool(body.get("Internal")), {}, []))
             fake.posts.append(("network-create", number, body["Name"] + (" internal" if body.get("Internal") else "")))
             return self._send(201, {"Id": nid(number), "Warning": ""})
+        if url.path == "/v1.47/images/create":
+            query = urllib.parse.parse_qs(url.query)
+            fake.posts.append(("helper-pull", 0, query.get("fromImage", [""])[0]))
+            return self._send(200, b'{"status":"Pulling from library/busybox"}\n', "application/json")
+        if url.path == "/v1.47/containers/create":
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))) or b"{}")
+            hid = hashlib.sha256(("helper-%d" % (len(fake.helpers) + 1)).encode()).hexdigest()
+            fake.helpers[hid] = (body.get("Cmd") or [], [m for m in body.get("HostConfig", {}).get("Mounts", [])])
+            fake.posts.append(("helper-create", len(fake.helpers), urllib.parse.parse_qs(url.query).get("name", [""])[0]))
+            return self._send(201, {"Id": hid, "Warnings": []})
+        m = re.fullmatch(r"/v1\.47/containers/([0-9a-f]{64})/(start|wait)", url.path)
+        if m and m.group(1) in fake.helpers:
+            cmd, mounts = fake.helpers[m.group(1)]
+            fake.posts.append(("helper-" + m.group(2), list(fake.helpers).index(m.group(1)) + 1, ""))
+            if m.group(2) == "start":
+                helper_backup(cmd, mounts)
+                return self._send(204, b"", "text/plain")
+            return self._send(200, {"StatusCode": 0})
         m = re.fullmatch(r"/v1\.47/containers/([0-9a-f]{64})/(start|stop|pause|unpause)", url.path)
         if not m:
             return self._not_allowed()
@@ -281,6 +332,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                                 {"Name": "orphan", "Driver": "local", "UsageData": {"Size": -1, "RefCount": 0}}],
                                    "Containers": [{"Names": [c[1]], "State": "running", "SizeRw": 20 * 2 ** 20 * c[0]} for c in CONTAINERS[:6]],
                                    "BuildCache": [{"Size": 3 * 2 ** 30, "InUse": False}, {"Size": 2 ** 29, "InUse": True}]})
+        if path.startswith("/images/") and path.endswith("/json") and urllib.parse.unquote(path)[len("/images/"):-len("/json")] == HELPER_IMAGE:
+            return self._send(200, {"Id": _sha("helper-image"), "RepoTags": [], "RepoDigests": [HELPER_IMAGE], "Size": 4000})
         if path.startswith("/images/") and path.endswith("/json"):
             for n in range(1, 12):
                 if path == "/images/" + iid(n) + "/json":
@@ -311,6 +364,7 @@ class FakeDocker:
         self.states = {}                     # container number -> status after a start or stop
         self.networks = list(NETWORKS)       # the networks now (a made one is added, a removed one goes)
         self.posts = []                      # (start or stop, container number, query) of every POST that was allowed
+        self.helpers = {}                    # id -> (command, mounts) of the helper containers that are made and not yet removed
         self.fail_posts = False              # start and stop answer 500
         self.post_delay = float(os.environ.get("FAKE_DOCKER_POST_DELAY", "0"))      # seconds every start and stop takes
         self.log_lines = 5                   # lines of stdout in a log (one line of stderr comes on top)
