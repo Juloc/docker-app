@@ -48,6 +48,15 @@ internal sealed class FakeCompose : IDisposable
     /// <summary>The k-th call of `docker exec` (1, 2, ...) fails.</summary>
     public void FailExec(int k) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, $"fail-exec-{k}"), "");
 
+    /// <summary>What every helper of a streamed volume archive (`docker run`) prints.</summary>
+    public void RunOutputs(string text) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, "run-out"), text);
+
+    /// <summary>The k-th `docker exec` prints its output and then fails (a dump that breaks after it began).</summary>
+    public void FailExecLate(int k) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, $"fail-late-exec-{k}"), "");
+
+    /// <summary>What the helper of a streamed volume archive (`docker run`) exits with: 1 is tar's "changed while read", anything else but 0 a failure.</summary>
+    public void RunExit(int code) => File.WriteAllText(System.IO.Path.Combine(_dir.FullName, "run-exit"), code.ToString());
+
     /// <summary>What the k-th `docker exec -i` was given on its standard input, or null.</summary>
     public string? ExecInput(int k) => System.IO.Path.Combine(_dir.FullName, $"exec-in-{k}") is var p && File.Exists(p) ? File.ReadAllText(p) : null;
 

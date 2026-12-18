@@ -31,6 +31,8 @@ public class BackupTests
         public required FakeEngine Engine;
         public required FakeCompose Compose;
         public required string Backup, Data, Target;
+        public required NasDoorTests.NasApp Nas;
+        public string? Second;
         public T Get<T>() where T : notnull => Kit.App.Services.GetRequiredService<T>();
         public BackupDesk Desk => Get<BackupDesk>();
         public string[] Sets() => [.. Directory.GetDirectories(Target).Select(Path.GetFileName).Order(StringComparer.Ordinal)!];
@@ -42,7 +44,7 @@ public class BackupTests
             await Kit.DisposeAsync();
             Compose.Dispose();
             await Engine.DisposeAsync();
-            try { Directory.Delete(Data, true); Directory.Delete(Backup, true); } catch (IOException) { }
+            try { Directory.Delete(Data, true); Directory.Delete(Backup, true); Directory.Delete(Target, true); if (Second is not null) Directory.Delete(Second, true); } catch (IOException) { }
         }
 
         public async Task<TOut> CallAsync<TService, TIn, TOut>(string token, TIn input) where TService : Service<TIn, TOut>
@@ -58,10 +60,35 @@ public class BackupTests
 
         /// <summary>The newest set's name, after a run.</summary>
         public string Newest() => Sets().Last();
+
+        /// <summary>The folder row of the machine (it takes no set any more): where an older version left sets.</summary>
+        public string Local => Path.Combine(Backup, "machine");
+
+        /// <summary>Everything the run left below the backup folder: nothing but the empty folder of the folder target.</summary>
+        public string[] BelowBackup() => [.. Directory.GetFileSystemEntries(Backup, "*", SearchOption.AllDirectories).Select(p => Path.GetRelativePath(Backup, p)).Order(StringComparer.Ordinal)];
+
+        /// <summary>The weekly test restore reads the sets of the rows by itself (it does not wake the NAS): a copy of the newest set in the folder, and no NAS row, is what it can read.</summary>
+        public async Task LeaveLocalCopyAsync()
+        {
+            var name = Newest();
+            Directory.CreateDirectory(Path.Combine(Local, name));
+            foreach (var f in Directory.GetFiles(SetDir(name))) File.Copy(f, Path.Combine(Local, name, Path.GetFileName(f)));
+            await Kit.ScalarAsync("delete from backup_targets where source = 'nas'");
+        }
     }
 
-    private static async Task<Rig> StartAsync(Action<IDictionary<string, string?>>? config = null, Action<IServiceCollection>? services = null)
+    private const string NasPin = "ssh-ed25519 SHA256:ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0";
+
+    private sealed class NasLinksStub : INasLinks
     {
+        public Task<NasLink?> FindAsync(CancellationToken ct) => Task.FromResult<NasLink?>(new NasLink("https://nas.example.com", "nas-key-throwaway", NasTargets.Scopes));
+        public Task<bool> ExistsAsync(CancellationToken ct) => Task.FromResult(true);
+    }
+
+    private static async Task<Rig> StartAsync(Action<IDictionary<string, string?>>? config = null, Action<IServiceCollection>? services = null, Func<TargetRow, string?, IMachineTarget>? nasMake = null)
+    {
+        var nasApp = new NasDoorTests.NasApp { HostKey = NasPin };
+        var nasDir = Directory.CreateTempSubdirectory("nasfolder").FullName;
         var engine = new FakeEngine();
         var compose = new FakeCompose(engine);
         var data = Directory.CreateTempSubdirectory("backupdata").FullName;
@@ -70,18 +97,19 @@ public class BackupTests
         var kit = await AppKit.StartAsync(background: false, more: b =>
         {
             services?.Invoke(b.Services);
+            b.Services.AddSingleton<INasLinks>(new NasLinksStub());
+            b.Services.AddSingleton(p => new NasDoor(p.GetRequiredService<INasLinks>(), new NasDoorTests.ManualTime(), Microsoft.Extensions.Logging.Abstractions.NullLogger<NasDoor>.Instance, nasApp));
             b.Configuration["DOCKER_CLI"] = compose.Cli;
             b.Configuration["DOCKER_SOCKET"] = engine.Path;
             b.Configuration["DOCKER_SELF_ID"] = FakeEngine.SelfId;
             b.Configuration["BASE_DATA"] = data;
             b.Configuration["DOCKER_BACKUP_DIR"] = backup;
             b.Configuration["DOCKER_BACKUP_HOST_DIR"] = backup;
-            b.Configuration["DOCKER_BACKUP_MAX_PERCENT"] = "95";               // the disk of a test machine may be fuller than a real one should be
             var more = new Dictionary<string, string?>();
             config?.Invoke(more);
             foreach (var (k, v) in more) b.Configuration[k] = v;
         });
-        var rig = new Rig { Kit = kit, Engine = engine, Compose = compose, Backup = backup, Data = data, Target = Path.Combine(backup, "machine") };
+        var rig = new Rig { Kit = kit, Engine = engine, Compose = compose, Backup = backup, Data = data, Target = nasDir, Nas = nasApp };
         // one kept stack with a secret in its env
         var store = kit.App.Services.GetRequiredService<StackStore>();
         await using (var tx = await SqlTx.BeginAsync(kit.App.Services.GetRequiredService<Npgsql.NpgsqlDataSource>(), TestContext.Current.CancellationToken))
@@ -91,7 +119,11 @@ public class BackupTests
             await store.SetCurrentAsync(tx, id, 1, default);
             await tx.CommitAsync(default);
         }
-        await rig.Get<BackupStore>().EnsureDefaultTargetAsync(backup, default);
+        await rig.Get<BackupStore>().EnsureDefaultTargetAsync(backup, default);              // the folder row: it takes no set
+        var nasId = Guid.NewGuid();
+        await rig.Get<BackupKeys>().SetTargetPasswordAsync(nasId, "made-up-password-0-0000", default);
+        await rig.Kit.ScalarAsync($"insert into backup_targets (id, kind, name, path, host, port, user_name, host_key, source) values ('{nasId}', 'sftp', 'NAS', '/app-backup', '192.0.2.20', 22, 'app-backup', '{NasPin}', 'nas')");
+        rig.Get<NasTargets>().Make = nasMake ?? ((_, _) => new FolderMachineTarget("NAS", nasDir));
         return rig;
     }
 
@@ -125,12 +157,11 @@ public class BackupTests
             Assert.DoesNotContain("PGDMP", text);
             Assert.DoesNotContain(Secret, text);
         }
-        // no plain file anywhere: the private temp folder is empty and the backup folder holds nothing but the target
-        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(rig.Backup, BackupDesk.TempFolder)));
-        Assert.Empty(Directory.GetFiles(rig.Backup, "*", SearchOption.TopDirectoryOnly));
-        Assert.Empty(Directory.GetFiles(rig.Backup, "*.plain", SearchOption.AllDirectories));
+        // nothing is written on this machine: the backup folder holds only the empty folder of the folder row, which takes no set
+        Assert.Equal(["machine"], rig.BelowBackup());
         if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Path.Combine(rig.SetDir(set), "manifest.enc")));
         Assert.Equal("ok", await rig.ScalarAsync("select state from backup_runs"));
+        Assert.Equal("1", await rig.ScalarAsync("select targets_ok from backup_runs"));
     }
 
     [Fact]
@@ -208,7 +239,7 @@ public class BackupTests
         Assert.False(outcome.Ok);
         Assert.Equal(("dump_failed", "dumps"), (outcome.Code, outcome.Step));
         Assert.Empty(rig.Sets());                                                      // not even the folder of the set is left
-        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(rig.Backup, BackupDesk.TempFolder)));
+        Assert.Equal(["machine"], rig.BelowBackup());
         Assert.Equal("failed", await rig.ScalarAsync("select state from backup_runs"));
         Assert.Equal("dumps", await rig.ScalarAsync("select step from backup_runs"));
         Assert.Equal("1", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_failed'"));
@@ -261,6 +292,7 @@ public class BackupTests
         Assert.Equal("0", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_test_failed'"));
 
         Assert.True((await rig.Desk.RunAsync("daily")).Ok);
+        await rig.LeaveLocalCopyAsync();
         rig.Engine.Made.Clear();
         var good = (await tests.RunAsync(default))!;
         Assert.True(good.State == "ok", good.Detail);
@@ -271,12 +303,12 @@ public class BackupTests
         Assert.Contains(rig.Engine.Made, h => h.Cmd[2].Contains("pg_restore --create"));
         Assert.Contains(rig.Engine.Made, h => h.Cmd[2].Contains("tar tzf"));
         Assert.Contains(rig.Engine.Requests(), r => r.StartsWith("DELETE") && r.Contains("/containers/"));      // every helper is removed again
-        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(rig.Backup, BackupDesk.TempFolder)));
+        Assert.Empty(Directory.GetFileSystemEntries(TempRoot(rig)));
 
         // a file that was changed on the target: its tag no longer fits
         var set = rig.Newest();
         var manifest = BackupRules.ReadManifest(await DecryptAsync(rig, set, "manifest.enc"))!;
-        var dump = Path.Combine(rig.SetDir(set), manifest.Files.Single(f => f.Kind == "db_own").File);
+        var dump = Path.Combine(rig.Local, set, manifest.Files.Single(f => f.Kind == "db_own").File);
         var original = await File.ReadAllBytesAsync(dump);
         var broken = (byte[])original.Clone();
         broken[^3] ^= 0x55;
@@ -438,6 +470,7 @@ public class BackupTests
         Assert.True((await rig.Desk.RunAsync("manual")).Ok);
         Assert.Empty(Directory.GetFileSystemEntries(root));
         // a test restore
+        await rig.LeaveLocalCopyAsync();
         Leave("deadtest");
         Assert.Equal("ok", (await rig.Get<BackupTestDesk>().RunAsync(default))!.State);
         Assert.Empty(Directory.GetFileSystemEntries(root));
@@ -485,7 +518,7 @@ public class BackupTests
         Assert.Equal("failed", await rig.ScalarAsync("select state from backup_runs"));           // never left at "running"
         Assert.Equal("1", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_failed'"));
         Assert.Empty(rig.Sets());
-        Assert.Empty(Directory.GetFileSystemEntries(TempRoot(rig)));
+        Assert.Equal(["machine"], rig.BelowBackup());
         Assert.False(rig.Desk.Busy);
     }
 
@@ -494,6 +527,7 @@ public class BackupTests
     {
         await using var rig = await StartAsync();
         Assert.True((await rig.Desk.RunAsync("daily")).Ok);
+        await rig.LeaveLocalCopyAsync();
         rig.Engine.Made.Clear();
         var result = (await rig.Get<BackupTestDesk>().RunAsync(default))!;
         Assert.True(result.State == "ok", result.Detail);
@@ -547,7 +581,7 @@ public class BackupTests
     public async Task A_volume_that_changed_while_it_was_read_is_kept_and_marked_other_failures_still_fail_the_set()
     {
         await using var rig = await StartAsync();
-        rig.Engine.TarChanged = true;
+        rig.Compose.RunExit(1);                                                        // tar: "a file changed as we read it"
         var outcome = await rig.Desk.RunAsync("manual");
         Assert.True(outcome.Ok, outcome.Code + " " + outcome.Step);
         var manifest = BackupRules.ReadManifest(await DecryptAsync(rig, outcome.Set!, "manifest.enc"))!;
@@ -556,9 +590,9 @@ public class BackupTests
         Assert.DoesNotContain(manifest.Files, f => f.Kind != "volume" && f.ChangedWhileRead);
         Assert.Contains("changed_while_read", Encoding.UTF8.GetString(BackupRules.WriteManifest(manifest)));
         Assert.Contains(volume.Part, await rig.ScalarAsync("select changed from backup_runs"));
-        Assert.Empty(Directory.GetFiles(Path.Combine(rig.Backup), "*.changed", SearchOption.AllDirectories));
+        Assert.Equal(["machine"], rig.BelowBackup());
         // any other exit code of the archive fails the set
-        rig.Engine.HelperFails = true;
+        rig.Compose.RunExit(2);
         var failed = await rig.Desk.RunAsync("manual");
         Assert.Equal(("volume_failed", "volumes"), (failed.Code, failed.Step));
     }
@@ -627,13 +661,14 @@ public class BackupTests
     [InlineData("manual", true, 1)]      // a person's run asks
     public async Task A_retry_does_not_wake_a_NAS_that_refused_the_earlier_try_with_quiet_hours(string kind, bool earlierTry, int wakes)
     {
-        var (rig, nas, dir) = await StartWithNasAsync();
+        var (rig, nas, dir, second) = await StartWithNasAsync();
         await using var _ = rig;
         var db = rig.Get<Npgsql.NpgsqlDataSource>();
         await rig.Kit.ScalarAsync("update backup_targets set last_code = 'nas_quiet_hours' where source = 'nas'");
         if (earlierTry) await db.ExecAsync("insert into backup_runs (id, set_name, kind, started_at, state, error) values ($1, 'set-20200101-000000-daily', 'daily', $2, 'failed', 'dump_failed')", default, Ids.New(), DateTimeOffset.UtcNow.AddMinutes(-70));
         var outcome = await rig.Desk.RunAsync(kind);
-        Assert.True(outcome.Ok, outcome.Code);                                                  // the other target took the set
+        Assert.True(outcome.Ok, outcome.Code);                                                  // the other remote target took the set
+        Assert.Single(Directory.GetDirectories(second));
         Assert.Equal(wakes, nas.Count("POST /api/nas/v1/leases"));
         Assert.Equal(wakes == 0 ? "nas_quiet_hours" : "", await rig.ScalarAsync("select last_code from backup_targets where source = 'nas'"));
         Assert.Equal(wakes == 0 ? "1" : "0", await rig.ScalarAsync("select targets_bad from backup_runs where state = 'ok'"));
@@ -677,8 +712,6 @@ public class BackupTests
         return [.. daysAgo.Select(d => BackupRules.SetName(now.AddDays(-d), "daily"))];
     }
 
-    private static void FakeSet(Rig rig, string name) { Directory.CreateDirectory(rig.SetDir(name)); File.WriteAllText(Path.Combine(rig.SetDir(name), "manifest.enc"), "x"); }
-
     [Fact]
     public async Task A_stopped_stack_is_not_copied_and_is_named_as_not_backed_up()
     {
@@ -691,92 +724,209 @@ public class BackupTests
         Assert.Contains(manifest.Skipped!, s => s.Item == "idle_models" && s.Reason == "stack_stopped");
     }
 
+    // ---- the set goes straight to the remote targets (decision 188, addendum 8)
+
     [Fact]
-    public async Task A_folder_on_this_machine_keeps_only_the_newest_sets_even_inside_the_days()
+    public async Task A_run_writes_nothing_on_this_machine_the_NAS_holds_every_file_with_its_size_and_sha_and_the_helper_gets_no_folder_of_the_backup()
     {
-        await using var rig = await StartAsync(c => c["DOCKER_BACKUP_KEEP"] = "2");
-        var sets = RecentSets(4, 3, 2, 1);
-        foreach (var name in sets) FakeSet(rig, name);
-        var outcome = await rig.Desk.RunAsync("daily");
+        await using var rig = await StartAsync();
+        Assert.True(await rig.Get<BackupKeys>().MakeRecoveryAsync(default));
+        rig.Compose.RunOutputs("a-volume-archive-made-up");
+        var outcome = await rig.Desk.RunAsync("manual");
         Assert.True(outcome.Ok, outcome.Code + " " + outcome.Step);
-        Assert.Equal([sets[^1], outcome.Set!], rig.Sets().Order(StringComparer.Ordinal).ToArray());
+        // the folder row is in the table and enabled, and got no set; no .plain, no .enc, no set folder, no temp folder anywhere below the backup folder
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from backup_targets where kind = 'folder' and enabled"));
+        Assert.Equal(["machine"], rig.BelowBackup());
+        Assert.Empty(Directory.GetFileSystemEntries(rig.Local));
+        // the NAS fake holds the set: the manifest, the wrapped key and every file; sizes and fingerprints fit the decrypted plain content
+        var set = Assert.Single(rig.Sets());
+        Assert.Equal(outcome.Set, set);
+        var manifest = BackupRules.ReadManifest(await DecryptAsync(rig, set, "manifest.enc"))!;
+        Assert.Equal(4, manifest.Files.Count);
+        Assert.Equal(manifest.Files.Count + 2, Directory.GetFiles(rig.SetDir(set)).Length);          // the files, manifest.enc and key.wrapped
+        foreach (var f in manifest.Files)
+        {
+            var plain = await DecryptAsync(rig, set, f.File);
+            Assert.Equal(f.Size, plain.Length);
+            Assert.Equal(f.Sha256, Sha(plain));
+        }
+        var volume = manifest.Files.First(f => f.Kind == "volume");
+        Assert.Equal("a-volume-archive-made-up", Encoding.UTF8.GetString(await DecryptAsync(rig, set, volume.File)));
+        Assert.Equal(Encoding.ASCII.GetByteCount(PgHeader), manifest.Files.Single(f => f.Kind == "db_own").Size);
+        Assert.Equal(Directory.GetFiles(rig.SetDir(set)).Where(f => !f.EndsWith("key.wrapped", StringComparison.Ordinal) && !f.EndsWith("manifest.enc", StringComparison.Ordinal)).Sum(f => new FileInfo(f).Length), Convert.ToInt64(await rig.ScalarAsync("select size_bytes from backup_runs")));
+        // the archive of a volume is made by a throw-away helper: the volume read only as its one mount, no network, no log driver (it would write the plain bytes into a file of the engine), no folder of the backup
+        var runs = rig.Compose.Calls().Where(a => a[0] == "run").ToList();
+        Assert.Equal(2, runs.Count);
+        foreach (var call in runs)
+        {
+            var line = string.Join(' ', call);
+            Assert.Contains("--rm", call);
+            Assert.Contains("--network none", line);
+            Assert.Contains("--log-driver none", line);
+            Assert.Contains("--read-only", call);
+            Assert.Contains(VolumeCopies.ImageRef, call);
+            Assert.Single(call, a => a == "--mount");
+            Assert.Contains(",readonly", call.Single(a => a.StartsWith("type=volume,", StringComparison.Ordinal)));
+            Assert.DoesNotContain(call, a => a.Contains(rig.Backup, StringComparison.Ordinal) || a.StartsWith("type=bind", StringComparison.Ordinal));
+            Assert.Equal(["tar", "czf", "-", "-C", "/vol", "."], call[^6..]);
+        }
+        Assert.Empty(rig.Engine.Made);                                                    // no helper through the engine either: the volume archive goes by the CLI
     }
 
     [Fact]
-    public async Task Without_room_the_oldest_sets_go_first_the_newest_stays_the_run_is_refused_and_the_owner_is_told()
+    public async Task A_target_that_fails_in_the_middle_of_a_file_is_dropped_its_half_set_is_removed_and_the_other_gets_the_whole_set()
     {
-        await using var rig = await StartAsync(c => c["DOCKER_BACKUP_MAX_PERCENT"] = "1");     // no real disk is this empty
-        var sets = RecentSets(3, 2, 1);
-        foreach (var name in sets) FakeSet(rig, name);
+        await using var rig = await StartAsync();
+        {
+            await AddSecondAsync(rig, dir => new BreakingTarget(dir, 3));         // the third file it is given breaks after its first bytes
+            var outcome = await rig.Desk.RunAsync("manual");
+            Assert.True(outcome.Ok, outcome.Code + " " + outcome.Step);                    // the NAS took the set
+            Assert.Equal("1", await rig.ScalarAsync("select targets_ok from backup_runs"));
+            Assert.Equal("1", await rig.ScalarAsync("select targets_bad from backup_runs"));
+            Assert.Equal(outcome.Set, Assert.Single(rig.Sets()));
+            Assert.True(File.Exists(Path.Combine(rig.SetDir(outcome.Set!), "manifest.enc")));
+            Assert.Empty(Directory.GetDirectories(rig.Second!));                          // its half set is gone
+            Assert.Equal("1", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_target_failed'"));
+            var manifest = BackupRules.ReadManifest(await DecryptAsync(rig, outcome.Set!, "manifest.enc"))!;
+            foreach (var f in manifest.Files) Assert.Equal(f.Sha256, Sha(await DecryptAsync(rig, outcome.Set!, f.File)));
+            Assert.Equal(["machine"], rig.BelowBackup());
+        }
+    }
+
+    /// <summary>A remote target whose set breaks in the n-th put after it has read the first bytes of the stream (a connection that drops).</summary>
+    private sealed class BreakingTarget(string root, int breakAt) : IMachineTarget
+    {
+        private readonly FolderMachineTarget _inner = new("Second", root);
+        public string Name => "Second";
+        public Task OpenAsync(CancellationToken ct) => _inner.OpenAsync(ct);
+        public Task<IReadOnlyList<string>> ListSetsAsync(CancellationToken ct) => _inner.ListSetsAsync(ct);
+        public async Task<IBackupTarget> SetAsync(string set, bool create, CancellationToken ct) => new BreakingSet(await _inner.SetAsync(set, create, ct), breakAt);
+        public Task DeleteSetAsync(string set, CancellationToken ct) => _inner.DeleteSetAsync(set, ct);
+        public Task<long?> FreeBytesAsync(CancellationToken ct) => _inner.FreeBytesAsync(ct);
+        public ValueTask DisposeAsync() => _inner.DisposeAsync();
+    }
+
+    private sealed class BreakingSet(IBackupTarget inner, int breakAt) : IBackupTarget
+    {
+        private int _puts;
+        public string Description => inner.Description;
+        public Task OpenAsync(CancellationToken ct) => inner.OpenAsync(ct);
+        public Task<IReadOnlyList<BackupTargetFile>> ListAsync(CancellationToken ct) => inner.ListAsync(ct);
+        public Task<byte[]?> ReadAsync(string name, CancellationToken ct) => inner.ReadAsync(name, ct);
+        public Task<Stream?> OpenReadAsync(string name, CancellationToken ct) => inner.OpenReadAsync(name, ct);
+        public Task DeleteAsync(string name, CancellationToken ct) => inner.DeleteAsync(name, ct);
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
+
+        public async Task PutAsync(string name, Stream content, CancellationToken ct)
+        {
+            if (++_puts < breakAt) { await inner.PutAsync(name, content, ct); return; }
+            await content.ReadExactlyAsync(new byte[16], ct);
+            throw new BackupTargetException("sftp_unreachable", "The connection broke.");
+        }
+    }
+
+    [Fact]
+    public async Task A_dump_that_ends_with_an_exit_code_that_is_not_zero_after_its_bytes_went_out_fails_the_run_and_leaves_no_half_set()
+    {
+        await using var rig = await StartAsync();
+        rig.Compose.FailExecLate(1);                                                        // the dump prints its bytes, then exits 1
         var outcome = await rig.Desk.RunAsync("daily");
-        Assert.False(outcome.Ok);
-        Assert.Equal("backup_space", outcome.Code);
-        Assert.Equal([sets[^1]], rig.Sets());                                                // the older ones made way, the newest good one stays, no half set
-        var tmp = Path.Combine(rig.Backup, BackupDesk.TempFolder);
-        Assert.True(!Directory.Exists(tmp) || !Directory.EnumerateFileSystemEntries(tmp).Any());     // no plain file stays
-        Assert.Equal("1", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_no_room'"));
-        Assert.Equal("0", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_failed'"));
+        Assert.Equal(("dump_failed", "dumps"), (outcome.Code, outcome.Step));
+        Assert.Empty(rig.Sets());                                                           // the file that was already on the NAS went with its set
+        Assert.Equal(["machine"], rig.BelowBackup());
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_failed'"));
+        Assert.Equal("failed", await rig.ScalarAsync("select state from backup_runs"));
     }
 
     [Fact]
-    public void The_room_rule_counts_what_is_used_plus_what_comes_against_the_limit()
+    public async Task A_piece_that_may_not_be_empty_and_is_fails_the_run_empty_and_leaves_no_half_set()
     {
-        var disk = new BackupSpace("/backup", 100, 30);                       // 70 % used
-        Assert.True(BackupDesk.Fits(disk, 15, 85));
-        Assert.False(BackupDesk.Fits(disk, 16, 85));
-        Assert.False(BackupDesk.Fits(BackupSpace.None, 0, 85));              // no folder: never
-        Assert.Equal(["set-20261201-033000-daily", "set-20261202-033000-daily"], BackupRules.OldestFirst(["set-20261202-033000-daily", "junk", "set-20261201-033000-daily"]));
+        await using var rig = await StartAsync();
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(rig.Compose.Cli)!, "exec-out"), "");
+        var outcome = await rig.Desk.RunAsync("daily");
+        Assert.Equal(("empty", "dumps"), (outcome.Code, outcome.Step));
+        Assert.Empty(rig.Sets());
+        Assert.Equal(["machine"], rig.BelowBackup());
     }
 
     [Fact]
-    public void The_estimate_is_the_last_good_size_times_one_and_a_quarter_plus_the_biggest_piece_else_the_plain_sum()
+    public async Task A_run_with_only_a_folder_on_this_machine_fails_with_no_target_and_writes_nothing()
     {
-        long gb = 1_000_000_000;
-        long[] pieces = [20 * gb, 5 * gb, 2 * gb];
-        Assert.Equal(27 * gb + 20 * gb, BackupDesk.EstimateBytes(null, pieces));                 // no good run: plain sum plus the biggest
-        Assert.Equal(27 * gb + 20 * gb, BackupDesk.EstimateBytes(0, pieces));
-        Assert.Equal((long)(6.2 * gb * 1.25) + 20 * gb, BackupDesk.EstimateBytes((long)(6.2 * gb), pieces));
-        Assert.Equal(0, BackupDesk.EstimateBytes(null, []));
-        Assert.Equal(125, BackupDesk.EstimateBytes(100, []));
+        await using var rig = await StartAsync();
+        await rig.Kit.ScalarAsync("delete from backup_targets where source = 'nas'");
+        var outcome = await rig.Desk.RunAsync("manual");
+        Assert.Equal(("no_target", "dumps"), (outcome.Code, outcome.Step));
+        Assert.Equal(["machine"], rig.BelowBackup());
+        Assert.DoesNotContain(rig.Compose.Calls(), a => a[0] is "exec" or "run");            // nothing was dumped for nobody
+    }
+
+    [Fact]
+    public async Task A_set_that_an_earlier_version_left_in_a_folder_is_removed_only_when_the_NAS_holds_it_with_its_manifest()
+    {
+        await using var rig = await StartAsync();
+        var sets = RecentSets(5, 4, 3);
+        string held = sets[0], lacking = sets[1], halfOnNas = sets[2];
+        foreach (var name in sets) { Directory.CreateDirectory(Path.Combine(rig.Local, name)); File.WriteAllText(Path.Combine(rig.Local, name, "manifest.enc"), "x"); }
+        Directory.CreateDirectory(rig.SetDir(held)); File.WriteAllText(Path.Combine(rig.SetDir(held), "manifest.enc"), "x");               // the NAS holds it
+        Directory.CreateDirectory(rig.SetDir(halfOnNas)); File.WriteAllText(Path.Combine(rig.SetDir(halfOnNas), "001-db.enc"), "x");          // the NAS has only a half of it (no manifest)
+
+        // a run that fails removes nothing local
+        rig.Compose.FailExec(1);
+        Assert.False((await rig.Desk.RunAsync("daily")).Ok);
+        Assert.Equal(sets.Order(StringComparer.Ordinal), Directory.GetDirectories(rig.Local).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+
+        // a good run removes the set the NAS holds, and only that one
+        File.Delete(Path.Combine(Path.GetDirectoryName(rig.Compose.Cli)!, "fail-exec-1"));
+        Assert.True((await rig.Desk.RunAsync("daily")).Ok);
+        Assert.Equal(new[] { lacking, halfOnNas }.Order(StringComparer.Ordinal), Directory.GetDirectories(rig.Local).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.True(File.Exists(Path.Combine(rig.SetDir(held), "manifest.enc")));          // the NAS keeps its own copy
+        Assert.Empty(Directory.GetFileSystemEntries(rig.Local, "*.enc", SearchOption.TopDirectoryOnly));
+    }
+
+    [Fact]
+    public async Task Nothing_local_is_removed_when_the_NAS_did_not_take_part_in_the_run()
+    {
+        var (rig, nas, dir, second) = await StartWithNasAsync();
+        await using var _ = rig;
+        var name = RecentSets(3)[0];
+        Directory.CreateDirectory(Path.Combine(rig.Local, name)); File.WriteAllText(Path.Combine(rig.Local, name, "manifest.enc"), "x");
+        Directory.CreateDirectory(Path.Combine(dir, name)); File.WriteAllText(Path.Combine(dir, name, "manifest.enc"), "x");
+        nas.Script = c => c == "POST /api/nas/v1/leases" ? NasDoorTests.NasApp.Refuse(System.Net.HttpStatusCode.Forbidden, "quiet_hours") : null;
+        var outcome = await rig.Desk.RunAsync("manual");
+        Assert.True(outcome.Ok, outcome.Code);                                              // the second target took the set; the NAS could not be asked
+        Assert.Single(Directory.GetDirectories(second));
+        Assert.Single(Directory.GetDirectories(rig.Local));                                  // the NAS could not say it holds the set: it stays
     }
 
     // ---- the NAS as a target (decision 188, addendum 3)
 
-    private const string NasPin = "ssh-ed25519 SHA256:ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0";
-
-    private sealed class NasLinksStub : INasLinks
+    /// <summary>The rig of every test has the NAS (its set folder is <c>Target</c>) as its one remote target and the machine's own folder row, which takes no set. This one has a second remote target too (an own SFTP row whose set folder is <c>Second</c>), for what must go on when one fails.</summary>
+    private static async Task<(Rig Rig, NasDoorTests.NasApp Nas, string Dir, string Second)> StartWithNasAsync(Func<TargetRow, string?, IMachineTarget>? make = null)
     {
-        public Task<NasLink?> FindAsync(CancellationToken ct) => Task.FromResult<NasLink?>(new NasLink("https://nas.example.com", "nas-key-throwaway", NasTargets.Scopes));
-        public Task<bool> ExistsAsync(CancellationToken ct) => Task.FromResult(true);
+        var rig = await StartAsync(nasMake: make);
+        await AddSecondAsync(rig);
+        return (rig, rig.Nas, rig.Target, rig.Second!);
     }
 
-    private static async Task<(Rig Rig, NasDoorTests.NasApp Nas, string Dir)> StartWithNasAsync(Func<TargetRow, string?, IMachineTarget>? make = null)
+    private static async Task AddSecondAsync(Rig rig, Func<string, IMachineTarget>? open = null)
     {
-        var app = new NasDoorTests.NasApp { HostKey = NasPin };
-        var rig = await StartAsync(services: s =>
-        {
-            s.AddSingleton<INasLinks>(new NasLinksStub());
-            s.AddSingleton(p => new NasDoor(p.GetRequiredService<INasLinks>(), new NasDoorTests.ManualTime(), Microsoft.Extensions.Logging.Abstractions.NullLogger<NasDoor>.Instance, app));
-        });
-        var dir = Directory.CreateTempSubdirectory("nasfolder").FullName;
-        var id = Guid.NewGuid();
-        await rig.Get<BackupKeys>().SetTargetPasswordAsync(id, "made-up-password-0-0000", default);
-        await rig.Kit.ScalarAsync($"insert into backup_targets (id, kind, name, path, host, port, user_name, host_key, source) values ('{id}', 'sftp', 'NAS', '/app-backup', '192.0.2.20', 22, 'app-backup', '{NasPin}', 'nas')");
-        rig.Get<NasTargets>().Make = make ?? ((_, _) => new FolderMachineTarget("NAS", dir));
-        return (rig, app, dir);
+        var second = Directory.CreateTempSubdirectory("secondfolder").FullName;
+        rig.Second = second;
+        await rig.Kit.ScalarAsync($"insert into backup_targets (id, kind, name, path, host, port, user_name, host_key) values ('{Guid.NewGuid()}', 'sftp', 'Second', '/b', '192.0.2.30', 22, 'u', '{NasPin}')");
+        rig.Desk.MakeTarget = (row, password) => open is null ? new FolderMachineTarget(row.Name, second) : open(second);
     }
 
     [Fact]
     public async Task A_run_wakes_the_NAS_writes_the_set_to_it_and_deletes_the_lease_after_the_end()
     {
-        var (rig, nas, dir) = await StartWithNasAsync();
-        await using var _ = rig;
+        await using var rig = await StartAsync();
+        var (nas, dir) = (rig.Nas, rig.Target);
         var outcome = await rig.Desk.RunAsync("manual");
         Assert.True(outcome.Ok, outcome.Code + " " + outcome.Step);
         Assert.Single(Directory.GetDirectories(dir));
         Assert.Equal(1, nas.Count("POST /api/nas/v1/leases"));
         Assert.Equal(1, nas.Count("DELETE /api/nas/v1/leases/lease-1"));
-        Assert.Equal("2", await rig.ScalarAsync("select targets_ok from backup_runs"));
+        Assert.Equal("1", await rig.ScalarAsync("select targets_ok from backup_runs"));
         Assert.Equal("", await rig.ScalarAsync("select last_code from backup_targets where source = 'nas'"));
         // the page's read does not wake the NAS and shows the row as the NAS
         var before = nas.Calls.Count;
@@ -789,12 +939,12 @@ public class BackupTests
     [Fact]
     public async Task A_NAS_that_cannot_be_woken_fails_with_its_code_and_the_other_targets_still_run()
     {
-        var (rig, nas, dir) = await StartWithNasAsync();
+        var (rig, nas, dir, second) = await StartWithNasAsync();
         await using var _ = rig;
         nas.Script = c => c == "POST /api/nas/v1/leases" ? NasDoorTests.NasApp.Refuse(System.Net.HttpStatusCode.Forbidden, "quiet_hours") : null;
         var outcome = await rig.Desk.RunAsync("manual");
         Assert.True(outcome.Ok, outcome.Code);
-        Assert.Single(rig.Sets());
+        Assert.Single(Directory.GetDirectories(second));
         Assert.Empty(Directory.GetDirectories(dir));
         Assert.Equal("nas_quiet_hours", await rig.ScalarAsync("select last_code from backup_targets where source = 'nas'"));
         Assert.Equal("1", await rig.ScalarAsync("select targets_bad from backup_runs"));
@@ -804,7 +954,7 @@ public class BackupTests
     [Fact]
     public async Task A_run_that_ends_ok_with_a_failed_target_queues_one_notice_that_names_the_target_and_the_code()
     {
-        var (rig, nas, _) = await StartWithNasAsync();
+        var (rig, nas, _, _) = await StartWithNasAsync();
         await using var _ = rig;
         nas.Script = c => c == "POST /api/nas/v1/leases" ? NasDoorTests.NasApp.Refuse(System.Net.HttpStatusCode.ServiceUnavailable, "nas.host_not_found") : null;
         var outcome = await rig.Desk.RunAsync("manual");
@@ -820,7 +970,7 @@ public class BackupTests
     [Fact]
     public async Task A_NAS_that_fails_to_sign_in_fails_alone_and_its_lease_is_deleted()
     {
-        var (rig, nas, _) = await StartWithNasAsync((_, _) => new SftpMachineTarget("NAS", "127.0.0.1", 1, "u", NasPin, "/b", "x"));
+        var (rig, nas, _, _) = await StartWithNasAsync((_, _) => new SftpMachineTarget("NAS", "127.0.0.1", 1, "u", NasPin, "/b", "x"));
         await using var _ = rig;
         var outcome = await rig.Desk.RunAsync("manual");
         Assert.True(outcome.Ok, outcome.Code);
@@ -832,7 +982,7 @@ public class BackupTests
     [Fact]
     public async Task A_changed_host_key_fails_the_NAS_target_only_and_pins_nothing()
     {
-        var (rig, nas, dir) = await StartWithNasAsync();
+        var (rig, nas, dir, _) = await StartWithNasAsync();
         await using var _ = rig;
         nas.HostKey = "ssh-ed25519 SHA256:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ";
         var outcome = await rig.Desk.RunAsync("manual");

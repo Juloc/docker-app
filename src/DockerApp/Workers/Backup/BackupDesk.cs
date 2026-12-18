@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using Base.Core;
 using Base.Data;
@@ -23,37 +24,21 @@ public sealed record RunOutcome(string Code, string? Set = null, long? Job = nul
 
 /// <summary>
 /// The backup of the whole machine (decision 188). One run makes one SET: for every stack (the ones the app keeps and every running Compose project it sees) the dumps of its databases made inside their containers (as PointDesk makes them, decision 187),
-/// the whole shared database server (every database and the roles) once, every named volume that is no database's data as an archive (the volume copy of decision 69, into a private folder), every stored stack with all its versions as one JSON file, and
-/// a manifest. Every file is encrypted with the base's <see cref="EncryptedStream"/> under the machine's backup key BEFORE it reaches a target; a plain file lives in the private temp folder only until it is encrypted and is deleted at once, also on failure.
+/// the whole shared database server (every database and the roles) once, every named volume that is no database's data as an archive, every stored stack with all its versions as one JSON file, and a manifest.
+/// Every piece is a STREAM from its source (the output of the dump's <c>docker exec</c>, the output of a throw-away helper container that mounts the volume read only, or a small buffer in memory): it passes a wrapper that counts and hashes the plain bytes,
+/// is encrypted with the base's <see cref="EncryptedStream"/> under the machine's backup key and goes through one bounded pipe per target straight to the targets (the NAS). No plain and no encrypted copy of a piece is ever written on this machine, and no folder on this machine
+/// gets a set (<see cref="OpenTargetsAsync"/> leaves the folder rows out); a folder's older sets are removed after a good run only when the NAS holds them with their manifest (<see cref="LocalLeftoversAsync"/>).
 /// The manifest is written last, so a set without it is incomplete and is removed at the next run. Retention (<see cref="BackupRetention"/>) runs on every target after a good set only. One run at a time. The steps are shown by the base's JobRuns.
 /// </summary>
 public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCopies copies, PointDesk points, SharedDb shared, BackupKeys keys, NasTargets nas, BackupStore store, BackupTemp temps, JobRuns runs, HubMessages messages, EventMessages texts,
-    NpgsqlDataSource db, JobHistory history, TimeProvider time, IHostApplicationLifetime lifetime, ILogger<BackupDesk> log, IConfiguration configuration)
+    NpgsqlDataSource db, JobHistory history, TimeProvider time, IHostApplicationLifetime lifetime, ILogger<BackupDesk> log)
 {
     public const string TempFolder = ".machine-tmp", JobKind = "machine-backup";
 
     public static readonly JobStepDef[] Steps = [new("dumps", 3), new("volumes", 6), new("stacks", 1), new("write", 1), new("retention", 1)];
 
-    /// <summary>The fullest the disk of the backup folder may be after a step of the backup (percent); <c>DOCKER_BACKUP_MAX_PERCENT</c> may set it lower or higher (1 to 95).</summary>
-    public int MaxPercent => int.TryParse(configuration["DOCKER_BACKUP_MAX_PERCENT"], out var p) && p is >= 1 and <= 95 ? p : 85;
-
-    /// <summary>How many sets a folder on this machine keeps at most (<c>DOCKER_BACKUP_KEEP</c>, 1 to 30, default 3): the disk of the machine is not a place for a month of full sets.</summary>
-    public int KeepLocal => int.TryParse(configuration["DOCKER_BACKUP_KEEP"], out var k) && k is >= 1 and <= 30 ? k : 3;
-
-    /// <summary>Whether <paramref name="extra"/> more bytes on the disk of the backup folder leave it at or below <see cref="MaxPercent"/>.</summary>
-    public static bool Fits(BackupSpace space, long extra, int maxPercent) => space.Total > 0 && 100.0 * (space.Total - space.Free + Math.Max(0, extra)) / space.Total <= maxPercent;
-
-    private bool Fits(long extra) => Fits(copies.Space(), extra, MaxPercent);
-
-    /// <summary>
-    /// What a new set is expected to need on the disk. With an earlier run that ended ok: its size (the encrypted bytes it really took) times 1.25, plus the biggest plain piece (the plain file of one step beside its encrypted one).
-    /// Without one: the plain sizes of all pieces plus the biggest piece (the plain size overstates a dump; it is only the first guess).
-    /// </summary>
-    public static long EstimateBytes(long? lastGoodBytes, IReadOnlyList<long> pieces)
-    {
-        var biggest = pieces.Count == 0 ? 0 : pieces.Max();
-        return lastGoodBytes is > 0 ? (long)Math.Ceiling(lastGoodBytes.Value * 1.25) + biggest : pieces.Sum() + biggest;
-    }
+    /// <summary>Makes the target of an own row (not the NAS); a test replaces it, as it does for <see cref="NasTargets.Make"/>, to have a second remote target without a server.</summary>
+    public Func<TargetRow, string?, IMachineTarget> MakeTarget { get; set; } = MachineTargets.Open;
 
     private readonly SemaphoreSlim _one = new(1, 1);
     private Task? _running;
@@ -88,12 +73,11 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         public bool HasManifest { get; set; }
     }
 
-    private sealed class Ctx(string set, string kind, DateTimeOffset now, string temp, byte[] key, List<TargetRun> targets)
+    private sealed class Ctx(string set, string kind, DateTimeOffset now, byte[] key, List<TargetRun> targets)
     {
         public string Set { get; } = set;
         public string Kind { get; } = kind;
         public DateTimeOffset Now { get; } = now;
-        public string Temp { get; } = temp;
         public byte[] Key { get; } = key;
         public List<TargetRun> Targets { get; } = targets;
         public List<ManifestFile> Files { get; } = [];
@@ -103,9 +87,6 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         /// <summary>The manifest is written on at least one target: the set is good, whatever comes after (a stop, a fault in the retention).</summary>
         public bool Complete => Targets.Any(t => t.HasManifest && !t.Failed);
         public long Bytes { get; set; }
-
-        /// <summary>What the set was estimated to need on the disk before it began (the plain sizes).</summary>
-        public long Estimate { get; set; }
         public int Number { get; set; }
         public long Job { get; set; }
         public string Step { get; set; } = "dumps";
@@ -138,15 +119,6 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
 
     private static string AppVersion() => (typeof(BackupDesk).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0").Split('+')[0];
 
-    private static FileStream CreatePrivate(string path)
-    {
-        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, Options = FileOptions.Asynchronous, BufferSize = 81920 };
-        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        return new FileStream(path, options);
-    }
-
-    private static void TryDelete(string path) { try { File.Delete(path); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
-
     private async Task<RunOutcome> RunHeldAsync(string kind, Actor actor, DateTimeOffset now, CancellationToken ct)
     {
         var targets = new List<TargetRun>();
@@ -167,9 +139,6 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         string step = "dumps", code = "ok";
         var retry = false;
         Ctx? cx = null;
-        string? temp = null;
-        var tempName = id.ToString("N");
-        using var lease = temps.Begin(tempName);                         // this folder is work in progress: the sweep leaves it alone
         try
         {
             retry = actor == Scheduled && kind == BackupRules.KindDaily && await store.LastStartSinceAsync(kind, now - BackupRules.CatchUp, CancellationToken.None) is not null;   // the clock tries again only inside the catch-up window of one due moment
@@ -177,17 +146,15 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             await store.InsertRunAsync(id, set, kind, now, job, CancellationToken.None);
             var dir = copies.Dir ?? throw new StepFailed("dumps", "no_backup_dir");
             await store.EnsureDefaultTargetAsync(dir, ct);
-            temps.Sweep();                                               // what a kill or a crash of an earlier run left (plain files) goes first
-            temp = Path.Combine(dir, TempFolder, tempName);
-            BackupRules.PrivateDirectory(temp);
+            temps.Sweep();                                               // what a kill or a crash of an earlier version's run left (plain files) goes first; this run writes none
             var key = await keys.BackupKeyAsync(ct) ?? throw new StepFailed("dumps", "key");
             await runs.StepAsync(job, "dumps", "running", ct);
-            cx = new Ctx(set, kind, now, temp, key, targets) { Job = job };
+            cx = new Ctx(set, kind, now, key, targets) { Job = job };
             await OpenTargetsAsync(cx, retry, ct);
             await DumpsAndVolumesAsync(cx, ct);
             step = cx.Step = "stacks";
             await runs.StepAsync(job, "stacks", "running", ct);
-            await WriteFileAsync(cx, BackupRules.Stacks, null, "stacks", null, await store.ExportStacksAsync(ct), ct);
+            await AddBytesAsync(cx, BackupRules.Stacks, null, "stacks", null, await store.ExportStacksAsync(ct), ct);
             await runs.StepAsync(job, "stacks", "done", ct);
             step = cx.Step = "write";
             await runs.StepAsync(job, "write", "running", ct);
@@ -196,6 +163,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             step = cx.Step = "retention";
             await runs.StepAsync(job, "retention", "running", CancellationToken.None);
             await RetentionAsync(cx, ct);
+            await LocalLeftoversAsync(cx, ct);
             await runs.StepAsync(job, "retention", "done", CancellationToken.None);
         }
         catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException))
@@ -212,7 +180,6 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         }
         finally
         {
-            if (temp is not null) { try { Directory.Delete(temp, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log.LogWarning("The temporary folder of a backup could not be removed"); } }
             if (cx is not null) CryptographicOperations.ZeroMemory(cx.Key);
         }
         var outcome = await EndAsync(id, set, kind, job, step, code, cx, targets);
@@ -240,7 +207,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             if (!ok && code != "cancelled")
             {
                 await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);
-                await messages.QueueAsync(tx, code == "backup_space" ? texts.BackupNoRoom(set) : texts.BackupFailed(set), CancellationToken.None);
+                await messages.QueueAsync(tx, texts.BackupFailed(set), CancellationToken.None);
                 await tx.CommitAsync(CancellationToken.None);
             }
             else if (ok && targets.Any(t => t.Failed))              // the set is good, but a target did not take it: ONE notice that names it (a failed run has its own notice)
@@ -256,11 +223,13 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
 
     // ---- targets
 
+    /// <summary>Opens the remote targets of the run (the NAS, an own SFTP row). A folder on this machine takes no set (the owner's decision): its rows are left out here, so a run with only folders fails with <c>no_target</c>.</summary>
     private async Task OpenTargetsAsync(Ctx cx, bool retry, CancellationToken ct)
     {
         foreach (var row in await store.TargetsAsync(true, ct))
         {
             TargetRun run;
+            if (row.Kind == "folder") { log.LogInformation("A folder on this machine takes no set and is left out of the run"); continue; }
             if (row.IsNas)
             {
                 // a retry does not ask a NAS that refused the earlier try for a reason an hour does not change: the target fails with that code, the NAS stays asleep
@@ -288,7 +257,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             }
             else
             {
-                run = new TargetRun(MachineTargets.Open(row, await keys.TargetPasswordAsync(row, ct)));
+                run = new TargetRun(MakeTarget(row, await keys.TargetPasswordAsync(row, ct)));
                 cx.Targets.Add(run);
             }
             try
@@ -307,73 +276,119 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         if (cx.Targets.All(t => t.Failed)) throw new StepFailed("dumps", cx.Targets.Count == 0 ? "no_target" : "target_failed");
     }
 
-    /// <summary>Puts one file on every target that is still good; a target that fails is dropped from this set (its half is removed at the end), the set goes on while one is left.</summary>
-    private async Task PutAsync(Ctx cx, string name, Func<Stream> open, CancellationToken ct)
+    /// <summary>A target that fails is dropped from this set (its half is removed at the end of the run); the set goes on while one is left.</summary>
+    private void Drop(Ctx cx, TargetRun t, string code)
     {
-        foreach (var t in cx.Targets.Where(t => !t.Failed))
+        t.Failed = true;
+        t.Code = code;
+        log.LogWarning("A target could not take a file: {Code}", code);
+    }
+
+    /// <summary>
+    /// Puts one file on one target from <paramref name="open"/>: the target reads the stream to its end. A nas target stops writing when its lease has ended under the job. A fault of the target (a fixed code) drops it and removes its half set;
+    /// <paramref name="aborted"/> says the stream broke on the source's side, and then the target is not to blame.
+    /// </summary>
+    private async Task PutOneAsync(Ctx cx, TargetRun t, string name, Func<Stream> open, Func<bool>? aborted, CancellationToken ct)
+    {
+        try
         {
-            try
-            {
-                await using var stream = open();
-                // a nas target stops writing when its lease has ended under the job
-                using var guard = CancellationTokenSource.CreateLinkedTokenSource(ct, t.Lease?.Lost ?? CancellationToken.None);
-                try { await t.Set!.PutAsync(name, stream, guard.Token); }
-                catch (OperationCanceledException) when (!ct.IsCancellationRequested && t.Lease is { LostCode: { } lost }) { throw NasDoor.Fail(lost); }
-                if (name == BackupRules.ManifestFileName) t.HasManifest = true;
-            }
-            catch (BackupTargetException e)
-            {
-                t.Failed = true;
-                t.Code = e.Code;
-                log.LogWarning("A target could not take a file: {Code}", e.Code);
-                try { await t.Target.DeleteSetAsync(cx.Set, CancellationToken.None); } catch (Exception d) when (d is BackupTargetException or IOException) { }
-            }
+            await using var stream = open();
+            using var guard = CancellationTokenSource.CreateLinkedTokenSource(ct, t.Lease?.Lost ?? CancellationToken.None);
+            try { await t.Set!.PutAsync(name, stream, guard.Token); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested && t.Lease is { LostCode: { } lost }) { throw NasDoor.Fail(lost); }
+            if (name == BackupRules.ManifestFileName) t.HasManifest = true;
         }
+        catch (BackupTargetException e) when (aborted?.Invoke() != true)
+        {
+            Drop(cx, t, e.Code);
+            try { await t.Target.DeleteSetAsync(cx.Set, CancellationToken.None); } catch (Exception d) when (d is BackupTargetException or IOException) { }
+        }
+    }
+
+    /// <summary>Puts a small file that is in memory (the wrapped key, the encrypted manifest) on every target that is still good, one after the other.</summary>
+    private async Task PutBytesAsync(Ctx cx, string name, ReadOnlyMemory<byte> content, CancellationToken ct)
+    {
+        foreach (var t in cx.Targets.Where(t => !t.Failed).ToList())
+            await PutOneAsync(cx, t, name, () => new MemoryStream(content.ToArray(), false), null, ct);
         if (cx.Targets.All(t => t.Failed)) throw new StepFailed(cx.Step, "write_failed");
     }
 
-    // ---- one file: sha of the plain content, encrypt, put on every target, plain and encrypted removed at once
+    // ---- one piece: plain stream (counted and hashed), encrypt, one pipe per target, straight to the targets
 
-    private async Task AddFileAsync(Ctx cx, string kind, string? stack, string part, string? engine, string plainPath, bool mayBeEmpty, CancellationToken ct, bool changed = false)
+    /// <summary>What a piece was: the bytes and the SHA-256 of its PLAIN content, and the bytes of the encrypted file.</summary>
+    private sealed record Piece(long Size, string Sha, long Encrypted);
+
+    /// <summary>
+    /// Streams <paramref name="source"/> to every target that is still good as the encrypted file <paramref name="name"/>: the plain bytes pass <see cref="HashingReadStream"/> (size and fingerprint), <see cref="EncryptedStream"/> writes into a <see cref="FanOutStream"/>
+    /// over one bounded pipe per target, and each target's put reads its pipe. Nothing is written to a disk here. A target that fails (also in the middle of the file) is dropped, the others go on; when none is left the run fails with <c>write_failed</c>.
+    /// A fault of the source ends every put and goes on as it is; the sets are removed at the end of the run.
+    /// </summary>
+    private async Task<Piece> StreamFileAsync(Ctx cx, string name, Stream source, CancellationToken ct)
     {
-        var enc = plainPath + ".enc";
+        var live = cx.Targets.Where(t => !t.Failed).ToList();
+        if (live.Count == 0) throw new StepFailed(cx.Step, "write_failed");
+        var sinks = live.Select(_ => new StreamSink()).ToList();
+        for (var i = 0; i < live.Count; i++)
+        {
+            var (target, sink) = (live[i], sinks[i]);
+            sink.Put = Task.Run(async () =>
+            {
+                try { await PutOneAsync(cx, target, name, () => sink.Pipe.Reader.AsStream(leaveOpen: true), () => sink.Aborted, ct); }
+                catch when (sink.Aborted) { }                                  // the stream broke on the source's side: that fault is the one that goes on
+                finally { sink.Dead = true; await sink.Pipe.Reader.CompleteAsync(); }
+            }, CancellationToken.None);
+        }
+        var plain = new HashingReadStream(source);
+        var fan = new FanOutStream(sinks);
+        Exception? fault = null;
         try
         {
-            long size; string sha;
-            await using (var plain = new FileStream(plainPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true))
-            {
-                size = plain.Length;
-                sha = Convert.ToHexStringLower(await SHA256.HashDataAsync(plain, ct));
-            }
-            if (size == 0 && !mayBeEmpty) throw new StepFailed(cx.Step, "empty");
-            await MakeRoomAsync(cx, 2 * size, cx.Step, ct);                                       // the encrypted file and its copy on the target must fit; older sets make way first
-            await using (var plain = new FileStream(plainPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true))
-            await using (var output = CreatePrivate(enc))
-                await EncryptedStream.EncryptAsync(plain, output, cx.Key, ct);
-            TryDelete(plainPath);
-            var name = BackupRules.FileName(++cx.Number, kind, stack, part);
-            await PutAsync(cx, name, () => new FileStream(enc, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true), ct);
-            cx.Bytes += new FileInfo(enc).Length;
-            cx.Files.Add(new ManifestFile(name, kind, stack, part, size, sha, engine, changed));
+            await EncryptedStream.EncryptAsync(plain, fan, cx.Key, ct);
+            foreach (var sink in sinks) await sink.Pipe.Writer.CompleteAsync();
         }
-        finally { TryDelete(plainPath); TryDelete(enc); }
+        catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException)) { fault = e; }
+        if (fault is not null)
+        {
+            foreach (var sink in sinks) { sink.Aborted = true; await sink.Pipe.Writer.CompleteAsync(fault); }
+        }
+        Exception? putFault = null;
+        try { await Task.WhenAll(sinks.Select(s => s.Put)); }
+        catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException)) { putFault = e; }
+        try
+        {
+            if (fault is NoTargetLeft || fault is null && cx.Targets.All(t => t.Failed)) throw new StepFailed(cx.Step, "write_failed");
+            if (fault is not null) ExceptionDispatchInfo.Capture(fault).Throw();
+            if (putFault is not null) ExceptionDispatchInfo.Capture(putFault).Throw();
+            return new Piece(plain.Size, plain.Sha256(), fan.Written);
+        }
+        finally { plain.Dispose(); }
     }
 
-    private async Task WriteFileAsync(Ctx cx, string kind, string? stack, string part, string? engine, byte[] content, CancellationToken ct)
+    /// <summary>The piece is on the targets: it is named in the manifest. An empty piece that may not be empty fails (the targets hold it until the run ends and removes the set).</summary>
+    private void Register(Ctx cx, string name, string kind, string? stack, string part, string? engine, Piece piece, bool mayBeEmpty, bool changed = false)
     {
-        var path = Path.Combine(cx.Temp, "w" + (cx.Number + 1).ToString("D3") + ".plain");
-        await using (var f = CreatePrivate(path)) await f.WriteAsync(content, ct);
-        await AddFileAsync(cx, kind, stack, part, engine, path, false, ct);
+        if (piece.Size == 0 && !mayBeEmpty) throw new StepFailed(cx.Step, "empty");
+        cx.Bytes += piece.Encrypted;
+        cx.Files.Add(new ManifestFile(name, kind, stack, part, piece.Size, piece.Sha, engine, changed));
+    }
+
+    /// <summary>A small piece that is in memory (the stacks file): the same way, from a memory stream.</summary>
+    private async Task AddBytesAsync(Ctx cx, string kind, string? stack, string part, string? engine, byte[] content, CancellationToken ct)
+    {
+        var name = BackupRules.FileName(++cx.Number, kind, stack, part);
+        Register(cx, name, kind, stack, part, engine, await StreamFileAsync(cx, name, new MemoryStream(content, false), ct), false);
     }
 
     // ---- the dumps and the volumes
 
     private async Task DumpToAsync(Ctx cx, string container, IReadOnlyList<string> command, string kind, string? stack, string part, string? engine, CancellationToken ct)
     {
-        var path = Path.Combine(cx.Temp, "d" + (cx.Number + 1).ToString("D3") + ".plain");
-        var run = await compose.ExecToFileAsync(container, command, path, ComposeCli.ExecLimit, ct, PointDesk.ExecUser(engine));
-        if (!run.Ok) { TryDelete(path); log.LogWarning("A dump of the machine backup failed ({Stack}, {Part}): {Reason}", stack, part, PointDesk.Reason(run)); throw new StepFailed(cx.Step, "dump_failed"); }
-        await AddFileAsync(cx, kind, stack, part, engine, path, false, ct);
+        var name = BackupRules.FileName(++cx.Number, kind, stack, part);
+        Piece? piece = null;
+        var run = await compose.ExecToStreamAsync(container, command, async (stream, token) => piece = await StreamFileAsync(cx, name, stream, token), ComposeCli.ExecLimit, ct, PointDesk.ExecUser(engine));
+        // the exit code is known only after the stream has ended: a dump that failed leaves its file on the targets until the end of the run removes the whole set
+        if (!run.Ok || piece is null) { log.LogWarning("A dump of the machine backup failed ({Stack}, {Part}): {Reason}", stack, part, PointDesk.Reason(run)); throw new StepFailed(cx.Step, "dump_failed"); }
+        Register(cx, name, kind, stack, part, engine, piece, false);
     }
 
     /// <summary>The container of the shared database server: the one rule of <see cref="PointDesk.SharedContainer"/> (name, service or network alias of the connection's host; never a stack name).</summary>
@@ -462,12 +477,6 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         foreach (var p in stopped) foreach (var v in p.Volumes) cx.Skipped.Add(new SkippedItem(v, "stack_stopped"));
         projects = [.. projects.Select(p => stopped.Contains(p) ? p with { Volumes = [] } : p).OrderBy(p => p.Name, StringComparer.Ordinal)];
 
-        // room first: the plain size of what is copied (dumps are smaller than their data), and the biggest piece twice for the plain and the encrypted file of one step
-        var sizes = storage.Value!.Volumes.GroupBy(v => v.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => Math.Max(0, g.First().Size), StringComparer.Ordinal);
-        var pieces = projects.SelectMany(p => p.Volumes.Concat(p.Plan.Databases.Select(d => d.DataVolume).OfType<string>())).Distinct(StringComparer.Ordinal).Select(v => sizes.GetValueOrDefault(v)).ToList();
-        cx.Estimate = EstimateBytes((await store.LastGoodAsync(ct))?.SizeBytes, pieces);
-        await MakeRoomAsync(cx, cx.Estimate, "dumps", ct);
-
         var dumps = projects.Sum(p => p.Plan.Databases.Count(d => !(d.Container == sharedContainer))) + (sharedContainer is null ? 0 : 1);
         var done = 0;
         foreach (var p in projects)
@@ -486,26 +495,30 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         foreach (var p in projects)
             foreach (var volume in p.Volumes)
             {
-                // tar's exit 1 ("a file changed as we read it") is a warning of that volume: the archive is kept and marked; any other failure fails the set
-                await MakeRoomAsync(cx, 2 * sizes.GetValueOrDefault(volume), "volumes", ct);                          // the archive and its encrypted copy must fit; older sets make way first
-                var made = await copies.BackupAsync(volume, Guid.NewGuid(), ct, TempFolder + "/" + Path.GetFileName(cx.Temp), tolerateChange: true);
-                if (!made.Ok || made.Path is null) throw new StepFailed("volumes", "volume_failed");
-                TryDelete(made.Path + ".sha256");
-                if (made.Changed) { cx.Changed.Add(volume); log.LogWarning("A volume changed while it was read; its archive is kept and marked"); }
-                await AddFileAsync(cx, BackupRules.Volume, p.Name, volume, null, made.Path, true, ct, made.Changed);
+                // the archive is streamed from the helper container to the targets, never written here. tar's exit 1 ("a file changed as we read it") is a warning of that volume: the piece is kept and marked; any other failure fails the set
+                var name = BackupRules.FileName(++cx.Number, BackupRules.Volume, p.Name, volume);
+                Piece? piece = null;
+                var made = await copies.StreamAsync(compose, volume, async (stream, token) => piece = await StreamFileAsync(cx, name, stream, token), ct);
+                var changed = made.Code == "failed" && made.ExitCode == 1;
+                if (!(made.Ok || changed) || piece is null) throw new StepFailed("volumes", "volume_failed");
+                if (changed) { cx.Changed.Add(volume); log.LogWarning("A volume changed while it was read; its archive is kept and marked"); }
+                Register(cx, name, BackupRules.Volume, p.Name, volume, null, piece, true, changed);
                 await runs.ProgressAsync(cx.Job, "volumes", ++done, total, "volumes", ct);
             }
         await runs.StepAsync(cx.Job, "volumes", "done", ct);
     }
 
-    /// <summary>The whole shared server, once for the set: the roles (<c>pg_dumpall --globals-only</c>) and each database as a custom-format dump. The names of the databases are asked of the server itself and passed as an argument, never in a line.</summary>
+    /// <summary>The whole shared server, once for the set: the roles (<c>pg_dumpall --globals-only</c>) and each database as a custom-format dump. The names of the databases are asked of the server itself (read in memory) and passed as an argument, never in a line.</summary>
     private async Task DumpSharedServerAsync(Ctx cx, string container, CancellationToken ct)
     {
-        var list = Path.Combine(cx.Temp, "databases.txt");
-        var asked = await compose.ExecToFileAsync(container, ["sh", "-c", PointDesk.PgUser + "exec psql -X -U \"$U\" -d postgres -Atc \"select datname from pg_database where not datistemplate and datallowconn order by 1\""], list, TimeSpan.FromMinutes(2), ct, PointDesk.ExecUser("postgres"));
-        if (!asked.Ok) { TryDelete(list); log.LogWarning("The shared server did not list its databases: {Reason}", PointDesk.Reason(asked)); throw new StepFailed("dumps", "dump_failed"); }
-        var names = (await File.ReadAllLinesAsync(list, ct)).Select(l => l.Trim()).Where(l => l.Length is > 0 and <= 63).ToList();
-        TryDelete(list);
+        var names = new List<string>();
+        var asked = await compose.ExecToStreamAsync(container, ["sh", "-c", PointDesk.PgUser + "exec psql -X -U \"$U\" -d postgres -Atc \"select datname from pg_database where not datistemplate and datallowconn order by 1\""], async (stream, token) =>
+        {
+            using var reader = new StreamReader(stream);
+            while (await reader.ReadLineAsync(token) is { } line)
+                if (line.Trim() is { Length: > 0 and <= 63 } name) names.Add(name);
+        }, TimeSpan.FromMinutes(2), ct, PointDesk.ExecUser("postgres"));
+        if (!asked.Ok) { log.LogWarning("The shared server did not list its databases: {Reason}", PointDesk.Reason(asked)); throw new StepFailed("dumps", "dump_failed"); }
         await DumpToAsync(cx, container, ["sh", "-c", PointDesk.PgUser + "exec pg_dumpall --globals-only -U \"$U\""], BackupRules.DbGlobals, "db", "globals", "postgres", ct);
         foreach (var name in names) await DumpToAsync(cx, container, PointDesk.SharedDumpCommand(name), BackupRules.DbShared, "db", name, "postgres", ct);
     }
@@ -515,40 +528,11 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
     private async Task FinishSetAsync(Ctx cx, CancellationToken ct)
     {
         if (await keys.WrappedFileAsync(ct) is { } wrapped)       // without a recovery key the set has none (the page says what that means)
-            await PutAsync(cx, BackupRules.KeyFileName, () => new MemoryStream(wrapped), ct);
+            await PutBytesAsync(cx, BackupRules.KeyFileName, wrapped, ct);
         var manifest = BackupRules.WriteManifest(new Manifest(cx.Set, cx.Now, AppVersion(), cx.Kind, cx.Files, cx.Skipped.Count == 0 ? null : cx.Skipped));
-        var plain = Path.Combine(cx.Temp, "manifest.plain");
-        await using (var f = CreatePrivate(plain)) await f.WriteAsync(manifest, ct);
-        var enc = plain + ".enc";
-        try
-        {
-            await using (var input = new FileStream(plain, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true))
-            await using (var output = CreatePrivate(enc))
-                await EncryptedStream.EncryptAsync(input, output, cx.Key, ct);
-            TryDelete(plain);
-            await PutAsync(cx, BackupRules.ManifestFileName, () => new FileStream(enc, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true), ct);   // the last file: from here on the set is complete
-        }
-        finally { TryDelete(plain); TryDelete(enc); }
-    }
-
-    /// <summary>
-    /// Before the first dump, and before each file that does not fit: when the estimate does not fit under <see cref="MaxPercent"/>, the oldest sets in a folder on this machine are removed first, but never the newest one
-    /// (a fresh set that then fails must not leave nothing). When it still does not fit, the run is refused with <c>backup_space</c> and the owner gets a notice.
-    /// </summary>
-    private async Task MakeRoomAsync(Ctx cx, long estimate, string step, CancellationToken ct)
-    {
-        if (Fits(estimate)) return;
-        foreach (var t in cx.Targets.Where(t => !t.Failed && t.Target is FolderMachineTarget))
-        {
-            var older = BackupRules.OldestFirst(await t.Target.ListSetsAsync(ct)).Where(s => s != cx.Set).ToList();
-            foreach (var name in older.Take(Math.Max(0, older.Count - 1)))
-            {
-                if (Fits(estimate)) break;
-                await t.Target.DeleteSetAsync(name, ct);
-                log.LogInformation("An older set was removed to make room for the new one");
-            }
-        }
-        if (!Fits(estimate)) throw new StepFailed(step, "backup_space");
+        using var encrypted = new MemoryStream();                  // the manifest is small: encrypted in memory, never in a file
+        await EncryptedStream.EncryptAsync(new MemoryStream(manifest, false), encrypted, cx.Key, ct);
+        await PutBytesAsync(cx, BackupRules.ManifestFileName, encrypted.ToArray(), ct);   // the last file: from here on the set is complete
     }
 
     /// <summary>Only after a good set, on every target that took it: the sets <see cref="BackupRetention"/> does not keep are removed. A stop or a fault here (of any kind) never makes the good set a bad one.</summary>
@@ -559,12 +543,39 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             try
             {
                 var sets = (await t.Target.ListSetsAsync(ct)).Select(BackupRules.AsRetentionSet).ToList();
-                var drop = BackupRetention.ToDelete(sets, time.GetUtcNow()).ToHashSet(StringComparer.Ordinal);
-                if (t.Target is FolderMachineTarget)                    // a folder on this machine keeps at most KeepLocal sets, the newest
-                    drop.UnionWith(BackupRules.OldestFirst(sets.Select(s => s.Name)).Reverse().Skip(KeepLocal));
-                foreach (var name in drop) await t.Target.DeleteSetAsync(name, ct);
+                foreach (var name in BackupRetention.ToDelete(sets, time.GetUtcNow()).ToList()) await t.Target.DeleteSetAsync(name, ct);
             }
             catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException)) { log.LogWarning("The retention of a target could not be done (the set stays good): {Kind}", e.GetType().Name); }       // a stop or any fault: the set is good, only the old ones stay
         }
+    }
+
+    /// <summary>
+    /// After a good run: a set that an earlier version left in an enabled folder on this machine is removed, but only when the NAS target of THIS run holds a set of the same name with its manifest (<see cref="BackupRules.ManifestFileName"/>). A local set the NAS does not hold stays,
+    /// and nothing is removed when the NAS did not take part in this run. Only the number is logged, never a name or a path. A fault here never makes the good set a bad one.
+    /// </summary>
+    private async Task LocalLeftoversAsync(Ctx cx, CancellationToken ct)
+    {
+        if (cx.Targets.FirstOrDefault(t => t.NasRow is not null && !t.Failed) is not { } holder) return;
+        var removed = 0;
+        try
+        {
+            var held = new HashSet<string>(await holder.Target.ListSetsAsync(ct), StringComparer.Ordinal);
+            foreach (var row in (await store.TargetsAsync(true, ct)).Where(r => r.Kind == "folder"))
+            {
+                try
+                {
+                    await using var local = MachineTargets.Open(row);
+                    foreach (var name in await local.ListSetsAsync(ct))
+                    {
+                        if (!held.Contains(name) || !(await (await holder.Target.SetAsync(name, false, ct)).ListAsync(ct)).Any(f => f.Name == BackupRules.ManifestFileName)) continue;
+                        await local.DeleteSetAsync(name, ct);
+                        removed++;
+                    }
+                }
+                catch (BackupTargetException e) { log.LogWarning("A folder on this machine could not be cleaned of old sets: {Code}", e.Code); }
+            }
+        }
+        catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException)) { log.LogWarning("The old sets of the folders on this machine could not be cleaned (the set stays good): {Kind}", e.GetType().Name); }
+        if (removed > 0) log.LogInformation("{Count} old sets in folders on this machine were removed, the NAS holds them", removed);
     }
 }

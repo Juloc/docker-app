@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Text;
 
 namespace DockerApp.Docker;
@@ -76,6 +77,51 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
     public Task<ComposeResult> ExecToFileAsync(string container, IReadOnlyList<string> command, string outPath, TimeSpan limit, CancellationToken ct, string? user = null) =>
         ExecAsync(container, command, null, outPath, limit, ct, user);
 
+    /// <summary>
+    /// The same, but what the program writes is handed to <paramref name="consume"/> as a stream that it reads to its end, and never reaches a file here (the machine backup, decision 188: the dump is encrypted and sent on as it is read). The checks, the limit and the
+    /// user are those of <see cref="ExecToFileAsync"/>. The answer comes after the stream has ended: <see cref="ComposeResult.Ok"/> is false when the exit code is not 0, whatever the consumer read, so the caller decides only then whether what it got was a good file.
+    /// A fault of the consumer kills the program and goes on to the caller; a stop or the time limit cancels the token the consumer is given.
+    /// </summary>
+    public Task<ComposeResult> ExecToStreamAsync(string container, IReadOnlyList<string> command, Func<Stream, CancellationToken, Task> consume, TimeSpan limit, CancellationToken ct, string? user = null)
+    {
+        if (!DockerApp.Machine.EngineNames.IsPlain(container) || user is not null && !DockerApp.Machine.EngineNames.IsPlain(user)) return Task.FromResult(ComposeResult.Failed("failed"));
+        List<string> args = ["exec"];
+        if (user is not null) { args.Add("-u"); args.Add(user); }
+        args.Add(container);
+        args.AddRange(command);
+        return RunStreamAsync(args, null, null, consume, limit, ct, null);
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ImageReference = new(@"^[a-z0-9][a-z0-9._/-]{0,127}(@sha256:[0-9a-f]{64})?\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// <c>docker run</c> of a throw-away helper container whose standard output is handed to <paramref name="consume"/> (the archive of a volume, streamed to the backup targets, decision 188). The helper has no network, a root file system that cannot be written, no new
+    /// rights, NO log driver (the default one would write what the program prints into a file of the engine, a plain copy of the piece), and ONE mount: the volume, read only and without copying the image's folder into it. No folder of the backup is mounted.
+    /// The container is removed when it ends (<c>--rm</c>) and, when a stop or the time limit kills this program, by name. The answer's <see cref="ComposeResult.ExitCode"/> is the exit code of the command (125 to 127: Docker itself failed).
+    /// </summary>
+    public Task<ComposeResult> RunHelperToStreamAsync(string name, string image, string volume, IReadOnlyList<string> command, Func<Stream, CancellationToken, Task> consume, TimeSpan limit, CancellationToken ct)
+    {
+        if (!DockerApp.Machine.EngineNames.IsPlain(name) || !DockerApp.Machine.EngineNames.IsPlain(volume) || !ImageReference.IsMatch(image)) return Task.FromResult(ComposeResult.Failed("failed"));
+        List<string> args = ["run", "--rm", "--name", name, "--log-driver", "none", "--network", "none", "--read-only", "--security-opt", "no-new-privileges",
+            "--mount", "type=volume,source=" + volume + ",target=/vol,readonly,volume-nocopy", image];
+        args.AddRange(command);
+        return RunStreamAsync(args, null, null, consume, limit, ct, async () =>
+        {
+            // the client was killed: the container may still hold the volume; it is removed by its name (the answer is not needed)
+            var start = new ProcessStartInfo(Program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+            start.ArgumentList.Add("rm"); start.ArgumentList.Add("-f"); start.ArgumentList.Add(name);
+            Environment(start);
+            try
+            {
+                using var rm = Process.Start(start);
+                if (rm is null) return;
+                using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                await Task.WhenAll(rm.StandardOutput.ReadToEndAsync(wait.Token), rm.StandardError.ReadToEndAsync(wait.Token), rm.WaitForExitAsync(wait.Token));
+            }
+            catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException or OperationCanceledException) { }
+        });
+    }
+
     /// <summary>The same with a file as the program's input (<c>docker exec -i</c>): the restore of a dump.</summary>
     public Task<ComposeResult> ExecFromFileAsync(string container, IReadOnlyList<string> command, string inPath, TimeSpan limit, CancellationToken ct, string? user = null) =>
         ExecAsync(container, command, inPath, null, limit, ct, user);
@@ -85,15 +131,25 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
         ExecAsync(container, command, null, null, limit, ct, user);
 
     /// <param name="user">The user inside the container (<c>docker exec -u</c>): a database server whose local socket trusts only its own system user (peer) needs it; a plain name or null.</param>
-    private async Task<ComposeResult> ExecAsync(string container, IReadOnlyList<string> command, string? inPath, string? outPath, TimeSpan limit, CancellationToken ct, string? user = null)
+    private Task<ComposeResult> ExecAsync(string container, IReadOnlyList<string> command, string? inPath, string? outPath, TimeSpan limit, CancellationToken ct, string? user = null)
     {
-        if (!DockerApp.Machine.EngineNames.IsPlain(container) || user is not null && !DockerApp.Machine.EngineNames.IsPlain(user)) return ComposeResult.Failed("failed");
+        if (!DockerApp.Machine.EngineNames.IsPlain(container) || user is not null && !DockerApp.Machine.EngineNames.IsPlain(user)) return Task.FromResult(ComposeResult.Failed("failed"));
+        List<string> args = ["exec"];
+        if (inPath is not null) args.Add("-i");
+        if (user is not null) { args.Add("-u"); args.Add(user); }
+        args.Add(container);
+        args.AddRange(command);
+        return RunStreamAsync(args, inPath, outPath, null, limit, ct, null);
+    }
+
+    /// <summary>
+    /// The one child process of <c>exec</c> and <c>run</c>: standard output goes to a file (<paramref name="outPath"/>, mode 0600 from the first byte), to <paramref name="consume"/> (read to its end, nothing is written here), or is read and dropped; standard input comes from a file or is closed.
+    /// <paramref name="afterKill"/> runs when the process had to be killed (a stop, the time limit, a fault of the consumer).
+    /// </summary>
+    private async Task<ComposeResult> RunStreamAsync(IReadOnlyList<string> args, string? inPath, string? outPath, Func<Stream, CancellationToken, Task>? consume, TimeSpan limit, CancellationToken ct, Func<Task>? afterKill)
+    {
         var start = new ProcessStartInfo(Program) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true };
-        start.ArgumentList.Add("exec");
-        if (inPath is not null) start.ArgumentList.Add("-i");
-        if (user is not null) { start.ArgumentList.Add("-u"); start.ArgumentList.Add(user); }
-        start.ArgumentList.Add(container);
-        foreach (var word in command) start.ArgumentList.Add(word);
+        foreach (var word in args) start.ArgumentList.Add(word);
         Environment(start);
         var tail = new Queue<string>();
         Process process;
@@ -104,6 +160,7 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
             return ComposeResult.Failed("unavailable");
         }
         FileStream? target = null;
+        ExceptionDispatchInfo? consumerFault = null;
         try
         {
             if (outPath is not null)
@@ -127,7 +184,16 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
                 }, CancellationToken.None);
                 var output = Task.Run(async () =>
                 {
-                    if (target is not null) await process.StandardOutput.BaseStream.CopyToAsync(target, timer.Token);
+                    if (consume is not null)
+                    {
+                        try { await consume(process.StandardOutput.BaseStream, timer.Token); }
+                        catch (Exception e) when (e is not OperationCanceledException)
+                        {
+                            consumerFault = ExceptionDispatchInfo.Capture(e);
+                            try { process.Kill(entireProcessTree: true); } catch (Exception k) when (k is InvalidOperationException or Win32Exception) { }
+                        }
+                    }
+                    else if (target is not null) await process.StandardOutput.BaseStream.CopyToAsync(target, timer.Token);
                     else { while (await process.StandardOutput.ReadLineAsync(timer.Token) is not null) { } }
                 }, CancellationToken.None);
                 var errors = Task.Run(async () =>
@@ -147,8 +213,14 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
                     try { await Task.WhenAll(input, output, errors); } catch (OperationCanceledException) { }
                     target?.Dispose(); target = null;
                     if (outPath is not null) TryDelete(outPath);
+                    if (afterKill is not null) await afterKill();
                     if (ct.IsCancellationRequested) throw;
                     return new ComposeResult("timeout", -1, "", Snapshot(tail));
+                }
+                if (consumerFault is not null)
+                {
+                    if (afterKill is not null) await afterKill();
+                    consumerFault.Throw();
                 }
                 var ok = process.ExitCode == 0;
                 target?.Dispose(); target = null;
@@ -156,7 +228,7 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
                 return new ComposeResult(ok ? "ok" : "failed", process.ExitCode, "", Snapshot(tail));
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException && consumerFault is null)
         {
             log.LogWarning("A file of docker exec could not be used: {Reason}", e.GetType().Name);
             try { process.Kill(entireProcessTree: true); } catch (Exception k) when (k is InvalidOperationException or Win32Exception) { }

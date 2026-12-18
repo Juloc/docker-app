@@ -10,6 +10,8 @@
 #   fail-once-<cmd>      exists: the next call of that command fails like fail-<cmd> and the file is taken away (a later call goes well)
 #   lease-once-<cmd>     exists: the next call of that command fails with containerd's "lease does not exist" and the file is taken away
 #   exec (docker exec ...): see the block below; calls.log has its arguments
+#   run (docker run ...): the helper container of a streamed volume archive; it prints run-out (or TAR-<k>) and exits with the code in run-exit-<k> or run-exit (default 0); calls.log has its arguments
+#   fail-late-exec-<k>   the k-th exec prints its output as usual and THEN fails (exit 1)
 #   sleep-<cmd>          holds the seconds that command waits before it answers
 #   creates-<cmd>-<k>    for the k-th call of that command, when it went well: lines "project service image", containers the stand-in engine gets made (as `up` makes them)
 #   effects-<cmd>-<k>    for the k-th call of that command (1, 2, ...): lines "container image", told to the stand-in engine (engine.sock names its socket) when the call went well
@@ -23,7 +25,15 @@ if [ "${args[0]}" = "exec" ]; then
   k=$(( $(cat "$dir/k-exec" 2>/dev/null || echo 0) + 1 )); echo "$k" > "$dir/k-exec"
   if [ -f "$dir/fail-once-exec" ]; then rm -f "$dir/fail-once-exec"; echo "boom" >&2; exit 1; fi
   if [ -f "$dir/fail-exec" ] || [ -f "$dir/fail-exec-$k" ]; then echo "boom" >&2; exit 1; fi
+  if [ -f "$dir/fail-late-exec-$k" ]; then if [ -f "$dir/exec-out" ]; then cat "$dir/exec-out"; else printf 'DUMP-%s' "$k"; fi; echo "boom" >&2; exit 1; fi
   if [ "${args[1]}" = "-i" ]; then cat > "$dir/exec-in-$k"; elif [ -f "$dir/exec-out" ]; then cat "$dir/exec-out"; else printf 'DUMP-%s' "$k"; fi
+  exit 0
+fi
+if [ "${args[0]}" = "run" ]; then
+  k=$(( $(cat "$dir/k-run" 2>/dev/null || echo 0) + 1 )); echo "$k" > "$dir/k-run"
+  if [ -f "$dir/run-out" ]; then cat "$dir/run-out"; else printf 'TAR-%s' "$k"; fi
+  if [ -f "$dir/run-exit-$k" ]; then exit "$(cat "$dir/run-exit-$k")"; fi
+  if [ -f "$dir/run-exit" ]; then exit "$(cat "$dir/run-exit")"; fi
   exit 0
 fi
 [ "${args[0]}" = "compose" ] || { echo "not compose" >&2; exit 2; }

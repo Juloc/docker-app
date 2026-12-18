@@ -6,14 +6,14 @@ using DockerApp.Machine;
 namespace DockerApp;
 
 /// <summary>What a backup of a volume gave: <c>ok</c> or a fixed code, and the file, its size and its fingerprint.</summary>
-public sealed record BackupResult(string Code, string? Path = null, long Size = 0, string? Sha256 = null, string? StackProject = null, string? StackVolume = null, bool Changed = false)
+public sealed record BackupResult(string Code, string? Path = null, long Size = 0, string? Sha256 = null, string? StackProject = null, string? StackVolume = null)
 {
     public bool Ok => Code == "ok";
 }
 
 /// <summary>
 /// How a copy of a volume is made and put back (decision 69): a throw-away helper container from a small pinned image mounts the volume read only and the machine's backup folder, writes <c>tar.gz</c> and a <c>sha256</c> file beside it, and goes
-/// away; a restore makes the volume again and unpacks the file into it after the fingerprint has been checked. The backup folder is <c>DOCKER_BACKUP_DIR</c> inside the app (the stack file mounts the machine's folder there); the helper needs the HOST's
+/// away (the machine backup does not use this: it streams the archive, <see cref="StreamAsync"/>); a restore makes the volume again and unpacks the file into it after the fingerprint has been checked. The backup folder is <c>DOCKER_BACKUP_DIR</c> inside the app (the stack file mounts the machine's folder there); the helper needs the HOST's
 /// path of it, which <c>DOCKER_BACKUP_HOST_DIR</c> says or, when it is not set, Docker says about the app's own mount. No name ever stands in a shell line: the file name is an argument of the command (<c>$0</c>), the volume is a mount.
 /// </summary>
 public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration configuration, TimeProvider time, ILogger<VolumeCopies> log)
@@ -23,8 +23,6 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
     public const string ImageRef = ImageName + "@" + ImageTag;
 
     [GeneratedRegex(@"^[0-9a-f]{64}\b")] private static partial Regex Fingerprint();
-
-    [GeneratedRegex(@"^\.[a-z0-9-]{1,40}/[a-z0-9-]{1,64}\z")] private static partial Regex SubFolder();
 
     private string? _hostDir;
 
@@ -61,24 +59,29 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
 
     private static string HelperName() => "dockerapp-helper-" + Guid.NewGuid().ToString("N")[..12];
 
+    /// <summary>The program of the streamed archive of the machine backup (decision 188): a tar of the volume (mounted at <c>/vol</c>, read only) as gzip on standard output. Exit code 1 of tar means "a file changed as we read it" (a volume in use).</summary>
+    public static readonly string[] StreamCommand = ["tar", "czf", "-", "-C", "/vol", "."];
+
+    /// <summary>
+    /// Streams the archive of a volume to <paramref name="consume"/> and writes NO file: the same helper image as <see cref="BackupAsync"/>, run by the docker program the app already uses (<see cref="ComposeCli.RunHelperToStreamAsync"/>), with the volume as its only mount (read only), no network,
+    /// no log driver and no folder of the backup. The answer's exit code is tar's: 0 is good, 1 is "changed while read" (the caller keeps the piece and marks it), anything else is a failure.
+    /// </summary>
+    public Task<ComposeResult> StreamAsync(ComposeCli compose, string volume, Func<Stream, CancellationToken, Task> consume, CancellationToken ct) =>
+        compose.RunHelperToStreamAsync(HelperName(), ImageRef, volume, StreamCommand, consume, DockerEngine.HelperLimit, ct);
+
     private static string Code(EngineReply<int> reply) => reply.Ok ? (reply.Value == 0 ? "ok" : "failed") : reply.Code;
 
     /// <summary>Makes the copy of a volume as <c>vol-name-date-id.tar.gz</c> with its <c>.sha256</c>. The file is checked (it exists, it has a size, its fingerprint file holds a fingerprint); a failed copy leaves no file behind.</summary>
-    public async Task<BackupResult> BackupAsync(string volume, Guid id, CancellationToken ct, string? subFolder = null, bool tolerateChange = false)
+    public async Task<BackupResult> BackupAsync(string volume, Guid id, CancellationToken ct)
     {
         if (Dir is not { } dir) return new BackupResult("no_backup_dir");
         if (await HostDirAsync(ct) is not { } host) return new BackupResult("no_backup_dir");
-        // the machine backup (decision 188) asks for a private folder below the backup folder: the file name is then a relative path, still an argument of the helper's command
-        if (subFolder is not null && !SubFolder().IsMatch(subFolder)) return new BackupResult("copy_failed");
-        var file = (subFolder is null ? "" : subFolder + "/") + CopyRules.FileName(volume, time.GetUtcNow(), id);
+        var file = CopyRules.FileName(volume, time.GetUtcNow(), id);
         var facts = await docker.InspectVolumeAsync(volume, ct);                                    // the Compose labels, to put back at a restore (STORAGE-3, ENGINE-7); a volume that cannot be read keeps none
         var project = facts.Ok ? facts.Value!.Stack : null;
         var key = project is null || !facts.Ok ? null : facts.Value!.Key;
         var path = dir + "/" + file;
-        // tar's exit 1 means "a file changed as we read it" (a volume in use): with tolerateChange that is a warning (the archive is kept, a marker file says so), any other code fails
-        var script = tolerateChange
-            ? "set -e; umask 077; r=0; tar czf \"/backup/$0\" -C /vol . || r=$?; if [ \"$r\" = 1 ]; then : > \"/backup/$0.changed\"; elif [ \"$r\" != 0 ]; then exit \"$r\"; fi; cd /backup; sha256sum \"$0\" > \"$0.sha256\""
-            : "set -e; umask 077; tar czf \"/backup/$0\" -C /vol .; cd /backup; sha256sum \"$0\" > \"$0.sha256\"";
+        var script = "set -e; umask 077; tar czf \"/backup/$0\" -C /vol .; cd /backup; sha256sum \"$0\" > \"$0.sha256\"";
         HelperSpec spec = new(ImageRef, ["sh", "-c", script, file],
             [new HelperMount("volume", volume, "/vol", true), new HelperMount("bind", host, "/backup", false)]);
         var run = await docker.RunHelperAsync(HelperName(), ImageName, ImageTag, spec, ct);
@@ -89,9 +92,7 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
             var size = new FileInfo(path) is { Exists: true } info ? info.Length : -1;
             var sha = Fingerprint().Match(File.ReadAllText(path + ".sha256")) is { Success: true } m ? m.Value : null;
             if (size < 0 || sha is null) { Discard(path); return new BackupResult("copy_failed"); }
-            var changed = File.Exists(path + ".changed");
-            if (changed) File.Delete(path + ".changed");
-            return new BackupResult("ok", path, size, sha, project, key, changed);
+            return new BackupResult("ok", path, size, sha, project, key);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -206,7 +207,7 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
 
     private void Discard(string path)
     {
-        try { File.Delete(path); File.Delete(path + ".sha256"); File.Delete(path + ".changed"); }
+        try { File.Delete(path); File.Delete(path + ".sha256"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 }

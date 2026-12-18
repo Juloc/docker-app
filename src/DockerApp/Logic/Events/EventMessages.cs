@@ -49,10 +49,6 @@ public sealed class EventMessages(TextCatalog texts)
         return Make("backup_target_failed", texts, "backup_target_failed", string.Join("; ", lines), "/backup", "backup_target_failed");
     }
 
-    /// <summary>The message that a machine backup was not made because the disk of the backup folder had no room for it (decision 188, addendum).</summary>
-    public HubMessage BackupNoRoom(string set) =>
-        Make("backup_no_room", texts, "backup_no_room", Plain(set, 63), "/backup", "backup_no_room");
-
     /// <summary>The message that the test restore of the machine backup failed: the stack it tried.</summary>
     public HubMessage BackupTestFailed(string stack) =>
         Make("backup_test_failed", texts, "backup_test_failed", Plain(stack, 63), "/backup", "backup_test_failed");

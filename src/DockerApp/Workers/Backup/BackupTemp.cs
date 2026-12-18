@@ -3,7 +3,7 @@ using DockerApp.Copies;
 namespace DockerApp.Backup;
 
 /// <summary>
-/// The private temp folder of the machine backup (<c>&lt;backup folder&gt;/.machine-tmp</c>), where plain content lives until it is encrypted. A kill or a crash can leave a folder there, so <see cref="Sweep"/> removes everything in it
+/// The private temp folder of the machine backup (<c>&lt;backup folder&gt;/.machine-tmp</c>), where the test restore (and, before decision 188 addendum 8, the run) keeps plain content for a moment. The run no longer writes there. A kill or a crash can leave a folder there, so <see cref="Sweep"/> removes everything in it
 /// except the folders of work that is really going in THIS process (<see cref="Begin"/>): at the start of the app, at the start of every run and of every test restore.
 /// </summary>
 public sealed class BackupTemp(VolumeCopies copies, ILogger<BackupTemp> log)
