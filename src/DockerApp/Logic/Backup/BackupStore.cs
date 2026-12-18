@@ -94,6 +94,10 @@ public sealed class BackupStore(NpgsqlDataSource db, SecretBox secrets)
     public async Task<DateTimeOffset?> LastStartSinceAsync(string kind, DateTimeOffset since, CancellationToken ct) =>
         (await db.QueryAsync("select max(started_at) from backup_runs where kind = $1 and started_at >= $2", r => r.IsDBNull(0) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(0), ct, kind, since)).FirstOrDefault();
 
+    /// <summary>The error code of the newest run of the given kind that started at or after <paramref name="since"/> (null when it has none, is still going or ended ok).</summary>
+    public async Task<string?> LastErrorSinceAsync(string kind, DateTimeOffset since, CancellationToken ct) =>
+        (await db.QueryAsync("select error from backup_runs where kind = $1 and started_at >= $2 order by started_at desc limit 1", r => r.IsDBNull(0) ? null : r.GetString(0), ct, kind, since)).FirstOrDefault();
+
     // ---- tests
 
     public async Task InsertTestAsync(TestRow t, CancellationToken ct) =>

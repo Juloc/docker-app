@@ -5,7 +5,7 @@ namespace DockerApp.Backup;
 
 /// <summary>
 /// The clock of the machine backup (decision 188): the daily set at <c>DOCKER_BACKUP_AT</c> (default 03:30, in the installation's time zone) and the test restore once a week. A look is <see cref="TickAsync"/>, which the tests call with a clock of their own.
-/// A daily set that was due while the app was down is made up when the app is back within <see cref="BackupRules.CatchUp"/>; never twice for one due moment. Only a run that ended ok counts: a failed one is tried again, at most every <see cref="BackupRules.RetryEvery"/> inside that window.
+/// A daily set that was due while the app was down is made up when the app is back within <see cref="BackupRules.CatchUp"/>; never twice for one due moment. Only a run that ended ok counts: a failed one is tried again, at most every <see cref="BackupRules.RetryEvery"/> inside that window, except one that ended with <c>backup_space</c> (<see cref="BackupRules.RetryHelps"/>: room does not come back within the hour; a person can still press "Back up now"). A retry does not wake the NAS that refused the earlier try (<see cref="BackupRules.SkipNas"/>).
 /// </summary>
 public sealed class BackupClock(BackupDesk desk, BackupTestDesk tests, BackupStore store, BackupTemp temp, JobRuns runs, Zones zones, IConfiguration configuration, TimeProvider time)
 {
@@ -30,7 +30,7 @@ public sealed class BackupClock(BackupDesk desk, BackupTestDesk tests, BackupSto
         var now = time.GetUtcNow();
         var due = BackupRules.LastDue(now, zones.Default, At);
         if (now - due < BackupRules.CatchUp && !await store.AnyGoodSinceAsync(BackupRules.KindDaily, due, ct)
-            && (await store.LastStartSinceAsync(BackupRules.KindDaily, due, ct)) is var tried && (tried is null || now - tried.Value >= BackupRules.RetryEvery)
+            && (await store.LastStartSinceAsync(BackupRules.KindDaily, due, ct)) is var tried && (tried is null || now - tried.Value >= BackupRules.RetryEvery && BackupRules.RetryHelps(await store.LastErrorSinceAsync(BackupRules.KindDaily, due, ct)))
             && desk.TryStart(BackupRules.KindDaily, BackupDesk.Scheduled, out _)) did.Add("daily");
         if (!desk.Busy && await store.LastGoodAsync(ct) is not null && (await store.TestsAsync(1, ct)).FirstOrDefault() is var last && (last is null || now - last.RunAt >= TestEvery) && await tests.RunAsync(ct) is not null) did.Add("test");
         return did;

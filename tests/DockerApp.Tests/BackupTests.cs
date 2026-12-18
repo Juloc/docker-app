@@ -588,6 +588,59 @@ public class BackupTests
     }
 
     [Fact]
+    public async Task A_daily_run_that_ended_with_backup_space_is_not_retried_but_a_dump_failure_still_is()
+    {
+        await using var rig = await StartAsync();
+        var db = rig.Get<Npgsql.NpgsqlDataSource>();
+        var zones = rig.Get<Zones>();
+        var due = BackupRules.LastDue(DateTimeOffset.UtcNow, zones.Default, rig.Get<BackupClock>().At);
+        var time = new FixedTime(due.AddMinutes(70));
+        var clock = new BackupClock(rig.Desk, rig.Get<BackupTestDesk>(), rig.Get<BackupStore>(), rig.Get<BackupTemp>(), rig.Get<JobRuns>(), zones, rig.Get<IConfiguration>(), time);
+        await db.ExecAsync("insert into backup_runs (id, set_name, kind, started_at, state, error) values ($1, 'set-20200101-000000-daily', 'daily', $2, 'failed', 'backup_space')", default, Ids.New(), due.AddMinutes(5));
+        Assert.DoesNotContain("daily", await clock.TickAsync(default));                        // 65 minutes since a try with no room: not tried again
+        time.Now = due.AddMinutes(200);
+        Assert.DoesNotContain("daily", await clock.TickAsync(default));                        // nor later in the window
+        await db.ExecAsync("update backup_runs set error = 'dump_failed'", default);
+        time.Now = due.AddMinutes(70);
+        Assert.Contains("daily", await clock.TickAsync(default));                              // any other failure keeps the hourly retry
+        await rig.Desk.Idle;
+    }
+
+    [Fact]
+    public void Only_a_retry_after_a_refusal_an_hour_does_not_change_leaves_the_NAS_asleep_and_only_backup_space_stops_the_retry()
+    {
+        Assert.True(BackupRules.SkipNas(true, "nas_quiet_hours"));
+        Assert.True(BackupRules.SkipNas(true, "nas_daily_cap"));
+        Assert.False(BackupRules.SkipNas(false, "nas_quiet_hours"));                           // the first try and a person's run always ask
+        Assert.False(BackupRules.SkipNas(false, "nas_daily_cap"));
+        Assert.False(BackupRules.SkipNas(true, "nas_too_soon"));                               // this one may pass an hour later
+        Assert.False(BackupRules.SkipNas(true, "sftp_unreachable"));
+        Assert.False(BackupRules.SkipNas(true, null));
+        Assert.False(BackupRules.RetryHelps("backup_space"));
+        Assert.True(BackupRules.RetryHelps("dump_failed"));
+        Assert.True(BackupRules.RetryHelps(null));
+    }
+
+    [Theory]
+    [InlineData("daily", true, 0)]       // a retry after a refusal: the NAS is not asked
+    [InlineData("daily", false, 1)]      // the first try of a due moment asks
+    [InlineData("manual", true, 1)]      // a person's run asks
+    public async Task A_retry_does_not_wake_a_NAS_that_refused_the_earlier_try_with_quiet_hours(string kind, bool earlierTry, int wakes)
+    {
+        var (rig, nas, dir) = await StartWithNasAsync();
+        await using var _ = rig;
+        var db = rig.Get<Npgsql.NpgsqlDataSource>();
+        await rig.Kit.ScalarAsync("update backup_targets set last_code = 'nas_quiet_hours' where source = 'nas'");
+        if (earlierTry) await db.ExecAsync("insert into backup_runs (id, set_name, kind, started_at, state, error) values ($1, 'set-20200101-000000-daily', 'daily', $2, 'failed', 'dump_failed')", default, Ids.New(), DateTimeOffset.UtcNow.AddMinutes(-70));
+        var outcome = await rig.Desk.RunAsync(kind);
+        Assert.True(outcome.Ok, outcome.Code);                                                  // the other target took the set
+        Assert.Equal(wakes, nas.Count("POST /api/nas/v1/leases"));
+        Assert.Equal(wakes == 0 ? "nas_quiet_hours" : "", await rig.ScalarAsync("select last_code from backup_targets where source = 'nas'"));
+        Assert.Equal(wakes == 0 ? "1" : "0", await rig.ScalarAsync("select targets_bad from backup_runs where state = 'ok'"));
+        Assert.Equal(wakes == 0, !Directory.GetDirectories(dir).Any());
+    }
+
+    [Fact]
     public async Task The_recovery_key_is_removed_by_I_saved_it_only_after_it_was_shown_and_a_damaged_file_leaves_no_output_under_its_name()
     {
         await using var rig = await StartAsync();

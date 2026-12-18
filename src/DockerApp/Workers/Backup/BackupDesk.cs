@@ -165,12 +165,14 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         long job = 0;
         var line = await history.BeginAsync(actor, "backup.run", null, set);
         string step = "dumps", code = "ok";
+        var retry = false;
         Ctx? cx = null;
         string? temp = null;
         var tempName = id.ToString("N");
         using var lease = temps.Begin(tempName);                         // this folder is work in progress: the sweep leaves it alone
         try
         {
+            retry = actor == Scheduled && kind == BackupRules.KindDaily && await store.LastStartSinceAsync(kind, now - BackupRules.CatchUp, CancellationToken.None) is not null;   // the clock tries again only inside the catch-up window of one due moment
             job = await runs.StartAsync(JobKind, "Machine backup " + set, Steps, set, null, CancellationToken.None);
             await store.InsertRunAsync(id, set, kind, now, job, CancellationToken.None);
             var dir = copies.Dir ?? throw new StepFailed("dumps", "no_backup_dir");
@@ -181,7 +183,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             var key = await keys.BackupKeyAsync(ct) ?? throw new StepFailed("dumps", "key");
             await runs.StepAsync(job, "dumps", "running", ct);
             cx = new Ctx(set, kind, now, temp, key, targets) { Job = job };
-            await OpenTargetsAsync(cx, ct);
+            await OpenTargetsAsync(cx, retry, ct);
             await DumpsAndVolumesAsync(cx, ct);
             step = cx.Step = "stacks";
             await runs.StepAsync(job, "stacks", "running", ct);
@@ -254,13 +256,20 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
 
     // ---- targets
 
-    private async Task OpenTargetsAsync(Ctx cx, CancellationToken ct)
+    private async Task OpenTargetsAsync(Ctx cx, bool retry, CancellationToken ct)
     {
         foreach (var row in await store.TargetsAsync(true, ct))
         {
             TargetRun run;
             if (row.IsNas)
             {
+                // a retry does not ask a NAS that refused the earlier try for a reason an hour does not change: the target fails with that code, the NAS stays asleep
+                if (BackupRules.SkipNas(retry, row.LastCode))
+                {
+                    cx.Targets.Add(new TargetRun(new UnavailableTarget(row.Name, row.LastCode!)) { NasRow = row.Id, Failed = true, Code = row.LastCode });
+                    log.LogInformation("The NAS target is not asked again after {Code}", row.LastCode);
+                    continue;
+                }
                 // the NAS sleeps: wake it with a lease first (the lease stays until the run has ended); a NAS that cannot be woken fails this target only
                 try
                 {

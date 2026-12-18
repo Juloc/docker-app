@@ -31,6 +31,12 @@ public static partial class BackupRules
     /// <summary>A failed daily run is tried again at most this often inside the catch-up window.</summary>
     public static readonly TimeSpan RetryEvery = TimeSpan.FromMinutes(60);
 
+    /// <summary>Whether a scheduled daily try is made again after one that ended with <paramref name="lastError"/>: not after <c>backup_space</c> (room does not come back within the hour; a person can press "Back up now"), after any other failure yes.</summary>
+    public static bool RetryHelps(string? lastError) => lastError != "backup_space";
+
+    /// <summary>Whether a run leaves the NAS asleep: only a retry (a scheduled daily try after an earlier try of the same due moment) after the NAS refused with <c>nas_quiet_hours</c> or <c>nas_daily_cap</c>, which an hour later does not change. The first try and a person's run always ask.</summary>
+    public static bool SkipNas(bool retry, string? nasLastCode) => retry && nasLastCode is "nas_quiet_hours" or "nas_daily_cap";
+
     /// <summary>The kinds of files in a set.</summary>
     public const string DbOwn = "db_own", DbShared = "db_shared", DbGlobals = "db_globals", Volume = "volume", Stacks = "stacks";
 

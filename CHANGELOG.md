@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The nightly backup no longer retries every hour when a retry cannot help: a try that ended with no room (`backup_space`) is not repeated for that night, and a retry does not wake a NAS that refused the earlier try because of its hours or its daily limit, so the owner gets one notice, not six (decision 188, addendum 7).
 - The actions of the stacks list and of a stack's page are only in the top bar now ("..." holds them; the stack page has no main action), and the app's own rows of actions and the dead pill styles are gone (decision 191).
 - A backup that ended ok but was not taken by one target (the NAS asleep or not found) now tells the owner in one hub notice that names the target and the reason (decision 188, addendum 6).
 - A NAS fault is named: the NAS app's waker and sign-in codes (`host_not_found`, `unknown_person`, `waker_failed`, `auth_failed`, `two_step` and more) have a plain German and English text instead of "nas_error" (decision 188, addendum 6).
