@@ -641,6 +641,24 @@ public class BackupTests
     }
 
     [Fact]
+    public async Task A_retry_is_not_started_while_the_NAS_refuses_for_its_hours_as_the_set_goes_to_the_NAS_only()
+    {
+        await using var rig = await StartAsync();
+        var db = rig.Get<Npgsql.NpgsqlDataSource>();
+        var zones = rig.Get<Zones>();
+        var due = BackupRules.LastDue(DateTimeOffset.UtcNow, zones.Default, rig.Get<BackupClock>().At);
+        var time = new FixedTime(due.AddMinutes(70));
+        var clock = new BackupClock(rig.Desk, rig.Get<BackupTestDesk>(), rig.Get<BackupStore>(), rig.Get<BackupTemp>(), rig.Get<JobRuns>(), zones, rig.Get<IConfiguration>(), time);
+        Assert.NotNull(await rig.Get<BackupStore>().NasTargetAsync(default));
+        await db.ExecAsync("insert into backup_runs (id, set_name, kind, started_at, state, error) values ($1, 'set-20200101-000000-daily', 'daily', $2, 'failed', 'target_failed')", default, Ids.New(), due.AddMinutes(5));
+        await db.ExecAsync("update backup_targets set last_code = 'nas_quiet_hours' where source = 'nas'", default);
+        Assert.DoesNotContain("daily", await clock.TickAsync(default));                        // the NAS said its hours: no hourly try (and no notice) until the next night
+        await db.ExecAsync("update backup_targets set last_code = 'nas_too_soon' where source = 'nas'", default);
+        Assert.Contains("daily", await clock.TickAsync(default));                              // a refusal that passes within the hour keeps the retry
+        await rig.Desk.Idle;
+    }
+
+    [Fact]
     public void Only_a_retry_after_a_refusal_an_hour_does_not_change_leaves_the_NAS_asleep_and_only_backup_space_stops_the_retry()
     {
         Assert.True(BackupRules.SkipNas(true, "nas_quiet_hours"));
