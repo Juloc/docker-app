@@ -7,7 +7,6 @@ What a set is: a folder `set-<UTC date>-<UTC time>-<daily|manual>` with `manifes
 ## 0. Before you start
 
 - A machine with Docker and the Compose plugin, with a few times the size of the set free.
-- (For the nightly run, not the restore: the room it needs on the backup disk is guessed from the size of the last good set times 1.25 plus the biggest piece; older sets on this machine make way when a file does not fit.)
 - The recovery key. Nobody can open a set without it, not even the owner of the machine.
 - The newest set that has a `manifest.enc`, copied to the new machine, for example to `/srv/restore/set`. If its checks below fail, take the set before it.
 - The image of the docker app (any version at or after the one in the manifest; its name is in the stack `docker-app` of `NNN-stacks-stacks.json`, step 2).

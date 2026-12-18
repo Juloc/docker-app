@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The machine backup writes each encrypted file straight to the remote targets (the NAS) as a stream: no plain and no encrypted copy of a piece is made on this machine, dumps and volume archives are encrypted as they are read, and a volume is read by a throw-away helper with the volume read only, no network, no log and no folder of the backup (decision 188, addendum 8).
+- A folder on this machine takes no set any more: with no remote target a run fails with `no_target`. The room check, `DOCKER_BACKUP_MAX_PERCENT` and `DOCKER_BACKUP_KEEP` are gone, and a run no longer ends with `backup_space`. A set an earlier version left in a folder is removed after a good run only when the NAS holds it with its manifest.
 - The AI app of the hub may call the docker app's tools: the app grants the connect scope `tools` (decision 193); an administrator connects the AI app once, and every call runs as one person with the hub's signed statement.
 - The nightly backup no longer retries every hour when a retry cannot help: a try that ended with no room (`backup_space`) is not repeated for that night, and a retry does not wake a NAS that refused the earlier try because of its hours or its daily limit, so the owner gets one notice, not six (decision 188, addendum 7).
 - The actions of the stacks list and of a stack's page are only in the top bar now ("..." holds them; the stack page has no main action), and the app's own rows of actions and the dead pill styles are gone (decision 191).
