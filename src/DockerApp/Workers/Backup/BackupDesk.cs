@@ -197,7 +197,11 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         var ok = code == "ok";
         // no half set stays on any target: after a failed run every set without its manifest goes; after a good run the half set of a target that was dropped goes once more (the first try, when it was dropped, may not have worked); a set with its manifest is good there and stays
         foreach (var t in targets.Where(t => t.Set is not null && !t.HasManifest && (!ok || t.Failed))) await TryDeleteSetAsync(set, t);
-        foreach (var t in targets) await t.Target.DisposeAsync();
+        foreach (var t in targets)          // a target that stalled may hang on its close too: a minute at most, then the run ends without it
+        {
+            try { await t.Target.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromMinutes(1)); }
+            catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException)) { log.LogWarning("A target could not be closed: {Kind}", e.GetType().Name); }
+        }
         try
         {
             foreach (var t in targets.Where(t => t.NasRow is not null))        // what the page says of the NAS: the code this run ended it with, or nothing
