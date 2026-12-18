@@ -40,6 +40,11 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
     /// <summary>Makes the target of an own row (not the NAS); a test replaces it, as it does for <see cref="NasTargets.Make"/>, to have a second remote target without a server.</summary>
     public Func<TargetRow, string?, IMachineTarget> MakeTarget { get; set; } = MachineTargets.Open;
 
+    /// <summary>How long a target may take no step with the bytes it was given (it is away from its stream, busy with a write, and no byte moved) before it is dropped as <c>target_stalled</c>. A test sets it short.</summary>
+    public TimeSpan StallLimit { get; set; } = TimeSpan.FromMinutes(10);
+
+    private static readonly TimeSpan DeleteLimit = TimeSpan.FromMinutes(1);
+
     private readonly SemaphoreSlim _one = new(1, 1);
     private Task? _running;
 
@@ -190,12 +195,8 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
     private async Task<RunOutcome> EndAsync(Guid id, string set, string kind, long job, string step, string code, Ctx? cx, List<TargetRun> targets)
     {
         var ok = code == "ok";
-        if (!ok)
-            foreach (var t in targets.Where(t => t.Set is not null && !t.HasManifest))       // no half set stays on any target; a set with its manifest is good there and stays
-            {
-                try { await t.Target.DeleteSetAsync(set, CancellationToken.None); }
-                catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException)) { log.LogWarning("A set that failed could not be removed from a target: {Kind}", e.GetType().Name); }
-            }
+        // no half set stays on any target: after a failed run every set without its manifest goes; after a good run the half set of a target that was dropped goes once more (the first try, when it was dropped, may not have worked); a set with its manifest is good there and stays
+        foreach (var t in targets.Where(t => t.Set is not null && !t.HasManifest && (!ok || t.Failed))) await TryDeleteSetAsync(set, t);
         foreach (var t in targets) await t.Target.DisposeAsync();
         try
         {
@@ -277,32 +278,67 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
     }
 
     /// <summary>A target that fails is dropped from this set (its half is removed at the end of the run); the set goes on while one is left.</summary>
-    private void Drop(Ctx cx, TargetRun t, string code)
+    private void Drop(TargetRun t, string code)
     {
         t.Failed = true;
         t.Code = code;
         log.LogWarning("A target could not take a file: {Code}", code);
     }
 
-    /// <summary>
-    /// Puts one file on one target from <paramref name="open"/>: the target reads the stream to its end. A nas target stops writing when its lease has ended under the job. A fault of the target (a fixed code) drops it and removes its half set;
-    /// <paramref name="aborted"/> says the stream broke on the source's side, and then the target is not to blame.
-    /// </summary>
-    private async Task PutOneAsync(Ctx cx, TargetRun t, string name, Func<Stream> open, Func<bool>? aborted, CancellationToken ct)
+    /// <summary>Removes the half set of a target, best effort and not longer than a minute (a target that stalled may not answer this either).</summary>
+    private async Task TryDeleteSetAsync(string set, TargetRun t)
     {
         try
         {
-            await using var stream = open();
+            var delete = t.Target.DeleteSetAsync(set, CancellationToken.None);
+            if (await Task.WhenAny(delete, Task.Delay(DeleteLimit)) == delete) await delete;
+            else _ = delete.ContinueWith(d => _ = d.Exception, TaskContinuationOptions.OnlyOnFaulted);
+        }
+        catch (Exception d) when (d is not (OutOfMemoryException or StackOverflowException)) { log.LogWarning("The half set of a target could not be removed: {Kind}", d.GetType().Name); }
+    }
+
+    /// <summary>
+    /// Puts one file on one target from <paramref name="open"/>: the target reads the stream to its end. A nas target stops writing when its lease has ended under the job. Any fault of the target drops it and removes its half set: a fixed code of its own
+    /// (<see cref="BackupTargetException"/>), <c>target_stalled</c> when it was away from its stream for <see cref="StallLimit"/> without a byte moving, or <c>write_failed</c> for any other error. Only a stop of the run goes on. <paramref name="aborted"/> says the
+    /// stream broke on the source's side, and then the target is not to blame.
+    /// </summary>
+    private async Task PutOneAsync(Ctx cx, TargetRun t, string name, Func<Stream> open, Func<bool>? aborted, CancellationToken ct)
+    {
+        string? code = null;
+        try
+        {
+            await using var stream = new WatchedReadStream(open());
             using var guard = CancellationTokenSource.CreateLinkedTokenSource(ct, t.Lease?.Lost ?? CancellationToken.None);
-            try { await t.Set!.PutAsync(name, stream, guard.Token); }
+            using var finished = new CancellationTokenSource();
+            var stalled = new TaskCompletionSource();
+            var interval = TimeSpan.FromMilliseconds(Math.Clamp(StallLimit.TotalMilliseconds / 4, 10, 5000));
+            _ = Task.Run(async () =>
+            {
+                try { while (true) { await Task.Delay(interval, finished.Token); if (stream.WorkIdle > StallLimit) { stalled.TrySetResult(); return; } } }
+                catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { }
+            }, CancellationToken.None);
+            var put = t.Set!.PutAsync(name, stream, guard.Token);
+            try
+            {
+                if (await Task.WhenAny(put, stalled.Task) != put)
+                {
+                    guard.Cancel();                                       // the target may not even look at this: its put is let go and its fault, if any, is not looked at
+                    _ = put.ContinueWith(d => _ = d.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                    throw new BackupTargetException("target_stalled", "The target took no step for too long.");
+                }
+                await put;
+            }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested && t.Lease is { LostCode: { } lost }) { throw NasDoor.Fail(lost); }
+            finally { finished.Cancel(); }
             if (name == BackupRules.ManifestFileName) t.HasManifest = true;
         }
-        catch (BackupTargetException e) when (aborted?.Invoke() != true)
+        catch (Exception e) when (aborted?.Invoke() != true && e is not (OutOfMemoryException or StackOverflowException) && !(e is OperationCanceledException && ct.IsCancellationRequested))
         {
-            Drop(cx, t, e.Code);
-            try { await t.Target.DeleteSetAsync(cx.Set, CancellationToken.None); } catch (Exception d) when (d is BackupTargetException or IOException) { }
+            code = e is BackupTargetException b ? b.Code : "write_failed";
         }
+        if (code is null) return;
+        Drop(t, code);
+        await TryDeleteSetAsync(cx.Set, t);
     }
 
     /// <summary>Puts a small file that is in memory (the wrapped key, the encrypted manifest) on every target that is still good, one after the other.</summary>
@@ -335,7 +371,12 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             {
                 try { await PutOneAsync(cx, target, name, () => sink.Pipe.Reader.AsStream(leaveOpen: true), () => sink.Aborted, ct); }
                 catch when (sink.Aborted) { }                                  // the stream broke on the source's side: that fault is the one that goes on
-                finally { sink.Dead = true; await sink.Pipe.Reader.CompleteAsync(); }
+                finally
+                {
+                    sink.Dead = true;
+                    sink.Pipe.Writer.CancelPendingFlush();                       // a write that waits for this target's room is let go
+                    try { await sink.Pipe.Reader.CompleteAsync(); } catch (InvalidOperationException) { }       // a put that was let go may still hold a read
+                }
             }, CancellationToken.None);
         }
         var plain = new HashingReadStream(source);
@@ -549,8 +590,16 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         }
     }
 
+    /// <summary>The NAS holds the set with its manifest and every file of the local set (by name) with the same size: nothing of the local set is lost when it goes.</summary>
+    private static async Task<bool> NasHoldsAsync(IMachineTarget nasTarget, IMachineTarget local, string name, CancellationToken ct)
+    {
+        var there = (await (await nasTarget.SetAsync(name, false, ct)).ListAsync(ct)).ToDictionary(f => f.Name, f => f.Bytes, StringComparer.Ordinal);
+        if (!there.ContainsKey(BackupRules.ManifestFileName)) return false;
+        return (await (await local.SetAsync(name, false, ct)).ListAsync(ct)).All(f => there.TryGetValue(f.Name, out var size) && size == f.Bytes);
+    }
+
     /// <summary>
-    /// After a good run: a set that an earlier version left in an enabled folder on this machine is removed, but only when the NAS target of THIS run holds a set of the same name with its manifest (<see cref="BackupRules.ManifestFileName"/>). A local set the NAS does not hold stays,
+    /// After a good run: a set that an earlier version left in an enabled folder on this machine is removed, but only when the NAS target of THIS run holds a set of the same name with its manifest (<see cref="BackupRules.ManifestFileName"/>) and every file of the local set with the same size. A local set the NAS does not hold stays,
     /// and nothing is removed when the NAS did not take part in this run. Only the number is logged, never a name or a path. A fault here never makes the good set a bad one.
     /// </summary>
     private async Task LocalLeftoversAsync(Ctx cx, CancellationToken ct)
@@ -567,7 +616,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
                     await using var local = MachineTargets.Open(row);
                     foreach (var name in await local.ListSetsAsync(ct))
                     {
-                        if (!held.Contains(name) || !(await (await holder.Target.SetAsync(name, false, ct)).ListAsync(ct)).Any(f => f.Name == BackupRules.ManifestFileName)) continue;
+                        if (!held.Contains(name) || !await NasHoldsAsync(holder.Target, local, name, ct)) continue;
                         await local.DeleteSetAsync(name, ct);
                         removed++;
                     }

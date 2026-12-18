@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Text;
+using DockerApp.Backup;
 
 namespace DockerApp.Docker;
 
@@ -70,6 +71,9 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
 
     public static readonly TimeSpan ExecLimit = TimeSpan.FromMinutes(30);
 
+    /// <summary>The last stop of a streamed call (<see cref="ExecToStreamAsync"/>, <see cref="RunHelperToStreamAsync"/>): the call as a whole, however slow the targets are. Its own <c>limit</c> is a no-progress limit.</summary>
+    public static readonly TimeSpan StreamTotalLimit = TimeSpan.FromHours(6);
+
     /// <summary>
     /// <c>docker exec &lt;container&gt; &lt;command...&gt;</c> with what the program writes streamed into a file (mode 0600 from the first byte), for a dump made INSIDE the database's own container (decision 187). The command is an argument list the app
     /// writes (a script of ours and names that passed their patterns); the container's own environment gives the program its user and password, so nothing secret passes through here. A failed call leaves no file. The answer's tail holds the program's error lines.
@@ -79,7 +83,8 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
 
     /// <summary>
     /// The same, but what the program writes is handed to <paramref name="consume"/> as a stream that it reads to its end, and never reaches a file here (the machine backup, decision 188: the dump is encrypted and sent on as it is read). The checks, the limit and the
-    /// user are those of <see cref="ExecToFileAsync"/>. The answer comes after the stream has ended: <see cref="ComposeResult.Ok"/> is false when the exit code is not 0, whatever the consumer read, so the caller decides only then whether what it got was a good file.
+    /// user are those of <see cref="ExecToFileAsync"/>, except that <paramref name="limit"/> is a NO-PROGRESS limit: the program is stopped (<c>timeout</c>) when it gave no byte for that long while the consumer was waiting for one; the time the consumer
+    /// needs (the encryption and the upload) never counts, and one total limit of <see cref="StreamTotalLimit"/> is the last stop. The answer comes after the stream has ended: <see cref="ComposeResult.Ok"/> is false when the exit code is not 0, whatever the consumer read, so the caller decides only then whether what it got was a good file.
     /// A fault of the consumer kills the program and goes on to the caller; a stop or the time limit cancels the token the consumer is given.
     /// </summary>
     public Task<ComposeResult> ExecToStreamAsync(string container, IReadOnlyList<string> command, Func<Stream, CancellationToken, Task> consume, TimeSpan limit, CancellationToken ct, string? user = null)
@@ -172,7 +177,19 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
             using (process)
             {
                 using var timer = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timer.CancelAfter(limit);
+                using var finished = new CancellationTokenSource();
+                // a stream for a consumer has a limit of no progress (the process is silent while the consumer waits for it) and one total limit; every other call has its total limit
+                var watched = consume is null ? null : new WatchedReadStream(process.StandardOutput.BaseStream);
+                timer.CancelAfter(watched is null ? limit : StreamTotalLimit);
+                if (watched is not null)
+                {
+                    var interval = TimeSpan.FromMilliseconds(Math.Clamp(limit.TotalMilliseconds / 4, 10, 5000));
+                    _ = Task.Run(async () =>
+                    {
+                        try { while (true) { await Task.Delay(interval, finished.Token); if (watched.SourceIdle > limit) { timer.Cancel(); return; } } }
+                        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { }
+                    }, CancellationToken.None);
+                }
                 var input = Task.Run(async () =>
                 {
                     try
@@ -186,7 +203,7 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
                 {
                     if (consume is not null)
                     {
-                        try { await consume(process.StandardOutput.BaseStream, timer.Token); }
+                        try { await consume(watched!, timer.Token); }
                         catch (Exception e) when (e is not OperationCanceledException)
                         {
                             consumerFault = ExceptionDispatchInfo.Capture(e);
@@ -206,9 +223,11 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
                 {
                     await process.WaitForExitAsync(timer.Token);
                     await Task.WhenAll(input, output, errors);
+                    finished.Cancel();
                 }
                 catch (OperationCanceledException)
                 {
+                    finished.Cancel();
                     try { process.Kill(entireProcessTree: true); } catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
                     try { await Task.WhenAll(input, output, errors); } catch (OperationCanceledException) { }
                     target?.Dispose(); target = null;
@@ -234,6 +253,7 @@ public sealed class ComposeCli(IConfiguration configuration, ILogger<ComposeCli>
             try { process.Kill(entireProcessTree: true); } catch (Exception k) when (k is InvalidOperationException or Win32Exception) { }
             target?.Dispose();
             if (outPath is not null) TryDelete(outPath);
+            if (afterKill is not null) await afterKill();                // the helper container is removed by its name
             return ComposeResult.Failed("failed");
         }
     }

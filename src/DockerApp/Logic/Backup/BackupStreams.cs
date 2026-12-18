@@ -51,6 +51,56 @@ internal sealed class HashingReadStream(Stream inner) : Stream
     }
 }
 
+/// <summary>
+/// A read-only wrapper that watches the progress of whoever reads it. <see cref="SourceIdle"/> is how long a read has been waiting for a byte (the process or the pipe that is read is silent); <see cref="WorkIdle"/> is how long the reader has been away from the
+/// stream since its last read ended (the target or the consumer is busy with the bytes it got and does not come back). The two never run together, so a slow source and a stalled consumer are told apart.
+/// </summary>
+internal sealed class WatchedReadStream(Stream inner) : Stream
+{
+    private long _readStarted, _readEnded = Environment.TickCount64;
+    private volatile bool _inRead;
+
+    private static TimeSpan Since(long tick) => TimeSpan.FromMilliseconds(Math.Max(0, Environment.TickCount64 - tick));
+
+    public TimeSpan SourceIdle => _inRead ? Since(Interlocked.Read(ref _readStarted)) : TimeSpan.Zero;
+
+    public TimeSpan WorkIdle => _inRead ? TimeSpan.Zero : Since(Interlocked.Read(ref _readEnded));
+
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+    public override void Flush() { }
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    private void Begin() { Interlocked.Exchange(ref _readStarted, Environment.TickCount64); _inRead = true; }
+
+    private void End() { Interlocked.Exchange(ref _readEnded, Environment.TickCount64); _inRead = false; }
+
+    public override int Read(byte[] buffer, int offset, int count)
+    {
+        Begin();
+        try { return inner.Read(buffer, offset, count); }
+        finally { End(); }
+    }
+
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+    {
+        Begin();
+        try { return await inner.ReadAsync(buffer, ct); }
+        finally { End(); }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) inner.Dispose();
+        base.Dispose(disposing);
+    }
+}
+
 /// <summary>The end of one target in the fan-out: a bounded pipe (a few records in memory, nothing on a disk) that the target's put reads, and the flags the two sides share.</summary>
 internal sealed class StreamSink
 {
@@ -99,7 +149,7 @@ internal sealed class FanOutStream(IReadOnlyList<StreamSink> sinks) : Stream
         {
             if (sink.Dead) continue;
             var result = await sink.Pipe.Writer.WriteAsync(buffer, ct);
-            if (result.IsCompleted) sink.Dead = true; else taken = true;
+            if (result.IsCompleted || result.IsCanceled && sink.Dead) sink.Dead = true; else taken = true;      // a cancelled flush is the end of a target that stalled: it is dropped
         }
         Written += buffer.Length;
         if (!taken) throw new NoTargetLeft();

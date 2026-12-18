@@ -812,19 +812,19 @@ public class BackupTests
     }
 
     /// <summary>A remote target whose set breaks in the n-th put after it has read the first bytes of the stream (a connection that drops).</summary>
-    private sealed class BreakingTarget(string root, int breakAt) : IMachineTarget
+    private sealed class BreakingTarget(string root, int breakAt, Func<Exception>? fault = null, bool stall = false) : IMachineTarget
     {
         private readonly FolderMachineTarget _inner = new("Second", root);
         public string Name => "Second";
         public Task OpenAsync(CancellationToken ct) => _inner.OpenAsync(ct);
         public Task<IReadOnlyList<string>> ListSetsAsync(CancellationToken ct) => _inner.ListSetsAsync(ct);
-        public async Task<IBackupTarget> SetAsync(string set, bool create, CancellationToken ct) => new BreakingSet(await _inner.SetAsync(set, create, ct), breakAt);
+        public async Task<IBackupTarget> SetAsync(string set, bool create, CancellationToken ct) => new BreakingSet(await _inner.SetAsync(set, create, ct), breakAt, fault, stall);
         public Task DeleteSetAsync(string set, CancellationToken ct) => _inner.DeleteSetAsync(set, ct);
         public Task<long?> FreeBytesAsync(CancellationToken ct) => _inner.FreeBytesAsync(ct);
         public ValueTask DisposeAsync() => _inner.DisposeAsync();
     }
 
-    private sealed class BreakingSet(IBackupTarget inner, int breakAt) : IBackupTarget
+    private sealed class BreakingSet(IBackupTarget inner, int breakAt, Func<Exception>? fault, bool stall) : IBackupTarget
     {
         private int _puts;
         public string Description => inner.Description;
@@ -839,8 +839,64 @@ public class BackupTests
         {
             if (++_puts < breakAt) { await inner.PutAsync(name, content, ct); return; }
             await content.ReadExactlyAsync(new byte[16], ct);
-            throw new BackupTargetException("sftp_unreachable", "The connection broke.");
+            if (stall) await new TaskCompletionSource().Task;                                  // a connection that hangs: it does not even look at the token
+            throw fault?.Invoke() ?? new BackupTargetException("sftp_unreachable", "The connection broke.");
         }
+    }
+
+    [Theory]
+    [InlineData(2)]       // a streamed file
+    [InlineData(5)]       // the manifest, a small file from memory
+    public async Task A_target_that_takes_no_step_for_too_long_is_dropped_and_the_run_does_not_hang(int stallAt)
+    {
+        await using var rig = await StartAsync();
+        await AddSecondAsync(rig, dir => new BreakingTarget(dir, stallAt, stall: true));
+        rig.Desk.StallLimit = TimeSpan.FromMilliseconds(400);
+        var outcome = await rig.Desk.RunAsync("manual").WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+        Assert.True(outcome.Ok, outcome.Code + " " + outcome.Step);
+        Assert.Equal("1", await rig.ScalarAsync("select targets_ok from backup_runs"));
+        Assert.Equal("1", await rig.ScalarAsync("select targets_bad from backup_runs"));
+        Assert.True(File.Exists(Path.Combine(rig.SetDir(outcome.Set!), "manifest.enc")));
+        Assert.Empty(Directory.GetDirectories(rig.Second!));
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_target_failed'"));
+        Assert.Contains("keinen Schritt", await rig.ScalarAsync("select body from hub_messages where kind = 'backup_target_failed'"));
+    }
+
+    [Theory]
+    [InlineData("io")]
+    [InlineData("ssh")]
+    [InlineData("disposed")]
+    public async Task A_target_that_throws_any_other_error_is_dropped_like_one_with_a_code_and_the_other_gets_the_file(string kind)
+    {
+        await using var rig = await StartAsync();
+        Func<Exception> fault = kind switch { "io" => () => new IOException("made up"), "ssh" => () => new InvalidOperationException("made up"), _ => () => new ObjectDisposedException("made up") };
+        await AddSecondAsync(rig, dir => new BreakingTarget(dir, 2, fault));
+        var outcome = await rig.Desk.RunAsync("manual").WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+        Assert.True(outcome.Ok, outcome.Code + " " + outcome.Step);
+        Assert.Equal("1", await rig.ScalarAsync("select targets_ok from backup_runs"));
+        Assert.Equal("1", await rig.ScalarAsync("select targets_bad from backup_runs"));
+        Assert.Equal(outcome.Set, Assert.Single(rig.Sets()));
+        Assert.Empty(Directory.GetDirectories(rig.Second!));
+        Assert.Contains("nicht annehmen", await rig.ScalarAsync("select body from hub_messages where kind = 'backup_target_failed'"));
+        var manifest = BackupRules.ReadManifest(await DecryptAsync(rig, outcome.Set!, "manifest.enc"))!;
+        foreach (var f in manifest.Files) Assert.Equal(f.Sha256, Sha(await DecryptAsync(rig, outcome.Set!, f.File)));
+    }
+
+    [Fact]
+    public async Task A_local_set_is_removed_only_when_every_one_of_its_files_is_on_the_NAS_with_the_same_size()
+    {
+        await using var rig = await StartAsync();
+        var sets = RecentSets(8, 7, 6);
+        string same = sets[0], extra = sets[1], other = sets[2];
+        void Put(string root, string set, string file, string text) { Directory.CreateDirectory(Path.Combine(root, set)); File.WriteAllText(Path.Combine(root, set, file), text); }
+        foreach (var name in sets) { Put(rig.Target, name, "manifest.enc", "m"); Put(rig.Target, name, "001-db.enc", "12345"); Put(rig.Local, name, "manifest.enc", "m"); }
+        Put(rig.Local, same, "001-db.enc", "12345");                  // all of it is on the NAS
+        Put(rig.Local, extra, "001-db.enc", "12345");
+        Put(rig.Local, extra, "002-only-here.enc", "x");              // a file the NAS lacks
+        Put(rig.Local, other, "001-db.enc", "123456");                // the same name, another size
+        Assert.True((await rig.Desk.RunAsync("daily")).Ok);
+        Assert.Equal(new[] { extra, other }.Order(StringComparer.Ordinal), Directory.GetDirectories(rig.Local).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.True(Directory.Exists(rig.SetDir(same)));
     }
 
     [Fact]

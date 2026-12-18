@@ -67,7 +67,7 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
     /// no log driver and no folder of the backup. The answer's exit code is tar's: 0 is good, 1 is "changed while read" (the caller keeps the piece and marks it), anything else is a failure.
     /// </summary>
     public Task<ComposeResult> StreamAsync(ComposeCli compose, string volume, Func<Stream, CancellationToken, Task> consume, CancellationToken ct) =>
-        compose.RunHelperToStreamAsync(HelperName(), ImageRef, volume, StreamCommand, consume, DockerEngine.HelperLimit, ct);
+        compose.RunHelperToStreamAsync(HelperName(), ImageRef, volume, StreamCommand, consume, ComposeCli.ExecLimit, ct);
 
     private static string Code(EngineReply<int> reply) => reply.Ok ? (reply.Value == 0 ? "ok" : "failed") : reply.Code;
 
