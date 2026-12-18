@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The AI app of the hub may call the docker app's tools: the app grants the connect scope `tools` (decision 193); an administrator connects the AI app once, and every call runs as one person with the hub's signed statement.
 - The actions of the stacks list and of a stack's page are only in the top bar now ("..." holds them; the stack page has no main action), and the app's own rows of actions and the dead pill styles are gone (decision 191).
 - A backup that ended ok but was not taken by one target (the NAS asleep or not found) now tells the owner in one hub notice that names the target and the reason (decision 188, addendum 6).
 - A NAS fault is named: the NAS app's waker and sign-in codes (`host_not_found`, `unknown_person`, `waker_failed`, `auth_failed`, `two_step` and more) have a plain German and English text instead of "nas_error" (decision 188, addendum 6).
