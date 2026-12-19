@@ -870,6 +870,101 @@ public class SourceTests
         foreach (var other in apps.Values.Where(a => !a.TryGetProperty("foreign", out _))) foreach (var f in fields) Assert.False(other.TryGetProperty(f, out _));
     }
 
+    // ---- review fixes: embedded IPv4, the proxy, a corrupt archive entry, request amplification
+
+    [Theory]
+    [InlineData("::c000:201", false)]                       // ::/96, IPv4-compatible
+    [InlineData("::808:808", false)]
+    [InlineData("::ffff:10.0.0.1", false)]                  // mapped: the IPv4 list applies
+    [InlineData("::ffff:127.0.0.1", false)]
+    [InlineData("::ffff:8.8.8.8", true)]
+    [InlineData("64:ff9b::a00:1", false)]                   // NAT64 (10.0.0.1)
+    [InlineData("64:ff9b::808:808", false)]                 // refused whole, public embedded or not
+    [InlineData("64:ff9b:1::1", false)]
+    [InlineData("2002:a00:1::1", false)]                    // 6to4 of 10.0.0.1
+    [InlineData("2002:7f00:1::", false)]                    // of 127.0.0.1
+    [InlineData("2002:c000:1::1", false)]                   // of 192.0.0.1
+    [InlineData("2002:808:808::1", true)]                   // of 8.8.8.8: public
+    [InlineData("2001:0:4136:e378:8000:63bf:3fff:fdd2", false)]   // Teredo
+    [InlineData("2001:db8::1", true)]
+    [InlineData("2606:4700::1111", true)]
+    [InlineData("192.0.0.1", false)]
+    [InlineData("192.0.0.170", false)]
+    [InlineData("192.0.1.1", true)]
+    [InlineData("192.0.2.10", true)]
+    [InlineData("198.18.0.1", false)]
+    [InlineData("198.19.255.254", false)]
+    [InlineData("198.17.255.255", true)]
+    [InlineData("198.20.0.1", true)]
+    public void Embedded_private_IPv4_in_IPv6_and_the_reserved_IPv4_ranges_are_refused(string ip, bool allowed) => Assert.Equal(allowed, SourceAddresses.Allowed(System.Net.IPAddress.Parse(ip)));
+
+    [Fact]
+    public void The_handler_of_the_fetches_uses_no_proxy_and_follows_no_redirect()
+    {
+        var handler = Assert.IsType<SocketsHttpHandler>(SourceAddresses.Handler(new FakeResolver()));
+        Assert.False(handler.UseProxy);
+        Assert.False(handler.AllowAutoRedirect);
+        Assert.False(handler.UseCookies);
+        Assert.Null(handler.Proxy);
+    }
+
+    private static byte[] Patched(byte[] zip, string name, Action<byte[], int, int> patch)
+    {
+        // finds the local header (PK 03 04) and the central entry (PK 01 02) of a name and lets the test change them
+        var copy = (byte[])zip.Clone();
+        var key = Encoding.ASCII.GetBytes(name);
+        for (var i = 0; i + 46 + key.Length < copy.Length; i++)
+        {
+            if (copy[i] == 0x50 && copy[i + 1] == 0x4B && copy[i + 2] == 0x01 && copy[i + 3] == 0x02 && copy.AsSpan(i + 46, key.Length).SequenceEqual(key)) patch(copy, i, -1);
+            if (copy[i] == 0x50 && copy[i + 1] == 0x4B && copy[i + 2] == 0x03 && copy[i + 3] == 0x04 && copy.AsSpan(i + 30, key.Length).SequenceEqual(key)) patch(copy, i, 1);
+        }
+        return copy;
+    }
+
+    [Fact]
+    public async Task A_corrupt_image_entry_of_the_archive_is_one_refused_image_and_the_fetch_goes_on()
+    {
+        await using var r = await Rig.StartAsync();
+        var text = ImageEntry("notes", "  icon: icon.png\n  screenshots:\n    - src: bad.png\n    - src: good.png\n");
+        var big = new byte[5000]; Png().CopyTo(big, 0);
+        var zip = FakeForge.MakeZipBytes(("notes.yml", Encoding.UTF8.GetBytes(text)), ("icon.png", big), ("bad.png", big), ("good.png", Png()));
+        zip = Patched(zip, "icon.png", (b, at, kind) => { if (kind < 0) { b[at + 10] = 99; b[at + 11] = 0; } else { b[at + 8] = 99; b[at + 9] = 0; } });        // a method nobody reads
+        zip = Patched(zip, "bad.png", (b, at, kind) => { if (kind > 0) b[at + 30 + 7 + (b[at + 28] | b[at + 29] << 8)] = 0x07; });                                // a deflate block type that does not exist
+        r.Forge.Routes["https://git.example.com/t/bad/archive/main.zip"] = () => FakeForge.Ok(zip);
+        var added = await r.Desk.AddAsync(r.Person, new SourceInput("Bad", "https://git.example.com/t/bad", null, null, null), Ct);
+        Assert.True(added.Ok, added.Error?.Code);
+        Assert.Equal(("ok", 1, 1), (added.Value.State, added.Value.Entries, added.Value.Listed));
+        Assert.Equal([("shot", 0)], (await AssetsOfAsync(r)).Select(a => (a.Kind, a.Index)).ToArray());              // the good one is kept
+        var note = (await r.ListAsync()).Entries.Single().Error!;
+        Assert.Contains("icon refused (not_an_image)", note);
+        Assert.Contains("screenshot 1 refused (not_an_image)", note);
+    }
+
+    [Fact]
+    public async Task One_fetch_asks_for_at_most_40_images_and_only_for_entries_that_are_listed()
+    {
+        await using var r = await Rig.StartAsync();
+        var files = Enumerable.Range(0, 45).Select(i => ($"e{i:00}.yml", Encoding.UTF8.GetBytes(ImageEntry($"e{i:00}", $"  icon: https://img.example.com/{i:00}.png\n")))).ToList();
+        foreach (var f in files) r.Forge.Routes["https://img.example.com/" + f.Item1[1..3] + ".png"] = () => FakeForge.Ok(Png());
+        r.Forge.ZipBytes("https://git.example.com/t/many/archive/main.zip", [.. files]);
+        var added = await r.Desk.AddAsync(r.Person, new SourceInput("Many", "https://git.example.com/t/many", null, null, null), Ct);
+        Assert.Equal(("ok", 45, 45), (added.Value.State, added.Value.Entries, added.Value.Listed));
+        Assert.Equal(40, r.Forge.Requests.Count(q => q.Url.StartsWith("https://img.example.com/", StringComparison.Ordinal)));
+        Assert.Equal(40L, await r.Kit.ScalarAsync("select count(*) from app_source_assets"));
+        var entries = (await r.ListAsync()).Entries;
+        Assert.Equal(5, entries.Count(e => e.Error is not null && e.Error.Contains("icon refused (image_limit)", StringComparison.Ordinal)));
+        Assert.All(entries, e => Assert.Equal("ok", e.State));                                                                       // still listed
+
+        // a second source, added later, with ids the first has: those entries are not listed and nothing is asked for their images
+        r.Forge.Routes["https://img.example.com/second.png"] = () => FakeForge.Ok(Png());
+        r.Forge.Zip("https://git.example.com/t/two/archive/main.zip", ("a.yml", ImageEntry("e00", "  icon: https://img.example.com/second.png\n")), ("b.yml", ImageEntry("fresh", "  icon: https://img.example.com/second.png\n")),
+            ("c.yml", ImageEntry("fresh", "  icon: https://img.example.com/third.png\n")));
+        r.Forge.Routes["https://img.example.com/third.png"] = () => FakeForge.Ok(Png());
+        Assert.True((await r.Desk.AddAsync(r.Person, new SourceInput("Two", "https://git.example.com/t/two", null, null, null), Ct)).Ok);
+        Assert.Equal(1, r.Forge.Requests.Count(q => q.Url.EndsWith("/second.png", StringComparison.Ordinal)));                   // b.yml's only; e00 lost to the first source
+        Assert.DoesNotContain(r.Forge.Requests, q => q.Url.EndsWith("/third.png", StringComparison.Ordinal));                    // the second "fresh" lost to the first file
+    }
+
     [Fact]
     public async Task A_file_that_needs_exceptions_is_listed_with_that_word_and_one_the_check_refuses_is_an_error()
     {

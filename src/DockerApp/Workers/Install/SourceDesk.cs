@@ -82,8 +82,12 @@ public sealed class SourceDesk(SourceStore store, SourceFetcher fetcher, ISource
         try
         {
             SourceAccess source;
+            HashSet<string> taken;
             await using (var tx = await SqlTx.BeginAsync(db, ct))
+            {
                 source = await store.AccessAsync(tx, id, ct) ?? default!;
+                taken = await store.IdsOfEarlierSourcesAsync(tx, id, ct);
+            }
             if (source is null) return Error.NotFound();
             var got = await fetcher.FetchAsync(source.Url, source.Branch, source.Folder, source.Token, ct);
             if (got.Error is { } failed) { await Result(id, "error", "fetch: " + failed, null, ct); return new SourceFetched(id, "error", failed, 0, 0); }
@@ -95,7 +99,7 @@ public sealed class SourceDesk(SourceStore store, SourceFetcher fetcher, ISource
             foreach (var (file, fallback) in SourceFetcher.Entries(got.Files))
             {
                 ct.ThrowIfCancellationRequested();
-                rows.Add(file.Text is null ? Bad(file.Path, null, "file: " + file.Error) : await ReadAsync(file, fallback, own, images, ct));
+                rows.Add(file.Text is null ? Bad(file.Path, null, "file: " + file.Error) : await ReadAsync(file, fallback, own, images, taken, ct));
             }
             rows.RemoveAll(r => r.State == "skip");
             await Result(id, "ok", null, rows, ct);
@@ -104,7 +108,7 @@ public sealed class SourceDesk(SourceStore store, SourceFetcher fetcher, ISource
         finally { _gate.Release(); }
     }
 
-    private async Task<NewEntry> ReadAsync(SourceFile file, string fallback, IReadOnlySet<string> own, SourceFetcher.ImageReader? images, CancellationToken ct)
+    private async Task<NewEntry> ReadAsync(SourceFile file, string fallback, IReadOnlySet<string> own, SourceFetcher.ImageReader? images, ISet<string> taken, CancellationToken ct)
     {
         var read = SourceEntryParser.Read(file.Text!, fallback.Length == 0 ? null : fallback, own);
         if (!read.IsEntry) return file.Path.EndsWith("matos.yml", StringComparison.OrdinalIgnoreCase) ? Bad(file.Path, null, "file: no x-matos block") : new NewEntry(file.Path, null, null, null, null, null, null, null, "", "{}", "skip", null);
@@ -120,7 +124,8 @@ public sealed class SourceDesk(SourceStore store, SourceFetcher fetcher, ISource
             if (refusals.Any(r => r.Needs is null)) return Bad(file.Path, e.Id, "compose: " + string.Join(", ", refusals.Where(r => r.Needs is null).Take(4).Select(r => r.Code)));
             state = "needs_grant"; note = "needs the owner's grant: " + string.Join(", ", refusals.Take(4).Select(r => r.Code));
         }
-        var (assets, imageNote) = await ImagesAsync(file.Path, e, images, ct);
+        // an entry that loses "the first of its id" is not listed, so nothing is asked for its images (ids of earlier sources, and of earlier files of this one, are in <paramref name="taken"/>)
+        var (assets, imageNote) = taken.Add(e.Id) ? await ImagesAsync(file.Path, e, images, ct) : ([], null);
         if (imageNote is not null) note = note is null ? imageNote : note + "; " + imageNote;
         return new NewEntry(file.Path, e.Id, e.Name, e.Tagline, e.Description, e.Category, e.IconUrl, e.Homepage, file.Text!, e.FieldsJson, state, note, assets);
     }

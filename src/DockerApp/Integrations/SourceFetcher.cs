@@ -197,6 +197,8 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
     {
         public static readonly TimeSpan PerImage = TimeSpan.FromSeconds(10), Overall = TimeSpan.FromMinutes(2);
         public const long Budget = 8 * 1024 * 1024;
+        /// <summary>The most images one fetch reads, relative and absolute together (an entry list cannot make this app ask for thousands).</summary>
+        public const int MaxRequests = 40;
 
         private readonly HttpClient _client;
         private readonly ISourceResolver _resolver;
@@ -204,6 +206,7 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
         private readonly IDisposable? _owned;
         private CancellationTokenSource? _all;         // started at the first image: the two minutes are for the images alone
         private long _spent;
+        private int _asked;
 
         private ImageReader(HttpClient client, ISourceResolver resolver, Func<string, CancellationToken, Task<(byte[]?, string?)>> inner, IDisposable? owned)
         { _client = client; _resolver = resolver; _inner = inner; _owned = owned; }
@@ -221,16 +224,21 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
             {
                 if (!files.TryGetValue(prefix + path, out var e)) return Task.FromResult<(byte[]?, string?)>((null, "not_found"));
                 if (e.Length > SourceImages.MaxBytes) return Task.FromResult<(byte[]?, string?)>((null, "too_large"));
-                using var s = e.Open();
-                using var buf = new MemoryStream();
-                var chunk = new byte[16384];
-                int n;
-                while ((n = s.Read(chunk, 0, chunk.Length)) > 0)
+                try
                 {
-                    if (buf.Length + n > SourceImages.MaxBytes) return Task.FromResult<(byte[]?, string?)>((null, "too_large"));
-                    buf.Write(chunk, 0, n);
+                    using var s = e.Open();
+                    using var buf = new MemoryStream();
+                    var chunk = new byte[16384];
+                    int n;
+                    while ((n = s.Read(chunk, 0, chunk.Length)) > 0)
+                    {
+                        if (buf.Length + n > SourceImages.MaxBytes) return Task.FromResult<(byte[]?, string?)>((null, "too_large"));
+                        buf.Write(chunk, 0, n);
+                    }
+                    return Task.FromResult<(byte[]?, string?)>((buf.ToArray(), null));
                 }
-                return Task.FromResult<(byte[]?, string?)>((buf.ToArray(), null));
+                // a broken stream or a method the reader does not know is one refused image, never the end of the fetch
+                catch (Exception x) when (x is InvalidDataException or IOException or NotSupportedException) { return Task.FromResult<(byte[]?, string?)>((null, "not_an_image")); }
             }, zip);
         }
 
@@ -240,6 +248,8 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
             _all ??= new CancellationTokenSource(Overall);
             if (_all.IsCancellationRequested) return (null, "timeout");
             if (Interlocked.Read(ref _spent) >= Budget) return (null, "over_budget");
+            if (_asked >= MaxRequests) return (null, "image_limit");
+            _asked++;
             using var one = CancellationTokenSource.CreateLinkedTokenSource(ct, _all.Token);
             one.CancelAfter(PerImage);
             try
@@ -261,6 +271,7 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return (null, "timeout"); }
             catch (HttpRequestException e) when (e.InnerException is AddressNotAllowedException) { return (null, SourceAddresses.NotAllowed); }
             catch (HttpRequestException) { return (null, "unreachable"); }
+            catch (Exception x) when (x is InvalidDataException or IOException) { return (null, "not_an_image"); }
         }
 
         public void Dispose() { _all?.Dispose(); _client.Dispose(); _owned?.Dispose(); }

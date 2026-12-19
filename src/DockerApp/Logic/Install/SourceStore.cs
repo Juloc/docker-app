@@ -84,6 +84,13 @@ public sealed class SourceStore(SecretBox secrets)
         return row.Name is null ? null : new SourceAccess(row.Id, row.Name, row.Url, row.Branch, row.Folder, row.Sealed is null ? null : secrets.Decrypt(row.Sealed, row.Id));
     }
 
+    /// <summary>The app ids that sources added before this one already have (valid entries): an entry of this source with one of them is not listed, so a fetch reads no images for it.</summary>
+    public async ValueTask<HashSet<string>> IdsOfEarlierSourcesAsync(ISqlRead sql, Guid source, CancellationToken ct) =>
+        [.. await sql.QueryAsync("""
+            select e.app_id from app_source_entries e join app_sources s on s.id = e.source_id join app_sources me on me.id = $1
+            where (s.added_at, s.id) < (me.added_at, me.id) and e.state <> 'error' and e.app_id is not null
+            """, r => r.GetString(0), ct, source)];
+
     public async ValueTask<List<Guid>> IdsAsync(ISqlRead sql, CancellationToken ct) => await sql.QueryAsync("select id from app_sources order by added_at, id", r => r.GetGuid(0), ct);
 
     /// <summary>The sources that were never fetched or were fetched before <paramref name="before"/>: what the daily look takes.</summary>
