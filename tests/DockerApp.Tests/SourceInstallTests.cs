@@ -156,6 +156,19 @@ public class SourceInstallTests(SharedServer server)
     private static readonly Dictionary<string, string> Inputs = new() { ["ADMIN_MAIL"] = "admin@example.com" };
 
     [Fact]
+    public async Task The_store_door_proposes_an_address_for_an_entry_of_a_source_and_an_unknown_id_stays_not_found()
+    {
+        await using var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: false));
+        var choice = await rig.Desk.ProposalAsync(App, default);                                          // the store asks this before it installs (decision 195)
+        Assert.True(choice.Ok, choice.Error?.Code);
+        Assert.False(string.IsNullOrEmpty(choice.Value!.Host));
+        Assert.Equal("home", choice.Value.Reach);
+        Assert.False(choice.Value.Protected);
+        Assert.Equal(ErrorKind.NotFound, (await rig.Desk.ProposalAsync("nothing-here", default)).Error!.Kind);
+    }
+
+    [Fact]
     public async Task An_entry_installs_with_its_settings_sealed_its_address_and_a_record_that_says_where_it_came_from()
     {
         await using var rig = await StartAsync();

@@ -124,8 +124,16 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     public async Task<Result<AddressChoice>> ProposalAsync(string app, CancellationToken ct)
     {
         var data = catalog.Read();
-        if (data.State != CatalogState.Ok) return Error.Conflict("catalog_unavailable", "The catalog cannot be read.");
-        if (data.InstallOf(app) is not { } entry) return Error.NotFound();
+        var entry = data.State == CatalogState.Ok ? data.InstallOf(app) : null;
+        if (entry is null)
+        {
+            // an entry of a source an administrator added (decisions 182, 195): its defaults come from the stored entry; one without a page has no address to propose
+            StoredEntry? stored;
+            await using (var look = await SqlTx.BeginAsync(db, ct)) stored = await sources.EntryAsync(look, app, ct);
+            if (stored is null) return data.State != CatalogState.Ok ? Error.Conflict("catalog_unavailable", "The catalog cannot be read.") : Error.NotFound();
+            if (StoreEntryRules.Read(stored.FieldsJson) is not { UiService: not null, UiPort: not null } fields) return Error.Conflict("no_page", "This app has no page, so it gets no address.");
+            entry = Synthetic(app, stored, fields);
+        }
         if (!await caddy.ConnectedAsync(ct)) return Error.Conflict("caddy_not_connected", "Caddy is not connected.");
         var proposal = await caddy.ProposalAsync(app, ct);
         if (!proposal.Ok) return proposal.Error!;

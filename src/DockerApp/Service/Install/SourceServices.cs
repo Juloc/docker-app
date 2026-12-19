@@ -17,7 +17,7 @@ public sealed class ListAppSources(SourceStore store) : Service<None, SourceList
 }
 
 /// <summary>
-/// Adds a source: the https address of a repository, a branch (main), a folder in it (the root), and a token if it is private (sent only to the address's host). It is fetched at once; the answer says how that went. Entries are only listed; installing them is not possible yet.
+/// Adds a source: the https address of a repository, a branch (main), a folder in it (the root), and a token if it is private (sent only to the address's host). It is fetched at once; the answer says how that went. Its entries are listed in the store and installed from there (decisions 182, 184, 195).
 /// </summary>
 [Tool(Main = true)]
 public sealed class AddAppSource(SourceDesk desk) : Service<SourceInput, SourceRow>
