@@ -267,6 +267,141 @@ public class SourceTests
         Assert.Equal("unauthorized", (await Fetcher(forge).FetchAsync("https://git.example.com/t/c", "main", "", "tok-secret-1", Ct)).Error);
     }
 
+    // ---- a github.com source with a folder: one listing, then only the candidate files
+
+    private const string Api = "https://api.github.com/repos/example/apps/contents/catalog?ref=main";
+    private const string Raw = "https://raw.githubusercontent.com/example/apps/main/catalog/";
+    private const string Repo = "https://github.com/example/apps";
+
+    private static string Listing(params (string Name, string Type, long Size, string? Url)[] items) => JsonSerializer.Serialize(items.Select(i => new Dictionary<string, object?>
+        { ["name"] = i.Name, ["type"] = i.Type, ["size"] = i.Size, ["download_url"] = i.Url }));
+
+    private static (string, string, long, string?) FileItem(string name, long size = 10) => (name, "file", size, Raw + name);
+
+    private static void Json(FakeForge forge, string url, string json) => forge.Routes[url] = () => FakeForge.Ok(Encoding.UTF8.GetBytes(json));
+    private static void RawText(FakeForge forge, string url, string text) => forge.Routes[url] = () => FakeForge.Ok(Encoding.UTF8.GetBytes(text));
+
+    [Fact]
+    public async Task A_github_folder_is_listed_once_and_only_its_candidate_files_are_read()
+    {
+        var forge = new FakeForge();
+        Json(forge, Api, Listing(FileItem("one.yml"), FileItem("two.yaml"), FileItem("readme.md"), ("sub", "dir", 0, null), ("empty", "dir", 0, null), ("data.txt", "file", 5, Raw + "data.txt")));
+        RawText(forge, Raw + "one.yml", "x-matos:\n");
+        RawText(forge, Raw + "two.yaml", "services: {}\n");
+        RawText(forge, Raw + "sub/matos.yml", "id: sub\n");                                            // "empty" has no matos.yml: 404, which is fine
+        var got = await Fetcher(forge).FetchAsync(Repo, "main", "catalog", null, Ct);
+        Assert.Null(got.Error);
+        Assert.Equal(["one.yml", "sub/matos.yml", "two.yaml"], got.Files.Select(f => f.Path).ToArray());
+        Assert.Equal("x-matos:\n", got.Files[0].Text);
+        Assert.Equal(["one", "sub"], SourceFetcher.Entries(got.Files).Select(e => e.FallbackId).Order().ToArray());      // two.yaml carries no block
+        Assert.Single(forge.Requests, r => r.Url.StartsWith("https://api.github.com/"));                  // one API call; no file goes through it
+        Assert.DoesNotContain(forge.Requests, r => r.Url.Contains("/archive/"));
+    }
+
+    [Fact]
+    public async Task A_listed_address_on_another_host_or_repository_is_refused()
+    {
+        foreach (var bad in new[] { "https://evil.example.com/example/apps/main/catalog/a.yml", "https://raw.githubusercontent.com/other/apps/main/catalog/a.yml", "http://raw.githubusercontent.com/example/apps/main/catalog/a.yml", "https://raw.githubusercontent.com.example.com/example/apps/a.yml", "https://u@raw.githubusercontent.com/example/apps/main/a.yml" })
+        {
+            var forge = new FakeForge();
+            Json(forge, Api, Listing(("a.yml", "file", 10, bad)));
+            RawText(forge, bad, "x-matos:\n");
+            Assert.Equal("bad_listing", (await Fetcher(forge).FetchAsync(Repo, "main", "catalog", "tok-secret-1", Ct)).Error);
+            Assert.Single(forge.Requests);                                                                // nothing beyond the listing was asked
+        }
+    }
+
+    [Fact]
+    public async Task The_token_goes_only_to_the_two_github_hosts_and_never_across_a_redirect()
+    {
+        var forge = new FakeForge();
+        Json(forge, Api, Listing(FileItem("a.yml"), ("sub", "dir", 0, null), ("moved.yml", "file", 5, Raw + "moved.yml")));
+        RawText(forge, Raw + "a.yml", "x-matos:\n");
+        RawText(forge, Raw + "sub/matos.yml", "x\n");
+        forge.Routes[Raw + "moved.yml"] = () => new(HttpStatusCode.Found) { Headers = { Location = new Uri("https://cdn.example.net/m.yml") } };
+        RawText(forge, "https://cdn.example.net/m.yml", "x-matos:\n");
+        var got = await Fetcher(forge).FetchAsync(Repo, "main", "catalog", "tok-secret-1", Ct);
+        Assert.Null(got.Error);
+        foreach (var (url, auth) in forge.Requests)
+            Assert.Equal(new Uri(url).Host is "api.github.com" or "raw.githubusercontent.com" && url != "https://cdn.example.net/m.yml" ? "Bearer tok-secret-1" : "", auth);
+        Assert.Equal("", forge.Requests.Single(r => r.Url.StartsWith("https://cdn.example.net/")).Auth);
+        Assert.Equal("Bearer tok-secret-1", forge.Requests.Single(r => r.Url == Api).Auth);
+        Assert.Equal("Bearer tok-secret-1", forge.Requests.First(r => r.Url == Raw + "a.yml").Auth);
+        // a redirect of the listing itself does not carry it either
+        var f2 = new FakeForge();
+        f2.Routes[Api] = () => new(HttpStatusCode.MovedPermanently) { Headers = { Location = new Uri("https://api.github.com/repositories/1/contents/catalog?ref=main") } };
+        Json(f2, "https://api.github.com/repositories/1/contents/catalog?ref=main", "[]");
+        Assert.Null((await Fetcher(f2).FetchAsync(Repo, "main", "catalog", "tok-secret-1", Ct)).Error);
+        Assert.Equal("", f2.Requests[1].Auth);
+    }
+
+    [Fact]
+    public async Task The_caps_of_a_github_folder_count_what_is_listed_and_what_is_read()
+    {
+        // too many files
+        var forge = new FakeForge();
+        var many = Enumerable.Range(0, SourceRules.MaxFiles + 1).Select(i => FileItem($"f{i:000}.yml")).ToArray();
+        Json(forge, Api, Listing(many));
+        foreach (var m in many) RawText(forge, m.Item4!, "x-matos:\n");
+        Assert.Equal("too_many_files", (await Fetcher(forge).FetchAsync(Repo, "main", "catalog", null, Ct)).Error);
+
+        // a file over its cap by the listed size is not even asked for; by the bytes read it is cut
+        forge = new FakeForge();
+        Json(forge, Api, Listing(FileItem("listed.yml", SourceRules.MaxFileBytes + 1), FileItem("lies.yml", 10), FileItem("small.yml")));
+        RawText(forge, Raw + "lies.yml", new string('a', SourceRules.MaxFileBytes + 1));
+        RawText(forge, Raw + "small.yml", "x-matos:\n");
+        var got = await Fetcher(forge).FetchAsync(Repo, "main", "catalog", null, Ct);
+        Assert.Null(got.Error);
+        Assert.Equal("too_large", got.Files.Single(f => f.Path == "listed.yml").Error);
+        Assert.Equal("too_large", got.Files.Single(f => f.Path == "lies.yml").Error);
+        Assert.NotNull(got.Files.Single(f => f.Path == "small.yml").Text);
+        Assert.DoesNotContain(forge.Requests, r => r.Url == Raw + "listed.yml");
+
+        // the total
+        forge = new FakeForge();
+        var each = new string('b', SourceRules.MaxFileBytes - 10);
+        var items = Enumerable.Range(0, 11).Select(i => FileItem($"s{i}.yml", each.Length)).ToArray();
+        Json(forge, Api, Listing(items));
+        foreach (var i in items) RawText(forge, i.Item4!, each);
+        Assert.Equal("too_large", (await Fetcher(forge).FetchAsync(Repo, "main", "catalog", null, Ct)).Error);
+    }
+
+    [Fact]
+    public async Task A_github_listing_that_is_no_folder_or_too_long_has_a_fixed_code_and_failures_keep_their_words()
+    {
+        var forge = new FakeForge();
+        Json(forge, Api, """{"name":"catalog","type":"file","size":3,"download_url":null}""");
+        Assert.Equal("bad_listing", (await Fetcher(forge).FetchAsync(Repo, "main", "catalog", null, Ct)).Error);
+        Json(forge, Api, "not json");
+        Assert.Equal("bad_listing", (await Fetcher(forge).FetchAsync(Repo, "main", "catalog", null, Ct)).Error);
+        Json(forge, Api, "[" + string.Join(',', Enumerable.Repeat("{\"name\":\"d\",\"type\":\"dir\"}", 1001)) + "]");
+        Assert.Equal("too_many_entries", (await Fetcher(forge).FetchAsync(Repo, "main", "catalog", null, Ct)).Error);
+        Assert.Equal("not_found", (await Fetcher(new FakeForge()).FetchAsync(Repo, "main", "catalog", null, Ct)).Error);
+        forge.Routes[Api] = () => new(HttpStatusCode.Forbidden);
+        Assert.Equal("unauthorized", (await Fetcher(forge).FetchAsync(Repo, "main", "catalog", null, Ct)).Error);
+        // a root file that is listed but gone is a failure of the fetch
+        Json(forge, Api, Listing(FileItem("a.yml")));
+        Assert.Equal("not_found", (await Fetcher(forge).FetchAsync(Repo, "main", "catalog", null, Ct)).Error);
+        // a private address is refused before anything is sent
+        var resolver = new FakeResolver();
+        resolver.Hosts["api.github.com"] = ["10.0.0.5"];
+        var f3 = new FakeForge();
+        Assert.Equal("source_address_not_allowed", (await Fetcher(f3, resolver).FetchAsync(Repo, "main", "catalog", "tok-secret-1", Ct)).Error);
+        Assert.Empty(f3.Requests);
+    }
+
+    [Fact]
+    public async Task Another_host_or_no_folder_still_fetches_the_archive()
+    {
+        var forge = new FakeForge();
+        forge.Zip("https://git.example.com/example/apps/archive/main.zip", ("apps-main/catalog/a.yml", "x-matos:\n"));
+        var got = await Fetcher(forge).FetchAsync("https://git.example.com/example/apps", "main", "catalog", null, Ct);
+        Assert.Equal(["a.yml"], got.Files.Select(f => f.Path).ToArray());
+        forge.Zip("https://github.com/example/apps/archive/refs/heads/main.zip", ("apps-main/a.yml", "x-matos:\n"), ("apps-main/catalog/b.yml", "q"));
+        Assert.Equal(["a.yml"], (await Fetcher(forge).FetchAsync(Repo, "main", "", null, Ct)).Files.Select(f => f.Path).ToArray());      // no folder: the archive
+        Assert.DoesNotContain(forge.Requests, r => r.Url.StartsWith("https://api.github.com/"));
+    }
+
     [Theory]
     [InlineData("127.0.0.1", false)] [InlineData("127.9.9.9", false)] [InlineData("::1", false)] [InlineData("0.0.0.0", false)] [InlineData("::", false)]
     [InlineData("10.1.2.3", false)] [InlineData("172.16.0.1", false)] [InlineData("172.31.255.1", false)] [InlineData("192.168.1.5", false)]
