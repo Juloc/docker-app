@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The store's door can uninstall an app with its data: `POST /uninstalls` takes an optional `deleteData` (volumes after a copy, and the database), the same path as the tool `uninstall_app_delete_data`; without it the data stays (decision 196).
+- `GET /apps` carries `dockerAccess: true` for an app that would get access to the Docker socket (a catalog exception `socket`, or a source entry that mounts the socket; an unreadable file counts as access), left out otherwise (decision 196).
 - The store can install an app of a source an administrator added again: its address proposal no longer answers `not_found` for such an entry (decision 195).
 - A connect with a typed host asks Caddy to take an existing hand route on that host when it points at the running container (`adopt` with the real upstream, decision 194); before, such a host was refused as taken.
 - An app source on github.com that names a folder now reads only that folder's files (one listing call, then each candidate file) instead of the whole repository archive, so a big repository with a small catalog folder no longer fails with `too_large`; the caps count what is read (decision 182, addendum).

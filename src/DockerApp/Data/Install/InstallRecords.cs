@@ -49,7 +49,7 @@ public sealed record InstallView(string Id, string Kind, string App, string Pers
 }
 
 /// <summary>An app of the catalog that can be installed, as the list shows it. <see cref="Leftover"/> (door field <c>leftover</c>, left out when not true): a kept row without any container on the machine, which counts as not installed and which a person's install replaces.</summary>
-public sealed record CatalogApp(string Id, string Label, string? Version, bool Installed, bool Database, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool System = false, IReadOnlyDictionary<string, string>? Summary = null, string? Symbol = null, IReadOnlyList<string>? HubScopes = null, bool? Leftover = null, string? Address = null, bool? Foreign = null, string? Source = null, string? RunningVersion = null);
+public sealed record CatalogApp(string Id, string Label, string? Version, bool Installed, bool Database, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool System = false, IReadOnlyDictionary<string, string>? Summary = null, string? Symbol = null, IReadOnlyList<string>? HubScopes = null, bool? Leftover = null, string? Address = null, bool? Foreign = null, string? Source = null, string? RunningVersion = null, bool? DockerAccess = null);
 
 public sealed record CatalogList(IReadOnlyList<CatalogApp> Apps, string State, bool CaddyConnected, bool DatabaseConfigured);
 
@@ -58,6 +58,9 @@ public sealed record InstallPlan(CatalogApp App, IReadOnlyList<StackException> E
 
 public sealed record AppName(string App);
 public sealed record InstallId(string Id);
+
+/// <summary>The store's uninstall (the door): <see cref="DeleteData"/> true removes the volumes (after a copy) and the database too; absent or false keeps the data. The store's tap is the person's confirmation (decision 196).</summary>
+public sealed record DoorUninstallInput(string App, bool? DeleteData = null);
 
 /// <summary>A person's start of an install (the confirm page) or the store's (the door, where <c>AllowExceptions</c> is never read).</summary>
 public sealed record InstallInput(string App, string? Host, string? Reach, bool? Protected, bool AllowExceptions, bool Replace = false, IReadOnlyDictionary<string, string>? Variables = null);

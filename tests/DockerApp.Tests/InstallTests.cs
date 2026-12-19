@@ -993,6 +993,18 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
+    public async Task The_store_door_says_dockerAccess_for_a_catalog_app_with_a_socket_exception_and_leaves_it_out_otherwise()
+    {
+        await using var rig = await StartAsync(Catalog(",\"exceptions\":[{\"kind\":\"socket\",\"value\":\"/var/run/docker.sock\"}]"));
+        var app = (await rig.DoorAsync<DoorListApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App);
+        Assert.True(app.DockerAccess);
+        var json = System.Text.Json.JsonSerializer.Serialize(app, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
+        Assert.Contains("\"dockerAccess\":true", json);
+        await using var plain = await StartAsync(Catalog());
+        Assert.Null((await plain.DoorAsync<DoorListApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App).DockerAccess);
+    }
+
+    [Fact]
     public async Task The_store_door_carries_the_summary_and_the_symbol_of_an_app_and_leaves_them_out_when_it_has_none()
     {
         await using var rig = await StartAsync(Catalog(",\"summary\":{\"de\":\"Ein Satz\",\"en\":\"One sentence\"},\"symbol\":\"bookmark\""));
@@ -1062,7 +1074,7 @@ public class InstallTests(SharedServer server)
         await using var rig = await StartAsync("this is not json");
         Assert.Equal(CatalogState.Refused, rig.Kit.App.Services.GetRequiredService<CatalogFile>().Read().State);
         Assert.Equal("system_app", (await rig.Desk.UninstallAsync(rig.Person, null, "ai", default)).Error!.Code);        // not "caddy" or "docker-app": the rig protects them (DOCKER_PROTECTED, the app itself), which answers first with "protected"
-        Assert.Equal("system_app", (await rig.DoorAsync<DoorUninstall, AppName, InstallStarted>(new AppName("ai"))).Error!.Code);
+        Assert.Equal("system_app", (await rig.DoorAsync<DoorUninstall, DoorUninstallInput, InstallStarted>(new DoorUninstallInput("ai"))).Error!.Code);
         Assert.Equal("system_app", (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest("ai", null, null, null, false, null, null, true), true, default)).Error!.Code);
         Assert.Empty(rig.Compose.Commands());
         Assert.Null(rig.Desk.Running);
@@ -1089,7 +1101,7 @@ public class InstallTests(SharedServer server)
         var calls = rig.Compose.Calls().Count;
         var audits = await rig.ScalarAsync("select count(*) from history");
         Assert.Equal("system_app", (await rig.CallAsync<UninstallAppByPerson, AppName, InstallStarted>(new AppName(App))).Error!.Code);
-        Assert.Equal("system_app", (await rig.DoorAsync<DoorUninstall, AppName, InstallStarted>(new AppName(App))).Error!.Code);
+        Assert.Equal("system_app", (await rig.DoorAsync<DoorUninstall, DoorUninstallInput, InstallStarted>(new DoorUninstallInput(App))).Error!.Code);
         Assert.Equal("system_app", (await rig.Desk.UninstallAsync(rig.Person, null, App, default)).Error!.Code);
         Assert.Equal("system_app", (await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, null, null, true), true, default)).Error!.Code);
         Assert.Equal("system_app", (await rig.DoorAsync<DoorStartInstall, DoorStartInput, InstallStarted>(new DoorStartInput(App, null, null, null, null, true))).Error!.Code);

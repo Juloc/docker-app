@@ -95,10 +95,10 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         var listed = (foreign ?? []).Where(f => !own.Contains(f.AppId)).ToList();
         var gone = (sourced ?? new Dictionary<string, string>()).Where(x => !own.Contains(x.Key) && listed.All(f => f.AppId != x.Key)).Select(x => new ForeignEntry(x.Key, x.Key, x.Value, null, null, false));
         var others = listed.Concat(gone).Select(f => new CatalogApp(f.AppId, f.Label, null, installed.Contains(f.AppId) && sourced is not null && sourced.ContainsKey(f.AppId), false, "home", false, 0, null, false, SummaryOf(f), null, null, null,
-            installed.Contains(f.AppId) && addresses is not null && addresses.TryGetValue(f.AppId, out var at) ? "https://" + at : null, true, f.Source));
+            installed.Contains(f.AppId) && addresses is not null && addresses.TryGetValue(f.AppId, out var at) ? "https://" + at : null, true, f.Source, DockerAccess: f.DockerAccess == true ? true : null));
         return new CatalogList([.. data.Installs.Select(i => new CatalogApp(i.AppId, i.Label, data.InstallVersion(i.AppId, now)?.Version, Has(i.AppId), i.Database, i.Reach, i.Protected, i.Exceptions.Count,
             InstallRules.Blocker(data, i, Has(i.AppId), dbOk, now), data.IsMarked(i.AppId), i.Summary, i.Symbol, i.HubScopes, Left(i.AppId) ? true : null,
-            Has(i.AppId) && addresses is not null && addresses.TryGetValue(i.AppId, out var host) ? "https://" + host : null, RunningVersion: installed.Contains(i.AppId) ? RunningOf(data, i.AppId, composes) : null)).Concat(others).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
+            Has(i.AppId) && addresses is not null && addresses.TryGetValue(i.AppId, out var host) ? "https://" + host : null, RunningVersion: installed.Contains(i.AppId) ? RunningOf(data, i.AppId, composes) : null, DockerAccess: i.Exceptions.Any(e => e.Kind == "socket") ? true : null)).Concat(others).OrderBy(a => a.Id, StringComparer.Ordinal)], data.State.ToString().ToLowerInvariant(), caddyConnected, dbOk);
     }
 
     /// <summary>The version that runs (decision 189): the tag of the main service's image in the stored current version, else the catalog version whose fingerprint that image is pinned to; null when neither is known.</summary>

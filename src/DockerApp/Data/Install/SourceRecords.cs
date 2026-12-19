@@ -9,7 +9,7 @@ public sealed record SourceRow(Guid Id, string Name, string Url, string Branch, 
 public sealed record SourceEntryRow(Guid SourceId, string Source, string Path, string? AppId, string? Name, string? Tagline, string? Description, string? Category, string? IconUrl, string? Homepage, string State, string? Error);
 
 /// <summary>An entry that is listed: valid, and the first of its id.</summary>
-public sealed record ForeignEntry(string AppId, string Label, string Source, string? Tagline, string? Description, bool NeedsGrant);
+public sealed record ForeignEntry(string AppId, string Label, string Source, string? Tagline, string? Description, bool NeedsGrant, bool? DockerAccess = null);
 
 /// <summary>What a person or a tool gives to add a source. The token is optional and is never in an answer.</summary>
 public sealed record SourceInput(string Name, string Url, string? Branch, string? Folder, string? Token);

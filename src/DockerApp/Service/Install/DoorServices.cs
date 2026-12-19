@@ -79,15 +79,15 @@ public sealed class DoorReadInstall(InstallDesk desk) : Service<InstallId, Insta
 
 [NoTool("the store's door")]
 [ServiceEndpoint("POST", "/api/install/v1/uninstalls")]
-public sealed class DoorUninstall(InstallDesk desk) : Service<AppName, InstallStarted>
+public sealed class DoorUninstall(InstallDesk desk) : Service<DoorUninstallInput, InstallStarted>
 {
     public override ServiceInfo Info => ServiceInfo.Door(Op.Execute);
 
-    protected override Error? Validate(AppName input) => InstallChecks.App(input.App);
+    protected override Error? Validate(DoorUninstallInput input) => InstallChecks.App(input.App);
 
-    protected override async ValueTask<Result<InstallStarted>> Run(Call<AppName> c)
+    protected override async ValueTask<Result<InstallStarted>> Run(Call<DoorUninstallInput> c)
     {
-        var (id, error) = await desk.UninstallAsync(StoreDoor.Actor, c.Client.Address, c.In.App, c.Ct);
+        var (id, error) = await desk.UninstallAsync(StoreDoor.Actor, c.Client.Address, c.In.App, c.Ct, deleteData: c.In.DeleteData == true);
         return id is not null ? new InstallStarted(id) : error!;
     }
 }

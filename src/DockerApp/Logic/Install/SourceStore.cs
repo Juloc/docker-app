@@ -47,8 +47,12 @@ public sealed class SourceStore(SecretBox secrets)
     }
 
     /// <summary>The entries that are listed to the store: valid, the first of their id.</summary>
-    public async ValueTask<List<ForeignEntry>> ListedAsync(ISqlRead sql, CancellationToken ct) =>
-        [.. (await EntriesAsync(sql, ct)).Where(e => e.State != "error" && e.AppId is not null).Select(e => new ForeignEntry(e.AppId!, e.Name ?? e.AppId!, e.Source, e.Tagline, e.Description, e.State == "needs_grant"))];
+    public async ValueTask<List<ForeignEntry>> ListedAsync(ISqlRead sql, CancellationToken ct)
+    {
+        var composes = (await sql.QueryAsync("select source_id, path, compose from app_source_entries", r => (Id: r.GetGuid(0), Path: r.GetString(1), Compose: r.IsDBNull(2) ? null : r.GetString(2)), ct)).ToDictionary(x => (x.Id, x.Path), x => x.Compose);
+        return [.. (await EntriesAsync(sql, ct)).Where(e => e.State != "error" && e.AppId is not null).Select(e => new ForeignEntry(e.AppId!, e.Name ?? e.AppId!, e.Source, e.Tagline, e.Description, e.State == "needs_grant",
+            SocketAccess.OfCompose(composes.GetValueOrDefault((e.SourceId, e.Path)))))];
+    }
 
     public async ValueTask<SourceAccess?> AccessAsync(ISqlRead sql, Guid id, CancellationToken ct)
     {

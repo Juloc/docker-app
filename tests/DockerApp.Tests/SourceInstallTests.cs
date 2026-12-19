@@ -41,6 +41,15 @@ public class SourceInstallTests(SharedServer server)
             try { Directory.Delete(Data, true); } catch (IOException) { }
         }
 
+        public async Task<Result<TOut>> DoorAsync<TService, TIn, TOut>(TIn input) where TService : Service<TIn, TOut>
+        {
+            await using var scope = Kit.App.Services.CreateAsyncScope();
+            var request = scope.ServiceProvider.GetRequiredService<RequestScope>();
+            request.Enter();
+            request.MarkDoorPassed();
+            return await request.Run(scope.ServiceProvider.GetRequiredService<TService>(), input, TestContext.Current.CancellationToken);
+        }
+
         public async Task<InstallView> DoneAsync(string id)
         {
             for (var i = 0; i < 600; i++)
@@ -293,6 +302,61 @@ public class SourceInstallTests(SharedServer server)
         Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
         Assert.Equal("1", await rig.ScalarAsync($"select count(*) from copies where target = '{App}_data' and removed_at is null"));
     }
+
+    [Fact]
+    public async Task The_door_uninstall_with_deleteData_removes_the_volumes_after_a_copy_and_without_it_the_data_stays()
+    {
+        await using var kept = await RunningForeignAsync(container: false);
+        kept.Engine.RemoveProject(App);
+        var keep = await kept.DoorAsync<DoorUninstall, DoorUninstallInput, InstallStarted>(new DoorUninstallInput(App));
+        Assert.True(keep.Ok, keep.Error?.Code);
+        var keptView = await kept.DoneAsync(keep.Value!.Id);
+        Assert.Equal("ok", keptView.Outcome);
+        Assert.Contains("volumes", keptView.Kept);
+        Assert.True(kept.Engine.HasVolume(App + "_data"));
+        Assert.Equal("0", await kept.ScalarAsync($"select count(*) from copies where target = '{App}_data'"));
+
+        await using var rig = await RunningForeignAsync(container: false);
+        rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RecountStorage();
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(default);
+        rig.Engine.RemoveProject(App);
+        var gone = await rig.DoorAsync<DoorUninstall, DoorUninstallInput, InstallStarted>(new DoorUninstallInput(App, true));
+        Assert.True(gone.Ok, gone.Error?.Code);
+        var view = await rig.DoneAsync(gone.Value!.Id);
+        Assert.True(view.Outcome == "ok", view.Outcome + " " + string.Join(",", view.Steps.Select(x => x.Key + ":" + x.State + ":" + x.Detail)));
+        Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
+        Assert.False(rig.Engine.HasVolume(App + "_data"));
+        Assert.Equal("1", await rig.ScalarAsync($"select count(*) from copies where target = '{App}_data' and removed_at is null"));
+    }
+
+    [Theory]
+    [InlineData("    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock\n", true)]
+    [InlineData("    volumes:\n      - type: bind\n        source: /run/docker.sock\n        target: /var/run/docker.sock\n", true)]
+    [InlineData("    volumes:\n      - data:/data\n", false)]
+    [InlineData("", false)]
+    public async Task The_door_list_says_dockerAccess_for_a_source_entry_that_mounts_the_Docker_socket_and_leaves_it_out_otherwise(string volume, bool access)
+    {
+        await using var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: false, volume: volume));
+        var app = (await rig.DoorAsync<DoorListApps, None, CatalogList>(new None())).Value!.Apps.Single(a => a.Id == App);
+        Assert.Equal(access ? true : null, app.DockerAccess);
+        var json = JsonSerializer.Serialize(app, new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
+        Assert.Equal(access, json.Contains("\"dockerAccess\":true", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("services:\n  a:\n    volumes:\n      - \"/var/run/docker.sock:/s:ro\"\n", true)]
+    [InlineData("services:\n  a:\n    volumes:\n      - /var/run/docker.sock.bak:/s\n", false)]
+    [InlineData("services:\n  a:\n    image: x\n", false)]
+    [InlineData("services:\n  a:\n    volumes: [unterminated\n", true)]
+    [InlineData("&anchor: not yaml: [", true)]
+    public void The_Docker_access_rule_reads_the_mounts_and_counts_a_file_it_cannot_read_as_access(string compose, bool access)
+    {
+        Assert.Equal(access, SocketAccess.OfCompose(compose));
+    }
+
+    [Fact]
+    public void The_Docker_access_rule_counts_a_missing_text_as_access() => Assert.True(SocketAccess.OfCompose(null));
 
     [Fact]
     public async Task A_required_input_that_is_missing_is_refused_before_anything_is_made()
