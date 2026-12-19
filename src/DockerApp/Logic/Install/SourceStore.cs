@@ -5,7 +5,7 @@ using Base.Data;
 namespace DockerApp.Install;
 
 /// <summary>A file to be stored as an entry of a source.</summary>
-public sealed record NewEntry(string Path, string? AppId, string? Name, string? Tagline, string? Description, string? Category, string? IconUrl, string? Homepage, string Compose, string FieldsJson, string State, string? Error);
+public sealed record NewEntry(string Path, string? AppId, string? Name, string? Tagline, string? Description, string? Category, string? IconUrl, string? Homepage, string Compose, string FieldsJson, string State, string? Error, IReadOnlyList<NewAsset>? Assets = null);
 
 /// <summary>An entry as an install reads it: where it came from, its Compose text and the parsed block (JSON). <see cref="State"/> is <c>ok</c> or <c>needs_grant</c>.</summary>
 public sealed record StoredEntry(Guid SourceId, string Source, string Path, string Name, string Compose, string FieldsJson, string State);
@@ -49,10 +49,33 @@ public sealed class SourceStore(SecretBox secrets)
     /// <summary>The entries that are listed to the store: valid, the first of their id.</summary>
     public async ValueTask<List<ForeignEntry>> ListedAsync(ISqlRead sql, CancellationToken ct)
     {
-        var composes = (await sql.QueryAsync("select source_id, path, compose from app_source_entries", r => (Id: r.GetGuid(0), Path: r.GetString(1), Compose: r.IsDBNull(2) ? null : r.GetString(2)), ct)).ToDictionary(x => (x.Id, x.Path), x => x.Compose);
-        return [.. (await EntriesAsync(sql, ct)).Where(e => e.State != "error" && e.AppId is not null).Select(e => new ForeignEntry(e.AppId!, e.Name ?? e.AppId!, e.Source, e.Tagline, e.Description, e.State == "needs_grant",
-            SocketAccess.OfCompose(composes.GetValueOrDefault((e.SourceId, e.Path)))))];
+        var composes = (await sql.QueryAsync("select source_id, path, compose, fields->'ui'->>'path' from app_source_entries", r => (Id: r.GetGuid(0), Path: r.GetString(1), Compose: r.IsDBNull(2) ? null : r.GetString(2), Start: r.IsDBNull(3) ? null : r.GetString(3)), ct)).ToDictionary(x => (x.Id, x.Path), x => x);
+        var assets = (await AssetsAsync(sql, ct)).GroupBy(a => (a.SourceId, a.Path)).ToDictionary(g => g.Key, g => g.ToList());
+        return [.. (await EntriesAsync(sql, ct)).Where(e => e.State != "error" && e.AppId is not null).Select(e =>
+        {
+            var key = (e.SourceId, e.Path);
+            var (compose, start) = composes.TryGetValue(key, out var own) ? (own.Compose, own.Start) : (null, null);
+            var mine = assets.GetValueOrDefault(key) ?? [];
+            return new ForeignEntry(e.AppId!, e.Name ?? e.AppId!, e.Source, e.Tagline, e.Description, e.State == "needs_grant", SocketAccess.OfCompose(compose),
+                Category: e.Category, Homepage: SourceEntryParser.IsHomepage(e.Homepage) ? e.Homepage : null, StartPath: SourceEntryParser.IsUiPath(start) ? start : null,
+                HasIcon: mine.Any(a => a.Kind == SourceImages.Icon), Shots: [.. mine.Where(a => a.Kind == SourceImages.Shot).OrderBy(a => a.Index).Take(SourceImages.MaxShots).Select(a => new ForeignShot(a.Index, a.Caption))]);
+        })];
     }
+
+    /// <summary>Which images every entry has (no bytes).</summary>
+    public async ValueTask<List<AssetInfo>> AssetsAsync(ISqlRead sql, CancellationToken ct) =>
+        await sql.QueryAsync("select source_id, path, kind, idx, caption from app_source_assets", r => new AssetInfo(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3), Opt(r, 4)), ct);
+
+    /// <summary>
+    /// The stored image of the entry that the store lists for an app id (valid, the first of its id, the same choice as <see cref="EntryAsync"/>): the icon (<paramref name="kind"/> <c>icon</c>, index 0) or a screenshot; null when it has none.
+    /// </summary>
+    public async ValueTask<StoredAsset?> AssetAsync(ISqlRead sql, string appId, string kind, int index, CancellationToken ct) =>
+        (await sql.QueryAsync("""
+            select a.content_type, a.bytes, a.sha256
+            from (select e.source_id, e.path from app_source_entries e join app_sources s on s.id = e.source_id where e.app_id = $1 and e.state <> 'error' order by s.added_at, s.id, e.path limit 1) f
+            join app_source_assets a on a.source_id = f.source_id and a.path = f.path
+            where a.kind = $2 and a.idx = $3
+            """, r => new StoredAsset(r.GetString(0), r.GetFieldValue<byte[]>(1), r.GetString(2)), ct, appId, kind, index)).FirstOrDefault();
 
     public async ValueTask<SourceAccess?> AccessAsync(ISqlRead sql, Guid id, CancellationToken ct)
     {
@@ -101,8 +124,13 @@ public sealed class SourceStore(SecretBox secrets)
     {
         await tx.ExecAsync("delete from app_source_entries where source_id = $1", ct, id);
         foreach (var e in entries)
+        {
             await tx.ExecAsync("insert into app_source_entries (source_id, path, app_id, name, tagline, description, category, icon_url, homepage, compose, fields, state, error) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13)", ct,
                 id, e.Path, e.AppId, e.Name, e.Tagline, e.Description, e.Category, e.IconUrl, e.Homepage, e.Compose, e.FieldsJson, e.State, e.Error is { Length: > 600 } ? e.Error[..600] : e.Error);
+            // the images of the entry went with the old row (on delete cascade); these are the ones of this fetch
+            foreach (var a in e.Assets ?? [])
+                await tx.ExecAsync("insert into app_source_assets (source_id, path, kind, idx, content_type, bytes, sha256, caption) values ($1, $2, $3, $4, $5, $6, $7, $8)", ct, id, e.Path, a.Kind, a.Index, a.ContentType, a.Bytes, a.Sha256, a.Caption);
+        }
     }
 
     private static string? Opt(Npgsql.NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);

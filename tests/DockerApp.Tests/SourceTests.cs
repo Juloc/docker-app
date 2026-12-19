@@ -29,6 +29,17 @@ internal sealed class FakeForge : HttpMessageHandler, IHttpClientFactory
         return ms.ToArray();
     }
 
+    public void ZipBytes(string url, params (string Path, byte[] Data)[] files) => Routes[url] = () => Ok(MakeZipBytes(files));
+
+    public static byte[] MakeZipBytes(params (string Path, byte[] Data)[] files)
+    {
+        using var ms = new MemoryStream();
+        using (var z = new ZipArchive(ms, ZipArchiveMode.Create, true))
+            foreach (var (path, data) in files)
+                using (var w = z.CreateEntry(path).Open()) w.Write(data);
+        return ms.ToArray();
+    }
+
     public static HttpResponseMessage Ok(byte[] bytes) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -616,6 +627,147 @@ public class SourceTests
         // removing a source removes its entries; none installed from it, so no confirm
         Assert.True((await r.Desk.RemoveAsync(r.Person, one.Value.Id, false, Ct)).Ok);
         Assert.Equal(0L, await r.Kit.ScalarAsync($"select count(*) from app_source_entries where source_id = '{one.Value.Id}'"));
+    }
+
+    // ---- images (decision 197)
+
+    public static byte[] Png(int total = 64) { var b = new byte[total]; new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }.CopyTo(b, 0); b[^1] = 7; return b; }
+    public static byte[] Jpeg() => [0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, 0x4A, 0x46, 0x49, 0x46, 0];
+    public static byte[] Webp() => [.. "RIFF"u8.ToArray(), 0x20, 0, 0, 0, .. "WEBPVP8 "u8.ToArray(), 1, 2, 3, 4];
+
+    [Fact]
+    public void Only_png_webp_and_jpeg_of_at_most_256_KB_are_kept_by_their_first_bytes()
+    {
+        Assert.Equal("image/png", SourceImages.Sniff(Png()));
+        Assert.Equal("image/jpeg", SourceImages.Sniff(Jpeg()));
+        Assert.Equal("image/webp", SourceImages.Sniff(Webp()));
+        foreach (var refused in new[]
+        {
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>"u8.ToArray(),
+            "<?xml version=\"1.0\"?><svg/>"u8.ToArray(),
+            "GIF89a"u8.ToArray(),
+            "<!doctype html><html><body>hi</body></html>"u8.ToArray(),
+            "this is text that is only named icon.png"u8.ToArray(),
+            "RIFF\0\0\0\0WAVEfmt "u8.ToArray(),
+            new byte[] { 0x89, 0x50, 0x4E, 0x47 },     // a signature that stops short
+            Array.Empty<byte>(),
+        })
+        {
+            Assert.Null(SourceImages.Sniff(refused));
+            Assert.Equal("not_an_image", SourceImages.Accept("icon", 0, refused, null).Refusal);
+        }
+        Assert.NotNull(SourceImages.Accept("icon", 0, Png(SourceImages.MaxBytes), null).Asset);                     // exactly 256 KB
+        Assert.Equal("too_large", SourceImages.Accept("icon", 0, Png(SourceImages.MaxBytes + 1), null).Refusal);
+        var ok = SourceImages.Accept("shot", 2, Png(), "A caption").Asset!;
+        Assert.Equal((SourceImages.Shot, 2, "image/png", "A caption"), (ok.Kind, ok.Index, ok.ContentType, ok.Caption));
+        Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Png())), ok.Sha256);
+    }
+
+    [Theory]
+    [InlineData("../up.png")]
+    [InlineData("shots/../../up.png")]
+    [InlineData("/etc/passwd")]
+    [InlineData("a\\b.png")]
+    [InlineData("c:evil.png")]
+    public void A_relative_image_path_with_dots_or_a_leading_slash_is_refused_by_the_parser_and_again_where_it_is_read(string src)
+    {
+        Assert.False(Read($"x-matos:\n  name: A\n  icon: {src}\nservices:\n  web:\n    image: x/y:1\n", "a").Ok);
+        Assert.False(Read($"x-matos:\n  name: A\n  screenshots:\n    - src: {src}\nservices:\n  web:\n    image: x/y:1\n", "a").Ok);
+        Assert.Null(SourceImages.Resolve("app/matos.yml", src));
+        Assert.Null(SourceImages.Resolve("matos.yml", src));
+    }
+
+    [Fact]
+    public void A_relative_image_is_a_file_next_to_the_entry_file()
+    {
+        Assert.Equal("shots/a.png", SourceImages.Resolve("notes.yml", "shots/a.png"));
+        Assert.Equal("notes/shots/a.png", SourceImages.Resolve("notes/matos.yml", "shots/a.png"));
+        Assert.Null(SourceImages.Resolve("notes/matos.yml", "shots//a.png"));
+    }
+
+    private const string ImgBlock = "  category: office\n  homepage: https://example.com/notes\n";
+
+    private static string ImageEntry(string id, string lines) =>
+        $"x-matos:\n  id: {id}\n  name: N\n{ImgBlock}{lines}services:\n  web:\n    image: registry.example.com/team/notes:1.0\n";
+
+    private static async Task<List<(string Kind, int Index, string Type, string Sha, int Length, string? Caption)>> AssetsOfAsync(Rig r)
+    {
+        await using var tx = await SqlTx.BeginAsync(r.Kit.App.Services.GetRequiredService<Npgsql.NpgsqlDataSource>(), Ct);
+        return await tx.QueryAsync("select kind, idx, content_type, sha256, octet_length(bytes), caption from app_source_assets order by kind, idx", x => (x.GetString(0), x.GetInt32(1), x.GetString(2), x.GetString(3), x.GetInt32(4), x.IsDBNull(5) ? null : x.GetString(5)), Ct);
+    }
+
+    [Fact]
+    public async Task A_fetch_keeps_the_good_images_names_the_refused_ones_on_the_entry_and_replaces_them_at_the_next_fetch()
+    {
+        await using var r = await Rig.StartAsync();
+        var url = "https://git.example.com/t/img/archive/main.zip";
+        var text = ImageEntry("notes", "  icon: icon.png\n  screenshots:\n    - src: shots/a.png\n      caption: The list\n    - src: shots/b.svg\n    - src: shots/c.png\n    - src: https://img.example.com/d.webp\n    - src: shots/big.png\n    - src: shots/none.png\n    - src: shots/seven.png\n");
+        r.Forge.ZipBytes(url, ("notes.yml", Encoding.UTF8.GetBytes(text)), ("icon.png", Png(100)), ("shots/a.png", Png()), ("shots/b.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"u8.ToArray()),
+            ("shots/c.png", "just text"u8.ToArray()), ("shots/big.png", Png(SourceImages.MaxBytes + 1)), ("shots/seven.png", Jpeg()));
+        r.Forge.Routes["https://img.example.com/d.webp"] = () => FakeForge.Ok(Webp());
+        var added = await r.Desk.AddAsync(r.Person, new SourceInput("Img", "https://git.example.com/t/img", null, null, "tok-secret-9"), Ct);
+        Assert.True(added.Ok, added.Error?.Code);
+        Assert.Equal(("ok", 1, 1), (added.Value.State, added.Value.Entries, added.Value.Listed));          // the entry stays listed
+
+        var kept = await AssetsOfAsync(r);
+        Assert.Equal([("icon", 0, "image/png"), ("shot", 0, "image/png"), ("shot", 1, "image/webp")], kept.Select(a => (a.Kind, a.Index, a.Type)).ToArray());
+        Assert.Equal("The list", kept.Single(a => a.Kind == "shot" && a.Index == 0).Caption);
+        Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Png(100))), kept.Single(a => a.Kind == "icon").Sha);
+        Assert.Equal(100, kept.Single(a => a.Kind == "icon").Length);
+        var note = (await r.ListAsync()).Entries.Single().Error!;
+        foreach (var word in new[] { "screenshot 2 refused (not_an_image)", "screenshot 3 refused (not_an_image)", "screenshot 5 refused (too_large)", "screenshot 6 refused (not_found)" }) Assert.Contains(word, note);
+        Assert.StartsWith("images:", note);
+
+        // the token went to the forge's host only: the image on another host asked with none
+        Assert.Contains(r.Forge.Requests, q => q.Url == "https://img.example.com/d.webp" && q.Auth == "");
+        Assert.DoesNotContain(r.Forge.Requests, q => q.Url.StartsWith("https://img.example.com", StringComparison.Ordinal) && q.Auth != "");
+        Assert.DoesNotContain(r.Log.Lines, l => l.Contains("tok-secret-9", StringComparison.Ordinal));
+        // the shots beyond six are not even asked for
+        Assert.DoesNotContain(r.Forge.Requests, q => q.Url.Contains("seven", StringComparison.Ordinal));
+
+        // listing asks nobody
+        var asked = r.Forge.Requests.Count;
+        var listed = await r.ListedAsync();
+        Assert.Equal(asked, r.Forge.Requests.Count);
+        var one = listed.Single();
+        Assert.True(one.HasIcon);
+        Assert.Equal([(0, "The list"), (1, (string?)null)], one.Shots!.Select(x => (x.Index, x.Caption)).ToArray());
+
+        // the next fetch replaces them: a file without an icon any more has none
+        r.Forge.ZipBytes(url, ("notes.yml", Encoding.UTF8.GetBytes(ImageEntry("notes", "  screenshots:\n    - src: shots/a.png\n"))), ("shots/a.png", Jpeg()));
+        Assert.True((await r.Desk.FetchAsync(added.Value.Id, Ct)).Ok);
+        Assert.Equal([("shot", 0, "image/jpeg")], (await AssetsOfAsync(r)).Select(a => (a.Kind, a.Index, a.Type)).ToArray());
+        // removing the source removes its images
+        Assert.True((await r.Desk.RemoveAsync(r.Person, added.Value.Id, false, Ct)).Ok);
+        Assert.Empty(await AssetsOfAsync(r));
+    }
+
+    [Fact]
+    public async Task An_entry_of_a_github_folder_reads_its_images_from_the_raw_address_with_the_token_to_github_only()
+    {
+        await using var r = await Rig.StartAsync();
+        Json(r.Forge, Api, Listing(("sub", "dir", 0, null)));
+        RawText(r.Forge, Raw + "sub/matos.yml", ImageEntry("gh", "  icon: icon.png\n  screenshots:\n    - src: https://img.example.com/s.png\n"));
+        r.Forge.Routes[Raw + "sub/icon.png"] = () => FakeForge.Ok(Png(20));
+        r.Forge.Routes["https://img.example.com/s.png"] = () => FakeForge.Ok(Png(30));
+        var added = await r.Desk.AddAsync(r.Person, new SourceInput("Gh", Repo, null, "catalog", "tok-gh-1"), Ct);
+        Assert.True(added.Ok, added.Error?.Code);
+        Assert.Equal(["icon", "shot"], (await AssetsOfAsync(r)).Select(a => a.Kind).ToArray());
+        Assert.Contains(r.Forge.Requests, q => q.Url == Raw + "sub/icon.png" && q.Auth == "Bearer tok-gh-1");
+        Assert.Contains(r.Forge.Requests, q => q.Url == "https://img.example.com/s.png" && q.Auth == "");
+    }
+
+    [Fact]
+    public async Task An_image_address_that_resolves_to_a_private_host_is_refused_and_asked_for_nothing()
+    {
+        await using var r = await Rig.StartAsync();
+        r.Resolver.Hosts["intranet.example.com"] = ["10.0.0.5"];
+        r.Forge.ZipBytes("https://git.example.com/t/p/archive/main.zip", ("notes.yml", Encoding.UTF8.GetBytes(ImageEntry("notes", "  icon: https://intranet.example.com/i.png\n"))));
+        var added = await r.Desk.AddAsync(r.Person, new SourceInput("P", "https://git.example.com/t/p", null, null, null), Ct);
+        Assert.Equal(("ok", 1), (added.Value.State, added.Value.Listed));
+        Assert.Empty(await AssetsOfAsync(r));
+        Assert.Contains("icon refused (source_address_not_allowed)", (await r.ListAsync()).Entries.Single().Error);
+        Assert.DoesNotContain(r.Forge.Requests, q => q.Url.Contains("intranet", StringComparison.Ordinal));
     }
 
     [Fact]

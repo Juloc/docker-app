@@ -15,6 +15,9 @@ public sealed record SourceFile(string Path, string? Text, string? Error);
 public sealed record FetchResult(IReadOnlyList<SourceFile> Files, string? Error)
 {
     public static FetchResult Failed(string code) => new([], code);
+
+    /// <summary>Reads the images an entry names (decision 197), while the fetch is still at hand; null for a failed fetch. The caller disposes it.</summary>
+    public SourceFetcher.ImageReader? Images { get; init; }
 }
 
 /// <summary>
@@ -35,10 +38,14 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
         try
         {
             using var client = http.CreateClient(ClientName);
-            if (GitHubFolder(url, branch, folder) is { } repo) return await FetchGitHubFolderAsync(client, repo, token, limit.Token);
+            if (GitHubFolder(url, branch, folder) is { } repo)
+            {
+                var listed = await FetchGitHubFolderAsync(client, repo, token, limit.Token);
+                return listed.Error is not null ? listed : listed with { Images = ImageReader.OfGitHub(http.CreateClient(ClientName), resolver, token, RawBase(repo)) };
+            }
             var got = await DownloadAsync(client, resolver, SourceRules.ArchiveUrl(url, branch), token, [new Uri(url).Host], false, false, SourceRules.MaxTotalBytes, null, limit.Token);
             if (got.Error is not null) return FetchResult.Failed(got.Error);
-            try { return Read(got.Bytes!, folder); }
+            try { var read = Read(got.Bytes!, folder); return read with { Images = ImageReader.OfArchive(http.CreateClient(ClientName), resolver, got.Bytes!, folder) }; }
             catch (InvalidDataException) { return FetchResult.Failed("not_an_archive"); }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return FetchResult.Failed("timeout"); }
@@ -113,7 +120,7 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
         if (dirs.Count > SourceRules.MaxFiles) return FetchResult.Failed("too_many_files");      // each folder is one more request: at most as many probes as files
 
         var set = new Collector();
-        var raw = $"https://{RawHost}/{Uri.EscapeDataString(repo.Owner)}/{Uri.EscapeDataString(repo.Repo)}/{Escaped(repo.Branch)}/{Escaped(repo.Folder)}/";
+        var raw = RawBase(repo);
         var wanted = roots.Select(r => (Path: r.Name, r.Size, r.Url, Probe: false)).Concat(dirs.Select(d => (Path: d + "/matos.yml", Size: 0L, Url: raw + Uri.EscapeDataString(d) + "/matos.yml", Probe: true)))
             .Where(w => Collector.Wanted(w.Path)).OrderBy(w => w.Path, StringComparer.Ordinal).ToList();
         foreach (var w in wanted)
@@ -129,6 +136,8 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
         }
         return new FetchResult(set.Files, null);
     }
+
+    private static string RawBase(GitHubRepo repo) => $"https://{RawHost}/{Uri.EscapeDataString(repo.Owner)}/{Uri.EscapeDataString(repo.Repo)}/{Escaped(repo.Branch)}/{Escaped(repo.Folder)}/";
 
     /// <summary>A listed download address is https on the raw host, inside the same owner and repository, no credentials, no other port.</summary>
     private static bool RawAddress(string? url, GitHubRepo repo) =>
@@ -180,6 +189,83 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
         return (null, "too_many_redirects");
     }
 
+    /// <summary>
+    /// Reads the images of the entries of ONE fetch (decision 197): a relative reference is a file of the source's folder, read the way the fetch read its files (the archive already held, or the raw address of the GitHub folder with the token to the GitHub hosts only); an
+    /// absolute https address goes through the same vetted client with no token, at most three redirects and ten seconds. At most 256 KB an image, 8 MB and two minutes for all of them; a failure is a fixed word, never an address.
+    /// </summary>
+    public sealed class ImageReader : IDisposable
+    {
+        public static readonly TimeSpan PerImage = TimeSpan.FromSeconds(10), Overall = TimeSpan.FromMinutes(2);
+        public const long Budget = 8 * 1024 * 1024;
+
+        private readonly HttpClient _client;
+        private readonly ISourceResolver _resolver;
+        private readonly Func<string, CancellationToken, Task<(byte[]? Bytes, string? Error)>> _inner;
+        private readonly IDisposable? _owned;
+        private CancellationTokenSource? _all;         // started at the first image: the two minutes are for the images alone
+        private long _spent;
+
+        private ImageReader(HttpClient client, ISourceResolver resolver, Func<string, CancellationToken, Task<(byte[]?, string?)>> inner, IDisposable? owned)
+        { _client = client; _resolver = resolver; _inner = inner; _owned = owned; }
+
+        internal static ImageReader OfGitHub(HttpClient client, ISourceResolver resolver, string? token, string rawBase) =>
+            new(client, resolver, (path, ct) => DownloadAsync(client, resolver, rawBase + Escaped(path), token, GitHubHosts, true, true, SourceImages.MaxBytes, null, ct), null);
+
+        internal static ImageReader OfArchive(HttpClient client, ISourceResolver resolver, byte[] archive, string folder)
+        {
+            var zip = new ZipArchive(new MemoryStream(archive), ZipArchiveMode.Read);
+            var prefix = PrefixOf(zip, folder);
+            var files = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
+            foreach (var e in zip.Entries.Where(e => e.Name.Length > 0)) files.TryAdd(e.FullName.Replace('\\', '/'), e);
+            return new(client, resolver, (path, ct) =>
+            {
+                if (!files.TryGetValue(prefix + path, out var e)) return Task.FromResult<(byte[]?, string?)>((null, "not_found"));
+                if (e.Length > SourceImages.MaxBytes) return Task.FromResult<(byte[]?, string?)>((null, "too_large"));
+                using var s = e.Open();
+                using var buf = new MemoryStream();
+                var chunk = new byte[16384];
+                int n;
+                while ((n = s.Read(chunk, 0, chunk.Length)) > 0)
+                {
+                    if (buf.Length + n > SourceImages.MaxBytes) return Task.FromResult<(byte[]?, string?)>((null, "too_large"));
+                    buf.Write(chunk, 0, n);
+                }
+                return Task.FromResult<(byte[]?, string?)>((buf.ToArray(), null));
+            }, zip);
+        }
+
+        /// <summary>The bytes of a reference of the entry whose file is <paramref name="entryFile"/>, or the fixed word of why not.</summary>
+        public async Task<(byte[]? Bytes, string? Error)> ReadAsync(string entryFile, string src, CancellationToken ct)
+        {
+            _all ??= new CancellationTokenSource(Overall);
+            if (_all.IsCancellationRequested) return (null, "timeout");
+            if (Interlocked.Read(ref _spent) >= Budget) return (null, "over_budget");
+            using var one = CancellationTokenSource.CreateLinkedTokenSource(ct, _all.Token);
+            one.CancelAfter(PerImage);
+            try
+            {
+                (byte[]? Bytes, string? Error) got;
+                if (src.StartsWith("https://", StringComparison.Ordinal))
+                {
+                    if (!Uri.TryCreate(src, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps || u.UserInfo.Length > 0) return (null, "bad_path");
+                    got = await DownloadAsync(_client, _resolver, src, null, [], false, false, SourceImages.MaxBytes, null, one.Token);
+                }
+                else
+                {
+                    if (SourceImages.Resolve(entryFile, src) is not { } path) return (null, "bad_path");
+                    got = await _inner(path, one.Token);
+                }
+                if (got.Bytes is not null) Interlocked.Add(ref _spent, got.Bytes.Length);
+                return got;
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return (null, "timeout"); }
+            catch (HttpRequestException e) when (e.InnerException is AddressNotAllowedException) { return (null, SourceAddresses.NotAllowed); }
+            catch (HttpRequestException) { return (null, "unreachable"); }
+        }
+
+        public void Dispose() { _all?.Dispose(); _client.Dispose(); _owned?.Dispose(); }
+    }
+
     /// <summary>The files taken so far and the rules every source of files shares (the zip and the GitHub folder): which names are candidates, the count, the cap of a file and of the total, text only.</summary>
     private sealed class Collector
     {
@@ -204,14 +290,20 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
         }
     }
 
+    /// <summary>Where the folder of the source lies in the archive: the top folder that has the only one is taken off (<c>repo-main/</c>), then the folder.</summary>
+    private static string PrefixOf(ZipArchive zip, string folder)
+    {
+        var names = zip.Entries.Where(e => e.Name.Length > 0).Select(e => e.FullName.Replace('\\', '/')).ToList();
+        var top = names.Select(n => n.Contains('/') ? n[..n.IndexOf('/')] : "").Distinct().ToList();
+        var strip = top.Count == 1 && top[0].Length > 0 ? top[0] + "/" : "";
+        return strip + (folder.Length > 0 ? folder + "/" : "");
+    }
+
     /// <summary>The candidate files of the folder: the top folder of an archive that has exactly one is taken off first (<c>repo-main/</c>), then the folder of the source; only <c>*.yml</c> at its root and <c>matos.yml</c> one folder below are read.</summary>
     public static FetchResult Read(byte[] archive, string folder)
     {
         using var zip = new ZipArchive(new MemoryStream(archive), ZipArchiveMode.Read);
-        var names = zip.Entries.Where(e => e.Name.Length > 0).Select(e => e.FullName.Replace('\\', '/')).ToList();
-        var top = names.Select(n => n.Contains('/') ? n[..n.IndexOf('/')] : "").Distinct().ToList();
-        var strip = top.Count == 1 && top[0].Length > 0 ? top[0] + "/" : "";
-        var prefix = strip + (folder.Length > 0 ? folder + "/" : "");
+        var prefix = PrefixOf(zip, folder);
         var set = new Collector();
         foreach (var e in zip.Entries.Where(e => e.Name.Length > 0).OrderBy(e => e.FullName, StringComparer.Ordinal))
         {

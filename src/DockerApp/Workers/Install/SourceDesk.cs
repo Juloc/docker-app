@@ -88,13 +88,14 @@ public sealed class SourceDesk(SourceStore store, SourceFetcher fetcher, ISource
             var got = await fetcher.FetchAsync(source.Url, source.Branch, source.Folder, source.Token, ct);
             if (got.Error is { } failed) { await Result(id, "error", "fetch: " + failed, null, ct); return new SourceFetched(id, "error", failed, 0, 0); }
 
+            using var images = got.Images;                       // the reader of this fetch's images: the archive or the GitHub folder, the vetted client; gone with the fetch
             var data = catalog.Read();
             var own = new HashSet<string>(data.Versions.Select(x => x.AppId).Concat(data.Installs.Select(x => x.AppId)).Concat(CatalogData.FallbackSystemApps), StringComparer.Ordinal);
             var rows = new List<NewEntry>();
             foreach (var (file, fallback) in SourceFetcher.Entries(got.Files))
             {
                 ct.ThrowIfCancellationRequested();
-                rows.Add(file.Text is null ? Bad(file.Path, null, "file: " + file.Error) : await ReadAsync(file, fallback, own, ct));
+                rows.Add(file.Text is null ? Bad(file.Path, null, "file: " + file.Error) : await ReadAsync(file, fallback, own, images, ct));
             }
             rows.RemoveAll(r => r.State == "skip");
             await Result(id, "ok", null, rows, ct);
@@ -103,7 +104,7 @@ public sealed class SourceDesk(SourceStore store, SourceFetcher fetcher, ISource
         finally { _gate.Release(); }
     }
 
-    private async Task<NewEntry> ReadAsync(SourceFile file, string fallback, IReadOnlySet<string> own, CancellationToken ct)
+    private async Task<NewEntry> ReadAsync(SourceFile file, string fallback, IReadOnlySet<string> own, SourceFetcher.ImageReader? images, CancellationToken ct)
     {
         var read = SourceEntryParser.Read(file.Text!, fallback.Length == 0 ? null : fallback, own);
         if (!read.IsEntry) return file.Path.EndsWith("matos.yml", StringComparison.OrdinalIgnoreCase) ? Bad(file.Path, null, "file: no x-matos block") : new NewEntry(file.Path, null, null, null, null, null, null, null, "", "{}", "skip", null);
@@ -119,7 +120,46 @@ public sealed class SourceDesk(SourceStore store, SourceFetcher fetcher, ISource
             if (refusals.Any(r => r.Needs is null)) return Bad(file.Path, e.Id, "compose: " + string.Join(", ", refusals.Where(r => r.Needs is null).Take(4).Select(r => r.Code)));
             state = "needs_grant"; note = "needs the owner's grant: " + string.Join(", ", refusals.Take(4).Select(r => r.Code));
         }
-        return new NewEntry(file.Path, e.Id, e.Name, e.Tagline, e.Description, e.Category, e.IconUrl, e.Homepage, file.Text!, e.FieldsJson, state, note);
+        var (assets, imageNote) = await ImagesAsync(file.Path, e, images, ct);
+        if (imageNote is not null) note = note is null ? imageNote : note + "; " + imageNote;
+        return new NewEntry(file.Path, e.Id, e.Name, e.Tagline, e.Description, e.Category, e.IconUrl, e.Homepage, file.Text!, e.FieldsJson, state, note, assets);
+    }
+
+    /// <summary>
+    /// The icon and up to six screenshots of an entry (decision 197), read now and never when the store asks. An image is kept only when it is at most 256 KB and its first bytes say PNG, WebP or JPEG; one that is refused (or cannot be read) is named in the note of the entry
+    /// by a fixed word, and the entry stays listed. The screenshots that are kept are numbered from 0 in their order.
+    /// </summary>
+    private static async Task<(IReadOnlyList<NewAsset> Assets, string? Note)> ImagesAsync(string file, ParsedEntry e, SourceFetcher.ImageReader? images, CancellationToken ct)
+    {
+        var kept = new List<NewAsset>();
+        if (images is null) return (kept, null);
+        var refused = new List<string>();
+        async Task TakeAsync(string kind, int index, string label, string src, string? caption)
+        {
+            var got = await images.ReadAsync(file, src, ct);
+            var (asset, why) = got.Bytes is null ? (null, got.Error ?? "unreachable") : SourceImages.Accept(kind, index, got.Bytes, caption);
+            if (asset is not null) kept.Add(asset); else refused.Add(label + " refused (" + why + ")");
+        }
+        if (e.IconUrl is { } icon) await TakeAsync(SourceImages.Icon, 0, "icon", icon, null);
+        var shots = new List<(string Src, string? Caption)>();
+        try
+        {
+            if (System.Text.Json.Nodes.JsonNode.Parse(e.FieldsJson) is System.Text.Json.Nodes.JsonObject o && o["screenshots"] is System.Text.Json.Nodes.JsonArray list)
+                foreach (var item in list)
+                    if (item is System.Text.Json.Nodes.JsonObject m && m["src"] is System.Text.Json.Nodes.JsonValue sv && sv.TryGetValue<string>(out var src))
+                        shots.Add((src, m["caption"] is System.Text.Json.Nodes.JsonValue cv && cv.TryGetValue<string>(out var cap) ? cap : null));
+        }
+        catch (System.Text.Json.JsonException) { }
+        var next = 0;
+        for (var i = 0; i < shots.Count && i < SourceImages.MaxShots; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var before = kept.Count;
+            await TakeAsync(SourceImages.Shot, next, "screenshot " + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), shots[i].Src, shots[i].Caption);
+            if (kept.Count > before) next++;
+        }
+        if (shots.Count > SourceImages.MaxShots) refused.Add("only the first " + SourceImages.MaxShots + " screenshots are kept");
+        return (kept, refused.Count == 0 ? null : "images: " + string.Join(", ", refused.Take(4)));
     }
 
     private static NewEntry Bad(string path, string? id, string error) => new(path, id, null, null, null, null, null, null, "", "{}", "error", error);

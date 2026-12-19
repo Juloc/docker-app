@@ -34,6 +34,14 @@ public static partial class SourceEntryParser
     /// <summary>A quick look: does the text carry the block at all (a file of a source without it is no entry).</summary>
     public static bool Mentions(string text) => HasBlock().IsMatch(text);
 
+    /// <summary>The start path of an entry's page (<c>ui.path</c>): at most 200 characters, starts with <c>/</c>, no <c>//</c>, no <c>..</c>, no white space. The store asks it again where it hands the path on (decision 197).</summary>
+    public static bool IsUiPath(string? path) =>
+        path is { Length: > 0 and <= 200 } && path.StartsWith('/') && !path.Contains("//", StringComparison.Ordinal) && !path.Contains("..", StringComparison.Ordinal) && !path.Any(c => char.IsWhiteSpace(c) || char.IsControl(c));
+
+    /// <summary>An https address without credentials (what <c>homepage</c> may be); anything else is left out of the store's list (decision 197).</summary>
+    public static bool IsHomepage(string? url) =>
+        url is { Length: > 0 and <= 500 } && url.StartsWith("https://", StringComparison.Ordinal) && !url.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)) && Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && u.UserInfo.Length == 0;
+
     /// <summary>Is this id a name an app may have (lowercase letters, digits and dashes)?</summary>
     public static bool IsId(string? id) => id is not null && IdPattern().IsMatch(id) && StackNames.IsValid(id);
 
@@ -106,7 +114,7 @@ public static partial class SourceEntryParser
                 if (u.Get("path") is { } pa)
                 {
                     var path = Text(u, "path", 200, (w, r) => Fail("ui." + w, r));
-                    if (path is not null && (!path.StartsWith('/') || path.Contains("//", StringComparison.Ordinal) || path.Contains("..", StringComparison.Ordinal) || path.Any(char.IsWhiteSpace))) Fail("ui.path", "must start with / and have no space or ..");
+                    if (path is not null && !IsUiPath(path)) Fail("ui.path", "must start with / and have no space or ..");
                     else Put(o, "path", path);
                 }
                 Put(o, "signIn", Text(u, "signIn", 200, (w, r) => Fail("ui." + w, r)));
