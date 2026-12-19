@@ -40,6 +40,8 @@ public sealed record EntryBuilt(string Compose, string Env);
 public static partial class StoreEntryRules
 {
     public const string OidcCapability = "identity.oidc";
+    /// <summary>What the parser writes for the older key <c>identity:</c> of an entry (decision 182); it asks for the sign-in client like <see cref="OidcCapability"/> (decision 197).</summary>
+    public const string LegacyIdentity = "identity";
     public const int MaxValue = 500;
 
     /// <summary>The names of the settings the install writes for the app (the sign-in ones only with the sign-in client).</summary>
@@ -63,13 +65,17 @@ public static partial class StoreEntryRules
         OidcPaths paths = new(null, null, null);
         if (o["consumes"] is JsonArray cons)
             foreach (var c in cons)
-                if (S(c, "capability") == OidcCapability)
+            {
+                // the older word identity: {} counts as identity.oidc with the default paths (decision 197); an explicit identity.oidc keeps its params, whatever the order
+                if (S(c, "capability") == LegacyIdentity) wants = true;
+                else if (S(c, "capability") == OidcCapability)
                 {
                     wants = true;
                     var p = c is JsonObject co ? co["params"] : null;
                     string? Path(string k) => S(p, k) is { } t && PathPattern().IsMatch(t) && !t.Contains("..", StringComparison.Ordinal) ? t : null;
                     paths = new OidcPaths(Path("callback"), Path("signedOut"), Path("backchannel"));
                 }
+            }
         int? port = o["ui"] is JsonObject ui && ui["port"] is JsonValue pv && pv.TryGetValue<int>(out var pn) ? pn : null;
         return new EntryFields(S(o, "name") ?? "", S(o["ui"], "service"), port, vars, wants, paths);
     }

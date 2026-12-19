@@ -157,6 +157,29 @@ public class SourceTests
         Assert.False(Read("services:\n  web:\n    image: x/y:1\n").IsEntry);                       // no block: no entry
     }
 
+    [Fact]
+    public void The_older_identity_key_asks_for_the_sign_in_client_with_the_default_paths_and_an_explicit_one_keeps_its_params()
+    {
+        const string Tail = "services:\n  web:\n    image: x/y:1\n";
+        var legacy = Read("x-matos:\n  name: A\n  identity: {}\n" + Tail, "a");
+        Assert.True(legacy.Ok, string.Join("; ", legacy.Errors));
+        var fields = StoreEntryRules.Read(legacy.Entry!.FieldsJson)!;
+        Assert.True(fields.WantsOidc);
+        Assert.Equal(new OidcPaths(null, null, null), fields.Paths);
+        // a legacy key with params of its own never changes the default paths
+        Assert.Equal(new OidcPaths(null, null, null), StoreEntryRules.Read(Read("x-matos:\n  name: A\n  identity:\n    callback: /x\n" + Tail, "a").Entry!.FieldsJson)!.Paths);
+
+        var explicitOne = Read("x-matos:\n  name: B\n  consumes:\n    - capability: identity.oidc\n      params: {callback: /auth/cb}\n" + Tail, "b");
+        var explicitFields = StoreEntryRules.Read(explicitOne.Entry!.FieldsJson)!;
+        Assert.True(explicitFields.WantsOidc);
+        Assert.Equal("/auth/cb", explicitFields.Paths.Callback);
+        // both: the explicit params win, whichever comes first
+        var both = Read("x-matos:\n  name: C\n  consumes:\n    - capability: identity.oidc\n      params: {callback: /auth/cb}\n  identity: {}\n" + Tail, "c");
+        Assert.Equal("/auth/cb", StoreEntryRules.Read(both.Entry!.FieldsJson)!.Paths.Callback);
+        // no sign-in asked: not wanted; mail alone is not sign-in
+        Assert.False(StoreEntryRules.Read(Read("x-matos:\n  name: D\n  mail: {}\n" + Tail, "d").Entry!.FieldsJson)!.WantsOidc);
+    }
+
     [Theory]
     [InlineData("role: proxy", "role")]
     [InlineData("role: mail", "role")]

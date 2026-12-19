@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- An entry of a source with the older key `identity:` now gets a sign-in client at install: it counts as `identity.oidc` with the default paths, so the install asks the hub for one (decision 197). An explicit `identity.oidc` keeps its params.
 - The store's door can uninstall an app with its data: `POST /uninstalls` takes an optional `deleteData` (volumes after a copy, and the database), the same path as the tool `uninstall_app_delete_data`; without it the data stays (decision 196).
 - `GET /apps` carries `dockerAccess: true` for an app that would get access to the Docker socket (a catalog exception `socket`, or a source entry that mounts the socket; an unreadable file counts as access), left out otherwise (decision 196).
 - The store can install an app of a source an administrator added again: its address proposal no longer answers `not_found` for such an entry (decision 195).
