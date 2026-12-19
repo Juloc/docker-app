@@ -15,6 +15,13 @@ internal static class StoreDoor
     public const string Prefix = "/api/install/v1", Scope = "install";
 
     public static Actor Actor => new("person", "julos-store", null);
+
+    /// <summary>The paths of the images of a foreign entry (decision 197), as <c>GET /apps</c> names them: relative to this app, behind the same key and scope.</summary>
+    public const string IconPattern = Prefix + "/apps/{id}/icon", ShotPattern = Prefix + "/apps/{id}/screenshots/{n}";
+
+    public static string IconPath(string app) => Prefix + "/apps/" + Uri.EscapeDataString(app) + "/icon";
+
+    public static string ShotPath(string app, int index) => Prefix + "/apps/" + Uri.EscapeDataString(app) + "/screenshots/" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
 
 [NoTool("the store's door")]

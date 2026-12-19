@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- `GET /apps` of the store's door gives a foreign entry `iconUrl`, `screenshots` (`[{url, caption?}]`, at most 6), `category`, `homepage` (https only) and `path` (`ui.path`), each left out when there is none; the images are served by `GET /api/install/v1/apps/{id}/icon` and `/apps/{id}/screenshots/{n}` (from 0) behind the store's key with the scope `install`, with `nosniff`, `default-src 'none'; sandbox`, `private, max-age=3600` and the sha256 as ETag (decision 197).
 - A fetch of a source reads the icon and up to 6 screenshots of each entry (a file of the source folder, or an https address through the same vetted client with no token, at most 3 redirects and 10 s) and keeps the PNG, WebP and JPEG ones of at most 256 KB, recognised by their first bytes, in the new table `app_source_assets` (migration 026); SVG and anything else is refused with a note on the entry, which stays listed (decision 197).
 - An entry of a source with the older key `identity:` now gets a sign-in client at install: it counts as `identity.oidc` with the default paths, so the install asks the hub for one (decision 197). An explicit `identity.oidc` keeps its params.
 - The store's door can uninstall an app with its data: `POST /uninstalls` takes an optional `deleteData` (volumes after a copy, and the database), the same path as the tool `uninstall_app_delete_data`; without it the data stays (decision 196).

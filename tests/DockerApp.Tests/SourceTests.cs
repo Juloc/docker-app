@@ -770,6 +770,106 @@ public class SourceTests
         Assert.DoesNotContain(r.Forge.Requests, q => q.Url.Contains("intranet", StringComparison.Ordinal));
     }
 
+    // ---- the store's doors for the images and the list (decision 197)
+
+    private static async Task<string> KeyAsync(Rig r, string origin, string scope)
+    {
+        var key = Base.Accounts.ConnectRules.NewKey();
+        await using var tx = await SqlTx.BeginAsync(r.Kit.App.Services.GetRequiredService<Npgsql.NpgsqlDataSource>(), Ct);
+        await tx.ExecAsync("insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at) values ($1, $2, 'Store', $3, array[$4], $5, now())", Ct, Guid.NewGuid(), origin, origin + "/back", scope, Base.Accounts.ConnectRules.Hash(key));
+        await tx.CommitAsync(Ct);
+        return key;
+    }
+
+    private static HttpRequestMessage Ask(string url, string? key, string? ifNoneMatch = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        if (key is not null) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+        if (ifNoneMatch is not null) request.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch);
+        return request;
+    }
+
+    private static string Detailed(string id, string extra) =>
+        $"x-matos:\n  id: {id}\n  name: {id}\n{extra}services:\n  web:\n    image: registry.example.com/team/notes:1.0\n";
+
+    private static async Task<Rig> StockedAsync()
+    {
+        var r = await Rig.StartAsync();
+        var notes = Detailed("notes", "  category: office\n  homepage: https://example.com/notes\n  icon: icon.png\n  screenshots:\n    - src: a.jpg\n      caption: The list\n    - src: b.png\n  ui:\n    service: web\n    port: 8080\n    path: /app/start\n");
+        r.Forge.ZipBytes("https://git.example.com/t/st/archive/main.zip", ("notes.yml", Encoding.UTF8.GetBytes(notes)), ("bare.yml", Encoding.UTF8.GetBytes(Detailed("bare", ""))), ("odd.yml", Encoding.UTF8.GetBytes(Detailed("odd", "  category: tools\n  homepage: https://example.com/odd\n  ui:\n    service: web\n    port: 80\n    path: /fine\n"))),
+            ("icon.png", Png(50)), ("a.jpg", Jpeg()), ("b.png", Png(60)));
+        Assert.True((await r.Desk.AddAsync(r.Person, new SourceInput("St", "https://git.example.com/t/st", null, null, null), Ct)).Ok);
+        // what a fetch can never produce, put into the stored rows: a homepage that is not https, a start path that the parser's check refuses
+        await using var tx = await SqlTx.BeginAsync(r.Kit.App.Services.GetRequiredService<Npgsql.NpgsqlDataSource>(), Ct);
+        await tx.ExecAsync("update app_source_entries set homepage = 'http://example.com/odd', fields = jsonb_set(fields, '{ui,path}', '\"//evil.example.com/x\"') where app_id = 'odd'", Ct);
+        await tx.CommitAsync(Ct);
+        return r;
+    }
+
+    [Fact]
+    public async Task The_image_doors_need_the_store_key_with_the_scope_and_serve_the_stored_bytes_with_their_headers()
+    {
+        await using var r = await StockedAsync();
+        var store = await KeyAsync(r, "https://store.example.com", "install");
+        var other = await KeyAsync(r, "https://hub.example.com", "apps.read");
+        var asked = r.Forge.Requests.Count;
+        foreach (var url in new[] { "/api/install/v1/apps/notes/icon", "/api/install/v1/apps/notes/screenshots/0" })
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await r.Kit.Client.SendAsync(Ask(url, null), Ct)).StatusCode);                  // no key
+            Assert.Equal(HttpStatusCode.Unauthorized, (await r.Kit.Client.SendAsync(Ask(url, "cak_wrong"), Ct)).StatusCode);          // a key that is none
+            Assert.Equal(HttpStatusCode.Unauthorized, (await r.Kit.Client.SendAsync(Ask(url, other), Ct)).StatusCode);                // a key of another scope
+        }
+        var icon = await r.Kit.Client.SendAsync(Ask("/api/install/v1/apps/notes/icon", store), Ct);
+        Assert.Equal(HttpStatusCode.OK, icon.StatusCode);
+        Assert.Equal(Png(50), await icon.Content.ReadAsByteArrayAsync(Ct));
+        Assert.Equal("image/png", icon.Content.Headers.ContentType!.MediaType);
+        Assert.Equal("nosniff", icon.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal("default-src 'none'; sandbox", icon.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Equal((true, TimeSpan.FromHours(1)), (icon.Headers.CacheControl!.Private, icon.Headers.CacheControl.MaxAge));
+        var etag = "\"" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Png(50))) + "\"";
+        Assert.Equal(etag, icon.Headers.ETag!.Tag);
+        var shot = await r.Kit.Client.SendAsync(Ask("/api/install/v1/apps/notes/screenshots/0", store), Ct);
+        Assert.Equal("image/jpeg", shot.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(Jpeg(), await shot.Content.ReadAsByteArrayAsync(Ct));
+        Assert.Equal(Png(60), await (await r.Kit.Client.SendAsync(Ask("/api/install/v1/apps/notes/screenshots/1", store), Ct)).Content.ReadAsByteArrayAsync(Ct));
+        Assert.Equal(HttpStatusCode.NotModified, (await r.Kit.Client.SendAsync(Ask("/api/install/v1/apps/notes/icon", store, etag), Ct)).StatusCode);
+        // none: an entry without images, a number past the last, a number that is none, an id that is none, our own kind of name that is not an entry
+        foreach (var url in new[] { "/api/install/v1/apps/bare/icon", "/api/install/v1/apps/bare/screenshots/0", "/api/install/v1/apps/notes/screenshots/2", "/api/install/v1/apps/notes/screenshots/9", "/api/install/v1/apps/notes/screenshots/-1",
+            "/api/install/v1/apps/notes/screenshots/x", "/api/install/v1/apps/ghost/icon", "/api/install/v1/apps/Bad_Id/icon" })
+            Assert.Equal(HttpStatusCode.NotFound, (await r.Kit.Client.SendAsync(Ask(url, store), Ct)).StatusCode);
+        Assert.Equal(asked, r.Forge.Requests.Count);                                                                                  // the doors never ask a foreign address
+    }
+
+    [Fact]
+    public async Task The_list_of_the_store_carries_the_images_category_homepage_and_path_of_a_foreign_entry_and_leaves_out_what_it_has_not()
+    {
+        await using var r = await StockedAsync();
+        var store = await KeyAsync(r, "https://store.example.com", "install");
+        var res = await r.Kit.Client.SendAsync(Ask("/api/install/v1/apps", store), Ct);
+        var body = await res.Content.ReadAsStringAsync(Ct);
+        Assert.True(res.StatusCode == HttpStatusCode.OK, res.StatusCode + " " + body);
+        var apps = JsonDocument.Parse(body).RootElement.GetProperty("apps").EnumerateArray().ToDictionary(a => a.GetProperty("id").GetString()!);
+
+        var notes = apps["notes"];
+        Assert.Equal("/api/install/v1/apps/notes/icon", notes.GetProperty("iconUrl").GetString());
+        var shots = notes.GetProperty("screenshots").EnumerateArray().ToList();
+        Assert.Equal(["/api/install/v1/apps/notes/screenshots/0", "/api/install/v1/apps/notes/screenshots/1"], shots.Select(x => x.GetProperty("url").GetString()).ToArray());
+        Assert.Equal("The list", shots[0].GetProperty("caption").GetString());
+        Assert.False(shots[1].TryGetProperty("caption", out _));
+        Assert.Equal(("office", "https://example.com/notes", "/app/start"), (notes.GetProperty("category").GetString(), notes.GetProperty("homepage").GetString(), notes.GetProperty("path").GetString()));
+
+        string[] fields = ["iconUrl", "screenshots", "category", "homepage", "path"];
+        foreach (var f in fields) Assert.False(apps["bare"].TryGetProperty(f, out _), f);                                              // nothing to say: nothing written
+        var odd = apps["odd"];
+        Assert.False(odd.TryGetProperty("homepage", out _));                                                                           // http is refused
+        Assert.False(odd.TryGetProperty("path", out _));                                                                               // a path the parser refuses
+        Assert.Equal("tools", odd.GetProperty("category").GetString());
+        // the door paths are all the store gets: no foreign address is in the list
+        Assert.DoesNotContain("img.example.com", body);
+        Assert.DoesNotContain("icon.png", body);
+        foreach (var other in apps.Values.Where(a => !a.TryGetProperty("foreign", out _))) foreach (var f in fields) Assert.False(other.TryGetProperty(f, out _));
+    }
+
     [Fact]
     public async Task A_file_that_needs_exceptions_is_listed_with_that_word_and_one_the_check_refuses_is_an_error()
     {

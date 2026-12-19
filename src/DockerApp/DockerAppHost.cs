@@ -130,6 +130,7 @@ public static class DockerAppHost
         app.MapBase();
         app.MapBackupDoors();   // GET /api/backup/job/{id}: the poll of the job panel of the backup page (decision 188)
         app.MapLogDoors();      // GET /api/logs/{name}/download: the recent log as a file (a raw door, LogDoors.Doors)
+        app.MapStoreImageDoors(); // GET /api/install/v1/apps/{id}/icon and /screenshots/{n}: the stored images of a foreign entry, behind the store's key (decision 197)
         // the live pages (DECISIONS 36): the machine, the log of one container, one action; each stream is guarded like a page
         app.MapLiveStream(LiveNames.StreamMachine, "docker.read", _ => LiveNames.Machine);
         // the values of the lists' cells, in the person's language (CellWatcher)
