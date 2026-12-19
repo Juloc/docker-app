@@ -31,7 +31,7 @@ public sealed record RunOutcome(string Code, string? Set = null, long? Job = nul
 /// The manifest is written last, so a set without it is incomplete and is removed at the next run. Retention (<see cref="BackupRetention"/>) runs on every target after a good set only. One run at a time. The steps are shown by the base's JobRuns.
 /// </summary>
 public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCopies copies, PointDesk points, SharedDb shared, BackupKeys keys, NasTargets nas, BackupStore store, BackupTemp temps, JobRuns runs, HubMessages messages, EventMessages texts,
-    NpgsqlDataSource db, JobHistory history, TimeProvider time, IHostApplicationLifetime lifetime, ILogger<BackupDesk> log)
+    NpgsqlDataSource db, JobHistory history, TimeProvider time, IHostApplicationLifetime lifetime, IConfiguration configuration, ILogger<BackupDesk> log)
 {
     public const string TempFolder = ".machine-tmp", JobKind = "machine-backup";
 
@@ -39,6 +39,9 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
 
     /// <summary>Makes the target of an own row (not the NAS); a test replaces it, as it does for <see cref="NasTargets.Make"/>, to have a second remote target without a server.</summary>
     public Func<TargetRow, string?, IMachineTarget> MakeTarget { get; set; } = MachineTargets.Open;
+
+    /// <summary>The made-up disk of the demo (<c>DOCKER_DEMO_DISK</c>, dev/demo.sh only): the one folder that takes a set, see <see cref="BackupRules.FolderTakesSet"/>.</summary>
+    public string? DemoDisk => configuration["DOCKER_DEMO_DISK"];
 
     /// <summary>How long a target may take no step with the bytes it was given (it is away from its stream, busy with a write, and no byte moved) before it is dropped as <c>target_stalled</c>. A test sets it short.</summary>
     public TimeSpan StallLimit { get; set; } = TimeSpan.FromMinutes(10);
@@ -234,7 +237,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         foreach (var row in await store.TargetsAsync(true, ct))
         {
             TargetRun run;
-            if (row.Kind == "folder") { log.LogInformation("A folder on this machine takes no set and is left out of the run"); continue; }
+            if (row.Kind == "folder" && !BackupRules.FolderTakesSet(row, DemoDisk)) { log.LogInformation("A folder on this machine takes no set and is left out of the run"); continue; }
             if (row.IsNas)
             {
                 // a retry does not ask a NAS that refused the earlier try for a reason an hour does not change: the target fails with that code, the NAS stays asleep
@@ -613,7 +616,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         try
         {
             var held = new HashSet<string>(await holder.Target.ListSetsAsync(ct), StringComparer.Ordinal);
-            foreach (var row in (await store.TargetsAsync(true, ct)).Where(r => r.Kind == "folder"))
+            foreach (var row in (await store.TargetsAsync(true, ct)).Where(r => r.Kind == "folder" && !BackupRules.FolderTakesSet(r, DemoDisk)))
             {
                 try
                 {

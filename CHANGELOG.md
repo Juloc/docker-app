@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The demo (`dev/demo.sh`) makes good machine backups again: its made-up disk, named in `DOCKER_DEMO_DISK`, is the one folder that takes a set (decision 188, addendum 9).
 - The machine backup writes each encrypted file straight to the remote targets (the NAS) as a stream: no plain and no encrypted copy of a piece is made on this machine, dumps and volume archives are encrypted as they are read, and a volume is read by a throw-away helper with the volume read only, no network, no log and no folder of the backup (decision 188, addendum 8).
 - A folder on this machine takes no set any more: with no remote target a run fails with `no_target`. The room check, `DOCKER_BACKUP_MAX_PERCENT` and `DOCKER_BACKUP_KEEP` are gone, and a run no longer ends with `backup_space`. A set an earlier version left in a folder is removed after a good run only when the NAS holds it with its manifest and every file of it with the same size. A target that takes no step for 10 minutes or fails with any error is left out of that backup and the others go on; a dump or volume read is stopped only when the program itself is silent for 30 minutes.
 - The AI app of the hub may call the docker app's tools: the app grants the connect scope `tools` (decision 193); an administrator connects the AI app once, and every call runs as one person with the hub's signed statement.

@@ -37,6 +37,10 @@ public static partial class BackupRules
     /// <summary>Whether a run leaves the NAS asleep: only a retry (a scheduled daily try after an earlier try of the same due moment) after the NAS refused with <c>nas_quiet_hours</c> or <c>nas_daily_cap</c>, which an hour later does not change. The first try and a person's run always ask.</summary>
     public static bool SkipNas(bool retry, string? nasLastCode) => retry && nasLastCode is "nas_quiet_hours" or "nas_daily_cap";
 
+    /// <summary>Whether a folder row takes the set: only the made-up disk of the demo (<c>DOCKER_DEMO_DISK</c>, set by dev/demo.sh alone and never on a real machine), so the demo's runs end good without a NAS. Every other folder on this machine takes no set (addendum 8).</summary>
+    public static bool FolderTakesSet(TargetRow row, string? demoDisk) =>
+        row.Kind == "folder" && !string.IsNullOrWhiteSpace(demoDisk) && Path.IsPathFullyQualified(demoDisk) && string.Equals(Path.TrimEndingDirectorySeparator(row.Path), Path.TrimEndingDirectorySeparator(demoDisk), StringComparison.Ordinal);
+
     /// <summary>The kinds of files in a set.</summary>
     public const string DbOwn = "db_own", DbShared = "db_shared", DbGlobals = "db_globals", Volume = "volume", Stacks = "stacks";
 

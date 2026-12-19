@@ -659,6 +659,19 @@ public class BackupTests
     }
 
     [Fact]
+    public void Only_the_demo_disk_named_in_DOCKER_DEMO_DISK_takes_a_set_and_no_other_folder_does()
+    {
+        var folder = new TargetRow(Guid.Empty, "folder", "Second disk", "/tmp/demo-disk", true);
+        Assert.True(BackupRules.FolderTakesSet(folder, "/tmp/demo-disk"));
+        Assert.True(BackupRules.FolderTakesSet(folder, "/tmp/demo-disk/"));
+        Assert.False(BackupRules.FolderTakesSet(folder, null));                                // a real machine sets nothing: no folder takes a set
+        Assert.False(BackupRules.FolderTakesSet(folder, ""));
+        Assert.False(BackupRules.FolderTakesSet(folder, "/tmp/other"));
+        Assert.False(BackupRules.FolderTakesSet(folder, "tmp/demo-disk"));                      // only a full path
+        Assert.False(BackupRules.FolderTakesSet(folder with { Kind = "sftp" }, "/tmp/demo-disk"));
+    }
+
+    [Fact]
     public void Only_a_retry_after_a_refusal_an_hour_does_not_change_leaves_the_NAS_asleep_and_only_backup_space_stops_the_retry()
     {
         Assert.True(BackupRules.SkipNas(true, "nas_quiet_hours"));

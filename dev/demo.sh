@@ -42,6 +42,8 @@ cp tests/DockerApp.Tests/fake-compose.sh "$dir/cli/docker"; chmod +x "$dir/cli/d
 self="$(python3 -c 'import sys; sys.path.insert(0, "dev"); import fake_docker as f; print(f.cid(11)[:12])')"
 mkdir -p "$dir/backup"
 export DOCKER_BACKUP_DIR="$dir/backup" DOCKER_BACKUP_HOST_DIR="$dir/backup"
+# the seed's folder target is the made-up disk: the one folder that takes a machine set, so the demo's backup ends good without a NAS (decision 188, addendum 9); never set on a real machine
+export DOCKER_DEMO_DISK="$disk"
 export DOCKER_SOCKET="$dir/d.sock" DOCKER_SELF_ID="$self" DOCKER_CATALOG="$dir/catalog.json" DOCKER_CLI="$dir/cli/docker" DOCKER_IMPORT_ROOTS="/opt/stacks=$dir/import"
 case "${1:-}" in
   --flows) shift; base/tools/walkthrough.sh --flows "$@" ;;
