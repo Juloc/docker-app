@@ -40,6 +40,13 @@ internal sealed class FakeForge : HttpMessageHandler, IHttpClientFactory
     public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
 }
 
+/// <summary>A body of bytes that does not announce its length, as a chunked answer.</summary>
+internal sealed class UnsizedContent(byte[] bytes) : HttpContent
+{
+    protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) => stream.WriteAsync(bytes).AsTask();
+    protected override bool TryComputeLength(out long length) { length = 0; return false; }
+}
+
 /// <summary>What a host name resolves to: a public documentation address unless the test says otherwise.</summary>
 internal sealed class FakeResolver : ISourceResolver
 {
@@ -332,7 +339,13 @@ public class SourceTests
         f2.Routes[Api] = () => new(HttpStatusCode.MovedPermanently) { Headers = { Location = new Uri("https://api.github.com/repositories/1/contents/catalog?ref=main") } };
         Json(f2, "https://api.github.com/repositories/1/contents/catalog?ref=main", "[]");
         Assert.Null((await Fetcher(f2).FetchAsync(Repo, "main", "catalog", "tok-secret-1", Ct)).Error);
-        Assert.Equal("", f2.Requests[1].Auth);
+        Assert.Equal("Bearer tok-secret-1", f2.Requests[1].Auth);                                     // the same host again: it keeps the token
+        // a redirect from the API to the raw host, or to anywhere else, does not
+        var f4 = new FakeForge();
+        f4.Routes[Api] = () => new(HttpStatusCode.Found) { Headers = { Location = new Uri(Raw + "x") } };
+        Json(f4, Raw + "x", "[]");
+        Assert.Null((await Fetcher(f4).FetchAsync(Repo, "main", "catalog", "tok-secret-1", Ct)).Error);
+        Assert.Equal("", f4.Requests[1].Auth);
     }
 
     [Fact]
@@ -364,6 +377,59 @@ public class SourceTests
         Json(forge, Api, Listing(items));
         foreach (var i in items) RawText(forge, i.Item4!, each);
         Assert.Equal("too_large", (await Fetcher(forge).FetchAsync(Repo, "main", "catalog", null, Ct)).Error);
+    }
+
+    [Fact]
+    public async Task Many_folders_without_a_file_are_fine_but_more_than_the_cap_of_probes_is_not()
+    {
+        var forge = new FakeForge();
+        var dirs = Enumerable.Range(0, SourceRules.MaxFiles).Select(i => ($"d{i:000}", "dir", 0L, (string?)null)).ToArray();
+        Json(forge, Api, Listing(dirs));                                                                  // none has a matos.yml: 404 each
+        var got = await Fetcher(forge).FetchAsync(Repo, "main", "catalog", null, Ct);
+        Assert.Null(got.Error);
+        Assert.Empty(got.Files);
+        Json(forge, Api, Listing([.. dirs, ("x", "dir", 0, null)]));
+        Assert.Equal("too_many_files", (await Fetcher(forge).FetchAsync(Repo, "main", "catalog", null, Ct)).Error);
+    }
+
+    [Fact]
+    public async Task Bytes_read_of_files_that_end_over_their_cap_count_toward_the_total()
+    {
+        var forge = new FakeForge();
+        var items = Enumerable.Range(0, 12).Select(i => FileItem($"s{i}.yml", 0)).ToArray();           // the listing says 0
+        Json(forge, Api, Listing(items));
+        var body = Encoding.UTF8.GetBytes(new string('c', SourceRules.MaxFileBytes + 1000));
+        foreach (var i in items) forge.Routes[i.Item4!] = () => new(HttpStatusCode.OK) { Content = new UnsizedContent(body) };      // no Content-Length: only the read can tell
+        Assert.Equal("too_large", (await Fetcher(forge).FetchAsync(Repo, "main", "catalog", null, Ct)).Error);
+        Assert.True(forge.Requests.Count < 13);                                                           // it stopped before the last files
+    }
+
+    [Theory]
+    [InlineData("""[{"name":"a.yml","type":5,"size":1}]""")]
+    [InlineData("""[{"name":7,"type":"file"}]""")]
+    [InlineData("""[{"name":"a.yml","type":"file","size":"big","download_url":"https://raw.githubusercontent.com/example/apps/main/catalog/a.yml"}]""")]
+    [InlineData("""[{"name":"a.yml","type":"file","size":1,"download_url":12}]""")]
+    [InlineData("""[{"name":"a.yml","type":"file","size":1.5e30,"download_url":"https://raw.githubusercontent.com/example/apps/main/catalog/a.yml"}]""")]
+    [InlineData("""[null, 3]""")]
+    public async Task A_listing_with_fields_of_the_wrong_kind_is_a_bad_listing_not_an_exception(string json)
+    {
+        var forge = new FakeForge();
+        Json(forge, Api, json);
+        Assert.Equal("bad_listing", (await Fetcher(forge).FetchAsync(Repo, "main", "catalog", null, Ct)).Error);
+    }
+
+    [Fact]
+    public async Task A_rate_limit_is_its_own_word_and_a_plain_refusal_stays_unauthorized()
+    {
+        var forge = new FakeForge();
+        forge.Routes[Api] = () => new(HttpStatusCode.Forbidden) { Headers = { { "X-RateLimit-Remaining", "0" } } };
+        Assert.Equal("rate_limited", (await Fetcher(forge).FetchAsync(Repo, "main", "catalog", null, Ct)).Error);
+        forge.Routes[Api] = () => new(HttpStatusCode.TooManyRequests);
+        Assert.Equal("rate_limited", (await Fetcher(forge).FetchAsync(Repo, "main", "catalog", null, Ct)).Error);
+        forge.Routes[Api] = () => new(HttpStatusCode.Forbidden) { Headers = { RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(30)) } };
+        Assert.Equal("rate_limited", (await Fetcher(forge).FetchAsync(Repo, "main", "catalog", null, Ct)).Error);
+        forge.Routes[Api] = () => new(HttpStatusCode.Forbidden) { Headers = { { "X-RateLimit-Remaining", "57" } } };
+        Assert.Equal("unauthorized", (await Fetcher(forge).FetchAsync(Repo, "main", "catalog", null, Ct)).Error);
     }
 
     [Fact]

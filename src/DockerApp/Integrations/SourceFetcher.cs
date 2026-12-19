@@ -36,7 +36,7 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
         {
             using var client = http.CreateClient(ClientName);
             if (GitHubFolder(url, branch, folder) is { } repo) return await FetchGitHubFolderAsync(client, repo, token, limit.Token);
-            var got = await DownloadAsync(client, resolver, SourceRules.ArchiveUrl(url, branch), token, [new Uri(url).Host], false, false, SourceRules.MaxTotalBytes, limit.Token);
+            var got = await DownloadAsync(client, resolver, SourceRules.ArchiveUrl(url, branch), token, [new Uri(url).Host], false, false, SourceRules.MaxTotalBytes, null, limit.Token);
             if (got.Error is not null) return FetchResult.Failed(got.Error);
             try { return Read(got.Bytes!, folder); }
             catch (InvalidDataException) { return FetchResult.Failed("not_an_archive"); }
@@ -60,6 +60,20 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
         return parts.Length == 2 && parts.All(p => p.Length > 0) ? new GitHubRepo(parts[0], parts[1], branch, folder) : null;
     }
 
+    private const string OverBudget = "over_budget";
+
+    /// <summary>All the bytes a fetch has read, kept or dropped: the 20 MB cap counts them all.</summary>
+    private sealed class Tally { public long Read; }
+
+    /// <summary>A string field of a JSON object; false when it is missing or of another kind.</summary>
+    private static bool Text(JsonElement item, string key, out string? value)
+    {
+        value = null;
+        if (!item.TryGetProperty(key, out var v) || v.ValueKind != JsonValueKind.String) return false;
+        value = v.GetString();
+        return true;
+    }
+
     private static string Escaped(string path) => string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
 
     /// <summary>
@@ -69,8 +83,9 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
     private async Task<FetchResult> FetchGitHubFolderAsync(HttpClient client, GitHubRepo repo, string? token, CancellationToken ct)
     {
         var listUrl = $"https://{ApiHost}/repos/{Uri.EscapeDataString(repo.Owner)}/{Uri.EscapeDataString(repo.Repo)}/contents/{Escaped(repo.Folder)}?ref={Uri.EscapeDataString(repo.Branch)}";
-        var listing = await DownloadAsync(client, resolver, listUrl, token, GitHubHosts, true, true, SourceRules.MaxTotalBytes, ct);
-        if (listing.Error is not null) return FetchResult.Failed(listing.Error);
+        var tally = new Tally();
+        var listing = await DownloadAsync(client, resolver, listUrl, token, GitHubHosts, true, true, SourceRules.MaxTotalBytes, tally, ct);
+        if (listing.Error is not null) return FetchResult.Failed(listing.Error == OverBudget ? "too_large" : listing.Error);
 
         var roots = new List<(string Name, long Size, string Url)>();
         var dirs = new List<string>();
@@ -81,22 +96,21 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
             if (doc.RootElement.GetArrayLength() > MaxListed) return FetchResult.Failed("too_many_entries");
             foreach (var item in doc.RootElement.EnumerateArray())
             {
-                if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty("name", out var n) || n.ValueKind != JsonValueKind.String || !item.TryGetProperty("type", out var t)) continue;
-                var name = n.GetString()!;
-                if (name is "" or "." or ".." || name.Contains('/') || name.Contains('\\')) continue;
-                var type = t.GetString();
+                // a field of the wrong kind is a bad listing, never an exception
+                if (item.ValueKind != JsonValueKind.Object || !Text(item, "name", out var name) || !Text(item, "type", out var type)) return FetchResult.Failed("bad_listing");
+                if (name is "" or "." or ".." || name!.Contains('/') || name.Contains('\\')) continue;
                 if (type == "dir") dirs.Add(name);
                 else if (type == "file" && RootFile().IsMatch(name))
                 {
-                    var size = item.TryGetProperty("size", out var z) && z.ValueKind == JsonValueKind.Number && z.TryGetInt64(out var zz) ? zz : 0;
-                    var dl = item.TryGetProperty("download_url", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
-                    if (!RawAddress(dl, repo)) return FetchResult.Failed("bad_listing");
+                    long size = 0;
+                    if (item.TryGetProperty("size", out var z) && (z.ValueKind != JsonValueKind.Number || !z.TryGetInt64(out size))) return FetchResult.Failed("bad_listing");
+                    if (!Text(item, "download_url", out var dl) || !RawAddress(dl, repo)) return FetchResult.Failed("bad_listing");
                     roots.Add((name, size, dl!));
                 }
             }
         }
         catch (JsonException) { return FetchResult.Failed("bad_listing"); }
-        if (roots.Count + dirs.Count > SourceRules.MaxFiles) return FetchResult.Failed("too_many_files");      // each folder is one more request
+        if (dirs.Count > SourceRules.MaxFiles) return FetchResult.Failed("too_many_files");      // each folder is one more request: at most as many probes as files
 
         var set = new Collector();
         var raw = $"https://{RawHost}/{Uri.EscapeDataString(repo.Owner)}/{Uri.EscapeDataString(repo.Repo)}/{Escaped(repo.Branch)}/{Escaped(repo.Folder)}/";
@@ -105,9 +119,10 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
         foreach (var w in wanted)
         {
             if (w.Size > SourceRules.MaxFileBytes) { if (set.Full) return FetchResult.Failed("too_many_files"); set.Over(w.Path); continue; }
-            var got = await DownloadAsync(client, resolver, w.Url, token, GitHubHosts, true, true, SourceRules.MaxFileBytes, ct);
+            var got = await DownloadAsync(client, resolver, w.Url, token, GitHubHosts, true, true, SourceRules.MaxFileBytes, tally, ct);
             if (got.Error == "not_found" && w.Probe) continue;                                          // a folder without matos.yml has none
             if (set.Full) return FetchResult.Failed("too_many_files");
+            if (got.Error == OverBudget) return FetchResult.Failed("too_large");
             if (got.Error == "too_large") { set.Over(w.Path); continue; }
             if (got.Error is not null) return FetchResult.Failed(got.Error);
             if (set.Add(w.Path, got.Bytes!, got.Bytes!.Length) is { } failed) return failed;
@@ -120,9 +135,10 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
         Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && u.Host == RawHost && u.IsDefaultPort && u.UserInfo.Length == 0
         && u.AbsolutePath.StartsWith($"/{Uri.EscapeDataString(repo.Owner)}/{Uri.EscapeDataString(repo.Repo)}/", StringComparison.OrdinalIgnoreCase);
 
-    private static async Task<(byte[]? Bytes, string? Error)> DownloadAsync(HttpClient client, ISourceResolver resolver, string first, string? token, string[] tokenHosts, bool firstHopOnly, bool github, int maxBytes, CancellationToken ct)
+    private static async Task<(byte[]? Bytes, string? Error)> DownloadAsync(HttpClient client, ISourceResolver resolver, string first, string? token, string[] tokenHosts, bool firstHopOnly, bool github, int maxBytes, Tally? tally, CancellationToken ct)
     {
         var current = new Uri(first);
+        var home = current.Host;
         for (var hop = 0; hop <= 3; hop++)
         {
             // the host is resolved and vetted before every hop; the real handler connects to the vetted address itself (SourceAddresses.Connect)
@@ -134,7 +150,7 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
                 request.Headers.UserAgent.ParseAdd(ClientName);
                 if (current.Host == ApiHost) request.Headers.Accept.ParseAdd("application/vnd.github+json");
             }
-            if (token is { Length: > 0 } && (hop == 0 || !firstHopOnly) && tokenHosts.Contains(current.Host, StringComparer.OrdinalIgnoreCase)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            if (token is { Length: > 0 } && (!firstHopOnly || string.Equals(current.Host, home, StringComparison.OrdinalIgnoreCase)) && tokenHosts.Contains(current.Host, StringComparer.OrdinalIgnoreCase)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
             {
@@ -144,6 +160,7 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
                 current = next;
                 continue;
             }
+            if (github && (response.StatusCode == HttpStatusCode.TooManyRequests || response.StatusCode == HttpStatusCode.Forbidden && (response.Headers.RetryAfter is not null || response.Headers.TryGetValues("X-RateLimit-Remaining", out var left) && left.Contains("0")))) return (null, "rate_limited");
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return (null, "unauthorized");
             if (response.StatusCode == HttpStatusCode.NotFound) return (null, "not_found");
             if (!response.IsSuccessStatusCode) return (null, "http_" + (int)response.StatusCode);
@@ -154,6 +171,7 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
             int n;
             while ((n = await body.ReadAsync(buffer, ct)) > 0)
             {
+                if (tally is not null && (tally.Read += n) > SourceRules.MaxTotalBytes) return (null, OverBudget);
                 if (all.Length + n > maxBytes) return (null, "too_large");
                 all.Write(buffer, 0, n);
             }
