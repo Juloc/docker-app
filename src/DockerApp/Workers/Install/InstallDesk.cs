@@ -594,6 +594,8 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
             if (job.Request.Host is null && job.Proposal is { } first && job.Host == first.Host) { job.Host = fresh.Value.Host; adopt = true; }       // Caddy's own name, now the plain one
             else if (fresh.Value.Host == job.Host && (job.Request.Host is null || sameAs is not null)) adopt = true;                                  // a host that was given needs a known port
         }
+        // a connect with a host the caller typed (decision 194): the app runs already and the route goes to its real container, so the route always carries adopt and Caddy decides; it takes an owner's hand route on that host only when it points at this very container (same upstream), else it refuses as before
+        if (!adopt && job.Kind == "connect" && job.Request.Host is not null && upstreamOverride is not null) adopt = true;
         var put = await caddy.PutRouteAsync(job.Host, upstream, reach, guarded, stop, adopt, adopt ? sameAs : null);
         if (!put.Ok) { job.AddressOutcome = "address_failed"; await FailStepAsync(job, "address", put.Error!.Code); return; }
         var state = put.Value;

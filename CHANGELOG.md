@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A connect with a typed host asks Caddy to take an existing hand route on that host when it points at the running container (`adopt` with the real upstream, decision 194); before, such a host was refused as taken.
 - An app source on github.com that names a folder now reads only that folder's files (one listing call, then each candidate file) instead of the whole repository archive, so a big repository with a small catalog folder no longer fails with `too_large`; the caps count what is read (decision 182, addendum).
 - The demo (`dev/demo.sh`) makes good machine backups again: its made-up disk, named in `DOCKER_DEMO_DISK`, is the one folder that takes a set (decision 188, addendum 9).
 - The machine backup writes each encrypted file straight to the remote targets (the NAS) as a stream: no plain and no encrypted copy of a piece is made on this machine, dumps and volume archives are encrypted as they are read, and a volume is read by a throw-away helper with the volume read only, no network, no log and no folder of the backup (decision 188, addendum 8).

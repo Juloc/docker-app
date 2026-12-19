@@ -1830,7 +1830,7 @@ public class InstallTests(SharedServer server)
         Assert.Equal("mine.home.example.com", await rig.ScalarAsync($"select address from stacks where name = '{App}'"));
         Assert.Contains("PUT /routes/mine.home.example.com", rig.Caddy.Calls);
         Assert.Equal(proposals + 1, rig.Caddy.Calls.Count(c => c.StartsWith("GET /proposal/", StringComparison.Ordinal)));            // one fresh proposal, to know whether Caddy would adopt (decision 172)
-        Assert.DoesNotContain("adopt", rig.Caddy.Bodies.Last());
+        Assert.Contains("\"adopt\":true", rig.Caddy.Bodies.Last());                                  // a connect with a typed host lets Caddy decide (decision 194)
         Assert.Contains("\"origin\":\"https://mine.home.example.com\"", rig.Engine.Files[App + "_data/install.json"].Item1);
 
         // the stack has its address now: another host is refused
@@ -1884,7 +1884,7 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
-    public async Task A_given_host_is_refused_held_by_hand_as_host_taken_with_the_why_and_adopted_only_when_the_proposal_agrees()
+    public async Task A_given_host_is_refused_held_by_hand_as_host_taken_with_the_why_and_a_connect_with_a_typed_host_always_asks_to_adopt()
     {
         await using var rig = await RunningAppAsync(address: false, PortCatalog());
         rig.Caddy!.Adopt = true;
@@ -1900,7 +1900,7 @@ public class InstallTests(SharedServer server)
         Assert.Contains("\"adopt\":true", rig.Caddy.Bodies.Last());
         Assert.Contains("\"same_as\":\":8081\"", rig.Caddy.Bodies.Last());
 
-        // a given host that is not the one the proposal answers for gets no adopt
+        // a connect with a typed host that is not the one the proposal answers for still carries adopt and the running container as upstream (decision 194): Caddy decides
         rig.Caddy.RouteAnswer = "active";
         rig.Caddy.Reason = "";
         rig.Caddy.Why = "";
@@ -1908,7 +1908,9 @@ public class InstallTests(SharedServer server)
         var (other, error2) = await rig.Desk.ConnectAsync(rig.Person, null, new InstallRequest(App, "mine.home.example.com", "home", false, false, null, Link()), default);
         Assert.Null(error2);
         Assert.Equal("ok", (await rig.DoneAsync(other!)).Outcome);
-        Assert.DoesNotContain("adopt", rig.Caddy.Bodies.Single());
+        Assert.Contains("\"adopt\":true", rig.Caddy.Bodies.Single());
+        var upstream = System.Text.Json.JsonDocument.Parse(rig.Caddy.Bodies.Single()).RootElement.GetProperty("upstream").GetString()!;
+        Assert.Contains("upstream=" + Uri.EscapeDataString(upstream), rig.Caddy.Queries.Last());     // the very upstream the proposal was asked with: the running container's name and port
     }
 
     // ---- the tools link the app to the hub (decision 177)
