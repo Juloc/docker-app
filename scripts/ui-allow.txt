@@ -904,7 +904,7 @@ css	src/DockerApp/Assets/app.css	.tg-foreign
 css	src/DockerApp/Assets/app.css	.tg-update
 css	src/DockerApp/Assets/app.css	.trio.n5
 css	src/DockerApp/Assets/app.css	.trio.n5
-css	src/DockerApp/Assets/app.css	@container stk (max-width: 1099px)
+css	src/DockerApp/Assets/app.css	@container stk (max-width: 1159px)
 css	src/DockerApp/Assets/app.css	@container stk (max-width: 859px)
 css	src/DockerApp/Assets/app.css	@container t-table (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@container t-table (min-width: 640px)

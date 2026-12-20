@@ -42,11 +42,11 @@ public static class NetworkTable
     private static readonly Column<NetworkLine>[] Columns =
     [
         new("col.name", static (ref Html h, NetworkLine l) => h.Text(l.Network.Name)) { Link = static (ref Html h, NetworkLine l) => h.Set(Attr.Href, Path(l.Network.Name)), SortKey = "name" },
-        new("col.kind", static (ref Html h, NetworkLine l) => h.Text(l.Network.Driver ?? "–")) { Hideable = true, PhoneHide = true, SortKey = "driver", From = ColumnFrom.M },
-        new("col.subnet", static (ref Html h, NetworkLine l) => { if (l.Network.Subnet is { } s) { h.Open(Tag.Span); h.Class("mono"u8); h.Text(s); h.Close(Tag.Span); } else h.Text("–"); }) { Hideable = true, PhoneHide = true, SortKey = "subnet", From = ColumnFrom.M },
-        new("col.containers", static (ref Html h, NetworkLine l) => { h.Num(l.Users.Count); h.Text(" "); h.Plural("net.containers", l.Users.Count); }) { End = true, SortKey = "count" },   // F22: "0 containers", not a bare number on the phone line
-        new("col.which_containers", static (ref Html h, NetworkLine l) => Users(ref h, l)) { Hideable = true, PhoneHide = true, From = ColumnFrom.L },
-        new("col.access", static (ref Html h, NetworkLine l) => Access(ref h, l.Network.Internal)) { State = true, SortKey = "access" },
+        new("col.kind", static (ref Html h, NetworkLine l) => h.Text(l.Network.Driver ?? "–")) { Hideable = true, PhoneHide = true, SortKey = "driver", From = ColumnFrom.M, Width = ColumnWidth.Narrow },
+        new("col.subnet", static (ref Html h, NetworkLine l) => { if (l.Network.Subnet is { } s) { h.Open(Tag.Span); h.Class("mono"u8); h.Text(s); h.Close(Tag.Span); } else h.Text("–"); }) { Hideable = true, PhoneHide = true, SortKey = "subnet", From = ColumnFrom.M, Width = ColumnWidth.Medium },
+        new("col.containers", static (ref Html h, NetworkLine l) => { h.Num(l.Users.Count); h.Text(" "); h.Plural("net.containers", l.Users.Count); }) { End = true, SortKey = "count", Width = ColumnWidth.Medium },   // F22: "0 containers", not a bare number on the phone line
+        new("col.which_containers", static (ref Html h, NetworkLine l) => Users(ref h, l)) { Hideable = true, PhoneHide = true, From = ColumnFrom.L, Width = ColumnWidth.Medium },
+        new("col.access", static (ref Html h, NetworkLine l) => Access(ref h, l.Network.Internal)) { State = true, SortKey = "access", Width = ColumnWidth.Narrow },
     ];
 
     private static string Go(string what) => "/go/" + TableMenu<NetworkLine>.IdMark + "/" + what;

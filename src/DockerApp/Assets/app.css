@@ -330,7 +330,7 @@
 .stk-foot-line p { margin: 0; }
 .stk-foot-line .muted { color: var(--text-3); }
 /* in between: a narrower card gives up the columns that tell the least */
-@container stk (max-width: 1099px) { .stk { --stk-cols: minmax(170px, 1.7fr) 84px 104px 60px 68px minmax(96px, 0.9fr) minmax(88px, 0.9fr) 156px; } .stk .c-img, .stk .c-up { display: none; } }
+@container stk (max-width: 1159px) { .stk { --stk-cols: minmax(170px, 1.7fr) 84px 104px 60px 68px minmax(96px, 0.9fr) minmax(88px, 0.9fr) 156px; } .stk .c-img, .stk .c-up { display: none; } }
 @container stk (max-width: 859px) { .stk { --stk-cols: minmax(150px, 1.7fr) 84px 68px minmax(96px, 0.9fr) 156px; } .stk .c-health, .stk .c-net, .stk .c-ports { display: none; } }
 .stk-facts { margin: 12px 0 0; background: var(--surface-1); border-radius: 16px; padding: 2px 14px; }
 .stk-facts > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; font-size: 13.5px; border-bottom: 1px solid var(--hair); }
