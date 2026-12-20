@@ -69,15 +69,15 @@ public static class ScheduleTable
             h.Text(l.Row.Name);
             h.Open(Tag.Span); h.Class("sch-sub"u8); ScheduleWords.Task(ref h, l.Row); h.Close(Tag.Span);
         }) { Link = static (ref Html h, ScheduleLine l) => h.Set(Attr.Href, ScheduleWords.Path(l.Row.Id)), SortKey = "name" },
-        new("sch.col.when", static (ref Html h, ScheduleLine l) => ScheduleWords.When(ref h, l.Row.When)) { PhoneHide = true, From = ColumnFrom.M },
+        new("sch.col.when", static (ref Html h, ScheduleLine l) => ScheduleWords.When(ref h, l.Row.When)) { PhoneHide = true, From = ColumnFrom.M, Width = ColumnWidth.Medium },
         new("sch.col.last", (ref Html h, ScheduleLine l) =>
         {
             if (l.Last is not { } run) { h.T("sch.never"); return; }
             if (run.Running) { h.T("sch.running"); return; }
             h.At(run.StartedAt);
             if (run.Failed) { h.Open(Tag.Span); h.Class("sch-sub"u8); h.Class("sch-why"u8); ScheduleWords.Why(ref h, run, now); h.Close(Tag.Span); }
-        }) { SortKey = "last", From = ColumnFrom.L, PhoneHide = true },
-        new("sch.col.next", static (ref Html h, ScheduleLine l) => { if (l.Row.NextRunAt is { } next && !l.Row.Paused) h.At(next); else h.Text("–"); }) { SortKey = "next", From = ColumnFrom.M, PhoneHide = true },
+        }) { SortKey = "last", From = ColumnFrom.L, PhoneHide = true, Width = ColumnWidth.Narrow },
+        new("sch.col.next", static (ref Html h, ScheduleLine l) => { if (l.Row.NextRunAt is { } next && !l.Row.Paused) h.At(next); else h.Text("–"); }) { SortKey = "next", From = ColumnFrom.M, PhoneHide = true, Width = ColumnWidth.Narrow },
         new("sch.col.state", static (ref Html h, ScheduleLine l) => ScheduleWords.State(ref h, l)) { State = true, SortKey = "state" },
     ];
 

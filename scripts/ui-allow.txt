@@ -471,7 +471,6 @@ css	src/DockerApp/Assets/app.css	.ab.gap
 css	src/DockerApp/Assets/app.css	.ab.gap:hover
 css	src/DockerApp/Assets/app.css	.ab.off
 css	src/DockerApp/Assets/app.css	.ab:hover
-css	src/DockerApp/Assets/app.css	.action-bar, .float-bar, .selection-bar
 css	src/DockerApp/Assets/app.css	.brief-counts
 css	src/DockerApp/Assets/app.css	.brief-counts .trio
 css	src/DockerApp/Assets/app.css	.brief-counts .trio b.danger
@@ -653,68 +652,15 @@ css	src/DockerApp/Assets/app.css	.row:has(> .t-check[name="g"]) .rn
 css	src/DockerApp/Assets/app.css	.row:has(> .t-check[name="g"]) > b
 css	src/DockerApp/Assets/app.css	.sch-sub
 css	src/DockerApp/Assets/app.css	.sch-why
-css	src/DockerApp/Assets/app.css	.shell
-css	src/DockerApp/Assets/app.css	.shell .btn
-css	src/DockerApp/Assets/app.css	.shell .btn .icon
-css	src/DockerApp/Assets/app.css	.shell .btn.icon-only
-css	src/DockerApp/Assets/app.css	.shell .btn.icon-only .icon
-css	src/DockerApp/Assets/app.css	.shell .card, .shell .card.pad
-css	src/DockerApp/Assets/app.css	.shell .chip
-css	src/DockerApp/Assets/app.css	.shell .chips
-css	src/DockerApp/Assets/app.css	.shell .ct
-css	src/DockerApp/Assets/app.css	.shell .dash
-css	src/DockerApp/Assets/app.css	.shell .dash-low
 css	src/DockerApp/Assets/app.css	.shell .dk-bar
 css	src/DockerApp/Assets/app.css	.shell .dk-grid
 css	src/DockerApp/Assets/app.css	.shell .dk-grid > .stack
 css	src/DockerApp/Assets/app.css	.shell .dk-log
 css	src/DockerApp/Assets/app.css	.shell .dk-search
-css	src/DockerApp/Assets/app.css	.shell .dk-search .input
-css	src/DockerApp/Assets/app.css	.shell .input, .shell .select, .shell b-dropdown .dd-button
-css	src/DockerApp/Assets/app.css	.shell .kv
-css	src/DockerApp/Assets/app.css	.shell .kv .k
-css	src/DockerApp/Assets/app.css	.shell .kv:nth-of-type(even)
-css	src/DockerApp/Assets/app.css	.shell .meter
-css	src/DockerApp/Assets/app.css	.shell .mini-list li
-css	src/DockerApp/Assets/app.css	.shell .nav
-css	src/DockerApp/Assets/app.css	.shell .nav-item
-css	src/DockerApp/Assets/app.css	.shell .nav-item .icon
-css	src/DockerApp/Assets/app.css	.shell .notice
-css	src/DockerApp/Assets/app.css	.shell .notice .icon
-css	src/DockerApp/Assets/app.css	.shell .page-head
-css	src/DockerApp/Assets/app.css	.shell .page-head-text
-css	src/DockerApp/Assets/app.css	.shell .page-sub
-css	src/DockerApp/Assets/app.css	.shell .page-title
-css	src/DockerApp/Assets/app.css	.shell .page.stack
-css	src/DockerApp/Assets/app.css	.shell .person
-css	src/DockerApp/Assets/app.css	.shell .person .avatar
-css	src/DockerApp/Assets/app.css	.shell .search .icon
-css	src/DockerApp/Assets/app.css	.shell .side
-css	src/DockerApp/Assets/app.css	.shell .side .brand
-css	src/DockerApp/Assets/app.css	.shell .side .brand .btile
-css	src/DockerApp/Assets/app.css	.shell .side .brand .btile .icon
-css	src/DockerApp/Assets/app.css	.shell .tabbar
-css	src/DockerApp/Assets/app.css	.shell .tabbar-item
-css	src/DockerApp/Assets/app.css	.shell .tabbar-item:hover
-css	src/DockerApp/Assets/app.css	.shell .tabbar-item[aria-current="page"]
-css	src/DockerApp/Assets/app.css	.shell .table-wrap
-css	src/DockerApp/Assets/app.css	.shell .table.dense
-css	src/DockerApp/Assets/app.css	.shell .table.dense .btn.sm.icon-only
-css	src/DockerApp/Assets/app.css	.shell .table.dense .btn.sm.icon-only .icon
-css	src/DockerApp/Assets/app.css	.shell .table.dense :is(th, td):first-child
-css	src/DockerApp/Assets/app.css	.shell .table.dense :is(th, td):last-child
-css	src/DockerApp/Assets/app.css	.shell .table.dense td
-css	src/DockerApp/Assets/app.css	.shell .table.dense th
-css	src/DockerApp/Assets/app.css	.shell .table.dense th.dk-x, .shell .table.dense td.dk-x
-css	src/DockerApp/Assets/app.css	.shell .table.dense th.num
-css	src/DockerApp/Assets/app.css	.shell :is(.card, .panel)
-css	src/DockerApp/Assets/app.css	.shell :is(.card, .panel):hover
 css	src/DockerApp/Assets/app.css	.shell :is(.dash-two, .dash-three)
-css	src/DockerApp/Assets/app.css	.shell-main
 css	src/DockerApp/Assets/app.css	.shell-main .sheet.as-page.size-s
 css	src/DockerApp/Assets/app.css	.shell-main .sheet.as-page.size-s .sheet-foot
 css	src/DockerApp/Assets/app.css	.shell-main:has(.sheet.as-page.size-s)
-css	src/DockerApp/Assets/app.css	.side-panel-foot .cluster.between
 css	src/DockerApp/Assets/app.css	.stk
 css	src/DockerApp/Assets/app.css	.stk
 css	src/DockerApp/Assets/app.css	.stk
@@ -888,18 +834,6 @@ css	src/DockerApp/Assets/app.css	.stk-top > .btn
 css	src/DockerApp/Assets/app.css	.stk-top.js .stk-find-btn
 css	src/DockerApp/Assets/app.css	.stk-top.js:not(.find-open) .list-bar
 css	src/DockerApp/Assets/app.css	.stk-up.hi .ab
-css	src/DockerApp/Assets/app.css	.t-explorer .table-foot-row
-css	src/DockerApp/Assets/app.css	.t-explorer .table-foot-row > :first-child
-css	src/DockerApp/Assets/app.css	.t-explorer .table-foot-row > p.muted
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers"] .table.rich th.c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers"] .table.rich th.c-title + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers"] .table.rich th.c-title + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th + th + th + th
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .badge.fixed
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .cl-img
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .cl-more
@@ -932,85 +866,8 @@ css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] .table.
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] [data-live="net"], .t-explorer[data-key="containers-list"] [data-live="disk"]
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] td.c-title a
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] td:nth-child(13) a
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="databases"] .table.rich th.c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="databases"] .table.rich th.c-title + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="databases"] .table.rich th.c-title + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="databases"] .table.rich th.c-title + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="databases"] .table.rich th.c-title + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="history"] .table.rich th.c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="history"] .table.rich th.c-title + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="history"] .table.rich th.c-title + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="history"] .table.rich th.c-title + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="history"] .table.rich th.c-title + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="history"] .table.rich th.c-title + th + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="images"] .table.rich th.c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="images"] .table.rich th.c-title + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="images"] .table.rich th.c-title + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="images"] .table.rich th.c-title + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="images"] .table.rich th.c-title + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="images"] .table.rich th.c-title + th + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="images"] .table.rich th.c-title + th + th + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="networks"] .table.rich th.c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="networks"] .table.rich th.c-title + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="networks"] .table.rich th.c-title + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th + th + th + th
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .sch-sub
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .sch-sub::before
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .table.rich td
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .table.rich th.c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .table.rich th.c-title + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-containers"] .table.rich th.c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-volumes"] .table.rich th.c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-volumes"] .table.rich th.c-title + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-volumes"] .table.rich th.c-title + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stack-volumes"] .table.rich th.c-title + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stacks"] .table.rich th.c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stacks"] .table.rich th.c-title + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates"] .table.rich th.c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates"] .table.rich th.c-title + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates"] .table.rich th.c-title + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates"] .table.rich th.c-title + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates"] .table.rich th.c-title + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates"] .table.rich th.c-title + th + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates-done"] .table.rich th.c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates-done"] .table.rich th.c-title + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates-done"] .table.rich th.c-title + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates-done"] .table.rich th.c-title + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="updates-done"] .table.rich th.c-title + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="versions"] .table.rich th.c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="versions"] .table.rich th.c-title + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="versions"] .table.rich th.c-title + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="versions"] .table.rich th.c-title + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="versions"] .table.rich th.c-title + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="versions"] .table.rich th.c-title + th + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="volumes"] .table.rich th.c-title
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="volumes"] .table.rich th.c-title + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th + th + th
-css	src/DockerApp/Assets/app.css	.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th + th + th + th
 css	src/DockerApp/Assets/app.css	.table-panel > .muted
 css	src/DockerApp/Assets/app.css	.table.dense
 css	src/DockerApp/Assets/app.css	.table.dense .btn.sm
@@ -1051,7 +908,6 @@ css	src/DockerApp/Assets/app.css	@container stk (max-width: 1099px)
 css	src/DockerApp/Assets/app.css	@container stk (max-width: 859px)
 css	src/DockerApp/Assets/app.css	@container t-table (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@container t-table (min-width: 640px)
-css	src/DockerApp/Assets/app.css	@media (max-width: 1023px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 599px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 599px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 599px)
@@ -1061,7 +917,6 @@ css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
-css	src/DockerApp/Assets/app.css	@media (max-width: 899px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 899px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 899px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 1024px)
@@ -1069,8 +924,6 @@ css	src/DockerApp/Assets/app.css	@media (min-width: 1024px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 640px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 900px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 900px)
-css	src/DockerApp/Assets/app.css	b-dropdown.dd
-css	src/DockerApp/Assets/app.css	b-dropdown.dd
 css	src/DockerApp/Assets/app.css	body:has(.sheet.as-page.size-s) .shell-main
 css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term
 css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-bar

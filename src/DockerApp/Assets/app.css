@@ -189,62 +189,10 @@
 
 /* ---- a wide screen: dense like an admin app (small type, flat panels) ---- */
 @media (min-width: 1024px) {
-  .shell { font-size: 13px; line-height: 1.35; --side-w: 200px; }
-  .shell .side { padding: 10px 8px; gap: 8px; }
-  .shell .side .brand { min-height: 0; padding: 2px 6px 8px; gap: 8px; font-size: 14px; }
-  .shell .side .brand .btile { width: 26px; height: 26px; border-radius: 6px; }
-  .shell .side .brand .btile .icon { width: 15px; height: 15px; }
-  .shell .nav { gap: 1px; }
-  .shell .nav-item { height: 30px; min-height: 30px; padding: 0 8px; gap: 8px; border-radius: 5px; font-size: 13px; }
-  .shell .nav-item .icon { width: 15px; height: 15px; }
-  .shell .person { min-height: 32px; padding: 2px 6px; }
-  .shell .person .avatar { width: 22px; height: 22px; font-size: 11px; }
-  .shell-main { padding: 12px 16px 24px; }
-  .shell .page-head { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px 12px; margin: 0 0 10px; }
-  .shell .page-head-text { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; }
-  .shell .page-title { font: 700 20px/1.25 var(--font); letter-spacing: -0.01em; }
-  .shell .page-sub { margin: 0; font-size: 12px; color: var(--text-2); }
-  .shell .page.stack { gap: 8px; }
-  .shell :is(.card, .panel) { border-radius: 6px; box-shadow: none; border: 0; background: var(--glass); backdrop-filter: none; -webkit-backdrop-filter: none; transition: none; }
-  .shell :is(.card, .panel):hover { transform: none; box-shadow: none; }
-  .shell .card, .shell .card.pad { padding: 8px 12px 10px; }
-  .shell .ct { padding: 0; font: 700 12px/1.4 var(--font); letter-spacing: 0; text-transform: none; color: var(--text); }
   .shell .dk-grid { grid-template-columns: minmax(0, 1fr) 320px; gap: 8px; }
   .shell .dk-grid > .stack { gap: 8px; }
   .shell .dk-bar { padding: 6px 10px; gap: 6px 8px; min-height: 40px; font-size: 12px; }
   .shell .dk-search { flex: 0 1 220px; }
-  .shell .dk-search .input { min-height: 28px; height: 28px; font-size: 12.5px; padding-block: 0; border-radius: 5px; }
-  .shell .search .icon { width: 14px; height: 14px; }
-  .shell .notice { padding: 6px 10px; min-height: 0; border-radius: 6px; font-size: 12.5px; gap: 8px; }
-  .shell .notice .icon { width: 15px; height: 15px; }
-  .shell .table-wrap { overflow: auto; }
-  .shell .table.dense { font-size: 12.5px; border-collapse: separate; border-spacing: 0; }
-  .shell .table.dense th { position: sticky; top: 0; z-index: 1; padding: 0 8px; height: 26px; font: 600 11.5px/1 var(--font); letter-spacing: 0; text-transform: none; color: var(--text-2); background: var(--surface-1); text-align: left; white-space: nowrap; }
-  .shell .table.dense th.num { text-align: right; }
-  .shell .table.dense td { height: 28px; padding: 0 8px; line-height: 1.2; }
-  .shell .table.dense :is(th, td):first-child { padding-left: 10px; }
-  .shell .table.dense :is(th, td):last-child { padding-right: 6px; }
-  .shell .table.dense th.dk-x, .shell .table.dense td.dk-x { display: table-cell; }
-  .shell .table.dense .btn.sm.icon-only { width: 24px; min-width: 24px; padding: 0; }
-  .shell .table.dense .btn.sm.icon-only .icon { width: 16px; height: 16px; }
-  .shell .btn { min-height: 28px; height: 28px; padding: 0 10px; border-radius: 5px; font-size: 12.5px; gap: 5px; letter-spacing: 0; }
-  .shell .btn .icon { width: 15px; height: 15px; }
-  .shell .btn.icon-only { width: 28px; min-width: 28px; padding: 0; }
-  .shell .btn.icon-only .icon { width: 16px; height: 16px; }
-  .shell .chip { min-height: 24px; height: 24px; padding: 0 9px; font-size: 12px; border-radius: 4px; }
-  .shell .chips { gap: 4px; }
-  .shell .input, .shell .select, .shell b-dropdown .dd-button { min-height: 28px; height: 28px; padding-block: 0; font-size: 12.5px; border-radius: 5px; }
-  .shell .kv { display: flex; justify-content: space-between; gap: 8px; padding: 3px 6px; border-radius: 3px; font-size: 12.5px; min-height: 0; }
-  .shell .kv:nth-of-type(even) { background: color-mix(in oklab, var(--text) 6%, transparent); }
-  .shell .kv .k { color: var(--text-2); }
-  .shell .meter { height: 4px; }
-  .shell .mini-list li { min-height: 34px; }
-  .shell .tabbar { display: flex; gap: 0; padding: 0; margin: 0; background: none; border: 0; border-radius: 0; box-shadow: none; height: 30px; min-height: 0; width: auto; align-self: stretch; }
-  .shell .tabbar-item { height: 30px; min-height: 0; padding: 0 12px; border-radius: 0; background: none; box-shadow: none; border-bottom: 2px solid transparent; font-size: 12.5px; color: var(--text-2); }
-  .shell .tabbar-item[aria-current="page"] { background: none; color: var(--text); font-weight: 600; border-bottom-color: var(--accent-ink); }
-  .shell .tabbar-item:hover { color: var(--text); background: none; }
-  .shell .dash { gap: 8px; }
-  .shell .dash-low { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .shell :is(.dash-two, .dash-three) { gap: 8px; }
   .shell .dk-log { font-size: 12px; }
 }
@@ -281,114 +229,12 @@
 .dk-edit.dk-text .textarea { min-height: 28rem; }
 .dk-svc + .dk-svc { margin-top: var(--s3); }
 
-/* the custom element of a dropdown is inline by default: its field then ends above the button and the next label touches it (base gap, reported) */
-b-dropdown.dd { display: block; }
-b-dropdown.dd { margin-bottom: var(--s3); }
-
-/* the explorer tables (decision 424): the foot wraps on a phone */
-.t-explorer .table-foot-row { flex-wrap: wrap; }
-.t-explorer .table-foot-row > :first-child { white-space: nowrap; }
-.t-explorer .table-foot-row > p.muted { flex: 1 1 12rem; min-width: 0; margin: 0; text-align: right; }   /* a long line of the engine (German) wraps instead of leaving the card on a phone */
-
-/* the columns of the explorer tables (decision 84): a fixed width for every column but the title, which takes the rest and ends in dots; the widths include the cell's padding of 24 px, so a date, a number, a state tag or a stack name is never cut at 1440 px.
- * Base gap: a column has no width of its own, the table shares the rest equally. The columns are counted from the title (th.c-title + th + th ...), the check and the action column stand outside the count. */
-.t-explorer[data-key="containers"] .table.rich th.c-title { width: auto; }
-.t-explorer[data-key="containers"] .table.rich th.c-title + th { width: 140px; }
-.t-explorer[data-key="containers"] .table.rich th.c-title + th + th { width: 116px; }
-.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th { width: 116px; }
-.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th { width: 176px; }
-.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th { width: 128px; }
-.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th + th { width: 64px; }
-.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th + th + th { width: 80px; }
-.t-explorer[data-key="containers"] .table.rich th.c-title + th + th + th + th + th + th + th + th { width: 112px; }
-.t-explorer[data-key="networks"] .table.rich th.c-title { width: auto; }
-.t-explorer[data-key="networks"] .table.rich th.c-title + th { width: 92px; }
-.t-explorer[data-key="networks"] .table.rich th.c-title + th + th { width: 168px; }
-.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th { width: 100px; }
-.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th + th { width: 240px; }
-.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th + th + th { width: 128px; }
-.t-explorer[data-key="networks"] .table.rich th.c-title + th + th + th + th + th + th { width: 76px; }
-/* the schedules (decision 91): the name with a line of what it does under it, then when, last, next, state and the five places */
-.t-explorer[data-key="schedules"] .table.rich th.c-title { width: auto; }
-.t-explorer[data-key="schedules"] .table.rich th.c-title + th { width: 188px; }
-.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th { width: 176px; }
-.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th + th { width: 152px; }
-.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th + th + th { width: 128px; }
-.t-explorer[data-key="schedules"] .table.rich th.c-title + th + th + th + th + th { width: 196px; }
-@media (max-width: 1023px) { .t-explorer[data-key="schedules"] .table.rich td { height: auto; padding-block: var(--s2); } }   /* two lines need air above and below (UI-RULES: no touching text) */
+/* the schedules: the name with a line of what it does under it */
 .sch-sub { display: block; margin-top: 2px; font-size: var(--text-s); line-height: 1.35; color: var(--text-2); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sch-why { color: var(--danger); }
 /* on a wide screen a row is one line (UI-17, rows 32 to 36 px): what it does follows the name, after a dot */
 @media (min-width: 1024px) { .t-explorer[data-key="schedules"] .sch-sub { display: inline; margin: 0 0 0 var(--s2); } .t-explorer[data-key="schedules"] .sch-sub::before { content: "· "; } }
-.t-explorer[data-key="stack-containers"] .table.rich th.c-title { width: auto; }
-.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th { width: 116px; }
-.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th { width: 116px; }
-.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th { width: 176px; }
-.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th + th { width: 128px; }
-.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th + th + th { width: 64px; }
-.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th + th + th + th { width: 80px; }
-.t-explorer[data-key="stack-containers"] .table.rich th.c-title + th + th + th + th + th + th + th { width: 112px; }
-.t-explorer[data-key="stacks"] .table.rich th.c-title { width: auto; }
-.t-explorer[data-key="stacks"] .table.rich th.c-title + th { width: 112px; }
-.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th { width: 116px; }
-.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th { width: 96px; }
-.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th + th { width: 64px; }
-.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th + th + th { width: 80px; }
-.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th + th + th + th { width: 144px; }
-.t-explorer[data-key="stacks"] .table.rich th.c-title + th + th + th + th + th + th + th { width: 220px; }
-.t-explorer[data-key="stack-volumes"] .table.rich th.c-title { width: auto; }
-.t-explorer[data-key="stack-volumes"] .table.rich th.c-title + th { width: 116px; }
-.t-explorer[data-key="stack-volumes"] .table.rich th.c-title + th + th { width: 100px; }
-.t-explorer[data-key="stack-volumes"] .table.rich th.c-title + th + th + th { width: 100px; }
-.t-explorer[data-key="images"] .table.rich th.c-title { width: auto; }
-.t-explorer[data-key="images"] .table.rich th.c-title + th { width: 116px; }
-.t-explorer[data-key="images"] .table.rich th.c-title + th + th { width: 128px; }
-.t-explorer[data-key="images"] .table.rich th.c-title + th + th + th { width: 88px; }
-.t-explorer[data-key="images"] .table.rich th.c-title + th + th + th + th { width: 112px; }
-.t-explorer[data-key="images"] .table.rich th.c-title + th + th + th + th + th { width: 144px; }
-.t-explorer[data-key="images"] .table.rich th.c-title + th + th + th + th + th + th { width: 200px; }
-.t-explorer[data-key="volumes"] .table.rich th.c-title { width: auto; }
-.t-explorer[data-key="volumes"] .table.rich th.c-title + th { width: 116px; }
-.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th { width: 88px; }
-.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th { width: 128px; }
-.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th { width: 180px; }
-.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th + th { width: 112px; }
-.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th + th + th { width: 80px; }
-.t-explorer[data-key="volumes"] .table.rich th.c-title + th + th + th + th + th + th + th { width: 280px; }
-.t-explorer[data-key="updates"] .table.rich th.c-title { width: auto; }
-.t-explorer[data-key="updates"] .table.rich th.c-title + th { width: 116px; }
-.t-explorer[data-key="updates"] .table.rich th.c-title + th + th { width: 150px; }
-.t-explorer[data-key="updates"] .table.rich th.c-title + th + th + th { width: 120px; }
-.t-explorer[data-key="updates"] .table.rich th.c-title + th + th + th + th { width: 100px; }
-.t-explorer[data-key="updates"] .table.rich th.c-title + th + th + th + th + th { width: 220px; }
-.t-explorer[data-key="updates-done"] .table.rich th.c-title { width: 140px; }
-.t-explorer[data-key="updates-done"] .table.rich th.c-title + th { width: auto; }
-.t-explorer[data-key="updates-done"] .table.rich th.c-title + th + th { width: 116px; }
-.t-explorer[data-key="updates-done"] .table.rich th.c-title + th + th + th { width: 160px; }
-.t-explorer[data-key="updates-done"] .table.rich th.c-title + th + th + th + th { width: 100px; }
-.t-explorer[data-key="history"] .table.rich th.c-title { width: auto; }
-.t-explorer[data-key="history"] .table.rich th.c-title + th { width: 116px; }
-.t-explorer[data-key="history"] .table.rich th.c-title + th + th { width: 150px; }
-.t-explorer[data-key="history"] .table.rich th.c-title + th + th + th { width: 110px; }
-.t-explorer[data-key="history"] .table.rich th.c-title + th + th + th + th { width: 130px; }
-.t-explorer[data-key="history"] .table.rich th.c-title + th + th + th + th + th { width: 140px; }
-.t-explorer[data-key="versions"] .table.rich th.c-title { width: 96px; }
-.t-explorer[data-key="versions"] .table.rich th.c-title + th { width: 116px; }
-.t-explorer[data-key="versions"] .table.rich th.c-title + th + th { width: 120px; }
-.t-explorer[data-key="versions"] .table.rich th.c-title + th + th + th { width: 130px; }
-.t-explorer[data-key="versions"] .table.rich th.c-title + th + th + th + th { width: auto; }
-.t-explorer[data-key="versions"] .table.rich th.c-title + th + th + th + th + th { width: 180px; }
-.t-explorer[data-key="databases"] .table.rich th.c-title { width: auto; }
-.t-explorer[data-key="databases"] .table.rich th.c-title + th { width: 130px; }
-.t-explorer[data-key="databases"] .table.rich th.c-title + th + th { width: 88px; }
-.t-explorer[data-key="databases"] .table.rich th.c-title + th + th + th { width: 110px; }
-.t-explorer[data-key="databases"] .table.rich th.c-title + th + th + th + th { width: 160px; }
 
-/* the foot of a side panel: its buttons in a row that wraps, from the left (on a phone four buttons do not fit in one line) */
-.side-panel-foot .cluster.between { justify-content: flex-start; flex-wrap: wrap; gap: var(--s2) var(--s3); }
-
-/* on a phone the floating bar sits directly on the bar of places */
-@media (max-width: 899px) { .action-bar, .float-bar, .selection-bar { bottom: calc(var(--pill-h) + var(--s3) + var(--s2) + env(safe-area-inset-bottom)); } }
 /* ============================================================================================
  * The stacks list (owner's decision of 11 Dec 2026, the approved mockup): rows of cells in a grid, the same cells as columns on a wide screen and as cards under 640 px. A stack row opens its containers below it
  * in the same columns. Colours only through the kit's tokens (COLOR-01). STOPGAP until base has a grid table with rows that fold open and a bottom sheet filled by a part (CODE-07).
@@ -628,8 +474,6 @@ b-dropdown.dd { margin-bottom: var(--s3); }
 .stk-tabs a.on { color: var(--text); border-bottom-color: var(--text); }
 .stk-pa, .stk-chips a, .stk-group a, .stk-chip, .stk-acts a { text-decoration: none; }
 .stk-pt .dot.ok { background: var(--ok); } .stk-pt .dot.warn { background: var(--warn); } .stk-pt .dot.bad { background: var(--danger); }
-
-
 
 /* F13: a word of a tile never breaks in the middle (the German "Herunter-fahren" carries a soft hyphen), and the tile text is a little smaller */
 
