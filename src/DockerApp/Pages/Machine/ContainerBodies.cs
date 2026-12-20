@@ -178,18 +178,25 @@ public static class ContainerBodies
 
     private static IComponent Fail(string code) => new Notice("warn", new T(Display.ErrorKey(code)));
 
-    private static IComponent MountTable(IReadOnlyList<MountInfo> mounts)
-    {
-        DenseCol[] columns = [new("col.type"), new("col.source"), new("col.mode")];
-        return new DenseTable<MountInfo>("container.mounts", "col.target", columns, mounts, m => new DenseRow(null, Mono(m.Target),
-            [new T(m.Kind switch { "volume" => "mount.volume", "bind" => "mount.bind", _ => "mount.tmpfs" }), m.Source is null ? Dash() : Mono(m.Source), new T(m.ReadWrite ? "mount.rw" : "mount.ro")], null,
-            new T(m.ReadWrite ? "mount.rw" : "mount.ro"), new Text(m.Source ?? m.Kind)), actions: false);
-    }
+    private static readonly Column<MountInfo>[] MountColumns =
+    [
+        new("col.target", static (ref Html h, MountInfo m) => Mono(m.Target).Write(ref h)) { Wrap = true },
+        new("col.type", static (ref Html h, MountInfo m) => h.T(m.Kind switch { "volume" => "mount.volume", "bind" => "mount.bind", _ => "mount.tmpfs" })),
+        new("col.source", static (ref Html h, MountInfo m) => { if (m.Source is null) h.Text("–"); else Mono(m.Source).Write(ref h); }),
+        new("col.mode", static (ref Html h, MountInfo m) => h.T(m.ReadWrite ? "mount.rw" : "mount.ro")),
+    ];
 
-    private static IComponent NamesTable(string headerKey, string valueKey, IEnumerable<(string Name, string Value)> rows)
+    private static IComponent MountTable(IReadOnlyList<MountInfo> mounts) =>
+        new Table<MountInfo>(mounts, MountColumns, "container.mounts") { LabelKey = "container.mounts", Explorer = true, Head = new El(Tag.B, new T("container.mounts")) };
+
+    private static IComponent NamesTable(string headerKey, string nameHeaderKey, IEnumerable<(string Name, string Value)> rows)
     {
-        var list = rows.ToList();
-        return new DenseTable<(string Name, string Value)>(headerKey, valueKey, [new("col.value")], list, r => new DenseRow(null, Mono(r.Name), [Mono(r.Value)], null, null, Mono(r.Value)), actions: false);
+        Column<(string Name, string Value)>[] columns =
+        [
+            new(nameHeaderKey, static (ref Html h, (string Name, string Value) r) => Mono(r.Name).Write(ref h)) { Wrap = true },
+            new("col.value", static (ref Html h, (string Name, string Value) r) => Mono(r.Value).Write(ref h)) { OwnLine = true },
+        ];
+        return new Table<(string Name, string Value)>(rows.ToList(), columns, headerKey) { LabelKey = headerKey, Explorer = true, Head = new El(Tag.B, new T(headerKey)) };
     }
 
     /// <summary>The tab Overview: where the container is reachable and what it is attached to (ports, networks, mounts, the labels of Compose).</summary>
@@ -199,11 +206,11 @@ public static class ContainerBodies
         if (p.DetailsError is { } error) { body.Add(Fail(error)); return body; }
         if (p.Details is not { } d) return body;
         var stack = new El(Tag.Div).Class("stack");
-        stack.Add(Panel("container.ports", d.Ports.Count == 0 ? Quiet("container.no_ports")
-            : NamesTable("container.ports", "col.host_port", d.Ports.Select(x => ((x.HostIp is null ? "" : x.HostIp + ":") + N(x.HostPort), N(x.Port) + "/" + x.Proto)))));
-        stack.Add(Panel("container.networks", d.Networks.Count == 0 ? Quiet("container.no_networks") : NamesTable("container.networks", "col.name", d.Networks.Select(n => (n.Name, n.Address ?? "")))));
-        stack.Add(Panel("container.mounts", d.Mounts.Count == 0 ? Quiet("container.no_mounts") : MountTable(d.Mounts)));
-        if (d.ComposeLabels.Count > 0) stack.Add(Panel("container.labels", NamesTable("container.labels", "col.name", d.ComposeLabels.Select(l => (l.Key.Replace("com.docker.compose.", ""), l.Value)))));
+        stack.Add(d.Ports.Count == 0 ? Panel("container.ports", Quiet("container.no_ports"))
+            : NamesTable("container.ports", "col.host_port", d.Ports.Select(x => ((x.HostIp is null ? "" : x.HostIp + ":") + N(x.HostPort), N(x.Port) + "/" + x.Proto))));
+        stack.Add(d.Networks.Count == 0 ? Panel("container.networks", Quiet("container.no_networks")) : NamesTable("container.networks", "col.name", d.Networks.Select(n => (n.Name, n.Address ?? ""))));
+        stack.Add(d.Mounts.Count == 0 ? Panel("container.mounts", Quiet("container.no_mounts")) : MountTable(d.Mounts));
+        if (d.ComposeLabels.Count > 0) stack.Add(NamesTable("container.labels", "col.name", d.ComposeLabels.Select(l => (l.Key.Replace("com.docker.compose.", ""), l.Value))));
         body.Add(stack);
         return body;
     }

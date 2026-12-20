@@ -24,11 +24,14 @@ internal static class AdoptBodies
         : r.Warnings > 0 ? new("warn", "adopt.check.warnings", "alert", r.Warnings)
         : new("ok", "adopt.check.ok", "check-circle");
 
-    private static DenseRow Row(AdoptRow r) =>
-        new("/adopt/" + r.Name, new Text(r.Name),
-            [new Text(r.Containers.ToString(System.Globalization.CultureInfo.InvariantCulture)), Where(r.Source), StackTags.Of(r.Tag), StackTags.Of(Verdict(r))],
-            new LinkButton("/adopt/" + r.Name, "adopt.see", ButtonKind.Tonal) { IconName = "right" }, StackTags.Of(r.Tag),
-            new Sequence().Add(new Counted("machine.n_containers", r.Containers)).Add(new Text(" · ")).Add(r.Source.Rebuilt ? new T("adopt.rebuilt") : Where(r.Source)));
+    private static readonly Column<AdoptRow>[] Columns =
+    [
+        new("col.name", static (ref Html h, AdoptRow r) => h.Text(r.Name)) { Link = static (ref Html h, AdoptRow r) => h.Set(Attr.Href, "/adopt/" + r.Name), Width = ColumnWidth.Medium },
+        new("col.containers", static (ref Html h, AdoptRow r) => new Counted("machine.n_containers", r.Containers).Write(ref h)) { End = true, Width = ColumnWidth.Narrow },
+        new("col.state", static (ref Html h, AdoptRow r) => StackTags.Write(ref h, r.Tag)) { State = true },
+        new("adopt.col.found", static (ref Html h, AdoptRow r) => Where(r.Source).Write(ref h)) { OwnLine = true },
+        new("adopt.col.check", static (ref Html h, AdoptRow r) => StackTags.Write(ref h, Verdict(r))) { State = true, PhoneHide = true },
+    ];
 
     public static IComponent List(AdoptList list)
     {
@@ -39,10 +42,12 @@ internal static class AdoptBodies
             if (list.Error is null) body.Add(new EmptyState(Ic.Check, "adopt.none", "adopt.none.text"));
             return body;
         }
-        DenseCol[] columns = [new("col.containers", Num: true), new("adopt.col.found", PhoneHide: true), new("col.state"), new("adopt.col.check", PhoneHide: true)];
-        body.Add(new El(Tag.Section,
-            new El(Tag.Div, new El(Tag.Span, new Say("adopt.found", ("n", list.Rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))))).Class("dk-dpanel-h"),
-            new DenseTable<AdoptRow>("adopt.label", "col.name", columns, list.Rows, Row, actions: true)).Class("panel").Class("table-panel"));
+        body.Add(new Table<AdoptRow>(list.Rows, Columns, "adopt.none")
+        {
+            LabelKey = "adopt.label", Explorer = true, Key = "adopt-list",
+            Actions = static (ref Html h, AdoptRow r) => RowAction.Link(ref h, "/go/", RowIds.Of("/adopt/" + r.Name), "/page", "adopt.see", "right", RowKind.Quiet),
+            Head = new El(Tag.B, new Say("adopt.found", ("n", list.Rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)))),
+        });
         return body;
     }
 

@@ -31,6 +31,36 @@ internal static class InstallBodies
 
     private static IComponent Store(CatalogApp a) => CatalogFile.IsPreRelease(a.Version) ? new Sequence().Add(new Text(a.Version!)).Add(new Text(" · ")).Add(new T("install.prerelease")) : new Text(a.Version ?? "–");
 
+    /// <summary>Whether a row leads to its install page: an app that is not there yet and may be installed (for an app of a source from elsewhere: any that is not there), for someone who may write.</summary>
+    private static bool CanGo(CatalogApp a, bool canWrite, bool foreign) => canWrite && !a.Installed && (foreign || a.Blocked is null);
+
+    /// <summary>The button of a row: "Install" for an app that is not there, "Reinstall" for one that is (and has a version, but for a source from elsewhere); nothing for the rest or for a reader.</summary>
+    private static void Go(ref Html h, CatalogApp a, bool canWrite, bool foreign)
+    {
+        if (CanGo(a, canWrite, foreign)) RowAction.Link(ref h, "/go/", RowIds.Of("/install/" + a.Id), "/page", "install.go", "download", RowKind.Main);
+        else if (canWrite && a.Installed && (foreign || a.Version is not null)) new PostButton("/install/" + a.Id + "/replace", "install.reinstall") { Kind = ButtonKind.Tonal, IconName = "download" }.Write(ref h);
+    }
+
+    private static Column<CatalogApp>[] Columns(bool canWrite) =>
+    [
+        new("col.name", static (ref Html h, CatalogApp a) =>
+        {
+            h.Text(a.Label);
+            if (a.System) { h.Text(" "); new El(Tag.Span, new T("install.system")).Class("stk-tag").Class("tg-core").Write(ref h); }
+        }) { Link = (ref Html h, CatalogApp a) => { if (CanGo(a, canWrite, false)) h.Set(Attr.Href, "/install/" + a.Id); } },
+        new("install.col.version", static (ref Html h, CatalogApp a) => Version(a).Write(ref h)),
+        new("install.col.needs", static (ref Html h, CatalogApp a) => h.T(a.Database ? "install.needs.db" : "install.needs.none")) { PhoneHide = true },
+        new("install.col.reach", static (ref Html h, CatalogApp a) => h.T("install.reach." + a.Reach)),
+        new("col.state", static (ref Html h, CatalogApp a) => StackTags.Write(ref h, StateOf(a))) { State = true },
+    ];
+
+    private static Column<CatalogApp>[] ForeignColumns(bool canWrite) =>
+    [
+        new("col.name", static (ref Html h, CatalogApp a) => h.Text(a.Label)) { Link = (ref Html h, CatalogApp a) => { if (CanGo(a, canWrite, true)) h.Set(Attr.Href, "/install/" + a.Id); } },
+        new("install.src.col_source", static (ref Html h, CatalogApp a) => h.Text(a.Source ?? "")),
+        new("col.state", static (ref Html h, CatalogApp a) => StackTags.Write(ref h, a.Installed ? new StackTag("ok", "install.state.installed", "check-circle") : new StackTag("off", "install.state.available", "check-circle"))) { State = true },
+    ];
+
     public static IComponent Catalog(CatalogList list, bool canWrite)
     {
         var body = new Sequence();
@@ -44,36 +74,26 @@ internal static class InstallBodies
         }
         if (others.Count > 0) body.Add(Foreign(others, canWrite));
         if (own.Count == 0) return body;
-        DenseCol[] columns = [new("install.col.version"), new("install.col.needs", PhoneHide: true), new("install.col.reach", PhoneHide: true), new("col.state")];
-        DenseRow Row(CatalogApp a)
+        body.Add(new Table<CatalogApp>(own, Columns(canWrite), "install.none")
         {
-            IComponent? go = canWrite && !a.Installed && a.Blocked is null ? new LinkButton("/install/" + a.Id, "install.go", ButtonKind.Tonal) { IconName = "download" }
-                : canWrite && a.Installed && a.Version is not null ? new PostButton("/install/" + a.Id + "/replace", "install.reinstall") { Kind = ButtonKind.Tonal, Mini = false, IconName = "download" } : null;
-            IComponent label = a.System ? new Sequence().Add(new Text(a.Label)).Add(new Text(" ")).Add(new El(Tag.Span, new T("install.system")).Class("stk-tag").Class("tg-core")) : new Text(a.Label);
-            return new DenseRow(go is null || a.Installed ? null : "/install/" + a.Id, label, [Version(a), new T(a.Database ? "install.needs.db" : "install.needs.none"), new T("install.reach." + a.Reach), StackTags.Of(StateOf(a))], go, StackTags.Of(StateOf(a)),
-                new Sequence().Add(Version(a)).Add(new Text(" · ")).Add(new T("install.reach." + a.Reach)));
-        }
-        body.Add(new El(Tag.Section,
-            new El(Tag.Div, new El(Tag.Span, new Say("install.found", ("n", N(own.Count))))).Class("dk-dpanel-h"),
-            new DenseTable<CatalogApp>("install.label", "col.name", columns, own, Row, actions: true)).Class("panel").Class("table-panel"));
+            LabelKey = "install.label", Explorer = true, Key = "install-catalog",
+            Head = new El(Tag.B, new Say("install.found", ("n", N(own.Count)))),
+            Actions = (ref Html h, CatalogApp a) => Go(ref h, a, canWrite, false),
+        });
         return body;
     }
 
     /// <summary>The apps of sources from elsewhere (decision 182): their own group with the warning, each with its source; not installable yet.</summary>
     private static IComponent Foreign(IReadOnlyList<CatalogApp> apps, bool canWrite)
     {
-        DenseCol[] columns = [new("install.src.col_source"), new("col.state")];
-        DenseRow Row(CatalogApp a)
-        {
-            var state = StackTags.Of(a.Installed ? new StackTag("ok", "install.state.installed", "check-circle") : new StackTag("off", "install.state.available", "check-circle"));
-            IComponent? go = canWrite && !a.Installed ? new LinkButton("/install/" + a.Id, "install.go", ButtonKind.Tonal) { IconName = "download" }
-                : canWrite && a.Installed ? new PostButton("/install/" + a.Id + "/replace", "install.reinstall") { Kind = ButtonKind.Tonal, Mini = false, IconName = "download" } : null;
-            return new(a.Installed ? null : "/install/" + a.Id, new Text(a.Label), [new Text(a.Source ?? ""), state], go, state, new Text(a.Source ?? ""));
-        }
-        return new El(Tag.Section,
-            new El(Tag.Div, new El(Tag.Span, new Say("install.src.group", ("n", N(apps.Count))))).Class("dk-dpanel-h"),
-            new El(Tag.Div, new Notice("warn", new T("install.src.warn"))).Class("dk-pad"),
-            new DenseTable<CatalogApp>("install.src.group_label", "col.name", columns, apps, Row, actions: true)).Class("panel").Class("table-panel");
+        return new El(Tag.Div,
+            new Notice("warn", new T("install.src.warn")),
+            new Table<CatalogApp>(apps, ForeignColumns(canWrite), "install.none")
+            {
+                LabelKey = "install.src.group_label", Explorer = true, Key = "install-foreign",
+                Head = new El(Tag.B, new Say("install.src.group", ("n", N(apps.Count)))),
+                Actions = (ref Html h, CatalogApp a) => Go(ref h, a, canWrite, true),
+            }).Class("stack");
     }
 
     private static ListRow Step(StepView s, string kind)

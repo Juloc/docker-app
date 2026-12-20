@@ -25,24 +25,28 @@ internal static class EnvTab
         if (v.Why is not null) return new El(Tag.Div, help, new Notice("warn", new T("env.why." + v.Why))).Class("stack");
         if (!v.Exists)
             return new El(Tag.Div, help, new EmptyState(Ic.Plus, "env.none", "env.none.text", Path(v.Stack, "/create"), "env.make", Ic.Plus)).Class("stack");
-        DenseCol[] columns = [new("env.col.value")];
-        IComponent Value(EnvRow r) =>
-            !r.Secret ? Mono(r.Value ?? "")
-            : r.Shown ? new El(Tag.Span, Mono(r.Value ?? ""), new Text(" "), new LinkButton(Back(v.Stack), "env.hide", ButtonKind.Quiet) { IconName = "eye-off" })
-            : new El(Tag.Span, Mono(Dots), new Text(" "), new LinkButton(Back(v.Stack) + "&show=" + Uri.EscapeDataString(r.Name), "env.show", ButtonKind.Quiet) { IconName = "eye" });
-        // a phone shows only the name and one line under it, so the value and the ways to show, change and remove it stand in that line
-        DenseRow Row(EnvRow r)
+        string Change(EnvRow r) => Path(v.Stack, "/" + Uri.EscapeDataString(r.Name) + "/edit");
+        string Remove(EnvRow r) => Path(v.Stack, "/" + Uri.EscapeDataString(r.Name) + "/remove");
+        Column<EnvRow>[] columns =
+        [
+            new("env.col.name", static (ref Html h, EnvRow r) => Mono(r.Name).Write(ref h)),
+            new("env.col.value", (ref Html h, EnvRow r) =>
+            {
+                if (!r.Secret) Mono(r.Value ?? "").Write(ref h);
+                else if (r.Shown) { Mono(r.Value ?? "").Write(ref h); h.Text(" "); new LinkButton(Back(v.Stack), "env.hide", ButtonKind.Quiet) { IconName = "eye-off", Mini = true }.Write(ref h); }
+                else { Mono(Dots).Write(ref h); h.Text(" "); new LinkButton(Back(v.Stack) + "&show=" + Uri.EscapeDataString(r.Name), "env.show", ButtonKind.Quiet) { IconName = "eye", Mini = true }.Write(ref h); }
+            }) { OwnLine = true },
+        ];
+        var panel = new Table<EnvRow>(v.Rows, columns, "env.empty")
         {
-            var change = Path(v.Stack, "/" + Uri.EscapeDataString(r.Name) + "/edit");
-            var remove = Path(v.Stack, "/" + Uri.EscapeDataString(r.Name) + "/remove");
-            return new(null, Mono(r.Name), [Value(r)],
-                new El(Tag.Span, new LinkButton(change, "env.change", ButtonKind.Quiet) { IconName = "edit" }, new LinkButton(remove, "env.remove", ButtonKind.Quiet) { IconName = "trash" }),
-                null,
-                new El(Tag.Span, Value(r), new Text(" "), new LinkButton(change, "env.change", ButtonKind.Quiet) { IconName = "edit", IconOnly = true }, new LinkButton(remove, "env.remove", ButtonKind.Quiet) { IconName = "trash", IconOnly = true }));
-        }
-        var panel = new El(Tag.Section,
-            new El(Tag.Div, new El(Tag.Span, new Say("env.head", ("n", v.Rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))))).Class("dk-dpanel-h"),
-            v.Rows.Count == 0 ? new El(Tag.Div, new Muted("env.empty")).Class("dk-pad") : new DenseTable<EnvRow>("env.label", "env.col.name", columns, v.Rows, Row)).Class("panel").Class("table-panel");
+            LabelKey = "env.label", Explorer = true, Key = "env", ShowActionsOnPhone = true,
+            Head = new El(Tag.B, new Say("env.head", ("n", v.Rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)))),
+            Actions = (ref Html h, EnvRow r) =>
+            {
+                new LinkButton(Change(r), "env.change", ButtonKind.Quiet) { IconName = "edit", Mini = true }.Write(ref h);
+                new LinkButton(Remove(r), "env.remove", ButtonKind.Quiet) { IconName = "trash", Mini = true }.Write(ref h);
+            },
+        };
         return new El(Tag.Div, help, panel, v.Guarded ? new Muted("env.guarded") : new Text("")).Class("stack");
     }
 
