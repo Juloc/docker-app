@@ -31,6 +31,7 @@ internal static class AdoptBodies
         new("col.state", static (ref Html h, AdoptRow r) => StackTags.Write(ref h, r.Tag)) { State = true },
         new("adopt.col.found", static (ref Html h, AdoptRow r) => Where(r.Source).Write(ref h)) { OwnLine = true },
         new("adopt.col.check", static (ref Html h, AdoptRow r) => StackTags.Write(ref h, Verdict(r))) { State = true, PhoneHide = true },
+        new("table.actions", static (ref Html h, AdoptRow r) => new LinkButton("/adopt/" + r.Name, "adopt.see", ButtonKind.Tonal) { IconName = "right", Mini = true }.Write(ref h)) { End = true, PhoneHide = true, Width = ColumnWidth.Medium },
     ];
 
     public static IComponent List(AdoptList list)
@@ -45,7 +46,6 @@ internal static class AdoptBodies
         body.Add(new Table<AdoptRow>(list.Rows, Columns, "adopt.none")
         {
             LabelKey = "adopt.label", Explorer = true, Key = "adopt-list",
-            Actions = static (ref Html h, AdoptRow r) => RowAction.Link(ref h, "/go/", RowIds.Of("/adopt/" + r.Name), "/page", "adopt.see", "right", RowKind.Quiet),
             Head = new El(Tag.B, new Say("adopt.found", ("n", list.Rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)))),
         });
         return body;

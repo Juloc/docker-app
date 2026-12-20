@@ -25,11 +25,9 @@ internal static class EnvTab
         if (v.Why is not null) return new El(Tag.Div, help, new Notice("warn", new T("env.why." + v.Why))).Class("stack");
         if (!v.Exists)
             return new El(Tag.Div, help, new EmptyState(Ic.Plus, "env.none", "env.none.text", Path(v.Stack, "/create"), "env.make", Ic.Plus)).Class("stack");
-        string Change(EnvRow r) => Path(v.Stack, "/" + Uri.EscapeDataString(r.Name) + "/edit");
-        string Remove(EnvRow r) => Path(v.Stack, "/" + Uri.EscapeDataString(r.Name) + "/remove");
         Column<EnvRow>[] columns =
         [
-            new("env.col.name", static (ref Html h, EnvRow r) => Mono(r.Name).Write(ref h)),
+            new("env.col.name", static (ref Html h, EnvRow r) => Mono(r.Name).Write(ref h)) { Wrap = true },
             new("env.col.value", (ref Html h, EnvRow r) =>
             {
                 if (!r.Secret) Mono(r.Value ?? "").Write(ref h);
@@ -39,13 +37,9 @@ internal static class EnvTab
         ];
         var panel = new Table<EnvRow>(v.Rows, columns, "env.empty")
         {
-            LabelKey = "env.label", Explorer = true, Key = "env", ShowActionsOnPhone = true,
+            LabelKey = "env.label", Explorer = true, Key = "env",
             Head = new El(Tag.B, new Say("env.head", ("n", v.Rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)))),
-            Actions = (ref Html h, EnvRow r) =>
-            {
-                new LinkButton(Change(r), "env.change", ButtonKind.Quiet) { IconName = "edit", Mini = true }.Write(ref h);
-                new LinkButton(Remove(r), "env.remove", ButtonKind.Quiet) { IconName = "trash", Mini = true }.Write(ref h);
-            },
+            RowMenu = new TableMenu<EnvRow>(r => RowIds.Of(Path(v.Stack, "/" + Uri.EscapeDataString(r.Name))), MenuItem.Link("env.change", "/go/" + TableMenu<EnvRow>.IdMark + "/edit", Ic.Edit), MenuItem.Link("env.remove", "/go/" + TableMenu<EnvRow>.IdMark + "/remove-env", Ic.Trash)),
         };
         return new El(Tag.Div, help, panel, v.Guarded ? new Muted("env.guarded") : new Text("")).Class("stack");
     }
