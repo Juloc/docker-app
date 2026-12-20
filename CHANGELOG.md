@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The take-over, install, env and container pages use the base's table (the app's own DenseTable and its app.css rules are gone); where it differs the base's look is taken: the take-over button is an icon with its words as a tooltip, a phone row has its columns in one line under the name.
 - The pages take the base's table look: the app's own wide-screen dense layer, column widths of the explorer tables, dropdown, table foot, side panel foot and floating bar rules are gone from app.css (schedules columns use the base column widths).
 - Review fixes for the source images (decision 197): a corrupt archive entry is one refused image and no longer ends the fetch; addresses with a private IPv4 inside an IPv6 one (`::/96`, NAT64, Teredo, 6to4) and `192.0.0.0/24`, `198.18.0.0/15` are refused; the source fetch handler uses no proxy; a fetch asks for at most 40 images and only for entries that are listed.
 - `GET /apps` of the store's door gives a foreign entry `iconUrl`, `screenshots` (`[{url, caption?}]`, at most 6), `category`, `homepage` (https only) and `path` (`ui.path`), each left out when there is none; the images are served by `GET /api/install/v1/apps/{id}/icon` and `/apps/{id}/screenshots/{n}` (from 0) behind the store's key with the scope `install`, with `nosniff`, `default-src 'none'; sandbox`, `private, max-age=3600` and the sha256 as ETag (decision 197).

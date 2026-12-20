@@ -11,21 +11,6 @@
  * A wide screen (1024 px and more) is dense like an admin app; a phone and a tablet keep the kit's own look. No dividing line anywhere: rows are told apart by a tint on every second row, panels by their own surface.
  * ============================================================================================ */
 
-/* the dense table: small rows, many columns */
-.table.dense { font-size: var(--text-s); }
-.table.dense th { padding: 7px 8px; font-size: var(--text-xs); }
-.table.dense td { padding: 0 8px; height: 32px; white-space: nowrap; }
-.table.dense :is(th, td):first-child { padding-left: 14px; }
-.table.dense :is(th, td):last-child { padding-right: 10px; }
-.table.dense .c-act { width: 1%; text-align: right; white-space: nowrap; }
-.table.dense .c-name a { color: inherit; text-decoration: none; }
-.table.dense .c-name a:hover { text-decoration: underline; }
-.table.dense th.num, .table.dense td.num { text-align: right; font-variant-numeric: tabular-nums; }
-.table.dense tbody tr:nth-child(even) > td { background: color-mix(in oklab, var(--text) 6%, transparent); }
-.table.dense tbody tr:hover > td { background: color-mix(in oklab, var(--text) 9%, transparent); }
-.table.dense .btn.sm { min-height: 26px; padding: 0 10px; }
-.table.dense .btn.sm.icon-only { width: 28px; min-width: 28px; padding: 0; }
-.table.dense .dk-x { display: none; }
 .dk-kind { color: var(--text-2); }
 .mono { font-family: var(--font-mono); font-size: 12px; }
 .rm { color: var(--text-2); }
@@ -33,8 +18,6 @@
 /* the state is the base's StateTag (soft tag with its icon, never colour alone); nothing of its own here */
 .dk-up { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; color: var(--accent-ink); font-weight: 600; }
 .dk-up .icon { width: 14px; height: 14px; }
-
-/* the buttons of a row: small icon buttons, each a form of its own; a phone reaches the actions through the page of the row */
 
 /* the bar over a table: the search and the chips in one row */
 .dk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: 8px 14px; }
@@ -52,28 +35,8 @@
 .dk-sum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 @media (min-width: 900px) { .dk-grid { grid-template-columns: minmax(0, 1fr) 320px; } }
 
-/* a phone: the table row is the kit's two-line row, the name with its tag and one muted line under it.
- * The row is as high as its two lines (the td's 32 px height of a wide screen is lifted: it cut the second line), the whole row is the link (the name's link
- * is stretched over the row) and a chevron at the end says that it opens. */
-.m2, .m2-b, .m2-x { display: none; }
+/* a phone */
 @media (max-width: 599px) {
-  .table.dense.cards td.m-hide, .table.dense.cards th.m-hide { display: none; }
-  .table.dense.m2t.cards td:not(.c-name) { display: none; }
-  .table.dense.m2t.cards thead { display: none; }
-  .table.dense.m2t.cards tr { position: relative; height: auto; padding: 10px var(--s3); border-top: 0; }
-  .table.dense.m2t.cards tbody tr:nth-child(even) { background: color-mix(in oklab, var(--text) 6%, transparent); }
-  .table.dense.m2t.cards tbody tr:nth-child(even) > td { background: none; }
-  .table.dense.m2t.cards td.c-name { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--s2); row-gap: 2px; height: auto; padding: 0; font-size: var(--text-m); line-height: 1.3; text-align: left; justify-items: start; white-space: normal; }
-  .table.dense.m2t.cards td.c-name:has(> a) { grid-template-columns: minmax(0, 1fr) auto auto; }
-  .table.dense.m2t.cards td.c-name::before { content: none; }
-  .table.dense.m2t.cards td.c-name:has(> a)::after { content: "\203A"; grid-column: 3; grid-row: 1 / span 2; font-size: 24px; line-height: 1; color: var(--text-3); }
-  .table.dense.m2t.cards td.c-name > a { display: contents; }
-  .table.dense.m2t.cards td.c-name > a::after { content: ""; position: absolute; inset: 0; }
-  .m2 { display: contents; }
-  .table.dense.m2t.cards td.c-name .m-orig { display: none; }
-  .table.dense.m2t.cards td.c-name > a > b { display: block; grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; max-width: 100%; }
-  .m2-b { display: block; grid-column: 2; grid-row: 1; justify-self: end; }
-  .m2-x { display: block; grid-column: 1 / 3; margin: 0; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: var(--text-xs); }
   /* the bar over a list: the search over the whole width; the chips wrap (a strip that scrolls hides its end) */
   .dk-search { flex: 1 1 100%; }
   /* the head of a panel may take two lines: its hint goes under the title, whole */
@@ -200,11 +163,6 @@
 /* the history (slice 3a): who did it, with the icon of the kind of doer; a time that says what it is on a phone */
 .dk-who { display: inline-flex; align-items: center; gap: 6px; }
 .dk-who .icon { width: 14px; height: 14px; color: var(--text-2); }
-.m2-t { display: none; }
-@media (max-width: 599px) {
-  .table.dense.m2t.cards td.c-name > .m-orig { display: none; }
-  .m2-t { display: block; grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; max-width: 100%; }
-}
 /* the tick box of a question that stands beside its form (the copy before a deletion) */
 .check.dk-copy { align-items: flex-start; }
 .check.dk-copy .field-hint { white-space: normal; overflow: visible; text-overflow: clip; }

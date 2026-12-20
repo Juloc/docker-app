@@ -3,26 +3,8 @@ class	src/DockerApp/Components/CodeBox.cs	dk-lines
 class	src/DockerApp/Components/CodeBox.cs	mono
 class	src/DockerApp/Components/DenseParts.cs	(expression)
 class	src/DockerApp/Components/DenseParts.cs	badge
-class	src/DockerApp/Components/DenseParts.cs	c-act
-class	src/DockerApp/Components/DenseParts.cs	c-act
-class	src/DockerApp/Components/DenseParts.cs	c-name
-class	src/DockerApp/Components/DenseParts.cs	cards
-class	src/DockerApp/Components/DenseParts.cs	dense
 class	src/DockerApp/Components/DenseParts.cs	dk-up
-class	src/DockerApp/Components/DenseParts.cs	dk-x
-class	src/DockerApp/Components/DenseParts.cs	m-hide
-class	src/DockerApp/Components/DenseParts.cs	m-orig
-class	src/DockerApp/Components/DenseParts.cs	m2
-class	src/DockerApp/Components/DenseParts.cs	m2-b
-class	src/DockerApp/Components/DenseParts.cs	m2-t
-class	src/DockerApp/Components/DenseParts.cs	m2-x
-class	src/DockerApp/Components/DenseParts.cs	m2t
-class	src/DockerApp/Components/DenseParts.cs	num
 class	src/DockerApp/Components/DenseParts.cs	rm
-class	src/DockerApp/Components/DenseParts.cs	sr-only
-class	src/DockerApp/Components/DenseParts.cs	table
-class	src/DockerApp/Components/DenseParts.cs	table-wrap
-class	src/DockerApp/Components/DenseParts.cs	tight
 class	src/DockerApp/Components/DiffBox.cs	(expression)
 class	src/DockerApp/Components/DiffBox.cs	dk-diff
 class	src/DockerApp/Components/DiffBox.cs	dk-dl
@@ -48,7 +30,6 @@ class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-dpanel-h
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-dpanel-h
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-dpanel-h
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-dpanel-h
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-first
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-grid
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-pad
@@ -65,7 +46,6 @@ class	src/DockerApp/Pages/Adopt/AdoptPages.cs	panel
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	panel
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	panel
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	panel
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	panel
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	quiet
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	quiet
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	quiet
@@ -75,7 +55,6 @@ class	src/DockerApp/Pages/Adopt/AdoptPages.cs	t
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	t
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	t
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	t
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	table-panel
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	w
 class	src/DockerApp/Pages/Backup/BackupPage.cs	mini-list
 class	src/DockerApp/Pages/Backup/BackupPage.cs	muted
@@ -150,18 +129,11 @@ class	src/DockerApp/Pages/Install/ForeignPages.cs	panel
 class	src/DockerApp/Pages/Install/ForeignPages.cs	panel
 class	src/DockerApp/Pages/Install/ForeignPages.cs	panel
 class	src/DockerApp/Pages/Install/ForeignPages.cs	quiet
-class	src/DockerApp/Pages/Install/InstallBodies.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Install/InstallBodies.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Install/InstallBodies.cs	dk-pad
 class	src/DockerApp/Pages/Install/InstallBodies.cs	mono
 class	src/DockerApp/Pages/Install/InstallBodies.cs	page-sub
 class	src/DockerApp/Pages/Install/InstallBodies.cs	page-title
-class	src/DockerApp/Pages/Install/InstallBodies.cs	panel
-class	src/DockerApp/Pages/Install/InstallBodies.cs	panel
 class	src/DockerApp/Pages/Install/InstallBodies.cs	quiet
 class	src/DockerApp/Pages/Install/InstallBodies.cs	stk-tag
-class	src/DockerApp/Pages/Install/InstallBodies.cs	table-panel
-class	src/DockerApp/Pages/Install/InstallBodies.cs	table-panel
 class	src/DockerApp/Pages/Install/InstallBodies.cs	tg-core
 class	src/DockerApp/Pages/Install/InstallPages.cs	dk-dpanel-h
 class	src/DockerApp/Pages/Install/InstallPages.cs	dk-dpanel-h
@@ -432,11 +404,7 @@ class	src/DockerApp/Pages/Versions/EditPages.cs	panel
 class	src/DockerApp/Pages/Versions/EditPages.cs	panel
 class	src/DockerApp/Pages/Versions/EditPages.cs	panel
 class	src/DockerApp/Pages/Versions/EditPages.cs	table-panel
-class	src/DockerApp/Pages/Versions/EnvPages.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Versions/EnvPages.cs	dk-pad
 class	src/DockerApp/Pages/Versions/EnvPages.cs	mono
-class	src/DockerApp/Pages/Versions/EnvPages.cs	panel
-class	src/DockerApp/Pages/Versions/EnvPages.cs	table-panel
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-dpanel-h
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-dpanel-h
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-pad
@@ -610,12 +578,6 @@ css	src/DockerApp/Assets/app.css	.exc-find .t
 css	src/DockerApp/Assets/app.css	.live-changed
 css	src/DockerApp/Assets/app.css	.live-changed a
 css	src/DockerApp/Assets/app.css	.live-changed.on
-css	src/DockerApp/Assets/app.css	.m2
-css	src/DockerApp/Assets/app.css	.m2, .m2-b, .m2-x
-css	src/DockerApp/Assets/app.css	.m2-b
-css	src/DockerApp/Assets/app.css	.m2-t
-css	src/DockerApp/Assets/app.css	.m2-t
-css	src/DockerApp/Assets/app.css	.m2-x
 css	src/DockerApp/Assets/app.css	.mini-list
 css	src/DockerApp/Assets/app.css	.mini-list .d .icon
 css	src/DockerApp/Assets/app.css	.mini-list .icon
@@ -869,35 +831,6 @@ css	src/DockerApp/Assets/app.css	.t-explorer[data-key="containers-list"] td:nth-
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .sch-sub
 css	src/DockerApp/Assets/app.css	.t-explorer[data-key="schedules"] .sch-sub::before
 css	src/DockerApp/Assets/app.css	.table-panel > .muted
-css	src/DockerApp/Assets/app.css	.table.dense
-css	src/DockerApp/Assets/app.css	.table.dense .btn.sm
-css	src/DockerApp/Assets/app.css	.table.dense .btn.sm.icon-only
-css	src/DockerApp/Assets/app.css	.table.dense .c-act
-css	src/DockerApp/Assets/app.css	.table.dense .c-name a
-css	src/DockerApp/Assets/app.css	.table.dense .c-name a:hover
-css	src/DockerApp/Assets/app.css	.table.dense .dk-x
-css	src/DockerApp/Assets/app.css	.table.dense :is(th, td):first-child
-css	src/DockerApp/Assets/app.css	.table.dense :is(th, td):last-child
-css	src/DockerApp/Assets/app.css	.table.dense tbody tr:hover > td
-css	src/DockerApp/Assets/app.css	.table.dense tbody tr:nth-child(even) > td
-css	src/DockerApp/Assets/app.css	.table.dense td
-css	src/DockerApp/Assets/app.css	.table.dense th
-css	src/DockerApp/Assets/app.css	.table.dense th.num, .table.dense td.num
-css	src/DockerApp/Assets/app.css	.table.dense.cards td.m-hide, .table.dense.cards th.m-hide
-css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards tbody tr:nth-child(even)
-css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards tbody tr:nth-child(even) > td
-css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td.c-name
-css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td.c-name .m-orig
-css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td.c-name > .m-orig
-css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td.c-name > a
-css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td.c-name > a > b
-css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td.c-name > a::after
-css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td.c-name::before
-css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td.c-name:has(> a)
-css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td.c-name:has(> a)::after
-css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards td:not(.c-name)
-css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards thead
-css	src/DockerApp/Assets/app.css	.table.dense.m2t.cards tr
 css	src/DockerApp/Assets/app.css	.tg-app
 css	src/DockerApp/Assets/app.css	.tg-core
 css	src/DockerApp/Assets/app.css	.tg-foreign
@@ -908,7 +841,6 @@ css	src/DockerApp/Assets/app.css	@container stk (max-width: 1159px)
 css	src/DockerApp/Assets/app.css	@container stk (max-width: 859px)
 css	src/DockerApp/Assets/app.css	@container t-table (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@container t-table (min-width: 640px)
-css	src/DockerApp/Assets/app.css	@media (max-width: 599px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 599px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 599px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 599px)
