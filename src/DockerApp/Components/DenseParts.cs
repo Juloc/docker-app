@@ -80,22 +80,6 @@ public sealed class UpdateHint(string? latest) : IComponent
     }
 }
 
-/// <summary>The bar over a list: a search (a form that asks, method get, so it works without script; <paramref name="keep"/> are the other words of the address that stay) and the chips. A STOPGAP (CODE-07).</summary>
-public sealed class ListBar(string action, string? query, string searchKey, (string Name, string Value)[] keep, IComponent? chips) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.Div); h.Class("dk-bar"u8);
-        h.Open(Tag.Form); h.Class("search"u8); h.Class("dk-search"u8); h.Set(Attr.Method, "get"); h.Set(Attr.Action, action); h.Set(Attr.Role, "search");
-        Icon.Write(ref h, Ic.Search);
-        foreach (var (name, value) in keep) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value); }
-        h.Open(Tag.Input); h.Class("input"u8); h.Set(Attr.Type, "search"); h.Set(Attr.NameOf, "q"); h.Set(Attr.Value, query ?? ""); h.AttrT(Attr.Placeholder, searchKey); h.AttrT(Attr.AriaLabel, searchKey); h.Set(Attr.Autocomplete, "off");
-        h.Close(Tag.Form);
-        chips?.Write(ref h);
-        h.Close(Tag.Div);
-    }
-}
-
 /// <summary>A moment as "2 days ago" (the person's language); a dash for none.</summary>
 public sealed class AgoText(DateTimeOffset? at) : IComponent
 {
