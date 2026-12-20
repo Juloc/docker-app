@@ -606,9 +606,6 @@ css	src/DockerApp/Assets/app.css	.panel > .dk-bad, .panel > .quiet
 css	src/DockerApp/Assets/app.css	.panel > .dk-code-ro
 css	src/DockerApp/Assets/app.css	.panel > .field-hint
 css	src/DockerApp/Assets/app.css	.panel > .quiet
-css	src/DockerApp/Assets/app.css	.pill .tab
-css	src/DockerApp/Assets/app.css	.pill .tab > span:last-child
-css	src/DockerApp/Assets/app.css	.pill .tab-pill
 css	src/DockerApp/Assets/app.css	.rm
 css	src/DockerApp/Assets/app.css	.row:has(> .t-check[name="g"]) .rn
 css	src/DockerApp/Assets/app.css	.row:has(> .t-check[name="g"]) > b
@@ -849,7 +846,6 @@ css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
-css	src/DockerApp/Assets/app.css	@media (max-width: 899px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 899px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 1024px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 1024px)

@@ -46,12 +46,6 @@
   .dk-grid > .dk-first { order: -1; }
   .dk-first > .dk-decide { order: -1; }
 }
-@media (max-width: 899px) {
-  /* the labels the base writes but hides in the pill: shown under the icons. The four places and "More" share the room the page's actions leave (up to 62 px each), so a page with the "+" and "..." never lays them over a place */
-  .pill .tab { flex: 1 1 0; min-width: 0; max-width: 62px; width: auto; height: 54px; align-content: center; gap: 1px; }
-  .pill .tab-pill { height: 24px; }
-  .pill .tab > span:last-child { position: static; width: auto; height: auto; margin: 0; clip-path: none; max-width: 100%; font-size: 9.5px; line-height: 1.2; text-overflow: ellipsis; }
-}
 .dk-bar .chips.swipe { flex-wrap: wrap; overflow: visible; padding: 0; margin: 0; -webkit-mask-image: none; mask-image: none; }
 
 /* a slim banner over the dashboard: one line with its button */
@@ -301,7 +295,7 @@
 .stk-acts .row-more .menu-wrap > summary:hover { background: var(--surface-3); color: var(--text); }
 /* a phone: the same cells as cards (the approved mockup) */
 @media (max-width: 639px) {
-  .stk-top { gap: 8px; }
+  .stk-top { gap: 8px; min-height: 40px; }   /* the find button the script shows is 40 px: the head keeps that height from the start, so nothing jumps */
   .stk-top .list-bar { width: 100%; order: 5; }
   .stk-top .stk-group:not(.stk-group-p) { display: none; }
   .stk-chips .stk-group-p { display: inline-flex; flex: none; padding: 2px 4px 2px 12px; font-size: 13px; }
