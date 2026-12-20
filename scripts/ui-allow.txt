@@ -8,11 +8,8 @@ class	src/DockerApp/Components/DenseParts.cs	c-act
 class	src/DockerApp/Components/DenseParts.cs	c-name
 class	src/DockerApp/Components/DenseParts.cs	cards
 class	src/DockerApp/Components/DenseParts.cs	dense
-class	src/DockerApp/Components/DenseParts.cs	dk-bar
-class	src/DockerApp/Components/DenseParts.cs	dk-search
 class	src/DockerApp/Components/DenseParts.cs	dk-up
 class	src/DockerApp/Components/DenseParts.cs	dk-x
-class	src/DockerApp/Components/DenseParts.cs	input
 class	src/DockerApp/Components/DenseParts.cs	m-hide
 class	src/DockerApp/Components/DenseParts.cs	m-orig
 class	src/DockerApp/Components/DenseParts.cs	m2
@@ -22,7 +19,6 @@ class	src/DockerApp/Components/DenseParts.cs	m2-x
 class	src/DockerApp/Components/DenseParts.cs	m2t
 class	src/DockerApp/Components/DenseParts.cs	num
 class	src/DockerApp/Components/DenseParts.cs	rm
-class	src/DockerApp/Components/DenseParts.cs	search
 class	src/DockerApp/Components/DenseParts.cs	sr-only
 class	src/DockerApp/Components/DenseParts.cs	table
 class	src/DockerApp/Components/DenseParts.cs	table-wrap
