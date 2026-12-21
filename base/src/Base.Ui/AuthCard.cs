@@ -25,7 +25,7 @@ public sealed class AuthCard(Glyph mark, string titleKey, IComponent? line, Erro
         if (problem is not null)
         {
             h.Open(Tag.Div); h.Class("auth-note"u8);
-            new Notice("danger", new ProblemText(problem)).Write(ref h);
+            Notice.Danger(new ProblemText(problem)).Write(ref h);
             h.Close(Tag.Div);
         }
         if (of > 0) new Steps(step, of).Write(ref h);

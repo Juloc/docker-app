@@ -44,9 +44,9 @@ internal sealed class PasswordPage(ChangePassword change, AddPassword add, ReadH
                     new Form("/account/password",
                         new Muted("account.password_add_intro"),
                         new FormControl("next", "account.next", Form, ControlKind.Password).Hint("setup.password_hint").Hints("new-password").Reveal().Required().NoEcho().Autofocus(),
-                        new Notice("", new T("account.password_note"))) { Id = id },
+                        Notice.Info("account.password_note")) { Id = id },
                 ],
-                [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("account.password_add") { FormId = id, IconName = Ic.Check }]));
+                [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("account.password_add", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]));
             return;
         }
         page.Title("account.password").AddDialog(new DialogCard("account.password", "/account",
@@ -55,8 +55,8 @@ internal sealed class PasswordPage(ChangePassword change, AddPassword add, ReadH
                 new Form("/account/password",
                     new FormControl("current", "account.current", Form, ControlKind.Password).Hints("current-password").Reveal().Required().NoEcho().Autofocus(),
                     new FormControl("next", "account.next", Form, ControlKind.Password).Hint("setup.password_hint").Hints("new-password").Reveal().Required().NoEcho(),
-                    new Notice("", new T("account.password_note"))) { Id = id },
+                    Notice.Info("account.password_note")) { Id = id },
             ],
-            [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("account.password_save") { FormId = id, IconName = Ic.Check }]));
+            [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("account.password_save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]));
     }
 }

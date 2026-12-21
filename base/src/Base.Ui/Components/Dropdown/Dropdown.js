@@ -1,7 +1,8 @@
 // <b-dropdown>: the dropdown with search of 0.x over a real <select> (CODE-06). The select stays the value of the form and is changed by this script (and fires input and change), so the page
 // works without it. A button in the look of a field covers the select; its list is a sheet from below on a phone and hangs at the button on a wide screen. Keyboard: arrows, Page keys, Home and End,
 // Enter, Escape, type-ahead; the list has the roles listbox, group and option. An option may carry data-sub (a second line) and data-badge (a quiet tag); an optgroup becomes a group with a header
-// that is no entry (the keys skip it, search hides it when nothing of the group is left). The words (search, nothing found) come from data- attributes written by the server.
+// that is no entry (the keys skip it, search hides it when nothing of the group is left). A select with the attribute multiple is the multi-choice: every entry has a check box, a choice toggles it and the list
+// stays open (Escape or a press outside closes it); the field says "any", the chosen names, or "n chosen". The words (search, nothing found, any, chosen) come from data- attributes written by the server.
 import { h, icon, nextId, word } from './dom.js';
 
 const fold = (text) => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -50,13 +51,28 @@ class BDropdown extends HTMLElement {
 
   #sub(option) { return option.dataset.sub || ''; }
 
+  get #multi() { return this.#select.multiple; }
+
   #paint() {
+    if (this.#multi) {                                            // "any", the names when they are few, else "n chosen"
+      const names = [...this.#select.selectedOptions].map((o) => o.textContent), joined = names.join(', ');
+      this.#fill(!names.length ? word(this, 'any') : joined.length <= 26 ? joined : word(this, 'chosen').replace('{n}', String(names.length)));
+      this.#valueEl.classList.remove('two');
+      this.#valueEl.classList.toggle('none', !names.length);
+      return;
+    }
     const chosen = this.#select.selectedOptions[0];
     const sub = chosen ? this.#sub(chosen) : '';
-    this.#valueEl.replaceChildren(chosen ? chosen.textContent : '');
+    this.#fill(chosen ? chosen.textContent : '');
     if (sub) this.#valueEl.append(h('span', { class: 'dd-sub', text: sub }));
     this.#valueEl.classList.toggle('two', !!sub);
     this.#valueEl.classList.toggle('none', !chosen);
+  }
+
+  // the value, with the field's name before it when the page says so ("State: All"; the label element stays for a screen reader)
+  #fill(text) {
+    const prefix = this.dataset.prefix;
+    this.#valueEl.replaceChildren(...(prefix ? [h('span', { class: 'dd-prefix', text: prefix + ': ' }), h('span', { class: 'dd-v', text })] : [text]));
   }
 
   #visible() { return this.#items.filter((i) => !i.el.hidden); }
@@ -97,8 +113,19 @@ class BDropdown extends HTMLElement {
     else { list.style.top = 'auto'; list.style.bottom = innerHeight - r.top + gap + 'px'; list.style.maxHeight = Math.max(120, Math.min(360, above)) + 'px'; }
   }
 
+  #toggle(item) {                                                 // the multi-choice: the entry changes, the list stays
+    const option = [...this.#select.options].find((o) => o.value === item.value);
+    if (!option) return;
+    option.selected = !option.selected;
+    item.el.setAttribute('aria-selected', String(option.selected));
+    this.#paint();
+    this.#select.dispatchEvent(new Event('input', { bubbles: true }));
+    this.#select.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
   #choose(item) {
     if (!item) return;
+    if (this.#multi) { this.#toggle(item); return; }
     this.#close(true);
     if (item.value === this.#select.value) return;
     this.#select.value = item.value;
@@ -167,10 +194,11 @@ class BDropdown extends HTMLElement {
       : null;
     const made = new Map();
     this.#items = this.#options().map((option, n) => {
-      const selected = option.value === this.#select.value, sub = this.#sub(option), badge = option.dataset.badge || '';
+      const multi = this.#multi, selected = multi ? option.selected : option.value === this.#select.value, sub = this.#sub(option), badge = option.dataset.badge || '';
       const el = h('div', { class: 'dd-option' + (sub ? ' two' : ''), role: 'option', id: `${id}-o${n}`, 'aria-selected': String(selected) },
+        multi ? h('span', { class: 'dd-box' }, icon(this, 'check')) : null,
         h('span', { class: 'dd-text' }, h('span', { class: 'dd-label', text: option.textContent }), sub ? h('span', { class: 'dd-sub', text: sub }) : null),
-        badge ? h('span', { class: 'badge dd-badge', text: badge }) : null, selected ? icon(this, 'check') : null);
+        badge ? h('span', { class: 'badge dd-badge', text: badge }) : null, selected && !multi ? icon(this, 'check') : null);
       const item = { value: option.value, label: option.textContent, sub, el };
       made.set(option, item);
       return item;
@@ -187,8 +215,8 @@ class BDropdown extends HTMLElement {
       } else if (made.has(child)) children.push(made.get(child).el);
     }
     const none = h('div', { class: 'dd-none', text: word(this, 'nothing'), hidden: true });
-    const optionsEl = h('div', { class: 'dd-options', role: 'listbox', id: listId, 'aria-label': label }, children, none);
-    const list = h('div', { class: 'dd-list' }, phone ? h('div', { class: 'dd-title', text: label }) : null,
+    const optionsEl = h('div', { class: 'dd-options', role: 'listbox', id: listId, 'aria-label': label, 'aria-multiselectable': this.#multi ? 'true' : null }, children, none);
+    const list = h('div', { class: 'dd-list' + (this.#multi ? ' dd-multi' : '') }, phone ? h('div', { class: 'dd-title', text: label }) : null,
       searchEl ? h('div', { class: 'dd-search' }, icon(this, 'search'), searchEl) : null, optionsEl);
     const scrim = phone ? h('div', { class: 'dd-scrim' }) : null;
     // the focus stays where it is (the button, or the search field); the mouse must not take it away

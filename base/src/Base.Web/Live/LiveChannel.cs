@@ -116,8 +116,8 @@ public sealed record LiveOptions
     /// <summary>A stream ends after this long and the browser reconnects, so the session is looked at again (a person who was blocked or signed out is not kept for ever).</summary>
     public TimeSpan MaxAge { get; init; } = TimeSpan.FromMinutes(15);
 
-    /// <summary>Open streams one person may have; one more is refused with 429. A page keeps one stream for the bell and one or two of its own, so four were two tabs (a reload or a second tab ran into the 429 at once, K12): twelve are about five tabs.</summary>
-    public int PerPerson { get; init; } = 12;
+    /// <summary>Open streams one person may have; one more is refused with 429. A page keeps one stream for the bell and one or two of its own, so four were two tabs (K12) and twelve about five. A desk page shares its streams with its windows and a window opens no bell (stream.js, Notify.js), but a person has a desk, a few tabs and apps of another origin, which cannot share: twenty-four leaves room for them; the 429 carries Retry-After and the client backs off.</summary>
+    public int PerPerson { get; init; } = 24;
 }
 
 /// <summary>The streams the host maps, and how many each person has open. One list, so a test can compare it with the endpoints the host really maps (SEC-03).</summary>

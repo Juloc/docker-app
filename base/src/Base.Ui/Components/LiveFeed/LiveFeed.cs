@@ -27,6 +27,9 @@ public sealed class LiveFeed(string labelKey, IReadOnlyList<FeedItem> rows) : IC
     public const int DefaultMax = 40;
 
     /// <summary>The heading (a text key); the label names the feed for a screen reader when there is none.</summary>
+    /// <summary>What stands in place of the rows when there is none: the app's own sentence (an <see cref="EmptyState"/> with Compact), else the base's (decision 810).</summary>
+    public IComponent? Empty { get; init; }
+
     public string? TitleKey { get; init; }
 
     /// <summary>The address of the server-sent event stream of this server (<c>text/event-stream</c>); null for a feed that does not follow anything.</summary>
@@ -68,7 +71,7 @@ public sealed class LiveFeed(string labelKey, IReadOnlyList<FeedItem> rows) : IC
         h.Open(Tag.Ul); h.Class("feed-list"u8); h.Set(Attr.Role, "log"); h.Set(Attr.AriaLive, "off"); h.AttrT(Attr.AriaLabel, TitleKey ?? labelKey);
         for (var i = 0; i < rows.Count; i++) WriteRow(ref h, rows[i]);
         h.Close(Tag.Ul);
-        h.Open(Tag.P); h.Class("feed-empty"u8); if (rows.Count > 0) h.Flag(Attr.Hidden); h.T("feed.empty"); h.Close(Tag.P);
+        h.Open(Tag.Div); h.Class("feed-empty"u8); if (rows.Count > 0) h.Flag(Attr.Hidden); (Empty ?? new EmptyState(Ic.Bell, "feed.empty") { Compact = true }).Write(ref h); h.Close(Tag.Div);
         h.Close(tag);
     }
 

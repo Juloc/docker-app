@@ -107,7 +107,7 @@ public sealed class SettingRules
         SettingRule.Zone(Zones.DeviceKey, SettingScope.Person),
         SettingRule.Zone(Zones.Key, SettingScope.Instance),
         new(PasskeySite.SettingKey, SettingScope.Instance, PasskeySite.NormalizeSetting),       // the address of the app, the one thing passkeys are bound to (AUTH-17): an origin with a host name, nothing else
-        SettingRule.TextList(ProxyTrust.SettingKey, SettingScope.Instance, maxItems: 20, maxLength: 50, itemOk: s => ProxyTrust.TryParseNetwork(s, out _)),
+        SettingRule.TextList(ProxyTrust.SettingKey, SettingScope.Instance, maxItems: 20, maxLength: 50, itemOk: ProxyTrust.IsEntry),
         SettingRule.Int(AiChangeJob.KeepDaysKey, SettingScope.Instance, AiChangeJob.MinKeepDays, AiChangeJob.MaxKeepDays),         // how many days the archive and the changes of an AI are kept (TOOL-06)
         SettingRule.OneOf(AiToolsSwitch.Key, SettingScope.Person, AiToolsSwitch.On, AiToolsSwitch.Off),          // "The AI may use my tools" (TOOL-02, decision 557); without a value the app's default counts
         .. Base.Web.Notifications.QuietHours.Rules,

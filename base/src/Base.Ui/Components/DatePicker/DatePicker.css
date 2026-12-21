@@ -1,0 +1,20 @@
+/* ---------- DatePicker.css ---------- */
+/* The date picker (<b-date> around a real <input type="date">): the field shows the day as a button in the look of a field (set in, like every field) with a calendar icon; the calendar is the dropdown's own
+ * list (.dd-list: raised, floating, a sheet from below on a phone) with the month grid of MonthGrid (.mgrid.pick, MonthGrid.css). Only tokens and the materials. */
+b-date { display: block; position: relative; }
+.bd-button { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); width: 100%; min-height: var(--input-h); text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
+.bd-button .icon { flex: none; width: 18px; height: 18px; color: var(--text-2); }
+.bd-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-value.none { color: var(--text-2); }
+/* the calendar: a raised floating plate (the material PLATE-FLOAT) with the same room on all four sides; the previous and next keys lie fully inside it with room to the edge and to the title */
+.bd-pop { padding: var(--s5); gap: var(--s3); border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--plate-float); }
+.bd-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.bd-head .btn.icon-only { flex: none; margin: 0; }
+.bd-title { flex: 1 1 auto; min-width: 0; text-align: center; font: 700 var(--text-m)/1.3 var(--font); text-transform: capitalize; }
+.bd-foot { display: flex; justify-content: flex-end; }
+/* a range: the two native fields stand side by side until the script makes them one field; with script the button is the one field */
+b-date[data-range] { display: flex; align-items: center; gap: var(--s2); }
+b-date[data-range] > .input { flex: 1 1 0; min-width: 0; }
+b-date[data-range] > .bd-button { flex: 1 1 auto; }
+.bd-dash { flex: none; color: var(--text-2); }
+@media (max-width: 599px) { .bd-pop { padding: var(--s5) var(--s5) calc(var(--s5) + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; } }

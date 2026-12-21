@@ -78,14 +78,14 @@ internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenti
                         new Muted("account.totp_remove_intro"),
                         new FormControl("current", "account.current", Form, ControlKind.Password).Hints("current-password").Reveal().Required().NoEcho().Autofocus()) { Id = id },
                 ],
-                [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("account.totp_remove") { FormId = id, IconName = Ic.X }]));
+                [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("account.totp_remove", ButtonKind.Primary) { FormId = id, IconName = Ic.X }]));
             return;
         }
         if (_codes is not null)
         {
             page.AddDialog(new DialogCard("setup.recovery_title", Back,
                 [
-                    new Notice("ok", new T("account.totp_done")),
+                    Notice.Ok("account.totp_done"),
                     new Muted("setup.recovery_intro"),
                     new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), _codes),
                 ],
@@ -101,7 +101,7 @@ internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenti
                         new Muted("account.totp_intro"),
                         new FormControl("current", "account.current", Form, ControlKind.Password).Hints("current-password").Reveal().Required().NoEcho().Autofocus()]) { Id = id },
                 ],
-                [], [new LinkButton(Back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.next") { FormId = id, IconName = Ic.Right }]));
+                [], [new LinkButton(Back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.next", ButtonKind.Primary) { FormId = id, IconName = Ic.Right }]));
             return;
         }
         var parts = new List<IComponent> { new ProblemNotice(Form.Problem), new HiddenField("step", "2") };
@@ -117,6 +117,6 @@ internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenti
         parts.Add(new FormControl("code", "setup.totp_code", Form).LabelHidden().Code().Required().NoEcho().Autofocus());
         page.AddDialog(new DialogCard("account.totp", Back,
             [new Form("/account/authenticator", [.. parts]) { Id = id }],
-            [], [new LinkButton("/account/authenticator" + (_next is null ? "" : "?next=" + Uri.EscapeDataString(_next)), "common.back", ButtonKind.Quiet) { IconName = Ic.Left }, new Button("account.totp_confirm") { FormId = id, IconName = Ic.Check }]));
+            [], [new LinkButton("/account/authenticator" + (_next is null ? "" : "?next=" + Uri.EscapeDataString(_next)), "common.back", ButtonKind.Quiet) { IconName = Ic.Left }, new Button("account.totp_confirm", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]));
     }
 }

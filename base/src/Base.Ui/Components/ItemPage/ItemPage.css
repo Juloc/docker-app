@@ -1,0 +1,26 @@
+/* ItemPage (look 3D, LOOK-SPEC "Item page"): the page reads. Head = a card with the symbol tile, the name, the date with its time and, small at the right, the value (a HeadField fits here); the boxes
+   (facts, sections) have a heading above them, indented to the text inside; the facts are key/value rows; a note is a set-in textarea; an empty receipt a card with a tile, a sentence and an "add" button.
+   Wide: the facts at the left, the sections at the right. Tokens and the materials only. */
+.page.narrow:has(> .item-body) { max-width: none; }     /* beside its columns the page is as wide as the content, as the settings are */
+.item-head .row { min-height: 0; margin: 0; padding: var(--s3) var(--s2); gap: var(--s3); }
+.item-head .row .dot:not(.nav-badge) { width: 48px; height: 48px; }
+.item-head .row .dot:not(.nav-badge) .icon { width: 22px; height: 22px; }
+.item-head .rn { font: 600 var(--text-l)/1.25 var(--font); }
+.item-head .rm { margin-top: 2px; font-size: var(--text-s); white-space: normal; }
+.item-head .head-field { font: 600 var(--text-l)/1.2 var(--font); }
+.item-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
+.item-col { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
+.item-box { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
+/* the heading of a box: the padding of a card (CardTitle.css gives the look), so it stands over the text inside */
+/* the facts: one row per fact, the name at the left and the value at the right, a fine line between the rows */
+.item-box .facts { grid-template-columns: minmax(0, 1fr) auto; gap: 0; }
+.item-box .facts :is(dt, dd) { display: flex; align-items: center; min-height: 48px; margin: 0; }
+.item-box .facts dt { padding-right: var(--s3); font-size: var(--text-m); }
+.item-box .facts dd { justify-content: flex-end; font: 500 var(--text-m)/1.3 var(--font); text-align: right; }
+.item-box .facts :is(dt, dd):nth-child(n + 3) { border-top: 1px solid color-mix(in srgb, var(--text-3) 22%, transparent); }
+/* an empty box (no receipt): the tile, the sentence and one white "add" button, centred in the card (the drop without its dashed frame) */
+.item-box .card .drop { padding: var(--s3) var(--s2); border: 0; background: none; }
+.item-box .card .drop-pick { background: var(--btn-fill); color: var(--text); box-shadow: var(--shadow-btn); }
+@media (min-width: 900px) {
+  .item-cols:has(> .item-box):has(> .item-col) { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+}

@@ -40,7 +40,7 @@ internal sealed class PushCard(IReadOnlyList<PushDevice> devices, bool available
         var body = new List<IComponent>();
         if (devices.Count > 0)
             body.Add(new RowList(devices.Select(d => (IComponent)new ListRow(new Lead(Ic.Phone), new Text(d.Label), new Sub(d),
-                new LinkButton($"/account/push/{d.Id}/remove", "push.remove", ButtonKind.QuietDanger))) ) { Variant = ListVariant.Dense });
+                new Menu("file.actions", MenuItem.Link("push.remove", $"/account/push/{d.Id}/remove", danger: true)))) ) { Variant = ListVariant.Dense });
         else body.Add(new Muted("push.none"));
 
         if (!hasAddress) body.Add(new Muted("push.no_address"));

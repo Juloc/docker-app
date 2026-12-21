@@ -81,7 +81,7 @@ internal sealed class RegisterPage(ReadRegistration read, BeginRegistration begi
                 new Form("/register", [.. hint,
                     new FormControl("user", "auth.user", Form, maxLength: 100).LabelHidden("setup.user_placeholder").Hints("username").Raw().Required().Autofocus(),
                     new FormControl("password", "auth.password", Form, ControlKind.Password).LabelHidden("setup.password_placeholder").Hints("new-password").Reveal().Required().NoEcho(),
-                    new Button("setup.next") { Wide = true }]) { Layout = "auth-form" }));
+                    new Button("setup.next", ButtonKind.Primary) { Wide = true }]) { Layout = "auth-form" }));
             return;
         }
 
@@ -102,7 +102,7 @@ internal sealed class RegisterPage(ReadRegistration read, BeginRegistration begi
         parts.Add(new FormControl("totp", "setup.totp_code", Form).LabelHidden().Code().Required().NoEcho().Autofocus());
         if (_started is not null || !saved) parts.Add(new SavedBox(Form.Error("saved") is not null));
         else parts.Add(new HiddenField("saved", "1"));
-        parts.Add(new El(Tag.Div, new LinkButton("/register" + (_hint.Length > 0 ? "?for=" + Uri.EscapeDataString(_hint) : ""), "common.back") { IconName = Ic.Left }, new Button("setup.finish") { IconName = Ic.Check }).Class("form-actions"));
+        parts.Add(new El(Tag.Div, new LinkButton("/register" + (_hint.Length > 0 ? "?for=" + Uri.EscapeDataString(_hint) : ""), "common.back") { IconName = Ic.Left }, Button.Primary("setup.finish", Ic.Check)).Class("form-actions"));
 
         page.Add(new AuthCard(brand.Mark, "setup.totp_title", new T("setup.totp_intro"), null, 2, 2, new RegisterProblem(Form.Problem), new Form("/register", [.. parts]) { Layout = "auth-form" }));
     }
@@ -131,7 +131,7 @@ internal sealed class RegisterProblem(Error? problem) : IComponent
         if (problem is null) return;
         var known = h.Texts.Has("err." + problem.Code) || problem.Kind == ErrorKind.TooMany;
         h.Open(Tag.Div); h.Class("auth-note"u8);
-        new Notice("danger", known || problem.Message.Length == 0 ? new ProblemText(problem) : new Text(problem.Message)).Write(ref h);
+        Notice.Danger(known || problem.Message.Length == 0 ? new ProblemText(problem) : new Text(problem.Message)).Write(ref h);
         h.Close(Tag.Div);
     }
 }

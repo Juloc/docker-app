@@ -36,7 +36,7 @@ internal sealed class LocalizedText(Localized text) : IComponent
 /// <summary>The button that ends the session: a small form that posts to <c>/sign-out</c> with the session's token (SEC-04). An app puts it where its menu has "Sign out".</summary>
 public sealed class SignOutButton : IComponent
 {
-    public void Write(ref Html h) => new Form("/sign-out", new Button("auth.sign_out", primary: false)).Write(ref h);
+    public void Write(ref Html h) => new Form("/sign-out", Button.Tonal("auth.sign_out")).Write(ref h);
 }
 
 /// <summary>The grouping of a secret for reading aloud and typing: blocks of four.</summary>

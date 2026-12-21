@@ -7,12 +7,13 @@ namespace Base.Web.Pages;
 
 /// <summary>
 /// The clients of the outside providers (decision 367, 381), for whoever holds <see cref="BasePermissions.Settings"/>: per provider the app names, a card with the address to register at the provider, the client id and the secret. The secret is write-only:
-/// the field is empty and only says whether one is stored; saving is a critical step (AUTH-15): the Save button is the press that confirms it (decision 465). An empty secret keeps the stored one. Exists only for an app that names a provider.
+/// the field is empty and only says whether one is stored; saving is a critical step (AUTH-15): the Save button is the press that confirms it (decision 465). An empty secret keeps the stored one. A provider with a guide (<see cref="OutsideProvider.HasGuide"/>) links to it
+/// (<see cref="OutsidePaths.Guide"/>), and a stored client file whose return addresses lack the callback is warned about. Exists only for an app that names a provider.
 /// </summary>
 // Budget: the read is one statement; a save writes through the store's own connection.
 [Budget(Calls = 2, Trips = 4)]
 [Page(OutsideClientsPage.Address, BasePermissions.Settings, MaxBody = 4096)]
-internal sealed class OutsideClientsPage(ReadOutsideClients read, SaveOutsideClient save, ShellInfo? shell = null) : Page
+internal sealed class OutsideClientsPage(OutsideRegistry registry, ReadOutsideClients read, SaveOutsideClient save, ShellInfo? shell = null) : Page
 {
     public const string Address = "/settings/outside";
 
@@ -56,11 +57,14 @@ internal sealed class OutsideClientsPage(ReadOutsideClients read, SaveOutsideCli
                 new El(Tag.H2, new Say("outside.card", ("name", p.Display))).Class("ct"),
                 new Muted("outside.enter"),
                 new EnterLine("outside.callback", _origin + p.CallbackPath),
+                // the file's return addresses lack this app's callback: the provider will refuse the connection (null: unknown, nothing to say)
+                p.HoldsCallback(_origin) == false ? Notice.Warn(new Say("outside.mismatch", ("name", p.Display))) : (IComponent)new Nothing(),
+                registry.Find(p.Name) is { HasGuide: true } ? new El(Tag.Div, new LinkButton(OutsidePaths.Guide(p.Name), "outside.guide_link", ButtonKind.Tonal) { IconName = Ic.Key }).Class("cluster") : (IComponent)new Nothing(),
                 new ProblemNotice(mine ? Form.Problem : null),
                 new Form(Address,
                     new FormControl(p.Name + "_client_id", "outside.client_id", Form, maxLength: 200, start: p.ClientId ?? "").Hints("off").Raw(),
                     p.SecretSet ? secret.Placeholder("hub.secret_mask") : secret,
-                    new El(Tag.Div, new Button("common.save") { Name = "do", Value = "save:" + p.Name, IconName = Ic.Check }).Class("form-actions").Class("reverse")) { Confirms = "outside.client" }));
+                    new El(Tag.Div, new Button("common.save", ButtonKind.Primary) { Name = "do", Value = "save:" + p.Name, IconName = Ic.Check }).Class("form-actions").Class("reverse")) { Confirms = "outside.client" }));
         }
     }
 }

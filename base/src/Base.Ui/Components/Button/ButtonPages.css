@@ -1,0 +1,7 @@
+/* Buttons on a page (look 3D, owner 18 Dec). The white button's edge and shadow are neutral (tokens.css, --raised-neutral): no hue of the accent in a border or a tint.
+   A danger button on a page is the white button with red text; solid red stands only in the confirmation dialog (a small dialog that is not a form dialog), where the question is the whole page. */
+.sheet.size-s:not(.size-f) .btn.dgo, .sheet.size-s:not(.size-f) .btn.ghost.dgo { background: var(--danger); color: var(--on-danger); box-shadow: var(--shadow-btn-danger); }
+.sheet.size-s:not(.size-f) .btn.dgo:hover, .sheet.size-s:not(.size-f) .btn.ghost.dgo:hover { background: var(--danger); color: var(--on-danger); box-shadow: var(--shadow-btn-danger); }
+.sheet.size-s:not(.size-f) .btn.dgo:active, .sheet.size-s:not(.size-f) .btn.ghost.dgo:active { box-shadow: var(--danger-down); }
+/* a button row under content has room above it */
+.card.stack > .form-actions { margin-top: var(--s3); }

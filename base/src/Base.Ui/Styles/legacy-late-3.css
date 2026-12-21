@@ -1,0 +1,75 @@
+
+
+/* ---------- decision 422: the settings menu, the action pill, even tags with icons, the list of areas ---------- */
+/* under the settings the side menu shows the areas: "back to the app" on top, a quiet title over each group (tint and space, no line: decision 387) */
+.nav-label { padding: var(--s4) var(--s3) var(--s1); color: var(--text-2); font: 600 var(--text-s)/1.4 var(--font); letter-spacing: 0; text-transform: none; }     /* the same heading look as a card's (.ct) */
+.nav-back { margin-bottom: var(--s1); color: var(--text); font-weight: 600; }
+.nav-settings { flex: 1 1 auto; }
+/* a phone has no side menu: the settings are the list of areas (.area-list) and the page of an area with its way back in the head; the pill of places has no place there, only the actions of the page */
+@media (max-width: 899px) {
+  .settings-mode .shell-tabs { display: none; }
+  .settings-mode .pill { display: none; }
+  .settings-mode .action-pill { bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
+}
+.area-list > .nav-label:first-child { padding-top: var(--s2); }
+.nav-item > .nav-tag { margin-left: auto; flex: none; }
+.area-text > b > .nav-tag { margin-left: var(--s2); vertical-align: middle; font-weight: 600; }
+.area-item:hover { background: var(--surface-2); }
+.area-item > .icon { margin-left: auto; color: var(--text-2); }
+.cat-demo .area-list { display: flex; }
+
+/* the action pill (ActionBar.Pill): a round soft box at the bottom centre of the content, every action in it; the folded pill of a wide screen stands there too */
+.action-pill { flex-wrap: wrap; justify-content: center; gap: var(--s1); padding: 6px; background: color-mix(in oklab, var(--surface) 97%, transparent); box-shadow: var(--shadow-float); }     /* nearly solid: a row behind it must not show through the words */
+.action-pill .btn { min-height: 46px; border-radius: var(--r-btn); }
+.action-pill .btn.ghost, .action-pill .btn.quiet { border-color: transparent; }
+b-pillsel.pill-sel { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--s1); min-width: 0; }     /* more actions than room: the pill wraps to a second row, never cut or sticking out (UI-06) */
+b-pillsel.pill-sel[hidden] { display: none; }
+/* without script the pill shows the bulk actions beside its own, no count and no clear button (UI-25); the table's buttons under it are hidden then */
+@media (scripting: none) {
+  b-pillsel.pill-sel[hidden] { display: flex !important; }     /* must beat the kit's global [hidden] { display: none !important } */
+  b-pillsel.pill-sel .pill-sel-count, b-pillsel.pill-sel .pill-sel-clear { display: none; }
+}
+@media (scripting: none) and (min-width: 900px) { :root:has(:is(.sel-only, .actions-dock) b-pillsel .btn:not(.pill-sel-clear)) .bulk-actions { display: none; } }
+.pill-sel-count { padding-inline: var(--s3); font: 600 var(--text-s)/1.3 var(--font); white-space: nowrap; }
+.pill-sel-n { margin-right: 0.35em; }
+.action-pill.selecting > :not(.pill-sel) { display: none; }
+@media (min-width: 900px) {
+  .action-bar, .float-bar, .selection-bar { right: 0; }
+  .action-bar, .float-bar, .selection-bar { left: var(--side-w); }
+}
+
+/* page tabs (decision 422): a pill track with the active tab raised, each tab as wide as its words (a few tabs do not stretch over the page); a phone keeps the track as wide as the page and the tabs share it */
+.tabbar { position: relative; grid-auto-flow: column; border: 0; border-radius: var(--r-btn); background: var(--set-in-fill-deep); box-shadow: var(--shadow-field); display: inline-flex; grid-auto-columns: auto; min-width: 0; padding: 4px; gap: 2px; }
+@media (max-width: 599px) { .tabbar { display: flex; width: 100%; } }
+
+/* a tag has an icon of its kind (the colour is never the only sign, KIT-05); the rest of the tag is in Components/Badge/Badge.css */
+.badge > .icon { width: 14px; height: 14px; flex: none; stroke-width: 2; }
+
+/* InfoTip (decision 436, UI-RULES D7): the (i) beside a field opens its help as a popover under it, right edges together; the button is its anchor (a popover's invoker) */
+.info-tip { inset: auto; position-area: bottom span-left; margin: var(--s2) 0 0 var(--s3); max-width: min(360px, calc(100vw - var(--s6))); padding: var(--s3) var(--s4); border: 0; border-radius: var(--r-card); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--text-s); line-height: 1.45; }
+/* a form in one line (Layout = "line", UI-RULES D7): the field takes the room, and a button beside it is exactly as high as the field, so top and bottom are level */
+form.line > .field { flex: 1 1 auto; min-width: 0; }
+form.line > .btn { height: var(--input-h); min-height: 0; }
+form.line > .btn.icon-only { width: var(--input-h); min-width: 0; }
+
+/* the top bar frame (decision 438, AppFrame.TopBar): no menu of places; one bar at the top on every width (the app, the page's slot, the bell, the gear, the person); under the settings the menu of the areas stands below it */
+.top-slot { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--s2); overflow: hidden; }
+.shell.topbar > .shell-head { position: sticky; z-index: 20; background: var(--surface); }
+.top-gear[aria-current="page"] { background: var(--accent-soft); color: var(--on-accent-soft); }
+.shell.topbar > .shell-head > .top-gear.wide-only { display: none; }
+.shell.topbar .shell-main { padding-bottom: calc(var(--s5) + env(safe-area-inset-bottom)); }
+.shell.topbar .action-bar, .shell.topbar .float-bar, .shell.topbar .selection-bar { bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
+@media (min-width: 900px) {
+  .shell.topbar { flex-wrap: wrap; align-content: flex-start; }
+  .shell.topbar > .shell-head { display: flex; flex: 0 0 calc(100% - var(--s2) * 2); justify-content: flex-start; min-height: var(--bar-h); padding: var(--s2) var(--s4); }
+  .shell.topbar > .shell-head > .head-brand { display: flex; }
+  .shell.topbar > .shell-head > .btn:first-child, .shell.topbar > .shell-head .shell-title { display: none; }     /* a wide screen's way back is the first line of the settings menu (B4) */
+  .shell.topbar > .shell-head > :is(.head-bell, .top-gear, .person-button) { display: grid; }
+  .shell.topbar > .shell-head > .top-gear.phone-only { display: none; }
+  .shell.topbar > .shell-head > .top-gear.wide-only { display: grid; }
+  .shell.topbar > .shell-head > .top-slot { display: flex; }
+  .shell.topbar .side { top: calc(var(--bar-h) + var(--s5)); height: calc(100dvh - var(--bar-h) - var(--s5)); }
+  .shell.topbar .shell-main { padding-top: var(--s4); }
+  .shell.topbar .shell-main .page-head { padding-right: 0; }
+  .shell.topbar:not(.settings-mode) :is(.action-bar, .float-bar, .selection-bar) { left: 0; max-width: min(560px, calc(100vw - var(--s5))); }
+}

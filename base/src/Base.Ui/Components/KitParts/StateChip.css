@@ -1,0 +1,2 @@
+/* StateChip: the state paused (quiet, a pause mark); wait, ok and fail stay with .schip in Styles/legacy.css. */
+.schip.paused { background: var(--surface-2); color: var(--text-2); }

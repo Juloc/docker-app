@@ -36,6 +36,9 @@ internal sealed class PageActions
         return acts.Any ? acts : null;
     }
 
+    /// <summary>A button or link that is not destructive: the dock shows it as a key of its own.</summary>
+    private static bool IsInline(IComponent a) => a is LinkButton { Kind: not (ButtonKind.Danger or ButtonKind.QuietDanger) } or Button { Kind: not (ButtonKind.Danger or ButtonKind.QuietDanger) };
+
     private static bool IsPrimary(IComponent a) => a is LinkButton { Kind: ButtonKind.Primary } or Button { Kind: ButtonKind.Primary };
 
     public bool Any => _main is not null || _change.Count > 0 || _rest.Count > 0 || _selection is not null;
@@ -66,7 +69,7 @@ internal sealed class PageActions
     }
 
     /// <summary>The main action (and the buttons of a change), then the "⋮" of the rest. <paramref name="menuId"/> is the id of that popover.</summary>
-    public void WriteButtons(ref Html h, string menuId, string cls)
+    public void WriteButtons(ref Html h, string menuId, string cls, bool dock = false)
     {
         if (_main is null && _change.Count == 0 && _rest.Count == 0) return;
         h.Open(Tag.Div); h.Class(cls); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, _textKey ?? "bar.actions");
@@ -79,25 +82,47 @@ internal sealed class PageActions
             h.Close(Tag.Span);
         }
         if (_main is not null) Slot(ref h, _main, "top-act top-main");
+        // the dock (owner, 20 Dec: "Why is Import in the dots? There is room."): the other actions stand as keys beside the main one; only the destructive ones (and what is no button) stay behind the "⋮" from the start,
+        // and ActionPill.js moves the last keys into it when the room is short. Without script every key stays (the bar may wrap).
+        if (dock) foreach (var a in _rest) if (IsInline(a)) Slot(ref h, a, "top-act");
+        var menu = dock ? _rest.Where(a => !IsInline(a)).ToList() : _rest;
         if (_rest.Count > 0)
         {
             h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("page-more-btn"u8); h.Set(Attr.Type, "button");
+            if (dock && menu.Count == 0) h.Set(Attr.Hidden, "");
             h.Set(Attr.PopoverTarget, menuId); h.Set(Attr.AriaHasPopup, "menu"); h.AttrT(Attr.AriaLabel, "bar.more"); h.AttrT(Attr.Title, "bar.more");
             Icon.Write(ref h, Ic.More);
             h.Close(Tag.Button);
             h.Open(Tag.Div); h.Class("menu"u8); h.Class("act-menu"u8); h.Set(Attr.Id, menuId); h.Set(Attr.Popover, "");
-            WriteRest(ref h);
+            WriteMenu(ref h, menu);
             h.Close(Tag.Div);
         }
         h.Close(Tag.Div);
     }
 
-    /// <summary>The other actions, as the lines of a menu (the "⋮" of the phone's head holds them above the bell, the settings and the account).</summary>
-    public void WriteRest(ref Html h)
+    /// <summary>
+    /// The dock of a wide screen (<c>BaseAppOptions.ActionsDock</c>): ONE floating bar at the bottom with the page's main action and "⋮" (<see cref="WriteButtons"/>), which the selection pill of the page's ActionBar replaces while rows are chosen
+    /// (the script marks the bar <c>selecting</c>). Without actions of its own it is only the selection bar. Drawn from 900 px; a phone keeps the top bar.
+    /// </summary>
+    public void WriteDock(ref Html h, string menuId)
     {
-        if (_rest.Count == 0) return;
+        var acts = _main is not null || _change.Count > 0 || _rest.Count > 0;
+        h.Use("c/ActionPill.js");      // fits the dock: names beside the icons, or icons only when the names do not fit
+        h.Open(Tag.Div); h.Class("action-bar"u8); h.Class("float-bar"u8); h.Class("action-pill"u8); h.Class("actions-dock"u8); if (!acts) h.Class("sel-only"u8);
+        h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, _textKey ?? "bar.actions");
+        WriteButtons(ref h, menuId, "dock-acts", dock: true);
+        _selection?.WriteSelection(ref h);
+        h.Close(Tag.Div);
+    }
+
+    /// <summary>The other actions, as the lines of a menu (the "⋮" of the phone's head holds them above the bell, the settings and the account).</summary>
+    public void WriteRest(ref Html h) => WriteMenu(ref h, _rest);
+
+    private void WriteMenu(ref Html h, List<IComponent> items)
+    {
+        if (items.Count == 0) return;
         if (_textKey is not null) { h.Open(Tag.Div); h.Class("menu-label"u8); h.T(_textKey); h.Close(Tag.Div); }
-        foreach (var a in _rest) a.Write(ref h);
+        foreach (var a in items) a.Write(ref h);
     }
 
     /// <summary>The selection bar, written hidden: the script (<c>b-pillsel</c>) shows it while a check box of the form is ticked and the head hides what it holds. Up to three actions stand as icons, more: two and a "⋮".</summary>

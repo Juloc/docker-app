@@ -1,0 +1,102 @@
+
+/* ---------- the top bar's actions (decision of 2026-12-14, the owner: "Ja, base für alle"; PageActions) ----------
+ * Phone: title, ONE main action as an icon, "⋮" (the other actions stand in the popover of the head's "⋮", above the bell, the settings and the account). Selection: the head turns into the selection bar.
+ * Computer: the page's head holds the main action as a button with its text and its own "⋮" (the top bar frame: the bar does). Nothing floats over the content on a phone. */
+.page-acts { align-items: center; gap: var(--s1); flex: none; display: none; }
+/* the page's search on a phone (the owner's wish of 14 Dec): an icon in the bar, drawn only where the page has a search; it opens the field (the link's :target), which stays open while it holds words */
+.top-search { display: none; flex: none; margin-left: auto; }
+.top-search + .top-acts { margin-left: 0; }
+@media (max-width: 899px) {
+  body:has(.list-bar-search) .shell-head > .top-search { display: inline-grid; }
+  .list-bar-search:not(:target, :focus-within, :has(input[value]:not([value=""]))) { display: none; }
+}
+.page-head.acts-only { justify-content: flex-end; }
+/* the lines of a menu: the actions as rows (the menu is the browser's popover; it opens, closes and takes Escape without script) */
+.act-menu > .btn, .act-menu form > .btn, .head-more-menu > .btn, .head-more-menu form > .btn { width: 100%; justify-content: flex-start; padding-inline: var(--s3); border-color: transparent; background: none; box-shadow: none; border-radius: var(--hl-r); margin-block: var(--hl-gap) 0; color: var(--text); letter-spacing: 0; }
+.act-menu > .btn:hover, .head-more-menu > .btn:hover { background: color-mix(in oklab, var(--text) 8%, transparent); }
+.head-more-menu > .btn.dgo { color: var(--danger); }
+.act-menu > .btn.dgo { color: var(--danger); }
+.act-menu > .btn.go, .head-more-menu > .btn.go { color: var(--accent-ink); }
+.act-menu > .menu-label { padding: var(--s2) var(--s3) 0; }
+/* the selection bar: clear, "n selected", the actions as icons, the rest behind "⋮" */
+b-pillsel.top-sel { display: none; flex: 1 1 auto; min-width: 0; align-items: center; justify-content: flex-start; flex-wrap: nowrap; gap: var(--s1); }
+b-pillsel.top-sel:not([hidden]) { display: flex; }
+b-pillsel.top-sel .pill-sel-count { flex: 1 1 auto; min-width: 0; padding-inline: var(--s1); overflow: hidden; text-overflow: ellipsis; }
+b-pillsel.top-sel .btn.top-act { background: none; border-color: transparent; box-shadow: none; color: var(--text); }
+@media (max-width: 899px) {
+  .shell-head.sel-on { background: color-mix(in oklab, var(--accent) 14%, var(--surface)); }
+  .shell-head.sel-on > :not(b-pillsel) { display: none !important; }
+}
+@media (scripting: none) { b-pillsel.top-sel[hidden] { display: none !important; } }
+.action-bar.sel-only { display: none; }
+@media (min-width: 900px) {
+  .page-acts { display: flex; margin-inline-start: auto; }
+  .top-acts .page-more-btn { display: inline-grid; }
+  :is(.top-acts, .page-acts, .top-sel) .btn.top-act:not(.no-icon) { width: auto; height: auto; min-height: var(--control-h); padding: 0 18px 0 14px; border-radius: var(--r-btn); }
+  .btn.top-act:not(.no-icon) > .act-label { position: static; width: auto; height: auto; margin: 0; clip-path: none; }
+  .menu.act-menu[popover] { top: calc(var(--s5) + var(--touch) + var(--s2)); bottom: auto; left: auto; right: var(--s6); min-width: 200px; }
+  .page-acts .menu.act-menu[popover] { top: calc(var(--s5) + var(--touch) + var(--s5)); }
+  .action-bar.sel-only { display: flex; }
+  .action-bar.sel-only:not(.selecting) { display: none; }
+  .shell.topbar .action-bar.sel-only { display: none; }
+  .shell.topbar > .shell-head.has-back > .btn:first-child { display: inline-grid; }     /* the way back is the first item at the top on a computer too */
+  .shell.topbar > .shell-head.sel-on { background: color-mix(in oklab, var(--accent) 14%, var(--surface)); }
+  .shell.topbar > .shell-head.sel-on > :not(b-pillsel) { display: none !important; }
+  .shell:not(.topbar) b-pillsel.top-sel { display: none !important; }     /* the menu frame's wide head is only the bell: the floating bar carries the selection */
+}
+
+/* the focus ring of a control sits INSIDE its box, so a clipping parent cannot cut it and it never sticks out (look polish, 14 Dec); doubled class for the weight, as this stands before the variants */
+.btn.btn:focus-visible, .chip.chip:focus-visible, .tab.tab:focus-visible, .nav-item.nav-item:focus-visible, .capsule-item.capsule-item:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.pill .tab.tab:focus-visible, .pill > a.on:focus-visible, .pill > a:focus-visible { outline-offset: -3px; }
+/* ---------- the variants of cards and lists (COLOR-01, decision 387) ----------
+ * The app's default stands on <html> (data-cards, data-lists); a single card or list names its own as a class (v-flat, v-dense, ...), which wins over the default (the default selectors leave out what has a v- class).
+ * NO lines: no border, no divider, no outline as a decoration. Rows are parted by a tint (--surface-1 on every second row) or by space. Only tokens, no colour value. Soft cards and Rows lists are the look above, so they have no rule here. */
+
+/* flat: the quiet fill, no shadow; what is tinted inside it (every second row, a tile, a block) takes the next quiet fill (--tint), so it still shows */
+.card.v-flat, :root[data-cards="flat"] .card:not(.v-soft, .v-open, .v-fill, .delrow) { background: var(--surface-1); --tint: var(--surface-2); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* open: no ground at all, the title and the content only; the padding stays above and below, not at the sides */
+.card.v-open { background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* its padding at the sides is the one the density sets on .card.pad (a heavier selector than .card.v-open), so the rule has their weight and comes after them */
+:root .card.v-open:is(.pad, .flush, .stack) { padding-inline: 0; }
+:root[data-cards="open"] .card:not(.v-soft, .v-flat, .v-fill, .delrow) { background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding-inline: 0; }
+/* fill: the accent as the ground; the text, its quiet kinds and the meter follow on-accent (one such card per page, the walkthrough counts) */
+.card.v-fill, :root[data-cards="fill"] .card:not(.v-soft, .v-flat, .v-open, .delrow) { background: var(--accent-fill); color: var(--on-accent); --text: var(--on-accent); --text-2: color-mix(in oklab, var(--on-accent) 78%, transparent); --text-3: color-mix(in oklab, var(--on-accent) 62%, transparent); }
+.card.v-fill .meter, :root[data-cards="fill"] .card:not(.v-soft, .v-flat, .v-open, .delrow) .meter { background: color-mix(in oklab, var(--on-accent) 24%, transparent); }
+.card.v-fill .meter-row, :root[data-cards="fill"] .card:not(.v-soft, .v-flat, .v-open, .delrow) .meter-row { --m-c: var(--on-accent); }
+
+/* dense (and table, for a list of rows): low rows, the tile is a status dot (its tone is the colour), every second row tinted; a row that is late or danger keeps its own tint */
+.list.v-dense > li > .row, .list.v-table > li > .row, :root[data-lists="dense"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row, :root[data-lists="table"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row { min-height: var(--row-h); padding-block: 2px; border-radius: var(--r-s); }
+.list.v-dense > li > .row > .dot:not(.nav-badge), .list.v-table > li > .row > .dot:not(.nav-badge), :root[data-lists="dense"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > .dot:not(.nav-badge), :root[data-lists="table"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > .dot:not(.nav-badge) { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.list.v-dense > li > .row > .dot:not(.nav-badge) .icon, .list.v-table > li > .row > .dot:not(.nav-badge) .icon, :root[data-lists="dense"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > .dot:not(.nav-badge) .icon, :root[data-lists="table"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > .dot:not(.nav-badge) .icon { display: none; }
+.list.v-dense > li:nth-child(even) > .row:not(.danger, .late), .list.v-table > li:nth-child(even) > .row:not(.danger, .late), :root[data-lists="dense"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li:nth-child(even) > .row:not(.danger, .late), :root[data-lists="table"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li:nth-child(even) > .row:not(.danger, .late) { background: var(--tint, var(--surface-1)); }
+.list.v-dense > li:nth-child(even) > a.row:not(.danger, .late):hover, .list.v-table > li:nth-child(even) > a.row:not(.danger, .late):hover, :root[data-lists="dense"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li:nth-child(even) > a.row:not(.danger, .late):hover, :root[data-lists="table"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li:nth-child(even) > a.row:not(.danger, .late):hover { background: color-mix(in oklab, var(--accent-ink) 8%, var(--tint, var(--surface-1))); }
+.list.v-dense > li:nth-child(even) > a.row:not(.danger, .late):active, .list.v-table > li:nth-child(even) > a.row:not(.danger, .late):active, :root[data-lists="dense"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li:nth-child(even) > a.row:not(.danger, .late):active, :root[data-lists="table"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li:nth-child(even) > a.row:not(.danger, .late):active { background: var(--accent-soft); }
+
+/* group: a small title and its rows in one block; the blocks are parted by space. In a card the block is the quiet fill, on its own it is a card-like one */
+.grp + .grp { margin-top: var(--s4); }
+.grp-title { margin: 0 var(--s1) var(--s2); font: 600 var(--text-s)/1.4 var(--font); color: var(--text-2); }
+.grp-rows { display: flex; flex-direction: column; margin: 0; padding: var(--s1); list-style: none; border-radius: var(--r-card); background: var(--glass); box-shadow: var(--sh); }
+.card .grp-rows { background: var(--tint, var(--surface-1)); box-shadow: none; }
+.grp-rows > li > .row { margin: 0; border-radius: var(--r-l); }
+
+/* tiles: each row is a tile in a grid (two columns on a phone); the tile is the lead and the tag on its first line, the name and the lines under them */
+.list.v-tiles, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: var(--s2); }
+.list.v-tiles > li > :is(.row, .addrow), :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > :is(.row, .addrow) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: start; gap: var(--s3); width: auto; min-height: 104px; margin: 0; padding: var(--s4); border-radius: var(--r-l); background: var(--tint, var(--surface-1)); }
+.list.v-tiles > li > .row > :is(.dot, .app-lead), :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > :is(.dot, .app-lead) { grid-column: 1; grid-row: 1; }
+.list.v-tiles > li > .row > .g, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > .g { grid-column: 1 / -1; grid-row: 2; }
+.list.v-tiles > li > .row > :not(.g, .dot, .app-lead), :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > :not(.g, .dot, .app-lead) { grid-column: 2; grid-row: 1; justify-self: end; margin: 0; }
+.list.v-tiles > li > .row.danger, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row.danger { background: var(--danger-soft); }
+.list.v-tiles > li > .addrow, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .addrow { grid-template-rows: auto 1fr; align-items: center; font: inherit; }
+.list.v-tiles > li > .addrow::after, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .addrow::after { display: none; }
+@media (max-width: 600px) {
+  .list.v-tiles, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* table (zebra): every second row is tinted instead of a line between rows; a chosen or opened row keeps its own colour. On a phone the row is the block, so the tint goes on it */
+.table-panel.v-table .table.rich td, .table-panel.v-dense .table.rich td, :root[data-lists="table"] .table-panel:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) .table.rich td, :root[data-lists="dense"] .table-panel:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) .table.rich td { border-top: 0; }
+.table-panel.v-table .table.rich tr.t-row:not(.t-child, .selected, .opened):nth-child(even) > td, .table-panel.v-dense .table.rich tr.t-row:not(.t-child, .selected, .opened):nth-child(even) > td, :root[data-lists="table"] .table-panel:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) .table.rich tr.t-row:not(.t-child, .selected, .opened):nth-child(even) > td, :root[data-lists="dense"] .table-panel:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) .table.rich tr.t-row:not(.t-child, .selected, .opened):nth-child(even) > td { background: var(--tint, var(--surface-1)); }
+.table-panel.v-table .table.rich tr.t-row:not(.t-child, .selected, .opened):nth-child(even):hover > td, .table-panel.v-dense .table.rich tr.t-row:not(.t-child, .selected, .opened):nth-child(even):hover > td, :root[data-lists="table"] .table-panel:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) .table.rich tr.t-row:not(.t-child, .selected, .opened):nth-child(even):hover > td, :root[data-lists="dense"] .table-panel:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) .table.rich tr.t-row:not(.t-child, .selected, .opened):nth-child(even):hover > td { background: color-mix(in oklab, var(--accent) 8%, var(--tint, var(--surface-1))); }
+@container t-table (max-width: 639px) {
+  .table-panel.v-table .table.rich tr.t-row, .table-panel.v-dense .table.rich tr.t-row, :root[data-lists="table"] .table-panel:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) .table.rich tr.t-row, :root[data-lists="dense"] .table-panel:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) .table.rich tr.t-row { border-top: 0; border-radius: var(--r-s); }
+  .table-panel.v-table .table.rich tr.t-row:not(.t-child, .selected, .opened):nth-child(even), .table-panel.v-dense .table.rich tr.t-row:not(.t-child, .selected, .opened):nth-child(even), :root[data-lists="table"] .table-panel:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) .table.rich tr.t-row:not(.t-child, .selected, .opened):nth-child(even), :root[data-lists="dense"] .table-panel:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) .table.rich tr.t-row:not(.t-child, .selected, .opened):nth-child(even) { background: var(--tint, var(--surface-1)); }
+}

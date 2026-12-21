@@ -48,8 +48,10 @@ step() {
     # colour codes off first (decision 620): on a GitHub runner the test lines start with them, and the grep found nothing
     local plain="$log.plain"
     sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g' "$log" >"$plain"
-    if grep -qE '^failed |^- |: error |^error' "$plain"; then grep -E -A4 '^failed |^- |: error |^error' "$plain" | head -n 30 | sed 's/^/       /'
+    if grep -qE '^failed |^- |: error |^error' "$plain"; then grep -E -A8 '^failed |^- |: error |^error' "$plain" | head -n 40 | sed 's/^/       /'
     else tail -n 25 "$plain" | sed 's/^/       /'; fi
+    # on GitHub (CI is set) also the last 30 lines, since the log file stays on the runner
+    if [ -n "${CI:-}" ]; then echo "       --- the last 30 lines of the log:"; tail -n 30 "$plain" | sed 's/^/       /'; fi
     printf '       log: %s\n' "$log"
     failed+=("$name")
   fi
@@ -116,9 +118,18 @@ warn_lines() {
   warnings+=("$n")
 }
 
+# a merge whose conflict was not resolved leaves its markers in a file that may still build (a CHANGELOG, a CSS or a text file): a line that starts with
+# seven < or > and a space or the line end is red, in every tracked text file (the 18:00 review of 18 Dec)
+conflict_markers() {
+  local hits
+  hits="$(git -C "$root" grep -InE '^(<{7}|>{7})( |$)' -- . 2>/dev/null | head -n 20)"
+  [ -z "$hits" ] && return 0
+  echo "a conflict was not resolved (merge markers left in the files):"; echo "$hits"; return 1
+}
 
 sln="$(ls ./*.slnx ./*.sln 2>/dev/null | head -n1)"
 [ -n "$sln" ] || { echo "check: red (no solution file in $root)"; exit 1; }
+step "conflict markers" conflict_markers
 step "build" nice -n 10 dotnet build "$sln" -clp:ErrorsOnly
 if [ ${#failed[@]} -eq 0 ]; then
   [ "$is_app" -eq 0 ] || step "file rules" rules
@@ -135,6 +146,7 @@ if [ ${#failed[@]} -eq 0 ]; then
     step "layout check" scripts/test-check-layout.sh
     step "ui guard script" scripts/test-ui-guard.sh
     step "walkthrough pages" scripts/test-walkthrough-pages.sh
+    step "walkthrough project" scripts/test-walkthrough-project.sh
   elif [ -d base/src/Base.Ui ]; then
     step "page budgets" budget_test
   fi
@@ -155,8 +167,9 @@ if [ ${#failed[@]} -eq 0 ]; then
       warn_lines "$logs/walk-faults.txt"
     }
     # in the base repository the walkthrough walks the start app named in scripts/lib.sh (START_APP_DIR)
-    # the start app runs with its desk (--desk-demo) so the behaviours of the desktop wall can keep what they change (decision 737)
-    WALK_APP_ARGS="${WALK_APP_ARGS:---desk-demo}" walk "walkthrough"
+    # the start app runs with its desk (--desk-demo) so the behaviours of the desktop wall can keep what they change (decision 737); WALK_NODESK keeps the
+    # walk's own visits on the pages themselves, which the desk would otherwise catch (decision 503)
+    WALK_NODESK="${WALK_NODESK:-1}" WALK_APP_ARGS="${WALK_APP_ARGS:---desk-demo}" walk "walkthrough"
   fi
 fi
 

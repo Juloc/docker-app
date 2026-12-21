@@ -46,7 +46,7 @@ public sealed class AppearanceCard(FormState state, string scheme, string langua
                 new FormSegmented("density", "settings.density", state, Densities, density),
                 new FormSelect("lang", "settings.language", state, LanguageChoices(h.Texts.Offered), language) { Dropdown = true },
                 new FormSelect(Zones.Key, "settings.zone", state, Zone, zone).Hint("settings.zone_hint"),
-                new El(Tag.Div, new Button("common.save") { IconName = Ic.Check }).Class("form-actions"))).Write(ref h);
+                new El(Tag.Div, Button.Primary("common.save", Ic.Check)).Class("form-actions"))).Write(ref h);
 }
 
 /// <summary>
@@ -87,10 +87,10 @@ internal sealed class AppearancePage(SaveSettings save, ShellInfo? shell = null)
 
 /// <summary>
 /// The settings of the installation, for whoever holds <see cref="BasePermissions.Settings"/> (the role admin always): the reverse proxies the server believes (0.x: <c>installationCard()</c>), the installation's time zone (1.0; UTC until set) and the address of this app, the one thing passkeys are bound to (AUTH-17; empty: no passkeys). One address or network per line; an empty
-/// list takes the setting back to its default (every private network counts as a proxy). A wrong line stands at the field.
+/// list takes the setting back to its default (only this machine counts as a proxy, as always; <c>BASE_PROXY_TRUSTED</c> stays). A wrong line stands at the field.
 /// </summary>
 [Page("/settings/installation", BasePermissions.Settings, MaxBody = 8192)]
-internal sealed class InstallationSettingsPage(ReadInstallationSettings read, SaveInstallationSettings save, RegistrationPolicy registration, BaseAppOptions options, TextCatalog texts, ShellInfo? shell = null) : Page
+internal sealed class InstallationSettingsPage(ReadInstallationSettings read, SaveInstallationSettings save, ProxyTrust proxies, RegistrationPolicy registration, BaseAppOptions options, TextCatalog texts, ShellInfo? shell = null) : Page
 {
     private string _proxies = "", _zone = "", _lang = "", _site = "", _registration = RegistrationWords.Of(RegistrationMode.Invite), _filesMax = "", _filesQuota = "";
 
@@ -175,13 +175,16 @@ internal sealed class InstallationSettingsPage(ReadInstallationSettings read, Sa
     {
         page.Title("install.title").Layout("narrow stack");
         SettingsBack.Apply(page, shell);
-        var fields = new List<IComponent>
+        var fields = new List<IComponent>();
+        if (proxies.IgnoredForwardedSeen) fields.Add(Notice.Warn("install.proxies_ignored"));       // a proxy sent forwarded headers while nothing is set: they were ignored
+        else if (proxies.Unresolved) fields.Add(Notice.Warn("install.proxies_unresolved"));       // a host name is set and has not resolved (yet): its headers are ignored
+        fields.AddRange(new IComponent[]
         {
             new FormControl("proxies", "install.proxies", Form, ControlKind.Multiline, start: _proxies).Hint("install.proxies_hint").Raw(),
             new FormControl("site", "install.site", Form, ControlKind.Text, 200, _site).Hint("install.site_hint").Raw(),
             new FormControl(Zones.Key, "install.zone", Form, ControlKind.Text, 40, _zone).Hint("install.zone_hint"),
             new FormSelect("lang", "install.lang", Form, [new Choice("", "install.lang_none"), .. texts.Languages.Select(l => new Choice(l, "lang." + l))], _lang).Hint("install.lang_hint"),
-        };
+        });
         // how people come into the app (decision 401): only for an app that takes people in by itself
         if (registration.Enabled)
             fields.Add(new ChoiceTiles(RegistrationPolicy.SettingKey, "install.registration", Form,
@@ -193,7 +196,7 @@ internal sealed class InstallationSettingsPage(ReadInstallationSettings read, Sa
             fields.Add(new FormControl("files_max", "install.files_max", Form, ControlKind.Number, 4, _filesMax).Range("1", FileRules.MaxMbLimit.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("install.files_max_hint"));
             fields.Add(new FormControl("files_quota", "install.files_quota", Form, ControlKind.Number, 7, _filesQuota).Range("1", FileRules.QuotaMbLimit.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("install.files_quota_hint"));
         }
-        fields.Add(new El(Tag.Div, new Button("common.save") { IconName = Ic.Check }).Class("form-actions"));
+        fields.Add(new El(Tag.Div, Button.Primary("common.save", Ic.Check)).Class("form-actions"));
         page.Add(new Card(null, new ProblemNotice(Form.Problem), new Form("/settings/installation", [.. fields])));
     }
 }

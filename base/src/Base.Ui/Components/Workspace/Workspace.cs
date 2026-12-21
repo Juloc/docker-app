@@ -56,7 +56,7 @@ public sealed class WorkspaceStart(Workspace workspace, IComponent? content = nu
         }
         else
         {
-            new Notice("", new T("workspace." + Name(workspace) + ".needs")).Write(ref h);
+            Notice.Info(new T("workspace." + Name(workspace) + ".needs")).Write(ref h);
             new WorkspaceLinks(links ?? []).Write(ref h);
         }
         h.Close(Tag.Section);

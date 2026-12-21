@@ -24,14 +24,34 @@ public sealed class NumberBox : IComponent
     /// <summary>A box whose value is a text of the app's own ("1.3 GB", "9.5 %"), formatted in the person's language by the app.</summary>
     public NumberBox(string icon, string text, string labelKey, string? href = null) { _icon = icon; _text = text; _labelKey = labelKey; _href = href; }
 
+    /// <summary>A label that is a text of the app's own ("Jularr Usenet"), written encoded under the number instead of the text key; it wins over the key. null (the default): the key is written, as before. See also <see cref="OfText(string, int, string, string?)"/>.</summary>
+    public string? LabelText { get; init; }
+
+    /// <summary>A box with a whole number and a label of ready text (a name from data) instead of a text key; the text is encoded when written.</summary>
+    public static NumberBox OfText(string icon, int value, string labelText, string? href = null) => new(icon, value, "", href) { LabelText = labelText ?? throw new ArgumentNullException(nameof(labelText)) };
+
+    /// <summary>A box with a value text of the app's own and a label of ready text.</summary>
+    public static NumberBox OfText(string icon, string text, string labelText, string? href = null) => new(icon, text, "", href) { LabelText = labelText ?? throw new ArgumentNullException(nameof(labelText)) };
+
     /// <summary>The change against before ("+12 %", an arrow, a tone), written beside the value.</summary>
     public NumberChange? Change { get; init; }
+
+    /// <summary>A tag above the number (a <see cref="Badge"/> or <see cref="StateTag"/>, any small component), written in a <c>number-tag</c> line; null: none, the markup is as before.</summary>
+    public IComponent? Badge { get; init; }
+
+    /// <summary>A second line under the label (a text of the app's own, written encoded: "3 of 12 running"); null: none.</summary>
+    public string? Sub { get; init; }
+
+    /// <summary>The box is the chosen one of a set (a filter by state): a <c>selected</c> class, and <c>aria-current="true"</c> when the box is a link, so it is not the colour alone.</summary>
+    public bool Selected { get; init; }
 
     public void Write(ref Html h)
     {
         var tag = _href is null ? Tag.Div : Tag.A;
         h.Open(tag);
-        if (_href is not null) h.Set(Attr.Href, _href);
+        if (Selected) h.Class("selected"u8);
+        if (_href is not null) { h.Set(Attr.Href, _href); if (Selected) h.Set(Attr.AriaCurrent, "true"); }
+        if (Badge is { } badge) { h.Open(Tag.Span); h.Class("number-tag"u8); badge.Write(ref h); h.Close(Tag.Span); }
         h.Open(Tag.B);
         if (_text is not null) h.Text(_text); else h.Number(_value);
         if (Change is { } c)
@@ -44,21 +64,47 @@ public sealed class NumberBox : IComponent
             h.Close(Tag.Span);
         }
         h.Close(Tag.B);
-        h.Open(Tag.Span); h.T(_labelKey); h.Close(Tag.Span);
+        h.Open(Tag.Span); if (LabelText is not null) h.Text(LabelText); else h.T(_labelKey); h.Close(Tag.Span);
+        if (Sub is not null) { h.Open(Tag.Span); h.Class("number-sub"u8); h.Text(Sub); h.Close(Tag.Span); }
         h.Close(tag);
     }
 }
 
 /// <summary>
 /// Up to four number boxes in a row (<c>numberStrip()</c> of 0.x): a row on a wide screen, a grid of two columns on a phone, so none is hidden. The row has a name for a screen reader.
+/// With <see cref="Many"/> it holds five or more: tiles of equal height in an auto-fit grid (one row on a wide screen when they fit, two columns on a phone).
 /// </summary>
 public sealed class NumberStrip(string labelKey, params NumberBox[] boxes) : IComponent
 {
+    /// <summary>Tiles in an auto-fit grid of equal height, for any number of boxes from one (a state overview); false (the default): one to four boxes in the old layouts.</summary>
+    public bool Many { get; init; }
+
     public void Write(ref Html h)
     {
-        if (boxes.Length is 0 or > 4) throw new ArgumentException("A strip holds one to four boxes.", nameof(boxes));
-        h.Open(Tag.Div); h.Class("trio"u8); if (boxes.Length != 3) h.Class(boxes.Length switch { 1 => "n1"u8, 2 => "n2"u8, _ => "n4"u8 }); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
+        if (boxes.Length == 0 || (boxes.Length > 4 && !Many)) throw new ArgumentException("A strip holds one to four boxes (more with Many).", nameof(boxes));
+        h.Open(Tag.Div); h.Class("trio"u8); if (Many) h.Class("many"u8); else if (boxes.Length != 3) h.Class(boxes.Length switch { 1 => "n1"u8, 2 => "n2"u8, _ => "n4"u8 }); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var box in boxes) box.Write(ref h);
+        h.Close(Tag.Div);
+    }
+}
+
+/// <summary>
+/// An inline row of panels with weights: <c>new PanelRow((2, wide), (1, narrow))</c> puts a 2fr panel beside a 1fr one on a wide screen, equal in height, and stacks them on a phone. A weight is 1 to 6. A panel is any component, usually a <see cref="Card"/>;
+/// it is stretched to the height of the row. Works without script. (The page layout <c>columns</c> is a grid of equal columns for a whole page and has no weights, so it is not reused.)
+/// </summary>
+public sealed class PanelRow(params (int Weight, IComponent Panel)[] panels) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        if (panels.Length == 0) throw new ArgumentException("A row holds at least one panel.", nameof(panels));
+        h.Open(Tag.Div); h.Class("panel-row"u8);
+        foreach (var (weight, panel) in panels)
+        {
+            if (weight is < 1 or > 6) throw new ArgumentOutOfRangeException(nameof(panels), "A weight is 1 to 6.");
+            h.Open(Tag.Div); h.Class("panel-row-item"u8); h.Class(weight switch { 1 => "w1"u8, 2 => "w2"u8, 3 => "w3"u8, 4 => "w4"u8, 5 => "w5"u8, _ => "w6"u8 });
+            panel.Write(ref h);
+            h.Close(Tag.Div);
+        }
         h.Close(Tag.Div);
     }
 }

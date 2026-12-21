@@ -1,0 +1,27 @@
+/* Button: the rules of the button (.btn, its kinds and sizes) that can leave Styles/legacy.css with no change of look, in the order they had there, with their at-rule contexts.
+   Not in a @layer yet: a layered rule loses to every unlayered rule of legacy.css and the look would change; the layers come when legacy.css is empty (docs/PLAN-UI-LAYER.md, section 2).
+   The two identical definitions of `.btn:disabled` are folded into one (at the place of the later).
+   A rule moves only when no rule that stays in legacy.css and comes after it ties with it (same weight, same property, a button it can match): this file is read after legacy.css and would win that tie.
+   Stays in Styles/legacy.css on purpose, about 290 lines that name `.btn`:
+   - the base rules and kinds (`.btn`, `.btn.go|dgo|outline|ghost|neutral|wide|icon-only|busy|sm` with their sizes, spinner and hover/active/focus-visible states): later rules of the same weight set the same
+     properties and match a button too: the shared lists (`a.chip:hover, button.chip:hover`, `.btn:hover, a.chip:hover, ...`, the user-select, forced-colors and no-blur lists), `.quiet`, `.tick`, `.sheet-foot .btn, .sheet-foot .btn-split`,
+     `.step > .btn, .step > button`, `.t-explorer .t-more .btn, .t-explorer .t-more .menu-wrap > summary`, `.selection-bar .btn`, `.act-menu > .btn`. Moving them would let the button win where they win today.
+   - the dark and light scheme rules of the kinds (`:root[data-scheme] .btn.go|dgo|ghost.dgo`, the focus ring of `.btn.go`): they tie with each other and with the box-shadow of the split button.
+   - rules whose subject is the button but whose owner is another part: the split button (`.btn-split`, `.split-pop > .btn`), the stepper (`.step > .btn`), the sheet foot, the table's row actions (`.t-acts .btn.sm`, tick and done),
+     the top bar (`.top-acts`, `.page-acts`), the act and head menus, the toast, the selection bar, the card (`.page.narrow .card .btn`), the notice buttons, the terminal keys, `form.line > .btn`.
+   - `.btn.top-act.top-main:not(.no-icon) { box-sizing }`, `.btn.sm.icon-only` at 40 px and `--touch` (they tie with `.t-explorer .t-more .btn`), `.btn.sm` at 40 px (it ties with `.step > .btn`), `.btn.icon-only:not(.top-act)`.
+   - the lists that name the button among others (`:is(.btn, .chip, ...)`, `.btn, .chip` font and line-height, `.btn .ic`, `a:not(.btn, ...)`). */
+/* ---------- button ---------- */
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; pointer-events: none; }     /* the one disabled look of the kit (decision 810): half opacity, the not-allowed cursor, no hover, no tap; the label stays readable */
+.btn.sm::after { content: ""; position: absolute; inset: -5px -2px; }
+@media (min-width: 900px) { .btn.top-act.top-main { background: var(--accent-fill); color: var(--on-accent); } }
+@media (pointer: coarse), (max-width: 899px) { .btn.sm { min-height: var(--touch); height: var(--touch); min-width: var(--touch); } }
+.btn { line-height: 1.45; min-height: 40px; }
+.btn:not(.sm):not(.icon-only) { height: auto; }
+@media (pointer: coarse), (max-width: 899px) { .btn { min-height: var(--touch); } }
+/* a button with a text keeps its icon ON the line of the text (a grid stacked the icon above it); on a phone the label is hidden and the icon is centred */
+.btn.top-act:not(.no-icon) { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; white-space: nowrap; }
+/* the loading spinner sits over the label, which keeps its width (color: transparent), so a button never changes its size */
+.btn.busy { overflow: hidden; }
+.btn.busy::after { content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--text); border-top-color: transparent; background: none; transform: none; animation: spin 0.7s linear infinite; inset: 0; margin: auto; }
+.btn.sm.icon-only { width: 34px; }

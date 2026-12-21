@@ -1,0 +1,6 @@
+
+
+/* ---- Job panel (decision 679): the step in words, the bar under it, the way on or the way to try again (JobPanel.cs) ---- */
+b-job { display: contents; }     /* the element takes no room of its own (JobPanel.js) */
+b-wake { display: contents; }     /* the element takes no room of its own (WakeAsk.js) */
+.job .job-step { font-weight: 600; }

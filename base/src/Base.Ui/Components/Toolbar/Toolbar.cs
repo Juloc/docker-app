@@ -32,15 +32,7 @@ public sealed class Toolbar(string labelKey, string action) : IComponent
         h.Set(Attr.Role, "search"); h.AttrT(Attr.AriaLabel, labelKey);
         for (var i = 0; i < Keep.Count; i++) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, Keep[i].Name); h.Set(Attr.Value, Keep[i].Value); }
         h.Open(Tag.Div); h.Class("list-bar-row"u8);
-        if (Search)
-        {
-            h.Open(Tag.Div); h.Class("search"u8); h.Class("list-bar-search"u8); h.Set(Attr.Id, "list-bar-search");     // the top bar's search icon on a phone links here (:target opens the field, no script)
-            Icon.Write(ref h, Ic.Search);
-            h.Open(Tag.Input); h.Class("input"u8); h.Set(Attr.Type, "search"); h.Set(Attr.NameOf, SearchName); h.Set(Attr.Value, SearchValue);
-            if (SearchPlaceholderKey is not null) h.AttrT(Attr.Placeholder, SearchPlaceholderKey);
-            h.AttrT(Attr.AriaLabel, SearchPlaceholderKey ?? SearchLabelKey); h.Set(PartWords.EnterKeyHint, "search"); h.Set(Attr.Autocomplete, "off");
-            h.Close(Tag.Div);
-        }
+        if (Search) WriteSearch(ref h, SearchName, SearchValue, SearchPlaceholderKey, SearchLabelKey);
         else { h.Open(Tag.Span); h.Class("grow"u8); h.Close(Tag.Span); }
         for (var i = 0; i < Filters.Length; i++)
         {
@@ -53,12 +45,30 @@ public sealed class Toolbar(string labelKey, string action) : IComponent
         }
         Menu?.Write(ref h);
         h.Close(Tag.Div);
-        if (Chips.Length > 0)
+        WriteChips(ref h, Chips);
+        h.Close(Tag.Form);
+    }
+
+    /// <summary>The search field of a bar (the same in the <see cref="Toolbar"/> and the <see cref="FilterBar"/>): the magnifier and a search input; the top bar's search icon on a phone links to its id.</summary>
+    internal static void WriteSearch(ref Html h, string name, string value, string? placeholderKey, string labelKey)
+    {
+        h.Open(Tag.Div); h.Class("search"u8); h.Class("list-bar-search"u8); h.Set(Attr.Id, "list-bar-search");     // the top bar's search icon on a phone links here (:target opens the field, no script)
+        Icon.Write(ref h, Ic.Search);
+        h.Open(Tag.Input); h.Class("input"u8); h.Set(Attr.Type, "search"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value);
+        if (placeholderKey is not null) h.AttrT(Attr.Placeholder, placeholderKey);
+        h.AttrT(Attr.AriaLabel, placeholderKey ?? labelKey); h.Set(PartWords.EnterKeyHint, "search"); h.Set(Attr.Autocomplete, "off");
+        h.Close(Tag.Div);
+    }
+
+    /// <summary>The active filters as chips that can be taken off (the same in the <see cref="Toolbar"/> and the <see cref="FilterBar"/>).</summary>
+    internal static void WriteChips(ref Html h, ToolbarChip[] chips)
+    {
+        if (chips.Length > 0)
         {
             h.Open(Tag.Div); h.Class("list-bar-chips"u8); h.Set(Attr.Role, "list"); h.AttrT(Attr.AriaLabel, "toolbar.active");
-            for (var i = 0; i < Chips.Length; i++)
+            for (var i = 0; i < chips.Length; i++)
             {
-                ref readonly var c = ref Chips[i];
+                ref readonly var c = ref chips[i];
                 h.Gap(); h.Open(Tag.Span); h.Class("chip"u8); h.Class("on"u8); h.Class("list-bar-chip"u8); h.Set(Attr.Role, "listitem");
                 var words = c.Text;
                 h.Open(Tag.Span);
@@ -79,6 +89,5 @@ public sealed class Toolbar(string labelKey, string action) : IComponent
             }
             h.Close(Tag.Div);
         }
-        h.Close(Tag.Form);
     }
 }

@@ -1,0 +1,3 @@
+/* Pager: the element of the pager that loads in place stands as a block, so the link inside keeps the width a plain pager has. */
+b-pager { display: block; }
+b-sortable { display: block; }

@@ -19,6 +19,7 @@ class BChart extends HTMLElement {
     this.#kind = this.classList.contains('ch-bars-h') ? 'h' : this.classList.contains('ch-bars') ? 'v' : '';
     const table = this.querySelector('table.ch-data');
     this.#legend();
+    this.#select();
     if (!this.#plot || !table) return;
     this.#head = [...table.tHead.rows[0].cells].slice(1).map((c) => ({ label: c.textContent, s: c.dataset.s ?? null, total: c.hasAttribute('data-total') }));
     this.#rows = [...table.tBodies[0].rows].map((r) => ({ title: r.cells[0].dataset.title || r.cells[0].textContent, values: [...r.cells].slice(1).map((c) => c.textContent) }));
@@ -48,6 +49,29 @@ class BChart extends HTMLElement {
       button.addEventListener('click', () => this.#toggle(button));
       key.replaceWith(button);
     }
+  }
+
+  // the data selector (ChartSelect) is plain links; with script a click fetches the same page and puts the new chart in place of this one (the id of the chart is the key), the address follows
+  #select() {
+    const fig = this.closest('figure'), sel = fig?.querySelector('.ch-sel');
+    if (!sel || sel.dataset.live) return;
+    sel.dataset.live = '1';
+    sel.addEventListener('click', async (e) => {
+      const a = e.target.closest?.('a.ch-opt-k');
+      if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      sel.classList.add('busy');
+      try {
+        const r = await fetch(a.href, { headers: { Accept: 'text/html' }, credentials: 'same-origin' });
+        if (!r.ok || new URL(r.url).origin !== location.origin) throw new Error('no');
+        const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+        const key = fig.querySelector('.ch-plot, .ch-donut')?.getAttribute('aria-describedby') ?? fig.querySelector('p.sr-only')?.id;
+        const next = key && doc.getElementById(key)?.closest('figure');
+        if (!next) throw new Error('no');
+        fig.replaceWith(document.importNode(next, true));
+        history.replaceState(null, '', a.href);
+      } catch { location.href = a.href; }
+    });
   }
 
   #toggle(button) {

@@ -31,6 +31,7 @@ class BTable extends HTMLElement {
   #bar = null;
   #text = null;
   #select = null;
+  #word = null;
   #all = null;
   #label = '';
   #onClick = (e) => this.#click(e);
@@ -305,13 +306,14 @@ class BTable extends HTMLElement {
   #startChoosing() {
     this.#select = this.querySelector('[data-select]');
     if (!this.#select) return;
-    this.#label = this.#select.textContent;
+    this.#word = this.#select.querySelector('.t-select-label') ?? this.#select;
+    this.#label = this.#word.textContent;
     this.#select.addEventListener('click', () => this.#setSelecting(!this.classList.contains('selecting')));
     const head = this.querySelector('thead th.c-sel');
     if (head) {
       this.#all = h('input', { class: 't-check', type: 'checkbox', 'aria-label': word(this, 'all') });
       this.#all.addEventListener('change', () => { for (const box of this.#boxes()) box.checked = this.#all.checked; this.#changed(); });
-      head.append(this.#all);
+      (head.querySelector('.t-hl') ?? head).append(this.#all);     // an explorer's header cell is a key (Table.cs): the box stands on it
     }
     for (const box of this.#boxes()) box.addEventListener('change', () => this.#changed());
   }
@@ -319,7 +321,7 @@ class BTable extends HTMLElement {
   #setSelecting(on) {
     if (this.classList.contains('selecting') === on) return;
     this.classList.toggle('selecting', on);
-    this.#select.textContent = on ? word(this, 'done') : this.#label;
+    this.#word.textContent = on ? word(this, 'done') : this.#label;
     this.#select.setAttribute('aria-pressed', String(on));
     if (on) document.addEventListener('keydown', this.#onKey);
     else {

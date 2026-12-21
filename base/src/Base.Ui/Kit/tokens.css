@@ -1,6 +1,11 @@
 /* =====================================================================
  * Tokens of the look: colours, type, spacing, radii, elevation, motion. Everything else in base.css uses only these.
  *
+ * THE 3D LOOK (owner, 17 and 18 Dec 2026; the principles and rules are in docs/DESIGN-LANGUAGE.md, the numbers only here): every part is made of one of three MATERIALS, RAISED (--raised, --plate, --plate-float,
+ * --raised-accent and the other coloured ones), SET-IN (--set-in on --set-in-fill) or FLAT, written once in the section "THE MATERIALS" below; a part names its material and a radius token and carries no shadow
+ * values. A neutral accent (black or white) is mirrored by the formula of --accent (black in light, white in dark). Where the Airy text below says "no lines at all, soft shadows, gradients on fills", the materials
+ * now decide: edges are thin and crisp, a fill is flat, the shadows are the coloured soft ones of RAISED (dark: a step).
+ *
  * The look is "Airy" (the owner's choice of 2026-12-02, base 1.3, decision 354): no lines at all, soft shadows coloured from the accent, calm gradients on fills,
  * a flat page (one colour, --bg: no gradient, no blobs, decision 368), cards (radius 24), inner parts 14 to 16, buttons and the pill fully round, big switches and round ticks, one floating pill at the bottom of a phone.
  * Nothing has a border or a divider: space and a soft shadow (--sh) separate things. The font is Inter Tight. The token names of the Material 3 roles are kept, so no page changes.
@@ -63,20 +68,20 @@
   --track: light-dark(oklch(from var(--accent-base) 0.55 min(c, 0.15) h / 0.13), oklch(from var(--accent-base) 0.8 min(c, 0.12) h / 0.16));     /* the empty part of a bar, the rest of a ring, a dot not yet reached */
   --glow: light-dark(oklch(from var(--accent-base) 0.55 min(c, 0.18) h / 0.34), oklch(from var(--accent-base) 0.7 min(c, 0.18) h / 0.25));     /* the soft light round what is active */
   --seg-track: var(--accent-soft);    /* the track of a segmented choice */
-  --field: light-dark(var(--accent-soft), oklch(1 0 0 / 0.05));     /* the fill of an input: the same at rest and in use, only the ring shows the focus */
-  --knob: oklch(1 0 0);                                          /* the knob of a switch is white in both schemes */
+  --field: var(--set-in-fill);     /* the fill of an input: set in (the material SET-IN); the same at rest and in use, only a thin border shows the focus */
 
   /* ---- the accent of the app. --accent is the colour itself (a very light one is darkened a little in light, a very dark one lightened in dark, so it always shows): fills, switches that are on, rings of charts,
    * brand mark; its text --on-accent is dark when the colour is light. --accent-ink is the ink of the same hue for icons, links and the focus ring. The soft surfaces carry the selection. Chroma is capped, so a strong colour gives a calm surface. ---- */
-  --accent: light-dark(oklch(from var(--accent-base) min(l, 0.8) c h), oklch(from var(--accent-base) max(l, 0.7) c h));
+  --accent: light-dark(oklch(from var(--accent-base) calc(min(l, 0.8) * min(c, 0.02) * 50 + min(l, 1.17 - l) * (1 - min(c, 0.02) * 50)) c h), oklch(from var(--accent-base) calc(max(l, 0.7) * min(c, 0.02) * 50 + max(l, 1.17 - l) * (1 - min(c, 0.02) * 50)) c h));     /* black/white mode: a neutral accent (chroma under 0.02) is mirrored, black in light and white in dark; a colour is as before */
   --accent-2: oklch(from var(--accent) calc(l + 0.05) c calc(h - 6));     /* the other end of the calm gradient of a fill */
   --on-accent: color(from var(--accent) xyz-d65 calc(clamp(0.0003, (0.1795 - y) * 1000, 1) * 0.95047) clamp(0.0003, (0.1795 - y) * 1000, 1) calc(clamp(0.0003, (0.1795 - y) * 1000, 1) * 1.08883));     /* black or white, whichever reads better on the fill (by luminance) */
-  --accent-ink: light-dark(oklch(from var(--accent-base) 0.49 min(c, 0.14) h), oklch(from var(--accent-base) 0.82 min(c, 0.12) h));
-  --accent-fill: linear-gradient(135deg, var(--accent-2), var(--accent));     /* a fill: button, tab of the pill, tick that is done */
+  --on-accent-mark: color(from var(--accent) xyz-d65 calc(clamp(0.0003, (0.3 - y) * 1000, 1) * 0.95047) clamp(0.0003, (0.3 - y) * 1000, 1) calc(clamp(0.0003, (0.3 - y) * 1000, 1) * 1.08883));     /* a mark on the accent fill (tick, plus, dash, symbol): white, also on a middle colour in dark (the owner: the tick is white in the violet circle), and dark only when white would fall under 3:1 (a light yellow, light green, white); text on the fill keeps --on-accent */
+  --accent-ink: light-dark(oklch(from var(--accent-base) calc(0.49 * min(c, 0.02) * 50 + min(l, 1.17 - l) * (1 - min(c, 0.02) * 50)) min(c, 0.14) h), oklch(from var(--accent-base) calc(0.82 * min(c, 0.02) * 50 + max(l, 1.17 - l) * (1 - min(c, 0.02) * 50)) min(c, 0.12) h));
+  --accent-fill: var(--accent);     /* a fill is the colour itself, flat: its depth is the raised material (--raised-accent), not a gradient */
   /* the themed app icon (KIT-04, the owner's decision of 11 December 2026): one tint for every app, from the accent: a pale tint behind and the accent's dark shade for the symbol in light, a dark tint behind and a light shade in dark */
   --ico-bg: light-dark(oklch(from var(--accent-base) 0.92 min(c, 0.05) h), oklch(from var(--accent-base) 0.32 min(c, 0.07) h));
   --ico-fg: light-dark(oklch(from var(--accent-base) 0.4 min(c, 0.13) h), oklch(from var(--accent-base) 0.88 min(c, 0.09) h));
-  --accent-soft: light-dark(oklch(from var(--accent-base) 0.55 min(c, 0.15) h / 0.11), oklch(from var(--accent-base) 0.8 min(c, 0.12) h / 0.14));     /* translucent, so it sits on the gradient and on a card alike */
+  --accent-soft: light-dark(oklch(from var(--accent-base) 0.55 min(c, 0.15) h / calc(0.11 * min(c, 0.02) * 50 + 0.06 * (1 - min(c, 0.02) * 50))), oklch(from var(--accent-base) 0.8 min(c, 0.12) h / calc(0.14 * min(c, 0.02) * 50 + 0.1 * (1 - min(c, 0.02) * 50))));     /* translucent, so it sits on the gradient and on a card alike */
   --on-accent-soft: var(--accent-ink);
   --secondary-soft: var(--surface-2);
   --on-secondary-soft: var(--text);
@@ -94,7 +99,6 @@
   --on-danger: light-dark(oklch(0.99 0.01 var(--danger-hue)), oklch(0.2 0.05 var(--danger-hue)));
   --danger-soft: color-mix(in oklab, var(--danger) 13%, var(--surface));
   --on-danger-soft: light-dark(oklch(0.5 0.2 var(--danger-hue)), oklch(0.8 0.13 var(--danger-hue)));
-  --danger-glow: light-dark(oklch(0.6 0.2 var(--danger-hue) / 0.34), oklch(0.74 0.15 var(--danger-hue) / 0.45));
   --danger-tint: light-dark(oklch(0.62 0.2 var(--danger-hue) / 0.11), oklch(0.74 0.15 var(--danger-hue) / 0.13));     /* the thin red of a tag */
   --amber: light-dark(oklch(0.62 0.17 68), oklch(0.84 0.17 82));     /* the tag of something gone (the reference's amber) */
   --amber-soft: light-dark(oklch(0.75 0.15 75 / 0.16), oklch(0.82 0.15 80 / 0.13));
@@ -125,6 +129,18 @@
   --cat-7: light-dark(oklch(0.84 0.19 128), oklch(0.89 0.18 128)); /* lime */
   --cat-8: light-dark(oklch(0.68 0.19 25), oklch(0.76 0.17 25)); /* coral */
   --cat-9: light-dark(oklch(0.70 0.11 62), oklch(0.78 0.10 65)); /* caramel */
+  /* ---- chart colours: eight vivid series colours for charts (blue, violet, pink, red, orange, amber, green, teal), checked: every one has at least 3:1 against the card (light white, dark oklch 0.185) as a graphic needs (WCAG 1.4.11); neighbours differ in hue and in lightness ---- */
+  --chart-0: light-dark(oklch(0.60 0.19 255), oklch(0.74 0.15 255));
+  --chart-1: light-dark(oklch(0.62 0.20 300), oklch(0.76 0.15 300));
+  --chart-2: light-dark(oklch(0.62 0.21 350), oklch(0.76 0.17 350));
+  --chart-3: light-dark(oklch(0.62 0.20 27), oklch(0.76 0.16 27));
+  --chart-4: light-dark(oklch(0.65 0.17 52), oklch(0.80 0.15 55));
+  --chart-5: light-dark(oklch(0.65 0.14 85), oklch(0.86 0.15 90));
+  --chart-6: light-dark(oklch(0.62 0.17 150), oklch(0.80 0.17 150));
+  --chart-7: light-dark(oklch(0.62 0.11 205), oklch(0.82 0.11 205));
+  --chart-white: oklch(1 0 0);                      /* the light edge of a raised bar, the shine of a legend dot */
+  --chart-glint: oklch(1 0 0 / 0.5);
+  --chart-shade: oklch(0 0 0 / 0.14);               /* the lift under a dot and a ring */
   /* the fixed dark screens of a log, a terminal and a remote desktop (kit parts 2): dark in light, a little lighter in dark so they show against the page */
   --log-bg: light-dark(oklch(0.2 0.02 270), oklch(0.27 0.025 270));
   --screen-bg: light-dark(oklch(0.18 0.02 270), oklch(0.25 0.025 270));
@@ -152,8 +168,9 @@
   --glass-strong: light-dark(oklch(1 0 0 / 0.94), oklch(from var(--accent-base) 0.23 min(c, 0.022) h));     /* the pill, the side menu, a menu that floats */
   --blur: blur(20px) saturate(140%);
   --blur-bar: blur(22px) saturate(150%);
-  --scrim: light-dark(oklch(from var(--accent-base) 0.2 min(c, 0.03) h / 0.26), oklch(0 0 0 / 0.55));
-  --scrim-block: light-dark(oklch(from var(--accent-base) 0.2 min(c, 0.03) h / 0.42), oklch(0 0 0 / 0.62));       /* behind a blocking dialog (0.5.1): the page is locked, so it is dimmed more */
+  --scrim: light-dark(oklch(0 0 0 / 0.12), oklch(0 0 0 / 0.3));     /* behind a sheet or a dialog: a slight dim and a blur of 2.5 px (--scrim-blur) */
+  --scrim-blur: blur(2.5px);
+  --scrim-block: light-dark(oklch(0 0 0 / 0.2), oklch(0 0 0 / 0.4));       /* behind a blocking dialog (0.5.1): the page is locked, so it is dimmed a little more */
   --page-bg: var(--bg);
 
   /* ---- type: Inter Tight, bundled (no other server); the sizes of the Material 3 scale ---- */
@@ -189,12 +206,16 @@
   --r-btn: 999px;                /* buttons, chips, segmented choices, tags and the phone pill: fully round, or the look's button radius */
   --r-field: calc(16px * var(--r-k));               /* fields and dropdown buttons */
   --r-row: calc(14px * var(--r-k));                 /* row buttons */
+  --hl-r: var(--r-btn);          /* every highlight background (hover, focus, pressed, selected, current, marked) is fully round: a pill, or a circle on a square key */
+  --hl-inset: 6px;               /* the room between a highlight and the edge of the menu, list or sheet it lies in */
+  --hl-gap: 4px;                 /* the room between two neighbouring highlights: they never touch */
 
   /* ---- sizes ---- */
   --touch: 44px;                 /* the smallest target for a finger (MOBILE-01) */
   --control-h: var(--touch);     /* height of buttons and fields; smaller only with a mouse on a wide screen (below) */
   --side-w: 256px;
   --head-h: 56px;
+  --bar-h: 72px;                 /* the top bar of a wide screen: room for a title, a set-in search and the actions */
   --pill-h: 64px;                /* the pill of a phone: one floating box, the page leaves room for it */
   --input-h: 44px;               /* fields and dropdowns: as high as a finger needs (B2: was 46) */
   --row-h: 64px;                 /* the least height of a list row: the density of the look sets it (data-density, at the end of this file) */
@@ -202,18 +223,20 @@
 
   /* ---- elevation: nothing has an edge; a card, a button and a tile lie on a soft coloured shadow (--sh), what floats (a menu, a dropdown list, a dialog, a toast) has a deeper one ---- */
   --shadow-1: none;
-  --shadow-2: 0 4px 14px -4px var(--sh-1);
-  --shadow-field: none;
-  --shadow-float: var(--sh), 0 24px 50px -22px light-dark(oklch(from var(--accent-base) 0.42 min(c, 0.14) h / 0.45), oklch(from var(--accent-base) calc(l * 0.55) c h / 0.6));     /* what floats */
-  --shadow-card: var(--sh);     /* a panel: table, chart, folding card */
+  --shadow-2: var(--raised);
+  --shadow-field: var(--set-in);
+  --shadow-float: var(--plate-float);     /* what floats: a menu, a dropdown list, a dialog, a toast */
+  --shadow-card: var(--plate);     /* a panel: table, chart, folding card */
   --ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent-ink);     /* the focus: a clear ring, only where the focus is (:focus-visible) */
-  --shadow-btn: 0 1px 2px var(--sh-3), 0 8px 22px -14px var(--sh-1);                                   /* a button at rest */
-  --shadow-btn-up: 0 2px 4px var(--sh-3), 0 14px 28px -14px var(--sh-1);                               /* and lifted */
-  --shadow-btn-hover: 0 2px 4px oklch(from var(--shc) l c h / 0.08), 0 14px 28px -14px oklch(from var(--shc) l c h / 0.5);     /* a button under the pointer */
-  --shadow-btn-down: 0 1px 2px oklch(from var(--shc) l c h / 0.1), 0 4px 10px -8px oklch(from var(--shc) l c h / 0.5);       /* and pressed */
-  --shadow-btn-go: inset 0 1px 0 oklch(1 0 0 / 0.22), 0 12px 26px -12px oklch(from var(--shc) l c h / 0.65);                  /* the main button and the split's arm */
-  --shadow-btn-danger: 0 1px 2px oklch(0.6 0.2 27 / 0.1), 0 10px 22px -14px var(--danger-glow);                                /* a danger button */
-  --shadow-fill: inset 0 1px 0 oklch(1 0 0 / 0.22), 0 2px 6px -2px oklch(from var(--accent) l c h / 0.45), 0 14px 30px -14px oklch(from var(--accent) l c h / 0.7);     /* a button with the colour itself */
+  --shadow-btn: var(--raised-neutral);                                  /* every button shares the one raised material; a fill only changes its colours */
+  --shadow-btn-up: var(--raised-neutral);
+  --shadow-btn-hover: var(--raised-neutral);
+  --shadow-btn-down: var(--raised-down);                        /* pressed: one pixel down (the part moves), no shadow */
+  --shadow-knob-s: 0 1px 3px oklch(0 0 0 / 0.28);               /* the knob of a small switch in a table row */
+  --shadow-btn-line: var(--raised-line);
+  --shadow-btn-go: var(--raised-accent);
+  --shadow-btn-danger: var(--raised-danger);
+  --shadow-fill: var(--raised-accent);                          /* a thing with the colour itself */
   --shadow-3: 0 24px 70px -26px var(--glow);
   --knob-shadow: oklch(0 0 0 / 0.26);                         /* the shadow of a knob (switch, slider) */
   --hi: oklch(1 0 0 / 0.18);                                  /* the light edge on the top of a fill */
@@ -233,30 +256,74 @@
 :root[data-scheme="light"] { color-scheme: light; }
 :root[data-scheme="dark"] { color-scheme: dark; }
 
-/* the shadow colour and the soft shadow of a card, as the Family Design has them (they are lists, which light-dark() cannot pick, so the scheme is chosen the way the reference does it) */
+/* ---- THE MATERIALS (docs/DESIGN-LANGUAGE.md): every part is made of one of three, and says which; no part carries shadow values of its own.
+ *   RAISED  a 3D plate: a light edge on top, a soft lower edge, a coloured soft shadow (dark: the same edges and a hard step below). Small (--raised), big (--plate, --plate-float), with a colour (--raised-accent, --raised-danger, --raised-<status>).
+ *           Pressed: the part moves one pixel down and takes --raised-down (no shadow).
+ *   SET-IN  a hollow in the surface: fields, search, the track of a switch, a segment and a check box, the side list (--set-in on --set-in-fill).
+ *   FLAT    the page and plain text: no edge, no shadow.
+ * The pieces are colours (they carry the light/dark choice with light-dark()), the materials are the shadow lists made of them, so a material is written once and needs no scheme rule. ---- */
 :root {
   --shc: light-dark(oklch(from var(--accent-base) 0.42 min(c, 0.14) h), oklch(from var(--accent-base) 0.55 min(c, 0.2) h));
   --hair-2: light-dark(oklch(from var(--accent-base) 0.55 min(c, 0.12) h / 0.13), oklch(from var(--accent-base) 0.8 min(c, 0.1) h / 0.13));
-  --sh: 0 0 0 1px oklch(from var(--shc) l c h / 0.08), 0 12px 30px -20px oklch(from var(--shc) l c h / 0.3), 0 1px 4px -2px oklch(from var(--shc) l c h / 0.1);     /* a hairline ring (a shadow, so it never changes a size) and a soft drop */
-}
-/* dark (the owner, 2026-12-03, decision 361, after 357 and 360): the black whisper. Every shadow is black at a low alpha (the card: top edge, one black drop at 0.30 and only a trace of the accent at 0.06), no coloured halo; light is unchanged; the dangerous button stays red glass (decision 357). The parts are in kit.css */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-scheme="light"]) {
-    --sh: 0 0 0 1px oklch(1 0 0 / 0.07), 0 12px 30px -22px oklch(0 0 0 / 0.5);
-    --shadow-float: var(--sh);
-    --shadow-btn: 0 4px 12px -8px oklch(0 0 0 / 0.22);
-    --shadow-btn-up: 0 4px 12px -8px oklch(0 0 0 / 0.22);
-    --shadow-fill: inset 0 1px 0 oklch(1 0 0 / 0.22), 0 10px 22px -16px oklch(0 0 0 / 0.20);
-    --shadow-3: 0 24px 70px -34px oklch(0 0 0 / 0.25);
-  }
-}
-:root[data-scheme="dark"] {
-  --sh: 0 0 0 1px oklch(1 0 0 / 0.07), 0 12px 30px -22px oklch(0 0 0 / 0.5);
-  --shadow-float: var(--sh);
-  --shadow-btn: 0 4px 12px -8px oklch(0 0 0 / 0.22);
-  --shadow-btn-up: 0 4px 12px -8px oklch(0 0 0 / 0.22);
-  --shadow-fill: inset 0 1px 0 oklch(1 0 0 / 0.22), 0 10px 22px -16px oklch(0 0 0 / 0.20);
-  --shadow-3: 0 24px 70px -34px oklch(0 0 0 / 0.25);
+  --m-edge: 0.4px;                                                                  /* the blur of the inner edges: almost crisp */
+  --m-top: light-dark(oklch(1 0 0), oklch(1 0 0 / 0.14));                           /* the light edge on top of a key */
+  --m-bot: light-dark(oklch(from var(--accent-base) 0.86 min(c, 0.03) h), oklch(0 0 0 / 0.5));     /* the lower edge of a key */
+  --m-drop: light-dark(oklch(from var(--accent-base) 0.45 min(c, 0.14) h / 0.55), oklch(0 0 0 / 0.8));     /* the soft coloured shadow of a key */
+  --m-plate-top: light-dark(oklch(1 0 0), oklch(1 0 0 / 0.12));                     /* a plate: top edge, lower edge, hairline, the dark step, the two shadows */
+  --m-plate-bot: light-dark(oklch(from var(--accent-base) 0.82 min(c, 0.03) h / 0.5), transparent);
+  --m-plate-ring: light-dark(transparent, oklch(1 0 0 / 0.07));
+  --m-plate-step: light-dark(transparent, oklch(0 0 0 / 0.55));                     /* dark: the 4 px step under a plate */
+  --m-plate-fall: light-dark(oklch(from var(--accent-base) 0.45 min(c, 0.14) h / 0.42), oklch(0 0 0 / 0.6));
+  --m-plate-near: light-dark(oklch(from var(--accent-base) 0.45 min(c, 0.14) h / 0.18), transparent);
+  --m-sink-dark: light-dark(oklch(from var(--accent-base) 0.45 min(c, 0.1) h / 0.16), oklch(0 0 0 / 0.5));     /* set-in: the shade inside at the top and the light lip below */
+  --m-sink-lip: light-dark(oklch(1 0 0), oklch(1 0 0 / 0.08));
+  --m-fill-top: oklch(1 0 0 / 0.22);                                                /* the light edge on a coloured fill */
+  --raised: inset 0 1px var(--m-edge) var(--m-top), inset 0 -1.5px var(--m-edge) var(--m-bot), 0 6px 12px -7px var(--m-drop);
+  --raised-neutral: inset 0 1px var(--m-edge) var(--m-top), inset 0 -1.5px var(--m-edge) light-dark(oklch(0.87 0 0), oklch(0 0 0 / 0.5)), 0 6px 12px -7px light-dark(oklch(0.4 0 0 / 0.32), oklch(0 0 0 / 0.8));     /* the white button: the same plate with neutral edges and shadow, no hue of the accent */
+  --raised-small: inset 0 1px var(--m-edge) var(--m-top), inset 0 -1px var(--m-edge) light-dark(oklch(0.87 0 0), oklch(0 0 0 / 0.5)), 0 3px 6px -4px light-dark(oklch(0.4 0 0 / 0.3), oklch(0 0 0 / 0.75));     /* the SMALL size of the one raised material: the same edges and shadow scaled down, for tiny things (check box, chip, swatch, small icon tile) */
+  --raised-down: inset 0 1px var(--m-edge) var(--m-top), inset 0 -1px var(--m-edge) var(--m-bot);
+  --plate: inset 0 1.5px var(--m-edge) var(--m-plate-top), inset 0 -1.5px var(--m-edge) var(--m-plate-bot), 0 0 0 1px var(--m-plate-ring), 0 4px 0 var(--m-plate-step), 0 14px 30px -18px var(--m-plate-fall), 0 2px 6px -3px var(--m-plate-near);
+  --plate-float: inset 0 1.5px var(--m-edge) var(--m-plate-top), inset 0 -1.5px var(--m-edge) var(--m-plate-bot), 0 0 0 1px var(--m-plate-ring), 0 4px 0 var(--m-plate-step), 0 24px 50px -18px var(--m-plate-fall);
+  --set-in: inset 0 2px 3px var(--m-sink-dark), inset 0 -1.5px var(--m-edge) var(--m-sink-lip);
+  --set-in-fill: light-dark(oklch(from var(--accent-base) 0.972 min(c, 0.008) h), oklch(0 0 0 / 0.25));
+  --set-in-fill-deep: light-dark(oklch(from var(--accent-base) 0.955 min(c, 0.01) h), oklch(0 0 0 / 0.3));     /* the track of a switch, a segment, a check box */
+  --tray-fill: light-dark(oklch(from var(--accent-base) 0.925 min(c, 0.014) h), oklch(from var(--accent-base) 0.175 min(c, 0.014) h));     /* a TRAY: a set-in plate that holds raised rows (the explorer table); clearly darker than the white rows, opaque so a sticky header never shows rows through it */
+  --key-fill: light-dark(var(--surface), oklch(0.36 0 0));                          /* a white key: the chosen part of a segment, the chosen item of the side list, the tab of the pill */
+  --knob: light-dark(oklch(1 0 0), oklch(0.5 0 0));                                 /* the knob of a switch: a raised key, white (a grey in dark); on, it takes the accent */
+  --field-focus: var(--set-in), 0 0 0 1.5px var(--accent);                          /* a field in use: still set in, only a thin border in the accent */
+  --field-error: var(--set-in), 0 0 0 1px oklch(from var(--danger) l c h / 0.6);    /* a field with a fault: the same border in the danger colour and a soft danger fill */
+  --field-error-focus: var(--set-in), 0 0 0 1.5px var(--danger);
+  --field-error-fill: light-dark(oklch(0.975 0.02 27), oklch(0.3 0.07 27 / 0.45));
+  --plate-fill: light-dark(var(--surface-2), oklch(0.27 0 0));                      /* a bar that floats: the pill, the top bar, the dock */
+  --side-fill: light-dark(var(--surface-2), oklch(0.19 0 0));                       /* the side list: set in */
+  --side-edge: light-dark(oklch(from var(--accent-base) 0.9 min(c, 0.02) h), transparent);     /* the fine edge at the right of the side list */
+  --tile-fill: light-dark(oklch(from var(--accent) 0.94 min(c, 0.05) h), oklch(from var(--accent) 0.34 min(c, 0.06) h));     /* the small symbol tile: a pale tint of the accent behind the symbol */
+  --on-tile: oklch(1 0 0);                                                          /* the symbol on a state tile */
+  --raised-tint: inset 0 0 0 1px color-mix(in oklab, currentColor 40%, transparent), inset 0 1px var(--m-edge) var(--m-top), inset 0 -1.5px var(--m-edge) color-mix(in oklab, currentColor 30%, transparent), 0 3px 7px -4px color-mix(in oklab, currentColor 50%, transparent);     /* a tag and a banner: a thin border and a small raised edge, both in the colour of its text */
+  /* a banner: the same as a tag, but the border and the edges are in the colour of its STATE, not of its text */
+  --tint-info: inset 0 0 0 1px color-mix(in oklab, var(--info) 45%, transparent), inset 0 1px var(--m-edge) var(--m-top), inset 0 -1.5px var(--m-edge) color-mix(in oklab, var(--info) 45%, transparent), 0 3px 7px -4px color-mix(in oklab, var(--info) 50%, transparent);
+  --tint-accent: inset 0 0 0 1px color-mix(in oklab, var(--accent) 45%, transparent), inset 0 1px var(--m-edge) var(--m-top), inset 0 -1.5px var(--m-edge) color-mix(in oklab, var(--accent) 30%, transparent), 0 3px 7px -4px color-mix(in oklab, var(--accent) 50%, transparent);
+  --tint-ok: inset 0 0 0 1px color-mix(in oklab, var(--ok) 45%, transparent), inset 0 1px var(--m-edge) var(--m-top), inset 0 -1.5px var(--m-edge) color-mix(in oklab, var(--ok) 30%, transparent), 0 3px 7px -4px color-mix(in oklab, var(--ok) 50%, transparent);
+  --tint-warn: inset 0 0 0 1px color-mix(in oklab, var(--warn) 45%, transparent), inset 0 1px var(--m-edge) var(--m-top), inset 0 -1.5px var(--m-edge) color-mix(in oklab, var(--warn) 30%, transparent), 0 3px 7px -4px color-mix(in oklab, var(--warn) 50%, transparent);
+  --tint-bad: inset 0 0 0 1px color-mix(in oklab, var(--danger) 45%, transparent), inset 0 1px var(--m-edge) var(--m-top), inset 0 -1.5px var(--m-edge) color-mix(in oklab, var(--danger) 30%, transparent), 0 3px 7px -4px color-mix(in oklab, var(--danger) 50%, transparent);
+  --btn-fill: light-dark(var(--surface), oklch(0.33 0 0));                          /* the white button (secondary, Cancel) */
+  --btn-fill: light-dark(var(--surface), oklch(0.33 0 0));                          /* the white button (secondary, Cancel) */
+  /* a coloured fill: the same raised material with the colours of the fill (accent, danger, and the four states) */
+  --raised-accent: inset 0 1px var(--m-edge) var(--m-fill-top), inset 0 -1.5px var(--m-edge) oklch(from var(--accent) calc(l - 0.09) c h), 0 8px 18px -9px oklch(from var(--accent) calc(l - 0.1) c h / 0.7);
+  --raised-danger: inset 0 1px var(--m-edge) var(--m-fill-top), inset 0 -1.5px var(--m-edge) oklch(from var(--danger) calc(l - 0.09) c h), 0 8px 18px -9px oklch(from var(--danger) calc(l - 0.1) c h / 0.7);
+  --raised-accent-small: inset 0 1px var(--m-edge) var(--m-fill-top), inset 0 -1px var(--m-edge) oklch(from var(--accent) calc(l - 0.09) c h), 0 3px 6px -4px oklch(from var(--accent) calc(l - 0.1) c h / 0.7);     /* the small size of --raised-accent (a checked box) */
+  --raised-line: var(--raised-neutral), 0 0 0 1px light-dark(oklch(0.5 0 0 / 0.2), oklch(1 0 0 / 0.16));     /* the white button with a fine neutral line (outline): no hue of the accent in an edge or a line */
+  --accent-down: inset 0 1px var(--m-edge) oklch(1 0 0 / 0.12), inset 0 -1px var(--m-edge) oklch(from var(--accent) calc(l - 0.09) c h);
+  --danger-down: inset 0 1px var(--m-edge) oklch(1 0 0 / 0.12), inset 0 -1px var(--m-edge) oklch(from var(--danger) calc(l - 0.09) c h);
+  --tile-ok: oklch(0.62 0.16 150);     /* the tile of a state: its own colour for the fill and for the edges, never the accent */
+  --tile-warn: oklch(0.62 0.16 75);
+  --tile-bad: oklch(0.6 0.2 27);
+  --tile-info: oklch(0.62 0.16 250);
+  --raised-ok: inset 0 1px var(--m-edge) oklch(1 0 0 / 0.3), inset 0 -1.5px var(--m-edge) oklch(from var(--tile-ok) calc(l - 0.14) c h), 0 3px 7px -4px oklch(from var(--tile-ok) calc(l - 0.17) c h / 0.6);
+  --raised-warn: inset 0 1px var(--m-edge) oklch(1 0 0 / 0.3), inset 0 -1.5px var(--m-edge) oklch(from var(--tile-warn) calc(l - 0.14) c h), 0 3px 7px -4px oklch(from var(--tile-warn) calc(l - 0.17) c h / 0.6);
+  --raised-bad: inset 0 1px var(--m-edge) oklch(1 0 0 / 0.3), inset 0 -1.5px var(--m-edge) oklch(from var(--tile-bad) calc(l - 0.14) c h), 0 3px 7px -4px oklch(from var(--tile-bad) calc(l - 0.17) c h / 0.6);
+  --raised-info: inset 0 1px var(--m-edge) oklch(1 0 0 / 0.3), inset 0 -1.5px var(--m-edge) oklch(from var(--tile-info) calc(l - 0.14) c h), 0 3px 7px -4px oklch(from var(--tile-info) calc(l - 0.17) c h / 0.6);
+  --sh: var(--plate);     /* the old name of the card's shadow: every part that said --sh is a plate */
 }
 
 @supports (transition-timing-function: linear(0, 1)) {
@@ -287,35 +354,13 @@
   :root[data-density="normal"] { --row-h: 48px; --control-h: max(var(--touch), 36px); --input-h: max(var(--touch), 40px); }
 }
 
-/* elevation: none has no shadow at all; soft is the look of base 1.x (the values above); strong is deeper, in light and in dark (the dark ones are black, as decision 361) */
-:root[data-elevation="none"] { --sh: none; --shadow-1: none; --shadow-2: none; --shadow-field: none; --shadow-float: none; --shadow-card: none; --shadow-btn: none; --shadow-btn-up: none; --shadow-btn-hover: none; --shadow-btn-down: none; --shadow-btn-go: none; --shadow-btn-danger: none; --shadow-fill: none; --shadow-3: none; }
-:root[data-elevation="soft"] { --shadow-1: none; }     /* what base 1.x has: the values above stay */
+/* elevation: none has no shadow at all; soft is the look as it stands above; strong gives the coloured shadows more weight (the same materials, deeper falls) */
+:root[data-elevation="none"] { --sh: none; --shadow-1: none; --shadow-2: none; --shadow-field: none; --shadow-float: none; --shadow-card: none; --shadow-btn: none; --shadow-btn-up: none; --shadow-btn-hover: none; --shadow-btn-down: none; --shadow-btn-go: none; --shadow-btn-danger: none; --shadow-fill: none; --shadow-3: none; --raised: none; --raised-down: none; --plate: none; --plate-float: none; --set-in: none; --raised-accent: none; --raised-danger: none; --accent-down: none; --danger-down: none; --raised-ok: none; --raised-warn: none; --raised-bad: none; --raised-info: none; }
+:root[data-elevation="soft"] { --shadow-1: none; }
 :root[data-elevation="strong"] {
-  --sh: 0 20px 44px -16px oklch(from var(--shc) l c h / 0.55), 0 3px 10px -3px oklch(from var(--shc) l c h / 0.24);
-  --shadow-2: 0 8px 20px -6px var(--sh-1);
-  --shadow-float: var(--sh), 0 32px 64px -22px light-dark(oklch(from var(--accent-base) 0.42 min(c, 0.14) h / 0.6), oklch(from var(--accent-base) calc(l * 0.55) c h / 0.75));
-  --shadow-btn: 0 2px 4px var(--sh-3), 0 12px 28px -12px var(--sh-1);
-  --shadow-btn-up: 0 4px 8px var(--sh-3), 0 18px 34px -12px var(--sh-1);
-  --shadow-fill: inset 0 1px 0 oklch(1 0 0 / 0.22), 0 4px 10px -2px oklch(from var(--accent) l c h / 0.55), 0 18px 36px -12px oklch(from var(--accent) l c h / 0.8);
+  --m-drop: light-dark(oklch(from var(--accent-base) 0.45 min(c, 0.14) h / 0.85), oklch(0 0 0 / 0.95));
+  --m-plate-fall: light-dark(oklch(from var(--accent-base) 0.45 min(c, 0.14) h / 0.7), oklch(0 0 0 / 0.85));
   --shadow-3: 0 30px 80px -24px var(--glow);
-}
-@media (prefers-color-scheme: dark) {
-  :root[data-elevation="strong"]:not([data-scheme="light"]) {
-    --sh: inset 0 1px 0 oklch(1 0 0 / 0.06), 0 18px 40px -18px oklch(0 0 0 / 0.6), 0 6px 14px -8px oklch(0 0 0 / 0.4);
-    --shadow-float: var(--sh), 0 32px 64px -24px oklch(0 0 0 / 0.6);
-    --shadow-btn: 0 6px 16px -8px oklch(0 0 0 / 0.42);
-    --shadow-btn-up: 0 8px 20px -8px oklch(0 0 0 / 0.46);
-    --shadow-fill: inset 0 1px 0 oklch(1 0 0 / 0.22), 0 14px 28px -14px oklch(0 0 0 / 0.4);
-    --shadow-3: 0 30px 80px -30px oklch(0 0 0 / 0.4);
-  }
-}
-:root[data-elevation="strong"][data-scheme="dark"] {
-  --sh: inset 0 1px 0 oklch(1 0 0 / 0.06), 0 18px 40px -18px oklch(0 0 0 / 0.6), 0 6px 14px -8px oklch(0 0 0 / 0.4);
-  --shadow-float: var(--sh), 0 32px 64px -24px oklch(0 0 0 / 0.6);
-  --shadow-btn: 0 6px 16px -8px oklch(0 0 0 / 0.42);
-  --shadow-btn-up: 0 8px 20px -8px oklch(0 0 0 / 0.46);
-  --shadow-fill: inset 0 1px 0 oklch(1 0 0 / 0.22), 0 14px 28px -14px oklch(0 0 0 / 0.4);
-  --shadow-3: 0 30px 80px -30px oklch(0 0 0 / 0.4);
 }
 
 /* the font: the three bundled faces (@font-face above); the system faces follow as the fallback */

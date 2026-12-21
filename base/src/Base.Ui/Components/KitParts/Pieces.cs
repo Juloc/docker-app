@@ -93,17 +93,27 @@ public sealed class FieldPair(IComponent first, IComponent second) : IComponent
 // ---- small marks ----
 
 /// <summary>
-/// The chip of a state that is not final (<c>schip</c>): "asked", "certificate pending", "done", "failed". <c>wait</c> turns a small ring, <c>ok</c> carries a check, <c>fail</c> a cross; the words say it too, so it does not rely on colour.
+/// The chip of a state that is not final (<c>schip</c>): "asked", "certificate pending", "done", "failed". <c>wait</c> turns a small ring, <c>ok</c> carries a check, <c>fail</c> a cross, <c>paused</c> (quiet) a pause mark; the words say it too, so it does not rely on colour.
 /// </summary>
-public sealed class StateChip(string textKey, string state = "wait") : IComponent
+public sealed class StateChip : IComponent
 {
+    private readonly string? _textKey, _text;
+    private readonly string _state;
+
+    public StateChip(string textKey, string state = "wait") { _textKey = textKey; _state = state; }
+
+    private StateChip(string? textKey, string? text, string state) { _textKey = textKey; _text = text; _state = state; }
+
+    /// <summary>A state chip with a ready text (a fact of the page such as "VPN · NL", encoded when written) instead of a text key.</summary>
+    public static StateChip OfText(string text, string state = "wait") => new(null, text ?? throw new ArgumentNullException(nameof(text)), state);
+
     public void Write(ref Html h)
     {
-        if (state is not ("wait" or "ok" or "fail")) throw new ArgumentException("A state chip has no state '" + state + "' (wait, ok or fail).", nameof(state));
-        h.Gap(); h.Open(Tag.Span); h.Class("schip"u8); h.Class(state);
-        if (state == "wait") { h.Open(Tag.I); h.Close(Tag.I); }
-        else Icon.Write(ref h, state == "ok" ? Ic.Check : Ic.X);
-        h.T(textKey);
+        if (_state is not ("wait" or "ok" or "fail" or "paused")) throw new ArgumentException("A state chip has no state '" + _state + "' (wait, ok, fail or paused).", "state");
+        h.Gap(); h.Open(Tag.Span); h.Class("schip"u8); h.Class(_state);
+        if (_state == "wait") { h.Open(Tag.I); h.Close(Tag.I); }
+        else Icon.Write(ref h, _state switch { "ok" => Ic.Check, "paused" => Ic.Pause, _ => Ic.X });
+        PartWords.Put(ref h, _textKey, _text);
         h.Close(Tag.Span); h.Gap();
     }
 }

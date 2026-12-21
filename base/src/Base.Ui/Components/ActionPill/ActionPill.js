@@ -41,6 +41,41 @@ class BPillSel extends HTMLElement {
 
 customElements.define('b-pillsel', BPillSel);
 
+// The wide dock (.actions-dock, owner 20 Dec): the main action, then the other actions as keys with icon and name, then the "⋮" with the rest. Room shrinks in steps: 1) all keys with names; 2) icons only (.short; the names stay as
+// tooltips and for a screen reader); 3) still too wide: the last keys move into the "⋮" one by one (it shows only while it holds something). Without script every key stays. Measured again whenever the content area changes its width.
+const fitDock = (dock) => {
+  const bar = dock.querySelector('.dock-acts'), more = bar?.querySelector('.page-more-btn'), menu = dock.querySelector('.menu.act-menu');
+  if (!bar) return;
+  for (const k of dock.querySelectorAll('.menu.act-menu > [data-moved]')) { k.removeAttribute('data-moved'); k.classList.add('top-act'); bar.insertBefore(k, more); }   // start again from the full bar
+  const holds = () => !!menu && [...menu.children].some((c) => !c.classList.contains('menu-label'));
+  const sync = () => { if (more) more.hidden = !holds(); };
+  const main = document.querySelector('.shell-main'), max = parseFloat(getComputedStyle(dock).maxWidth) || Infinity;
+  const room = Math.min(max, (main ? main.clientWidth : innerWidth) - 48);
+  const over = () => dock.scrollWidth > room + 1;
+  const keys = () => [...bar.children].filter((c) => c.matches('.btn.top-act:not(.top-main)'));
+  dock.classList.remove('short'); sync();
+  if (over()) {
+    dock.classList.add('short');
+    let k;
+    while (over() && (k = keys().pop())) {
+      k.classList.remove('top-act'); k.setAttribute('data-moved', '');
+      const first = menu.querySelector('.menu-label')?.nextSibling ?? menu.firstChild;
+      menu.insertBefore(k, first); sync();
+    }
+  }
+  const short = dock.classList.contains('short');
+  for (const a of dock.querySelectorAll('.btn.top-act > .act-label')) { const btn = a.parentElement; if (short) btn.title = a.textContent; else if (btn.title === a.textContent) btn.removeAttribute('title'); }
+  for (const a of menu?.querySelectorAll('[data-moved] > .act-label') ?? []) { const btn = a.parentElement; if (btn.title === a.textContent) btn.removeAttribute('title'); }
+};
+const fitDocks = () => document.querySelectorAll('.actions-dock').forEach(fitDock);
+if (document.querySelector('.actions-dock')) {
+  fitDocks();
+  addEventListener('resize', fitDocks);
+  document.fonts?.ready.then(fitDocks);
+  const main = document.querySelector('.shell-main');
+  if (main && 'ResizeObserver' in window) new ResizeObserver(fitDocks).observe(main);
+}
+
 // <b-changed data-select-form="id"> inside an action bar or the top bar's change group (decision 488, UI-12): the bar of Save and Cancel appears only once something in that form has changed. Without this script the bar stays, so the page keeps all its buttons (PAGE-01).
 class BChanged extends HTMLElement {
   #form = null;

@@ -178,7 +178,12 @@ public static class DeskPanel
     {
         h.Open(Tag.Div); h.Class("notice-panel"u8); h.Set(Attr.UrlOf("data-src"), NotifyHost.PanelAt);
         // the sign while the list is fetched (K11): the script shows it when the panel opens and takes it away when the list is there
-        h.Open(Tag.P); h.Class("notice-loading"u8); h.Set(Attr.Role, "status"); h.Flag(Attr.Hidden); h.T("notif.loading"); h.Close(Tag.P);
+        h.Open(Tag.Div); h.Class("notice-loading"u8); h.Set(Attr.Role, "status"); h.Flag(Attr.Hidden);
+        h.Open(Tag.Span); h.Class("sr-only"u8); h.T("notif.loading"); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("skeleton"u8); h.Class("title"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("skeleton"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("skeleton"u8); h.Class("short"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
+        h.Close(Tag.Div);
         if (unread > 0)
         {
             h.Open(Tag.P); h.Class("notice-summary"u8); h.T("notif.summary", ("count", unread)); h.Close(Tag.P);

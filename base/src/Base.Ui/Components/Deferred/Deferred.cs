@@ -18,14 +18,14 @@ public sealed class Deferred(string address, int height, int? phoneHeight = null
     /// <summary>Files of the look that the part will need once it has arrived and that the page has not used itself (a part with a scripted element in it).</summary>
     public IReadOnlyList<string> Uses { get; init; } = [];
 
-    private static readonly Attr Src = Attr.UrlOf("data-src"), Failed = Attr.Data("failed"), Retry = Attr.Data("retry");
+    private static readonly Attr Src = Attr.UrlOf("data-src"), Failed = Attr.Data("failed"), Retry = Attr.Data("retry"), DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack");
 
     public void Write(ref Html h)
     {
         if (!IsHeight(height) || (phoneHeight is { } p && !IsHeight(p))) throw new ArgumentOutOfRangeException(nameof(height), "A skeleton is a multiple of 40 px from 40 to 3200.");
         h.Use("c/Deferred.js");
         foreach (var file in Uses) h.Use(file);
-        h.Open(Tag.BDeferred); h.Set(Src, address); h.AttrT(Failed, "deferred.failed"); h.AttrT(Retry, "deferred.retry");
+        h.Open(Tag.BDeferred); h.Set(Src, address); h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled"); h.AttrT(Failed, "deferred.failed"); h.AttrT(Retry, "deferred.retry");
         h.Open(Tag.Div); h.Class("deferred-box"u8); h.Class("dh-" + height);
         if (phoneHeight is { } phone && phone != height) h.Class("dhp-" + phone);
         h.Open(Tag.Span); h.Class("skeleton"u8); h.Class("title"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);

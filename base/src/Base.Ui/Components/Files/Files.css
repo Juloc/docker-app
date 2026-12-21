@@ -1,0 +1,22 @@
+
+
+/* ---------- the page of the files (decision 413): the space and the upload side by side, the tiles with a menu at the corner of the picture ---------- */
+.duo { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
+@media (min-width: 800px) { .duo { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ftile.has-menu { position: relative; }
+.ftile.has-menu:hover { background: var(--surface-2); }
+.ft-link:focus-visible { outline: none; box-shadow: var(--ring); }
+.ft-link { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: inherit; text-decoration: none; border-radius: var(--r-m); }
+/* the menu button stands over the corner of the picture on a soft ground of its own, so it shows on a photo as on a plain colour */
+.ft-menu { position: absolute; top: 14px; right: 14px; }
+.ft-menu summary.btn { background: color-mix(in oklab, var(--surface) 86%, transparent); backdrop-filter: blur(6px); }
+/* more tiles to a row on a wide screen: a dense grid like a desktop's file view */
+@media (min-width: 960px) { .fgrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
+/* the upload field as one low row (the mark, the words and the two buttons beside each other); the files in it and a refusal take a row of their own */
+.files-up .drop { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: var(--s2) var(--s3); padding: var(--s3) var(--s4); text-align: left; }
+.files-up .drop-mark { width: 40px; height: 40px; }
+.files-up .drop-title { flex: 1 1 8rem; }
+.files-up .drop-files, .files-up .drop-error { flex: 1 1 100%; }
+.files-up .drop-hint { display: none; }
+.files-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
+.files-bar > .capsule { width: auto; flex: 0 1 auto; }

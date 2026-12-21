@@ -1,0 +1,6 @@
+/* FormDialog (look 3D): a form dialog is wide on a computer, one rule for every app (owner, 18 Dec): the width of the medium dialog; a phone keeps the small dialog's sheet from below.
+   The small confirmation dialogs (size-s alone) stay narrow. */
+@media (min-width: 600px) {
+  .sheet.size-f { width: min(720px, calc(100vw - 48px)); }
+  .sheet.as-page.size-f { width: min(720px, 100%); }
+}
