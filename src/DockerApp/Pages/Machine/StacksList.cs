@@ -366,7 +366,7 @@ public static class StacksMarkup
 
     private static bool IsDestructive(RowAct a) => a is RowAct.Down or RowAct.Uninstall or RowAct.UninstallData or RowAct.Forget;
 
-    /// <summary>The actions of a stack's page, the main four first (Logs, Restart, Stop or Start, Update), then the others in the order of <see cref="StackRules.StackActions"/>.</summary>
+    /// <summary>The actions of a stack's page, the main four first (Logs, Restart, Stop or Start, Update), then the other plain ones (Pull, Adopt, TakeIn, Exceptions: InMenu, so base keeps them behind the dots with their names), the destructive ones last, each in the order of <see cref="StackRules.StackActions"/>.</summary>
     public static IReadOnlyList<PageAct> PageActionList(StackLine? l, bool canWrite)
     {
         if (l is null) return [];
@@ -374,15 +374,16 @@ public static class StacksMarkup
         var n = Esc(l.Name);
         List<PageAct> acts = [];
         var all = StackRules.StackActions(l, canWrite).Where(a => a.Act is not (RowAct.Compose or RowAct.Env or RowAct.Versions) && a.Mode != ActMode.Disabled).ToList();
-        foreach (var a in all.Where(a => IsMain(a.Act)).Concat(all.Where(a => !IsMain(a.Act))))
+        foreach (var a in all.Where(a => IsMain(a.Act)).Concat(all.Where(a => !IsMain(a.Act) && !IsDestructive(a.Act))).Concat(all.Where(a => IsDestructive(a.Act))))
         {
             var look = LookOf(a.Act);
             var danger = IsDestructive(a.Act);
             var kind = danger ? ButtonKind.QuietDanger : ButtonKind.Quiet;
+            var inMenu = !IsMain(a.Act) && !danger;   // the rare ones stand behind the dots, with their names (decision 856)
             var (url, fields) = Target(a.Act, a.Mode, l, null);
-            if (fields is null) { acts.Add(new(a.Act, new LinkButton(url, look.Label, kind) { IconName = look.Icon }, danger, url, null)); continue; }
+            if (fields is null) { acts.Add(new(a.Act, new LinkButton(url, look.Label, kind) { IconName = look.Icon, InMenu = inMenu }, danger, url, null)); continue; }
             var (name, value) = fields[0];
-            acts.Add(new(a.Act, new Button(look.Label, kind) { FormId = formId, IconName = look.Icon, Name = name, Value = value, FormAction = url == "/stacks/" + n ? null : url }, danger, url, (name, value)));
+            acts.Add(new(a.Act, new Button(look.Label, kind) { FormId = formId, IconName = look.Icon, InMenu = inMenu, Name = name, Value = value, FormAction = url == "/stacks/" + n ? null : url }, danger, url, (name, value)));
         }
         return acts;
     }
