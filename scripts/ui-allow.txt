@@ -18,7 +18,6 @@ class	src/DockerApp/Components/ExplorerParts.cs	facts
 class	src/DockerApp/Components/ExplorerParts.cs	table-bar-head
 class	src/DockerApp/Components/ExplorerParts.cs	table-foot-row
 class	src/DockerApp/Components/LiveCells.cs	live-changed
-class	src/DockerApp/Components/TerminalScreen.cs	dk-term
 class	src/DockerApp/Pages/Actions/ActionPage.cs	page-sub
 class	src/DockerApp/Pages/Actions/ActionPage.cs	page-title
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	(expression)
@@ -853,20 +852,3 @@ css	src/DockerApp/Assets/app.css	@media (min-width: 640px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 900px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 900px)
 css	src/DockerApp/Assets/app.css	body:has(.sheet.as-page.size-s) .shell-main
-css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term
-css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-bar
-css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-cursor
-css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-input
-css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-pre
-css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-probe
-css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-screen
-css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-screen
-css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-screen:focus-within
-css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-screen:focus-within .dk-term-cursor
-css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-screen:focus-within .dk-term-cursor
-css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term-state
-css	src/DockerApp/Pages/Terminal/TerminalPage.css	.dk-term[hidden]
-css	src/DockerApp/Pages/Terminal/TerminalPage.css	50%
-css	src/DockerApp/Pages/Terminal/TerminalPage.css	@keyframes dk-term-blink
-css	src/DockerApp/Pages/Terminal/TerminalPage.css	@media (max-width: 599px)
-css	src/DockerApp/Pages/Terminal/TerminalPage.css	@media (prefers-reduced-motion: no-preference)

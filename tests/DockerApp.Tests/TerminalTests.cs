@@ -533,9 +533,16 @@ public class TerminalTests
         var page = await Get("/containers/demo-web-1/terminal");
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         Assert.Equal("terminal", page.Headers.GetValues("X-Base-Workspace").Single());
-        Assert.Contains("<dk-terminal", Html(page));
+        var markup = Html(page);
+        Assert.Contains("<b-terminal", markup);   // the base's LiveTerminal part, with the addresses of this app's own terminal server
+        Assert.Contains("data-name=\"demo-web-1\"", markup);
+        Assert.Contains("data-open=\"/api/terminal/open\"", markup);
+        Assert.Contains("data-api=\"/api/terminal/\"", markup);
+        Assert.Contains("data-live=\"/api/live/terminal/\"", markup);
+        Assert.Contains("data-e-terminal-protected=", markup);
+        Assert.DoesNotContain("dk-terminal", markup);
 
-        Assert.DoesNotContain("<dk-terminal", Html(await Get("/containers/docker-app-app-1/terminal")));   // the app itself: refused, a notice, no screen (the core's is open to a person)
+        Assert.DoesNotContain("<b-terminal", Html(await Get("/containers/docker-app-app-1/terminal")));   // the app itself: refused, a notice, no screen (the core's is open to a person)
         Assert.Equal(HttpStatusCode.NotFound, (await Get("/containers/no-such-1/terminal")).StatusCode);
 
         Assert.Contains("/containers/demo-web-1/terminal", Html(await Get("/containers/demo-web-1")));   // the tab
