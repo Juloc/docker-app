@@ -86,4 +86,55 @@ public class InstallRulesTests
     [InlineData(12, 5)]
     [InlineData(100, 49)]
     public void The_pool_size_follows_the_real_limit_and_falls_back_to_the_default(int? limit, int pool) => Assert.Equal(pool, DockerApp.Databases.DbLimits.PoolFor(limit));
+
+    // ---- BASE_PROXY_TRUSTED (decision 198)
+
+    [Fact]
+    public void The_proxy_trust_line_goes_into_a_map_block_a_list_block_or_a_new_block()
+    {
+        Assert.Equal("services:\n  web:\n    image: x\n    environment:\n      BASE_PROXY_TRUSTED: caddy\n      A: b\n",
+            InstallRules.WithProxyTrusted("services:\n  web:\n    image: x\n    environment:\n      A: b\n", "web"));
+        Assert.Equal("services:\n  web:\n    image: x\n    environment:\n      - BASE_PROXY_TRUSTED=caddy\n      - A=b\n", InstallRules.WithProxyTrusted("services:\n  web:\n    image: x\n    environment:\n      - A=b\n", "web"));
+        Assert.Equal("services:\n  web:\n    environment:\n      BASE_PROXY_TRUSTED: caddy\n    image: x\n  db:\n    image: y\n", InstallRules.WithProxyTrusted("services:\n  web:\n    image: x\n  db:\n    image: y\n", "web"));
+    }
+
+    [Theory]
+    [InlineData("services:\n  web:\n    environment:\n      BASE_PROXY_TRUSTED: other\n")]
+    [InlineData("services:\n  web:\n    environment:\n      - BASE_PROXY_TRUSTED=other\n")]
+    [InlineData("services:\n  web:\n    environment:\n      - \"BASE_PROXY_TRUSTED=other\"\n")]
+    public void A_proxy_trust_value_the_file_has_stays(string compose) => Assert.Equal(compose, InstallRules.WithProxyTrusted(compose, "web"));
+
+    [Fact]
+    public void The_proxy_trust_line_leaves_another_service_a_missing_service_and_flow_style_alone()
+    {
+        const string two = "services:\n  web:\n    image: x\n  worker:\n    image: y\n";
+        Assert.DoesNotContain("worker:\n    environment", InstallRules.WithProxyTrusted(two, "web"));
+        Assert.Equal(two, InstallRules.WithProxyTrusted(two, "nope"));
+        const string flow = "services:\n  web:\n    environment: {A: b}\n";
+        Assert.Equal(flow, InstallRules.WithProxyTrusted(flow, "web"));
+        const string flowList = "services:\n  web:\n    environment: [A=b]\n";
+        Assert.Equal(flowList, InstallRules.WithProxyTrusted(flowList, "web"));
+    }
+
+    [Fact]
+    public void A_catalog_entry_gets_the_proxy_trust_line_on_the_service_that_joins_the_proxy_and_an_entry_without_that_network_stays()
+    {
+        CatalogInstall Entry(string compose) => new("a", "A", "ghcr.io/example/a", compose, "web", 80, false, "home", false, []);
+        var behind = InstallRules.Render(Entry("services:\n  web:\n    image: {{image}}\n    environment:\n      - A=b\n    networks:\n      - proxy\nnetworks:\n  proxy:\n    external: true\n"), "sha256:0123");
+        Assert.Contains("      - BASE_PROXY_TRUSTED=caddy\n", behind);
+        Assert.DoesNotContain("BASE_PROXY_TRUSTED", InstallRules.Render(Entry("services:\n  web:\n    image: {{image}}\n"), "sha256:0123"));
+    }
+
+    [Fact]
+    public void An_entry_of_a_source_gets_the_proxy_trust_line_only_when_its_ui_service_declares_BASE_DATA()
+    {
+        var plain = StoreEntryRules.Compose("services:\n  web:\n    image: x\n    environment:\n      - A=b\n", "web", []);
+        Assert.DoesNotContain("BASE_PROXY_TRUSTED", plain);
+        var baseApp = StoreEntryRules.Compose("services:\n  web:\n    image: x\n    environment:\n      - BASE_DATA=/data\n", "web", []);
+        Assert.Contains("- BASE_PROXY_TRUSTED=caddy", baseApp);
+        Assert.Contains("- proxy", baseApp);
+        var map = StoreEntryRules.Compose("services:\n  web:\n    image: x\n    environment:\n      BASE_DATA: /data\n      BASE_PROXY_TRUSTED: other\n", "web", []);
+        Assert.Contains("BASE_PROXY_TRUSTED: other", map);
+        Assert.DoesNotContain("caddy", map);
+    }
 }

@@ -204,6 +204,19 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
+    public async Task The_compose_of_an_install_tells_the_app_which_proxy_to_believe()
+    {
+        const string behind = "services:\n  web:\n    image: {{image}}\n    environment:\n      - DB=${DB_CONNECTION}\n    networks:\n      - proxy\nnetworks:\n  proxy:\n    external: true\n";
+        await using var rig = await StartAsync(Catalog(compose: behind));
+        Runs(rig, App, ImageRef);
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        Assert.Null(error);
+        Assert.Equal("ok_no_address", (await rig.DoneAsync(id!)).Outcome);
+        var text = await rig.ScalarAsync($"select v.compose from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}' and v.version = 1");
+        Assert.Contains("      - BASE_PROXY_TRUSTED=caddy\n", text);
+    }
+
+    [Fact]
     public async Task A_family_app_is_installed_with_its_database_its_version_one_its_history_and_its_address()
     {
         await using var rig = await StartAsync(Catalog(), caddy: true);
