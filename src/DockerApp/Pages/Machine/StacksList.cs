@@ -358,27 +358,47 @@ public static class StacksMarkup
     /// </summary>
     private static void TabLink(ref Html h, string tab, string key, string href, string name) { h.Open(Tag.A); h.Set(Attr.Href, href); if (tab == name) { h.Class("on"); h.Set(Attr.AriaCurrent, "page"); } h.T(key); h.Close(Tag.A); }
 
-    /// <summary>
-    /// The actions of a stack's page (the same set and order as the "..." sheet of the list, without Compose, Env and Versions, which are this page's tabs) as ONE bar of the page: the base turns it into the top bar (decision 748, UI-25, UI-30).
-    /// None is primary, so there is no main action: all stand behind "...". A link is a LinkButton; a post is a Button that names the one small form after the bar (it carries the token); the button is the confirmation.
-    /// An action that is not possible is left out (a button of the bar cannot be greyed; the list's menu says why).
-    /// </summary>
-    public static IComponent[] PageActions(StackLine? l, bool canWrite)
+    /// <summary>One action of a stack's page bar: what it is, the component the base gets, whether it is a destructive one, and where it leads (a post names its field).</summary>
+    public sealed record PageAct(RowAct Act, IComponent Comp, bool Danger, string Url, (string Name, string Value)? Field);
+
+    /// <summary>The main actions of a stack's page: they stand as keys of the pill, with icon and name, and come first so that base drops the last keys first when the room is short.</summary>
+    private static bool IsMain(RowAct a) => a is RowAct.Logs or RowAct.Restart or RowAct.Stop or RowAct.Start or RowAct.Update;
+
+    private static bool IsDestructive(RowAct a) => a is RowAct.Down or RowAct.Uninstall or RowAct.UninstallData or RowAct.Forget;
+
+    /// <summary>The actions of a stack's page, the main four first (Logs, Restart, Stop or Start, Update), then the others in the order of <see cref="StackRules.StackActions"/>.</summary>
+    public static IReadOnlyList<PageAct> PageActionList(StackLine? l, bool canWrite)
     {
         if (l is null) return [];
         const string formId = "stack-acts";
         var n = Esc(l.Name);
-        List<IComponent> acts = [];
-        foreach (var a in StackRules.StackActions(l, canWrite).Where(a => a.Act is not (RowAct.Compose or RowAct.Env or RowAct.Versions) && a.Mode != ActMode.Disabled))
+        List<PageAct> acts = [];
+        var all = StackRules.StackActions(l, canWrite).Where(a => a.Act is not (RowAct.Compose or RowAct.Env or RowAct.Versions) && a.Mode != ActMode.Disabled).ToList();
+        foreach (var a in all.Where(a => IsMain(a.Act)).Concat(all.Where(a => !IsMain(a.Act))))
         {
             var look = LookOf(a.Act);
+            var danger = IsDestructive(a.Act);
+            var kind = danger ? ButtonKind.QuietDanger : ButtonKind.Quiet;
             var (url, fields) = Target(a.Act, a.Mode, l, null);
-            if (fields is null) { acts.Add(new LinkButton(url, look.Label, ButtonKind.Quiet) { IconName = look.Icon }); continue; }
+            if (fields is null) { acts.Add(new(a.Act, new LinkButton(url, look.Label, kind) { IconName = look.Icon }, danger, url, null)); continue; }
             var (name, value) = fields[0];
-            acts.Add(new Button(look.Label, ButtonKind.Quiet) { FormId = formId, IconName = look.Icon, Name = name, Value = value, FormAction = url == "/stacks/" + n ? null : url });
+            acts.Add(new(a.Act, new Button(look.Label, kind) { FormId = formId, IconName = look.Icon, Name = name, Value = value, FormAction = url == "/stacks/" + n ? null : url }, danger, url, (name, value)));
         }
+        return acts;
+    }
+
+    /// <summary>
+    /// The actions of a stack's page (the same set as the "..." sheet of the list, without Compose, Env and Versions, which are this page's tabs) as ONE bar of the page: the base turns it into the top bar (decision 748, UI-25, UI-30).
+    /// None is primary. The main four (Logs, Restart, Stop or Start, Update) stand first, so the dock shows them as keys with icon and name; the destructive ones (Down, Uninstall, Uninstall with data, Forget) are
+    /// <see cref="ButtonKind.QuietDanger"/>, which base keeps behind "..." from the start; the others keep their order after the main four and are keys that the dock moves behind "..." when the room is short (decision 199).
+    /// On a phone all stand behind "...". A link is a LinkButton; a post is a Button that names the one small form after the bar (it carries the token); the button is the confirmation.
+    /// An action that is not possible is left out (a button of the bar cannot be greyed; the list's menu says why).
+    /// </summary>
+    public static IComponent[] PageActions(StackLine? l, bool canWrite)
+    {
+        var acts = PageActionList(l, canWrite);
         if (acts.Count == 0) return [];
-        return [new ActionBar(null, null, [.. acts]), new Form("/stacks/" + n) { Id = formId, Layout = "" }];
+        return [new ActionBar(null, null, [.. acts.Select(a => a.Comp)]), new Form("/stacks/" + Esc(l!.Name)) { Id = "stack-acts", Layout = "" }];
     }
 
     public static void Header(ref Html h, string name, StackLine? line, bool canWrite, string tab)
