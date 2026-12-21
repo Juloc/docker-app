@@ -221,6 +221,19 @@ public class SourceInstallTests(SharedServer server)
     }
 
     [Fact]
+    public async Task An_entry_that_declares_BASE_DATA_is_installed_with_the_proxy_trust_line()
+    {
+        await using var rig = await StartAsync();
+        await SeedAsync(rig, Yml(oidc: false).Replace("      - MODE=${MODE}\n", "      - MODE=${MODE}\n      - BASE_DATA=/data\n"));
+        Runs(rig, Config(App));
+        var (id, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, AutoAddress: true, Variables: Inputs), true, default, true);
+        Assert.Null(error);
+        Assert.Equal("ok", (await rig.DoneAsync(id!)).Outcome);
+        var text = await rig.ScalarAsync($"select v.compose from stack_versions v join stacks s on s.id = v.stack_id where s.name = '{App}' and v.version = 1");
+        Assert.Contains("- BASE_PROXY_TRUSTED=caddy", text);
+    }
+
+    [Fact]
     public async Task A_secret_the_installer_made_is_no_finding_for_the_person_and_a_secret_typed_into_the_file_stays_one()
     {
         await using var rig = await StartAsync();

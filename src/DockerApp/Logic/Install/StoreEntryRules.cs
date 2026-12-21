@@ -188,6 +188,8 @@ public static partial class StoreEntryRules
             else if (!lines.Skip(child.Start).Take(child.End - child.Start).Any(l => l.Trim() == "external: true")) return null;
         }
         else lines.AddRange(["networks:", new string(' ', unit) + "proxy:", new string(' ', unit * 2) + "external: true"]);
-        return string.Join('\n', lines) + "\n";
+        var made = string.Join('\n', lines) + "\n";
+        // an entry that declares BASE_DATA on its ui service is a base app: it is told which proxy to believe (decision 198)
+        return InstallRules.ServiceHasEnv(made, uiService, "BASE_DATA") ? InstallRules.WithProxyTrusted(made, uiService) : made;
     }
 }

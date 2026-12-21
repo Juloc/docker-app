@@ -5,6 +5,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## Unreleased
 
 - A stack's page shows its main actions (Logs, Restart, Stop or Start, Update) with icon and name in the action pill; Down, Uninstall, Uninstall with data and Forget stand behind the "..." from the start, in red. Nothing is removed (decision 199).
+- An installed base app behind the proxy gets `BASE_PROXY_TRUSTED: caddy` in its Compose file (install, reinstall and take-over of a catalog app; install and reinstall of an entry of a source that declares `BASE_DATA`), unless the file already sets it; without it the app saw every visitor as the proxy, built http callback addresses and lost Secure cookies (decision 198).
 - "Back up now" shows the new run at once, and the page always shows how the run ended: the run's row is written before its job ends (now and then the page stayed at "running" until it was opened again).
 - The demo's made-up Docker (`dev/fake_docker.py`) says that it closes each connection, so the demo no longer answers "Docker did not answer" now and then (flow `machine-backup`).
 - The take-over, install, env and container pages use the base's table (the app's own DenseTable and its app.css rules are gone); where it differs the base's look is taken: a phone row has its columns in one line under the name, the env row actions are in the row menu.

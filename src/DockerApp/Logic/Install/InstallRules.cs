@@ -129,7 +129,8 @@ public static partial class InstallRules
         foreach (var (name, image) in entry.Images)
             if (images is not null && images.TryGetValue(name, out var print)) text = text.Replace("{{image:" + name + "}}", image + "@" + print);
         if (net is not null) foreach (var (word, value) in net) text = text.Replace(word, value);
-        return text;
+        // a catalog app is a base app; its service behind the proxy is told which proxy to believe (decision 198)
+        return JoinsProxy(text, entry.Service) ? WithProxyTrusted(text, entry.Service) : text;
     }
 
     [GeneratedRegex(@"^([ \t]+)image:[ \t]*[""']?\{\{image(:[a-z][a-z0-9-]{0,31})?\}\}[""']?[ \t]*(?=\r?$)", RegexOptions.Multiline)] private static partial Regex ImageLine();
