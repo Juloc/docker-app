@@ -1,5 +1,5 @@
 # A machine backup on the made-up machine ends good. It writes a backup set: run it only with dev/demo.sh --flows, never against a machine with real data.
-# The made-up machine is so fast that the page can already show the finished set when the "has started" message would be read, so the flow waits for the result, not the message.
+# The made-up machine is so fast that the page can already show the finished set when the "has started" message would be read, so the flow waits for the result, not the message. A page that shows the run while it goes reads itself again when it ends.
 open /backup
 press Back up now
 open /backup

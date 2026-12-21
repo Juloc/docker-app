@@ -50,12 +50,18 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
 
     private readonly SemaphoreSlim _one = new(1, 1);
     private Task? _running;
+    private volatile TaskCompletionSource _written = Done();
+
+    private static TaskCompletionSource Done() { var t = new TaskCompletionSource(); t.SetResult(); return t; }
 
     /// <summary>The name of the set the last start makes.</summary>
     public string? LastSet { get; private set; }
 
     /// <summary>A run is going now.</summary>
     public bool Busy => _one.CurrentCount == 0;
+
+    /// <summary>Ends when the run that was started last has its row and its job (or ended before it had them): from then on the page shows that run, not the one before it.</summary>
+    public Task Written => _written.Task;
 
     /// <summary>The task of the run that was started last (the tests wait for it).</summary>
     public Task Idle => _running ?? Task.CompletedTask;
@@ -108,10 +114,11 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         if (!_one.Wait(0)) { task = Task.FromResult(new RunOutcome("busy")); return false; }
         var now = time.GetUtcNow();
         LastSet = BackupRules.SetName(now, kind);
+        var written = _written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         task = Task.Run(async () =>
         {
             try { return await RunHeldAsync(kind, actor, now, lifetime.ApplicationStopping); }
-            finally { _one.Release(); }
+            finally { written.TrySetResult(); _one.Release(); }
         });
         _running = task;
         return true;
@@ -152,6 +159,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             retry = actor == Scheduled && kind == BackupRules.KindDaily && await store.LastStartSinceAsync(kind, now - BackupRules.CatchUp, CancellationToken.None) is not null;   // the clock tries again only inside the catch-up window of one due moment
             job = await runs.StartAsync(JobKind, "Machine backup " + set, Steps, set, null, CancellationToken.None);
             await store.InsertRunAsync(id, set, kind, now, job, CancellationToken.None);
+            _written.TrySetResult();
             var dir = copies.Dir ?? throw new StepFailed("dumps", "no_backup_dir");
             await store.EnsureDefaultTargetAsync(dir, ct);
             temps.Sweep();                                               // what a kill or a crash of an earlier version's run left (plain files) goes first; this run writes none
@@ -210,8 +218,8 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             foreach (var t in targets.Where(t => t.NasRow is not null))        // what the page says of the NAS: the code this run ended it with, or nothing
                 await store.SetTargetCodeAsync(t.NasRow!.Value, t.Failed ? t.Code ?? "failed" : null, CancellationToken.None);
             if (job != 0 && !ok) await runs.StepAsync(job, step, "failed", CancellationToken.None);
-            if (job != 0) await runs.EndAsync(job, ok ? "ok" : "mb_" + code, CancellationToken.None);
             await store.EndRunAsync(id, time.GetUtcNow(), ok ? "ok" : "failed", ok ? null : step, ok ? null : code, cx?.Bytes ?? 0, cx?.Files.Count ?? 0, targets.Count(t => !t.Failed), targets.Count(t => t.Failed), cx?.Skipped ?? [], cx?.Changed ?? [], CancellationToken.None);
+            if (job != 0) await runs.EndAsync(job, ok ? "ok" : "mb_" + code, CancellationToken.None);          // after the row: a page that follows the job reads itself again at this end, and must then find how the run ended
             if (!ok && code != "cancelled")
             {
                 await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);

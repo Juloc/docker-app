@@ -284,6 +284,23 @@ public class BackupTests
     }
 
     [Fact]
+    public async Task The_start_of_a_person_answers_when_the_run_has_its_row_and_the_row_ends_before_its_job()
+    {
+        await using var rig = await StartAsync();
+        var admin = await rig.Kit.AddPersonAsync("Test Admin", "admin");
+        // the database notes how the run's row stands at the moment its job ends: a page that follows the job reads itself again then
+        await rig.ScalarAsync("create table probe (state text)");
+        await rig.ScalarAsync("create function probe_end() returns trigger language plpgsql as $$ begin if new.state <> 'running' then insert into probe select state from backup_runs where job_run = new.id; end if; return new; end $$");
+        await rig.ScalarAsync("create trigger probe_end after update on job_runs for each row execute function probe_end()");
+        await rig.CallAsync<RunMachineBackup, None, BackupStarted>(admin.Token, default);
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from backup_runs where job_run is not null"));
+        await rig.Desk.Idle;
+        Assert.Equal("ok", await rig.ScalarAsync("select string_agg(distinct state, ',') from probe"));
+        var html = await (await rig.Kit.Client.SendAsync(rig.Kit.Get("/backup", admin.Token), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("Größe (verschlüsselt)", html);
+    }
+
+    [Fact]
     public async Task The_test_restore_checks_a_stack_with_throw_away_helpers_and_finds_a_changed_file()
     {
         await using var rig = await StartAsync();
