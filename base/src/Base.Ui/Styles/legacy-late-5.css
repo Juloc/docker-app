@@ -1,0 +1,74 @@
+
+
+/* ---------- decision 425: pages (UI-RULES A3 to A6, A9, B4, D1, D3 to D6): one title, the bell in the title's row, soft edges, one column of settings, a grid of cards ---------- */
+/* B4 on a phone: where the head carries the title (a page with the way back: settings areas and deep pages) the page does not write it again; its second line and its actions stay.
+   A top-level place keeps the app's name in the head and its own big title in the page. */
+@media (max-width: 899px) {
+  .shell-body:has(> .shell-head.has-back) .shell-main .page-head .page-title { display: none; }
+  .shell-body:has(> .shell-head.has-back) .shell-main .page-head:not(:has(.page-sub, .page-actions)) { display: none; }
+}
+/* the bell on a wide screen stands in the row of the page title, at its right end; the head takes no room of its own, and the title's row leaves it room */
+@media (min-width: 900px) {
+  .shell-body { position: relative; }
+/* on a wide screen the page has no bar: the side list carries the app, the head of the page the title (and the way back) */
+  /* a wide screen has no bar, but the bell stands at the top right of the page head, as on the phone (B7): the head is a slim row that holds only the bell */
+    .shell-head { display: flex; justify-content: flex-end; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; position: absolute; top: calc(var(--s5) + var(--s1)); right: var(--s6); min-height: 0; padding: 0; z-index: 20; }
+  .shell-main { padding-inline: var(--s6); padding-bottom: var(--s6); padding-top: var(--s5); }
+  .shell-main .page-head { min-height: var(--touch); padding-right: calc(var(--touch) + var(--s2)); }
+  .shell-main:not(:has(.page-head)) { padding-right: calc(var(--s6) + var(--touch)); }
+  /* the guided-setup banner stands above the page head, in the bell's row: it keeps the same room at its right as the head does */
+  .shell-main > .setup-banner { margin-right: calc(var(--touch) + var(--s2)); }
+}
+/* A6: a row that swipes sideways never ends in a hard cut: a soft edge, and room at the ends so the first and the last entry are clear of it */
+.shell-tabs.many .tabs-scroll { padding-inline: var(--s5); -webkit-mask-image: linear-gradient(90deg, transparent, black var(--s5), black calc(100% - var(--s5)), transparent); mask-image: linear-gradient(90deg, transparent, black var(--s5), black calc(100% - var(--s5)), transparent); }
+@media (max-width: 599px) {
+  :is(.swipe, .chips.swipe, .capsule.swipe) { padding-inline-end: var(--s5); --fade-r: var(--s5); }
+}
+/* A5, A9: one edge and three sizes inside a card: heading, label, field, hint and rows start at one left edge; the hint of a switch is as small as every hint; a notice is small text */
+.field-label { line-height: 1.45; margin-inline: 0; padding-inline: 0; }
+.field > label { font: 600 var(--text-xs)/1.4 var(--font); font-size: 12px; font-weight: 400; color: var(--text-2); line-height: 1.45; margin-inline: 0; padding-inline: 0; }
+.field-hint { padding-inline: 0; font-size: var(--text-xs); }
+/* D4: settings are one column, about 720 px wide, the cards stacked */
+.page.narrow { max-width: 720px; }
+/* D3: a card of a settings page that holds a form of its own has its buttons small, at the card's right end; the page's one save is the pill */
+.page.narrow .card .form-actions { justify-content: flex-end; }
+.page.narrow .card .form-actions.reverse { justify-content: flex-start; }
+.page.narrow .card .btn:not(.icon-only) { height: 36px; min-height: 36px; min-width: 0; padding-inline: var(--s3); }
+/* D1: cards in a row are as high as the row and filled; the grid has no holes (a card may be a whole row, or two rows high) */
+.page.columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); columns: auto; align-items: stretch; }
+.page.columns > * { break-inside: avoid; margin-bottom: 0; }
+@media (min-width: 1200px) {
+  .page.columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .page.columns > .wide { grid-column: 1 / -1; }
+  .page.columns > .tall { grid-row: span 2; }
+}
+/* the ring of a running app (decision 775): only written while something runs; an arc with progress, a slow turn without, none when idle */
+.avatar:has(> .act-ring) { position: relative; }
+/* ---------- the calm phone bar (the owner's decision of 2026-12-11) ----------
+ * Below 900 px the bar of BOTH frames shows the way back, ONE title (the brand only on a page without a title), the page's slot and a "⋮" whose popover holds the bell, the settings and the account.
+ * The page's own big heading and its sub text step aside (they stay for a screen reader); the actions of the page stay. A wide screen keeps the bar as it was: the "⋮" is not drawn there. */
+.head-more { flex: none; position: relative; }
+.act-ring { position: absolute; left: -4px; top: -4px; width: calc(100% + 8px); height: calc(100% + 8px); pointer-events: none; transform: rotate(-90deg); overflow: visible; }
+.head-more > .act-ring { left: 2px; top: 2px; width: calc(100% - 4px); height: calc(100% - 4px); }
+.shell.topbar .head-more > .act-ring { display: none; }
+.act-track { fill: none; stroke-width: 2.5; stroke: var(--accent); opacity: 0.22; }
+.act-arc { fill: none; stroke-width: 2.5; stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray 0.4s ease; }
+.act-spin { animation: act-turn 2.4s linear infinite; }
+@keyframes act-turn { to { transform: rotate(270deg); } }
+@media (prefers-reduced-motion: reduce) { .act-spin { animation: none; } .act-arc { transition: none; } }
+.act-list { display: block; }
+.act-row { display: flex; gap: var(--s3); justify-content: space-between; align-items: baseline; padding: var(--s1) var(--s3); font: 500 var(--text-s)/1.3 var(--font); }
+.act-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-pct { flex: none; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.head-dot { position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: var(--r-full); background: var(--danger); }
+.head-more-menu .menu-item .bell-count { margin-left: auto; }
+@media (max-width: 899px) {
+  .shell-head > :is(.head-bell, .top-gear, .person-button) { display: none; }
+  .shell-head:has(> .shell-title:not(:empty)) > .head-brand { display: none; }
+  .shell-head > .shell-title:not(:empty) { display: block; flex: 0 1 auto; min-width: min(40%, 10ch); }
+  .shell-head > .top-slot { flex: 1 1 0; }
+  .shell:has(.shell-head > .shell-title:not(:empty)) .shell-main .page-head :is(.page-title, .page-sub) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .shell:has(.shell-head > .shell-title:not(:empty)) .shell-main .page-head:not(:has(.page-actions)) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .shell:has(.shell-head > .shell-title:not(:empty)) .shell-main .page-head > .page-actions { margin-left: auto; }
+}
+@media (min-width: 900px) { .head-more, .head-more-menu { display: none; } }

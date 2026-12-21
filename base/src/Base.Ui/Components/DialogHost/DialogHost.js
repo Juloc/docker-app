@@ -1,13 +1,17 @@
 // The dialog over the page (decision 483, pattern P3): a link or button marked data-dialog (LinkButton.Dialog, MenuItem.Link(dialog: true), a selection form) opens the card of its address as a modal <dialog> over the
-// page the person is on. The address is fetched, only from this origin (DialogUrl.js), and only the card (dialog.sheet.as-page) is taken from the answer. The form of the card posts as it always did (by fetch, with the
+// page the person is on. The address is fetched, only from this origin (DialogUrl.js), and only the card (dialog.sheet.as-page) is taken from the answer, but the "Really?" card (decision 762: it holds form#really-form and stands after the page's own card) when the answer has one. The form of the card posts as it always did (by fetch, with the
 // session's token it carries); on success the page underneath loads again in place (or, when it is gone because the thing it showed was deleted, the person goes where the server's redirect says) and the toast of the redirect
-// shows there; a card that comes back (a mistake in a field) replaces the content of the dialog. Without this script the address is a page of the shell (PAGE-01). A card that is already a page (the address typed or reloaded)
+// shows there; a card that comes back (a mistake in a field, the next step) replaces the content of the dialog, and closing it after that loads the page again. Without this script the address is a page of the shell (PAGE-01). A card that is already a page (the address typed or reloaded)
 // posts the same way and replaces its history entry, so Back never returns to a form that was saved (A32). Focus goes into the dialog and back to what opened it.
 import { dialogUrl } from './DialogUrl.js';
 
 const ASK = { 'X-Base': '1', 'X-Base-Dialog': '1' };
 let host = null;
 let opener = null;
+// a post of the dialog over the page was answered with a card (a secret shown once, the next step, a mistake in a field): the post may have changed what the page shows, so closing the dialog
+// afterwards (the cross, Done, Cancel, Escape) loads the page under it again, or goes where the closing link points when that page is gone
+let posted = false;
+let leaveTo = null;
 
 const send = async (url, init) => {
   const r = await fetch(url, { credentials: 'same-origin', ...init, headers: { ...ASK, ...(init && init.headers) } });
@@ -15,7 +19,8 @@ const send = async (url, init) => {
   if (r.status === 204 && to) return { to };
   if (!(r.headers.get('content-type') || '').includes('text/html')) return {};
   const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
-  const card = doc.querySelector('dialog.sheet.as-page');
+  const cards = doc.querySelectorAll('dialog.sheet.as-page');
+  const card = doc.querySelector('dialog.sheet:has(form#really-form)') || cards[cards.length - 1];
   if (card) return { card };
   // a 4xx page without a card (a refusal, an expired form): its own words, not only "something went wrong" (2.0.1)
   const say = r.status >= 400 && r.status < 500 ? alertText(doc) : '';
@@ -69,7 +74,7 @@ const show = (card) => {
     host = document.createElement('dialog');
     host.addEventListener('click', inside);
     host.addEventListener('submit', post);
-    host.addEventListener('close', () => { const o = opener; opener = null; host.remove(); host = null; if (o && o.isConnected) o.focus({ preventScroll: true }); });
+    host.addEventListener('close', () => { const o = opener, again = posted, to = leaveTo; opener = null; posted = false; leaveTo = null; host.remove(); host = null; if (again) { done(to || location.href); return; } if (o && o.isConnected) o.focus({ preventScroll: true }); });
     document.body.append(host);
   }
   fill(host, card);
@@ -93,6 +98,7 @@ const open = async (from, href, init) => {
 };
 
 const done = async (to) => {
+  posted = false;
   const target = dialogUrl(to, location.href);
   close();
   let alive = false;
@@ -107,7 +113,7 @@ function inside(e) {
   if (a.hasAttribute('data-dialog')) { e.preventDefault(); open(null, a.href); return; }
   // only the way back closes: the cross of the head and a link to the same address (Cancel); another link of the foot (Calendar's "More options") is followed (decision 568)
   const cross = a.closest('dialog')?.querySelector('.sheet-head a[href]');
-  if (a.closest('.sheet-head, .sheet-foot') && dialogUrl(a.href, location.href) && (!cross || a === cross || a.href === cross.href)) { e.preventDefault(); close(); }
+  if (a.closest('.sheet-head, .sheet-foot') && dialogUrl(a.href, location.href) && (!cross || a === cross || a.href === cross.href)) { e.preventDefault(); leaveTo = a.href; close(); }
 }
 
 async function post(e) {
@@ -128,7 +134,7 @@ async function post(e) {
   try {
     // a button's formAction is the page's own address when it has no formaction attribute (HTML), so the form's action counts then (Calendar, 12 Dec)
     try { got = await send(dialogUrl(e.submitter && e.submitter.hasAttribute('formaction') ? e.submitter.formAction : form.action, location.href) || location.pathname, { method: 'POST', body: multipart ? data : new URLSearchParams(data) }); } catch { /* below */ }
-    if (got.card) { if (own === host) show(got.card); else fill(own, got.card); return; }
+    if (got.card) { if (own === host) { posted = true; show(got.card); } else fill(own, got.card); return; }
     if (got.say && own && own.open) { tell(own, got.say); return; }
     if (got.to) { if (own === host) await done(got.to); else { leaving = true; location.replace(dialogUrl(got.to, location.href) || '/'); } return; }
     leaving = true;
@@ -162,5 +168,4 @@ document.addEventListener('submit', (e) => {
 });
 
 // a dialog that is the page itself: the same post, and the saved form is replaced in the history
-const page = document.querySelector('dialog.sheet.as-page');
-if (page) page.addEventListener('submit', post);
+for (const page of document.querySelectorAll('dialog.sheet.as-page, dialog.sheet:has(form#really-form)')) page.addEventListener('submit', post);

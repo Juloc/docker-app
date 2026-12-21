@@ -611,8 +611,25 @@ class BDesk extends HTMLElement {
   }
 
   #close(win) {
+    const had = win.classList.contains('focus') || win.contains(document.activeElement);
     win.remove();
     this.#next();
+    if (had) this.#enter(this.#all.find((w) => w.classList.contains('focus')));
+  }
+
+  // the stops of the keyboard in a window: what can take the focus and is shown; an embedded frame is one stop
+  #stops(win) {
+    return [...win.querySelectorAll('a[href], button, input, select, textarea, summary, iframe, [tabindex]')]
+      .filter((el) => !el.disabled && !(el.localName === 'input' && el.type === 'hidden') && el.tabIndex >= 0 && !el.closest('[inert]') && el.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true }));
+  }
+
+  // keyboard focus into a window (its first stop), with no window left into the main area of the desk or the first item of the dock
+  #enter(win) {
+    const to = (win ? this.#stops(win)[0] : null) ?? (win ? win.querySelector('.d-wbar') : null)
+      ?? this.querySelector('.d-dock a.d-dk') ?? this.#work;
+    if (!to) return;
+    if (to.tabIndex < 0 && !to.hasAttribute('tabindex')) to.setAttribute('tabindex', '-1');
+    to.focus({ preventScroll: true });
   }
 
   #toggleMax(win) {
@@ -693,6 +710,19 @@ class BDesk extends HTMLElement {
 
   #key = (e) => {
     if (this.#switching) return;
+    // Tab goes round inside the active window: from its last stop to its first, Shift+Tab the other way
+    if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const inside = e.target.closest?.('.d-work > .d-win.focus');
+      if (inside) {
+        const stops = this.#stops(inside);
+        const from = stops.indexOf(e.target);
+        if (stops.length && ((!e.shiftKey && from === stops.length - 1) || (e.shiftKey && from === 0))) {
+          e.preventDefault();
+          stops[e.shiftKey ? stops.length - 1 : 0].focus();
+          return;
+        }
+      }
+    }
     const bar = e.target.closest?.('.d-wbar');
     const win = bar?.closest('.d-win');
     if (!win) return;

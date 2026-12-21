@@ -16,13 +16,13 @@ internal static partial class CatalogueExamples
         return new Card("catalog.kp.rows",
             new RowList(
                 ListRow.Of(Ic.Cpu, "", new Text("web-server"), new StartedText(true, now.AddDays(-3)) { Now = now }, "/base/catalog", false,
-                    extra: [new Meter(62, 100) { LabelText = "CPU", Mark = 80 }], tags: [new Badge("catalog.kp.state.running", "ok")]),
+                    extra: [new Meter(62, 100) { LabelText = "CPU", Mark = 80 }], tags: [Badge.Ok("catalog.kp.state.running")]),
                 ListRow.Of(Ic.Disk, "d", new Text("backups"), new LateText("catalog.kp.late"), "/base/catalog", true,
                     tags: [new StateChip("catalog.kp.state.pending")]),
                 ListRow.Of(Ic.Memory, "f", new Text("cache"), new Counted("catalog.kp.items", 3), null, false,
                     tags: [new CountdownTag(now.AddMinutes(12)) { Now = now }]),
-                new ListRow(new Lead(Ic.Check, "c"), new Text("report"), new StartedText(false, null), new Badge("catalog.badge.done", "ok")),
-                new ListRow(new Lead(Ic.Lock, ""), new Text("files.example.com"), new T("catalog.kp.cert.left"), new Badge("catalog.kp.state.soon", "wait"),
+                new ListRow(new Lead(Ic.Check, "c"), new Text("report"), new StartedText(false, null), Badge.Ok("catalog.badge.done")),
+                new ListRow(new Lead(Ic.Lock, ""), new Text("files.example.com"), new T("catalog.kp.cert.left"), Badge.Wait("catalog.kp.state.soon"),
                     new PostButton("/base/catalog", "catalog.kp.cert.renew") { Kind = ButtonKind.Quiet, IconName = Ic.Refresh }),
                 new AddRow("/base/catalog", "catalog.list.add")));
         // end
@@ -47,7 +47,7 @@ internal static partial class CatalogueExamples
         // show
         return new Card(null, new Facts(
             ("people.col.role", new Text("Member")),
-            ("people.col.state", new Badge("catalog.badge.done", "ok")),
+            ("people.col.state", Badge.Ok("catalog.badge.done")),
             ("people.col.last", new Text("Today, 09:12"))));
         // end
     }
@@ -72,7 +72,7 @@ internal static partial class CatalogueExamples
                 new TrioItem(new Text("212"), new Text("Calls")),
                 new TrioItem(new Text("31 %"), new Text("Quota"), "/base/catalog")))
         {
-            Mark = new Badge("catalog.hero.badge", "ok"),
+            Mark = Badge.Ok("catalog.hero.badge"),
             Foot = new Meter(31, 100) { Bare = true, LabelText = "Quota", Mark = 70 },
         };
         // end
@@ -137,8 +137,8 @@ internal static partial class CatalogueExamples
             new BackLink("/base/catalog"),
             new Breadcrumb("catalog.kp.crumbs", new Crumb("/base/catalog", "catalog.kp.crumb.home"), new Crumb("/base/catalog", "catalog.kp.crumb.lists"), new Crumb(null, "catalog.kp.crumb.entry")),
             new PageTitle("catalog.page.title", null, "catalog.page.sub"),
-            new TitleRow(new Avatar("Mia") { Size = AvatarSize.Head, Cat = 3 }, null, "Mia Example", new Text("Owner"), new Badge("catalog.badge.new", "wait")),
-            new BigHeader(Ic.Bot, "", new Text("Assistant"), new Text("Runs in the background"), new Badge("catalog.hero.badge", "ok"))).Class("stack");
+            new TitleRow(new Avatar("Mia") { Size = AvatarSize.Head, Cat = 3 }, null, "Mia Example", new Text("Owner"), Badge.Wait("catalog.badge.new")),
+            new BigHeader(Ic.Bot, "", new Text("Assistant"), new Text("Runs in the background"), Badge.Ok("catalog.hero.badge"))).Class("stack");
         // end
     }
 
@@ -150,7 +150,7 @@ internal static partial class CatalogueExamples
         return new El(Tag.Div,
             new FieldPair(new FormControl("day", "catalog.kp.date", state, ControlKind.Date), new FormControl("time", "catalog.kp.time", state)),
             new FormControl("secret", "catalog.kp.password", state, ControlKind.Password).Reveal().NoEcho(),
-            new Button("catalog.kp.wide") { Wide = true }).Class("stack");
+            new Button("catalog.kp.wide", ButtonKind.Primary) { Wide = true }).Class("stack");
         // end
     }
 
@@ -165,13 +165,13 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Messages", "State chip, countdown, late text and tint dot", "Small marks of a state: the chip of a step that is not final (a ring that turns, a check, a cross), the tag that counts down to a moment (calm, amber within the hour, red when passed), the red words of something late (no tag) and the dot in the colour of a calendar.", typeof(StateChip), typeof(CountdownTag), typeof(LateText), typeof(TintDot))]
+    [Example("Messages", "State chip, countdown, late text and tint dot", "Small marks of a state: the chip of a step that is not final (a ring that turns, a check, a cross, a quiet pause mark), the tag that counts down to a moment (calm, amber within the hour, red when passed), the red words of something late (no tag) and the dot in the colour of a calendar.", typeof(StateChip), typeof(CountdownTag), typeof(LateText), typeof(TintDot))]
     private static IComponent KitMarksExample()
     {
         // show
         var now = new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero);
         return new El(Tag.Div,
-            new El(Tag.Div, new StateChip("catalog.kp.state.asked"), new StateChip("catalog.kp.state.pending"), new StateChip("catalog.kp.state.done", "ok"), new StateChip("catalog.kp.state.failed", "fail")).Class("elrow"),
+            new El(Tag.Div, new StateChip("catalog.kp.state.asked"), new StateChip("catalog.kp.state.pending"), new StateChip("catalog.kp.state.done", "ok"), new StateChip("catalog.kp.state.failed", "fail"), StateChip.OfText("Paused", "paused")).Class("elrow"),
             new El(Tag.Div, new CountdownTag(now.AddHours(5)) { Now = now }, new CountdownTag(now.AddMinutes(12)) { Now = now }, new CountdownTag(now.AddMinutes(-20)) { Now = now }).Class("elrow"),
             new El(Tag.P, new LateText("catalog.kp.late")),
             new El(Tag.P, new TintDot(0), new Text(" "), new TintDot(3), new Text(" "), new TintDot(6), new Text(" "), new TintDot(8))).Class("stack");

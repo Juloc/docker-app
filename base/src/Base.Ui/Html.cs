@@ -51,6 +51,9 @@ public ref struct Html
     /// <summary>The id of the form being written (<see cref="Form.Id"/>), so a control knows whether the post that is answered was its own form's; null outside a form or in one without an id.</summary>
     internal string? FormId;
 
+    /// <summary>How many linked list rows this writer has written: each takes an id for its title from it (<see cref="ListRow"/>).</summary>
+    internal int RowSeq;
+
     /// <summary>The state of the form the page was answered again with (a failed post), so the first form of the page can show a problem that belongs to no field by itself.</summary>
     internal readonly FormState? Posted { get; }
 

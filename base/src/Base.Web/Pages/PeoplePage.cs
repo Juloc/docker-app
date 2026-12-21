@@ -14,7 +14,7 @@ internal sealed class PeoplePage(ListPeople list, AppRoles roles) : Page
 {
     private Page<PersonListed> _people = new([], null);
 
-    private static string StateKind(string state) => state switch { PersonState.Active => "ok", PersonState.Blocked => "danger", _ => "accent" };
+    private static BadgeKind StateKind(string state) => state switch { PersonState.Active => BadgeKind.Ok, PersonState.Blocked => BadgeKind.Danger, _ => BadgeKind.Wait };
 
     private Column<PersonListed>[] Columns => _columns ??=
     [

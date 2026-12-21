@@ -7,7 +7,7 @@ namespace Base.Ui;
 /// An app as the desktop knows it (<paramref name="Symbol"/>: the name of a symbol of the kit's icon set that is the app's themed icon, KIT-04; none or an unknown name draws the first letter of the name): its id, name, the address of its icon (a path of THIS server, KIT-04), where it opens (a path of this server or the address of a connected app) and words that find it. <paramref name="Frame"/> is set by the
 /// desktop, never by an app (nor <paramref name="Dock"/>: the app's manifest says <c>base_dock</c>, the host reads it, decision 475): the host holds the origin of this address in its list of programs a window may show (<see cref="DeskFrames"/>, SEC-02), so the script may open it in a window of the desk; everything else is a link.
 /// </summary>
-public sealed record AppEntry(string Id, string Name, string IconHref, string Href, string Keywords = "", bool Frame = false, string? Symbol = null, bool Dock = false);
+public sealed record AppEntry(string Id, string Name, string IconHref, string Href, string Keywords = "", bool Frame = false, string? Symbol = null, bool Dock = false, string? ImageHref = null);
 
 /// <summary>What the host's web layer gives the desk: the apps of a list with the symbol they lack (decision 468). It never waits for the network.</summary>
 public interface IAppSymbols
@@ -18,28 +18,46 @@ public interface IAppSymbols
 /// <summary>
 /// The icon of an app (KIT-04, the owner's decision of 11 December 2026): a themed icon, one symbol of the kit's icon set (or the first letter of the name when the app has none, or the name is not a symbol of the set) in the tint of the theme,
 /// in one shape. The shape is the variable <c>--ico-r</c> of the stylesheet (a rounded square on a desktop, a circle on a phone), the tint is <c>--ico-bg</c> and <c>--ico-fg</c> of the tokens, so no markup has two forms. There is no picture of an app
-/// in the desk: no foreign artwork, no <c>img</c>, so nothing of another origin can come in (SEC-02). The symbol is the sprite of this server, like every icon. The picture is decoration, the name stands next to it.
+/// in the desk by default: no foreign artwork. An app MAY give <c>ImageHref</c> (decision 824): a picture that THIS server stores and serves, which the host made with <c>IconImage</c> (re-encoded, 128 px square); it is drawn
+/// as an <c>img</c> of the icon's fixed size over the symbol or letter, which stays under it (the img has no background): it shows while the picture loads, when there is no picture or when the load fails (an empty alt draws nothing for a failed one; with script the img is also removed), so nothing of another origin can come in (SEC-02). The symbol is the sprite
+/// of this server, like every icon. The picture is decoration, the name stands next to it.
 /// </summary>
 public sealed class AppIcon : IComponent
 {
     private readonly string? _symbol;
     private readonly string _name;
+    private readonly string? _image;
 
-    /// <param name="href">The app's address of an icon of this server (kept for the desk's lists and the search; the desk itself draws no picture from it). A path of this server, else an exception.</param>
-    public AppIcon(string href, string name, string? symbol = null)
+    /// <summary>The side the host re-encodes a picture to (<c>IconImage.Side</c>); the <c>img</c> carries it as its width and height, the stylesheet draws it at the icon's size.</summary>
+    internal const string ImageSide = "128";
+
+    private static readonly Attr Loading = Attr.Of("loading"), Decoding = Attr.Of("decoding");
+
+    /// <param name="href">The app's address of an icon of this server (kept for the desk's lists and the search). A path of this server, else an exception.</param>
+    /// <param name="imageHref">A picture of this server (KIT-04, decision 824): a local path without "..", else an exception; null draws the symbol or letter.</param>
+    public AppIcon(string href, string name, string? symbol = null, string? imageHref = null)
     {
         _name = name;
+        if (imageHref is not null && !Base.Service.RequestChecks.IsOwnImagePath(imageHref)) throw new ArgumentException("An app's picture is a path of this server (KIT-04).", nameof(imageHref));
+        _image = imageHref;
         _symbol = symbol is not null && IconSprite.Has(symbol) ? symbol : null;
         if (!Base.Service.RequestChecks.IsLocalPath(href)) throw new ArgumentException("An app's icon is a path of this server (KIT-04).", nameof(href));
     }
 
-    public AppIcon(AppEntry app) : this(app.IconHref, app.Name, app.Symbol) { }
+    /// <summary>The icon of an entry: an <c>ImageHref</c> that is not a path of this server (decision 824) is dropped and the symbol or letter is drawn, so data from a store never makes the desk fail.</summary>
+    public AppIcon(AppEntry app) : this(app.IconHref, app.Name, app.Symbol, Base.Service.RequestChecks.IsOwnImagePath(app.ImageHref) ? app.ImageHref : null) { }
 
     public void Write(ref Html h)
     {
-        h.Open(Tag.Span); h.Class("ico"u8); h.Class("themed"u8); h.Set(Attr.AriaHidden, "true");
+        h.Open(Tag.Span); h.Class("ico"u8); h.Class("themed"u8); if (_image is not null) h.Class("has-img"u8); h.Set(Attr.AriaHidden, "true");
         if (_symbol is not null) Icon.Write(ref h, _symbol);
         else h.Text(Letter(_name));
+        if (_image is not null)
+        {
+            // over the symbol or letter, which stay under it as the fallback (an empty alt draws nothing when the load fails; kit.js also takes a failed one away)
+            h.Open(Tag.Img); h.Class("ico-img"u8); h.Set(Attr.Src, _image); h.Set(Attr.Alt, ""); h.Set(Attr.Width, ImageSide); h.Set(Attr.Height, ImageSide); h.Set(Loading, "lazy"); h.Set(Decoding, "async");
+            h.Close(Tag.Img);
+        }
         h.Close(Tag.Span);
     }
 

@@ -8,6 +8,10 @@
 const STEP_MS = 3000;
 const RETRY_MS = 2000;
 const WAIT_S = 25;
+import { reloadOnce } from './stream-plan.js';
+
+// the page reads itself again once per job at most (sessionStorage), so a job that stays "done" in what the server writes can never make a reload loop
+const again = (key) => { if (reloadOnce(sessionStorage, key)) location.reload(); };
 const first = new WeakSet(document.querySelectorAll('b-job'));     // the panels the page was written with
 
 class BJob extends HTMLElement {
@@ -22,7 +26,7 @@ class BJob extends HTMLElement {
   connectedCallback() {
     if (this.dataset.poll) { this.#steps(); return; }
     const state = () => this.querySelector('[data-job]')?.dataset.job;
-    if (state() === 'done' && !first.has(this)) { location.reload(); return; }
+    if (state() === 'done' && !first.has(this)) { again(location.pathname + ':' + (this.id || this.querySelector('[data-job]')?.id || 'job')); return; }
     if (state() !== 'running') return;
     this.#tick = setInterval(() => {
       const region = this.closest('b-region');
@@ -60,7 +64,7 @@ class BJob extends HTMLElement {
         u.searchParams.set('since', String(this.#seq));
         u.searchParams.set('wait', String(WAIT_S));
         const r = await fetch(u, { method: 'GET', credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
-        if (r.status === 404) { this.#done = true; if (polled) location.reload(); return; }          // the job is gone: the page says so (a part that never answered, as in the catalogue, is left alone)
+        if (r.status === 404) { this.#done = true; if (polled) again(poll); return; }          // the job is gone: the page says so (a part that never answered, as in the catalogue, is left alone)
         if (!r.ok) throw new Error('status ' + r.status);
         const j = await r.json();
         polled = true;
@@ -68,7 +72,7 @@ class BJob extends HTMLElement {
         const age = typeof j.now === 'string' ? Date.parse(j.now) : NaN;
         for (const e of Array.isArray(j.events) ? j.events : []) this.#apply(e, age);
         this.#paint();
-        if (this.#done) { this.#stop(); if (this.#seen) location.reload(); return; }
+        if (this.#done) { this.#stop(); if (this.#seen) again(poll); return; }
         if (!(Array.isArray(j.events) && j.events.length) && Date.now() - began < 1000) await sleep(RETRY_MS);   // an answer that does not wait must not make a tight loop
       } catch {
         if (!this.isConnected) return;

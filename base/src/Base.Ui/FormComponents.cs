@@ -34,7 +34,7 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
         // a form with an id says which form it is in its post, so a page of several forms knows which one was sent and the others keep their own values (FormState)
         if (!Get && Id is not null) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, FormState.FormField); h.Set(Attr.Value, Id); }
         // a failure that belongs to no field ("this name is taken") stands at the top of the form that was posted (else the first form of the page), in words (FORM-02), unless the page took it into its own hands (read Form.Problem)
-        if (!Get && h.Posted?.ClaimNotice(Id) is { } problem) new Notice("danger", new ProblemText(problem)).Write(ref h);
+        if (!Get && h.Posted?.ClaimNotice(Id) is { } problem) Notice.Danger(new ProblemText(problem)).Write(ref h);
         var outer = h.FormId;
         h.FormId = Get ? null : Id;
         foreach (var child in children) child.Write(ref h);
@@ -229,6 +229,7 @@ public sealed class FormControl : IComponent
         {
             if (_kind == ControlKind.Search) { h.Open(Tag.Div); h.Class("search"u8); Icon.Write(ref h, Ic.Search); }
             if (_reveal) { h.Use("kit.js"); h.Open(Tag.Div); h.Class("input-group"u8); h.Class("pw"u8); }
+            if (_kind == ControlKind.Date) DatePickerOpen(ref h);
             h.Open(Tag.Input); h.Class("input"u8); if (_class is not null) h.Class(_class);
             h.Set(Attr.Id, _id); h.Set(Attr.NameOf, _name);
             h.Set(Attr.Type, _kind switch { ControlKind.Password => "password", ControlKind.Number => "number", ControlKind.Date => "date", ControlKind.Month => "month", ControlKind.Time => "time", ControlKind.Search => "search", _ => "text" });
@@ -244,6 +245,7 @@ public sealed class FormControl : IComponent
                 foreach (var v in _suggestions) { h.Open(Tag.Option); h.Set(Attr.Value, v); h.Close(Tag.Option); }
                 h.Close(Tag.Datalist);
             }
+            if (_kind == ControlKind.Date) h.Close(Tag.BDate);
             if (_kind == ControlKind.Search) h.Close(Tag.Div);
             if (_reveal)
             {
@@ -255,6 +257,9 @@ public sealed class FormControl : IComponent
         }
         FieldFrame.End(ref h, _id, _hintKey, error, _hintWords);
     }
+
+    /// <summary>The date picker of the base (<c>b-date</c>, <c>DatePicker.js</c>): with script it shows the day in the page's language with a calendar and keeps the ISO value in this input; without script the native field works.</summary>
+    private void DatePickerOpen(ref Html h) => DateRange.OpenPicker(ref h, _placeholderKey ?? "datepicker.empty", false);
 
     private void Common(ref Html h, string? error, bool focus)
     {
@@ -331,7 +336,7 @@ public readonly record struct Choice(string Value, string TextKey, string? IconN
 /// </summary>
 public sealed class FormSelect(string name, string labelKey, FormState state, Choice[] choices, string start = "") : IComponent
 {
-    private static readonly Attr DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataSearch = Attr.Data("search"), DataSearchLabel = Attr.Data("search-label"), DataNothing = Attr.Data("nothing"), DataSub = Attr.Data("sub"), DataBadge = Attr.Data("badge");
+    private static readonly Attr DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataSearch = Attr.Data("search"), DataSearchLabel = Attr.Data("search-label"), DataNothing = Attr.Data("nothing"), DataSub = Attr.Data("sub"), DataBadge = Attr.Data("badge"), DataAny = Attr.Data("any"), DataChosen = Attr.Data("chosen"), DataPrefix = Attr.Data("prefix");
 
     private string? _hintKey;
     private (string Name, string Value)[]? _hintWords;
@@ -349,23 +354,41 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
     /// <summary>The same with a search field in the list, for a long list (more than about ten entries). Implies <see cref="Dropdown"/>.</summary>
     public bool Search { get; init; }
 
+    /// <summary>
+    /// Several choices from the list (a <c>select multiple</c>; with <see cref="Dropdown"/> the base's list shows a check box per entry and stays open, the field says "any", the chosen names or "n chosen"). The ticked values are
+    /// <see cref="Chosen"/>; the post carries one value per tick under the same name (<see cref="CheckList"/> reads them as well). Without script the browser's own list box works.
+    /// </summary>
+    public bool Multiple { get; init; }
+
+    /// <summary>For <see cref="Multiple"/>: the values that are chosen (the page reads them from its own address).</summary>
+    public IReadOnlyCollection<string>? Chosen { get; init; }
+
+    /// <summary>The id of the select, when one page writes two controls of the same name (the same filter in a bar and in a sheet); default <c>f-name</c>.</summary>
+    public string? Id { get; init; }
+
+    /// <summary>The label stands inside the field ("State: All") instead of above it: with script the dropdown writes the label before its value and the label element is only for a screen reader; without script the label stays above.</summary>
+    public bool LabelInside { get; init; }
+
     public void Write(ref Html h)
     {
-        var id = "f-" + name;
+        var id = Id ?? "f-" + name;
         var error = state.Error(name);
         var chosen = state.ValueIn(h.FormId, name, start);
         var scripted = Dropdown || Search;
         FieldFrame.Begin(ref h, error);
-        h.Open(Tag.Label); h.Set(Attr.For, id); h.T(labelKey); h.Close(Tag.Label);
+        h.Open(Tag.Label); if (LabelInside) h.Class("in-label"u8); h.Set(Attr.For, id); h.T(labelKey); h.Close(Tag.Label);
         if (scripted)
         {
             h.Use("c/Dropdown.js");
             h.Open(Tag.BDropdown); h.Class("dd"u8); h.Set(DataIcons, h.Icons.File);
+            if (LabelInside) h.AttrT(DataPrefix, labelKey);
             if (h.Icons.Filled) h.Set(DataPack, "filled");
             if (Search) h.Flag(DataSearch);
             h.AttrT(DataSearchLabel, "dropdown.search"); h.AttrT(DataNothing, "dropdown.nothing");
+            if (Multiple) { h.AttrT(DataAny, "dropdown.any"); h.AttrT(DataChosen, "dropdown.chosen"); }
         }
         h.Open(Tag.Select); h.Class("select"u8); h.Set(Attr.Id, id); h.Set(Attr.NameOf, name);
+        if (Multiple) h.Flag(Attr.Multiple);
         if (error is not null && state.ClaimFocus()) h.Flag(Attr.Autofocus);
         FieldFrame.Described(ref h, id, _hintKey, error);
         string? group = null;
@@ -377,7 +400,7 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
                 group = c.Group;
                 if (group is not null) { h.Open(Tag.Optgroup); h.Set(Attr.Label, group); }
             }
-            h.Open(Tag.Option); h.Set(Attr.Value, c.Value); if (c.Value == chosen) h.Flag(Attr.Selected);
+            h.Open(Tag.Option); h.Set(Attr.Value, c.Value); if (Multiple ? Chosen is not null && Chosen.Contains(c.Value) : c.Value == chosen) h.Flag(Attr.Selected);
             if (c.Sub is not null) h.Set(DataSub, c.Sub);
             if (c.Badge is not null) h.Set(DataBadge, c.Badge);
             if (c.Text is not null) h.Text(c.Text); else h.T(c.TextKey);
@@ -521,7 +544,17 @@ internal static class ButtonLook
 /// </summary>
 public sealed class Button(string labelKey, ButtonKind kind) : IComponent
 {
+    // the old call: Use Button.Primary(key) or Button.Tonal(key) (UI layer step 5). Not [Obsolete] yet, since the apps treat warnings as errors; it gets the attribute once they have moved
     public Button(string labelKey, bool primary = true) : this(labelKey, primary ? ButtonKind.Primary : ButtonKind.Tonal) { }
+
+    /// <summary>Made with a name: the accent look (the main action of a form).</summary>
+    public static Button Primary(string labelKey, string? icon = null) => new(labelKey, ButtonKind.Primary) { IconName = icon };
+    public static Button Tonal(string labelKey, string? icon = null) => new(labelKey, ButtonKind.Tonal) { IconName = icon };
+    public static Button Quiet(string labelKey, string? icon = null) => new(labelKey, ButtonKind.Quiet) { IconName = icon };
+    public static Button Danger(string labelKey, string? icon = null) => new(labelKey, ButtonKind.Danger) { IconName = icon };
+    public static Button QuietDanger(string labelKey, string? icon = null) => new(labelKey, ButtonKind.QuietDanger) { IconName = icon };
+    public static Button Outline(string labelKey, string? icon = null) => new(labelKey, ButtonKind.Outline) { IconName = icon };
+    public static Button Neutral(string labelKey, string? icon = null) => new(labelKey, ButtonKind.Neutral) { IconName = icon };
 
     /// <summary>The full-width button of the door (<c>wide</c>).</summary>
     public bool Wide { get; init; }
@@ -545,6 +578,9 @@ public sealed class Button(string labelKey, ButtonKind kind) : IComponent
     /// <summary>The button sends the form without the browser's check of the required fields (<c>formnovalidate</c>): a button that only asks the server to show the form again with another choice (the first start's choice of the way without script), not one that saves it.</summary>
     public bool NoValidate { get; init; }
 
+    /// <summary>The button cannot be pressed now (<c>disabled</c>): a move up on the first row. It fades like every disabled control.</summary>
+    public bool Disabled { get; init; }
+
     internal ButtonKind Kind => kind;
     internal string LabelKey => labelKey;
 
@@ -563,6 +599,7 @@ public sealed class Button(string labelKey, ButtonKind kind) : IComponent
         }
         if (Name is not null) { h.Set(Attr.NameOf, Name); h.Set(Attr.Value, Value ?? ""); }
         if (NoValidate) h.Flag(Attr.FormNoValidate);
+        if (Disabled) h.Flag(Attr.Disabled);
         ButtonLook.Content(ref h, labelKey, IconName, iconOnly);
         ButtonLook.Inside(ref h, labelKey, IconName, iconOnly, Words, slot);
         h.Close(Tag.Button);

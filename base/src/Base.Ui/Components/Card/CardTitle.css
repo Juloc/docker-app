@@ -1,0 +1,10 @@
+/* The title of a card (look 3D, owner 18 Dec): ONE rule everywhere. The heading stands ABOVE its card, indented to the text inside (the card's own horizontal padding), in sentence case at the size of .ct;
+   the markup keeps the title as the first child of the card, so nothing else changes. The item page writes its headings above their boxes itself (.item-box > .ct) and gets the same indent. */
+.card:has(> .ct:first-child) { position: relative; margin-top: var(--s5); }
+.card:has(> .ct:first-child) > .ct:first-child { position: absolute; inset: auto 0 100% 0; padding: var(--pad-card); padding-block: 0 var(--s1); }
+.card.flush:has(> .ct:first-child) > .ct:first-child { padding: var(--pad-card); padding-block: 0 var(--s1); }
+.item-box > .ct { display: block; padding: var(--pad-card); padding-block: var(--s2) 0; }
+/* a card with a title and an action at the right (HeadedCard): the whole head row stands above the card */
+.card:has(> .card-head:first-child) { position: relative; margin-top: var(--s6); }
+.card.flush:has(> .card-head:first-child) > .card-head:first-child { position: absolute; inset: auto 0 100% 0; align-items: flex-end; padding: var(--pad-card); padding-block: 0 var(--s1); }
+.card.pad:has(> .ct:first-child) { padding-top: var(--s3); }     /* the title above the card no longer gives the first line room inside it */

@@ -20,7 +20,7 @@ internal sealed class AiToolsPage(ReadFreedTools read, SaveSettings save, BaseAp
     private AiToolList _tools = new([]);
     private bool _on = true;
 
-    private static string StateKind(string state) => state switch { AiToolState.Free => "ok", AiToolState.DoAndTell => "accent", _ => "" };
+    private static BadgeKind StateKind(string state) => state switch { AiToolState.Free => BadgeKind.Ok, AiToolState.DoAndTell => BadgeKind.Wait, _ => BadgeKind.Neutral };
 
     /// <summary>
     /// The title of a tool: its text of the app (<c>aitool.&lt;tool&gt;.title</c>), or, when the app wrote none (a tool that only reads, or the undo of another: the start asks for texts only of the tools that change data), the name with its
@@ -57,7 +57,7 @@ internal sealed class AiToolsPage(ReadFreedTools read, SaveSettings save, BaseAp
         page.Add(AiTabs.Bar(options, AiToolsPage.Address));
         page.Add(new Card(null, new Form(Address,
             new FormSwitch("ai_tools", "aitools.switch", Form, _on, "aitools.switch_hint") { Words = [("app", options.Name)] },
-            new El(Tag.Div, new Button("common.save") { IconName = Ic.Check }).Class("form-actions"))));
+            new El(Tag.Div, Button.Primary("common.save", Ic.Check)).Class("form-actions"))));
         if (_tools.Tools.Count == 0) { page.Add(new Card(null, new EmptyState(Ic.Bolt, "aitools.empty")) { Flush = true }); return; }
         page.Add(new Card(null, new RowList([.. _tools.Tools.Select(t => (IComponent)new ToolRow(t))])) { Flush = true });
     }
@@ -67,7 +67,7 @@ internal sealed class AiToolsPage(ReadFreedTools read, SaveSettings save, BaseAp
     {
         public void Write(ref Html h)
         {
-            if (!t.CanBeFreed) { new FlatRow(null, new Lead(Ic.Lock, "d"), new Inline<string>(Title, t.Name), new Inline<string>(Text, t.Name), new Badge("aitools.state.always", "danger")).Write(ref h); return; }
+            if (!t.CanBeFreed) { new FlatRow(null, new Lead(Ic.Lock, "d"), new Inline<string>(Title, t.Name), new Inline<string>(Text, t.Name), Badge.Danger("aitools.state.always")).Write(ref h); return; }
             // the whole row is the link to the choice (a tool name has underscores, which the key of a row does not take); the tag stays at the right, then the chevron
             new FlatRow(AiToolsPage.Address + "/" + Uri.EscapeDataString(t.Name), new Lead(Ic.Bolt), new Inline<string>(Title, t.Name), new Inline<string>(Text, t.Name), new Badge("aitools.state." + t.State, StateKind(t.State))).Write(ref h);
         }
@@ -116,7 +116,7 @@ internal sealed class AiToolPage(ReadFreedTools read, FreeTool free, UnfreeTool 
         if (t is { HasUndo: true }) body.Add(new Muted("aitools.undo_hint"));
         IComponent[] stacked = [new El(Tag.Div, [.. body]).Class("stack")];
         page.Title("aitools.title").AddDialog(new DialogCard("aitools.change_title", AiToolsPage.Address, stacked, [],
-            [new LinkButton(AiToolsPage.Address, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("aitools.save") { FormId = id, IconName = Ic.Check }]));
+            [new LinkButton(AiToolsPage.Address, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("aitools.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]));
     }
 
     /// <summary>What the person is about to change, as the reference shows what an AI asks for: the words of the tool, and the facts to check in a values box (the tool, how it is now, whether it can be undone).</summary>
@@ -172,8 +172,8 @@ internal sealed class AiActivityPage(ReadToolActivity read, ReadToolUndo readUnd
     /// <summary>The result as a tag. A code the page has no words for (a refusal of the service itself) reads "Did not work", never the code.</summary>
     private static void Result(ref Html h, ToolActivityRow r)
     {
-        if (r.Undone) { Badge.Write(ref h, "aiact.undone", "wait"); return; }
-        if (r.NoUndo) { Badge.Write(ref h, "aiact.no_undo", "no"); return; }          // sent, not to be taken back: a note instead of the Undo button (decision 556)
+        if (r.Undone) { Badge.Write(ref h, "aiact.undone", BadgeKind.Wait); return; }
+        if (r.NoUndo) { Badge.Write(ref h, "aiact.no_undo", BadgeKind.No); return; }          // sent, not to be taken back: a note instead of the Undo button (decision 556)
         h.Gap(); h.Open(Tag.Span); h.Class("badge"u8); h.Class(Badge.ClassOf(ResultKind(r.Result)));
         if (!h.TryT("aiact.result." + r.Result)) h.T("aiact.result.other");
         h.Close(Tag.Span);
@@ -262,9 +262,9 @@ internal sealed class AiActivityPage(ReadToolActivity read, ReadToolUndo readUnd
             var state = new Inline<AiChangeRow>(static (ref Html w, AiChangeRow row) =>
             {
                 if (row.ArchiveId is null) return;
-                if (!row.ArchiveKept) Badge.Write(ref w, "aiact.gone", "wait");
-                else if (row.RestoredAt is not null) Badge.Write(ref w, "aiact.restored", "wait");
-                else Badge.Write(ref w, "aiact.restorable", "accent");
+                if (!row.ArchiveKept) Badge.Write(ref w, "aiact.gone", BadgeKind.Wait);
+                else if (row.RestoredAt is not null) Badge.Write(ref w, "aiact.restored", BadgeKind.Wait);
+                else Badge.Write(ref w, "aiact.restorable", BadgeKind.Wait);
             }, r);
             new FlatRow(AiChangePage.AddressOf(r.Id), new Lead(IconOf(r.Kind), r.Kind == "delete" ? "d" : null), title, sub, state).Write(ref h);
         }

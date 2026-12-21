@@ -42,7 +42,7 @@ public sealed class Attr
 
     public static readonly Attr Id = Of("id"), Rel = Of("rel"), Type = Of("type"), Lang = Of("lang"), Charset = Of("charset"), NameOf = Of("name"),
         Content = Of("content"), Role = Of("role"), Title = Of("title"), Alt = Of("alt"), Scope = Of("scope"), Value = Of("value"), Label = Of("label"), Method = Of("method"),
-        DataLabel = Data("label"), AriaLabel = Of("aria-label"), AriaCurrent = Of("aria-current"),
+        DataLabel = Data("label"), AriaLabel = Of("aria-label"), AriaCurrent = Of("aria-current"), AriaDisabled = Of("aria-disabled"),
         For = Of("for"), Maxlength = Of("maxlength"), Rows = Of("rows"), AriaDescribedBy = Of("aria-describedby"), AriaInvalid = Of("aria-invalid"), Href = UrlOf("href"), Src = UrlOf("src"), Action = UrlOf("action"), FormAction = UrlOf("formaction"), Target = Of("target"), As = Of("as"), Crossorigin = Of("crossorigin"), Sizes = Of("sizes");
 
     // the attributes of a form control that help the browser and the keyboard of a phone (the door's fields)
@@ -59,5 +59,5 @@ public sealed class Attr
         AriaLabelledBy = Of("aria-labelledby"), AriaChecked = Of("aria-checked"), AriaHasPopup = Of("aria-haspopup"), AriaPressed = Of("aria-pressed"), Pattern = Of("pattern"), Download = Of("download"),
         DataField = Data("field"), DataNav = Data("nav"), DataDialog = Data("dialog"), DataSelectForm = Data("select-form"), DataScheme = Data("scheme"), DataRadius = Data("radius"), DataDensity = Data("density"), DataElevation = Data("elevation"), DataFont = Data("font"), DataCards = Data("cards"), DataLists = Data("lists");
 
-    public static readonly Attr Disabled = Of("disabled"), Checked = Of("checked"), Required = Of("required"), Autofocus = Of("autofocus"), FormNoValidate = Of("formnovalidate");
+    public static readonly Attr Disabled = Of("disabled"), Checked = Of("checked"), Multiple = Of("multiple"), Required = Of("required"), Autofocus = Of("autofocus"), FormNoValidate = Of("formnovalidate");
 }

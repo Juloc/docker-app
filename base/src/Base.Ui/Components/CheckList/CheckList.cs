@@ -29,10 +29,13 @@ public sealed class CheckList(string name, string labelKey, FormState state, Che
         return ticked.Count == form.GetAll(name).Distinct().Count();
     }
 
+    /// <summary>The id of the group, when one page writes two lists of the same name (the same filter in a bar and in a sheet); default <c>f-name</c>.</summary>
+    public string? Id { get; init; }
+
     public void Write(ref Html h)
     {
         var error = state.Error(name);
-        var id = "f-" + name;
+        var id = Id ?? "f-" + name;
         FieldFrame.Begin(ref h, error);
         h.Open(Tag.Span); h.Class("field-label"u8); h.T(labelKey); h.Close(Tag.Span);
         h.Open(Tag.Div); h.Set(Attr.Id, id); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);

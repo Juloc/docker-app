@@ -37,7 +37,7 @@ internal sealed class PasskeyLostPage(SignInLost lost, DoorBrand brand) : Page
             new Muted("auth.lost_line"),
             new FormControl("user", "auth.user", Form, maxLength: 100).LabelHidden().Hints("username").Raw().Required().Autofocus(),
             new FormControl("code", "auth.recovery_code", Form, maxLength: 40).LabelHidden("auth.recovery_placeholder").InputClass("code").Hints("one-time-code").Raw().Required().NoEcho(),
-            new Button("auth.sign_in") { Wide = true },
+            new Button("auth.sign_in", ButtonKind.Primary) { Wide = true },
             new El(Tag.Div, new QuietLink("/sign-in", "auth.start_again")).Class("auth-aside"),
         };
         var card = new AuthCard(brand.Mark, "auth.lost_title", new LocalizedText(brand.Line), Form.Problem, 0, 0, new Form(Path, [.. fields]) { Layout = "auth-form" });

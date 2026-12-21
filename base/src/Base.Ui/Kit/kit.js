@@ -79,3 +79,10 @@ document.addEventListener('click', async (e) => {
   button.setAttribute('data-done', '');
   setTimeout(() => button.removeAttribute('data-done'), 2500);
 });
+
+// A picture of an app icon (KIT-04, decision 824) that does not load is taken away, so the symbol or the letter under it (the icon's fallback) shows alone. The error event does not bubble, so one listener
+// on the document catches it in the capture phase. Without this script an empty alt already draws nothing for a failed picture; this only makes it certain.
+document.addEventListener('error', (e) => {
+  const t = e.target;
+  if (t instanceof HTMLImageElement && t.classList.contains('ico-img')) t.remove();
+}, true);

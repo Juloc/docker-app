@@ -30,7 +30,7 @@ internal sealed class PasskeysCard(IReadOnlyList<PasskeyRow> passkeys, bool avai
         if (passkeys.Count > 0)
             body.Add(new RowList(passkeys.Select(p => (IComponent)new ListRow(new Lead(Ic.Key), new Text(p.Name), new Sub(p),
                 new LinkButton($"/account/passkeys/{p.Id}/rename", "passkey.rename", ButtonKind.Quiet),
-                new LinkButton($"/account/passkeys/{p.Id}/remove", "passkey.remove", ButtonKind.QuietDanger))) ) { Variant = ListVariant.Dense });
+                new Menu("file.actions", MenuItem.Link("passkey.remove", $"/account/passkeys/{p.Id}/remove", danger: true)))) ) { Variant = ListVariant.Dense });
         else body.Add(new Muted("passkey.none"));
 
         if (!available) body.Add(new Muted(installationPage ? "passkey.no_address" : "passkey.no_address_plain"));
@@ -69,7 +69,7 @@ internal sealed class PasskeyRenamePage(ReadPasskey read, RenamePasskey rename) 
         var path = $"/account/passkeys/{_passkey?.Id}/rename";
         page.Title("passkey.rename_title").AddDialog(new DialogCard("passkey.rename_title", "/account",
             [new ProblemNotice(Form.Problem), new Form(path, new FormControl("name", "passkey.name", Form, ControlKind.Text, PasskeyRules.NameMax, _passkey?.Name ?? "").Required().Autofocus()) { Id = id }],
-            [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save") { FormId = id, IconName = Ic.Check }], size: 's'));
+            [], [new LinkButton("/account", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]));
     }
 }
 

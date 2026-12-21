@@ -13,6 +13,12 @@ public static class OutsidePaths
 
     /// <summary>The address the person's browser comes back to, which an administrator also enters at the provider as the redirect address of the client.</summary>
     public static string Callback(string provider) => $"/outside/{provider}/callback";
+
+    /// <summary>The guide page of an administrator for a provider that has one (<see cref="OutsideProvider.HasGuide"/>), under the page of the clients: a page of the settings, not a door.</summary>
+    public static string Guide(string provider) => $"/settings/outside/{provider}/setup";
+
+    /// <summary>Where the guide's drop posts the provider's client file.</summary>
+    public static string ClientUpload(string provider) => $"/settings/outside/{provider}/client";
 }
 
 /// <summary>
@@ -47,6 +53,15 @@ public sealed partial record OutsideProvider(string Name, string AuthorizeUrl, s
     /// cannot be checked otherwise). Required.
     /// </summary>
     public Func<OutsideAccountRequest, CancellationToken, Task<OutsideIdentity?>>? ReadAccount { get; init; }
+
+    /// <summary>
+    /// The APIs the guide page tells the administrator to turn on in the provider's console (their host names, <c>tasks.googleapis.com</c>), one link each. <see cref="OutsideProviders.Google"/> fills it from the scopes; an app that asks for scopes
+    /// the base does not know names the APIs itself.
+    /// </summary>
+    public IReadOnlyList<string> GuideApis { get; init; } = [];
+
+    /// <summary>Whether the base has a step-by-step guide for this provider (<see cref="OutsidePaths.Guide"/>): today Google only.</summary>
+    public bool HasGuide => Name == OutsideProviders.GoogleName;
 
     public string ConnectPath => OutsidePaths.Connect(Name);
     public string CallbackPath => OutsidePaths.Callback(Name);
@@ -102,13 +117,25 @@ public static class OutsideProviders
     /// (<c>access_type=offline</c>), shows the consent every time and lets the person choose the account (<c>prompt=consent select_account</c>), and does not widen the grant by what the person gave this client before
     /// (<c>include_granted_scopes=false</c>), so the scopes that come back are the ones asked for.
     /// </summary>
-    public static OutsideProvider Google(IEnumerable<string> scopes, string returnPath, Func<OutsideAccountRequest, CancellationToken, Task<OutsideIdentity?>> readAccount, string permission = Permissions.Session) =>
-        new(GoogleName, "https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token", "https://oauth2.googleapis.com/revoke", [.. scopes], returnPath)
+    public static OutsideProvider Google(IEnumerable<string> scopes, string returnPath, Func<OutsideAccountRequest, CancellationToken, Task<OutsideIdentity?>> readAccount, string permission = Permissions.Session, IEnumerable<string>? guideApis = null)
+    {
+        var asked = scopes.ToArray();
+        return new(GoogleName, "https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token", "https://oauth2.googleapis.com/revoke", asked, returnPath)
         {
+            GuideApis = guideApis is null ? GoogleApis(asked) : [.. guideApis],
             AuthorizeParams = new Dictionary<string, string> { ["access_type"] = "offline", ["prompt"] = "consent select_account", ["include_granted_scopes"] = "false" },
             ReadAccount = readAccount,
             Permission = permission,
         };
+    }
+
+    private const string GoogleScopePrefix = "https://www.googleapis.com/auth/";
+
+    /// <summary>The APIs of the Google scopes the base knows (<c>…/auth/tasks*</c> is <c>tasks.googleapis.com</c>, <c>…/auth/calendar*</c> is <c>calendar-json.googleapis.com</c>); a scope it does not know adds nothing.</summary>
+    internal static IReadOnlyList<string> GoogleApis(IEnumerable<string> scopes) =>
+        [.. scopes.Where(s => s.StartsWith(GoogleScopePrefix, StringComparison.Ordinal)).Select(s => s[GoogleScopePrefix.Length..])
+            .Select(name => name.StartsWith("tasks", StringComparison.Ordinal) ? "tasks.googleapis.com" : name.StartsWith("calendar", StringComparison.Ordinal) ? "calendar-json.googleapis.com" : null)
+            .OfType<string>().Distinct()];
 }
 
 /// <summary>What an app says about outside accounts (<see cref="BaseAppOptions.Outside"/>): its providers. Without a provider nothing is mapped (no door, no worker).</summary>

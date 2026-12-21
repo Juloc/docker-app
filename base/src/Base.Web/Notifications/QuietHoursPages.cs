@@ -36,10 +36,10 @@ public sealed class QuietHoursCard(FormState state, QuietHoursView view, string 
                 new FormControl(QuietHours.ToKey, "quiet.to", state, ControlKind.Text, 5, QuietHours.Clock(s.To)).Clock()),
             new El(Tag.P, view.ZoneName is { } zone ? (IComponent)new Say("quiet.zone", ("zone", zone.Replace('_', ' '))) : new T("quiet.zone_unknown")).Class("field-hint"),
             new WeekdayChips(QuietHours.DaysKey, "quiet.days_group", days) { State = state, FieldLabelKey = "quiet.days", Plain = true },
-            new Notice("info", new T("quiet.urgent")) { IconName = Ic.Shield },
+            new Notice(NoticeKind.Info, new T("quiet.urgent")) { IconName = Ic.Shield },
         };
-        if (view.Waiting > 0 && view.WaitingUntil is { } until) body.Add(new Notice("warn", new Say(WaitingKey(view.Waiting), ("n", view.Waiting.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("time", until))) { IconName = Ic.Clock });
-        body.Add(new El(Tag.Div, new Button("common.save")).Class("form-actions"));
+        if (view.Waiting > 0 && view.WaitingUntil is { } until) body.Add(new Notice(NoticeKind.Warn, new Say(WaitingKey(view.Waiting), ("n", view.Waiting.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("time", until))) { IconName = Ic.Clock });
+        body.Add(new El(Tag.Div, Button.Primary("common.save")).Class("form-actions"));
         new Card("quiet.title", new Form(Action, [.. body])).Write(ref h);
     }
 }

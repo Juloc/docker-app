@@ -1,0 +1,23 @@
+/* Card: every rule whose subject is the card (.card as the rightmost compound selector) and its head (.card-head), in the order they had in legacy.css, with their at-rule contexts.
+   Not in a @layer yet: a layered rule loses to every unlayered rule of legacy.css and the look would change; the layers come when legacy.css is empty (docs/PLAN-UI-LAYER.md, section 2).
+   The two definitions of `.card.flush` are folded (the later value wins).
+   Stays in Styles/legacy.css on purpose:
+   - the base rules `.card { ... }` (the frosted fill, its padding with the 900 px step and the one with --pad-card, the transition) and the list `.card, .panel, .empty, .timeline-card, .day { border: 0; box-shadow }`: `.delrow`
+     (same weight, later in the sheet) must keep winning over the card's base, so they keep their place before it.
+   - the lists that name the card among others: the user-select list, `.card, .panel, .empty, .timeline-card, .day { border: 0; box-shadow }` (it gives the card its flat edge and shadow), the forced-colors border list, the no-blur lists
+     `:is(.card, .delrow, .resbox, .block, .side)`.
+   - the density rules `:root[data-density="normal"|"compact"] .card.pad`: they have the same weight as the open variant's `padding-inline: 0` (`:root .card.v-open:is(...)`, the variants of cards and lists at the end of legacy.css, VariantTests)
+     and must stay before it; the variants themselves (`.card.v-flat|v-open|v-fill` and the page defaults `:root[data-cards=...] .card:not(...)`) stay with the list variants in legacy.css.
+   - rules whose subject is something inside a card: `.card .list`, `.card .empty`, `.card .grp-rows`, `.card.hero2 > .meter-row`, `.card.pad > :is(p, form, .muted):first-child`, `.page.narrow .card .form-actions`, `.page.narrow .card .btn`, `.card-head > .ct`.
+   - `.card .notice` is in Notice.css. */
+/* ---------- card ---------- */
+.card-head { -webkit-user-select: none; user-select: none; display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s2); }
+.card.flush > :is(.card-head, .ct) { padding: var(--s3) var(--s4) 0; }     /* a flush card's title keeps its room from the round edge (JulOS) */
+@media (min-width: 900px) { .card.flush > :is(.card-head, .ct) { padding: var(--s4) var(--s5) 0; } }
+.card.pad { padding: 12px 18px 14px; }
+.card.flush { padding: 0; overflow: hidden; }
+.card.hero2 { padding: 16px 18px 14px; }
+.els .el > .card, .els .el > .stack > .card { margin: 0; }
+.card.stack { gap: 0; }
+.card.flush:has(> .list) { padding: 8px 18px var(--s2); overflow: visible; }
+.card.flush:has(> .list) > .card-head { padding: 0; }

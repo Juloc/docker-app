@@ -1,0 +1,24 @@
+/* NumberBox, NumberStrip and PanelRow: only what the number boxes got later (a tag, a second line, a chosen box, many tiles) and the row of weighted panels.
+   The rules of the 1 to 4 boxes (.trio, .n1 .n2 .n4, .number-change) stay in Styles/legacy.css and are not changed here. */
+.trio > * > .number-tag { margin-bottom: var(--s1, 4px); }
+.trio > * > .number-sub { color: var(--text-2); font-size: var(--text-xs); }
+.trio > .selected { background: var(--accent-soft); outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--r-l); }
+/* many boxes: tiles of equal height, as many in a row as fit; two columns on a phone */
+.trio.many { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--s2); }
+.trio.many > * { padding: var(--s2) var(--s3); border-radius: var(--r-l); background: var(--secondary-soft); }
+.trio.many > .selected { outline-offset: -2px; }
+@media (max-width: 479px) { .trio.many { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* a row of panels with weights: side by side and equal in height on a wide screen, stacked on a phone */
+.panel-row { display: flex; flex-direction: column; gap: var(--s4); }
+.panel-row-item { display: flex; flex-direction: column; min-width: 0; }
+.panel-row-item > * { flex: 1 1 auto; }
+@media (min-width: 720px) {
+  .panel-row { flex-direction: row; align-items: stretch; }
+  .panel-row-item { flex-basis: 0; }
+  .panel-row-item.w1 { flex-grow: 1; }
+  .panel-row-item.w2 { flex-grow: 2; }
+  .panel-row-item.w3 { flex-grow: 3; }
+  .panel-row-item.w4 { flex-grow: 4; }
+  .panel-row-item.w5 { flex-grow: 5; }
+  .panel-row-item.w6 { flex-grow: 6; }
+}

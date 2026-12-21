@@ -167,6 +167,9 @@ public sealed class PageContext
         return _request.Query.TryGetValue(name, out var v) ? v.ToString() : null;
     }
 
+    /// <summary>Every value of a name that the query repeats (<c>?created=week&amp;created=month</c>), in the order given; empty when there is none. A caller checks each against what it offers.</summary>
+    public string[] QueryAll(string name) => _request.Query.TryGetValue(name, out var v) ? [.. v.OfType<string>()] : [];
+
     /// <summary>A value of the query that was given exactly once; null when it is missing or given more than once (nobody may hide a second value behind the first).</summary>
     public string? QueryOnce(string name)
     {
@@ -289,6 +292,9 @@ public sealed class PageBody
     internal bool IsDialog { get; private set; }
     internal bool NoHead { get; private set; }
 
+    /// <summary>The page drew itself no head with <see cref="WithoutHead"/> (it writes its own heading, or an unseen one): the shell bar then shows no title either, so nothing stands twice.</summary>
+    internal bool NoBarTitle { get; private set; }
+
     /// <summary>The place this page says it belongs to (<see cref="Place"/>); null when it says none.</summary>
     internal string? NamedPlace { get; private set; }
 
@@ -352,6 +358,30 @@ public sealed class PageBody
         IsBare = true;
         return this;
     }
+
+    /// <summary>
+    /// The page is its parts alone like <see cref="Bare"/>, and its own origin may frame it (<c>frame-ancestors 'self'</c>, nobody else; SEC-02): the isolated preview of the catalogue. <paramref name="scheme"/> is <c>light</c> or <c>dark</c> and
+    /// sets <c>data-scheme</c> on the root element of this answer only (anything else is dropped, nothing is stored).
+    /// </summary>
+    public PageBody Alone(string? scheme)
+    {
+        IsBare = true;
+        FramedBySelf = true;
+        Scheme = scheme is "light" or "dark" ? scheme : null;
+        return this;
+    }
+
+    internal bool FramedBySelf { get; private set; }
+    internal string? Scheme { get; private set; }
+
+    /// <summary>The page shows frames of its own origin (<c>frame-src 'self'</c> in its policy, nothing else is added): the catalogue's single view, which frames its bare answer.</summary>
+    public PageBody FramesSelf()
+    {
+        FramesOwn = true;
+        return this;
+    }
+
+    internal bool FramesOwn { get; private set; }
 
     /// <summary>The frame of the door: the page is one card in the middle of an empty page (<c>main.auth</c>), as sign-in and setup have always looked.</summary>
     internal bool IsDoor { get; private set; }
@@ -442,6 +472,7 @@ public sealed class PageBody
         IsDialog = true;
         NoHead = true;
         if (dialog is ConfirmDialog confirmDialog) BackHref ??= confirmDialog.CancelHref;
+        else if (dialog is IClosesTo closes) BackHref ??= closes.CloseHref;      // a FormDialog: the way back is where its cross leads
         Children.Add(dialog);
         return this;
     }
@@ -460,6 +491,7 @@ public sealed class PageBody
     public PageBody WithoutHead()
     {
         NoHead = true;
+        NoBarTitle = true;
         return this;
     }
 

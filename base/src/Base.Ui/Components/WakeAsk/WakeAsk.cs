@@ -138,7 +138,7 @@ public sealed class WakeAsk : IComponent
         foreach (var code in ErrorCodes.Append("")) 
         {
             h.Open(Tag.Div); h.Set(DataErr, code); h.Flag(Attr.Hidden);
-            new Notice("danger", new ErrorText(code)).Write(ref h);
+            Notice.Danger(new ErrorText(code)).Write(ref h);
             h.Close(Tag.Div);
         }
         new NoScriptRefresh(5).Write(ref h);        // without script: the page asks again by itself, and the link does it now

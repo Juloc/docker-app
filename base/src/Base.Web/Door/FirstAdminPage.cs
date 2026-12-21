@@ -82,7 +82,7 @@ internal abstract class FirstAdminPage(DoorBrand brand, TimeProvider clock) : Pa
                     new FormControl("code", CodeKey, Form, maxLength: 64).LabelHidden(CodePlaceholderKey).Hints("off").Raw("characters").Required().Autofocus(),
                     new FormControl("user", "auth.user", Form, maxLength: 100).LabelHidden("setup.user_placeholder").Hints("username").Raw().Required(),
                     new FormControl("password", "auth.password", Form, ControlKind.Password).LabelHidden("setup.password_placeholder").Hints("new-password").Reveal().Required().NoEcho(),
-                    new Button("setup.next") { Wide = true }) { Layout = "auth-form" }));
+                    new Button("setup.next", ButtonKind.Primary) { Wide = true }) { Layout = "auth-form" }));
             return;
         }
 
@@ -103,7 +103,7 @@ internal abstract class FirstAdminPage(DoorBrand brand, TimeProvider clock) : Pa
         parts.Add(new FormControl("totp", "setup.totp_code", Form).LabelHidden().Code().Required().NoEcho().Autofocus());
         if (_started is not null || !saved) parts.Add(new SavedBox(Form.Error("saved") is not null));
         else parts.Add(new HiddenField("saved", "1"));
-        parts.Add(new El(Tag.Div, new LinkButton(Address, "common.back") { IconName = Ic.Left }, new Button("setup.finish") { IconName = Ic.Check }).Class("form-actions"));
+        parts.Add(new El(Tag.Div, new LinkButton(Address, "common.back") { IconName = Ic.Left }, Button.Primary("setup.finish", Ic.Check)).Class("form-actions"));
 
         page.Add(new AuthCard(brand.Mark, "setup.totp_title", new T("setup.totp_intro"), Form.Problem, 2, 2, new Form(Address, [.. parts]) { Layout = "auth-form" }));
     }

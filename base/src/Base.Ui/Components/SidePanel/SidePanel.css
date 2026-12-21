@@ -1,0 +1,25 @@
+
+
+
+/* ---------- SidePanel.css ---------- */
+/* The side panel as a page (SidePanel.cs, SidePanel.js): the panel itself is the 0.x look (base.css .side-panel: a full sheet on a phone, docked at the right from 900 px). 0.x set a class on the body from
+ * script to narrow the page beside it; here the stylesheet asks for the panel itself with :has(), so the page is narrow from the first paint and nothing moves (SHELL-02). */
+b-panel { display: contents; }
+@media (min-width: 900px) {
+  body:has(.side-panel:not(.held)) .shell-body { margin-right: calc(var(--panel-w) + var(--panel-gap)); }
+  body:has(.side-panel:not(.held)) :is(.action-bar, .float-bar, .selection-bar) { right: calc(var(--panel-w) + var(--panel-gap) + var(--s3)); }
+}
+/* the inside of a panel (decision 421, the owner's mockup): a title that may wrap, the facts as rows tinted every second one (no line), and the buttons of the foot side by side */
+.side-panel-title { flex: 1 1 auto; min-width: 0; font: 700 var(--text-l)/1.3 var(--font); overflow: hidden; text-overflow: ellipsis; white-space: normal; overflow-wrap: anywhere; font-weight: 650; letter-spacing: -0.015em; }
+.side-panel-body { display: flex; flex-direction: column; gap: var(--s4); }
+.side-panel-body .facts { gap: 0; border-radius: var(--r-m); overflow: hidden; }
+.side-panel-body .facts > dt { display: flex; align-items: center; min-height: 32px; margin: 0; padding: 4px var(--s3); font-size: var(--text-s); color: var(--text-2); }
+.side-panel-body .facts > dd { display: flex; align-items: center; min-height: 32px; margin: 0; padding: 4px var(--s3); font-size: var(--text-s); font-weight: 550; }
+@media (min-width: 600px) { .side-panel-body .facts > :nth-child(4n+1), .side-panel-body .facts > :nth-child(4n+2) { background: var(--surface-1); } }
+@media (max-width: 599px) { .side-panel-body .facts > :nth-child(4n+1), .side-panel-body .facts > :nth-child(4n+2) { background: var(--surface-1); } .side-panel-body .facts > dt { padding-bottom: 0; } .side-panel-body .facts > dd { padding-top: 0; } }
+.side-panel-foot .cluster { gap: var(--s2); }
+.side-panel-foot .cluster > * { flex: none; }
+@media (min-width: 900px) { .side-panel-foot .cluster { flex-wrap: nowrap; } }
+.side-panel-foot .cluster > :last-child { margin-left: auto; }
+/* a panel held in its box (the catalogue): where it stands in the page, with its own height */
+.side-panel.held { position: relative; inset: auto; z-index: auto; width: auto; height: 22rem; border: 1px solid var(--hair); border-radius: var(--r-l); box-shadow: none; animation: none; overflow: hidden; }

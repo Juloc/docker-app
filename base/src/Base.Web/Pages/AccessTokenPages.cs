@@ -17,7 +17,7 @@ internal sealed class AccessTokensPage(ListAccessTokens list, BaseAppOptions opt
     private AccessTokenList _tokens = new([], [], false);
     private bool _mayMake;
 
-    private static string StateKind(string state) => state switch { AccessTokenState.Active => "ok", AccessTokenState.Revoked => "no", _ => "gone" };
+    private static BadgeKind StateKind(string state) => state switch { AccessTokenState.Active => BadgeKind.Ok, AccessTokenState.Revoked => BadgeKind.No, _ => BadgeKind.Gone };
 
     /// <summary>One token: a key tile (red when it was taken back, amber when it ended), the name, the second line (the person, what it may, when it ends and was last used), its state as a tag and, while it is valid, the way to take it back.</summary>
     private sealed class TokenRow(AccessTokenRow t) : IComponent
@@ -100,7 +100,7 @@ internal sealed class AccessTokenNewPage(ListAccessTokens list, CreateAccessToke
         {
             page.AddDialog(new DialogCard("tokens.made_title", AccessTokensPage.Address,
                 [
-                    new Notice("warn", new T("tokens.once")),
+                    Notice.Warn("tokens.once"),
                     new Values(("tokens.col.name", new Text(made.Name)), ("tokens.col.person", new Text(made.PersonName)), ("tokens.fact.ends", new Inline<DateTimeOffset>(static (ref Html h, DateTimeOffset at) => h.Stamp(at), made.ExpiresAt))),
                     new El(Tag.Div, new CopyText(made.Token, "tokens.copy")).Class("line"),
                 ],
@@ -118,7 +118,7 @@ internal sealed class AccessTokenNewPage(ListAccessTokens list, CreateAccessToke
         fields.Add(new FormSwitch("read_only", "tokens.read_only_label", Form, start: true, hintKey: "tokens.read_only_hint"));
         page.AddDialog(new DialogCard("tokens.new", AccessTokensPage.Address,
             [new ProblemNotice(Form.Problem), new Form(AccessTokensPage.Address + "/new", [.. fields]) { Id = id, Confirms = CreateAccessToken.Purpose }],
-            [], [new LinkButton(AccessTokensPage.Address, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("tokens.make") { FormId = id, IconName = Ic.Key }]));
+            [], [new LinkButton(AccessTokensPage.Address, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("tokens.make", ButtonKind.Primary) { FormId = id, IconName = Ic.Key }]));
     }
 }
 

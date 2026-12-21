@@ -1,0 +1,4 @@
+/* Tabs.Wrap: the tabs wrap onto a second line on a phone instead of swiping sideways; a tab is as wide as its words, never wider than the row. Structure only, no colour or size. */
+.tabbar.wraps { flex-wrap: wrap; overflow: visible; min-width: 0; }
+.tabbar.wraps > .tabbar-item { flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 599px) { .tabbar.wraps { width: 100%; } }

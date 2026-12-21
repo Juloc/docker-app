@@ -100,7 +100,7 @@ public sealed class FileDrop(string action, string name) : IComponent
             h.Flag(MultipleAttr); h.Flag(DirectoryAttr);
         }
         h.Open(Tag.Ul); h.Class("drop-files"u8); h.Flag(Attr.Hidden); h.Close(Tag.Ul);
-        h.Open(Tag.P); h.Class("drop-error"u8); h.Set(Attr.Role, "alert"); h.Flag(Attr.Hidden); h.Close(Tag.P);
+        h.Open(Tag.P); h.Class("drop-error"u8); h.Class("line-error"u8); h.Set(Attr.Role, "alert"); h.Flag(Attr.Hidden); Icon.Write(ref h, Ic.Alert); h.Open(Tag.Span); h.Close(Tag.Span); h.Close(Tag.P);
         h.Open(Tag.Button); h.Class("btn"u8); h.Class("go"u8); h.Class("drop-send"u8); h.Set(Attr.Type, "submit"); h.T(SubmitKey); h.Close(Tag.Button);
         h.Close(Tag.BDrop);
         h.Close(Tag.Form);

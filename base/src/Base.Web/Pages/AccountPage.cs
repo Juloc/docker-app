@@ -29,7 +29,7 @@ internal sealed class AccountPage(ReadAccount read, Base.Web.Files.ReadFileUse r
         new("history.event", static (ref Html h, AuditEntry e) =>
         {
             var key = "history." + e.Event;
-            if (e.Event == "login.failed") Badge.Write(ref h, key, "danger");
+            if (e.Event == "login.failed") Badge.Write(ref h, key, BadgeKind.Danger);
             else if (h.Texts.Has(key)) h.T(key);
             else h.Text(e.Event);       // an event the base has no words for stays readable as its code
         }),
@@ -67,7 +67,7 @@ internal sealed class AccountPage(ReadAccount read, Base.Web.Files.ReadFileUse r
         page.Title("account.title").Layout("narrow stack");
         var rows = new List<IComponent> { new ListRow(new Initial(_name), new Text(_name), new RoleName(roles, _role)) };
         if (_viaHub || _viaOidc)
-            rows.Add(new El(Tag.Li, new El(Tag.Div, new Notice("", new T(_viaOidc ? "account.via_oidc" : "account.via_hub"))).Class("row")));
+            rows.Add(new El(Tag.Li, new El(Tag.Div, Notice.Info(new T(_viaOidc ? "account.via_oidc" : "account.via_hub"))).Class("row")));
         else
         {
             // a person who made the account with a passkey has no password: they may add one (decision 788), and an authenticator needs the password to be asked for
@@ -79,14 +79,15 @@ internal sealed class AccountPage(ReadAccount read, Base.Web.Files.ReadFileUse r
             else if (_noAuthenticator)
                 rows.Add(new ListRow(new Lead(Ic.Shield), new T("account.totp"), new T("account.totp_none"), new LinkButton("/account/authenticator", "account.totp_add", ButtonKind.Outline)));
             else if (options.SecondFactorOptional)
-                rows.Add(new ListRow(new Lead(Ic.Shield), new T("account.totp"), new RecoveryLeft(_recoveryLeft), new LinkButton("/account/authenticator", "account.totp_replace", ButtonKind.Outline),
-                    new LinkButton("/account/authenticator?remove=1", "account.totp_remove", ButtonKind.QuietDanger)));
+                rows.Add(new ListRow(new Lead(Ic.Shield), new T("account.totp"), new RecoveryLeft(_recoveryLeft), new Menu("file.actions",
+                    MenuItem.Link("account.totp_replace", "/account/authenticator"),
+                    MenuItem.Link("account.totp_remove", "/account/authenticator?remove=1", danger: true))));
             else
                 rows.Add(new ListRow(new Lead(Ic.Shield), new T("account.totp"), new RecoveryLeft(_recoveryLeft), new LinkButton("/account/authenticator", "account.totp_replace", ButtonKind.Outline)));
         }
         // an administrator whose password is all there is: a notice, never a block (decision 789)
         if (_local && AdminHint.Applies([_role], _hasPassword, _passkeys.Count > 0, !_noAuthenticator))
-            page.Add(new Card(null, new Notice("warn", new T("account.admin_hint")), new LinkButton("#passkeys", "account.admin_hint_add", ButtonKind.Outline) { IconName = Ic.Key }));
+            page.Add(new Card(null, Notice.Warn("account.admin_hint"), new LinkButton("#passkeys", "account.admin_hint_add", ButtonKind.Outline) { IconName = Ic.Key }));
         page.Add(new HeadedCard("account.security", null, new RowList([.. rows])));
         // passkeys are for the accounts of this app: a person of the hub signs in and confirms there (AUTH-17)
         if (_local) page.Add(new PasskeysCard(_passkeys, passkeySite.Available, options.BaseApp.HasFlag(BasePageSet.Settings)));
@@ -130,7 +131,7 @@ internal sealed class RememberedRow(RememberedDevice d) : IComponent
 
     public void Write(ref Html h) =>
         new ListRow(new Lead(d.Label.EndsWith("Android", StringComparison.Ordinal) || d.Label.EndsWith("iOS", StringComparison.Ordinal) ? Ic.Phone : Ic.Laptop), new RememberedName(d.Label), new Sub(d),
-            new LinkButton($"/account/remembered/{d.Id}/forget", "remembered.forget", ButtonKind.QuietDanger)).Write(ref h);
+            new Menu("file.actions", MenuItem.Link("remembered.forget", $"/account/remembered/{d.Id}/forget", danger: true))).Write(ref h);
 }
 
 /// <summary>"3 recovery codes left": the number, never the codes (AUTH-07).</summary>
@@ -160,7 +161,7 @@ internal sealed class DeviceRow(SessionListItem d) : IComponent
 
     public void Write(ref Html h)
     {
-        IComponent end = d.Current ? new Badge("devices.this", "accent") : new LinkButton($"/account/devices/{d.Id}/end", "devices.end", ButtonKind.QuietDanger);
+        IComponent end = d.Current ? Badge.Wait("devices.this") : new Menu("file.actions", MenuItem.Link("devices.end", $"/account/devices/{d.Id}/end", danger: true));
         new ListRow(new Lead(DeviceName.Of(d.UserAgent).Icon), new DeviceLabel(d.UserAgent), new Sub(d), end).Write(ref h);
     }
 }

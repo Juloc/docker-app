@@ -3,7 +3,7 @@
 // numbers of the bells current, asks the base's part for the toast of the new notification (the marker header, this origin only) and shows it in its own region, and refills the centre (data-src, the list the page shows) when it is open
 // and when it opens. Everything shown is markup the server wrote, put in by the one fragment function (SEC-05); no text of a person is made here.
 import { fragment } from './dom.js';
-import { subscribe } from './stream.js';
+import { subscribe, framed } from './stream.js';
 
 const LIMIT_MS = 15000;
 const MOST_TOASTS = 3;          // more at once would cover the page; the older ones are taken away first
@@ -19,8 +19,11 @@ class BNotify extends HTMLElement {
   #seen = 0;
 
   connectedCallback() {
-    this.#off = subscribe(this.dataset.stream, 'notify', this.#told);
-    this.#offActivity = subscribe(this.dataset.stream, 'activity', this.#activity);
+    // a page in a window of the desk opens no bell stream: the desk's own page shows the notices and the ring (a stream per window ran into the limit of streams per person)
+    if (!framed()) {
+      this.#off = subscribe(this.dataset.stream, 'notify', this.#told);
+      this.#offActivity = subscribe(this.dataset.stream, 'activity', this.#activity);
+    }
     const body = document.querySelector('.notice-panel[data-src]');
     this.#panel = body?.closest('[popover]') ?? null;
     this.#panel?.addEventListener('toggle', this.#toggled);
@@ -116,7 +119,7 @@ class BNotify extends HTMLElement {
   // every bell of the page shows the same number: the badge that is there changes, one that is missing is made (inside the bell's own box), one at 0 goes
   #counts(unread) {
     const text = unread > 99 ? '99+' : String(unread);
-    for (const bell of document.querySelectorAll('a.bell, .d-rel')) {
+    for (const bell of document.querySelectorAll('a.bell, .d-rel, .person-button, .notif-line')) {
       let badge = bell.querySelector('[data-bell="count"]');
       if (unread <= 0) { badge?.remove(); continue; }
       if (!badge) {

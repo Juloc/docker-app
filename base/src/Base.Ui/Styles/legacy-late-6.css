@@ -1,0 +1,195 @@
+
+
+/* ---- the phone's pill (decisions 477 and 806): every place is a slot at its natural width and the row swipes sideways; the "+" and the "⋯" of the page sit ABOVE the pill at its right end, so they never cover a slot ---- */
+@media (max-width: 899px) {
+  .pill:has(.shell-tabs):not(.inline) { width: min(calc(100vw - 24px), 440px); }
+  .pill .shell-tabs { flex: 1 1 auto; }
+}
+.toast .toast-text, .toast .icon { color: inherit; }
+.menu-wrap > .menu { max-width: calc(100vw - 16px); }
+/* A13: the hint under a switch is read whole, it wraps */
+.switch-text .field-hint { padding-inline: 0; font-size: var(--text-xs); overflow: visible; text-overflow: clip; white-space: normal; }
+/* Remote 4: a field or an anchor the browser scrolls to never hides under the sticky bar (the bar is sticky on a phone, and in the top bar frame on every width) */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; height: 100%; background: var(--bg); overflow-x: clip; scroll-padding-top: calc(var(--s3) + env(safe-area-inset-top, 0px)); }
+@media (max-width: 899px) {
+  html { scroll-padding-top: calc(var(--head-h) + var(--s3) + env(safe-area-inset-top, 0px)); }
+  /* a phone's toast appears under the bar, never over the pill, the "+" or the button just pressed (A31, Calendar 2) */
+  .toasts, body:has(.action-bar, .float-bar, .selection-bar) .toasts { top: calc(var(--head-h) + var(--s2) + env(safe-area-inset-top, 0px)); bottom: auto; }
+  /* A16: the same gap under the bar on every page: the first thing of the page starts var(--s3) below it, whatever it is */
+  .shell-main { padding-top: var(--s3); }
+  .shell-main > :first-child, .shell-main > .page-head:first-child { margin-top: 0; }
+  .shell-main > .page-head:not(:has(.page-title, .page-actions > *, .page-back)) { display: none; }
+  .shell-main > .page-head:not(:has(.page-title)) { margin: 0 0 var(--s2); min-height: 0; padding-right: 0; }
+}
+@media (min-width: 900px) { html:has(.shell.topbar) { scroll-padding-top: calc(var(--head-h) + var(--s3)); } }
+@keyframes toast-down { from { transform: translateY(calc(var(--s4) * -1)); opacity: 0; } }
+
+/* ---- decision 481: a dialog on its own address is part of the page ---- */
+@media (max-width: 599px) {
+  /* the bar carries the title on a phone (it is the page's title there); the card keeps its heading for a screen reader only */
+  .sheet.as-page > .sheet-head > .sheet-title { position: absolute; width: 0; height: 0; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* K16, A19: the foot is ONE row: the other actions (Delete) as icon buttons first, then Cancel, the main button last; the name of an icon button stays for a screen reader */
+  .sheet-foot { grid-template-columns: repeat(auto-fit, minmax(max(140px, 40%), 1fr)); display: flex; flex-wrap: nowrap; gap: var(--s2); padding-inline: var(--s3); }
+  .sheet-foot-start { display: flex; gap: var(--s2); flex: none; }
+  .sheet-foot-start .btn:has(> .icon) { flex: none; width: var(--touch); padding: 0; gap: 0; font-size: 0; }
+  .sheet-foot-start .btn:has(> .icon) > .icon { font-size: 1rem; }
+  .sheet-foot-end { display: flex; gap: var(--s2); flex: 1 1 0; min-width: 0; flex-wrap: nowrap; }
+  .sheet-foot-end .btn { flex: 1 1 0; min-width: 0; padding-inline: var(--s2); }
+}
+/* it stands in the page: no rise from below (it was drawn again after every refusal) and no handle of a sheet */
+.sheet.as-page:not(.cat-demo *) { animation: none; }
+.sheet.as-page { animation: none; }
+.sheet.as-page::before { content: none; display: none; }
+
+/* ---- decision 490 (K16, A19): the foot of a dialog is ONE row on every width: Delete set apart at the left, then Cancel, the main button last at the right ---- */
+@media (min-width: 600px) {
+  .sheet-foot-start { display: flex; align-items: center; gap: var(--s2); flex: none; margin-inline-end: auto; }
+  .sheet-foot-end { display: flex; align-items: center; gap: var(--s2); flex: 0 1 auto; flex-wrap: nowrap; margin-inline-start: auto; }
+  .sheet-foot .btn { flex: none; width: auto; min-width: 0; white-space: nowrap; }
+  .sheet-foot .btn-split { flex: none; width: auto; min-width: 0; white-space: nowrap; }
+}
+
+/* ---- decision 486 (P2): the actions of an entry's own page are one row; the last one (Delete) stands apart at the right ---- */
+.actions-row { flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.actions-row > form { display: contents; }
+.actions-row > :last-child, .actions-row > form:last-child > .btn { margin-inline-start: auto; }
+
+/* ---- decision 487 (UI-14): the person at the foot of the side menu opens a small menu above it: Account, Look, Sign out ---- */
+button.person { cursor: pointer; color: inherit; font: inherit; }
+.menu.foot-menu { position: fixed; inset: calc(var(--head-h) + var(--s3) + env(safe-area-inset-top)) var(--s2) auto auto; margin: 0; width: min(280px, calc(100vw - var(--s4))); }     /* the person menu opens under the avatar of the top bar (look 3D, Part 12) */
+@media (min-width: 900px) { .menu.foot-menu { inset: auto auto calc(var(--s4) + 56px) var(--s3); } }     /* a computer: above the person row at the foot of the side list */
+
+/* ---- decision 488 (UI-12, A23): the Save and Cancel of a settings form appear only once something has changed ---- */
+.action-bar.unchanged { display: none; }
+@media (min-width: 900px) { .area-list { display: flex; } .area-list form:has(.nav-signout) { display: none; } }
+
+/* ---- decision 489 (P1, P6): the page's own actions stand in the page head on a computer; the bar floats only while rows are chosen ---- */
+.page-actions-wide { display: none; }
+@media (min-width: 900px) {
+  .page-actions-wide { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); flex: 0 1 auto; margin-inline-start: auto; }
+  .action-bar.in-head-wide:not(.selecting) { display: none; }
+}
+
+/* ---- decision 490 (round 1 follow-up): a dialog that is a page has no cross of its own on a phone and no empty band above its first field; the bar's arrow leads back ---- */
+@media (max-width: 599px) {
+  .sheet.as-page > .sheet-head { justify-content: flex-end; padding-block: var(--s1) 0; padding: 0; min-height: 0; }
+  .sheet.as-page > .sheet-head > a { display: none; }
+}
+
+/* ---- decision 489 (Docker C12): a row's "⋯" menu stands under its own button on every width; on a phone it is a sheet from the bottom, never at the list's top left ---- */
+@media (max-width: 599px) {
+  :is(.t-explorer .t-more, .row-more) .menu-wrap[open] > .menu { position: fixed; inset: auto 0 0 0 !important; width: auto; max-width: none; margin: 0; z-index: 60; translate: none !important; padding: var(--s3) var(--s3) calc(var(--s4) + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; animation: sheet-in var(--dur-m) var(--ease-out); }
+  .t-explorer:has(.t-more .menu-wrap[open]) { position: relative; z-index: 70; }
+  .row-more .menu-wrap[open]::after { content: ""; position: fixed; inset: 0; z-index: 59; background: var(--scrim); }     /* above the pill: the table is a stacking context of its own */
+  .t-explorer .t-more .menu-wrap[open]::after { content: ""; position: fixed; inset: 0; z-index: 59; background: var(--scrim); }
+}
+
+/* a page in a window of the desk (decision 507): no places to go to, so the phone head loses the brand and the person too; the way back and the page's own "..." stay */
+.shell.in-desk .head-brand, .shell.in-desk .head-bell, .shell.in-desk .person-button { display: none; }
+/* ---------- Round 2b (night 12 Dec): rows, ticks, tables, toolbars, tap targets ---------- */
+/* 1. One tick column (A07, A09, K13): a done button and an open tick are the same box on a phone (44 px, the explorer's 28 px slot rule made the done one narrower),
+   and on a wide table an open row has its tick too, the same round look at the size of a slot (before, the open tick was hidden there). */
+@container t-table (max-width: 639px) {
+  .t-explorer .table.rich tr.t-row .t-acts > form > .btn.sm:is(.tick, .done) { width: var(--touch); min-width: var(--touch); height: var(--touch); min-height: var(--touch); }
+}
+@container t-table (min-width: 640px) {
+  .table.rich .t-acts .btn.sm.tick .btn-text { display: none; }
+  .table.rich .t-acts .btn.sm:is(.tick, .done) { display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--accent-ink); }
+  .t-explorer .table.rich tr.t-row .t-acts > form > .btn.sm:is(.tick, .done) { width: var(--t-slot); min-width: var(--t-slot); height: var(--t-slot); min-height: var(--t-slot); }
+  .table.rich .t-acts .btn.sm:is(.tick, .done)::after { content: none; }
+  .table.rich .t-acts .btn.sm:is(.tick, .done)::before { content: ""; grid-area: 1 / 1; width: 22px; height: 22px; border-radius: 50%; background: var(--track); transition: background var(--dur-m) var(--ease); }
+  .table.rich .t-acts .btn.sm:is(.tick, .done) .icon { grid-area: 1 / 1; width: 15px; height: 15px; stroke-width: 2.4; stroke-dasharray: 24; stroke-dashoffset: 24; color: var(--on-accent-mark); transition: stroke-dashoffset 0.22s var(--ease-soft); }
+  .table.rich .t-acts .btn.sm.done::before { background: var(--accent-fill); }
+  .table.rich .t-acts .btn.sm.done .icon { stroke-dashoffset: 0; }
+  .table.rich .t-acts .btn.sm.tick:hover .icon { stroke-dashoffset: 0; color: var(--accent-ink); opacity: 0.6; }
+  .table.rich .t-acts .btn.sm:is(.tick, .done):hover { background: none; }
+}
+/* A10: choosing rows is not ticking them off. While a table chooses, its rows' own tick or done button steps aside (one circle per row), and the box to choose with is a rounded square, so
+   a chosen row never looks like a done entry; the state stays in the second line. */
+b-table.selecting .table.rich .t-acts > form:has(.btn.sm:is(.tick, .done)) { display: none; }
+b-table .c-sel .t-check::before { border-radius: 8px; }
+/* K18, A06: a title wraps to two lines and ends in dots after that (it was cut to one line at every size); a name without a space (a file name) breaks where it must */
+.table.rich td.c-title .t-text:not(.wrap), .t-explorer .table.rich td.c-title .t-text:not(.wrap) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow: hidden; text-overflow: ellipsis; overflow-wrap: anywhere; }
+/* Remote: the group row of a plain rich table on a phone is one row (the title, then the buttons at the right), not four stacked cells of 50 px (a 250 px block) */
+@container t-table (max-width: 639px) {
+  .table.rich tr.t-group { display: flex; align-items: center; }
+  .table-panel:not(.t-explorer) .table.rich tr.t-group { background: var(--surface-1); }
+  .table-panel:not(.t-explorer) .table.rich tr.t-group > td { background: transparent; }
+  .table.rich tr.t-group > td.c-gname { flex: 1 1 0; min-width: 0; display: flex; align-items: center; }
+  .table.rich tr.t-group > td:is(.c-act, .c-active) { flex: none; width: auto; padding: 0 8px 0 0; display: flex; align-items: center; }
+  .table.rich tr.t-group > td:is(.t-from-m, .t-from-l, .t-from-xl, .t-p-m, .t-p-l, .t-hid, :empty) { display: none; }
+  /* Remote: a table whose row link opens something else (or that asks for it, ShowActionsOnPhone) keeps the row's quiet buttons on a phone: there is no row page to reach them from */
+  .table.rich.t-showq .t-acts .btn.quiet:not(.done) { display: inline-flex; }
+  .t-explorer .table.rich.t-showq tr.t-row > td.c-act { display: block; grid-area: 1 / 4; }
+  .t-explorer .table.rich.t-showq tr.t-row .t-acts { display: inline-flex; }
+  .t-explorer .table.rich.t-showq tr.t-row .t-acts > :not(.t-more) { grid-area: auto; }
+}
+/* A06: a name that is allowed to wrap (Column.Wrap, a file name) breaks anywhere at every width, so the table's smallest width is small and a table at 768 never needs to scroll or push its actions out */
+.table.rich .t-text.wrap { overflow-wrap: anywhere; white-space: normal; min-width: 0; }
+.table.rich td.c-title { --t-pad: 8px; min-width: 0; }
+.t-explorer .table-bar .list-bar-search .input { min-height: var(--bar-h); height: var(--bar-h); border-radius: var(--r-full); }
+.t-explorer .table-bar .chip { flex: none; max-width: none; white-space: nowrap; height: var(--bar-h); border-radius: var(--r-full); }
+.t-explorer .table-bar .btn { height: var(--bar-h); min-height: var(--bar-h); border-radius: var(--r-full); }
+.t-explorer .table-bar .chip::after { content: ""; position: absolute; inset: -2px 0; }     /* a hit area of 40 px for a mouse too (A21) */
+@container t-table (max-width: 639px) { .t-explorer .table-bar { --bar-h: 40px; } }
+
+/* ---------- 3. Tap targets (A21, K14): at least 40 px, 44 on a touch screen or a narrow window. Dense rows of a wide table keep their small drawn icon and get the hit area from a pseudo element. ---------- */
+.btn.sm { min-height: 40px; height: 40px; min-width: 40px; }
+.chip { min-height: 40px; height: 40px; line-height: 1.45; display: inline-flex; align-items: center; gap: var(--s2); }
+.step > button { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }     /* the month and period arrows (30 px before) */
+.step > .btn { transition: transform 0.25s var(--spring), box-shadow 0.3s, background 0.3s, color 0.3s; width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
+.mini > button { white-space: nowrap; overflow-wrap: normal; word-break: keep-all; min-height: 40px; height: 40px; }
+.capsule-item { line-height: 1.45; min-height: 40px; height: 40px; font-weight: 560; }
+.tabbar-item { line-height: 1.45; flex: 1 1 auto; padding: 0 var(--s4); min-height: 40px; height: 40px; font-weight: 560; }
+.t-sort { display: inline-flex; align-items: center; min-height: 40px; margin-block: calc(-1 * var(--s3)); }     /* the header link: drawn as it was, 40 px to press, no taller header */
+input[type="color"] { min-height: 40px; }
+.t-fold { min-width: 40px; width: 40px; height: 40px; margin-right: 0; }
+.t-fold-gap { flex: none; min-width: 40px; width: 40px; height: 40px; margin-right: 0; }
+.t-switch-btn::after { content: ""; position: absolute; inset: -12px -4px; }
+@media (pointer: coarse), (max-width: 899px) {
+  .btn.sm.icon-only { width: var(--touch); }
+  .chip { min-height: var(--touch); height: var(--touch); }
+  .capsule-item, .mini > label > span, .mini > button, .tabbar-item { min-height: var(--touch); height: var(--touch); }
+  .t-sort { min-height: var(--touch); margin-block: -16px; }
+  .t-fold, .t-fold-gap { min-width: var(--touch); width: var(--touch); height: var(--touch); }
+  .t-explorer .t-more .btn, .t-explorer .t-more .menu-wrap > summary { width: var(--touch); height: var(--touch); }
+  .t-explorer .t-more { min-height: var(--touch); }     /* the slot of the row's ⋯ keeps the height of the button the script puts into it, so a row does not grow when Table.js has run (SHELL-02) */
+  .t-explorer .table-bar .chip, .t-explorer .table-bar .btn { height: var(--bar-h); min-height: var(--bar-h); }
+}
+@media (pointer: coarse), (max-width: 899px) { .notice-title { min-height: var(--touch); } }
+
+/* ---------- 5. One "⋮" per phone screen (decision 523): the page's own lines (sort, view, refresh) stand first in the bar's popover; the capsules that did the same are for a wide screen. ---------- */
+@media (max-width: 899px) { .files-bar { display: none; } }
+.head-more-menu .menu-label { padding: var(--s2) var(--s3) 0; }
+/* A27: a phone has nothing to drag a file onto: no drop text there, only the button */
+@media (pointer: coarse), (max-width: 899px) { .drop .drop-title, .drop .drop-hint { display: none; } }
+/* 7. the row-menu sheet at 375 names its row (Table.js writes the title as its first line) */
+.menu-row-name { display: none; }
+@media (max-width: 599px) { :is(.t-explorer .t-more, .row-more) .menu-wrap[open] > .menu > .menu-row-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; padding: var(--s1) var(--s3) var(--s2); color: var(--text); font-weight: 650; font-size: var(--text-m); text-transform: none; letter-spacing: 0; } }
+
+/* 8. Caddy 7: a page that keeps its title on a phone (PageBody.KeepTitle): the title and the sub stay in the page, the bar's own title steps aside */
+@media (max-width: 899px) {
+  .shell:has(.page-head.keep-title) > .shell-head > .shell-title, .shell-body:has(.page-head.keep-title) > .shell-head > .shell-title { display: none; }
+  .shell-body:has(> .shell-head.has-back) .shell-main .page-head.keep-title .page-title { display: block; }
+  .shell-body:has(> .shell-head.has-back) .shell-main .page-head.keep-title:not(:has(.page-sub, .page-actions)) { display: flex; }
+  .shell:has(.shell-head > .shell-title:not(:empty)) .shell-main .page-head.keep-title :is(.page-title, .page-sub) { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: normal; }
+  .shell:has(.shell-head > .shell-title:not(:empty)) .shell-main .page-head.keep-title:not(:has(.page-actions)) { position: static; width: auto; height: auto; margin: var(--s2) 0; overflow: visible; clip-path: none; }
+}
+/* Docker F4: the native select kept its room for the chevron but a later rule's background shorthand took the glyph away; it is drawn again (a mid grey that reads on light and dark) */
+.select:not(.dd-native) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8f9c' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; background-size: 18px; padding-right: calc(var(--s6) + var(--s3)); }
+
+/* Round 2b, Calendar b/c/d */
+@media (max-width: 599px) {
+  /* a foot with Delete, Cancel and the main button is ONE row at 375: Delete is an icon at the left (its label stays for a screen reader), the labels shrink and wrap */
+  .sheet-foot:has(> .sheet-foot-start) { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s2); }
+  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-start { display: flex; flex: none; margin-inline-end: 0; }
+  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-start .btn:has(.icon) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-end { display: flex; flex: 1 1 auto; min-width: 0; grid-template-columns: none; gap: var(--s2); justify-content: flex-end; }
+  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-end > .btn-split { flex: 0 1 auto; width: auto; min-width: 0; white-space: normal; line-height: 1.2; padding-inline: var(--s3); }
+  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-end > .btn { flex: 0 1 auto; width: auto; min-width: 0; white-space: normal; line-height: 1.2; padding-inline: var(--s3); }
+  .sheet-foot:has(> .sheet-foot-start) > .sheet-foot-end > :last-child:nth-child(odd) { grid-column: auto; }
+}
+.swipe > b-swipe { display: none; }     /* the marker of Swipe.js: no box, so no gap or last-child rule sees it */
+
+/* the connect form's block of what the centre gives is not for "Another app": hidden while that kind is chosen, so none of its ticks shows ticked there (2.0.1) */
+form:has(input[name="kind"][value="app"]:checked) .only-hub { display: none; }

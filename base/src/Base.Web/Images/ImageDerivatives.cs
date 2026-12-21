@@ -69,6 +69,12 @@ public static class ImageDerivatives
         if (side is < MinSide or > MaxSide) throw new ArgumentOutOfRangeException(nameof(side), $"The side is {MinSide} to {MaxSide} pixels.");
         if (edit?.Problem() is { } problem) throw new ImageRefusedException(ImageRefusal.BadEdit, problem);
         if (!ImageSetup.Ready(options)) throw new ImageRefusedException(ImageRefusal.Unavailable, "libvips did not load.", ImageSetup.Failure);
+        return await GatedAsync(token => Render(path, side, edit?.IsNone == true ? null : edit, options, token), ct);
+    }
+
+    /// <summary>Runs one piece of libvips work in the process's one slot (a derivative at a time), cancelled after <see cref="Timeout"/>; a timeout is <see cref="ImageRefusal.TooSlow"/>.</summary>
+    internal static async Task<byte[]> GatedAsync(Func<CancellationToken, byte[]> render, CancellationToken ct)
+    {
         await Gate.WaitAsync(ct);
         CancellationTokenSource limit;
         CancellationToken token;
@@ -78,7 +84,7 @@ public static class ImageDerivatives
             limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(Timeout);
             token = limit.Token;
-            work = Task.Run(() => Render(path, side, edit?.IsNone == true ? null : edit, options, token), CancellationToken.None);
+            work = Task.Run(() => render(token), CancellationToken.None);
         }
         catch { Gate.Release(); throw; }
         // the slot is freed when the work is really over, also after a timeout (libvips stops at its next step)

@@ -1,0 +1,16 @@
+/* MoreText: a long text cut after some lines with "more" and "less" (the browser's own details beside it; opening it lifts the cut, no script). The cut holds its room from the first paint. */
+.more-text { min-width: 0; }
+.more-clip { margin: 0; overflow-wrap: anywhere; }
+.more-clip[class*="lines-"] { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.more-clip.lines-1 { -webkit-line-clamp: 1; line-clamp: 1; }
+.more-clip.lines-2 { -webkit-line-clamp: 2; line-clamp: 2; }
+.more-clip.lines-3 { -webkit-line-clamp: 3; line-clamp: 3; }
+.more-clip.lines-4 { -webkit-line-clamp: 4; line-clamp: 4; }
+.more-clip.lines-5 { -webkit-line-clamp: 5; line-clamp: 5; }
+.more-clip.lines-6 { -webkit-line-clamp: 6; line-clamp: 6; }
+.more-text:has(> .more-toggle[open]) > .more-clip { display: block; overflow: visible; -webkit-line-clamp: unset; line-clamp: unset; }
+.more-toggle > summary { display: inline-block; list-style: none; cursor: pointer; padding-block: var(--s1); font: 600 var(--text-xs)/1.4 var(--font); color: var(--accent-ink); border-radius: var(--r-row); }
+.more-toggle > summary::-webkit-details-marker { display: none; }
+.more-toggle > summary:hover { text-decoration: underline; }
+.more-toggle > summary:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.more-toggle:not([open]) .more-off, .more-toggle[open] .more-on { display: none; }

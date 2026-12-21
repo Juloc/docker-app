@@ -60,11 +60,16 @@ public sealed class OutsideStore(NpgsqlDataSource db, SecretBox box, TimeProvide
         return rows.Count == 1 && Open(rows[0].Sealed, Owner("client", provider, null)) is { } secret ? new OutsideClientRow(rows[0].Id, secret) : null;
     }
 
+    /// <summary>Sets the client as entered by hand: the return addresses are unknown (null) then.</summary>
     public Task SetClientAsync(string provider, string clientId, string clientSecret, CancellationToken ct = default) =>
+        SetClientAsync(provider, clientId, clientSecret, null, ct);
+
+    /// <summary>Sets the client with the return addresses of the client file it came from (<c>null</c> = unknown). The guide page warns when they do not hold the app's callback.</summary>
+    public Task SetClientAsync(string provider, string clientId, string clientSecret, IReadOnlyList<string>? redirectUris, CancellationToken ct = default) =>
         db.ExecAsync("""
-            insert into outside_clients (provider, client_id, secret_sealed) values ($1, $2, $3)
-            on conflict (provider) do update set client_id = $2, secret_sealed = $3, updated_at = now()
-            """, ct, provider, clientId, Seal(clientSecret, Owner("client", provider, null)));
+            insert into outside_clients (provider, client_id, secret_sealed, redirect_uris) values ($1, $2, $3, $4)
+            on conflict (provider) do update set client_id = $2, secret_sealed = $3, redirect_uris = $4, updated_at = now()
+            """, ct, provider, clientId, Seal(clientSecret, Owner("client", provider, null)), redirectUris?.ToArray());
 
     /// <summary>
     /// Takes the installation's client of this provider away (decision 581), the counterpart of <see cref="SetClientAsync"/>: the client row goes, and so does everything that was made with it, in ONE statement: the open flows of the provider and

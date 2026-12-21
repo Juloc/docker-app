@@ -75,8 +75,45 @@ public sealed class RemoveOutsideClient(OutsideRegistry registry, OutsideStore s
     }
 }
 
-/// <summary>One provider of the app as the administrator sees its client: whether it is set and its id, never the secret nor its sealed form. The callback is the path; the page puts this server's origin before it.</summary>
-public sealed record OutsideClientView(string Name, string Display, string? ClientId, bool SecretSet, string CallbackPath);
+/// <summary>The client file an administrator dropped for a provider (<see cref="OutsideClientFile"/>): its name and its text, read as strict UTF-8 by the page. The text holds the secret: it is never logged nor sent back.</summary>
+public sealed record OutsideClientFileInput(string Provider, string FileName, string Content);
+
+/// <summary>
+/// An administrator drops the client file the provider's console gave (Google's "Download JSON"): it is parsed strictly (<see cref="OutsideClientFile"/>) and the client is stored as <see cref="SaveOutsideClient"/> stores it (the secret sealed),
+/// together with the return addresses of the file, so the guide page can warn when they lack this app's callback. Same permission and same fresh proof (AUTH-15); the drop's send button is the confirmation (decision 465). Nothing of the file comes back in an answer.
+/// Not a tool: a secret is entered by a person, never by an AI.
+/// </summary>
+[NoTool("A secret is entered by a person, never by an AI; a step-up guards it.")]
+public sealed class SaveOutsideClientFile(OutsideRegistry registry, OutsideStore store, OutsideStandInGuard standIn) : Service<OutsideClientFileInput, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { StepUp = "outside.client", Secret = true };
+
+    protected override Error? Validate(OutsideClientFileInput input)
+    {
+        if (OutsideInputs.Unknown(registry, input.Provider) is { } unknown) return unknown;
+        if (OutsideClientFile.RefuseName(input.FileName) is { } code) return Error.Invalid(code, "The file must be a .json file.");
+        return System.Text.Encoding.UTF8.GetByteCount(input.Content) > OutsideClientFile.MaxBytes ? new Error(ErrorKind.TooLarge, "outside.file_too_big", "The file is too large.") : null;
+    }
+
+    protected override async ValueTask<Result<None>> Run(Call<OutsideClientFileInput> c)
+    {
+        var (file, error) = OutsideClientFile.Parse(System.Text.Encoding.UTF8.GetBytes(c.In.Content));
+        if (file is null) return Error.Invalid(error!, "The file could not be used.");
+        if (standIn.Refuses(file.ClientId)) return Error.Invalid("outside.standin_client", "While the stand-in is on, only a stand-in client is taken.");
+        await store.SetClientAsync(c.In.Provider, file.ClientId, file.ClientSecret, file.RedirectUris, c.Ct);
+        return new None();
+    }
+}
+
+/// <summary>
+/// One provider of the app as the administrator sees its client: whether it is set and its id, never the secret nor its sealed form. The callback is the path; the page puts this server's origin before it.
+/// <paramref name="RedirectUris"/> are the return addresses of the client file the client came from (null: unknown, a client entered by hand); <see cref="HoldsCallback"/> asks whether they hold this app's callback.
+/// </summary>
+public sealed record OutsideClientView(string Name, string Display, string? ClientId, bool SecretSet, string CallbackPath, IReadOnlyList<string>? RedirectUris = null)
+{
+    /// <summary>Whether the file's return addresses hold this app's callback at <paramref name="origin"/>; null when they are unknown (no file) or there is no client.</summary>
+    public bool? HoldsCallback(string origin) => ClientId is null || RedirectUris is null ? null : OutsideClientFile.HoldsCallback(RedirectUris, origin + CallbackPath);
+}
 
 public sealed record OutsideClientsView(IReadOnlyList<OutsideClientView> Providers);
 
@@ -88,9 +125,9 @@ public sealed class ReadOutsideClients(OutsideRegistry registry) : Service<None,
 
     protected override async ValueTask<Result<OutsideClientsView>> Run(Call<None> c)
     {
-        var rows = (await c.Sql.QueryAsync("select provider, client_id, secret_sealed <> '' from outside_clients", static r => (Provider: r.GetString(0), Id: r.GetString(1), Set: r.GetBoolean(2)), c.Ct)).ToDictionary(r => r.Provider);
+        var rows = (await c.Sql.QueryAsync("select provider, client_id, secret_sealed <> '', redirect_uris from outside_clients", static r => (Provider: r.GetString(0), Id: r.GetString(1), Set: r.GetBoolean(2), Uris: r.IsDBNull(3) ? null : r.GetFieldValue<string[]>(3)), c.Ct)).ToDictionary(r => r.Provider);
         return new OutsideClientsView([.. registry.All.Select(p => rows.TryGetValue(p.Name, out var r)
-            ? new OutsideClientView(p.Name, Title(p.Name), r.Id, r.Set, p.CallbackPath)
+            ? new OutsideClientView(p.Name, Title(p.Name), r.Id, r.Set, p.CallbackPath, r.Uris)
             : new OutsideClientView(p.Name, Title(p.Name), null, false, p.CallbackPath))]);
     }
 

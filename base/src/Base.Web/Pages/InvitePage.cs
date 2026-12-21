@@ -96,7 +96,7 @@ internal sealed class InvitePage(CheckInvite check, BeginInvite begin, FinishInv
         if (_dead)
         {
             page.Add(new AuthCard(brand.Mark, "invite.title", null, null, 0, 0,
-                new Notice("", new T("err.invite.invalid")),
+                Notice.Info("err.invite.invalid"),
                 new El(Tag.Div, new LinkButton("/sign-in", "auth.sign_in", ButtonKind.Primary) { Wide = true }).Class("auth-form")));
             return;
         }
@@ -105,7 +105,7 @@ internal sealed class InvitePage(CheckInvite check, BeginInvite begin, FinishInv
             // the invitation finished with a passkey: the person is signed in, the recovery codes are shown now and never again (AUTH-07)
             page.Door().Title("invite.passkey_title");
             page.Add(new AuthCard(brand.Mark, "invite.passkey_title", null, null, 0, 0,
-                new Notice("ok", new T("invite.passkey_done")),
+                Notice.Ok("invite.passkey_done"),
                 new El(Tag.P, new T("invite.recovery_intro")).Class("field-hint"),
                 new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), _codes),
                 new El(Tag.Div, new LinkButton("/", "invite.go_on", ButtonKind.Primary) { Wide = true }).Class("auth-form")));

@@ -7,7 +7,7 @@ internal static partial class CatalogueExamples
 {
     // ---- Lists ----
 
-    [Example("Lists", "Chips", "A row of filter chips. Each chip is a link, so the choice lives in the address and works without script. One choice links each chip to its own value; several choices link each chip to the state with itself switched.", typeof(Chips), typeof(Chip))]
+    [Example("Lists", "Chips", "A row of filter chips (a chip may carry a tone: ok, warn or danger; a row may wrap on a phone with Wrap instead of swiping). Each chip is a link, so the choice lives in the address and works without script. One choice links each chip to its own value; several choices link each chip to the state with itself switched.", typeof(Chips), typeof(Chip))]
     private static IComponent ChipsExample()
     {
         // show
@@ -16,12 +16,17 @@ internal static partial class CatalogueExamples
             new Chips("catalog.p7a.chips.label",
                 new Chip(Chips.Pick("/base/catalog", "kind", null), null, On: false, Text: "All"),
                 new Chip(Chips.Pick("/base/catalog", "kind", "invoice"), null, On: true, Text: "Invoices"),
-                new Chip(Chips.Pick("/base/catalog", "kind", "receipt"), null, Text: "Receipts", IconName: Ic.Bookmark)),
+                new Chip(Chips.Pick("/base/catalog", "kind", "receipt"), null, Text: "Receipts", IconName: Ic.Bookmark),
+                new Chip(Chips.Pick("/base/catalog", "kind", "open"), null, Text: "Receipts of the last financial year that still wait for a booking by the office")),
             new Chips("catalog.p7a.chips.label",
                 new Chip(Chips.Toggle("/base/catalog", "type", chosen, "pdf"), null, On: true, Text: "PDF"),
                 new Chip(Chips.Toggle("/base/catalog", "type", chosen, "csv"), null, On: true, Text: "CSV"),
                 new Chip(Chips.Toggle("/base/catalog", "type", chosen, "xml"), null, Text: "XML"),
-                new Chip("/base/catalog", null, Text: "+ Model", Add: true))).Class("stack");
+                new Chip("/base/catalog", null, Text: "+ Model", Add: true)),
+            new Chips("catalog.p7a.chips.label",
+                new Chip("/base/catalog", null, Text: "Torrent · no VPN tunnel", IconName: Ic.Alert, Tone: "warn"),
+                new Chip("/base/catalog", null, Text: "Usenet · connected", IconName: Ic.Check, Tone: "ok"),
+                new Chip("/base/catalog", null, Text: "Download client unreachable", IconName: Ic.XCircle, Tone: "danger")) { Wrap = true }).Class("stack");
         // end
     }
 
@@ -73,6 +78,23 @@ internal static partial class CatalogueExamples
             Filters = [new ToolbarFilter("/base/catalog", "catalog.p7a.toolbar.status", Ic.Sliders, Count: 2)],
             Chips = [new ToolbarChip("Paid", "/base/catalog"), new ToolbarChip("", "/base/catalog", "catalog.p7a.toolbar.from", [("date", "1 Nov 2026")])],
             Menu = new Menu("catalog.p7a.toolbar.more", MenuItem.Link("catalog.p7a.menu.sort_new", Here, current: true), MenuItem.Link("catalog.p7a.menu.sort_old", Here)),
+        };
+        // end
+    }
+
+    [Example("Lists", "Filter bar", "The bar above a list with real filters: the search and, in the same row, a choice (a dropdown), a range of two dates, a yes or no and several choices in one dropdown with check boxes. It is a form with method get, so every filter lives in the address and works without script; the x of an active filter and Reset filters (written only while something is filtered) are links that keep the other parts of the address. Where the row does not fit (a phone, a narrow column) it is behind one Filter (n) button that opens a sheet. Every label stands above its control; when the controls do not fit the width of the bar, it becomes the phone mode.", typeof(FilterBar), typeof(FilterItem), typeof(FilterKind), typeof(DateRange))]
+    private static IComponent FilterBarExample()
+    {
+        // show
+        return new FilterBar("catalog.p7a.toolbar.label", "/base/catalog", [
+            FilterItem.Select("state", "catalog.filterbar.state", [new("all", "catalog.filterbar.all"), new("open", "catalog.filterbar.open")], "open", "all"),
+            FilterItem.Range("from", "to", "catalog.filterbar.due", "2026-12-01", ""),
+            FilterItem.Toggle("due", "catalog.filterbar.only_due", false),
+            FilterItem.Multi("created", "catalog.filterbar.created", [new("week", "catalog.filterbar.week", true), new("older", "catalog.filterbar.older")]),
+        ])
+        {
+            SearchPlaceholderKey = "catalog.p7a.toolbar.search",
+            Keep = [("sort", "new")],
         };
         // end
     }
@@ -258,8 +280,18 @@ internal static partial class CatalogueExamples
         // show
         var failed = FormState.Failed(new Dictionary<string, string> { ["_form"] = "second", ["amount"] = "500" }, new Dictionary<string, string> { ["amount"] = "out_of_range" }, focus: false);
         return new El(Tag.Div,
-            new Form(Here, new FormControl("title", "catalog.field.title", failed, start: "Kept as it was"), new Button("common.save")) { Id = "first" },
-            new Form(Here, new FormControl("amount", "catalog.field.amount", failed, ControlKind.Number).Range("0", "100"), new Button("common.save")) { Id = "second" }).Class("stack");
+            new Form(Here, new FormControl("title", "catalog.field.title", failed, start: "Kept as it was"), Button.Primary("common.save")) { Id = "first" },
+            new Form(Here, new FormControl("amount", "catalog.field.amount", failed, ControlKind.Number).Range("0", "100"), Button.Primary("common.save")) { Id = "second" }).Class("stack");
+        // end
+    }
+
+    [Example("Forms", "Head field", "A value in the head that is its own field; Note holds its hint and error.", typeof(HeadField))]
+    private static IComponent HeadFieldExample()
+    {
+        // show
+        var failed = FormState.Failed(new Dictionary<string, string> { ["_form"] = "head", ["total"] = "12,5x" }, new Dictionary<string, string> { ["total"] = "invalid" }, focus: false);
+        var f = new HeadField("total", "catalog.field.amount", failed) { FormId = "head", Suffix = "€" };
+        return new El(Tag.Div, new Form(Here) { Id = "head" }, new RowList(new ListRow(null, new T("catalog.hf.title"), null, f.Input)), f.Note).Class("stack");
         // end
     }
 
@@ -282,11 +314,22 @@ internal static partial class CatalogueExamples
     private static IComponent FlashExample()
     {
         // show
-        return new Flash(new Notice("ok", new T("catalog.p7a.flash.text")));
+        return new Flash(Notice.Ok("catalog.p7a.flash.text"));
         // end
     }
 
     // ---- Icons and marks ----
+
+    [Example("Icons and marks", "Gallery", "Pictures of THIS server in fixed-size thumbnails (KIT-04, decision 824): each with its caption as plain text under it, cropped to cover, lazy; with a full-size address a thumbnail and its caption are one link you can reach by keyboard. A path that is not of this server (a URL, \"//host\", a backslash, \"..\") is refused with an exception; at most 24 pictures. The host stores a picture re-encoded (IconImage) and serves it from its own origin. The same rule holds for AppEntry.ImageHref and AppLead.Image.", typeof(Gallery), typeof(GalleryItem))]
+    private static IComponent GalleryExample()
+    {
+        // show
+        return new Gallery(
+            new GalleryItem("/icon-192.png", "Start page", "/icon-512.png"),
+            new GalleryItem("/icon-192.png", "Settings", "/icon-512.png"),
+            new GalleryItem("/icon-192.png", "A picture without a link"));
+        // end
+    }
 
     [Example("Icons and marks", "Avatar", "A round mark for who or what a row is about: a symbol on the soft colour of a category, or the first letter of a name. A picture is shown as it is; the shape is round or square (one list never mixes them), the size small, row or head.", typeof(Avatar), typeof(AvatarSize))]
     private static IComponent AvatarExample()

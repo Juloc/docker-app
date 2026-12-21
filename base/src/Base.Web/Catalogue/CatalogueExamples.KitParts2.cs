@@ -18,7 +18,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Forms", "Date, month and time fields, and a choice of three", "The browser's own pickers in the look of a field: a date, a month and a time of day (ControlKind.Date, Month, Time), so a phone shows its wheel and a desktop its calendar; no script calendar. Below, a choice of three (any, yes, no) posted as an empty value, 1 or 0; TriState.Parse reads it.", typeof(FormControl), typeof(ControlKind), typeof(TriState))]
+    [Example("Forms", "Date, month and time fields, and a choice of three", "A date, a month and a time of day (ControlKind.Date, Month, Time). A date has the base's own date picker (with script: the day in the page's language with a calendar icon, a month calendar as a popover or a sheet on a phone, keys, the value stays ISO under the same name); a month and a time use the browser's own pickers. Below, a choice of three (any, yes, no) posted as an empty value, 1 or 0; TriState.Parse reads it.", typeof(FormControl), typeof(ControlKind), typeof(TriState))]
     private static IComponent KitPickersExample()
     {
         // show

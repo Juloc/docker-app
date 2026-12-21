@@ -75,7 +75,7 @@ internal sealed class ConnectPage(ReadConnectedApp readApp, GrantConnect grant, 
         page.Title("connect.title").Layout("narrow stack");
         if (_request is null)
         {
-            page.Add(new Card("connect.bad", new Notice("warn", new T("connect.bad_text"), new Text(" "), new Text(_problem ?? ""))));
+            page.Add(new Card("connect.bad", Notice.Warn(new T("connect.bad_text"), new Text(" "), new Text(_problem ?? ""))));
             return;
         }
         var items = new List<IComponent>
@@ -97,14 +97,14 @@ internal sealed class ConnectPage(ReadConnectedApp readApp, GrantConnect grant, 
         if (_existing is not null)
         {
             var known = _existing.RevokedAt is null ? "connect.known" : "connect.known_revoked";
-            items.Add(new Notice("", new Say(known, ("name", _existing.Name))));
+            items.Add(Notice.Info(new Say(known, ("name", _existing.Name))));
             // the asking app wants the key renewed: say so, the old key stops (decision 369); without it the key is kept and only the rights grow
-            if (_request.NewKey && _existing.RevokedAt is null) items.Add(new Notice("warn", new T("connect.new_key")));
+            if (_request.NewKey && _existing.RevokedAt is null) items.Add(Notice.Warn("connect.new_key"));
         }
         items.Add(new ProblemNotice(Form.Problem));
         if (_insecure)
         {
-            items.Add(new Notice("warn", new T("connect.insecure_text")));
+            items.Add(Notice.Warn("connect.insecure_text"));
             page.Add(new Card(null, [.. items]));
             return;
         }
@@ -113,11 +113,12 @@ internal sealed class ConnectPage(ReadConnectedApp readApp, GrantConnect grant, 
             form.Add(new FormCheck("scope_" + key, options.Scopes.First(s => s.Key == key).TextKey, Form, start: true));
         if (_existing is { ReturnUri.Length: > 0 } before && before.ReturnUri != _request.Return)
         {
-            form.Add(new Notice("warn", new Say("connect.return_was", ("was", ConnectRules.ReturnPath(before.ReturnUri)), ("now", ConnectRules.ReturnPath(_request.Return)))));
+            form.Add(Notice.Warn(new Say("connect.return_was", ("was", ConnectRules.ReturnPath(before.ReturnUri)), ("now", ConnectRules.ReturnPath(_request.Return)))));
             form.Add(new FormSwitch("replace", "connect.replace", Form, false, "connect.replace_hint"));
         }
+        var allowKey = _existing is null ? "connect.allow" : "connect.allow_again";
         form.Add(new El(Tag.Div,
-            new Button(_existing is null ? "connect.allow" : "connect.allow_again") { Name = "do", Value = "allow", IconName = Ic.Check },
+            new Button(allowKey, ButtonKind.Primary) { Name = "do", Value = "allow", IconName = Ic.Check },
             new Button("connect.deny", ButtonKind.Quiet) { Name = "do", Value = "deny", IconName = Ic.X }).Class("form-actions").Class("reverse"));
         // posts to this very address, query and all: the request is read again from it, and a step-up that comes back lands on the same page
         items.Add(new Form(_here, [.. form]) { Confirms = "connect.grant" });

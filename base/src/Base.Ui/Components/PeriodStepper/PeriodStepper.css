@@ -1,0 +1,10 @@
+
+
+
+/* ---------- PeriodStepper.css ---------- */
+/* The name of the period is the summary of a <details> (the kind menu): base.css styles .period-name for a button */
+.step > b-menu > .menu-wrap > summary.period-name { display: inline-flex; list-style: none; }
+.step span.period-name { cursor: default; }
+.period-name { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 7.5em; height: 22px; padding: 0 8px; border: 0; background: none; color: var(--text); font-size: inherit; font-weight: 600; line-height: 22px; cursor: pointer; }
+.period-name .icon { width: 14px; height: 14px; color: var(--text-2); }
+.period-name:disabled { cursor: default; }

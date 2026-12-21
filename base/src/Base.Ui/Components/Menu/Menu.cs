@@ -5,7 +5,7 @@ public enum MenuKind { Link, Post, Separator, Heading }
 /// <summary>
 /// One line of a <see cref="Menu"/>: a link, a button that posts (a small form), a line between groups, or a heading. Make them with <see cref="Link"/>, <see cref="Post"/>, <see cref="Separator"/> and <see cref="Heading"/>.
 /// </summary>
-public readonly record struct MenuItem(MenuKind Kind, string? TextKey = null, string? Target = null, string? IconName = null, bool Danger = false, bool Current = false, string? Text = null, (string Name, string Value)[]? Fields = null, bool Dialog = false)
+public readonly record struct MenuItem(MenuKind Kind, string? TextKey = null, string? Target = null, string? IconName = null, bool Danger = false, bool Current = false, string? Text = null, (string Name, string Value)[]? Fields = null, bool Dialog = false, bool Disabled = false)
 {
     /// <summary>A link. <paramref name="current"/> marks the choice the page is on (a check mark and <c>aria-current</c>); <paramref name="text"/> is words from data and is used when no key is given.</summary>
     public static MenuItem Link(string? textKey, string href, string? icon = null, bool danger = false, bool current = false, string? text = null, bool dialog = false) =>
@@ -14,6 +14,9 @@ public readonly record struct MenuItem(MenuKind Kind, string? TextKey = null, st
     /// <summary>A button that posts to <paramref name="action"/> (with the session's token), with the given hidden fields.</summary>
     public static MenuItem Post(string textKey, string action, string? icon = null, bool danger = false, params (string Name, string Value)[] fields) =>
         new(MenuKind.Post, textKey, action, icon, danger, false, null, fields);
+
+    /// <summary>The same line when it cannot be used now (decision 810): faded, no tap; a link loses its address, a post button is <c>disabled</c>.</summary>
+    public MenuItem Off() => this with { Disabled = true };
 
     public static MenuItem Separator() => new(MenuKind.Separator);
     public static MenuItem Heading(string textKey) => new(MenuKind.Heading, textKey);
@@ -72,14 +75,14 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
                 case MenuKind.Separator: h.Open(Tag.Div); h.Class("menu-sep"u8); h.Set(Attr.Role, "separator"); h.Close(Tag.Div); break;
                 case MenuKind.Heading: h.Open(Tag.Div); h.Class("menu-label"u8); h.T(it.TextKey!); h.Close(Tag.Div); break;
                 case MenuKind.Link:
-                    h.Open(Tag.A); Look(ref h, it); h.Set(Attr.Href, it.Target!); if (it.Dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); } if (it.Current) h.Set(Attr.AriaCurrent, "true");
+                    h.Open(Tag.A); Look(ref h, it); if (it.Disabled) h.Set(Attr.AriaDisabled, "true"); else h.Set(Attr.Href, it.Target!); if (it.Dialog && !it.Disabled) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); } if (it.Current) h.Set(Attr.AriaCurrent, "true");
                     Inside(ref h, it);
                     h.Close(Tag.A);
                     break;
                 default:
                     Form.Begin(ref h, it.Target!, "");
                     if (it.Fields is { } fields) for (var f = 0; f < fields.Length; f++) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, fields[f].Name); h.Set(Attr.Value, fields[f].Value); }
-                    h.Open(Tag.Button); Look(ref h, it); h.Set(Attr.Type, "submit");
+                    h.Open(Tag.Button); Look(ref h, it); h.Set(Attr.Type, "submit"); if (it.Disabled) h.Flag(Attr.Disabled);
                     Inside(ref h, it);
                     h.Close(Tag.Button);
                     h.Close(Tag.Form);

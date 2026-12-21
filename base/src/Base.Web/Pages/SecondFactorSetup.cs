@@ -41,7 +41,7 @@ internal static class SecondFactorSetup
         parts.Add(new FormControl("totp", "setup.totp_code", form).LabelHidden().Code().Required().NoEcho().Autofocus());
         if (started is not null || !saved) parts.Add(new SavedBox(form.Error("saved") is not null));
         else parts.Add(new HiddenField("saved", "1"));
-        parts.Add(new Button("setup.finish") { Wide = true });
+        parts.Add(new Button("setup.finish", ButtonKind.Primary) { Wide = true });
         var card = new List<IComponent> { new Form(address, [.. parts]) { Layout = "auth-form" } };
         if (later)
         {

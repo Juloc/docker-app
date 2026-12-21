@@ -273,6 +273,19 @@ public static class RequestChecks
         return true;
     }
 
+    /// <summary>
+    /// A path of THIS server that a picture part may show (KIT-04): a local path (see <see cref="IsLocalPath"/>: one leading slash, no "//", no backslash, no control character), no ".." (also written %2e),
+    /// no encoded slash or backslash and no colon before a query, so it cannot climb out of its folder or turn into another address. At most 300 characters.
+    /// </summary>
+    public static bool IsOwnImagePath(string? path)
+    {
+        if (!IsLocalPath(path) || path!.Length > 300) return false;
+        if (path.Contains("..", StringComparison.Ordinal)) return false;
+        var query = path.IndexOfAny(['?', '#']);
+        if ((query < 0 ? path : path[..query]).Contains(':')) return false;
+        return !(path.Contains("%2e", StringComparison.OrdinalIgnoreCase) || path.Contains("%2f", StringComparison.OrdinalIgnoreCase) || path.Contains("%5c", StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>The path if it is local, else null (the caller then drops it).</summary>
     public static string? LocalOrNull(string? path) => IsLocalPath(path) ? path : null;
 }

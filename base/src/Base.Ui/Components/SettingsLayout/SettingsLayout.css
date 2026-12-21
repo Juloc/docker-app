@@ -1,0 +1,16 @@
+/* SettingsLayout: the list of settings areas beside the section (UI-12). Structure only; the look of the list is .area-list / .area-item.
+   Wide (900 px): list 320 px beside the section, which takes the rest of the width (the two fill the content), the way back hidden; the chosen row is SET-IN, the list card has 6 px above and below. Phone: the section alone with its way back; the list alone when there is no section. */
+/* a settings page is one narrow column (D4); beside its areas the page is wide and the section keeps that width */
+.page.narrow.settings-beside { max-width: none; }
+.settings-layout { display: grid; gap: var(--s4); }
+.settings-layout > .area-list { display: flex; padding-block: calc(var(--s1) * 1.5); }
+.settings-layout > .settings-section { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.settings-layout .settings-back { align-self: flex-start; }
+@media (max-width: 899px) {
+  .settings-layout.has-section > .area-list { display: none; }
+}
+@media (min-width: 900px) {
+  .settings-layout.has-section { grid-template-columns: 320px minmax(0, 1fr); align-items: start; }
+  .settings-layout .settings-back { display: none; }
+  .settings-layout .area-item[aria-current] { background: var(--set-in-fill); box-shadow: var(--set-in); }
+}
