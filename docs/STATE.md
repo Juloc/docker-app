@@ -2,6 +2,13 @@
 
 Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running on the server since 13 Dec). Base **2.0.1-dev.46**. The long old state page: `docs/history/STATE-until-2026-12-13.md`.
 
+## 21 Dec 2026
+
+- Live: 0.2.1-dev.42 (way back dev.41 and a DB dump). `dev` carries base 2.0.1-dev.67 (the night's lift).
+- Deploys now pass a night gate (WORKING-RULES 15): only what a green night tested goes live, a `Fix: ` commit with `--fix` beyond it. The script was checked against GitHub with a stand-in server; no real deploy has used the gate yet.
+- `fix/backup-flow`: "Back up now" shows the new run at once and the page shows how it ended; the demo's Docker says it closes its connections (the cause of the red night flow `machine-backup`, which then passed 6 of 6 runs at 375 and 1440 px).
+- CSS clean-up: slices S1, S2 and the phone fix are in; S3 to S9 wait for base's batch (list-changed 838, code view 839, code input 840) and the live terminal 841 (in review). Plan: `~/projects/handover/look/docker-app-css/plan.md` (outside the repo).
+
 ## Branches
 
 - `dev` (origin): everything of 13 Dec, each part checked green on GitHub (full test run, `check-gh.sh`) before it went in:
