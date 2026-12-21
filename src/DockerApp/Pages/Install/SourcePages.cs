@@ -11,7 +11,7 @@ namespace DockerApp.Install;
 /// never shown again; a source only says that it has one. The entries are listed in the store, not installable yet. Works without script.
 /// </summary>
 [Page("/install/sources", BasePermissions.Settings, MaxBody = 4096)]
-public sealed class SourcesPage(ListAppSources read, AddAppSource add, FetchAppSource fetch, RemoveAppSource remove) : Page
+public sealed class SourcesPage(ListAppSources read, AddAppSource add, FetchAppSource fetch, RemoveAppSourceByPerson remove) : Page
 {
     private SourceList _list = new([], []);
     private Guid? _confirm;

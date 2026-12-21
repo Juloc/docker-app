@@ -57,7 +57,8 @@ public sealed class UpdateStackGuarded(DeployDesk desk) : Service<UpdateInput, D
 [Tool(Main = true)]
 public sealed class RollbackStack(DeployDesk desk) : Service<RollbackInput, DeployStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    // it puts files and images back and with data the volumes and databases: overwriting, so Dangerous
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
     protected override Error? Validate(RollbackInput input) => Checks.Stack(input.Stack);
     protected override async ValueTask<Result<DeployStarted>> Run(Call<RollbackInput> c) => await desk.RollbackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct, c.In.WithData);
 }
@@ -213,6 +214,7 @@ public sealed class ForgetStackByPerson(DeployDesk desk) : Service<StackCallInpu
 [Tool(Main = true)]
 public sealed class DownStack(DeployDesk desk) : Service<StackInput, StackDone>
 {
+    // stays Routine: the volumes and the databases stay, and an update or a start brings the containers back
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
     protected override async ValueTask<Result<StackDone>> Run(Call<StackInput> c) => await desk.DownAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, false, c.Ct);
@@ -222,7 +224,8 @@ public sealed class DownStack(DeployDesk desk) : Service<StackInput, StackDone>
 [Tool(Main = true)]
 public sealed class ForgetStack(DeployDesk desk) : Service<StackInput, StackDone>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    // the row, the versions and the files of the stack are deleted for good
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
     protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
     protected override async ValueTask<Result<StackDone>> Run(Call<StackInput> c) => await desk.ForgetAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, false, c.Ct);
 }

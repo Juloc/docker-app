@@ -178,7 +178,7 @@ public class CopyTests
         Assert.Single(engine.Made);
         Assert.NotEqual(Guid.Empty, tool.Value.Id);
         Assert.Equal("ai", await kit.ScalarAsync("select who_kind from history where action = 'volume.delete'"));
-        Assert.Equal(typeof(RestoreVolumeCopy), Service<DeleteVolume>(kit).Info.Undo);
+        Assert.Equal(Base.Service.Danger.Dangerous, Service<DeleteVolume>(kit).Info.Danger);          // an Undo needs Routine, so the way back is the tool restore_volume_copy
 
         // a person who unticks the box: no copy, no helper, and the line says so
         engine.AddVolume("scratch");

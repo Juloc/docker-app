@@ -18,8 +18,8 @@ public sealed class ReadMachineBackup(BackupStore store, BackupClock clock, Back
 {
     public const int Shown = 10;
 
-    // Docker's folder is looked at (free room), so this is no database read only
-    public override ServiceInfo Info => new(Op.Execute, "docker.read");
+    // Docker's folder is looked at (free room) but nothing is changed, so it is a read: as an Execute it asked for approval on every call
+    public override ServiceInfo Info => new(Op.Read, "docker.read");
 
     protected override async ValueTask<Result<BackupView>> Run(Call<None> c)
     {

@@ -54,7 +54,8 @@ public sealed class RemoveContainer(ActionRunner runner) : Service<ContainerInpu
 [Tool(Main = true)]
 public sealed class DeleteVolume(ActionRunner runner) : Service<VolumeName, VolumeJob>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Undo = typeof(RestoreVolumeCopy) };
+    // Dangerous (deleting data, one short confirm at the door). A service with an Undo must be Routine (base check), so the link is not named here: the copy is always made first and restore_volume_copy brings the volume back for 7 days.
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
 
     protected override Error? Validate(VolumeName input) => input.Check();
 
@@ -96,6 +97,7 @@ public sealed class CopyVolume(ActionRunner runner) : Service<VolumeName, Volume
 [Tool(Main = true)]
 public sealed class RestoreVolumeCopy(ActionRunner runner) : Service<Guid, VolumeJob>
 {
+    // stays Routine: it only fills a free name, so it overwrites nothing
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
     protected override Error? Validate(Guid input) => input == Guid.Empty ? Error.NotFound() : null;

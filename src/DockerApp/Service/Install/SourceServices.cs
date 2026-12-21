@@ -36,9 +36,18 @@ public sealed class FetchAppSource(SourceDesk desk) : Service<SourceKey, SourceF
     protected override async ValueTask<Result<SourceFetched>> Run(Call<SourceKey> c) => await desk.FetchAsync(c.In.Id, c.Ct);
 }
 
-/// <summary>Removes a source and its entries. Apps that were installed from it are not touched; when there are some, the call needs <c>confirm: true</c>.</summary>
+/// <summary>Removes a source and its entries. Apps that were installed from it are not touched. Dangerous: the door asks the person once, so there is no input of its own to confirm.</summary>
 [Tool(Main = true)]
-public sealed class RemoveAppSource(SourceDesk desk) : Service<SourceRemoval, None>
+public sealed class RemoveAppSource(SourceDesk desk) : Service<SourceKey, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+
+    protected override async ValueTask<Result<None>> Run(Call<SourceKey> c) => await desk.RemoveAsync(Actor.Of(c.Caller), c.In.Id, true, c.Ct);
+}
+
+/// <summary>The person's page removes a source: when apps were installed from it, the page asks once more (<c>confirm_needed</c>).</summary>
+[NoTool("the page asks its own question when apps came from the source; a model has remove_app_source, which the door confirms")]
+public sealed class RemoveAppSourceByPerson(SourceDesk desk) : Service<SourceRemoval, None>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
 

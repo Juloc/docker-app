@@ -244,7 +244,8 @@ public sealed class ReinstallApp(InstallDesk desk) : Service<AppName, AppJobStar
 [Tool(Main = true)]
 public sealed class UninstallApp(InstallDesk desk, DeployDesk deploy) : Service<UninstallInput, AppJobStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    // the app's containers and its stack go (the data stays): deleting, so Dangerous
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
 
     protected override Error? Validate(UninstallInput input)
     {

@@ -129,7 +129,7 @@ public class ToolDoorTests
 
         // what the model is warned about: the ones that lose something with no copy and no undo (a network is made again by hand), and the terminal (a shell can do anything; the person is asked every time, decision 179)
         var destructive = all.Where(t => t.Value.GetProperty("annotations").GetProperty("destructiveHint").GetBoolean()).Select(t => t.Key).Order().ToArray();
-        Assert.Equal(["delete_schedule", "open_terminal", "remove_container", "remove_database", "remove_image", "remove_network", "step_back_core_stack", "uninstall_app_delete_data"], destructive);
+        Assert.Equal(["delete_schedule", "delete_volume", "forget_stack", "open_terminal", "remove_app_source", "remove_container", "remove_database", "remove_image", "remove_network", "restore_stack_version", "rollback_stack", "step_back_core_stack", "uninstall_app", "uninstall_app_delete_data"], destructive);
         Assert.All(new[] { "read_machine", "list_stacks", "container_logs", "read_install", "list_networks", "list_schedules" }, n => Assert.True(all[n].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean()));
 
         // the store catalog is published by a person only (decision 183): critical, so the tool door neither lists nor runs it
@@ -145,6 +145,38 @@ public class ToolDoorTests
         Assert.All(all.Keys.Where(k => k.StartsWith("read_my", StringComparison.Ordinal) is false && k != "read_person_settings" && k != "set_person_settings" && typeof(DockerApp.Deploy.DeployDesk).Assembly.GetTypes().Any(x => x.GetCustomAttributes(false).Any(a => a.GetType().Name == "ToolAttribute") && Base.Service.ToolMarks.Name(x) == k)), k => Assert.Contains(k, main));
         Assert.Contains("install_app", main);
         Assert.Contains("remove_container", main);
+    }
+
+    [Fact]
+    public async Task The_labels_read_machine_backup_and_preview_stack_text_are_reads_and_forget_stack_is_destructive()
+    {
+        await using var w = await World.StartAsync();
+        var all = await w.ToolsAsync(all: true);
+        foreach (var read in new[] { "read_machine_backup", "preview_stack_text" })
+        {
+            Assert.True(all[read].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean(), read);
+            Assert.False(all[read].GetProperty("annotations").GetProperty("destructiveHint").GetBoolean(), read);
+        }
+        Assert.True(all["forget_stack"].GetProperty("annotations").GetProperty("destructiveHint").GetBoolean());
+        Assert.False(all["forget_stack"].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
+        // a read of the backup is no longer asked for approval
+        var (error, text) = await w.CallAsync("read_machine_backup");
+        Assert.False(error, text);
+    }
+
+    [Fact]
+    public async Task A_tool_that_deletes_or_overwrites_is_never_routine_except_the_two_named_ones()
+    {
+        await using var w = await World.StartAsync();
+        var all = await w.ToolsAsync(all: true);
+        var risky = all.Keys.Where(n => new[] { "delete_", "remove_", "forget_", "uninstall_", "rollback_" }.Any(p => n.StartsWith(p, StringComparison.Ordinal)) || n == "restore_stack_version").ToList();
+        Assert.NotEmpty(risky);
+        Assert.All(risky, n => Assert.True(all[n].GetProperty("annotations").GetProperty("destructiveHint").GetBoolean(), n));
+        // the named exceptions stay routine: down keeps volumes and databases, restore_volume_copy only fills a free name
+        Assert.False(all["down_stack"].GetProperty("annotations").GetProperty("destructiveHint").GetBoolean());
+        Assert.False(all["restore_volume_copy"].GetProperty("annotations").GetProperty("destructiveHint").GetBoolean());
+        // remove_app_source has no confirm input of its own
+        Assert.DoesNotContain("confirm", all["remove_app_source"].GetProperty("inputSchema").GetProperty("properties").EnumerateObject().Select(p => p.Name));
     }
 
     [Fact]
@@ -238,21 +270,29 @@ public class ToolDoorTests
         Assert.Empty(w.Engine.Writes());
 
         // the core: freed tools still never touch it
-        foreach (var tool in new[] { "update_stack", "update_stack_guarded", "rollback_stack", "save_stack_version", "restore_stack_version", "stop_container", "restart_container", "start_container" }) await w.FreeAsync(tool);
-        foreach (var (tool, args) in new (string, object)[] { ("update_stack", new { stack = "caddy" }), ("update_stack_guarded", new { stack = "caddy" }), ("rollback_stack", new { stack = "caddy" }),
-                     ("save_stack_version", new { stack = "caddy", compose = "services: {}" }), ("restore_stack_version", new { stack = "caddy", version = 1 }), ("stop_container", new { name = "caddy-caddy-1" }),
+        foreach (var tool in new[] { "update_stack", "update_stack_guarded", "save_stack_version", "stop_container", "restart_container", "start_container" }) await w.FreeAsync(tool);
+        foreach (var (tool, args) in new (string, object)[] { ("update_stack", new { stack = "caddy" }), ("update_stack_guarded", new { stack = "caddy" }),
+                     ("save_stack_version", new { stack = "caddy", compose = "services: {}" }), ("stop_container", new { name = "caddy-caddy-1" }),
                      ("restart_container", new { name = "caddy-caddy-1" }), ("start_container", new { name = "docker-app-app-1" }) })
         {
             var (error, text) = await w.CallAsync(tool, args);
             Assert.True(error, tool);
             Assert.False(text.Contains("approval_needed"), tool + ": " + text);
-            Assert.True(text.Contains(tool == "rollback_stack" ? "back_needs_person" : "protected"), tool + ": " + text);
+            Assert.True(text.Contains("protected"), tool + ": " + text);
+        }
+        // rollback and restore are dangerous now: a row does not free them, the door asks first (the core is then refused by the rules when the person says yes)
+        foreach (var (tool, args) in new (string, object)[] { ("rollback_stack", new { stack = "caddy" }), ("restore_stack_version", new { stack = "caddy", version = 1 }) })
+        {
+            await w.FreeAsync(tool);
+            var (error, text) = await w.CallAsync(tool, args);
+            Assert.True(error, tool);
+            Assert.Contains("approval_needed", text);
         }
         Assert.Empty(w.Engine.Writes());
     }
 
     [Fact]
-    public async Task A_volume_is_never_deleted_without_its_copy_and_the_call_has_no_way_to_ask_for_that_and_do_and_tell_records_the_copy_as_the_id()
+    public async Task A_volume_is_never_deleted_without_its_copy_the_call_has_no_way_to_ask_for_that_and_the_door_asks_the_person()
     {
         await using var w = await World.StartAsync();
         await w.FreeAsync("delete_volume", "do_and_tell");
@@ -264,22 +304,12 @@ public class ToolDoorTests
         Assert.True(w.Engine.HasVolume("orphan"));
         Assert.Empty(w.Engine.Writes());
 
+        // deleting is dangerous: a row does not free it (not even do_and_tell), the door asks the person and nothing is done; restore_volume_copy stays routine
         var (error, text) = await w.CallAsync("delete_volume", new { name = "orphan" });
-        Assert.False(error, text);
-        Assert.Equal("ok", await w.WaitForJobAsync(text));
-        Assert.False(w.Engine.HasVolume("orphan"));
-        Assert.Single(w.Engine.Made);                                                                                         // the helper made the copy first
-        var copy = await w.Kit.ScalarAsync("select id::text from copies where target = 'orphan' and removed_at is null");
-        Assert.NotNull(copy);
-        Assert.Equal("ai", await w.Kit.ScalarAsync("select who_kind from history where action = 'volume.delete'"));
-        Assert.Equal("available", await w.WaitForScalarAsync("select undo_state from history where action = 'volume.delete'"));
-        var door = await w.Kit.AuditAsync("tool.call");
-        Assert.Contains(door, l => l.Detail.Contains("tool=delete_volume", StringComparison.Ordinal) && l.Detail.Contains("mode=do_and_tell", StringComparison.Ordinal) && l.Detail.Contains("id=" + Guid.Parse((string)copy!).ToString(), StringComparison.Ordinal));
-
-        // the undo the person has on the page is the copy's restore, and a model may call it too (a freed routine tool)
-        await w.FreeAsync("restore_volume_copy");
-        var (undo, undoText) = await w.CallAsync("restore_volume_copy", Guid.Parse((string)copy!).ToString());
-        Assert.True(undo || w.Engine.HasVolume("orphan"), undoText);
+        Assert.True(error);
+        Assert.Contains("approval_needed", text);
+        Assert.True(w.Engine.HasVolume("orphan"));
+        Assert.Empty(w.Engine.Writes());
     }
 
     [Fact]

@@ -102,7 +102,8 @@ public sealed class ReadStackFile(StackStore stacks, DeployDesk desk, AdoptDesk 
 [Tool(Main = true)]
 public sealed class PreviewStackText(DeployDesk desk, AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions, NpgsqlDataSource db) : Service<StackTextInput, EditPreview>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    // it changes nothing that stays (a scratch copy for the Compose check, then gone): a read; the right stays docker.write because the text can show a file's settings (masked for an AI)
+    public override ServiceInfo Info => new(Op.Read, "docker.write");
     protected override Error? Validate(StackTextInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.BaseVersion);
     protected override async ValueTask<Result<EditPreview>> Run(Call<StackTextInput> c)
     {
@@ -168,7 +169,8 @@ public sealed class SaveStackVersion(DeployDesk desk, AdoptDesk adopt, StackStor
 [Tool(Main = true)]
 public sealed class RestoreStackVersion(DeployDesk desk) : Service<RestoreInput, SaveResult>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    // it replaces what runs (and with data, the data too): overwriting, so Dangerous
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
     protected override Error? Validate(RestoreInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
     protected override async ValueTask<Result<SaveResult>> Run(Call<RestoreInput> c) =>
         await desk.RestoreAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, c.Caller.Via == Via.Browser, c.Ct, withData: c.In.WithData, noPoint: c.In.SkipBackup && c.Caller.Via == Via.Browser);
