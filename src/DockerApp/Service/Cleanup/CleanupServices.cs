@@ -7,17 +7,21 @@ using DockerApp.Stacks;
 namespace DockerApp.Cleanup;
 
 /// <summary>
-/// The preview of the clean-up (slice 3b, decision 70): what would go, with sizes, from a fresh count of Docker's disk. Docker is asked, so this is an Execute read; it removes nothing. The names of the stacks the app keeps come from the page (which read
-/// them from the table), so the service needs no database of its own.
+/// The preview of the clean-up (slice 3b, decision 70): what would go, with sizes, from a fresh count of Docker's disk. It removes nothing, so it is a read, but Docker is asked for a disk count, which is slow: a tool that is not a main one. The names of the stacks
+/// the app keeps come from the page (which read them from the table); a tool gives none and they are read here.
 /// </summary>
-[NoTool("it asks Docker for a disk count, which is slow; the clean-up is a person's page")]
-public sealed class ReadCleanup(CleanupDesk desk) : Service<CleanupIn, CleanupView>
+[Tool]
+public sealed class ReadCleanup(CleanupDesk desk, StackStore stacks) : Service<CleanupIn, CleanupView>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.read");
+    public override ServiceInfo Info => new(Op.Read, "docker.read");
 
-    protected override Error? Validate(CleanupIn input) => input.Adopted is { Count: <= 500 } && input.Adopted.All(DockerApp.Machine.EngineNames.IsPlain) ? null : Error.Invalid("invalid", "That is not a list of stacks.");
+    protected override Error? Validate(CleanupIn input) => input.Adopted is null || input.Adopted is { Count: <= 500 } && input.Adopted.All(DockerApp.Machine.EngineNames.IsPlain) ? null : Error.Invalid("invalid", "That is not a list of stacks.");
 
-    protected override async ValueTask<Result<CleanupView>> Run(Call<CleanupIn> c) => await desk.PreviewAsync(c.In.Adopted.ToHashSet(), c.Ct);
+    protected override async ValueTask<Result<CleanupView>> Run(Call<CleanupIn> c)
+    {
+        var adopted = c.In.Adopted is { } given ? given.ToHashSet() : (await stacks.ListAsync(c.Sql, c.Ct)).Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
+        return await desk.PreviewAsync(adopted, c.Ct);
+    }
 }
 
 /// <summary>

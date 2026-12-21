@@ -49,6 +49,8 @@ Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running o
 - Looks decided 14 Dec (owner): MUI-4 red Forget button (built, dev.6), MUI-3 the same actions everywhere, MUI-6 grey with the reason (built, dev.7, decision 157). Still waiting for a picture: the "log shortened" notice (ENGINE-4). Base is removing the update banner: take the base bump when base tags it.
 - STORAGE-2: copies cancelable, or run beside other jobs.
 
+- MCP reads (feat/mcp-reads, decision 201): the page reads are tools (read_containers, read_container_facts, read_images, read_volumes, read_stack_detail, read_load, read_action, read_updates, read_history, read_exceptions, read_cleanup), none shows a secret; the labels of the deleting tools are Dangerous. Not yet: the write tools of slice 4. Not checked: a real client against the running server.
+
 ## Rules for this phase
 
 - No release while any stopgap is in the app; dev pre-releases only when the server or another repo needs one.

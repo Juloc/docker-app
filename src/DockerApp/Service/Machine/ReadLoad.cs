@@ -6,7 +6,7 @@ namespace DockerApp.Machine;
 /// <summary>
 /// The load of every running container and of the machine: the last look from memory, with the ten minutes of CPU behind it. A page that asks says so, and the worker then looks every 5 seconds (DECISIONS 35). Nothing here asks Docker.
 /// </summary>
-[NoTool("it only feeds the live numbers of a page")]
+[Tool]
 public sealed class ReadLoad(LoadSnapshot snapshot) : Service<None, LoadView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");

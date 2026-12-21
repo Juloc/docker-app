@@ -46,7 +46,7 @@ public sealed class ReadOverview(MachineSnapshot machine, LoadSnapshot load, Sta
 public sealed record StackName(string Name, bool WithNeeds = false);
 
 /// <summary>One stack with its containers, their load, its volumes and its row of the app's table; not found when no container of it is shown.</summary>
-[NoTool("it only feeds the page of a stack")]
+[Tool(Main = true)]
 public sealed class ReadStackDetail(MachineSnapshot machine, LoadSnapshot load, StackStore stacks, DockerAccess docker, EventStore events, TimeProvider time, CatalogFile catalog) : Service<StackName, StackDetail>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");

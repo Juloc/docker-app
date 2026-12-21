@@ -14,7 +14,7 @@ namespace DockerApp.Updates;
 /// held because auto-update is off, or failed and held back by the window), what was done lately (the history's <c>update.run</c> lines), the window with its next start in the installation's time zone, and what the core program and JulOS said. Three reads of the
 /// database in one connection (the marks, the lines of the history, the settings), nothing asks Docker or a registry.
 /// </summary>
-[NoTool("it only feeds the page")]
+[Tool(Main = true)]
 public sealed class ReadUpdates(UpdateScanner scanner, UpdateStore store, CoreRequests core, UpdateRunner runner, SettingRules rules, Zones zones, TimeProvider time) : Service<None, UpdatesView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");

@@ -136,15 +136,69 @@ public class ToolDoorTests
         Assert.DoesNotContain("publish_catalog", all.Keys);
 
         // no tool for: skipping a copy, the exceptions, a person's answers, a foreign program, the take-over's person-only page service, the settings of a stack, a file of a version, the history, the terminal-less page actions
-        foreach (var never in new[] { "delete_volume_by_person", "grant_exception", "remove_exception", "read_exceptions", "adopt_stack", "read_adoptable", "start_install", "answer_install", "add_foreign_app",
-                     "read_stack_file", "read_stack_version", "preview_stack_form", "start_action", "read_logs", "read_history", "cleanup", "run_cleanup", "grant_database_password", "drop_database", "save_schedule", "make_database" })
+        foreach (var never in new[] { "delete_volume_by_person", "grant_exception", "remove_exception", "adopt_stack", "read_adoptable", "start_install", "answer_install", "add_foreign_app",
+                     "read_stack_file", "read_stack_version", "preview_stack_form", "start_action", "read_logs", "read_container", "cleanup", "run_cleanup", "grant_database_password", "drop_database", "save_schedule", "make_database" })
             Assert.DoesNotContain(never, all.Keys);
 
-        // every tool is listed without asking for all of them (decision 170): a plain client sees what the person may use
+        // every main tool is listed without asking for all of them (decision 170; the page reads that are not main need all: true): a plain client sees what the person may use
         var main = (await w.ToolsAsync(all: false)).Keys.ToHashSet();
-        Assert.All(all.Keys.Where(k => k.StartsWith("read_my", StringComparison.Ordinal) is false && k != "read_person_settings" && k != "set_person_settings" && typeof(DockerApp.Deploy.DeployDesk).Assembly.GetTypes().Any(x => x.GetCustomAttributes(false).Any(a => a.GetType().Name == "ToolAttribute") && Base.Service.ToolMarks.Name(x) == k)), k => Assert.Contains(k, main));
+        Assert.All(all.Keys.Where(k => k.StartsWith("read_my", StringComparison.Ordinal) is false && k != "read_person_settings" && k != "set_person_settings" && typeof(DockerApp.Deploy.DeployDesk).Assembly.GetTypes().Any(x => Base.Service.ToolMarks.IsTool(x) && Base.Service.ToolMarks.Main(x) && Base.Service.ToolMarks.Name(x) == k)), k => Assert.Contains(k, main));
         Assert.Contains("install_app", main);
         Assert.Contains("remove_container", main);
+    }
+
+    private static readonly string[] ReadTools = ["read_containers", "read_container_facts", "read_images", "read_volumes", "read_stack_detail", "read_load", "read_action", "read_updates", "read_history", "read_exceptions", "read_cleanup"];
+
+    [Fact]
+    public async Task The_page_reads_are_tools_that_only_read_and_the_four_main_ones_are_listed_by_default()
+    {
+        await using var w = await World.StartAsync();
+        var all = await w.ToolsAsync(all: true);
+        var main = await w.ToolsAsync(all: false);
+        foreach (var name in ReadTools)
+        {
+            Assert.Contains(name, all.Keys);
+            var hints = all[name].GetProperty("annotations");
+            Assert.True(hints.GetProperty("readOnlyHint").GetBoolean(), name);
+            Assert.False(hints.GetProperty("destructiveHint").GetBoolean(), name);
+        }
+        foreach (var name in new[] { "read_containers", "read_stack_detail", "read_updates", "read_history" }) Assert.Contains(name, main.Keys);
+        // the one read that holds a log stays no tool; a model has the facts without it
+        Assert.DoesNotContain("read_container", all.Keys);
+    }
+
+    [Fact]
+    public async Task The_answers_of_the_read_tools_never_hold_an_environment_value_a_log_line_or_the_file_of_a_stack()
+    {
+        await using var w = await World.StartAsync();
+        const string logLine = "TEST_SECRET=not-real-log-line";
+        w.Engine.LogExtra = logLine;
+        const string compose = "services:\n  web:\n    image: nginx:1.27\n";
+        var store = w.Kit.App.Services.GetRequiredService<DockerApp.Stacks.StackStore>();
+        var db = w.Kit.App.Services.GetRequiredService<DataSources>().Write;
+        await using (var tx = await SqlTx.BeginAsync(db, Ct))
+        {
+            var id = await store.CreateAsync(tx, new DockerApp.Stacks.NewStack("demo", "family"), default);
+            await store.AddVersionAsync(tx, id, new DockerApp.Stacks.NewVersion(compose, "TEST_SECRET=not-real-env\nMODE=prod\n", "first", "adopt", "test"), default);
+            await store.SetCurrentAsync(tx, id, 1, default);
+            await tx.CommitAsync(Ct);
+        }
+        var calls = new (string, object)[] { ("read_containers", new { }), ("read_container_facts", new { name = "demo-web-1" }), ("read_images", new { }), ("read_volumes", new { }), ("read_stack_detail", new { name = "demo", withNeeds = true }),
+            ("read_load", new { }), ("read_updates", new { }), ("read_history", new { }), ("read_exceptions", new { name = "demo" }), ("read_cleanup", new { }) };
+        foreach (var (tool, args) in calls)
+        {
+            var (error, text) = await w.CallAsync(tool, args);
+            Assert.False(error, tool + ": " + text);
+            foreach (var secret in new[] { FakeEngine.Secret, "postgres-host-value", "not-real", "TEST_SECRET", "SECRET=", "ready <b>now</b>", "EnvNames", "ComposeLabels", "image: nginx" })
+                Assert.DoesNotContain(secret, text);
+        }
+        // the facts are there: state, image and mounts, and a container that does not exist is not found
+        var (_, facts) = await w.CallAsync("read_container_facts", new { name = "demo-web-1" });
+        Assert.Contains("demo-web-1", facts);
+        Assert.Contains("running", facts);
+        Assert.True((await w.CallAsync("read_container_facts", new { name = "no-such-1" })).Error);
+        // an action's id is found by read_action; an unknown id is not
+        Assert.True((await w.CallAsync("read_action", new { id = new string('0', 32) })).Error);
     }
 
     [Fact]

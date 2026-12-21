@@ -356,8 +356,9 @@ public partial class ExceptionTests
         await using var rig = await StartAsync();
         var grant = rig.Service<GrantException>();
         var remove = rig.Service<RemoveException>();
-        foreach (var type in new[] { typeof(GrantException), typeof(RemoveException), typeof(ReadExceptions) })
+        foreach (var type in new[] { typeof(GrantException), typeof(RemoveException) })
             Assert.NotNull(type.GetCustomAttributes(typeof(NoToolAttribute), false).SingleOrDefault());
+        Assert.True(Base.Service.ToolMarks.IsTool(typeof(ReadExceptions)));          // reading is harmless; only granting and removing are the owner's
         Assert.Equal("docker.write", grant.Info.Permission);
         Assert.Equal("docker.write", remove.Info.Permission);
 

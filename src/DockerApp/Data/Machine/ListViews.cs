@@ -54,3 +54,10 @@ public sealed record VolumesView(string? Error, DateTimeOffset? CountedAt, IRead
 {
     public static readonly VolumesView NotRead = new("not_read", null, [], 0, 0);
 }
+
+/// <summary>The settings of a container a model may read: how it restarts, its rights, networks, ports, mounts and health check. No environment (not even the names), no label, no log.</summary>
+public sealed record ContainerSettings(string? CreatedAt, string? RestartPolicy, string? NetworkMode, string? User, bool Privileged, IReadOnlyList<string> CapAdd, IReadOnlyList<string> CapDrop,
+    IReadOnlyList<NetworkInfo> Networks, IReadOnlyList<PortMap> Ports, IReadOnlyList<MountInfo> Mounts, HealthCheckInfo? Health);
+
+/// <summary>What the tool read_container_facts answers: the container's row (state, health, image, ports, restarts), its stack, its load, its volumes and its settings. Never a log line and never an environment value.</summary>
+public sealed record ContainerFactsView(string? Error, ContainerRow Row, string Stack, ContainerLoad? Load, IReadOnlyList<VolumeSummary> Volumes, ContainerSettings? Settings, string? SettingsError);

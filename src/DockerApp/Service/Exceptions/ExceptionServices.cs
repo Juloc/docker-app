@@ -7,8 +7,8 @@ namespace DockerApp.Exceptions;
 
 // Slice 3c, exceptions per stack (DECISIONS 71). They are the owner's: a person in the browser grants and removes them, an AI never does (and so never gets a way round the check). Each grant and each removal is a line of the history.
 
-/// <summary>The exceptions of one stack, for its page. Not a tool: what a stack is allowed beyond the rules is for the owner's eyes.</summary>
-[NoTool("exceptions to the rules are the owner's to see and change; an AI works inside the rules")]
+/// <summary>The exceptions of one stack, for its page. A tool, too: reading is harmless (granting stays the owner's, DECISIONS 71).</summary>
+[Tool]
 public sealed class ReadExceptions(ExceptionStore store) : Service<StackName, ExceptionList>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
