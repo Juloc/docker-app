@@ -119,6 +119,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass                                 # the app went away while Docker was still writing: that is what a follow that ends does
 
+    def end_headers(self):
+        # every answer ends its connection (HTTP/1.0): said in words, or the app's client keeps the connection and now and then sends its next request into the closed one ("Docker did not answer")
+        self.send_header("Connection", "close")
+        super().end_headers()
+
     def _send(self, status, body, ctype="application/json"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(status)

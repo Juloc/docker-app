@@ -49,7 +49,12 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
         _view = result.Value;
         var key = await c.Run(readKey, default);
         _pending = key.Ok ? key.Value.Text : null;
-        if (_view.Job is { } job && await runs.ReadViewAsync(job, c.Ct) is { } found) { _job = found.View; _jobId = job; }
+        if (_view.Job is { } job && await runs.ReadViewAsync(job, c.Ct) is { } found)
+        {
+            // the run ended between the two reads: its row is written before the job's end, so a second look shows how it ended (a panel of an ended job follows nothing)
+            if (found.View.State != "running" && await c.Run(read, default) is { Ok: true } again && again.Value.Job != job) _view = again.Value;
+            else { _job = found.View; _jobId = job; }
+        }
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)

@@ -58,6 +58,8 @@ public sealed class RunMachineBackup(BackupDesk desk) : Service<None, BackupStar
     protected override async ValueTask<Result<BackupStarted>> Run(Call<None> c)
     {
         if (!desk.TryStart(BackupRules.KindManual, Actor.Of(c.Caller), out _)) return Error.Conflict("backup_busy", "A backup is running already.");
+        try { await desk.Written.WaitAsync(TimeSpan.FromSeconds(10), c.Ct); }          // the page that is read next shows this run and follows it
+        catch (TimeoutException) { }
         return new BackupStarted(desk.LastSet ?? "", null);
     }
 }

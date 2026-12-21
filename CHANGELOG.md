@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- "Back up now" shows the new run at once, and the page always shows how the run ended: the run's row is written before its job ends (now and then the page stayed at "running" until it was opened again).
+- The demo's made-up Docker (`dev/fake_docker.py`) says that it closes each connection, so the demo no longer answers "Docker did not answer" now and then (flow `machine-backup`).
 - The take-over, install, env and container pages use the base's table (the app's own DenseTable and its app.css rules are gone); where it differs the base's look is taken: a phone row has its columns in one line under the name, the env row actions are in the row menu.
 - The pages take the base's table look: the app's own wide-screen dense layer, column widths of the explorer tables, dropdown, table foot, side panel foot and floating bar rules are gone from app.css (schedules columns use the base column widths).
 - Review fixes for the source images (decision 197): a corrupt archive entry is one refused image and no longer ends the fetch; addresses with a private IPv4 inside an IPv6 one (`::/96`, NAT64, Teredo, 6to4) and `192.0.0.0/24`, `198.18.0.0/15` are refused; the source fetch handler uses no proxy; a fetch asks for at most 40 images and only for entries that are listed.
