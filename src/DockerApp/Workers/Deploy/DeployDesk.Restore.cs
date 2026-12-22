@@ -12,6 +12,16 @@ public sealed partial class DeployDesk
 
     public void ReleaseHold(string stack) => Leave(stack);
 
+    /// <summary>
+    /// Takes what runs as the stored current version, under the stack's deploy lock (decision 185), before the version is read to build something on it: an edit, an undo, a settings change (decision 212). Nothing while a deploy or a guard works on the stack.
+    /// </summary>
+    public async Task<DriftResult> TakeRunningAsync(Actor actor, string stack, CancellationToken ct)
+    {
+        if (!StackNames.IsValid(stack) || Hold(stack) is not null) return DriftResult.None;
+        try { return await drift.CheckAsync(actor, stack, ct); }
+        finally { ReleaseHold(stack); }
+    }
+
     /// <summary>The containers of a stack as Docker shows them now; <c>Ok</c> is false when Docker cannot be asked.</summary>
     public async Task<(IReadOnlyList<ContainerFacts> Rows, bool Ok)> LookAsync(string stack, CancellationToken ct)
     {

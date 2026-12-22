@@ -51,7 +51,7 @@ internal static class EnvTab
 
 /// <summary>Add a variable.</summary>
 [Page("/stacks/{name}/env/new", "docker.write", MaxBody = 16_384)]
-public sealed class StackEnvNewPage(ReadStackEnv read, SaveStackEnv save) : Page
+public sealed class StackEnvNewPage(ReadStackEnv read, SaveStackEnv save, TakeRunningForEdit take) : Page
 {
     private EnvView? _v;
     private string _name = "", form0 = "";
@@ -59,6 +59,7 @@ public sealed class StackEnvNewPage(ReadStackEnv read, SaveStackEnv save) : Page
     public override async ValueTask Load(PageContext c)
     {
         _name = c.Route("name") ?? "";
+        await c.Run(take, new StackName(_name));                        // the settings of what runs (decision 212)
         var r = await c.Run(read, new StackEnvIn(_name));
         if (!r.Ok) { c.Fail(r.Error!); return; }
         _v = r.Value;
@@ -88,7 +89,7 @@ public sealed class StackEnvNewPage(ReadStackEnv read, SaveStackEnv save) : Page
 
 /// <summary>Change the value of a variable. A secret is not filled in: an empty field keeps it.</summary>
 [Page("/stacks/{name}/env/{var}/edit", "docker.write", MaxBody = 16_384)]
-public sealed class StackEnvChangePage(ReadStackEnv read, SaveStackEnv save) : Page
+public sealed class StackEnvChangePage(ReadStackEnv read, SaveStackEnv save, TakeRunningForEdit take) : Page
 {
     private EnvView _v = null!;
     private EnvRow _row = null!;
@@ -98,6 +99,7 @@ public sealed class StackEnvChangePage(ReadStackEnv read, SaveStackEnv save) : P
     {
         _name = c.Route("name") ?? "";
         _var = c.Route("var") ?? "";
+        await c.Run(take, new StackName(_name));                        // the settings of what runs (decision 212)
         var r = await c.Run(read, new StackEnvIn(_name, null, _var));
         if (!r.Ok) { c.Fail(r.Error!); return; }
         _v = r.Value;
@@ -126,7 +128,7 @@ public sealed class StackEnvChangePage(ReadStackEnv read, SaveStackEnv save) : P
 
 /// <summary>The question before a variable goes.</summary>
 [Page("/stacks/{name}/env/{var}/remove", "docker.write", MaxBody = 4096)]
-public sealed class StackEnvRemovePage(ReadStackEnv read, SaveStackEnv save) : Page
+public sealed class StackEnvRemovePage(ReadStackEnv read, SaveStackEnv save, TakeRunningForEdit take) : Page
 {
     private EnvView _v = null!;
     private string _name = "", _var = "";
@@ -135,6 +137,7 @@ public sealed class StackEnvRemovePage(ReadStackEnv read, SaveStackEnv save) : P
     {
         _name = c.Route("name") ?? "";
         _var = c.Route("var") ?? "";
+        await c.Run(take, new StackName(_name));                        // the settings of what runs (decision 212)
         var r = await c.Run(read, new StackEnvIn(_name, null, _var));
         if (!r.Ok) { c.Fail(r.Error!); return; }
         _v = r.Value;
@@ -157,7 +160,7 @@ public sealed class StackEnvRemovePage(ReadStackEnv read, SaveStackEnv save) : P
 
 /// <summary>The question before the file .env is made.</summary>
 [Page("/stacks/{name}/env/create", "docker.write", MaxBody = 4096)]
-public sealed class StackEnvCreatePage(ReadStackEnv read, SaveStackEnv save) : Page
+public sealed class StackEnvCreatePage(ReadStackEnv read, SaveStackEnv save, TakeRunningForEdit take) : Page
 {
     private EnvView _v = null!;
     private string _name = "";
@@ -165,6 +168,7 @@ public sealed class StackEnvCreatePage(ReadStackEnv read, SaveStackEnv save) : P
     public override async ValueTask Load(PageContext c)
     {
         _name = c.Route("name") ?? "";
+        await c.Run(take, new StackName(_name));                        // the settings of what runs (decision 212)
         var r = await c.Run(read, new StackEnvIn(_name));
         if (!r.Ok) { c.Fail(r.Error!); return; }
         _v = r.Value;

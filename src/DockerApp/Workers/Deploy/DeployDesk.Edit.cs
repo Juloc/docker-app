@@ -75,6 +75,10 @@ public sealed partial class DeployDesk
         if (RefuseSave(actor, stack, composeText, env, note, byClick, rollOut) is { } refused) return refused;
         // a roll-out that is sure to be refused saves nothing: another deploy runs, or a guard watches (it would leave a version that never ran)
         if (rollOut && (WouldBeBusy(stack) ?? GuardBusy(stack)) is { } busy) return busy;
+        // (decision 212) what runs is the stored version before an edit builds on it: a stack updated outside the app would else get its old image back. When that changes the version, the edit was made on an older one and is refused; a version that is put back on
+        // purpose (version restore, way back) goes on.
+        var drifted = await drift.CheckAsync(actor, stack, ct);
+        if (drifted.Code == "adopted" && !wayBack && action != "stack.version_restore") return Error.Conflict("stale_base", "The stack has changed since this edit started.");
         StackRow row;
         string basisEnv;
         await using (var tx = await SqlTx.BeginAsync(db, ct))

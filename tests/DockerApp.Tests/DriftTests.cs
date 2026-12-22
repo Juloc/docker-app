@@ -110,6 +110,38 @@ public class DriftTests
     }
 
     [Fact]
+    public async Task An_edit_made_on_the_old_version_is_refused_once_and_a_version_put_back_on_purpose_goes_on()
+    {
+        await using var rig = await StartAsync();
+        var box = rig.Engine.AddProject("dr", "web", "running", image: New);
+        rig.Engine.EnvOf[box] = ["TOKEN=" + FakeEngine.Secret, "MODE=prod", "PATH=/usr/bin"];
+        await rig.SeedAsync("dr");
+        rig.Compose.Config(Rendered());
+        var ct = TestContext.Current.CancellationToken;
+        // a save that started from the stored (older) version: what runs is taken over and the edit is refused
+        var stale = await rig.Desk.SaveAsync(Rig.Person, null, "dr", ComposeText, null, "edit", 1, true, "stack.edit", ct);
+        Assert.Equal("stale_base", stale.Error?.Code);
+        Assert.Equal("2", await rig.ScalarAsync("select current_version from stacks where name = 'dr'"));
+        Assert.Contains(New, await rig.ScalarAsync("select compose from stack_versions where version = 2"));
+        // nothing further to take over: no third version, though the file Compose renders still compares as different
+        Assert.Equal("none", (await rig.Drift.CheckAsync(Rig.Person, "dr", ct)).Code);
+    }
+
+    [Fact]
+    public async Task The_edit_page_starts_from_what_runs()
+    {
+        await using var rig = await StartAsync();
+        var box = rig.Engine.AddProject("dr", "web", "running", image: New);
+        rig.Engine.EnvOf[box] = ["TOKEN=" + FakeEngine.Secret, "MODE=prod", "PATH=/usr/bin"];
+        await rig.SeedAsync("dr");
+        rig.Compose.Config(Rendered());
+        var admin = await rig.Kit.AddPersonAsync("admin", "admin");
+        var page = await (await rig.Kit.Client.SendAsync(rig.Kit.Get("/stacks/dr/edit?tab=text", admin.Token), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("2", await rig.ScalarAsync("select current_version from stacks where name = 'dr'"));
+        Assert.Contains(New, page);
+    }
+
+    [Fact]
     public async Task No_difference_adopts_nothing()
     {
         await using var rig = await StartAsync();

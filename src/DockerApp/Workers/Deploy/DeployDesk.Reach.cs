@@ -111,7 +111,7 @@ public sealed partial class DeployDesk
             long line = 0;
             var entry = new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack." + verb, stack, judged.Reach, "started");
             await InTxAsync(async tx => line = await history.AddAsync(tx, entry, CancellationToken.None));
-            var (code, count) = await RunCallAsync(judged, stack, verb, by, ct);
+            var (code, count) = await RunCallAsync(actor, judged, stack, verb, by, ct);
             await InTxAsync(async tx => await history.SetResultAsync(tx, line, code == "ok" ? "ok" : "failed:" + code, CancellationToken.None));
             await NoteAsync(actor.Id, address, code == "ok" ? OkEvent : FailedEvent, Detail(stack, null, null, null, verb + " " + judged.Reach + " = " + code));
             _ = machine.RefreshAsync(CancellationToken.None);
@@ -131,13 +131,14 @@ public sealed partial class DeployDesk
         _ => Error.Conflict("tool_failed", "A step of the call failed."),
     };
 
-    private async Task<(string Code, int Count)> RunCallAsync(Judged j, string stack, string verb, Asker by, CancellationToken ct)
+    private async Task<(string Code, int Count)> RunCallAsync(Actor actor, Judged j, string stack, string verb, Asker by, CancellationToken ct)
     {
         try
         {
             if (j.Reach == StackReach.Kept)
             {
                 StackVersion? version = null;
+                await drift.CheckAsync(actor, stack, ct);                    // (decision 212) else a later start, or the undo of a down, brings an older image back
                 await using (var tx = await Base.Data.SqlTx.BeginAsync(db, ct)) version = j.Row!.CurrentVersion is { } cv ? await stacks.VersionAsync(tx, j.Row.Id, cv, ct) : null;
                 if (version is null) return ("no_baseline", 0);
                 var paths = files.Write(stack, version.Compose, version.Env);

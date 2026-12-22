@@ -15,7 +15,7 @@ namespace DockerApp.Versions;
 /// </summary>
 // the text of a file is up to 700 lines, shown in the box and again in the difference: more than the default 100 kB of HTML; a file is sent back whole (MaxBody)
 [Page("/stacks/{name}/edit", "docker.write", MaxBody = 700_000), Budget(Kb = 300, Trips = 4)]   // the head and the exceptions card of the stack page are on this page too (one more trip than a plain editor)
-public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewForm, PreviewStackText previewText, SaveStackVersion save, ReadStackEnv readEnv, StackHeads heads, DockerApp.Exceptions.ReadExceptions readExceptions) : Page
+public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewForm, PreviewStackText previewText, SaveStackVersion save, ReadStackEnv readEnv, StackHeads heads, DockerApp.Exceptions.ReadExceptions readExceptions, TakeRunningForEdit take) : Page
 {
     public const string Mask = "••••";
     private static readonly string[] Rules = ["", "no", "always", "unless-stopped", "on-failure"];
@@ -37,6 +37,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
         _name = c.Route("name") ?? "";
         // the head of the stack's page (its state and actions): from the last look at the machine, no call and no trip; a stack that is not shown has only its name
         _head = heads.Of(_name, null, null);
+        await c.Run(take, new StackName(_name));                        // the file and the settings of what runs (decision 212)
         if (c.Query("tab") == "env")
         {
             // the settings are read on their own: one read of the version, not two (the page's budget)

@@ -152,6 +152,7 @@ public sealed class SetDatabaseLimit(SharedDb shared, DatabaseSnapshot snapshot,
     /// <summary>The pool size of the app's stack follows the limit: a new version with it, rolled out. See <see cref="LimitSet"/> for the answers.</summary>
     private async Task<string> FollowAsync(Call<SetLimitInput> c, int limit)
     {
+        await deploy.TakeRunningAsync(Actor.Of(c.Caller), c.In.App, c.Ct);                   // (decision 212) the pool size goes into the version that runs
         if (await FollowingAsync(stacks, db, c.In.App, c.Ct) is not { } now) return "none";
         var env = InstallRules.SetPoolSize(now.Env, DbLimits.PoolFor(limit));
         if (env == now.Env) return "unchanged";

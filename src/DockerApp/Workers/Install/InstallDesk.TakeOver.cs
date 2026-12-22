@@ -169,6 +169,8 @@ public sealed partial class InstallDesk
                 await tx.CommitAsync(CancellationToken.None);
             }
             foreach (var x in grantedNow) await jobHistory.EndAsync(await jobHistory.BeginAsync(actor, "stack.exception_grant", app, x.Short), "ok");
+            await drift.CheckAsync(actor, app, stop);                        // (decision 212) the way back of this take-over starts what runs today
+            await using (var tx = await SqlTx.BeginAsync(db, stop)) row = await stacks.FindAsync(tx, app, stop) ?? throw new InstallFailure("not_found");
             undo.Baseline = row.CurrentVersion ?? throw new InstallFailure("no_baseline");
             undo.KindBefore = row.Kind;
             StackVersion baseline;

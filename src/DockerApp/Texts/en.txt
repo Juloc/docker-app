@@ -2154,6 +2154,7 @@ backup.skip.database_whole = A database keeps its files in this volume next to o
 backup.skip.in_database_folder = A folder inside the database's own folder: it is not copied
 backup.skip.unreadable = Docker did not say how this volume is used: it was not copied
 backup.skip.not_covered = No rule of the backup took this volume: it was not copied
+backup.skip.running_unreadable = What runs could not be taken over: the set holds the stored version, which may be older than what runs
 backup.changed = Changed while it was read (the copy may be inconsistent)
 backup.size_value = {size}
 backup.last_step = Stopped at

@@ -128,6 +128,7 @@ public sealed class DriftDesk(DockerAccess docker, ComposeCli compose, StackFile
             var differences = DriftRules.Diff(stored, facts!);
             if (differences.Count == 0) return DriftResult.None;
             if (await FaithfulAsync(stack, running, facts!, ct) is not { } text) return new DriftResult("unreadable");
+            if (text.Compose == current.Compose && text.Env == current.Env) return DriftResult.None;          // nothing to take over, though the two do not compare equal
 
             var reason = DriftRules.Reason(differences);
             await using var write = await SqlTx.BeginAsync(db, ct);

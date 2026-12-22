@@ -112,6 +112,7 @@ public sealed partial class InstallDesk
             StackRow row;
             StackVersion running;
             StoredEntry? stored;
+            await drift.CheckAsync(job.Actor, app, stop);                    // (decision 212) the settings and the version come from what runs
             await using (var tx = await SqlTx.BeginAsync(db, stop))
             {
                 if (await stacks.FindAsync(tx, app, stop) is not { Kind: "foreign", CurrentVersion: { } now } found) return;
@@ -271,6 +272,7 @@ public sealed partial class InstallDesk
             var hasUi = fields.UiService is not null && fields.UiPort is not null;
             StackRow row;
             StackVersion running;
+            await drift.CheckAsync(actor, app, stop);                        // (decision 212) as the catalog's reinstall does
             await using (var tx = await SqlTx.BeginAsync(db, stop))
             {
                 row = await stacks.FindAsync(tx, app, stop) ?? throw new InstallFailure("not_installed");

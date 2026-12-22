@@ -31,10 +31,13 @@ public sealed record VolumeUse(VolumeHold Hold, IReadOnlyList<string> Without, s
 /// </summary>
 public static partial class VolumeRules
 {
+    /// <summary>A stack whose running state could not be taken over before the set was made (decision 212).</summary>
+    public const string RunningUnreadable = "running_unreadable";
+
     public const string DatabaseWhole = "database_whole", InDatabaseFolder = "in_database_folder", Unreadable = "unreadable", NotCovered = "not_covered";
 
     /// <summary>The reasons that are a gap a person should hear of (a stopped stack or a bind mount is named on the page only).</summary>
-    public static bool IsGap(string reason) => reason is DatabaseWhole or InDatabaseFolder or Unreadable or NotCovered;
+    public static bool IsGap(string reason) => reason is DatabaseWhole or InDatabaseFolder or Unreadable or NotCovered or RunningUnreadable;
 
     [GeneratedRegex(@"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\z")] private static partial Regex PlainFolder();
 

@@ -7,6 +7,7 @@ using Base.Ui;
 using Base.Web;
 using Base.Web.Backup;
 using DockerApp.Copies;
+using DockerApp.Deploy;
 using DockerApp.Docker;
 using DockerApp.Events;
 using DockerApp.Machine;
@@ -31,7 +32,7 @@ public sealed record RunOutcome(string Code, string? Set = null, long? Job = nul
 /// The manifest is written last, so a set without it is incomplete and is removed at the next run. Retention (<see cref="BackupRetention"/>) runs on every target after a good set only. One run at a time. The steps are shown by the base's JobRuns.
 /// </summary>
 public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCopies copies, PointDesk points, SharedDb shared, BackupKeys keys, NasTargets nas, BackupTestDesk tests, BackupStore store, BackupTemp temps, JobRuns runs, HubMessages messages, EventMessages texts,
-    NpgsqlDataSource db, JobHistory history, MachineJobLock exclusive, TimeProvider time, IHostApplicationLifetime lifetime, IConfiguration configuration, ILogger<BackupDesk> log)
+    NpgsqlDataSource db, JobHistory history, MachineJobLock exclusive, TimeProvider time, IHostApplicationLifetime lifetime, IConfiguration configuration, ILogger<BackupDesk> log, DeployDesk deploy, DriftDesk drift)
 {
     public const string TempFolder = ".machine-tmp", JobKind = "machine-backup";
 
@@ -194,6 +195,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             await runs.StepAsync(job, "dumps", "running", ct);
             cx = new Ctx(set, kind, now, key, targets) { Job = job };
             await OpenTargetsAsync(cx, retry, confirmedBy, ct);
+            await TakeRunningAsync(cx, actor, ct);
             await DumpsAndVolumesAsync(cx, ct);
             step = cx.Step = "stacks";
             await runs.StepAsync(job, "stacks", "running", ct);
@@ -281,7 +283,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         var before = (await store.LastGoodAsync(CancellationToken.None))?.Skipped ?? [];
         var told = await store.ToldGapsAsync(CancellationToken.None);
         var held = cx.Files.Where(f => f.Kind == BackupRules.Volume).Select(f => f.Part).ToHashSet(StringComparer.Ordinal);
-        foreach (var t in told.Where(t => held.Contains(t.Item.Split('/')[0]) && !cx.Gaps.ContainsKey(new SkippedItem(t.Item, t.Reason))))
+        foreach (var t in told.Where(t => (t.Reason == VolumeRules.RunningUnreadable || held.Contains(t.Item.Split('/')[0])) && !cx.Gaps.ContainsKey(new SkippedItem(t.Item, t.Reason))))
             await store.ForgetGapAsync(t.Stack, t.Item, t.Reason, CancellationToken.None);
         var now = cx.Gaps.Where(g => VolumeRules.IsGap(g.Key.Reason) && (mine.Contains(g.Value) || Core.Names.Contains(g.Value))).Select(g => (Stack: g.Value, g.Key.Item, g.Key.Reason)).ToList();
         var fresh = now.Where(g => !told.Contains(g) && !before.Contains(new SkippedItem(g.Item, g.Reason))).Select(g => (g.Stack, g.Item)).Order().ToList();
@@ -630,7 +632,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
     {
         var held = cx.Files.Where(f => f.Kind == BackupRules.Volume).Select(f => f.Part).ToHashSet(StringComparer.Ordinal);
         var dumped = projects.SelectMany(p => p.Plan.Databases).Select(d => d.Container).Append(sharedContainer).OfType<string>().SelectMany(look.DataOf).ToHashSet(StringComparer.Ordinal);
-        var named = cx.Skipped.Select(s => s.Item).ToHashSet(StringComparer.Ordinal);
+        var named = cx.Skipped.Where(s => s.Reason != VolumeRules.RunningUnreadable).Select(s => s.Item).ToHashSet(StringComparer.Ordinal);      // a stack's name is no volume's
         foreach (var v in volumes)
         {
             var mounting = everything.FirstOrDefault(c => c.Stack is not null && c.VolumeNames?.Contains(v.Name) == true)?.Stack;
@@ -638,6 +640,23 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             if (stack is null || held.Contains(v.Name) || named.Contains(v.Name) || look.Use(v.Name).Hold == VolumeHold.Database && dumped.Contains(v.Name)) continue;
             log.LogWarning("A volume is in no part of the set and is named as not covered");
             cx.LeaveOut(v.Name, VolumeRules.NotCovered, stack);
+        }
+    }
+
+    /// <summary>
+    /// The stored versions of the kept stacks are brought to what runs before the set is made (decision 212): a set holds them, and a machine built anew from it would else start older images on newer data. A stack whose running state cannot be taken over (or
+    /// that is being rolled out right now) is named; the backup goes on.
+    /// </summary>
+    private async Task TakeRunningAsync(Ctx cx, Actor actor, CancellationToken ct)
+    {
+        foreach (var stack in (await store.StackNamesAsync(ct)).Order(StringComparer.Ordinal))
+        {
+            var held = deploy.Hold(stack) is null;
+            try
+            {
+                if (!held || (await drift.CheckAsync(actor, stack, ct)).Code == "unreadable") cx.LeaveOut(stack, VolumeRules.RunningUnreadable, stack);
+            }
+            finally { if (held) deploy.ReleaseHold(stack); }
         }
     }
 

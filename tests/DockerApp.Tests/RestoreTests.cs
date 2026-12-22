@@ -329,6 +329,91 @@ public class RestoreTests
         Assert.Contains("pg18", merge.Cmd);
     }
 
+    // ---- what runs is the stored version before a restore writes files from it (decision 212)
+
+    private static string Image(string tag) => "registry.example.com/dr/web:" + tag;
+
+    private static string Rendered(string project, string volume) =>
+        "{\"name\":\"" + project + "\",\"services\":{\"web\":{\"image\":\"" + Image("1.0") + "\",\"environment\":{\"MODE\":\"prod\"},\"volumes\":[{\"type\":\"volume\",\"source\":\"data\",\"target\":\"/data\"}]}},\"volumes\":{\"data\":{\"name\":\"" + volume + "\"}},\"networks\":{\"default\":{\"name\":\"" + project + "_default\"}}}";
+
+    private static async Task SeedAsync(Rig rig, string name, string compose)
+    {
+        var store = rig.Get<StackStore>();
+        await using var tx = await SqlTx.BeginAsync(rig.Get<Npgsql.NpgsqlDataSource>(), TestContext.Current.CancellationToken);
+        var id = await store.CreateAsync(tx, new NewStack(name, "family"), default);
+        await store.AddVersionAsync(tx, id, new NewVersion(compose, "", "first", "adopt", "test"), default);
+        await store.SetCurrentAsync(tx, id, 1, default);
+        await tx.CommitAsync(default);
+    }
+
+    /// <summary>A kept stack "dr" whose container was brought to another image by hand: the stored version says 1.0, what runs says 2.0.</summary>
+    private static async Task<(Rig Rig, string Box)> UpdatedByHandAsync()
+    {
+        var rig = await StartAsync(config: c => c["DOCKER_DRIFT"] = "on");
+        await rig.Kit.ScalarAsync("delete from stacks where name = 'demo'");
+        await SeedAsync(rig, "dr", "services:\n  web:\n    image: " + Image("1.0") + "\n");
+        var box = rig.Engine.AddProject("dr", "web", "running", image: Image("2.0"));
+        rig.Engine.EnvOf[box] = ["MODE=prod", "PATH=/usr/bin"];
+        rig.Engine.AddVolume("dr_data", "dr", "data");
+        rig.Compose.Config(Rendered("dr", "dr_data"), "dr");
+        return (rig, box);
+    }
+
+    private static Task<string> CurrentComposeAsync(Rig rig, string stack) =>
+        rig.ScalarAsync($"select v.compose from stacks s join stack_versions v on v.stack_id = s.id and v.version = s.current_version where s.name = '{stack}'");
+
+    [Fact]
+    public async Task The_backup_takes_what_runs_so_its_stacks_file_holds_the_running_image()
+    {
+        var (rig, _) = await UpdatedByHandAsync();
+        await using var __ = rig;
+        var (set, _) = await MadeSetAsync(rig);
+        Assert.Contains(Image("2.0"), await CurrentComposeAsync(rig, "dr"));
+        var manifest = BackupRules.ReadManifest(await DecryptAsync(rig, set, "manifest.enc"))!;
+        var stacks = System.Text.Encoding.UTF8.GetString(await DecryptAsync(rig, set, manifest.Files.Single(f => f.Kind == BackupRules.Stacks).File));
+        Assert.Contains("registry.example.com/dr/web:2.0", stacks);
+        Assert.DoesNotContain(manifest.Skipped ?? [], s => s.Reason == VolumeRules.RunningUnreadable);
+    }
+
+    [Fact]
+    public async Task A_restore_and_its_way_back_start_what_ran_not_the_older_stored_version()
+    {
+        var (rig, box) = await UpdatedByHandAsync();
+        await using var __ = rig;
+        var (set, desk) = await MadeSetAsync(rig);
+        rig.Engine.SetImage(box, Image("3.0"));                                              // updated by hand again, after the backup
+        var job = await FinishAsync(rig, await desk.StartAsync(Person, set, "dr", null, default));
+        Assert.True(job.Outcome == "ok", job.Outcome);
+        Assert.Contains(Image("3.0"), await CurrentComposeAsync(rig, "dr"));
+
+        rig.Engine.SetImage(box, Image("4.0"));
+        var back = await FinishAsync(rig, await desk.StartWayBackAsync(Person, job.Id, default));
+        Assert.True(back.Outcome == "ok", back.Outcome);
+        Assert.Contains(Image("4.0"), await CurrentComposeAsync(rig, "dr"));
+    }
+
+    [Fact]
+    public async Task A_restore_of_all_refuses_before_anything_stops_when_one_stacks_running_state_cannot_be_read()
+    {
+        var (rig, _) = await UpdatedByHandAsync();
+        await using var __ = rig;
+        // "zz" keeps a second service that does not run: its running state cannot be taken over
+        await SeedAsync(rig, "zz", "services:\n  web:\n    image: " + Image("1.0") + "\n  worker:\n    image: " + Image("1.0") + "\n");
+        rig.Engine.AddProject("zz", "web", "running", image: Image("1.0"));
+        rig.Engine.AddVolume("zz_data", "zz", "data");
+        rig.Compose.Config("{\"name\":\"zz\",\"services\":{\"web\":{\"image\":\"" + Image("1.0") + "\"},\"worker\":{\"image\":\"" + Image("1.0") + "\"}}}", "zz");
+        var (set, desk) = await MadeSetAsync(rig);
+        var manifest = BackupRules.ReadManifest(await DecryptAsync(rig, set, "manifest.enc"))!;
+        Assert.Contains(manifest.Skipped!, s => s == new SkippedItem("zz", VolumeRules.RunningUnreadable));           // named, and the backup is good
+
+        var before = rig.Compose.Calls().Count;
+        var job = await FinishAsync(rig, await desk.StartAsync(Person, set, "all", null, default));
+        Assert.Equal("rs_running_unreadable", job.Outcome);
+        Assert.DoesNotContain("down", rig.Compose.Commands().Skip(before));                                           // "dr" comes first and was not stopped either
+        var one = await FinishAsync(rig, await desk.StartAsync(Person, set, "zz", null, default));
+        Assert.Equal("rs_running_unreadable", one.Outcome);
+    }
+
     [Fact]
     public async Task A_set_without_a_manifest_changes_nothing()
     {
