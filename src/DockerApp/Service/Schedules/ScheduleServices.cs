@@ -56,12 +56,12 @@ public sealed class ReadScheduleForm(ScheduleStore store, MachineSnapshot machin
 
 /// <summary>
 /// Makes a schedule or changes one (the input has an id): the checks are the pure ones, the stack or container must be known to the machine and not protected, the name is not taken, and at most 100 schedules exist. The next run is
-/// worked out here, in the installation's zone, so the page can say it at once. A person only: a model reads, pauses and runs schedules but does not make them.
+/// worked out here, in the installation's zone, so the page can say it at once. A tool too (decision 202, the owner's answer of 22 Dec): a schedule only does what a person's click does, and delete_schedule is the way back.
 /// </summary>
-[NoTool("a person makes and changes schedules; a model has list_schedules, run_schedule, set_schedule_paused and delete_schedule")]
+[Tool]
 public sealed class SaveSchedule(ScheduleStore store, MachineSnapshot machine, StackStore stacks, DockerAccess docker, Zones zones, TimeProvider time) : Service<ScheduleInput, ScheduleRow>
 {
-    public override ServiceInfo Info => new(Op.Write, "docker.write");
+    public override ServiceInfo Info => new(Op.Write, "docker.write");      // Routine: a schedule only does what a click does, and delete_schedule takes it away
 
     protected override Error? Validate(ScheduleInput input) => input.Check();
 

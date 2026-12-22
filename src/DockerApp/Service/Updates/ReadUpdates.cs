@@ -90,8 +90,8 @@ public sealed class StartUpdates(UpdateRunner runner) : Service<UpdateNow, Actio
     }
 }
 
-/// <summary>"Fetch the newest": the check now (registries asked, answers kept for two minutes). Answers whether a check was made; one that is already running is <c>check_busy</c>. Permission <c>docker.write</c>; not a tool.</summary>
-[NoTool("it is the button of the Updates page; the check also runs by itself")]
+/// <summary>"Fetch the newest": the check now (registries asked, answers kept for two minutes). Answers whether a check was made; one that is already running is <c>check_busy</c>. Permission <c>docker.write</c>. A tool too (decision 202): a check only asks registries and writes nothing that matters.</summary>
+[Tool]
 public sealed class CheckUpdates(UpdateScanner scanner) : Service<None, None>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");

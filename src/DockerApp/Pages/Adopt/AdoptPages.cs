@@ -107,7 +107,7 @@ public sealed class AdoptPage(ListAdoptable read) : Page
 /// </summary>
 // a file shown whole is up to 700 lines: more than the default 100 kB of HTML
 [Page("/adopt/{name}", "docker.read", MaxBody = 4096), Budget(Kb = 250)]
-public sealed class AdoptOnePage(ReadAdoptable read, AdoptStack adopt) : Page
+public sealed class AdoptOnePage(ReadAdoptable read, AdoptStackByPerson adopt) : Page
 {
     private AdoptDetail? _detail;
     private bool _canWrite;
@@ -168,7 +168,7 @@ public sealed class AdoptOnePage(ReadAdoptable read, AdoptStack adopt) : Page
 /// take-over of decision 80 (each its own transaction, one failing does not stop the others, each with the fingerprint shown here) and the answer is the result list. Works without script; a person in the browser only.
 /// </summary>
 [Page("/adopt/all", "docker.write", MaxBody = 16384)]
-public sealed class AdoptAllPage(ReadAdoptAll read, AdoptStack adopt) : Page
+public sealed class AdoptAllPage(ReadAdoptAll read, AdoptStackByPerson adopt) : Page
 {
     private AdoptAllPlan _plan = new(null, [], []);
     private IReadOnlyList<AdoptAllOutcome>? _done;

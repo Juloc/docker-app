@@ -26,12 +26,35 @@ public sealed class ReadCleanup(CleanupDesk desk, StackStore stacks) : Service<C
 
 /// <summary>
 /// Cleans up what the groups chosen hold (slice 3b): the unused images, the stopped containers (those of a stack the app keeps only when asked: <c>stacked</c>) and the build cache. A job like the others (its page shows the steps and, at the end, what
-/// was freed); a line of the history for it. Never a volume: nothing here can name one. Permission <c>docker.write</c>; not a tool (a model has no clean-up).
+/// was freed); a line of the history for it. Never a volume: nothing here can name one. Permission <c>docker.write</c>; not a tool (a model has run_cleanup, which the door asks the person about once).
 /// </summary>
-[NoTool("a clean-up removes many things at once; it is a person's page for now")]
+[NoTool("a person's page; a model has run_cleanup, which the door asks the person about once")]
 public sealed class StartCleanup(ActionRunner runner) : Service<CleanupStart, ActionId>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override Error? Validate(CleanupStart input)
+    {
+        var v = new Validator();
+        if (!CleanupPlan.ValidGroups(input.Groups)) v.Fail("groups", Validator.NotValid);
+        return v.Error;
+    }
+
+    protected override async ValueTask<Result<ActionId>> Run(Call<CleanupStart> c)
+    {
+        var (id, code) = await runner.StartAsync(Actor.Of(c.Caller), c.Client.Address, new JobSpec("cleanup", "run", "all", Groups: c.In.Groups), c.Ct);
+        return id is not null ? new ActionId(id) : Jobs.Refused(code);
+    }
+}
+
+/// <summary>
+/// Cleans up what the groups chosen hold (decision 202): the unused images, the stopped containers (those of a stack the app keeps only with <c>stacked</c>) and the build cache. It removes things for good, so it is Dangerous: the door asks the person once and
+/// that is the only question (the tool has no confirm input). Never a volume. Same job as the page's: the answer is its id, and read_action shows the steps and what was freed. read_cleanup shows first what would go.
+/// </summary>
+[Tool]
+public sealed class RunCleanup(ActionRunner runner) : Service<CleanupStart, ActionId>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
 
     protected override Error? Validate(CleanupStart input)
     {

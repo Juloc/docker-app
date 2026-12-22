@@ -16,7 +16,7 @@ namespace DockerApp.Install;
 /// job checks again. Only a person does this. Works without script.
 /// </summary>
 [Page("/foreign/add", "docker.write", MaxBody = 700_000), Budget(Kb = 200)]
-public sealed class ForeignAddPage(ReviewForeign review, StartForeign start) : Page
+public sealed class ForeignAddPage(ReviewForeign review, StartForeignByPerson start) : Page
 {
     private ForeignReview? _review;
 

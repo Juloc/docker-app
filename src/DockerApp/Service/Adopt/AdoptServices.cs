@@ -101,7 +101,7 @@ public sealed class ReadAdoptable(AdoptDesk desk, StackStore stacks, ExceptionSt
 /// stopped or redeployed: the containers stay as they are, and from now on the app's copy is the source. Not a tool for a model: it changes nothing on the machine, but it is the owner's look-first decision.
 /// </summary>
 [NoTool("taking over is the owner's look-first decision (DECISIONS 59)")]
-public sealed class AdoptStack(AdoptDesk desk) : Service<AdoptInput, Adopted>
+public sealed class AdoptStackByPerson(AdoptDesk desk) : Service<AdoptInput, Adopted>
 {
     public override ServiceInfo Info => new(Op.Write, "docker.write");
 
@@ -109,4 +109,28 @@ public sealed class AdoptStack(AdoptDesk desk) : Service<AdoptInput, Adopted>
 
     protected override async ValueTask<Result<Adopted>> Run(Call<AdoptInput> c) =>
         await desk.TakeOverAsync(c.Tx, Actor.Of(c.Caller), c.Caller.Via == Via.Browser, c.In, automatic: false, c.Ct);
+}
+
+/// <summary>What the AI says to take a stack over: its name and a note. It looks at nothing before (the file may hold a secret); the take-over looks itself.</summary>
+public sealed record AdoptToolInput(string Name, string? Note = null);
+
+/// <summary>
+/// Takes a hand-made stack under the app's care, unchanged (decision 202, the owner's answer of 22 Dec). The stack is looked at here and what runs now is taken, with the kind the look found: nothing is started, stopped or redeployed, and <c>forget_stack</c> is
+/// the way back. It never grants an exception (a stack that needs one is <c>unsafe_compose</c>: the owner grants it), takes no core stack (<c>person_only</c>), and a stack whose settings the app does not know is <c>values_missing</c>.
+/// </summary>
+[Tool]
+public sealed class AdoptStack(AdoptDesk desk) : Service<AdoptToolInput, Adopted>
+{
+    public override ServiceInfo Info => new(Op.Write, "docker.write");
+
+    protected override Error? Validate(AdoptToolInput input)
+    {
+        var v = new Validator();
+        if (!StackNames.IsValid(input.Name)) v.Fail("name", Validator.NotValid);
+        v.OptionalText("note", input.Note ?? "", 500);
+        return v.Error;
+    }
+
+    protected override async ValueTask<Result<Adopted>> Run(Call<AdoptToolInput> c) =>
+        await desk.TakeOverAsync(c.Tx, Actor.Of(c.Caller), false, new AdoptInput(c.In.Name, "family", c.In.Note ?? "", new string('0', 32)), automatic: true, c.Ct);
 }
