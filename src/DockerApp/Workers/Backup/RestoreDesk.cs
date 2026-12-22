@@ -214,7 +214,7 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
             opened = await OpenSetAsync(set, confirmedBy, ct);
             var work = await ChooseAsync(opened.Manifest, scope, ct);
             foreach (var w in work) await CheckPresentAsync(opened, w.Files, ct);        // (a) every file of the stack is on the target, by a plain name
-            foreach (var w in work) await TakeRunningHeldAsync(actor, w.Stack, ct);      // (decision 211) refused here, before any stack is stopped
+            foreach (var w in work) await TakeRunningHeldAsync(actor, w.Stack, ct);      // (decision 213) refused here, before any stack is stopped
             await runs.StepAsync(job, RestoreRules.StepOpen, "done", ct);
             for (var i = 0; i < work.Count; i++)
                 await RestoreStackAsync(job, actor, opened, work[i], i + 1, work.Count, ct);
@@ -338,7 +338,7 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
     }
 
     /// <summary>
-    /// Takes what runs as the stored current version, as a roll-out does (decision 185; 211 here): the files a restore starts and stops a stack with are written from that version, and an older one would start an older program on newer data. A running state that
+    /// Takes what runs as the stored current version, as a roll-out does (decision 185; 213 here): the files a restore starts and stops a stack with are written from that version, and an older one would start an older program on newer data. A running state that
     /// cannot be read or taken over refuses (<c>running_unreadable</c>), before anything stops.
     /// </summary>
     private async Task TakeRunningAsync(Actor actor, string stack, CancellationToken ct)
