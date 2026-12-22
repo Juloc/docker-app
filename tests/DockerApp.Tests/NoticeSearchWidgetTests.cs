@@ -120,14 +120,15 @@ public class NoticeSearchWidgetTests
     [InlineData("1x1")]
     [InlineData("2x1")]
     [InlineData("2x2")]
+    [InlineData("4x2")]
     public async Task The_widget_draws_every_size_with_no_stacks_and_with_many(string size)
     {
         await using (var empty = await AppKit.StartAsync(background: false))
         {
             var token = (await empty.AddPersonAsync("v", "viewer")).Token;
             var none = await BodyAsync(empty, "/widgets/status?size=" + size, token);         // no Docker: not read yet
-            Assert.Contains("wg-s-" + size, none);
-            Assert.Contains("Noch nicht gelesen", none);
+            Assert.Contains("wg-page", none);
+            if (size is "1x1" or "2x1") Assert.Contains("Noch nicht gelesen", none);
         }
 
         await using var engine = Engine(extra: 12);
@@ -135,25 +136,37 @@ public class NoticeSearchWidgetTests
         await using var kit = await StartAsync(engine);
         var viewer = (await kit.AddPersonAsync("w", "viewer")).Token;
         var page = await BodyAsync(kit, "/widgets/status?size=" + size, viewer);
-        Assert.Contains("href=\"/stacks", page);
         Assert.Contains("target=\"_blank\"", page);
         Assert.DoesNotContain("<b>evil", page);
-        Assert.DoesNotContain("href=\"/backup\"", page);                                     // the backup page is an administrator's
-        if (size != "1x1") Assert.Contains("weitere", page);
-        if (size == "2x2") Assert.Contains("gestoppt", page);                              // the exited one is off, not down
-        if (size == "1x1") Assert.Contains("class=\"ws-links\"><li><a href=\"/stacks\"", page);               // number and tag are the link
+        Assert.Contains("mit Problem", page);
+        if (size is "2x2" or "4x2")
+        {
+            Assert.Contains("weitere", page);                                                  // more are down than the red tile names
+            Assert.Contains("Prozessor", page);
+            Assert.Contains("class=\"trio many\"", page);
+            Assert.DoesNotContain("href=\"/settings", page);
+        }
+    }
+
+    [Fact]
+    public void A_free_size_is_read_in_fields_and_nonsense_is_the_size_of_the_base()
+    {
+        Assert.Equal((4, 2), DockerApp.Pages.StatusWidget.Fields("4x2", "1x1"));
+        Assert.Equal((2, 2), DockerApp.Pages.StatusWidget.Fields("99x1", "2x2"));
+        Assert.Equal((2, 1), DockerApp.Pages.StatusWidget.Fields(null, "2x1"));
     }
 
     private static ContainerRow Box(string name, string state, int exit = 0, string health = "") => new(name, name, null, null, null, null, state, state == "running", health, exit, false, 0, null, [], null, CatalogHint.None);
 
     private static WidgetData Widget(IEnumerable<string> kept, params StackView[] stacks) =>
-        ReadWidget.Make(new MachineView(null, DateTimeOffset.UtcNow, null, stacks, CatalogState.Missing), new HostLoad(1, 1, 100, 30), 2, kept, null);
+        ReadWidget.Make(new MachineView(null, DateTimeOffset.UtcNow, null, stacks, CatalogState.Missing), WidgetLoad.Of(new LoadView(null, DateTimeOffset.UtcNow, new HostLoad(1, 1, 100, 30), new Dictionary<string, ContainerLoad>())), ["ok", "ok"], kept, null);
 
     [Fact]
     public void Stacks_that_are_stopped_on_purpose_or_kept_without_containers_are_off_and_no_warning()
     {
         var data = Widget(["ok", "gone"], new StackView("ok", [Box("a", "running")]), new StackView("stopped", [Box("b", "exited")]));
-        Assert.Equal((1, 2, 2, 70), (data.Running, data.Off, data.Updates, data.DiskPercent));
+        Assert.Equal((1, 2, 2, 70), (data.Running, data.Off, data.Updates, data.Load.Disk));
+        Assert.Equal(["ok"], data.Waiting);
         Assert.Empty(data.Down);
     }
 
