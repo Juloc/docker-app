@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace DockerApp;
 
-/// <summary>The build refuses as a whole (nothing is written): a digest that changed, a bad source, a registry that does not answer.</summary>
+/// <summary>Something is refused: for one app (a digest that changed, a bad source entry, a registry that does not answer for it) that app is left as it was; for the build as a whole nothing is written.</summary>
 public sealed class CatalogRefused(string message) : Exception(message);
 
 /// <summary>What a build made: the new catalog, the versions it added ("app version") and the notes of what it skipped.</summary>
@@ -16,7 +16,7 @@ public sealed record CatalogBuilt(JsonObject Catalog, IReadOnlyList<string> Adde
 /// <summary>
 /// Builds the catalog (docs/CATALOG.md, decision 171): the public images of the apps, their digests and their install blocks. The port of <c>scripts/catalog-build</c>: for each source of
 /// <c>catalog/sources.json</c> it reads the image's tags and digests from ghcr.io with an anonymous pull token and each tag's <c>store/install.json</c> from raw.githubusercontent.com, checks the block with
-/// <see cref="CatalogFile"/>'s own parser, and adds only NEW versions. Versions are only ever added; a version whose digest differs from the catalog is refused (nothing is written). The key <c>system</c> of a source is carried
+/// <see cref="CatalogFile"/>'s own parser, and adds only NEW versions. Versions are only ever added; a version whose digest differs from the catalog is refused: that APP stays as the catalog had it and the answer says so, the other apps go on (decision 212). The key <c>system</c> of a source is carried
 /// to the app's entry, replacing what the catalog had. Everything else of the existing catalog (vetoed, may_run_from, other apps, notes) stays as it is. One call takes at most 30 seconds, the whole build 10 minutes.
 /// </summary>
 public partial class CatalogBuild(IHttpClientFactory http)
@@ -71,7 +71,22 @@ public partial class CatalogBuild(IHttpClientFactory http)
             foreach (var a in list) { var id = (string?)a["id"] ?? ""; ids.Add(id); apps[id] = a; }
         }
         var net = new Net(http.CreateClient(ClientName));
-        foreach (var src in (sources["apps"] as JsonArray ?? throw new CatalogRefused("sources: no \"apps\" list")).OfType<JsonObject>())
+        var entries = (sources["apps"] as JsonArray ?? throw new CatalogRefused("sources: no \"apps\" list")).OfType<JsonObject>().ToList();
+        var refused = new List<string>();
+        foreach (var src in entries)
+        {
+            // one app never blocks the others: what is wrong with it (a version whose image was changed later, a source that does not answer) leaves the catalog's entry of THIS app as it was and is said
+            try { await AppAsync(src); }
+            catch (CatalogRefused e)
+            {
+                var name = (string?)src["id"] ?? "?";
+                refused.Add(e.Message);
+                warnings.Add($"{name}: left as it was in the catalog. {e.Message}");
+            }
+        }
+        if (entries.Count > 0 && refused.Count == entries.Count) throw new CatalogRefused(refused[0]);      // nothing could be read at all (no network): a failed build, not an unchanged catalog
+
+        async Task AppAsync(JsonObject src)
         {
             string aid = (string?)src["id"] ?? "", repo = (string?)src["repo"] ?? "", image = (string?)src["image"] ?? "";
             var systemOk = src["system"] is null || src["system"]!.GetValueKind() is JsonValueKind.True or JsonValueKind.False;
@@ -79,9 +94,9 @@ public partial class CatalogBuild(IHttpClientFactory http)
                 throw new CatalogRefused($"bad source entry {aid} (id as in the catalog, repo as owner/name, image on ghcr.io, system true or false)");
             var path = image["ghcr.io/".Length..];
             var token = await net.TokenAsync(path, ct);
-            if (token is null) { warnings.Add($"{aid}: no public image {image} (not published yet?), skipped"); continue; }
+            if (token is null) { warnings.Add($"{aid}: no public image {image} (not published yet?), skipped"); return; }
             var tags = (await net.TagsAsync(path, token, ct)).Where(CatalogFile.IsVersion).Distinct().OrderBy(CatalogFile.Order).ToList();
-            if (tags.Count == 0) { warnings.Add($"{aid}: no version tags yet, skipped"); continue; }
+            if (tags.Count == 0) { warnings.Add($"{aid}: no version tags yet, skipped"); return; }
             var app = apps.GetValueOrDefault(aid) ?? new JsonObject { ["id"] = aid, ["versions"] = new JsonArray() };
             var versions = (app["versions"] as JsonArray ?? []).OfType<JsonObject>().ToList();
             var known = versions.ToDictionary(v => (string?)v["version"] ?? "", v => v, StringComparer.Ordinal);
@@ -136,8 +151,13 @@ public partial class CatalogBuild(IHttpClientFactory http)
                 if (extra.Count > 0) made["images"] = extra;
                 added.Add(made);
             }
-            if (bad) continue;
-            if (install is null && app["install"] is null) { warnings.Add($"{aid}: no tag has a store/install.json yet, skipped"); continue; }
+            if (bad) return;
+            if (install is null && app["install"] is null) { warnings.Add($"{aid}: no tag has a store/install.json yet, skipped"); return; }
+            foreach (var v in added)                                              // a digest stands for one version of one app (looked at before anything of this app is taken)
+                if (apps.Values.Append(app).Concat([new JsonObject { ["id"] = aid, ["versions"] = new JsonArray([.. added.Where(x => x != v).Select(x => x.DeepClone())]) }])
+                    .SelectMany(a => (a["versions"] as JsonArray ?? []).OfType<JsonObject>().Select(x => ((string?)a["id"], x)))
+                    .FirstOrDefault(x => (string?)x.x["fingerprint"] == (string?)v["fingerprint"]) is { x: { } twin } hit)
+                    throw new CatalogRefused($"the digest {(string?)v["fingerprint"]} stands for {aid} {(string?)v["version"]} and {hit.Item1} {(string?)twin["version"]}: refused");
             if (install is not null) app["install"] = install;
             if (src["system"] is { } s && (bool)s) app["system"] = true;      // a system app (decision 106): set by the owner in the sources, never guessed; absent means false
             else app.Remove("system");

@@ -111,6 +111,23 @@ public class CatalogBuildTests : IDisposable
     }
 
     [Fact]
+    public async Task One_app_that_is_refused_stays_as_it_was_and_never_blocks_the_others()
+    {
+        var existing = Existing("remote", "0.3.0");
+        existing["apps"]![0]!["versions"]![0]!["fingerprint"] = "sha256:" + new string('9', 64);       // the image of a published version was changed later
+        var before = existing["apps"]![0]!.ToJsonString();
+        var made = await Build(new() { ["juloc/remote"] = ["0.3.0", "0.4.0"], ["juloc/health"] = ["0.1.0-dev.1"] }).RunAsync(Sources(("remote", false), ("health", false)), existing, default);
+        Assert.Equal(["health 0.1.0-dev.1"], made.Added);
+        Assert.Equal(before, made.Catalog["apps"]![0]!.ToJsonString());                                  // nothing of the refused app is taken, its newer version neither
+        Assert.Contains(made.Warnings, w => w.StartsWith("remote: left as it was", StringComparison.Ordinal) && w.Contains("0.3.0", StringComparison.Ordinal));
+        Assert.Equal(CatalogState.Ok, CatalogFile.Parse(Encoding.UTF8.GetBytes(CatalogBuild.Text(made.Catalog))).State);
+        // a bad entry of the sources list is that entry's fault only; when nothing at all can be read the build is refused
+        var bad = Sources(("health", false));
+        bad["apps"]!.AsArray().Insert(0, new JsonObject { ["id"] = "Not An Id", ["repo"] = "x", ["image"] = "docker.io/x" });
+        Assert.Equal(["health 0.1.0-dev.1"], (await Build(new() { ["juloc/health"] = ["0.1.0-dev.1"] }).RunAsync(bad, new JsonObject { ["apps"] = new JsonArray() }, default)).Added);
+    }
+
+    [Fact]
     public async Task A_new_version_is_pinned_and_a_changed_install_block_of_a_known_version_keeps_the_first()
     {
         var tags = new Dictionary<string, string[]> { ["juloc/todo"] = ["0.1.0"] };
