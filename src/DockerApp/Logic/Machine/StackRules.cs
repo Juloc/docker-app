@@ -75,16 +75,17 @@ public static class StackRules
         else r.Add(new(RowAct.Start, ActMode.Post));
         r.Add(l.Own ? new(RowAct.Update, ActMode.Disabled, "sk.why.own") : new(RowAct.Update, l.Update is not null ? ActMode.Post : ActMode.Link));
         r.Add(new(RowAct.Pull, ActMode.Post));
-        r.Add(l.Own ? new(RowAct.Down, ActMode.Disabled, "sk.why.own") : new(RowAct.Down, ActMode.Post));
-        // decision 175: a store stack can be uninstalled from its page too (what the tool uninstall_app does: its data stays); a system app is never offered
-        if (l.Uninstallable) r.Add(new(RowAct.Uninstall, ActMode.Post));
-        // the owner (16 Dec): the same with the data, after a question that names the volumes; only when the stack has named volumes
-        if (l.Uninstallable && l.Foot is { Volumes: > 0 }) r.Add(new(RowAct.UninstallData, ActMode.Link));
         if (l.Adopted) { r.Add(new(RowAct.Compose, ActMode.Link)); r.Add(new(RowAct.Env, ActMode.Link)); }
         else if (!Core(l) && !l.Own) r.Add(new(RowAct.Adopt, ActMode.Link));
         if (l.TakeIn) r.Add(new(RowAct.TakeIn, ActMode.Link));
         r.Add(new(RowAct.Versions, ActMode.Link));
         r.Add(new(RowAct.Exceptions, ActMode.Link));
+        // the destructive ones come last, in the row's menu as on the stack's page (decision 199)
+        r.Add(l.Own ? new(RowAct.Down, ActMode.Disabled, "sk.why.own") : new(RowAct.Down, ActMode.Post));
+        // decision 175: a store stack can be uninstalled from its page too (what the tool uninstall_app does: its data stays); a system app is never offered
+        if (l.Uninstallable) r.Add(new(RowAct.Uninstall, ActMode.Post));
+        // the owner (16 Dec): the same with the data, after a question that names the volumes; only when the stack has named volumes
+        if (l.Uninstallable && l.Foot is { Volumes: > 0 }) r.Add(new(RowAct.UninstallData, ActMode.Link));
         // "Vergessen" (service ForgetStack, the question page once): a kept stack that has no container left
         if (l.Adopted && l.Total == 0 && !l.Own) r.Add(new(RowAct.Forget, ActMode.Post));
         return r;
