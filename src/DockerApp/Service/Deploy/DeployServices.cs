@@ -276,12 +276,19 @@ public sealed class ForgetStackByPerson(DeployDesk desk) : Service<StackCallInpu
 
 /// <summary>Takes a stack down: its containers stop and are removed; the volumes and the databases stay. Counts against the deploy budget; refuses a core stack (<c>protected</c>) and the docker app (<c>protected</c>).</summary>
 [Tool(Main = true)]
-public sealed class DownStack(DeployDesk desk) : Service<StackInput, StackDone>
+public sealed class DownStack(DeployDesk desk, StackStore stacks, ChangeStore changes, NpgsqlDataSource db) : Service<StackInput, StackDone>
 {
-    // stays Routine: the volumes and the databases stay, and an update or a start brings the containers back
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    // Routine with an undo (decision 205): the volumes and the databases stay, and the undo starts the stack again with the version that runs
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Undo = typeof(UndoStackChange) };
     protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
-    protected override async ValueTask<Result<StackDone>> Run(Call<StackInput> c) => await desk.DownAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, false, c.Ct);
+    protected override async ValueTask<Result<StackDone>> Run(Call<StackInput> c)
+    {
+        var kept = await StackChanges.RunningAsync(db, stacks, c.In.Stack, c.Ct);
+        var done = await desk.DownAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, false, c.Ct);
+        // a stack the app does not keep, or one that had no container, has nothing to start again: no id, no undo
+        if (!done.Ok || kept is null || done.Value!.Count == 0) return done;
+        return done.Value with { Id = await StackChanges.NoteAsync(db, changes, "down", c.In.Stack, kept, null, null, c.Ct) };
+    }
 }
 
 /// <summary>Makes the app forget a kept stack that has no container left: its row, versions and files go (the volumes, the database and the history stay). Counts against the deploy budget; refuses a stack with containers (<c>has_containers</c>), a core stack and the app itself.</summary>

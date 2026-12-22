@@ -269,9 +269,9 @@ public class SourceInstallTests(SharedServer server)
         var response = await rig.Kit.Client.SendAsync(rig.Kit.Get("/stacks/" + App, rig.Owner), TestContext.Current.CancellationToken);
         Assert.Contains("/stacks/" + App + "/uninstall", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
-        var gone = await rig.CallAsync<UninstallApp, UninstallInput, AppJobStarted>(new(App), Via.Token);
+        var gone = await rig.CallAsync<UninstallApp, UninstallInput, AppRemoveStarted>(new(App), Via.Token);
         Assert.True(gone.Ok, gone.Error?.Code);
-        var view = await rig.DoneAsync(gone.Value!.Id);
+        var view = await rig.DoneAsync(gone.Value!.Job);
         Assert.Equal("ok", view.Outcome);
         Assert.Contains("volumes", view.Kept);
         Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));

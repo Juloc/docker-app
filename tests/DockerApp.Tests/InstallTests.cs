@@ -1635,16 +1635,16 @@ public class InstallTests(SharedServer server)
     {
         await using var rig = await RunningAppAsync(address: true);
         var calls = rig.Compose.Calls().Count;
-        var refused = await rig.CallAsync<UninstallApp, UninstallInput, AppJobStarted>(new(App, DeleteData: true), Via.Token);
+        var refused = await rig.CallAsync<UninstallApp, UninstallInput, AppRemoveStarted>(new(App, DeleteData: true), Via.Token);
         Assert.Equal("invalid", refused.Error!.Code);
         Assert.Contains("uninstall_app_delete_data", refused.Error.Message);
         Assert.Equal(calls, rig.Compose.Calls().Count);
         Assert.Null(rig.Desk.Running);
         Assert.Equal("1", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
 
-        var kept = await rig.CallAsync<UninstallApp, UninstallInput, AppJobStarted>(new(App), Via.Token);
+        var kept = await rig.CallAsync<UninstallApp, UninstallInput, AppRemoveStarted>(new(App), Via.Token);
         Assert.True(kept.Ok, kept.Error?.Code);
-        var view = await rig.DoneAsync(kept.Value!.Id);
+        var view = await rig.DoneAsync(kept.Value!.Job);
         Assert.Equal("ok", view.Outcome);
         Assert.Contains("database", view.Kept);
         Assert.Equal("0", await rig.ScalarAsync($"select count(*) from stacks where name = '{App}'"));
