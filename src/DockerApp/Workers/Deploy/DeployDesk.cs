@@ -262,7 +262,7 @@ public sealed partial class DeployDesk(
     }
 
     /// <summary>Looks at a Compose text without deploying it: the words of the file as written, then the file as Compose renders it, checked by <see cref="ComposeCheck"/> with the stack's exceptions. An error only when the file cannot be rendered at all; refusals are in the result.</summary>
-    private async Task<(CheckResult? Check, IReadOnlyDictionary<string, string>? Images, Error? Error)> CheckFileAsync(string stack, string composeText, string env, CancellationToken ct)
+    private async Task<(CheckResult? Check, IReadOnlyDictionary<string, string>? Images, Error? Error)> CheckFileAsync(string stack, string composeText, string env, CancellationToken ct, bool machine = true)
     {
         var words = ComposeCheck.Source(composeText);
         using var scratch = files.Scratch(stack, composeText, env);
@@ -273,10 +273,35 @@ public sealed partial class DeployDesk(
         await using (var tx = await SqlTx.BeginAsync(db, ct)) { grants = await exceptions.GrantsAsync(tx, stack, ct); own = await stacks.OwnNetworksAsync(tx, stack, ct); netShared = await stacks.SharedDbAsync(tx, stack, ct); }
         try
         {
-            var check = ComposeCheck.Run(config.Output, ComposeContext.For(stack, Protected, grants, own, netShared ? dbNetwork.Name : null));
+            var context = ComposeContext.For(stack, Protected, grants, own, netShared ? dbNetwork.Name : null);
+            if (machine)
+            {
+                if (await MachineAsync(stack, config.Output, ct) is not { } use) return (null, null, DockerSilent);
+                context = context with { Machine = use };
+            }
+            var check = ComposeCheck.Run(config.Output, context);
             return (new CheckResult([.. words, .. check.Refusals], check.Warnings, check.Allowed), ComposeCheck.Images(config.Output), null);
         }
         catch (System.Text.Json.JsonException) { return (null, null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file.")); }
+    }
+
+    private static Error DockerSilent => Error.Conflict("docker_unavailable", "Docker cannot be asked now.");
+
+    /// <summary>
+    /// The machine's side of a check (decision 209): the volumes and networks the file names that exist. Null when Docker cannot say. A stack that was taken down has no container left to say what it uses, so where something would
+    /// count as another stack's, what the version that runs already asks for counts as this stack's own.
+    /// </summary>
+    private async Task<MachineUse?> MachineAsync(string stack, string configJson, CancellationToken ct)
+    {
+        var use = await new MachineUseLook(docker).ReadAsync(stack, ComposeCheck.Named(configJson, stack), ct);
+        if (use is null || !use.Volumes.Values.Concat(use.Networks.Values).Any(r => r.ForeignTo(stack))) return use;
+        StackVersion? current = null;
+        await using (var tx = await SqlTx.BeginAsync(db, ct))
+            if (await stacks.FindAsync(tx, stack, ct) is { CurrentVersion: { } number } row) current = await stacks.VersionAsync(tx, row.Id, number, ct);
+        if (current is null) return use;
+        using var scratch = files.Scratch(stack, current.Compose, current.Env);
+        var before = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct);
+        return before.Ok ? use.AlreadyUsed(stack, ComposeCheck.Named(before.Output, stack)) : use;
     }
 
     /// <summary>Looks at a version without deploying it. The images of the services come back.</summary>

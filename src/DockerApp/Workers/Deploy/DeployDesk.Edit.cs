@@ -19,10 +19,10 @@ public sealed partial class DeployDesk
     /// Checks a file as a stack of this name would be checked (its exceptions included), before the stack exists or is rolled out: the install and the page of a foreign program use it (slice 5, decision 73). An error only when Compose cannot read the
     /// file at all; refusals are in the result. The images and the service names come back for the page.
     /// </summary>
-    public async Task<Result<(CheckResult Check, IReadOnlyDictionary<string, string> Images)>> CheckTextAsync(string stack, string composeText, string env, CancellationToken ct)
+    public async Task<Result<(CheckResult Check, IReadOnlyDictionary<string, string> Images)>> CheckTextAsync(string stack, string composeText, string env, CancellationToken ct, bool machine = true)
     {
         if (!StackNames.IsValid(stack)) return Error.Invalid("invalid", "That is not a stack name.");
-        var (check, images, error) = await CheckFileAsync(stack, composeText, env, ct);
+        var (check, images, error) = await CheckFileAsync(stack, composeText, env, ct, machine);
         return error is not null ? error : (check!, images!);
     }
 

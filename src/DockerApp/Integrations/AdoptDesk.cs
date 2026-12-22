@@ -33,6 +33,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
         if (!projects.Ok) return ([], projects.Code);
         var open = projects.Value!.Where(p => !adopted.Contains(p.Name)).Take(MaxProjects).ToList();
         var items = new List<Analysis>();
+        var looked = new MachineUseLook(docker);
         await _one.WaitAsync(ct);
         try
         {
@@ -40,7 +41,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
             foreach (var p in open)
             {
                 if (_kept.TryGetValue(p.Name, out var hit) && time.GetUtcNow() - hit.At < Fresh) { items.Add(hit.Analysis with { Project = p }); continue; }
-                var look = await AnalyzeAsync(p, grants.GetValueOrDefault(p.Name), ct);
+                var look = await AnalyzeAsync(p, grants.GetValueOrDefault(p.Name), looked, ct);
                 _kept[p.Name] = (time.GetUtcNow(), look);
                 items.Add(look);
             }
@@ -58,7 +59,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
         await _one.WaitAsync(ct);
         try
         {
-            var look = await AnalyzeAsync(project, grants, ct, ownNetworks);
+            var look = await AnalyzeAsync(project, grants, new MachineUseLook(docker), ct, ownNetworks);
             _kept[name] = (time.GetUtcNow(), look);
             return (look, null);
         }
@@ -146,7 +147,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
         machine.Current.Stacks.FirstOrDefault(s => s.Name == p.Name)?.Containers
             .Where(c => c.Fingerprints.Count > 0).GroupBy(c => c.Service ?? c.Name).ToDictionary(g => g.Key, g => g.First().Fingerprints[0], StringComparer.Ordinal) ?? [];
 
-    private async Task<Analysis> AnalyzeAsync(FoundProject p, IReadOnlyList<StackException>? grants, CancellationToken ct, IReadOnlyList<string>? ownNetworks = null)
+    private async Task<Analysis> AnalyzeAsync(FoundProject p, IReadOnlyList<StackException>? grants, MachineUseLook looked, CancellationToken ct, IReadOnlyList<string>? ownNetworks = null)
     {
         var kind = KindFor(p);
         var digests = DigestsOf(p);
@@ -156,7 +157,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
         var context = ComposeContext.For(p.Name, docker.Protected, grants, ownNetworks);
         if (file is not null)
         {
-            var (check, blocker) = await CheckFileAsync(p.Name, file, env, context, ct);
+            var (check, blocker) = await CheckFileAsync(p.Name, file, env, context, looked, ct);
             var given = EnvText.Names(env);
             var blocked = new List<string>();
             if (blocker is not null) blocked.Add(blocker);
@@ -174,7 +175,8 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
         }
         if (services.Count == 0) return new Analysis(p, source, "", "", 0, [], null, blockers.Count == 0 ? ["inspect_failed"] : blockers, notes, digests, kind);
         var rebuilt = Rebuild.Build(p.Name, services);
-        var result = ComposeCheck.Run(rebuilt.ConfigJson, context);
+        if (await looked.ReadAsync(p.Name, ComposeCheck.Named(rebuilt.ConfigJson, p.Name), ct) is not { } machineUse) return new Analysis(p, source, "", "", 0, [], null, ["docker_unavailable"], notes, digests, kind);
+        var result = ComposeCheck.Run(rebuilt.ConfigJson, context with { Machine = machineUse });
         var all = new List<AdoptNote>(notes) { new("rebuilt"), new("reason_" + source.Reason) };
         all.AddRange(rebuilt.CommandDiffers.Select(s => new AdoptNote("command_differs", s)));
         return new Analysis(p, source, rebuilt.Yaml, "", 0, rebuilt.EnvNames, result, blockers, all, digests, kind);
@@ -212,7 +214,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
     }
 
     /// <summary>The check of a real file: its words as written, then the file as Compose renders it.</summary>
-    private async Task<(CheckResult? Check, string? Blocker)> CheckFileAsync(string name, string text, string env, ComposeContext context, CancellationToken ct)
+    private async Task<(CheckResult? Check, string? Blocker)> CheckFileAsync(string name, string text, string env, ComposeContext context, MachineUseLook looked, CancellationToken ct)
     {
         var words = ComposeCheck.Source(text);
         var folder = files.FolderOf(name);
@@ -225,7 +227,8 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
             if (!config.Ok) return (null, "compose_unreadable");
             // the copy is rendered in a folder of its own: a path that came out under it was relative in the file, and would point elsewhere once the file is the app's own, so no exception could cover it
             if (config.Output.Contains(Path.GetDirectoryName(scratch.Paths.Compose)!, StringComparison.Ordinal)) return (null, "relative_path");
-            var check = ComposeCheck.Run(config.Output, context);
+            if (await looked.ReadAsync(name, ComposeCheck.Named(config.Output, name), ct) is not { } use) return (null, "docker_unavailable");
+            var check = ComposeCheck.Run(config.Output, context with { Machine = use });
             return (new CheckResult([.. words, .. check.Refusals], check.Warnings, check.Allowed), null);
         }
         catch (System.Text.Json.JsonException) { return (null, "compose_unreadable"); }

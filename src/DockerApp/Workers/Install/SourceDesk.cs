@@ -114,7 +114,7 @@ public sealed class SourceDesk(SourceStore store, SourceFetcher fetcher, ISource
         if (!read.IsEntry) return file.Path.EndsWith("matos.yml", StringComparison.OrdinalIgnoreCase) ? Bad(file.Path, null, "file: no x-matos block") : new NewEntry(file.Path, null, null, null, null, null, null, null, "", "{}", "skip", null);
         if (read.Entry is not { } e) return Bad(file.Path, read.Id, string.Join("; ", read.Errors));
         if (deploy.Refuse(e.Id) is not null) return Bad(file.Path, e.Id, "id: a name kept for the machine");
-        var check = await deploy.CheckTextAsync(e.Id, file.Text!, "", ct);
+        var check = await deploy.CheckTextAsync(e.Id, file.Text!, "", ct, machine: false);      // a listed entry is judged by its file; what the machine has is looked at when it is installed
         if (!check.Ok) return Bad(file.Path, e.Id, "compose: " + (check.Error!.Code is "unavailable" or "timeout" ? "the check is not available now" : "Docker Compose cannot read the file"));
         var refusals = check.Value.Check.Refusals;
         var state = "ok"; string? note = null;
