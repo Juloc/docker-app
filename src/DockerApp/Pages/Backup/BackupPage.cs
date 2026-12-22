@@ -143,6 +143,13 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
         if (_job is not null) set.Add(new JobPanel(_job, BackupDoors.JobHref(_jobId)) { StepPrefix = "backup.step." });
         page.Add(new Card("backup.last_title", [.. set]));
 
+        // the sets, each with its "⋮": put back (decision 203) and look at the content
+        if (v.Sets.Count > 0)
+            page.Add(new Card("backup.sets_title", new RowList(v.Sets.Select(r => (IComponent)new ListRow(null, new Stamped(r.StartedAt),
+                new Sequence().Add(new T("backup.kind." + r.Kind)).Add(new Text(" · ")).Add(new SayBytes("backup.size_value", [("size", r.SizeBytes)])).Add(new Text(" · ")).Add(new Say("backup.files_value", ("n", r.Files.ToString(CultureInfo.InvariantCulture)))),
+                SetState(r), r.State == "ok" ? new Menu("backup.set_more",
+                    MenuItem.Link("backup.set_restore", "/backup/restore/" + r.SetName, Ic.Refresh), MenuItem.Link("backup.set_view", "/backup/sets/" + r.SetName, Ic.Search)) : new Text(""))))));
+
         // the targets, and under them the way to set the NAS up
         var rows = new List<IComponent>();
         if (v.Targets.Count == 0) rows.Add(new El(Tag.P, new T("backup.no_target")).Class("muted"));
@@ -153,6 +160,7 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
                 var facts = new List<(string, IComponent)> { ("backup.target", new T("backup.nas")), ("backup.nas_last", t.LastCode is { } code ? new NasCodeText(code) : new T("backup.nas_fine")) };
                 if (t.FreeBytes is { } nasFree) facts.Add(("backup.free", new SayBytes("backup.size_value", [("size", nasFree)])));
                 rows.Add(new Facts([.. facts]));
+                rows.Add(new El(Tag.Div, new Menu("backup.nas_more", MenuItem.Link("backup.nas_remove", "/backup/nas/remove", Ic.Trash, danger: true))).Class("cluster"));
                 if (t.SeenKey is { } seen)             // a person decides whether the NAS's new key is right
                 {
                     rows.Add(new Facts(("backup.nas_key_old", new Text(t.HostKey ?? "–")), ("backup.nas_key_new", new Text(seen))));
