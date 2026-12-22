@@ -14,16 +14,16 @@ public sealed class EmergencySheetPage : Page
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
     /// <summary>Lines to write on.</summary>
-    private static IComponent[] Lines(string line, int count) => [.. Enumerable.Range(0, count).Select(_ => (IComponent)new El(Tag.P, new Text(line)).Class("mono"))];
+    private static IComponent[] Lines(string line, int count) => [.. Enumerable.Range(0, count).Select(_ => (IComponent)new El(Tag.P, new Text(line)))];
 
     public override void Define(PageBody page)
     {
         page.Title("sheet.title").Back("/backup").Layout("narrow stack");
-        page.Add(new Card(null, new El(Tag.P, new T("sheet.intro")), new El(Tag.P, new T("sheet.print_hint")).Class("muted")));
+        page.Add(new Card(null, new El(Tag.P, new T("sheet.intro")), new Muted("sheet.print_hint")));
         // 52 letters and digits in 13 groups of four, as the key is shown once
-        page.Add(new Card("sheet.key", [new El(Tag.P, new T("sheet.key_hint")).Class("muted"), .. Lines("____ - ____ - ____ - ____ - ____", 2), .. Lines("____ - ____ - ____", 1)]));
+        page.Add(new Card("sheet.key", [new Muted("sheet.key_hint"), .. Lines("____ - ____ - ____ - ____ - ____", 2), .. Lines("____ - ____ - ____", 1)]));
         page.Add(new Card("sheet.google", [new El(Tag.P, new T("sheet.google_address")), .. Lines("______________________________", 1), new El(Tag.P, new T("sheet.google_codes")), .. Lines("______________  ______________", 4)]));
-        page.Add(new Card("sheet.disk", [new El(Tag.P, new T("sheet.disk_hint")).Class("muted"), .. Lines("______________________________", 3)]));
+        page.Add(new Card("sheet.disk", [new Muted("sheet.disk_hint"), .. Lines("______________________________", 3)]));
         page.Add(new Card("sheet.steps", new El(Tag.Ol, [.. Enumerable.Range(1, 4).Select(i => (IComponent)new El(Tag.Li, new T("sheet.step" + i)))])));
     }
 }
