@@ -180,6 +180,9 @@ internal sealed class FakeEngine : IAsyncDisposable
     /// <summary>The volume mounts a test gives one added container (by name): the volume's name and where it is mounted.</summary>
     public Dictionary<string, (string Volume, string Target, string? Subpath, bool ReadOnly)[]> MountsOf { get; } = [];
 
+    /// <summary>The networks a test puts a container on (by its name), each with the names it answers to there (<c>Aliases</c>, <c>DNSNames</c>).</summary>
+    public Dictionary<string, Dictionary<string, string[]>> NamesOn { get; } = [];
+
     /// <summary>Containers (by name) that exit again whenever they are started or restarted: they never come back.</summary>
     public HashSet<string> StaysDown { get; } = [];
 
@@ -462,7 +465,9 @@ internal sealed class FakeEngine : IAsyncDisposable
                 : b.N == 1
                 ? new object[] { new { Type = "volume", Name = "demo_data", Source = "/var/lib/docker/volumes/demo_data/_data", Destination = "/data", RW = true }, new { Type = "bind", Source = "/srv/config", Destination = "/config", RW = false } }
                 : [],
-            NetworkSettings = new { Networks = new Dictionary<string, object> { [clean ? project + "_default" : "demo_default"] = new { IPAddress = "172.18.0.2" } } },
+            NetworkSettings = new { Networks = NamesOn.TryGetValue(b.Name, out var on)
+                ? on.ToDictionary(n => n.Key, n => (object)new { IPAddress = "172.18.0.2", Aliases = n.Value, DNSNames = n.Value })
+                : new Dictionary<string, object> { [clean ? project + "_default" : "demo_default"] = new { IPAddress = "172.18.0.2" } } },
         };
     }
 

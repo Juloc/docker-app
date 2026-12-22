@@ -175,23 +175,23 @@ public sealed partial class DeployDesk(
     // ---- updates
 
     /// <summary>The plain update: deploys a version of the stack (the one that runs, when none is named: "fetch the images again") and waits until the containers run. A stack with a health row is updated under the guard by itself (decision 164).</summary>
-    public async Task<Result<DeployStarted>> UpdateAsync(Actor actor, string? address, string stack, int? version, bool byClick, CancellationToken ct, bool confirmed = false, bool wait = false, string tool = "update_stack", bool noPoint = false)
+    public async Task<Result<DeployStarted>> UpdateAsync(Actor actor, string? address, string stack, int? version, bool byClick, CancellationToken ct, bool confirmed = false, bool wait = false, string tool = "update_stack", bool noPoint = false, bool wayBack = false)
     {
         if (version is null && StackNames.IsValid(stack) && !await IsKeptAsync(stack, ct))
             return await UpdateUnkeptAsync(actor, address, stack, byClick, confirmed, ct, wait);                 // not kept: in place, or refused (decision 102)
         // a stack with a health check is updated under the guard by itself (decision 164); fetching the images again (no version named) needs no changed, fixed image
         return StackNames.IsValid(stack) && Health().ContainsKey(stack)
-            ? await RunAsync(actor, address, stack, tool, Mode.Guarded, version, byClick, ct, edit: version is null, wait: wait, noPoint: noPoint)
-            : await RunAsync(actor, address, stack, tool, Mode.Plain, version, byClick, ct, wait: wait, noPoint: noPoint);
+            ? await RunAsync(actor, address, stack, tool, Mode.Guarded, version, byClick, ct, edit: version is null, wait: wait, noPoint: noPoint, wayBack: wayBack)
+            : await RunAsync(actor, address, stack, tool, Mode.Plain, version, byClick, ct, wait: wait, noPoint: noPoint, wayBack: wayBack);
     }
 
     /// <summary>
     /// Rolls out a version that an edit or a way back to an old version has just saved (slice 4, decision 72): a stack with a health row takes it under the guard (which puts the running version back when the new one is not good), any other plainly.
     /// An edit of ports or settings changes no image, so the guard does not ask for a changed, fixed image here (<c>edit</c>); a database stack still needs its dump when an image changes.
     /// </summary>
-    private async Task<Result<DeployStarted>> RollOutAsync(Actor actor, string? address, string stack, int version, bool byClick, CancellationToken ct, bool wait = false, Guid? dataPoint = null, bool noPoint = false) =>
-        Health().ContainsKey(stack) ? await RunAsync(actor, address, stack, "save_stack_version", Mode.Guarded, version, byClick, ct, edit: true, wait: wait, dataPoint: dataPoint, noPoint: noPoint)
-                                    : await RunAsync(actor, address, stack, "save_stack_version", Mode.Plain, version, byClick, ct, wait: wait, dataPoint: dataPoint, noPoint: noPoint);
+    private async Task<Result<DeployStarted>> RollOutAsync(Actor actor, string? address, string stack, int version, bool byClick, CancellationToken ct, bool wait = false, Guid? dataPoint = null, bool noPoint = false, bool wayBack = false) =>
+        Health().ContainsKey(stack) ? await RunAsync(actor, address, stack, "save_stack_version", Mode.Guarded, version, byClick, ct, edit: true, wait: wait, dataPoint: dataPoint, noPoint: noPoint, wayBack: wayBack)
+                                    : await RunAsync(actor, address, stack, "save_stack_version", Mode.Plain, version, byClick, ct, wait: wait, dataPoint: dataPoint, noPoint: noPoint, wayBack: wayBack);
 
     /// <summary>The same as <see cref="UpdateAsync"/> (decision 164: <c>update_stack_guarded</c> is the alias of <c>update_stack</c>; only the name in the history differs).</summary>
     public Task<Result<DeployStarted>> GuardedAsync(Actor actor, string? address, string stack, int? version, bool byClick, CancellationToken ct) =>
@@ -262,7 +262,7 @@ public sealed partial class DeployDesk(
     }
 
     /// <summary>Looks at a Compose text without deploying it: the words of the file as written, then the file as Compose renders it, checked by <see cref="ComposeCheck"/> with the stack's exceptions. An error only when the file cannot be rendered at all; refusals are in the result.</summary>
-    private async Task<(CheckResult? Check, IReadOnlyDictionary<string, string>? Images, Error? Error)> CheckFileAsync(string stack, string composeText, string env, CancellationToken ct)
+    private async Task<(CheckResult? Check, IReadOnlyDictionary<string, string>? Images, Error? Error)> CheckFileAsync(string stack, string composeText, string env, CancellationToken ct, bool machine = true, bool wayBack = false)
     {
         var words = ComposeCheck.Source(composeText);
         using var scratch = files.Scratch(stack, composeText, env);
@@ -273,17 +273,52 @@ public sealed partial class DeployDesk(
         await using (var tx = await SqlTx.BeginAsync(db, ct)) { grants = await exceptions.GrantsAsync(tx, stack, ct); own = await stacks.OwnNetworksAsync(tx, stack, ct); netShared = await stacks.SharedDbAsync(tx, stack, ct); }
         try
         {
-            var check = ComposeCheck.Run(config.Output, ComposeContext.For(stack, Protected, grants, own, netShared ? dbNetwork.Name : null));
+            var context = ComposeContext.For(stack, Protected, grants, own, netShared ? dbNetwork.Name : null) with { WayBack = wayBack };
+            var check = machine ? await CheckOnMachineAsync(stack, config.Output, context, ct) : ComposeCheck.Run(config.Output, context);
+            if (check is null) return (null, null, DockerSilent);
             return (new CheckResult([.. words, .. check.Refusals], check.Warnings, check.Allowed), ComposeCheck.Images(config.Output), null);
         }
         catch (System.Text.Json.JsonException) { return (null, null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file.")); }
     }
 
+    private static Error DockerSilent => Error.Conflict("docker_unavailable", "Docker cannot be asked now.");
+
+    /// <summary>
+    /// The check with the machine's side (decision 209): the volumes and networks the file names that exist. Null when Docker cannot say (the way back after a bad update then goes by the file alone). What the stack asks for
+    /// already is not new: its containers say so, and where something is refused, the versions of it that ran are read too, the one that runs first, until nothing is left to explain.
+    /// </summary>
+    private async Task<CheckResult?> CheckOnMachineAsync(string stack, string configJson, ComposeContext context, CancellationToken ct)
+    {
+        List<StackVersion> ran = []; List<string> kept;
+        await using (var tx = await SqlTx.BeginAsync(db, ct))
+        {
+            kept = await stacks.NamesAsync(tx, ct);
+            if (await stacks.FindAsync(tx, stack, ct) is { } row) ran = await stacks.RanAsync(tx, row.Id, ct);
+        }
+        if (await new MachineUseLook(docker).ReadAsync(stack, ComposeCheck.Named(configJson, stack), kept, ct) is not { } use)
+            return context.WayBack ? ComposeCheck.Run(configJson, context) : null;
+        context = context with { Machine = use };
+        var check = ComposeCheck.Run(configJson, context);
+        if (context.WayBack) return check;
+        var read = new HashSet<(string, string)>();
+        foreach (var version in ran)
+        {
+            if (!check.Refusals.Any(ComposeCheck.MayBeAlreadyDeclared)) break;
+            if (!read.Add((version.Compose, version.Env))) continue;
+            using var scratch = files.Scratch(stack, version.Compose, version.Env);
+            var rendered = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct);
+            if (!rendered.Ok) continue;
+            ComposeCheck.Declare(rendered.Output, stack, use.Before);
+            check = ComposeCheck.Run(configJson, context);
+        }
+        return check;
+    }
+
     /// <summary>Looks at a version without deploying it. The images of the services come back.</summary>
-    private async Task<(IReadOnlyDictionary<string, string>? Images, Error? Error)> RenderAsync(string stack, StackVersion v, CancellationToken ct)
+    private async Task<(IReadOnlyDictionary<string, string>? Images, Error? Error)> RenderAsync(string stack, StackVersion v, CancellationToken ct, bool wayBack = false)
     {
         if (ComposeCheck.Source(v.Compose) is { Count: > 0 } words) return (null, Unsafe(words));
-        var (check, images, error) = await CheckFileAsync(stack, v.Compose, v.Env, ct);
+        var (check, images, error) = await CheckFileAsync(stack, v.Compose, v.Env, ct, wayBack: wayBack);
         if (error is not null) return (null, error);
         return check!.Ok ? (images, null) : (null, Unsafe(check.Refusals));
     }
@@ -307,7 +342,7 @@ public sealed partial class DeployDesk(
     /// and the wait run as a job of the app (<see cref="Job"/>, followed by <see cref="Status"/>) with the app's own token, so a caller that goes away does not stop it. <paramref name="wait"/> is for the app's own jobs (an install, an update run), which need the end
     /// of the roll-out: they get the answer a deploy gave before (for a guarded one: when the guard starts to watch); the job still runs on if their token is cancelled.
     /// </summary>
-    private async Task<Result<DeployStarted>> RunAsync(Actor actor, string? address, string stack, string tool, Mode mode, int? version, bool byClick, CancellationToken ct, bool edit = false, bool wait = false, bool stepBack = false, Guid? dataPoint = null, bool noPoint = false)
+    private async Task<Result<DeployStarted>> RunAsync(Actor actor, string? address, string stack, string tool, Mode mode, int? version, bool byClick, CancellationToken ct, bool edit = false, bool wait = false, bool stepBack = false, Guid? dataPoint = null, bool noPoint = false, bool wayBack = false)
     {
         var guarded = mode != Mode.Plain;
         if (mode == Mode.Rollback && !byClick && !stepBack && StackNames.IsValid(stack) && IsCore(stack)) return BackNeedsPerson;     // a tool never puts a core stack back (decision 183)
@@ -333,7 +368,7 @@ public sealed partial class DeployDesk(
                 return e;
             }
 
-            var rendered = await RenderAsync(stack, target, ct);
+            var rendered = await RenderAsync(stack, target, ct, wayBack);
             if (rendered.Error is { } bad) return await Refused(bad);
             var running = await RunningAsync(stack, ct);
             if (running.Error is { } docked) return await Refused(docked);

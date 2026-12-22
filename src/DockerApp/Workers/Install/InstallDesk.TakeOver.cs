@@ -265,7 +265,7 @@ public sealed partial class InstallDesk
                 if (await stacks.FindAsync(tx, job.App, CancellationToken.None) is { } row) { await stacks.SetKindAsync(tx, row.Id, undo.KindBefore, CancellationToken.None); await stacks.SetOwnNetworksAsync(tx, row.Id, undo.OwnBefore, CancellationToken.None); }
                 await tx.CommitAsync(CancellationToken.None);
             }
-            var up = await deploy.UpTakenOverAsync(job.Actor, job.Client, job.App, undo.Baseline, CancellationToken.None);
+            var up = await deploy.UpTakenOverAsync(job.Actor, job.Client, job.App, undo.Baseline, CancellationToken.None, wayBack: true);
             back = up.Ok && await deploy.WaitHealthyAsync(job.App, CancellationToken.None);
         }
         catch (Exception e) when (e is not OperationCanceledException)

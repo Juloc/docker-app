@@ -42,6 +42,9 @@ public sealed class StackStore(SecretBox secrets)
     public async ValueTask<StackRow?> FindAsync(SqlScope sql, string name, CancellationToken ct) =>
         (await sql.QueryAsync($"select {StackColumns} from stacks where name = $1", ReadStack, ct, name)).FirstOrDefault();
 
+    /// <summary>The names of the kept stacks.</summary>
+    public async ValueTask<List<string>> NamesAsync(SqlTx tx, CancellationToken ct) => await tx.QueryAsync("select name from stacks", r => r.GetString(0), ct);
+
     /// <summary>The stacks that have a current version, by name (what the update check looks at).</summary>
     public async ValueTask<List<StackRow>> WithCurrentVersionAsync(SqlTx tx, CancellationToken ct) =>
         await tx.QueryAsync($"select {StackColumns} from stacks where current_version is not null order by name", ReadStack, ct);
@@ -63,6 +66,10 @@ public sealed class StackStore(SecretBox secrets)
         var rows = await sql.QueryAsync($"select {cols} from stacks s join stack_versions v on v.stack_id = s.id where s.name = $1 and ($2::int is null or v.version = $2 or v.version = s.current_version) order by v.version desc", r => (ReadStack(r, 0), ReadVersion(r, o)), ct, name, (object?)only ?? DBNull.Value);
         return (rows.FirstOrDefault().Item1, [.. rows.Select(x => x.Item2)]);
     }
+
+    /// <summary>Every version of a stack that has run (<c>ran_at</c>; not one that was only saved, refused or taken back by a guard): the one that runs first, then the newest.</summary>
+    public async ValueTask<List<StackVersion>> RanAsync(SqlTx tx, Guid stackId, CancellationToken ct) =>
+        await tx.QueryAsync($"select {VersionColumns} from stack_versions where stack_id = $1 and ran_at is not null order by version = (select current_version from stacks where id = $1) desc nulls last, version desc", ReadVersion, ct, stackId);
 
     /// <summary>The newest version below <paramref name="below"/> that has run (it was current once): the one a way back goes to (null when there is none). A version that was saved but never rolled out, or that a guard took back, is no state to go back to.</summary>
     public async ValueTask<int?> PreviousVersionAsync(SqlTx tx, Guid stackId, int below, CancellationToken ct) =>

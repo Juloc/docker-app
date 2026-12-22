@@ -4,7 +4,7 @@ using DockerApp.Stacks;
 
 namespace DockerApp.Install;
 
-// Decision 182: sources of apps. The list needs docker.read; adding, fetching and removing need docker.write (a Routine tool, so the owner may free them). The page of the sources is the administrator's (base.settings). The token that a source may carry is
+// Decision 182: sources of apps. The list needs docker.read; adding, fetching and removing need docker.write (add and remove are Dangerous, so the person is asked each time; a fetch is Routine). The page of the sources is the administrator's (base.settings). The token that a source may carry is
 // given once, sealed, and is in no answer: a source only says whether it has one (`authed`).
 
 /// <summary>The sources of apps with the files of the last fetch of each: what each file came to (listed, listed but needing the owner's grant, or its error). Never a token.</summary>
@@ -22,7 +22,7 @@ public sealed class ListAppSources(SourceStore store) : Service<None, SourceList
 [Tool(Main = true)]
 public sealed class AddAppSource(SourceDesk desk) : Service<SourceInput, SourceRow>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };      // asks an address outside and lists its programs (decision 209)
 
     protected override async ValueTask<Result<SourceRow>> Run(Call<SourceInput> c) => await desk.AddAsync(Actor.Of(c.Caller), c.In, c.Ct);
 }
