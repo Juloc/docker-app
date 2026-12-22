@@ -115,27 +115,27 @@ public sealed partial class InstallConfirmPage(ReadInstallPlan read, StartInstal
         if (p.Domain is not null)
         {
             fields.Add(new FormControl("label", "install.label_field", Form, maxLength: 63, start: p.ProposedLabel ?? _app).Required().Hint("install.label_hint").Hints("off").Raw());
-            fields.Add(new El(Tag.P, new TWith("install.under", "domain", p.Domain)).Class("quiet"));
+            fields.Add(new Muted(new TWith("install.under", "domain", p.Domain)));
             fields.Add(new FormSegmented("reach", "install.reach", Form, [new("home", "install.reach.home"), new("internet", "install.reach.internet")], p.App.Reach));
             fields.Add(new FormCheck("guard", "install.guard", Form, p.App.Protected));
-            fields.Add(new El(Tag.P, new T("install.guard_hint")).Class("quiet"));
+            fields.Add(new Muted(new T("install.guard_hint")));
         }
         else fields.Add(new Notice("info", new T(p.CaddyCode is null or "caddy_not_connected" ? "install.no_address" : "install.no_proposal"), new Text(" "), p.CaddyCode is { } code && code != "caddy_not_connected" ? new T(InstallRules.ErrKey(code)) : new Text("")));
         foreach (var v in p.Asked ?? [])
         {
-            fields.Add(new El(Tag.P, new Text(v.Label ?? v.Key)).Class("quiet"));
-            if (v.Help is { } help) fields.Add(new El(Tag.P, new Text(help)).Class("quiet"));
+            fields.Add(new Muted(new Text(v.Label ?? v.Key)));
+            if (v.Help is { } help) fields.Add(new Muted(new Text(help)));
             fields.Add(new FormControl("var_" + v.Key, "install.src.input", Form, v.Secret ? ControlKind.Password : ControlKind.Text, maxLength: StoreEntryRules.MaxValue).Required().LabelHidden().Hints("off"));
         }
         if (p.Exceptions.Count > 0)
         {
             fields.Add(new Notice("warn", new T("install.exceptions")));
-            fields.Add(new El(Tag.Ul, [.. p.Exceptions.Select(x => (IComponent)new El(Tag.Li, new Text(x.Short)).Class("mono"))]).Class("mini-list"));
+            fields.Add(new El(Tag.Ul, [.. p.Exceptions.Select(x => (IComponent)new El(Tag.Li, new MonoText(x.Short)))]).Class("mini-list"));
             fields.Add(new FormCheck("allow", "install.allow", Form));
         }
         page.Add(new El(Tag.Div,
-            new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("install.what"))).Class("dk-dpanel-h"), new El(Tag.Div, sourced ? new Sequence().Add(facts).Add(new Notice("warn", new T("install.src.warn"))).Add(p.NeedsHub ? new Notice("info", new T("install.src.hub_note")) : new Text("")) : facts).Class("dk-pad")).Class("panel"),
-            new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("install.decide"))).Class("dk-dpanel-h"), new El(Tag.Div, new Form("/install/" + _app, [.. fields]) { Id = "install-go" }).Class("dk-pad")).Class("panel")).Class("dk-grid"));
+            new Card("install.what", new El(Tag.Div, sourced ? new Sequence().Add(facts).Add(new Notice("warn", new T("install.src.warn"))).Add(p.NeedsHub ? new Notice("info", new T("install.src.hub_note")) : new Text("")) : facts).Class("stack")),
+            new Card("install.decide", new Form("/install/" + _app, [.. fields]) { Id = "install-go" })).Class("dk-grid"));
         page.Add(new ActionBar(null, null, new LinkButton("/install", "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("install.start", ButtonKind.Primary) { FormId = "install-go", IconName = "download" }) { Pill = true });
     }
 }
@@ -215,7 +215,7 @@ public sealed class InstallAnswerPage(ReadInstall read, AnswerInstallByPerson an
         {
             page.Add(new Card("install.exceptions_title",
                 new Notice("warn", new TWith("install.exceptions_text", "app", _job.App)),
-                new El(Tag.Ul, [.. q.Exceptions.Select(x => (IComponent)new El(Tag.Li, new Text(x.Short)).Class("mono"))]).Class("mini-list"),
+                new El(Tag.Ul, [.. q.Exceptions.Select(x => (IComponent)new El(Tag.Li, new MonoText(x.Short)))]).Class("mini-list"),
                 new Form("/installs/" + _job.Id + "/answer") { Id = "install-answer" }));
             page.Add(new ActionBar(null, null, back, new Button("install.deny", ButtonKind.Quiet) { FormId = "install-answer", Name = "do", Value = "no" }, new Button("install.allow_go", ButtonKind.Primary) { FormId = "install-answer", IconName = "check", Name = "do", Value = "yes" }) { Pill = true });
             return;
@@ -265,8 +265,8 @@ public sealed class UninstallPage(UninstallAppByPerson uninstall, UninstallAppDa
         page.Add(new ProblemNotice(Form.Problem));
         page.Add(new Card("uninstall_data.what",
             new El(Tag.P, new Say("uninstall_data.text", ("name", _name))),
-            new El(Tag.Ul, [.. _volumes.Select(v => (IComponent)new El(Tag.Li, new Text(v)).Class("mono"))]).Class("mini-list"),
-            new El(Tag.P, new T("uninstall_data.copy")).Class("quiet"),
+            new El(Tag.Ul, [.. _volumes.Select(v => (IComponent)new El(Tag.Li, new MonoText(v)))]).Class("mini-list"),
+            new Muted(new T("uninstall_data.copy")),
             new Form(back + "/uninstall", new HiddenField("do", "data")) { Id = "uninstall-data" }));
         page.Add(new ActionBar(null, null, new LinkButton(back, "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("uninstall_data.go", ButtonKind.Primary) { FormId = "uninstall-data", IconName = "trash" }) { Pill = true });
     }

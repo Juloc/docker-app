@@ -74,12 +74,12 @@ public sealed class SourcesPage(ListAppSources read, AddAppSource add, FetchAppS
         };
         if (s.Authed) lines.Add(new(new T("install.src.col_access"), new T("install.src.authed")));
         if (s.LastFetchAt is { } at) lines.Add(new(new T("install.src.col_fetched"), new SayAt("install.src.fetched", "when", at)));
-        return new El(Tag.Section,
-            new El(Tag.Div, new El(Tag.Span, new Text(s.Name)), new Say("install.src.files", ("n", s.Entries.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("listed", s.Listed.ToString(System.Globalization.CultureInfo.InvariantCulture)))).Class("dk-dpanel-h"),
+        return new Card(null,
+            new BlockTitle(new Sequence().Add(new El(Tag.Span, new Text(s.Name))).Add(new El(Tag.Span, new Say("install.src.files", ("n", s.Entries.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("listed", s.Listed.ToString(System.Globalization.CultureInfo.InvariantCulture)))))),
             new El(Tag.Div, new ValuesBox([.. lines]), rows.Count > 0 ? new RowList(rows) : new Text(""),
                 new El(Tag.Div,
                     new PostButton("/install/sources", "install.src.fetch") { Kind = ButtonKind.Tonal, Mini = false, IconName = "upload", Fields = [("do", "fetch"), ("id", s.Id.ToString())] },
-                    new PostButton("/install/sources", "install.src.remove") { Kind = ButtonKind.Quiet, Mini = false, IconName = "trash", Fields = [("do", "remove"), ("id", s.Id.ToString())] }).Class("form-actions")).Class("dk-pad")).Class("panel");
+                    new PostButton("/install/sources", "install.src.remove") { Kind = ButtonKind.Quiet, Mini = false, IconName = "trash", Fields = [("do", "remove"), ("id", s.Id.ToString())] }).Class("form-actions")).Class("stack"));
     }
 
     private static ListRow Entry(SourceEntryRow e) =>

@@ -69,7 +69,7 @@ internal static class VersionBodies
             new("versions.col.when", static (ref Html h, VersionRow r) => h.Ago(r.At)),
             new("versions.col.who", static (ref Html h, VersionRow r) => WhoText(ref h, r)) { From = ColumnFrom.M, PhoneHide = true },
             new("versions.col.note", static (ref Html h, VersionRow r) => NoteText(ref h, r)) { From = ColumnFrom.M, PhoneHide = true },
-            new("versions.col.image", static (ref Html h, VersionRow r) => { if (r.Image is null) h.Text("–"); else { h.Open(Tag.Span); h.Class("mono"u8); h.Text(Short(r.Image)); h.Close(Tag.Span); } }) { From = ColumnFrom.L, PhoneHide = true },
+            new("versions.col.image", static (ref Html h, VersionRow r) => { if (r.Image is null) h.Text("–"); else { new MonoText(Short(r.Image)).Write(ref h); } }) { From = ColumnFrom.L, PhoneHide = true },
         ];
         // a point from before an update leads back to some version: then the menu offers the two choices (with the data is the default; the page takes it only for a row that has a point), else it is as it was
         var withPoints = list.Rows.Any(r => r.Point);
@@ -87,23 +87,24 @@ internal static class VersionBodies
     /// <summary>What the check said about a new text: refusals (each with "allow as an exception" where one could), what an exception allows, warnings.</summary>
     public static IComponent Check(EditPreview p, string stack, bool canWrite)
     {
-        var panel = new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("adopt.check"))).Class("dk-dpanel-h")).Class("panel");
-        if (p.Refusals.Count + p.Warnings.Count + p.Allowed.Count == 0) panel.Add(new QuietLine("check-circle", new T("edit.check.ok")));
+        var parts = new List<IComponent>();
+        if (p.Refusals.Count + p.Warnings.Count + p.Allowed.Count == 0) parts.Add(Padded(new QuietLine("check-circle", new T("edit.check.ok"))));
         else
-            panel.Add(new El(Tag.Ul, [.. p.Refusals.Select(f => AdoptBodies.Finding(f, "d", canWrite ? stack : null, "edit")), .. p.Allowed.Select(f => AdoptBodies.Finding(f, "a", null)), .. p.Warnings.Select(f => AdoptBodies.Finding(f, "w", null))]).Class("mini-list").Class("ml-find"));
-        if (p.Refusals.Count > 0) panel.Add(new QuietLine("alert", new T("edit.check.refused")));
-        return panel;
+            parts.Add(new El(Tag.Ul, [.. p.Refusals.Select(f => AdoptBodies.Finding(f, "d", canWrite ? stack : null, "edit")), .. p.Allowed.Select(f => AdoptBodies.Finding(f, "a", null)), .. p.Warnings.Select(f => AdoptBodies.Finding(f, "w", null))]).Class("mini-list").Class("ml-find"));
+        if (p.Refusals.Count > 0) parts.Add(Padded(new QuietLine("alert", new T("edit.check.refused"))));
+        return new Card("adopt.check", [.. parts]) { Flush = true };
     }
+
+    /// <summary>A part of a flush card that needs the room the list beside it has of its own.</summary>
+    private static IComponent Padded(IComponent part) => new El(Tag.Div, part).Class("dk-pad");
 
     /// <summary>What a roll-out would do: the images that change, and how it runs (under a guard or plainly).</summary>
     public static IComponent Effects(EditPreview p)
     {
-        var panel = new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("edit.effects"))).Class("dk-dpanel-h")).Class("panel");
-        var pad = new El(Tag.Div).Class("dk-pad");
+        var pad = new El(Tag.Div).Class("stack");
         if (p.Changes.Count == 0) pad.Add(new QuietLine("info", new T("edit.effects.no_images")));
-        else pad.Add(new El(Tag.Ul, [.. p.Changes.Select(c => (IComponent)new El(Tag.Li, new El(Tag.B, new Text(c.Service)), new Text(" "), new El(Tag.Span, new Text((c.Old.Length == 0 ? "–" : c.Old) + " → " + c.New)).Class("mono").Class("quiet")))]).Class("mini-list"));
+        else pad.Add(new El(Tag.Ul, [.. p.Changes.Select(c => (IComponent)new El(Tag.Li, new El(Tag.B, new Text(c.Service)), new Text(" "), new Muted(new MonoText((c.Old.Length == 0 ? "–" : c.Old) + " → " + c.New)) { Inline = true }))]).Class("mini-list"));
         pad.Add(new QuietLine(p.Guarded ? "check-circle" : "info", new T(p.Guarded ? "edit.effects.guarded" : "edit.effects.plain")));
-        panel.Add(pad);
-        return panel;
+        return new Card("edit.effects", pad);
     }
 }

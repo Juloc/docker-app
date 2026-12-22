@@ -17,7 +17,7 @@ public sealed class DatabasesPage(ReadDatabases read) : Page
     private static readonly Column<DatabaseRow>[] Columns =
     [
         new("db.col.app", static (ref Html h, DatabaseRow r) => h.Text(r.App)) { Link = static (ref Html h, DatabaseRow r) => h.Set(Attr.Href, "/databases?" + TablePanel<DatabaseRow>.Query + "=" + RowIds.Of(Path(r))) },
-        new("db.col.database", static (ref Html h, DatabaseRow r) => { h.Open(Tag.Span); h.Class("mono"u8); h.Text(r.Database.Length == 0 ? "–" : r.Database); h.Close(Tag.Span); }) { From = ColumnFrom.M, PhoneHide = true },
+        new("db.col.database", static (ref Html h, DatabaseRow r) => { new MonoText(r.Database.Length == 0 ? "–" : r.Database).Write(ref h); }) { From = ColumnFrom.M, PhoneHide = true },
         new("db.col.size", static (ref Html h, DatabaseRow r) => h.Bytes(r.SizeBytes)) { End = true },
         new("db.col.connections", static (ref Html h, DatabaseRow r) => { h.Num(r.Connections); h.Text(" / "); if (r.ConnectionLimit < 0) h.Text("∞"); else h.Num(r.ConnectionLimit); }) { End = true },
         new("db.col.statement", static (ref Html h, DatabaseRow r) => h.Text(r.Statement ?? "–")) { From = ColumnFrom.L, PhoneHide = true, End = true },
@@ -43,7 +43,7 @@ public sealed class DatabasesPage(ReadDatabases read) : Page
     {
         var facts = new List<(string, IComponent)>
         {
-            ("db.col.database", new El(Tag.Span, new Text(r.Database.Length == 0 ? "–" : r.Database)).Class("mono")),
+            ("db.col.database", new MonoText(r.Database.Length == 0 ? "–" : r.Database)),
             ("db.col.size", new Written((ref Html h) => Fmt.Bytes(ref h, r.SizeBytes))),
             ("db.col.connections", new Text(r.Connections + " / " + (r.ConnectionLimit < 0 ? "∞" : r.ConnectionLimit.ToString(System.Globalization.CultureInfo.InvariantCulture)))),
             ("db.col.statement", new Text(r.Statement ?? "–")),
@@ -124,10 +124,10 @@ public sealed class DatabaseNewPage(MakeDatabase make) : Page
         if (_made is { } made)
         {
             page.Add(new Card("db.made_title",
-                new El(Tag.P, new TWith("db.made_text", "database", made.Database)).Class("muted"),
-                new El(Tag.P, new TWith("db.user_is", "user", made.Role)).Class("muted"),
+                new Muted(new TWith("db.made_text", "database", made.Database)),
+                new Muted(new TWith("db.user_is", "user", made.Role)),
                 new CopyText(made.Password, "db.password_copy"),
-                new El(Tag.P, new T("db.password_once")).Class("muted")));
+                new Muted(new T("db.password_once"))));
             page.Add(new ActionBar(null, null, new LinkButton("/databases", "db.done", ButtonKind.Primary) { IconName = "check" }) { Pill = true });
             return;
         }
@@ -172,7 +172,7 @@ public sealed class DatabaseLimitPage(ReadDatabaseLimit read, SetDatabaseLimit s
         page.Title("db.limit_title").Back("/databases").Layout("narrow stack");
         page.Add(new Card(null,
             new ProblemNotice(Form.Problem),
-            restarts ? new Notice("warn", new T("db.limit_restarts")) : new El(Tag.P, new T("db.limit_only")).Class("muted"),
+            restarts ? new Notice("warn", new T("db.limit_restarts")) : new Muted(new T("db.limit_only")),
             new Form("/databases/" + _app + "/limit",
                 new FormControl("connections", "db.connections", Form, ControlKind.Number, start: (_view is { Limit: >= DbLimits.MinConnections } v ? v.Limit : DbLimits.Default.Connections).ToString(System.Globalization.CultureInfo.InvariantCulture))
                     .Range(DbLimits.MinConnections.ToString(System.Globalization.CultureInfo.InvariantCulture), DbLimits.MaxConnections.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("db.connections_hint")) { Id = "db-limit" }));

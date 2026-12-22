@@ -43,7 +43,7 @@ public static class NetworkTable
     [
         new("col.name", static (ref Html h, NetworkLine l) => h.Text(l.Network.Name)) { Link = static (ref Html h, NetworkLine l) => h.Set(Attr.Href, Path(l.Network.Name)), SortKey = "name" },
         new("col.kind", static (ref Html h, NetworkLine l) => h.Text(l.Network.Driver ?? "–")) { Hideable = true, PhoneHide = true, SortKey = "driver", From = ColumnFrom.M, Width = ColumnWidth.Narrow },
-        new("col.subnet", static (ref Html h, NetworkLine l) => { if (l.Network.Subnet is { } s) { h.Open(Tag.Span); h.Class("mono"u8); h.Text(s); h.Close(Tag.Span); } else h.Text("–"); }) { Hideable = true, PhoneHide = true, SortKey = "subnet", From = ColumnFrom.M, Width = ColumnWidth.Medium },
+        new("col.subnet", static (ref Html h, NetworkLine l) => { if (l.Network.Subnet is { } s) { new MonoText(s).Write(ref h); } else h.Text("–"); }) { Hideable = true, PhoneHide = true, SortKey = "subnet", From = ColumnFrom.M, Width = ColumnWidth.Medium },
         new("col.containers", static (ref Html h, NetworkLine l) => { h.Num(l.Users.Count); h.Text(" "); h.Plural("net.containers", l.Users.Count); }) { End = true, SortKey = "count", Width = ColumnWidth.Medium },   // F22: "0 containers", not a bare number on the phone line
         new("col.which_containers", static (ref Html h, NetworkLine l) => Users(ref h, l)) { Hideable = true, PhoneHide = true, From = ColumnFrom.L, Width = ColumnWidth.Medium },
         new("col.access", static (ref Html h, NetworkLine l) => Access(ref h, l.Network.Internal)) { State = true, SortKey = "access", Width = ColumnWidth.Narrow },
@@ -109,7 +109,7 @@ public sealed class NetworksPage(ReadNetworks read) : Page
         if (_sort != ("name", false)) { keep.Add(("sort", _sort.Key)); keep.Add(("dir", _sort.Descending ? "desc" : "asc")); }
         // "New network" is the action pill's, not the bar's (it stood twice)
         var head = Explorer.Head("net.search", "/networks", _query, "net.search", keep, null);
-        page.Add(NetworkTable.Build(_view.Lines, _canWrite, new EmptyState(Ic.Search, "net.none", "net.none.text"), head, Explorer.Foot(_view.Lines.Count, null, new El(Tag.Span, new SayAt("net.read_at", "when", _view.At)).Class("muted")), new TableSort(_sort.Key, _sort.Descending, Here(false))));
+        page.Add(NetworkTable.Build(_view.Lines, _canWrite, new EmptyState(Ic.Search, "net.none", "net.none.text"), head, Explorer.Foot(_view.Lines.Count, null, new Muted(new SayAt("net.read_at", "when", _view.At)) { Inline = true }), new TableSort(_sort.Key, _sort.Descending, Here(false))));
         if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/networks/new", "net.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
     }
 }
@@ -134,7 +134,7 @@ public sealed class NetworkPage(ReadNetworks read) : Page
     private static readonly Column<NetworkUser>[] UserColumns =
     [
         new("col.name", static (ref Html h, NetworkUser u) => h.Text(u.Name)) { Link = static (ref Html h, NetworkUser u) => { if (u.Shown) h.Set(Attr.Href, "/containers/" + Uri.EscapeDataString(u.Name)); } },
-        new("col.ip", static (ref Html h, NetworkUser u) => { if (u.Address is { } a) { h.Open(Tag.Span); h.Class("mono"u8); h.Text(a); h.Close(Tag.Span); } else h.Text("–"); }),
+        new("col.ip", static (ref Html h, NetworkUser u) => { if (u.Address is { } a) { new MonoText(a).Write(ref h); } else h.Text("–"); }),
     ];
 
     public override void Define(PageBody page)
@@ -149,7 +149,7 @@ public sealed class NetworkPage(ReadNetworks read) : Page
         {
             new ValueLine(new T("col.access"), NetworkTable.AccessTag(n.Internal)),
             new ValueLine(new T("col.kind"), new Text(n.Driver ?? "–")),
-            new ValueLine(new T("col.subnet"), n.Subnet is { } s ? new El(Tag.Span, new Text(s)).Class("mono") : new Text("–")),
+            new ValueLine(new T("col.subnet"), n.Subnet is { } s ? new MonoText(s) : new Text("–")),
             new ValueLine(new T("col.stack"), n.Stack is { } stack ? new El(Tag.A, new Text(stack)).Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(stack)) : new T("net.no_stack")),
             new ValueLine(new T("col.containers"), new Text(_line.Users.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))),
         };
@@ -180,7 +180,7 @@ public sealed class NetworkNewPage(CreateNetwork create) : Page
             new Form("/networks/new",
                 new FormControl("name", "net.field.name", Form, maxLength: 63, start: "").Required().Hint("net.field.name_hint").Hints("off").Raw(),
                 new FormCheck("internal", "net.field.internal", Form)) { Id = "net-new" }));
-        page.Add(new El(Tag.P, new T("net.field.internal_hint")).Class("muted"));
+        page.Add(new Muted("net.field.internal_hint"));
         page.Add(new ActionBar(null, null, new LinkButton("/networks", "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("net.make", ButtonKind.Primary) { FormId = "net-new", IconName = "check" }) { Pill = true });
     }
 }

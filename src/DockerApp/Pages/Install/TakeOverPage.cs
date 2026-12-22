@@ -56,12 +56,12 @@ public sealed class TakeOverPage(ReadTakeInPlan read, TakeIntoStore take) : Page
             Label("takein.volumes"),
         ];
         body.Add(p.Volumes.Count == 0
-            ? new El(Tag.P, new T("takein.volumes_none")).Class("quiet")
-            : new El(Tag.Ul, [.. p.Volumes.Select(v => (IComponent)new El(Tag.Li, new Text(v)).Class("mono"))]).Class("mini-list"));
+            ? new Muted("takein.volumes_none")
+            : new El(Tag.Ul, [.. p.Volumes.Select(v => (IComponent)new El(Tag.Li, new MonoText(v)))]).Class("mini-list"));
         body.Add(Label("takein.containers"));
-        body.Add(new El(Tag.Ul, [.. p.Containers.Select(v => (IComponent)new El(Tag.Li, new Text(v)).Class("mono"))]).Class("mini-list"));
+        body.Add(new El(Tag.Ul, [.. p.Containers.Select(v => (IComponent)new El(Tag.Li, new MonoText(v)))]).Class("mini-list"));
         body.Add(new El(Tag.P, new T("takein.downtime")));
-        body.Add(new El(Tag.P, new T("takein.way_back")).Class("quiet"));
+        body.Add(new Muted("takein.way_back"));
         if (p.Core) body.Add(new Notice("warn", new Say("takein.core", ("app", _name))));
         if (p.Grant.Count > 0)
         {
@@ -70,7 +70,7 @@ public sealed class TakeOverPage(ReadTakeInPlan read, TakeIntoStore take) : Page
         }
         body.Add(new Form("/stacks/" + Uri.EscapeDataString(_name) + "/take-over",
             new FormControl("host", "takein.host_field", Form, maxLength: 253).Hints("off").Raw(),
-            new El(Tag.P, new T("takein.host_hint")).Class("quiet")) { Id = "take-over" });
+            new Muted("takein.host_hint")) { Id = "take-over" });
         page.Add(new Card("takein.what", [.. body]));
         page.Add(new ActionBar(null, null, new LinkButton(back, "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("takein.go", ButtonKind.Primary) { FormId = "take-over", IconName = "download" }) { Pill = true });
     }
