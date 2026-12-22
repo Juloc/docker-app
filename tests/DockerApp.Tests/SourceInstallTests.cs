@@ -653,9 +653,13 @@ public class SourceInstallTests(SharedServer server)
         Assert.True(app.Foreign);
         Assert.Equal("Example source", app.Source);
         Assert.False(app.Installed);
-        var started = await rig.CallAsync<InstallApp, InstallAppInput, AppJobStarted>(new(App), Via.Token);
+        // a source's text is not the owner's catalog: the tool that asks nobody refuses it and names the one that asks (decision 209)
+        Assert.Equal("use_install_app_from_source", (await rig.CallAsync<InstallApp, InstallAppInput, AppJobStarted>(new(App), Via.Token)).Error!.Code);
+        var started = await rig.CallAsync<InstallAppFromSource, InstallFromSourceInput, AppJobStarted>(new(App), Via.Token);
         Assert.True(started.Ok, started.Error?.Code);
         Assert.Equal("ok", (await rig.DoneAsync(started.Value!.Id)).Outcome);
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(default);
+        Assert.Equal("use_install_app_from_source", (await rig.CallAsync<ReinstallApp, AppName, AppJobStarted>(new(App), Via.Token)).Error!.Code);
         var after = await rig.CallAsync<ReadCatalogApps, None, CatalogList>(default, Via.Token);
         var installed = Assert.Single(after.Value!.Apps, a => a.Id == App);
         Assert.True(installed.Installed);

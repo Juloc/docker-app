@@ -9,7 +9,7 @@ using Base.Data;
 namespace DockerApp.Install;
 
 // Slice 5, installing (decision 73). The person's side: the list of the catalog, the confirm page's plan, the start, the answers, the progress, the removal. The door of JulOS's store is in DoorServices; both start the same InstallDesk.
-// A model has the same acts as tools since decision 167 (install_app, reinstall_app, uninstall_app, connect_app, set_stack_address, install_status, below the person's services): a tool call is the act (since decision 209 the person is asked for each one that installs, renews, connects, answers or sets an address or a reach); what stays a person's is the yes to the exceptions
+// A model has the same acts as tools since decision 167 (install_app, reinstall_app, uninstall_app, connect_app, set_stack_address, install_status, below the person's services): a tool call is the act (since decision 209 install_app, reinstall_app, connect_app and answer_install take only the owner's own catalog and an address at home; install_app_from_source, set_stack_address and set_stack_reach ask the person); what stays a person's is the yes to the exceptions
 // an entry names, and deleting data needs the tool's own confirm.
 
 internal static class InstallChecks
@@ -121,20 +121,20 @@ public sealed record AnswerInstallInput(string Id, string? Host = null, string? 
 
 /// <summary>
 /// A tool answers the address question an install waits for (the host, how it is reached, Caddy's sign-in; <c>reach</c> none for no address). The question about exceptions is never answered here: no tool widens what a stack may do, so it is refused
-/// (<c>person_only</c>) and stays on the install's page. An id that no install has is not found. Dangerous: it chooses how the app is reached (decision 209).
+/// (<c>person_only</c>) and stays on the install's page. An id that no install has is not found. An answer that would put the app on the internet is refused (<c>use_set_stack_reach</c>, decision 209).
 /// </summary>
 [Tool]
 public sealed class AnswerInstall(InstallDesk desk) : Service<AnswerInstallInput, None>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };      // chooses how an app is reached (decision 209)
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
     protected override Error? Validate(AnswerInstallInput input) => InstallChecks.Job(input.Id) ?? InstallChecks.Host(input.Host) ?? InstallChecks.Reach(input.Reach, allowNone: true);
 
-    protected override ValueTask<Result<None>> Run(Call<AnswerInstallInput> c)
+    protected override async ValueTask<Result<None>> Run(Call<AnswerInstallInput> c)
     {
-        if (desk.Find(c.In.Id) is not { } job) return ValueTask.FromResult<Result<None>>(Error.NotFound());
-        if (job.Question is { Key: "exceptions" }) return ValueTask.FromResult<Result<None>>(Error.Forbidden("person_only", "The yes to exceptions is a person's, on the install's page."));
-        return ValueTask.FromResult<Result<None>>(desk.Answer(c.In.Id, new InstallAnswer(c.In.Id, c.In.Host, c.In.Reach, c.In.Protected, false)) is { } error ? error : default(None));
+        if (desk.Find(c.In.Id) is not { } job) return Error.NotFound();
+        if (job.Question is { Key: "exceptions" }) return Error.Forbidden("person_only", "The yes to exceptions is a person's, on the install's page.");
+        return await desk.AnswerAtHomeAsync(new InstallAnswer(c.In.Id, c.In.Host, c.In.Reach, c.In.Protected, false), c.Ct) is { } error ? error : default(None);
     }
 }
 
@@ -215,47 +215,81 @@ internal sealed record LinkOffer(HubLink? Link, string Word, string? Reason, str
 }
 
 /// <summary>
-/// A tool installs an app of the catalog as the store's door does: the database, the stack, the containers and the route (Caddy's proposal is taken without asking, or the given host). With the hub connected the app is linked too (decision 177): the host is decided
+/// A tool installs an app of the owner's own catalog as the store's door does: the database, the stack, the containers and the route (Caddy's proposal is taken without asking, or the given host), reachable at home. With the hub connected the app is linked too (decision 177): the host is decided
 /// first, the hub gives a one-time code for <c>https://&lt;host&gt;</c> and the install hands it over as a store install does; <c>link</c> false installs without it, <c>link</c> true refuses when no code can be had. The answer says <c>hubLink</c>: <c>linked</c>, <c>pending:&lt;rights&gt;</c>
-/// or <c>missing</c> with a <c>reason</c> code. An entry that names exceptions waits for a person's yes on the job's page (no tool says it). A leftover (a kept row with no container) is replaced as a person's install does (decision 162). Answers the job id; ask install_status.
+/// or <c>missing</c> with a <c>reason</c> code. An entry that names exceptions waits for a person's yes on the job's page (no tool says it). A leftover (a kept row with no container) is replaced as a person's install does (decision 162). An app of another source and an address on the
+/// internet are refused (<c>use_install_app_from_source</c>, decision 209). Answers the job id; ask install_status.
 /// </summary>
 [Tool(Main = true)]
 public sealed class InstallApp(InstallDesk desk, CatalogFile catalog, HubStoreClient hub) : Service<InstallAppInput, AppJobStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };      // may run a source's own text and gives an app an address (decision 209)
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
     protected override Error? Validate(InstallAppInput input) => InstallChecks.App(input.App) ?? InstallChecks.Host(input.Host) ?? InstallChecks.Reach(input.Reach);
 
     protected override async ValueTask<Result<AppJobStarted>> Run(Call<InstallAppInput> c)
     {
-        var host = string.IsNullOrEmpty(c.In.Host) ? null : c.In.Host;
+        if (await desk.OwnAtHomeProblemAsync(c.In.App, c.In.Reach, false, c.Ct) is { } other) return other;
+        return await InstallStart.RunAsync(desk, catalog, hub, Actor.Of(c.Caller), c.Client.Address, c.In, homeOnly: true, c.Ct);
+    }
+}
+
+/// <summary>
+/// The same install with no limit on where the app comes from and who reaches it: an entry of an added source (a text nobody reviewed) and an app of the catalog with an address on the internet; with <c>reinstall</c> it renews an installed app from its current entry.
+/// Dangerous (decision 209): the person is asked once per call. Answers the job id; ask install_status.
+/// </summary>
+[Tool(Main = true)]
+public sealed class InstallAppFromSource(InstallDesk desk, CatalogFile catalog, HubStoreClient hub) : Service<InstallFromSourceInput, AppJobStarted>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };      // may run a text nobody reviewed or publish an app (decision 209)
+
+    protected override Error? Validate(InstallFromSourceInput input) => InstallChecks.App(input.App) ?? InstallChecks.Host(input.Host) ?? InstallChecks.Reach(input.Reach)
+        ?? (input.Reinstall == true && input.Link is not null ? Error.Invalid("invalid", "A reinstall keeps the app's link to the hub.") : null);
+
+    protected override async ValueTask<Result<AppJobStarted>> Run(Call<InstallFromSourceInput> c)
+    {
+        var i = c.In;
+        if (i.Reinstall != true) return await InstallStart.RunAsync(desk, catalog, hub, Actor.Of(c.Caller), c.Client.Address, new InstallAppInput(i.App, i.Host, i.Reach, i.Protected, i.Link), homeOnly: false, c.Ct);
+        var request = new InstallRequest(i.App, string.IsNullOrEmpty(i.Host) ? null : i.Host, i.Reach, i.Protected, false, Replace: true, AutoAddress: true);
+        var (id, error) = await desk.StartAsync(Actor.Of(c.Caller), c.Client.Address, request, fromBrowser: false, c.Ct, byPerson: true);
+        return id is not null ? new AppJobStarted(id) : error!;
+    }
+}
+
+/// <summary>The install of the two tools: the address first, then the hub's code for exactly that origin, then the job.</summary>
+internal static class InstallStart
+{
+    public static async Task<Result<AppJobStarted>> RunAsync(InstallDesk desk, CatalogFile catalog, HubStoreClient hub, Actor actor, string? client, InstallAppInput input, bool homeOnly, CancellationToken ct)
+    {
+        var host = string.IsNullOrEmpty(input.Host) ? null : input.Host;
         var offer = new LinkOffer(null, "missing", null, InstallToolText.NoLink, null);
-        if (c.In.Link == true && catalog.Read().InstallOf(c.In.App) is null) return Error.Invalid("invalid", "An app of another source has no link code: the install gives it a sign-in client when it needs one.");
-        if (c.In.Link == null && catalog.Read().InstallOf(c.In.App) is null) offer = new LinkOffer(null, "none", null, InstallToolText.Source, null);
-        if (c.In.Link != false && catalog.Read().InstallOf(c.In.App) is { } entry)
+        if (input.Link == true && catalog.Read().InstallOf(input.App) is null) return Error.Invalid("invalid", "An app of another source has no link code: the install gives it a sign-in client when it needs one.");
+        if (input.Link == null && catalog.Read().InstallOf(input.App) is null) offer = new LinkOffer(null, "none", null, InstallToolText.Source, null);
+        if (input.Link != false && catalog.Read().InstallOf(input.App) is { } entry)
         {
             // the host is decided first (given, or Caddy's proposal); the code is for exactly that origin
-            if (host is null && await desk.ProposalAsync(c.In.App, c.Ct) is { Ok: true } proposal) host = proposal.Value!.Host;
-            offer = await LinkOffer.AskAsync(hub, c.In.App, entry.Label, host, c.In.Link, c.Ct);
+            if (host is null && await desk.ProposalAsync(input.App, ct) is { Ok: true } proposal) host = proposal.Value!.Host;
+            offer = await LinkOffer.AskAsync(hub, input.App, entry.Label, host, input.Link, ct);
             if (offer.Refusal is { } refused) return refused;
         }
-        var request = new InstallRequest(c.In.App, host, c.In.Reach, c.In.Protected, false, Link: offer.Link, AutoAddress: true);
-        var (id, error) = await desk.StartAsync(Actor.Of(c.Caller), c.Client.Address, request, fromBrowser: false, c.Ct, byPerson: true);
+        var request = new InstallRequest(input.App, host, input.Reach, input.Protected, false, Link: offer.Link, AutoAddress: true, HomeOnly: homeOnly);
+        var (id, error) = await desk.StartAsync(actor, client, request, fromBrowser: false, ct, byPerson: true);
         return id is not null ? new AppJobStarted(id, offer.Word, offer.Note, offer.Reason) : error!;
     }
 }
 
-/// <summary>A tool renews an installed family app from the catalog's current entry, as the store's replace does: the next version of its stack, rolled out; the database and the volumes stay. Caddy's proposal for an app with no route is taken without asking. Answers the job id.</summary>
+/// <summary>A tool renews an installed family app from the catalog's current entry, as the store's replace does: the next version of its stack, rolled out; the database and the volumes stay. Caddy's proposal for an app with no route is taken without asking. An app of another source or one reached from the internet is <c>use_install_app_from_source</c> (decision 209). Answers the job id.</summary>
 [Tool(Main = true)]
 public sealed class ReinstallApp(InstallDesk desk) : Service<AppName, AppJobStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };      // may run a source's newer text (decision 209)
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
     protected override Error? Validate(AppName input) => InstallChecks.App(input.App);
 
     protected override async ValueTask<Result<AppJobStarted>> Run(Call<AppName> c)
     {
-        var (id, error) = await desk.StartAsync(Actor.Of(c.Caller), c.Client.Address, new InstallRequest(c.In.App, null, null, null, false, Replace: true, AutoAddress: true), fromBrowser: false, c.Ct, byPerson: true);
+        if (await desk.OwnAtHomeProblemAsync(c.In.App, null, true, c.Ct) is { } other) return other;
+        var (id, error) = await desk.StartAsync(Actor.Of(c.Caller), c.Client.Address, new InstallRequest(c.In.App, null, null, null, false, Replace: true, AutoAddress: true, HomeOnly: true), fromBrowser: false, c.Ct, byPerson: true);
         return id is not null ? new AppJobStarted(id) : error!;
     }
 }
@@ -310,13 +344,14 @@ public sealed class UninstallAppDeleteData(InstallDesk desk, DeployDesk deploy) 
 [Tool(Main = true)]
 public sealed class ConnectApp(InstallDesk desk, DeployDesk deploy, CatalogFile catalog, HubStoreClient hub, StackStore stacks, NpgsqlDataSource db) : Service<ConnectAppInput, AppJobStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };      // gives an app an address and links it (decision 209)
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
     protected override Error? Validate(ConnectAppInput input) => InstallChecks.App(input.App) ?? InstallChecks.Host(input.Host);
 
     protected override async ValueTask<Result<AppJobStarted>> Run(Call<ConnectAppInput> c)
     {
         if (deploy.TakeBudget() is { } over) return over;
+        if (await desk.ConnectAtHomeProblemAsync(c.In.App, c.Ct) is { } other) return other;
         var host = string.IsNullOrEmpty(c.In.Host) ? null : c.In.Host;
         var offer = new LinkOffer(null, "missing", null, InstallToolText.NoLink, null);
         if (c.In.Link != false && catalog.Read().InstallOf(c.In.App) is { } entry)
@@ -332,7 +367,7 @@ public sealed class ConnectApp(InstallDesk desk, DeployDesk deploy, CatalogFile 
                 if (offer.Refusal is { } refused) return refused;
             }
         }
-        var (id, error) = await desk.ConnectAsync(Actor.Of(c.Caller), c.Client.Address, new InstallRequest(c.In.App, host, null, null, false, Link: offer.Link), c.Ct, withoutLink: offer.Link is null);
+        var (id, error) = await desk.ConnectAsync(Actor.Of(c.Caller), c.Client.Address, new InstallRequest(c.In.App, host, null, null, false, Link: offer.Link, HomeOnly: true), c.Ct, withoutLink: offer.Link is null);
         return id is not null ? new AppJobStarted(id, offer.Word, offer.Note, offer.Reason) : error!;
     }
 }

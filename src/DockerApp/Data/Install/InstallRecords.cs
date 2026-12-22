@@ -31,7 +31,7 @@ public sealed record HubLink(string Hub, string Code, string? Inner = null)
 public sealed record ForeignSpec(string Compose, string Env);
 
 /// <summary>What one install or uninstall is asked to do. <see cref="Host"/> is the full name of the address (null: the person is asked, or the proposal is used; with <see cref="AutoAddress"/> the proposal is taken without asking, as a tool does; <see cref="DeleteData"/> makes an uninstall delete the volumes, with a copy, and the database), <see cref="Reach"/> and <see cref="Protected"/> null take the entry's defaults; <see cref="AllowExceptions"/> is a person's yes and is honoured only from a browser.</summary>
-public sealed record InstallRequest(string App, string? Host, string? Reach, bool? Protected, bool AllowExceptions, ForeignSpec? Foreign = null, HubLink? Link = null, bool Replace = false, bool TakeLeftover = false, bool AutoAddress = false, bool DeleteData = false, string? MoveFrom = null, IReadOnlyDictionary<string, string>? Variables = null);
+public sealed record InstallRequest(string App, string? Host, string? Reach, bool? Protected, bool AllowExceptions, ForeignSpec? Foreign = null, HubLink? Link = null, bool Replace = false, bool TakeLeftover = false, bool AutoAddress = false, bool DeleteData = false, string? MoveFrom = null, IReadOnlyDictionary<string, string>? Variables = null, bool HomeOnly = false);
 
 /// <summary>The question an install waits for: what the person has to confirm (<c>exceptions</c>: the entry's exceptions; <c>address</c>: the proposal of the address).</summary>
 public sealed record InstallQuestion(string Key, string? Host, string? Label, IReadOnlyList<StackException> Exceptions);
@@ -109,6 +109,9 @@ public sealed record TakeInInput(string App, bool Confirmed = false, string? Hos
 
 /// <summary>A tool's install of an app of the catalog: the host (empty: Caddy's proposal is taken without asking), how it is reached and whether Caddy's sign-in guards it. No field for the exceptions: only a person says yes to them.</summary>
 public sealed record InstallAppInput(string App, string? Host = null, string? Reach = null, bool? Protected = null, bool? Link = null);
+
+/// <summary>A tool's install that asks the person: any entry and reach; <see cref="Reinstall"/> renews an installed app from its current entry.</summary>
+public sealed record InstallFromSourceInput(string App, string? Host = null, string? Reach = null, bool? Protected = null, bool? Link = null, bool? Reinstall = null);
 
 /// <summary>The answer of a tool that starts a job of the install desk: its id and, for an install or a connect, <c>hubLink</c>: <c>linked</c> (the install hands the code over), <c>pending:&lt;rights&gt;</c> (linked; the owner grants those on JulOS's tile) or <c>missing</c> with <see cref="Reason"/>, the code that says why (decision 177).</summary>
 public sealed record AppJobStarted(string Id, string? HubLink = null, string? Note = null, string? Reason = null);

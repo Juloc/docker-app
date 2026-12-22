@@ -77,7 +77,7 @@ public class InstallToolTests
     private static bool Hint(Dictionary<string, JsonElement> tools, string tool, string hint) => tools[tool].GetProperty("annotations").GetProperty(hint).GetBoolean();
 
     [Fact]
-    public async Task The_catalogue_marks_the_new_reads_read_only_and_what_replaces_gives_an_address_or_starts_a_program_as_destructive()
+    public async Task The_catalogue_marks_the_new_reads_read_only_and_what_replaces_publishes_or_starts_a_program_as_destructive()
     {
         await using var w = await World.StartAsync();
         var tools = await w.ToolsAsync();
@@ -87,13 +87,13 @@ public class InstallToolTests
             Assert.True(Hint(tools, read, "readOnlyHint"), read);
             Assert.False(Hint(tools, read, "destructiveHint"), read);
         }
-        foreach (var danger in new[] { "take_over_stack", "start_foreign", "answer_install" })
+        foreach (var danger in new[] { "take_over_stack", "start_foreign", "install_app_from_source" })
         {
             Assert.True(Hint(tools, danger, "destructiveHint"), danger);
             Assert.False(Hint(tools, danger, "readOnlyHint"), danger);
         }
         // routine, and an execute step that is not a read: they change or spend something, so they are not marked read only
-        foreach (var routine in new[] { "publish_catalog", "review_foreign" })
+        foreach (var routine in new[] { "answer_install", "install_app", "reinstall_app", "connect_app", "publish_catalog", "review_foreign" })
         {
             Assert.True(tools.ContainsKey(routine), routine);
             Assert.False(Hint(tools, routine, "destructiveHint"), routine);
@@ -104,13 +104,16 @@ public class InstallToolTests
     }
 
     [Fact]
-    public async Task An_answer_to_an_install_is_asked_of_the_person_even_when_a_row_frees_the_tool()   // decision 209
+    public async Task An_answer_to_an_install_nobody_started_is_not_found()
     {
         await using var w = await World.StartAsync();
         await w.FreeAsync("answer_install");
         var (error, text) = await w.CallAsync("answer_install", new { id = new string('0', 32), reach = "home" });
         Assert.True(error);
-        Assert.Contains("approval_needed", text);
+        Assert.Contains("not_found", text);
+        var (bad, badText) = await w.CallAsync("answer_install", new { id = "nope" });
+        Assert.True(bad);
+        Assert.DoesNotContain("approval_needed", badText);
     }
 
     [Fact]

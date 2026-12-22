@@ -591,7 +591,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
         if (job.Reach == "none" || job.Host is null) { job.AddressOutcome = "ok_no_address"; await EndAsync(job, "address", ""); return; }
         string? kept;
         await using (var look = await SqlTx.BeginAsync(db, CancellationToken.None)) kept = (await stacks.FindAsync(look, job.App, CancellationToken.None))?.Reach;
-        var reach = InstallRules.Reach(job.Reach, kept, entry);
+        var reach = job.Request.HomeOnly ? "home" : InstallRules.Reach(job.Reach, kept, entry);      // a job that asked nobody never publishes (decision 209)
         var guarded = InstallRules.IsProtected(job.Protected, reach, entry);
         var upstream = upstreamOverride ?? InstallRules.Upstream(job.App, entry);
         await machine.RefreshAsync(stop);                                // the containers that were just started publish their ports now
