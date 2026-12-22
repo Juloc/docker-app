@@ -65,7 +65,7 @@ public sealed record RestoreInput(string Set, string Stack);
 /// read_backup_set (job). Dangerous: it runs only after the person approved exactly this call; it cannot be freed.
 /// </summary>
 [Tool(Main = true)]
-public sealed class RestoreFromBackup(RestoreDesk desk) : Service<RestoreInput, RestoreStarted>
+public sealed class RestoreFromBackup(RestoreDesk desk, HubPeople hub) : Service<RestoreInput, RestoreStarted>
 {
     // replaces the data of the app with an older state; today's state is kept as a point for 7 days
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
@@ -73,7 +73,9 @@ public sealed class RestoreFromBackup(RestoreDesk desk) : Service<RestoreInput, 
     protected override Error? Validate(RestoreInput input) =>
         BackupRules.ParseSet(input.Set) is null ? Error.Invalid("set", "That is not the name of a set.") : input.Stack == "all" ? null : Checks.Stack(input.Stack);
 
-    protected override async ValueTask<Result<RestoreStarted>> Run(Call<RestoreInput> c) => await desk.StartAsync(Actor.Of(c.Caller), c.In.Set, c.In.Stack, null, c.Ct);
+    // Dangerous, so the person approved this very call at the door: that is a person's press, which automatic hours never block (owner, 16 Dec), so the NAS may wake by day for it
+    protected override async ValueTask<Result<RestoreStarted>> Run(Call<RestoreInput> c) =>
+        await desk.StartAsync(Actor.Of(c.Caller), c.In.Set, c.In.Stack, c.Caller.Approved ? await hub.SubOfAsync(c.Caller.UserId, c.Ct) ?? NasConfirm.LocalName(c.Caller.UserId) : null, c.Ct);
 }
 
 /// <summary>The page's own start of a restore (the confirm dialog is its one question; a person's click also confirms the NAS wake). A model has restore_from_backup.</summary>
