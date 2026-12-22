@@ -1182,7 +1182,7 @@ public class BackupTests
     {
         await using var rig = await StartAsync();
         Sleeping(rig.Nas);
-        var admin = await rig.Kit.AddPersonAsync("owner", "owner");
+        var admin = await rig.Kit.AddPersonAsync("admin", "admin");
         var ct = TestContext.Current.CancellationToken;
         // a call nobody approved: the tool door with an access token (a session token is the person in the browser), the tool freed by its row
         string token;
