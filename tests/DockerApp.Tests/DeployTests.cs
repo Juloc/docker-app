@@ -384,6 +384,9 @@ public partial class DeployTests
         Assert.Equal("", rig.Compose.SeenEnv(4));
         Assert.Equal("1", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
         Assert.Equal("rolled_back", await rig.ScalarAsync("select result from history"));
+        // the owner is told once, with the stack's name and the outcome, never a line of a log or a setting
+        Assert.Equal("update_failed|/stacks/demo|update_failed:demo|admin", await rig.ScalarAsync("select string_agg(kind || '|' || href || '|' || dedupe || '|' || audience_role, ',') from hub_messages"));
+        Assert.Equal("Das Update von demo ist fehlgeschlagen. Die alte Version läuft wieder.", await rig.ScalarAsync("select body from hub_messages"));
         Assert.Equal(["deploy.start", "deploy.accepted", "deploy.rolled_back"], (await rig.Kit.AuditAsync("deploy.")).Select(l => l.Event));
         var again = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2));
         Assert.Equal(ErrorKind.TooMany, again.Error!.Kind);

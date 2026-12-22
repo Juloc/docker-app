@@ -27,7 +27,7 @@ public sealed record UpdateOutcome(string Code, string From = "", string To = ""
 /// <item>the lines of the history (a line for each copy, the lines of the deploy, one line for the whole: <c>update.run</c>) and, on a failure that is not transient, a mark that the window does not try the same target again for three days.</item></list>
 /// Core stacks are never updated here: <see cref="UpdateRunner"/> asks the core program for them. Steps are told to the caller (the page of the run).
 /// </summary>
-public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk storage, DockerAccess docker, JobHistory jobHistory, UpdateStore store, UpdateScanner scanner, NpgsqlDataSource db, GuardTiming timing, DriftDesk drift, TimeProvider time, ILogger<UpdateDesk> log)
+public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk storage, DockerAccess docker, JobHistory jobHistory, UpdateStore store, UpdateScanner scanner, NpgsqlDataSource db, GuardTiming timing, DriftDesk drift, TimeProvider time, ILogger<UpdateDesk> log, Events.Notices notices)
 {
     public static readonly Actor Window = new("window", "update window", null);
 
@@ -132,7 +132,7 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
         }
         if (stopped)
         {
-            if (startCode != "ok" || !await WaitFineAsync(stack, ct)) { step("copy", StepState.Failed, ""); return new UpdateOutcome("not_running"); }
+            if (startCode != "ok" || !await WaitFineAsync(stack, ct)) { step("copy", StepState.Failed, ""); await notices.UpdateFailedAsync(stack, false); return new UpdateOutcome("not_running"); }
         }
         if (copyFailure is not null) { step("copy", StepState.Failed, ""); return new UpdateOutcome(copyFailure == "ok" ? "copy_failed" : copyFailure); }
         step("copy", StepState.Done, volumes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -185,6 +185,7 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
         var back = await deploy.RestoreAsync(actor, address, stack, oldVersion, false, ct, wait: true, stepBack: true);
         var good = back.Ok && back.Value!.DeployError is null;
         step("back", good ? StepState.Done : StepState.Failed, "");
+        await notices.UpdateFailedAsync(stack, good);                  // the plain update has no guard that would tell
         return new UpdateOutcome(good ? "rolled_back" : "rollback_failed");
     }
 

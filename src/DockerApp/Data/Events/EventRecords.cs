@@ -3,8 +3,8 @@ namespace DockerApp.Events;
 /// <summary>What Docker told that a person should know of (slice 7, decision 75): the four kinds, by the word that is the history line's action after <c>event.</c> and the word of its result.</summary>
 public enum EventKind { Crash, Oom, Unhealthy, RestartLoop }
 
-/// <summary>The settings of the events (OPS-03), read from the stored installation settings: which kinds push a message, how long a repeat is one line, and what a restart loop is.</summary>
-public sealed record EventSettings(bool PushCrash, bool PushOom, bool PushUnhealthy, bool PushLoop, int RepeatMinutes, int LoopRestarts, int LoopMinutes)
+/// <summary>The settings of the events (OPS-03), read from the stored installation settings: which kinds push a message (also a failed update and a nearly full disk), how long a repeat is one line, and what a restart loop is.</summary>
+public sealed record EventSettings(bool PushCrash, bool PushOom, bool PushUnhealthy, bool PushLoop, int RepeatMinutes, int LoopRestarts, int LoopMinutes, bool PushUpdate = true, bool PushDisk = true)
 {
     public bool Pushes(EventKind kind) => kind switch { EventKind.Crash => PushCrash, EventKind.Oom => PushOom, EventKind.Unhealthy => PushUnhealthy, _ => PushLoop };
 }

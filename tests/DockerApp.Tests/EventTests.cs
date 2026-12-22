@@ -93,7 +93,7 @@ public class EventTests
     [Fact]
     public void The_settings_are_the_defaults_when_nothing_is_stored_and_a_wrong_number_is_clamped()
     {
-        Assert.Equal(new EventSettings(true, true, true, true, 10, 3, 10), Defaults);
+        Assert.Equal(new EventSettings(true, true, true, true, 10, 3, 10, true, true), Defaults);
         var stored = new Dictionary<string, string> { [EventRules.PushCrashKey] = "false", [EventRules.RepeatMinutesKey] = "99999", [EventRules.LoopRestartsKey] = "1", [EventRules.LoopMinutesKey] = "x" };
         var read = EventRules.Read(stored);
         Assert.Equal((false, true, EventRules.MaxRepeat, EventRules.MinLoopRestarts, EventRules.DefaultLoopMinutes), (read.PushCrash, read.PushOom, read.RepeatMinutes, read.LoopRestarts, read.LoopMinutes));

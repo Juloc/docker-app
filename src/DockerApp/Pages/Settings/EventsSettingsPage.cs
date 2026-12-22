@@ -8,7 +8,7 @@ using DockerApp.Events;
 namespace DockerApp.Settings;
 
 /// <summary>
-/// The events of Docker (decision 75; OPS-03: the settings, one place): which kinds send a message to JulOS (a crash, an out-of-memory kill, a failing health check, a restart loop: all on by default), how long a repeat of the same thing in the same container
+/// The events of Docker (decision 75; OPS-03: the settings, one place): which kinds send a message to JulOS (a crash, an out-of-memory kill, a failing health check, a restart loop, a failed update, a nearly full disk: all on by default), how long a repeat of the same thing in the same container
 /// counts as one line (and sends no second message), and what a restart loop is (so many endings that nobody asked for within so many minutes). It also says plainly how many messages wait because JulOS has no door for them yet.
 /// </summary>
 [Page("/settings/events", BasePermissions.Settings, MaxBody = 4096)]
@@ -20,6 +20,8 @@ public sealed class EventsSettingsPage(ReadInstallationSettings read, Base.Web.R
         SettingField.Switch(EventRules.PushOomKey, "ev.set.oom", true),
         SettingField.Switch(EventRules.PushUnhealthyKey, "ev.set.unhealthy", true),
         SettingField.Switch(EventRules.PushLoopKey, "ev.set.loop", true),
+        SettingField.Switch(EventRules.PushUpdateKey, "ev.set.update", true),
+        SettingField.Switch(EventRules.PushDiskKey, "ev.set.disk", true, "ev.set.disk_hint"),
         SettingField.Number(EventRules.RepeatMinutesKey, "ev.set.repeat", 1, EventRules.MaxRepeat, EventRules.DefaultRepeat, "ev.set.repeat_hint"),
         SettingField.Number(EventRules.LoopRestartsKey, "ev.set.loop_n", EventRules.MinLoopRestarts, EventRules.MaxLoopRestarts, EventRules.DefaultLoopRestarts, "ev.set.loop_hint"),
         SettingField.Number(EventRules.LoopMinutesKey, "ev.set.loop_m", 1, EventRules.MaxLoopMinutes, EventRules.DefaultLoopMinutes),

@@ -86,6 +86,7 @@ public static class DockerAppHost
             // slice 7 (decision 75): which events send a message, when a repeat is one line, what a restart loop is
             SettingRule.Bool(EventRules.PushCrashKey, SettingScope.Instance), SettingRule.Bool(EventRules.PushOomKey, SettingScope.Instance),
             SettingRule.Bool(EventRules.PushUnhealthyKey, SettingScope.Instance), SettingRule.Bool(EventRules.PushLoopKey, SettingScope.Instance),
+            SettingRule.Bool(EventRules.PushUpdateKey, SettingScope.Instance), SettingRule.Bool(EventRules.PushDiskKey, SettingScope.Instance),
             SettingRule.Int(EventRules.RepeatMinutesKey, SettingScope.Instance, 1, EventRules.MaxRepeat),
             SettingRule.Int(EventRules.LoopRestartsKey, SettingScope.Instance, EventRules.MinLoopRestarts, EventRules.MaxLoopRestarts),
             SettingRule.Int(EventRules.LoopMinutesKey, SettingScope.Instance, 1, EventRules.MaxLoopMinutes),
