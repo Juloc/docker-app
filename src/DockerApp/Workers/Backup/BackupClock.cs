@@ -35,17 +35,18 @@ public sealed class BackupClock(BackupDesk desk, BackupTestDesk tests, BackupSto
                 && !BackupRules.SkipNas(true, (await store.NasTargetAsync(ct))?.LastCode)))        // the set goes to the NAS only: a retry the NAS would refuse for its hours or its cap is not started
         {
             // inside the run a week is counted a little short: the run of the seventh day must not miss a test that ended a few minutes later a week ago
-            var withTest = await HasNasAsync(ct) && await TestDueAsync(now, TestEvery - BackupRules.CatchUp, ct);
+            var withTest = await HasNasAsync(ct) && await TestDueAsync(now, due, TestEvery - BackupRules.CatchUp, ct);
             if (desk.TryStart(BackupRules.KindDaily, BackupDesk.Scheduled, out _, withTest)) { did.Add("daily"); if (withTest) did.Add("test"); }
         }
-        if (!desk.Busy && !await HasNasAsync(ct) && await store.LastGoodAsync(ct) is not null && await TestDueAsync(now, TestEvery, ct) && await tests.RunAsync(ct) is not null) did.Add("test");
+        if (!desk.Busy && !await HasNasAsync(ct) && await store.LastGoodAsync(ct) is not null && await TestDueAsync(now, due, TestEvery, ct) && await tests.RunAsync(ct) is not null) did.Add("test");
         return did;
     }
 
     private async Task<bool> HasNasAsync(CancellationToken ct) => (await store.TargetsAsync(true, ct)).Any(t => t.IsNas);
 
-    private async Task<bool> TestDueAsync(DateTimeOffset now, TimeSpan every, CancellationToken ct) =>
-        (await store.TestsAsync(1, ct)).FirstOrDefault() is var last && (last is null || now - last.RunAt >= every);
+    /// <summary>A good test holds for <paramref name="every"/>; after any other one the next night (the due moment <paramref name="due"/> has passed since) tries again.</summary>
+    private async Task<bool> TestDueAsync(DateTimeOffset now, DateTimeOffset due, TimeSpan every, CancellationToken ct) =>
+        (await store.TestsAsync(1, ct)).FirstOrDefault() is var last && (last is null || (last.State == "ok" ? now - last.RunAt >= every : last.RunAt < due));
 }
 
 /// <summary>The hosted part of <see cref="BackupClock"/>: a look every minute, the first one a little after the start. A fault of one look is logged and the next minute goes on.</summary>

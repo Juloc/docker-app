@@ -1154,6 +1154,40 @@ public class BackupTests
     }
 
     [Fact]
+    public async Task A_failed_weekly_test_is_tried_again_the_next_night_with_the_same_stack_and_a_good_one_waits_a_week()
+    {
+        await using var rig = await StartAsync();
+        Assert.True((await rig.Desk.RunAsync("daily")).Ok);
+        rig.Engine.HelperFails = true;
+        var failed = (await rig.Get<BackupTestDesk>().RunAsync(default))!;
+        Assert.Equal("failed", failed.State);
+        rig.Engine.HelperFails = false;
+        await Task.Delay(1100, TestContext.Current.CancellationToken);                        // a set's name has whole seconds
+        Assert.Contains("test", await ClockAt(rig, due => due.AddDays(1).AddMinutes(30)).TickAsync(default));
+        await rig.Desk.Idle;
+        Assert.Equal("ok " + failed.Stack, await rig.ScalarAsync("select state || ' ' || stack from backup_tests order by run_at desc limit 1"));
+        await Task.Delay(1100, TestContext.Current.CancellationToken);
+        Assert.DoesNotContain("test", await ClockAt(rig, due => due.AddDays(2).AddMinutes(30)).TickAsync(default));
+        await rig.Desk.Idle;
+    }
+
+    [Fact]
+    public async Task Without_a_NAS_a_failed_test_is_not_repeated_every_minute_but_after_the_next_night()
+    {
+        await using var rig = await StartAsync();
+        Assert.True((await rig.Desk.RunAsync("daily")).Ok);
+        await rig.LeaveLocalCopyAsync();
+        rig.Engine.HelperFails = true;
+        Assert.Equal("failed", (await rig.Get<BackupTestDesk>().RunAsync(default))!.State);
+        rig.Engine.HelperFails = false;
+        Assert.DoesNotContain("test", await ClockAt(rig, _ => DateTimeOffset.UtcNow.AddMinutes(1)).TickAsync(default));
+        await rig.Desk.Idle;
+        var next = ClockAt(rig, due => due.AddDays(1).AddHours(7));                           // past the night's window, so no daily run stands in the way
+        Assert.Contains("test", await next.TickAsync(default));
+        Assert.Equal("2", await rig.ScalarAsync("select count(*) from backup_tests"));
+    }
+
+    [Fact]
     public async Task A_NAS_that_cannot_be_woken_at_night_is_no_failed_test_and_the_test_stays_due()
     {
         await using var rig = await StartAsync();

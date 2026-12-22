@@ -95,7 +95,7 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
     private async Task<TestOutcome> StoreAsync(TestOutcome outcome)
     {
         if (outcome.Row is not { } row) return outcome;
-        if (row.Stack is not null) await store.SetStateAsync(StackKey, row.Stack, CancellationToken.None);       // the round robin moves only with a test that was made
+        if (row is { State: "ok", Stack: { } tested }) await store.SetStateAsync(StackKey, tested, CancellationToken.None);       // the round robin moves only with a good test: a failed stack is the next one tried again
         await store.InsertTestAsync(row, CancellationToken.None);
         if (row.State == "failed")
         {
