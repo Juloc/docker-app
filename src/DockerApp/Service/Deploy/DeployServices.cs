@@ -254,11 +254,14 @@ public sealed class UpdateStackByPerson(DeployDesk desk) : Service<StackCallInpu
     protected override async ValueTask<Result<DeployStarted>> Run(Call<StackCallInput> c) => await desk.UpdateAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, null, c.Caller.Via == Via.Browser, c.Ct, c.In.Confirmed, noPoint: c.In.SkipBackup && c.Caller.Via == Via.Browser);
 }
 
-/// <summary>A person goes on without a backup after a roll-out ended with <c>backup_failed</c>: the same roll-out starts again with no point. Never a tool.</summary>
-[NoTool("a person's click on the finished job; a tool's backup_failed stays a failure")]
+/// <summary>
+/// Goes on without a backup after the roll-out of a person ended with <c>backup_failed</c> (read_action shows it): the same roll-out starts again with no backup point, so what the update changes in the data cannot be put back. Input: id, the job that failed.
+/// Dangerous (decision 205): an update without its backup. A tool's own <c>backup_failed</c> stays a failure (<c>not_continuable</c>).
+/// </summary>
+[Tool(Main = true)]
 public sealed class ContinueWithoutBackup(DeployDesk desk) : Service<ActionId, DeployStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
     protected override Error? Validate(ActionId input) => input.Id is { Length: 32 } id && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f') ? null : Error.NotFound();
     protected override async ValueTask<Result<DeployStarted>> Run(Call<ActionId> c) => await desk.ContinueWithoutBackupAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Id, c.Caller.Via == Via.Browser, c.Ct);
 }

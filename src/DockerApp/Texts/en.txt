@@ -2360,3 +2360,5 @@ aitool.rollback_stack_with_data.title = Put the previous version back with its d
 aitool.rollback_stack_with_data.text = Runs the previous version of a stack again and puts back the data from the backup before the update. What was written since is lost.
 aitool.undo_stack_change.title = Take back a change to a stack
 aitool.undo_stack_change.text = Puts a stack back how it was before it was put back, taken down or removed.
+aitool.continue_without_backup.title = Go on without a backup
+aitool.continue_without_backup.text = Starts an update whose backup failed again without a backup. What the update changes in the data cannot be put back then.

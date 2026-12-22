@@ -2360,3 +2360,5 @@ aitool.rollback_stack_with_data.title = Die vorige Version samt Daten zurückspi
 aitool.rollback_stack_with_data.text = Spielt die vorige Version eines Stacks wieder ein und die Daten aus der Sicherung vor dem Update. Was seither geschrieben wurde, geht verloren.
 aitool.undo_stack_change.title = Eine Änderung an einem Stack zurücknehmen
 aitool.undo_stack_change.text = Holt einen Stack in den Stand vor dem Zurückspielen, Herunternehmen oder Entfernen zurück.
+aitool.continue_without_backup.title = Ohne Sicherung weitermachen
+aitool.continue_without_backup.text = Startet ein Update, dessen Sicherung fehlschlug, noch einmal ohne Sicherung. Was das Update an den Daten ändert, lässt sich dann nicht zurückholen.

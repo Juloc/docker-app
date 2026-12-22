@@ -655,12 +655,11 @@ public sealed partial class DeployDesk(
     private static bool CanContinue(Job j) => j.State == "failed" && j.Code == "backup_failed" && j.Repeat is { ByClick: true } && !j.Continued;
 
     /// <summary>
-    /// A person's "go on without a backup" (decision 189) after a roll-out ended with <c>backup_failed</c>: the same stack, version, mode and way (an edit, a way back with data) are started again with no point. Only a person's click, and only for a job of a person;
-    /// a tool's <c>backup_failed</c> stays a failure. A job is continued once.
+    /// "Go on without a backup" (decision 189) after a roll-out ended with <c>backup_failed</c>: the same stack, version, mode and way (an edit, a way back with data) are started again with no point. Only for a job of a person (a tool's <c>backup_failed</c> stays
+    /// a failure); the caller is a person's click or, since decision 205, the tool continue_without_backup, which is Dangerous (the owner approves each call). A job is continued once.
     /// </summary>
     public async Task<Result<DeployStarted>> ContinueWithoutBackupAsync(Actor actor, string? address, string id, bool byClick, CancellationToken ct)
     {
-        if (!byClick) return Error.Forbidden("needs_person", "Only a person can go on without a backup.");
         if (!JobPattern().IsMatch(id) || !_jobs.TryGetValue(id, out var j)) return Error.NotFound();
         if (!CanContinue(j)) return Error.Conflict("not_continuable", "This job cannot go on without a backup.");
         var r = j.Repeat!;
