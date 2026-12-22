@@ -39,7 +39,7 @@ public sealed class BackupClock(BackupDesk desk, BackupTestDesk tests, BackupSto
 }
 
 /// <summary>The hosted part of <see cref="BackupClock"/>: a look every minute, the first one a little after the start. A fault of one look is logged and the next minute goes on.</summary>
-public sealed class BackupWatcher(BackupClock clock, ILogger<BackupWatcher> log) : BackgroundService
+public sealed class BackupWatcher(BackupClock clock, RestoreDesk restore, ILogger<BackupWatcher> log) : BackgroundService
 {
     private static readonly TimeSpan First = TimeSpan.FromSeconds(60), Every = TimeSpan.FromMinutes(1);
 
@@ -47,6 +47,8 @@ public sealed class BackupWatcher(BackupClock clock, ILogger<BackupWatcher> log)
     {
         try
         {
+            try { await restore.NoticeInterruptedAsync(CancellationToken.None); }          // before the runs that stood at "running" are ended: it reads them
+            catch (Exception e) when (e is not OperationCanceledException) { log.LogError(e, "The restores that the last stop interrupted could not be looked at"); }
             try { await clock.SettleAsync(); }
             catch (Exception e) when (e is not OperationCanceledException) { log.LogError(e, "The backup runs that the last stop interrupted could not be settled"); }
             await Task.Delay(First, stopping);

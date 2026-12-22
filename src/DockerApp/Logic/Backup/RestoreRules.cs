@@ -82,4 +82,47 @@ public static class RestoreRules
         }
         return apps;
     }
+
+    /// <summary>
+    /// The files of a restore that the point of the stack would NOT cover (decision 203): a volume that exists now but that no running container mounts (the point copies only what runs), a database in a container whose image is no known engine, a dump of the shared server
+    /// that the point does not take. Each is named as <c>kind:part</c>. A volume that does not exist now replaces nothing, so it needs no point. A restore with any of these is refused before the stack is stopped (<c>point_incomplete</c>).
+    /// </summary>
+    public static IReadOnlyList<string> Uncovered(IReadOnlyList<ManifestFile> files, PointPlan plan, IReadOnlySet<string> existingVolumes)
+    {
+        var bad = new List<string>();
+        foreach (var f in files)
+        {
+            var covered = f.Kind switch
+            {
+                BackupRules.Volume => !existingVolumes.Contains(f.Part) || plan.Volumes.Contains(f.Part, StringComparer.Ordinal),
+                BackupRules.DbOwn => plan.Databases.Any(d => d.Service == f.Part),
+                BackupRules.DbShared => plan.SharedDatabase == f.Part && plan.SharedContainer is not null,
+                _ => true,
+            };
+            if (!covered) bad.Add(f.Kind + ":" + f.Part);
+        }
+        return bad;
+    }
+
+    /// <summary>
+    /// A note of the pieces shared with the way back of an update as a line for the log: only the fixed words (<c>data=failed step=db_restore</c>), never the <c>reason</c>, which is the last line of a program's error output and can quote rows of the decrypted set.
+    /// A line that is no note gives <c>unreadable</c>.
+    /// </summary>
+    public static string SafeNote(string line)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(line);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return "unreadable";
+            var words = new List<string>();
+            foreach (var p in doc.RootElement.EnumerateObject())
+            {
+                if (p.Name == "reason" || p.Value.ValueKind is not (JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False)) continue;
+                var value = new string([.. (p.Value.ToString() ?? "").Where(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-' or '.' or ':').Take(40)]);
+                words.Add(new string([.. p.Name.Where(ch => char.IsAsciiLetterOrDigit(ch) || ch == '_').Take(20)]) + "=" + value);
+            }
+            return string.Join(' ', words);
+        }
+        catch (JsonException) { return "unreadable"; }
+    }
 }

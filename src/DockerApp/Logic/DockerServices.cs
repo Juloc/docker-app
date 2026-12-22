@@ -65,6 +65,7 @@ public static class DockerServices
         services.AddSingleton<NasTargets>();
         services.AddSingleton<BackupStore>();
         services.AddSingleton<BackupTemp>();
+        services.AddSingleton<MachineJobLock>();
         services.AddSingleton<BackupDesk>();
         services.AddSingleton<BackupTestDesk>();
         services.AddSingleton<RestoreDesk>();

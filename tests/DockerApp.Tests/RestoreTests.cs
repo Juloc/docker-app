@@ -335,6 +335,92 @@ public class RestoreTests
         Assert.Equal(Op.Read, new ReadBackupSet(rig.Get<BackupStore>(), desk, rig.Get<JobRuns>()).Info.Op);
     }
 
+    [Fact]
+    public async Task A_backup_never_starts_while_a_restore_runs_and_a_restore_never_while_a_backup_runs_and_the_lock_is_given_back()
+    {
+        await using var rig = await StartAsync();
+        var (set, desk) = await MadeSetAsync(rig);
+        var gate = rig.Get<MachineJobLock>();
+        Assert.Null(gate.Holder);                                                                 // the backup that made the set gave it back
+        // a restore holds it: every way to start a backup (the clock, a person, a tool) goes through TryStart and is refused with a fixed code
+        Assert.True(gate.TryTake(MachineJobLock.Restore));
+        Assert.False(rig.Desk.TryStart("manual", Person, out var refused));
+        Assert.Equal("restore_running", (await refused).Code);
+        Assert.False(rig.Desk.TryStart("daily", BackupDesk.Scheduled, out _));
+        gate.Release(MachineJobLock.Restore);
+        // a backup holds it: a restore is refused as backup_busy (and its own busy flag is not left taken)
+        Assert.True(gate.TryTake(MachineJobLock.Backup));
+        Assert.Equal("backup_busy", (await desk.StartAsync(Person, set, "demo", null, default)).Error?.Code);
+        Assert.False(desk.Busy);
+        gate.Release(MachineJobLock.Backup);
+        // both ways end by giving the lock back
+        var job = await FinishAsync(rig, await desk.StartAsync(Person, set, "demo", null, default));
+        Assert.Equal("ok", job.Outcome);
+        Assert.Null(gate.Holder);
+        Assert.True(rig.Desk.TryStart("manual", Person, out var started));
+        Assert.True((await started).Ok);
+        Assert.Null(gate.Holder);
+    }
+
+    [Fact]
+    public void The_lock_has_one_holder_even_when_many_ask_at_once()
+    {
+        var gate = new MachineJobLock();
+        var got = 0;
+        Parallel.For(0, 64, i => { if (gate.TryTake(i % 2 == 0 ? MachineJobLock.Backup : MachineJobLock.Restore)) Interlocked.Increment(ref got); });
+        Assert.Equal(1, got);
+        var holder = gate.Holder!;
+        gate.Release(holder == MachineJobLock.Backup ? MachineJobLock.Restore : MachineJobLock.Backup);       // not the holder: no effect
+        Assert.Equal(holder, gate.Holder);
+        gate.Release(holder);
+        Assert.Null(gate.Holder);
+    }
+
+    [Fact]
+    public void The_point_must_cover_everything_the_restore_replaces()
+    {
+        var plan = new PointPlan([new OwnDb("db", "demo-db-1", "postgres", "demo_pg")], null, null, ["demo_data"], 0);
+        var existing = new HashSet<string> { "demo_data", "demo_unmounted" };
+        Assert.Empty(RestoreRules.Uncovered([F("volume", "demo", "demo_data"), F("db_own", "demo", "db")], plan, existing));
+        Assert.Equal(["volume:demo_unmounted"], RestoreRules.Uncovered([F("volume", "demo", "demo_unmounted")], plan, existing));          // exists, but no running container mounts it: the point has no copy
+        Assert.Empty(RestoreRules.Uncovered([F("volume", "demo", "demo_new")], plan, existing));                                           // does not exist now: nothing is overwritten
+        Assert.Equal(["db_own:cache"], RestoreRules.Uncovered([F("db_own", "demo", "cache")], plan, existing));                           // a database in an image that is no known engine
+        Assert.Equal(["db_shared:app_demo_g1"], RestoreRules.Uncovered([F("db_shared", "db", "app_demo_g1")], plan, existing));
+        var withShared = plan with { SharedDatabase = "app_demo_g1", SharedContainer = "db-1" };
+        Assert.Empty(RestoreRules.Uncovered([F("db_shared", "db", "app_demo_g1")], withShared, existing));
+        Assert.Equal(["db_shared:app_demo_g1"], RestoreRules.Uncovered([F("db_shared", "db", "app_demo_g1")], withShared with { SharedContainer = null }, existing));
+    }
+
+    [Fact]
+    public async Task A_restore_that_the_stop_of_the_app_interrupted_queues_the_notice_of_a_stack_that_may_stay_stopped()
+    {
+        await using var rig = await StartAsync();
+        var runs = rig.Get<JobRuns>();
+        var desk = rig.Get<RestoreDesk>();
+        var one = await runs.StartAsync(RestoreRules.JobKind, "Restore demo", RestoreDesk.Steps, "set-20261222-030000-daily demo");
+        var all = await runs.StartAsync(RestoreRules.JobKind, "Restore all", RestoreDesk.Steps, "set-20261222-030000-daily all");
+        var done = await runs.StartAsync(RestoreRules.JobKind, "Restore wiki", RestoreDesk.Steps, "set-20261222-030000-daily wiki");
+        await runs.EndAsync(done);                                                                // an ended restore is no concern
+        await rig.Kit.ScalarAsync($"insert into update_points (id, job, stack, version_before, version_after, created_at, expires_at) values ('{Guid.NewGuid()}', 'restore-{all}-shop', 'shop', 1, 1, now(), now() + interval '7 days')");
+        Assert.Equal(2, await desk.NoticeInterruptedAsync(default));                              // "demo" of the one job, "shop" of the point of the other
+        Assert.Equal("2", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'restore_not_back'"));
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'restore_not_back' and dedupe = 'restore_not_back:shop'"));
+        Assert.True(one > 0);
+    }
+
+    [Fact]
+    public void The_log_of_a_restore_never_holds_the_last_line_of_a_programs_error_output_which_can_quote_rows()
+    {
+        const string row = "ERROR: duplicate key value violates unique constraint; DETAIL: Key (email)=(ines@example.com) already exists; INSERT secret-row-data";
+        var line = "{\"data\": \"failed\", \"step\": \"db_restore\", \"reason\": " + System.Text.Json.JsonSerializer.Serialize(row) + "}";
+        var safe = RestoreRules.SafeNote(line);
+        Assert.Equal("data=failed step=db_restore", safe);
+        Assert.DoesNotContain("secret-row-data", safe);
+        Assert.DoesNotContain("example.com", safe);
+        Assert.Equal("unreadable", RestoreRules.SafeNote("not json " + row));
+        Assert.Equal("step=xysecret", RestoreRules.SafeNote("{\"step\": \"x y\\n secret!\"}"));            // spaces, control characters and signs are cut
+    }
+
     private static async Task<byte[]> DecryptAsync(Rig rig, string set, string file)
     {
         var key = (await rig.Get<BackupKeys>().BackupKeyAsync(default))!;

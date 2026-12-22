@@ -28,7 +28,7 @@ public sealed record RestoreStarted(long Job, string Set, string Scope, IReadOnl
 /// A whole-machine restore does this for each stack one after another, each with a point of its own, and stops at the first failure. A core or protected stack, the docker app, a stack this machine does not keep and what had no Compose project are listed as not restored here.
 /// The point lives as long as every point does (7 days by default): the done page's "back to the old state" puts it back (<see cref="StartWayBackAsync"/>). The machine's own backup key opens its sets; the recovery key is never asked here. One restore at a time, and never while a backup runs.
 /// </summary>
-public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose, VolumeCopies copies, PointDesk points, PointStore pointStore, BackupTestDesk tests, BackupDesk backup, BackupKeys keys, NasTargets nas, BackupStore store,
+public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose, VolumeCopies copies, PointDesk points, PointStore pointStore, BackupTestDesk tests, MachineJobLock exclusive, BackupKeys keys, NasTargets nas, BackupStore store,
     BackupTemp temps, DeployDesk deploy, JobRuns runs, JobHistory history, HubMessages messages, EventMessages texts, NpgsqlDataSource db, IHostApplicationLifetime lifetime, ILogger<RestoreDesk> log)
 {
     public static readonly JobStepDef[] Steps = [new(RestoreRules.StepOpen, 1), new(RestoreRules.StepPoint, 3), new(RestoreRules.StepBeside, 4), new(RestoreRules.StepSwap, 4), new(RestoreRules.StepStart, 3)];
@@ -107,24 +107,38 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
             var (rows, ok) = await deploy.LookAsync(scope, ct);
             if (!ok || !rows.Any(r => r.Running)) return Error.Conflict("not_running", "The stack does not run, so there is no state of today to keep as the way back.");
         }
-        if (backup.Busy) return Error.Conflict("backup_busy", "A backup is running.");
-        if (!_one.Wait(0, CancellationToken.None)) return Error.Conflict("restore_busy", "A restore is running already.");
+        if (Take() is { } busy) return busy;
         try
         {
             var job = await runs.StartAsync(RestoreRules.JobKind, "Restore " + scope + " from " + set, Steps, set + " " + scope, null, CancellationToken.None);
             var task = Task.Run(async () =>
             {
                 try { await RunAsync(job, actor, set, scope, confirmedBy, lifetime.ApplicationStopping); }
-                finally { _one.Release(); }
+                finally { Give(); }
             }, CancellationToken.None);
             _running = task;
             return new RestoreStarted(job, set, scope, all ? [] : [scope], []);
         }
         catch
         {
-            _one.Release();
+            Give();
             throw;
         }
+    }
+
+    /// <summary>Takes the one lock of a restore and of a backup (<see cref="MachineJobLock"/>): <c>restore_busy</c> while another restore runs, <c>backup_busy</c> while a backup runs. The check and the take are one call.</summary>
+    private Error? Take()
+    {
+        if (!_one.Wait(0, CancellationToken.None)) return Error.Conflict("restore_busy", "A restore is running already.");
+        if (exclusive.TryTake(MachineJobLock.Restore)) return null;
+        _one.Release();
+        return Error.Conflict("backup_busy", "A backup is running.");
+    }
+
+    private void Give()
+    {
+        exclusive.Release(MachineJobLock.Restore);
+        _one.Release();
     }
 
     /// <summary>Starts the way back of a finished restore: every stack the job changed is stopped, its point put back and the stack started again, newest stack first.</summary>
@@ -133,8 +147,7 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
         if (await runs.FindAsync(restoreJob, ct) is not { Kind: RestoreRules.JobKind } found || found.State == "running") return Error.NotFound();
         var usable = await PointsOfAsync(restoreJob, ct);
         if (usable.Count == 0) return Error.Conflict("no_old_state", "The old state is not kept any more.");
-        if (backup.Busy) return Error.Conflict("backup_busy", "A backup is running.");
-        if (!_one.Wait(0, CancellationToken.None)) return Error.Conflict("restore_busy", "A restore is running already.");
+        if (Take() is { } busy) return busy;
         try
         {
             var job = await runs.StartAsync(RestoreRules.JobKind, "Back to the old state of restore " + restoreJob.ToString(CultureInfo.InvariantCulture), BackSteps, "back " + restoreJob.ToString(CultureInfo.InvariantCulture), null, CancellationToken.None);
@@ -142,15 +155,36 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
             _running = Task.Run(async () =>
             {
                 try { await BackAsync(job, actor, restoreJob, usable, lifetime.ApplicationStopping); }
-                finally { _one.Release(); }
+                finally { Give(); }
             }, CancellationToken.None);
             return new RestoreStarted(job, "", "back", stacks, []);
         }
         catch
         {
-            _one.Release();
+            Give();
             throw;
         }
+    }
+
+    /// <summary>
+    /// For the start of the app, BEFORE the runs left <c>running</c> are ended as interrupted (decision 203): a restore or a way back that was killed may have left its stack stopped (its point exists), so the same hub notice as <c>rs_not_back</c> is queued for each stack it
+    /// named (the one stack of the job, and every stack that has a point of it). Returns how many notices were queued.
+    /// </summary>
+    public async Task<int> NoticeInterruptedAsync(CancellationToken ct)
+    {
+        var queued = 0;
+        var left = await db.QueryAsync("select id, coalesce(subject, '') from job_runs where kind = $1 and state = 'running' order by id", r => (Id: r.GetInt64(0), Subject: r.GetString(1)), ct, RestoreRules.JobKind);
+        foreach (var (id, subject) in left)
+        {
+            var parts = subject.Split(' ');
+            var of = parts[0] == "back" && parts.Length > 1 && long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var restored) ? restored : id;
+            var stacks = new HashSet<string>(StringComparer.Ordinal);
+            if (parts[0] != "back" && parts.Length > 1 && parts[1] != "all" && StackNames.IsValid(parts[1])) stacks.Add(parts[1]);
+            await using (var tx = await SqlTx.BeginAsync(db, ct))
+                foreach (var p in await pointStore.OfJobPrefixAsync(tx, RestoreRules.PointPrefix(of), ct)) stacks.Add(p.Stack);
+            foreach (var stack in stacks.Order(StringComparer.Ordinal)) { await QueueNotBackAsync(stack); queued++; }
+        }
+        return queued;
     }
 
     // ---- the restore job
@@ -317,6 +351,11 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
             // (b) the way back: the stack as it is now
             await MarkAsync(job, RestoreRules.StepPoint, "running", number, count, ct);
             var plan = await points.PlanAsync(stack, row.Database, rows, ct);
+            // every file that replaces data must be covered by the point, or the way back could not give that data back: refused before the stop
+            var existing = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var f in w.Files.Where(f => f.Kind == BackupRules.Volume))
+                if ((await docker.VolumeExistsAsync(f.Part, ct)) is { Ok: true, Value: true }) existing.Add(f.Part);
+            if (RestoreRules.Uncovered(w.Files, plan, existing).Count > 0) throw new Stop("point_incomplete") { Stack = stack };
             if (points.SpaceRefusal(plan) is not null || NoRoom(plan.Estimate + w.Files.Sum(f => f.Size))) throw new Stop("no_space") { Stack = stack };
             if (plan.Any)
             {
@@ -361,7 +400,8 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
         }
     }
 
-    private Action<string> Note(string stack) => line => { if (line.Contains("\"failed\"", StringComparison.Ordinal)) log.LogWarning("The restore of {Stack}: {Line}", stack, line); };
+    /// <summary>The notes of the pieces shared with the way back of an update carry the last line of a program's error output (it can quote rows of the decrypted set); here only the fixed words of a note are logged, never that line (<see cref="RestoreRules.SafeNote"/>).</summary>
+    private Action<string> Note(string stack) => line => { if (line.Contains("\"failed\"", StringComparison.Ordinal)) log.LogWarning("The restore of {Stack}: {Note}", stack, RestoreRules.SafeNote(line)); };
 
     /// <summary>The room the point and the plain files need would take the disk past what a point may (the same limit as every point).</summary>
     private bool NoRoom(long bytes)
@@ -428,7 +468,7 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
         try
         {
             await compose.DownAsync(stack, paths.Compose, paths.Env, null, ct);
-            if (point is not null)
+            if (point is null) return false;                    // nothing was kept, so nothing can be given back: never "back" to half-replaced data
             {
                 var data = await points.GetAsync(point.Id, ct);
                 if (data is null || await points.PutBackAsync(data, stack, paths, Note(stack), ct) != "ok") return false;
