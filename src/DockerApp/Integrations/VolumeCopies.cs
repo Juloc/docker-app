@@ -69,6 +69,30 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
     public static string[] StreamArgs(IReadOnlyList<string>? without) => ["tar", "czf", "-", "-C", "/vol", .. Excludes(without), "."];
 
     /// <summary>
+    /// BusyBox's <c>tar</c> unpacks a symbolic link without its owner (it comes out as root's): each link of the archive <c>$file</c> gets it from the archive's own list, in the same helper image that wrote it. Run in the volume's root; the arguments name
+    /// folders that are left alone. Cosmetic, so it never fails a put-back (a name the list cannot show plainly is skipped).
+    /// </summary>
+    private const string LinkOwners = """
+        tar tvzf "$file" | while read -r mode owner size day clock name; do
+          case "$mode" in l*) ;; *) continue ;; esac
+          name=${name%% -> *}
+          for k in "$@"; do case "${name#./}" in "$k"/*) continue 2 ;; esac; done
+          if [ -L "$name" ]; then chown -h "${owner%/*}:${owner#*/}" "$name" || :; fi
+        done
+        """;
+
+    /// <summary>The script that unpacks a whole archive into a new volume: $0 the archive's name in <c>/backup</c>, $1 its SHA-256.</summary>
+    public const string UnpackScript = """
+        set -e
+        echo "$1  /backup/$0" | sha256sum -c -
+        file="/backup/$0"
+        tar xzf "$file" -C /vol
+        cd /vol
+        set --
+
+        """ + LinkOwners;
+
+    /// <summary>
     /// The script that puts an archive back into a volume in which a database keeps folders (decision 207): $0 the archive's name in <c>/backup</c>, $1 its SHA-256, the rest the database's folders. Those folders are neither removed nor written. EVERY check comes before the
     /// first removal: the fingerprint, the archive read to its end, the database folders reached through real folders only (exit 4), and no database's files (<c>PG_VERSION</c>, <c>ibdata1</c>) anywhere else unless the archive holds them too (exit 5: something
     /// is not where the plan thinks it is). Then everything beside the database folders goes, and the archive is unpacked without them. A database folder that is not there is made empty from the archive (BusyBox: the pattern <c>folder/?*</c>, because <c>folder/*</c> would leave the folder itself out too).
@@ -109,7 +133,9 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
         for k in "$@"; do if [ -d "$k" ]; then skip="$skip --exclude=./$k"; else skip="$skip --exclude=./$k/?*"; fi; done
         set -f
         tar xzf "$file" -C "$vol" --numeric-owner $skip
-        """;
+        set +f
+
+        """ + LinkOwners;
 
     /// <summary>
     /// Streams the archive of a volume to <paramref name="consume"/> and writes NO file: the same helper image as <see cref="BackupAsync"/>, run by the docker program the app already uses (<see cref="ComposeCli.RunHelperToStreamAsync"/>), with the volume as its only mount (read only), no network,
@@ -214,7 +240,7 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
         if (exists.Value) return "exists";
         var made = await docker.CreateVolumeAsync(volume, ct, labels);
         if (!made.Ok) return made.Code;
-        HelperSpec spec = new(ImageRef, ["sh", "-c", "set -e; echo \"$1  /backup/$0\" | sha256sum -c -; tar xzf \"/backup/$0\" -C /vol", file, expected],
+        HelperSpec spec = new(ImageRef, ["sh", "-c", UnpackScript, file, expected],
             [new HelperMount("volume", volume, "/vol", false), new HelperMount("bind", host, "/backup", true)]);
         var code = Code(await docker.RunHelperAsync(HelperName(), ImageName, ImageTag, spec, ct));
         if (code == "ok") return "ok";

@@ -307,6 +307,12 @@ public sealed class PutBackRealDockerTests : IAsyncLifetime
         Assert.Equal("ok", await MergeAsync(empty, archive));
         Assert.Equal(await ListingAsync(source, prune: "postgres"), await ListingAsync(empty, prune: "postgres"));
         Assert.Equal("./postgres|directory|999:999|710|-", (await ListingAsync(empty, "./postgres")).Trim());
+
+        // and into a volume that does not exist, the app's own way of a whole unpack: the same files, owners and modes, links too
+        var made = Project + "-made";
+        _volumes.Add(made);
+        Assert.Equal("ok", await Get<VolumeCopies>().RestoreArchiveAsync(made, new Dictionary<string, string> { [Mine] = "1" }, Path.Combine(_backup, "rt"), archive.Name, archive.Sha, Ct));
+        Assert.Equal(await ListingAsync(empty), await ListingAsync(made));
     }
 
     // ---- 4: an unpack that fails half way
