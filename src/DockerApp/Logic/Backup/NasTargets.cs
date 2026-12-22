@@ -6,6 +6,24 @@ namespace DockerApp.Backup;
 /// <summary>A NAS target opened for a run: the SFTP target and the lease the NAS is held awake under (the run deletes the lease at its end).</summary>
 public sealed record NasOpened(IMachineTarget Target, NasSession Lease);
 
+/// <summary>
+/// A target that is open to read a set from (a restore, the test restore): one of the machine's own, or the NAS with the lease it is held awake under. Disposing it closes the target and releases the lease, unless the lease is someone else's
+/// (a backup run holds it for the test inside the run): that one is left to its owner.
+/// </summary>
+public sealed class ReadTarget(IMachineTarget target, NasSession? lease, bool ownsLease) : IAsyncDisposable
+{
+    public IMachineTarget Target => target;
+
+    /// <summary>The NAS's lease, or null for a target of the machine's own. <see cref="NasSession.Lost"/> says it has ended under the job.</summary>
+    public NasSession? Lease => lease;
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await target.DisposeAsync(); }
+        finally { if (ownsLease && lease is not null) await lease.DisposeAsync(); }
+    }
+}
+
 /// <summary>A nas target that could not be made ready: every use of it throws its fixed code. It lets the run list the target as failed and go on with the others.</summary>
 public sealed class UnavailableTarget(string name, string code) : IMachineTarget
 {
@@ -61,7 +79,7 @@ public sealed class NasTargets(NasDoor door, INasLinks links, BackupKeys keys, B
     private async Task<NasTargetAdded> AddHeldAsync(bool acceptNewKey, string? confirmedBy, CancellationToken ct)
     {
         var row = await store.NasTargetAsync(ct);
-        await using var lease = await door.WakeAsync(ct, confirmedBy);
+        await using var lease = await door.WakeAsync(ct, confirmedBy, NasUse.Setup);
         if (row is not null && !acceptNewKey)
         {
             NasBackupTarget? told = null;
@@ -108,24 +126,45 @@ public sealed class NasTargets(NasDoor door, INasLinks links, BackupKeys keys, B
     }
 
     /// <summary>Opens the NAS for a run, or for a restore a person asked for (<paramref name="confirmedBy"/> names that person: the NAS app wakes by day for a person's click, and by night for a run).</summary>
-    public async Task<NasOpened> OpenAsync(TargetRow row, CancellationToken ct, string? confirmedBy = null)
+    public async Task<NasOpened> OpenAsync(TargetRow row, CancellationToken ct, string? confirmedBy = null, NasUse? use = null)
     {
-        var lease = await door.WakeAsync(ct, confirmedBy);
-        try
-        {
-            var told = await door.ReadTargetAsync(ct);
-            if (!SameKey(row.HostKey, told.HostKey)) { await store.SetSeenKeyAsync(row.Id, told.HostKey, CancellationToken.None); throw NasDoor.Fail("host_key_changed"); }
-            try { return new NasOpened(await TryOpenAsync(row, await keys.TargetPasswordAsync(row, ct), ct), lease); }
-            catch (BackupTargetException e) when (e.Code == "sftp_auth") { }
-            var made = await door.MakeTargetAsync(ct);                       // once: a new password
-            if (!SameKey(row.HostKey, made.HostKey)) { await store.SetSeenKeyAsync(row.Id, made.HostKey, CancellationToken.None); throw NasDoor.Fail("host_key_changed"); }
-            await keys.SetTargetPasswordAsync(row.Id, made.Password!, CancellationToken.None);
-            return new NasOpened(await TryOpenAsync(row, made.Password, ct), lease);   // a second refusal ends here
-        }
+        var lease = await door.WakeAsync(ct, confirmedBy, use);
+        try { return new NasOpened(await ConnectAsync(row, ct), lease); }
         catch
         {
             await lease.DisposeAsync();
             throw;
         }
+    }
+
+    /// <summary>The target of a NAS that is awake under a lease: its host key is compared with the pinned one, and a refused sign-in gets ONE new password.</summary>
+    private async Task<IMachineTarget> ConnectAsync(TargetRow row, CancellationToken ct)
+    {
+        var told = await door.ReadTargetAsync(ct);
+        if (!SameKey(row.HostKey, told.HostKey)) { await store.SetSeenKeyAsync(row.Id, told.HostKey, CancellationToken.None); throw NasDoor.Fail("host_key_changed"); }
+        try { return await TryOpenAsync(row, await keys.TargetPasswordAsync(row, ct), ct); }
+        catch (BackupTargetException e) when (e.Code == "sftp_auth") { }
+        var made = await door.MakeTargetAsync(ct);                       // once: a new password
+        if (!SameKey(row.HostKey, made.HostKey)) { await store.SetSeenKeyAsync(row.Id, made.HostKey, CancellationToken.None); throw NasDoor.Fail("host_key_changed"); }
+        await keys.SetTargetPasswordAsync(row.Id, made.Password!, CancellationToken.None);
+        return await TryOpenAsync(row, made.Password, ct);              // a second refusal ends here
+    }
+
+    /// <summary>
+    /// Opens a target to read a set from (a restore, the test restore): an own target as it is, the NAS with a lease (woken as <see cref="OpenAsync"/> does, <paramref name="confirmedBy"/> names the person whose click this is). <paramref name="held"/> is a lease that
+    /// is held already (a backup run's): the NAS is then not asked to wake again and the lease is not released with the target.
+    /// </summary>
+    public async Task<ReadTarget> OpenReadAsync(TargetRow row, CancellationToken ct, string? confirmedBy = null, NasSession? held = null, NasUse? use = null)
+    {
+        if (row.IsNas)
+        {
+            if (held is not null) return new ReadTarget(await ConnectAsync(row, ct), held, false);
+            var opened = await OpenAsync(row, ct, confirmedBy, use);
+            return new ReadTarget(opened.Target, opened.Lease, true);
+        }
+        var target = MachineTargets.Open(row, await keys.TargetPasswordAsync(row, ct));
+        try { await target.OpenAsync(ct); }
+        catch { await target.DisposeAsync(); throw; }
+        return new ReadTarget(target, null, false);
     }
 }

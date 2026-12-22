@@ -355,8 +355,21 @@ public class NasDoorTests
     {
         var app = new NasApp();
         using var door = Door(app);
-        await using (await door.WakeAsync(default, HubId)) { }
+        await using (await door.WakeAsync(default, HubId, NasUse.Setup)) { }
         Assert.Equal("{\"reason\":\"Sicherungsziel einrichten\",\"minutes\":15,\"confirmed\":true,\"person\":\"" + HubId + "\"}", LeaseBody(app));
+    }
+
+    [Theory]
+    [InlineData("backup", "Sicherung jetzt")]
+    [InlineData("restore", "Wiederherstellung")]
+    [InlineData("test", "Test-Wiederherstellung")]
+    public async Task A_persons_backup_restore_and_test_take_the_long_lease_with_their_own_reason(string kind, string reason)
+    {
+        var app = new NasApp();
+        using var door = Door(app);
+        var use = kind switch { "backup" => NasUse.Backup, "restore" => NasUse.Restore, _ => NasUse.Test };
+        await using (await door.WakeAsync(default, HubId, use)) { }
+        Assert.Equal("{\"reason\":\"" + reason + "\",\"minutes\":120,\"confirmed\":true,\"person\":\"" + HubId + "\"}", LeaseBody(app));
     }
 
     [Theory]
@@ -392,7 +405,7 @@ public class NasDoorTests
         await rig2.Nas.AddAsync(false, default);                    // the tool: the service passes null
         Assert.DoesNotContain("confirmed", LeaseBody(rig2.App));
         Assert.DoesNotContain("person", LeaseBody(rig2.App));
-        Assert.Contains("\"reason\":\"Nachtsicherung\"", LeaseBody(rig2.App));
+        Assert.Contains("\"reason\":\"Sicherungsziel einrichten\",\"minutes\":15", LeaseBody(rig2.App));
     }
 
     [Fact]
