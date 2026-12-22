@@ -31,7 +31,8 @@ public sealed record ContainerSummary(string FullId, string Name, string State, 
 /// </summary>
 public sealed record ContainerFacts(
     string FullId, string Name, string? Stack, string? Service, string? DependsOn, string? App, string? Image, string? ImageId, string State, bool Running, string Health, int ExitCode, bool OomKilled, int Restarts,
-    string? StartedAt, IReadOnlyList<string> Fingerprints, string? Version, IReadOnlyList<PortMap>? Ports = null, IReadOnlyList<string>? VolumeNames = null, string? Ip = null, long MemLimit = 0, IReadOnlyList<string>? Aliases = null)
+    string? StartedAt, IReadOnlyList<string> Fingerprints, string? Version, IReadOnlyList<PortMap>? Ports = null, IReadOnlyList<string>? VolumeNames = null, string? Ip = null, long MemLimit = 0, IReadOnlyList<string>? Aliases = null,
+    IReadOnlyList<string>? NetworkNames = null)
 {
     /// <summary>The short id (twelve characters) that <c>docker ps</c> shows and that a container's own hostname is.</summary>
     public string Id => FullId.Length > 12 ? FullId[..12] : FullId;
@@ -90,7 +91,7 @@ public sealed record ActResult(string Code, IReadOnlyList<string> Failed)
 public sealed record LoadReading(HostLoad Host, IReadOnlyList<RawLoad> Containers);
 
 /// <summary>A volume as <c>docker volume inspect</c> says it: its name and the Compose project Docker recorded on it.</summary>
-public sealed record VolumeFacts(string Name, string? Stack, string? Key = null);
+public sealed record VolumeFacts(string Name, string? Stack, string? Key = null, string? Mountpoint = null);
 
 /// <summary>What an image says of itself that a start depends on: its own environment (<c>NAME=value</c> lines) and its working folder (empty when it sets none).</summary>
 public sealed record ImageConfig(IReadOnlyList<string> Env, string WorkingDir);

@@ -89,8 +89,12 @@ public static partial class EngineParse
             Label(labels, "com.docker.compose.depends_on", DependsOnText()), Label(labels, "io.julos.app", EngineNames.Pattern()), Text(Str(config, "Image"), Reference()), Text(Str(raw, "Image"), ImageId()),
             status is not null && States.Contains(status) ? status : "unknown", Flag(state, "Running"), health is not null && Healths.Contains(health) ? health : "none",
             (int)Num(state, "ExitCode", 0, 65535), Flag(state, "OOMKilled"), (int)Num(raw, "RestartCount", 0, 1_000_000_000), Text(Str(state, "StartedAt"), Stamp()), [], null, PortMaps(raw), MountsOf(raw).Where(m => m.Kind == "volume" && m.Source is not null).Select(m => m.Source!).Distinct().ToList(),
-            FirstAddress(raw), Num(Obj(raw, "HostConfig"), "Memory", 0, 1L << 50), AliasesOf(raw));
+            FirstAddress(raw), Num(Obj(raw, "HostConfig"), "Memory", 0, 1L << 50), AliasesOf(raw), NetworksOf(raw));
     }
+
+    /// <summary>The networks a container is on, running or not.</summary>
+    private static IReadOnlyList<string> NetworksOf(JsonElement raw) =>
+        Obj(Obj(raw, "NetworkSettings"), "Networks") is { ValueKind: JsonValueKind.Object } nets ? [.. nets.EnumerateObject().Select(n => Text(n.Name, EngineNames.Pattern())).OfType<string>().Take(40)] : [];
 
     /// <summary>The names other containers reach this one by, on any of its networks (<c>Aliases</c> and <c>DNSNames</c>), each once: how a connection string's host is matched to its container.</summary>
     private static IReadOnlyList<string> AliasesOf(JsonElement raw)
@@ -427,7 +431,7 @@ public static partial class EngineParse
 
     /// <summary>One volume from <c>GET /volumes/{name}</c>: its name and the Compose project recorded on it.</summary>
     public static VolumeFacts? Volume(JsonElement raw) =>
-        raw.ValueKind == JsonValueKind.Object && Text(Str(raw, "Name"), EngineNames.Pattern()) is { } name ? new VolumeFacts(name, Text(Str(Obj(raw, "Labels"), "com.docker.compose.project"), EngineNames.Pattern()), Text(Str(Obj(raw, "Labels"), "com.docker.compose.volume"), EngineNames.Pattern())) : null;
+        raw.ValueKind == JsonValueKind.Object && Text(Str(raw, "Name"), EngineNames.Pattern()) is { } name ? new VolumeFacts(name, Text(Str(Obj(raw, "Labels"), "com.docker.compose.project"), EngineNames.Pattern()), Text(Str(Obj(raw, "Labels"), "com.docker.compose.volume"), EngineNames.Pattern()), Text(Str(raw, "Mountpoint"), PathText())) : null;
 
     /// <summary>
     /// The load of one container from a stats answer: CPU in tenths of a per cent of one core (the change since the engine's own previous sample), memory without the cache, and the counters of network and disk, which only grow.
