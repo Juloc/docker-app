@@ -1129,6 +1129,54 @@ public class BackupTests
         Assert.Equal(0, rig.Nas.Count(Lease));
     }
 
+    private static BackupClock ClockAt(Rig rig, Func<DateTimeOffset, DateTimeOffset> at)
+    {
+        var zones = rig.Get<Zones>();
+        var due = BackupRules.LastDue(DateTimeOffset.UtcNow, zones.Default, rig.Get<BackupClock>().At);
+        return new BackupClock(rig.Desk, rig.Get<BackupTestDesk>(), rig.Get<BackupStore>(), rig.Get<BackupTemp>(), rig.Get<JobRuns>(), zones, rig.Get<IConfiguration>(), new FixedTime(at(due)));
+    }
+
+    [Fact]
+    public async Task The_weekly_test_runs_inside_the_daily_run_on_the_one_wake_of_the_night()
+    {
+        await using var rig = await StartAsync();
+        var clock = ClockAt(rig, due => due.AddMinutes(30));
+        var did = await clock.TickAsync(default);
+        Assert.Contains("daily", did);
+        Assert.Contains("test", did);
+        await rig.Desk.Idle;
+        Assert.Equal("ok", await rig.ScalarAsync("select state from backup_tests"));
+        Assert.Equal(1, rig.Nas.Count(Lease));
+        Assert.Equal(1, rig.Nas.Count(Release));
+        Assert.Null(rig.Get<MachineJobLock>().Holder);
+        Assert.Empty(await clock.TickAsync(default));                                        // done for this night, and no test of its own beside the NAS
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from backup_tests"));
+    }
+
+    [Fact]
+    public async Task A_NAS_that_cannot_be_woken_at_night_is_no_failed_test_and_the_test_stays_due()
+    {
+        await using var rig = await StartAsync();
+        rig.Nas.Script = c => c == Lease ? NasDoorTests.NasApp.Refuse(System.Net.HttpStatusCode.Forbidden, "quiet_hours") : null;
+        Assert.Contains("test", await ClockAt(rig, due => due.AddMinutes(30)).TickAsync(default));
+        await rig.Desk.Idle;
+        var outcome = await rig.Get<BackupTestDesk>().RunInBackupAsync(null, default);          // and a run without the NAS's lease does not wake it for the test
+        Assert.Equal("nas_not_held", outcome.Refused);
+        Assert.Equal(1, rig.Nas.Count(Lease));
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from backup_tests"));
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_test_failed'"));
+    }
+
+    [Fact]
+    public async Task A_machine_without_a_NAS_keeps_the_clocks_own_weekly_test()
+    {
+        await using var rig = await StartAsync();
+        Assert.True((await rig.Desk.RunAsync("daily")).Ok);
+        await rig.LeaveLocalCopyAsync();
+        Assert.Contains("test", await ClockAt(rig, due => due.AddHours(7)).TickAsync(default));
+        Assert.Equal("ok", await rig.ScalarAsync("select state from backup_tests"));
+    }
+
     // ---- the NAS as a target (decision 188, addendum 3)
 
     /// <summary>The rig of every test has the NAS (its set folder is <c>Target</c>) as its one remote target and the machine's own folder row, which takes no set. This one has a second remote target too (an own SFTP row whose set folder is <c>Second</c>), for what must go on when one fails.</summary>

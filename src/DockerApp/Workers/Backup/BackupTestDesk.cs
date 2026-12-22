@@ -84,6 +84,14 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
         finally { _one.Release(); }
     }
 
+    /// <summary>The weekly test inside a daily run that holds the job lock: it reaches the NAS only under the run's own lease (<paramref name="held"/>; the automatic wake is allowed once a night, so it never wakes it), else it tests what the machine's own targets hold.</summary>
+    public async Task<TestOutcome> RunInBackupAsync(NasSession? held, CancellationToken ct)
+    {
+        if (!await _one.WaitAsync(0, ct)) return new TestOutcome(null, "test_busy");
+        try { return await StoreAsync(await DoAsync(new Reach(false, null, held), ct)); }
+        finally { _one.Release(); }
+    }
+
     private async Task<TestOutcome> StoreAsync(TestOutcome outcome)
     {
         if (outcome.Row is not { } row) return outcome;
@@ -151,10 +159,11 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
             log.LogWarning("No test restore: the NAS could not be woken ({Code})", a.Code);
             return new TestOutcome(null, a.Code);
         }
-        catch (Exception) when (nasLease?.LostCode is not null)                  // whatever broke after the lease ended is the lease's doing
+        catch (Exception) when ((nasLease ?? reach.Held)?.LostCode is not null)  // whatever broke after the lease ended is the lease's doing
         {
-            log.LogWarning("No test restore: the NAS could not be held ({Code})", nasLease.LostCode);
-            return new TestOutcome(null, nasLease.LostCode);
+            var code = (nasLease ?? reach.Held)!.LostCode;
+            log.LogWarning("No test restore: the NAS could not be held ({Code})", code);
+            return new TestOutcome(null, code);
         }
         catch (Failure f) { return Done("failed", Cut(f.Message)); }
         catch (BackupException e) { return Done("failed", "manifest " + e.Code); }

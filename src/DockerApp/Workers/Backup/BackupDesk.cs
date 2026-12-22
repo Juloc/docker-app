@@ -30,7 +30,7 @@ public sealed record RunOutcome(string Code, string? Set = null, long? Job = nul
 /// gets a set (<see cref="OpenTargetsAsync"/> leaves the folder rows out); a folder's older sets are removed after a good run only when the NAS holds them with their manifest (<see cref="LocalLeftoversAsync"/>).
 /// The manifest is written last, so a set without it is incomplete and is removed at the next run. Retention (<see cref="BackupRetention"/>) runs on every target after a good set only. One run at a time. The steps are shown by the base's JobRuns.
 /// </summary>
-public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCopies copies, PointDesk points, SharedDb shared, BackupKeys keys, NasTargets nas, BackupStore store, BackupTemp temps, JobRuns runs, HubMessages messages, EventMessages texts,
+public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCopies copies, PointDesk points, SharedDb shared, BackupKeys keys, NasTargets nas, BackupTestDesk tests, BackupStore store, BackupTemp temps, JobRuns runs, HubMessages messages, EventMessages texts,
     NpgsqlDataSource db, JobHistory history, MachineJobLock exclusive, TimeProvider time, IHostApplicationLifetime lifetime, IConfiguration configuration, ILogger<BackupDesk> log)
 {
     public const string TempFolder = ".machine-tmp", JobKind = "machine-backup";
@@ -108,8 +108,8 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
 
     // ---- starting
 
-    /// <summary>Starts a run that goes on by itself (a person's button, a tool, the clock). False and <c>busy</c> when another run is going. <paramref name="kind"/> is <c>daily</c> or <c>manual</c>.</summary>
-    public bool TryStart(string kind, Actor actor, out Task<RunOutcome> task)
+    /// <summary>Starts a run that goes on by itself (a person's button, a tool, the clock). False and <c>busy</c> when another run is going. <paramref name="kind"/> is <c>daily</c> or <c>manual</c>. <paramref name="thenTest"/>: after a good set the weekly test restore runs, while the run still holds the NAS and the job lock.</summary>
+    public bool TryStart(string kind, Actor actor, out Task<RunOutcome> task, bool thenTest = false)
     {
         if (!_one.Wait(0)) { task = Task.FromResult(new RunOutcome("busy")); return false; }
         // one lock for a backup and a restore (decision 203): a backup never starts while a restore runs; the check and the take are one call
@@ -119,7 +119,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         var written = _written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         task = Task.Run(async () =>
         {
-            try { return await RunHeldAsync(kind, actor, now, lifetime.ApplicationStopping); }
+            try { return await RunHeldAsync(kind, actor, now, thenTest, lifetime.ApplicationStopping); }
             finally { written.TrySetResult(); exclusive.Release(MachineJobLock.Backup); _one.Release(); }
         });
         _running = task;
@@ -136,15 +136,27 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
 
     private static string AppVersion() => (typeof(BackupDesk).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0").Split('+')[0];
 
-    private async Task<RunOutcome> RunHeldAsync(string kind, Actor actor, DateTimeOffset now, CancellationToken ct)
+    private async Task<RunOutcome> RunHeldAsync(string kind, Actor actor, DateTimeOffset now, bool thenTest, CancellationToken ct)
     {
         var targets = new List<TargetRun>();
-        try { return await RunCoreAsync(kind, actor, now, targets, ct); }
+        try
+        {
+            var outcome = await RunCoreAsync(kind, actor, now, targets, ct);
+            if (thenTest && outcome.Ok) await TestInRunAsync(targets, ct);
+            return outcome;
+        }
         finally
         {
             // the NAS is held awake only for this run: every lease is deleted here, after the end of the run (which may still remove a half set), whatever happened (a fault, a stop, a cancel)
             foreach (var t in targets) if (t.Lease is { } lease) await lease.DisposeAsync();
         }
+    }
+
+    /// <summary>The weekly test restore of a daily run, under the lease the run still holds. Its own result is stored by the test; whatever goes wrong here never changes how the backup ended.</summary>
+    private async Task TestInRunAsync(List<TargetRun> targets, CancellationToken ct)
+    {
+        try { await tests.RunInBackupAsync(targets.FirstOrDefault(t => t.Lease is not null)?.Lease, ct); }
+        catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException)) { log.LogWarning("The test restore after the backup did not finish: {Kind}", e.GetType().Name); }
     }
 
     private async Task<RunOutcome> RunCoreAsync(string kind, Actor actor, DateTimeOffset now, List<TargetRun> targets, CancellationToken ct)
