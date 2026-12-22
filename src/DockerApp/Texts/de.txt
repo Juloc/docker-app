@@ -2421,6 +2421,7 @@ err.rs_not_in_set = Der Satz enthält nichts von dieser App.
 err.rs_name = Eine Datei des Satzes hat einen Namen, der nicht angenommen wird.
 err.rs_missing = Eine Datei des Satzes fehlt am Ziel.
 err.rs_target_failed = Der Ort, an dem der Satz liegt, ließ sich nicht benutzen.
+err.rs_running_unreadable = Was von dieser App läuft, ließ sich nicht lesen, darum wurde nichts angehalten oder geändert. Öffne die Seite der App und speichere zuerst, was läuft, als ihre Version.
 err.rs_volume_foreign = Ein Ordner des Satzes gehört nicht zu dieser App.
 err.rs_not_kept = Diese Maschine kennt keine solche App.
 err.rs_not_running = Die App lief nicht rechtzeitig.

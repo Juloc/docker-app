@@ -45,7 +45,7 @@ public sealed class DriftDesk(DockerAccess docker, ComposeCli compose, StackFile
     private async Task<(Running? Running, bool Error)> ReadRunningAsync(string stack, CancellationToken ct)
     {
         var all = await docker.ContainersAsync(ct);
-        if (!all.Ok) return (null, false);
+        if (!all.Ok) return (null, true);
         var mine = all.Value!.Where(c => c.Stack == stack).ToList();
         if (!mine.Any(c => c.Running)) return (null, false);
         var services = new List<RebuildService>();

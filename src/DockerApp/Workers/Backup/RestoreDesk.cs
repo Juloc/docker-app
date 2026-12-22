@@ -29,7 +29,7 @@ public sealed record RestoreStarted(long Job, string Set, string Scope, IReadOnl
 /// The point lives as long as every point does (7 days by default): the done page's "back to the old state" puts it back (<see cref="StartWayBackAsync"/>). The machine's own backup key opens its sets; the recovery key is never asked here. One restore at a time, and never while a backup runs.
 /// </summary>
 public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose, VolumeCopies copies, PointDesk points, PointStore pointStore, BackupTestDesk tests, MachineJobLock exclusive, BackupKeys keys, NasTargets nas, BackupStore store,
-    BackupTemp temps, DeployDesk deploy, JobRuns runs, JobHistory history, HubMessages messages, EventMessages texts, NpgsqlDataSource db, IHostApplicationLifetime lifetime, ILogger<RestoreDesk> log)
+    BackupTemp temps, DeployDesk deploy, DriftDesk drift, JobRuns runs, JobHistory history, HubMessages messages, EventMessages texts, NpgsqlDataSource db, IHostApplicationLifetime lifetime, ILogger<RestoreDesk> log)
 {
     public static readonly JobStepDef[] Steps = [new(RestoreRules.StepOpen, 1), new(RestoreRules.StepPoint, 3), new(RestoreRules.StepBeside, 4), new(RestoreRules.StepSwap, 4), new(RestoreRules.StepStart, 3)];
     public static readonly JobStepDef[] BackSteps = [new(RestoreRules.StepSwap, 4), new(RestoreRules.StepStart, 3)];
@@ -214,9 +214,10 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
             opened = await OpenSetAsync(set, confirmedBy, ct);
             var work = await ChooseAsync(opened.Manifest, scope, ct);
             foreach (var w in work) await CheckPresentAsync(opened, w.Files, ct);        // (a) every file of the stack is on the target, by a plain name
+            foreach (var w in work) await TakeRunningHeldAsync(actor, w.Stack, ct);      // (decision 211) refused here, before any stack is stopped
             await runs.StepAsync(job, RestoreRules.StepOpen, "done", ct);
             for (var i = 0; i < work.Count; i++)
-                await RestoreStackAsync(job, opened, work[i], i + 1, work.Count, ct);
+                await RestoreStackAsync(job, actor, opened, work[i], i + 1, work.Count, ct);
         }
         catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException))
         {
@@ -336,7 +337,24 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
         if (number == count) await runs.StepAsync(job, step, "done", ct);
     }
 
-    private async Task RestoreStackAsync(long job, OpenedSet opened, Work w, int number, int count, CancellationToken ct)
+    /// <summary>
+    /// Takes what runs as the stored current version, as a roll-out does (decision 185; 211 here): the files a restore starts and stops a stack with are written from that version, and an older one would start an older program on newer data. A running state that
+    /// cannot be read or taken over refuses (<c>running_unreadable</c>), before anything stops.
+    /// </summary>
+    private async Task TakeRunningAsync(Actor actor, string stack, CancellationToken ct)
+    {
+        if ((await drift.CheckAsync(actor, stack, ct)).Code == "unreadable") throw new Stop("running_unreadable") { Stack = stack };
+    }
+
+    /// <summary>The same under the stack's deploy lock.</summary>
+    private async Task TakeRunningHeldAsync(Actor actor, string stack, CancellationToken ct)
+    {
+        if (deploy.Hold(stack) is not null) throw new Stop("deploy_busy") { Stack = stack };
+        try { await TakeRunningAsync(actor, stack, ct); }
+        finally { deploy.ReleaseHold(stack); }
+    }
+
+    private async Task RestoreStackAsync(long job, Actor actor, OpenedSet opened, Work w, int number, int count, CancellationToken ct)
     {
         var stack = w.Stack;
         if (deploy.Hold(stack) is not null) throw new Stop("deploy_busy") { Stack = stack };
@@ -348,6 +366,7 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
         try
         {
             using var lease = temps.Begin(tempName);                        // this folder is work in progress: the sweep leaves it alone
+            await TakeRunningAsync(actor, stack, ct);                       // once more under this stack's lock: the others took their time
             var (row, current) = await deploy.CurrentAsync(stack, ct);
             if (row is null || current is null || deploy.IsCore(stack, row.Kind)) throw new Stop("not_kept") { Stack = stack };
             var (rows, looked) = await deploy.LookAsync(stack, ct);
@@ -522,12 +541,14 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
         try
         {
             var done = 0;
+            foreach (var p in usable) await TakeRunningHeldAsync(actor, p.Stack, ct);     // every stack first: refused before any of them is stopped
             foreach (var p in usable.Reverse())
             {
                 done++;
                 if (deploy.Hold(p.Stack) is not null) throw new Stop("deploy_busy") { Stack = p.Stack };
                 try
                 {
+                    await TakeRunningAsync(actor, p.Stack, ct);
                     var (row, current) = await deploy.CurrentAsync(p.Stack, ct);
                     if (row is null || current is null || deploy.IsCore(p.Stack, row.Kind)) throw new Stop("not_kept") { Stack = p.Stack };
                     var data = await points.GetAsync(p.Id, ct);

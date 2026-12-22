@@ -2421,6 +2421,7 @@ err.rs_not_in_set = The set holds nothing of this app.
 err.rs_name = A file of the set has a name that is not accepted.
 err.rs_missing = A file of the set is missing on the target.
 err.rs_target_failed = The place that holds the set could not be used.
+err.rs_running_unreadable = What runs of this app could not be read, so nothing was stopped or changed. Open the app's page and save what runs as its version first.
 err.rs_volume_foreign = A folder of the set does not belong to this app.
 err.rs_not_kept = This machine keeps no such app.
 err.rs_not_running = The app did not run in time. Nothing was left half done: see the line below.
