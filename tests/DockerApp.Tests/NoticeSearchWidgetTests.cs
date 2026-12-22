@@ -115,4 +115,40 @@ public class NoticeSearchWidgetTests
         Assert.Equal("docker.read", source.Permission);                                                                   // the base asks it only for a person who holds it
         Assert.True(source.OnByDefault);
     }
+
+    [Theory]
+    [InlineData("1x1")]
+    [InlineData("2x1")]
+    [InlineData("2x2")]
+    public async Task The_widget_draws_every_size_with_no_stacks_and_with_many(string size)
+    {
+        await using (var empty = await AppKit.StartAsync(background: false))
+        {
+            var token = (await empty.AddPersonAsync("v", "viewer")).Token;
+            var none = await BodyAsync(empty, "/widgets/status?size=" + size, token);         // no Docker: not read yet
+            Assert.Contains("wg-s-" + size, none);
+            Assert.Contains("Noch nicht gelesen", none);
+        }
+
+        await using var engine = Engine(extra: 12);
+        engine.AddProject("\"><b>evil", "web", "exited");
+        await using var kit = await StartAsync(engine);
+        var viewer = (await kit.AddPersonAsync("w", "viewer")).Token;
+        var page = await BodyAsync(kit, "/widgets/status?size=" + size, viewer);
+        Assert.Contains("href=\"/stacks", page);
+        Assert.Contains("target=\"_blank\"", page);
+        Assert.DoesNotContain("<b>evil", page);
+        Assert.DoesNotContain("href=\"/backup\"", page);                                     // the backup page is an administrator's
+        if (size != "1x1") Assert.Contains("weitere", page);
+    }
+
+    [Fact]
+    public void The_widget_counts_running_stacks_names_the_worst_first_and_takes_kept_stacks_without_a_container()
+    {
+        static ContainerRow Box(string name, string state, int exit = 0) => new(name, name, null, null, null, null, state, state == "running", "", exit, false, 0, null, [], null, CatalogHint.None);
+        var view = new MachineView(null, DateTimeOffset.UtcNow, null, [new StackView("ok", [Box("a", "running")]), new StackView("stopped", [Box("b", "exited")]), new StackView("crashed", [Box("c", "exited", 1)])], CatalogState.Missing);
+        var data = ReadWidget.Make(view, new HostLoad(1, 1, 100, 30), 2, ["ok", "gone"], null);
+        Assert.Equal((1, 4, 2, 70), (data.Running, data.Total, data.Updates, data.DiskPercent));
+        Assert.Equal(["crashed", "gone", "stopped"], data.Down.Select(d => d.Name));
+    }
 }
