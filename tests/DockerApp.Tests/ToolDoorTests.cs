@@ -253,7 +253,7 @@ public class ToolDoorTests
             Assert.False(hints.GetProperty("readOnlyHint").GetBoolean(), name);
             Assert.True(hints.GetProperty("destructiveHint").GetBoolean(), name);
             // the door's one question is the only one: no input of the tool asks again
-            Assert.Empty(all[name].GetProperty("inputSchema").GetProperty("properties").EnumerateObject().Select(p => p.Name).Where(n => n.StartsWith("confirm", StringComparison.OrdinalIgnoreCase)));
+            Assert.DoesNotContain(all[name].GetProperty("inputSchema").GetProperty("properties").EnumerateObject().Select(p => p.Name), n => n.StartsWith("confirm", StringComparison.OrdinalIgnoreCase));
         }
     }
 
