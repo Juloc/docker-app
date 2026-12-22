@@ -111,19 +111,35 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
         var file = System.IO.Path.GetFileName(copy.Path);
         if (!CopyRules.IsCopyFile(file) || System.IO.Path.GetDirectoryName(copy.Path) != dir || !File.Exists(copy.Path) || !File.Exists(copy.Path + ".sha256")) return "restore_failed";
         if (copy.Sha256 is not { Length: 64 } expected) return "restore_failed";                // the fingerprint of the row decides, never the side file alone (STORAGE-4)
-        var exists = await docker.VolumeExistsAsync(copy.Target, ct);
-        if (!exists.Ok) return exists.Code;
-        if (exists.Value) return "exists";
         var labels = new Dictionary<string, string>();
         if (copy.StackProject is not null) labels["com.docker.compose.project"] = copy.StackProject;
         if (copy.StackProject is not null && copy.StackVolume is not null) labels["com.docker.compose.volume"] = copy.StackVolume;
-        var made = await docker.CreateVolumeAsync(copy.Target, ct, labels);
+        return await UnpackAsync(copy.Target, labels, host, file, expected, ct);
+    }
+
+    /// <summary>
+    /// Puts the archive of a machine backup into a volume that does not exist (decision 203): <paramref name="folder"/> is a folder of this app below the backup folder that holds the plain archive <paramref name="file"/> (and nothing else); the helper gets that folder
+    /// read only, checks <paramref name="sha256"/> and unpacks the archive. <paramref name="labels"/> are the Compose labels the live volume had, given back so Compose takes the volume as its own again. A failure removes the volume it made.
+    /// </summary>
+    public async Task<string> RestoreArchiveAsync(string volume, IReadOnlyDictionary<string, string> labels, string folder, string file, string sha256, CancellationToken ct)
+    {
+        if (sha256.Length != 64 || file.Length == 0 || file.Contains('/') || await HostPathAsync(folder, ct) is not { } host) return "restore_failed";
+        if (!File.Exists(System.IO.Path.Combine(folder, file))) return "restore_failed";
+        return await UnpackAsync(volume, labels, host, file, sha256, ct);
+    }
+
+    private async Task<string> UnpackAsync(string volume, IReadOnlyDictionary<string, string> labels, string host, string file, string expected, CancellationToken ct)
+    {
+        var exists = await docker.VolumeExistsAsync(volume, ct);
+        if (!exists.Ok) return exists.Code;
+        if (exists.Value) return "exists";
+        var made = await docker.CreateVolumeAsync(volume, ct, labels);
         if (!made.Ok) return made.Code;
         HelperSpec spec = new(ImageRef, ["sh", "-c", "set -e; echo \"$1  /backup/$0\" | sha256sum -c -; tar xzf \"/backup/$0\" -C /vol", file, expected],
-            [new HelperMount("volume", copy.Target, "/vol", false), new HelperMount("bind", host, "/backup", true)]);
+            [new HelperMount("volume", volume, "/vol", false), new HelperMount("bind", host, "/backup", true)]);
         var code = Code(await docker.RunHelperAsync(HelperName(), ImageName, ImageTag, spec, ct));
         if (code == "ok") return "ok";
-        var gone = await docker.RemoveVolumeAsync(copy.Target, CancellationToken.None);
+        var gone = await docker.RemoveVolumeAsync(volume, CancellationToken.None);
         if (!gone.Ok) log.LogWarning("The volume of a failed restore could not be removed ({Code})", gone.Code);
         return code == "failed" ? "restore_failed" : code;
     }

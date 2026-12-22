@@ -67,6 +67,7 @@ public static class DockerServices
         services.AddSingleton<BackupTemp>();
         services.AddSingleton<BackupDesk>();
         services.AddSingleton<BackupTestDesk>();
+        services.AddSingleton<RestoreDesk>();
         services.AddSingleton<BackupClock>();
         services.AddHostedService<BackupWatcher>();
         services.AddSingleton<CleanupDesk>();

@@ -37,6 +37,10 @@ public sealed class EventMessages(TextCatalog texts)
     public HubMessage DataBackFailed(string stack) =>
         Make("data_back_failed", texts, "data_back_failed", Plain(stack, 63), "/stacks/" + Path(stack), "data_back_failed:" + stack);
 
+    /// <summary>The message that a restore from a machine backup failed after the stack was stopped and the old state could not be put back either (decision 203): the stack stays stopped, its point is kept.</summary>
+    public HubMessage RestoreNotBack(string stack) =>
+        Make("restore_not_back", texts, "restore_not_back", Plain(stack, 63), "/backup", "restore_not_back:" + stack);
+
     /// <summary>The message that a machine backup failed (decision 188): the name of its set, and the page of the backup.</summary>
     public HubMessage BackupFailed(string set) =>
         Make("backup_failed", texts, "backup_failed", Plain(set, 63), "/backup", "backup_failed");

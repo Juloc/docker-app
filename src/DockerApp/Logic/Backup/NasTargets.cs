@@ -87,6 +87,19 @@ public sealed class NasTargets(NasDoor door, INasLinks links, BackupKeys keys, B
         return new NasTargetAdded("NAS", row is not null);
     }
 
+    /// <summary>Removes the NAS row and its sealed password (the sets on the NAS stay). True when there was a row.</summary>
+    public async Task<bool> RemoveAsync(CancellationToken ct)
+    {
+        if (!await _one.WaitAsync(0, CancellationToken.None)) throw NasDoor.Fail("busy");       // not while the target is being set up
+        try
+        {
+            if (await store.DeleteNasTargetAsync(ct) is not { } id) return false;
+            await keys.DeleteTargetPasswordAsync(id, CancellationToken.None);
+            return true;
+        }
+        finally { _one.Release(); }
+    }
+
     private async Task<IMachineTarget> TryOpenAsync(TargetRow row, string? password, CancellationToken ct)
     {
         var target = Make(row, password);
@@ -94,9 +107,10 @@ public sealed class NasTargets(NasDoor door, INasLinks links, BackupKeys keys, B
         catch { await target.DisposeAsync(); throw; }
     }
 
-    public async Task<NasOpened> OpenAsync(TargetRow row, CancellationToken ct)
+    /// <summary>Opens the NAS for a run, or for a restore a person asked for (<paramref name="confirmedBy"/> names that person: the NAS app wakes by day for a person's click, and by night for a run).</summary>
+    public async Task<NasOpened> OpenAsync(TargetRow row, CancellationToken ct, string? confirmedBy = null)
     {
-        var lease = await door.WakeAsync(ct);
+        var lease = await door.WakeAsync(ct, confirmedBy);
         try
         {
             var told = await door.ReadTargetAsync(ct);
