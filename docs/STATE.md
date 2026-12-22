@@ -14,6 +14,8 @@ Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running o
 - CSS clean-up S3 to S5 (branch `css/s3-s5`): the first page redirects to the stacks, so S3 was only the old dashboard's dead CSS; the container page, the logs page and the text pages use base's Card, Facts, ValuesBox, CheckChips, LiveLog, MonoText and Muted. `app.css` 449 to 325 lines, `ui-allow.txt` 854 to 559. Left: the stack list and stack page (S6), `DiffBox`/`CodeBox`/editor (S7), the mini-lists, `field-hint`, `dk-grid` and the clean-up and updates cards (S9).
 - In dev.45: stack page pill (Pull, Adopt, Take in, Exceptions are InMenu, red lines last) and the terminal page on base's LiveTerminal (decision 200); the old terminal script, CSS and `TerminalScreen` are gone, `ui-allow.txt` is 18 lines shorter. Builds against base dev; the lift waits for the base tag.
 
+- Notices, search source, widget (feat/notices-search-widget, decision 211): messages for a failed update and a full disk, `DockerSearch`, widget "Docker" at `/widgets/status`. The search has no screen in this app (base shows it only with a desk). Not checked: a real hub, a real JulOS desk, the running server.
+
 ## Branches
 
 - `dev` (origin): everything of 13 Dec, each part checked green on GitHub (full test run, `check-gh.sh`) before it went in:

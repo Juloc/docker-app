@@ -37,6 +37,8 @@ public static class DockerAppHost
         Migrations = [Migrations],
         Description = new Localized("What runs on this machine: every stack and container, its health and the fingerprint of its image.", "Was auf dieser Maschine läuft: jeder Stack und jeder Container, seine Gesundheit und der Fingerabdruck seines Images."),
         Icon = "grid",
+        // the widget "Docker" (decision 211): what runs, what is down, updates waiting, the disk and the last backup
+        Widgets = [new("status", new Localized("Docker", "Docker"), WidgetSize.All, DockerApp.Pages.StatusWidget.Address, "docker.read")],
         Tools = new Base.Web.ToolDoorOptions(ListPage: 200),    // every tool on one page of tools/list (decision 170): a client that does not follow the cursor still sees them all
         AccentHue = 0,                         // black has no hue: the colour is --accent-color in Assets/app.css (COLOR-01), the same as AccentColor (CONTRACT-02)
         AccentColor = "#1f1f1f",
@@ -86,6 +88,7 @@ public static class DockerAppHost
             // slice 7 (decision 75): which events send a message, when a repeat is one line, what a restart loop is
             SettingRule.Bool(EventRules.PushCrashKey, SettingScope.Instance), SettingRule.Bool(EventRules.PushOomKey, SettingScope.Instance),
             SettingRule.Bool(EventRules.PushUnhealthyKey, SettingScope.Instance), SettingRule.Bool(EventRules.PushLoopKey, SettingScope.Instance),
+            SettingRule.Bool(EventRules.PushUpdateKey, SettingScope.Instance), SettingRule.Bool(EventRules.PushDiskKey, SettingScope.Instance),
             SettingRule.Int(EventRules.RepeatMinutesKey, SettingScope.Instance, 1, EventRules.MaxRepeat),
             SettingRule.Int(EventRules.LoopRestartsKey, SettingScope.Instance, EventRules.MinLoopRestarts, EventRules.MaxLoopRestarts),
             SettingRule.Int(EventRules.LoopMinutesKey, SettingScope.Instance, 1, EventRules.MaxLoopMinutes),

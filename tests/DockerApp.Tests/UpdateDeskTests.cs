@@ -142,6 +142,21 @@ public class UpdateDeskTests
         Assert.Equal("0", await rig.ScalarAsync("select count(*) from update_failures"));
     }
 
+    [Theory]
+    [InlineData(true, "1")]
+    [InlineData(false, "0")]
+    public async Task An_update_that_fails_before_anything_changed_is_told_only_when_it_started_by_itself(bool window, string messages)
+    {
+        await using var rig = await StartAsync();
+        await rig.Scanner.ScanAsync(true, default);
+        rig.Compose.Config(Rendered(New));
+        rig.Compose.FailOnce("pull");
+        var outcome = await rig.RunAsync(window);
+        Assert.False(outcome.Ok);
+        Assert.Equal(messages, await rig.ScalarAsync("select count(*)::text from hub_messages where kind = 'update_failed'"));
+        if (window) Assert.Equal("Das Update von demo ist nicht durchgelaufen. Mehr steht auf der Seite des Stacks.", await rig.ScalarAsync("select body from hub_messages where kind = 'update_failed'"));
+    }
+
     [Fact]
     public async Task An_update_that_does_not_come_up_is_taken_back_marked_and_not_tried_again_by_the_window_but_by_a_click()
     {
@@ -154,6 +169,7 @@ public class UpdateDeskTests
         Assert.True(outcome.Code == "rolled_back", outcome.Code + " " + string.Join(",", rig.Compose.Commands()) + " " + string.Join(",", rig.Steps) + " " + await rig.ScalarAsync("select string_agg(action || ':' || result, ' ') from history"));
         Assert.Contains("back:Done", rig.Steps);
         Assert.Equal("rolled_back", await rig.ScalarAsync("select result from history where action = 'update.run'"));
+        Assert.Equal("1", await rig.ScalarAsync("select count(*)::text from hub_messages where kind = 'update_failed'"));
         Assert.Equal("1", await rig.ScalarAsync("select count(*) from update_failures where stack = 'demo'"));
         Assert.Contains(Old, await File.ReadAllTextAsync(Path.Combine(rig.Data, "stacks", "demo", "compose.yml")));
         Assert.Single(rig.Scanner.Failures);

@@ -25,7 +25,7 @@ namespace DockerApp.Deploy;
 /// </summary>
 public sealed partial class DeployDesk(
     ComposeCli compose, StackFiles files, StackStore stacks, ExceptionStore exceptions, HistoryLog history, NpgsqlDataSource db, HealthFile healthFile, HealthProbe probe, GuardTiming timing,
-    DockerAccess docker, ImportFiles import, ActionRunner actions, MachineSnapshot machine, AuditStore audit, IHostApplicationLifetime lifetime, TimeProvider time, ILogger<DeployDesk> log, SharedDbNetwork dbNetwork, DriftDesk drift, PointDesk points, HubMessages messages, EventMessages eventTexts)
+    DockerAccess docker, ImportFiles import, ActionRunner actions, MachineSnapshot machine, AuditStore audit, IHostApplicationLifetime lifetime, TimeProvider time, ILogger<DeployDesk> log, SharedDbNetwork dbNetwork, DriftDesk drift, PointDesk points, HubMessages messages, EventMessages eventTexts, Notices notices)
 {
     public const string StartEvent = "deploy.start", AcceptedEvent = "deploy.accepted", OkEvent = "deploy.ok", FailedEvent = "deploy.failed", RolledBackEvent = "deploy.rolled_back", RollbackFailedEvent = "deploy.rollback_failed";
     public static readonly TimeSpan AfterWayBack = TimeSpan.FromMinutes(10);
@@ -434,6 +434,7 @@ public sealed partial class DeployDesk(
                     if (mode == Mode.Plain) { early(await Fail(ComposeFailure(up))); return; }
                     // `up` may have changed some services: the old version is made again, as the guard does, so the stack is not left mixed
                     var undone = await WayBackUpAsync(stack, files.Write(stack, current!.Compose, current.Env), target, current, stop);
+                    if (mode != Mode.Rollback) await notices.UpdateFailedAsync(stack, undone.Ok);
                     early(await Fail(ComposeFailure(up), undone.Ok ? "rolled_back" : "rollback_failed"));
                     return;
                 }
@@ -577,6 +578,7 @@ public sealed partial class DeployDesk(
     {
         var stop = lifetime.ApplicationStopping;
         var result = "guard_error";
+        var dataTold = false;                              // data_back_failed was sent: no second message about the same update
         try
         {
             if (await WatchAsync(w.Stack, w.NewImages, w.Health, w.WayBack ? timing.RollbackFirstGood : timing.FirstGood, stop))
@@ -604,6 +606,8 @@ public sealed partial class DeployDesk(
                         dataBack = false;
                         w.State.Add("{\"guard\": \"rollback_failed\", \"step\": \"data\", \"stack\": \"stopped\"}");
                         await InTxAsync(async tx => await messages.QueueAsync(tx, eventTexts.DataBackFailed(w.Stack), CancellationToken.None));
+                        dataTold = true;
+                        notices.Mark(w.Stack);
                         result = "rollback_failed";
                     }
                     else w.State.BackAt = point!.Row.CreatedAt;
@@ -621,6 +625,7 @@ public sealed partial class DeployDesk(
             log.LogError(e, "The guard of a deploy failed");
             w.State.Add("{\"guard\": \"guard_error\"}");
         }
+        if (result != "ok" && !w.WayBack && !dataTold) await notices.UpdateFailedAsync(w.Stack, result == "rolled_back");
         try
         {
             await InTxAsync(async tx => await history.SetResultAsync(tx, w.Line, result, CancellationToken.None));
