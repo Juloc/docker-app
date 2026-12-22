@@ -14,11 +14,22 @@ public static class BackupDoors
 {
     public const string Job = "/api/backup/job/{id}";
 
-    public static readonly RawDoor[] Doors = [new("GET", Job, DoorProof.Session)];
+    /// <summary>The same poll for a restore from a machine backup (decision 203): <c>GET /api/restore/job/{id}</c>.</summary>
+    public const string RestoreJob = "/api/restore/job/{id}";
+
+    public static readonly RawDoor[] Doors = [new("GET", Job, DoorProof.Session), new("GET", RestoreJob, DoorProof.Session)];
 
     public static string JobHref(long id) => "/api/backup/job/" + id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    public static void MapBackupDoors(this IEndpointRouteBuilder app) => app.MapGet(Job, async (HttpContext ctx, string id, JobRuns runs) =>
+    public static string RestoreHref(long id) => "/api/restore/job/" + id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    public static void MapBackupDoors(this IEndpointRouteBuilder app)
+    {
+        Map(app, Job, BackupDesk.JobKind);
+        Map(app, RestoreJob, RestoreRules.JobKind);
+    }
+
+    private static void Map(IEndpointRouteBuilder routes, string path, string kind) => routes.MapGet(path, async (HttpContext ctx, string id, JobRuns runs) =>
     {
         SecurityHeaders.Apply(ctx);
         ctx.Response.Headers.CacheControl = "no-store";
@@ -32,7 +43,7 @@ public static class BackupDoors
         if (caller is null) { await errors.WriteAsync(ctx, Error.Unauthorized()); return Results.Empty; }
         if (!scope.Allows(BasePermissions.Settings)) { await errors.WriteAsync(ctx, Error.Forbidden("forbidden", "Not allowed."), caller); return Results.Empty; }
         await scope.Sql.ReleaseAsync();
-        if (!long.TryParse(id, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var run) || await runs.FindAsync(run, ctx.RequestAborted) is not { Kind: BackupDesk.JobKind }) { await errors.WriteAsync(ctx, Error.NotFound(), caller); return Results.Empty; }
+        if (!long.TryParse(id, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var run) || await runs.FindAsync(run, ctx.RequestAborted) is not { } found || found.Kind != kind) { await errors.WriteAsync(ctx, Error.NotFound(), caller); return Results.Empty; }
         await runs.WriteAnswerAsync(ctx, run);
         return Results.Empty;
     }).ExcludeFromDescription();

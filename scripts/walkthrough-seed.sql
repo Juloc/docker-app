@@ -85,3 +85,32 @@ insert into schedule_runs (schedule_id, started_at, finished_at, result, by_hand
   ('00000000-0000-7000-8000-0000000000a4', pg_temp.run_at('daily', null, null, 1, 0, true), pg_temp.run_at('daily', null, null, 1, 0, true) + interval '1 second', 'not_running', false, null),
   ('00000000-0000-7000-8000-0000000000a4', pg_temp.run_at('daily', null, null, 1, 0, true, 1), pg_temp.run_at('daily', null, null, 1, 0, true, 1) + interval '1 second', 'not_running', false, null),
   ('00000000-0000-7000-8000-0000000000a6', pg_temp.run_at('monthly', null, 1, 5, 0, true), pg_temp.run_at('monthly', null, 1, 5, 0, true) + interval '14 seconds', 'ok', false, 3221225472);
+
+-- The restore pages (decision 203): two more kept stacks, three good sets with the list of their apps (what a run keeps for the page), and two restores of the job page (one running, one done with a way back).
+insert into stacks (id, name, kind, current_version) values
+  ('00000000-0000-7000-8000-0000000000f1', 'wiki', 'family', null),
+  ('00000000-0000-7000-8000-0000000000f2', 'paperless', 'family', null);
+insert into stack_versions (id, stack_id, version, compose, note, author_kind, author_id, created_at) values
+  ('00000000-0000-7000-8000-0000000000f3', '00000000-0000-7000-8000-0000000000f1', 1, E'services:\n  web:\n    image: registry.example.com/wiki/web:1.0\n', 'taken over', 'adopt', '', now() - interval '9 days'),
+  ('00000000-0000-7000-8000-0000000000f4', '00000000-0000-7000-8000-0000000000f2', 1, E'services:\n  web:\n    image: registry.example.com/paperless/web:1.0\n', 'taken over', 'adopt', '', now() - interval '9 days');
+update stacks set current_version = 1 where id in ('00000000-0000-7000-8000-0000000000f1', '00000000-0000-7000-8000-0000000000f2');
+insert into backup_runs (id, set_name, kind, started_at, finished_at, state, size_bytes, files, targets_ok, targets_bad, contents) values
+  ('00000000-0000-7000-8000-0000000000f5', 'set-20261222-030000-daily', 'daily', now() - interval '6 hours', now() - interval '6 hours' + interval '4 minutes', 'ok', 5153960755, 8, 1, 0,
+   '[{"k":"db_own","s":"demo","p":"db","z":314572800,"e":"postgres"},{"k":"volume","s":"demo","p":"demo_data","z":104857600},{"k":"db_own","s":"wiki","p":"db","z":52428800,"e":"postgres"},{"k":"volume","s":"wiki","p":"wiki_pages","z":209715200},{"k":"volume","s":"paperless","p":"paperless_media","z":1181116006},{"k":"db_own","s":"paperless","p":"db","z":104857600,"e":"postgres"},{"k":"db_own","s":"caddy","p":"db","z":1048576,"e":"postgres"},{"k":"volume","s":"gone","p":"gone_files","z":2097152}]'),
+  ('00000000-0000-7000-8000-0000000000f6', 'set-20261221-030000-daily', 'daily', now() - interval '30 hours', now() - interval '30 hours' + interval '4 minutes', 'ok', 5046586573, 8, 1, 0, null),
+  ('00000000-0000-7000-8000-0000000000f7', 'set-20261220-141200-manual', 'manual', now() - interval '2 days', now() - interval '2 days' + interval '4 minutes', 'ok', 4932501234, 8, 1, 0, null);
+insert into job_runs (id, kind, title, subject, steps, state, outcome, last_seq, created_at, finished_at) overriding system value values
+  (9001, 'machine-restore', 'Restore wiki from set-20261222-030000-daily', 'set-20261222-030000-daily wiki', '[{"key":"open","weight":1},{"key":"point","weight":3},{"key":"beside","weight":4},{"key":"swap","weight":4},{"key":"start","weight":3}]', 'running', null, 4, now() - interval '2 minutes', null),
+  (9002, 'machine-restore', 'Restore wiki from set-20261222-030000-daily', 'set-20261222-030000-daily wiki', '[{"key":"open","weight":1},{"key":"point","weight":3},{"key":"beside","weight":4},{"key":"swap","weight":4},{"key":"start","weight":3}]', 'ok', 'ok', 11, now() - interval '9 minutes', now() - interval '4 minutes');
+insert into job_run_events (job_id, seq, at, kind, step, step_state, outcome) values
+  (9001, 1, now() - interval '2 minutes', 'step', 'open', 'running', null), (9001, 2, now() - interval '110 seconds', 'step', 'open', 'done', null),
+  (9001, 3, now() - interval '100 seconds', 'step', 'point', 'running', null), (9001, 4, now() - interval '60 seconds', 'step', 'point', 'done', null),
+  (9002, 1, now() - interval '9 minutes', 'step', 'open', 'running', null), (9002, 2, now() - interval '9 minutes', 'step', 'open', 'done', null),
+  (9002, 3, now() - interval '8 minutes', 'step', 'point', 'running', null), (9002, 4, now() - interval '7 minutes', 'step', 'point', 'done', null),
+  (9002, 5, now() - interval '7 minutes', 'step', 'beside', 'running', null), (9002, 6, now() - interval '6 minutes', 'step', 'beside', 'done', null),
+  (9002, 7, now() - interval '6 minutes', 'step', 'swap', 'running', null), (9002, 8, now() - interval '5 minutes', 'step', 'swap', 'done', null),
+  (9002, 9, now() - interval '5 minutes', 'step', 'start', 'running', null), (9002, 10, now() - interval '4 minutes', 'step', 'start', 'done', null),
+  (9002, 11, now() - interval '4 minutes', 'end', null, null, 'ok');
+-- the point the finished restore 9002 kept (its way back), so its page shows "Back to the old state"
+insert into update_points (id, job, stack, version_before, version_after, created_at, expires_at) values
+  ('00000000-0000-7000-8000-0000000000f8', 'restore-9002-wiki', 'wiki', 1, 1, now() - interval '8 minutes', now() + interval '7 days');

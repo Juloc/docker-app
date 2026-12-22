@@ -80,6 +80,14 @@ Things to know about a set:
 - A dump that will not restore into a server of an older major version: restore it into the major version named in its header (`pg_restore --list <dump>` shows it, the line "Dumped from database version").
 - A stack that was stopped when the set was made is not in it (its volumes are listed under `skipped` in the manifest, reason `stack_stopped`): take its volumes from an older set or from the stack's own copies, or start it fresh.
 
+## Restoring one app on the running machine
+
+This is not the recovery of a lost machine (above: that needs the recovery key and a new machine). It puts one app, or every app that is not a core stack, back from a set while the machine runs (decision 203). On `/backup` each set has a "⋮": **Zurückspielen** (choose one app or the whole machine, then one question) and **Inhalt ansehen**. The AI has `read_backup_set` and `restore_from_backup` (Dangerous: the person approves each call).
+
+What happens, for each app: (1) the set is opened with the machine's own key (the recovery key is not asked) and every file of the app is looked for; (2) today's state of the app is kept as a point (the way back, kept 7 days like every point); (3) the app's files are decrypted into a private folder (`.machine-tmp` of the backup folder, mode 0600, removed at the end) and checked: SHA-256 against the manifest, each dump restored in a throw-away helper, each archive listed; the live data is not touched; (4) the app is stopped and its volumes and databases are replaced from those files; (5) it is started and waited for until its containers are good. If 4 or 5 fails, the point is put back and the app started again. The done page offers **Zurück zum alten Stand** in the menu of the page's pill: it puts the point back (one app, or every app of that restore, the last one first).
+
+What it does not do: it never touches the docker app, the shared database server, core or protected stacks (they are listed as "not put back here"), an app this machine does not keep or that does not run, and what had no Compose project. The roles of the shared server and the stored stacks are not restored (use the recovery above). A set that sits only on the NAS needs the NAS woken: a person's click does that by day; a tool call only between 03:00 and 05:00. A set made before decision 203 has no list of apps on the page; make a new backup, or use the tool, which opens the set itself. Remove the NAS as a target with "Entfernen" in its "⋮" (or `remove_nas_backup_target`): the row and the stored password go, the sets on the NAS stay.
+
 ## The NAS as a target (through the NAS app)
 
 1. Connect the docker app to the NAS app once: `/settings/connect`, "Connect to another app", the address of the NAS app, rights `nas.backup`, `nas.wake`, `nas.status`. The NAS app needs a rule for the app `docker` (the nightly job: 03:00 to 05:00 in the NAS's time zone, once in 20 hours) and a way to wake the NAS.
