@@ -29,15 +29,14 @@ internal static class ExceptionBodies
 
     public static IComponent List(ExceptionList list, bool canWrite)
     {
-        var head = new El(Tag.Div, new El(Tag.Span, new T("stack.tab_exceptions"))).Class("dk-dpanel-h");
-        if (list.Rows.Count == 0) return new El(Tag.Section, head, new El(Tag.Div, new QuietLine("check-circle", new T("exceptions.none"))).Class("dk-pad")).Class("panel");
+        if (list.Rows.Count == 0) return new Card("stack.tab_exceptions", new QuietLine("check-circle", new T("exceptions.none")));
         var rows = list.Rows.Select(r => (IComponent)new El(Tag.Li,
             new Icon("alert"),
-            new El(Tag.Div, new El(Tag.B, ExceptionBodies.Sentence(r.Grant)), new El(Tag.Div, ExceptionBodies.ImageLine(r.Grant)).Class("quiet"),
-                new El(Tag.Div, new Text(r.GrantedBy + " · "), new Moment(r.GrantedAt), (IComponent)(r.Note.Length > 0 ? new Text(" · " + r.Note) : new Text(""))).Class("quiet")).Class("t"),
+            new El(Tag.Div, new El(Tag.B, ExceptionBodies.Sentence(r.Grant)), new Muted(ExceptionBodies.ImageLine(r.Grant)),
+                new Muted(new Sequence().Add(new Text(r.GrantedBy + " · ")).Add(new Moment(r.GrantedAt)).Add(r.Note.Length > 0 ? new Text(" · " + r.Note) : new Text("")))).Class("t"),
             canWrite ? (IComponent)new LinkButton("/stacks/" + list.Stack + "/exceptions/" + r.Id.ToString("N") + "/remove", "exceptions.remove", ButtonKind.Quiet) { IconName = Ic.Trash } : new Text(""))
             .Class("exc-row")).ToArray();
-        return new El(Tag.Section, head, new El(Tag.Ul, rows).Class("mini-list").Class("ml-exc"), new El(Tag.P, new T("exceptions.hint")).Class("quiet").Class("dk-pad")).Class("panel");
+        return new Card("stack.tab_exceptions", new El(Tag.Ul, rows).Class("mini-list").Class("ml-exc"), new El(Tag.Div, new Muted("exceptions.hint")).Class("dk-pad")) { Flush = true };
     }
 }
 
@@ -79,13 +78,13 @@ public sealed class ExceptionNewPage(GrantException grant) : Page
         var fields = new List<IComponent> { new HiddenField("kind", need.Kind), new HiddenField("value", need.Value), new HiddenField("target", need.Target ?? ""), new HiddenField("image", need.Image ?? ""), new HiddenField("from", _from) };
         if (need.ReadOnly) fields.Add(new HiddenField("ro", "1"));
         fields.Add(new El(Tag.P, new El(Tag.B, ExceptionBodies.Sentence(need))));
-        fields.Add(new El(Tag.P, ExceptionBodies.ImageLine(need)).Class("quiet"));
-        fields.Add(new El(Tag.P, new T("exceptions.risk." + need.Kind)).Class("quiet"));
+        fields.Add(new Muted(ExceptionBodies.ImageLine(need)));
+        fields.Add(new Muted("exceptions.risk." + need.Kind));
         if (need.Kind == "bind_mount") fields.Add(new FormCheck("below", "exceptions.below", Form));
         fields.Add(new FormControl("note", "adopt.note", Form, maxLength: 500).Hint("exceptions.note_hint"));
-        page.Add(new El(Tag.Section,
-            new El(Tag.Div, new El(Tag.Span, new TWith("exceptions.for", "name", _name))).Class("dk-dpanel-h"),
-            new El(Tag.Div, new Form(ExceptionBodies.AskAddress(_name, need, _from), [.. fields]) { Id = "exception-new" }).Class("dk-pad")).Class("panel"));
+        page.Add(new Card(null,
+            new BlockTitle(new TWith("exceptions.for", "name", _name)),
+            new Form(ExceptionBodies.AskAddress(_name, need, _from), [.. fields]) { Id = "exception-new" }));
         page.Add(new ActionBar(null, null, new LinkButton(ExceptionBodies.BackAddress(_name, _from), "common.cancel", ButtonKind.Quiet) { IconName = "x" }, new Button("exceptions.allow", ButtonKind.Primary) { FormId = "exception-new", IconName = "check" }) { Pill = true });
     }
 }

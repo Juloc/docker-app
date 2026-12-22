@@ -37,6 +37,31 @@ public sealed class EventMessages(TextCatalog texts)
     public HubMessage DataBackFailed(string stack) =>
         Make("data_back_failed", texts, "data_back_failed", Plain(stack, 63), "/stacks/" + Path(stack), "data_back_failed:" + stack);
 
+    /// <summary>The message that an update which started by itself did not go through before a guard or a way back had anything to say.</summary>
+    public HubMessage UpdateNotDone(string stack) => Update(stack, "msg.update_failed.body_failed");
+
+    /// <summary>The message that an update of a stack ended bad: <paramref name="oldRuns"/> says whether the old version runs again. Only the stack's name, never a line of a log. One waiting message for each stack.</summary>
+    public HubMessage UpdateFailed(string stack, bool oldRuns) => Update(stack, oldRuns ? "msg.update_failed.body_back" : "msg.update_failed.body_stopped");
+
+    private HubMessage Update(string stack, string body)
+    {
+        var one = Plain(stack, 63);
+        return new(Cut("update_failed", Kind), Cut(Text(texts, "msg.update_failed.title", one), Title), Cut(Text(texts, body, one), Body), Audience,
+            Cut("/stacks/" + Path(stack), Href), Cut("update_failed:" + stack, Dedupe));
+    }
+
+    /// <summary>The message that the disk Docker lives on is nearly full: the share that is used and the room that is left.</summary>
+    public HubMessage DiskLow(long total, long free)
+    {
+        var format = texts.For(null).Format;
+        Span<char> b = stackalloc char[Base.Ui.Format.BufferSize];
+        var percent = new string(b[..Base.Ui.Format.Number(b, Math.Floor((total - free) * 100.0 / total), 0, format)]);
+        const double Gb = 1024 * 1024 * 1024;
+        var room = new string(b[..Base.Ui.Format.Number(b, free / Gb, 1, format)]) + " GB";
+        var body = Text(texts, "msg.disk_low.body", "").Replace("{percent}", percent, StringComparison.Ordinal).Replace("{free}", room, StringComparison.Ordinal);
+        return new(Cut("disk_low", Kind), Cut(Text(texts, "msg.disk_low.title", ""), Title), Cut(body, Body), Audience, "/volumes", "disk_low");
+    }
+
     /// <summary>The message that a restore from a machine backup failed after the stack was stopped and the old state could not be put back either (decision 203): the stack stays stopped, its point is kept.</summary>
     public HubMessage RestoreNotBack(string stack) =>
         Make("restore_not_back", texts, "restore_not_back", Plain(stack, 63), "/backup", "restore_not_back:" + stack);

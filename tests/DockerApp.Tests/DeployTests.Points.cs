@@ -110,6 +110,7 @@ public partial class DeployTests
         Assert.Contains(rig.Desk.Status(job).Value!.Log, l => l.Contains("\"stack\": \"stopped\""));
         Assert.Contains(rig.Desk.Status(job).Value!.Log, l => l.Contains("\"step\": \"db_restore\"") && l.Contains("\"reason\": \"boom\""));   // why it failed: the last line the program wrote to its errors
         Assert.Equal("1", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'data_back_failed'"));
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'update_failed'"));       // one message for one failure
     }
 
     [Fact]

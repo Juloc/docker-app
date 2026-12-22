@@ -11,72 +11,23 @@
  * A wide screen (1024 px and more) is dense like an admin app; a phone and a tablet keep the kit's own look. No dividing line anywhere: rows are told apart by a tint on every second row, panels by their own surface.
  * ============================================================================================ */
 
-.dk-kind { color: var(--text-2); }
-.mono { font-family: var(--font-mono); font-size: 12px; }
 .rm { color: var(--text-2); }
 
 /* the state is the base's StateTag (soft tag with its icon, never colour alone); nothing of its own here */
 .dk-up { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; color: var(--accent-ink); font-weight: 600; }
 .dk-up .icon { width: 14px; height: 14px; }
 
-/* the bar over a table: the search and the chips in one row */
-.dk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: 8px 14px; }
-.dk-search { flex: 0 1 260px; min-width: 160px; }
-.dk-search .input { min-height: 32px; width: 100%; }
-.dk-bar .chips { margin: 0; }
-
 /* two columns on a wide screen (main and side), one on a phone */
 .dk-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
 .dk-grid > .stack { min-width: 0; gap: var(--s3); }
-/* the head of a stack's page: its facts and what needs a look, side by side on a wide screen and of one height; the facts alone are no wider than a column */
-.dk-head-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: stretch; }
-.dk-head-row > * { min-width: 0; }
-@media (min-width: 900px) { .dk-head-row:not(.solo) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } .dk-head-row.solo { grid-template-columns: minmax(0, 560px); } }
-.dk-sum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 @media (min-width: 900px) { .dk-grid { grid-template-columns: minmax(0, 1fr) 320px; } }
 
 /* a phone */
 @media (max-width: 599px) {
-  /* the bar over a list: the search over the whole width; the chips wrap (a strip that scrolls hides its end) */
-  .dk-search { flex: 1 1 100%; }
-  /* the head of a panel may take two lines: its hint goes under the title, whole */
-  .dk-dpanel-h { flex-wrap: wrap; }
-  .dk-dpanel-h .rm { flex: 1 1 100%; order: 3; font-weight: 400; }
   /* a detail with a side (the take-over): the side with its button comes first, the long file after it */
   .dk-grid > .dk-first { order: -1; }
   .dk-first > .dk-decide { order: -1; }
 }
-.dk-bar .chips.swipe { flex-wrap: wrap; overflow: visible; padding: 0; margin: 0; -webkit-mask-image: none; mask-image: none; }
-
-/* a slim banner over the dashboard: one line with its button */
-.dash .notice.slim { padding: 4px 10px; min-height: 0; gap: 8px; align-items: center; }
-.dash .notice.slim .notice-text { flex: 1 1 auto; }
-.dash .notice.slim .btn { min-height: 22px; }
-
-/* the dashboard */
-.dash { display: flex; flex-direction: column; gap: var(--s3); }
-.dk-strip { display: flex; flex-wrap: wrap; gap: 2px; }
-.dk-strip > div { flex: 1 1 auto; display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; min-width: 0; border-radius: 4px; background: var(--glass); }
-.dk-strip .k { font-size: 11px; color: var(--text-2); white-space: nowrap; }
-.dk-strip .v { font: 600 13px/1.25 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dk-strip .v.d { color: var(--danger); }
-.dk-strip .v .u { font-weight: 400; color: var(--text-2); font-size: 11px; }
-.dash-low { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
-@media (max-width: 599px) {
-  .dk-strip > div.dk-d { display: none; }
-  .dk-strip > div { flex: 1 1 40%; }
-  .dash-low { grid-template-columns: 1fr 1fr; gap: var(--s2); }
-  .dk-chart .dk-mm:last-child { display: none; }
-  .dk-chart .dk-mm { flex-wrap: wrap; gap: 0 8px; }
-  .dk-chart .big .now { font-size: 14px; }
-  .dk-sp { height: 28px; }
-  .dash .table-panel .dk-dpanel-h { padding-inline: var(--s3); }
-}
-.dk-dpanel-h { display: flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: 12px; font-weight: 700; }
-.dk-dpanel-h .grow { flex: 1; }
-.dk-dpanel-h a { font-weight: 400; color: var(--text-2); text-decoration: none; }
-.dk-dpanel-h a:hover { color: var(--text); text-decoration: underline; }
-.panel > .quiet { padding: 0 14px 12px; }
 
 /* what needs a look: a list of small rows, every second tinted */
 .mini-list { list-style: none; margin: 0; padding: 0; }
@@ -87,47 +38,10 @@
 .mini-list .icon { width: 14px; height: 14px; color: var(--text-2); }
 .mini-list .d .icon { color: var(--danger); }
 .mini-list .w .icon { color: var(--warn); }
-.ml-need li { grid-template-columns: 14px minmax(0, 1fr) auto; }
-.ml-need .t { display: flex; flex-direction: column; min-width: 0; }
-.ml-need .t span { color: var(--text-2); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* the load of the last day: thin bars (a class sN is N twentieths of the height, a page may not write a style), the lowest, the average, the highest */
-.dk-chart { padding: 8px 12px; }
-.dk-chart .big { display: flex; align-items: baseline; justify-content: space-between; }
-.dk-chart .big b { font: 700 12px/1.3 var(--font); }
-.dk-chart .big .now { font: 600 16px/1.2 var(--font); font-variant-numeric: tabular-nums; }
-.dk-sp { display: flex; align-items: flex-end; gap: 1px; height: 44px; margin: 6px 0; }
-.dk-sp i { flex: 1 1 0; background: var(--accent); opacity: 0.8; border-radius: 1px 1px 0 0; }
-.dk-mm { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.dk-mm b { color: var(--text); font-weight: 600; }
-.dk-chart .big .now:empty::before { content: "\2013"; color: var(--text-2); }
-.dk-sp .s0 { height: 0; } .dk-sp .s1 { height: 5%; } .dk-sp .s2 { height: 10%; } .dk-sp .s3 { height: 15%; } .dk-sp .s4 { height: 20%; } .dk-sp .s5 { height: 25%; }
-.dk-sp .s6 { height: 30%; } .dk-sp .s7 { height: 35%; } .dk-sp .s8 { height: 40%; } .dk-sp .s9 { height: 45%; } .dk-sp .s10 { height: 50%; } .dk-sp .s11 { height: 55%; }
-.dk-sp .s12 { height: 60%; } .dk-sp .s13 { height: 65%; } .dk-sp .s14 { height: 70%; } .dk-sp .s15 { height: 75%; } .dk-sp .s16 { height: 80%; } .dk-sp .s17 { height: 85%; }
-.dk-sp .s18 { height: 90%; } .dk-sp .s19 { height: 95%; } .dk-sp .s20 { height: 100%; }
-
-/* the last lines of a log: time, level, text; a small box in a stack's page and a tall box of a fixed height in a container's page (so nothing moves when it fills) */
-.dk-log { font: 12px/1.55 var(--font-mono); max-height: 280px; overflow: auto; padding: 4px 0 8px; }
-.dk-log.tall { max-height: none; height: clamp(320px, calc(100vh - 230px), 720px); }
-.dk-ll { display: grid; grid-template-columns: 64px 50px minmax(0, 1fr); gap: 8px; padding: 0 14px; }
-.dk-ll:hover { background: var(--surface-2); }
-.dk-lt, .dk-lv { color: var(--text-2); }
-.dk-lm { overflow-wrap: anywhere; }
-.dk-ll.w .dk-lv, .dk-ll.w .dk-lm { color: var(--warn); }
-.dk-ll.e { background: var(--danger-soft); }
-.dk-ll.e .dk-lv, .dk-ll.e .dk-lm { color: var(--danger); }
-.dk-log > .quiet { margin: 0; padding: 8px 14px; }
-@media (max-width: 599px) { .dk-ll { grid-template-columns: 64px minmax(0, 1fr); gap: 6px; } .dk-lv { display: none; } .dk-log.tall { height: 420px; } }
 .table-panel > .muted { margin: 0; padding: 6px 14px 8px; font-size: var(--text-xs); }
-.panel > .field-hint { padding: 0 14px 10px; margin: 0; }
 .dk-grid .card > .kv { margin: 0; }
 .dk-grid .card > .meter-row { margin-top: 6px; }
-.dk-kvs { display: flex; flex-direction: column; padding: 0 8px 8px; }
-/* in a card the rows reach out by their own padding, so the text stands on the card's edge as its title does (UI-05) */
-.card > .dk-kvs { margin-inline: calc(var(--s2) * -1); padding: 0; }
-.dk-kvs > .kv { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; padding: 3px 8px; border-radius: 3px; font-size: var(--text-s); }
-.dk-kvs > .kv:nth-child(even) { background: color-mix(in oklab, var(--text) 6%, transparent); }
-.dk-kvs > .kv .k { color: var(--text-2); }
 
 /* the buttons of a row that are links (restart, stop) look like the small icon buttons next to them */
 
@@ -136,22 +50,15 @@
 .dk-lines { margin: 0; padding: 0; list-style: none; counter-reset: ln; font-size: 12px; line-height: 1.6; }
 .dk-lines > li { counter-increment: ln; display: grid; grid-template-columns: 4ch minmax(0, 1fr); gap: 14px; min-height: 1.6em; padding: 0 var(--s3); white-space: pre; }
 .dk-lines > li::before { content: counter(ln); text-align: right; color: var(--text-3); user-select: none; }
-.panel > .dk-code-ro { margin: 0 8px 8px; }
 .dk-pad { padding: 0 14px 12px; display: flex; flex-direction: column; gap: var(--s3); }
 .dk-pad > form .form-actions { justify-content: flex-start; }
 .ml-find li { grid-template-columns: 14px minmax(0, 1fr); min-height: 34px; align-items: start; padding-block: 8px; }
 .ml-find .t { white-space: normal; }
-.dk-bad { color: var(--danger); }
-.panel > .dk-bad, .panel > .quiet { display: flex; gap: 6px; align-items: flex-start; }
 
 /* ---- a wide screen: dense like an admin app (small type, flat panels) ---- */
 @media (min-width: 1024px) {
   .shell .dk-grid { grid-template-columns: minmax(0, 1fr) 320px; gap: 8px; }
   .shell .dk-grid > .stack { gap: 8px; }
-  .shell .dk-bar { padding: 6px 10px; gap: 6px 8px; min-height: 40px; font-size: 12px; }
-  .shell .dk-search { flex: 0 1 220px; }
-  .shell :is(.dash-two, .dash-three) { gap: 8px; }
-  .shell .dk-log { font-size: 12px; }
 }
 
 /* the history (slice 3a): who did it, with the icon of the kind of doer; a time that says what it is on a phone */
@@ -179,7 +86,6 @@
 .dk-dl.gap { color: var(--text-3); grid-template-columns: minmax(0, 1fr); font-style: italic; }
 .dk-edit .textarea { font-family: var(--font-mono); font-size: 12px; line-height: 1.6; min-height: 5.5em; white-space: pre; overflow-x: auto; }
 .dk-edit.dk-text .textarea { min-height: 28rem; }
-.dk-svc + .dk-svc { margin-top: var(--s3); }
 
 /* the schedules: the name with a line of what it does under it */
 .sch-sub { display: block; margin-top: 2px; font-size: var(--text-s); line-height: 1.35; color: var(--text-2); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -373,41 +279,11 @@
 @container t-table (max-width: 639px) { .t-explorer[data-key="containers-list"] .t-acts > :not(.cl-sheet) { display: none; } }
 .t-explorer[data-key="containers-list"] .t-acts > .cl-sheet { display: inline-flex; }
 
-/* the first page (owner's decision 7): the counters (five boxes: the base's strip holds four), the two lists side by side and the three panels of space and users; each stacks on a phone */
-.trio.n5 { grid-template-columns: repeat(5, 1fr); }
-@media (max-width: 599px) { .trio.n5 { grid-template-columns: repeat(3, 1fr); gap: 12px 8px; } }
-.brief-counts { padding: 10px 16px; }
-.brief-counts .trio { margin: 0; }
-.brief-counts .trio b.danger { color: var(--danger); }
-.brief-counts .trio b.warn { color: var(--warn); }
-.dash-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); align-items: start; }
-.dash-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); align-items: start; }
-@media (max-width: 899px) { .dash-two, .dash-three { grid-template-columns: minmax(0, 1fr); } }
-.brief-h { margin: var(--s2) 0 calc(var(--s2) * -1); font-size: 13px; font-weight: 700; }
-.ml-brief li { grid-template-columns: 14px minmax(0, 1fr) auto; min-height: 44px; }
-.ml-brief .t { display: flex; flex-direction: column; min-width: 0; }
-.ml-brief .t .who { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ml-brief .t span { color: var(--text-2); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ml-brief .btn { white-space: nowrap; }
-.brief-more { padding-top: 8px; }
-.brief-meters { display: flex; flex-direction: column; gap: var(--s2); padding: 4px 14px 14px; }
-.ml-top li, .ml-recent li { grid-template-columns: minmax(0, 1fr) auto; min-height: 32px; }
-.ml-top b, .ml-recent .when { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text-2); white-space: nowrap; }
-.ml-recent .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dash > .table-foot-row { font-size: 12px; color: var(--text-2); }   /* the engine's line under the strip of the first page is a small note, not text of the page */
-
 /* the notice "list changed" (the base's live table changes values only, decision 446): fixed, hidden until the script shows it, and takes no room in the page */
 .live-changed { position: fixed; z-index: 55; left: 0; right: 0; bottom: calc(var(--pill-h) + var(--s3) * 2 + env(safe-area-inset-bottom)); margin: 0 auto; width: fit-content; max-width: calc(100% - 2 * var(--s3)); padding: var(--s2) var(--s4); background: var(--text); border-radius: var(--r-m); box-shadow: var(--shadow-2); font-size: var(--text-s); visibility: hidden; }
 .live-changed.on { visibility: visible; }
 .live-changed a { color: var(--bg); font-weight: 600; }
 
-/* The logs page (decision 86): the chooser and the links of the container above the live log; on a phone they wrap and the log takes the whole width */
-.dk-logs-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); margin-bottom: var(--s3); }
-.dk-logs-pick { display: flex; flex: 1 1 24rem; flex-direction: column; gap: var(--s2); min-width: 0; }
-.dk-logs-set { border: 0; margin: 0; padding: 0; min-width: 0; }
-.dk-logs-checks { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); max-height: 9rem; overflow: auto; }
-.dk-logs-go { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
-.dk-logs-links { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .stk .c-name a { color: inherit; text-decoration: none; }
 .stk .c-name a:hover { text-decoration: underline; }
 

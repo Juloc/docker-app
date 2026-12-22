@@ -13,7 +13,6 @@ class	src/DockerApp/Components/DiffBox.cs	dk-dn
 class	src/DockerApp/Components/DiffBox.cs	dk-dt
 class	src/DockerApp/Components/DiffBox.cs	dk-dt
 class	src/DockerApp/Components/DiffBox.cs	mono
-class	src/DockerApp/Components/EngineLine.cs	muted
 class	src/DockerApp/Components/ExplorerParts.cs	facts
 class	src/DockerApp/Components/ExplorerParts.cs	table-bar-head
 class	src/DockerApp/Components/ExplorerParts.cs	table-foot-row
@@ -23,12 +22,7 @@ class	src/DockerApp/Pages/Actions/ActionPage.cs	page-title
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	(expression)
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	(expression)
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	a
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-bad
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-decide
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-dpanel-h
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-first
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-grid
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	dk-pad
@@ -38,18 +32,6 @@ class	src/DockerApp/Pages/Adopt/AdoptPages.cs	mini-list
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	mini-list
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	ml-find
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	ml-find
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	mono
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	mono
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	mono
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	panel
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	panel
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	panel
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	panel
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	quiet
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	quiet
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	quiet
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	quiet
-class	src/DockerApp/Pages/Adopt/AdoptPages.cs	quiet
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	t
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	t
 class	src/DockerApp/Pages/Adopt/AdoptPages.cs	t
@@ -73,7 +55,6 @@ class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	card-head
 class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	dk-grid
 class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	g
 class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	list
-class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	muted
 class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	notice
 class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	notice-text
 class	src/DockerApp/Pages/Cleanup/CleanupPages.cs	pad
@@ -86,134 +67,34 @@ class	src/DockerApp/Pages/Copies/CopyPages.cs	check
 class	src/DockerApp/Pages/Copies/CopyPages.cs	dk-copy
 class	src/DockerApp/Pages/Copies/CopyPages.cs	field-hint
 class	src/DockerApp/Pages/Copies/CopyPages.cs	switch-text
-class	src/DockerApp/Pages/Databases/DatabasePages.cs	mono
-class	src/DockerApp/Pages/Databases/DatabasePages.cs	mono
-class	src/DockerApp/Pages/Databases/DatabasePages.cs	muted
-class	src/DockerApp/Pages/Databases/DatabasePages.cs	muted
-class	src/DockerApp/Pages/Databases/DatabasePages.cs	muted
-class	src/DockerApp/Pages/Databases/DatabasePages.cs	muted
 class	src/DockerApp/Pages/Databases/DatabasePages.cs	table-foot-row
-class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	dk-pad
-class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	dk-pad
 class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	dk-pad
 class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	exc-row
 class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	mini-list
 class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	ml-exc
-class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	panel
-class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	panel
-class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	panel
-class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	quiet
-class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	quiet
-class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	quiet
-class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	quiet
-class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	quiet
 class	src/DockerApp/Pages/Exceptions/ExceptionPages.cs	t
-class	src/DockerApp/Pages/History/HistoryBodies.cs	mono
-class	src/DockerApp/Pages/History/HistoryBodies.cs	mono
 class	src/DockerApp/Pages/Install/CaddySettingsPage.cs	form-actions
-class	src/DockerApp/Pages/Install/ForeignPages.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Install/ForeignPages.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Install/ForeignPages.cs	dk-dpanel-h
 class	src/DockerApp/Pages/Install/ForeignPages.cs	dk-edit
-class	src/DockerApp/Pages/Install/ForeignPages.cs	dk-pad
-class	src/DockerApp/Pages/Install/ForeignPages.cs	dk-pad
-class	src/DockerApp/Pages/Install/ForeignPages.cs	dk-pad
 class	src/DockerApp/Pages/Install/ForeignPages.cs	dk-text
 class	src/DockerApp/Pages/Install/ForeignPages.cs	foreign-ai
 class	src/DockerApp/Pages/Install/ForeignPages.cs	mini-list
-class	src/DockerApp/Pages/Install/ForeignPages.cs	mono
-class	src/DockerApp/Pages/Install/ForeignPages.cs	panel
-class	src/DockerApp/Pages/Install/ForeignPages.cs	panel
-class	src/DockerApp/Pages/Install/ForeignPages.cs	panel
-class	src/DockerApp/Pages/Install/ForeignPages.cs	quiet
-class	src/DockerApp/Pages/Install/InstallBodies.cs	mono
 class	src/DockerApp/Pages/Install/InstallBodies.cs	page-sub
 class	src/DockerApp/Pages/Install/InstallBodies.cs	page-title
-class	src/DockerApp/Pages/Install/InstallBodies.cs	quiet
 class	src/DockerApp/Pages/Install/InstallBodies.cs	stk-tag
 class	src/DockerApp/Pages/Install/InstallBodies.cs	tg-core
-class	src/DockerApp/Pages/Install/InstallPages.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Install/InstallPages.cs	dk-dpanel-h
 class	src/DockerApp/Pages/Install/InstallPages.cs	dk-grid
-class	src/DockerApp/Pages/Install/InstallPages.cs	dk-pad
-class	src/DockerApp/Pages/Install/InstallPages.cs	dk-pad
 class	src/DockerApp/Pages/Install/InstallPages.cs	mini-list
 class	src/DockerApp/Pages/Install/InstallPages.cs	mini-list
 class	src/DockerApp/Pages/Install/InstallPages.cs	mini-list
-class	src/DockerApp/Pages/Install/InstallPages.cs	mono
-class	src/DockerApp/Pages/Install/InstallPages.cs	mono
-class	src/DockerApp/Pages/Install/InstallPages.cs	mono
-class	src/DockerApp/Pages/Install/InstallPages.cs	panel
-class	src/DockerApp/Pages/Install/InstallPages.cs	panel
-class	src/DockerApp/Pages/Install/InstallPages.cs	quiet
-class	src/DockerApp/Pages/Install/InstallPages.cs	quiet
-class	src/DockerApp/Pages/Install/InstallPages.cs	quiet
-class	src/DockerApp/Pages/Install/InstallPages.cs	quiet
-class	src/DockerApp/Pages/Install/InstallPages.cs	quiet
-class	src/DockerApp/Pages/Install/SourcePages.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Install/SourcePages.cs	dk-pad
 class	src/DockerApp/Pages/Install/SourcePages.cs	form-actions
 class	src/DockerApp/Pages/Install/SourcePages.cs	form-actions
-class	src/DockerApp/Pages/Install/SourcePages.cs	panel
 class	src/DockerApp/Pages/Install/TakeOverPage.cs	mini-list
 class	src/DockerApp/Pages/Install/TakeOverPage.cs	mini-list
 class	src/DockerApp/Pages/Install/TakeOverPage.cs	mini-list
-class	src/DockerApp/Pages/Install/TakeOverPage.cs	mono
-class	src/DockerApp/Pages/Install/TakeOverPage.cs	mono
-class	src/DockerApp/Pages/Install/TakeOverPage.cs	quiet
-class	src/DockerApp/Pages/Install/TakeOverPage.cs	quiet
-class	src/DockerApp/Pages/Install/TakeOverPage.cs	quiet
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	(expression)
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	card
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	card
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	dk-kvs
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	dk-kvs
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	dk-ll
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	dk-lm
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	dk-log
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	dk-lt
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	dk-lv
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	field-hint
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	mono
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	mono
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	mono
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	mono
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	muted
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	muted
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	pad
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	pad
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	panel
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	quiet
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	quiet
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	quiet
-class	src/DockerApp/Pages/Machine/ContainerBodies.cs	tall
 class	src/DockerApp/Pages/Machine/ContainerPage.cs	dk-first
 class	src/DockerApp/Pages/Machine/ContainerPage.cs	dk-grid
 class	src/DockerApp/Pages/Machine/ContainersTable.cs	cl-img
 class	src/DockerApp/Pages/Machine/ContainersTable.cs	cl-more
-class	src/DockerApp/Pages/Machine/ListPages.cs	muted
-class	src/DockerApp/Pages/Machine/ListPanels.cs	mono
-class	src/DockerApp/Pages/Machine/LogsPage.cs	btn
-class	src/DockerApp/Pages/Machine/LogsPage.cs	check
-class	src/DockerApp/Pages/Machine/LogsPage.cs	dk-logs-check
-class	src/DockerApp/Pages/Machine/LogsPage.cs	dk-logs-checks
-class	src/DockerApp/Pages/Machine/LogsPage.cs	dk-logs-go
-class	src/DockerApp/Pages/Machine/LogsPage.cs	dk-logs-head
-class	src/DockerApp/Pages/Machine/LogsPage.cs	dk-logs-links
-class	src/DockerApp/Pages/Machine/LogsPage.cs	dk-logs-pick
-class	src/DockerApp/Pages/Machine/LogsPage.cs	dk-logs-set
-class	src/DockerApp/Pages/Machine/LogsPage.cs	panel
-class	src/DockerApp/Pages/Machine/LogsPage.cs	panel
-class	src/DockerApp/Pages/Machine/LogsPage.cs	primary
-class	src/DockerApp/Pages/Machine/LogsPage.cs	sm
-class	src/DockerApp/Pages/Machine/LogsPage.cs	sr-only
-class	src/DockerApp/Pages/Machine/LogsPage.cs	table-panel
-class	src/DockerApp/Pages/Machine/LogsPage.cs	table-panel
-class	src/DockerApp/Pages/Machine/StackPage.cs	quiet
-class	src/DockerApp/Pages/Machine/StackPage.cs	quiet
 class	src/DockerApp/Pages/Machine/StackPage.cs	table-bar-head
 class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
 class	src/DockerApp/Pages/Machine/StacksList.cs	(expression)
@@ -334,7 +215,6 @@ class	src/DockerApp/Pages/Machine/StacksList.cs	stk-up
 class	src/DockerApp/Pages/Machine/StacksList.cs	stopped
 class	src/DockerApp/Pages/Machine/StacksPage.cs	(expression)
 class	src/DockerApp/Pages/Machine/StacksPage.cs	(expression)
-class	src/DockerApp/Pages/Machine/StacksPage.cs	muted
 class	src/DockerApp/Pages/Machine/StacksPage.cs	on
 class	src/DockerApp/Pages/Machine/StacksPage.cs	on
 class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-chip
@@ -348,17 +228,8 @@ class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-strip
 class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-top
 class	src/DockerApp/Pages/Machine/StacksPage.cs	vs
 class	src/DockerApp/Pages/Machine/StacksPage.cs	warn
-class	src/DockerApp/Pages/Machine/StoreBodies.cs	mono
-class	src/DockerApp/Pages/Machine/StoreBodies.cs	mono
-class	src/DockerApp/Pages/Machine/StoreBodies.cs	muted
 class	src/DockerApp/Pages/Machine/StoreBodies.cs	rm
 class	src/DockerApp/Pages/Networks/NetworkPages.cs	cl-more
-class	src/DockerApp/Pages/Networks/NetworkPages.cs	mono
-class	src/DockerApp/Pages/Networks/NetworkPages.cs	mono
-class	src/DockerApp/Pages/Networks/NetworkPages.cs	mono
-class	src/DockerApp/Pages/Networks/NetworkPages.cs	muted
-class	src/DockerApp/Pages/Networks/NetworkPages.cs	muted
-class	src/DockerApp/Pages/Schedules/SchedulePages.cs	muted
 class	src/DockerApp/Pages/Schedules/SchedulePages.cs	sch-sub
 class	src/DockerApp/Pages/Schedules/SchedulePages.cs	sch-sub
 class	src/DockerApp/Pages/Schedules/SchedulePages.cs	sch-why
@@ -369,10 +240,6 @@ class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	card
 class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	dk-note
 class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	field-hint
 class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	field-hint
-class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	mono
-class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	mono
-class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	mono
-class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	muted
 class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	pad
 class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	pad
 class	src/DockerApp/Pages/Updates/UpdatesBodies.cs	page-sub
@@ -384,28 +251,11 @@ class	src/DockerApp/Pages/Updates/UpdatesPage.cs	notice
 class	src/DockerApp/Pages/Updates/UpdatesPage.cs	notice-text
 class	src/DockerApp/Pages/Updates/UpdatesPage.cs	slim
 class	src/DockerApp/Pages/Updates/UpdatesPage.cs	upd-busy
-class	src/DockerApp/Pages/Versions/EditPages.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Versions/EditPages.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Versions/EditPages.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Versions/EditPages.cs	dk-dpanel-h
 class	src/DockerApp/Pages/Versions/EditPages.cs	dk-edit
 class	src/DockerApp/Pages/Versions/EditPages.cs	dk-edit
 class	src/DockerApp/Pages/Versions/EditPages.cs	dk-grid
-class	src/DockerApp/Pages/Versions/EditPages.cs	dk-pad
-class	src/DockerApp/Pages/Versions/EditPages.cs	dk-pad
-class	src/DockerApp/Pages/Versions/EditPages.cs	dk-pad
-class	src/DockerApp/Pages/Versions/EditPages.cs	dk-pad
-class	src/DockerApp/Pages/Versions/EditPages.cs	dk-svc
 class	src/DockerApp/Pages/Versions/EditPages.cs	dk-text
 class	src/DockerApp/Pages/Versions/EditPages.cs	field-hint
-class	src/DockerApp/Pages/Versions/EditPages.cs	panel
-class	src/DockerApp/Pages/Versions/EditPages.cs	panel
-class	src/DockerApp/Pages/Versions/EditPages.cs	panel
-class	src/DockerApp/Pages/Versions/EditPages.cs	panel
-class	src/DockerApp/Pages/Versions/EditPages.cs	table-panel
-class	src/DockerApp/Pages/Versions/EnvPages.cs	mono
-class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-dpanel-h
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-pad
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-who
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-who
@@ -415,62 +265,17 @@ class	src/DockerApp/Pages/Versions/VersionBodies.cs	dk-who
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	mini-list
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	mini-list
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	ml-find
-class	src/DockerApp/Pages/Versions/VersionBodies.cs	mono
-class	src/DockerApp/Pages/Versions/VersionBodies.cs	mono
-class	src/DockerApp/Pages/Versions/VersionBodies.cs	panel
-class	src/DockerApp/Pages/Versions/VersionBodies.cs	panel
-class	src/DockerApp/Pages/Versions/VersionBodies.cs	quiet
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	rm
 class	src/DockerApp/Pages/Versions/VersionBodies.cs	table-bar-head
-class	src/DockerApp/Pages/Versions/VersionPages.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Versions/VersionPages.cs	dk-dpanel-h
-class	src/DockerApp/Pages/Versions/VersionPages.cs	dk-dpanel-h
 class	src/DockerApp/Pages/Versions/VersionPages.cs	dk-grid
-class	src/DockerApp/Pages/Versions/VersionPages.cs	dk-pad
-class	src/DockerApp/Pages/Versions/VersionPages.cs	dk-pad
-class	src/DockerApp/Pages/Versions/VersionPages.cs	panel
-class	src/DockerApp/Pages/Versions/VersionPages.cs	panel
-class	src/DockerApp/Pages/Versions/VersionPages.cs	panel
-class	src/DockerApp/Pages/Versions/VersionPages.cs	table-panel
 css	src/DockerApp/Assets/app.css	.ab
 css	src/DockerApp/Assets/app.css	.ab .icon
 css	src/DockerApp/Assets/app.css	.ab.gap
 css	src/DockerApp/Assets/app.css	.ab.gap:hover
 css	src/DockerApp/Assets/app.css	.ab.off
 css	src/DockerApp/Assets/app.css	.ab:hover
-css	src/DockerApp/Assets/app.css	.brief-counts
-css	src/DockerApp/Assets/app.css	.brief-counts .trio
-css	src/DockerApp/Assets/app.css	.brief-counts .trio b.danger
-css	src/DockerApp/Assets/app.css	.brief-counts .trio b.warn
-css	src/DockerApp/Assets/app.css	.brief-h
-css	src/DockerApp/Assets/app.css	.brief-meters
-css	src/DockerApp/Assets/app.css	.brief-more
-css	src/DockerApp/Assets/app.css	.card > .dk-kvs
 css	src/DockerApp/Assets/app.css	.check.dk-copy
 css	src/DockerApp/Assets/app.css	.check.dk-copy .field-hint
-css	src/DockerApp/Assets/app.css	.dash
-css	src/DockerApp/Assets/app.css	.dash .notice.slim
-css	src/DockerApp/Assets/app.css	.dash .notice.slim .btn
-css	src/DockerApp/Assets/app.css	.dash .notice.slim .notice-text
-css	src/DockerApp/Assets/app.css	.dash .table-panel .dk-dpanel-h
-css	src/DockerApp/Assets/app.css	.dash > .table-foot-row
-css	src/DockerApp/Assets/app.css	.dash-low
-css	src/DockerApp/Assets/app.css	.dash-low
-css	src/DockerApp/Assets/app.css	.dash-three
-css	src/DockerApp/Assets/app.css	.dash-two
-css	src/DockerApp/Assets/app.css	.dash-two, .dash-three
-css	src/DockerApp/Assets/app.css	.dk-bad
-css	src/DockerApp/Assets/app.css	.dk-bar
-css	src/DockerApp/Assets/app.css	.dk-bar .chips
-css	src/DockerApp/Assets/app.css	.dk-bar .chips.swipe
-css	src/DockerApp/Assets/app.css	.dk-chart
-css	src/DockerApp/Assets/app.css	.dk-chart .big
-css	src/DockerApp/Assets/app.css	.dk-chart .big .now
-css	src/DockerApp/Assets/app.css	.dk-chart .big .now
-css	src/DockerApp/Assets/app.css	.dk-chart .big .now:empty::before
-css	src/DockerApp/Assets/app.css	.dk-chart .big b
-css	src/DockerApp/Assets/app.css	.dk-chart .dk-mm
-css	src/DockerApp/Assets/app.css	.dk-chart .dk-mm:last-child
 css	src/DockerApp/Assets/app.css	.dk-code-ro
 css	src/DockerApp/Assets/app.css	.dk-diff
 css	src/DockerApp/Assets/app.css	.dk-dl
@@ -481,12 +286,6 @@ css	src/DockerApp/Assets/app.css	.dk-dl.del .dk-dm
 css	src/DockerApp/Assets/app.css	.dk-dl.gap
 css	src/DockerApp/Assets/app.css	.dk-dm
 css	src/DockerApp/Assets/app.css	.dk-dn
-css	src/DockerApp/Assets/app.css	.dk-dpanel-h
-css	src/DockerApp/Assets/app.css	.dk-dpanel-h
-css	src/DockerApp/Assets/app.css	.dk-dpanel-h .grow
-css	src/DockerApp/Assets/app.css	.dk-dpanel-h .rm
-css	src/DockerApp/Assets/app.css	.dk-dpanel-h a
-css	src/DockerApp/Assets/app.css	.dk-dpanel-h a:hover
 css	src/DockerApp/Assets/app.css	.dk-edit .textarea
 css	src/DockerApp/Assets/app.css	.dk-edit.dk-text .textarea
 css	src/DockerApp/Assets/app.css	.dk-first > .dk-decide
@@ -496,78 +295,11 @@ css	src/DockerApp/Assets/app.css	.dk-grid .card > .kv
 css	src/DockerApp/Assets/app.css	.dk-grid .card > .meter-row
 css	src/DockerApp/Assets/app.css	.dk-grid > .dk-first
 css	src/DockerApp/Assets/app.css	.dk-grid > .stack
-css	src/DockerApp/Assets/app.css	.dk-head-row
-css	src/DockerApp/Assets/app.css	.dk-head-row > *
-css	src/DockerApp/Assets/app.css	.dk-head-row.solo
-css	src/DockerApp/Assets/app.css	.dk-head-row:not(.solo)
-css	src/DockerApp/Assets/app.css	.dk-kind
-css	src/DockerApp/Assets/app.css	.dk-kvs
-css	src/DockerApp/Assets/app.css	.dk-kvs > .kv
-css	src/DockerApp/Assets/app.css	.dk-kvs > .kv .k
-css	src/DockerApp/Assets/app.css	.dk-kvs > .kv:nth-child(even)
 css	src/DockerApp/Assets/app.css	.dk-lines
 css	src/DockerApp/Assets/app.css	.dk-lines > li
 css	src/DockerApp/Assets/app.css	.dk-lines > li::before
-css	src/DockerApp/Assets/app.css	.dk-ll
-css	src/DockerApp/Assets/app.css	.dk-ll
-css	src/DockerApp/Assets/app.css	.dk-ll.e
-css	src/DockerApp/Assets/app.css	.dk-ll.e .dk-lv, .dk-ll.e .dk-lm
-css	src/DockerApp/Assets/app.css	.dk-ll.w .dk-lv, .dk-ll.w .dk-lm
-css	src/DockerApp/Assets/app.css	.dk-ll:hover
-css	src/DockerApp/Assets/app.css	.dk-lm
-css	src/DockerApp/Assets/app.css	.dk-log
-css	src/DockerApp/Assets/app.css	.dk-log > .quiet
-css	src/DockerApp/Assets/app.css	.dk-log.tall
-css	src/DockerApp/Assets/app.css	.dk-log.tall
-css	src/DockerApp/Assets/app.css	.dk-logs-checks
-css	src/DockerApp/Assets/app.css	.dk-logs-go
-css	src/DockerApp/Assets/app.css	.dk-logs-head
-css	src/DockerApp/Assets/app.css	.dk-logs-links
-css	src/DockerApp/Assets/app.css	.dk-logs-pick
-css	src/DockerApp/Assets/app.css	.dk-logs-set
-css	src/DockerApp/Assets/app.css	.dk-lt, .dk-lv
-css	src/DockerApp/Assets/app.css	.dk-lv
-css	src/DockerApp/Assets/app.css	.dk-mm
-css	src/DockerApp/Assets/app.css	.dk-mm b
 css	src/DockerApp/Assets/app.css	.dk-pad
 css	src/DockerApp/Assets/app.css	.dk-pad > form .form-actions
-css	src/DockerApp/Assets/app.css	.dk-search
-css	src/DockerApp/Assets/app.css	.dk-search
-css	src/DockerApp/Assets/app.css	.dk-search .input
-css	src/DockerApp/Assets/app.css	.dk-sp
-css	src/DockerApp/Assets/app.css	.dk-sp
-css	src/DockerApp/Assets/app.css	.dk-sp .s0
-css	src/DockerApp/Assets/app.css	.dk-sp .s1
-css	src/DockerApp/Assets/app.css	.dk-sp .s10
-css	src/DockerApp/Assets/app.css	.dk-sp .s11
-css	src/DockerApp/Assets/app.css	.dk-sp .s12
-css	src/DockerApp/Assets/app.css	.dk-sp .s13
-css	src/DockerApp/Assets/app.css	.dk-sp .s14
-css	src/DockerApp/Assets/app.css	.dk-sp .s15
-css	src/DockerApp/Assets/app.css	.dk-sp .s16
-css	src/DockerApp/Assets/app.css	.dk-sp .s17
-css	src/DockerApp/Assets/app.css	.dk-sp .s18
-css	src/DockerApp/Assets/app.css	.dk-sp .s19
-css	src/DockerApp/Assets/app.css	.dk-sp .s2
-css	src/DockerApp/Assets/app.css	.dk-sp .s20
-css	src/DockerApp/Assets/app.css	.dk-sp .s3
-css	src/DockerApp/Assets/app.css	.dk-sp .s4
-css	src/DockerApp/Assets/app.css	.dk-sp .s5
-css	src/DockerApp/Assets/app.css	.dk-sp .s6
-css	src/DockerApp/Assets/app.css	.dk-sp .s7
-css	src/DockerApp/Assets/app.css	.dk-sp .s8
-css	src/DockerApp/Assets/app.css	.dk-sp .s9
-css	src/DockerApp/Assets/app.css	.dk-sp i
-css	src/DockerApp/Assets/app.css	.dk-strip
-css	src/DockerApp/Assets/app.css	.dk-strip .k
-css	src/DockerApp/Assets/app.css	.dk-strip .v
-css	src/DockerApp/Assets/app.css	.dk-strip .v .u
-css	src/DockerApp/Assets/app.css	.dk-strip .v.d
-css	src/DockerApp/Assets/app.css	.dk-strip > div
-css	src/DockerApp/Assets/app.css	.dk-strip > div
-css	src/DockerApp/Assets/app.css	.dk-strip > div.dk-d
-css	src/DockerApp/Assets/app.css	.dk-sum
-css	src/DockerApp/Assets/app.css	.dk-svc + .dk-svc
 css	src/DockerApp/Assets/app.css	.dk-up
 css	src/DockerApp/Assets/app.css	.dk-up .icon
 css	src/DockerApp/Assets/app.css	.dk-who
@@ -585,37 +317,17 @@ css	src/DockerApp/Assets/app.css	.mini-list a
 css	src/DockerApp/Assets/app.css	.mini-list a:hover
 css	src/DockerApp/Assets/app.css	.mini-list li
 css	src/DockerApp/Assets/app.css	.mini-list li:nth-child(even)
-css	src/DockerApp/Assets/app.css	.ml-brief .btn
-css	src/DockerApp/Assets/app.css	.ml-brief .t
-css	src/DockerApp/Assets/app.css	.ml-brief .t .who
-css	src/DockerApp/Assets/app.css	.ml-brief .t span
-css	src/DockerApp/Assets/app.css	.ml-brief li
 css	src/DockerApp/Assets/app.css	.ml-exc .t
 css	src/DockerApp/Assets/app.css	.ml-exc li
 css	src/DockerApp/Assets/app.css	.ml-find .t
 css	src/DockerApp/Assets/app.css	.ml-find li
-css	src/DockerApp/Assets/app.css	.ml-need .t
-css	src/DockerApp/Assets/app.css	.ml-need .t span
-css	src/DockerApp/Assets/app.css	.ml-need li
-css	src/DockerApp/Assets/app.css	.ml-recent .what
-css	src/DockerApp/Assets/app.css	.ml-top b, .ml-recent .when
-css	src/DockerApp/Assets/app.css	.ml-top li, .ml-recent li
-css	src/DockerApp/Assets/app.css	.mono
-css	src/DockerApp/Assets/app.css	.panel > .dk-bad, .panel > .quiet
-css	src/DockerApp/Assets/app.css	.panel > .dk-code-ro
-css	src/DockerApp/Assets/app.css	.panel > .field-hint
-css	src/DockerApp/Assets/app.css	.panel > .quiet
 css	src/DockerApp/Assets/app.css	.rm
 css	src/DockerApp/Assets/app.css	.row:has(> .t-check[name="g"]) .rn
 css	src/DockerApp/Assets/app.css	.row:has(> .t-check[name="g"]) > b
 css	src/DockerApp/Assets/app.css	.sch-sub
 css	src/DockerApp/Assets/app.css	.sch-why
-css	src/DockerApp/Assets/app.css	.shell .dk-bar
 css	src/DockerApp/Assets/app.css	.shell .dk-grid
 css	src/DockerApp/Assets/app.css	.shell .dk-grid > .stack
-css	src/DockerApp/Assets/app.css	.shell .dk-log
-css	src/DockerApp/Assets/app.css	.shell .dk-search
-css	src/DockerApp/Assets/app.css	.shell :is(.dash-two, .dash-three)
 css	src/DockerApp/Assets/app.css	.shell-main .sheet.as-page.size-s
 css	src/DockerApp/Assets/app.css	.shell-main .sheet.as-page.size-s .sheet-foot
 css	src/DockerApp/Assets/app.css	.shell-main:has(.sheet.as-page.size-s)
@@ -831,24 +543,17 @@ css	src/DockerApp/Assets/app.css	.tg-app
 css	src/DockerApp/Assets/app.css	.tg-core
 css	src/DockerApp/Assets/app.css	.tg-foreign
 css	src/DockerApp/Assets/app.css	.tg-update
-css	src/DockerApp/Assets/app.css	.trio.n5
-css	src/DockerApp/Assets/app.css	.trio.n5
 css	src/DockerApp/Assets/app.css	@container stk (max-width: 1159px)
 css	src/DockerApp/Assets/app.css	@container stk (max-width: 859px)
 css	src/DockerApp/Assets/app.css	@container t-table (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@container t-table (min-width: 640px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 599px)
-css	src/DockerApp/Assets/app.css	@media (max-width: 599px)
-css	src/DockerApp/Assets/app.css	@media (max-width: 599px)
-css	src/DockerApp/Assets/app.css	@media (max-width: 599px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
 css	src/DockerApp/Assets/app.css	@media (max-width: 639px)
-css	src/DockerApp/Assets/app.css	@media (max-width: 899px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 1024px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 1024px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 640px)
-css	src/DockerApp/Assets/app.css	@media (min-width: 900px)
 css	src/DockerApp/Assets/app.css	@media (min-width: 900px)
 css	src/DockerApp/Assets/app.css	body:has(.sheet.as-page.size-s) .shell-main

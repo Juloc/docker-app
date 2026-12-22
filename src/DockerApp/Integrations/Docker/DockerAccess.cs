@@ -120,6 +120,17 @@ public sealed partial class DockerAccess
         return shown.Value!.FirstOrDefault(c => c.Name == name) is { } found ? await _engine.InspectRebuildAsync(found.FullId, ct) : EngineReply<RebuildService>.Failed("not_found");
     }
 
+    /// <summary>The disk Docker lives on (the one the data folder is on): its size and the room that is left; zeros when it cannot be read.</summary>
+    public (long Total, long Free) Disk()
+    {
+        try
+        {
+            var disk = new DriveInfo(_configuration["DOCKER_DISK_PATH"] is { Length: > 0 } path ? path : "/data");
+            return (disk.TotalSize, disk.AvailableFreeSpace);
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { return (0, 0); }
+    }
+
     /// <summary>The load of every running shown container (at most 100), the machine's cores and memory, and the disk Docker lives on. The counters only grow; the caller makes rates from two looks.</summary>
     public async Task<EngineReply<LoadReading>> LoadAsync(CancellationToken ct)
     {
@@ -139,13 +150,7 @@ public sealed partial class DockerAccess
         if (stop is not null) return EngineReply<LoadReading>.Failed(stop);
         var info = await _engine.InfoAsync(ct);
         if (!info.Ok) return info.Carry<LoadReading>();
-        long total = 0, free = 0;
-        try
-        {
-            var disk = new DriveInfo(_configuration["DOCKER_DISK_PATH"] is { Length: > 0 } path ? path : "/data");
-            (total, free) = (disk.TotalSize, disk.AvailableFreeSpace);
-        }
-        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { }
+        var (total, free) = Disk();
         return EngineReply<LoadReading>.Done(new LoadReading(new HostLoad(info.Value!.Cpus, info.Value.MemTotal, total, free), [.. rows.OrderBy(r => r.Name, StringComparer.Ordinal)]));
     }
 

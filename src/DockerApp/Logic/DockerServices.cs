@@ -80,6 +80,8 @@ public static class DockerServices
         services.AddSingleton<OwnWork>();
         services.AddSingleton<EventStore>();
         services.AddSingleton<EventMessages>();
+        services.AddSingleton<Notices>();
+        services.AddSingleton<Base.Web.Desk.ISearchSource, DockerApp.Search.DockerSearch>();
         services.TryAddSingleton(EventTiming.Default);
         services.AddSingleton<EventProcessor>();
         services.AddSingleton<EventFollower>();

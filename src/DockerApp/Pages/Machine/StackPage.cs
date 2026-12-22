@@ -169,13 +169,13 @@ public sealed class StackPage(StackHeads heads, ReadHistory readHistory, ReadSta
             page.Add(new Raw((ref Html h) => StacksMarkup.Overview(ref h, _head, _ctx)));
             if (_head.Catalog && _canWrite)
                 page.Add(new Card(_address is null ? "stack.address.set" : "stack.address.move",
-                    new El(Tag.P, new T(_address is null ? "stack.address.set_text" : "stack.address.move_text")).Class("quiet"),
+                    new Muted(new T(_address is null ? "stack.address.set_text" : "stack.address.move_text")),
                     new Form("/stacks/" + Uri.EscapeDataString(_name),
                         new FormControl("host", "stack.address.host", Form, maxLength: 253, start: _proposal ?? "").Hints("off").Raw(),
                         new Button(_address is null ? "stack.address.set" : "stack.address.move", ButtonKind.Primary) { Name = "do", Value = "address", IconName = "check" }) { Id = "stack-address" }));
             if (_head.Catalog && _canWrite && _address is not null && _reach is not null)
                 page.Add(new Card("stack.reach.title",
-                    new El(Tag.P, new T("stack.reach.text")).Class("quiet"),
+                    new Muted(new T("stack.reach.text")),
                     new Form("/stacks/" + Uri.EscapeDataString(_name),
                         new FormSegmented("reach", "stack.reach.title", Form, [new("home", "install.reach.home"), new("internet", "install.reach.internet")], _reach),
                         new Button("stack.reach.save", ButtonKind.Primary) { Name = "do", Value = "reach", IconName = "check" }) { Id = "stack-reach" }));

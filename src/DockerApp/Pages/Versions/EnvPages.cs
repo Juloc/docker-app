@@ -17,8 +17,6 @@ internal static class EnvTab
     public const string Dots = "••••";
     private static string Path(string stack, string tail = "") => "/stacks/" + stack + "/env" + tail;
     private static string Back(string stack) => "/stacks/" + stack + "/edit?tab=env";
-    private static IComponent Mono(string text) => new El(Tag.Span, new Text(text)).Class("mono");
-
     public static IComponent Body(EnvView v, string? shown)
     {
         var help = new Notice("info", new T("env.help"));
@@ -27,12 +25,12 @@ internal static class EnvTab
             return new El(Tag.Div, help, new EmptyState(Ic.Plus, "env.none", "env.none.text", Path(v.Stack, "/create"), "env.make", Ic.Plus)).Class("stack");
         Column<EnvRow>[] columns =
         [
-            new("env.col.name", static (ref Html h, EnvRow r) => Mono(r.Name).Write(ref h)) { Wrap = true },
+            new("env.col.name", static (ref Html h, EnvRow r) => new MonoText(r.Name).Write(ref h)) { Wrap = true },
             new("env.col.value", (ref Html h, EnvRow r) =>
             {
-                if (!r.Secret) Mono(r.Value ?? "").Write(ref h);
-                else if (r.Shown) { Mono(r.Value ?? "").Write(ref h); h.Text(" "); new LinkButton(Back(v.Stack), "env.hide", ButtonKind.Quiet) { IconName = "eye-off", Mini = true }.Write(ref h); }
-                else { Mono(Dots).Write(ref h); h.Text(" "); new LinkButton(Back(v.Stack) + "&show=" + Uri.EscapeDataString(r.Name), "env.show", ButtonKind.Quiet) { IconName = "eye", Mini = true }.Write(ref h); }
+                if (!r.Secret) new MonoText(r.Value ?? "").Write(ref h);
+                else if (r.Shown) { new MonoText(r.Value ?? "").Write(ref h); h.Text(" "); new LinkButton(Back(v.Stack), "env.hide", ButtonKind.Quiet) { IconName = "eye-off", Mini = true }.Write(ref h); }
+                else { new MonoText(Dots).Write(ref h); h.Text(" "); new LinkButton(Back(v.Stack) + "&show=" + Uri.EscapeDataString(r.Name), "env.show", ButtonKind.Quiet) { IconName = "eye", Mini = true }.Write(ref h); }
             }) { OwnLine = true },
         ];
         var panel = new Table<EnvRow>(v.Rows, columns, "env.empty")

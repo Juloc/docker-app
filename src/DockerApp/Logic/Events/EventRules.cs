@@ -8,10 +8,25 @@ namespace DockerApp.Events;
 /// </summary>
 public static class EventRules
 {
-    public const string PushCrashKey = "events.push.crash", PushOomKey = "events.push.oom", PushUnhealthyKey = "events.push.unhealthy", PushLoopKey = "events.push.restartloop",
+    public const string PushCrashKey = "events.push.crash", PushOomKey = "events.push.oom", PushUnhealthyKey = "events.push.unhealthy", PushLoopKey = "events.push.restartloop", PushUpdateKey = "events.push.update", PushDiskKey = "events.push.disk",
         RepeatMinutesKey = "events.repeat.minutes", LoopRestartsKey = "events.loop.restarts", LoopMinutesKey = "events.loop.minutes";
 
     public const int DefaultRepeat = 10, MaxRepeat = 1440, DefaultLoopRestarts = 3, MinLoopRestarts = 2, MaxLoopRestarts = 20, DefaultLoopMinutes = 10, MaxLoopMinutes = 120;
+
+    /// <summary>The disk Docker lives on: past this share the administrators are told, once, until it was under <see cref="DiskRearmPercent"/> again.</summary>
+    public const int DiskWarnPercent = 85, DiskRearmPercent = 80;
+
+    /// <summary>Whether the message "disk nearly full" has been sent and the disk has not been under the lower mark since (the app's own note, not a setting of a person).</summary>
+    public const string DiskToldKey = "events.disk.told";
+
+    /// <summary>The hysteresis of the disk message, pure: whether to tell now, and whether it counts as told afterwards. A disk of unknown size says nothing and forgets nothing.</summary>
+    public static (bool Tell, bool Told) Disk(long total, long free, bool told)
+    {
+        if (total <= 0 || free < 0) return (false, told);
+        var used = (total - Math.Min(free, total)) * 100.0 / total;
+        if (told) return (false, used >= DiskRearmPercent);
+        return used > DiskWarnPercent ? (true, true) : (false, false);
+    }
 
     /// <summary>How long an unseen event stays in "needs a look": a week; an older one is in the history only.</summary>
     public static readonly TimeSpan OpenFor = TimeSpan.FromDays(7);
@@ -42,7 +57,7 @@ public static class EventRules
     {
         bool Flag(string key) => !stored.TryGetValue(key, out var json) || json.Trim() != "false";
         return new EventSettings(Flag(PushCrashKey), Flag(PushOomKey), Flag(PushUnhealthyKey), Flag(PushLoopKey), Int(stored, RepeatMinutesKey, 1, MaxRepeat, DefaultRepeat),
-            Int(stored, LoopRestartsKey, MinLoopRestarts, MaxLoopRestarts, DefaultLoopRestarts), Int(stored, LoopMinutesKey, 1, MaxLoopMinutes, DefaultLoopMinutes));
+            Int(stored, LoopRestartsKey, MinLoopRestarts, MaxLoopRestarts, DefaultLoopRestarts), Int(stored, LoopMinutesKey, 1, MaxLoopMinutes, DefaultLoopMinutes), Flag(PushUpdateKey), Flag(PushDiskKey));
     }
 
     private static int Int(IReadOnlyDictionary<string, string> stored, string key, int min, int max, int fallback) =>

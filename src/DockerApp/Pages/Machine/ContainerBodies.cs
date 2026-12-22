@@ -5,13 +5,11 @@ namespace DockerApp.Machine;
 
 /// <summary>
 /// The bodies of the list of the containers and of the page of one container, each ONE component made from the same data twice: by the page at load and by the part that its live region asks for again (DECISIONS 36). Dense on a wide
-/// screen, the kit's two-line rows on a phone; words from the texts, values encoded, classes of the kit and of <c>Assets/app.css</c> only. Nothing here can write an environment value: the records carry names only (<see cref="ContainerDetails"/>).
+/// screen, the kit's two-line rows on a phone; words from the texts, values encoded, parts of the base only. Nothing here can write an environment value: the records carry names only (<see cref="ContainerDetails"/>).
 /// </summary>
 public static class ContainerBodies
 {
     private static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
-
-    private static IComponent Mono(string text) => new El(Tag.Span, new Text(text)).Class("mono");
 
     /// <summary>The image as a short name and the start of its fingerprint: <c>todo:1.3.1@3fa9c1d2</c>.</summary>
     public static string ImageText(ContainerRow c)
@@ -54,8 +52,8 @@ public static class ContainerBodies
         if (withStack) columns.Add(new("col.stack", static (ref Html h, ContainerLine l) => { if (l.Stack == StackMath.Apps) h.T("stack.apps"); else h.Text(l.Stack); }) { Hideable = true, SortKey = "stack" });
         columns.Add(new("col.state", static (ref Html h, ContainerLine l) => StackTags.Write(ref h, l.Tag)) { Hideable = true, SortKey = "state" });
         columns.Add(new("col.health", static (ref Html h, ContainerLine l) => HealthCell(ref h, l.Row.Health)) { Hideable = true, PhoneHide = true });
-        columns.Add(new("col.image", static (ref Html h, ContainerLine l) => { h.Open(Tag.Span); h.Class("mono"u8); h.Text(ImageText(l.Row)); h.Close(Tag.Span); }) { Hideable = true, From = ColumnFrom.M, PhoneHide = true });
-        columns.Add(new("col.ports", static (ref Html h, ContainerLine l) => { if (PortsText(l.Row.Ports, 2) is { Length: > 0 } t) { h.Open(Tag.Span); h.Class("mono"u8); h.Text(t); h.Close(Tag.Span); } else h.Text("–"); }) { Hideable = true, From = ColumnFrom.L, PhoneHide = true });
+        columns.Add(new("col.image", static (ref Html h, ContainerLine l) => { new MonoText(ImageText(l.Row)).Write(ref h); }) { Hideable = true, From = ColumnFrom.M, PhoneHide = true });
+        columns.Add(new("col.ports", static (ref Html h, ContainerLine l) => { if (PortsText(l.Row.Ports, 2) is { Length: > 0 } t) { new MonoText(t).Write(ref h); } else h.Text("–"); }) { Hideable = true, From = ColumnFrom.L, PhoneHide = true });
         columns.Add(new("col.cpu", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Percent(ref h, StackMath.CpuShare(l.Load, host))); }) { Hideable = true, End = true, PhoneHide = true });
         columns.Add(new("col.ram", (ref Html h, ContainerLine l) => { if (l.Load is null) h.Text("–"); else h.Text(Fmt.Bytes(ref h, l.Load.MemUsed)); }) { Hideable = true, End = true, From = ColumnFrom.M, PhoneHide = true });
         columns.Add(new("col.uptime", static (ref Html h, ContainerLine l) => { if (l.Row.Running) h.Ago(l.Row.StartedAt ?? default); else h.Text("–"); }) { Hideable = true, From = ColumnFrom.Xl, PhoneHide = true });
@@ -112,10 +110,7 @@ public static class ContainerBodies
 
     // ------------------------------------------------------------------ the page of one container
 
-    private static ValueLine Kv(string keyKey, IComponent value) => new ValueLine(new T(keyKey), value);
-
-    /// <summary>Lines of values in a panel: label at the left, value at the right, every second one tinted (no box of their own).</summary>
-    private static IComponent Rows(IEnumerable<IComponent> lines) => new El(Tag.Div, [.. lines]).Class("dk-kvs");
+    private static (string, IComponent) Kv(string keyKey, IComponent value) => (keyKey, value);
 
     private static IComponent Dash() => new Text("–");
 
@@ -123,13 +118,13 @@ public static class ContainerBodies
     public static IComponent Facts(ContainerPageView p)
     {
         var c = p.Row;
-        var lines = new List<ValueLine>
+        var lines = new List<(string, IComponent)>
         {
             Kv("container.state", StackTags.Of(p.Tag)),
             Kv("container.health", c.Health == "none" ? new T("health.none") : StackTags.Of(c.Health == "healthy" ? new StackTag("ok", "health.healthy", "check-circle") : c.Health == "unhealthy" ? new StackTag("danger", "health.unhealthy", "alert") : new StackTag("warn", "health.starting", "refresh"))),
             Kv("container.stack", StackLink(p.Stack)),
-            Kv("container.image", Mono(Display.ShortImage(c.Image))),
-            Kv("container.fingerprint", c.Fingerprints.Count > 0 ? Mono(Display.ShortFingerprint(c.Fingerprints[0])) : new T("machine.no_fingerprint")),
+            Kv("container.image", new MonoText(Display.ShortImage(c.Image))),
+            Kv("container.fingerprint", c.Fingerprints.Count > 0 ? new MonoText(Display.ShortFingerprint(c.Fingerprints[0])) : new T("machine.no_fingerprint")),
             Kv("container.catalog", new T(Display.CatalogKey(c.Catalog.Kind))),
         };
         if (c.StartedAt is { } at && c.Running) lines.Add(Kv("container.started", new AgoText(at)));
@@ -138,24 +133,23 @@ public static class ContainerBodies
         if (!c.Running && c.State == "exited") lines.Add(Kv("container.exit", new Text(N(c.ExitCode))));
         foreach (var v in p.Volumes)
             lines.Add(Kv("container.volume", new El(Tag.Span, new Text(v.Name), new Text(" · "), new Written((ref Html h) => v.Size >= 0 ? Fmt.Bytes(ref h, v.Size) : "–"))));
-        var card = new List<IComponent> { new BlockTitle(new T("container.facts")) };
-        card.Add(Rows(lines));
+        var card = new List<IComponent> { new Base.Ui.Facts([.. lines]) };
         if (p.Load is { } load && c.Running)
         {
             var limit = load.MemLimit > 0 ? load.MemLimit : Math.Max(p.Host?.MemTotal ?? 0, load.MemUsed);
             card.Add(LoadMeter.Percent("load.cpu", StackMath.CpuShare(load, p.Host)));
             card.Add(LoadMeter.AmountOf("load.memory", load.MemUsed, limit));
         }
-        return new El(Tag.Section, [.. card]).Class("card").Class("pad").Class("stack").Class("s");
+        return new Card("container.facts", [.. card]);
     }
 
     /// <summary>The tab Load: the four numbers of the moment and the last ten minutes of the processor. The history lives in memory and starts again with the app (see the text under it).</summary>
     public static IComponent LoadTab(ContainerPageView p)
     {
         var body = new Sequence();
-        var card = new List<IComponent> { new BlockTitle(new T("container.load")) };
+        var card = new List<IComponent>();
         if (p.Load is not { } mine || !p.Row.Running)
-            card.Add(new El(Tag.P, new T(p.Row.Running ? p.LoadError is null or "not_read" ? "load.none" : Display.ErrorKey(p.LoadError) : "container.not_running")).Class("muted"));
+            card.Add(new Muted(p.Row.Running ? p.LoadError is null or "not_read" ? "load.none" : Display.ErrorKey(p.LoadError) : "container.not_running"));
         else
         {
             var limit = mine.MemLimit > 0 ? mine.MemLimit : Math.Max(p.Host?.MemTotal ?? 0, mine.MemUsed);
@@ -165,24 +159,19 @@ public static class ContainerBodies
             card.Add(LoadMeter.Disk("load.disk_io", mine.DiskRead, mine.DiskWrite));
             card.Add(new BlockTitle(new T("container.cpu_history")));
             card.Add(new Bars([.. mine.CpuMinutes.Select(v => p.Host is { Cpus: > 0 } x ? Math.Min(100, v / x.Cpus) : v)], "container.cpu_history"));
-            card.Add(new El(Tag.P, new T("container.history_note")).Class("muted"));
+            card.Add(new Muted("container.history_note"));
         }
-        body.Add(new El(Tag.Section, [.. card]).Class("card").Class("pad").Class("stack").Class("s"));
+        body.Add(new Card("container.load", [.. card]));
         return body;
     }
-
-    private static IComponent Panel(string titleKey, params IComponent[] inner) =>
-        new El(Tag.Section, [new El(Tag.Div, new El(Tag.Span, new T(titleKey))).Class("dk-dpanel-h"), .. inner]).Class("panel");
-
-    private static IComponent Quiet(string key) => new El(Tag.P, new T(key)).Class("quiet");
 
     private static IComponent Fail(string code) => new Notice("warn", new T(Display.ErrorKey(code)));
 
     private static readonly Column<MountInfo>[] MountColumns =
     [
-        new("col.target", static (ref Html h, MountInfo m) => Mono(m.Target).Write(ref h)) { Wrap = true },
+        new("col.target", static (ref Html h, MountInfo m) => new MonoText(m.Target).Write(ref h)) { Wrap = true },
         new("col.type", static (ref Html h, MountInfo m) => h.T(m.Kind switch { "volume" => "mount.volume", "bind" => "mount.bind", _ => "mount.tmpfs" })),
-        new("col.source", static (ref Html h, MountInfo m) => { if (m.Source is null) h.Text("–"); else Mono(m.Source).Write(ref h); }),
+        new("col.source", static (ref Html h, MountInfo m) => { if (m.Source is null) h.Text("–"); else new MonoText(m.Source).Write(ref h); }),
         new("col.mode", static (ref Html h, MountInfo m) => h.T(m.ReadWrite ? "mount.rw" : "mount.ro")),
     ];
 
@@ -193,8 +182,8 @@ public static class ContainerBodies
     {
         Column<(string Name, string Value)>[] columns =
         [
-            new(nameHeaderKey, static (ref Html h, (string Name, string Value) r) => Mono(r.Name).Write(ref h)) { Wrap = true },
-            new("col.value", static (ref Html h, (string Name, string Value) r) => Mono(r.Value).Write(ref h)) { OwnLine = true },
+            new(nameHeaderKey, static (ref Html h, (string Name, string Value) r) => new MonoText(r.Name).Write(ref h)) { Wrap = true },
+            new("col.value", static (ref Html h, (string Name, string Value) r) => new MonoText(r.Value).Write(ref h)) { OwnLine = true },
         ];
         return new Table<(string Name, string Value)>(rows.ToList(), columns, headerKey) { LabelKey = headerKey, Explorer = true, Head = new El(Tag.B, new T(headerKey)) };
     }
@@ -206,10 +195,10 @@ public static class ContainerBodies
         if (p.DetailsError is { } error) { body.Add(Fail(error)); return body; }
         if (p.Details is not { } d) return body;
         var stack = new El(Tag.Div).Class("stack");
-        stack.Add(d.Ports.Count == 0 ? Panel("container.ports", Quiet("container.no_ports"))
+        stack.Add(d.Ports.Count == 0 ? new Card("container.ports", new Muted("container.no_ports"))
             : NamesTable("container.ports", "col.host_port", d.Ports.Select(x => ((x.HostIp is null ? "" : x.HostIp + ":") + N(x.HostPort), N(x.Port) + "/" + x.Proto))));
-        stack.Add(d.Networks.Count == 0 ? Panel("container.networks", Quiet("container.no_networks")) : NamesTable("container.networks", "col.name", d.Networks.Select(n => (n.Name, n.Address ?? ""))));
-        stack.Add(d.Mounts.Count == 0 ? Panel("container.mounts", Quiet("container.no_mounts")) : MountTable(d.Mounts));
+        stack.Add(d.Networks.Count == 0 ? new Card("container.networks", new Muted("container.no_networks")) : NamesTable("container.networks", "col.name", d.Networks.Select(n => (n.Name, n.Address ?? ""))));
+        stack.Add(d.Mounts.Count == 0 ? new Card("container.mounts", new Muted("container.no_mounts")) : MountTable(d.Mounts));
         if (d.ComposeLabels.Count > 0) stack.Add(NamesTable("container.labels", "col.name", d.ComposeLabels.Select(l => (l.Key.Replace("com.docker.compose.", ""), l.Value))));
         body.Add(stack);
         return body;
@@ -223,56 +212,33 @@ public static class ContainerBodies
         if (p.Details is not { } d) return body;
         var stack = new El(Tag.Div).Class("stack");
 
-        var env = new El(Tag.Div).Class("dk-kvs");
-        foreach (var name in d.EnvNames) env.Add(new ValueLine(Mono(name), new Text("••••••••")));
-        stack.Add(Panel("container.env", d.EnvNames.Count == 0 ? Quiet("container.no_env") : env, new El(Tag.P, new T("container.env_hint")).Class("field-hint")));
+        var env = new ValuesBox([.. d.EnvNames.Select(name => new ValueLine(new MonoText(name), new Text("••••••••")))]);
+        stack.Add(new Card("container.env", d.EnvNames.Count == 0 ? new Muted("container.no_env") : env, new Muted("container.env_hint")));
 
-        var run = new List<ValueLine>
+        var run = new List<(string, IComponent)>
         {
             Kv("container.restart_policy", d.RestartPolicy is { Length: > 0 } rp && rp != "no" ? new Text(rp) : new T("container.restart_none")),
-            Kv("container.network_mode", d.NetworkMode is { } nm ? Mono(nm) : Dash()),
-            Kv("container.user", d.User is { Length: > 0 } u ? Mono(u) : new T("container.user_default")),
+            Kv("container.network_mode", d.NetworkMode is { } nm ? new MonoText(nm) : Dash()),
+            Kv("container.user", d.User is { Length: > 0 } u ? new MonoText(u) : new T("container.user_default")),
             Kv("container.privileged", new T(d.Privileged ? "container.yes" : "container.no")),
-            Kv("container.cap_add", d.CapAdd.Count > 0 ? Mono(string.Join(", ", d.CapAdd)) : Dash()),
-            Kv("container.cap_drop", d.CapDrop.Count > 0 ? Mono(string.Join(", ", d.CapDrop)) : Dash()),
+            Kv("container.cap_add", d.CapAdd.Count > 0 ? new MonoText(string.Join(", ", d.CapAdd)) : Dash()),
+            Kv("container.cap_drop", d.CapDrop.Count > 0 ? new MonoText(string.Join(", ", d.CapDrop)) : Dash()),
         };
-        stack.Add(Panel("container.run", Rows(run)));
+        stack.Add(new Card("container.run", new Base.Ui.Facts([.. run])));
 
         if (d.Health is { } hc)
         {
-            var lines = new List<ValueLine>();
-            if (hc.Command is { } cmd) lines.Add(Kv("container.hc_command", Mono(cmd)));
+            var lines = new List<(string, IComponent)>();
+            if (hc.Command is { } cmd) lines.Add(Kv("container.hc_command", new MonoText(cmd)));
             if (hc.Interval is { } iv) lines.Add(Kv("container.hc_interval", new Text(iv)));
             if (hc.Timeout is { } to) lines.Add(Kv("container.hc_timeout", new Text(to)));
             if (hc.Retries > 0) lines.Add(Kv("container.hc_retries", new Text(N(hc.Retries))));
-            stack.Add(Panel("container.healthcheck", lines.Count > 0 ? Rows(lines) : Quiet("container.no_healthcheck")));
+            stack.Add(new Card("container.healthcheck", lines.Count > 0 ? new Base.Ui.Facts([.. lines]) : new Muted("container.no_healthcheck")));
         }
-        else stack.Add(Panel("container.healthcheck", Quiet("container.no_healthcheck")));
+        else stack.Add(new Card("container.healthcheck", new Muted("container.no_healthcheck")));
 
-        stack.Add(Panel("container.mounts", d.Mounts.Count == 0 ? Quiet("container.no_mounts") : MountTable(d.Mounts)));
+        stack.Add(d.Mounts.Count == 0 ? new Card("container.mounts", new Muted("container.no_mounts")) : MountTable(d.Mounts));      // the table is a panel with this title: no card around it
         body.Add(stack);
         return body;
-    }
-
-    // ------------------------------------------------------------------ the log
-
-    /// <summary>The level of a log line as a short word and a class (the rule is <see cref="LogEvents.Level"/>).</summary>
-    public static (string Class, string Word) Level(LogLine l) => LogEvents.Level(l) switch { "error" => ("e", "ERROR"), "warn" => ("w", "WARN"), _ => ("x", "") };
-
-    /// <summary>The last lines of a log, the newest on top, in a box of a fixed height (nothing moves when it fills, SHELL-02). Text is encoded; a line is never markup.</summary>
-    public static IComponent Log(string name, LogsView logs, string? query)
-    {
-        var box = new El(Tag.Div).Class("dk-log").Class("mono").Set(Attr.Role, "log");
-        if (logs.Error is { } error) { box.Add(new El(Tag.P, new T(Display.ErrorKey(error))).Class("quiet")); return box; }
-        if (logs.Lines.Count == 0) { box.Add(new El(Tag.P, new T(string.IsNullOrWhiteSpace(query) ? "container.logs_empty" : "container.logs_no_match")).Class("quiet")); return box; }
-        foreach (var l in logs.Lines.Reverse()) box.Add(Line(l));
-        return box.Class("tall");
-    }
-
-    /// <summary>One line of a log: the time, the level (when the line says one) and the text, which is encoded and never markup.</summary>
-    public static IComponent Line(LogLine l)
-    {
-        var (cls, word) = Level(l);
-        return new El(Tag.Div, new El(Tag.Span, new Text(MachineBodies.Clock(l.Time))).Class("dk-lt"), new El(Tag.Span, new Text(word)).Class("dk-lv"), new El(Tag.Span, new Text(l.Text)).Class("dk-lm")).Class("dk-ll").Class(cls);
     }
 }

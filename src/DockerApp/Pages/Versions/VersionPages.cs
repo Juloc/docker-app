@@ -35,15 +35,15 @@ public sealed class StackVersionPage(ReadStackVersion read, DeployDesk deploy) :
         var main = new El(Tag.Div).Class("stack");
         if (!v.Row.Current)
         {
-            var head = new El(Tag.Div, new El(Tag.Span, new Say("versions.diff_head", ("n", n), ("current", (v.Current ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture)), ("added", v.Added.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("removed", v.Removed.ToString(System.Globalization.CultureInfo.InvariantCulture))))).Class("dk-dpanel-h");
-            IComponent body = v.Added + v.Removed == 0 ? new El(Tag.Div, new QuietLine("info", new T("versions.same"))).Class("dk-pad") : new DiffBox(v.Diff, "edit.diff_label");
-            main.Add(new El(Tag.Section, head, body).Class("panel").Class("table-panel"));
+            var head = new BlockTitle(new Say("versions.diff_head", ("n", n), ("current", (v.Current ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture)), ("added", v.Added.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("removed", v.Removed.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+            IComponent body = v.Added + v.Removed == 0 ? new QuietLine("info", new T("versions.same")) : new DiffBox(v.Diff, "edit.diff_label");
+            main.Add(new Card(null, head, body) { Flush = v.Added + v.Removed > 0 });
         }
-        main.Add(new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new TWith("adopt.file_of", "name", _name + " · " + n))).Class("dk-dpanel-h"), new CodeBox(v.Compose, "adopt.file_label")).Class("panel"));
+        main.Add(new Card(null, new BlockTitle(new TWith("adopt.file_of", "name", _name + " · " + n)), new CodeBox(v.Compose, "adopt.file_label")));
         var facts = new El(Tag.Div,
             new QuietLine("clock", new Sequence().Add(new Moment(v.Row.At))),
             new QuietLine("user", VersionBodies.Who(v.Row)),
-            new QuietLine("info", VersionBodies.Note(v.Row.Note))).Class("dk-pad").Class("stack");
+            new QuietLine("info", VersionBodies.Note(v.Row.Note))).Class("stack");
         if (v.Row.Current) facts.Add(StackTags.Of(new StackTag("ok", "versions.current", "check-circle")));
         else if (deploy.IsCore(_name)) facts.Add(new LinkButton(VersionBodies.Address(_name, v.Row.Version, "/restore"), "versions.restore_long", ButtonKind.Primary) { IconName = "refresh" });     // a core stack asks first (decision 183)
         else if (v.PointAt is { } at)
@@ -54,7 +54,7 @@ public sealed class StackVersionPage(ReadStackVersion read, DeployDesk deploy) :
             facts.Add(new PostButton(VersionBodies.Address(_name, v.Row.Version, "/restore"), "versions.restore_nodata") { Kind = ButtonKind.Tonal, Mini = false, IconName = "refresh" });
         }
         else facts.Add(new PostButton(VersionBodies.Address(_name, v.Row.Version, "/restore"), "versions.restore_long") { Kind = ButtonKind.Primary, Mini = false, IconName = "refresh" });
-        var side = new El(Tag.Div, new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new TWith("versions.version_n", "n", n))).Class("dk-dpanel-h"), facts).Class("panel")).Class("stack");
+        var side = new El(Tag.Div, new Card(null, new BlockTitle(new TWith("versions.version_n", "n", n)), facts)).Class("stack");
         page.Add(new El(Tag.Div, main, side).Class("dk-grid"));
     }
 }
