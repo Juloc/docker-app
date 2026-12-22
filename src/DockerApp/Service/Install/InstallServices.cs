@@ -9,7 +9,7 @@ using Base.Data;
 namespace DockerApp.Install;
 
 // Slice 5, installing (decision 73). The person's side: the list of the catalog, the confirm page's plan, the start, the answers, the progress, the removal. The door of JulOS's store is in DoorServices; both start the same InstallDesk.
-// A model has the same acts as tools since decision 167 (install_app, reinstall_app, uninstall_app, connect_app, set_stack_address, install_status, below the person's services): a tool call is the act, with no question; what stays a person's is the yes to the exceptions
+// A model has the same acts as tools since decision 167 (install_app, reinstall_app, uninstall_app, connect_app, set_stack_address, install_status, below the person's services): a tool call is the act (since decision 209 the person is asked for each one that installs, renews, connects, answers or sets an address or a reach); what stays a person's is the yes to the exceptions
 // an entry names, and deleting data needs the tool's own confirm.
 
 internal static class InstallChecks
@@ -121,12 +121,12 @@ public sealed record AnswerInstallInput(string Id, string? Host = null, string? 
 
 /// <summary>
 /// A tool answers the address question an install waits for (the host, how it is reached, Caddy's sign-in; <c>reach</c> none for no address). The question about exceptions is never answered here: no tool widens what a stack may do, so it is refused
-/// (<c>person_only</c>) and stays on the install's page. An id that no install has is not found. Routine: it only lets a waiting install go on.
+/// (<c>person_only</c>) and stays on the install's page. An id that no install has is not found. Dangerous: it chooses how the app is reached (decision 209).
 /// </summary>
 [Tool]
 public sealed class AnswerInstall(InstallDesk desk) : Service<AnswerInstallInput, None>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };      // chooses how an app is reached (decision 209)
 
     protected override Error? Validate(AnswerInstallInput input) => InstallChecks.Job(input.Id) ?? InstallChecks.Host(input.Host) ?? InstallChecks.Reach(input.Reach, allowNone: true);
 
@@ -222,7 +222,7 @@ internal sealed record LinkOffer(HubLink? Link, string Word, string? Reason, str
 [Tool(Main = true)]
 public sealed class InstallApp(InstallDesk desk, CatalogFile catalog, HubStoreClient hub) : Service<InstallAppInput, AppJobStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };      // may run a source's own text and gives an app an address (decision 209)
 
     protected override Error? Validate(InstallAppInput input) => InstallChecks.App(input.App) ?? InstallChecks.Host(input.Host) ?? InstallChecks.Reach(input.Reach);
 
@@ -249,7 +249,7 @@ public sealed class InstallApp(InstallDesk desk, CatalogFile catalog, HubStoreCl
 [Tool(Main = true)]
 public sealed class ReinstallApp(InstallDesk desk) : Service<AppName, AppJobStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };      // may run a source's newer text (decision 209)
 
     protected override Error? Validate(AppName input) => InstallChecks.App(input.App);
 
@@ -310,7 +310,7 @@ public sealed class UninstallAppDeleteData(InstallDesk desk, DeployDesk deploy) 
 [Tool(Main = true)]
 public sealed class ConnectApp(InstallDesk desk, DeployDesk deploy, CatalogFile catalog, HubStoreClient hub, StackStore stacks, NpgsqlDataSource db) : Service<ConnectAppInput, AppJobStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };      // gives an app an address and links it (decision 209)
 
     protected override Error? Validate(ConnectAppInput input) => InstallChecks.App(input.App) ?? InstallChecks.Host(input.Host);
 
@@ -360,7 +360,7 @@ public sealed class ReadLinkState(StackStore stacks, NpgsqlDataSource db, HubSto
 [Tool(Main = true)]
 public sealed class SetStackAddress(InstallDesk desk, DeployDesk deploy) : Service<StackAddressInput, AddressStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };      // makes an app reachable (decision 209)
 
     protected override Error? Validate(StackAddressInput input) => InstallChecks.App(input.Stack) ?? InstallChecks.Host(input.Host);
 
@@ -393,7 +393,7 @@ public sealed class SetStackAddressByPerson(InstallDesk desk) : Service<StackAdd
 [Tool(Main = true)]
 public sealed class SetStackReach(InstallDesk desk, DeployDesk deploy) : Service<StackReachInput, ReachStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };      // changes who can reach an app (decision 209)
 
     protected override Error? Validate(StackReachInput input) => InstallChecks.App(input.Stack) ?? (input.Reach is "home" or "internet" ? null : Error.Invalid("invalid", "That is not a way to be reached."));
 

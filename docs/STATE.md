@@ -2,6 +2,10 @@
 
 Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running on the server since 13 Dec). Base **2.0.1-dev.46**. The long old state page: `docs/history/STATE-until-2026-12-13.md`.
 
+## 22 Dec 2026
+
+- `fix/stack-names` (decision 209): the check refuses another app's name on a shared network and another stack's volume or network without an allowed exception; eight more tools ask the person each time (installs from the own catalog too). Not tried on a real machine.
+
 ## 21 Dec 2026
 
 - Live: 0.2.1-dev.44 (way back dev.42). 0.2.1-dev.45 is the next tag: base 2.0.1-dev.68, the AI tools for nearly everything a person does (decisions 201 to 205), putting an app back from a backup set (203; not tried with a real set yet), the terminal on base's part (200).
