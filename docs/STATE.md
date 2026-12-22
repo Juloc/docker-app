@@ -4,6 +4,7 @@ Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running o
 
 ## 22 Dec 2026
 
+- `fix/restore-running-version` (decision 212): restore, way back, edits, down/pull and the backup take what runs before they use the stored version. Open: a warning on the restore's confirm page for a set made with a newer image (needs the images in the set's contents). Not tried on the live machine.
 - `fix/stack-names` (decision 209): the check refuses another app's name on a shared network and another stack's volume or network without an allowed exception; the AI is asked before it publishes an app or runs a text nobody reviewed (new tool `install_app_from_source`); installs from the own catalog at home stay one call. Not tried on a real machine.
 
 ## 21 Dec 2026
