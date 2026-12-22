@@ -330,7 +330,7 @@ public class RestoreTests
         Assert.True(demo.Database);
         Assert.Contains("demo_data", demo.Volumes);
         Assert.Null(await desk.AppsAsync("set-20200101-000000-daily", default));                      // a run that is not known
-        Assert.Equal(Danger.Dangerous, new RestoreFromBackup(desk).Info.Danger);
+        Assert.Equal(Danger.Dangerous, new RestoreFromBackup(desk, rig.Get<HubPeople>()).Info.Danger);
         Assert.Equal(Danger.Dangerous, new RemoveNasBackupTarget(rig.Get<NasTargets>()).Info.Danger);
         Assert.Equal(Op.Read, new ReadBackupSet(rig.Get<BackupStore>(), desk, rig.Get<JobRuns>()).Info.Op);
     }
