@@ -53,6 +53,10 @@ public sealed class EventMessages(TextCatalog texts)
         return Make("backup_target_failed", texts, "backup_target_failed", string.Join("; ", lines), "/backup", "backup_target_failed");
     }
 
+    /// <summary>The message that a good machine backup leaves out something of a kept or core stack that the one before held (decision 207): the stack and the volume.</summary>
+    public HubMessage BackupGap(IReadOnlyList<(string Stack, string Item)> gaps) =>
+        Make("backup_gap", texts, "backup_gap", string.Join("; ", gaps.Select(g => Plain(g.Stack, 63) + ": " + Plain(g.Item, 120))), "/backup", "backup_gap");
+
     /// <summary>The message that the test restore of the machine backup failed: the stack it tried.</summary>
     public HubMessage BackupTestFailed(string stack) =>
         Make("backup_test_failed", texts, "backup_test_failed", Plain(stack, 63), "/backup", "backup_test_failed");

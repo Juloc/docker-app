@@ -63,6 +63,8 @@ For each stack, in this order:
 
 Things to know about a set:
 
+- A volume a database shares with other files is archived without the database's folder (the manifest names it under `without`): unpack it into the volume first, then start the database and put its dump back (step 5.2).
+
 - The stack name `no-project` holds what had no Compose project: a database container made by hand (restore it like step 5.2, with the container you make yourself) and named volumes that no project owned (step 4.1).
 - A volume marked `changed_while_read` in the manifest was in use while it was copied; its archive is complete up to the file that changed, so check that application's data after you put it back.
 - The manifest lists what the set does NOT hold under `skipped` (a bind mount of a container, a database engine the app cannot dump). Those files are on the host or need their own backup; the page `/backup` shows the same list as "Nicht gesichert".

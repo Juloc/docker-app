@@ -24,7 +24,7 @@ public sealed record RunOutcome(string Code, string? Set = null, long? Job = nul
 
 /// <summary>
 /// The backup of the whole machine (decision 188). One run makes one SET: for every stack (the ones the app keeps and every running Compose project it sees) the dumps of its databases made inside their containers (as PointDesk makes them, decision 187),
-/// the whole shared database server (every database and the roles) once, every named volume that is no database's data as an archive, every stored stack with all its versions as one JSON file, and a manifest.
+/// the whole shared database server (every database and the roles) once, every named volume that holds more than a database's data as an archive (without the database's own folders when it shares the volume, decision 207), every stored stack with all its versions as one JSON file, and a manifest.
 /// Every piece is a STREAM from its source (the output of the dump's <c>docker exec</c>, the output of a throw-away helper container that mounts the volume read only, or a small buffer in memory): it passes a wrapper that counts and hashes the plain bytes,
 /// is encrypted with the base's <see cref="EncryptedStream"/> under the machine's backup key and goes through one bounded pipe per target straight to the targets (the NAS). No plain and no encrypted copy of a piece is ever written on this machine, and no folder on this machine
 /// gets a set (<see cref="OpenTargetsAsync"/> leaves the folder rows out); a folder's older sets are removed after a good run only when the NAS holds them with their manifest (<see cref="LocalLeftoversAsync"/>).
@@ -96,7 +96,20 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         public List<TargetRun> Targets { get; } = targets;
         public List<ManifestFile> Files { get; } = [];
         public List<SkippedItem> Skipped { get; } = [];
+
+        /// <summary>The stack of each entry of <see cref="Skipped"/> that names a volume, for the notice of a new gap.</summary>
+        public Dictionary<SkippedItem, string> Gaps { get; } = [];
+
+        /// <summary>Names a volume the set does not hold, once, with the stack it belongs to.</summary>
+        public void LeaveOut(string item, string reason, string stack)
+        {
+            var entry = new SkippedItem(item, reason);
+            if (Gaps.TryAdd(entry, stack)) Skipped.Add(entry);
+        }
         public List<string> Changed { get; } = [];
+
+        /// <summary>The database folders a volume's archive leaves out, by volume.</summary>
+        public Dictionary<string, IReadOnlyList<string>> Without { get; } = new(StringComparer.Ordinal);
 
         /// <summary>The manifest is written on at least one target: the set is good, whatever comes after (a stop, a fault in the retention).</summary>
         public bool Complete => Targets.Any(t => t.HasManifest && !t.Failed);
@@ -232,6 +245,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             foreach (var t in targets.Where(t => t.NasRow is not null))        // what the page says of the NAS: the code this run ended it with, or nothing
                 await store.SetTargetCodeAsync(t.NasRow!.Value, t.Failed ? t.Code ?? "failed" : null, CancellationToken.None);
             if (job != 0 && !ok) await runs.StepAsync(job, step, "failed", CancellationToken.None);
+            var newGaps = ok && cx is not null ? await NewGapsAsync(cx) : [];          // before this run's row is good: compared with the last good set
             await store.EndRunAsync(id, time.GetUtcNow(), ok ? "ok" : "failed", ok ? null : step, ok ? null : code, cx?.Bytes ?? 0, cx?.Files.Count ?? 0, targets.Count(t => !t.Failed), targets.Count(t => t.Failed), cx?.Skipped ?? [], cx?.Changed ?? [], CancellationToken.None, ok && cx is not null ? RestoreRules.ContentsOf(cx.Files) : null);
             if (job != 0) await runs.EndAsync(job, ok ? "ok" : "mb_" + code, CancellationToken.None);          // after the row: a page that follows the job reads itself again at this end, and must then find how the run ended
             if (!ok && code != "cancelled")
@@ -246,9 +260,23 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
                 await messages.QueueAsync(tx, texts.BackupTargetFailed(targets.Where(t => t.Failed).Select(t => (t.Target.Name, t.Code ?? "failed"))), CancellationToken.None);
                 await tx.CommitAsync(CancellationToken.None);
             }
+            if (newGaps.Count > 0)
+            {
+                await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);
+                await messages.QueueAsync(tx, texts.BackupGap(newGaps), CancellationToken.None);
+                await tx.CommitAsync(CancellationToken.None);
+            }
         }
         catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException)) { log.LogError(e, "The end of a machine backup could not be written"); }
         return new RunOutcome(code, set, job == 0 ? null : job, ok ? null : step);
+    }
+
+    /// <summary>The gaps of this set in a kept or core stack that the last good set did not have (decision 207): what one notice names.</summary>
+    private async Task<IReadOnlyList<(string Stack, string Item)>> NewGapsAsync(Ctx cx)
+    {
+        var mine = await store.StackNamesAsync(CancellationToken.None);
+        var before = (await store.LastGoodAsync(CancellationToken.None))?.Skipped ?? [];
+        return [.. cx.Gaps.Where(g => VolumeRules.IsGap(g.Key.Reason) && (mine.Contains(g.Value) || Core.Names.Contains(g.Value)) && !before.Contains(g.Key)).Select(g => (g.Value, g.Key.Item)).Order()];
     }
 
     // ---- targets
@@ -435,11 +463,11 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
     }
 
     /// <summary>The piece is on the targets: it is named in the manifest. An empty piece that may not be empty fails (the targets hold it until the run ends and removes the set).</summary>
-    private void Register(Ctx cx, string name, string kind, string? stack, string part, string? engine, Piece piece, bool mayBeEmpty, bool changed = false)
+    private void Register(Ctx cx, string name, string kind, string? stack, string part, string? engine, Piece piece, bool mayBeEmpty, bool changed = false, IReadOnlyList<string>? without = null)
     {
         if (piece.Size == 0 && !mayBeEmpty) throw new StepFailed(cx.Step, "empty");
         cx.Bytes += piece.Encrypted;
-        cx.Files.Add(new ManifestFile(name, kind, stack, part, piece.Size, piece.Sha, engine, changed));
+        cx.Files.Add(new ManifestFile(name, kind, stack, part, piece.Size, piece.Sha, engine, changed, without));
     }
 
     /// <summary>A small piece that is in memory (the stacks file): the same way, from a memory stream.</summary>
@@ -474,8 +502,6 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         "mongo", "mongodb", "redis", "valkey", "keydb", "dragonfly", "cassandra", "couchdb", "influxdb", "clickhouse", "clickhouse-server", "neo4j", "rethinkdb", "timescaledb", "percona", "mssql",
     };
 
-    private static bool IsDataPath(string target) => target.StartsWith("/var/lib/postgresql", StringComparison.Ordinal) || target.StartsWith("/var/lib/mysql", StringComparison.Ordinal);
-
     private async Task DumpsAndVolumesAsync(Ctx cx, CancellationToken ct)
     {
         var all = await docker.ContainersAsync(ct);
@@ -483,14 +509,16 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         var storage = await docker.StorageAsync(ct);
         if (!storage.Ok) throw new StepFailed("dumps", "docker");
         var sharedContainer = SharedContainer(all.Value!, shared.Server()?.Host);
+        var hidden = await docker.HiddenContainersAsync(ct);                       // the app does not show a container made by hand; the backup still looks at it
+        if (!hidden.Ok) throw new StepFailed("dumps", "docker");
+        var everything = all.Value!.Concat(hidden.Value!).DistinctBy(c => c.FullId).ToList();
+        var look = await points.LookAtVolumesAsync(everything, ct);                // which part of a volume is a database's own (decision 207)
         var projects = new List<Project>();
-        var claimed = new HashSet<string>(StringComparer.Ordinal);                // volumes a project holds, and the data volumes of databases (their dump is their backup)
+        var claimed = new HashSet<string>(StringComparer.Ordinal);                // volumes a project holds, and the data volumes of databases
         foreach (var group in all.Value!.Where(c => c.Stack is not null).GroupBy(c => c.Stack!).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
-            var plan = await points.PlanAsync(group.Key, null, [.. group], ct);
-            var dataVolumes = plan.Databases.Select(d => d.DataVolume).OfType<string>().ToHashSet(StringComparer.Ordinal);
-            var volumes = plan.Volumes.Concat(storage.Value!.Volumes.Where(v => v.Stack == group.Key).Select(v => v.Name)).Where(v => !dataVolumes.Contains(v)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-            claimed.UnionWith(dataVolumes);
+            var plan = await points.PlanAsync(group.Key, null, [.. group], ct, look);
+            var volumes = group.SelectMany(c => c.VolumeNames ?? []).Concat(storage.Value!.Volumes.Where(v => v.Stack == group.Key).Select(v => v.Name)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
             claimed.UnionWith(volumes);
             projects.Add(new Project(group.Key, [.. group], plan, volumes));
         }
@@ -506,29 +534,17 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             }
 
         // what has no Compose project: a plain database container (dumped the same way), the named volumes nobody owns (archived), and what cannot be backed up (named in the set)
-        var hidden = await docker.HiddenContainersAsync(ct);                       // the app does not show a container made by hand; the backup still looks at it
-        if (!hidden.Ok) throw new StepFailed("dumps", "docker");
-        var everything = all.Value!.Concat(hidden.Value!).DistinctBy(c => c.FullId).ToList();
         var plain = everything.Where(c => c.Stack is null && c.Running).OrderBy(c => c.Name, StringComparer.Ordinal).ToList();
         var looseDbs = new List<OwnDb>();
         foreach (var c in everything.Where(c => c.Running).OrderBy(c => c.Name, StringComparer.Ordinal))
         {
             var facts = await docker.RunningFactsAsync(c.FullId, ct);
             var isPlain = c.Stack is null;
-            string? dataVolume = null;
             if (facts.Ok)
-            {
                 foreach (var m in facts.Value!.Mounts)
-                {
                     if (m.Kind == "bind" && !(m.Source ?? "").EndsWith(".sock", StringComparison.Ordinal)) cx.Skipped.Add(new SkippedItem(c.Name + ":" + m.Target, "bind_mount"));
-                    if (isPlain && PointDesk.EngineOf(c.Image) is not null && m.Kind == "volume" && m.Source is not null && IsDataPath(m.Target)) dataVolume ??= m.Source;
-                }
-            }
             if (isPlain && PointDesk.EngineOf(c.Image) is { } engine && c.Name != sharedContainer)
-            {
-                looseDbs.Add(new OwnDb(c.Name, c.Name, engine, dataVolume));
-                if (dataVolume is not null) claimed.Add(dataVolume);
-            }
+                looseDbs.Add(new OwnDb(c.Name, c.Name, engine, look.DataOf(c.Name).FirstOrDefault()));
             else if (PointDesk.EngineOf(c.Image) is null && OtherEngines.Contains(PointDesk.Repository(c.Image))) cx.Skipped.Add(new SkippedItem(c.Name, "no_dump_engine"));
         }
         var looseVolumes = plain.SelectMany(c => c.VolumeNames ?? []).Concat(storage.Value!.Volumes.Where(v => v.Stack is null).Select(v => v.Name))
@@ -541,6 +557,22 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             var volumes = group.Select(v => v.Name).Order(StringComparer.Ordinal).ToList();
             claimed.UnionWith(volumes);
             projects.Add(new Project(group.Key, [], new PointPlan([], null, null, [], 0), volumes));
+        }
+        // what each volume is (decision 207): a database's data alone is in its dump; what a database shares is archived without the database's folders, or named
+        for (var i = 0; i < projects.Count; i++)
+        {
+            var p = projects[i];
+            var archived = new List<string>();
+            foreach (var volume in p.Volumes)
+            {
+                var use = look.Use(volume);
+                if (use.Hold == VolumeHold.LeftOut) cx.LeaveOut(volume, use.Reason!, p.Name);
+                if (use.Hold is not (VolumeHold.Whole or VolumeHold.Rest)) continue;
+                if (use.Hold == VolumeHold.Rest) cx.Without[volume] = use.Without;
+                foreach (var inside in use.Inside ?? []) cx.LeaveOut(volume + "/" + inside, VolumeRules.InDatabaseFolder, p.Name);
+                archived.Add(volume);
+            }
+            projects[i] = p with { Volumes = archived };
         }
         // a stack with no running container is not backed up (decision 188, addendum): its data does not change while it is stopped, and big stopped stacks (models that can be fetched again) would fill the disk; named, never silent
         var stopped = projects.Where(p => p.Name != BackupRules.LooseStack && !p.Containers.Any(c => c.Running) && p.Volumes.Count > 0).ToList();
@@ -568,14 +600,35 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
                 // the archive is streamed from the helper container to the targets, never written here. tar's exit 1 ("a file changed as we read it") is a warning of that volume: the piece is kept and marked; any other failure fails the set
                 var name = BackupRules.FileName(++cx.Number, BackupRules.Volume, p.Name, volume);
                 Piece? piece = null;
-                var made = await copies.StreamAsync(compose, volume, async (stream, token) => piece = await StreamFileAsync(cx, name, stream, token), ct);
+                var without = cx.Without.GetValueOrDefault(volume);
+                var made = await copies.StreamAsync(compose, volume, async (stream, token) => piece = await StreamFileAsync(cx, name, stream, token), ct, without);
                 var changed = made.Code == "failed" && made.ExitCode == 1;
                 if (!(made.Ok || changed) || piece is null) throw new StepFailed("volumes", "volume_failed");
                 if (changed) { cx.Changed.Add(volume); log.LogWarning("A volume changed while it was read; its archive is kept and marked"); }
-                Register(cx, name, BackupRules.Volume, p.Name, volume, null, piece, true, changed);
+                Register(cx, name, BackupRules.Volume, p.Name, volume, null, piece, true, changed, without);
                 await runs.ProgressAsync(cx.Job, "volumes", ++done, total, "volumes", ct);
             }
+        CoverageNet(cx, everything, storage.Value!.Volumes, projects, sharedContainer, look);
         await runs.StepAsync(cx.Job, "volumes", "done", ct);
+    }
+
+    /// <summary>
+    /// The net under the rules (decision 207): Docker's own list of volumes against what the set holds and names. Every volume of a stack (its Compose label, or a container of the stack mounts it) and every named volume nobody owns is in the set, is the data of a
+    /// database that was dumped, or is named. One that is none of these is named <c>not_covered</c>, so a mistake of a rule shows itself instead of leaving data out in silence.
+    /// </summary>
+    private void CoverageNet(Ctx cx, IReadOnlyList<ContainerFacts> everything, IReadOnlyList<VolumeSummary> volumes, IReadOnlyList<Project> projects, string? sharedContainer, VolumeLook look)
+    {
+        var held = cx.Files.Where(f => f.Kind == BackupRules.Volume).Select(f => f.Part).ToHashSet(StringComparer.Ordinal);
+        var dumped = projects.SelectMany(p => p.Plan.Databases).Select(d => d.Container).Append(sharedContainer).OfType<string>().SelectMany(look.DataOf).ToHashSet(StringComparer.Ordinal);
+        var named = cx.Skipped.Select(s => s.Item).ToHashSet(StringComparer.Ordinal);
+        foreach (var v in volumes)
+        {
+            var mounting = everything.FirstOrDefault(c => c.Stack is not null && c.VolumeNames?.Contains(v.Name) == true)?.Stack;
+            var stack = mounting ?? (AnonymousVolume().IsMatch(v.Name) ? null : v.Stack ?? BackupRules.LooseStack);      // an anonymous volume nothing of a stack mounts is a left-over
+            if (stack is null || held.Contains(v.Name) || named.Contains(v.Name) || look.Use(v.Name).Hold == VolumeHold.Database && dumped.Contains(v.Name)) continue;
+            log.LogWarning("A volume is in no part of the set and is named as not covered");
+            cx.LeaveOut(v.Name, VolumeRules.NotCovered, stack);
+        }
     }
 
     /// <summary>The whole shared server, once for the set: the roles (<c>pg_dumpall --globals-only</c>) and each database as a custom-format dump. The names of the databases are asked of the server itself (read in memory) and passed as an argument, never in a line.</summary>
