@@ -298,7 +298,7 @@ public sealed partial class DeployDesk
         await using (var tx = await Base.Data.SqlTx.BeginAsync(db, ct)) { grants = await exceptions.GrantsAsync(tx, stack, ct); own = await stacks.OwnNetworksAsync(tx, stack, ct); netShared = await stacks.SharedDbAsync(tx, stack, ct); }
         try
         {
-            var check = ComposeCheck.Run(config.Output, ComposeContext.For(stack, Protected, grants, own, netShared ? dbNetwork.Name : null));
+            if (await CheckOnMachineAsync(stack, config.Output, ComposeContext.For(stack, Protected, grants, own, netShared ? dbNetwork.Name : null), ct) is not { } check) return (null, DockerSilent);
             var refusals = new List<Finding>([.. words, .. check.Refusals]);
             return refusals.Count > 0 ? (null, Unsafe(refusals)) : (ComposeCheck.Images(config.Output), null);
         }

@@ -125,6 +125,17 @@ public sealed class BackupStore(NpgsqlDataSource db, SecretBox secrets)
     public async Task SetStateAsync(string key, string value, CancellationToken ct) =>
         await db.ExecAsync("insert into backup_state (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value", ct, key, value);
 
+    // ---- the gaps that were told (decision 207)
+
+    public async Task<HashSet<(string Stack, string Item, string Reason)>> ToldGapsAsync(CancellationToken ct) =>
+        [.. await db.QueryAsync("select stack, item, reason from backup_told_gaps", r => (r.GetString(0), r.GetString(1), r.GetString(2)), ct)];
+
+    public async Task TellGapAsync(string stack, string item, string reason, CancellationToken ct) =>
+        await db.ExecAsync("insert into backup_told_gaps (stack, item, reason) values ($1, $2, $3) on conflict do nothing", ct, stack, item, reason);
+
+    public async Task ForgetGapAsync(string stack, string item, string reason, CancellationToken ct) =>
+        await db.ExecAsync("delete from backup_told_gaps where stack = $1 and item = $2 and reason = $3", ct, stack, item, reason);
+
     // ---- the stacks
 
     public async Task<IReadOnlyList<string>> StackNamesAsync(CancellationToken ct) => await db.QueryAsync("select name from stacks order by name", r => r.GetString(0), ct);

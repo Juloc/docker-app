@@ -93,7 +93,7 @@ public sealed class CopyVolume(ActionRunner runner) : Service<VolumeName, Volume
     protected override ValueTask<Result<VolumeJob>> Run(Call<VolumeName> c) => Jobs.Start(runner, c, Ids.New(), "copy", c.In.Name, copy: true);
 }
 
-/// <summary>Puts a copy back as the volume it was (the undo of <see cref="DeleteVolume"/>): the copy must still be kept and the name free. The id is the copy's.</summary>
+/// <summary>Puts a copy back as the volume it was (the undo of <see cref="DeleteVolume"/>): the copy must still be kept and the name free. The id is the copy's. A copy that leaves a database's folder out (made by an update or a restore of a volume a database shares) is refused as copy_partial.</summary>
 [Tool(Main = true)]
 public sealed class RestoreVolumeCopy(ActionRunner runner) : Service<Guid, VolumeJob>
 {

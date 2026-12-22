@@ -1604,6 +1604,71 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
+    public async Task The_tools_that_ask_nobody_take_no_app_to_the_internet_and_name_the_one_that_asks()   // decision 209
+    {
+        await using (var home = await StartAsync(Catalog(), caddy: true))
+        {
+            Runs(home, App, ImageRef);
+            Assert.Equal("use_install_app_from_source", (await home.CallAsync<InstallApp, InstallAppInput, AppJobStarted>(new(App, Reach: "internet"), Via.Token)).Error!.Code);
+            Assert.Equal("0", await home.ScalarAsync("select count(*) from stacks"));
+        }
+        // an entry whose own reach is the internet
+        var open = Catalog(compose: Short).Replace("\"reach\":\"home\"", "\"reach\":\"internet\"", StringComparison.Ordinal);
+        await using var rig = await StartAsync(open, caddy: true);
+        Runs(rig, App, ImageRef);
+        Assert.Equal("use_install_app_from_source", (await rig.CallAsync<InstallApp, InstallAppInput, AppJobStarted>(new(App), Via.Token)).Error!.Code);
+        var started = await rig.CallAsync<InstallAppFromSource, InstallFromSourceInput, AppJobStarted>(new(App), Via.Token);
+        Assert.True(started.Ok, started.Error?.Code);
+        Assert.Equal("ok", (await rig.DoneAsync(started.Value!.Id)).Outcome);
+        Assert.Contains("\"reach\":\"internet\"", rig.Caddy!.Bodies.Last());
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(default);
+        Assert.Equal("use_install_app_from_source", (await rig.CallAsync<ReinstallApp, AppName, AppJobStarted>(new(App), Via.Token)).Error!.Code);
+        var renewed = await rig.CallAsync<InstallAppFromSource, InstallFromSourceInput, AppJobStarted>(new(App, Reinstall: true), Via.Token);
+        Assert.True(renewed.Ok, renewed.Error?.Code);
+        Assert.Equal("ok", (await rig.DoneAsync(renewed.Value!.Id)).Outcome);
+    }
+
+    [Fact]
+    public async Task A_connect_that_would_set_an_address_on_the_internet_is_refused_and_names_the_tool_that_asks()   // decision 209
+    {
+        var open = Catalog(compose: Short).Replace("\"reach\":\"home\"", "\"reach\":\"internet\"", StringComparison.Ordinal);
+        await using var rig = await RunningAppAsync(address: false, open);
+        var puts = rig.Caddy!.Bodies.Count;
+        Assert.Equal("use_set_stack_address", (await rig.CallAsync<ConnectApp, ConnectAppInput, AppJobStarted>(new(App), Via.Token)).Error!.Code);
+        Assert.Equal(puts, rig.Caddy.Bodies.Count);
+    }
+
+    [Fact]
+    public async Task A_tools_answer_to_the_address_question_keeps_the_app_at_home()   // decision 209
+    {
+        var open = Catalog().Replace("\"reach\":\"home\"", "\"reach\":\"internet\"", StringComparison.Ordinal);
+        await using var rig = await StartAsync(open, caddy: true);
+        Runs(rig, App, ImageRef);
+        var (job, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false), true, default);
+        Assert.Null(error);
+        await rig.QuestionAsync(job!);
+        Assert.Equal("use_set_stack_reach", (await rig.CallAsync<AnswerInstall, AnswerInstallInput, None>(new(job!), Via.Token)).Error!.Code);
+        Assert.Equal("use_set_stack_reach", (await rig.CallAsync<AnswerInstall, AnswerInstallInput, None>(new(job!, Reach: "internet"), Via.Token)).Error!.Code);
+        var answered = await rig.CallAsync<AnswerInstall, AnswerInstallInput, None>(new(job!, Reach: "home"), Via.Token);
+        Assert.True(answered.Ok, answered.Error?.Code);
+        Assert.Equal("ok", (await rig.DoneAsync(job!)).Outcome);
+        Assert.Contains("\"reach\":\"home\"", rig.Caddy!.Bodies.Last());
+    }
+
+    [Fact]
+    public async Task A_persons_answer_wins_over_what_the_tool_that_started_the_job_may_do()   // decision 209
+    {
+        await using var rig = await StartAsync(Catalog(), caddy: true);
+        Runs(rig, App, ImageRef);
+        var (job, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, HomeOnly: true), true, default);
+        Assert.Null(error);
+        await rig.QuestionAsync(job!);
+        Assert.Null(rig.Desk.Answer(job!, new InstallAnswer(job!, null, "internet", false, false)));
+        Assert.Equal("ok", (await rig.DoneAsync(job!)).Outcome);
+        Assert.Contains("\"reach\":\"internet\"", rig.Caddy!.Bodies.Last());
+    }
+
+    [Fact]
     public async Task A_pull_that_fails_with_a_lease_that_does_not_exist_is_tried_once_more_by_an_install()
     {
         await using var rig = await StartAsync(Catalog());

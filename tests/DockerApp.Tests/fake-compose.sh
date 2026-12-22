@@ -4,6 +4,7 @@
 #   seen/<n>.compose|env what the -f and --env-file files held at the n-th call
 #   env.last             the environment of the last call
 #   config.json          what `config` prints (config-<project>.json wins for that project)
+#   config-marked-<m>.json   what `config` prints for a file that has the line `# config: <m>` (it wins over all)
 #   config-after-up-<k>.json   what `config` prints once k `up` calls have been made (it wins over the two above)
 #   ps.json              what `ps` prints
 #   fail-<cmd>           exists: that command prints "boom" to standard error and exits 1
@@ -57,7 +58,7 @@ if [ -f "$dir/fail-once-$cmd" ]; then rm -f "$dir/fail-once-$cmd"; echo "boom" >
 if [ -f "$dir/fail-$cmd" ]; then echo "boom" >&2; exit 1; fi
 k=$(( $(cat "$dir/k-$cmd" 2>/dev/null || echo 0) + 1 )); echo "$k" > "$dir/k-$cmd"
 case "$cmd" in
-  config) u=$(cat "$dir/k-up" 2>/dev/null || echo 0); if [ -f "$dir/config-after-up-$u.json" ]; then cat "$dir/config-after-up-$u.json"; elif [ -f "$dir/config-$project.json" ]; then cat "$dir/config-$project.json"; else cat "$dir/config.json"; fi;;
+  config) u=$(cat "$dir/k-up" 2>/dev/null || echo 0); m=$(sed -n 's/^# config: \([a-z0-9-]*\)$/\1/p' "$file" 2>/dev/null | head -n1); if [ -n "$m" ] && [ -f "$dir/config-marked-$m.json" ]; then cat "$dir/config-marked-$m.json"; elif [ -f "$dir/config-after-up-$u.json" ]; then cat "$dir/config-after-up-$u.json"; elif [ -f "$dir/config-$project.json" ]; then cat "$dir/config-$project.json"; else cat "$dir/config.json"; fi;;
   ps) cat "$dir/ps.json" 2>/dev/null;;
   pull) echo "Pulling $project";;
   up) echo "Container $project started";;

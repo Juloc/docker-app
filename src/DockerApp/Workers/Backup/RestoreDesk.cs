@@ -383,7 +383,7 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
             paths = deploy.WriteFiles(stack, current);
             changed = true;
             if (!(await compose.DownAsync(stack, paths.Compose, paths.Env, null, ct)).Ok) throw new Stop("swap_failed") { Stack = stack };
-            await PutFilesAsync(stack, w, plain, paths, ct);
+            await PutFilesAsync(stack, w, plain, paths, plan, ct);
             await MarkAsync(job, RestoreRules.StepSwap, "done", number, count, ct);
 
             // (e) start it and wait until it is good
@@ -447,7 +447,7 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
     }
 
     /// <summary>(d) Volumes first, then the shared database, then each database of the stack's own: the same pieces the way back of an update uses (<see cref="PointDesk"/>).</summary>
-    private async Task PutFilesAsync(string stack, Work w, IReadOnlyDictionary<string, string> plains, StackPaths paths, CancellationToken ct)
+    private async Task PutFilesAsync(string stack, Work w, IReadOnlyDictionary<string, string> plains, StackPaths paths, PointPlan plan, CancellationToken ct)
     {
         var note = Note(stack);
         foreach (var f in w.Files.Where(f => f.Kind == BackupRules.Volume))
@@ -460,7 +460,10 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
                 labels["com.docker.compose.project"] = project;
                 if (live.Value.Key is { } key) labels["com.docker.compose.volume"] = key;
             }
-            if (await points.ReplaceVolumeAsync(f.Part, token => copies.RestoreArchiveAsync(f.Part, labels, Path.GetDirectoryName(plain)!, Path.GetFileName(plain), f.Sha256, token), note, ct) != "ok") throw new Stop("swap_failed") { Stack = stack };
+            // a database's folders, as they are now and as they were when the set was made, are never removed and never written (decision 207)
+            var keep = plan.Keep(f.Part).Union(f.Without ?? [], StringComparer.Ordinal).ToList();
+            var (folder, file) = (Path.GetDirectoryName(plain)!, Path.GetFileName(plain));
+            if (await points.PutVolumeAsync(f.Part, keep, token => copies.RestoreArchiveAsync(f.Part, labels, folder, file, f.Sha256, token), token => copies.MergeArchiveAsync(f.Part, keep, folder, file, f.Sha256, token), note, ct) != "ok") throw new Stop("swap_failed") { Stack = stack };
         }
         foreach (var f in w.Files.Where(f => f.Kind == BackupRules.DbShared))
             if (await points.PutSharedAsync(stack, f.Part, plains[f.File], note, ct) != "ok") throw new Stop("swap_failed") { Stack = stack };
@@ -474,11 +477,12 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
         var ct = CancellationToken.None;
         try
         {
+            var nowKept = await points.DatabaseFoldersAsync(ct);
             await compose.DownAsync(stack, paths.Compose, paths.Env, null, ct);
             if (point is null) return false;                    // nothing was kept, so nothing can be given back: never "back" to half-replaced data
             {
                 var data = await points.GetAsync(point.Id, ct);
-                if (data is null || await points.PutBackAsync(data, stack, paths, Note(stack), ct) != "ok") return false;
+                if (data is null || await points.PutBackAsync(data, stack, paths, Note(stack), ct, nowKept) != "ok") return false;
             }
             return (await compose.UpAsync(stack, paths.Compose, paths.Env, false, null, ct)).Ok && await deploy.GoodWithinAsync(stack, ct);
         }
@@ -530,8 +534,9 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
                     if (data is null) throw new Stop("point_gone") { Stack = p.Stack };
                     await MarkAsync(job, RestoreRules.StepSwap, "running", done, usable.Count, ct);
                     var paths = deploy.WriteFiles(p.Stack, current);
+                    var nowKept = await points.DatabaseFoldersAsync(ct);
                     if (!(await compose.DownAsync(p.Stack, paths.Compose, paths.Env, null, ct)).Ok) throw new Stop("swap_failed") { Stack = p.Stack, Back = false };
-                    if (await points.PutBackAsync(data, p.Stack, paths, Note(p.Stack), ct) != "ok") throw new Stop("swap_failed") { Stack = p.Stack, Back = false };
+                    if (await points.PutBackAsync(data, p.Stack, paths, Note(p.Stack), ct, nowKept) != "ok") throw new Stop("swap_failed") { Stack = p.Stack, Back = false };
                     await MarkAsync(job, RestoreRules.StepSwap, "done", done, usable.Count, ct);
                     await MarkAsync(job, RestoreRules.StepStart, "running", done, usable.Count, ct);
                     if (!(await compose.UpAsync(p.Stack, paths.Compose, paths.Env, false, null, ct)).Ok || !await deploy.GoodWithinAsync(p.Stack, ct)) throw new Stop("start_failed") { Stack = p.Stack, Back = false };

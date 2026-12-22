@@ -35,6 +35,7 @@ public sealed class CopiesSettingsPage(ReadInstallationSettings read, SaveInstal
     {
         page.Title("copies.settings.title").Back("/settings").Layout("narrow stack");
         page.Add(SettingsPill.Group("copies.settings.card", Fields, _stored, Form, "/settings/copies"));
+        page.Add(new Card(null, new Muted("copies.partial_hint")));
         page.Add(SettingsPill.Save());
     }
 }

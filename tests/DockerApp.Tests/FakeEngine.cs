@@ -183,6 +183,9 @@ internal sealed class FakeEngine : IAsyncDisposable
     /// <summary>The volume mounts a test gives one added container (by name): the volume's name and where it is mounted.</summary>
     public Dictionary<string, (string Volume, string Target, string? Subpath, bool ReadOnly)[]> MountsOf { get; } = [];
 
+    /// <summary>The networks a test puts a container on (by its name), each with the names it answers to there (<c>Aliases</c>, <c>DNSNames</c>).</summary>
+    public Dictionary<string, Dictionary<string, string[]>> NamesOn { get; } = [];
+
     /// <summary>Containers (by name) that exit again whenever they are started or restarted: they never come back.</summary>
     public HashSet<string> StaysDown { get; } = [];
 
@@ -458,14 +461,16 @@ internal sealed class FakeEngine : IAsyncDisposable
                 RestartPolicy = new { Name = clean ? "unless-stopped" : "always" }, NetworkMode = clean ? project + "_default" : "demo_default", Privileged = false, CapAdd = clean ? Array.Empty<string>() : new[] { "NET_ADMIN" },
                 PortBindings = clean ? new Dictionary<string, object[]> { ["80/tcp"] = [new { HostIp = "127.0.0.1", HostPort = "8081" }] } : b.N == 1 ? new Dictionary<string, object[]> { ["8080/tcp"] = [new { HostIp = "", HostPort = "18080" }], ["53/udp"] = [new { HostIp = "127.0.0.1", HostPort = "5353" }] } : [],
             },
-            Mounts = clean && MountsOf.TryGetValue(b.Name, out var given)
+            Mounts = MountsOf.TryGetValue(b.Name, out var given)
                 ? given.Select(m => (object)new { Type = "volume", Name = m.Volume, Source = "/var/lib/docker/volumes/" + m.Volume + "/_data", Destination = m.Target, RW = !m.ReadOnly }).ToArray()
                 : clean
                 ? new object[] { new { Type = "volume", Name = project + "_data", Source = "/var/lib/docker/volumes/" + project + "_data/_data", Destination = "/data", RW = true } }
                 : b.N == 1
                 ? new object[] { new { Type = "volume", Name = "demo_data", Source = "/var/lib/docker/volumes/demo_data/_data", Destination = "/data", RW = true }, new { Type = "bind", Source = "/srv/config", Destination = "/config", RW = false } }
                 : [],
-            NetworkSettings = new { Networks = new Dictionary<string, object> { [clean ? project + "_default" : "demo_default"] = new { IPAddress = "172.18.0.2" } } },
+            NetworkSettings = new { Networks = NamesOn.TryGetValue(b.Name, out var on)
+                ? on.ToDictionary(n => n.Key, n => (object)new { IPAddress = "172.18.0.2", Aliases = n.Value, DNSNames = n.Value })
+                : new Dictionary<string, object> { [clean ? project + "_default" : "demo_default"] = new { IPAddress = "172.18.0.2" } } },
         };
     }
 
@@ -815,6 +820,13 @@ internal sealed class FakeEngine : IAsyncDisposable
     private void RunHelper(Helper h)
     {
         var code = 0;
+        if (h.Cmd[2] == VolumeCopies.MergeScript)
+        {
+            // a put-back beside a database's folders: the stand-in only asks that the archive is there; what the script does to files is not played
+            var archive = System.IO.Path.Combine(h.Mounts.First(m => m.Target == "/backup").Source, h.Cmd[3]);
+            lock (_helpers) _helpers[h.Id] = h with { Exit = HelperFails || !File.Exists(archive) ? 1 : 0 };
+            return;
+        }
         if (h.Cmd[2].Contains("cp \"/put/", StringComparison.Ordinal))
         {
             // the helper of a file put into a volume: the file is read from the bind mount (mode and owner as asked) and kept as the volume's content

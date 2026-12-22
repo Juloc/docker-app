@@ -148,7 +148,7 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
             step("update", StepState.Failed, "");
             if (code == "not_running") return await TakeBackAsync(actor, address, stack, current.Version, step, ct);
             // the version is saved and not rolled out; if Compose had begun, the old one is made again (best effort: a stack with a guard cannot be re-upped plainly, and its guard has not started)
-            if (!deploy.HasHealthRow(stack) && code is "tool_failed") await deploy.UpdateAsync(actor, address, stack, null, false, ct, wait: true);
+            if (!deploy.HasHealthRow(stack) && code is "tool_failed") await deploy.UpdateAsync(actor, address, stack, null, false, ct, wait: true, wayBack: true);
             return new UpdateOutcome(code, Transient: UpdateRules.IsTransient(code));
         }
         // the text equals the newest version and it runs: nothing to roll out (a retry)
@@ -182,7 +182,7 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
     {
         step("check", StepState.Failed, "");
         step("back", StepState.Run, "");
-        var back = await deploy.RestoreAsync(actor, address, stack, oldVersion, false, ct, wait: true, stepBack: true);
+        var back = await deploy.RestoreAsync(actor, address, stack, oldVersion, false, ct, wait: true, stepBack: true, wayBack: true);
         var good = back.Ok && back.Value!.DeployError is null;
         step("back", good ? StepState.Done : StepState.Failed, "");
         return new UpdateOutcome(good ? "rolled_back" : "rollback_failed");

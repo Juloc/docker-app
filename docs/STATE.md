@@ -2,10 +2,15 @@
 
 Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running on the server since 13 Dec). Base **2.0.1-dev.46**. The long old state page: `docs/history/STATE-until-2026-12-13.md`.
 
+## 22 Dec 2026
+
+- `fix/stack-names` (decision 209): the check refuses another app's name on a shared network and another stack's volume or network without an allowed exception; the AI is asked before it publishes an app or runs a text nobody reviewed (new tool `install_app_from_source`); installs from the own catalog at home stay one call. Not tried on a real machine.
+
 ## 21 Dec 2026
 
-- Live: 0.2.1-dev.45 (way back dev.44) since 22 Dec. 0.2.1-dev.46 is the next tag: a person's backup, test restore and restore wake the NAS at any time, the weekly test runs inside the nightly backup, older sets can be put back from the page (decision 206).
+- Live: 0.2.1-dev.47 (way back dev.46) since 22 Dec: volumes a database shares are in the backup, and what is not backed up is named (207). 0.2.1-dev.49 is the next tag (dev.48 was not deployed); it knows the apps health and cook; a stack takes no other stack's name, volume or network, and tools that send something out ask each time (209).
 - Deploys now pass a night gate (WORKING-RULES 15): only what a green night tested goes live, a `Fix: ` commit with `--fix` beyond it. The script was checked against GitHub with a stand-in server; no real deploy has used the gate yet.
+- `fix/backup-shared-volumes` (decision 207, on top of the branch below): a volume a database shares with other files is backed up without the database's folder and put back beside it. NOT tried for real: the put-back script has never run; try it on a throwaway volume before this is deployed.
 - `fix/backup-test-nas` (decision 206): the test restore wakes a sleeping NAS (click, approved call) under the restore's lease path; the weekly test runs inside the daily run; "Back up now" wakes by day; older sets (no kept list) can be put back from the page; a failed dump restore says the helper's exit code. Not tried against a real NAS.
 - `fix/backup-flow`: "Back up now" shows the new run at once and the page shows how it ended; the demo's Docker says it closes its connections (the cause of the red night flow `machine-backup`, which then passed 6 of 6 runs at 375 and 1440 px).
 - CSS clean-up: slices S1, S2 and the phone fix are in; S3 to S9 wait for base's batch (list-changed 838, code view 839, code input 840) and the live terminal 841 (in review). Plan: `~/projects/handover/look/docker-app-css/plan.md` (outside the repo).

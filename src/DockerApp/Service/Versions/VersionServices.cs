@@ -136,7 +136,7 @@ public sealed class PreviewStackForm(DeployDesk desk, AdoptDesk adopt, StackStor
 [Tool(Main = true)]
 public sealed class SaveStackVersion(DeployDesk desk, AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions, NpgsqlDataSource db) : Service<StackSaveInput, SaveResult>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };      // runs a text nobody reviewed (decision 209)
 
     // the notes the app writes itself ("rollback:N", "env:...") are shown in words: a free note may not look like one
     protected override Error? Validate(StackSaveInput input) =>

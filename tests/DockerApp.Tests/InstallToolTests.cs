@@ -77,7 +77,7 @@ public class InstallToolTests
     private static bool Hint(Dictionary<string, JsonElement> tools, string tool, string hint) => tools[tool].GetProperty("annotations").GetProperty(hint).GetBoolean();
 
     [Fact]
-    public async Task The_catalogue_marks_the_new_reads_read_only_and_only_the_take_over_and_the_foreign_start_as_destructive()
+    public async Task The_catalogue_marks_the_new_reads_read_only_and_what_replaces_publishes_or_starts_a_program_as_destructive()
     {
         await using var w = await World.StartAsync();
         var tools = await w.ToolsAsync();
@@ -87,13 +87,13 @@ public class InstallToolTests
             Assert.True(Hint(tools, read, "readOnlyHint"), read);
             Assert.False(Hint(tools, read, "destructiveHint"), read);
         }
-        foreach (var danger in new[] { "take_over_stack", "start_foreign" })
+        foreach (var danger in new[] { "take_over_stack", "start_foreign", "install_app_from_source" })
         {
             Assert.True(Hint(tools, danger, "destructiveHint"), danger);
             Assert.False(Hint(tools, danger, "readOnlyHint"), danger);
         }
         // routine, and an execute step that is not a read: they change or spend something, so they are not marked read only
-        foreach (var routine in new[] { "answer_install", "publish_catalog", "review_foreign" })
+        foreach (var routine in new[] { "answer_install", "install_app", "reinstall_app", "connect_app", "publish_catalog", "review_foreign" })
         {
             Assert.True(tools.ContainsKey(routine), routine);
             Assert.False(Hint(tools, routine, "destructiveHint"), routine);

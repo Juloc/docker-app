@@ -1039,7 +1039,7 @@ public class SourceTests
     }
 
     [Fact]
-    public async Task The_four_tools_run_freed_and_no_answer_holds_the_token()
+    public async Task The_source_tools_adding_and_removing_ask_the_person_the_rest_runs_freed_and_no_answer_holds_the_token()
     {
         await using var r = await Rig.StartAsync();
         var data = r.Kit.App.Services.GetRequiredService<DataSources>().Write;
@@ -1065,10 +1065,15 @@ public class SourceTests
 
         const string Token = "tok-throwaway-55aa77bb99";
         r.Forge.Zip("https://git.example.com/t/p/archive/main.zip", ("notes.yml", Entry("notes")));
-        var added = await Call("add_app_source", new { name = "Tooled", url = "https://git.example.com/t/p", token = Token });
-        Assert.False(added.Error, added.Text);
-        Assert.DoesNotContain(Token, added.Text);
-        var id = JsonDocument.Parse(added.Text).RootElement.GetProperty("id").GetString()!;
+        // adding sends a token outside and lists programs (decision 209): a free row does not free it
+        var asked = await Call("add_app_source", new { name = "Tooled", url = "https://git.example.com/t/p", token = Token });
+        Assert.True(asked.Error, asked.Text);
+        Assert.Contains("approval_needed", asked.Text);
+        Assert.DoesNotContain(Token, asked.Text);
+        Assert.Equal(0L, await r.Kit.ScalarAsync("select count(*) from app_sources"));
+        var added = await r.Kit.App.Services.GetRequiredService<SourceDesk>().AddAsync(new Actor("person", r.Admin.Id.ToString(), null), new SourceInput("Tooled", "https://git.example.com/t/p", null, null, Token), Ct);
+        Assert.True(added.Ok);
+        var id = added.Value!.Id.ToString();
         var listed = await Call("list_app_sources", new { });
         Assert.False(listed.Error, listed.Text);
         Assert.Contains("Tooled", listed.Text);

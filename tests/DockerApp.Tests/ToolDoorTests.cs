@@ -129,7 +129,7 @@ public class ToolDoorTests
 
         // what the model is warned about: the ones that lose something with no copy and no undo (a network is made again by hand), and the terminal (a shell can do anything; the person is asked every time, decision 179)
         var destructive = all.Where(t => t.Value.GetProperty("annotations").GetProperty("destructiveHint").GetBoolean()).Select(t => t.Key).Order().ToArray();
-        Assert.Equal(["build_image", "continue_without_backup", "delete_image_recipe", "delete_schedule", "delete_volume", "forget_stack", "grant_exception", "open_terminal", "remove_app_source", "remove_container", "remove_database", "remove_image", "remove_nas_backup_target", "remove_network", "restore_from_backup", "rollback_stack_with_data", "run_cleanup", "start_foreign", "step_back_core_stack", "take_over_stack", "uninstall_app", "uninstall_app_delete_data"], destructive);
+        Assert.Equal(["add_app_source", "build_image", "continue_without_backup", "delete_image_recipe", "delete_schedule", "delete_volume", "forget_stack", "grant_exception", "install_app_from_source", "open_terminal", "remove_app_source", "remove_container", "remove_database", "remove_image", "remove_nas_backup_target", "remove_network", "restore_from_backup", "rollback_stack_with_data", "run_cleanup", "save_stack_version", "set_stack_address", "set_stack_reach", "start_foreign", "step_back_core_stack", "take_over_stack", "uninstall_app", "uninstall_app_delete_data"], destructive);
         Assert.All(new[] { "read_machine", "list_stacks", "container_logs", "read_install", "list_networks", "list_schedules", "read_backup_set" }, n => Assert.True(all[n].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean()));
 
         // the store catalog is published by a tool too (decision 204, replaces 183): routine
@@ -429,10 +429,21 @@ public class ToolDoorTests
         Assert.Contains("approval_needed", pubText);
         Assert.Empty(w.Engine.Writes());
 
+        // what sends something out, gives an app an address or starts a program from a text nobody reviewed asks too, even when a row frees it (decision 209)
+        foreach (var (tool, args) in new (string, object)[] { ("save_stack_version", new { stack = "demo", compose = "services: {}" }), ("add_app_source", new { name = "n", url = "https://git.example.com/t/p" }),
+                     ("set_stack_reach", new { stack = "demo", reach = "internet" }), ("set_stack_address", new { stack = "demo" }), ("install_app_from_source", new { app = "demo" }) })
+        {
+            await w.FreeAsync(tool);
+            var (error, text) = await w.CallAsync(tool, args);
+            Assert.True(error, tool);
+            Assert.Contains("approval_needed", text);
+        }
+        Assert.Empty(w.Engine.Writes());
+
         // the core: freed tools still never touch it
-        foreach (var tool in new[] { "update_stack", "update_stack_guarded", "save_stack_version", "stop_container", "restart_container", "start_container", "rollback_stack", "restore_stack_version" }) await w.FreeAsync(tool);
+        foreach (var tool in new[] { "update_stack", "update_stack_guarded", "stop_container", "restart_container", "start_container", "rollback_stack", "restore_stack_version" }) await w.FreeAsync(tool);
         foreach (var (tool, args) in new (string, object)[] { ("update_stack", new { stack = "caddy" }), ("update_stack_guarded", new { stack = "caddy" }),
-                     ("save_stack_version", new { stack = "caddy", compose = "services: {}" }), ("stop_container", new { name = "caddy-caddy-1" }),
+                     ("stop_container", new { name = "caddy-caddy-1" }),
                      ("restart_container", new { name = "caddy-caddy-1" }), ("start_container", new { name = "docker-app-app-1" }),
                      ("rollback_stack", new { stack = "caddy" }), ("restore_stack_version", new { stack = "caddy", version = 1 }) })
         {

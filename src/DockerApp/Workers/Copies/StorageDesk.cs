@@ -131,6 +131,7 @@ public sealed class StorageDesk(DockerAccess docker, VolumeCopies copies, CopySt
         await InTxAsync(async tx => row = await store.FindAsync(tx, copyId, CancellationToken.None));
         if (row is null) return new("not_found");
         if (!row.Usable(time.GetUtcNow())) return new("expired", copyId);
+        if (row.Partial) return new("copy_partial", copyId);                    // it lacks a database's folder: not the whole volume (decision 207); the way back of its point puts it in beside that folder
         progress(new("restore", row.Target, "begin"));
         var code = await copies.RestoreAsync(row, ct);
         if (code != "ok") { progress(new("restore", row.Target, "failed")); return new(code, copyId); }

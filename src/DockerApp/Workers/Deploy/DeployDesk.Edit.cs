@@ -19,10 +19,10 @@ public sealed partial class DeployDesk
     /// Checks a file as a stack of this name would be checked (its exceptions included), before the stack exists or is rolled out: the install and the page of a foreign program use it (slice 5, decision 73). An error only when Compose cannot read the
     /// file at all; refusals are in the result. The images and the service names come back for the page.
     /// </summary>
-    public async Task<Result<(CheckResult Check, IReadOnlyDictionary<string, string> Images)>> CheckTextAsync(string stack, string composeText, string env, CancellationToken ct)
+    public async Task<Result<(CheckResult Check, IReadOnlyDictionary<string, string> Images)>> CheckTextAsync(string stack, string composeText, string env, CancellationToken ct, bool machine = true)
     {
         if (!StackNames.IsValid(stack)) return Error.Invalid("invalid", "That is not a stack name.");
-        var (check, images, error) = await CheckFileAsync(stack, composeText, env, ct);
+        var (check, images, error) = await CheckFileAsync(stack, composeText, env, ct, machine);
         return error is not null ? error : (check!, images!);
     }
 
@@ -68,7 +68,7 @@ public sealed partial class DeployDesk
     /// roll-out then does not start, the version stays saved (it is in the list and can be rolled out again) and the result says why. The roll-out is a job that answers at once (decision 159). A text and settings that equal the newest version exactly save nothing
     /// (a retry after a timeout is safe): when that version does not run it is rolled out (<c>existing_version</c>), when it runs the answer is <c>nothing_changed</c>; <paramref name="again"/> (a reinstall) saves anyway. <paramref name="wait"/> is for the app's own jobs.
     /// </summary>
-    public async Task<Result<SaveResult>> SaveAsync(Actor actor, string? address, string stack, string composeText, string? env, string note, int? baseVersion, bool byClick, string action, CancellationToken ct, bool rollOut = true, bool wait = false, bool again = false, Guid? dataPoint = null, bool noPoint = false)
+    public async Task<Result<SaveResult>> SaveAsync(Actor actor, string? address, string stack, string composeText, string? env, string note, int? baseVersion, bool byClick, string action, CancellationToken ct, bool rollOut = true, bool wait = false, bool again = false, Guid? dataPoint = null, bool noPoint = false, bool wayBack = false)
     {
         // without a roll-out (the take-over into the store rolls out by itself, decision 117) no guard is needed to save
         var guarded = !rollOut || Health().ContainsKey(stack);
@@ -85,7 +85,7 @@ public sealed partial class DeployDesk
             if (row.CurrentVersion is not { } current) return Error.Conflict("no_baseline", "This stack has no version that runs yet.");
             basisEnv = env ?? (await stacks.VersionAsync(tx, row.Id, current, ct))?.Env ?? "";
         }
-        var (check, _, error) = await CheckFileAsync(stack, composeText, basisEnv, ct);
+        var (check, _, error) = await CheckFileAsync(stack, composeText, basisEnv, ct, wayBack: wayBack);
         if (error is not null) return error;
         if (!check!.Ok) return Unsafe(check.Refusals, byClick);
         var number = 0;
@@ -110,17 +110,17 @@ public sealed partial class DeployDesk
         if (same is { } old)
         {
             if (sameRuns) return new SaveResult(old, null, null, "nothing_changed");
-            var again0 = await RollOutAsync(actor, address, stack, old, byClick, ct, wait, dataPoint, noPoint);
+            var again0 = await RollOutAsync(actor, address, stack, old, byClick, ct, wait, dataPoint, noPoint, wayBack);
             return again0.Ok ? new SaveResult(old, again0.Value, null, "existing_version") : new SaveResult(old, null, again0.Error!.Code, "existing_version");
         }
         await NoteAsync(actor.Id, address, "deploy.version_saved", stack + " v" + number);
         if (!rollOut) return new SaveResult(number, null, null);
-        var rolled = await RollOutAsync(actor, address, stack, number, byClick, ct, wait, dataPoint, noPoint);
+        var rolled = await RollOutAsync(actor, address, stack, number, byClick, ct, wait, dataPoint, noPoint, wayBack);
         return rolled.Ok ? new SaveResult(number, rolled.Value, null) : new SaveResult(number, null, rolled.Error!.Code);
     }
 
     /// <summary>Puts an old version back as a NEW version (its file and its settings), checked again as today's rules see it, and rolls it out. Nothing is deleted.</summary>
-    public async Task<Result<SaveResult>> RestoreAsync(Actor actor, string? address, string stack, int version, bool byClick, CancellationToken ct, bool wait = false, bool stepBack = false, bool withData = false, bool noPoint = false)
+    public async Task<Result<SaveResult>> RestoreAsync(Actor actor, string? address, string stack, int version, bool byClick, CancellationToken ct, bool wait = false, bool stepBack = false, bool withData = false, bool noPoint = false, bool wayBack = false)
     {
         // a tool never puts a core stack back to a lower version (decision 183); every other refusal below is as it was
         if (!byClick && !stepBack && StackNames.IsValid(stack))
@@ -145,7 +145,7 @@ public sealed partial class DeployDesk
             if (error is not null) return error;
             dataPoint = id;
         }
-        return await SaveAsync(actor, address, stack, old.Compose, old.Env, RollbackNote(version), null, byClick, "stack.version_restore", ct, wait: wait, dataPoint: dataPoint, noPoint: noPoint);
+        return await SaveAsync(actor, address, stack, old.Compose, old.Env, RollbackNote(version), null, byClick, "stack.version_restore", ct, wait: wait, dataPoint: dataPoint, noPoint: noPoint, wayBack: wayBack);
     }
 
     /// <summary>
