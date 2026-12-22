@@ -114,3 +114,33 @@ insert into job_run_events (job_id, seq, at, kind, step, step_state, outcome) va
 -- the point the finished restore 9002 kept (its way back), so its page shows "Back to the old state"
 insert into update_points (id, job, stack, version_before, version_after, created_at, expires_at) values
   ('00000000-0000-7000-8000-0000000000f8', 'restore-9002-wiki', 'wiki', 1, 1, now() - interval '8 minutes', now() + interval '7 days');
+
+-- image recipes and builds (decision 208): one built (its image is the made-up demo:6), one being built from a repository, one that failed
+insert into image_recipes (id, name, tag, source, url, branch, folder, dockerfile, place, created_by, created_kind, updated_by, updated_kind) values
+  ('11111111-2222-3333-4444-555555555555', 'demo', '6', 'text', null, null, null, E'FROM debian:13-slim\n\nRUN apt-get update \\\n && apt-get install -y --no-install-recommends curl git\n\nCMD ["sleep", "infinity"]\n', 'machine', 'ines', 'person', 'ines', 'person'),
+  ('11111111-2222-3333-4444-666666666666', 'backup-tools', '1.2', 'github', 'https://github.com/example/tools', 'main', 'backup-tools', null, 'machine', 'ines', 'person', 'ines', 'person'),
+  ('11111111-2222-3333-4444-777777777777', 'wiki-export', 'latest', 'github', 'https://github.com/example/tools', 'main', 'wiki-export', null, 'machine', 'claude', 'ai', 'claude', 'ai');
+insert into image_recipe_revisions (id, recipe_id, before, after, saved_at, saved_by, saved_kind) values
+  ('11111111-2222-3333-4444-aaaaaaaaaaaa', '11111111-2222-3333-4444-555555555555', '{"Name":"demo","Tag":"6","Source":"text","Url":null,"Branch":null,"Folder":null,"Dockerfile":"FROM debian:13-slim\nRUN apt-get update\n","Place":"machine"}', '0000000000000000', now() - interval '3 days', 'claude', 'ai');
+insert into job_runs (id, kind, title, subject, steps, state, outcome, last_seq, created_at, finished_at) overriding system value values
+  (9003, 'image-build', 'Build demo:6', '11111111-2222-3333-4444-555555555555', '[{"key":"fetch","weight":1},{"key":"read","weight":1},{"key":"build","weight":10},{"key":"save","weight":1}]', 'ok', 'ok', 9, now() - interval '3 hours', now() - interval '3 hours' + interval '108 seconds'),
+  (9004, 'image-build', 'Build backup-tools:1.2', '11111111-2222-3333-4444-666666666666', '[{"key":"fetch","weight":1},{"key":"read","weight":1},{"key":"build","weight":10},{"key":"save","weight":1}]', 'running', null, 6, now() - interval '40 seconds', null),
+  (9005, 'image-build', 'Build wiki-export:latest', '11111111-2222-3333-4444-777777777777', '[{"key":"fetch","weight":1},{"key":"read","weight":1},{"key":"build","weight":10},{"key":"save","weight":1}]', 'failed', 'ib_build_failed', 7, now() - interval '1 day', now() - interval '1 day' + interval '2 minutes');
+insert into job_run_events (job_id, seq, at, kind, step, step_state, outcome) values
+  (9003, 1, now() - interval '3 hours', 'step', 'fetch', 'running', null), (9003, 2, now() - interval '3 hours', 'step', 'fetch', 'done', null), (9003, 3, now() - interval '3 hours', 'step', 'read', 'running', null),
+  (9003, 4, now() - interval '3 hours', 'step', 'read', 'done', null), (9003, 5, now() - interval '3 hours', 'step', 'build', 'running', null), (9003, 6, now() - interval '3 hours', 'step', 'build', 'done', null),
+  (9003, 7, now() - interval '3 hours', 'step', 'save', 'running', null), (9003, 8, now() - interval '3 hours', 'step', 'save', 'done', null), (9003, 9, now() - interval '3 hours', 'end', null, null, 'ok'),
+  (9004, 1, now() - interval '40 seconds', 'step', 'fetch', 'running', null), (9004, 2, now() - interval '39 seconds', 'step', 'fetch', 'done', null), (9004, 3, now() - interval '39 seconds', 'step', 'read', 'running', null),
+  (9004, 4, now() - interval '38 seconds', 'step', 'read', 'done', null), (9004, 5, now() - interval '38 seconds', 'step', 'build', 'running', null),
+  (9005, 1, now() - interval '1 day', 'step', 'fetch', 'running', null), (9005, 2, now() - interval '1 day', 'step', 'fetch', 'done', null), (9005, 3, now() - interval '1 day', 'step', 'read', 'running', null),
+  (9005, 4, now() - interval '1 day', 'step', 'read', 'done', null), (9005, 5, now() - interval '1 day', 'step', 'build', 'running', null), (9005, 6, now() - interval '1 day', 'step', 'build', 'failed', null),
+  (9005, 7, now() - interval '1 day', 'end', null, null, 'ib_build_failed');
+insert into job_run_events (job_id, seq, at, kind, step, done, total) values (9004, 6, now() - interval '20 seconds', 'progress', 'build', 2, 5);
+insert into image_builds (recipe_id, image, job, state, actor_kind, actor, started_at, ended_at, size, image_id, step, code, log) values
+  ('11111111-2222-3333-4444-555555555555', 'demo:6', 9003, 'ok', 'person', 'ines', now() - interval '3 hours', now() - interval '3 hours' + interval '108 seconds', 224395264,
+   'sha256:' || encode(sha256(convert_to('image-id-6', 'UTF8')), 'hex'), null, null,
+   '[{"At":"2026-12-22T09:14:03Z","Error":false,"Text":"Step 1/3 : FROM debian:13-slim"},{"At":"2026-12-22T09:14:12Z","Error":false,"Text":"Step 2/3 : RUN apt-get update && apt-get install -y curl git"},{"At":"2026-12-22T09:15:41Z","Error":false,"Text":"Step 3/3 : CMD [\"sleep\", \"infinity\"]"},{"At":"2026-12-22T09:15:42Z","Error":false,"Text":"Successfully built 3fa9c11b0d7e"}]'),
+  ('11111111-2222-3333-4444-666666666666', 'backup-tools:1.2', 9004, 'running', 'person', 'ines', now() - interval '40 seconds', null, null, null, null, null,
+   '[{"At":"2026-12-22T10:14:00Z","Error":false,"Text":"Fetching https://github.com/example/tools (branch main, folder backup-tools)"},{"At":"2026-12-22T10:14:21Z","Error":false,"Text":"Step 3/5 : RUN apt-get install -y restic rclone"}]'),
+  ('11111111-2222-3333-4444-777777777777', 'wiki-export:latest', 9005, 'failed', 'ai', 'claude', now() - interval '1 day', now() - interval '1 day' + interval '2 minutes', null, null, 'build', 'build_failed',
+   '[{"At":"2026-12-21T10:14:36Z","Error":false,"Text":"Step 2/4 : COPY package.json ./"},{"At":"2026-12-21T10:14:42Z","Error":false,"Text":"Step 3/4 : RUN npm ci"},{"At":"2026-12-21T10:14:45Z","Error":true,"Text":"npm error code EUSAGE"},{"At":"2026-12-21T10:14:48Z","Error":true,"Text":"npm error The `npm ci` command can only install with an existing package-lock.json"},{"At":"2026-12-21T10:14:51Z","Error":true,"Text":"The command ''/bin/sh -c npm ci'' returned a non-zero code: 1"}]');

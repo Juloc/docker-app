@@ -190,10 +190,8 @@ public class ImageCleanupTests
         Assert.Contains("form=\"bulk-t\"", list);                                              // a tick box of a row names the form that only asks
         Assert.Contains("name=\"t\"", list);
         Assert.Contains("value=\"" + Hex(FakeEngine.UnusedId) + "\"", list);
-        Assert.Contains("/go/{id}/remove", list);                                                       // the row's "⋯" leads to the question
-        var panel = await BodyAsync(kit, "/images?panel=" + DockerApp.RowIds.Of("/images/" + Hex(FakeEngine.UnusedId)), owner.Token);
-        Assert.Contains("/images/" + Hex(FakeEngine.UnusedId) + "/remove", panel);              // and so does the panel of the row (a post)
-        Assert.Contains("/images/" + Hex(FakeEngine.UnusedId) + "/pull", panel);
+        Assert.Contains("/images/" + Hex(FakeEngine.UnusedId) + "/remove", list);              // the row's icons and its "⋮" post at once (decision 165)
+        Assert.Contains("/images/" + Hex(FakeEngine.UnusedId) + "/pull", list);
         Assert.Contains("href=\"/cleanup\"", list);
 
         // a get leads to the list; only the post acts (decision 165)

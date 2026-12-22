@@ -60,43 +60,6 @@ public sealed class ContainersPage(ReadContainers read, StackHeads heads) : Page
     ];
 }
 
-/// <summary>The list of the images as the base's explorer table: a search, sortable headers, the state in words, "⋯" with fetch again and remove, a panel on a click, and the pill with "Clean up" and the actions of the ticked images. The images are counted every five minutes, and the foot says when.</summary>
-[Page("/images", "docker.read")]
-public sealed class ImagesPage(ReadImages read) : Page
-{
-    private ImagesView _view = ImagesView.NotRead;
-    private string? _query;
-    private bool _canWrite;
-    private (string Key, bool Descending) _sort = ("name", false);
-    private Guid? _open;
-
-    public override async ValueTask Load(PageContext c)
-    {
-        _canWrite = c.Allows("docker.write");
-        _query = c.Query("q") is { Length: > 0 and <= 80 } q ? q : null;
-        _sort = Explorer.ParseSort(c, StoreBodies.ImageSortKeys, "name");
-        var result = await c.Run(read, new ImageFilter(_query));
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = result.Value with { Lines = Explorer.Sorted(result.Value.Lines, _sort.Key, _sort.Descending, StoreBodies.ImageSorts) };
-        if (Guid.TryParse(c.Query(TablePanel<ImageLine>.Query), out var id)) _open = id;
-    }
-
-    private string Here(bool withSort = true) => Explorer.Address("/images", ("q", _query), ("sort", withSort && _sort != ("name", false) ? _sort.Key : null), ("dir", withSort && _sort != ("name", false) ? (_sort.Descending ? "desc" : "asc") : null));
-
-    public override void Define(PageBody page)
-    {
-        page.Title("images.title").Sub("images.sub");
-        foreach (var p in OverviewBodies.Problems(_view.Error, _view.Lines.Count > 0, CatalogState.Ok)) page.Add(p);
-        List<(string, string)> keep = [];
-        if (_sort != ("name", false)) { keep.Add(("sort", _sort.Key)); keep.Add(("dir", _sort.Descending ? "desc" : "asc")); }
-        var head = Explorer.Head("images.search", "/images", _query, "images.search", keep, null);
-        var selection = _canWrite ? StoreBodies.ImageSelection() : null;
-        page.Add(StoreBodies.ImageExplorer(_view.Lines, _canWrite, new EmptyState(Ic.Search, "images.none", "images.none.text"), _open, head, Explorer.Foot(_view.Lines.Count, null, StoreBodies.Counted(_view.CountedAt)), new TableSort(_sort.Key, _sort.Descending, Here(false)), selection));
-        if (_open is { } open && _view.Lines.FirstOrDefault(l => RowIds.Of(ListPanels.ImagePath(Explorer.Hex(l.Image.Id))) == open) is { } line) page.Add(ListPanels.Image(line, _canWrite, Here()));
-        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/cleanup", "cleanup.link", ButtonKind.Primary) { IconName = "trash" }) { Pill = true, InHeadWide = true, SelectionForm = selection!.FormId, SelectionActions = selection.PillActions() });
-    }
-}
-
 /// <summary>The list of the volumes as the base's explorer table: a search, sortable headers, the state in words, "⋯" with copy and delete (a volume that nothing uses can be deleted, with its copy first), a panel on a click and the ticked volumes copied from the pill. A warning shows when the backup folder is 80 per cent full.</summary>
 [Page("/volumes", "docker.read")]
 public sealed class VolumesPage(ReadVolumes read) : Page

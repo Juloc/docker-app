@@ -60,32 +60,6 @@ public static class ListPanels
         return new SidePanel(closeHref, new FactList(facts)) { Title = c.Name, Foot = Explorer.PanelFoot([.. buttons]) };
     }
 
-    // ------------------------------------------------------------------ images
-
-    public static string ImagePath(string hex) => "/images/" + hex;
-
-    public static SidePanel Image(ImageLine l, bool canWrite, string closeHref)
-    {
-        var i = l.Image;
-        var hex = Explorer.Hex(i.Id);
-        var digest = Explorer.Hex(i.Fingerprints.Count > 0 ? i.Fingerprints[0] : i.Id);
-        var facts = new List<(string, IComponent)>
-        {
-            ("col.size", Size(i.Size)),
-            ("col.digest", Mono(digest[..Math.Min(12, digest.Length)])),
-            ("col.created", MachineBuild.Time(i.Created) is { } at ? new Moment(at) : new Text("–")),
-            ("col.used_by", Users(l.UsedBy)),
-        };
-        var buttons = new List<IComponent>();
-        if (canWrite)
-        {
-            if (!l.Dangling) buttons.Add(new PostButton(ImagePath(hex) + "/pull", "act.pull") { Kind = ButtonKind.Primary, Mini = false, IconName = "download" });
-            buttons.Add(new PostButton(ImagePath(hex) + "/remove", "act.remove") { Kind = ButtonKind.QuietDanger, Mini = false, IconName = Ic.Trash });
-        }
-        var panel = new SidePanel(closeHref, new FactList(facts)) { Foot = buttons.Count > 0 ? Explorer.PanelFoot([.. buttons]) : null };
-        return l.Dangling ? new SidePanel(closeHref, new FactList(facts)) { TitleKey = "images.dangling_name", Foot = panel.Foot } : new SidePanel(closeHref, new FactList(facts)) { Title = i.Tags[0], Foot = panel.Foot };
-    }
-
     // ------------------------------------------------------------------ volumes
 
     public static string VolumePath(string name) => "/volumes/" + name;
@@ -132,26 +106,6 @@ public sealed class ContainerPanelPart(ReadContainers read) : Part
     }
 
     public override IComponent Define() => ListPanels.Container(_line!, _host, _canWrite, "/containers");
-}
-
-[Part("/panels/images/{id}", "docker.read")]
-public sealed class ImagePanelPart(ReadImages read) : Part
-{
-    private ImageLine? _line;
-    private bool _canWrite;
-
-    public override string? TitleKey => "images.title";
-
-    public override async ValueTask Load(PageContext c)
-    {
-        _canWrite = c.Allows("docker.write");
-        var result = await c.Run(read, new ImageFilter());
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        if (!Guid.TryParse(c.Route("id"), out var id) || result.Value.Lines.FirstOrDefault(l => RowIds.Of(ListPanels.ImagePath(Explorer.Hex(l.Image.Id))) == id) is not { } line) { c.Fail(Base.Core.Error.NotFound()); return; }
-        _line = line;
-    }
-
-    public override IComponent Define() => ListPanels.Image(_line!, _canWrite, "/images");
 }
 
 [Part("/panels/volumes/{id}", "docker.read")]

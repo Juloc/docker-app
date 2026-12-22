@@ -42,6 +42,10 @@
 /containers?f=look&q=demo
 /images
 /images?q=postgres
+/images?origin=own&state=unused
+/images/recipes/new
+/images/recipes/11111111-2222-3333-4444-555555555555
+/images/recipes/11111111-2222-3333-4444-555555555555/build
 /volumes
 /volumes?q=data
 # taking over what runs (slice 2): the list as it looks when Docker does not answer; with projects in them the pages are walked by the tests (AdoptTests) against the stand-in engine, and the one project's page is a 404 here

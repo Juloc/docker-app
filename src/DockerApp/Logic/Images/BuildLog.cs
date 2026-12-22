@@ -24,6 +24,9 @@ public sealed partial class BuildLog(TimeProvider time)
     private int _steps, _dropped;
     private bool _hidden, _key;
 
+    /// <summary>Called for each kept line (the live log of the build's page).</summary>
+    public Action<BuildLine>? Added { get; set; }
+
     public int? Step { get; private set; }
     public int? Steps => _steps > 0 ? _steps : null;
     public string? Instruction { get; private set; }
@@ -96,7 +99,9 @@ public sealed partial class BuildLog(TimeProvider time)
         var shown = _key || begins ? SecretMask.Stars : _mask.Apply(text).Text;
         _key = (_key || begins) && !ends;
         if (shown.Length > MaxLine) shown = shown[..MaxLine];
-        _lines.Enqueue(new BuildLine(time.GetUtcNow(), error, shown));
+        var line = new BuildLine(time.GetUtcNow(), error, shown);
+        _lines.Enqueue(line);
+        Added?.Invoke(line);
         while (_lines.Count > MaxLines) { _lines.Dequeue(); _dropped++; }
     }
 }

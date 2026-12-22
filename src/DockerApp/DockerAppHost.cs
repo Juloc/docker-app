@@ -98,7 +98,7 @@ public static class DockerAppHost
         // the messages to the administrators (events, an AI's terminal) go through the base's outbox to the hub (decision 78, CONTRACT-04)
         SendsHubMessages = true,
         // the one endpoint that is neither a page nor a service: the download of a log as a text file (docker.read, checked in the door)
-        RawDoors = [.. LogDoors.Doors, .. BackupDoors.Doors],
+        RawDoors = [.. LogDoors.Doors, .. BackupDoors.Doors, .. DockerApp.Images.ImageDoors.Doors],
         // the right "install" at the hub (decision 183): offered on the connect page, the hub link client (HubStoreClient) uses the stored hub connection
         HubScopes = ["install"],
         // and the hub's AI app may call the tools (Service/*/*.cs) as one person, once an administrator has connected it with the scope "tools" (decision 193)
@@ -129,6 +129,7 @@ public static class DockerAppHost
         app.UseBase();
         app.MapBase();
         app.MapBackupDoors();   // GET /api/backup/job/{id}: the poll of the job panel of the backup page (decision 188)
+        DockerApp.Images.ImageDoors.MapImageDoors(app);   // GET /api/images/builds/{id}/job and /log: the build page's poll and its log as a file (decision 208)
         app.MapLogDoors();      // GET /api/logs/{name}/download: the recent log as a file (a raw door, LogDoors.Doors)
         app.MapStoreImageDoors(); // GET /api/install/v1/apps/{id}/icon and /screenshots/{n}: the stored images of a foreign entry, behind the store's key (decision 197)
         // the live pages (DECISIONS 36): the machine, the log of one container, one action; each stream is guarded like a page
@@ -142,6 +143,7 @@ public static class DockerAppHost
         app.MapLiveStream(LiveNames.StreamAction, "docker.read", c => LiveNames.ActionTopic(c["id"]), [LiveValue.Check("id", id => id.Length == 32 && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f'), optional: false)]);
         app.MapLiveStream(LiveNames.StreamBatch, "docker.read", c => LiveNames.BatchTopic(c["id"]), [LiveValue.Check("id", id => id.Length == 32 && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f'), optional: false)]);
         app.MapLiveStream(LiveNames.StreamUpdate, "docker.read", c => LiveNames.UpdateTopic(c["id"]), [LiveValue.Check("id", id => id.Length == 32 && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f'), optional: false)]);
+        app.MapLiveStream(LiveNames.StreamImageBuild, "docker.read", c => LiveNames.ImageBuildTopic(c["id"]), [LiveValue.Check("id", id => id.Length is > 0 and <= 18 && id.All(char.IsAsciiDigit), optional: false)]);
         app.MapLiveStream(LiveNames.StreamInstall, "docker.read", c => LiveNames.InstallTopic(c["id"]), [LiveValue.Check("id", id => id.Length == 32 && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f'), optional: false)]);
         // the terminal of a container (decision 77): its output follows this stream; keys and sizes go through the services of /api/terminal
         app.MapLiveStream(LiveNames.StreamTerminal, "docker.write", c => LiveNames.TerminalTopic(c["id"]), [LiveValue.Check("id", DockerApp.Terminal.TerminalRules.IsId, optional: false)]);
