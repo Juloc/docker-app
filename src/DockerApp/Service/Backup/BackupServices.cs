@@ -48,16 +48,17 @@ public sealed record BackupStarted(string Set, long? Job);
 
 /// <summary>
 /// Makes one backup of the whole machine now: every database (the shared server too), every volume, the secret keys and the stored stacks, encrypted, onto every target, and removes the sets that are over their 30 days. It only makes a backup: it changes nothing on the machine.
-/// Answers at once; watch it with read_machine_backup. One at a time (backup_busy).
+/// Answers at once; watch it with read_machine_backup. One at a time (backup_busy). A sleeping NAS is woken in its own hours (03:00 to 05:00), or at any time when a person pressed the button or approved this call; else the run fails at once with a nas_ code.
 /// </summary>
 [Tool(Main = true)]
-public sealed class RunMachineBackup(BackupDesk desk) : Service<None, BackupStarted>
+public sealed class RunMachineBackup(BackupDesk desk, HubPeople hub) : Service<None, BackupStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Routine };
 
     protected override async ValueTask<Result<BackupStarted>> Run(Call<None> c)
     {
-        if (!desk.TryStart(BackupRules.KindManual, Actor.Of(c.Caller), out _)) return Error.Conflict("backup_busy", "A backup, a restore or a test restore is running already.");
+        var person = await NasConfirm.PressAsync(c.Caller, hub, c.Ct);
+        if (!desk.TryStart(BackupRules.KindManual, Actor.Of(c.Caller), out _, confirmedBy: person)) return Error.Conflict("backup_busy", "A backup, a restore or a test restore is running already.");
         try { await desk.Written.WaitAsync(TimeSpan.FromSeconds(10), c.Ct); }          // the page that is read next shows this run and follows it
         catch (TimeoutException) { }
         return new BackupStarted(desk.LastSet ?? "", null);
@@ -78,6 +79,10 @@ public static class NasConfirm
     /// <summary>A tool call that the person approved at the door is that person's press; any other call confirms nothing (null).</summary>
     public static async Task<string?> ApprovedAsync(Caller caller, HubPeople hub, CancellationToken ct) =>
         caller.Approved ? await hub.SubOfAsync(caller.UserId, ct) ?? LocalName(caller.UserId) : null;
+
+    /// <summary>Whose press this is, for a service that is both the page's button and a tool: the person in the browser, or the person who approved the tool call; else null.</summary>
+    public static async Task<string?> PressAsync(Caller caller, HubPeople hub, CancellationToken ct) =>
+        await PersonAsync(caller, hub, ct) ?? await ApprovedAsync(caller, hub, ct);
 }
 
 /// <summary>

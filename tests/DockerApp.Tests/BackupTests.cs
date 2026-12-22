@@ -1177,6 +1177,22 @@ public class BackupTests
         Assert.Equal("ok", await rig.ScalarAsync("select state from backup_tests"));
     }
 
+    [Fact]
+    public async Task Back_up_now_by_day_is_the_persons_wake_on_the_page_and_no_persons_for_a_call_nobody_approved()
+    {
+        await using var rig = await StartAsync();
+        Sleeping(rig.Nas);
+        var admin = await rig.Kit.AddPersonAsync("admin", "admin");
+        await rig.CallAsync<RunMachineBackup, None, BackupStarted>(admin.Token, default);          // a token call that nobody approved
+        await rig.Desk.Idle;
+        Assert.Equal("failed", await rig.ScalarAsync("select state from backup_runs"));
+        Assert.DoesNotContain(rig.Nas.Bodies, b => b.Contains("confirmed", StringComparison.Ordinal) || b.Contains("person", StringComparison.Ordinal));
+        await rig.Kit.Client.SendAsync(rig.Kit.Post("/backup", admin.Token, ("act", "run")), TestContext.Current.CancellationToken);
+        await rig.Desk.Idle;
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from backup_runs where state = 'ok'"));
+        Assert.Contains(rig.Nas.Bodies, b => b.Contains("\"confirmed\":true", StringComparison.Ordinal) && b.Contains("local:" + admin.Id.ToString("N"), StringComparison.Ordinal));
+    }
+
     // ---- the NAS as a target (decision 188, addendum 3)
 
     /// <summary>The rig of every test has the NAS (its set folder is <c>Target</c>) as its one remote target and the machine's own folder row, which takes no set. This one has a second remote target too (an own SFTP row whose set folder is <c>Second</c>), for what must go on when one fails.</summary>
