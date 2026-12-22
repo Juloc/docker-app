@@ -125,18 +125,18 @@ public class ToolDoorTests
                      "remove_container", "delete_volume", "restore_volume_copy", "copy_volume", "pull_image", "remove_image", "read_stack_versions", "preview_stack_text", "save_stack_version", "restore_stack_version", "list_adoptable",
                      "read_databases", "read_catalog_apps", "read_install", "install_app", "install_status", "reinstall_app", "uninstall_app", "uninstall_app_delete_data", "connect_app", "set_stack_address", "set_stack_reach", "forget_stack", "down_stack",
                      "take_over_stack", "remove_database", "set_database_limit", "list_networks", "create_network", "remove_network", "pause_container", "unpause_container",
-                     "list_schedules", "run_schedule", "set_schedule_paused", "delete_schedule", "step_back_core_stack", "read_machine_backup", "run_machine_backup" }) Assert.Contains(name, all.Keys);
+                     "list_schedules", "run_schedule", "set_schedule_paused", "delete_schedule", "step_back_core_stack", "read_machine_backup", "run_machine_backup", "read_backup_set", "restore_from_backup", "remove_nas_backup_target" }) Assert.Contains(name, all.Keys);
 
         // what the model is warned about: the ones that lose something with no copy and no undo (a network is made again by hand), and the terminal (a shell can do anything; the person is asked every time, decision 179)
         var destructive = all.Where(t => t.Value.GetProperty("annotations").GetProperty("destructiveHint").GetBoolean()).Select(t => t.Key).Order().ToArray();
-        Assert.Equal(["delete_schedule", "delete_volume", "forget_stack", "open_terminal", "remove_app_source", "remove_container", "remove_database", "remove_image", "remove_network", "restore_stack_version", "rollback_stack", "step_back_core_stack", "uninstall_app", "uninstall_app_delete_data"], destructive);
-        Assert.All(new[] { "read_machine", "list_stacks", "container_logs", "read_install", "list_networks", "list_schedules" }, n => Assert.True(all[n].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean()));
+        Assert.Equal(["delete_schedule", "delete_volume", "forget_stack", "open_terminal", "remove_app_source", "remove_container", "remove_database", "remove_image", "remove_nas_backup_target", "remove_network", "restore_from_backup", "restore_stack_version", "rollback_stack", "step_back_core_stack", "uninstall_app", "uninstall_app_delete_data"], destructive);
+        Assert.All(new[] { "read_machine", "list_stacks", "container_logs", "read_install", "list_networks", "list_schedules", "read_backup_set" }, n => Assert.True(all[n].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean()));
 
         // the store catalog is published by a person only (decision 183): critical, so the tool door neither lists nor runs it
         Assert.DoesNotContain("publish_catalog", all.Keys);
 
         // no tool for: skipping a copy, the exceptions, a person's answers, a foreign program, the take-over's person-only page service, the settings of a stack, a file of a version, the history, the terminal-less page actions
-        foreach (var never in new[] { "delete_volume_by_person", "grant_exception", "remove_exception", "adopt_stack", "read_adoptable", "start_install", "answer_install", "add_foreign_app",
+        foreach (var never in new[] { "delete_volume_by_person", "restore_from_backup_by_person", "remove_nas_backup_target_by_person", "restore_way_back", "grant_exception", "remove_exception", "adopt_stack", "read_adoptable", "start_install", "answer_install", "add_foreign_app",
                      "read_stack_file", "read_stack_version", "preview_stack_form", "start_action", "read_logs", "read_container", "cleanup", "run_cleanup", "grant_database_password", "drop_database", "save_schedule", "make_database" })
             Assert.DoesNotContain(never, all.Keys);
 
