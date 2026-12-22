@@ -33,6 +33,9 @@ public sealed class BuildStore
     public async ValueTask<List<BuildLine>> LogAsync(ISqlRead sql, long build, CancellationToken ct) =>
         (await sql.QueryAsync("select log::text from image_builds where id = $1", r => r.TextOrNull(0), ct, build)).FirstOrDefault() is { } json ? JsonSerializer.Deserialize<List<BuildLine>>(json) ?? [] : [];
 
+    public async ValueTask<BuildRow?> LastGoodAsync(ISqlRead sql, Guid recipe, CancellationToken ct) =>
+        (await sql.QueryAsync($"select {BuildColumns} from image_builds where recipe_id = $1 and state = 'ok' order by id desc limit 1", Build, ct, recipe)).FirstOrDefault();
+
     /// <summary>The ok builds of a recipe: the references and image ids that came from it.</summary>
     public async ValueTask<List<(string Image, string Id)>> BuiltAsync(ISqlRead sql, Guid recipe, CancellationToken ct) =>
         await sql.QueryAsync("select image, image_id from image_builds where recipe_id = $1 and state = 'ok' and image_id is not null", r => (r.GetString(0), r.GetString(1)), ct, recipe);
@@ -55,6 +58,34 @@ public sealed class BuildStore
             id, v.Name, v.Tag, v.Source, v.Url, v.Branch, v.Folder, v.Dockerfile, v.Place, by, kind);
 
     public async ValueTask DeleteAsync(SqlTx tx, Guid id, CancellationToken ct) => await tx.ExecAsync("delete from image_recipes where id = $1", ct, id);
+
+    // ---- the earlier texts
+
+    public const int KeepRevisions = 20;
+    private const string NoteColumns = "id, recipe_id, before::text, after, saved_at, saved_by, saved_kind";
+
+    private static RecipeNote Note(NpgsqlDataReader r) =>
+        new(r.GetGuid(0), r.GetGuid(1), r.IsDBNull(2) ? null : JsonSerializer.Deserialize<RecipeValues>(r.GetString(2)), r.GetString(3), r.Time(4), r.GetString(5), r.GetString(6));
+
+    /// <summary>Writes the note of a save and drops those beyond the newest <see cref="KeepRevisions"/> earlier texts.</summary>
+    public async ValueTask<Guid> AddNoteAsync(SqlTx tx, Guid recipe, RecipeValues? before, string after, string by, string kind, CancellationToken ct, DateTimeOffset? at = null, Guid? id = null)
+    {
+        var note = id ?? Ids.New();
+        await tx.ExecAsync("insert into image_recipe_revisions (id, recipe_id, before, after, saved_at, saved_by, saved_kind) values ($1, $2, $3::jsonb, $4, coalesce($5::timestamptz, clock_timestamp()), $6, $7)", ct,
+            note, recipe, before is null ? DBNull.Value : JsonSerializer.Serialize(before), after, (object?)at ?? DBNull.Value, by, kind);
+        await tx.ExecAsync("delete from image_recipe_revisions where recipe_id = $1 and id not in (select id from image_recipe_revisions where recipe_id = $1 order by saved_at desc limit $2)", ct, recipe, KeepRevisions);
+        return note;
+    }
+
+    public async ValueTask<RecipeNote?> FindNoteAsync(ISqlRead sql, Guid id, CancellationToken ct) => (await sql.QueryAsync($"select {NoteColumns} from image_recipe_revisions where id = $1", Note, ct, id)).FirstOrDefault();
+
+    /// <summary>The notes of a recipe, the newest first.</summary>
+    public async ValueTask<List<RecipeNote>> NotesAsync(ISqlRead sql, Guid recipe, CancellationToken ct) =>
+        await sql.QueryAsync($"select {NoteColumns} from image_recipe_revisions where recipe_id = $1 order by saved_at desc", Note, ct, recipe);
+
+    /// <summary>The ok builds of every recipe: which image ids came from a recipe.</summary>
+    public async ValueTask<List<(Guid Recipe, string Id, DateTimeOffset? At)>> AllBuiltAsync(ISqlRead sql, CancellationToken ct) =>
+        await sql.QueryAsync("select recipe_id, image_id, ended_at from image_builds where state = 'ok' and image_id is not null", r => (r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? (DateTimeOffset?)null : r.Time(2)), ct);
 
     /// <summary>Puts a deleted recipe back with what says which images came from it (the restore of the tool door's delete).</summary>
     public async ValueTask RestoreAsync(SqlTx tx, RecipeRow r, IReadOnlyList<(string Image, string Id)> built, CancellationToken ct)

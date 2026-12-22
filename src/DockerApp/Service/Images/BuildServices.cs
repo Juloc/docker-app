@@ -56,25 +56,17 @@ public sealed class ReadImageBuild(BuildStore store, BuildDesk desk) : Service<B
     }
 }
 
-/// <summary>Makes or changes a recipe. Nothing is built. Routine: the history of a tool's call keeps the recipe as it was before.</summary>
-[Tool]
-public sealed class SaveImageRecipe(BuildStore store) : Service<RecipeInput, RecipeSaved>
+/// <summary>The one way a recipe's text is replaced: the change and the note of what it replaced, in the caller's transaction.</summary>
+internal static class RecipeChanges
 {
-    public override ServiceInfo Info => new(Op.Write, "docker.write");
+    public static RecipeValues ValuesOf(RecipeRow r) => new(r.Name, r.Tag, r.Source, r.Url, r.Branch, r.Folder, r.Dockerfile, r.Place);
 
-    protected override Error? Validate(RecipeInput input) => BuildRules.Check(input).Error;
-
-    protected override async ValueTask<Result<RecipeSaved>> Run(Call<RecipeInput> c)
+    /// <summary>Makes (<paramref name="before"/> null) or changes a recipe. Nothing changed: no note, no id.</summary>
+    public static async ValueTask<Result<RecipeSaved>> SaveAsync<TIn>(Call<TIn> c, BuildStore store, RecipeRow? before, RecipeValues values)
     {
-        var (values, error) = BuildRules.Check(c.In);
-        if (error is not null) return error;
         var by = Actor.Of(c.Caller);
-        RecipeRow? before = null;
-        if (c.In.Id is { } old && (before = await store.FindAsync(c.Tx, old, c.Ct)) is null) return Error.NotFound();
-        // a text read through a tool has its secrets as ***: saving that back would lose them
-        if (before?.Dockerfile is { } kept && values!.Dockerfile is { } next && next.Contains(SecretMask.Stars, StringComparison.Ordinal) && !kept.Contains(SecretMask.Stars, StringComparison.Ordinal))
-            return Error.Invalid("dockerfile_masked", "The text holds *** where a value was hidden. Leave the Dockerfile's secret values out or let a person edit it.");
-        if (await store.TakenAsync(c.Tx, values!.Name, values.Tag, c.In.Id, c.Ct)) return Error.Conflict("recipe_exists", "A recipe of this name and tag exists.");
+        if (before is not null && ValuesOf(before) == values) return new RecipeSaved(before.Id, before.Image, BuildRules.Revision(before));
+        if (await store.TakenAsync(c.Tx, values.Name, values.Tag, before?.Id, c.Ct)) return Error.Conflict("recipe_exists", "A recipe of this name and tag exists.");
         Guid id;
         if (before is null)
         {
@@ -82,10 +74,49 @@ public sealed class SaveImageRecipe(BuildStore store) : Service<RecipeInput, Rec
             id = await store.InsertAsync(c.Tx, values, by.Id, by.Kind, c.Ct);
         }
         else await store.UpdateAsync(c.Tx, id = before.Id, values, by.Id, by.Kind, c.Ct);
-        c.Changed(before is null ? "create" : "update", "image_recipe", id.ToString(),
-            before is null ? null : RecipeViews.Json(new RecipeValues(before.Name, before.Tag, before.Source, before.Url, before.Branch, before.Folder, before.Dockerfile, before.Place)), RecipeViews.Json(values));
         var saved = (await store.FindAsync(c.Tx, id, c.Ct))!;
-        return new RecipeSaved(id, saved.Image, BuildRules.Revision(saved));
+        var note = await store.AddNoteAsync(c.Tx, id, before is null ? null : ValuesOf(before), BuildRules.Revision(saved), by.Id, by.Kind, c.Ct);
+        c.Changed(before is null ? "create" : "update", "image_recipe", id.ToString(), before is null ? null : RecipeViews.Json(ValuesOf(before)), RecipeViews.Json(values));
+        return new RecipeSaved(id, saved.Image, BuildRules.Revision(saved), note);
+    }
+}
+
+/// <summary>Makes or changes a recipe. Nothing is built. Routine with an undo: the text before is kept (the newest <see cref="BuildStore.KeepRevisions"/>).</summary>
+[Tool]
+public sealed class SaveImageRecipe(BuildStore store) : Service<RecipeInput, RecipeSaved>
+{
+    public override ServiceInfo Info => new(Op.Write, "docker.write") { Undo = typeof(UndoImageRecipe) };
+
+    protected override Error? Validate(RecipeInput input) => BuildRules.Check(input).Error;
+
+    protected override async ValueTask<Result<RecipeSaved>> Run(Call<RecipeInput> c)
+    {
+        var (values, error) = BuildRules.Check(c.In);
+        if (error is not null) return error;
+        RecipeRow? before = null;
+        if (c.In.Id is { } old && (before = await store.FindAsync(c.Tx, old, c.Ct)) is null) return Error.NotFound();
+        // a text read through a tool has its secrets as ***: saving that back would lose them
+        if (before?.Dockerfile is { } kept && values!.Dockerfile is { } next && next.Contains(SecretMask.Stars, StringComparison.Ordinal) && !kept.Contains(SecretMask.Stars, StringComparison.Ordinal))
+            return Error.Invalid("dockerfile_masked", "The text holds *** where a value was hidden. Leave the Dockerfile's secret values out or let a person edit it.");
+        return await RecipeChanges.SaveAsync(c, store, before, values!);
+    }
+}
+
+/// <summary>Takes a save back: the id is the one save_image_recipe answered. Refused <c>changed_since</c> when the recipe is no longer how that save left it. A save that made a recipe is taken back by removing it.</summary>
+[Tool]
+public sealed class UndoImageRecipe(BuildStore store) : Service<Guid, RecipeSaved>
+{
+    public override ServiceInfo Info => new(Op.Write, "docker.write");
+
+    protected override async ValueTask<Result<RecipeSaved>> Run(Call<Guid> c)
+    {
+        if (await store.FindNoteAsync(c.Tx, c.In, c.Ct) is not { } note) return Error.NotFound();
+        if (await store.FindAsync(c.Tx, note.RecipeId, c.Ct) is not { } recipe || BuildRules.Revision(recipe) != note.After) return Error.Conflict("changed_since", "The recipe is not how that save left it, so it is not put back.");
+        if (note.Before is { } before) return await RecipeChanges.SaveAsync(c, store, recipe, before);
+        if (await store.LastAsync(c.Tx, recipe.Id, c.Ct) is { State: BuildWords.Queued or BuildWords.Running }) return Error.Conflict("build_running", "Stop the build first.");
+        await store.DeleteAsync(c.Tx, recipe.Id, c.Ct);
+        c.Changed("delete", "image_recipe", recipe.Id.ToString(), RecipeViews.Json(RecipeChanges.ValuesOf(recipe)), null);
+        return new RecipeSaved(recipe.Id, recipe.Image, note.After);
     }
 }
 
@@ -136,8 +167,8 @@ public sealed class StopImageBuild(BuildDesk desk) : Service<RecipeKey, BuildSto
     protected override async ValueTask<Result<BuildStopped>> Run(Call<RecipeKey> c) => await desk.StopAsync(c.In.Id, c.Ct);
 }
 
-/// <summary>The archived form of a deleted recipe: the recipe and which images came from it.</summary>
-public sealed record ArchivedRecipe(RecipeRow Recipe, List<ArchivedImage> Built);
+/// <summary>The archived form of a deleted recipe: the recipe, which images came from it, and its earlier texts.</summary>
+public sealed record ArchivedRecipe(RecipeRow Recipe, List<ArchivedImage> Built, List<RecipeNote>? Notes = null);
 
 public sealed record ArchivedImage(string Image, string Id);
 
@@ -154,7 +185,7 @@ public sealed class DeleteImageRecipe(BuildStore store) : Service<RecipeKey, Non
         if (await store.FindAsync(c.Tx, c.In.Id, c.Ct) is not { } recipe) return Error.NotFound();
         if (await store.LastAsync(c.Tx, recipe.Id, c.Ct) is { State: BuildWords.Queued or BuildWords.Running }) return Error.Conflict("build_running", "Stop the build first.");
         var built = await store.BuiltAsync(c.Tx, recipe.Id, c.Ct);
-        c.Archive("image_recipe", recipe.Id.ToString(), JsonSerializer.SerializeToNode(new ArchivedRecipe(recipe, [.. built.Select(b => new ArchivedImage(b.Image, b.Id))]))!);
+        c.Archive("image_recipe", recipe.Id.ToString(), JsonSerializer.SerializeToNode(new ArchivedRecipe(recipe, [.. built.Select(b => new ArchivedImage(b.Image, b.Id))], await store.NotesAsync(c.Tx, recipe.Id, c.Ct)))!);
         await store.DeleteAsync(c.Tx, recipe.Id, c.Ct);
         return default(None);
     }
@@ -170,6 +201,7 @@ public sealed class RestoreImageRecipe(BuildStore store) : Service<AiArchived, N
         if (JsonSerializer.Deserialize<ArchivedRecipe>(c.In.Json) is not { } a) return Error.NotFound();
         if (await store.FindAsync(c.Tx, a.Recipe.Id, c.Ct) is not null || await store.TakenAsync(c.Tx, a.Recipe.Name, a.Recipe.Tag, null, c.Ct)) return Error.Conflict("recipe_exists", "A recipe of this name and tag exists.");
         await store.RestoreAsync(c.Tx, a.Recipe, [.. a.Built.Select(b => (b.Image, b.Id))], c.Ct);
+        foreach (var n in (a.Notes ?? []).OrderBy(n => n.At)) await store.AddNoteAsync(c.Tx, a.Recipe.Id, n.Before, n.After, n.By, n.Kind, c.Ct, n.At, n.Id);
         return default(None);
     }
 }

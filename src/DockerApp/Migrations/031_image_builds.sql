@@ -37,3 +37,15 @@ create table image_builds (
   log        jsonb
 );
 create index image_builds_recipe on image_builds (recipe_id, id desc);
+
+-- what a save replaced: the earlier texts of a recipe (the newest 20 are kept) and the note the undo of a tool's save works from. before null: that save made the recipe; after: the fingerprint it left.
+create table image_recipe_revisions (
+  id         uuid primary key,
+  recipe_id  uuid not null references image_recipes(id) on delete cascade,
+  before     jsonb,
+  after      text not null,
+  saved_at   timestamptz not null default now(),
+  saved_by   text not null,
+  saved_kind text not null check (saved_kind in ('person', 'ai'))
+);
+create index image_recipe_revisions_recipe on image_recipe_revisions (recipe_id, saved_at desc);

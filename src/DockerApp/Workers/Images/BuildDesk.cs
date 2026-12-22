@@ -15,7 +15,7 @@ namespace DockerApp.Images;
 /// Builds images on this machine (decision 208): one at a time, the others wait in order. A build is a job with four steps (<c>fetch</c>, <c>read</c>, <c>build</c>, <c>save</c>), runs on the engine's classic builder under the limits of <see cref="BuildLimits"/>
 /// and is tagged only at the end, after the tag rules were asked again. A build that does not end well leaves no container and no image of its own.
 /// </summary>
-public sealed class BuildDesk(DockerEngine engine, DockerAccess docker, BuildStore store, StackStore stacks, DeployDesk deploy, BuildContext context, BuildLimits limits, JobRuns runs, JobHistory history, TimeProvider time,
+public sealed class BuildDesk(DockerEngine engine, DockerAccess docker, BuildStore store, StackStore stacks, DeployDesk deploy, BuildContext context, BuildLimits limits, JobRuns runs, JobHistory history, LiveHub hub, TimeProvider time,
     NpgsqlDataSource db, IConfiguration configuration, IHostApplicationLifetime lifetime, ILogger<BuildDesk> log)
 {
     public const string JobKind = "image-build", HistoryAction = "image.build";
@@ -121,7 +121,8 @@ public sealed class BuildDesk(DockerEngine engine, DockerAccess docker, BuildSto
             lock (_gate)
             {
                 state = _current is null && _waiting.Count == 0 ? BuildWords.Running : BuildWords.Queued;
-                _waiting.Add(new Item { Recipe = recipe, Build = build, Job = job, Actor = actor, Log = new BuildLog(time) });
+                var topic = LiveNames.ImageBuildTopic(build.ToString(CultureInfo.InvariantCulture));
+                _waiting.Add(new Item { Recipe = recipe, Build = build, Job = job, Actor = actor, Log = new BuildLog(time) { Added = l => hub.PublishLog(topic, l.Text, l.At, l.Error ? "error" : "info") } });
                 if (!_pumping)
                 {
                     _pumping = true;
@@ -259,6 +260,7 @@ public sealed class BuildDesk(DockerEngine engine, DockerAccess docker, BuildSto
             size = (await engine.FindImageAsync(recipe.Image, ct)).Value?.Size;
             await runs.StepAsync(item.Job, BuildWords.StepSave, "done", ct);
             state = BuildWords.Ok;
+            await RemoveOlderAsync(recipe.Id, imageId);
         }
         catch (Fail e) { code = e.Message; }
         catch (Exception) when (cancel.IsCancellationRequested)
@@ -283,6 +285,26 @@ public sealed class BuildDesk(DockerEngine engine, DockerAccess docker, BuildSto
             catch (OperationCanceledException) { log.LogWarning("The leftovers of a build could not all be removed in time"); }
             await CloseAsync(item, state, code, state == BuildWords.Ok ? imageId : null, size, line);
         }
+    }
+
+    /// <summary>The images of the recipe's earlier builds that have no name any more go, when nothing uses them (Docker refuses one that a container or another image needs; a stack pinned to one by its id keeps it).</summary>
+    private async Task RemoveOlderAsync(Guid recipe, string made)
+    {
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+            List<(string Image, string Id)> built;
+            Dictionary<string, string> composes;
+            await using (var tx = await SqlTx.BeginAsync(db, limit.Token))
+            {
+                built = await store.BuiltAsync(tx, recipe, limit.Token);
+                composes = await stacks.CurrentComposesAsync(tx, limit.Token);
+            }
+            foreach (var id in built.Select(b => b.Id).Distinct(StringComparer.Ordinal).Where(id => id != made))
+                if (!composes.Values.Any(text => text.Contains(id, StringComparison.Ordinal))) await engine.RemoveUntaggedAsync(id, limit.Token);
+        }
+        // the build is done: what could not be tidied up stays for the clean-up
+        catch (Exception e) when (e is OperationCanceledException or NpgsqlException or InvalidOperationException) { log.LogWarning("An older image of a build could not be removed"); }
     }
 
     private async Task StepAsync(Item item, string step, CancellationToken ct)
