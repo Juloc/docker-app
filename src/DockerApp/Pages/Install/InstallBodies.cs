@@ -129,7 +129,7 @@ internal static class InstallBodies
             ok ? new Say("install.out." + (v.Kind == "take_over" ? "take_over." : "") + v.Outcome, ("seconds", seconds), ("address", v.Address ?? "")) : new T(InstallRules.ErrKey(v.Outcome))));
         body.Add(steps);
         foreach (var k in v.Kept) body.Add(new Notice("info", new T("install.kept." + k)));
-        if (v.Warnings.Count > 0) { body.Add(new QuietLine("info", new Say("install.warnings", ("n", N(v.Warnings.Count))))); body.Add(new El(Tag.P, new Text(string.Join(", ", v.Warnings.Take(10)))).Class("mono").Class("quiet")); }
+        if (v.Warnings.Count > 0) { body.Add(new QuietLine("info", new Say("install.warnings", ("n", N(v.Warnings.Count))))); body.Add(new Muted(new MonoText(string.Join(", ", v.Warnings.Take(10))))); }
         if (v.Address is { } host) body.Add(new ValuesBox(new ValueLine(new T("install.address"), new Text(host)), new ValueLine(new T("install.address_state"), new T("install.addr." + Word(v.AddressState)))));
         body.Add(new QuietLine(Ic.Lock, new SayAt("act.audited", "when", v.Started, ("person", v.Person))));
         body.Add(new LinkButton(ok && v.Kind is "install" or "take_over" ? "/stacks/" + v.App : v.Kind == "uninstall" ? "/stacks" : "/install", ok && v.Kind is "install" or "take_over" ? "install.open_stack" : "install.back", ButtonKind.Primary) { Wide = true });

@@ -41,12 +41,12 @@ public sealed class ForeignAddPage(ReviewForeign review, StartForeignByPerson st
     {
         var shown = new EditPreview(r.Compose, 0, r.Refusals, r.Warnings, [], [], [], 0, 0, false);
         var panel = new Sequence().Add(VersionBodies.Check(shown, r.Name, false));
-        panel.Add(new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("foreign.runs"))).Class("dk-dpanel-h"),
-            new El(Tag.Div, r.Services.Count == 0 ? new QuietLine("info", new T("foreign.no_services")) : new El(Tag.Ul, [.. r.Services.Zip(r.Images, (s, i) => (IComponent)new El(Tag.Li, new El(Tag.B, new Text(s)), new Text(" "), new El(Tag.Span, new Text(i)).Class("mono").Class("quiet")))]).Class("mini-list")).Class("dk-pad")).Class("panel"));
-        var ai = new El(Tag.Div).Class("dk-pad");
+        panel.Add(new Card("foreign.runs",
+            new El(Tag.Div, r.Services.Count == 0 ? new QuietLine("info", new T("foreign.no_services")) : new El(Tag.Ul, [.. r.Services.Zip(r.Images, (s, i) => (IComponent)new El(Tag.Li, new El(Tag.B, new Text(s)), new Text(" "), new Muted(new MonoText(i)) { Inline = true }))]).Class("mini-list")).Class("stack")));
+        var ai = new El(Tag.Div).Class("stack");
         if (r.Ai is { } text) { ai.Add(new El(Tag.P, new Text(text)).Class("foreign-ai")); ai.Add(new QuietLine("info", new T("foreign.ai_note"))); }
         else ai.Add(new QuietLine("info", new Sequence().Add(new T("foreign.ai_none")).Add(new Text(" ")).Add(r.AiCode is { } code ? new T(InstallRules.ErrKey(code)) : new Text(""))));
-        panel.Add(new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("foreign.ai"))).Class("dk-dpanel-h"), ai).Class("panel"));
+        panel.Add(new Card("foreign.ai", ai));
         return new El(Tag.Div, panel).Class("stack");
     }
 
@@ -58,11 +58,11 @@ public sealed class ForeignAddPage(ReviewForeign review, StartForeignByPerson st
         List<IComponent> pill = [new LinkButton("/install", "common.cancel", ButtonKind.Quiet) { IconName = "x" }];
         if (_review is { Refusals.Count: 0 }) pill.Add(new Button("foreign.install", ButtonKind.Primary) { FormId = "foreign-add", IconName = "download", Name = "do", Value = "install" });
         pill.Add(new Button("foreign.check", _review is { Refusals.Count: 0 } ? ButtonKind.Quiet : ButtonKind.Primary) { FormId = "foreign-add", IconName = "check", Name = "do", Value = "review" });
-        var form = new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("foreign.file"))).Class("dk-dpanel-h"),
+        var form = new Card("foreign.file",
             new El(Tag.Div, new Form("/foreign/add",
                 new FormControl("name", "foreign.name", Form, maxLength: 63, start: "").Required().Hint("foreign.name_hint").Hints("off").Raw(),
                 new FormControl("compose", "foreign.compose", Form, ControlKind.Multiline, NewVersion.MaxCompose, "").Required().Hint("foreign.compose_hint"),
-                new FormControl("env", "foreign.env", Form, ControlKind.Multiline, NewVersion.MaxEnv, "").Hint("foreign.env_hint")) { Id = "foreign-add" }).Class("dk-pad").Class("dk-edit").Class("dk-text")).Class("panel");
+                new FormControl("env", "foreign.env", Form, ControlKind.Multiline, NewVersion.MaxEnv, "").Hint("foreign.env_hint")) { Id = "foreign-add" }).Class("dk-edit").Class("dk-text"));
         page.Add(_review is { } r ? new El(Tag.Div, form, Result(r)).Class("stack") : form);
         page.Add(new ActionBar(null, null, [.. pill]) { Pill = true });
     }

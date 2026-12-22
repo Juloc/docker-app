@@ -141,7 +141,7 @@ public sealed class SchedulesPage(ReadSchedules read, TimeProvider time) : Page
         List<(string, string)> keep = [];
         if (_sort != ("name", false)) { keep.Add(("sort", _sort.Key)); keep.Add(("dir", _sort.Descending ? "desc" : "asc")); }
         var head = Explorer.Head("sch.search", "/schedules", _query, "sch.search", keep, null);
-        var zone = new El(Tag.Span, new Say("sch.zone", ("zone", _view.Zone))).Class("muted");
+        var zone = new Muted(new Say("sch.zone", ("zone", _view.Zone))) { Inline = true };
         page.Add(ScheduleTable.Build(_view.Lines, _canWrite, new EmptyState(Ic.Search, "sch.none", _query is null ? "sch.none.text" : "sch.none.search"), head, Explorer.Foot(_view.Lines.Count, null, zone), new TableSort(_sort.Key, _sort.Descending, Here(false)), Here(), time.GetUtcNow()));
         if (_canWrite && _view.CanAddMore) page.Add(new ActionBar(null, null, new LinkButton("/schedules/new", "sch.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
     }

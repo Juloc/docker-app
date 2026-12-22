@@ -193,7 +193,7 @@ public sealed class StacksPage(ReadOverview read) : Page
     private void Foot(ref Html h)
     {
         h.Open(Tag.Div); h.Class("stk-foot-line");
-        h.Open(Tag.P); h.Class("muted"); h.T("sk.hint"); h.Close(Tag.P);
+        new Muted("sk.hint").Write(ref h);
         new EngineLine(_all.At, _all.Catalog).Write(ref h);
         h.Close(Tag.Div);
     }

@@ -15,7 +15,7 @@ internal static class AdoptBodies
     /// <summary>Where the file was found, or that it was rebuilt: a path in words of the host for a file, a tag for the rest.</summary>
     public static IComponent Where(AdoptSource s) =>
         s.Rebuilt ? new Base.Ui.StateTag("warn") { TextKey = "adopt.rebuilt", Icon = "alert" }
-            : new El(Tag.Span, new Text(s.Root!.TrimEnd('/') + (s.Relative is { Length: > 0 } r ? "/" + r : ""))).Class("mono");
+            : new MonoText(s.Root!.TrimEnd('/') + (s.Relative is { Length: > 0 } r ? "/" + r : ""));
 
     /// <summary>What the check said, as one tag: it passes, it has things to look at, a rule refuses, or it could not be checked.</summary>
     public static StackTag Verdict(AdoptRow r) =>
@@ -54,23 +54,30 @@ internal static class AdoptBodies
     /// <summary>One finding of the check. A refusal that an exception could allow carries the button "Allow as an exception" when <paramref name="grantFor"/> names the stack (slice 3c, DECISIONS 71); one that an exception already allows says so.</summary>
     internal static IComponent Finding(Finding f, string kind, string? grantFor, string from = "adopt")
     {
-        IComponent detail = f.Needs is { } n ? new El(Tag.Div, new Text(n.WithImage)).Class("mono").Class("quiet") : new Text("");
+        IComponent detail = f.Needs is { } n ? new Muted(new MonoText(n.WithImage)) : new Text("");
         IComponent? allow = kind == "d" && f.Needs is { } need && grantFor is not null ? new LinkButton(DockerApp.Exceptions.ExceptionBodies.AskAddress(grantFor, need, from), "exceptions.allow", ButtonKind.Tonal) { IconName = "check" } : null;
         var text = new El(Tag.Div, new El(Tag.B, new Text(f.Where.Replace(':', ' '))), new Text(" "), new T(kind == "a" ? "adopt.allowed_by" : "compose." + f.Family), detail).Class("t");
         return new El(Tag.Li, new Icon(kind == "d" ? "alert" : kind == "a" ? "check-circle" : "info"), allow is not null ? new El(Tag.Div, text, allow).Class("exc-find") : text).Class(kind);
     }
 
+    /// <summary>A part of a flush card that needs the room the list beside it has of its own.</summary>
+    private static IComponent Padded(List<IComponent> parts) => new El(Tag.Div, [.. parts]).Class("dk-pad");
+
     public static IComponent Check(AdoptDetail d, string? grantFor = null)
     {
-        var panel = new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, new T("adopt.check"))).Class("dk-dpanel-h")).Class("panel");
-        foreach (var b in d.Blockers) panel.Add(new El(Tag.P, new Icon("alert"), new T("adopt.blocker." + b)).Class("quiet").Class("dk-bad"));
-        if (d.Refusals.Count + d.Warnings.Count + d.Allowed.Count == 0 && d.Blockers.Count == 0) panel.Add(new QuietLine("check-circle", new T("adopt.check.none")));
+        var parts = new List<IComponent>();
+        var above = new List<IComponent>();
+        foreach (var b in d.Blockers) above.Add(new Notice("danger", new T("adopt.blocker." + b)));
+        if (d.Refusals.Count + d.Warnings.Count + d.Allowed.Count == 0 && d.Blockers.Count == 0) above.Add(new QuietLine("check-circle", new T("adopt.check.none")));
+        if (above.Count > 0) parts.Add(Padded(above));
         if (d.Refusals.Count + d.Warnings.Count + d.Allowed.Count > 0)
-            panel.Add(new El(Tag.Ul, [.. d.Refusals.Select(f => Finding(f, "d", grantFor)), .. d.Allowed.Select(f => Finding(f, "a", null)), .. d.Warnings.Select(f => Finding(f, "w", null))]).Class("mini-list").Class("ml-find"));
-        foreach (var n in d.Notes) panel.Add(new QuietLine("info", n.Where is { } w ? new TWith("adopt.note." + n.Code, "service", w) : new T("adopt.note." + n.Code)));
-        if (d.NeedValues.Count > 0) panel.Add(new QuietLine("info", new TWith(d.Row.Source.Rebuilt ? "adopt.need_values_rebuilt" : "adopt.need_values", "names", string.Join(", ", d.NeedValues))));
-        if (d.EnvCount > 0) panel.Add(new QuietLine("lock", new Say("adopt.env_found", ("n", d.EnvCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
-        return panel;
+            parts.Add(new El(Tag.Ul, [.. d.Refusals.Select(f => Finding(f, "d", grantFor)), .. d.Allowed.Select(f => Finding(f, "a", null)), .. d.Warnings.Select(f => Finding(f, "w", null))]).Class("mini-list").Class("ml-find"));
+        var below = new List<IComponent>();
+        foreach (var n in d.Notes) below.Add(new QuietLine("info", n.Where is { } w ? new TWith("adopt.note." + n.Code, "service", w) : new T("adopt.note." + n.Code)));
+        if (d.NeedValues.Count > 0) below.Add(new QuietLine("info", new TWith(d.Row.Source.Rebuilt ? "adopt.need_values_rebuilt" : "adopt.need_values", "names", string.Join(", ", d.NeedValues))));
+        if (d.EnvCount > 0) below.Add(new QuietLine("lock", new Say("adopt.env_found", ("n", d.EnvCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
+        if (below.Count > 0) parts.Add(Padded(below));
+        return new Card("adopt.check", [.. parts]) { Flush = true };
     }
 }
 
@@ -133,11 +140,11 @@ public sealed class AdoptOnePage(ReadAdoptable read, AdoptStackByPerson adopt) :
         var d = _detail!;
         page.TitleOf(_name).Sub("adopt.one_sub").Back("/adopt");
         page.Add(new ProblemNotice(Form.Problem));
-        var head = new El(Tag.Div, new El(Tag.Span, new TWith("adopt.file_of", "name", _name), new Text(" · "), AdoptBodies.Where(d.Row.Source)), new El(Tag.Span).Class("grow"), StackTags.Of(d.Row.Tag)).Class("dk-dpanel-h");
+        var head = new BlockTitle(new Sequence().Add(new El(Tag.Span, new TWith("adopt.file_of", "name", _name), new Text(" · "), AdoptBodies.Where(d.Row.Source))).Add(StackTags.Of(d.Row.Tag)));
         var file = d.Compose.Length == 0
-            ? new El(Tag.P, new T("adopt.no_file")).Class("quiet")
+            ? new Muted("adopt.no_file")
             : (IComponent)new CodeBox(d.Compose, "adopt.file_label");
-        var main = new El(Tag.Div, new El(Tag.Section, head, file).Class("panel")).Class("stack");
+        var main = new El(Tag.Div, new Card(null, head, file)).Class("stack");
 
         var side = new El(Tag.Div, AdoptBodies.Check(d, _canWrite ? _name : null)).Class("stack").Class("dk-first");
         // decision 80: when every refusal can be allowed by an exception (and nothing else blocks), one click grants them all and takes the stack over; the sentences say what the stack may do then
@@ -147,15 +154,14 @@ public sealed class AdoptOnePage(ReadAdoptable read, AdoptStackByPerson adopt) :
         {
             var grants = oneClick ? needs.Select(n => n!).DistinctBy(n => n.Short).ToList() : [];
             var take = oneClick ? "adopt.take_with" : "adopt.take";
-            side.Add(new El(Tag.Section,
-                new El(Tag.Div, new El(Tag.Span, new T("adopt.decide"))).Class("dk-dpanel-h"),
+            side.Add(new El(Tag.Div, new Card("adopt.decide",
                 new El(Tag.Div,
                     new Form("/adopt/" + _name, [
                         new HiddenField("seen", d.Seen),
                         .. oneClick ? new IComponent[] { new HiddenField("with", "1"), new El(Tag.P, new T("adopt.with_intro")), new El(Tag.Ul, [.. grants.Select(g => (IComponent)new El(Tag.Li, DockerApp.Exceptions.ExceptionBodies.Sentence(g)))]) } : [],
                         new FormSelect("kind", "adopt.kind", Form, [new("foreign", "kind.foreign"), new("family", "kind.family"), new("core", "kind.core")], d.Row.Kind).Hint("adopt.kind_hint"),
                         new FormControl("note", "adopt.note", Form, maxLength: 500).Hint("adopt.note_hint")]) { Id = "adopt-one" },
-                    new El(Tag.P, new T("adopt.way_back")).Class("field-hint")).Class("dk-pad")).Class("panel").Class("dk-decide"));
+                    new El(Tag.P, new T("adopt.way_back")).Class("field-hint")).Class("stack"))).Class("dk-decide"));
         }
         else if (d.Row.Blocked) side.Add(new Notice("danger", new T("adopt.cannot")));
         page.Add(new El(Tag.Div, main, side).Class("dk-grid"));
@@ -217,7 +223,7 @@ public sealed class AdoptAllPage(ReadAdoptAll read, AdoptStackByPerson adopt) : 
             page.Add(new Notice("info", new T("adopt.all.intro")));
             page.Add(Panel(null, [.. _plan.Items.Select(i => (IComponent)new El(Tag.Li, new Icon("check-circle"),
                 new El(Tag.Div, new El(Tag.B, new Text(i.Name)), new Text(" "), new T(AdoptBodies.KindKey(i.Kind)),
-                    i.Grants.Count == 0 ? new El(Tag.Div, new T("adopt.all.no_grants")).Class("quiet") : new El(Tag.Div, new Text(string.Join(", ", i.Grants))).Class("mono").Class("quiet")).Class("t")).Class("a"))],
+                    i.Grants.Count == 0 ? new Muted("adopt.all.no_grants") : new Muted(new MonoText(string.Join(", ", i.Grants)))).Class("t")).Class("a"))],
                 new Say("adopt.all.will", ("n", Num(_plan.Items.Count)))));
             page.Add(new Form("/adopt/all", [
                 .. _plan.Items.Select(i => (IComponent)new HiddenField("seen_" + i.Name, i.Seen)),
@@ -233,5 +239,5 @@ public sealed class AdoptAllPage(ReadAdoptAll read, AdoptStackByPerson adopt) : 
     private static string Num(int n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static IComponent Panel(string? headKey, IComponent[] rows, IComponent? head = null) =>
-        new El(Tag.Section, new El(Tag.Div, new El(Tag.Span, head ?? (headKey is null ? new Text("") : new T(headKey)))).Class("dk-dpanel-h"), new El(Tag.Ul, rows).Class("mini-list").Class("ml-find")).Class("panel");
+        new Card(null, new BlockTitle(head ?? new T(headKey!)), new El(Tag.Ul, rows).Class("mini-list").Class("ml-find")) { Flush = true };
 }

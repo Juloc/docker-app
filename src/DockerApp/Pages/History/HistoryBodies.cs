@@ -38,10 +38,10 @@ public static class HistoryBodies
 
     private static void WhatText(ref Html h, HistoryLine l)
     {
-        if (HistoryRules.HasText(l.Action)) h.T("history.action." + l.Action); else { h.Open(Tag.Span); h.Class("mono"u8); h.Text(l.Action); h.Close(Tag.Span); }
+        if (HistoryRules.HasText(l.Action)) h.T("history.action." + l.Action); else { new MonoText(l.Action).Write(ref h); }
         // an event of Docker that came again inside the repeat window is one line that counts (slice 7)
         if (l.Times > 1) { h.Text(" ×"); h.Num(l.Times); }
-        foreach (var subject in HistoryRules.Subjects(l.Action, l.Stack, l.Target)) { h.Text(" "); h.Open(Tag.Span); h.Class("mono"u8); h.Text(subject); h.Close(Tag.Span); }
+        foreach (var subject in HistoryRules.Subjects(l.Action, l.Stack, l.Target)) { h.Text(" "); new MonoText(subject).Write(ref h); }
     }
 
     private static void ResultTag(ref Html h, HistoryLine l, DateTimeOffset now)

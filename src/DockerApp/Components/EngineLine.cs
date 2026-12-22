@@ -8,9 +8,8 @@ public sealed class EngineLine(DateTimeOffset? at, CatalogState catalog) : IComp
 {
     public void Write(ref Html h)
     {
-        h.Open(Tag.P); h.Class("muted"u8);
-        if (at is { } when) { h.T("machine.looked"); h.Text(" "); h.Ago(when); h.Text(". "); }
-        h.T(catalog switch { CatalogState.Ok => "machine.catalog_ok", CatalogState.Refused => "machine.catalog_refused", _ => "machine.catalog_missing" });
-        h.Close(Tag.P);
+        var line = new Sequence();
+        if (at is { } when) line.Add(new T("machine.looked")).Add(new Text(" ")).Add(new AgoText(when)).Add(new Text(". "));
+        new Muted(line.Add(new T(catalog switch { CatalogState.Ok => "machine.catalog_ok", CatalogState.Refused => "machine.catalog_refused", _ => "machine.catalog_missing" }))).Write(ref h);
     }
 }

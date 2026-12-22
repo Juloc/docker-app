@@ -138,7 +138,7 @@ public sealed class VolumesPage(ReadVolumes read) : Page
         var selection = _canWrite ? StoreBodies.VolumeSelection() : null;
         page.Add(StoreBodies.VolumeExplorer(_shown, _canWrite, new EmptyState(Ic.Search, "volumes.none", "volumes.none.text"), _open, head, Explorer.Foot(_shown.Count, _next is null ? null : Here(true, _next), StoreBodies.Counted(_view.CountedAt)), new TableSort(_sort.Key, _sort.Descending, Here(false)), selection));
         if (_open is { } open && _view.Lines.FirstOrDefault(l => RowIds.Of(ListPanels.VolumePath(l.Volume.Name)) == open) is { } line) page.Add(ListPanels.Volume(line, _canWrite, Here()));
-        if (_canWrite && _view.Space is { Configured: false }) page.Add(new El(Tag.P, new T("copies.no_dir")).Class("muted"));
+        if (_canWrite && _view.Space is { Configured: false }) page.Add(new Muted("copies.no_dir"));
         if (_canWrite) page.Add(new ActionBar(null, null, new Text("")) { Pill = true, SelectionForm = selection!.FormId, SelectionActions = selection.PillActions() });
     }
 }

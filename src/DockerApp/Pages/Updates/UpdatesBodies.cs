@@ -22,8 +22,6 @@ public static class UpdatesBodies
         _ => new("off", "upd.state.held", "pause"),
     };
 
-    private static IComponent Mono(string text) => new El(Tag.Span, new Text(text)).Class("mono");
-
     /// <summary>The line under a row's state: why it waits, why it failed, what the core program said.</summary>
     private static IComponent Note(UpdateRow r)
     {
@@ -69,7 +67,7 @@ public static class UpdatesBodies
     [
         new("col.stack", static (ref Html h, UpdateRow r) => h.Text(Name(r.Candidate))) { Link = static (ref Html h, UpdateRow r) => h.Set(Attr.Href, "/stacks/" + Uri.EscapeDataString(r.Candidate.Stack)) },
         new("col.state", static (ref Html h, UpdateRow r) => { StackTags.Write(ref h, TagOf(r)); }),
-        new("col.from_to", static (ref Html h, UpdateRow r) => { h.Open(Tag.Span); h.Class("mono"u8); h.Text(r.Candidate.From + " → " + r.Candidate.To); h.Close(Tag.Span); }) { OwnLine = false },
+        new("col.from_to", static (ref Html h, UpdateRow r) => { new MonoText(r.Candidate.From + " → " + r.Candidate.To).Write(ref h); }) { OwnLine = false },
         new("col.change", static (ref Html h, UpdateRow r) => h.T("upd.change." + r.Candidate.Change)) { From = ColumnFrom.M, PhoneHide = true },
         new("col.kind", static (ref Html h, UpdateRow r) => h.T("kind." + r.Candidate.Kind)) { From = ColumnFrom.L, PhoneHide = true },
         new("col.notes", static (ref Html h, UpdateRow r) => Note(r).Write(ref h)) { From = ColumnFrom.L, PhoneHide = true },
@@ -91,7 +89,7 @@ public static class UpdatesBodies
         var facts = new List<(string, IComponent)>
         {
             ("col.state", new Sequence().Add(StackTags.Of(TagOf(r))).Add(new Text(" ")).Add(Note(r))),
-            ("col.from_to", Mono(c.From + " → " + c.To)),
+            ("col.from_to", new MonoText(c.From + " → " + c.To)),
             ("col.change", Change(c)),
             ("col.kind", new T("kind." + c.Kind)),
         };
@@ -132,7 +130,7 @@ public static class UpdatesBodies
             else if (HistoryRules.Failures.Contains(d.Result)) StateTag.Write(ref h, "warn", "upd.state.failed");
             else StateTag.Write(ref h, "ok", "act.state.done");
         }),
-        new("col.from_to", static (ref Html h, UpdateDone d) => { h.Open(Tag.Span); h.Class("mono"u8); h.Text(d.Target ?? ""); h.Close(Tag.Span); }) { From = ColumnFrom.M, PhoneHide = true },
+        new("col.from_to", static (ref Html h, UpdateDone d) => { new MonoText(d.Target ?? "").Write(ref h); }) { From = ColumnFrom.M, PhoneHide = true },
         new("col.who", static (ref Html h, UpdateDone d) => h.T("history.who." + d.WhoKind)) { From = ColumnFrom.L, PhoneHide = true },
     ];
 
@@ -142,7 +140,7 @@ public static class UpdatesBodies
     {
         LabelKey = "upd.done_label", Explorer = true, Key = "updates-done", RowMenu = DoneMenu,
         Head = new El(Tag.Div, new El(Tag.B, new T("upd.done_title"))).Class("table-bar-head"),
-        Empty = new Card(null, new El(Tag.P, new T("upd.done_none")).Class("muted")),
+        Empty = new Card(null, new Muted("upd.done_none")),
     };
 
     public static IComponent Side(UpdatesView v, IComponent? editor = null, bool canEdit = false)

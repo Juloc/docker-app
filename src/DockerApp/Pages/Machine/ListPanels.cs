@@ -8,8 +8,6 @@ namespace DockerApp.Machine;
 /// </summary>
 public static class ListPanels
 {
-    private static IComponent Mono(string text) => new El(Tag.Span, new Text(text)).Class("mono");
-
     private static IComponent Size(long bytes) => new Written((ref Html h) => bytes >= 0 ? Fmt.Bytes(ref h, bytes) : "–");
 
     private static IComponent Link(string href, IComponent words) => new El(Tag.A, words).Set(Attr.Href, href);
@@ -36,9 +34,9 @@ public static class ListPanels
             ("col.state", StackTags.Of(l.Tag)),
             ("col.health", new T(Display.HealthKey(c.Health))),
             ("col.stack", Link("/stacks/" + l.Stack, StackWords(l.Stack))),
-            ("col.image", Mono(ContainerBodies.ImageText(c))),
+            ("col.image", new MonoText(ContainerBodies.ImageText(c))),
         };
-        if (ContainerBodies.PortsText(c.Ports) is { Length: > 0 } ports) facts.Add(("col.ports", Mono(ports)));
+        if (ContainerBodies.PortsText(c.Ports) is { Length: > 0 } ports) facts.Add(("col.ports", new MonoText(ports)));
         if (c.Running) facts.Add(("col.uptime", new AgoText(c.StartedAt)));
         if (l.Load is { } load)
         {
@@ -72,7 +70,7 @@ public static class ListPanels
         var facts = new List<(string, IComponent)>
         {
             ("col.size", Size(i.Size)),
-            ("col.digest", Mono(digest[..Math.Min(12, digest.Length)])),
+            ("col.digest", new MonoText(digest[..Math.Min(12, digest.Length)])),
             ("col.created", MachineBuild.Time(i.Created) is { } at ? new Moment(at) : new Text("–")),
             ("col.used_by", Users(l.UsedBy)),
         };
@@ -101,7 +99,7 @@ public static class ListPanels
             ("col.last_copy", new AgoText(l.LastCopy)),
         };
         if (v.Driver is { } d) facts.Add(("col.driver", new Text(d)));
-        if (v.Mountpoint is { } m) facts.Add(("col.mountpoint", Mono(m)));
+        if (v.Mountpoint is { } m) facts.Add(("col.mountpoint", new MonoText(m)));
         var buttons = new List<IComponent>();
         if (canWrite)
         {
