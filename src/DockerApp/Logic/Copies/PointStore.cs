@@ -7,19 +7,19 @@ namespace DockerApp.Copies;
 public sealed class PointStore
 {
     private const string Columns = "id, job, stack, version_before, version_after, created_at, expires_at, removed_at";
-    private const string FileColumns = "id, kind, name, engine, path, size_bytes, sha256, copy_id";
+    private const string FileColumns = "id, kind, name, engine, path, size_bytes, sha256, copy_id, keep";
 
     private static PointRow Read(NpgsqlDataReader r) =>
         new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetInt32(4), r.GetFieldValue<DateTimeOffset>(5), r.GetFieldValue<DateTimeOffset>(6), r.IsDBNull(7) ? null : r.GetFieldValue<DateTimeOffset>(7));
 
     private static PointFile ReadFile(NpgsqlDataReader r) =>
-        new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), r.GetInt64(5), r.IsDBNull(6) ? null : r.GetString(6), r.IsDBNull(7) ? null : r.GetGuid(7));
+        new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), r.GetInt64(5), r.IsDBNull(6) ? null : r.GetString(6), r.IsDBNull(7) ? null : r.GetGuid(7), r.IsDBNull(8) ? null : r.GetFieldValue<string[]>(8));
 
     public async ValueTask InsertAsync(SqlTx tx, PointRow row, IReadOnlyList<PointFile> files, CancellationToken ct)
     {
         await tx.ExecAsync("insert into update_points (id, job, stack, version_before, version_after, created_at, expires_at) values ($1, $2, $3, $4, $5, $6, $7)", ct, row.Id, row.Job, row.Stack, row.VersionBefore, row.VersionAfter, row.CreatedAt, row.ExpiresAt);
         foreach (var f in files)
-            await tx.ExecAsync("insert into update_point_files (id, point_id, kind, name, engine, path, size_bytes, sha256, copy_id) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)", ct, f.Id, row.Id, f.Kind, f.Name, f.Engine, f.Path, f.SizeBytes, f.Sha256, f.CopyId);
+            await tx.ExecAsync("insert into update_point_files (id, point_id, kind, name, engine, path, size_bytes, sha256, copy_id, keep) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)", ct, f.Id, row.Id, f.Kind, f.Name, f.Engine, f.Path, f.SizeBytes, f.Sha256, f.CopyId, f.Keep);
     }
 
     /// <summary>The newest point that was made for exactly this step: before the update the stack ran <paramref name="before"/>, and now (after it) it runs <paramref name="after"/>.</summary>

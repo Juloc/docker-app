@@ -1240,6 +1240,72 @@ public class BackupTests
         Assert.Contains(rig.Nas.Bodies, b => b.Contains("\"reason\":\"Sicherung jetzt\",\"minutes\":120,\"confirmed\":true", StringComparison.Ordinal) && b.Contains("local:" + admin.Id.ToString("N"), StringComparison.Ordinal));
     }
 
+    // ---- a volume a database shares with others (decision 207)
+
+    /// <summary>The stack "demo" keeps everything in ONE volume: the app's files and a secret, the database's files in their own folder, and a finished job that mounts all of it.</summary>
+    private static void OneVolume(FakeEngine engine, string? databaseFolder = "postgres")
+    {
+        engine.MountsOf["demo-web-1"] = [("demo_data", "/data", "app", false), ("demo_data", "/run/db-secret", "db-secret", true)];
+        engine.MountsOf["demo-db-1"] = [("demo_data", "/var/lib/postgresql", databaseFolder, false), ("demo_data", "/run/db-secret", "db-secret", true)];
+        var init = engine.AddProject("demo", "init", "exited");
+        engine.MountsOf[init] = [("demo_data", "/vol", null, false)];
+    }
+
+    [Fact]
+    public async Task A_volume_the_database_shares_is_in_the_set_without_the_databases_folder_and_the_test_restore_looks_at_it()
+    {
+        await using var rig = await StartAsync();
+        OneVolume(rig.Engine);
+        var outcome = await rig.Desk.RunAsync("daily");
+        Assert.True(outcome.Ok, outcome.Code + " " + outcome.Step);
+        var manifest = BackupRules.ReadManifest(await DecryptAsync(rig, rig.Newest(), "manifest.enc"))!;
+        var volume = Assert.Single(manifest.Files, f => f.Kind == BackupRules.Volume && f.Part == "demo_data");
+        Assert.Equal(["postgres"], volume.Without);
+        Assert.Contains(rig.Compose.Calls(), a => a[0] == "run" && a.Contains("--exclude=./postgres/*"));
+        Assert.Contains(manifest.Files, f => f.Kind == BackupRules.DbOwn && f.Stack == "demo");                 // the database's own files are its dump
+        Assert.DoesNotContain(manifest.Skipped ?? [], s => s.Item == "demo_data");
+
+        await rig.LeaveLocalCopyAsync();
+        rig.Engine.Made.Clear();
+        await rig.Get<BackupStore>().SetStateAsync(BackupTestDesk.StackKey, BackupRules.LooseStack, default);      // the round robin is at "demo"
+        var test = (await rig.Get<BackupTestDesk>().RunAsync(default))!;
+        Assert.True(test.State == "ok", test.Detail);
+        var look = Assert.Single(rig.Engine.Made, h => h.Cmd[2] == BackupTestDesk.RestScript);
+        Assert.Equal("postgres", look.Cmd[^1]);
+        var live = Assert.Single(look.Mounts, m => m.Target == "/live");
+        Assert.True(live.ReadOnly);
+        Assert.Equal("demo_data", live.Source);
+    }
+
+    [Fact]
+    public async Task A_shared_volume_the_database_mounts_whole_is_named_as_not_backed_up_and_told_once()
+    {
+        await using var rig = await StartAsync();
+        OneVolume(rig.Engine, databaseFolder: null);
+        Assert.True((await rig.Desk.RunAsync("daily")).Ok);
+        var manifest = BackupRules.ReadManifest(await DecryptAsync(rig, rig.Newest(), "manifest.enc"))!;
+        Assert.DoesNotContain(manifest.Files, f => f.Part == "demo_data");
+        Assert.Contains(manifest.Skipped!, s => s == new SkippedItem("demo_data", VolumeRules.DatabaseWhole));
+        Assert.Contains("demo: demo_data", await rig.ScalarAsync("select body from hub_messages where kind = 'backup_gap'"));
+        await rig.Kit.ScalarAsync("delete from hub_messages");
+        await Task.Delay(1100, TestContext.Current.CancellationToken);                        // a set's name has whole seconds
+        Assert.True((await rig.Desk.RunAsync("manual")).Ok);
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_gap'"));      // the last good set had the same gap
+        await rig.Kit.ScalarAsync("update backup_runs set skipped = null");                  // a last set that did not have it (its stack stood still that night)
+        await Task.Delay(1100, TestContext.Current.CancellationToken);
+        Assert.True((await rig.Desk.RunAsync("manual")).Ok);
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_gap'"));      // told already
+
+        // backed up again, then broken again: told anew
+        rig.Engine.MountsOf["demo-db-1"] = [("demo_data", "/var/lib/postgresql", "postgres", false), ("demo_data", "/run/db-secret", "db-secret", true)];
+        await Task.Delay(1100, TestContext.Current.CancellationToken);
+        Assert.True((await rig.Desk.RunAsync("manual")).Ok);
+        rig.Engine.MountsOf["demo-db-1"] = [("demo_data", "/var/lib/postgresql", null, false), ("demo_data", "/run/db-secret", "db-secret", true)];
+        await Task.Delay(1100, TestContext.Current.CancellationToken);
+        Assert.True((await rig.Desk.RunAsync("manual")).Ok);
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_gap'"));
+    }
+
     // ---- the NAS as a target (decision 188, addendum 3)
 
     /// <summary>The rig of every test has the NAS (its set folder is <c>Target</c>) as its one remote target and the machine's own folder row, which takes no set. This one has a second remote target too (an own SFTP row whose set folder is <c>Second</c>), for what must go on when one fails.</summary>

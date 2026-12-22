@@ -437,9 +437,10 @@ public sealed partial class DeployDesk(
                 // a person's (or a tool's) way back with data: the stack is stopped, the data of the point put back, and the files of this version start on it
                 if (dataPoint is { } backTo)
                 {
+                    var nowKept = await points.DatabaseFoldersAsync(stop);               // asked before the containers are gone
                     var down = await compose.DownAsync(stack, paths.Compose, paths.Env, null, stop);
                     var old = down.Ok ? await points.GetAsync(backTo, stop) : null;
-                    var put = old is null ? "point_gone" : await points.PutBackAsync(old, stack, paths, state.Add, stop);
+                    var put = old is null ? "point_gone" : await points.PutBackAsync(old, stack, paths, state.Add, stop, nowKept);
                     if (put != "ok")
                     {
                         state.Add("{\"data\": \"not_back\", \"stack\": \"stopped\"}");
@@ -620,10 +621,11 @@ public sealed partial class DeployDesk(
                 {
                     // decision 187: with data. The new version is stopped, the data of the point put back, and then the old version starts
                     var newFiles = files.Write(w.Stack, w.Target.Compose, w.Target.Env);
+                    var nowKept = await points.DatabaseFoldersAsync(stop);               // the database folders of the version that is left, asked before its containers are gone
                     var down = await compose.DownAsync(w.Stack, newFiles.Compose, newFiles.Env, null, stop);
                     back = files.Write(w.Stack, w.Old.Compose, w.Old.Env);
                     var point = down.Ok ? await points.GetAsync(made.Id, stop) : null;
-                    var put = point is null ? "point_gone" : await points.PutBackAsync(point, w.Stack, back, w.State.Add, stop);
+                    var put = point is null ? "point_gone" : await points.PutBackAsync(point, w.Stack, back, w.State.Add, stop, nowKept);
                     if (put != "ok")
                     {
                         dataBack = false;

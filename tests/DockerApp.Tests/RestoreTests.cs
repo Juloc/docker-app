@@ -274,6 +274,61 @@ public class RestoreTests
         Assert.Equal("0", await rig.ScalarAsync("select count(*) from update_points"));
     }
 
+    /// <summary>The stack keeps the app's files, a secret and the database's files (in their own folder) in one volume.</summary>
+    private static void OneVolume(FakeEngine engine)
+    {
+        engine.MountsOf["demo-web-1"] = [("demo_data", "/data", "app", false), ("demo_data", "/run/db-secret", "db-secret", true)];
+        engine.MountsOf["demo-db-1"] = [("demo_data", "/var/lib/postgresql", "postgres", false), ("demo_data", "/run/db-secret", "db-secret", true)];
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_shared_volume_is_put_back_beside_the_databases_folder_and_never_removed_also_on_the_way_back(bool startFails)
+    {
+        await using var rig = await StartAsync();
+        OneVolume(rig.Engine);
+        var (set, desk) = await MadeSetAsync(rig);
+        rig.Engine.Made.Clear();
+        if (startFails) rig.Compose.FailOnce("up");
+        var job = await FinishAsync(rig, await desk.StartAsync(Person, set, "demo", null, default));
+        Assert.Equal(startFails ? "failed" : "ok", job.State);
+        Assert.NotEqual("rs_not_back", job.Outcome);
+        // the point before the swap leaves the database's folder out and says so for its way back
+        Assert.Contains(rig.Engine.Made, h => h.Cmd[2].Contains("tar czf") && h.Cmd.Contains("--exclude=./postgres/*"));
+        Assert.Equal("postgres", await rig.ScalarAsync("select array_to_string(keep, ',') from update_point_files where kind = 'volume' and name = 'demo_data'"));
+        var merges = rig.Engine.Made.Where(h => h.Cmd[2] == VolumeCopies.MergeScript).ToList();
+        Assert.Equal(startFails ? 2 : 1, merges.Count);                                                // the set's archive, and on a failure the point's copy
+        Assert.All(merges, h => Assert.Equal("postgres", h.Cmd[^1]));
+        Assert.DoesNotContain(rig.Engine.Requests(), r => r.StartsWith("DELETE") && r.Contains("/volumes/demo_data"));
+        Assert.DoesNotContain(rig.Engine.Made, h => h.Cmd[2].Contains("tar xzf") && h.Cmd[2] != VolumeCopies.MergeScript);
+        Assert.Empty(Entries(TempRoot(rig)));
+    }
+
+    [Fact]
+    public async Task A_way_back_also_leaves_the_folder_the_database_has_moved_to_and_a_partial_copy_is_not_put_back_by_itself()
+    {
+        await using var rig = await StartAsync();
+        OneVolume(rig.Engine);
+        var (set, desk) = await MadeSetAsync(rig);
+        var job = await FinishAsync(rig, await desk.StartAsync(Person, set, "demo", null, default));
+        Assert.Equal("ok", job.Outcome);
+
+        // the copy of the point lacks the database's folder: refused as a whole volume
+        var copy = Guid.Parse(await rig.ScalarAsync("select copy_id::text from update_point_files where kind = 'volume' and keep is not null limit 1"));
+        Assert.Equal("copy_partial", (await rig.Get<StorageDesk>().RestoreAsync(copy, _ => { }, default)).Code);
+
+        // the version that is left now keeps its database in another folder of the volume; its database does not even run
+        var moved = rig.Engine.AddProject("later", "db", "exited", image: "postgres:18");
+        rig.Engine.MountsOf[moved] = [("demo_data", "/var/lib/postgresql", "pg18", false)];
+        rig.Engine.Made.Clear();
+        var back = await FinishAsync(rig, await desk.StartWayBackAsync(Person, job.Id, default));
+        Assert.Equal("ok", back.Outcome);
+        var merge = Assert.Single(rig.Engine.Made, h => h.Cmd[2] == VolumeCopies.MergeScript);
+        Assert.Contains("postgres", merge.Cmd);
+        Assert.Contains("pg18", merge.Cmd);
+    }
+
     [Fact]
     public async Task A_set_without_a_manifest_changes_nothing()
     {
