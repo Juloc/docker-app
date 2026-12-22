@@ -135,6 +135,9 @@ internal sealed class FakeEngine : IAsyncDisposable
             ["Actor"] = new Dictionary<string, object> { ["ID"] = ContainerId(n), ["Attributes"] = new Dictionary<string, string>(new[] { KeyValuePair.Create("name", name), KeyValuePair.Create("com.docker.compose.project", project) }.Concat(exit is { } e ? [KeyValuePair.Create("exitCode", e.ToString())] : [])) },
         });
 
+    /// <summary>What a test answers itself (the path without the version prefix): true when it did.</summary>
+    public Func<HttpContext, string, Task<bool>>? Extra { get; set; }
+
     /// <summary>Every request, as "METHOD /path?query", in order.</summary>
     public List<string> Seen { get; } = [];
 
@@ -513,6 +516,7 @@ internal sealed class FakeEngine : IAsyncDisposable
         else if (path is not ("/version" or "/_ping")) { await Json(c, new { message = "client version is not the pinned one" }, 400); return; }
         var parts = path.Trim('/').Split('/');
         var query = c.Request.Query;
+        if (Extra is { } extra && await extra(c, path)) return;
 
         if (c.Request.Method == "GET")
         {

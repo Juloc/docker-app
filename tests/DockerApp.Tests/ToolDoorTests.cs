@@ -129,7 +129,7 @@ public class ToolDoorTests
 
         // what the model is warned about: the ones that lose something with no copy and no undo (a network is made again by hand), and the terminal (a shell can do anything; the person is asked every time, decision 179)
         var destructive = all.Where(t => t.Value.GetProperty("annotations").GetProperty("destructiveHint").GetBoolean()).Select(t => t.Key).Order().ToArray();
-        Assert.Equal(["continue_without_backup", "delete_schedule", "delete_volume", "forget_stack", "grant_exception", "open_terminal", "remove_app_source", "remove_container", "remove_database", "remove_image", "remove_nas_backup_target", "remove_network", "restore_from_backup", "rollback_stack_with_data", "run_cleanup", "start_foreign", "step_back_core_stack", "take_over_stack", "uninstall_app", "uninstall_app_delete_data"], destructive);
+        Assert.Equal(["build_image", "continue_without_backup", "delete_image_recipe", "delete_schedule", "delete_volume", "forget_stack", "grant_exception", "open_terminal", "remove_app_source", "remove_container", "remove_database", "remove_image", "remove_nas_backup_target", "remove_network", "restore_from_backup", "rollback_stack_with_data", "run_cleanup", "start_foreign", "step_back_core_stack", "take_over_stack", "uninstall_app", "uninstall_app_delete_data"], destructive);
         Assert.All(new[] { "read_machine", "list_stacks", "container_logs", "read_install", "list_networks", "list_schedules", "read_backup_set" }, n => Assert.True(all[n].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean()));
 
         // the store catalog is published by a tool too (decision 204, replaces 183): routine
