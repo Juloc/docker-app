@@ -237,7 +237,7 @@ public static class ContainerBodies
         }
         else stack.Add(new Card("container.healthcheck", new Muted("container.no_healthcheck")));
 
-        stack.Add(new Card("container.mounts", d.Mounts.Count == 0 ? new Muted("container.no_mounts") : MountTable(d.Mounts)));
+        stack.Add(d.Mounts.Count == 0 ? new Card("container.mounts", new Muted("container.no_mounts")) : MountTable(d.Mounts));      // the table is a panel with this title: no card around it
         body.Add(stack);
         return body;
     }
