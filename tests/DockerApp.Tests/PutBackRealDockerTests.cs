@@ -290,6 +290,17 @@ public sealed class PutBackRealDockerTests : IAsyncLifetime
         await ShellAsync(volume, "rm -r /vol/other");
         whole = await ListingAsync(volume, times: true);
         await RefusedAsync("database files when the folder is named wrong", 5, good.Name, good.Sha, "somewhere-else");
+
+        // a database that moved to another folder of the volume: refused while only the old one is named, done when both are, and neither folder is touched
+        await ShellAsync(volume, "mkdir -p /vol/pg18/docker && echo 18 > /vol/pg18/docker/PG_VERSION && echo rows > /vol/pg18/docker/base");
+        whole = await ListingAsync(volume, times: true);
+        await RefusedAsync("a database that moved, only its old folder named", 5, good.Name, good.Sha, "postgres");
+        var old = await ListingAsync(volume, "./postgres", times: true);
+        var moved = await ListingAsync(volume, "./pg18", times: true);
+        var both = await MergeExitAsync(volume, good.Name, good.Sha, "pg18", "postgres");
+        Assert.True(both.Code == 0, "both folders named ended with " + both.Code + ": " + both.Text);
+        Assert.Equal(old, await ListingAsync(volume, "./postgres", times: true));
+        Assert.Equal(moved, await ListingAsync(volume, "./pg18", times: true));
     }
 
     // ---- 3: a database folder that is not there
@@ -360,13 +371,17 @@ public sealed class PutBackRealDockerTests : IAsyncLifetime
         await ShellAsync(bare, FakeDatabase);
         var without = await ArchiveAsync(bare, "bare.tar.gz", ["postgres"]);
 
+        var made = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
         async Task<int> ListAsync(string live, string file) => (await RunAsync("docker", "run", "--rm", "--label", Mine + "=1", "--network", "none", "--read-only", "--security-opt", "no-new-privileges",
             "--mount", "type=bind,source=" + Path.Combine(_backup, "rt") + ",target=/t,readonly", "--mount", "type=volume,source=" + live + ",target=/live,readonly,volume-nocopy",
-            VolumeCopies.ImageRef, "sh", "-c", BackupTestDesk.RestScript, file, "postgres")).Code;
+            VolumeCopies.ImageRef, "sh", "-c", BackupTestDesk.RestScript, file, made, "postgres")).Code;
 
         Assert.Equal(0, await ListAsync(full, withFiles.Name));
         Assert.Equal(0, await ListAsync(bare, without.Name));                                  // only the database's files are there: they are its dump's
+        await Task.Delay(1100, Ct);
         await ShellAsync(bare, "echo now > /vol/app/file");
-        Assert.Equal(5, await ListAsync(bare, without.Name));
+        Assert.Equal(0, await ListAsync(bare, without.Name));                                  // written after the set was made: no fault of the set
+        await ShellAsync(bare, "touch -d '2020-01-01 00:00:00' /vol/app/file");
+        Assert.Equal(5, await ListAsync(bare, without.Name));                                  // older than the set, and the set holds no file: it is missing
     }
 }

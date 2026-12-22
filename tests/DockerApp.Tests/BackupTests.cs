@@ -1291,6 +1291,19 @@ public class BackupTests
         await Task.Delay(1100, TestContext.Current.CancellationToken);                        // a set's name has whole seconds
         Assert.True((await rig.Desk.RunAsync("manual")).Ok);
         Assert.Equal("0", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_gap'"));      // the last good set had the same gap
+        await rig.Kit.ScalarAsync("update backup_runs set skipped = null");                  // a last set that did not have it (its stack stood still that night)
+        await Task.Delay(1100, TestContext.Current.CancellationToken);
+        Assert.True((await rig.Desk.RunAsync("manual")).Ok);
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_gap'"));      // told already
+
+        // backed up again, then broken again: told anew
+        rig.Engine.MountsOf["demo-db-1"] = [("demo_data", "/var/lib/postgresql", "postgres", false), ("demo_data", "/run/db-secret", "db-secret", true)];
+        await Task.Delay(1100, TestContext.Current.CancellationToken);
+        Assert.True((await rig.Desk.RunAsync("manual")).Ok);
+        rig.Engine.MountsOf["demo-db-1"] = [("demo_data", "/var/lib/postgresql", null, false), ("demo_data", "/run/db-secret", "db-secret", true)];
+        await Task.Delay(1100, TestContext.Current.CancellationToken);
+        Assert.True((await rig.Desk.RunAsync("manual")).Ok);
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_gap'"));
     }
 
     // ---- the NAS as a target (decision 188, addendum 3)

@@ -149,6 +149,27 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
         return new VolumeLook(mounts, unreadable);
     }
 
+    /// <summary>
+    /// The folders databases keep in volumes NOW, whether their containers run or not (a new version whose database crashes has its folder all the same). A way back looks this up BEFORE it takes the stack down (afterwards no container says it any more) and leaves
+    /// those folders alone too, besides the ones the point left out: a version that moved its database to another folder of a shared volume leaves that folder behind, unused.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> DatabaseFoldersAsync(CancellationToken ct)
+    {
+        var folders = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var c in (await EveryContainerAsync([], ct)).Where(c => EngineOf(c.Image) is not null && c.VolumeNames is { Count: > 0 }))
+        {
+            var facts = await docker.RunningFactsAsync(c.FullId, ct);
+            if (!facts.Ok) continue;                        // what cannot be asked is still guarded by the script's own look for database files
+            foreach (var m in facts.Value!.Mounts.Where(m => m.Kind == "volume" && m.Source is not null && VolumeRules.IsDataFolder(m.Target)))
+            {
+                if (VolumeRules.Folder(facts.Value.HostMounts.FirstOrDefault(h => h.Target.TrimEnd('/') == m.Target.TrimEnd('/'))?.Subpath) is not { } folder) continue;
+                if (!folders.TryGetValue(m.Source!, out var list)) folders[m.Source!] = list = [];
+                if (!list.Contains(folder, StringComparer.Ordinal)) list.Add(folder);
+            }
+        }
+        return folders.ToDictionary(f => f.Key, f => (IReadOnlyList<string>)f.Value, StringComparer.Ordinal);
+    }
+
     /// <summary>The refusal code of a point that would not fit: no backup folder, or the disk would pass <see cref="MaxPercent"/>. Null when it is fine or there is nothing to back up.</summary>
     public string? SpaceRefusal(PointPlan plan)
     {
@@ -252,7 +273,7 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
                 var backup = await copies.BackupAsync(volume, copyId, ct, keep);
                 if (!backup.Ok) { note("{\"point\": \"failed\", \"step\": \"volume\"}"); Undo(); return (null, backup.Code is "no_backup_dir" ? "no_backup_dir" : "backup_failed"); }
                 made.Add(backup.Path!);
-                newCopies.Add(new NewCopy(copyId, "volume", volume, backup.Path!, backup.Size, backup.Sha256!, now, now.AddDays(days), backup.StackProject, backup.StackVolume));
+                newCopies.Add(new NewCopy(copyId, "volume", volume, backup.Path!, backup.Size, backup.Sha256!, now, now.AddDays(days), backup.StackProject, backup.StackVolume, keep.Count > 0));
                 files.Add(new PointFile(Guid.NewGuid(), "volume", volume, null, backup.Path, backup.Size, backup.Sha256, copyId, keep.Count == 0 ? null : [.. keep]));
             }
             var row = new PointRow(id, job, stack, before, after, now, now.AddDays(days), null);
@@ -293,7 +314,7 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
     /// (<c>point_gone</c>). Then the volumes (a volume that exists is removed and made again from its copy), the shared database (dropped and made again, only the one of this stack, owned by its user, then restored) and each own database (only its service of the old
     /// version is started, asked until ready, and the dump restored). The result is <c>ok</c> or a fixed code (<c>volume_failed</c>, <c>db_failed</c>); on a code the stack must stay stopped.
     /// </summary>
-    public async Task<string> PutBackAsync(Point point, string stack, StackPaths old, Action<string> note, CancellationToken ct)
+    public async Task<string> PutBackAsync(Point point, string stack, StackPaths old, Action<string> note, CancellationToken ct, IReadOnlyDictionary<string, IReadOnlyList<string>>? nowKept = null)
     {
         var now = time.GetUtcNow();
         if (!point.Row.Usable(now)) return "point_gone";
@@ -319,7 +340,7 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
         }
         foreach (var f in point.Files.Where(f => f.Kind == "volume"))
         {
-            IReadOnlyList<string> keep = f.Keep ?? [];
+            IReadOnlyList<string> keep = [.. (f.Keep ?? []).Union(nowKept?.GetValueOrDefault(f.Name) ?? [], StringComparer.Ordinal)];
             if (await PutVolumeAsync(f.Name, keep, token => copies.RestoreAsync(rows[f.Id], token), token => copies.MergeCopyAsync(rows[f.Id], keep, token), note, ct) != "ok") return "volume_failed";
         }
         if (point.Files.FirstOrDefault(f => f.Kind == "db_shared") is { } sharedFile && await PutSharedAsync(stack, sharedFile.Name, sharedFile.Path!, note, ct) != "ok") return "db_failed";

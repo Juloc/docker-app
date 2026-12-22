@@ -477,11 +477,12 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
         var ct = CancellationToken.None;
         try
         {
+            var nowKept = await points.DatabaseFoldersAsync(ct);
             await compose.DownAsync(stack, paths.Compose, paths.Env, null, ct);
             if (point is null) return false;                    // nothing was kept, so nothing can be given back: never "back" to half-replaced data
             {
                 var data = await points.GetAsync(point.Id, ct);
-                if (data is null || await points.PutBackAsync(data, stack, paths, Note(stack), ct) != "ok") return false;
+                if (data is null || await points.PutBackAsync(data, stack, paths, Note(stack), ct, nowKept) != "ok") return false;
             }
             return (await compose.UpAsync(stack, paths.Compose, paths.Env, false, null, ct)).Ok && await deploy.GoodWithinAsync(stack, ct);
         }
@@ -533,8 +534,9 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
                     if (data is null) throw new Stop("point_gone") { Stack = p.Stack };
                     await MarkAsync(job, RestoreRules.StepSwap, "running", done, usable.Count, ct);
                     var paths = deploy.WriteFiles(p.Stack, current);
+                    var nowKept = await points.DatabaseFoldersAsync(ct);
                     if (!(await compose.DownAsync(p.Stack, paths.Compose, paths.Env, null, ct)).Ok) throw new Stop("swap_failed") { Stack = p.Stack, Back = false };
-                    if (await points.PutBackAsync(data, p.Stack, paths, Note(p.Stack), ct) != "ok") throw new Stop("swap_failed") { Stack = p.Stack, Back = false };
+                    if (await points.PutBackAsync(data, p.Stack, paths, Note(p.Stack), ct, nowKept) != "ok") throw new Stop("swap_failed") { Stack = p.Stack, Back = false };
                     await MarkAsync(job, RestoreRules.StepSwap, "done", done, usable.Count, ct);
                     await MarkAsync(job, RestoreRules.StepStart, "running", done, usable.Count, ct);
                     if (!(await compose.UpAsync(p.Stack, paths.Compose, paths.Env, false, null, ct)).Ok || !await deploy.GoodWithinAsync(p.Stack, ct)) throw new Stop("start_failed") { Stack = p.Stack, Back = false };

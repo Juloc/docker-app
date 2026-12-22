@@ -28,16 +28,18 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
     public const string Label = "docker-app.test-restore", StackKey = "rr_last";
 
     /// <summary>
-    /// The listing of an archive made without a database's folders (decision 207): $0 the archive, the rest those folders. It must read to its end, and when it holds no file the live volume must hold none either beside those folders (exit 5).
+    /// The listing of an archive made without a database's folders (decision 207): $0 the archive, $1 the time the set was made (seconds since 1970), the rest those folders. It must read to its end, and when it holds no file the live volume must hold none OLDER than
+    /// the set beside those folders (exit 5): a file the app wrote since is no fault of the set.
     /// </summary>
     public const string RestScript = """
         set -e
         tar tzf "/t/$0" > /dev/null
         if tar tzf "/t/$0" | grep -qv '/$'; then exit 0; fi
+        since=$1; shift
         n=$#
         while [ "$n" -gt 0 ]; do k=$1; shift; set -- "$@" -path "./$k" -prune -o; n=$((n-1)); done
         cd /live
-        [ -z "$(find . "$@" ! -type d -print | head -n 1)" ] || exit 5
+        [ -z "$(find . "$@" ! -type d -exec stat -c %Y {} + | awk -v t="$since" '$1 < t' | head -n 1)" ] || exit 5
         """;
 
     /// <summary>How many PostgreSQL dumps of the chosen stack are restored at most (a server with many databases is not restored whole at each test).</summary>
@@ -161,7 +163,7 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
                 }
                 var work = Path.Combine(temp, "h" + (++number).ToString(CultureInfo.InvariantCulture));        // this file's own folder: its input, and (when a result is written) an empty output folder
                 var plain = await DecryptCheckedAsync(f, stream, key, work, ct);
-                await CheckAsync(f, plain, work, restores < MostRestores, notes, ct, live: true);
+                await CheckAsync(f, plain, work, restores < MostRestores, notes, ct, liveSince: manifest.Time);
                 if (f.Engine == "postgres" && f.Kind is BackupRules.DbOwn or BackupRules.DbShared) restores++;
                 try { Directory.Delete(work, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }       // the plain file does not wait for the end of the test
             }
@@ -306,7 +308,7 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
 
     // ---- what each kind of file is checked with
 
-    internal async Task CheckAsync(ManifestFile f, string plain, string work, bool mayRestore, List<string> notes, CancellationToken ct, bool live = false)
+    internal async Task CheckAsync(ManifestFile f, string plain, string work, bool mayRestore, List<string> notes, CancellationToken ct, DateTimeOffset? liveSince = null)
     {
         switch (f.Kind)
         {
@@ -319,10 +321,10 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
                 List<HelperMount> mounts = [new HelperMount("bind", input, "/t", true)];
                 string[] command = ["sh", "-c", "set -e; tar tzf \"/t/$0\" > /dev/null", Path.GetFileName(plain)];
                 // the test (not the restore: files made since the backup are no fault there) compares an archive without database folders with the live volume, when there is one (a mount would make a missing one)
-                if (live && f.Without is { Count: > 0 } without && without.All(w => VolumeRules.Folder(w) == w) && (await docker.VolumeExistsAsync(f.Part, ct)) is { Ok: true, Value: true })
+                if (liveSince is { } since && f.Without is { Count: > 0 } without && without.All(w => VolumeRules.Folder(w) == w) && (await docker.VolumeExistsAsync(f.Part, ct)) is { Ok: true, Value: true })
                 {
                     mounts.Add(new HelperMount("volume", f.Part, "/live", true));
-                    command = ["sh", "-c", RestScript, Path.GetFileName(plain), .. without];
+                    command = ["sh", "-c", RestScript, Path.GetFileName(plain), since.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), .. without];
                 }
                 var listed = await HelperAsync(VolumeCopies.ImageName, VolumeCopies.ImageTag, command, mounts, ListMemory, ListPids, ct);
                 if (listed != "ok") throw new Failure((listed == "exit 5" ? "volume_empty " : "tar_failed ") + f.Part);

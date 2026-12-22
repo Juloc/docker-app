@@ -271,12 +271,22 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         return new RunOutcome(code, set, job == 0 ? null : job, ok ? null : step);
     }
 
-    /// <summary>The gaps of this set in a kept or core stack that the last good set did not have (decision 207): what one notice names.</summary>
+    /// <summary>
+    /// The gaps of this set in a kept or core stack that are new (decision 207): not in the last good set and not told before. Every gap of the set counts as told from here on; a told one is forgotten when its volume is in a set again, so it is told anew when
+    /// it breaks again (a night in which its stack stood still changes nothing).
+    /// </summary>
     private async Task<IReadOnlyList<(string Stack, string Item)>> NewGapsAsync(Ctx cx)
     {
         var mine = await store.StackNamesAsync(CancellationToken.None);
         var before = (await store.LastGoodAsync(CancellationToken.None))?.Skipped ?? [];
-        return [.. cx.Gaps.Where(g => VolumeRules.IsGap(g.Key.Reason) && (mine.Contains(g.Value) || Core.Names.Contains(g.Value)) && !before.Contains(g.Key)).Select(g => (g.Value, g.Key.Item)).Order()];
+        var told = await store.ToldGapsAsync(CancellationToken.None);
+        var held = cx.Files.Where(f => f.Kind == BackupRules.Volume).Select(f => f.Part).ToHashSet(StringComparer.Ordinal);
+        foreach (var t in told.Where(t => held.Contains(t.Item.Split('/')[0]) && !cx.Gaps.ContainsKey(new SkippedItem(t.Item, t.Reason))))
+            await store.ForgetGapAsync(t.Stack, t.Item, t.Reason, CancellationToken.None);
+        var now = cx.Gaps.Where(g => VolumeRules.IsGap(g.Key.Reason) && (mine.Contains(g.Value) || Core.Names.Contains(g.Value))).Select(g => (Stack: g.Value, g.Key.Item, g.Key.Reason)).ToList();
+        var fresh = now.Where(g => !told.Contains(g) && !before.Contains(new SkippedItem(g.Item, g.Reason))).Select(g => (g.Stack, g.Item)).Order().ToList();
+        foreach (var g in now) await store.TellGapAsync(g.Stack, g.Item, g.Reason, CancellationToken.None);
+        return fresh;
     }
 
     // ---- targets
