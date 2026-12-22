@@ -33,6 +33,9 @@ public sealed class StackStore(SecretBox secrets)
 
     // ---- reads (the request's read scope, or a transaction of an execute step)
 
+    /// <summary>The names of the kept stacks (for the search, which has no request's connection).</summary>
+    public async ValueTask<List<string>> NamesAsync(ISqlRead sql, CancellationToken ct) => await sql.QueryAsync("select name from stacks order by name", r => r.GetString(0), ct);
+
     public async ValueTask<List<StackRow>> ListAsync(SqlScope sql, CancellationToken ct) =>
         await sql.QueryAsync($"select {StackColumns} from stacks order by name", ReadStack, ct);
 

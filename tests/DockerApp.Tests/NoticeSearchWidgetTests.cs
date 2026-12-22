@@ -1,6 +1,8 @@
 using System.Net;
 using Base.Web.Desk;
 using DockerApp.Events;
+using DockerApp.Machine;
+using DockerApp.Stacks;
 using DockerApp.Backup;
 using Base.Data;
 using Microsoft.Extensions.DependencyInjection;
@@ -53,5 +55,64 @@ public class NoticeSearchWidgetTests
         await notices.DiskAsync(100 * Gb, 30 * Gb, ct);
         await notices.DiskAsync(100 * Gb, 8 * Gb, ct);
         Assert.Equal("1", await Count());
+    }
+
+    private static FakeEngine Engine(int extra = 0)
+    {
+        var engine = new FakeEngine();
+        for (var i = 0; i < extra; i++) engine.AddProject("extra" + i, "web", i % 2 == 0 ? "exited" : "running");
+        return engine;
+    }
+
+    private static async Task<AppKit> StartAsync(FakeEngine engine, bool desk = false)
+    {
+        var kit = await AppKit.StartAsync(background: false, more: b =>
+        {
+            b.Configuration["DOCKER_SOCKET"] = engine.Path;
+            b.Configuration["DOCKER_SELF_ID"] = FakeEngine.SelfId;
+        }, options: desk ? o => o with { Desk = new Base.Web.Desk.DeskOptions { Apps = _ => [] } } : null);
+        await kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
+        return kit;
+    }
+
+    private static async Task<string> BodyAsync(AppKit kit, string url, string token)
+    {
+        using var response = await kit.Client.SendAsync(kit.Get(url, token), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+    }
+
+    private static async Task SeedStackAsync(AppKit kit, string name, string compose, string env)
+    {
+        var store = kit.App.Services.GetRequiredService<StackStore>();
+        await using var tx = await SqlTx.BeginAsync(kit.App.Services.GetRequiredService<NpgsqlDataSource>(), TestContext.Current.CancellationToken);
+        var id = await store.CreateAsync(tx, new NewStack(name, "family"), default);
+        await store.AddVersionAsync(tx, id, new NewVersion(compose, env, "first", "adopt", "test"), default);
+        await store.SetCurrentAsync(tx, id, 1, default);
+        await tx.CommitAsync(default);
+    }
+
+    [Fact]
+    public async Task The_search_finds_stacks_containers_and_pages_but_never_a_secret_and_a_viewer_gets_no_page_of_writing()
+    {
+        await using var engine = Engine();
+        await using var kit = await StartAsync(engine, desk: true);
+        await SeedStackAsync(kit, "keptstack", "services:\n  web:\n    image: a:1\n    labels: [\"x=PLANTEDSECRET\"]\n", "DB_PASSWORD=PLANTEDSECRET\n");
+        var admin = (await kit.AddPersonAsync("admin one", "admin")).Token;
+        var viewer = (await kit.AddPersonAsync("viewer one", "viewer")).Token;
+
+        var stacks = await BodyAsync(kit, "/desk/search/results?q=demo", admin);
+        Assert.Contains("href=\"/stacks/demo\"", stacks);
+        Assert.Contains("href=\"/containers/demo-web-1\"", stacks);
+        Assert.Contains("href=\"/stacks/keptstack\"", await BodyAsync(kit, "/desk/search/results?q=kept", admin));      // a kept stack with no container
+        foreach (var q in new[] { "PLANTEDSECRET", "DB_PASSWORD" })
+            Assert.DoesNotContain("href=\"/stacks/", await BodyAsync(kit, "/desk/search/results?q=" + q, admin));
+
+        Assert.Contains("href=\"/cleanup\"", await BodyAsync(kit, "/desk/search/results?q=Clean", admin));
+        Assert.DoesNotContain("href=\"/cleanup\"", await BodyAsync(kit, "/desk/search/results?q=Clean", viewer));
+        Assert.DoesNotContain("href=\"/settings/events\"", await BodyAsync(kit, "/desk/search/results?q=Docker-", viewer));
+        var source = kit.App.Services.GetServices<ISearchSource>().Single(s => s.Id == "docker");
+        Assert.Equal("docker.read", source.Permission);                                                                   // the base asks it only for a person who holds it
+        Assert.True(source.OnByDefault);
     }
 }

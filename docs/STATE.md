@@ -11,7 +11,7 @@ Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running o
 
 - In dev.45: stack page pill (Pull, Adopt, Take in, Exceptions are InMenu, red lines last) and the terminal page on base's LiveTerminal (decision 200); the old terminal script, CSS and `TerminalScreen` are gone, `ui-allow.txt` is 18 lines shorter. Builds against base dev; the lift waits for the base tag.
 
-- Notices (feat/notices-search-widget, decision 207): messages for a failed update and a full disk. Not checked: a real hub, the running server.
+- Notices, search source (feat/notices-search-widget, decision 207): messages for a failed update and a full disk, `DockerSearch`. The search has no screen in this app (base shows it only with a desk). Not checked: a real hub, the running server.
 
 ## Branches
 

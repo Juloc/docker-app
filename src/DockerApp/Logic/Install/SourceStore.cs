@@ -62,6 +62,11 @@ public sealed class SourceStore(SecretBox secrets)
         })];
     }
 
+    /// <summary>The app ids and names of the entries the store lists (one statement, for the search).</summary>
+    public async ValueTask<List<(string App, string Label)>> NamesAsync(ISqlRead sql, CancellationToken ct) =>
+        await sql.QueryAsync("select distinct on (e.app_id) e.app_id, coalesce(e.name, e.app_id) from app_source_entries e join app_sources s on s.id = e.source_id where e.app_id is not null and e.state <> 'error' order by e.app_id, s.added_at, s.id, e.path",
+            r => (r.GetString(0), r.GetString(1)), ct);
+
     /// <summary>Which images every entry has (no bytes).</summary>
     public async ValueTask<List<AssetInfo>> AssetsAsync(ISqlRead sql, CancellationToken ct) =>
         await sql.QueryAsync("select source_id, path, kind, idx, caption from app_source_assets", r => new AssetInfo(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3), Opt(r, 4)), ct);
