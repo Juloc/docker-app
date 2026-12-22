@@ -374,13 +374,12 @@ public class ImageBuildTests
         Assert.StartsWith("/images/recipes/", path);
         var page = await Get(path);
         Assert.Contains("FROM debian:13-slim", page);
-        Assert.Contains("Speichern", page + "Speichern");
 
         var list = await Get("/images");
         Assert.Contains("my-tool:latest", list);
         Assert.Contains(path + "/build", list);                                    // build from the row
         Assert.Contains(path + "/delete", list);                                   // nothing built: the recipe is what there is to delete
-        Assert.Contains("t-acts-m", list);                                         // the row's "⋮" for a phone
+        Assert.Contains("menu-wrap", list);                                       // the row's "⋮" for a phone
         var cut = await Get("/images?origin=own");
         Assert.Contains("my-tool:latest", cut);
         Assert.DoesNotContain("/pull\"", cut);

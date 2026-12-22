@@ -40,8 +40,8 @@ public sealed record RecipeView(Guid Id, string Name, string Tag, string Image, 
 
 public sealed record RecipeList(IReadOnlyList<RecipeView> Recipes);
 
-/// <summary>What a save answers: the recipe, its image and revision, and <c>Id</c>, the note of the change the undo works from (left out when nothing changed).</summary>
-public sealed record RecipeSaved(Guid Recipe, string Image, string Revision, Guid? Id = null);
+/// <summary>What a save answers: the recipe, its image and revision, and <c>Id</c>, the note of the change the undo works from (a save that changed nothing has no note behind it, and its undo finds nothing).</summary>
+public sealed record RecipeSaved(Guid Recipe, string Image, string Revision, Guid Id);
 
 /// <summary>A note of a save: what stood there <c>Before</c> (null: the save made the recipe) and the fingerprint it left.</summary>
 public sealed record RecipeNote(Guid Id, Guid RecipeId, RecipeValues? Before, string After, DateTimeOffset At, string By, string Kind);

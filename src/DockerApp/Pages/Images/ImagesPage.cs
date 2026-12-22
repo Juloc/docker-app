@@ -6,7 +6,7 @@ namespace DockerApp.Images;
 
 /// <summary>
 /// The images as ONE table (decision 208, the owner's draft of 22 Dec): where each comes from, how it stands, size, the stacks that use it, date and source, sortable, with the search and the three filters; a row folds open to its facts. On a computer a row's
-/// actions are icons in the row, on a phone they are in the row's "⋮". Own images (a recipe) and pulled ones stand together; the ticked images are pulled or removed from the pill, and "Clean up" is behind its "⋮".
+/// actions are icons in the row with the "⋮" behind them, on a phone they are in the "⋮" alone. Own images (a recipe) and pulled ones stand together; the ticked images are pulled or removed from the pill, and "Clean up" is behind its "⋮".
 /// </summary>
 [Page("/images", "docker.read")]
 public sealed class ImagesPage(ReadImageTable read) : Page
@@ -85,7 +85,7 @@ internal static class ImageColumns
     {
         if (r.Name is null) { h.T("images.dangling_name"); return; }
         h.Text(r.Name);
-        if (r.Tags.Count > 1) { h.Open(Tag.Span); h.Class("rm"u8); h.Text(" +"); h.Num(r.Tags.Count - 1); h.Close(Tag.Span); }
+        if (r.Tags.Count > 1) { h.Text(" +"); h.Num(r.Tags.Count - 1); }
     }
 
     private static void State(ref Html h, ImageRow r)
@@ -144,7 +144,7 @@ internal static class ImageColumns
         var facts = new List<(string, IComponent)>
         {
             ("img.full_name", new Raw((ref Html w) => { if (r.Tags.Count == 0) w.T("images.dangling_name"); else w.Text(string.Join(", ", r.Tags)); })),
-            ("col.digest", new Raw((ref Html w) => { w.Open(Tag.Span); w.Class("mono"u8); w.Text(r.Digest ?? "–"); w.Close(Tag.Span); })),
+            ("col.digest", new El(Tag.Code, new Text(r.Digest ?? "–"))),
             ("img.stacks", new Raw((ref Html w) => { if (r.Stacks.Count == 0) w.T("img.no_stack"); else StackNames(ref w, r.Stacks, 50); })),
         };
         if (r.Containers.Count > 0) facts.Add(("img.containers", new Text(string.Join(", ", r.Containers.Take(8)) + (r.Containers.Count > 8 ? " +" + (r.Containers.Count - 8).ToString(CultureInfo.InvariantCulture) : ""))));
@@ -155,7 +155,7 @@ internal static class ImageColumns
 
     private const string Recipes = "/images/recipes/";
 
-    /// <summary>The icons of a row (on a computer; base hides them on a phone) and its "⋮" (a phone only). The places are fixed: build, edit, log or pull, remove.</summary>
+    /// <summary>The icons of a row (on a computer; base hides them on a phone) and its "⋮" with the same actions. The places are fixed: build, edit, log or pull, remove.</summary>
     public static void Actions(ref Html h, ImageRow r, string here)
     {
         var items = new List<MenuItem>();
@@ -193,9 +193,7 @@ internal static class ImageColumns
             RowAction.Post(ref h, "/images/", r.Id!, "/remove", "img.delete", Ic.Trash, RowKind.Danger, "do", "remove", here);
             items.Add(MenuItem.Post("img.delete", remove, Ic.Trash, true, ("next", here)));
         }
-        h.Open(Tag.Span); h.Class("t-acts-m"u8);
         new Menu("table.row_menu", [.. items]) { IconName = Ic.More }.Write(ref h);
-        h.Close(Tag.Span);
     }
 
     public static TableSelection<ImageRow> Selection() => new("/bulk/images/ask", "t", static (ref Html h, ImageRow r) => h.Set(Attr.Value, r.Id!),

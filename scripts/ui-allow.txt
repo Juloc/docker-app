@@ -349,9 +349,7 @@ class	src/DockerApp/Pages/Machine/StacksPage.cs	stk-top
 class	src/DockerApp/Pages/Machine/StacksPage.cs	vs
 class	src/DockerApp/Pages/Machine/StacksPage.cs	warn
 class	src/DockerApp/Pages/Machine/StoreBodies.cs	mono
-class	src/DockerApp/Pages/Machine/StoreBodies.cs	mono
 class	src/DockerApp/Pages/Machine/StoreBodies.cs	muted
-class	src/DockerApp/Pages/Machine/StoreBodies.cs	rm
 class	src/DockerApp/Pages/Networks/NetworkPages.cs	cl-more
 class	src/DockerApp/Pages/Networks/NetworkPages.cs	mono
 class	src/DockerApp/Pages/Networks/NetworkPages.cs	mono

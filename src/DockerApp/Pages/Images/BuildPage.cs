@@ -63,7 +63,7 @@ public sealed class BuildPage(ReadImageBuild read, ReadImageRecipes recipes, Bui
         if (b is null) page.Add(new EmptyState(Ic.List, "bld.none"));
         else
         {
-            page.Add(new El(Tag.P, new Say("bld.state." + b.State, ("image", b.Image))).Class("card-title"));
+            page.Add(new El(Tag.H2, new Say("bld.state." + b.State, ("image", b.Image))));
             if (_job is not null) page.Add(new JobPanel(_job, ImageDoors.JobHref(b.Job!.Value)) { StepPrefix = "imgbuild.step." });
             if (b.State == BuildWords.Running && v is { StepNumber: { } step, Steps: { } of })
                 page.Add(new Muted(new Say("bld.step", ("step", step.ToString(CultureInfo.InvariantCulture)), ("total", of.ToString(CultureInfo.InvariantCulture)), ("what", v.Instruction ?? ""))));

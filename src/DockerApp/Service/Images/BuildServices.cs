@@ -65,7 +65,7 @@ internal static class RecipeChanges
     public static async ValueTask<Result<RecipeSaved>> SaveAsync<TIn>(Call<TIn> c, BuildStore store, RecipeRow? before, RecipeValues values)
     {
         var by = Actor.Of(c.Caller);
-        if (before is not null && ValuesOf(before) == values) return new RecipeSaved(before.Id, before.Image, BuildRules.Revision(before));
+        if (before is not null && ValuesOf(before) == values) return new RecipeSaved(before.Id, before.Image, BuildRules.Revision(before), Ids.New());
         if (await store.TakenAsync(c.Tx, values.Name, values.Tag, before?.Id, c.Ct)) return Error.Conflict("recipe_exists", "A recipe of this name and tag exists.");
         Guid id;
         if (before is null)
@@ -116,7 +116,7 @@ public sealed class UndoImageRecipe(BuildStore store) : Service<Guid, RecipeSave
         if (await store.LastAsync(c.Tx, recipe.Id, c.Ct) is { State: BuildWords.Queued or BuildWords.Running }) return Error.Conflict("build_running", "Stop the build first.");
         await store.DeleteAsync(c.Tx, recipe.Id, c.Ct);
         c.Changed("delete", "image_recipe", recipe.Id.ToString(), RecipeViews.Json(RecipeChanges.ValuesOf(recipe)), null);
-        return new RecipeSaved(recipe.Id, recipe.Image, note.After);
+        return new RecipeSaved(recipe.Id, recipe.Image, note.After, note.Id);
     }
 }
 
