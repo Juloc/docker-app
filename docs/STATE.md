@@ -8,7 +8,7 @@ Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running o
 
 ## 21 Dec 2026
 
-- Live: 0.2.1-dev.47 (way back dev.46) since 22 Dec: volumes a database shares are in the backup, and what is not backed up is named (207). 0.2.1-dev.48 is the next tag: a stack takes no other stack's name, volume or network, and tools that send something out ask each time (209).
+- Live: 0.2.1-dev.47 (way back dev.46) since 22 Dec: volumes a database shares are in the backup, and what is not backed up is named (207). 0.2.1-dev.49 is the next tag (dev.48 was not deployed); it knows the apps health and cook; a stack takes no other stack's name, volume or network, and tools that send something out ask each time (209).
 - Deploys now pass a night gate (WORKING-RULES 15): only what a green night tested goes live, a `Fix: ` commit with `--fix` beyond it. The script was checked against GitHub with a stand-in server; no real deploy has used the gate yet.
 - `fix/backup-shared-volumes` (decision 207, on top of the branch below): a volume a database shares with other files is backed up without the database's folder and put back beside it. NOT tried for real: the put-back script has never run; try it on a throwaway volume before this is deployed.
 - `fix/backup-test-nas` (decision 206): the test restore wakes a sleeping NAS (click, approved call) under the restore's lease path; the weekly test runs inside the daily run; "Back up now" wakes by day; older sets (no kept list) can be put back from the page; a failed dump restore says the helper's exit code. Not tried against a real NAS.
