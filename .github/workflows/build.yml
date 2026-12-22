@@ -31,6 +31,16 @@ jobs:
           log=~/.cache/base-check/docker-app/tests.log
           grep -n -B14 -A8 -E 'Expected|Exception' "$log" | head -400 || true
           grep -oE '(53300|too many|sorry|database=Failed:[^;]{0,200}|[A-Za-z]+Exception: [^\r]{0,200})' "$log" | sort | uniq -c | sort -rn | head -30 || true
+      # The put-back beside a database's folder removes files: it is tried against a real Docker here, on the throw-away runner only (the tests refuse any other).
+      - name: Put-back beside a database, on a real Docker
+        run: |
+          . base/tools/probe-db.sh
+          probe="$(probe_args postgres:18 check)"
+          docker run -d --rm --name roundtrip-pg $probe -e POSTGRES_DB=base -e POSTGRES_USER=base -e POSTGRES_PASSWORD=test-throwaway -p 127.0.0.1:5432:5432 postgres:18
+          for _ in $(seq 1 120); do docker exec roundtrip-pg pg_isready -h 127.0.0.1 -U base -d base && break; sleep 0.5; done
+          export BASE_TEST_DB="Host=127.0.0.1;Port=5432;Database=base;Username=base;Password=test-throwaway"
+          DOCKERAPP_REAL_DOCKER=1 dotnet test --project tests/DockerApp.Tests --filter-class '*PutBackRealDockerTests' --output Detailed
+          docker rm -f -v roundtrip-pg
       - name: Stack file
         run: scripts/check-stack.sh
       - name: Image
