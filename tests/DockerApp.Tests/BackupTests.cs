@@ -1182,8 +1182,21 @@ public class BackupTests
     {
         await using var rig = await StartAsync();
         Sleeping(rig.Nas);
-        var admin = await rig.Kit.AddPersonAsync("admin", "admin");
-        await rig.CallAsync<RunMachineBackup, None, BackupStarted>(admin.Token, default);          // a token call that nobody approved
+        var admin = await rig.Kit.AddPersonAsync("owner", "owner");
+        var ct = TestContext.Current.CancellationToken;
+        // a call nobody approved: the tool door with an access token (a session token is the person in the browser), the tool freed by its row
+        string token;
+        var data = rig.Get<DataSources>().Write;
+        await using (var tx = await SqlTx.BeginAsync(data, ct))
+        {
+            token = (await new AccessTokenStore(data).CreateAsync(tx, admin.Id, admin.Id, "laptop", 30, false, DateTimeOffset.UtcNow, ct))!.Token;
+            await tx.CommitAsync(ct);
+        }
+        await rig.Kit.ScalarAsync($"insert into freed_tools (user_id, tool, mode, freed_at) values ('{admin.Id}', 'run_machine_backup', 'free', now()) returning 1");
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/mcp/v1") { Content = new StringContent("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"run_machine_backup\",\"arguments\":{}}}", Encoding.UTF8, "application/json") };
+        request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
+        var answer = await (await rig.Kit.Client.SendAsync(request, ct)).Content.ReadAsStringAsync(ct);
+        Assert.Contains("\"isError\":false", answer);
         await rig.Desk.Idle;
         Assert.Equal("failed", await rig.ScalarAsync("select state from backup_runs"));
         Assert.DoesNotContain(rig.Nas.Bodies, b => b.Contains("confirmed", StringComparison.Ordinal) || b.Contains("person", StringComparison.Ordinal));
