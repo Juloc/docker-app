@@ -48,16 +48,17 @@ public sealed record BackupStarted(string Set, long? Job);
 
 /// <summary>
 /// Makes one backup of the whole machine now: every database (the shared server too), every volume, the secret keys and the stored stacks, encrypted, onto every target, and removes the sets that are over their 30 days. It only makes a backup: it changes nothing on the machine.
-/// Answers at once; watch it with read_machine_backup. One at a time (backup_busy).
+/// Answers at once; watch it with read_machine_backup. One at a time (backup_busy). A sleeping NAS is woken in its own hours (03:00 to 05:00), or at any time when a person pressed the button or approved this call; else the run fails at once with a nas_ code.
 /// </summary>
 [Tool(Main = true)]
-public sealed class RunMachineBackup(BackupDesk desk) : Service<None, BackupStarted>
+public sealed class RunMachineBackup(BackupDesk desk, HubPeople hub) : Service<None, BackupStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Routine };
 
     protected override async ValueTask<Result<BackupStarted>> Run(Call<None> c)
     {
-        if (!desk.TryStart(BackupRules.KindManual, Actor.Of(c.Caller), out _)) return Error.Conflict("backup_busy", "A backup is running already.");
+        var person = await NasConfirm.PressAsync(c.Caller, hub, c.Ct);
+        if (!desk.TryStart(BackupRules.KindManual, Actor.Of(c.Caller), out _, confirmedBy: person)) return Error.Conflict("backup_busy", "A backup, a restore or a test restore is running already.");
         try { await desk.Written.WaitAsync(TimeSpan.FromSeconds(10), c.Ct); }          // the page that is read next shows this run and follows it
         catch (TimeoutException) { }
         return new BackupStarted(desk.LastSet ?? "", null);
@@ -74,6 +75,14 @@ public static class NasConfirm
         caller.Via == Via.Browser ? await hub.SubOfAsync(caller.UserId, ct) ?? LocalName(caller.UserId) : null;
 
     public static string LocalName(Guid userId) => "local:" + userId.ToString("N");
+
+    /// <summary>A tool call that the person approved at the door is that person's press; any other call confirms nothing (null).</summary>
+    public static async Task<string?> ApprovedAsync(Caller caller, HubPeople hub, CancellationToken ct) =>
+        caller.Approved ? await hub.SubOfAsync(caller.UserId, ct) ?? LocalName(caller.UserId) : null;
+
+    /// <summary>Whose press this is, for a service that is both the page's button and a tool: the person in the browser, or the person who approved the tool call; else null.</summary>
+    public static async Task<string?> PressAsync(Caller caller, HubPeople hub, CancellationToken ct) =>
+        await PersonAsync(caller, hub, ct) ?? await ApprovedAsync(caller, hub, ct);
 }
 
 /// <summary>
@@ -108,22 +117,35 @@ public sealed class AcceptNasHostKey(NasTargets nas, HubPeople hub) : Service<No
 
 /// <summary>The button "Test a restore now" of the page: one test, and the stored result is what the page then shows. Not a tool: it starts containers on the machine.</summary>
 [NoTool("a test restore starts throw-away containers; it is a person's button on the backup page")]
-public sealed class RunBackupTestByPerson(BackupTestDesk tests) : Service<None, TestRow>
+public sealed class RunBackupTestByPerson(BackupTestDesk tests, HubPeople hub) : Service<None, TestRow>
 {
     public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings);
 
     protected override async ValueTask<Result<TestRow>> Run(Call<None> c) =>
-        await tests.RunAsync(c.Ct) is { } row ? row : Error.Conflict("backup_busy", "A test restore is running already.");
+        BackupTestAnswer.Of(await tests.TryRunAsync(await NasConfirm.PersonAsync(c.Caller, hub, c.Ct), c.Ct));
 }
 
-/// <summary>Puts the newest backup back in throw-away containers and checks it (decision 202); the answer is the test's row (stack, state, what it checked). A test at a time (<c>backup_busy</c>). Nothing of the live data is touched.</summary>
+/// <summary>Puts the newest backup back in throw-away containers and checks it (decision 202); the answer is the test's row (stack, state, what it checked). A test at a time and never beside a backup or a restore (<c>backup_busy</c>, <c>restore_busy</c>). A set that sits only on the NAS
+/// needs the NAS app to wake it: in its own hours (03:00 to 05:00), or at any time when the person approved this call; else it is refused with a nas_ code (for example nas_quiet_hours) and nothing is stored. Nothing of the live data is touched.</summary>
 [Tool]
-public sealed class RunBackupTest(BackupTestDesk tests) : Service<None, TestRow>
+public sealed class RunBackupTest(BackupTestDesk tests, HubPeople hub) : Service<None, TestRow>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
     protected override async ValueTask<Result<TestRow>> Run(Call<None> c) =>
-        await tests.RunAsync(c.Ct) is { } row ? row : Error.Conflict("backup_busy", "A test restore is running already.");
+        BackupTestAnswer.Of(await tests.TryRunAsync(await NasConfirm.ApprovedAsync(c.Caller, hub, c.Ct), c.Ct));
+}
+
+/// <summary>What the button and the tool answer to a try of the test restore.</summary>
+internal static class BackupTestAnswer
+{
+    public static Result<TestRow> Of(TestOutcome outcome) => outcome.Row is { } row ? row : outcome.Refused switch
+    {
+        "test_busy" => Error.Conflict("backup_busy", "A test restore is running already."),
+        "backup_busy" => Error.Conflict("backup_busy", "A backup is running."),
+        "restore_busy" => Error.Conflict("restore_busy", "A restore is running."),
+        var code => Error.Conflict(code!, "The NAS could not be woken (" + code + "); nothing was tested."),
+    };
 }
 
 /// <summary>The recovery key of the page: made on a click, shown once, gone when the owner says "I saved it". Never a tool: it is the one secret that opens every backup.</summary>

@@ -57,6 +57,13 @@ internal static class RestoreWords
     };
 
     public static string Number(long n) => n.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>The apps one can choose from a set: those of its list that can be put back, or (no list) those this machine keeps.</summary>
+    public static IReadOnlyList<string> Choices(BackupSetView v) => v.ContentsKnown ? [.. v.Apps.Where(a => a.Can).Select(a => a.Stack)] : v.Kept ?? [];
+
+    /// <summary>The facts of a set, with the number of its apps when that is known.</summary>
+    public static (string, IComponent)[] WithApps((string, IComponent)[] facts, BackupSetView v) =>
+        v.ContentsKnown ? [.. facts, ("restore.fact.apps", new Say("restore.fact.apps_value", ("n", Number(v.Apps.Count))))] : facts;
 }
 
 /// <summary>
@@ -80,9 +87,8 @@ public sealed class BackupSetPage(ReadBackupSet read) : Page
     {
         var v = _view!;
         page.Title("restore.view_title").Back("/backup").Layout("narrow stack");
-        page.Add(new Card("restore.set_card",
-            new Facts(("restore.fact.set", new Stamped(v.At)), ("restore.fact.kind", new T("backup.kind." + v.Kind)), ("restore.fact.size", new SayBytes("backup.size_value", [("size", v.SizeBytes)])),
-                ("restore.fact.apps", new Say("restore.fact.apps_value", ("n", RestoreWords.Number(v.Apps.Count)))))));
+        (string, IComponent)[] facts = [("restore.fact.set", new Stamped(v.At)), ("restore.fact.kind", new T("backup.kind." + v.Kind)), ("restore.fact.size", new SayBytes("backup.size_value", [("size", v.SizeBytes)]))];
+        page.Add(new Card("restore.set_card", new Facts(RestoreWords.WithApps(facts, v))));
         if (!v.ContentsKnown) { page.Add(new Card(null, Notice.Info("restore.contents_unknown"))); return; }
         page.Add(new Card("restore.apps_card", new RowList(v.Apps.Select(a => (IComponent)new ListRow(null, new Text(a.Stack), new AppLine(a))))));
         if (v.Apps.Any(a => a.Can)) page.Add(new ActionBar(null, null, new LinkButton(RestoreWords.Path(_set), "restore.go", ButtonKind.Primary) { IconName = Ic.Refresh }) { Pill = true });
@@ -109,8 +115,9 @@ public sealed class RestoreChoosePage(ReadBackupSet read) : Page
         var set = RestoreWords.Set(c);
         var result = await c.Run(read, new ReadSetInput(set));
         if (!result.Ok) return PageResult.Again(result.Error!);
-        var can = result.Value.Apps.Where(a => a.Can).Select(a => a.Stack).ToList();
-        if (form.Get("art") == "all" && can.Count > 0) return PageResult.Redirect(RestoreWords.Path(set, "/confirm?stack=all"));
+        var known = result.Value.ContentsKnown;
+        var can = RestoreWords.Choices(result.Value);
+        if (known && form.Get("art") == "all" && can.Count > 0) return PageResult.Redirect(RestoreWords.Path(set, "/confirm?stack=all"));
         if (form.Get("art") != "all" && form.Get("app") is { } app && can.Contains(app)) return PageResult.Redirect(RestoreWords.Path(set, "/confirm?stack=" + Uri.EscapeDataString(app)));
         return PageResult.Again(Error.Invalid("restore_choose", "Choose what should go back."));
     }
@@ -119,17 +126,26 @@ public sealed class RestoreChoosePage(ReadBackupSet read) : Page
     {
         var v = _view!;
         page.Title("restore.title").Back("/backup").Layout("narrow stack");
-        page.Add(new Card("restore.set_card",
-            new Facts(("restore.fact.set", new Stamped(v.At)), ("restore.fact.size", new SayBytes("backup.size_value", [("size", v.SizeBytes)])),
-                ("restore.fact.apps", new Say("restore.fact.apps_value", ("n", RestoreWords.Number(v.Apps.Count)))))));
+        (string, IComponent)[] facts = [("restore.fact.set", new Stamped(v.At)), ("restore.fact.size", new SayBytes("backup.size_value", [("size", v.SizeBytes)]))];
+        page.Add(new Card("restore.set_card", new Facts(RestoreWords.WithApps(facts, v))));
+        if (!v.ContentsKnown) { DefineUnlisted(page, v); return; }
         var can = v.Apps.Where(a => a.Can).ToList();
-        if (!v.ContentsKnown) { page.Add(new Card(null, Notice.Info("restore.contents_unknown"))); return; }
         if (can.Count == 0) { page.Add(new Card(null, Notice.Info("restore.none"), new ListIfAny(v.Apps))); return; }
         var tiles = new Tile[] { new("app", "restore.tile.app", "restore.tile.app_line"), new("all", "restore.tile.all", "restore.tile.all_line") };
         page.Add(new Form(RestoreWords.Path(_set),
             new Card("restore.what", new ProblemNotice(Form.Problem), new ChoiceTiles("art", "restore.art", Form, tiles, "app")),
             new Card("restore.which", new FormSelect("app", "restore.which", Form, [.. can.Select(a => new Choice(a.Stack, "", Text: a.Stack + " · " + RestoreWords.Size(a.Size)))], can[0].Stack), new Muted("restore.which_hint"))) { Id = "restore-form" });
         if (v.Apps.Any(a => !a.Can)) page.Add(new Card("restore.not_here", new RowList(v.Apps.Where(a => !a.Can).Select(a => (IComponent)new ListRow(null, new Text(a.Stack), new AppLine(a))))));
+        page.Add(new ActionBar(null, null, new Button("restore.next", ButtonKind.Primary) { FormId = "restore-form", IconName = Ic.Right }) { Pill = true });
+    }
+
+    /// <summary>A set whose run kept no list: one app of this machine, without sizes and without "the whole machine"; the restore opens the set first.</summary>
+    private void DefineUnlisted(PageBody page, BackupSetView v)
+    {
+        var kept = RestoreWords.Choices(v);
+        if (kept.Count == 0) { page.Add(new Card(null, Notice.Info("restore.none"))); return; }
+        page.Add(new Form(RestoreWords.Path(_set),
+            new Card("restore.what", new ProblemNotice(Form.Problem), new FormSelect("app", "restore.which", Form, [.. kept.Select(n => new Choice(n, "", Text: n))], kept[0]), new Muted("restore.opened_first"))) { Id = "restore-form" });
         page.Add(new ActionBar(null, null, new Button("restore.next", ButtonKind.Primary) { FormId = "restore-form", IconName = Ic.Right }) { Pill = true });
     }
 }
@@ -158,8 +174,7 @@ public sealed class RestoreConfirmPage(ReadBackupSet read, RestoreFromBackupByPe
         var result = await c.Run(read, new ReadSetInput(_set));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
-        if (_stack != "all" && !_view.Apps.Any(a => a.Stack == _stack && a.Can)) c.Fail(Error.NotFound());
-        if (_stack == "all" && !_view.Apps.Any(a => a.Can)) c.Fail(Error.NotFound());
+        if (_stack == "all" ? !_view.Apps.Any(a => a.Can) : !RestoreWords.Choices(_view).Contains(_stack)) c.Fail(Error.NotFound());
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -176,6 +191,11 @@ public sealed class RestoreConfirmPage(ReadBackupSet read, RestoreFromBackupByPe
         var v = _view;
         var action = back + "/confirm?stack=" + Uri.EscapeDataString(_stack);
         if (v is null) { page.Title("restore.title").AddDialog(new ConfirmDialog("restore.confirm.title", [new ProblemNotice(Form.Problem)], "restore.confirm.go", action, back, danger: false, icon: Ic.Refresh)); return; }
+        if (!v.ContentsKnown)                       // no list: no sizes, so nothing about what is replaced or how long it takes
+        {
+            Ask(page, action, back, [new ProblemNotice(Form.Problem), new El(Tag.P, new SayAt("restore.confirm.text", "when", v.At, ("name", _stack))), Notice.Ok("restore.confirm.keep"), Notice.Warn(new Say("restore.confirm.away_unknown", ("name", _stack)))], _stack);
+            return;
+        }
         var all = _stack == "all";
         var apps = all ? v.Apps.Where(a => a.Can).ToList() : v.Apps.Where(a => a.Stack == _stack).ToList();
         var minutes = RestoreWords.Minutes(apps.Sum(a => a.Size));
@@ -189,11 +209,14 @@ public sealed class RestoreConfirmPage(ReadBackupSet read, RestoreFromBackupByPe
             Notice.Ok("restore.confirm.keep"),
             Notice.Warn(all ? new Say("restore.confirm.away_all", ("minutes", RestoreWords.Number(minutes))) : new Say("restore.confirm.away", ("name", _stack), ("minutes", RestoreWords.Number(minutes)))),
         ];
+        Ask(page, action, back, question, all ? "" : _stack);
+    }
+
+    private static void Ask(PageBody page, string action, string back, IComponent[] question, string name) =>
         page.Title("restore.title").AddDialog(new ConfirmDialog("restore.confirm.title", question, "restore.confirm.go", action, back, danger: false, icon: Ic.Refresh)
         {
-            TitleValues = [("name", all ? "" : _stack)],
+            TitleValues = [("name", name)],
         });
-    }
 }
 
 /// <summary>
