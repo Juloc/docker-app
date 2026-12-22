@@ -53,6 +53,22 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
         catch (HttpRequestException e) { log.LogInformation("A source could not be fetched: {Reason}", e.HttpRequestError); return FetchResult.Failed("unreachable"); }
     }
 
+    /// <summary>One public address without a token, by the rules of every fetch of a source (https, vetted address, at most three redirects, <paramref name="maxBytes"/>): the bytes, or the fixed word of why not. The image builds use it (decision 208).</summary>
+    public async Task<(byte[]? Bytes, string? Error)> GetAsync(string url, int maxBytes, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(SourceRules.FetchLimit);
+        try
+        {
+            using var client = http.CreateClient(ClientName);
+            return await DownloadAsync(client, resolver, url, null, [], false, true, maxBytes, null, limit.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return (null, "timeout"); }
+        catch (HttpRequestException e) when (e.InnerException is AddressNotAllowedException) { return (null, SourceAddresses.NotAllowed); }
+        catch (HttpRequestException) { return (null, "unreachable"); }
+        catch (IOException) { return (null, "unreachable"); }
+    }
+
     private const string ApiHost = "api.github.com", RawHost = "raw.githubusercontent.com";
     private const int MaxListed = 1000;
     private static readonly string[] GitHubHosts = [ApiHost, RawHost];
@@ -302,7 +318,7 @@ public sealed partial class SourceFetcher(IHttpClientFactory http, ISourceResolv
     }
 
     /// <summary>Where the folder of the source lies in the archive: the top folder that has the only one is taken off (<c>repo-main/</c>), then the folder.</summary>
-    private static string PrefixOf(ZipArchive zip, string folder)
+    internal static string PrefixOf(ZipArchive zip, string folder)
     {
         var names = zip.Entries.Where(e => e.Name.Length > 0).Select(e => e.FullName.Replace('\\', '/')).ToList();
         var top = names.Select(n => n.Contains('/') ? n[..n.IndexOf('/')] : "").Distinct().ToList();

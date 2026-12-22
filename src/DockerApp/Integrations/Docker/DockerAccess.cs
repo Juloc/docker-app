@@ -176,6 +176,9 @@ public sealed partial class DockerAccess
 
     private readonly Lazy<string?> _selfId;
 
+    /// <summary>The id of the app's own container, or null when it does not run in one.</summary>
+    public string? OwnContainerId => _selfId.Value;
+
     /// <summary>
     /// What the pages treat as shielded: the names and projects of <c>DOCKER_PROTECTED</c> and of the app's own container, found among the containers of the last look (no call to Docker; the id comes from the setting, the hostname or the control
     /// group). The pages leave out the buttons of these; the actions refuse them as before (<see cref="ActAsync"/>).
