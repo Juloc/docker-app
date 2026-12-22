@@ -99,7 +99,7 @@ public sealed class ReadStackFile(StackStore stacks, DeployDesk desk, AdoptDesk 
 }
 
 /// <summary>Looks at a new text of a stack's file: the check, the images that would change, the difference to the version that runs. Changes nothing.</summary>
-/// <summary>The edit pages' own step before they read a stack's file or settings (decision 212): what runs becomes the stored version, so an edit never starts from an image that no longer runs.</summary>
+/// <summary>The edit pages' own step before they read a stack's file or settings (decision 213): what runs becomes the stored version, so an edit never starts from an image that no longer runs.</summary>
 [NoTool("the pages' own step before they read a file for an edit; a tool's save is refused stale_base when the stack changed outside")]
 public sealed class TakeRunningForEdit(DeployDesk desk) : Service<StackName, None>
 {

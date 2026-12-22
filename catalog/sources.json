@@ -11,6 +11,7 @@
     { "id": "nas", "repo": "Juloc/nas", "image": "ghcr.io/juloc/nas" },
     { "id": "health", "repo": "Juloc/health", "image": "ghcr.io/juloc/health" },
     { "id": "cook", "repo": "Juloc/cook", "image": "ghcr.io/juloc/cook" },
+    { "id": "rechner", "repo": "Juloc/rechner", "image": "ghcr.io/juloc/rechner" },
     { "id": "julos", "repo": "Juloc/julos", "image": "ghcr.io/juloc/julos", "system": true },
     { "id": "docker-app", "repo": "Juloc/docker-app", "image": "ghcr.io/juloc/docker-app", "system": true },
     { "id": "caddy", "repo": "Juloc/caddy", "image": "ghcr.io/juloc/caddy", "system": true },

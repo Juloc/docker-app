@@ -329,7 +329,7 @@ public class RestoreTests
         Assert.Contains("pg18", merge.Cmd);
     }
 
-    // ---- what runs is the stored version before a restore writes files from it (decision 212)
+    // ---- what runs is the stored version before a restore writes files from it (decision 213)
 
     private static string Image(string tag) => "registry.example.com/dr/web:" + tag;
 

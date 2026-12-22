@@ -138,7 +138,7 @@ public sealed partial class DeployDesk
             if (j.Reach == StackReach.Kept)
             {
                 StackVersion? version = null;
-                await drift.CheckAsync(actor, stack, ct);                    // (decision 212) else a later start, or the undo of a down, brings an older image back
+                await drift.CheckAsync(actor, stack, ct);                    // (decision 213) else a later start, or the undo of a down, brings an older image back
                 await using (var tx = await Base.Data.SqlTx.BeginAsync(db, ct)) version = j.Row!.CurrentVersion is { } cv ? await stacks.VersionAsync(tx, j.Row.Id, cv, ct) : null;
                 if (version is null) return ("no_baseline", 0);
                 var paths = files.Write(stack, version.Compose, version.Env);

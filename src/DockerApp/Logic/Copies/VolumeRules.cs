@@ -31,7 +31,7 @@ public sealed record VolumeUse(VolumeHold Hold, IReadOnlyList<string> Without, s
 /// </summary>
 public static partial class VolumeRules
 {
-    /// <summary>A stack whose running state could not be taken over before the set was made (decision 212).</summary>
+    /// <summary>A stack whose running state could not be taken over before the set was made (decision 213).</summary>
     public const string RunningUnreadable = "running_unreadable";
 
     public const string DatabaseWhole = "database_whole", InDatabaseFolder = "in_database_folder", Unreadable = "unreadable", NotCovered = "not_covered";

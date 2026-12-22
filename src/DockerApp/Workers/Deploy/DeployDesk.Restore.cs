@@ -13,7 +13,7 @@ public sealed partial class DeployDesk
     public void ReleaseHold(string stack) => Leave(stack);
 
     /// <summary>
-    /// Takes what runs as the stored current version, under the stack's deploy lock (decision 185), before the version is read to build something on it: an edit, an undo, a settings change (decision 212). Nothing while a deploy or a guard works on the stack.
+    /// Takes what runs as the stored current version, under the stack's deploy lock (decision 185), before the version is read to build something on it: an edit, an undo, a settings change (decision 213). Nothing while a deploy or a guard works on the stack.
     /// </summary>
     public async Task<DriftResult> TakeRunningAsync(Actor actor, string stack, CancellationToken ct)
     {

@@ -43,7 +43,7 @@ public sealed class UndoStackChange(DeployDesk desk, MachineSnapshot machine, St
         StackChange? change;
         int? running;
         await using (var tx = await SqlTx.BeginAsync(db, c.Ct)) change = await changes.FindAsync(tx, c.In, c.Ct);
-        if (change is not null) await desk.TakeRunningAsync(Actor.Of(c.Caller), change.Stack, c.Ct);        // (decision 212) updated outside since: "changed"
+        if (change is not null) await desk.TakeRunningAsync(Actor.Of(c.Caller), change.Stack, c.Ct);        // (decision 213) updated outside since: "changed"
         await using (var tx = await SqlTx.BeginAsync(db, c.Ct))
         {
             running = change is null ? null : (await stacks.FindAsync(tx, change.Stack, c.Ct))?.CurrentVersion;

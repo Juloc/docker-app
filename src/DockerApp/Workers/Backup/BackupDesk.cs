@@ -644,7 +644,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
     }
 
     /// <summary>
-    /// The stored versions of the kept stacks are brought to what runs before the set is made (decision 212): a set holds them, and a machine built anew from it would else start older images on newer data. A stack whose running state cannot be taken over (or
+    /// The stored versions of the kept stacks are brought to what runs before the set is made (decision 213): a set holds them, and a machine built anew from it would else start older images on newer data. A stack whose running state cannot be taken over (or
     /// that is being rolled out right now) is named; the backup goes on.
     /// </summary>
     private async Task TakeRunningAsync(Ctx cx, Actor actor, CancellationToken ct)

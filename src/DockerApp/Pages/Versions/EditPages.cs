@@ -37,7 +37,7 @@ public sealed class StackEditPage(ReadStackFile read, PreviewStackForm previewFo
         _name = c.Route("name") ?? "";
         // the head of the stack's page (its state and actions): from the last look at the machine, no call and no trip; a stack that is not shown has only its name
         _head = heads.Of(_name, null, null);
-        await c.Run(take, new StackName(_name));                        // the file and the settings of what runs (decision 212)
+        await c.Run(take, new StackName(_name));                        // the file and the settings of what runs (decision 213)
         if (c.Query("tab") == "env")
         {
             // the settings are read on their own: one read of the version, not two (the page's budget)
