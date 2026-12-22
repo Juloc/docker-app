@@ -278,7 +278,7 @@ aitool.update_stack.text = Holt die Images und startet, was sich geändert hat.
 aitool.update_stack_guarded.title = Einen Stack mit Wächter aktualisieren
 aitool.update_stack_guarded.text = Spielt eine Version eines Stacks ein und stellt die alte Version von selbst wieder her, wenn die neue nicht gesund ist.
 aitool.rollback_stack.title = Die vorige Version eines Stacks zurückspielen
-aitool.rollback_stack.text = Spielt die vorige Version eines Stacks wieder ein, mit Wächter.
+aitool.rollback_stack.text = Spielt die vorige Version eines Stacks wieder ein, mit Wächter; die Daten bleiben. Mit einem Knopf zurücknehmbar.
 aitool.step_back_core_stack.title = Einen Kern-Stack auf eine ältere Version zurücksetzen
 aitool.step_back_core_stack.text = Spielt eine ältere gespeicherte Version eines Kern-Stacks wieder ein, mit Wächter. Der Eigentümer wird jedes Mal gefragt.
 aitool.start_container.title = Einen Container starten
@@ -931,7 +931,7 @@ aitool.preview_stack_text.text = Prüft eine neue Compose-Datei eines Stacks und
 aitool.save_stack_version.title = Einen Stack ändern und ausrollen
 aitool.save_stack_version.text = Speichert eine neue Compose-Datei eines Stacks als nächste Version und rollt sie aus, mit Aufsicht, wenn der Stack eine Gesundheitsprüfung hat.
 aitool.restore_stack_version.title = Eine alte Version eines Stacks zurückholen
-aitool.restore_stack_version.text = Schreibt eine alte Version als neue und rollt sie aus. Am Verlauf wird nichts gelöscht.
+aitool.restore_stack_version.text = Schreibt eine alte Version als neue und rollt sie aus. Am Verlauf wird nichts gelöscht. Mit einem Knopf zurücknehmbar.
 
 # Installieren (Slice 5, Entscheidung 73)
 stacks.install = App installieren
@@ -2356,3 +2356,7 @@ aitool.start_stack.title = Einen Stack starten
 aitool.start_stack.text = Startet alle Container eines Stacks.
 aitool.stop_stack.title = Einen Stack stoppen
 aitool.stop_stack.text = Stoppt alle Container eines Stacks; Daten bleiben. Nicht für Kern-Stacks.
+aitool.rollback_stack_with_data.title = Die vorige Version samt Daten zurückspielen
+aitool.rollback_stack_with_data.text = Spielt die vorige Version eines Stacks wieder ein und die Daten aus der Sicherung vor dem Update. Was seither geschrieben wurde, geht verloren.
+aitool.undo_stack_change.title = Eine Änderung an einem Stack zurücknehmen
+aitool.undo_stack_change.text = Holt einen Stack in den Stand vor dem Zurückspielen, Herunternehmen oder Entfernen zurück.

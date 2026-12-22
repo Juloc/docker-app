@@ -4,6 +4,8 @@ using DockerApp.Machine;
 using DockerApp.Actions;
 using DockerApp.Stacks;
 using DockerApp.Versions;
+using Base.Data;
+using Npgsql;
 
 namespace DockerApp.Deploy;
 
@@ -53,14 +55,31 @@ public sealed class UpdateStackGuarded(DeployDesk desk) : Service<UpdateInput, D
     protected override async ValueTask<Result<DeployStarted>> Run(Call<UpdateInput> c) => await desk.GuardedAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, false, c.Ct);
 }
 
-/// <summary>Puts the version before the one that runs back, under a guard.</summary>
+/// <summary>
+/// Puts the version before the one that runs back, under a guard. Only files and images go back, the data stays as it is, and the version that ran stays stored: Routine with an undo (decision 205, <see cref="UndoStackChange"/>). With the data it is
+/// <see cref="RollbackStackWithData"/>.
+/// </summary>
 [Tool(Main = true)]
-public sealed class RollbackStack(DeployDesk desk) : Service<RollbackInput, DeployStarted>
+public sealed class RollbackStack(DeployDesk desk, StackStore stacks, ChangeStore changes, NpgsqlDataSource db) : Service<StackInput, DeployStarted>
 {
-    // it puts files and images back and with data the volumes and databases: overwriting, so Dangerous
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Undo = typeof(UndoStackChange) };
+    protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<StackInput> c)
+    {
+        var before = await StackChanges.RunningAsync(db, stacks, c.In.Stack, c.Ct);
+        var started = await desk.RollbackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct, false);
+        if (!started.Ok || before is null) return started;
+        return started.Value! with { Id = await StackChanges.NoteAsync(db, changes, "version", c.In.Stack, before, started.Value.Version, null, c.Ct) };
+    }
+}
+
+/// <summary>The way back of <see cref="RollbackStack"/> with the data: the volumes and databases are put back too, from the backup point that was taken before the update this step undoes (decision 187); refused <c>no_point</c> when there is none. What was written since the point is lost: Dangerous, no undo.</summary>
+[Tool(Main = true)]
+public sealed class RollbackStackWithData(DeployDesk desk) : Service<StackInput, DeployStarted>
+{
     public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
-    protected override Error? Validate(RollbackInput input) => Checks.Stack(input.Stack);
-    protected override async ValueTask<Result<DeployStarted>> Run(Call<RollbackInput> c) => await desk.RollbackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct, c.In.WithData);
+    protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<StackInput> c) => await desk.RollbackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct, true);
 }
 
 /// <summary>

@@ -18,7 +18,7 @@ public sealed record ImageChange(string Service, string Old, string New);
 public sealed record StackPlan(int Version, IReadOnlyList<ImageChange> Changes, bool Baseline);
 
 /// <summary>What a pull or a down did: the stack, the verb, how far the app reached it (<c>kept</c>, <c>in_place</c>, <c>engine_only</c>) and how many containers or images it worked on.</summary>
-public sealed record StackDone(string Stack, string Verb, string Reach, int Count);
+public sealed record StackDone(string Stack, string Verb, string Reach, int Count, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] Guid Id = default);
 
 /// <summary>The input of a person's pull, update or down: the stack, and the yes to the guard's question (<c>confirm_core</c>, <c>confirm_down</c>).</summary>
 public sealed record StackCallInput(string Stack, bool Confirmed = false, bool SkipBackup = false);
@@ -30,7 +30,7 @@ public sealed record StackInput(string Stack);
 public sealed record UpdateInput(string Stack, int? Version = null);
 
 /// <summary>What an update did, or (guarded) what it started: the job to ask about, the version and the changes.</summary>
-public sealed record DeployStarted(string Job, string Stack, int Version, bool Guarded, IReadOnlyList<ImageChange> Changes);
+public sealed record DeployStarted(string Job, string Stack, int Version, bool Guarded, IReadOnlyList<ImageChange> Changes, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] Guid Id = default);
 
 /// <summary>The job to ask about; left out, the last job of this app since it started.</summary>
 public sealed record JobInput(string? Job = null);
@@ -61,9 +61,6 @@ public sealed record StackSaveInput(string Stack, string Compose, string? Note =
 /// <summary>A version to put back as a NEW version (history is never deleted).</summary>
 public sealed record RestoreInput(string Stack, int Version, bool WithData = false, bool SkipBackup = false);
 
-/// <summary>The way back of a stack by a tool: <see cref="WithData"/> puts the data of the point from before the update back too (decision 187); without it only the files and images go back.</summary>
-public sealed record RollbackInput(string Stack, bool WithData = false);
-
 /// <summary>What a new text would come to: the text itself, what the check says (refusals, warnings, what an exception allows), the images that would change, the difference to the version it starts from. <c>Masked</c> (an AI's answer only) is how many secret values were hidden as <c>***</c> in the text and the difference.</summary>
 public sealed record EditPreview(string Compose, int BaseVersion, IReadOnlyList<DockerApp.Stacks.Finding> Refusals, IReadOnlyList<DockerApp.Stacks.Finding> Warnings, IReadOnlyList<DockerApp.Stacks.Finding> Allowed,
     IReadOnlyList<ImageChange> Changes, IReadOnlyList<DockerApp.Stacks.DiffLine> Diff, int Added, int Removed, bool Guarded, int? Masked = null)
@@ -75,4 +72,10 @@ public sealed record EditPreview(string Compose, int BaseVersion, IReadOnlyList<
 /// What was saved: the number of the version, and the job of its roll-out (it is started and answers at once; <c>deploy_status</c> follows it) or why it did not start (the version stays saved). <see cref="Outcome"/> is null for a new version; <c>nothing_changed</c> when the text
 /// and the settings equal the newest version and it already runs (nothing is saved or rolled out); <c>existing_version</c> when they equal a newest version that has not run: nothing new is saved, that version is rolled out (a retry after a timeout is safe).
 /// </summary>
-public sealed record SaveResult(int Version, DeployStarted? Deploy, string? DeployError, string? Outcome = null);
+public sealed record SaveResult(int Version, DeployStarted? Deploy, string? DeployError, string? Outcome = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] Guid Id = default);
+
+/// <summary>
+/// What the undo of a change did (decision 205): the stack, what was put back (<c>version</c>, <c>down</c> or <c>uninstall</c>), the version that is rolled out again (a way back of versions) and the job to ask about (<c>deploy_status</c> for a version or a start,
+/// <c>install_status</c> for an app that is installed again).
+/// </summary>
+public sealed record UndoDone(string Stack, string What, int? Version, string? Job);

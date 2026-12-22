@@ -278,7 +278,7 @@ aitool.update_stack.text = Pulls the images and starts what changed.
 aitool.update_stack_guarded.title = Update a stack with a guard
 aitool.update_stack_guarded.text = Updates a stack and puts the old version back by itself if the new one is not healthy.
 aitool.rollback_stack.title = Put the previous version of a stack back
-aitool.rollback_stack.text = Runs the previous version of a stack again, under a guard.
+aitool.rollback_stack.text = Runs the previous version of a stack again, under a guard; the data stays. Can be taken back with one button.
 aitool.step_back_core_stack.title = Put a core stack back to an older version
 aitool.step_back_core_stack.text = Runs an older stored version of a core stack again, under a guard. The owner is asked every time.
 aitool.start_container.title = Start a container
@@ -931,7 +931,7 @@ aitool.preview_stack_text.text = Checks a new Compose file of a stack and shows 
 aitool.save_stack_version.title = Edit a stack and roll it out
 aitool.save_stack_version.text = Saves a new Compose file of a stack as the next version and rolls it out, under the guard when the stack has a health check.
 aitool.restore_stack_version.title = Put an old version of a stack back
-aitool.restore_stack_version.text = Writes an old version as a new one and rolls it out. Nothing is deleted from the history.
+aitool.restore_stack_version.text = Writes an old version as a new one and rolls it out. Nothing is deleted from the history. Can be taken back with one button.
 
 # install (slice 5, decision 73)
 stacks.install = Install an app
@@ -2356,3 +2356,7 @@ aitool.start_stack.title = Start a stack
 aitool.start_stack.text = Starts every container of a stack.
 aitool.stop_stack.title = Stop a stack
 aitool.stop_stack.text = Stops every container of a stack; the data stays. Not for core stacks.
+aitool.rollback_stack_with_data.title = Put the previous version back with its data
+aitool.rollback_stack_with_data.text = Runs the previous version of a stack again and puts back the data from the backup before the update. What was written since is lost.
+aitool.undo_stack_change.title = Take back a change to a stack
+aitool.undo_stack_change.text = Puts a stack back how it was before it was put back, taken down or removed.

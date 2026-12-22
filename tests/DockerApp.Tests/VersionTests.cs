@@ -255,6 +255,38 @@ public partial class VersionTests
     }
 
     [Fact]
+    public async Task The_undo_of_a_restored_version_puts_back_the_version_that_ran_before_that_call_from_its_id_alone_and_is_refused_when_the_stack_moved_on()
+    {
+        await using var rig = await StartAsync();
+        await rig.SeedAsync();
+        rig.Compose.Config(Rendered("registry.example.com/demo/web:0.9"));
+        rig.Compose.Effect("up", 1, ("demo-web-1", "registry.example.com/demo/web:0.9"));
+        // a tool may not ask for the data: it would lose what was written since
+        Assert.Equal("invalid", (await rig.RunAsync(rig.Service<RestoreStackVersion>(), new RestoreInput("demo", 1, WithData: true), Via.Token)).Error!.Code);
+        var back = await rig.RunAsync(rig.Service<RestoreStackVersion>(), new RestoreInput("demo", 1), Via.Token);
+        Assert.True(back.Error is null, back.Error?.Code);
+        Assert.NotEqual(Guid.Empty, back.Value!.Id);                                                    // the id the call is recorded with
+        for (var i = 0; i < 200 && await rig.ScalarAsync("select current_version from stacks where name = 'demo'") != "3"; i++) await Task.Delay(25, TestContext.Current.CancellationToken);
+        Assert.Equal("3", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+
+        // the undo takes the id and nothing else: version 2 ran before, so it comes back as a new version 4 (nothing is deleted)
+        rig.Compose.Config(Rendered(Web1));
+        rig.Compose.Effect("up", 2, ("demo-web-1", Web1));
+        var undone = await rig.RunAsync(rig.Service<UndoStackChange>(), back.Value.Id);
+        Assert.True(undone.Error is null, undone.Error?.Code);
+        Assert.Equal(("version", 4), (undone.Value!.What, undone.Value.Version));
+        Assert.Equal(File1, (await rig.VersionAsync(4)).Compose);
+        for (var i = 0; i < 200 && await rig.ScalarAsync("select current_version from stacks where name = 'demo'") != "4"; i++) await Task.Delay(25, TestContext.Current.CancellationToken);
+        Assert.Equal("4", await rig.ScalarAsync("select current_version from stacks where name = 'demo'"));
+        Assert.Equal("4", await rig.ScalarAsync("select count(*) from stack_versions"));
+
+        // the stack is not how that call left it any more (version 3 no longer runs): the same id puts nothing back, and an unknown id is not found
+        Assert.Equal("changed_since", (await rig.RunAsync(rig.Service<UndoStackChange>(), back.Value.Id)).Error!.Code);
+        Assert.Equal(ErrorKind.NotFound, (await rig.RunAsync(rig.Service<UndoStackChange>(), Guid.NewGuid())).Error!.Kind);
+        Assert.Equal("4", await rig.ScalarAsync("select count(*) from stack_versions"));
+    }
+
+    [Fact]
     public async Task A_stack_with_a_health_row_rolls_an_edit_out_under_the_guard_even_when_no_image_changes()
     {
         await using var rig = await StartAsync("{\"demo\":{\"host\":\"app.example.com\",\"path\":\"/health\"}}");

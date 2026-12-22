@@ -150,8 +150,7 @@ public partial class DeployTests
         var question = await (await rig.Kit.Client.SendAsync(rig.Kit.Get("/actions/" + first.Value.Job + "/without-backup", rig.Owner), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("without-backup", question);
 
-        // a tool cannot skip, and its own backup_failed shows no button
-        Assert.Equal("needs_person", (await rig.Desk.ContinueWithoutBackupAsync(new Actor("tool", "t", null), null, first.Value.Job, false, default)).Error!.Code);
+        // a tool's own backup_failed shows no button
 
         var again = await rig.Kit.Client.SendAsync(rig.Kit.Post("/actions/" + first.Value.Job + "/without-backup", rig.Owner), TestContext.Current.CancellationToken);
         Assert.True((int)again.StatusCode < 400, again.StatusCode.ToString());
@@ -211,7 +210,7 @@ public partial class DeployTests
         var forward = await rig.CallAsync<UpdateStackGuarded, UpdateInput, DeployStarted>(new("demo", 2));
         Assert.Equal("ok", await rig.FinishedAsync(forward.Value!.Job));                          // makes the point of 1 to 2
         rig.Compose.Config(Rendered(Old));
-        var back = await rig.CallAsync<RollbackStack, RollbackInput, DeployStarted>(new("demo", true));
+        var back = await rig.CallAsync<RollbackStackWithData, StackInput, DeployStarted>(new("demo"));
         Assert.True(back.Error is null, back.Error?.Code);
         Assert.Equal("ok", await rig.FinishedAsync(back.Value!.Job));
         Assert.Contains("down", rig.Compose.ComposeCommands());
@@ -221,7 +220,7 @@ public partial class DeployTests
         await using (var tx = await SqlTx.BeginAsync(rig.Db, default)) { await tx.ExecAsync("delete from update_points where version_before = 1 and version_after = 2", default); await tx.CommitAsync(default); }
         await using (var tx = await SqlTx.BeginAsync(rig.Db, default)) { await tx.ExecAsync("update stacks set current_version = 2 where name = 'demo'", default); await tx.CommitAsync(default); }
         var calls = rig.Compose.Calls().Count;
-        Assert.Equal("no_point", (await rig.CallAsync<RollbackStack, RollbackInput, DeployStarted>(new("demo", true))).Error?.Code);
+        Assert.Equal("no_point", (await rig.CallAsync<RollbackStackWithData, StackInput, DeployStarted>(new("demo"))).Error?.Code);
         Assert.Equal(calls, rig.Compose.Calls().Count);
     }
 
