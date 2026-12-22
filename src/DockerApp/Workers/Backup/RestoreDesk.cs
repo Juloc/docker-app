@@ -56,7 +56,7 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
     }
 
     /// <summary>A set that is open: its target (the NAS and its lease when it came from there), its files, its manifest and the machine's key.</summary>
-    private sealed class OpenedSet(IMachineTarget target, IBackupTarget files, Manifest manifest, byte[] key, NasSession? lease) : IAsyncDisposable
+    private sealed class OpenedSet(ReadTarget target, IBackupTarget files, Manifest manifest, byte[] key) : IAsyncDisposable
     {
         public IBackupTarget Files { get; } = files;
         public Manifest Manifest { get; } = manifest;
@@ -66,7 +66,6 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
         {
             CryptographicOperations.ZeroMemory(Key);
             await target.DisposeAsync();
-            if (lease is not null) await lease.DisposeAsync();
         }
     }
 
@@ -126,13 +125,13 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
         }
     }
 
-    /// <summary>Takes the one lock of a restore and of a backup (<see cref="MachineJobLock"/>): <c>restore_busy</c> while another restore runs, <c>backup_busy</c> while a backup runs. The check and the take are one call.</summary>
+    /// <summary>Takes the one lock of a restore and of a backup (<see cref="MachineJobLock"/>): <c>restore_busy</c> while another restore runs, <c>backup_busy</c> while a backup or a test restore runs. The check and the take are one call.</summary>
     private Error? Take()
     {
         if (!_one.Wait(0, CancellationToken.None)) return Error.Conflict("restore_busy", "A restore is running already.");
         if (exclusive.TryTake(MachineJobLock.Restore)) return null;
         _one.Release();
-        return Error.Conflict("backup_busy", "A backup is running.");
+        return Error.Conflict("backup_busy", "A backup or a test restore is running.");
     }
 
     private void Give()
@@ -286,13 +285,12 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
         {
             foreach (var row in (await store.TargetsAsync(true, ct)).OrderBy(r => r.IsNas))
             {
-                IMachineTarget? target = null;
-                NasSession? lease = null;
+                ReadTarget? open = null;
                 var keep = false;
                 try
                 {
-                    if (row.IsNas) { var o = await nas.OpenAsync(row, ct, confirmedBy); (target, lease) = (o.Target, o.Lease); }
-                    else { target = MachineTargets.Open(row, await keys.TargetPasswordAsync(row, ct)); await target.OpenAsync(ct); }
+                    open = await nas.OpenReadAsync(row, ct, confirmedBy);
+                    var target = open.Target;
                     if (!(await target.ListSetsAsync(ct)).Contains(set, StringComparer.Ordinal)) continue;
                     var files = await target.SetAsync(set, false, ct);
                     if (await files.ReadAsync(BackupRules.ManifestFileName, ct) is not { } encrypted) { incomplete = true; continue; }
@@ -301,17 +299,13 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
                     var manifest = BackupRules.ReadManifest(plain.ToArray()) ?? throw new Stop("manifest");
                     if (manifest.Set != set) throw new Stop("manifest");
                     keep = true;
-                    return new OpenedSet(target, files, manifest, key, lease);
+                    return new OpenedSet(open, files, manifest, key);
                 }
                 catch (BackupTargetException e) { last = e.Code; log.LogWarning("A target could not be used to open a set: {Code}", e.Code); }
                 catch (BackupException) { throw new Stop("corrupt"); }
                 finally
                 {
-                    if (!keep)
-                    {
-                        if (target is not null) await target.DisposeAsync();
-                        if (lease is not null) await lease.DisposeAsync();
-                    }
+                    if (!keep && open is not null) await open.DisposeAsync();
                 }
             }
         }

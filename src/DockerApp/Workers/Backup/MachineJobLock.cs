@@ -1,12 +1,12 @@
 namespace DockerApp.Backup;
 
 /// <summary>
-/// The one lock of the work that must never overlap: a machine backup and a restore from a backup (decision 203). Each takes it in ONE call that also says who holds it, so the check and the take have no gap between them; a backup never starts while a restore
-/// runs (it would copy half-replaced data and a stopped stack), and a restore never starts while a backup runs. The holder is a fixed word, <see cref="Backup"/> or <see cref="Restore"/>.
+/// The one lock of the work that must never overlap: a machine backup, a restore from a backup (decision 203) and the test restore (decision 206; the test inside a backup run goes under that run's hold). Each takes it in ONE call that also says who holds it, so the check and the take have no gap between them; a backup never starts while a restore
+/// runs (it would copy half-replaced data and a stopped stack), and a restore never starts while a backup runs. The holder is a fixed word, <see cref="Backup"/>, <see cref="Restore"/> or <see cref="Test"/>.
 /// </summary>
 public sealed class MachineJobLock
 {
-    public const string Backup = "backup", Restore = "restore";
+    public const string Backup = "backup", Restore = "restore", Test = "test";
 
     private readonly object _gate = new();
     private string? _holder;

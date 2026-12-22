@@ -13,14 +13,17 @@ using Npgsql;
 
 namespace DockerApp.Backup;
 
+/// <summary>What a try of the test restore gave: the stored row, or the fixed code of why none was made (<c>test_busy</c>, <c>backup_busy</c>, <c>restore_busy</c>, or a <c>nas_</c> code: the NAS could not be woken or held). Nothing is stored and no notice is queued then.</summary>
+public sealed record TestOutcome(TestRow? Row, string? Refused = null);
+
 /// <summary>
 /// The test restore of the machine backup (decision 188): it takes the newest complete set, picks ONE stack (round robin, the last one is stored), decrypts that stack's files with <see cref="EncryptedStream.DecryptToFileAsync"/> into a private temp folder,
 /// checks every SHA-256 against the manifest, lists each volume archive with a throw-away helper container (<c>tar</c>), lists each PostgreSQL dump with <c>pg_restore --list</c> and restores it into a throw-away postgres container of the dump's own major version,
 /// where the tables are counted. Each helper gets a folder of its own that holds ONLY its input file (mounted read-only), an empty output folder when it writes a result, and no more than 1 GiB of memory and 512 processes; the postgres helper restores into a throw-away named
-/// volume (labelled <c>docker-app.test-restore=1</c>, removed again). The stored stacks file (it holds secrets) is never written for a test: its fingerprint is checked on the stream. Every helper carries the label <c>docker-app.test-restore=1</c> and is removed again whatever happens (the helper path of decision 69). The result is stored; a failure queues a hub message. A set that does not exist yet is
+/// volume (labelled <c>docker-app.test-restore=1</c>, removed again). The NAS is opened only when no target of the machine's own holds the newest set, under a lease that is released whatever happens (decision 206); a NAS that cannot be woken or held is no failed test. The stored stacks file (it holds secrets) is never written for a test: its fingerprint is checked on the stream. Every helper carries the label <c>docker-app.test-restore=1</c> and is removed again whatever happens (the helper path of decision 69). The result is stored; a failure queues a hub message. A set that does not exist yet is
 /// no failure (<c>none</c>).
 /// </summary>
-public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, BackupKeys keys, BackupStore store, BackupTemp temps, HubMessages messages, EventMessages texts, NpgsqlDataSource db, TimeProvider time, ILogger<BackupTestDesk> log)
+public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, BackupKeys keys, BackupStore store, BackupTemp temps, NasTargets nas, MachineJobLock exclusive, HubMessages messages, EventMessages texts, NpgsqlDataSource db, TimeProvider time, ILogger<BackupTestDesk> log)
 {
     public const string Label = "docker-app.test-restore", StackKey = "rr_last";
 
@@ -56,26 +59,46 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
 
     public bool Busy => _one.CurrentCount == 0;
 
-    /// <summary>Makes one test and stores its result; null when a test is going already.</summary>
-    public async Task<TestRow?> RunAsync(CancellationToken ct)
+    /// <summary>How the NAS may be reached: woken (with the name of the person whose click this is, or as the nightly wake), or only under a lease that is held already.</summary>
+    private sealed record Reach(bool MayWake, string? Person, NasSession? Held);
+
+    /// <summary>The NAS could not be woken or held, so there is no test (not a failed one).</summary>
+    private sealed class NasAway(string code) : Exception(code)
     {
-        if (!await _one.WaitAsync(0, ct)) return null;
+        public string Code { get; } = code;
+    }
+
+    /// <summary>Makes one test and stores its result; null when none was made (see <see cref="TryRunAsync"/>).</summary>
+    public async Task<TestRow?> RunAsync(CancellationToken ct) => (await TryRunAsync(null, ct)).Row;
+
+    /// <summary>Makes one test on its own: it holds the machine's job lock, so never beside a backup or a restore. <paramref name="confirmedBy"/> names the person whose click or approval this is (the NAS app then wakes the NAS by day too); null is the automatic wake of its own hours.</summary>
+    public async Task<TestOutcome> TryRunAsync(string? confirmedBy, CancellationToken ct)
+    {
+        if (!await _one.WaitAsync(0, ct)) return new TestOutcome(null, "test_busy");
         try
         {
-            var row = await DoAsync(ct);
-            await store.InsertTestAsync(row, CancellationToken.None);
-            if (row.State == "failed")
-            {
-                await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);
-                await messages.QueueAsync(tx, texts.BackupTestFailed(row.Stack ?? row.SetName), CancellationToken.None);
-                await tx.CommitAsync(CancellationToken.None);
-            }
-            return row;
+            if (!exclusive.TryTake(MachineJobLock.Test)) return new TestOutcome(null, exclusive.Holder == MachineJobLock.Restore ? "restore_busy" : "backup_busy");
+            try { return await StoreAsync(await DoAsync(new Reach(true, confirmedBy, null), ct)); }
+            finally { exclusive.Release(MachineJobLock.Test); }
         }
         finally { _one.Release(); }
     }
 
-    private async Task<TestRow> DoAsync(CancellationToken ct)
+    private async Task<TestOutcome> StoreAsync(TestOutcome outcome)
+    {
+        if (outcome.Row is not { } row) return outcome;
+        if (row.Stack is not null) await store.SetStateAsync(StackKey, row.Stack, CancellationToken.None);       // the round robin moves only with a test that was made
+        await store.InsertTestAsync(row, CancellationToken.None);
+        if (row.State == "failed")
+        {
+            await using var tx = await SqlTx.BeginAsync(db, CancellationToken.None);
+            await messages.QueueAsync(tx, texts.BackupTestFailed(row.Stack ?? row.SetName), CancellationToken.None);
+            await tx.CommitAsync(CancellationToken.None);
+        }
+        return outcome;
+    }
+
+    private async Task<TestOutcome> DoAsync(Reach reach, CancellationToken ct)
     {
         var now = time.GetUtcNow();
         var id = Ids.New();
@@ -83,17 +106,21 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
         string? stack = null, temp = null;
         var tempName = "test-" + id.ToString("N");
         using var lease = temps.Begin(tempName);                         // this folder is work in progress: the sweep leaves it alone
-        IMachineTarget? target = null;
+        ReadTarget? open = null;
+        NasSession? nasLease = null;
+        CancellationTokenSource? held = null;
         byte[]? key = null;
         try
         {
             key = await keys.BackupKeyAsync(ct) ?? throw new Failure("key");
-            var (found, files, manifest) = await NewestSetAsync(key, ct);
-            target = found;
-            if (manifest is null) return new TestRow(id, now, "", null, "none", "no_set");
+            var (found, files, manifest) = await NewestSetAsync(key, reach, ct);
+            open = found;
+            nasLease = open?.Lease;
+            held = CancellationTokenSource.CreateLinkedTokenSource(ct, nasLease?.Lost ?? CancellationToken.None);       // a lease that ends under the test stops it
+            ct = held.Token;
+            if (manifest is null) return new TestOutcome(new TestRow(id, now, "", null, "none", "no_set"));
             setName = manifest.Set;
             stack = BackupRules.NextStack(manifest.Files.Select(f => f.Stack).OfType<string>(), await store.StateAsync(StackKey, ct));
-            if (stack is not null) await store.SetStateAsync(StackKey, stack, ct);
             var dir = copies.Dir ?? throw new Failure("no_backup_dir");
             temps.Sweep();                                               // what a kill or a crash left (plain files) goes first
             temp = Path.Combine(dir, BackupDesk.TempFolder, tempName);
@@ -117,22 +144,35 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
                 if (f.Engine == "postgres" && f.Kind is BackupRules.DbOwn or BackupRules.DbShared) restores++;
                 try { Directory.Delete(work, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }       // the plain file does not wait for the end of the test
             }
-            return new TestRow(id, now, setName, stack, "ok", Cut($"{manifest.Files.Count(f => f.Stack == stack || f.Kind == BackupRules.Stacks)} files match" + (notes.Count > 0 ? "; " + string.Join("; ", notes) : "")));
+            return Done("ok", Cut($"{manifest.Files.Count(f => f.Stack == stack || f.Kind == BackupRules.Stacks)} files match" + (notes.Count > 0 ? "; " + string.Join("; ", notes) : "")));
         }
-        catch (Failure f) { return new TestRow(id, now, setName, stack, "failed", Cut(f.Message)); }
-        catch (BackupException e) { return new TestRow(id, now, setName, stack, "failed", "manifest " + e.Code); }
-        catch (BackupTargetException e) { return new TestRow(id, now, setName, stack, "failed", "target " + e.Code); }
+        catch (NasAway a)
+        {
+            log.LogWarning("No test restore: the NAS could not be woken ({Code})", a.Code);
+            return new TestOutcome(null, a.Code);
+        }
+        catch (Exception) when (nasLease?.LostCode is not null)                  // whatever broke after the lease ended is the lease's doing
+        {
+            log.LogWarning("No test restore: the NAS could not be held ({Code})", nasLease.LostCode);
+            return new TestOutcome(null, nasLease.LostCode);
+        }
+        catch (Failure f) { return Done("failed", Cut(f.Message)); }
+        catch (BackupException e) { return Done("failed", "manifest " + e.Code); }
+        catch (BackupTargetException e) { return Done("failed", "target " + e.Code); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NpgsqlException or InvalidOperationException or JsonException)
         {
             log.LogWarning("A test restore failed: {Kind}", e.GetType().Name);
-            return new TestRow(id, now, setName, stack, "failed", "error");
+            return Done("failed", "error");
         }
         finally
         {
             if (temp is not null) { try { Directory.Delete(temp, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log.LogWarning("The folder of a test restore could not be removed"); } }
             if (key is not null) CryptographicOperations.ZeroMemory(key);
-            if (target is not null) await target.DisposeAsync();
+            held?.Dispose();
+            if (open is not null) await open.DisposeAsync();             // the NAS's lease goes with it, unless the backup run holds it
         }
+
+        TestOutcome Done(string state, string detail) => new(new TestRow(id, now, setName, stack, state, detail));
     }
 
     /// <summary>
@@ -184,37 +224,62 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
 
     private static string Cut(string text) => text.Length > 400 ? text[..400] : text;
 
-    /// <summary>The newest complete set (one with a manifest) over all targets, with its manifest. An unreadable manifest of the newest set is a failure: a backup that cannot be read is no backup.</summary>
-    private async Task<(IMachineTarget? Target, IBackupTarget? Files, Manifest? Manifest)> NewestSetAsync(byte[] key, CancellationToken ct)
+    /// <summary>
+    /// The newest complete set (one with a manifest) and its manifest, on the open target that holds it. The machine's own targets are looked at first; the NAS is asked (and so woken) only when none of them holds the newest good run's set, or when no run tells
+    /// which that is and they hold none. An unreadable manifest of the newest set is a failure: a backup that cannot be read is no backup.
+    /// </summary>
+    private async Task<(ReadTarget? Open, IBackupTarget? Files, Manifest? Manifest)> NewestSetAsync(byte[] key, Reach reach, CancellationToken ct)
     {
-        IMachineTarget? best = null;
+        ReadTarget? best = null;
         string? bestName = null;
-        DateTimeOffset bestTime = default;
-        foreach (var row in await store.TargetsAsync(true, ct))
+        var keep = false;
+
+        async Task LookAsync(TargetRow row, string? person, NasSession? held)
         {
-            var candidate = MachineTargets.Open(row, await keys.TargetPasswordAsync(row, ct));
-            var keep = false;
+            var open = await nas.OpenReadAsync(row, ct, person, held);
             try
             {
-                await candidate.OpenAsync(ct);
-                foreach (var name in (await candidate.ListSetsAsync(ct)).OrderByDescending(n => n, StringComparer.Ordinal))
-                {
-                    if ((await (await candidate.SetAsync(name, false, ct)).ReadAsync(BackupRules.ManifestFileName, ct)) is null) continue;
-                    if (best is null || BackupRules.ParseSet(name)!.Value.Time > bestTime) { if (best is not null) await best.DisposeAsync(); best = candidate; bestName = name; bestTime = BackupRules.ParseSet(name)!.Value.Time; keep = true; }
-                    break;
-                }
+                if (await NewestCompleteAsync(open.Target, ct) is not { } name || bestName is not null && SetTime(name) <= SetTime(bestName)) return;
+                if (best is not null) await best.DisposeAsync();
+                (best, bestName, open) = (open, name, null!);
             }
-            catch (BackupTargetException e) { log.LogWarning("A target could not be looked at for the test: {Code}", e.Code); }
-            if (!keep) await candidate.DisposeAsync();
+            finally { if (open is not null) await open.DisposeAsync(); }
         }
-        if (best is null || bestName is null) return (null, null, null);
-        var files = await best.SetAsync(bestName, false, ct);
-        var encrypted = await files.ReadAsync(BackupRules.ManifestFileName, ct) ?? throw new Failure("manifest_missing");
-        using var plain = new MemoryStream();
-        await EncryptedStream.DecryptAsync(new MemoryStream(encrypted), plain, key, ct);
-        var manifest = BackupRules.ReadManifest(plain.ToArray()) ?? throw new Failure("manifest_format");
-        if (manifest.Set != bestName) throw new Failure("manifest_set");
-        return (best, files, manifest);
+
+        try
+        {
+            var rows = await store.TargetsAsync(true, ct);
+            foreach (var row in rows.Where(r => !r.IsNas))
+            {
+                try { await LookAsync(row, null, null); }
+                catch (BackupTargetException e) { log.LogWarning("A target could not be looked at for the test: {Code}", e.Code); }
+            }
+            if (rows.FirstOrDefault(r => r.IsNas) is { } nasRow && !(bestName is not null && (await store.LastGoodAsync(ct) is not { } good || SetTime(bestName) >= SetTime(good.SetName))))
+            {
+                if (!reach.MayWake && reach.Held is null) throw new NasAway("nas_not_held");
+                try { await LookAsync(nasRow, reach.Person, reach.Held); }
+                catch (BackupTargetException e) when (e.Code.StartsWith("nas_", StringComparison.Ordinal)) { throw new NasAway(e.Code); }      // the NAS app's refusal or a NAS that did not wake; a fault of the open target is a failed test
+            }
+            if (best is null || bestName is null) return (null, null, null);
+            var files = await best.Target.SetAsync(bestName, false, ct);
+            var encrypted = await files.ReadAsync(BackupRules.ManifestFileName, ct) ?? throw new Failure("manifest_missing");
+            using var plain = new MemoryStream();
+            await EncryptedStream.DecryptAsync(new MemoryStream(encrypted), plain, key, ct);
+            var manifest = BackupRules.ReadManifest(plain.ToArray()) ?? throw new Failure("manifest_format");
+            if (manifest.Set != bestName) throw new Failure("manifest_set");
+            keep = true;
+            return (best, files, manifest);
+        }
+        finally { if (!keep && best is not null) await best.DisposeAsync(); }
+    }
+
+    private static DateTimeOffset SetTime(string name) => BackupRules.ParseSet(name)?.Time ?? DateTimeOffset.MinValue;
+
+    private static async Task<string?> NewestCompleteAsync(IMachineTarget target, CancellationToken ct)
+    {
+        foreach (var name in (await target.ListSetsAsync(ct)).OrderByDescending(n => n, StringComparer.Ordinal))
+            if (await (await target.SetAsync(name, false, ct)).ReadAsync(BackupRules.ManifestFileName, ct) is not null) return name;
+        return null;
     }
 
     // ---- what each kind of file is checked with

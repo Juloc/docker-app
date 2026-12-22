@@ -75,7 +75,7 @@ public sealed class RestoreFromBackup(RestoreDesk desk, HubPeople hub) : Service
 
     // Dangerous, so the person approved this very call at the door: that is a person's press, which automatic hours never block (owner, 16 Dec), so the NAS may wake by day for it
     protected override async ValueTask<Result<RestoreStarted>> Run(Call<RestoreInput> c) =>
-        await desk.StartAsync(Actor.Of(c.Caller), c.In.Set, c.In.Stack, c.Caller.Approved ? await hub.SubOfAsync(c.Caller.UserId, c.Ct) ?? NasConfirm.LocalName(c.Caller.UserId) : null, c.Ct);
+        await desk.StartAsync(Actor.Of(c.Caller), c.In.Set, c.In.Stack, await NasConfirm.ApprovedAsync(c.Caller, hub, c.Ct), c.Ct);
 }
 
 /// <summary>The page's own start of a restore (the confirm dialog is its one question; a person's click also confirms the NAS wake). A model has restore_from_backup.</summary>

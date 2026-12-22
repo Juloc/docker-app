@@ -113,7 +113,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
     {
         if (!_one.Wait(0)) { task = Task.FromResult(new RunOutcome("busy")); return false; }
         // one lock for a backup and a restore (decision 203): a backup never starts while a restore runs; the check and the take are one call
-        if (!exclusive.TryTake(MachineJobLock.Backup)) { _one.Release(); task = Task.FromResult(new RunOutcome("restore_running")); return false; }
+        if (!exclusive.TryTake(MachineJobLock.Backup)) { _one.Release(); task = Task.FromResult(new RunOutcome(exclusive.Holder == MachineJobLock.Test ? "test_running" : "restore_running")); return false; }
         var now = time.GetUtcNow();
         LastSet = BackupRules.SetName(now, kind);
         var written = _written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

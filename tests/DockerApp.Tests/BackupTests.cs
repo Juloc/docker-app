@@ -32,6 +32,7 @@ public class BackupTests
         public required FakeCompose Compose;
         public required string Backup, Data, Target;
         public required NasDoorTests.NasApp Nas;
+        public required NasDoorTests.ManualTime NasTime;
         public string? Second;
         public T Get<T>() where T : notnull => Kit.App.Services.GetRequiredService<T>();
         public BackupDesk Desk => Get<BackupDesk>();
@@ -88,6 +89,7 @@ public class BackupTests
     private static async Task<Rig> StartAsync(Action<IDictionary<string, string?>>? config = null, Action<IServiceCollection>? services = null, Func<TargetRow, string?, IMachineTarget>? nasMake = null)
     {
         var nasApp = new NasDoorTests.NasApp { HostKey = NasPin };
+        var nasTime = new NasDoorTests.ManualTime();
         var nasDir = Directory.CreateTempSubdirectory("nasfolder").FullName;
         var engine = new FakeEngine();
         var compose = new FakeCompose(engine);
@@ -98,7 +100,7 @@ public class BackupTests
         {
             services?.Invoke(b.Services);
             b.Services.AddSingleton<INasLinks>(new NasLinksStub());
-            b.Services.AddSingleton(p => new NasDoor(p.GetRequiredService<INasLinks>(), new NasDoorTests.ManualTime(), Microsoft.Extensions.Logging.Abstractions.NullLogger<NasDoor>.Instance, nasApp));
+            b.Services.AddSingleton(p => new NasDoor(p.GetRequiredService<INasLinks>(), nasTime, Microsoft.Extensions.Logging.Abstractions.NullLogger<NasDoor>.Instance, nasApp));
             b.Configuration["DOCKER_CLI"] = compose.Cli;
             b.Configuration["DOCKER_SOCKET"] = engine.Path;
             b.Configuration["DOCKER_SELF_ID"] = FakeEngine.SelfId;
@@ -109,7 +111,7 @@ public class BackupTests
             config?.Invoke(more);
             foreach (var (k, v) in more) b.Configuration[k] = v;
         });
-        var rig = new Rig { Kit = kit, Engine = engine, Compose = compose, Backup = backup, Data = data, Target = nasDir, Nas = nasApp };
+        var rig = new Rig { Kit = kit, Engine = engine, Compose = compose, Backup = backup, Data = data, Target = nasDir, Nas = nasApp, NasTime = nasTime };
         // one kept stack with a secret in its env
         var store = kit.App.Services.GetRequiredService<StackStore>();
         await using (var tx = await SqlTx.BeginAsync(kit.App.Services.GetRequiredService<Npgsql.NpgsqlDataSource>(), TestContext.Current.CancellationToken))
@@ -1012,6 +1014,119 @@ public class BackupTests
         Assert.True(outcome.Ok, outcome.Code);                                              // the second target took the set; the NAS could not be asked
         Assert.Single(Directory.GetDirectories(second));
         Assert.Single(Directory.GetDirectories(rig.Local));                                  // the NAS could not say it holds the set: it stays
+    }
+
+    // ---- the test restore of a set that is only on the NAS (decision 206)
+
+    private const string Lease = "POST /api/nas/v1/leases", Release = "DELETE /api/nas/v1/leases/lease-1";
+
+    /// <summary>A NAS that sleeps outside its hours: it takes a lease only with a person's confirmation.</summary>
+    private static void Sleeping(NasDoorTests.NasApp nas) =>
+        nas.Script = c => c == Lease && !nas.Bodies[^1].Contains("\"confirmed\":true", StringComparison.Ordinal) ? NasDoorTests.NasApp.Refuse(System.Net.HttpStatusCode.Forbidden, "quiet_hours") : null;
+
+    private sealed class HookTarget(IMachineTarget inner, Func<CancellationToken, Task> onList) : IMachineTarget
+    {
+        public string Name => inner.Name;
+        public Task OpenAsync(CancellationToken ct) => inner.OpenAsync(ct);
+        public async Task<IReadOnlyList<string>> ListSetsAsync(CancellationToken ct) { await onList(ct); return await inner.ListSetsAsync(ct); }
+        public Task<IBackupTarget> SetAsync(string set, bool create, CancellationToken ct) => inner.SetAsync(set, create, ct);
+        public Task DeleteSetAsync(string set, CancellationToken ct) => inner.DeleteSetAsync(set, ct);
+        public Task<long?> FreeBytesAsync(CancellationToken ct) => inner.FreeBytesAsync(ct);
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task A_click_on_the_page_wakes_a_sleeping_NAS_and_tests_the_set_that_is_only_there()
+    {
+        await using var rig = await StartAsync();
+        Assert.True((await rig.Desk.RunAsync("daily")).Ok);
+        Sleeping(rig.Nas);
+        var admin = await rig.Kit.AddPersonAsync("admin", "admin");
+        var (asked, released) = (rig.Nas.Count(Lease), rig.Nas.Count(Release));
+        await rig.Kit.Client.SendAsync(rig.Kit.Post("/backup", admin.Token, ("act", "test")), TestContext.Current.CancellationToken);
+        Assert.Equal("ok", await rig.ScalarAsync("select state from backup_tests"));
+        Assert.Equal(asked + 1, rig.Nas.Count(Lease));
+        Assert.Equal(released + 1, rig.Nas.Count(Release));
+        Assert.Contains(rig.Nas.Bodies, b => b.Contains("\"confirmed\":true", StringComparison.Ordinal) && b.Contains("local:" + admin.Id.ToString("N"), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Without_a_person_a_NAS_outside_its_hours_is_refused_with_its_code_and_nothing_is_stored_or_told()
+    {
+        await using var rig = await StartAsync();
+        Assert.True((await rig.Desk.RunAsync("daily")).Ok);
+        Sleeping(rig.Nas);
+        var outcome = await rig.Get<BackupTestDesk>().TryRunAsync(null, default);
+        Assert.Null(outcome.Row);
+        Assert.Equal("nas_quiet_hours", outcome.Refused);
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from backup_tests"));
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_test_failed'"));
+        Assert.Null(rig.Get<MachineJobLock>().Holder);
+    }
+
+    [Fact]
+    public async Task A_local_folder_that_holds_the_newest_set_is_tested_and_the_NAS_is_left_asleep()
+    {
+        await using var rig = await StartAsync();
+        Assert.True((await rig.Desk.RunAsync("daily")).Ok);
+        var name = rig.Newest();
+        Directory.CreateDirectory(Path.Combine(rig.Local, name));
+        foreach (var f in Directory.GetFiles(rig.SetDir(name))) File.Copy(f, Path.Combine(rig.Local, name, Path.GetFileName(f)));
+        var asked = rig.Nas.Count(Lease);
+        Assert.Equal("ok", (await rig.Get<BackupTestDesk>().RunAsync(default))!.State);
+        Assert.Equal(asked, rig.Nas.Count(Lease));
+    }
+
+    [Fact]
+    public async Task The_NASs_lease_is_released_after_a_failed_test_and_after_a_cancelled_one()
+    {
+        await using var rig = await StartAsync();
+        Assert.True((await rig.Desk.RunAsync("daily")).Ok);
+        var tests = rig.Get<BackupTestDesk>();
+        var released = rig.Nas.Count(Release);
+        rig.Engine.HelperFails = true;
+        Assert.Equal("failed", (await tests.RunAsync(default))!.State);
+        Assert.Equal(released + 1, rig.Nas.Count(Release));
+        rig.Engine.HelperFails = false;
+
+        using var stop = new CancellationTokenSource();
+        rig.Get<NasTargets>().Make = (_, _) => new HookTarget(new FolderMachineTarget("NAS", rig.Target), ct => { stop.Cancel(); ct.ThrowIfCancellationRequested(); return Task.CompletedTask; });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tests.RunAsync(stop.Token));
+        Assert.Equal(released + 2, rig.Nas.Count(Release));
+        Assert.Equal("1", await rig.ScalarAsync("select count(*) from backup_tests"));
+        Assert.Null(rig.Get<MachineJobLock>().Holder);
+        Assert.False(tests.Busy);
+    }
+
+    [Fact]
+    public async Task A_lease_that_ends_under_the_test_is_no_failed_test()
+    {
+        await using var rig = await StartAsync();
+        Assert.True((await rig.Desk.RunAsync("daily")).Ok);
+        rig.Get<NasTargets>().Make = (_, _) => new HookTarget(new FolderMachineTarget("NAS", rig.Target), async ct =>
+        {
+            rig.Nas.Script = c => c.EndsWith("/renew", StringComparison.Ordinal) ? NasDoorTests.NasApp.Refuse(System.Net.HttpStatusCode.NotFound, "lease_not_found") : null;
+            await rig.NasTime.AdvanceAsync(NasSession.RenewEvery + TimeSpan.FromSeconds(1));
+        });
+        var outcome = await rig.Get<BackupTestDesk>().TryRunAsync(null, default);
+        Assert.Null(outcome.Row);
+        Assert.Equal("nas_lease_not_found", outcome.Refused);
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from backup_tests"));
+    }
+
+    [Fact]
+    public async Task A_test_is_refused_while_a_restore_or_a_backup_runs_and_wakes_nothing()
+    {
+        await using var rig = await StartAsync();
+        var gate = rig.Get<MachineJobLock>();
+        var tests = rig.Get<BackupTestDesk>();
+        foreach (var (holder, code) in new[] { (MachineJobLock.Restore, "restore_busy"), (MachineJobLock.Backup, "backup_busy") })
+        {
+            Assert.True(gate.TryTake(holder));
+            Assert.Equal(code, (await tests.TryRunAsync("local:someone", default)).Refused);
+            gate.Release(holder);
+        }
+        Assert.Equal(0, rig.Nas.Count(Lease));
     }
 
     // ---- the NAS as a target (decision 188, addendum 3)
