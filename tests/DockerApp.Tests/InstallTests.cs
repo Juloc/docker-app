@@ -729,7 +729,7 @@ public class InstallTests(SharedServer server)
         Assert.Equal("exceptions", asked.Question!.Key);
         Assert.Equal("port 8080", asked.Question.Exceptions.Single().Short);
         // only a person's answer in the browser goes on
-        Assert.Equal("person_only", (await rig.CallAsync<AnswerInstall, InstallAnswer, None>(new(id!, null, null, null, true), Via.Token)).Error!.Code);
+        Assert.Equal("person_only", (await rig.CallAsync<AnswerInstallByPerson, InstallAnswer, None>(new(id!, null, null, null, true), Via.Token)).Error!.Code);
         Assert.Null(rig.Desk.Answer(id!, new InstallAnswer(id!, null, null, null, true)));
         var done = await rig.DoneAsync(id!);
         Assert.Null(done.AnswerHref);
@@ -906,7 +906,7 @@ public class InstallTests(SharedServer server)
         var asked = await rig.QuestionAsync(id);
         Assert.Equal("address", asked.Question!.Key);
         Assert.Equal(App + ".home.example.com", asked.Question.Host);
-        Assert.Equal("person_only", (await rig.CallAsync<AnswerInstall, InstallAnswer, None>(new(id, null, "home", false, false), Via.Token)).Error!.Code);
+        Assert.Equal("person_only", (await rig.CallAsync<AnswerInstallByPerson, InstallAnswer, None>(new(id, null, "home", false, false), Via.Token)).Error!.Code);
         Assert.Null(rig.Desk.Answer(id, new InstallAnswer(id, null, "home", false, false)));
         var view = await rig.DoneAsync(id);
         Assert.Equal("ok", view.Outcome);
