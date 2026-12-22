@@ -186,7 +186,7 @@ public sealed class PutBackRealDockerTests : IAsyncLifetime
                   - { type: volume, source: data, target: /run/db-secret, volume: { subpath: db-secret } }
               app:
                 image: {{VolumeCopies.ImageRef}}
-                labels: { {{Mine}}: "1" }
+                labels: { {{Mine}}: "1", {{VolumeRules.SkipLabel}}: /data/cache }
                 command: ["sleep", "900"]
                 user: "1000:1000"
                 volumes:
@@ -218,6 +218,7 @@ public sealed class PutBackRealDockerTests : IAsyncLifetime
     {
         var volume = await VolumeAsync("data");
         await ShellAsync(volume, Fill);
+        await ShellAsync(volume, "mkdir -p /vol/app/cache/deep && echo made > /vol/app/cache/one && echo made > /vol/app/cache/deep/two && echo made > /vol/app/cache/.three && chown -R 1000:1000 /vol/app/cache && chmod 700 /vol/app/cache");
         _compose = WriteCompose(volume);
         await ComposeAsync("up", "-d", "--quiet-pull");
         await SqlAsync("create table notes(body text); insert into notes values ('at the backup')");
@@ -227,9 +228,14 @@ public sealed class PutBackRealDockerTests : IAsyncLifetime
         Assert.True(shown.Ok, shown.Code);
         var plan = await Get<PointDesk>().PlanAsync(Project, null, [.. shown.Value!.Where(c => c.Stack == Project)], Ct);
         Assert.Equal(["postgres"], plan.Keep(volume));
+        Assert.Equal(["app/cache", "postgres"], plan.Left(volume).Order(StringComparer.Ordinal));      // the label of the app's service, found on the real engine
         Assert.Contains(volume, plan.Volumes);
-        var archive = await ArchiveAsync(volume, "round.tar.gz", plan.Keep(volume));
-        var before = await ListingAsync(volume, prune: "postgres");
+        var archive = await ArchiveAsync(volume, "round.tar.gz", plan.Left(volume));
+        var full = await ListingAsync(volume, prune: "postgres");
+        Assert.Contains("./app/cache/deep/two|", full);
+        // what comes back: everything, and the folder that can be made again empty, with its owner and mode
+        var before = string.Join('\n', full.Split('\n').Where(l => !l.StartsWith("./app/cache/", StringComparison.Ordinal)));
+        Assert.Contains("./app/cache|directory|1000:1000|700|-", before);
         Assert.Contains("./app/postgres/keep.txt|", before);
         async Task<string> FolderAsync() => (await ListingAsync(volume, "./postgres")).Split('\n')[0];       // the database's folder itself: its owner and mode
         var folder = await FolderAsync();

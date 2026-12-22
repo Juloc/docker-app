@@ -1306,6 +1306,92 @@ public class BackupTests
         Assert.Equal("1", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_gap'"));
     }
 
+    // ---- decision 210: import roots, the key beside, folders that can be made again
+
+    [Fact]
+    public async Task The_import_roots_are_in_the_set_encrypted_opened_by_backup_open_and_a_bind_of_them_is_not_named_as_left_out()
+    {
+        var root = Directory.CreateTempSubdirectory("keptstacks").FullName;
+        Directory.CreateDirectory(Path.Combine(root, "shop"));
+        File.WriteAllText(Path.Combine(root, "shop", ".env"), "TOKEN=" + Secret);
+        // the folder the demo's web container binds (/srv/config on the host) is the app's import root here
+        await using var rig = await StartAsync(config: c => c["DOCKER_IMPORT_ROOTS"] = "/srv/config=" + root);
+        Assert.True((await rig.Desk.RunAsync("daily")).Ok);
+        var manifest = BackupRules.ReadManifest(await DecryptAsync(rig, rig.Newest(), "manifest.enc"))!;
+        var file = Assert.Single(manifest.Files, f => f.Kind == BackupRules.Folders);
+        Assert.Equal("/srv/config", file.Part);
+        Assert.DoesNotContain(manifest.Skipped ?? [], l => l.Item == "demo-web-1:/config");       // the bind of that folder is not left out: it is in the set
+        Assert.DoesNotContain(Secret, System.Text.Encoding.Latin1.GetString(await File.ReadAllBytesAsync(Path.Combine(rig.SetDir(rig.Newest()), file.File))));
+        var plain = await DecryptAsync(rig, rig.Newest(), file.File);
+        using (var tar = new System.Formats.Tar.TarReader(new System.IO.Compression.GZipStream(new MemoryStream(plain), System.IO.Compression.CompressionMode.Decompress)))
+        {
+            var names = new List<string>();
+            while (tar.GetNextEntry() is { } e) names.Add(e.Name);
+            Assert.Contains("shop/.env", names);
+        }
+        await rig.LeaveLocalCopyAsync();
+        var test = (await rig.Get<BackupTestDesk>().RunAsync(default))!;
+        Assert.True(test.State == "ok", test.Detail);
+        Directory.Delete(root, true);
+    }
+
+    [Fact]
+    public async Task The_key_beside_the_NAS_is_written_by_the_run_and_removed_after_the_person_switched_back()
+    {
+        await using var rig = await StartAsync();
+        var nas = (await rig.Get<BackupStore>().NasTargetAsync(default))!;
+        var admin = await rig.Kit.AddPersonAsync("admin", "admin");
+        await rig.Kit.Client.SendAsync(rig.Kit.Post("/backup/targets/" + nas.Id.ToString("N") + "/key", admin.Token, ("mode", "beside")), TestContext.Current.CancellationToken);
+        await rig.Get<KeyDesk>().Idle;
+        Assert.Equal("beside", await rig.ScalarAsync("select key_mode from backup_targets where source = 'nas'"));
+        Assert.True((await rig.Desk.RunAsync("manual")).Ok);
+        var folder = Path.Combine(rig.Target, "key");
+        var file = Assert.Single(Directory.GetFiles(folder));
+        Assert.Equal("True", await rig.ScalarAsync("select key_there from backup_targets where source = 'nas'"));
+        Assert.Equal((await rig.Get<BackupKeys>().BackupKeyAsync(default))!, KeyBeside.Read(await File.ReadAllBytesAsync(file)));
+
+        // the set opens with the file alone
+        var set = Directory.GetDirectories(rig.Target).Select(Path.GetFileName).Single(n => BackupRules.ParseSet(n!) is not null)!;
+        var output = Directory.CreateTempSubdirectory("opened").FullName;
+        Assert.Equal(0, await BackupOpen.RunAsync(rig.SetDir(set), output, TextReader.Null, TextWriter.Null, TextWriter.Null, TestContext.Current.CancellationToken, folder));
+        Assert.Contains(Directory.GetFiles(output), f => f.EndsWith(".dump", StringComparison.Ordinal));
+        Directory.Delete(output, true);
+
+        await rig.Kit.Client.SendAsync(rig.Kit.Post("/backup/targets/" + nas.Id.ToString("N") + "/key", admin.Token, ("mode", "recovery")), TestContext.Current.CancellationToken);
+        await rig.Get<KeyDesk>().Idle;
+        Assert.False(Directory.Exists(folder));
+        Assert.Equal("False", await rig.ScalarAsync("select key_there from backup_targets where source = 'nas'"));
+    }
+
+    [Fact]
+    public async Task A_folder_a_label_names_is_left_out_of_the_set_named_as_such_and_tells_no_notice()
+    {
+        await using var rig = await StartAsync();
+        rig.Engine.SetLabel("demo-web-1", VolumeRules.SkipLabel, "/data/cache");
+        rig.Engine.MountsOf["demo-web-1"] = [("demo_data", "/data", null, false)];
+        Assert.True((await rig.Desk.RunAsync("daily")).Ok);
+        var manifest = BackupRules.ReadManifest(await DecryptAsync(rig, rig.Newest(), "manifest.enc"))!;
+        var volume = Assert.Single(manifest.Files, f => f.Part == "demo_data");
+        Assert.Equal(["cache"], volume.Skip);
+        Assert.Null(volume.Without);
+        Assert.Contains(rig.Compose.Calls(), a => a[0] == "run" && a.Contains("--exclude=./cache/*"));
+        Assert.Contains(manifest.Skipped!, s => s == new SkippedItem("demo_data/cache", VolumeRules.MadeAgain));
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'backup_gap'"));
+    }
+
+    [Fact]
+    public async Task The_emergency_sheet_has_empty_lines_and_prints_no_secret()
+    {
+        await using var rig = await StartAsync();
+        var admin = await rig.Kit.AddPersonAsync("admin", "admin");
+        await rig.Get<BackupKeys>().MakeRecoveryAsync(default);
+        var key = (await rig.Get<BackupKeys>().PendingRecoveryAsync(default))!;
+        var page = await (await rig.Kit.Client.SendAsync(rig.Kit.Get("/backup/emergency-sheet", admin.Token), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("Notfall-Blatt", page);
+        Assert.Contains("____ - ____", page);
+        Assert.DoesNotContain(key.Split(['-', ' '], StringSplitOptions.RemoveEmptyEntries)[0] + "-", page);
+    }
+
     // ---- the NAS as a target (decision 188, addendum 3)
 
     /// <summary>The rig of every test has the NAS (its set folder is <c>Target</c>) as its one remote target and the machine's own folder row, which takes no set. This one has a second remote target too (an own SFTP row whose set folder is <c>Second</c>), for what must go on when one fails.</summary>

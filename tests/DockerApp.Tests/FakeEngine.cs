@@ -214,6 +214,9 @@ internal sealed class FakeEngine : IAsyncDisposable
         return name;
     }
 
+    /// <summary>Gives a container one more label (a test names folders that can be made again).</summary>
+    public void SetLabel(string container, string key, string value) => _boxes.Values.First(b => b.Name == container).Labels[key] = value;
+
     /// <summary>A running container that belongs to no Compose project (made by hand), with the volume mounts a test gives it through <see cref="MountsOf"/>.</summary>
     public string AddPlain(string name, string image)
     {
