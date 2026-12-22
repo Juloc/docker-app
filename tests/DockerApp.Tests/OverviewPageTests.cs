@@ -187,7 +187,7 @@ public partial class OverviewPageTests
         Assert.Equal(HttpStatusCode.OK, oneResponse.StatusCode);
         Assert.Contains("<b-log", one);
         var (several, _) = await GetAsync(kit, "/logs?c=demo-web-1&c=demo-db-1", owner.Token);
-        Assert.Contains("dk-logs-pick", several);                                                  // the same page, the choice made
+        Assert.Contains("cchips", several);                                                         // the same page, the choice made
     }
 
     [Fact]

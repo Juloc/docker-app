@@ -10,14 +10,14 @@ public static class LogBodies
     {
         if (logs.Error is { } error) return new Notice("warn", new T(Display.ErrorKey(error)));
         // the base's LiveLog (decision 447): the first lines in the base's LogLine (level, text, the clock of the line as Docker wrote it)
-        return new El(Tag.Section, new ZonedLog(logs, logs.Live ? LiveNames.LogsStream(name, trusted) : null, LogDoors.DownloadHref(name))).Class("panel").Class("table-panel");
+        return new ZonedLog(logs, logs.Live ? LiveNames.LogsStream(name, trusted) : null, LogDoors.DownloadHref(name));
     }
 
     /// <summary>The merged lines of several containers (decision 90): the base's log box without a stream (the lines carry their container's name) and without a download.</summary>
     public static IComponent Merged(LogsView logs)
     {
         if (logs.Error is { } error) return new Notice("warn", new T(Display.ErrorKey(error)));
-        return new El(Tag.Section, new ZonedLog(logs, null, null)).Class("panel").Class("table-panel");
+        return new ZonedLog(logs, null, null);
     }
 }
 
@@ -75,18 +75,10 @@ public sealed class LogsPage(ReadContainers list, ReadLogs readLogs, ReadMergedL
 
     private IComponent Chooser()
     {
-        var on = _chosen.Select(l => l.Row.Name).ToHashSet(StringComparer.Ordinal);
-        var boxes = _view.Lines.Select(l =>
-        {
-            var box = new El(Tag.Input).Set(Attr.Type, "checkbox").Set(Attr.NameOf, "c").Set(Attr.Value, l.Row.Name);
-            if (on.Contains(l.Row.Name)) box.Flag(Attr.Checked);
-            return (IComponent)new El(Tag.Label, box, new El(Tag.Span, new Text(l.Row.Name))).Class("check").Class("dk-logs-check");
-        });
-        var go = new El(Tag.Button, new T("logs.show")).Class("btn").Class("sm").Class("primary").Set(Attr.Type, "submit");
-        return new El(Tag.Form,
-            new El(Tag.Div, new El(Tag.Span, new T("logs.choose")).Class("sr-only"), new El(Tag.Div, [.. boxes]).Class("dk-logs-checks")).Class("dk-logs-set"),
-            new El(Tag.Div, new Muted(new Say("logs.pick_hint", ("n", LogMerge.MaxContainers.ToString(System.Globalization.CultureInfo.InvariantCulture)))), go).Class("dk-logs-go"))
-            .Set(Attr.Method, "get").Set(Attr.Action, "/logs").Class("dk-logs-pick");
+        var names = _view.Lines.Select(l => l.Row.Name).ToList();
+        var chips = new CheckChips("c", "logs.choose", [.. names.Select(n => new CheckChip(n, n))], [.. _chosen.Select(l => l.Row.Name)]);
+        var go = new El(Tag.Div, new Muted(new Say("logs.pick_hint", ("n", LogMerge.MaxContainers.ToString(System.Globalization.CultureInfo.InvariantCulture)))), new Button("logs.show", ButtonKind.Primary)).Class("cluster");
+        return new El(Tag.Form, chips, go).Set(Attr.Method, "get").Set(Attr.Action, "/logs").Class("stack").Class("s");
     }
 
     public override void Define(PageBody page)
@@ -103,7 +95,7 @@ public sealed class LogsPage(ReadContainers list, ReadLogs readLogs, ReadMergedL
             // the terminal beside the log (owner's decision): where the stacks list offers it (the one rule, MUI-3)
             if (heads.Of(one.Stack, null, null) is { } stack && stack.Kids?.FirstOrDefault(k => k.Row.Name == name) is { } kid && StackRules.KidActions(stack, kid, _canWrite).Any(a => a.Act == RowAct.Terminal)) links.Add(new LinkButton("/containers/" + name + "/terminal", "container.tab_terminal", ButtonKind.Quiet) { IconName = "monitor" });
         }
-        page.Add(new El(Tag.Div, Chooser(), new El(Tag.Div, [.. links]).Class("dk-logs-links")).Class("dk-logs-head"));
+        page.Add(new El(Tag.Div, Chooser(), new El(Tag.Div, [.. links]).Class("cluster")).Class("stack").Class("s"));
         if (_chosen.Count == 1) { page.Add(LogBodies.Box(_chosen[0].Row.Name, _logs, _canWrite)); return; }
         page.Add(new Muted("logs.merged_note"));
         page.Add(LogBodies.Merged(_logs));
