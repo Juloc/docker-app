@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Base.Data;
 using Base.Web.Settings;
+using DockerApp.Backup;
 using DockerApp.Databases;
 using DockerApp.Docker;
 using DockerApp.Machine;
@@ -13,15 +14,20 @@ namespace DockerApp.Copies;
 /// <summary>A database in a container of the stack itself: its service, the container, its engine (<c>postgres</c>, <c>mariadb</c>, <c>mysql</c>) and the volume that holds its data (not copied as a volume: the dump is its copy).</summary>
 public sealed record OwnDb(string Service, string Container, string Engine, string? DataVolume);
 
-/// <summary>What a pre-update point of a stack holds (decision 187): its own databases, its database on the shared server (name and the container of the server), the named volumes that are no database's data, and the room it needs.</summary>
-public sealed record PointPlan(IReadOnlyList<OwnDb> Databases, string? SharedDatabase, string? SharedContainer, IReadOnlyList<string> Volumes, long Estimate)
+/// <summary>What a pre-update point of a stack holds (decision 187): its own databases, its database on the shared server (name and the container of the server), the named volumes that hold more than a database's data, and the room it needs.
+/// <see cref="Without"/> are the database folders a volume's copy leaves out, <see cref="LeftOut"/> what the point does not hold, with the reason (decision 207).</summary>
+public sealed record PointPlan(IReadOnlyList<OwnDb> Databases, string? SharedDatabase, string? SharedContainer, IReadOnlyList<string> Volumes, long Estimate,
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Without = null, IReadOnlyList<SkippedItem>? LeftOut = null)
 {
+    /// <summary>The folders of this volume that are a database's own: not copied, and never removed or written when the volume is put back.</summary>
+    public IReadOnlyList<string> Keep(string volume) => Without?.GetValueOrDefault(volume) ?? [];
+
     public bool Any => Databases.Count > 0 || SharedDatabase is not null || Volumes.Count > 0;
 }
 
 /// <summary>
 /// The backup before every update and the way back with the data (decision 187). A point is made as a step of the job: a dump of each database made INSIDE its container (<c>pg_dump -Fc</c>, <c>mariadb-dump --single-transaction</c>, by <c>docker exec</c>,
-/// streamed to a 0600 file in the backup folder; the shared server's one by <c>pg_dump</c> of only that database) and the existing copy of each named volume that is no database's data (decision 69). The way back stops nothing itself: the caller has stopped the new version;
+/// streamed to a 0600 file in the backup folder; the shared server's one by <c>pg_dump</c> of only that database) and the existing copy of each named volume that holds more than a database's data (decision 69), without the database's own folders when it shares the volume (decision 207). The way back stops nothing itself: the caller has stopped the new version;
 /// the volumes are made again from their copies, each database is put back (own: only its service of the OLD version is started and the dump restored; shared: only that app's database is dropped and made again, then restored). Nothing in a command is a
 /// secret or a text of a person: the container's own environment gives a program its user and password, a name passed its pattern.
 /// </summary>
@@ -76,23 +82,28 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
     /// <summary>
     /// What a point of this stack would hold, from the containers that run (the services as they run now). <paramref name="sharedDatabase"/> is the stack's database on the shared server (the stack's row), when it has one.
     /// </summary>
-    public async Task<PointPlan> PlanAsync(string stack, string? sharedDatabase, IReadOnlyList<ContainerFacts> running, CancellationToken ct)
+    public async Task<PointPlan> PlanAsync(string stack, string? sharedDatabase, IReadOnlyList<ContainerFacts> running, CancellationToken ct, VolumeLook? look = null)
     {
+        look ??= await LookAtVolumesAsync(await EveryContainerAsync(running, ct), ct);
         var own = new List<OwnDb>();
         var dataVolumes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var c in running.Where(r => r.Running && r.Service is not null && EngineOf(r.Image) is not null).OrderBy(r => r.Service, StringComparer.Ordinal))
         {
-            string? dataVolume = null;
-            var facts = await docker.RunningFactsAsync(c.FullId, ct);
-            if (facts.Ok)
-                foreach (var m in facts.Value!.Mounts.Where(m => m.Kind == "volume" && m.Source is not null && (m.Target.StartsWith("/var/lib/postgresql", StringComparison.Ordinal) || m.Target.StartsWith("/var/lib/mysql", StringComparison.Ordinal))))
-                {
-                    dataVolumes.Add(m.Source!);
-                    dataVolume ??= m.Source;
-                }
-            own.Add(new OwnDb(c.Service!, c.Name, EngineOf(c.Image)!, dataVolume));
+            var mine = look.DataOf(c.Name).ToList();
+            dataVolumes.UnionWith(mine);
+            own.Add(new OwnDb(c.Service!, c.Name, EngineOf(c.Image)!, mine.FirstOrDefault()));
         }
-        var volumes = running.SelectMany(r => r.VolumeNames ?? []).Where(v => !dataVolumes.Contains(v)).Distinct(StringComparer.Ordinal).OrderBy(v => v, StringComparer.Ordinal).ToList();
+        var volumes = new List<string>();
+        var without = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var leftOut = new List<SkippedItem>();
+        foreach (var volume in running.SelectMany(r => r.VolumeNames ?? []).Distinct(StringComparer.Ordinal).OrderBy(v => v, StringComparer.Ordinal))
+        {
+            var use = look.Use(volume);
+            if (use.Hold is VolumeHold.Whole or VolumeHold.Rest) volumes.Add(volume);
+            if (use.Hold == VolumeHold.Rest) without[volume] = use.Without;
+            if (use.Hold == VolumeHold.LeftOut) leftOut.Add(new SkippedItem(volume, use.Reason!));
+            leftOut.AddRange((use.Inside ?? []).Select(s => new SkippedItem(volume + "/" + s, VolumeRules.InDatabaseFolder)));
+        }
         string? container = null;
         if (sharedDatabase is not null && shared.Source is not null)
         {
@@ -101,9 +112,41 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
         }
         else sharedDatabase = null;
         var sizes = machine.Current.Storage?.Volumes.ToDictionary(v => v.Name, v => Math.Max(0, v.Size)) ?? [];
-        var estimate = volumes.Concat(dataVolumes).Sum(v => sizes.GetValueOrDefault(v));
+        var estimate = volumes.Concat(dataVolumes).Distinct(StringComparer.Ordinal).Sum(v => sizes.GetValueOrDefault(v));
         if (sharedDatabase is not null) estimate += databases.Current.Databases.FirstOrDefault(d => d.Database == sharedDatabase)?.SizeBytes ?? 0;
-        return new PointPlan(own, sharedDatabase, container, volumes, estimate);
+        return new PointPlan(own, sharedDatabase, container, volumes, estimate, without, leftOut);
+    }
+
+    /// <summary>Every container of the machine (those the app does not show too): another container than the stack's may mount its volume.</summary>
+    private async Task<IReadOnlyList<ContainerFacts>> EveryContainerAsync(IReadOnlyList<ContainerFacts> known, CancellationToken ct)
+    {
+        var shown = await docker.ContainersAsync(ct);
+        var hidden = await docker.HiddenContainersAsync(ct);
+        return [.. known.Concat(shown.Ok ? shown.Value! : []).Concat(hidden.Ok ? hidden.Value! : []).DistinctBy(c => c.FullId)];
+    }
+
+    /// <summary>
+    /// What Docker says about who mounts the volumes a running database mounts: the target and, from the mounts as they were asked for, the folder of the volume (the engine's list of mounts does not say it). A container that cannot be described makes
+    /// those of its volumes unreadable (nothing is guessed); one that is gone meanwhile mounts nothing.
+    /// </summary>
+    public async Task<VolumeLook> LookAtVolumesAsync(IReadOnlyList<ContainerFacts> all, CancellationToken ct)
+    {
+        static bool Database(ContainerFacts c) => c.Running && EngineOf(c.Image) is not null;
+        var wanted = all.Where(Database).SelectMany(c => c.VolumeNames ?? []).ToHashSet(StringComparer.Ordinal);
+        var mounts = new List<VolumeMount>();
+        var unreadable = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var c in all.Where(c => c.VolumeNames?.Any(wanted.Contains) == true))
+        {
+            var facts = await docker.RunningFactsAsync(c.FullId, ct);
+            if (!facts.Ok)
+            {
+                if (facts.Code != "not_found") unreadable.UnionWith(c.VolumeNames!.Where(wanted.Contains));
+                continue;
+            }
+            foreach (var m in facts.Value!.Mounts.Where(m => m.Kind == "volume" && m.Source is not null && wanted.Contains(m.Source)))
+                mounts.Add(new VolumeMount(m.Source!, c.Name, m.Target, facts.Value.HostMounts.FirstOrDefault(h => h.Target.TrimEnd('/') == m.Target.TrimEnd('/'))?.Subpath, Database(c)));
+        }
+        return new VolumeLook(mounts, unreadable);
     }
 
     /// <summary>The refusal code of a point that would not fit: no backup folder, or the disk would pass <see cref="MaxPercent"/>. Null when it is fine or there is nothing to back up.</summary>
@@ -201,14 +244,16 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
                 if (size == 0) { note("{\"point\": \"failed\", \"step\": \"dump_empty\", \"service\": \"shared\"}"); Undo(); return (null, "backup_failed"); }
                 files.Add(new PointFile(Guid.NewGuid(), "db_shared", shareddb, "postgres", path, size, sha, null));
             }
+            foreach (var gap in plan.LeftOut ?? []) note("{\"point\": \"left_out\", \"volume\": " + System.Text.Json.JsonSerializer.Serialize(gap.Item) + ", \"reason\": \"" + gap.Reason + "\"}");
             foreach (var volume in plan.Volumes)
             {
                 var copyId = Guid.NewGuid();
-                var backup = await copies.BackupAsync(volume, copyId, ct);
+                var keep = plan.Keep(volume);
+                var backup = await copies.BackupAsync(volume, copyId, ct, keep);
                 if (!backup.Ok) { note("{\"point\": \"failed\", \"step\": \"volume\"}"); Undo(); return (null, backup.Code is "no_backup_dir" ? "no_backup_dir" : "backup_failed"); }
                 made.Add(backup.Path!);
                 newCopies.Add(new NewCopy(copyId, "volume", volume, backup.Path!, backup.Size, backup.Sha256!, now, now.AddDays(days), backup.StackProject, backup.StackVolume));
-                files.Add(new PointFile(Guid.NewGuid(), "volume", volume, null, backup.Path, backup.Size, backup.Sha256, copyId));
+                files.Add(new PointFile(Guid.NewGuid(), "volume", volume, null, backup.Path, backup.Size, backup.Sha256, copyId, keep.Count == 0 ? null : [.. keep]));
             }
             var row = new PointRow(id, job, stack, before, after, now, now.AddDays(days), null);
             await InTxAsync(async tx =>
@@ -273,7 +318,10 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
             }
         }
         foreach (var f in point.Files.Where(f => f.Kind == "volume"))
-            if (await ReplaceVolumeAsync(f.Name, token => copies.RestoreAsync(rows[f.Id], token), note, ct) != "ok") return "volume_failed";
+        {
+            IReadOnlyList<string> keep = f.Keep ?? [];
+            if (await PutVolumeAsync(f.Name, keep, token => copies.RestoreAsync(rows[f.Id], token), token => copies.MergeCopyAsync(rows[f.Id], keep, token), note, ct) != "ok") return "volume_failed";
+        }
         if (point.Files.FirstOrDefault(f => f.Kind == "db_shared") is { } sharedFile && await PutSharedAsync(stack, sharedFile.Name, sharedFile.Path!, note, ct) != "ok") return "db_failed";
         foreach (var f in point.Files.Where(f => f.Kind == "db_own"))
             if (await PutOwnAsync(stack, f.Name, f.Engine ?? "postgres", f.Path!, old, note, ct) != "ok") return "db_failed";
@@ -294,6 +342,20 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
             if (!gone.Ok) { note("{\"data\": \"failed\", \"step\": \"volume_remove\"}"); return "volume_failed"; }
         }
         var code = await restore(ct);
+        if (code != "ok") { note("{\"data\": \"failed\", \"step\": \"volume_restore\"}"); return "volume_failed"; }
+        return "ok";
+    }
+
+    /// <summary>
+    /// Puts one volume's data back (decision 207). Without <paramref name="keep"/> it is <see cref="ReplaceVolumeAsync"/> with <paramref name="create"/>. With it, a database keeps those folders in the volume: a volume that exists is NEVER removed,
+    /// <paramref name="merge"/> puts the archive back beside them; only a volume that does not exist is made new.
+    /// </summary>
+    public async Task<string> PutVolumeAsync(string volume, IReadOnlyList<string> keep, Func<CancellationToken, Task<string>> create, Func<CancellationToken, Task<string>> merge, Action<string> note, CancellationToken ct)
+    {
+        if (keep.Count == 0) return await ReplaceVolumeAsync(volume, create, note, ct);
+        var exists = await docker.VolumeExistsAsync(volume, ct);
+        if (!exists.Ok) { note("{\"data\": \"failed\", \"step\": \"volume\"}"); return "volume_failed"; }
+        var code = await (exists.Value ? merge(ct) : create(ct));
         if (code != "ok") { note("{\"data\": \"failed\", \"step\": \"volume_restore\"}"); return "volume_failed"; }
         return "ok";
     }

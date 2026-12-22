@@ -8,7 +8,7 @@ using Base.Web.Backup;
 namespace DockerApp.Backup;
 
 /// <summary>One file of a set as the manifest tells of it: the file on the target (encrypted), what it is, and the size and the SHA-256 of the PLAIN content.</summary>
-public sealed record ManifestFile(string File, string Kind, string? Stack, string Part, long Size, string Sha256, string? Engine = null, [property: JsonPropertyName("changed_while_read")] bool ChangedWhileRead = false);
+public sealed record ManifestFile(string File, string Kind, string? Stack, string Part, long Size, string Sha256, string? Engine = null, [property: JsonPropertyName("changed_while_read")] bool ChangedWhileRead = false, IReadOnlyList<string>? Without = null);
 
 /// <summary>Something the set does NOT hold, and why (<c>bind_mount</c>, <c>no_dump_engine</c>): never silently left out.</summary>
 public sealed record SkippedItem(string Item, string Reason);

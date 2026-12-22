@@ -62,17 +62,66 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
     /// <summary>The program of the streamed archive of the machine backup (decision 188): a tar of the volume (mounted at <c>/vol</c>, read only) as gzip on standard output. Exit code 1 of tar means "a file changed as we read it" (a volume in use).</summary>
     public static readonly string[] StreamCommand = ["tar", "czf", "-", "-C", "/vol", "."];
 
+    /// <summary>The arguments that leave the content of a database's folders out of an archive (decision 207). The folder itself stays in it, empty, with its owner and mode, so a put-back into a new volume makes it again. The names passed <see cref="VolumeRules.Folder"/>: no pattern characters.</summary>
+    public static string[] Excludes(IReadOnlyList<string>? without) => [.. (without ?? []).Select(f => "--exclude=./" + f + "/*")];
+
+    /// <summary><see cref="StreamCommand"/> without those folders.</summary>
+    public static string[] StreamArgs(IReadOnlyList<string>? without) => ["tar", "czf", "-", "-C", "/vol", .. Excludes(without), "."];
+
+    /// <summary>
+    /// The script that puts an archive back into a volume in which a database keeps folders (decision 207): $0 the archive's name in <c>/backup</c>, $1 its SHA-256, the rest the database's folders. Those folders are neither removed nor written. EVERY check comes before the
+    /// first removal: the fingerprint, the archive read to its end, the database folders reached through real folders only (exit 4), and no database's files (<c>PG_VERSION</c>, <c>ibdata1</c>) anywhere else unless the archive holds them too (exit 5: something
+    /// is not where the plan thinks it is). Then everything beside the database folders goes, and the archive is unpacked without them. A database folder that is not there is made empty from the archive (BusyBox: the pattern <c>folder/?*</c>, because <c>folder/*</c> would leave the folder itself out too).
+    /// </summary>
+    public const string MergeScript = """
+        # put back beside a database's folders
+        set -eu
+        vol=/vol; in=/backup
+        file="$in/$0"; sum=$1; shift
+        echo "$sum  $file" | sha256sum -c - > /dev/null
+        tar tzf "$file" > /dev/null
+        cd "$vol"
+        keeps="|"
+        for k in "$@"; do
+          p=""; old=$IFS; IFS=/
+          for s in $k; do p="${p:+$p/}$s"; if [ -L "$p" ] || { [ -e "$p" ] && [ ! -d "$p" ]; }; then exit 4; fi; done
+          IFS=$old
+          keeps="$keeps$k|"
+        done
+        strange=$(find . \( -name PG_VERSION -o -name ibdata1 \) -print | while IFS= read -r x; do
+          hit=""; for k in "$@"; do case "${x#./}" in "$k"/*) hit=1 ;; esac; done
+          [ -n "$hit" ] || tar tzf "$file" | grep -qxF -- "$x" || echo "$x"
+        done)
+        [ -z "$strange" ] || exit 5
+        clean() {
+          for e in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+            [ -e "$e" ] || [ -L "$e" ] || continue
+            r=${e#./}
+            case "$keeps" in
+              *"|$r|"*) ;;
+              *"|$r/"*) clean "$e" ;;
+              *) rm -rf -- "$e" ;;
+            esac
+          done
+        }
+        clean .
+        skip=""
+        for k in "$@"; do if [ -d "$k" ]; then skip="$skip --exclude=./$k"; else skip="$skip --exclude=./$k/?*"; fi; done
+        set -f
+        tar xzf "$file" -C "$vol" --numeric-owner $skip
+        """;
+
     /// <summary>
     /// Streams the archive of a volume to <paramref name="consume"/> and writes NO file: the same helper image as <see cref="BackupAsync"/>, run by the docker program the app already uses (<see cref="ComposeCli.RunHelperToStreamAsync"/>), with the volume as its only mount (read only), no network,
     /// no log driver and no folder of the backup. The answer's exit code is tar's: 0 is good, 1 is "changed while read" (the caller keeps the piece and marks it), anything else is a failure.
     /// </summary>
-    public Task<ComposeResult> StreamAsync(ComposeCli compose, string volume, Func<Stream, CancellationToken, Task> consume, CancellationToken ct) =>
-        compose.RunHelperToStreamAsync(HelperName(), ImageRef, volume, StreamCommand, consume, ComposeCli.ExecLimit, ct);
+    public Task<ComposeResult> StreamAsync(ComposeCli compose, string volume, Func<Stream, CancellationToken, Task> consume, CancellationToken ct, IReadOnlyList<string>? without = null) =>
+        compose.RunHelperToStreamAsync(HelperName(), ImageRef, volume, StreamArgs(without), consume, ComposeCli.ExecLimit, ct);
 
     private static string Code(EngineReply<int> reply) => reply.Ok ? (reply.Value == 0 ? "ok" : "failed") : reply.Code;
 
     /// <summary>Makes the copy of a volume as <c>vol-name-date-id.tar.gz</c> with its <c>.sha256</c>. The file is checked (it exists, it has a size, its fingerprint file holds a fingerprint); a failed copy leaves no file behind.</summary>
-    public async Task<BackupResult> BackupAsync(string volume, Guid id, CancellationToken ct)
+    public async Task<BackupResult> BackupAsync(string volume, Guid id, CancellationToken ct, IReadOnlyList<string>? without = null)
     {
         if (Dir is not { } dir) return new BackupResult("no_backup_dir");
         if (await HostDirAsync(ct) is not { } host) return new BackupResult("no_backup_dir");
@@ -81,8 +130,8 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
         var project = facts.Ok ? facts.Value!.Stack : null;
         var key = project is null || !facts.Ok ? null : facts.Value!.Key;
         var path = dir + "/" + file;
-        var script = "set -e; umask 077; tar czf \"/backup/$0\" -C /vol .; cd /backup; sha256sum \"$0\" > \"$0.sha256\"";
-        HelperSpec spec = new(ImageRef, ["sh", "-c", script, file],
+        var script = "set -e; umask 077; tar czf \"/backup/$0\" -C /vol \"$@\" .; cd /backup; sha256sum \"$0\" > \"$0.sha256\"";
+        HelperSpec spec = new(ImageRef, ["sh", "-c", script, file, .. Excludes(without)],
             [new HelperMount("volume", volume, "/vol", true), new HelperMount("bind", host, "/backup", false)]);
         var run = await docker.RunHelperAsync(HelperName(), ImageName, ImageTag, spec, ct);
         var code = Code(run);
@@ -108,13 +157,43 @@ public sealed partial class VolumeCopies(DockerAccess docker, IConfiguration con
     public async Task<string> RestoreAsync(CopyRow copy, CancellationToken ct)
     {
         if (Dir is not { } dir || await HostDirAsync(ct) is not { } host) return "no_backup_dir";
-        var file = System.IO.Path.GetFileName(copy.Path);
-        if (!CopyRules.IsCopyFile(file) || System.IO.Path.GetDirectoryName(copy.Path) != dir || !File.Exists(copy.Path) || !File.Exists(copy.Path + ".sha256")) return "restore_failed";
-        if (copy.Sha256 is not { Length: 64 } expected) return "restore_failed";                // the fingerprint of the row decides, never the side file alone (STORAGE-4)
+        if (CopyFile(copy, dir) is not { } file) return "restore_failed";
+        var expected = copy.Sha256!;
         var labels = new Dictionary<string, string>();
         if (copy.StackProject is not null) labels["com.docker.compose.project"] = copy.StackProject;
         if (copy.StackProject is not null && copy.StackVolume is not null) labels["com.docker.compose.volume"] = copy.StackVolume;
         return await UnpackAsync(copy.Target, labels, host, file, expected, ct);
+    }
+
+    /// <summary>The name of a copy's file when the copy can be used: a file of ours in the backup folder, with its side file and the fingerprint of the row (the row decides, never the side file alone, STORAGE-4); else null.</summary>
+    private static string? CopyFile(CopyRow copy, string dir)
+    {
+        var file = System.IO.Path.GetFileName(copy.Path);
+        return CopyRules.IsCopyFile(file) && System.IO.Path.GetDirectoryName(copy.Path) == dir && File.Exists(copy.Path) && File.Exists(copy.Path + ".sha256") && copy.Sha256 is { Length: 64 } ? file : null;
+    }
+
+    /// <summary>Puts a copy back into its volume beside the database folders <paramref name="keep"/> (<see cref="MergeScript"/>); the volume stays whatever happens.</summary>
+    public async Task<string> MergeCopyAsync(CopyRow copy, IReadOnlyList<string> keep, CancellationToken ct)
+    {
+        if (Dir is not { } dir || await HostDirAsync(ct) is not { } host) return "no_backup_dir";
+        return CopyFile(copy, dir) is { } file ? await MergeAsync(copy.Target, keep, host, file, copy.Sha256!, ct) : "restore_failed";
+    }
+
+    /// <summary>The same for the plain archive of a machine backup (as <see cref="RestoreArchiveAsync"/> takes it).</summary>
+    public async Task<string> MergeArchiveAsync(string volume, IReadOnlyList<string> keep, string folder, string file, string sha256, CancellationToken ct)
+    {
+        if (sha256.Length != 64 || file.Length == 0 || file.Contains('/') || await HostPathAsync(folder, ct) is not { } host) return "restore_failed";
+        if (!File.Exists(System.IO.Path.Combine(folder, file))) return "restore_failed";
+        return await MergeAsync(volume, keep, host, file, sha256, ct);
+    }
+
+    private async Task<string> MergeAsync(string volume, IReadOnlyList<string> keep, string host, string file, string expected, CancellationToken ct)
+    {
+        if (keep.Count == 0 || keep.Any(k => VolumeRules.Folder(k) != k)) return "restore_failed";          // a name that is not a plain folder is never guessed at
+        HelperSpec spec = new(ImageRef, ["sh", "-c", MergeScript, file, expected, .. keep],
+            [new HelperMount("volume", volume, "/vol", false), new HelperMount("bind", host, "/backup", true)]);
+        var code = Code(await docker.RunHelperAsync(HelperName(), ImageName, ImageTag, spec, ct));
+        return code == "failed" ? "restore_failed" : code;
     }
 
     /// <summary>
