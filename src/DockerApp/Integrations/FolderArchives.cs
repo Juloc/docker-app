@@ -67,7 +67,7 @@ public sealed partial class ImportFiles
                 UnixFileMode mode;
                 try
                 {
-                    mode = File.GetUnixFileMode(f.Full);
+                    mode = ModeOf(f.Full);
                     // only what has a size is opened: a pipe or a socket has none, and opening one could wait for ever
                     if (f.Length == 0) content = [];
                     else
@@ -89,7 +89,7 @@ public sealed partial class ImportFiles
                     var parent = string.Join('/', parts[..i]) + "/";
                     if (!folders.Add(parent)) continue;
                     var at = new GnuTarEntry(TarEntryType.Directory, parent);
-                    try { at.Mode = File.GetUnixFileMode(Path.Combine(real, parent)); }
+                    try { at.Mode = ModeOf(Path.Combine(real, parent)); }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                     tar.WriteEntry(at);
                 }
@@ -104,6 +104,8 @@ public sealed partial class ImportFiles
         if (links) left.Add(new SkippedItem(root.Host, Links));
         return new FolderArchive(packed.ToArray(), count, left);
     }
+
+    private static UnixFileMode ModeOf(string path) => OperatingSystem.IsWindows() ? UnixFileMode.UserRead | UnixFileMode.UserWrite : File.GetUnixFileMode(path);
 
     /// <summary>Whether a path of the host lies in an import root whose archive is in the set.</summary>
     public static bool Covers(IReadOnlyList<ImportRoot> roots, string? hostPath) =>
