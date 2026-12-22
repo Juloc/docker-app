@@ -184,7 +184,7 @@ public class StackReachTests
         Assert.Equal("file_unreachable", update.Error!.Code);
         Assert.Empty(rig.Compose.Calls());
 
-        var pulled = await rig.RunAsync<PullStack, StackCallInput, StackDone>(new("faraway"), Via.Browser);
+        var pulled = await rig.RunAsync<PullStackByPerson, StackCallInput, StackDone>(new("faraway"), Via.Browser);
         Assert.Equal(("pull", "engine_only", 1), (pulled.Value!.Verb, pulled.Value.Reach, pulled.Value.Count));
         Assert.Contains(rig.Engine.Writes(), w => w.Contains("/images/create"));
         Assert.Empty(rig.Compose.Calls());
@@ -203,7 +203,7 @@ public class StackReachTests
         Assert.Equal("self_update_by_core_program", (await rig.RunAsync<UpdateStackByPerson, StackCallInput, DeployStarted>(new("docker-app", Confirmed: true), Via.Browser)).Error!.Code);
         Assert.Equal("protected", (await rig.RunAsync<DownStackByPerson, StackCallInput, StackDone>(new("caddy", Confirmed: true), Via.Token)).Error!.Code);      // a yes of a tool is none
         Assert.Equal("protected", (await rig.RunAsync<UpdateStack, UpdateInput, DeployStarted>(new("caddy"), Via.Token)).Error!.Code);
-        Assert.Equal(ErrorKind.NotFound, (await rig.RunAsync<PullStack, StackCallInput, StackDone>(new("nothing-here"), Via.Browser)).Error!.Kind);
+        Assert.Equal(ErrorKind.NotFound, (await rig.RunAsync<PullStackByPerson, StackCallInput, StackDone>(new("nothing-here"), Via.Browser)).Error!.Kind);
         Assert.True(rig.Engine.HasContainer("caddy-caddy-1") && rig.Engine.HasContainer("docker-app-app-1"));
         Assert.Empty(rig.Engine.Writes());
         var core = await rig.RunAsync<DownStackByPerson, StackCallInput, StackDone>(new("caddy"), Via.Browser);                               // a person's click goes

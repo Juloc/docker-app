@@ -117,3 +117,13 @@
 /schedules/00000000-0000-7000-8000-0000000000a1/edit
 /schedules/00000000-0000-7000-8000-0000000000a1/confirm/run
 /schedules/00000000-0000-7000-8000-0000000000a1/confirm/delete
+# put back from a machine backup (decision 203): the content of a set, the choice, the question (one app, the whole machine), a restore running and done, the way back's question and the question before the NAS target goes
+/backup/sets/set-20261222-030000-daily
+/backup/sets/set-20261221-030000-daily
+/backup/restore/set-20261222-030000-daily
+/backup/restore/set-20261222-030000-daily/confirm?stack=wiki
+/backup/restore/set-20261222-030000-daily/confirm?stack=all
+/backup/restores/9001
+/backup/restores/9002
+/backup/restores/9002/back
+/backup/nas/remove

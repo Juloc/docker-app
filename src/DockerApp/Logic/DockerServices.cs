@@ -55,6 +55,7 @@ public static class DockerServices
         services.AddSingleton<CopyStore>();
         services.AddSingleton<VolumeCopies>();
         services.AddSingleton<PointStore>();
+        services.AddSingleton<ChangeStore>();
         services.AddSingleton<PointDesk>();
         services.AddSingleton<StorageDesk>();
         // decision 188: the backup of the whole machine (keys, store of runs, the run, the test restore, the clock)
@@ -65,8 +66,10 @@ public static class DockerServices
         services.AddSingleton<NasTargets>();
         services.AddSingleton<BackupStore>();
         services.AddSingleton<BackupTemp>();
+        services.AddSingleton<MachineJobLock>();
         services.AddSingleton<BackupDesk>();
         services.AddSingleton<BackupTestDesk>();
+        services.AddSingleton<RestoreDesk>();
         services.AddSingleton<BackupClock>();
         services.AddHostedService<BackupWatcher>();
         services.AddSingleton<CleanupDesk>();

@@ -401,7 +401,7 @@ public class InstallTests(SharedServer server)
         rig.Compose.Config(Rendered(name, "registry.example.com/other:1"), name);
         rig.Compose.Creates("up", 1, name, "web", "registry.example.com/other:1");
         var input = new ForeignInput(name, "services:\n  web:\n    image: registry.example.com/other:1\n", "A=1\n", false);
-        var started = await rig.CallAsync<StartForeign, ForeignInput, InstallStarted>(input);
+        var started = await rig.CallAsync<StartForeignByPerson, ForeignInput, InstallStarted>(input);
         Assert.True(started.Ok, started.Error?.Code);
         var view = await rig.DoneAsync(started.Value!.Id);
         Assert.Equal("ok", view.Outcome);
@@ -411,7 +411,7 @@ public class InstallTests(SharedServer server)
         Assert.Equal("0", (await server.SuperScalarAsync<long>("select count(*) from pg_database where datname like 'app\\_other%'")).ToString());
 
         rig.Compose.Config("{\"name\":\"bad-one\",\"services\":{\"web\":{\"image\":\"x:1\",\"privileged\":true}}}", "bad-one");
-        var bad = await rig.CallAsync<StartForeign, ForeignInput, InstallStarted>(new("bad-one", "services:\n  web:\n    image: x:1\n    privileged: true\n", "", false));
+        var bad = await rig.CallAsync<StartForeignByPerson, ForeignInput, InstallStarted>(new("bad-one", "services:\n  web:\n    image: x:1\n    privileged: true\n", "", false));
         var ended = await rig.DoneAsync(bad.Value!.Id);
         Assert.Equal("unsafe_compose", ended.Outcome);
         Assert.Equal("0", await rig.ScalarAsync("select count(*) from stacks where name = 'bad-one'"));
@@ -729,7 +729,7 @@ public class InstallTests(SharedServer server)
         Assert.Equal("exceptions", asked.Question!.Key);
         Assert.Equal("port 8080", asked.Question.Exceptions.Single().Short);
         // only a person's answer in the browser goes on
-        Assert.Equal("person_only", (await rig.CallAsync<AnswerInstall, InstallAnswer, None>(new(id!, null, null, null, true), Via.Token)).Error!.Code);
+        Assert.Equal("person_only", (await rig.CallAsync<AnswerInstallByPerson, InstallAnswer, None>(new(id!, null, null, null, true), Via.Token)).Error!.Code);
         Assert.Null(rig.Desk.Answer(id!, new InstallAnswer(id!, null, null, null, true)));
         var done = await rig.DoneAsync(id!);
         Assert.Null(done.AnswerHref);
@@ -906,7 +906,7 @@ public class InstallTests(SharedServer server)
         var asked = await rig.QuestionAsync(id);
         Assert.Equal("address", asked.Question!.Key);
         Assert.Equal(App + ".home.example.com", asked.Question.Host);
-        Assert.Equal("person_only", (await rig.CallAsync<AnswerInstall, InstallAnswer, None>(new(id, null, "home", false, false), Via.Token)).Error!.Code);
+        Assert.Equal("person_only", (await rig.CallAsync<AnswerInstallByPerson, InstallAnswer, None>(new(id, null, "home", false, false), Via.Token)).Error!.Code);
         Assert.Null(rig.Desk.Answer(id, new InstallAnswer(id, null, "home", false, false)));
         var view = await rig.DoneAsync(id);
         Assert.Equal("ok", view.Outcome);

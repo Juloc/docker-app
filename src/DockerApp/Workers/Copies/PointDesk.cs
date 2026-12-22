@@ -273,46 +273,63 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
             }
         }
         foreach (var f in point.Files.Where(f => f.Kind == "volume"))
-        {
-            var exists = await docker.VolumeExistsAsync(f.Name, ct);
-            if (!exists.Ok) { note("{\"data\": \"failed\", \"step\": \"volume\"}"); return "volume_failed"; }
-            if (exists.Value)
-            {
-                var gone = await docker.RemoveVolumeAsync(f.Name, ct);
-                if (!gone.Ok) { note("{\"data\": \"failed\", \"step\": \"volume_remove\"}"); return "volume_failed"; }
-            }
-            var code = await copies.RestoreAsync(rows[f.Id], ct);
-            if (code != "ok") { note("{\"data\": \"failed\", \"step\": \"volume_restore\"}"); return "volume_failed"; }
-        }
-        if (point.Files.FirstOrDefault(f => f.Kind == "db_shared") is { } sharedFile)
-        {
-            if (shared.Source is not { } server || !DbNames.ValidId(stack)) { note("{\"data\": \"failed\", \"step\": \"shared_server\"}"); return "db_failed"; }
-            var all = await docker.ContainersAsync(ct);
-            var container = all.Ok ? SharedContainer(all.Value!, shared.Server()?.Host) : null;
-            if (container is null) { note("{\"data\": \"failed\", \"step\": \"shared_container\"}"); return "db_failed"; }
-            var made = await DatabaseAdmin.RecreateAsync(server, stack, sharedFile.Name, ct, log);
-            if (!made.Ok) { note("{\"data\": \"failed\", \"step\": \"shared_recreate\"}"); return "db_failed"; }
-            var run = await compose.ExecFromFileAsync(container, SharedRestoreCommand(sharedFile.Name, DbNames.Role(stack)), sharedFile.Path!, ComposeCli.ExecLimit, ct, ExecUser("postgres"));
-            if (!run.Ok) { note("{\"data\": \"failed\", \"step\": \"shared_restore\"" + ", \"reason\": " + System.Text.Json.JsonSerializer.Serialize(Reason(run)) + "}"); return "db_failed"; }
-        }
+            if (await ReplaceVolumeAsync(f.Name, token => copies.RestoreAsync(rows[f.Id], token), note, ct) != "ok") return "volume_failed";
+        if (point.Files.FirstOrDefault(f => f.Kind == "db_shared") is { } sharedFile && await PutSharedAsync(stack, sharedFile.Name, sharedFile.Path!, note, ct) != "ok") return "db_failed";
         foreach (var f in point.Files.Where(f => f.Kind == "db_own"))
-        {
-            var engine = f.Engine ?? "postgres";
-            var up = await compose.UpServicesAsync(stack, old.Compose, old.Env, [f.Name], ct);
-            if (!up.Ok) { note("{\"data\": \"failed\", \"step\": \"db_start\"}"); return "db_failed"; }
-            var container = await ContainerOfServiceAsync(stack, f.Name, ct);
-            if (container is null) { note("{\"data\": \"failed\", \"step\": \"db_container\"}"); return "db_failed"; }
-            var ready = false;
-            for (var i = 0; i < ReadyTries && !ready; i++)
-            {
-                ready = (await compose.ExecAsync(container, ReadyCommand(engine), TimeSpan.FromSeconds(30), ct, ExecUser(engine))).Ok;
-                if (!ready) await Task.Delay(timing.Every, time, ct);
-            }
-            if (!ready) { note("{\"data\": \"failed\", \"step\": \"db_ready\"}"); return "db_failed"; }
-            var run = await compose.ExecFromFileAsync(container, RestoreCommand(engine), f.Path!, ComposeCli.ExecLimit, ct, ExecUser(engine));
-            if (!run.Ok) { note("{\"data\": \"failed\", \"step\": \"db_restore\"" + ", \"reason\": " + System.Text.Json.JsonSerializer.Serialize(Reason(run)) + "}"); return "db_failed"; }
-        }
+            if (await PutOwnAsync(stack, f.Name, f.Engine ?? "postgres", f.Path!, old, note, ct) != "ok") return "db_failed";
         note("{\"data\": \"back\", \"from\": \"" + point.Row.CreatedAt.UtcDateTime.ToString("o", System.Globalization.CultureInfo.InvariantCulture) + "\"}");
+        return "ok";
+    }
+
+    /// <summary>
+    /// Replaces a named volume (the pieces of the way back and of the restore from a machine backup, decision 203): a volume that exists is removed, then <paramref name="restore"/> makes it again from the data it holds. <c>ok</c> or <c>volume_failed</c>.
+    /// </summary>
+    public async Task<string> ReplaceVolumeAsync(string volume, Func<CancellationToken, Task<string>> restore, Action<string> note, CancellationToken ct)
+    {
+        var exists = await docker.VolumeExistsAsync(volume, ct);
+        if (!exists.Ok) { note("{\"data\": \"failed\", \"step\": \"volume\"}"); return "volume_failed"; }
+        if (exists.Value)
+        {
+            var gone = await docker.RemoveVolumeAsync(volume, ct);
+            if (!gone.Ok) { note("{\"data\": \"failed\", \"step\": \"volume_remove\"}"); return "volume_failed"; }
+        }
+        var code = await restore(ct);
+        if (code != "ok") { note("{\"data\": \"failed\", \"step\": \"volume_restore\"}"); return "volume_failed"; }
+        return "ok";
+    }
+
+    /// <summary>Puts a stack's database on the shared server back from a dump file: only that database is dropped and made again (owned by the stack's user), then restored. <c>ok</c> or <c>db_failed</c>.</summary>
+    public async Task<string> PutSharedAsync(string stack, string database, string path, Action<string> note, CancellationToken ct)
+    {
+        if (shared.Source is not { } server || !DbNames.ValidId(stack)) { note("{\"data\": \"failed\", \"step\": \"shared_server\"}"); return "db_failed"; }
+        var all = await docker.ContainersAsync(ct);
+        var container = all.Ok ? SharedContainer(all.Value!, shared.Server()?.Host) : null;
+        if (container is null) { note("{\"data\": \"failed\", \"step\": \"shared_container\"}"); return "db_failed"; }
+        var made = await DatabaseAdmin.RecreateAsync(server, stack, database, ct, log);
+        if (!made.Ok) { note("{\"data\": \"failed\", \"step\": \"shared_recreate\"}"); return "db_failed"; }
+        var run = await compose.ExecFromFileAsync(container, SharedRestoreCommand(database, DbNames.Role(stack)), path, ComposeCli.ExecLimit, ct, ExecUser("postgres"));
+        if (!run.Ok) { note("{\"data\": \"failed\", \"step\": \"shared_restore\"" + ", \"reason\": " + System.Text.Json.JsonSerializer.Serialize(Reason(run)) + "}"); return "db_failed"; }
+        return "ok";
+    }
+
+    /// <summary>
+    /// Puts a database in a container of the stack's own back from a dump file: only its service of <paramref name="files"/> (the version that runs afterwards) is started, asked until ready, and the dump restored into a fresh database. <c>ok</c> or <c>db_failed</c>.
+    /// </summary>
+    public async Task<string> PutOwnAsync(string stack, string service, string engine, string path, StackPaths files, Action<string> note, CancellationToken ct)
+    {
+        var up = await compose.UpServicesAsync(stack, files.Compose, files.Env, [service], ct);
+        if (!up.Ok) { note("{\"data\": \"failed\", \"step\": \"db_start\"}"); return "db_failed"; }
+        var container = await ContainerOfServiceAsync(stack, service, ct);
+        if (container is null) { note("{\"data\": \"failed\", \"step\": \"db_container\"}"); return "db_failed"; }
+        var ready = false;
+        for (var i = 0; i < ReadyTries && !ready; i++)
+        {
+            ready = (await compose.ExecAsync(container, ReadyCommand(engine), TimeSpan.FromSeconds(30), ct, ExecUser(engine))).Ok;
+            if (!ready) await Task.Delay(timing.Every, time, ct);
+        }
+        if (!ready) { note("{\"data\": \"failed\", \"step\": \"db_ready\"}"); return "db_failed"; }
+        var run = await compose.ExecFromFileAsync(container, RestoreCommand(engine), path, ComposeCli.ExecLimit, ct, ExecUser(engine));
+        if (!run.Ok) { note("{\"data\": \"failed\", \"step\": \"db_restore\"" + ", \"reason\": " + System.Text.Json.JsonSerializer.Serialize(Reason(run)) + "}"); return "db_failed"; }
         return "ok";
     }
 

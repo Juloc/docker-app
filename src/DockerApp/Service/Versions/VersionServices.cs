@@ -102,7 +102,8 @@ public sealed class ReadStackFile(StackStore stacks, DeployDesk desk, AdoptDesk 
 [Tool(Main = true)]
 public sealed class PreviewStackText(DeployDesk desk, AdoptDesk adopt, StackStore stacks, ExceptionStore exceptions, NpgsqlDataSource db) : Service<StackTextInput, EditPreview>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    // it changes nothing that stays (a scratch copy for the Compose check, then gone): a read; the right stays docker.write because the text can show a file's settings (masked for an AI)
+    public override ServiceInfo Info => new(Op.Read, "docker.write");
     protected override Error? Validate(StackTextInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.BaseVersion);
     protected override async ValueTask<Result<EditPreview>> Run(Call<StackTextInput> c)
     {
@@ -164,12 +165,21 @@ public sealed class SaveStackVersion(DeployDesk desk, AdoptDesk adopt, StackStor
     }
 }
 
-/// <summary>Puts an old version back as a new version and rolls it out. History is never deleted.</summary>
+/// <summary>
+/// Puts an old version back as a new version and rolls it out. History is never deleted. Routine with an undo (decision 205, the owner's rule of 22 Dec): the version that ran before stays stored and <see cref="UndoStackChange"/> puts it back from the id of the answer.
+/// A tool may not ask for the data (<c>withData</c>): what was written since is lost then, so only a person's click does that.
+/// </summary>
 [Tool(Main = true)]
-public sealed class RestoreStackVersion(DeployDesk desk) : Service<RestoreInput, SaveResult>
+public sealed class RestoreStackVersion(DeployDesk desk, StackStore stacks, ChangeStore changes, NpgsqlDataSource db) : Service<RestoreInput, SaveResult>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Undo = typeof(UndoStackChange) };
     protected override Error? Validate(RestoreInput input) => Checks.Stack(input.Stack) ?? Checks.Version(input.Version);
-    protected override async ValueTask<Result<SaveResult>> Run(Call<RestoreInput> c) =>
-        await desk.RestoreAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, c.Caller.Via == Via.Browser, c.Ct, withData: c.In.WithData, noPoint: c.In.SkipBackup && c.Caller.Via == Via.Browser);
+    protected override async ValueTask<Result<SaveResult>> Run(Call<RestoreInput> c)
+    {
+        if (c.In.WithData && c.Caller.Via != Via.Browser) return Error.Invalid("invalid", "withData is not accepted here: putting the data back loses what was written since. A person does it on the stack's page.");
+        var before = await StackChanges.RunningAsync(db, stacks, c.In.Stack, c.Ct);
+        var saved = await desk.RestoreAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, c.Caller.Via == Via.Browser, c.Ct, withData: c.In.WithData, noPoint: c.In.SkipBackup && c.Caller.Via == Via.Browser);
+        if (!saved.Ok || before is null || saved.Value!.Outcome == "nothing_changed" || c.In.WithData) return saved;
+        return saved.Value with { Id = await StackChanges.NoteAsync(db, changes, "version", c.In.Stack, before, saved.Value.Version, null, c.Ct) };
+    }
 }

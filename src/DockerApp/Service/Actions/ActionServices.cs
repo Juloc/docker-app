@@ -48,7 +48,7 @@ public sealed class StartAction(ActionRunner runner) : Service<StartActionInput,
 }
 
 /// <summary>An action as the page of its job shows it. From memory; nothing here asks Docker.</summary>
-[NoTool("it only feeds the page of an action")]
+[Tool]
 public sealed class ReadAction(ActionRunner runner, DockerApp.Deploy.DeployDesk deploy) : Service<ActionId, ActionView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");

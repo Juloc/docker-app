@@ -4,6 +4,8 @@ using DockerApp.Machine;
 using DockerApp.Actions;
 using DockerApp.Stacks;
 using DockerApp.Versions;
+using Base.Data;
+using Npgsql;
 
 namespace DockerApp.Deploy;
 
@@ -53,13 +55,31 @@ public sealed class UpdateStackGuarded(DeployDesk desk) : Service<UpdateInput, D
     protected override async ValueTask<Result<DeployStarted>> Run(Call<UpdateInput> c) => await desk.GuardedAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.In.Version, false, c.Ct);
 }
 
-/// <summary>Puts the version before the one that runs back, under a guard.</summary>
+/// <summary>
+/// Puts the version before the one that runs back, under a guard. Only files and images go back, the data stays as it is, and the version that ran stays stored: Routine with an undo (decision 205, <see cref="UndoStackChange"/>). With the data it is
+/// <see cref="RollbackStackWithData"/>.
+/// </summary>
 [Tool(Main = true)]
-public sealed class RollbackStack(DeployDesk desk) : Service<RollbackInput, DeployStarted>
+public sealed class RollbackStack(DeployDesk desk, StackStore stacks, ChangeStore changes, NpgsqlDataSource db) : Service<StackInput, DeployStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
-    protected override Error? Validate(RollbackInput input) => Checks.Stack(input.Stack);
-    protected override async ValueTask<Result<DeployStarted>> Run(Call<RollbackInput> c) => await desk.RollbackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct, c.In.WithData);
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Undo = typeof(UndoStackChange) };
+    protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<StackInput> c)
+    {
+        var before = await StackChanges.RunningAsync(db, stacks, c.In.Stack, c.Ct);
+        var started = await desk.RollbackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct, false);
+        if (!started.Ok || before is null) return started;
+        return started.Value! with { Id = await StackChanges.NoteAsync(db, changes, "version", c.In.Stack, before, started.Value.Version, null, c.Ct) };
+    }
+}
+
+/// <summary>The way back of <see cref="RollbackStack"/> with the data: the volumes and databases are put back too, from the backup point that was taken before the update this step undoes (decision 187); refused <c>no_point</c> when there is none. What was written since the point is lost: Dangerous, no undo.</summary>
+[Tool(Main = true)]
+public sealed class RollbackStackWithData(DeployDesk desk) : Service<StackInput, DeployStarted>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
+    protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<DeployStarted>> Run(Call<StackInput> c) => await desk.RollbackAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct, true);
 }
 
 /// <summary>
@@ -153,6 +173,15 @@ internal static class ContainerCalls
     }
 }
 
+internal static class StackCalls
+{
+    public static async ValueTask<Result<ActionId>> Run(DeployDesk desk, Call<StackInput> c, string verb)
+    {
+        var (id, error) = await desk.StackActionAsync(Actor.Of(c.Caller), c.Client.Address, verb, c.In.Stack, c.Ct);
+        return id is not null ? new ActionId(id) : error!;
+    }
+}
+
 internal static class Checks
 {
     public static Error? Stack(string? s) => s is { Length: > 0 and <= 63 } && s[0] is >= 'a' and <= 'z' or >= '0' and <= '9' && s.All(ch => ch is >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '-') ? null : Error.Invalid("invalid", "That is not a stack name.");
@@ -163,12 +192,48 @@ internal static class Checks
 // ---- a person's calls on a stack that need no take-over (decision 102)
 
 /// <summary>Fetches the images of a stack again: from the app's file, from its files where they are, or by the engine (decision 102). A person's click; a model has update_stack.</summary>
-[NoTool("a person's click on the stack; a model has update_stack")]
-public sealed class PullStack(DeployDesk desk) : Service<StackCallInput, StackDone>
+[NoTool("a person's click on the stack; a model has pull_stack")]
+public sealed class PullStackByPerson(DeployDesk desk) : Service<StackCallInput, StackDone>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(StackCallInput input) => Checks.Stack(input.Stack);
     protected override async ValueTask<Result<StackDone>> Run(Call<StackCallInput> c) => await desk.PullAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, c.Ct);
+}
+
+/// <summary>Fetches the newest images of a stack without starting them (decision 202). A kept stack from the app's file, one in reach from its files where they are, any other by the engine; counts against the deploy budget; refuses a core stack and the app itself (<c>protected</c>).</summary>
+[Tool]
+public sealed class PullStack(DeployDesk desk) : Service<StackInput, StackDone>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<StackDone>> Run(Call<StackInput> c) => await desk.PullAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct);
+}
+
+/// <summary>Starts every container of a stack (decision 202). Routine: nothing is lost. The answer is the job (read_action shows how it ends). A core stack and the app itself are refused (<c>protected</c>).</summary>
+[Tool]
+public sealed class StartStack(DeployDesk desk) : Service<StackInput, ActionId>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<ActionId>> Run(Call<StackInput> c) => await StackCalls.Run(desk, c, "start");
+}
+
+/// <summary>Stops every container of a stack; they stay, with their data, and start_stack brings them back (decision 202). Routine like stop_container. Refuses a core stack and the app itself (<c>protected</c>).</summary>
+[Tool]
+public sealed class StopStack(DeployDesk desk) : Service<StackInput, ActionId>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<ActionId>> Run(Call<StackInput> c) => await StackCalls.Run(desk, c, "stop");
+}
+
+/// <summary>Restarts every container of a stack (decision 202). Routine. Refuses a core stack and the app itself (<c>protected</c>).</summary>
+[Tool]
+public sealed class RestartStack(DeployDesk desk) : Service<StackInput, ActionId>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<ActionId>> Run(Call<StackInput> c) => await StackCalls.Run(desk, c, "restart");
 }
 
 /// <summary>Takes a stack down: its containers stop and are removed; volumes and databases stay. A person's click on the stack's page; a model has down_stack.</summary>
@@ -189,11 +254,14 @@ public sealed class UpdateStackByPerson(DeployDesk desk) : Service<StackCallInpu
     protected override async ValueTask<Result<DeployStarted>> Run(Call<StackCallInput> c) => await desk.UpdateAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, null, c.Caller.Via == Via.Browser, c.Ct, c.In.Confirmed, noPoint: c.In.SkipBackup && c.Caller.Via == Via.Browser);
 }
 
-/// <summary>A person goes on without a backup after a roll-out ended with <c>backup_failed</c>: the same roll-out starts again with no point. Never a tool.</summary>
-[NoTool("a person's click on the finished job; a tool's backup_failed stays a failure")]
+/// <summary>
+/// Goes on without a backup after the roll-out of a person ended with <c>backup_failed</c> (read_action shows it): the same roll-out starts again with no backup point, so what the update changes in the data cannot be put back. Input: id, the job that failed.
+/// Dangerous (decision 205): an update without its backup. A tool's own <c>backup_failed</c> stays a failure (<c>not_continuable</c>).
+/// </summary>
+[Tool(Main = true)]
 public sealed class ContinueWithoutBackup(DeployDesk desk) : Service<ActionId, DeployStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
     protected override Error? Validate(ActionId input) => input.Id is { Length: 32 } id && id.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f') ? null : Error.NotFound();
     protected override async ValueTask<Result<DeployStarted>> Run(Call<ActionId> c) => await desk.ContinueWithoutBackupAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Id, c.Caller.Via == Via.Browser, c.Ct);
 }
@@ -211,18 +279,27 @@ public sealed class ForgetStackByPerson(DeployDesk desk) : Service<StackCallInpu
 
 /// <summary>Takes a stack down: its containers stop and are removed; the volumes and the databases stay. Counts against the deploy budget; refuses a core stack (<c>protected</c>) and the docker app (<c>protected</c>).</summary>
 [Tool(Main = true)]
-public sealed class DownStack(DeployDesk desk) : Service<StackInput, StackDone>
+public sealed class DownStack(DeployDesk desk, StackStore stacks, ChangeStore changes, NpgsqlDataSource db) : Service<StackInput, StackDone>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    // Routine with an undo (decision 205): the volumes and the databases stay, and the undo starts the stack again with the version that runs
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Undo = typeof(UndoStackChange) };
     protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
-    protected override async ValueTask<Result<StackDone>> Run(Call<StackInput> c) => await desk.DownAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, false, c.Ct);
+    protected override async ValueTask<Result<StackDone>> Run(Call<StackInput> c)
+    {
+        var kept = await StackChanges.RunningAsync(db, stacks, c.In.Stack, c.Ct);
+        var done = await desk.DownAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, false, c.Ct);
+        // a stack the app does not keep, or one that had no container, has nothing to start again: no id, no undo
+        if (!done.Ok || kept is null || done.Value!.Count == 0) return done;
+        return done.Value with { Id = await StackChanges.NoteAsync(db, changes, "down", c.In.Stack, kept, null, null, c.Ct) };
+    }
 }
 
 /// <summary>Makes the app forget a kept stack that has no container left: its row, versions and files go (the volumes, the database and the history stay). Counts against the deploy budget; refuses a stack with containers (<c>has_containers</c>), a core stack and the app itself.</summary>
 [Tool(Main = true)]
 public sealed class ForgetStack(DeployDesk desk) : Service<StackInput, StackDone>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    // the row, the versions and the files of the stack are deleted for good
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
     protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
     protected override async ValueTask<Result<StackDone>> Run(Call<StackInput> c) => await desk.ForgetAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, false, c.Ct);
 }

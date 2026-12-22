@@ -10,7 +10,7 @@ namespace DockerApp.Machine;
 /// The list of the containers: every container that is shown (those of stacks that are not taken over, and the family's loose ones, too), cut by a state and a word from the address. From the last look at the machine and at the load, in memory;
 /// nothing here asks Docker. A page that shows the load says so, and the worker then looks every 5 seconds (DECISIONS 35).
 /// </summary>
-[NoTool("it only feeds the pages")]
+[Tool(Main = true)]
 public sealed class ReadContainers(MachineSnapshot machine, LoadSnapshot load, DockerAccess docker, StackStore stacks) : Service<ContainerFilter, ContainersView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
@@ -59,7 +59,7 @@ public sealed class ReadContainer(MachineSnapshot machine, LoadSnapshot load, Do
 }
 
 /// <summary>The list of the images, from the last count (every five minutes), who uses each, cut by a word.</summary>
-[NoTool("it only feeds the pages")]
+[Tool]
 public sealed class ReadImages(MachineSnapshot machine) : Service<ImageFilter, ImagesView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");
@@ -70,7 +70,7 @@ public sealed class ReadImages(MachineSnapshot machine) : Service<ImageFilter, I
 }
 
 /// <summary>The list of the volumes with their sizes, from the last count (every five minutes), the stack of each, the containers that use it and the moment of its newest copy (one statement), and the room in the backup folder, cut by a word.</summary>
-[NoTool("it only feeds the pages")]
+[Tool]
 public sealed class ReadVolumes(MachineSnapshot machine, DockerAccess docker, CopyStore copies, VolumeCopies space) : Service<VolumeFilter, VolumesView>
 {
     public override ServiceInfo Info => new(Op.Read, "docker.read");

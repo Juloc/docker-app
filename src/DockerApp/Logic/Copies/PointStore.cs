@@ -33,6 +33,10 @@ public sealed class PointStore
     public async ValueTask<PointRow?> OfJobAsync(ISqlRead sql, string job, CancellationToken ct) =>
         (await sql.QueryAsync($"select {Columns} from update_points where job = $1 order by created_at desc limit 1", Read, ct, job)).FirstOrDefault();
 
+    /// <summary>The points whose job starts with <paramref name="prefix"/> (a restore from a machine backup makes one per stack, <c>restore-&lt;job&gt;-&lt;stack&gt;</c>), oldest first. The prefix is matched literally.</summary>
+    public async ValueTask<List<PointRow>> OfJobPrefixAsync(ISqlRead sql, string prefix, CancellationToken ct) =>
+        await sql.QueryAsync($"select {Columns} from update_points where starts_with(job, $1) order by created_at, stack", Read, ct, prefix);
+
     public async ValueTask<Point?> GetAsync(SqlTx tx, Guid id, CancellationToken ct)
     {
         var row = (await tx.QueryAsync($"select {Columns} from update_points where id = $1", Read, ct, id)).FirstOrDefault();

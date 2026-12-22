@@ -1079,8 +1079,10 @@ public class SourceTests
         Assert.DoesNotContain(Token, fetched.Text);
         Assert.DoesNotContain(r.Log.Lines, l => l.Contains(Token, StringComparison.Ordinal));
         Assert.Equal(0L, await r.Kit.ScalarAsync("select count(*) from history where target like '%" + Token + "%' or result like '%" + Token + "%'"));
+        // removing is dangerous: a free row does not free it, the door asks the person and nothing is removed
         var removed = await Call("remove_app_source", new { id });
-        Assert.False(removed.Error, removed.Text);
-        Assert.Equal(0L, await r.Kit.ScalarAsync("select count(*) from app_sources"));
+        Assert.True(removed.Error, removed.Text);
+        Assert.Contains("approval_needed", removed.Text);
+        Assert.Equal(1L, await r.Kit.ScalarAsync("select count(*) from app_sources"));
     }
 }

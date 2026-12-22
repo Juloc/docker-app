@@ -655,12 +655,11 @@ public sealed partial class DeployDesk(
     private static bool CanContinue(Job j) => j.State == "failed" && j.Code == "backup_failed" && j.Repeat is { ByClick: true } && !j.Continued;
 
     /// <summary>
-    /// A person's "go on without a backup" (decision 189) after a roll-out ended with <c>backup_failed</c>: the same stack, version, mode and way (an edit, a way back with data) are started again with no point. Only a person's click, and only for a job of a person;
-    /// a tool's <c>backup_failed</c> stays a failure. A job is continued once.
+    /// "Go on without a backup" (decision 189) after a roll-out ended with <c>backup_failed</c>: the same stack, version, mode and way (an edit, a way back with data) are started again with no point. Only for a job of a person (a tool's <c>backup_failed</c> stays
+    /// a failure); the caller is a person's click or, since decision 205, the tool continue_without_backup, which is Dangerous (the owner approves each call). A job is continued once.
     /// </summary>
     public async Task<Result<DeployStarted>> ContinueWithoutBackupAsync(Actor actor, string? address, string id, bool byClick, CancellationToken ct)
     {
-        if (!byClick) return Error.Forbidden("needs_person", "Only a person can go on without a backup.");
         if (!JobPattern().IsMatch(id) || !_jobs.TryGetValue(id, out var j)) return Error.NotFound();
         if (!CanContinue(j)) return Error.Conflict("not_continuable", "This job cannot go on without a backup.");
         var r = j.Repeat!;
@@ -680,6 +679,27 @@ public sealed partial class DeployDesk(
         if (Protected.Contains(name) || Protection.Covers(docker.Shielded(view), name, stack)) return (null, Error.Conflict("protected", "This container is protected: no tool changes it."));
         if (_limits.TryTake("container", ContainerCallsPerHour, TimeSpan.FromHours(1)) is { } wait) return (null, Error.TooMany(wait));
         var (id, code) = await actions.StartAsync(actor, address, new JobSpec("container", verb, name), ct);
+        return id is not null ? (id, null) : (null, code switch
+        {
+            "busy" => Error.Conflict("action_busy", "Another action is running."),
+            "not_found" => Error.NotFound(),
+            "audit" => Error.Conflict("action_audit", "The note of this action could not be written, so it did not start."),
+            _ => Error.Invalid("invalid", "That cannot be done."),
+        });
+    }
+
+    /// <summary>
+    /// Starts, stops or restarts every container of a stack as a job (decision 202), for a tool: the job is the one the page's button makes, with the id of its job as the answer. A core stack, a protected name and the app itself are refused at once
+    /// (<c>protected</c>, as a tool is refused on a container), a name that is no stack name is invalid, a stack nothing of which is shown is not found.
+    /// </summary>
+    public async Task<(string? Id, Error? Error)> StackActionAsync(Actor actor, string? address, string verb, string stack, CancellationToken ct)
+    {
+        if (!StackNames.IsValid(stack)) return (null, Error.Invalid("invalid", "That is not a stack name."));
+        var view = machine.Current;
+        if (Guard.StandingOfStack(Protected, stack) != Standing.Other || Protection.Covers(docker.Shielded(view), stack, stack)) return (null, GuardError("protected"));
+        if (await docker.RefusalAsync("project", verb, stack, Asker.Tool, ct) is { } refused) return (null, GuardError(refused));
+        if (_limits.TryTake("container", ContainerCallsPerHour, TimeSpan.FromHours(1)) is { } wait) return (null, Error.TooMany(wait));
+        var (id, code) = await actions.StartAsync(actor, address, new JobSpec("project", verb, stack), ct);
         return id is not null ? (id, null) : (null, code switch
         {
             "busy" => Error.Conflict("action_busy", "Another action is running."),

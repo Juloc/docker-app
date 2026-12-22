@@ -34,7 +34,8 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
     private static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string> { [Label] = "1" };
     private readonly SemaphoreSlim _one = new(1, 1);
 
-    private sealed class Failure(string detail) : Exception(detail);
+    /// <summary>A check that did not hold: the detail is a fixed word and the name of the file or part, never content. The restore from a machine backup (decision 203) uses the same checks.</summary>
+    internal sealed class Failure(string detail) : Exception(detail);
 
     /// <summary>The script of the postgres helper. As root it copies the dump (mounted read-only at /in) to the throw-away volume at /pgdata, then every program runs as the postgres user (<c>gosu</c>, which the image has). The database's name is read from the dump itself (the <c>; dbname: X</c> line of <c>pg_restore --list</c>): <c>postgres</c> is restored into the existing one, any other name with <c>--create</c>. Arguments: $0 the dump's file name, $1 the part (only for the notes, never the database). The results go to /out.</summary>
     public const string PostgresScript = """
@@ -111,16 +112,7 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
                     continue;
                 }
                 var work = Path.Combine(temp, "h" + (++number).ToString(CultureInfo.InvariantCulture));        // this file's own folder: its input, and (when a result is written) an empty output folder
-                var input = Path.Combine(work, "in");
-                BackupRules.PrivateDirectory(input);
-                var plain = Path.Combine(input, f.File[..^4] + ".plain");
-                try { await EncryptedStream.DecryptToFileAsync(stream, plain, key, ct); }
-                catch (BackupException e) { throw new Failure("corrupt " + f.File + " " + e.Code); }
-                await using (var read = File.OpenRead(plain))
-                {
-                    var size = read.Length;
-                    if (size != f.Size || Convert.ToHexStringLower(await SHA256.HashDataAsync(read, ct)) != f.Sha256) throw new Failure("sha_mismatch " + f.File);
-                }
+                var plain = await DecryptCheckedAsync(f, stream, key, work, ct);
                 await CheckAsync(f, plain, work, restores < MostRestores, notes, ct);
                 if (f.Engine == "postgres" && f.Kind is BackupRules.DbOwn or BackupRules.DbShared) restores++;
                 try { Directory.Delete(work, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }       // the plain file does not wait for the end of the test
@@ -141,6 +133,22 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
             if (key is not null) CryptographicOperations.ZeroMemory(key);
             if (target is not null) await target.DisposeAsync();
         }
+    }
+
+    /// <summary>
+    /// Decrypts one file of a set into <c>&lt;work&gt;/in/&lt;name&gt;.plain</c> (a private folder, the file 0600) and compares its size and SHA-256 with the manifest; the plain file is returned. A damaged file is <see cref="Failure"/>
+    /// (<c>corrupt</c> or <c>sha_mismatch</c>) and leaves no file under the plain name.
+    /// </summary>
+    internal static async Task<string> DecryptCheckedAsync(ManifestFile f, Stream encrypted, byte[] key, string work, CancellationToken ct)
+    {
+        var input = Path.Combine(work, "in");
+        BackupRules.PrivateDirectory(input);
+        var plain = Path.Combine(input, f.File[..^4] + ".plain");
+        try { await EncryptedStream.DecryptToFileAsync(encrypted, plain, key, ct); }
+        catch (BackupException e) { throw new Failure("corrupt " + f.File + " " + e.Code); }
+        await using var read = File.OpenRead(plain);
+        if (read.Length != f.Size || Convert.ToHexStringLower(await SHA256.HashDataAsync(read, ct)) != f.Sha256) { read.Dispose(); try { File.Delete(plain); } catch (IOException) { } throw new Failure("sha_mismatch " + f.File); }
+        return plain;
     }
 
     /// <summary>Decrypts a file into a hash and a count only (nothing is written) and compares both with the manifest.</summary>
@@ -211,7 +219,7 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
 
     // ---- what each kind of file is checked with
 
-    private async Task CheckAsync(ManifestFile f, string plain, string work, bool mayRestore, List<string> notes, CancellationToken ct)
+    internal async Task CheckAsync(ManifestFile f, string plain, string work, bool mayRestore, List<string> notes, CancellationToken ct)
     {
         switch (f.Kind)
         {

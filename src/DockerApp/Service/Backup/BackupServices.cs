@@ -18,8 +18,8 @@ public sealed class ReadMachineBackup(BackupStore store, BackupClock clock, Back
 {
     public const int Shown = 10;
 
-    // Docker's folder is looked at (free room), so this is no database read only
-    public override ServiceInfo Info => new(Op.Execute, "docker.read");
+    // Docker's folder is looked at (free room) but nothing is changed, so it is a read: as an Execute it asked for approval on every call
+    public override ServiceInfo Info => new(Op.Read, "docker.read");
 
     protected override async ValueTask<Result<BackupView>> Run(Call<None> c)
     {
@@ -108,9 +108,19 @@ public sealed class AcceptNasHostKey(NasTargets nas, HubPeople hub) : Service<No
 
 /// <summary>The button "Test a restore now" of the page: one test, and the stored result is what the page then shows. Not a tool: it starts containers on the machine.</summary>
 [NoTool("a test restore starts throw-away containers; it is a person's button on the backup page")]
-public sealed class RunBackupTest(BackupTestDesk tests) : Service<None, TestRow>
+public sealed class RunBackupTestByPerson(BackupTestDesk tests) : Service<None, TestRow>
 {
     public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings);
+
+    protected override async ValueTask<Result<TestRow>> Run(Call<None> c) =>
+        await tests.RunAsync(c.Ct) is { } row ? row : Error.Conflict("backup_busy", "A test restore is running already.");
+}
+
+/// <summary>Puts the newest backup back in throw-away containers and checks it (decision 202); the answer is the test's row (stack, state, what it checked). A test at a time (<c>backup_busy</c>). Nothing of the live data is touched.</summary>
+[Tool]
+public sealed class RunBackupTest(BackupTestDesk tests) : Service<None, TestRow>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
     protected override async ValueTask<Result<TestRow>> Run(Call<None> c) =>
         await tests.RunAsync(c.Ct) is { } row ? row : Error.Conflict("backup_busy", "A test restore is running already.");

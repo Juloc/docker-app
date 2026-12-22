@@ -186,7 +186,7 @@ public sealed class InstallPart(ReadInstall read) : Part
 /// in the browser answers (the service says so). Works without script.
 /// </summary>
 [Page("/installs/{id}/answer", "docker.write", MaxBody = 4096)]
-public sealed class InstallAnswerPage(ReadInstall read, AnswerInstall answer) : Page
+public sealed class InstallAnswerPage(ReadInstall read, AnswerInstallByPerson answer) : Page
 {
     private InstallView _job = null!;
 

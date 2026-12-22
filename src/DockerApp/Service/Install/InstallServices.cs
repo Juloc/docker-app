@@ -37,12 +37,13 @@ public sealed class ReadCatalogApps(InstallDesk desk, StackStore stacks, CaddyKe
 }
 
 /// <summary>
-/// What the confirm page of an app shows: the entry, the exceptions it names, and Caddy's proposal for the address (a call to Caddy, so an execute step; without a connection or without an answer the page shows no proposal and says why). Changes nothing.
+/// What the confirm page of an app shows: the entry, the exceptions it names, and Caddy's proposal for the address (a call to Caddy; without a connection or without an answer the page shows no proposal and says why). Changes nothing, so it is a read, and a model
+/// reads it as a person reads the confirm page before an install (slice 4b).
 /// </summary>
-[NoTool("it asks Caddy; the person's confirm page")]
+[Tool]
 public sealed class ReadInstallPlan(InstallDesk desk, CatalogFile catalog, StackStore stacks, CaddyKeyStore keys, CaddyClient caddy, NpgsqlDataSource db, SourceStore sources, Base.Web.HubKeyStore hubKeys) : Service<AppName, InstallPlan>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    public override ServiceInfo Info => new(Op.Read, "docker.read");
 
     protected override Error? Validate(AppName input) => InstallChecks.App(input.App);
 
@@ -85,7 +86,7 @@ public sealed class ReadInstallPlan(InstallDesk desk, CatalogFile catalog, Stack
 /// A person starts an install from the confirm page: the name of the address (the label may be changed), whether it is reached from the home network or the internet, Caddy's sign-in only for the internet, and the yes to the exceptions the entry names.
 /// The answer is the id of the job; its page shows the progress. Not a tool: the exceptions are only ever a person's yes.
 /// </summary>
-[NoTool("an install makes a database and runs a program: the person's or the store's act (decision 73)")]
+[NoTool("a model has install_app, which starts the same job with the address taken from Caddy and no yes to exceptions (decision 167)")]
 public sealed class StartInstall(InstallDesk desk) : Service<InstallInput, InstallStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
@@ -101,8 +102,8 @@ public sealed class StartInstall(InstallDesk desk) : Service<InstallInput, Insta
 }
 
 /// <summary>A person answers what an install asks on its page (the exceptions, the address). Only in the browser.</summary>
-[NoTool("only a person answers an install's question")]
-public sealed class AnswerInstall(InstallDesk desk) : Service<InstallAnswer, None>
+[NoTool("a person's answer on the page; a model has answer_install, which never says yes to exceptions")]
+public sealed class AnswerInstallByPerson(InstallDesk desk) : Service<InstallAnswer, None>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
@@ -112,6 +113,28 @@ public sealed class AnswerInstall(InstallDesk desk) : Service<InstallAnswer, Non
     {
         if (c.Caller.Via != Via.Browser) return ValueTask.FromResult<Result<None>>(Error.Forbidden("person_only", "Only a person answers this."));
         return ValueTask.FromResult<Result<None>>(desk.Answer(c.In.Id, c.In) is { } error ? error : default(None));
+    }
+}
+
+/// <summary>A model's answer to the address question an install waits for: the id of the install, the host (Caddy's proposal when left out), how it is reached, and whether Caddy's sign-in guards it; reach <c>none</c> says no address.</summary>
+public sealed record AnswerInstallInput(string Id, string? Host = null, string? Reach = null, bool? Protected = null);
+
+/// <summary>
+/// A tool answers the address question an install waits for (the host, how it is reached, Caddy's sign-in; <c>reach</c> none for no address). The question about exceptions is never answered here: no tool widens what a stack may do, so it is refused
+/// (<c>person_only</c>) and stays on the install's page. An id that no install has is not found. Routine: it only lets a waiting install go on.
+/// </summary>
+[Tool]
+public sealed class AnswerInstall(InstallDesk desk) : Service<AnswerInstallInput, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+
+    protected override Error? Validate(AnswerInstallInput input) => InstallChecks.Job(input.Id) ?? InstallChecks.Host(input.Host) ?? InstallChecks.Reach(input.Reach, allowNone: true);
+
+    protected override ValueTask<Result<None>> Run(Call<AnswerInstallInput> c)
+    {
+        if (desk.Find(c.In.Id) is not { } job) return ValueTask.FromResult<Result<None>>(Error.NotFound());
+        if (job.Question is { Key: "exceptions" }) return ValueTask.FromResult<Result<None>>(Error.Forbidden("person_only", "The yes to exceptions is a person's, on the install's page."));
+        return ValueTask.FromResult<Result<None>>(desk.Answer(c.In.Id, new InstallAnswer(c.In.Id, c.In.Host, c.In.Reach, c.In.Protected, false)) is { } error ? error : default(None));
     }
 }
 
@@ -244,7 +267,8 @@ public sealed class ReinstallApp(InstallDesk desk) : Service<AppName, AppJobStar
 [Tool(Main = true)]
 public sealed class UninstallApp(InstallDesk desk, DeployDesk deploy) : Service<UninstallInput, AppJobStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    // the app's containers and its stack go (the data stays): deleting, so Dangerous
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
 
     protected override Error? Validate(UninstallInput input)
     {

@@ -7,7 +7,7 @@ using Npgsql;
 namespace DockerApp.Backup;
 
 /// <summary>One run (one set) as the table keeps it.</summary>
-public sealed record RunRow(Guid Id, string SetName, string Kind, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, string State, string? Step, string? Error, long SizeBytes, int Files, int TargetsOk, int TargetsBad, long? JobRun, IReadOnlyList<SkippedItem>? Skipped = null, IReadOnlyList<string>? Changed = null);
+public sealed record RunRow(Guid Id, string SetName, string Kind, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, string State, string? Step, string? Error, long SizeBytes, int Files, int TargetsOk, int TargetsBad, long? JobRun, IReadOnlyList<SkippedItem>? Skipped = null, IReadOnlyList<string>? Changed = null, string? Contents = null);
 
 /// <summary>One test restore.</summary>
 public sealed record TestRow(Guid Id, DateTimeOffset RunAt, string SetName, string? Stack, string State, string Detail);
@@ -18,11 +18,11 @@ public sealed record TestRow(Guid Id, DateTimeOffset RunAt, string SetName, stri
 /// </summary>
 public sealed class BackupStore(NpgsqlDataSource db, SecretBox secrets)
 {
-    private const string RunColumns = "id, set_name, kind, started_at, finished_at, state, step, error, size_bytes, files, targets_ok, targets_bad, job_run, skipped, changed";
+    private const string RunColumns = "id, set_name, kind, started_at, finished_at, state, step, error, size_bytes, files, targets_ok, targets_bad, job_run, skipped, changed, contents";
 
     private static RunRow ReadRun(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetFieldValue<DateTimeOffset>(3), r.IsDBNull(4) ? null : r.GetFieldValue<DateTimeOffset>(4), r.GetString(5),
         r.IsDBNull(6) ? null : r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7), r.GetInt64(8), r.GetInt32(9), r.GetInt32(10), r.GetInt32(11), r.IsDBNull(12) ? null : r.GetInt64(12),
-        r.IsDBNull(13) ? null : Parse<SkippedItem>(r.GetString(13)), r.IsDBNull(14) ? null : Parse<string>(r.GetString(14)));
+        r.IsDBNull(13) ? null : Parse<SkippedItem>(r.GetString(13)), r.IsDBNull(14) ? null : Parse<string>(r.GetString(14)), r.IsDBNull(15) ? null : r.GetString(15));
 
     private static List<T>? Parse<T>(string json)
     {
@@ -38,6 +38,14 @@ public sealed class BackupStore(NpgsqlDataSource db, SecretBox secrets)
 
     /// <summary>The NAS row, or null when there is none yet (the password is sealed under its id before a new row is written).</summary>
     public async Task<TargetRow?> NasTargetAsync(CancellationToken ct) => (await TargetsAsync(false, ct)).FirstOrDefault(t => t.IsNas);
+
+    /// <summary>Removes the NAS row (the sets on the NAS stay there); true when there was one. The sealed password goes with it, in the caller's next step.</summary>
+    public async Task<Guid?> DeleteNasTargetAsync(CancellationToken ct) =>
+        (await db.QueryAsync("delete from backup_targets where source = 'nas' returning id", r => (Guid?)r.GetGuid(0), ct)).FirstOrDefault();
+
+    /// <summary>The stacks this machine keeps with a version that runs, each with the database it has on the shared server (or null): what a restore can put data back into.</summary>
+    public async Task<IReadOnlyDictionary<string, string?>> KeptAsync(CancellationToken ct) =>
+        (await db.QueryAsync("select name, database from stacks where current_version is not null", r => (Name: r.GetString(0), Db: r.IsDBNull(1) ? null : r.GetString(1)), ct)).ToDictionary(x => x.Name, x => x.Db, StringComparer.Ordinal);
 
     /// <summary>Writes the NAS row from what the door said (decision 188, addendum 3): updates the one that is there (a rotation, a new host key pinned on purpose), else makes it. The kind is sftp; <c>enabled</c> and the name of an existing row stay as they are.</summary>
     public async Task UpsertNasTargetAsync(Guid id, string host, int port, string user, string path, string hostKey, CancellationToken ct)
@@ -72,13 +80,17 @@ public sealed class BackupStore(NpgsqlDataSource db, SecretBox secrets)
     public async Task InsertRunAsync(Guid id, string set, string kind, DateTimeOffset now, long? job, CancellationToken ct) =>
         await db.ExecAsync("insert into backup_runs (id, set_name, kind, started_at, state, job_run) values ($1, $2, $3, $4, 'running', $5)", ct, id, set, kind, now, job);
 
-    public async Task EndRunAsync(Guid id, DateTimeOffset now, string state, string? step, string? error, long size, int files, int targetsOk, int targetsBad, IReadOnlyList<SkippedItem> skipped, IReadOnlyList<string> changed, CancellationToken ct) =>
-        await db.ExecAsync("update backup_runs set finished_at = $2, state = $3, step = $4, error = $5, size_bytes = $6, files = $7, targets_ok = $8, targets_bad = $9, skipped = $10, changed = $11 where id = $1", ct, id, now, state, step, error, size, files, targetsOk, targetsBad,
-            skipped.Count == 0 ? null : JsonSerializer.Serialize(skipped, JsonSerializerOptions.Web), changed.Count == 0 ? null : JsonSerializer.Serialize(changed, JsonSerializerOptions.Web));
+    public async Task EndRunAsync(Guid id, DateTimeOffset now, string state, string? step, string? error, long size, int files, int targetsOk, int targetsBad, IReadOnlyList<SkippedItem> skipped, IReadOnlyList<string> changed, CancellationToken ct, string? contents = null) =>
+        await db.ExecAsync("update backup_runs set finished_at = $2, state = $3, step = $4, error = $5, size_bytes = $6, files = $7, targets_ok = $8, targets_bad = $9, skipped = $10, changed = $11, contents = $12 where id = $1", ct, id, now, state, step, error, size, files, targetsOk, targetsBad,
+            skipped.Count == 0 ? null : JsonSerializer.Serialize(skipped, JsonSerializerOptions.Web), changed.Count == 0 ? null : JsonSerializer.Serialize(changed, JsonSerializerOptions.Web), contents);
 
     /// <summary>A run that was running when the app stopped did not end.</summary>
     public async Task<int> SettleRunsAsync(DateTimeOffset now, CancellationToken ct) =>
         await db.ExecAsync("update backup_runs set state = 'failed', error = 'interrupted', finished_at = $1 where state = 'running'", ct, now);
+
+    /// <summary>One run by its set's name, or null.</summary>
+    public async Task<RunRow?> RunOfSetAsync(string set, CancellationToken ct) =>
+        (await db.QueryAsync($"select {RunColumns} from backup_runs where set_name = $1 order by started_at desc limit 1", ReadRun, ct, set)).FirstOrDefault();
 
     public async Task<List<RunRow>> RunsAsync(int count, CancellationToken ct) =>
         await db.QueryAsync($"select {RunColumns} from backup_runs order by started_at desc limit $1", ReadRun, ct, count);

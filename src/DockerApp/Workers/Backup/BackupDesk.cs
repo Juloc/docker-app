@@ -31,7 +31,7 @@ public sealed record RunOutcome(string Code, string? Set = null, long? Job = nul
 /// The manifest is written last, so a set without it is incomplete and is removed at the next run. Retention (<see cref="BackupRetention"/>) runs on every target after a good set only. One run at a time. The steps are shown by the base's JobRuns.
 /// </summary>
 public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCopies copies, PointDesk points, SharedDb shared, BackupKeys keys, NasTargets nas, BackupStore store, BackupTemp temps, JobRuns runs, HubMessages messages, EventMessages texts,
-    NpgsqlDataSource db, JobHistory history, TimeProvider time, IHostApplicationLifetime lifetime, IConfiguration configuration, ILogger<BackupDesk> log)
+    NpgsqlDataSource db, JobHistory history, MachineJobLock exclusive, TimeProvider time, IHostApplicationLifetime lifetime, IConfiguration configuration, ILogger<BackupDesk> log)
 {
     public const string TempFolder = ".machine-tmp", JobKind = "machine-backup";
 
@@ -112,13 +112,15 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
     public bool TryStart(string kind, Actor actor, out Task<RunOutcome> task)
     {
         if (!_one.Wait(0)) { task = Task.FromResult(new RunOutcome("busy")); return false; }
+        // one lock for a backup and a restore (decision 203): a backup never starts while a restore runs; the check and the take are one call
+        if (!exclusive.TryTake(MachineJobLock.Backup)) { _one.Release(); task = Task.FromResult(new RunOutcome("restore_running")); return false; }
         var now = time.GetUtcNow();
         LastSet = BackupRules.SetName(now, kind);
         var written = _written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         task = Task.Run(async () =>
         {
             try { return await RunHeldAsync(kind, actor, now, lifetime.ApplicationStopping); }
-            finally { written.TrySetResult(); _one.Release(); }
+            finally { written.TrySetResult(); exclusive.Release(MachineJobLock.Backup); _one.Release(); }
         });
         _running = task;
         return true;
@@ -218,7 +220,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             foreach (var t in targets.Where(t => t.NasRow is not null))        // what the page says of the NAS: the code this run ended it with, or nothing
                 await store.SetTargetCodeAsync(t.NasRow!.Value, t.Failed ? t.Code ?? "failed" : null, CancellationToken.None);
             if (job != 0 && !ok) await runs.StepAsync(job, step, "failed", CancellationToken.None);
-            await store.EndRunAsync(id, time.GetUtcNow(), ok ? "ok" : "failed", ok ? null : step, ok ? null : code, cx?.Bytes ?? 0, cx?.Files.Count ?? 0, targets.Count(t => !t.Failed), targets.Count(t => t.Failed), cx?.Skipped ?? [], cx?.Changed ?? [], CancellationToken.None);
+            await store.EndRunAsync(id, time.GetUtcNow(), ok ? "ok" : "failed", ok ? null : step, ok ? null : code, cx?.Bytes ?? 0, cx?.Files.Count ?? 0, targets.Count(t => !t.Failed), targets.Count(t => t.Failed), cx?.Skipped ?? [], cx?.Changed ?? [], CancellationToken.None, ok && cx is not null ? RestoreRules.ContentsOf(cx.Files) : null);
             if (job != 0) await runs.EndAsync(job, ok ? "ok" : "mb_" + code, CancellationToken.None);          // after the row: a page that follows the job reads itself again at this end, and must then find how the run ended
             if (!ok && code != "cancelled")
             {

@@ -6,8 +6,8 @@ namespace DockerApp.Events;
 
 // Slice 7 (decision 75): what a person does with the events of Docker. Marking one as seen is the owner's act in the browser; what waits for JulOS is read for the settings page.
 
-/// <summary>Marks one open event as seen: it leaves "needs a look" (and comes back when the same thing happens again after the repeat window). Only a person in the browser: an AI does not clear what Docker told the owner.</summary>
-[NoTool("what Docker told the owner is cleared by the owner in the browser")]
+/// <summary>Marks one open event as seen: it leaves "needs a look" (and comes back when the same thing happens again after the repeat window). A tool too (decision 202, the owner's answer of 22 Dec: the AI may do what a person does); it deletes nothing, and the event comes back when the same thing happens again.</summary>
+[Tool]
 public sealed class MarkEventSeen(EventStore store, TimeProvider time) : Service<EventId, EventId>
 {
     public override ServiceInfo Info => new(Op.Write, "docker.write");
@@ -16,7 +16,6 @@ public sealed class MarkEventSeen(EventStore store, TimeProvider time) : Service
 
     protected override async ValueTask<Result<EventId>> Run(Call<EventId> c)
     {
-        if (c.Caller.Via != Via.Browser) return Error.Forbidden("person_only", "Only a person can mark an event as seen.");
         return await store.MarkSeenAsync(c.Tx, c.In.Id, c.Caller.Name, time.GetUtcNow(), c.Ct) ? c.In : Error.NotFound();
     }
 }

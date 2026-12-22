@@ -293,7 +293,7 @@ public class TakeOverTests
 
         // not a tool, and a token, a tool or a schedule is refused before anything is looked at
         Assert.NotNull(typeof(TakeIntoStore).GetCustomAttributes(typeof(NoToolAttribute), false).SingleOrDefault());
-        Assert.NotNull(typeof(ReadTakeInPlan).GetCustomAttributes(typeof(NoToolAttribute), false).SingleOrDefault());
+        Assert.Null(typeof(ReadTakeInPlan).GetCustomAttributes(typeof(NoToolAttribute), false).SingleOrDefault());          // the plan is a read tool (slice 4b)
         Assert.Equal("person_only", (await rig.RunAsync<TakeIntoStore, TakeInInput, InstallStarted>(new(App, Confirmed: true), Via.Token)).Error!.Code);
         // the question is gone (decision 165): the plan page is the one step before, a person's click starts it
         // never the app itself, with or without the yes

@@ -8,8 +8,8 @@ public sealed record CleanupImage(string Id, string Name, long Size, bool Dangli
 /// <summary>A stopped container: its name, the Compose project it belongs to (null: it belongs to none) and the size of what it wrote.</summary>
 public sealed record CleanupContainer(string Name, string? Stack, long Size);
 
-/// <summary>The stacks the app keeps (the preview cannot ask the database itself: it asks Docker, a page reads the stacks and hands their names over).</summary>
-public sealed record CleanupIn(IReadOnlyList<string> Adopted);
+/// <summary>The stacks the app keeps (a page reads the stacks and hands their names over; a tool gives none and the service reads them).</summary>
+public sealed record CleanupIn(IReadOnlyList<string>? Adopted = null);
 
 /// <summary>
 /// What a clean-up would remove, with sizes (slice 3b, decision 70): the images no container uses, the stopped containers that are loose (ticked by default) and those of a stack the app keeps (they come back from the stack's file; unticked by default),
