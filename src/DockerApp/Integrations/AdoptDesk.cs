@@ -175,7 +175,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
         }
         if (services.Count == 0) return new Analysis(p, source, "", "", 0, [], null, blockers.Count == 0 ? ["inspect_failed"] : blockers, notes, digests, kind);
         var rebuilt = Rebuild.Build(p.Name, services);
-        if (await looked.ReadAsync(p.Name, ComposeCheck.Named(rebuilt.ConfigJson, p.Name), ct) is not { } machineUse) return new Analysis(p, source, "", "", 0, [], null, ["docker_unavailable"], notes, digests, kind);
+        if (await looked.ReadAsync(p.Name, ComposeCheck.Named(rebuilt.ConfigJson, p.Name), [], ct) is not { } machineUse) return new Analysis(p, source, "", "", 0, [], null, ["docker_unavailable"], notes, digests, kind);
         var result = ComposeCheck.Run(rebuilt.ConfigJson, context with { Machine = machineUse });
         var all = new List<AdoptNote>(notes) { new("rebuilt"), new("reason_" + source.Reason) };
         all.AddRange(rebuilt.CommandDiffers.Select(s => new AdoptNote("command_differs", s)));
@@ -227,7 +227,7 @@ public sealed class AdoptDesk(DockerAccess docker, MachineSnapshot machine, Impo
             if (!config.Ok) return (null, "compose_unreadable");
             // the copy is rendered in a folder of its own: a path that came out under it was relative in the file, and would point elsewhere once the file is the app's own, so no exception could cover it
             if (config.Output.Contains(Path.GetDirectoryName(scratch.Paths.Compose)!, StringComparison.Ordinal)) return (null, "relative_path");
-            if (await looked.ReadAsync(name, ComposeCheck.Named(config.Output, name), ct) is not { } use) return (null, "docker_unavailable");
+            if (await looked.ReadAsync(name, ComposeCheck.Named(config.Output, name), [], ct) is not { } use) return (null, "docker_unavailable");
             var check = ComposeCheck.Run(config.Output, context with { Machine = use });
             return (new CheckResult([.. words, .. check.Refusals], check.Warnings, check.Allowed), null);
         }

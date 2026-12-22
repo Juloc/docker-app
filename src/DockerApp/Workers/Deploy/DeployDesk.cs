@@ -274,12 +274,8 @@ public sealed partial class DeployDesk(
         try
         {
             var context = ComposeContext.For(stack, Protected, grants, own, netShared ? dbNetwork.Name : null);
-            if (machine)
-            {
-                if (await MachineAsync(stack, config.Output, ct) is not { } use) return (null, null, DockerSilent);
-                context = context with { Machine = use };
-            }
-            var check = ComposeCheck.Run(config.Output, context);
+            var check = machine ? await CheckOnMachineAsync(stack, config.Output, context, ct) : ComposeCheck.Run(config.Output, context);
+            if (check is null) return (null, null, DockerSilent);
             return (new CheckResult([.. words, .. check.Refusals], check.Warnings, check.Allowed), ComposeCheck.Images(config.Output), null);
         }
         catch (System.Text.Json.JsonException) { return (null, null, Error.Conflict("compose_unreadable", "Docker Compose cannot read the file.")); }
@@ -288,20 +284,26 @@ public sealed partial class DeployDesk(
     private static Error DockerSilent => Error.Conflict("docker_unavailable", "Docker cannot be asked now.");
 
     /// <summary>
-    /// The machine's side of a check (decision 209): the volumes and networks the file names that exist. Null when Docker cannot say. A stack that was taken down has no container left to say what it uses, so where something would
-    /// count as another stack's, what the version that runs already asks for counts as this stack's own.
+    /// The check with the machine's side (decision 209): the volumes and networks the file names that exist. Null when Docker cannot say. What the stack asks for already is not new: its containers say so, and where something is
+    /// refused, the version that runs is read too (a stack that was taken down has no container left to say it).
     /// </summary>
-    private async Task<MachineUse?> MachineAsync(string stack, string configJson, CancellationToken ct)
+    private async Task<CheckResult?> CheckOnMachineAsync(string stack, string configJson, ComposeContext context, CancellationToken ct)
     {
-        var use = await new MachineUseLook(docker).ReadAsync(stack, ComposeCheck.Named(configJson, stack), ct);
-        if (use is null || !use.Volumes.Values.Concat(use.Networks.Values).Any(r => r.ForeignTo(stack))) return use;
-        StackVersion? current = null;
+        StackRow? row; StackVersion? current = null; List<string> kept;
         await using (var tx = await SqlTx.BeginAsync(db, ct))
-            if (await stacks.FindAsync(tx, stack, ct) is { CurrentVersion: { } number } row) current = await stacks.VersionAsync(tx, row.Id, number, ct);
-        if (current is null) return use;
+        {
+            kept = await stacks.NamesAsync(tx, ct);
+            row = await stacks.FindAsync(tx, stack, ct);
+            if (row?.CurrentVersion is { } number) current = await stacks.VersionAsync(tx, row.Id, number, ct);
+        }
+        if (await new MachineUseLook(docker).ReadAsync(stack, ComposeCheck.Named(configJson, stack), kept, ct) is not { } use) return null;
+        var check = ComposeCheck.Run(configJson, context with { Machine = use });
+        if (current is null || !check.Refusals.Any(ComposeCheck.MayBeAlreadyDeclared)) return check;
         using var scratch = files.Scratch(stack, current.Compose, current.Env);
-        var before = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct);
-        return before.Ok ? use.AlreadyUsed(stack, ComposeCheck.Named(before.Output, stack)) : use;
+        var runs = await compose.ConfigAsync(stack, scratch.Paths.Compose, ct);
+        if (!runs.Ok) return check;
+        ComposeCheck.Declare(runs.Output, stack, use.Before);
+        return ComposeCheck.Run(configJson, context with { Machine = use });
     }
 
     /// <summary>Looks at a version without deploying it. The images of the services come back.</summary>

@@ -16,10 +16,22 @@ public class ComposeNamesTests
     private static string[] Codes(object config, MachineUse? machine = null, IEnumerable<StackException>? allow = null, string stack = "web") =>
         [.. Check(config, machine, allow, stack).Refusals.Select(f => f.Code)];
 
-    private static MachineUse Has(Dictionary<string, ResourceUse>? volumes = null, Dictionary<string, ResourceUse>? networks = null) => new(volumes ?? [], networks ?? []);
 
-    private static ResourceUse Use(string? project, string[]? users = null, string[]? names = null, string? path = null) =>
-        new(project, Set(users ?? []), path, new HashSet<string>(names ?? [], StringComparer.OrdinalIgnoreCase));
+    private static ResourceUse Use(string? project, string[]? users = null, Neighbor[]? on = null, string? path = null) => new(project, Set(users ?? []), path, on ?? []);
+
+    /// <summary>Another stack's container on a network: its service name, its container name and what it asks to be called besides.</summary>
+    private static Neighbor On(string stack, string service, params string[] own)
+    {
+        var mine = new HashSet<string>(own, StringComparer.OrdinalIgnoreCase) { stack + "-" + service + "-1" };
+        return new(stack, new HashSet<string>(mine, StringComparer.OrdinalIgnoreCase) { service }, mine);
+    }
+
+    private static MachineUse Has(Dictionary<string, ResourceUse>? volumes = null, Dictionary<string, ResourceUse>? networks = null, string[]? stacks = null, Action<Declared>? before = null)
+    {
+        var use = new MachineUse(volumes ?? [], networks ?? [], new HashSet<string>(stacks ?? [], StringComparer.OrdinalIgnoreCase));
+        before?.Invoke(use.Before);
+        return use;
+    }
 
     /// <summary>A service <c>app</c> on one network. <paramref name="real"/> is the network's name as Compose renders it.</summary>
     private static Dictionary<string, object?> OnNet(Dictionary<string, object?>? service = null, string key = "proxy", string real = "proxy", bool external = true, Dictionary<string, object?>? endpoint = null)
@@ -31,98 +43,128 @@ public class ComposeNamesTests
         return F(("name", "web"), ("services", F(("app", svc), ("db", F(("image", "x:1"))))), ("networks", F((key, net))));
     }
 
+    /// <summary>A proxy network with several stacks that have a service <c>app</c>, a password safe and a protected stack.</summary>
+    private static MachineUse Proxy(Action<Declared>? before = null) => Has(networks: new()
+        {
+            ["proxy"] = Use("caddy", ["caddy", "julos", "finance", "todo", "notes", "pages", "files", "secrets", "a-b"],
+            [
+                On("julos", "julos", "auth.example.com"), On("finance", "app"), On("todo", "app"), On("notes", "app"), On("pages", "app"), On("files", "app"), On("files", "db", "cloudfiles"),
+                On("secrets", "safe", "vault.example.com"), On("a-b", "web"),
+            ]),
+        }, stacks: ["caddy", "julos", "finance", "todo", "notes", "pages", "files", "secrets", "a-b", "vaultwarden"], before: before);
+
+    private static Dictionary<string, object?> Named(string service, Dictionary<string, object?>? fields = null)
+    {
+        var svc = F(("image", "x:1"), ("networks", F(("proxy", null))));
+        foreach (var (k, v) in fields ?? []) svc[k] = v;
+        return F(("name", "web"), ("services", F((service, svc))), ("networks", F(("proxy", F(("name", "proxy"), ("external", true))))));
+    }
+
     [Theory]
-    [InlineData("app", true)]
+    [InlineData("cloud")]                       // free and harmless
+    [InlineData("files.example.com")]
+    [InlineData("app")]                         // the stack's own service name, shared by many
+    [InlineData("server")]
+    [InlineData("web-app-1")]
+    public void A_new_host_name_that_nobody_else_has_passes_on_a_shared_network(string host) => Assert.Empty(Codes(Named("app", F(("hostname", host))), Proxy()));
+
+    [Theory]
+    [InlineData("vaultwarden")]                 // the name of another stack
+    [InlineData("finance")]
+    [InlineData("finance-app-1")]               // a container's name
+    [InlineData("db")]                          // another stack's service answers to it
+    [InlineData("VAULT.example.com")]           // another stack's host name
+    [InlineData("auth.example.com")]            // a protected stack's
+    [InlineData("caddy")]                       // reserved
+    [InlineData("julos-x")]
+    [InlineData("${NAME}")]                     // cannot be read
+    public void A_new_host_name_of_another_is_refused_and_the_same_one_that_runs_stays_unless_a_protected_stack_is_hit(string host)
+    {
+        Assert.Equal(["app:hostname_shared"], Codes(Named("app", F(("hostname", host))), Proxy()));
+        var runs = Proxy(d => { d.Word("app", "proxy", "app"); d.Word("app", "proxy", host); });
+        var protectedOne = host is "auth.example.com" or "caddy" or "julos-x";
+        Assert.Equal(protectedOne ? ["app:hostname_shared"] : [], Codes(Named("app", F(("hostname", host))), runs));
+    }
+
+    [Theory]
+    [InlineData("app", true)]                   // five stacks have it
     [InlineData("db", true)]
     [InlineData("web", true)]
-    [InlineData("web-app", true)]
-    [InlineData("web-app-1", true)]
-    [InlineData("web-db-2", true)]
-    [InlineData("web-other", false)]
-    [InlineData("web-app-x", false)]
-    [InlineData("school-notes", false)]
-    [InlineData("school-notes-app-1", false)]
-    [InlineData("caddy", false)]
-    [InlineData("CADDY", false)]
-    [InlineData("julos-app-1", false)]
-    [InlineData("files.example.com", false)]
-    [InlineData("${NAME}", false)]
-    public void On_a_shared_network_a_host_name_is_the_stacks_own_or_refused(string host, bool fine)
+    [InlineData("server", true)]
+    [InlineData("redis", true)]
+    [InlineData("safe", true)]                  // a service name of another stack is shared like any other
+    [InlineData("vaultwarden", false)]          // the name of another stack
+    [InlineData("finance", false)]
+    [InlineData("cloudfiles", false)]           // another stack's alias
+    [InlineData("vault.example.com", false)]    // another stack's host name
+    public void A_new_service_name_on_a_shared_network_is_not_another_stacks_own_name(string service, bool fine)
     {
-        var got = Codes(OnNet(F(("hostname", host))), allow: [new("port", "80")]);
-        if (fine) Assert.Empty(got); else Assert.Equal(["app:hostname_shared"], got);
+        Assert.Equal(fine ? [] : [service + ":service_name_shared"], Codes(Named(service), Proxy()));
+        Assert.Empty(Codes(Named(service), Proxy(d => d.Word(service, "proxy", service))));                     // it runs already
     }
 
     [Fact]
-    public void On_a_network_of_the_stacks_own_a_host_name_is_free_and_others_on_it_narrow_that()
+    public void A_service_name_that_is_a_real_container_name_of_another_stack_is_refused_although_it_starts_with_the_own_stack()
     {
-        var own = OnNet(F(("hostname", "school-notes")), "default", "web_default", external: false);
-        Assert.Empty(Codes(own));
-        Assert.Empty(Codes(own, Has(networks: new() { ["web_default"] = Use("web", ["web"]) })));
-        var joined = Has(networks: new() { ["web_default"] = Use("web", ["web", "school"], ["school-web-1", "web"]) });
-        Assert.Empty(Codes(own, joined));                                                                             // not reserved, and nobody else answers to it
-        Assert.Equal(["app:hostname_shared"], Codes(OnNet(F(("hostname", "school-web-1")), "default", "web_default", external: false), joined));
-        Assert.Equal(["app:hostname_shared"], Codes(OnNet(F(("hostname", "julos")), "default", "web_default", external: false), joined));
-        Assert.Empty(Codes(OnNet(F(("hostname", "app")), "default", "web_default", external: false), Has(networks: new() { ["web_default"] = Use("web", ["web", "school"], ["app"]) })));   // the stack's own service name stays
+        Assert.Equal(["a-b-web-1:service_name_shared"], Codes(Named("a-b-web-1"), Proxy(), stack: "a"));
+        Assert.Empty(Codes(Named("a-b-web-2"), Proxy(), stack: "a"));
     }
 
     [Fact]
-    public void The_stacks_name_is_refused_as_a_host_name_when_another_stack_answers_to_it()
+    public void A_fixed_container_name_another_answers_to_is_refused_when_new_whatever_is_allowed()
     {
-        var machine = Has(networks: new() { ["proxy"] = Use("caddy", ["caddy", "other"], ["web"]) });
-        Assert.Equal(["app:hostname_shared"], Codes(OnNet(F(("hostname", "web"))), machine));
-        Assert.Empty(Codes(OnNet(F(("hostname", "app"))), machine));
+        var grant = (string n) => new StackException[] { new("container_name", n) };
+        Assert.Equal(["app:container_name_shared"], Codes(Named("app", F(("container_name", "Cloudfiles"))), Proxy(), grant("Cloudfiles")));
+        Assert.Equal(["app:container_name_shared"], Codes(Named("app", F(("container_name", "vaultwarden"))), Proxy(), grant("vaultwarden")));
+        Assert.Empty(Codes(Named("app", F(("container_name", "Cloudfiles"))), Proxy(d => d.ContainerName("app", "Cloudfiles")), grant("Cloudfiles")));
+        Assert.Empty(Codes(Named("app", F(("container_name", "mine"))), Proxy(), grant("mine")));
+        Assert.Equal(["app:container_name"], Codes(Named("app", F(("container_name", "Caddy"))), Proxy(), grant("Caddy")));   // a reserved name in another case is reserved
+    }
+
+    [Fact]
+    public void A_network_only_this_stack_uses_is_its_own_whatever_older_project_name_is_on_it()
+    {
+        var older = Has(networks: new() { ["old_default"] = Use("old", ["web"]) }, stacks: ["finance"]);
+        var file = OnNet(F(("hostname", "finance")), "n", "old_default", external: false, F(("aliases", new[] { "backend" })));
+        Assert.Empty(Codes(file, older));
+    }
+
+    [Fact]
+    public void A_guest_on_the_stacks_own_network_narrows_only_what_is_new_and_only_by_the_names_it_has_there()
+    {
+        var guest = (Action<Declared>? before) => Has(networks: new() { ["web_default"] = Use("web", ["web", "school"], [On("school", "app", "backend")]) }, stacks: ["school"], before: before);
+        var alias = (string word) => OnNet(null, "default", "web_default", external: false, F(("aliases", new[] { word })));
+        Assert.Empty(Codes(alias("database"), guest(null)));
+        Assert.Equal(["app:alias_shared"], Codes(alias("backend"), guest(null)));
+        Assert.Empty(Codes(alias("backend"), guest(d => d.Word("app", "web_default", "backend"))));
+        Assert.Equal(["app:hostname_shared"], Codes(OnNet(F(("hostname", "school-app-1")), "default", "web_default", external: false), guest(null)));
+        Assert.Equal(["app:alias_shared"], Codes(alias("caddy"), guest(null)));
+        Assert.Empty(Codes(alias("caddy"), guest(d => d.Word("app", "web_default", "caddy"))));        // no protected stack is there to hear it
+        Assert.Empty(Codes(alias("elsewhere"), guest(null)));                                              // a name the guest has on another network is not on this one
     }
 
     [Fact]
     public void A_network_mode_that_names_a_network_is_that_very_network()
     {
-        object Mode(Dictionary<string, object?> net, string? host = null)
+        object Mode(Dictionary<string, object?> net)
         {
-            var svc = F(("image", "x:1"), ("network_mode", "proxy"));
-            if (host is not null) svc["hostname"] = host;
-            return F(("services", F(("app", svc))), ("networks", F(("proxy", net))));
+            return F(("services", F(("app", F(("image", "x:1"), ("network_mode", "proxy"))))), ("networks", F(("proxy", net))));
         }
         Assert.Empty(Codes(Mode(F(("name", "proxy"), ("external", true)))));
-        Assert.Equal(["app:hostname_shared"], Codes(Mode(F(("name", "proxy"), ("external", true)), "school-notes")));
         Assert.Equal(["app:network_mode_other"], Codes(Mode(F(("name", "web_proxy")))));           // Docker would join the real `proxy`, not this one
+        Assert.Empty(Codes(Mode(F(("name", "web_proxy"))), Has(before: d => d.Word("app", "proxy", "app"))));   // it runs like this already
         Assert.Equal(["app:network_mode_other"], Codes(F(("services", F(("app", F(("image", "x:1"), ("network_mode", "school_default")))))))) ;
-        var foreign = Mode(F(("name", "proxy")));                                                 // the key and the name agree: it is looked at like any network of that name
-        Assert.Equal(["proxy:network_shared_name"], Codes(foreign));
+        Assert.Equal(["proxy:network_shared_name"], Codes(Mode(F(("name", "proxy")))));
     }
 
     [Fact]
-    public void Aliases_are_refused_on_another_stacks_network_and_reserved_or_taken_ones_on_an_own_one_that_others_joined()
+    public void Aliases_and_addresses_on_another_stacks_network_stay_only_when_they_run_already()
     {
-        var aliases = (string word) => F(("aliases", new[] { word }));
-        var theirs = Has(networks: new() { ["school_default"] = Use("school", ["school"]) });
+        var theirs = (Action<Declared>? before) => Has(networks: new() { ["school_default"] = Use("school", ["school"]) }, before: before);
         var allow = new StackException[] { new("network", "school_default") };
-        Assert.Equal(["app:external_network_attach"], Codes(OnNet(null, "n", "school_default", external: false, aliases("x")), theirs, allow));
-        var mine = Has(networks: new() { ["web_default"] = Use("web", ["web", "school"], ["school-web-1", "backend"]) });
-        Assert.Empty(Codes(OnNet(null, "default", "web_default", external: false, aliases("database")), mine));
-        Assert.Equal(["app:alias_shared"], Codes(OnNet(null, "default", "web_default", external: false, aliases("backend")), mine));
-        Assert.Equal(["app:alias_shared"], Codes(OnNet(null, "default", "web_default", external: false, aliases("caddy")), mine));
-        Assert.Empty(Codes(OnNet(null, "default", "web_default", external: false, aliases("caddy"))));
-    }
-
-    [Fact]
-    public void A_fixed_container_name_that_another_stack_answers_to_is_refused_whatever_is_allowed()
-    {
-        var machine = Has(networks: new() { ["proxy"] = Use("caddy", ["caddy", "school"], ["cache", "db", "school-web-1"]) });
-        var grant = (string n) => new StackException[] { new("container_name", n) };
-        Assert.Equal(["app:container_name_shared"], Codes(OnNet(F(("container_name", "cache"))), machine, grant("cache")));
-        Assert.Equal(["app:container_name_shared"], Codes(OnNet(F(("container_name", "Cache"))), machine, grant("Cache")));
-        Assert.Empty(Codes(OnNet(F(("container_name", "db"))), machine, grant("db")));                                 // the stack's own service name
-        Assert.Empty(Codes(OnNet(F(("container_name", "mine"))), machine, grant("mine")));
-        Assert.Equal(["app:container_name"], Codes(OnNet(F(("container_name", "Caddy"))), machine, grant("Caddy")));   // a reserved name in another case is reserved
-    }
-
-    [Fact]
-    public void A_service_name_on_another_stacks_network_follows_the_rule_of_the_shared_ones()
-    {
-        var config = F(("services", F(("caddy", F(("image", "x:1"), ("networks", F(("n", null))))))), ("networks", F(("n", F(("name", "school_default"))))));
-        var machine = Has(networks: new() { ["school_default"] = Use("school", ["school"]) });
-        Assert.Equal(["caddy:service_name_shared"], Codes(config, machine, [new("network", "school_default")]));
+        var file = OnNet(null, "n", "school_default", external: false, F(("aliases", new[] { "x" }), ("ipv4_address", "192.0.2.7")));
+        Assert.Equal(["app:external_network_attach"], Codes(file, theirs(null), allow));
+        Assert.Empty(Codes(file, theirs(d => { d.Word("app", "school_default", "x"); d.Word("app", "school_default", "192.0.2.7"); }), allow));
     }
 
     private static Dictionary<string, object?> WithVolume(string real = "web_data", bool readOnly = false) =>
@@ -186,17 +228,31 @@ public class ComposeNamesTests
     }
 
     [Fact]
-    public void The_names_a_file_asks_for_are_its_real_ones_and_what_ran_before_counts_as_used()
+    public void The_names_a_file_asks_for_are_its_real_ones_and_what_it_declares_is_not_new()
     {
-        var config = JsonSerializer.Serialize(F(("services", F(("app", F(("image", "x:1"), ("networks", F(("n", null))), ("volumes", new[] { F(("type", "volume"), ("source", "data"), ("target", "/d")) }))))),
+        var config = JsonSerializer.Serialize(F(("services", F(("app", F(("image", "x:1"), ("container_name", "mine"), ("hostname", "cloud"), ("networks", F(("n", F(("aliases", new[] { "files" })))))  ,
+                ("volumes", new[] { F(("type", "volume"), ("source", "data"), ("target", "/d")) }))))),
             ("volumes", F(("data", F()), ("unused", F(("name", "school_data"))))), ("networks", F(("n", F(("name", "school_default"))), ("other", F())))));
         var named = ComposeCheck.Named(config, "web");
         Assert.Equal(["web_data"], named.Volumes);
         Assert.Equal(["school_default", "web_other"], named.Networks.Order());
-        Assert.Equal(["school_default"], named.Joined);
-        var use = Has(new() { ["web_data"] = Use("older") }, new() { ["school_default"] = Use("school"), ["web_other"] = Use("school") }).AlreadyUsed("web", named);
-        Assert.False(use.Volumes["web_data"].ForeignTo("web"));
-        Assert.False(use.Networks["school_default"].ForeignTo("web"));
-        Assert.True(use.Networks["web_other"].ForeignTo("web"));                                                       // declared only, not joined
+        var before = new Declared();
+        ComposeCheck.Declare(config, "web", before);
+        Assert.True(before.HasVolume("web_data"));
+        Assert.True(before.HasNetwork("school_default"));
+        Assert.False(before.HasNetwork("web_other"));                                                    // declared only, no service is on it
+        Assert.True(before.HasContainerName("app", "mine"));
+        Assert.All(new[] { "app", "cloud", "files" }, w => Assert.True(before.HasWord("app", "school_default", w), w));
+        Assert.False(before.HasWord("app", "web_other", "cloud"));
+    }
+
+    [Fact]
+    public void A_volume_and_a_network_the_version_that_runs_asks_for_stay()
+    {
+        var use = (Action<Declared>? before) => Has(new() { ["school_data"] = Use("school", ["school"]) }, new() { ["school_default"] = Use("school", ["school"]) }, before: before);
+        Assert.Equal(["data:volume_foreign"], Codes(WithVolume("school_data"), use(null)));
+        Assert.Empty(Codes(WithVolume("school_data"), use(d => d.Volume("school_data"))));
+        Assert.Equal(["n:network_foreign"], Codes(WithNet("school_default"), use(null)));
+        Assert.Empty(Codes(WithNet("school_default"), use(d => d.Network("school_default"))));
     }
 }

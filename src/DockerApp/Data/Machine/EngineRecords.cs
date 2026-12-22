@@ -32,7 +32,7 @@ public sealed record ContainerSummary(string FullId, string Name, string State, 
 public sealed record ContainerFacts(
     string FullId, string Name, string? Stack, string? Service, string? DependsOn, string? App, string? Image, string? ImageId, string State, bool Running, string Health, int ExitCode, bool OomKilled, int Restarts,
     string? StartedAt, IReadOnlyList<string> Fingerprints, string? Version, IReadOnlyList<PortMap>? Ports = null, IReadOnlyList<string>? VolumeNames = null, string? Ip = null, long MemLimit = 0, IReadOnlyList<string>? Aliases = null,
-    IReadOnlyList<string>? NetworkNames = null)
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Networks = null)
 {
     /// <summary>The short id (twelve characters) that <c>docker ps</c> shows and that a container's own hostname is.</summary>
     public string Id => FullId.Length > 12 ? FullId[..12] : FullId;

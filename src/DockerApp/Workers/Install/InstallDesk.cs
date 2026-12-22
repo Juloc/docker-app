@@ -268,7 +268,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
     /// A person answers the question the install waits for. <c>exceptions</c>: yes allows what the entry lists (no ends the install, nothing is made yet); <c>address</c>: the host (the proposal when left out), how it is reached and whether Caddy's sign-in guards it;
     /// <c>Reach = "none"</c> says no address. Only a person in the browser may call this (the service says so), never the door.
     /// </summary>
-    public Error? Answer(string id, InstallAnswer a)
+    public Error? Answer(string id, InstallAnswer a, bool byPerson = true)
     {
         if (!_jobs.TryGetValue(id, out var job)) return Error.NotFound();
         lock (job.Gate)
@@ -283,6 +283,7 @@ public sealed partial class InstallDesk(CatalogFile catalog, SharedDb shared, Da
                 if (!InstallRules.IsHost(host)) return Error.Invalid("invalid", "That is not a host name.");
                 if (a.Reach is not null and not ("home" or "internet")) return Error.Invalid("invalid", "That is not a way to be reached.");
                 (job.Host, job.Reach, job.Protected) = (host, a.Reach, a.Protected);
+                if (byPerson) job.Request = job.Request with { HomeOnly = false };       // the person's answer wins over what the tool that started the job may do
             }
             job.Question = null;
             waiting.TrySetResult(goOn);

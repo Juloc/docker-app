@@ -102,6 +102,11 @@ public static partial class ComposeCheck
         "hostname_shared", "container_name_shared", "alias_shared", "volume_foreign", "network_foreign",
     ];
 
+    private static readonly HashSet<string> LetByWhatRuns = ["service_name_shared", "hostname_shared", "alias_shared", "container_name_shared", "external_network_attach", "network_mode_other", "volume_foreign", "network_foreign"];
+
+    /// <summary>Whether a refusal may fall away once the version that runs is known (decision 209): only then is it worth reading.</summary>
+    public static bool MayBeAlreadyDeclared(Finding refusal) => LetByWhatRuns.Contains(refusal.Rule);
+
     /// <summary>The key of the text of a rule: the rule itself, or its prefix for the rules that carry a name (<c>key_deploy</c>, <c>key</c>, <c>top</c>, <c>volume_field</c>, <c>network_field</c>).</summary>
     public static string FamilyOf(string rule) =>
         Known.Contains(rule) ? rule.Replace(':', '_')
@@ -157,24 +162,49 @@ public static partial class ComposeCheck
         return Props(networks).Any(n => n.Name == mode && (Truthy(Get(n.Value, "name")) ? Text(Get(n.Value, "name")) : n.Name) == mode) ? mode : null;
     }
 
+    private static string RealOf(JsonElement? items, string key, string stack) =>
+        Props(items).Where(i => i.Name == key).Select(i => RealName(i.Name, i.Value, stack)).FirstOrDefault() ?? key;
+
+    /// <summary>The names and addresses one network entry of a service asks for.</summary>
+    private static IEnumerable<string> Attached(JsonElement entry) =>
+        Items(Get(entry, "aliases")).Select(a => Text(a)).Concat(new[] { "ipv4_address", "ipv6_address" }.Select(f => Text(Get(entry, f))))
+            .Concat(Items(Get(entry, "link_local_ips")).Select(a => Text(a))).Where(w => w.Length > 0);
+
     /// <summary>The real names a rendered file asks for (what has to be looked up on the machine before <see cref="Run"/>). Throws <see cref="JsonException"/> like <see cref="Run"/>.</summary>
     public static NamedResources Named(string configJson, string stack)
     {
         using var doc = JsonDocument.Parse(configJson);
         var config = doc.RootElement;
         var volumes = Get(config, "volumes");
-        var networks = Get(config, "networks");
         var mounted = new HashSet<string>(StringComparer.Ordinal);
-        var joined = new HashSet<string>(StringComparer.Ordinal);
         foreach (var service in Props(Get(config, "services")))
-        {
             foreach (var vol in Items(Get(service.Value, "volumes")))
                 if (vol.ValueKind == JsonValueKind.Object && Text(Get(vol, "type")) == "volume" && Text(Get(vol, "source")) is { Length: > 0 } source)
-                    mounted.Add(Props(volumes).Where(v => v.Name == source).Select(v => RealName(v.Name, v.Value, stack)).FirstOrDefault() ?? source);
-            foreach (var key in JoinedKeys(service.Value, networks))
-                joined.Add(Props(networks).Where(n => n.Name == key).Select(n => RealName(n.Name, n.Value, stack)).FirstOrDefault() ?? key);
+                    mounted.Add(RealOf(volumes, source, stack));
+        return new(mounted, Props(Get(config, "networks")).Select(n => RealName(n.Name, n.Value, stack)).ToHashSet(StringComparer.Ordinal));
+    }
+
+    /// <summary>Adds to <paramref name="into"/> what a rendered file asks for, service by service (the version that runs: what it declares is not new).</summary>
+    public static void Declare(string configJson, string stack, Declared into)
+    {
+        using var doc = JsonDocument.Parse(configJson);
+        var config = doc.RootElement;
+        var (volumes, networks) = (Get(config, "volumes"), Get(config, "networks"));
+        foreach (var service in Props(Get(config, "services")))
+        {
+            var (name, svc) = (service.Name, service.Value);
+            var joined = Props(Get(svc, "networks")).Select(n => (Real: RealOf(networks, n.Name, stack), Entry: n.Value)).ToList();
+            // a network_mode with a name joins the network of that very name
+            if (Text(Get(svc, "network_mode")) is { Length: > 0 } mode && mode is not ("host" or "bridge" or "none")) joined.Add((mode, default));
+            foreach (var (real, entry) in joined)
+            {
+                into.Network(real);
+                foreach (var word in Attached(entry).Append(name).Append(Text(Get(svc, "hostname"))).Where(w => w.Length > 0)) into.Word(name, real, word);
+            }
+            if (Text(Get(svc, "container_name")) is { Length: > 0 } fixedName) into.ContainerName(name, fixedName);
+            foreach (var vol in Items(Get(svc, "volumes")))
+                if (Text(Get(vol, "type")) == "volume" && Text(Get(vol, "source")) is { Length: > 0 } source) into.Volume(RealOf(volumes, source, stack));
         }
-        return new(mounted, Props(networks).Select(n => RealName(n.Name, n.Value, stack)).ToHashSet(StringComparer.Ordinal), joined);
     }
 
     private static bool ReservedName(string name, IReadOnlySet<string> reserved) => reserved.Any(r => name == r || name.StartsWith(r + "_", StringComparison.Ordinal) || name.StartsWith(r + "-", StringComparison.Ordinal));
@@ -278,17 +308,29 @@ public static partial class ComposeCheck
         var networks = Get(config, "networks");
         // a network is shared when it is external or, whatever its key, has the name of a listed external one (GUARD-3: `name: proxy` would join the real `proxy`)
         var externalNets = Props(networks).Where(n => Truthy(Get(n.Value, "external")) || external.Contains(Truthy(Get(n.Value, "name")) ? Text(Get(n.Value, "name")) : n.Name)).Select(n => n.Name).ToHashSet();
-        // and it is when the machine says that the network of this name is another stack's (decision 209); one that the stack owns and others joined is looked at for the names they use
-        var found = Props(networks).Select(n => (n.Name, Use: ctx.Machine?.Networks.GetValueOrDefault(RealName(n.Name, n.Value, ctx.Stack)), Real: RealName(n.Name, n.Value, ctx.Stack))).Where(n => n.Use is not null).ToList();
-        var openNets = externalNets.Concat(found.Where(n => ctx.OwnNetworks?.Contains(n.Real) != true && n.Use!.OfAnother(ctx.Stack)).Select(n => n.Name)).ToHashSet();
-        var joinedNets = openNets.Concat(found.Where(n => n.Use!.UsedByOthers(ctx.Stack)).Select(n => n.Name)).ToHashSet();
+        // Decision 209. A network is open when it is external, listed or another stack's, and shared when it is open or another stack's container is on it. The new rules never refuse what the stack asks for already
+        // (`before`: the version that runs and its containers), unless a reserved name or a protected stack is hit.
+        var machine = ctx.Machine;
+        var before = machine?.Before ?? new Declared();
+        var found = Props(networks).Select(n => (Key: n.Name, Real: RealName(n.Name, n.Value, ctx.Stack))).ToDictionary(n => n.Key, n => (n.Real, Use: machine?.Networks.GetValueOrDefault(n.Real)), StringComparer.Ordinal);
+        var openNets = externalNets.Concat(found.Where(n => ctx.OwnNetworks?.Contains(n.Value.Real) != true && n.Value.Use?.OfAnother(ctx.Stack, before.HasNetwork(n.Value.Real)) == true).Select(n => n.Key)).ToHashSet();
+        var sharedNets = openNets.Concat(found.Where(n => n.Value.Use?.UsedByOthers(ctx.Stack) == true).Select(n => n.Key)).ToHashSet();
         var serviceNames = Props(Get(config, "services")).Select(s => s.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        // the names that are the stack's by themselves: its name and the names Compose gives its containers
-        bool OwnName(string word) => word.Equals(ctx.Stack, StringComparison.OrdinalIgnoreCase)
-            || serviceNames.Any(s => word.Equals(ctx.Stack + "-" + s, StringComparison.OrdinalIgnoreCase)
-                || word.StartsWith(ctx.Stack + "-" + s + "-", StringComparison.OrdinalIgnoreCase) && word[(ctx.Stack.Length + s.Length + 2)..] is { Length: > 0 } number && number.All(char.IsAsciiDigit));
         bool Reserved(string word) => ReservedName(word.ToLowerInvariant(), ctx.Reserved);
-        bool Taken(IEnumerable<string> keys, string word) => found.Any(n => keys.Contains(n.Name) && n.Use!.Names?.Contains(word) == true);
+        bool OtherStack(string word) => machine?.Stacks?.Contains(word) == true && !word.Equals(ctx.Stack, StringComparison.OrdinalIgnoreCase);
+        IEnumerable<Neighbor> On(string key) => found.GetValueOrDefault(key).Use?.Neighbors ?? [];
+        bool New(string service, string key, string word) => !before.HasWord(service, found.GetValueOrDefault(key).Real ?? key, word);
+        // a reserved name hits a protected stack where one can hear it (an open network, or one a protected stack is on); elsewhere only a new one is refused
+        bool HitsReserved(string service, string key, string word) =>
+            Reserved(word) && (openNets.Contains(key) || On(key).Any(n => n.Stack is not null && ctx.Reserved.Contains(n.Stack)) || New(service, key, word));
+        // a name of this network or of a stack that is another's: refused when new, and always when the other is a protected stack
+        bool Anothers(string service, string key, string word) =>
+            On(key).Any(n => n.Stack is not null && ctx.Reserved.Contains(n.Stack) && n.Names.Contains(word))
+            || New(service, key, word) && (OtherStack(word) || On(key).Any(n => n.Names.Contains(word)));
+        // the same for a service's name, which many stacks share (`app`, `db`): only another's OWN names count, never its service names
+        bool TakesName(string service, string key) =>
+            On(key).Any(n => n.Stack is not null && ctx.Reserved.Contains(n.Stack) && n.OwnNames.Contains(service))
+            || New(service, key, service) && (OtherStack(service) || On(key).Any(n => n.OwnNames.Contains(service)));
 
         foreach (var service in Props(Get(config, "services")))
         {
@@ -303,15 +345,16 @@ public static partial class ComposeCheck
             NoVariable(name, Text(Get(svc, "user")));
             NoVariable(name, Text(Get(svc, "network_mode")));
             NoVariable(name, Text(Get(svc, "container_name")));
-            var keys = JoinedKeys(svc, networks).ToList();
-            var open = keys.Any(openNets.Contains);
-            var joinedByOthers = keys.Any(joinedNets.Contains);
-            if (open && (ReservedName(name, ctx.Reserved) || !name.StartsWith(ctx.Stack + "-", StringComparison.Ordinal) && LooksLikeContainerName().IsMatch(name))
-                || joinedByOthers && ReservedName(name, ctx.Reserved))
-                Bad(name, "service_name_shared", hard: true);   // GUARD-2: on a shared network a service name is an alias that Docker's DNS answers next to the real container `<app>-<service>-1`
-            // the host name is a name on the network too (decision 209): on a shared one only a name of the stack's own, on one others joined none that is reserved or theirs
-            if (Truthy(Get(svc, "hostname")) && Text(Get(svc, "hostname")) is var host && joinedByOthers
-                && (Reserved(host) || !serviceNames.Contains(host) && (Taken(keys, host) || open && !OwnName(host))))
+            var keys = JoinedKeys(svc, networks).Where(sharedNets.Contains).ToList();
+            // GUARD-2: on a shared network a service name is an alias that Docker's DNS answers next to the real container `<app>-<service>-1`
+            var looksTaken = ReservedName(name, ctx.Reserved) || !name.StartsWith(ctx.Stack + "-", StringComparison.Ordinal) && LooksLikeContainerName().IsMatch(name);
+            if (keys.Any(k => externalNets.Contains(k) && looksTaken
+                    || openNets.Contains(k) && looksTaken && New(name, k, name)
+                    || HitsReserved(name, k, name) || TakesName(name, k)))
+                Bad(name, "service_name_shared", hard: true);
+            // the host name is a name on the network too: a reserved one never, a new one not when it is another's (or cannot be read)
+            if (Truthy(Get(svc, "hostname")) && Text(Get(svc, "hostname")) is var host && !host.Equals(name, StringComparison.OrdinalIgnoreCase)
+                && keys.Any(k => HitsReserved(name, k, host) || host.Contains('$', StringComparison.Ordinal) && New(name, k, host) || Anothers(name, k, host)))
                 Bad(name, "hostname_shared", hard: true);
             if (Truthy(Get(svc, "privileged"))) Bad(name, "privileged");
             foreach (var field in new[] { "pid", "ipc", "uts", "userns_mode", "cgroup" })
@@ -321,7 +364,7 @@ public static partial class ComposeCheck
                 var mode = Text(Get(svc, "network_mode"));
                 if (mode.StartsWith("container:", StringComparison.Ordinal) || mode.StartsWith("service:", StringComparison.Ordinal)) Bad(name, "network_mode_container", hard: true);
                 else if (mode == "host") Bad(name, "network_mode_host", new StackException("network_mode", "host"));
-                else if (mode is not ("bridge" or "none") && ModeNetwork(svc, networks) is null) Bad(name, "network_mode_other");
+                else if (mode is not ("bridge" or "none") && ModeNetwork(svc, networks) is null && !(Props(networks).Any(n => n.Name == mode) && !Reserved(mode) && before.Joins(name, mode))) Bad(name, "network_mode_other");
             }
             if (Truthy(Get(svc, "container_name")))
             {
@@ -329,7 +372,10 @@ public static partial class ComposeCheck
                 var fixedName = Text(Get(svc, "container_name"));
                 var reserved = Reserved(fixedName);
                 Bad(name, "container_name", reserved ? null : new StackException("container_name", fixedName), hard: reserved);
-                if (!serviceNames.Contains(fixedName) && Taken(keys, fixedName)) Bad(name, "container_name_shared", hard: true);
+                if (!reserved && !fixedName.Equals(name, StringComparison.OrdinalIgnoreCase) && JoinedKeys(svc, networks).Where(sharedNets.Contains).Any(k =>
+                        On(k).Any(n => n.Stack is not null && ctx.Reserved.Contains(n.Stack) && n.Names.Contains(fixedName))
+                        || !before.HasContainerName(name, fixedName) && (OtherStack(fixedName) || On(k).Any(n => n.Names.Contains(fixedName)))))
+                    Bad(name, "container_name_shared", hard: true);
             }
             foreach (var field in new[] { "device_cgroup_rules", "sysctls", "cgroup_parent" })
                 if (Truthy(Get(svc, field))) Bad(name, field);
@@ -362,8 +408,12 @@ public static partial class ComposeCheck
             }
             foreach (var net in Props(Get(svc, "networks")))
             {
-                if (openNets.Contains(net.Name) && Props(net.Value).Any(k => ExternalAttach.Contains(k.Name))) Bad(name, "external_network_attach", hard: true);
-                else if (joinedNets.Contains(net.Name) && Items(Get(net.Value, "aliases")).Select(a => Text(a)).Any(a => Reserved(a) || !serviceNames.Contains(a) && Taken([net.Name], a))) Bad(name, "alias_shared", hard: true);
+                var asks = Props(net.Value).Any(k => ExternalAttach.Contains(k.Name));
+                // on an external network never; on another stack's network what the service has there already stays
+                if (asks && (externalNets.Contains(net.Name) || openNets.Contains(net.Name) && Attached(net.Value).Any(w => Reserved(w) || New(name, net.Name, w))))
+                    Bad(name, "external_network_attach", hard: true);
+                else if (sharedNets.Contains(net.Name) && Items(Get(net.Value, "aliases")).Select(a => Text(a)).Any(a => !a.Equals(name, StringComparison.OrdinalIgnoreCase) && (HitsReserved(name, net.Name, a) || Anothers(name, net.Name, a))))
+                    Bad(name, "alias_shared", hard: true);
             }
 
             foreach (var port in Items(Get(svc, "ports")))
@@ -387,10 +437,10 @@ public static partial class ComposeCheck
                 if (type is not ("bind" or "volume" or "tmpfs")) { Bad(name, "volume_type"); continue; }
                 NoVariable(name, Text(Get(vol, "source")));
                 // a named volume that exists and is another stack's (decision 209): what an exception can allow is exactly what a folder of the host needs, this volume's folder at this place
-                if (type == "volume" && Text(Get(vol, "source")) is { Length: > 0 } used && ctx.Machine is { } machine)
+                if (type == "volume" && Text(Get(vol, "source")) is { Length: > 0 } used && machine is { } world)
                 {
                     var real = Props(Get(config, "volumes")).Where(v => v.Name == used).Select(v => RealName(v.Name, v.Value, ctx.Stack)).FirstOrDefault() ?? used;
-                    if (!external.Contains(real) && machine.Volumes.GetValueOrDefault(real) is { } use && use.ForeignTo(ctx.Stack))
+                    if (!external.Contains(real) && !before.HasVolume(real) && world.Volumes.GetValueOrDefault(real) is { } use && use.ForeignTo(ctx.Stack))
                     {
                         var folderOf = HostPath.Normalise(use.Path ?? "/var/lib/docker/volumes/" + real + "/_data", link);
                         var at = HostPath.Lexical(Text(Get(vol, "target")));
@@ -456,7 +506,8 @@ public static partial class ComposeCheck
             if (!joined && !owns && ReservedName(nname, ctx.Reserved)) BadNetwork(key, "network_of_reserved", joinNeed, joinNeed is null);
             if (Truthy(Get(item, "external")) && !external.Contains(nname)) BadNetwork(key, "external_not_allowed", joinNeed, joinNeed is null);
             // a network that is not said to be external but exists as another stack's (decision 209): the same exception "network" as for an external one (which the rule above already asks of an external one)
-            if (!Truthy(Get(item, "external")) && !external.Contains(nname) && !owns && !ReservedName(nname, ctx.Reserved) && ctx.Machine?.Networks.GetValueOrDefault(RealName(key, item, ctx.Stack)) is { } there && there.ForeignTo(ctx.Stack))
+            if (!Truthy(Get(item, "external")) && !external.Contains(nname) && !owns && !ReservedName(nname, ctx.Reserved) && !before.HasNetwork(RealName(key, item, ctx.Stack))
+                && machine?.Networks.GetValueOrDefault(RealName(key, item, ctx.Stack)) is { } there && there.ForeignTo(ctx.Stack))
             {
                 var real = RealName(key, item, ctx.Stack);
                 var need = !NeverNames.Contains(key) && NetworkGrantable(real) ? new StackException("network", real) : null;

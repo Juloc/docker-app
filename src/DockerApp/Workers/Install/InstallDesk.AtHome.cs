@@ -51,6 +51,6 @@ public sealed partial class InstallDesk
             var reach = answer.Reach ?? job.Reach ?? kept ?? (job.Entry is null ? catalog.Read().InstallOf(job.App)?.Reach : null) ?? "home";
             if (reach == "internet") return Error.Conflict("use_set_stack_reach", "An address on the internet needs a person's yes: answer with reach home, then call set_stack_reach.");
         }
-        return Answer(answer.Id, answer);
+        return Answer(answer.Id, answer, byPerson: false);
     }
 }

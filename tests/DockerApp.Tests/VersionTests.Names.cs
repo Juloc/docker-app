@@ -47,4 +47,42 @@ public partial class VersionTests
         Assert.Empty(await RefusedAsync(rig, "kept", Uses("old_data")));                  // the version that runs renders the same: it has always used it
         Assert.Equal(["data:volume_foreign"], await RefusedAsync(rig, "fresh", Uses("old_data")));
     }
+
+    private static string OnProxy(string service, string? host = null) => "{\"name\":\"x\",\"services\":{\"" + service + "\":{\"image\":\"" + Web1 + "\",\"networks\":{\"proxy\":null}"
+        + (host is null ? "" : ",\"hostname\":\"" + host + "\"") + "}},\"networks\":{\"proxy\":{\"name\":\"proxy\",\"external\":true}}}";
+
+    [Fact]
+    public async Task On_the_proxy_network_what_runs_stays_and_a_new_name_of_another_stack_is_refused()
+    {
+        await using var rig = await StartAsync();
+        rig.Engine.AddNetwork("proxy");
+        foreach (var (project, service) in new[] { ("finance", "app"), ("todo", "app"), ("vaultwarden", "server") })
+        {
+            var name = rig.Engine.AddProject(project, service, "running");
+            rig.Engine.NamesOn[name] = new() { ["proxy"] = [name, service], [project + "_default"] = [name, service, "backend"] };
+        }
+        var cloud = rig.Engine.AddProject("cloud", "app", "running");
+        rig.Engine.NamesOn[cloud] = new() { ["proxy"] = [cloud, "app", "cloud", "files.example.com"] };
+
+        Assert.Empty(await RefusedAsync(rig, "new", OnProxy("app")));                                       // many stacks have a service of this name
+        Assert.Empty(await RefusedAsync(rig, "new", OnProxy("web", "cloud2")));                             // free
+        Assert.Empty(await RefusedAsync(rig, "new", OnProxy("web", "backend")));                            // a name another has on its own network only
+        Assert.Equal(["vaultwarden:service_name_shared"], await RefusedAsync(rig, "new", OnProxy("vaultwarden")));
+        Assert.Equal(["web:hostname_shared"], await RefusedAsync(rig, "new", OnProxy("web", "vaultwarden")));
+        Assert.Equal(["web:hostname_shared"], await RefusedAsync(rig, "new", OnProxy("web", "files.example.com")));
+        // the running containers say what is not new
+        Assert.Empty(await RefusedAsync(rig, "cloud", OnProxy("app", "cloud")));
+        Assert.Empty(await RefusedAsync(rig, "cloud", OnProxy("app", "files.example.com")));
+    }
+
+    [Fact]
+    public async Task A_stack_that_is_down_keeps_the_names_the_version_that_runs_declares()
+    {
+        await using var rig = await StartAsync();
+        rig.Engine.AddNetwork("proxy");
+        rig.Engine.AddProject("vaultwarden", "server", "running");
+        await rig.SeedAsync("kept");
+        Assert.Empty(await RefusedAsync(rig, "kept", OnProxy("web", "vaultwarden")));                       // the version that runs renders the same
+        Assert.Equal(["web:hostname_shared"], await RefusedAsync(rig, "fresh", OnProxy("web", "vaultwarden")));
+    }
 }

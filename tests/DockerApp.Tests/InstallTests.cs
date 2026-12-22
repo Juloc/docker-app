@@ -1656,6 +1656,19 @@ public class InstallTests(SharedServer server)
     }
 
     [Fact]
+    public async Task A_persons_answer_wins_over_what_the_tool_that_started_the_job_may_do()   // decision 209
+    {
+        await using var rig = await StartAsync(Catalog(), caddy: true);
+        Runs(rig, App, ImageRef);
+        var (job, error) = await rig.Desk.StartAsync(rig.Person, null, new InstallRequest(App, null, null, null, false, HomeOnly: true), true, default);
+        Assert.Null(error);
+        await rig.QuestionAsync(job!);
+        Assert.Null(rig.Desk.Answer(job!, new InstallAnswer(job!, null, "internet", false, false)));
+        Assert.Equal("ok", (await rig.DoneAsync(job!)).Outcome);
+        Assert.Contains("\"reach\":\"internet\"", rig.Caddy!.Bodies.Last());
+    }
+
+    [Fact]
     public async Task A_pull_that_fails_with_a_lease_that_does_not_exist_is_tried_once_more_by_an_install()
     {
         await using var rig = await StartAsync(Catalog());
