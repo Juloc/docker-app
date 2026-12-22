@@ -31,7 +31,14 @@ internal static class AskRules
     public const int MaxScopes = 10;
 
     /// <summary>The rights a person may ask the hub for in this app (decision 416): the built-in ones and the app's declared <see cref="BaseAppOptions.HubScopes"/>.</summary>
-    public static IEnumerable<string> HubAllowed(BaseAppOptions options) => HubScopes.Where(s => s != ReportScope || options.ErrorReports).Concat(options.HubScopes);
+    public static IEnumerable<string> HubAllowed(BaseAppOptions options) => HubScopes.Where(s => s != ReportScope || options.ErrorReports).Concat(ExtraScopes(options));
+
+    /// <summary>
+    /// The extra rights of the hub this app asks for: the declared <see cref="BaseAppOptions.HubScopes"/> and <c>google</c> (when not declared already) for an app that names the google outside provider (decision 857: the app then asks for the one Google client of its hub).
+    /// A strong right: the hub's owner grants it at the hub; an app without that provider never asks for it.
+    /// </summary>
+    public static IEnumerable<string> ExtraScopes(BaseAppOptions options) =>
+        options.Outside?.Providers.Any(p => p.Name == OutsideProviders.GoogleName) == true && !options.HubScopes.Contains(OutsideHubClient.Scope, StringComparer.Ordinal) ? [.. options.HubScopes, OutsideHubClient.Scope] : options.HubScopes;
 
     /// <summary>The declared extra rights of the hub: each a scope name, none of the built-in ones, no duplicate, all together at most <see cref="MaxScopes"/>. A wrong list stops the start.</summary>
     public static void CheckHubScopes(BaseAppOptions options)
@@ -42,7 +49,7 @@ internal static class AskRules
             if (!ConnectRules.ScopeNameOk(scope)) throw new InvalidOperationException($"BaseAppOptions.HubScopes: '{scope}' is not a scope name (letters, digits, dot, dash, underscore).");
             if (!seen.Add(scope)) throw new InvalidOperationException($"BaseAppOptions.HubScopes: '{scope}' is a built-in right of the hub or is listed twice.");
         }
-        if (seen.Count > MaxScopes) throw new InvalidOperationException($"BaseAppOptions.HubScopes: the hub's rights together may be at most {MaxScopes}.");
+        if (seen.Count + ExtraScopes(options).Count(s => !options.HubScopes.Contains(s)) > MaxScopes) throw new InvalidOperationException($"BaseAppOptions.HubScopes: the hub's rights together may be at most {MaxScopes}.");
     }
 
     /// <summary>The rights asked of another app: a plain list of names (comma, semicolon or space between), each a scope name (<see cref="ConnectRules.ScopeNameOk"/>), at most ten.</summary>

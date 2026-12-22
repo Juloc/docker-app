@@ -12,8 +12,8 @@ a.chip.ok:hover { background: color-mix(in oklab, var(--ok-soft) 88%, var(--on-o
 /* ---- the weekday chips (WeekdayChips): seven of the same width on ONE row, also on a phone, at most 64 px each; the phone's scrolling row of chips does not apply to them ---- */
 .chips.wdays:not(.start-chips) { display: flex; flex-wrap: nowrap; gap: 6px; width: 100%; overflow: visible; }
 .chips.wdays:not(.start-chips) > .chip { flex: 1 1 0; justify-content: center; min-width: 0; max-width: 64px; padding: 0; transform: none; }
-/* chosen or not is what the box says (:has), never the class "on" written at the load: a chip toggled without a reload, or without script, follows its own check box */
-.chips.wdays:not(.start-chips) > .chip:not(:has(input:checked)) { background: var(--surface-2); color: var(--text-2); font-weight: 500; box-shadow: none; }
+/* chosen or not is what the box says (:has), never the class "on" written at the load: a chip toggled without a reload, or without script, follows its own check box (the unchosen look is shared with CheckChips, KitParts/CheckChips.css) */
+.chips:is(.wdays, .cchips):not(.start-chips) > .chip:not(:has(input:checked)) { background: var(--surface-2); color: var(--text-2); font-weight: 500; box-shadow: none; }
 .chips.wdays:not(.start-chips) > .chip:has(input:checked) { background: var(--accent-fill); color: var(--on-accent); font-weight: 700; box-shadow: none; }
 .chips.wdays:not(.start-chips) > .chip:has(input:focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
 

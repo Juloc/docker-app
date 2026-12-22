@@ -23,6 +23,12 @@ public sealed record Place(string Path, string TextKey, string Icon, string Perm
     /// </summary>
     public bool NotInSettingsMenu { get; init; }
 
+    /// <summary>
+    /// Opt-in for the phone's bar: when at least one visible place of the app sets it, the bar shows ONLY the places that set it plus a last key "More" that opens the whole menu (every place with its group headings, the foot and the account) as a sheet.
+    /// When no place sets it the bar is as it always was (every place, swiped sideways). The side list of a wide screen is not changed.
+    /// </summary>
+    public bool PhoneBar { get; init; }
+
     /// <summary>The key of a small heading above this place in the side list (and above the following places until another group starts), for example "Mine"; none for a plain list. The phone's pill ignores it.</summary>
     public string? NavGroup { get; init; }
 
@@ -102,6 +108,9 @@ public sealed class ShellInfo
 
     public string AppName { get; }
     public Glyph Mark { get; }
+
+    /// <summary>The app serves its own <c>/icon.svg</c> from its wwwroot (its logo, the one the installed app shows): the brand tile of the side list and of the phone's top bar shows that image instead of the glyph. false: the glyph, as always.</summary>
+    public bool OwnLogo { get; init; }
     public IReadOnlyList<Place> Places { get; }
     public bool FilledIcons { get; }
 
@@ -311,7 +320,10 @@ internal static class ShellFrame
     private static void Brand(ref Html h, ShellInfo info, string home, ReadOnlySpan<byte> cls)
     {
         h.Open(Tag.A); h.Class(cls); h.Set(Attr.Href, home);
-        h.Open(Tag.Span); h.Class("btile"u8); info.Mark.Write(ref h); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("btile"u8);
+        if (info.OwnLogo || info.DesignedIcons) { h.Open(Tag.Img); h.Set(Attr.Src, "/icon.svg"); h.Set(Attr.Alt, ""); }      // the app brings its own /icon.svg (its wwwroot or its designed set): the tile shows that image, from this origin (img-src 'self')
+        else info.Mark.Write(ref h);
+        h.Close(Tag.Span);
         h.Open(Tag.B); h.Text(info.AppName); h.Close(Tag.B);
         h.Close(Tag.A);
     }
@@ -625,6 +637,8 @@ internal static class ShellFrame
         // every place is a slot and the row swipes sideways (decision 477 undone by 806: no "More"); more than five places get a soft edge at the cut (A6, decision 425); the dock script scrolls the current one into view
         var tabs = new List<int>();
         for (var i = 0; i < info.Places.Count; i++) if (Visible(scope, info.Places[i]) && !info.Places[i].MenuOnly && !info.Places[i].IsArea && !info.Places[i].Foot) tabs.Add(i);   // the settings (the foot place) are in the ⋮ menu of a phone, never a slot (decision 470)
+        var more = tabs.Exists(i => info.Places[i].PhoneBar);       // the app named its phone bar (Place.PhoneBar): those places and "More", which opens the whole menu
+        if (more) tabs.RemoveAll(i => !info.Places[i].PhoneBar);
         h.Open(Tag.Nav); h.Class("shell-tabs"u8); if (tabs.Count > 5) h.Class("many"u8); h.AttrT(Attr.AriaLabel, "shell.nav");
         h.Open(Tag.Div); h.Class("tabs-scroll"u8);
         foreach (var i in tabs)
@@ -635,9 +649,17 @@ internal static class ShellFrame
             h.Open(Tag.Span); h.T(p.TextKey); h.Close(Tag.Span);
             h.Close(Tag.A);
         }
+        if (more)
+        {
+            h.Open(Tag.A); h.Class("tab"u8); h.Class("tab-more"u8); h.Set(Attr.Href, BottomSheet.Opener(MoreSheet));
+            h.Open(Tag.Span); h.Class("tab-pill"u8); Icon.Write(ref h, Ic.Menu); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.T("shell.more"); h.Close(Tag.Span);
+            h.Close(Tag.A);
+        }
         h.Close(Tag.Div);
         h.Close(Tag.Nav);
         h.Close(Tag.Div);
+        if (more) new BottomSheet(MoreSheet, "shell.head_more", new MoreMenu(info, scope, caller, current, badges)).Write(ref h);
         // a computer keeps the selection bar floating at the bottom while rows are chosen (the list may have scrolled the head away); a phone has it in the top bar
         // with ActionsDock the same bar is the dock: the page's actions, turning into the selection bar while rows are chosen
         var dock = PageActions.Of(bars);
@@ -647,6 +669,32 @@ internal static class ShellFrame
         NotifyHost.Write(ref h);
         ZoneReporter.Write(ref h, caller);
         h.Close(Tag.Div);
+    }
+
+    private const string MoreSheet = "shell-more";
+
+    /// <summary>The sheet of the phone bar's "More" (<see cref="Place.PhoneBar"/>): the whole menu as the side list has it (the places with their group headings, the foot places) and the account.</summary>
+    private sealed class MoreMenu(ShellInfo info, RequestScope scope, Caller caller, int current, List<(string Path, MenuBadge Badge)>? badges) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            h.Open(Tag.Nav); h.Class("nav"u8); h.Class("more-nav"u8); h.AttrT(Attr.AriaLabel, "shell.nav");
+            string? group = null;
+            for (var pass = 0; pass < 2; pass++)
+                for (var i = 0; i < info.Places.Count; i++)
+                {
+                    var p = info.Places[i];
+                    if (!Visible(scope, p) || p.MenuOnly || p.IsArea || p.Foot != (pass == 1)) continue;
+                    if (pass == 0 && p.NavGroup is not null && p.NavGroup != group) { h.Open(Tag.Div); h.Class("nav-label"u8); h.T(p.NavGroup); h.Close(Tag.Div); }
+                    if (pass == 0) group = p.NavGroup;
+                    NavItem(ref h, p, i == current, BadgeOf(badges, p, info, caller));
+                }
+            h.Open(Tag.A); h.Class("nav-item"u8); h.Set(Attr.Href, PersonHref(info, scope));
+            Initial(ref h, caller.Name);
+            h.Open(Tag.Span); h.Text(caller.Name); h.Close(Tag.Span);
+            h.Close(Tag.A);
+            h.Close(Tag.Nav);
+        }
     }
 
     /// <summary>The desktop shell has the same menu (the person's places, light, language, sign out), set by its own class where the menu bar puts it.</summary>

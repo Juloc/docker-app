@@ -1,0 +1,18 @@
+/* MarkedField: a text field with a quiet highlight under the words an app's script marks, and an empty chip row for that script. Tokens only; light and dark follow the tokens.
+   The box carries the field's look (as .input does), the field inside is see-through, so the mirror behind it can show the marks and the typed text stays on top. */
+b-marked.marked-field { display: block; min-width: 0; }
+.mf-box { position: relative; border-radius: var(--r-btn); background: var(--field); box-shadow: var(--shadow-field); transition: box-shadow 0.25s; }
+.mf-box:has(textarea) { border-radius: var(--r-xl); }
+.mf-box:focus-within { box-shadow: var(--field-focus); }
+.mf-input { position: relative; z-index: 1; display: block; box-sizing: border-box; width: 100%; margin: 0; border: 0; outline: 0; border-radius: inherit; background: transparent; box-shadow: none; color: var(--text); font: inherit; font-weight: 400; line-height: 1.45; }
+input.mf-input { min-height: 44px; padding: 0 var(--s4); }
+textarea.mf-input { padding: 12px var(--s4); resize: none; }
+.mf-input::placeholder { color: var(--text-2); opacity: 0.75; }
+/* the mirror: behind the field, never hit, never read; its own text is clear, only a marked word is drawn */
+.mf-mirror { position: absolute; inset: 0; z-index: 0; box-sizing: border-box; overflow: hidden; pointer-events: none; color: transparent; user-select: none; -webkit-user-select: none; }
+.mf-mark { color: transparent; background: var(--accent-soft); border-radius: 6px; box-shadow: 0 0 0 2px var(--accent-soft), inset 0 -2px 0 color-mix(in oklab, var(--accent-ink) 45%, transparent); }
+/* the chip row: the base's chips, wrapping; empty (before the script fills it) it takes no room */
+.mf-chips { padding-top: var(--s3); }
+.mf-chips:empty { display: none; }
+.marked-field.invalid .mf-box { background: var(--field-error-fill); box-shadow: var(--field-error); }
+.marked-field.invalid .mf-box:focus-within { box-shadow: var(--field-error-focus); }

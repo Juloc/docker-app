@@ -1,0 +1,2 @@
+/* InlineChange: the part of a text that changed, in a mark. Tokens only; the colour stays the text's, the tint is the soft accent. */
+.inline-change mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 1px; }

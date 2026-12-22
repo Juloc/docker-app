@@ -1837,6 +1837,13 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             await FetchOff();
         });
 
+        await Behave("the title of a flush card is seen above the card, not clipped by it (21 Dec: a card with a table lost its title and its link)", async expect =>
+        {
+            await OpenCatalogWith("#c-card .card.flush > .ct");
+            var r = await Q("(() => { const t = document.querySelector('#c-card .card.flush > .ct'); if (!t) return null; t.scrollIntoView({ block: 'center' }); const w = document.createRange(); w.selectNodeContents(t); const b = w.getBoundingClientRect(); const at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { seen: b.height > 0 && at !== null && t.contains(at) }; })()");
+            expect(r is not null, "the catalogue has no flush card with a title");
+            if (r is not null) expect((bool)r["seen"]!, "the title of the flush card is clipped or covered");
+        });
         await Behave("dropdown with search: same room, filter as you type, arrows, Enter, Escape, nothing found (wide)", async expect =>
         {
             await OpenCatalogWith("b-dropdown[data-search]");

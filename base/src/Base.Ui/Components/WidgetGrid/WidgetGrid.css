@@ -1,0 +1,8 @@
+/* WidgetGrid: the widgets of a start page, one column on a phone, two from 900 px; Span 2 spans both; an item that wrote nothing takes no room */
+.widget-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); align-items: start; }
+.widget-grid-item { min-width: 0; }
+.widget-grid-item:empty { display: none; }
+@media (min-width: 900px) {
+  .widget-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .widget-grid-item.w2 { grid-column: 1 / -1; }
+}

@@ -183,6 +183,17 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Code field", "ControlKind.Code (decision 840) is a multi-line field for code, a config file or a command: a textarea like Multiline, in the fixed-width face, 8 rows, with spellcheck, autocapitalize, autocorrect and autocomplete off and no soft wrapping (the field scrolls sideways, so a line stays a line).", typeof(ControlKind))]
+    private static IComponent CodeFieldExample()
+    {
+        // show
+        var state = FormState.Empty;
+        return new Form(Here,
+            new FormControl("conf", "catalog.field.code", state, ControlKind.Code, start: "server {\n    listen 8080;\n}").Hint("catalog.field.code_hint"),
+            Button.Primary("common.save"));
+        // end
+    }
+
     [Example("Forms", "Field, help and button in one line", "A form with Layout = \"line\": the field takes the room and its button is exactly as high, top and bottom level (UI-RULES D7). The example goes into the placeholder; a longer explanation is not a line under the field but the (i) beside it, whose text opens as a popover (InfoTip; also without script).", typeof(InfoTip))]
     private static IComponent LineFormExample()
     {
@@ -724,11 +735,11 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Building blocks", "MonoText", "Fixed-width text inside a line, such as a code, an address or a key: a span with the class mono (the font of code, a little smaller). A string is literal text and is written encoded; a component can be given too. It takes no colour or size of its own.", typeof(MonoText))]
+    [Example("Building blocks", "MonoText", "Fixed-width text inside a line, such as a code, an address or a key: a span with the class mono (the font of code, a little smaller). A string is literal text and is written encoded; a component can be given too. It takes no colour or size of its own.", typeof(MonoText), typeof(AddressText))]
     private static IComponent MonoExample()
     {
         // show
-        return new El(Tag.P, new Text("Reference "), new MonoText("INV-2026-0042"), new Text(" was sent to "), new MonoText("192.0.2.10"), new Text("."));
+        return new El(Tag.P, new Text("Reference "), new MonoText("INV-2026-0042"), new Text(" was sent to "), new MonoText(new AddressText("files.home.example.com/inbox")), new Muted(new Text(" (office)")) { Inline = true }, new Text("."));
         // end
     }
 

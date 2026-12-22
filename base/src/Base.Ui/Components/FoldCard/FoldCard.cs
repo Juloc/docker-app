@@ -17,16 +17,26 @@ public sealed class FoldCard(string titleKey, params IComponent[] body) : ICompo
     public IComponent? Values { get; init; }
     public bool Open { get; init; }
 
+    /// <summary>The id of the card (<c>details</c>), written escaped.</summary>
+    public string? Id { get; init; }
+
+    /// <summary>Extra data attributes on the <c>details</c> element for an app's script (<c>("data-x", "v")</c>; each name must start with <c>data-</c>); values are escaped. Null writes nothing.</summary>
+    public (string Name, string Value)[]? Data { get; init; }
+
+    /// <summary>The sub line from a plural text: the key (<c>key.one</c> / <c>key.other</c>) and the number. Used when no <see cref="SubKey"/> or <see cref="SubText"/> is set.</summary>
+    public (string Key, int N)? SubPlural { get; init; }
+
     public void Write(ref Html h)
     {
         
-        h.Open(Tag.Details); h.Class("panel"u8); h.Class("fold-card"u8); if (Open) h.Flag(Attr.Open);
+        h.Open(Tag.Details); if (Id is { } id) h.Set(Attr.Id, id); h.Class("panel"u8); h.Class("fold-card"u8); if (Open) h.Flag(Attr.Open); PartWords.Data(ref h, Data);
         h.Open(Tag.Summary); h.Class("fold-toggle"u8); if (Values is not null) h.Class("has-values"u8);
         Icon.Write(ref h, Ic.Down, "fold-chevron");
         Lead?.Write(ref h);
         h.Open(Tag.Span); h.Class("fold-text"u8);
         h.Open(Tag.Strong); if (TitleText is not null) h.Text(TitleText); else h.T(titleKey); h.Close(Tag.Strong);
         if (PartWords.Has(SubKey, SubText)) { h.Open(Tag.Span); PartWords.Put(ref h, SubKey, SubText); h.Close(Tag.Span); }
+        else if (SubPlural is { } sp) { h.Open(Tag.Span); h.Plural(sp.Key, sp.N); h.Close(Tag.Span); }
         h.Close(Tag.Span);
         if (Values is { } values) { h.Open(Tag.Span); h.Class("fold-values"u8); values.Write(ref h); h.Close(Tag.Span); }
         if (Actions.Length > 0)

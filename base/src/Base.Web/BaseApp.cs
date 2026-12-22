@@ -73,6 +73,8 @@ public static class BaseApp
         }
         services.TryAddSingleton(_ => OutsideHttp.Create());        // the one client that talks to the providers; a test registers its own first
         services.AddSingleton<OutsideClient>();
+        services.AddSingleton<OutsideHubClient>();          // the Google client of the linked hub, asked only when no own client is stored (decision 857)
+        services.AddSingleton<OutsideClientResolver>();     // the one read of an outside client: own first, else the hub's
         services.AddSingleton<OutsideConnect>();
         services.AddSingleton<OutsideTokens>();            // the access token of a person for the app's workers (refreshed one at a time)
         services.AddSingleton<OutsideRevoker>();
@@ -172,7 +174,7 @@ public static class BaseApp
         services.AddUi(options.Languages, [typeof(BaseApp).Assembly, .. AppAssemblies(options)]);
         if (options.IconPack is not ("outline" or "filled")) throw new ArgumentException($"The icon pack '{options.IconPack}' is not one of outline and filled.", nameof(options));
         // the shell: the app's name, its mark (the same drawing as at the door), the places of its menu and its icon pack; a place with an icon the base does not have stops the start
-        services.AddSingleton(sp => new ShellInfo(options.Name, sp.GetRequiredService<DoorBrand>().Mark, WithBasePlaces(options), options.IconPack == "filled", options.Installable) { Badges = sp.GetService<IMenuBadges>(), Look = options.Look, Frame = options.Frame, SettingsBeside = options.SettingsBeside, ActionsDock = options.ActionsDock, Activity = sp.GetRequiredService<ActivityList>(), Dock = options.Dock, AiPath = options.AiPage, DesignedIcons = options.AppIcon is not null });
+        services.AddSingleton(sp => new ShellInfo(options.Name, sp.GetRequiredService<DoorBrand>().Mark, WithBasePlaces(options), options.IconPack == "filled", options.Installable) { Badges = sp.GetService<IMenuBadges>(), Look = options.Look, Frame = options.Frame, SettingsBeside = options.SettingsBeside, ActionsDock = options.ActionsDock, Activity = sp.GetRequiredService<ActivityList>(), Dock = options.Dock, AiPath = options.AiPage, DesignedIcons = options.AppIcon is not null, OwnLogo = sp.GetService<IWebHostEnvironment>()?.WebRootFileProvider.GetFileInfo("icon.svg").Exists == true });
         // The middleware itself believes any address, but only requests from a trusted proxy reach it at all (UseWhen in UseBase, ProxyTrust).
         services.Configure<ForwardedHeadersOptions>(o =>
         {

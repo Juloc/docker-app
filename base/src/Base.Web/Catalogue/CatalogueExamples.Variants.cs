@@ -169,4 +169,13 @@ internal static partial class CatalogueExamples
         return new Table<Route>(Plain, columns, "catalog.empty.title") { LabelKey = "catalog.p7d.table.label", Explorer = true };
         // end
     }
+    [Example("Parts with script", "Live table: list changed", "A live table (Live) also says when its rows changed: the server sends the mark of the whole list (LiveHub.PublishRows, never an id; TableLive.AllIds names the list before paging); if it differs from the page's, a polite status line in the card shows \"The list has changed.\" and a \"Show\" link that reloads. Hidden without script. This example has no stream.", typeof(TableLive<>))]
+    private static IComponent TableLiveExample()
+    {
+        // show
+        Column<Route>[] columns = [new("catalog.p7d.table.name", static (ref Html h, Route r) => h.Text(r.Name)) { LiveKey = "name" }];
+        // with a stream: Live = new TableLive<Route>("/api/live/routes", r => r.Id.ToString()), and on the server PublishRows(topic, allIds)
+        return new Table<Route>(Plain[..2], columns, "catalog.empty.title") { LabelKey = "catalog.p7d.table.label" };
+        // end
+    }
 }

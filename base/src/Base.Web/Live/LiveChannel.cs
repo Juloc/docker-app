@@ -59,6 +59,13 @@ public sealed class LiveHub
     }
 
     /// <summary>
+    /// Tells the streams of a topic the mark of the list a live table is part of (<see cref="Base.Ui.TableLive{TRow}"/>, decision 838): the event <c>rows</c> with <see cref="Base.Ui.TableRows.Mark"/> of the ids, never an id. A table whose
+    /// page was written with another mark shows its "The list has changed." notice with a link that reloads; the same mark hides it again. Publish with the same list the page counts (<c>TableLive.AllIds</c>); if people see different lists,
+    /// use one topic per person or per right.
+    /// </summary>
+    public void PublishRows(string topic, IEnumerable<string> ids) => Publish(topic, "rows", Base.Ui.TableRows.Mark(ids));
+
+    /// <summary>
     /// Appends a line to the live logs of a topic (<see cref="Base.Ui.LiveLog"/>, decision 447): the event <c>log</c> with <c>{t, text, level}</c>. <paramref name="time"/> is shown as it is (the app writes it in the person's zone, or null);
     /// <paramref name="level"/> is debug, info, warn or error. The script puts every value in as text.
     /// </summary>

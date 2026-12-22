@@ -46,6 +46,18 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Parts with script", "Live terminal", "A terminal that follows a session of the app's server (b-terminal): the frame of the terminal (title bar, screen, extra keys: Esc, Tab, Ctrl and Alt as sticky keys, the arrows) written hidden, so without script the page shows its first state (WorkspaceStart). With script it opens or takes up a session through the open address, shows the output in a screen emulator that treats everything as text, and sends the keys in order; paste is cleaned of escape characters and asks first when it would run several lines. The three addresses are paths of this server. The exec and every permission check stay in the app. This example is a still picture of the frame (SampleLines): it has no connection.", typeof(LiveTerminal))]
+    private static IComponent LiveTerminalExample()
+    {
+        // show
+        return new LiveTerminal("web-1", "web-1", "/api/terminal/open", "/api/terminal/", "/api/live/terminal/")
+        {
+            SampleLines = ["$ ls", "app  data  logs", "$ tail -n 2 logs/access.log", "192.0.2.7 GET /app 200", "192.0.2.7 GET /health 200", "$"],
+            ErrorTexts = new Dictionary<string, string> { ["terminal_limit"] = "common.search" },
+        };
+        // end
+    }
+
     [Example("Parts with script", "Live region", "A piece of the page that is asked for again when the live stream names it. The page writes the piece as it is at load, so without script that is the page. With script the element follows the page's stream (one connection per address, shared with a live feed) and, when the event region names it (LiveHub.PublishRegion), asks the part again, keeps what is equal, replaces what changed and glows; it never empties itself, so nothing moves. This example has no stream, so it shows the plain state.", typeof(LiveRegion))]
     private static IComponent LiveRegionExample()
     {
@@ -151,6 +163,7 @@ internal static partial class CatalogueExamples
                 h.Text(Money(sum));
             },
             Link = static (ref Html h, Spend r) => h.SetUrl(Attr.Href, "/base/catalog?spend=", r.Id),
+            Dense = true, Columns = [new("catalog.live.days.label", static (ref Html h, Spend r) => h.Text(r.Day.DayOfWeek.ToString()[..3]), DayColumnWidth.Narrow)],      // from 1100 px: one line per row, the column before the amount
             Today = Today,
             Earlier = new DayMore("/base/catalog/days", Part: "/base/catalog/days"),
             Selectable = static r => r.Place != "Landlord",      // the rent is only expected: a line with a link and no box
@@ -248,6 +261,7 @@ internal sealed class CatalogueDaysPart : Part
         return new DayList<(DateOnly Day, string Name, decimal Amount)>(rows, static r => r.Day, "catalog.live.days.label", static (ref Html h, (DateOnly Day, string Name, decimal Amount) r) => h.Text(r.Name))
         {
             Amount = static (ref Html h, (DateOnly Day, string Name, decimal Amount) r) => h.Text(r.Amount.ToString("0.00", CultureInfo.InvariantCulture)),
+            Dense = true, Columns = [new("catalog.live.days.label", static (ref Html h, (DateOnly Day, string Name, decimal Amount) r) => h.Text(r.Day.DayOfWeek.ToString()[..3]), DayColumnWidth.Narrow)],
             Today = CatalogueExamples.Today,
             Fragment = true,
         };

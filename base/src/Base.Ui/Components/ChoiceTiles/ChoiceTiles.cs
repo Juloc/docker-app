@@ -23,7 +23,7 @@ public sealed class ChoiceTiles(string name, string labelKey, FormState state, T
         {
             ref readonly var t = ref tiles[i];
             h.Open(Tag.Label); h.Class("choice"u8);
-            h.Open(Tag.Input); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, t.Value); if (t.Value == chosen) h.Flag(Attr.Checked);
+            h.Open(Tag.Input); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, t.Value); if (t.Value == chosen) h.Flag(Attr.Checked); state.WhenAttr(ref h, name, t.Value);
             if (i == 0 && error is not null && state.ClaimFocus()) h.Flag(Attr.Autofocus);
             h.Open(Tag.Span); h.Class("choice-title"u8); h.T(t.TitleKey); h.Close(Tag.Span);
             if (t.LineKey is not null) { h.Open(Tag.Span); h.Class("choice-line"u8); h.T(t.LineKey); h.Close(Tag.Span); }

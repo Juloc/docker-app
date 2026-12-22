@@ -13,12 +13,27 @@ namespace Base.Web.Pages;
 // Budget: the read is one statement; a save writes through the store's own connection.
 [Budget(Calls = 2, Trips = 4)]
 [Page(OutsideClientsPage.Address, BasePermissions.Settings, MaxBody = 4096)]
-internal sealed class OutsideClientsPage(OutsideRegistry registry, ReadOutsideClients read, SaveOutsideClient save, ShellInfo? shell = null) : Page
+internal sealed class OutsideClientsPage(OutsideRegistry registry, ReadOutsideClients read, SaveOutsideClient save, OutsideClientResolver resolver, ShellInfo? shell = null) : Page
 {
     public const string Address = "/settings/outside";
 
     private OutsideClientsView _view = new([]);
     private string _origin = "";
+    private readonly Dictionary<string, string> _fromHub = [];       // provider -> the id of the client the linked hub gives (only where no own client is stored)
+    private readonly HashSet<string> _unreadable = [];               // providers whose own client is stored but cannot be opened: no client is used, the hub's never stands in
+
+    /// <summary>Where each provider without an own client gets one: from the linked hub, when it gives one (the resolver asks the hub only when a call is due). The secret is never read here, only the id.</summary>
+    private async Task ReadHubAsync(PageContext c)
+    {
+        _fromHub.Clear();
+        _unreadable.Clear();
+        foreach (var p in _view.Providers)
+        {
+            var used = await resolver.ResolveAsync(p.Name, c.Ct);
+            if (p.ClientId is not null) { if (used is null) _unreadable.Add(p.Name); }
+            else if (used is { Source: OutsideClientSource.Hub } hub) _fromHub[p.Name] = hub.Client.ClientId;
+        }
+    }
 
     public override async ValueTask Load(PageContext c)
     {
@@ -26,6 +41,7 @@ internal sealed class OutsideClientsPage(OutsideRegistry registry, ReadOutsideCl
         var view = await c.Run(read, default);
         if (!view.Ok) { c.Fail(view.Error!); return; }
         _view = view.Value;
+        await ReadHubAsync(c);
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -36,6 +52,7 @@ internal sealed class OutsideClientsPage(OutsideRegistry registry, ReadOutsideCl
         var read1 = await c.Run(read, default);
         if (!read1.Ok) return PageResult.Fail(read1.Error!);
         _view = read1.Value;
+        await ReadHubAsync(c);
         if (_view.Providers.All(p => p.Name != name)) return PageResult.Fail(Error.Invalid("invalid", "This page takes no such step."));
         var saved = await c.Run(save, new OutsideClientInput(name, form.Get(name + "_client_id"), form.Get(name + "_secret")));
         if (saved.Ok) return PageResult.Redirect(Address, "settings.saved");
@@ -56,6 +73,8 @@ internal sealed class OutsideClientsPage(OutsideRegistry registry, ReadOutsideCl
             page.Add(new Card(null,
                 new El(Tag.H2, new Say("outside.card", ("name", p.Display))).Class("ct"),
                 new Muted("outside.enter"),
+                // where the client comes from (decision 857): the own one always wins; with none, the linked hub's
+                p.ClientId is not null ? (_unreadable.Contains(p.Name) ? Notice.Warn(new Say("outside.source_unreadable", ("name", p.Display))) : new Muted("outside.source_own")) : _fromHub.TryGetValue(p.Name, out var hubId) ? Notice.Info(new Say("outside.source_hub", ("id", OutsideClientFile.Shorten(hubId)))) : (IComponent)new Nothing(),
                 new EnterLine("outside.callback", _origin + p.CallbackPath),
                 // the file's return addresses lack this app's callback: the provider will refuse the connection (null: unknown, nothing to say)
                 p.HoldsCallback(_origin) == false ? Notice.Warn(new Say("outside.mismatch", ("name", p.Display))) : (IComponent)new Nothing(),

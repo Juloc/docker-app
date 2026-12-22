@@ -5,6 +5,9 @@
 /* A table with script (Table.js): a click anywhere on a row opens its link, and rows can be chosen together. <b-table> is the panel itself (class panel table-panel), so it adds no box.
  * What exists only with script shows through (scripting: enabled) from the first paint and holds its room (SHELL-02); without script every row has its check box and the actions stand under the table. */
 b-table { display: block; }
+/* the notice "list changed" of a live table (decision 838): written hidden, Table.js shows it; one line in the card, above the rows */
+.t-changed { padding: var(--s2) var(--s4); font-size: var(--text-s); color: var(--text-2); border-bottom: 1px solid var(--hair); }
+.t-changed a { font-weight: 600; }
 /* defaults first (without script), then what script changes: a later rule of the same weight wins, so the order matters */
 .bulk-tools { display: none; }
 .bulk-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); padding: var(--s3) var(--s4); border-top: 1px solid var(--hair); }
@@ -77,6 +80,7 @@ b-table { display: block; }
   .t-explorer .table.rich th { position: relative; height: var(--t-h); padding: 0 12px; background: none; font: 600 var(--text-m)/1.2 var(--font); letter-spacing: 0; text-transform: none; color: var(--text); white-space: nowrap; user-select: none; }
   .t-explorer .table.rich td { height: var(--t-h); padding: 0 12px; border-top: 0; }
   .t-explorer .table.rich td.c-col, .t-explorer .table.rich td.c-title .t-text { overflow: hidden; text-overflow: ellipsis; }
+  .t-explorer .table.rich td.c-col.c-wrap { padding-block: 6px; white-space: normal; overflow-wrap: anywhere; }     /* Column.Wrap on a column that is not the title: the cell breaks, the row grows */
   .t-explorer .table.rich th.c-title { width: 44%; }
   .t-explorer .table.rich :is(th, td).c-sel { box-sizing: border-box; width: calc(26px + 2 * var(--s3)); padding: 0; }     /* the 26 px box is centred in the cell (a step each side) */
   .t-explorer .table.rich :is(th, td).c-act { width: 92px; padding: 0 8px 0 0; }
@@ -225,6 +229,7 @@ b-table { display: block; }
   .t-explorer .t-sub-m > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .t-explorer .t-sub-m > span.c-state { flex: none; }     /* the state of a phone row is never cut to dots; the other parts shrink first (decision 430) */
   .t-explorer .t-sub-m code, .t-explorer .t-sub-m .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .t-explorer .t-sub-m.t-own :is(code, .mono) { overflow: visible; white-space: normal; overflow-wrap: anywhere; }     /* a cell with a line of its own (Column.OwnLine) may wrap: fixed-width text in it too */
   .t-explorer .table.rich tr.t-group { display: flex; align-items: center; margin: var(--s4) var(--s2) 0; padding-inline: var(--s2); }
   .t-explorer .table.rich tr.t-group:first-child { margin-top: 0; }
   .t-explorer .table.rich tr.t-group > td { display: block; height: auto; min-height: 36px; padding: 0; border: 0; }
@@ -235,8 +240,8 @@ b-table { display: block; }
   .t-explorer .t-more .btn, .t-explorer .t-more .menu-wrap > summary, .t-explorer .t-more .menu-wrap > summary.btn.ghost.icon-only { width: 36px; height: 36px; }
 }
 /* a table in a flush card (the security history of the account) is part of the card in dark: no plate of its own, so no second rounded edge and shadow over the card's edge */
-@media (prefers-color-scheme: dark) { :root:not([data-scheme="light"]) .card.flush > .panel.table-panel { background: transparent; box-shadow: none; border-radius: 0; } }
-:root[data-scheme="dark"] .card.flush > .panel.table-panel { background: transparent; box-shadow: none; border-radius: 0; }
+@media (prefers-color-scheme: dark) { :root:not([data-scheme="light"]) .card.flush > .panel.table-panel { background: transparent; box-shadow: none; border-radius: inherit; } }
+:root[data-scheme="dark"] .card.flush > .panel.table-panel { background: transparent; box-shadow: none; border-radius: inherit; }
 
 /* ---------- Rows of an explorer table (owner, 19 Dec): CARDS, and one header look: a set-in strip with a raised key per label ----------
  * Every row is ONE small RAISED card (--key-fill on --raised, carried by the row, never by a cell) with rounded ends and an even gap; the padding of the panel keeps the shadow from being clipped. The check box, the actions and the "⋮" are cells of the card.

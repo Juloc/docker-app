@@ -174,7 +174,8 @@ internal static partial class CatalogueExamples
             new El(Tag.Div, new StateChip("catalog.kp.state.asked"), new StateChip("catalog.kp.state.pending"), new StateChip("catalog.kp.state.done", "ok"), new StateChip("catalog.kp.state.failed", "fail"), StateChip.OfText("Paused", "paused")).Class("elrow"),
             new El(Tag.Div, new CountdownTag(now.AddHours(5)) { Now = now }, new CountdownTag(now.AddMinutes(12)) { Now = now }, new CountdownTag(now.AddMinutes(-20)) { Now = now }).Class("elrow"),
             new El(Tag.P, new LateText("catalog.kp.late")),
-            new El(Tag.P, new TintDot(0), new Text(" "), new TintDot(3), new Text(" "), new TintDot(6), new Text(" "), new TintDot(8))).Class("stack");
+            new El(Tag.P, new TintDot(0), new Text(" "), new TintDot(3), new Text(" "), new TintDot(6), new Text(" "), new TintDot(8)),
+            new El(Tag.P, Badge.OfCategory("Home", 3), new Text(" "), Badge.OfCategory("Work", 6), new Text(" "), Badge.OfCategory("Errands", 1))).Class("stack");
         // end
     }
 
@@ -183,6 +184,15 @@ internal static partial class CatalogueExamples
     {
         // show
         return new WeekdayChips("days", "catalog.kp.days", [1, 3, 5]);
+        // end
+    }
+
+    [Example("Forms", "Check chips", "Choices from data as chips you tick, for example a person's own labels: a checkbox each under one name, posted as a repeated field with each item's value. A colour 0 to 9 puts a dot before the words. Works without script; the chips wrap, and a finger has 44 px.", typeof(CheckChips), typeof(CheckChip))]
+    private static IComponent KitCheckChipsExample()
+    {
+        // show
+        return new CheckChips("labels", "catalog.kp.labels",
+            [new("home", "Home", 3), new("work", "Work", 6), new("errands", "Errands", 1), new("someday", "Someday")], ["work"]);
         // end
     }
 

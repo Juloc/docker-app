@@ -65,6 +65,6 @@
   .day-tools { margin: 0; min-height: 0; }
 }
 /* an icon-only button is a square of its own size in every kind (a ghost's side padding made it wider than its row: the top bar ran 4 px out of a phone) */
-.btn.icon-only:not(.top-act), .btn.ghost.icon-only:not(.top-act) { box-sizing: border-box; padding: 0; width: var(--control-h); min-width: 0; }
+.btn.icon-only:not(.top-act), .btn.ghost.icon-only:not(.top-act) { box-sizing: border-box; padding: 0; width: var(--control-h); min-width: 0; height: var(--control-h); min-height: var(--control-h); }     /* a round key is as high as it is wide (a width of its own with the height of the old button made an egg) */
 @media (max-width: 899px) { :is(.top-acts, .page-acts, .top-sel) .btn.top-act:not(.no-icon), .head-more, .top-search { width: var(--touch); height: var(--touch); }
 .top-filter { display: inline-grid; width: var(--touch); height: var(--touch); } }

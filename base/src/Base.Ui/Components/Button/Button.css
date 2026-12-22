@@ -24,4 +24,4 @@
 /* the loading spinner sits over the label, which keeps its width (color: transparent), so a button never changes its size */
 .btn.busy { overflow: hidden; }
 .btn.busy::after { content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--text); border-top-color: transparent; background: none; transform: none; animation: spin 0.7s linear infinite; inset: 0; margin: auto; }
-.btn.sm.icon-only { width: 34px; }
+.btn.sm.icon-only { width: 34px; height: 34px; min-height: 34px; }

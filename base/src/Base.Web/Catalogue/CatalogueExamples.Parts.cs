@@ -261,6 +261,18 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Range with two ends", "A range from and to: a set-in track with the chosen span in the accent colour and two knobs, and under it two number fields (From, To) that post under their own names. Without script the two fields work alone; with script the knobs and the fields follow each other (arrow keys on a knob), from never goes above to. FormRange.Read gives the posted ends kept inside the range and swapped when crossed.", typeof(FormRange))]
+    private static IComponent FormRangeExample()
+    {
+        // show
+        var state = FormState.Empty;
+        return new Form(Here,
+            new FormRange("year_from", "year_to", "catalog.range.year", state, 1950, 2026, 1990, 2010),
+            new FormRange("rating_from", "rating_to", "catalog.range.rating", state, 0, 10, 0, 10) { HintKey = "catalog.range.hint" },
+            Button.Primary("common.save"));
+        // end
+    }
+
     [Example("Forms", "Choice tiles in error", "The same tiles after a failed post: the error stands under them in words with a mark, like every other control's (FORM-02).", typeof(ChoiceTiles))]
     private static IComponent ChoiceTilesErrorExample()
     {
@@ -295,6 +307,108 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Building blocks", "Money", "An amount the app has formatted: tabular figures, never wrapped; In is the income colour, Zero is quiet. Sub is a line under it, at its end.", typeof(Money), typeof(MoneyTone))]
+    private static IComponent MoneyExample()
+    {
+        // show
+        return new El(Tag.Div, new Money("+2.410,00 €", MoneyTone.In), new Money("-9,99 €", MoneyTone.Out), new Money("0,00 €", MoneyTone.Zero),
+            new Money("-640,00 €") { Sub = new T("catalog.money.sub") }).Class("stack");
+        // end
+    }
+
+    [Example("Building blocks", "Badge with a text", "A badge or a category badge with a ready text of the page (a guessed category is italic), and a quiet mark for a side column.", typeof(Badge), typeof(QuietMark))]
+    private static IComponent BadgeTextExample()
+    {
+        // show
+        string[] items = ["Groceries", "Fuel"];
+        Column<string>[] columns =
+        [
+            new("catalog.p7d.table.name", static (ref Html h, string s) => Badge.CategoryText(ref h, s, 3, guess: s == "Fuel")),
+            new("catalog.p7d.table.target", static (ref Html h, string s) => new QuietMark("Contract 4711 of the energy supplier " + s).Write(ref h)),
+        ];
+        return new Table<string>(items, columns, "catalog.empty.title") { LabelKey = "catalog.p7d.table.label" };
+        // end
+    }
+
+    [Example("Building blocks", "Language flags", "The languages of something as small flags in a row (16 px): a flag alone says the sound is in that language, a flag with a small CC mark says there are subtitles only (LanguageFlag(language, Audio)). The app passes the language (ISO 639-1: de, en, ja ...); the country is chosen by the part: en is the United Kingdom, or the United States, Canada, Australia, New Zealand, Ireland and India when Region says so; pt is Portugal or Brazil, es Spain or Mexico, zh China, Taiwan or Hong Kong by region. A language without a country in the part stands as its quiet upper-case code. A screen reader hears \"German (audio)\" or \"English (subtitles)\" (texts langname.xx, langflags.audio, langflags.subtitles); the flags are decoration. Here: German sound with English subtitles, Japanese sound, American English and an unknown code.", typeof(LanguageFlags), typeof(LanguageFlag))]
+    private static IComponent LanguageFlagsExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new LanguageFlags(new LanguageFlag("de"), new LanguageFlag("en", Audio: false)),
+            new LanguageFlags(new LanguageFlag("ja")),
+            new LanguageFlags(new LanguageFlag("en")) { Region = "us" },
+            new LanguageFlags(new LanguageFlag("xx"), new LanguageFlag("pt", Audio: false)) { Region = "br", Width = 24 }).Class("cluster");
+        // end
+    }
+
+    [Example("Building blocks", "Flag", "The flag of a country from an ISO 3166-1 alpha-2 code in any case: a small image of the base's own SVG files (no flag emoji, so it also shows on Windows) with width and height set, lazy loading, a rounded corner and a hairline edge so a white flag shows on white. The alt is the name of the country in the page language when the system has names, else the code (Label gives the app's own name). An unknown code stands as quiet text, an empty one writes nothing.", typeof(Flag))]
+    private static IComponent FlagExample()
+    {
+        // show
+        return new El(Tag.Div, new Flag("de"), new Flag("FR"), new Flag("jp"), new Flag("us") { Width = 32 }, new Flag("BR") { Label = "Brazil" }, new Flag("gb"), new Flag("zz")).Class("cluster");
+        // end
+    }
+
+    [Example("Building blocks", "Day balance", "The balance at the end of a day: quiet when it is only expected (the app puts the word in the text), with a warning icon and its words when something is wrong.", typeof(DayEndAmount))]
+    private static IComponent DayEndAmountExample()
+    {
+        // show
+        return new El(Tag.Div, new DayEndAmount("1.204,50 €", MoneyTone.Plain), new DayEndAmount("expected 310,00 €", MoneyTone.Plain, expected: true),
+            new DayEndAmount("-85,20 €", MoneyTone.Out, alertText: "The account is overdrawn")).Class("stack");
+        // end
+    }
+
+    [Example("Building blocks", "Widget grid", "The widgets of a start page: one column on a phone, two from 900 px; Span 2 spans both; a widget that writes nothing takes no room.", typeof(WidgetGrid))]
+    private static IComponent WidgetGridExample()
+    {
+        // show
+        return new WidgetGrid(
+            (1, new Card("catalog.nav.open", new El(Tag.P, new Text("One column.")))),
+            (1, new Card("catalog.nav.done", new El(Tag.P, new Text("The other.")))),
+            (1, new El(Tag.Span)),
+            (2, new Card("catalog.nav.all", new El(Tag.P, new Text("Both columns.")))));
+        // end
+    }
+
+    [Example("Building blocks", "More link", "A quiet small link with a trailing icon under a widget: the way on to the whole list.", typeof(MoreLink))]
+    private static IComponent MoreLinkExample()
+    {
+        // show
+        return new MoreLink("/base/catalog", "catalog.nav.all");
+        // end
+    }
+
+    [Example("Building blocks", "Arrow link", "An inline underlined link with an arrow inside a sentence.", typeof(ArrowLink))]
+    private static IComponent ArrowLinkExample()
+    {
+        // show
+        return new El(Tag.P, new Text("Spent less than planned, "), new ArrowLink("/base/catalog", new T("catalog.nav.all")));
+        // end
+    }
+
+    [Example("Building blocks", "Day lead", "A short day label at the start of a row with a fixed least width, so the texts after it line up.", typeof(DayLead))]
+    private static IComponent DayLeadExample()
+    {
+        // show
+        var today = new DateOnly(2026, 1, 5);
+        return new RowList(
+            new ListRow(new DayLead(today, today), new T("catalog.nav.open"), null),
+            new ListRow(new DayLead(today.AddDays(-9), today), new T("catalog.nav.done"), null));
+        // end
+    }
+
+    [Example("Forms", "Marked field", "A text field whose recognised words an app's script can mark (a quiet highlight under the typed text), with an empty chip row under it for the same script (Chips). The script answers the event \"marks\" on the field: detail = { text, marks: [] }, a listener pushes { from, length }; the base paints the ranges, and the app fills the row with button.chip. Without a listener, as here (the catalogue has no place for an example's own script), it is a plain field; Rows above 1 makes a textarea.", typeof(MarkedField))]
+    private static IComponent MarkedFieldExample()
+    {
+        // show
+        var failed = FormState.Failed(new Dictionary<string, string> { ["_form"] = "mf-one", ["task"] = "Pay the rent #home" }, new Dictionary<string, string> { ["task"] = "invalid" }, focus: false);
+        return new El(Tag.Div,
+            new Form(Here, new MarkedField("task", "catalog.mf.label", failed) { Id = "mf-task", PlaceholderKey = "catalog.mf.placeholder", MaxLength = 400, Required = true, Chips = true }, Button.Primary("common.save")) { Id = "mf-one" },
+            new Form(Here, new MarkedField("notes", "catalog.mf.label") { Id = "mf-notes", Rows = 2, PlaceholderKey = "catalog.mf.placeholder" }, Button.Primary("common.save")) { Id = "mf-two" }).Class("stack");
+        // end
+    }
+
     [Example("Forms", "Choice tiles", "Two to four tiles with a title and a line, one chosen: a bigger choice than the segmented one, for options that each need a sentence. Real radio buttons, so the form posts the value with no script.", typeof(ChoiceTiles), typeof(Tile))]
     private static IComponent ChoiceTilesExample()
     {
@@ -305,6 +419,20 @@ internal static partial class CatalogueExamples
                 new Tile("weekly", "catalog.p7a.tiles.weekly", "catalog.p7a.tiles.weekly_line"),
                 new Tile("never", "catalog.p7a.tiles.never", "catalog.p7a.tiles.never_line"),
             ], start: "weekly");
+        // end
+    }
+
+    [Example("Forms", "Shown when", "A block of fields that shows only while a chosen radio, segmented, tile or select option (or a ticked box) is picked, with no script: the controls mark their options, static CSS hides the block. Nest two for AND, give several values for OR, `Not` for the other way. No required fields inside; a browser without :has shows every block, so the server ignores what does not apply.", typeof(ShownWhen))]
+    private static IComponent ShownWhenExample()
+    {
+        // show
+        var state = FormState.New();
+        var how = new[] { new Choice("home", "catalog.shown.home"), new Choice("domain", "catalog.shown.domain") };
+        return new Form(Here,
+            new FormSegmented("how", "catalog.shown.label", state, how, start: "home"),
+            new ShownWhen(state, "how", ["home"], new FormControl("folder", "catalog.shown.home_field", state)),
+            new ShownWhen(state, "how", ["domain"], new FormControl("domain", "catalog.shown.domain_field", state)),
+            new Button("catalog.sheet.send", ButtonKind.Primary));
         // end
     }
 

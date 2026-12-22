@@ -84,20 +84,55 @@ public sealed class OutsideStore(NpgsqlDataSource db, SecretBox box, TimeProvide
             delete from outside_clients where provider = $1
             """, ct, provider, clock.GetUtcNow()) > 0;
 
-    /// <summary>Whether a client that is not a stand-in's (its id does not start with <c>standin-</c>) is stored: the stand-in refuses to start then.</summary>
+    /// <summary>Whether a client that is not a stand-in's (its id does not start with <c>standin-</c>) is stored: the stand-in refuses to start then. The copy of the hub's client (<see cref="HubRow"/>) does not count: it is never used while the stand-in is on.</summary>
     public async Task<bool> HasRealClientAsync(CancellationToken ct = default) =>
-        await db.ScalarAsync<bool>("select exists (select 1 from outside_clients where client_id not like 'standin-%')", ct);
+        await db.ScalarAsync<bool>("select exists (select 1 from outside_clients where client_id not like 'standin-%' and provider not like '%-hub')", ct);
+
+    // ---------- the hub's copy of the client (the client of a linked hub, kept sealed like the installation's own) ----------
+
+    /// <summary>The row of the table <c>outside_clients</c> that holds the copy of the hub's client for this provider: its name and a dash and <c>hub</c> (<c>google-hub</c>). It is never the row of the installation's own client, which always wins; a provider of an app may not end in <c>-hub</c>.</summary>
+    public static string HubRow(string provider) => provider + "-hub";
+
+    /// <summary>Whether a row of the installation's own client of this provider exists, whether or not it can be opened (a row sealed under another key exists and is not readable: the hub's client must never stand in for it).</summary>
+    public async Task<bool> HasClientAsync(string provider, CancellationToken ct = default) =>
+        await db.ScalarAsync<bool>("select exists (select 1 from outside_clients where provider = $1)", ct, provider);
+
+    /// <summary>The copy of the hub's client of this provider, only when it was fetched through this <paramref name="link"/> (sealed like the own one, bound to its own row name); null when there is none, it is of another link or it cannot be opened.</summary>
+    public async Task<OutsideClientRow?> GetHubClientAsync(string provider, string link, CancellationToken ct = default)
+    {
+        var rows = await db.QueryAsync("select client_id, secret_sealed from outside_clients where provider = $1 and link = $2", r => (Id: r.GetString(0), Sealed: r.GetString(1)), ct, HubRow(provider), link);
+        return rows.Count == 1 && Open(rows[0].Sealed, Owner("client", HubRow(provider), null)) is { } secret ? new OutsideClientRow(rows[0].Id, secret) : null;
+    }
+
+    /// <summary>Keeps the hub's client fetched through <paramref name="link"/> (replaces the copy). Nothing else changes: no connection of a person is touched.</summary>
+    public Task SetHubClientAsync(string provider, string clientId, string clientSecret, string link, CancellationToken ct = default) =>
+        db.ExecAsync("""
+            insert into outside_clients (provider, client_id, secret_sealed, redirect_uris, link) values ($1, $2, $3, null, $4)
+            on conflict (provider) do update set client_id = $2, secret_sealed = $3, redirect_uris = null, link = $4, updated_at = now()
+            """, ct, HubRow(provider), clientId, Seal(clientSecret, Owner("client", HubRow(provider), null)), link);
+
+    /// <summary>Drops the copy of the hub's client; true when there was one. The own client, the flows and the connections are not touched (a connection that was made with another client id goes to needs_reconnect when its token is next asked for).</summary>
+    public async Task<bool> RemoveHubClientAsync(string provider, CancellationToken ct = default) =>
+        await db.ExecAsync("delete from outside_clients where provider = $1", ct, HubRow(provider)) > 0;
+
+    /// <summary>Drops the copy of the hub's client when it was fetched through another link than <paramref name="link"/> (another hub, another key); true when one went.</summary>
+    public async Task<bool> RemoveHubClientOfOtherLinkAsync(string provider, string link, CancellationToken ct = default) =>
+        await db.ExecAsync("delete from outside_clients where provider = $1 and link is distinct from $2", ct, HubRow(provider), link) > 0;
 
     // ---------- the flows ----------
 
     /// <summary>Starts a flow; a person's older flow of this provider and every flow that ran out go. The verifier is sealed for the person.</summary>
-    public Task SaveFlowAsync(string provider, string stateHash, Guid userId, string sessionHash, string verifier, string redirectUri, CancellationToken ct = default)
+    public Task SaveFlowAsync(string provider, string stateHash, Guid userId, string sessionHash, string verifier, string redirectUri, CancellationToken ct = default) =>
+        SaveFlowAsync(provider, stateHash, userId, sessionHash, verifier, redirectUri, null, ct);
+
+    /// <summary>Starts a flow that remembers the id of the client its authorize step used (<paramref name="clientId"/>), so the finish can tell that the client changed meanwhile.</summary>
+    public Task SaveFlowAsync(string provider, string stateHash, Guid userId, string sessionHash, string verifier, string redirectUri, string? clientId, CancellationToken ct = default)
     {
         var now = clock.GetUtcNow();
         return db.ExecAsync("""
             with purge as (delete from outside_flows where expires_at < $7 or (user_id = $3 and provider = $2))
-            insert into outside_flows (state_hash, provider, user_id, session_hash, verifier_sealed, redirect_uri, created_at, expires_at) values ($1, $2, $3, $4, $5, $6, $7, $8)
-            """, ct, stateHash, provider, userId, sessionHash, Seal(verifier, Owner("verifier", provider, userId)), redirectUri, now, now + OutsideRules.FlowLifetime);
+            insert into outside_flows (state_hash, provider, user_id, session_hash, verifier_sealed, redirect_uri, created_at, expires_at, client_id) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            """, ct, stateHash, provider, userId, sessionHash, Seal(verifier, Owner("verifier", provider, userId)), redirectUri, now, now + OutsideRules.FlowLifetime, clientId);
     }
 
     /// <summary>The code that came back waits in the flow until the person's own session finishes it. Only an open flow of this provider without a code takes one; true when it was taken.</summary>
@@ -119,22 +154,22 @@ public sealed class OutsideStore(NpgsqlDataSource db, SecretBox box, TimeProvide
         var rows = await db.QueryAsync("""
             delete from outside_flows where state_hash = (
               select state_hash from outside_flows where user_id = $1 and provider = $2 and session_hash = $3 and code_sealed is not null and expires_at > $4 order by created_at desc limit 1)
-            returning verifier_sealed, redirect_uri, code_sealed
-            """, r => (Verifier: r.GetString(0), Redirect: r.GetString(1), Code: r.GetString(2)), ct, userId, provider, sessionHash, clock.GetUtcNow());
+            returning verifier_sealed, redirect_uri, code_sealed, client_id
+            """, r => (Verifier: r.GetString(0), Redirect: r.GetString(1), Code: r.GetString(2), ClientId: r.TextOrNull(3)), ct, userId, provider, sessionHash, clock.GetUtcNow());
         if (rows.Count == 0) return null;
         var row = rows[0];
-        return Open(row.Verifier, Owner("verifier", provider, userId)) is { } verifier && Open(row.Code, Owner("code", provider, userId)) is { } code ? new OutsideFlowRow(userId, provider, verifier, row.Redirect, code) : null;
+        return Open(row.Verifier, Owner("verifier", provider, userId)) is { } verifier && Open(row.Code, Owner("code", provider, userId)) is { } code ? new OutsideFlowRow(userId, provider, verifier, row.Redirect, code, row.ClientId) : null;
     }
 
     // ---------- the connection of a person ----------
 
-    private const string AccountColumns = "user_id, provider, account_label, refresh_sealed, access_sealed, access_expires_at, scopes, state, state_reason, connected_at, rejected_at, generation";
+    private const string AccountColumns = "user_id, provider, account_label, refresh_sealed, access_sealed, access_expires_at, scopes, state, state_reason, connected_at, rejected_at, generation, client_id";
 
     private OutsideAccountRow ReadAccount(NpgsqlDataReader r)
     {
         var id = r.GetGuid(0);
         var provider = r.GetString(1);
-        return new(id, provider, r.GetString(2), Open(r.TextOrNull(3), Owner("refresh", provider, id)), Open(r.TextOrNull(4), Owner("access", provider, id)), r.IsDBNull(5) ? null : r.Time(5), r.GetString(6), r.GetString(7), r.TextOrNull(8), r.Time(9), r.IsDBNull(10) ? null : r.Time(10), r.GetInt64(11));
+        return new(id, provider, r.GetString(2), Open(r.TextOrNull(3), Owner("refresh", provider, id)), Open(r.TextOrNull(4), Owner("access", provider, id)), r.IsDBNull(5) ? null : r.Time(5), r.GetString(6), r.GetString(7), r.TextOrNull(8), r.Time(9), r.IsDBNull(10) ? null : r.Time(10), r.GetInt64(11), r.TextOrNull(12));
     }
 
     /// <summary>The connection with its tokens opened. Server code only.</summary>
@@ -175,17 +210,17 @@ public sealed class OutsideStore(NpgsqlDataSource db, SecretBox box, TimeProvide
                       from outside_accounts, has where user_id = $1 and provider = $2 and lower(account_label) <> lower($3) and {HasHeldToken} and has.yes),
              d as (delete from outside_revoke_queue where provider = $2 and lower(account_label) = lower($3) and (select yes from has)),
              n as ({QueueInsert} select $1, $2, {NewToken("$4", "$5")}, $3::text, $8, $8 from has where not yes)
-        insert into outside_accounts (user_id, provider, account_label, refresh_sealed, access_sealed, access_expires_at, scopes, state, connected_at)
-        select $1, $2, $3, $4, $5, $6, $7, 'connected', $8 from has where yes
+        insert into outside_accounts (user_id, provider, account_label, refresh_sealed, access_sealed, access_expires_at, scopes, state, connected_at, client_id)
+        select $1, $2, $3, $4, $5, $6, $7, 'connected', $8, $9 from has where yes
         on conflict (user_id, provider) do update set
           refresh_sealed = case when lower(outside_accounts.account_label) = lower($3) then coalesce($4, outside_accounts.refresh_sealed) else $4 end,
           connected_at = case when lower(outside_accounts.account_label) = lower($3) then outside_accounts.connected_at else $8 end,
           account_label = $3, access_sealed = $5, access_expires_at = $6, scopes = $7, state = 'connected', state_reason = null, rejected_at = null,
-          generation = nextval('outside_generation')
+          generation = nextval('outside_generation'), client_id = $9
         """;
 
-    private object?[] SaveArgs(Guid userId, string provider, string label, string? refreshToken, string accessToken, DateTimeOffset accessExpiresAt, string scopes) =>
-        [userId, provider, label, refreshToken is null ? null : Seal(refreshToken, Owner("refresh", provider, userId)), Seal(accessToken, Owner("access", provider, userId)), accessExpiresAt, scopes, clock.GetUtcNow()];
+    private object?[] SaveArgs(Guid userId, string provider, string label, string? refreshToken, string accessToken, DateTimeOffset accessExpiresAt, string scopes, string? clientId = null) =>
+        [userId, provider, label, refreshToken is null ? null : Seal(refreshToken, Owner("refresh", provider, userId)), Seal(accessToken, Owner("access", provider, userId)), accessExpiresAt, scopes, clock.GetUtcNow(), clientId];
 
     /// <summary>
     /// Saves a finished connect, when the provider's client still exists (decision 581): false and NOTHING saved when an administrator removed it meanwhile, and then the new token goes into the revoke queue in the same statement, so the grant does not outlive the client.
@@ -201,6 +236,10 @@ public sealed class OutsideStore(NpgsqlDataSource db, SecretBox box, TimeProvide
     /// <summary>The same inside a write transaction, so the check that the session still holds (AUTH-12) and the save are one commit. False (and the token queued, to be committed with the transaction) when the provider has no client any more.</summary>
     public async Task<bool> SaveAsync(SqlTx tx, Guid userId, string provider, string label, string? refreshToken, string accessToken, DateTimeOffset accessExpiresAt, string scopes, CancellationToken ct = default) =>
         await tx.ExecAsync(SaveSql, ct, SaveArgs(userId, provider, label, refreshToken, accessToken, accessExpiresAt, scopes)) > 0;
+
+    /// <summary>The same, and the connection remembers the id of the client it was made with (<paramref name="clientId"/>): a refresh under another client id is not tried (<see cref="OutsideAccountRow.ClientId"/>).</summary>
+    public async Task<bool> SaveAsync(SqlTx tx, Guid userId, string provider, string label, string? refreshToken, string accessToken, DateTimeOffset accessExpiresAt, string scopes, string? clientId, CancellationToken ct) =>
+        await tx.ExecAsync(SaveSql, ct, SaveArgs(userId, provider, label, refreshToken, accessToken, accessExpiresAt, scopes, clientId)) > 0;
 
     private static readonly string SaveAccessSql = $"""
         with has as (select exists (select 1 from outside_clients where provider = $2) as yes),

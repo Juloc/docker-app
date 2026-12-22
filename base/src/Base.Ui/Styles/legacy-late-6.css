@@ -147,7 +147,7 @@ input[type="color"] { min-height: 40px; }
 .t-fold-gap { flex: none; min-width: 40px; width: 40px; height: 40px; margin-right: 0; }
 .t-switch-btn::after { content: ""; position: absolute; inset: -12px -4px; }
 @media (pointer: coarse), (max-width: 899px) {
-  .btn.sm.icon-only { width: var(--touch); }
+  .btn.sm.icon-only { width: var(--touch); height: var(--touch); min-height: var(--touch); }
   .chip { min-height: var(--touch); height: var(--touch); }
   .capsule-item, .mini > label > span, .mini > button, .tabbar-item { min-height: var(--touch); height: var(--touch); }
   .t-sort { min-height: var(--touch); margin-block: -16px; }

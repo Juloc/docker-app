@@ -2,6 +2,7 @@ using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Microsoft.Extensions.Logging;
 
 namespace Base.Web.Pages;
 
@@ -52,10 +53,11 @@ internal sealed class PeoplePage(ListPeople list, AppRoles roles) : Page
 /// of a row; on a phone a row has no room for them). The actions the logic would refuse are not offered: nobody acts on themselves (AUTH-12), and the role of a person of the hub comes from the hub.
 /// </summary>
 [Page("/people/{id:guid}", BasePermissions.People)]
-internal sealed class PersonPage(ReadPerson read, AppRoles roles) : Page
+internal sealed class PersonPage(ReadPerson read, AppRoles roles, IEnumerable<IPersonCard> cards, ILogger<PersonPage> log) : Page
 {
     private PersonListed _person = new(new PersonRow(Guid.Empty, "", null, PersonState.Active, false, default, null), null);
     private bool _self;
+    private readonly List<IComponent> _cards = [];
 
     public override async ValueTask Load(PageContext c)
     {
@@ -63,6 +65,12 @@ internal sealed class PersonPage(ReadPerson read, AppRoles roles) : Page
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _person = result.Value;
         _self = _person.Person.Id == c.Caller!.UserId;
+        // the apps' cards (IPersonCard, decision 866), only once the person is known; one that fails is left out, so block and delete stay reachable
+        foreach (var card in cards)
+        {
+            try { if (await card.LoadAsync(c, _person.Person.Id) is { } part) _cards.Add(part); }
+            catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "The person card {Card} failed and is left out.", card.GetType().Name); }
+        }
     }
 
     private sealed class Facts(PersonListed listed, AppRoles roles) : IComponent
@@ -104,6 +112,7 @@ internal sealed class PersonPage(ReadPerson read, AppRoles roles) : Page
         if (!_self && p.State == PersonState.Blocked) actions.Add(new LinkButton($"/people/{id}/unblock", "people.unblock", ButtonKind.Outline) { IconName = Ic.Check });
         actions.Add(new LinkButton($"/people/{id}/history", "people.history", ButtonKind.Outline) { IconName = Ic.Clock });
         page.Add(new Card(null, new Facts(_person, roles), new El(Tag.Div, [.. actions]).Class("cluster")));
+        foreach (var card in _cards) page.Add(card);
         if (!_self && !p.ViaOidc) page.Add(new El(Tag.Div, new LinkButton($"/people/{id}/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }).Class("cluster"));
     }
 }

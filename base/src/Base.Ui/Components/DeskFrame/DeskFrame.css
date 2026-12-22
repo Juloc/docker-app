@@ -225,6 +225,8 @@ b-context > b-menu > .menu-wrap { position: absolute; top: 0; right: 0; z-index:
 b-context > b-menu summary.btn { width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 50%; background: var(--g-strong); box-shadow: var(--g-edge); }
 b-context > b-menu summary.btn .icon { width: 14px; height: 14px; }
 b-context:defined > b-menu > .menu-wrap:not([open]) > summary:not(:focus-visible) { opacity: 0; pointer-events: none; }
+b-context:defined > b-menu > .menu-wrap:not([open]) { pointer-events: none; }     /* the closed, hidden menu is no target either (its key took a height of its own with the round keys, and the box over a launcher tile caught the tap on the app); the key itself still takes a tap once the keyboard shows it */
+b-context:defined > b-menu > .menu-wrap:not([open]) > summary:focus-visible { pointer-events: auto; }
 .menu-wrap > .menu.at-pointer { position: fixed; inset: auto; margin: 0; z-index: 60; }
 .d-tile .tl { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .d-tile > .tl { width: 100%; }

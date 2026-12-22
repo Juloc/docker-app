@@ -18,6 +18,17 @@ internal static class PartWords
         else if (text is not null) h.Set(attr, text);
     }
 
+    /// <summary>Extra data attributes a part carries for an app's script: each name must start with <c>data-</c> and pass the <see cref="Attr"/> check (no style, no handler); the value is escaped. Null or empty writes nothing.</summary>
+    public static void Data(ref Html h, (string Name, string Value)[]? data)
+    {
+        if (data is null) return;
+        foreach (var (name, value) in data)
+        {
+            if (!name.StartsWith("data-", StringComparison.Ordinal)) throw new ArgumentException($"The attribute '{name}' must start with data-.", nameof(data));
+            h.Set(Attr.Of(name), value);
+        }
+    }
+
     public static bool Has(string? key, string? text) => key is not null || text is not null;
 
     /// <summary>The name of an attribute some of these parts use (not in the fixed list of <see cref="Attr"/>).</summary>

@@ -1,0 +1,23 @@
+/* CodeView and DiffView (CodeView.cs, DiffView.cs): a text with its line numbers and the difference of two texts. The numbers are drawn by a counter or sit in aria-hidden, unselectable cells, so copying takes only the text.
+   A long line scrolls inside the box (never the page): the box has min-width 0 and its own overflow. Colours only through tokens; a tint is never the only sign (the + and - column says it too). */
+.code-view, .diff-view { min-width: 0; max-width: 100%; }
+.code-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s2); margin-bottom: var(--s1); }
+.code-title { font: 600 var(--text-s)/1.4 var(--font); color: var(--text); overflow-wrap: anywhere; }
+.diff-title { margin-bottom: var(--s1); font: 600 var(--text-s)/1.4 var(--font); color: var(--text); overflow-wrap: anywhere; }
+.code-lang { font: 600 var(--text-xs)/1.4 var(--font); color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; }
+.code-empty, .diff-note { margin: 0; padding: var(--s2) var(--s3); border-radius: var(--r-m); background: var(--surface-1); color: var(--text-3); font: 400 var(--text-s)/1.5 var(--font); font-style: italic; }
+.code-more { margin: var(--s1) 0 0; color: var(--text-3); font: 400 var(--text-xs)/1.5 var(--font); }
+.code-box, .diff-box { position: relative; min-width: 0; max-width: 100%; overflow-x: auto; border-radius: var(--r-m); background: var(--surface-1); padding: var(--s2) 0; font: 12px/1.6 var(--font-mono); }
+.code-box:focus-visible, .diff-box:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.code-lines { margin: 0; padding: 0; list-style: none; counter-reset: ln; width: max-content; min-width: 100%; }
+.code-lines > li { counter-increment: ln; display: grid; grid-template-columns: 4ch minmax(0, 1fr); gap: 0 14px; min-height: 1.6em; padding: 0 var(--s3); white-space: pre; }
+.code-lines > li::before { content: counter(ln); text-align: right; color: var(--text-3); user-select: none; -webkit-user-select: none; }
+.diff-grid { width: max-content; min-width: 100%; }
+.diff-row { display: grid; grid-template-columns: 4ch 4ch 2ch minmax(0, 1fr); gap: 0 8px; min-height: 1.6em; padding: 0 var(--s3); white-space: pre; }
+.diff-no { color: var(--text-3); text-align: right; user-select: none; -webkit-user-select: none; }
+.diff-sign { text-align: center; font-weight: 700; user-select: none; -webkit-user-select: none; }
+.diff-row.add { background: var(--ok-soft); }
+.diff-row.del { background: var(--danger-soft); }
+.diff-row.add .diff-sign { color: var(--ok); }
+.diff-row.del .diff-sign { color: var(--danger); }
+.diff-row.gap { grid-template-columns: minmax(0, 1fr); color: var(--text-3); font-style: italic; }

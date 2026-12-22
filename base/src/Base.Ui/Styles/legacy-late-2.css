@@ -53,7 +53,7 @@ a.tile:hover, button.tile:hover { border: 0; box-shadow: var(--shadow-float); }
 .btn.ghost.dgo { background: var(--btn-fill); color: var(--danger); box-shadow: var(--shadow-btn); }
 .btn.ghost.dgo:hover { background: var(--btn-fill); color: var(--danger); box-shadow: var(--shadow-btn); }
 .btn.ghost.dgo:active { box-shadow: var(--shadow-btn-down); }
-.btn.icon-only { padding: 0; width: 52px; }
+.btn.icon-only { padding: 0; width: 52px; height: 52px; }
 .btn.icon-only .icon { width: 20px; height: 20px; }
 .btn.wide { width: 100%; }
 .btn.busy { color: transparent !important; }
@@ -62,7 +62,7 @@ a.tile:hover, button.tile:hover { border: 0; box-shadow: var(--shadow-float); }
 /* the small button of a row of a table or a list (34 px, with the 44 px target around it, MOBILE-01): the look of a chip */
 .btn.sm { min-height: 34px; height: 34px; min-width: 34px; padding: 0 14px; border-radius: var(--r-btn); font-size: 13px; font-weight: 500; letter-spacing: 0; gap: 6px; }
 .btn.sm .icon { width: 16px; height: 16px; }
-.btn.sm.icon-only { padding: 0; width: 34px; }
+.btn.sm.icon-only { padding: 0; width: 34px; height: 34px; }
 .btn.sm.icon-only .icon { width: 18px; height: 18px; }
 .btn.sm.go { overflow: visible; }
 .btn.sm.go::after, .btn.sm.dgo::after { background: none; transform: none; animation: none; }
@@ -244,7 +244,9 @@ a.row:hover > .chev { transform: translateX(3px); }
 .trio b { font-size: 22px; font-weight: 500; letter-spacing: -0.03em; display: block; }
 .trio span { color: var(--text-2); font-size: 12px; }
 .meter { position: relative; height: 10px; margin: 12px 0 2px; border-radius: var(--r-full); background: var(--set-in-fill-deep); box-shadow: var(--set-in); overflow: visible; }     /* the track is SET-IN, the fill the accent, both fully round */
-.mfill { height: 100%; max-width: 100%; border-radius: inherit; background: var(--m-c, var(--accent)); box-shadow: var(--raised-accent); animation: grow 1s var(--spring) 0.3s backwards; }
+.mfill { height: 100%; max-width: 100%; border-radius: inherit; background: var(--m-c, var(--accent)); box-shadow: var(--raised-accent); transform-origin: 0 50%; animation: meter-fill 0.6s var(--spring); }
+@keyframes meter-fill { from { transform: scaleX(0.05); } }     /* the end state is the default (the bar is never empty in a tab that paints late); the start is a small stub, and under reduced motion there is no start */
+@media (prefers-reduced-motion: reduce) { .mfill { animation: none; } }
 .mfill.warnf { background: var(--danger); box-shadow: var(--raised-danger); }
 .meter > i:not(.mfill) { position: absolute; top: -4px; bottom: -4px; width: 2px; border-radius: 1px; background: var(--text-3); }
 .resbox { display: flex; align-items: center; gap: 16px; padding: 16px 18px; border-radius: var(--r-xl); background: var(--glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); box-shadow: var(--sh); transition: transform 0.35s var(--spring), box-shadow 0.35s; }

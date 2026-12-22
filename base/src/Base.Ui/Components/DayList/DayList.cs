@@ -12,6 +12,12 @@ public delegate void DayValue<in TRow>(ref Html h, IReadOnlyList<TRow> rows, int
 /// </summary>
 public readonly record struct DayMore(string Href, string? Part = null);
 
+/// <summary>How wide an extra column of a dense <see cref="DayList{TRow}"/> is (fixed classes, no style attribute): narrow 6 em, medium 7.5 em, wide 10 em.</summary>
+public enum DayColumnWidth { Narrow, Medium, Wide }
+
+/// <summary>An extra cell of a dense row (a badge, a contract, an account): <paramref name="LabelKey"/> names it (its title text), <paramref name="Cell"/> writes it, <paramref name="Width"/> is its column.</summary>
+public readonly record struct ColumnCell<TRow>(string LabelKey, Cell<TRow> Cell, DayColumnWidth Width = DayColumnWidth.Medium);
+
 /// <summary>
 /// The words of a day (<c>dayLabelOf()</c> of 0.x): today, yesterday, tomorrow, else the weekday and the date, the year only when it is not this year. Written from the texts of the language, so it needs no
 /// globalization data and a new language is a new text file.
@@ -58,6 +64,18 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
 
     /// <summary>Which rows can be chosen (null: all of them). A row that cannot (an expected booking, a plain line) has no check box; its place stays empty so the rows keep their line while choosing, and a click on it follows its link as without choosing. Only used with <see cref="Selection"/>.</summary>
     public Func<TRow, bool>? Selectable { get; init; }
+
+    /// <summary>
+    /// Dense on a wide screen (from 1100 px): the days join into one card, a day head is slim and a row is one line: the mark, the title, the sub line, the <see cref="Columns"/> in order, the amount at the end.
+    /// Off (the default) the markup and the look are as they were. On a phone the extra cells are in the markup but not shown.
+    /// </summary>
+    public bool Dense { get; init; }
+
+    /// <summary>The extra cells of a dense row, each in a column of its own width (at most three; an empty cell keeps its place). Only written with <see cref="Dense"/>.</summary>
+    public IReadOnlyList<ColumnCell<TRow>>? Columns { get; init; }
+
+    /// <summary>Written in the sub line only below 1100 px, with <see cref="Dense"/>: what a column shows on a wide screen (the account) is not said twice.</summary>
+    public Cell<TRow>? SubHiddenInColumns { get; init; }
 
     public DayValue<TRow>? DayValue { get; init; }
 
@@ -117,6 +135,7 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
         if (!Fragment)
         {
             h.Class(Square ? "marks-square"u8 : "marks-round"u8);
+            if (Dense) h.Class("day-dense"u8);
             if (Selection is not null) h.Class("has-select"u8);
             if (Selection is not null && SelectInBar) h.Set(Attr.Id, Id);
             h.AttrT(Attr.AriaLabel, labelKey);
@@ -223,8 +242,22 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
         if (Lead is not null) { h.Open(Tag.Span); h.Class("day-lead"u8); h.Class("has-mark"u8); Lead(ref h, row); h.Close(Tag.Span); }
         h.Open(Tag.Span); h.Class("day-text"u8);
         h.Open(Tag.Span); h.Class("day-title"u8); if (idLength > 0) h.Set(Attr.Id, idBuffer[..idLength]); title(ref h, row); h.Close(Tag.Span);
-        if (Sub is not null) { h.Open(Tag.Span); h.Class("day-sub"u8); Sub(ref h, row); h.Close(Tag.Span); }
+        if (Sub is not null || (Dense && SubHiddenInColumns is not null))
+        {
+            h.Open(Tag.Span); h.Class("day-sub"u8); Sub?.Invoke(ref h, row);
+            if (Dense && SubHiddenInColumns is { } hidden) { h.Open(Tag.Span); h.Class("day-sub-low"u8); hidden(ref h, row); h.Close(Tag.Span); }
+            h.Close(Tag.Span);
+        }
         h.Close(Tag.Span);
+        if (Dense && Columns is { } columns)
+        {
+            foreach (var column in columns)
+            {
+                h.Open(Tag.Span); h.Class("day-col"u8); h.Class(column.Width == DayColumnWidth.Narrow ? "dc-n"u8 : column.Width == DayColumnWidth.Wide ? "dc-w"u8 : "dc-m"u8); h.AttrT(Attr.Title, column.LabelKey);
+                column.Cell(ref h, row);
+                h.Close(Tag.Span);
+            }
+        }
         if (Amount is not null) { h.Open(Tag.Span); h.Class("day-amount"u8); Amount(ref h, row); h.Close(Tag.Span); }
         h.Close(tag);
         h.Close(Tag.Li);

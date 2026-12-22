@@ -171,6 +171,8 @@
   --scrim: light-dark(oklch(0 0 0 / 0.12), oklch(0 0 0 / 0.3));     /* behind a sheet or a dialog: a slight dim and a blur of 2.5 px (--scrim-blur) */
   --scrim-blur: blur(2.5px);
   --scrim-block: light-dark(oklch(0 0 0 / 0.2), oklch(0 0 0 / 0.4));       /* behind a blocking dialog (0.5.1): the page is locked, so it is dimmed a little more */
+  --scrim-cover: oklch(0 0 0 / 0.6);        /* behind text that lies on a picture (the foot line of a media card): dark in light and dark, so --on-scrim reads on any poster */
+  --on-scrim: oklch(1 0 0);                  /* text and marks on --scrim-cover: white in both schemes */
   --page-bg: var(--bg);
 
   /* ---- type: Inter Tight, bundled (no other server); the sizes of the Material 3 scale ---- */
@@ -211,6 +213,7 @@
   --hl-gap: 4px;                 /* the room between two neighbouring highlights: they never touch */
 
   /* ---- sizes ---- */
+  --media-w: 8.5rem;             /* the width of one poster in a row of media cards (a small poster of a top ten is half of it) */
   --touch: 44px;                 /* the smallest target for a finger (MOBILE-01) */
   --control-h: var(--touch);     /* height of buttons and fields; smaller only with a mouse on a wide screen (below) */
   --side-w: 256px;

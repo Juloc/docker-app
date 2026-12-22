@@ -24,13 +24,16 @@ public enum CardVariant { Soft, Flat, Open, Fill }
 /// </summary>
 public enum ListVariant { Rows, Dense, Group, Table, Tiles }
 
+/// <summary>The width of the side list on a wide screen: <c>Wide</c> (today's, 256 px) or <c>Narrow</c> (197 px, rows of 37 px, icons of 18 px, the content close to it: 22 px at its left and 32 px at its right). Opt-in: only an app that names <c>Narrow</c> gets the attribute <c>data-side="narrow"</c>; every other page is written as before.</summary>
+public enum Side { Wide, Narrow }
+
 /// <summary>
 /// The look of an app apart from its colour (COLOR-01, decisions 386 and 387): named steps, set once in <c>BaseAppOptions.Look</c> and written by the server as attributes on <c>&lt;html&gt;</c> (<c>data-radius</c>,
 /// <c>data-density</c>, <c>data-elevation</c>, <c>data-font</c>, <c>data-cards</c>, <c>data-lists</c>) on every page, like <c>data-scheme</c>. <c>Kit/tokens.css</c> maps each of the first four to the tokens; <c>Kit/kit.css</c> draws the
 /// variants of cards and lists (<see cref="Cards"/> and <see cref="Lists"/> are the default of the app; a single card or list may name its own, written as a class <c>v-flat</c> and so on, which wins). <see cref="Default"/> is the look of
 /// base 1.x ("Airy", soft cards, rows), so an app that sets none looks as before.
 /// </summary>
-public sealed record Look(Radius Radius, Density Density, Elevation Elevation, Font Font, CardVariant Cards = CardVariant.Soft, ListVariant Lists = ListVariant.Rows)
+public sealed record Look(Radius Radius, Density Density, Elevation Elevation, Font Font, CardVariant Cards = CardVariant.Soft, ListVariant Lists = ListVariant.Rows, Side Side = Side.Wide)
 {
     public static Look Default { get; } = new(Radius.Round, Density.Airy, Elevation.Soft, Font.InterTight);
 

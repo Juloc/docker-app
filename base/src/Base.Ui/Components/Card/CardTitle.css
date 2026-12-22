@@ -8,3 +8,7 @@
 .card:has(> .card-head:first-child) { position: relative; margin-top: var(--s6); }
 .card.flush:has(> .card-head:first-child) > .card-head:first-child { position: absolute; inset: auto 0 100% 0; align-items: flex-end; padding: var(--pad-card); padding-block: 0 var(--s1); }
 .card.pad:has(> .ct:first-child) { padding-top: var(--s3); }     /* the title above the card no longer gives the first line room inside it */
+/* a flush card clips what lies at its round edge, but its title stands above the card and would be clipped with it: the card with a title lets it out and its first and last part take the round corners */
+.card.flush:has(> :is(.ct, .card-head):first-child):not(:has(> .list)) { overflow: visible; }
+.card.flush:has(> :is(.ct, .card-head):first-child):not(:has(> .list)) > :nth-child(2) { border-start-start-radius: inherit; border-start-end-radius: inherit; overflow: hidden; }
+.card.flush:has(> :is(.ct, .card-head):first-child):not(:has(> .list)) > :last-child:not(:first-child) { border-end-start-radius: inherit; border-end-end-radius: inherit; overflow: hidden; }

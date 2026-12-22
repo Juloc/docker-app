@@ -18,9 +18,12 @@ public enum OutsideRejection
 /// calls at once do not both ask the provider). A refresh token the provider refuses (<c>invalid_grant</c>: revoked, unused too long) sets the connection to <c>needs_reconnect</c>; so does a SECOND 401 of the provider on a token made after the first
 /// (<see cref="RejectedAsync"/>). The token goes to server code only: never to a response, a log or an address.
 /// </summary>
-public sealed class OutsideTokens(OutsideStore store, OutsideClient client, OutsideRegistry registry, TimeProvider clock)
+public sealed class OutsideTokens(OutsideStore store, OutsideClientResolver clients, OutsideClient client, OutsideRegistry registry, TimeProvider clock)
 {
     private readonly ConcurrentDictionary<(Guid, string), SemaphoreSlim> _locks = new();
+
+    /// <summary>A filter with a side effect only: tells the resolver and answers false, so the exception is handled (or goes on) exactly as before.</summary>
+    private bool Noted(ResolvedOutsideClient used, OutsideException e) { clients.NoteFailure(used, e.Failure); return false; }
 
     /// <summary>
     /// The access token, or null when there is nothing to use: not connected, <c>needs_reconnect</c>, or the provider is not named by the app. Throws <see cref="OutsideException"/> (class <see cref="OutsideFailure.Unavailable"/> or other) when the provider could not be
@@ -40,7 +43,10 @@ public sealed class OutsideTokens(OutsideStore store, OutsideClient client, Outs
             row = await store.GetAsync(userId, provider, ct);                 // another caller may have refreshed while we waited
             if (row is not { Usable: true }) return null;
             if (Fresh(row)) return row.AccessToken;
-            if (await store.GetClientAsync(provider, ct) is not { } cl) { await store.SetStateAsync(userId, provider, row.Generation, OutsideState.NeedsReconnect, "client_missing", ct); return null; }
+            if (await clients.ResolveAsync(provider, ct) is not { } used) { await store.SetStateAsync(userId, provider, row.Generation, OutsideState.NeedsReconnect, "client_missing", ct); return null; }
+            var cl = used.Client;
+            // the connection was made with another client (an own one saved over the hub's, the hub's changed): its refresh token is not this client's, so it is not tried; the person connects again
+            if (row.ClientId is not null && row.ClientId != cl.ClientId) { await store.SetStateAsync(userId, provider, row.Generation, OutsideState.NeedsReconnect, "client_changed", ct); return null; }
             try
             {
                 var t = await client.RefreshAsync(p, cl.ClientId, cl.ClientSecret, row.RefreshToken!, ct);
@@ -48,6 +54,10 @@ public sealed class OutsideTokens(OutsideStore store, OutsideClient client, Outs
                 if (await store.SaveAccessAsync(userId, provider, row.Generation, t.AccessToken, clock.GetUtcNow().AddSeconds(t.ExpiresIn), t.RefreshToken, ct)) return t.AccessToken;
                 // a reconnect (or a disconnect) came in while the provider was asked: what this refresh made belongs to the old connect and is not kept; the caller gets what the new one holds
                 return await store.GetAsync(userId, provider, ct) is { Usable: true } now && Fresh(now) ? now.AccessToken : null;
+            }
+            catch (OutsideException e) when (Noted(used, e))            // the hub's copy may be old: it is fetched again soon (the exception goes on to the next filter)
+            {
+                throw;
             }
             catch (OutsideException e) when (e.Failure == OutsideFailure.InvalidGrant)
             {

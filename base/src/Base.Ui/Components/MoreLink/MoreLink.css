@@ -1,0 +1,8 @@
+/* MoreLink: a quiet small link with a trailing icon under a widget. Tokens only. */
+.more-link { margin: var(--s2) 0 0; }
+.more-link a { display: inline-flex; align-items: center; gap: var(--s1); font: 600 var(--text-s) var(--font); color: var(--text-2); text-decoration: none; }
+.more-link a:hover { color: var(--text); }
+.more-link .icon { width: 1.1em; height: 1.1em; }
+/* ArrowLink: an inline underlined link with an arrow inside a sentence */
+.arrow-link { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; color: var(--accent-text, inherit); text-decoration: underline; text-underline-offset: 2px; }
+.arrow-link .icon { width: 1em; height: 1em; }

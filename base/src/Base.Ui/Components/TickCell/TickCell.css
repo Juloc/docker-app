@@ -1,0 +1,27 @@
+/* TickCell: the task cell of a table row. The ring is the base's .tick-button (26 px ring, 44 px hit area); a tone only colours the ring of an open row. */
+.tick-cell { display: flex; align-items: flex-start; gap: 2px; min-width: 0; scroll-margin-top: calc(var(--head-h) + var(--s4)); }
+.tick-cell .tick-button { margin: 0 0 0 -9px; }
+.tick-cell:target { background: var(--surface-2); border-radius: var(--r-field); }
+.tick-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; padding-top: 11px; color: inherit; text-decoration: none; }
+.tick-title { font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+.tick-title.done { color: var(--text-3); text-decoration: line-through; }
+.tick-main:hover .tick-title { text-decoration: underline; }
+.tick-main:hover .tick-title.done { text-decoration: line-through; }
+.tick-cell:target .tick-title.done { color: var(--text-2); }
+.tick-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; margin-top: 3px; font-size: 13px; color: var(--text-2); }
+.tick-sub > span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.tick-sub .icon { width: 14px; height: 14px; }
+.tick-sub .tm { color: var(--accent-ink); }
+.tick-cell.tone-danger .tick-button:not(.done)::before { box-shadow: inset 0 0 0 2px var(--danger); background: color-mix(in oklch, var(--danger) 10%, transparent); }
+.tick-cell.tone-accent .tick-button:not(.done)::before { box-shadow: inset 0 0 0 2px var(--accent-ink); background: color-mix(in oklch, var(--accent-ink) 10%, transparent); }
+.tick-cell:not(:has(.tick-sub)) { align-items: center; }
+.tick-cell:not(:has(.tick-sub)) .tick-main { padding-top: 0; }
+/* a mouse on a wide table: one dense line, the table's other columns say what the meta line says */
+@media not (pointer: coarse) {
+  @container t-table (min-width: 640px) {
+    .tick-cell.compact { align-items: center; }
+    .tick-cell.compact .tick-main { padding-top: 0; overflow: hidden; }
+    .tick-cell.compact .tick-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tick-cell.compact .tick-sub { display: none; }
+  }
+}

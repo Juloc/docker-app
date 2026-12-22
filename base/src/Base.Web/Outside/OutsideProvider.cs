@@ -82,6 +82,7 @@ public sealed partial record OutsideProvider(string Name, string AuthorizeUrl, s
     public string? Problem(bool development)
     {
         if (!NameOk(Name)) return $"the name '{Name}' is not lower case letters, digits and dashes (at most 40).";
+        if (Name.EndsWith("-hub", StringComparison.Ordinal)) return $"the name '{Name}' ends in -hub, which is how the base names the copy of a hub's client.";
         foreach (var (what, url) in new[] { ("AuthorizeUrl", AuthorizeUrl), ("TokenUrl", TokenUrl), ("RevokeUrl", RevokeUrl) })
         {
             if (ConnectRules.UriProblem(url) is { } p) return $"{what}: {p}";

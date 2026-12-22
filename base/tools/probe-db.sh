@@ -21,7 +21,8 @@ probe_sweep() {
   return 0
 }
 
-# prints the arguments for docker run: the labels and a tmpfs at every volume path of the image (pulled first when missing)
+# prints the arguments for docker run: the labels and a tmpfs at every volume path of the image (pulled first when missing).
+# Callers write MSYS_NO_PATHCONV=1 before their docker run: in Git Bash on Windows the tmpfs path (/var/lib/...) would else be rewritten to C:/...; only on that line, because dotnet needs the converted paths.
 probe_args() {
   local image="$1" kind="$2" v out
   out="--label base.probe=$kind --label base.probe.pid=$$"

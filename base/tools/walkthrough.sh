@@ -125,7 +125,7 @@ dll="$(dotnet msbuild "$csproj" -getProperty:TargetPath 2>/dev/null)"
 image="$(grep -ohE 'image: +postgres:[A-Za-z0-9._-]+' docker-compose.yml templates/app/docker-compose.yml 2>/dev/null | head -n1 | sed 's/image: *//')"
 . "$here/probe-db.sh"; probe_sweep; probe="$(probe_args "${image:-postgres}" walk)" || { echo "walkthrough: the PostgreSQL image is missing" >&2; exit 2; }
 # shellcheck disable=SC2086 # the probe arguments are words on purpose
-docker run -d --rm --name "$pg" $probe -e POSTGRES_PASSWORD=walk-throwaway -p 127.0.0.1::5432 ${WALK_DOCKER_ARGS:-} "${image:-postgres}" >/dev/null || { echo "walkthrough: the throwaway PostgreSQL did not start" >&2; exit 2; }
+MSYS_NO_PATHCONV=1 docker run -d --rm --name "$pg" $probe -e POSTGRES_PASSWORD=walk-throwaway -p 127.0.0.1::5432 ${WALK_DOCKER_ARGS:-} "${image:-postgres}" >/dev/null || { echo "walkthrough: the throwaway PostgreSQL did not start" >&2; exit 2; }
 port="$(docker port "$pg" 5432/tcp | head -n1 | sed 's/.*://')"
 for _ in $(seq 1 120); do docker exec "$pg" pg_isready -U postgres >/dev/null 2>&1 && break; sleep 0.5; done
 

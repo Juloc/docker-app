@@ -13,6 +13,8 @@
     <EmbeddedResource Include="Kit\dock.js" LogicalName="assets/dock.js" />
     <!-- the font of the look: Inter Tight, variable, woff2, served from the app itself (SIL OFL 1.1, THIRD-PARTY.md); its licence stands beside it -->
     <EmbeddedResource Include="Kit\fonts\*.woff2" LogicalName="assets/fonts/%(Filename)%(Extension)" />
+    <!-- the flags of the countries (the 4x3 SVG set of flag-icons, MIT, THIRD-PARTY.md), served as flags/xx.svg under the build id; the licence text lies beside them -->
+    <EmbeddedResource Include="Kit\flags\*.svg" LogicalName="assets/flags/%(Filename)%(Extension)" />
     <!-- the icon sprite (made by Icons/make-icons.sh from ui/icons.js) -->
     <EmbeddedResource Include="Kit\icons.svg" LogicalName="assets/icons.svg" />
     <!-- the one small module that registers the worker of an installable app and offers a new version (1.0 step 6a) -->

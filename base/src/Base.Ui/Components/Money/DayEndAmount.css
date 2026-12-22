@@ -1,0 +1,4 @@
+/* DayEndAmount: the balance at the end of a day. Tokens only. */
+.day-end-amount { display: inline-flex; align-items: center; gap: var(--s1); font-weight: 500; }
+.day-end-amount.expected, .day-end-amount.expected .money { color: var(--text-2); font-weight: 400; }
+.day-end-amount-alert { display: inline-flex; color: var(--warn); }

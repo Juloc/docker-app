@@ -9,3 +9,50 @@
 .filter-group .chips.wraps > .chip-sep { flex: 1 0 100%; height: 0; }
 .filter-group .chip-not { padding-inline: var(--s2); margin-left: calc(var(--s1) * -1); color: var(--text-3); }
 .filter-group .chip-not:has(input:checked) { background: var(--danger-soft); color: var(--on-danger-soft); }
+
+/* the sectioned dialog (FilterSheet.Sections): a wide dialog (a full-height sheet on a phone), the list of the groups at the left (a sideways row at the top on a phone), ALL groups one under the other in one column that scrolls, the foot under both.
+   One text style for the whole dialog (13 px, 500) and one for the headings; a chip never changes its size, weight or border when it is chosen: only its fill does. */
+.qa-card:has(.filter-sections) { height: calc(100dvh - var(--s5)); max-height: none; }
+.qa-card .sheet-body:has(> b-filter > .filter-sections) { display: flex; flex-direction: column; overflow: hidden; padding: var(--s2) 0 0; }
+b-filter:has(> .filter-sections) { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.filter-form.filter-sections { --fpad: var(--s4); display: grid; flex: 1 1 auto; min-height: 0; gap: var(--s2) var(--s4); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "nav" "main" "foot"; font: 500 var(--text-s)/1.3 var(--font); }
+.filter-form.filter-sections:has(> .filter-nav[hidden]) { grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "main" "foot"; }
+.filter-nav { grid-area: nav; position: relative; display: flex; gap: 2px; margin-inline: var(--fpad); padding: var(--s1); overflow-x: auto; border-radius: var(--r-l); background: var(--set-in-fill); box-shadow: var(--set-in); scrollbar-width: none; }
+.filter-nav[hidden] { display: none; }
+.filter-nav-item { flex: none; min-height: 34px; padding: 0 var(--s3); border: 0; border-radius: var(--r-m); background: none; color: var(--text-2); font: inherit; text-align: start; white-space: nowrap; cursor: pointer; }
+.filter-nav-item[aria-current="true"] { background: var(--key-fill); color: var(--text); box-shadow: var(--raised); }
+.filter-nav-item:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+.filter-main { grid-area: main; position: relative; display: flex; flex-direction: column; min-height: 0; padding-inline: var(--fpad); overflow-y: auto; overscroll-behavior: contain; }
+.filter-section { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; padding-bottom: var(--s4); }
+.filter-section + .filter-section { padding-top: var(--s4); border-top: 1px solid color-mix(in oklab, var(--text) 12%, transparent); }
+.filter-heading { margin: 0; font: 650 var(--text-m)/1.3 var(--font); }
+.filter-section .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }     /* the heading says it; the label stays for a screen reader */
+.filter-form.filter-sections :is(label, .select, .input, .rr-n > span, .mini input + span, .mini input:checked + span, .dd-value, .dd-button) { font: inherit; }
+.filter-sections .mini { display: inline-grid; align-self: flex-start; width: fit-content; min-width: 0; max-width: 100%; }     /* a segmented choice is as wide as its words (an inline track), not the whole column */
+.filter-sections .rr-track { margin-inline: 22px; }     /* the knobs (44 px boxes) stand fully inside the column at both ends: the rail runs from knob centre to knob centre */
+.filter-sections .rr-rail { left: 0; right: 0; }
+.filter-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--s2); }
+.filter-sections .chip, .filter-sections .chip.on { min-height: 34px; padding: 0 var(--s3); border: 0; background: var(--btn-fill); box-shadow: var(--raised); color: var(--text); font: inherit; transform: none; }
+.filter-sections .chip:has(input:checked) { background: var(--accent-soft); box-shadow: var(--shadow-field); color: var(--on-accent-soft); }
+.filter-sections .chip:active { transform: none; }
+.filter-sections .chip-count { font: inherit; }
+.chip-pair { display: inline-flex; max-width: 100%; }
+.chip-pair:has(.chip-not input:checked) > .chip:first-child { background: var(--danger-soft); box-shadow: var(--shadow-field); color: var(--on-danger-soft); }
+b-filter[data-tri] .chip-pair > .chip-not { display: none; }     /* with script the pair is ONE chip: with, without, off */
+.filter-legend { display: none; margin: 0; color: var(--text-2); }
+b-filter[data-tri] .filter-legend { display: flex; gap: var(--s3); }
+.filter-legend > span::before { content: ""; display: inline-block; width: calc(var(--s1) * 2); height: calc(var(--s1) * 2); margin-inline-end: var(--s1); border-radius: 50%; background: var(--accent); }
+.filter-legend > .filter-legend-without::before { background: var(--danger); }
+.filter-sections > .filter-foot { grid-area: foot; position: static; display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: var(--s2); margin: 0; padding: var(--s3) var(--fpad) calc(var(--s3) + env(safe-area-inset-bottom)); }
+.filter-sections > .filter-foot .btn { width: auto; min-width: 0; min-height: var(--control-h); font: inherit; }
+@media (min-width: 600px) {
+  .qa-card:has(.filter-sections) { width: min(920px, calc(100vw - 48px)); height: min(760px, calc(100dvh - 48px)); }
+  .filter-form.filter-sections { --fpad: var(--s6); grid-template-columns: 12rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "nav main" "foot foot"; }
+  .filter-form.filter-sections:has(> .filter-nav[hidden]) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "foot"; }
+  .filter-nav { flex-direction: column; align-self: start; margin-inline: var(--fpad) 0; overflow: visible; }
+  .filter-main { padding-inline: 0 var(--fpad); }
+}
+@media (min-width: 600px) {     /* slim controls with a mouse (the draft: 36 px); a phone keeps the 44 px of a finger */
+  .filter-form.filter-sections :is(.select, .dd-button, .input) { min-height: 36px; height: 36px; }
+  .filter-form.filter-sections .mini > label > span { min-height: 30px; }
+}

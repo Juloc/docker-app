@@ -1,0 +1,6 @@
+/* Money: an amount an app has formatted. Tokens only. */
+.money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.money.in { color: var(--income); font-weight: 600; }
+.money.zero { color: var(--text-2); }
+.money-sub { display: block; text-align: end; }
+

@@ -120,7 +120,7 @@ public enum ColumnWidth { Auto, Narrow, Medium }
 
 /// <summary>
 /// A column: the key of its header text, and how a row writes its cell. <see cref="Link"/> turns the cell into a link to the row's page; <see cref="From"/> shows the column only from a width on;
-/// <see cref="End"/> aligns numbers to the right; <see cref="PhoneHide"/> keeps a column out of the second line of a phone row; <see cref="OwnLine"/> gives a column a line of its own there. The first column is the title of a phone row, the others its second line.
+/// <see cref="End"/> aligns numbers to the right; <see cref="PhoneHide"/> keeps a column out of the second line of a phone row; <see cref="OwnLine"/> gives a column a line of its own there; <see cref="PhoneOrder"/> sets its place there. The first column is the title of a phone row, the others its second line.
 /// </summary>
 public readonly record struct Column<TRow>(string HeaderKey, Cell<TRow> Write)
 {
@@ -153,9 +153,12 @@ public readonly record struct Column<TRow>(string HeaderKey, Cell<TRow> Write)
     /// <summary>On a phone row this column stands on a line of its own under the title (the others share one line, side by side with dots): for a cell that is a sentence or a status with its own parts, so each cell of a row has one line.</summary>
     public bool OwnLine { get; init; }
 
+    /// <summary>Opt-in: the place of this column in the second line of a phone row; columns are put in the order of these numbers; a column without one counts as its place in the wide order (the first after the title is 1), so a high number moves a column to the end and a low one to the front. The first column stays the title. Wide, the order of the columns does not change. Null (the default) keeps the wide order.</summary>
+    public int? PhoneOrder { get; init; }
+
     /// <summary>
-    /// On a phone row the title (the first column) may break over several lines instead of ending in dots, anywhere in a word: for a first line that is content and cannot be short (an IPv6 address, a path, a host name) and that a cut would make unreadable. Only the
-    /// first column; the default is one line with an ellipsis, so a row keeps two lines.
+    /// On a phone row the title (the first column) may break over several lines instead of ending in dots, anywhere in a word: for a first line that is content and cannot be short (an IPv6 address, a path, a host name) and that a cut would make unreadable.
+    /// Another column that sets it breaks its cell on a wide screen the same way (<c>c-wrap</c>: the target of a redirect), so the row grows instead of cutting. The default is one line with an ellipsis.
     /// </summary>
     public bool Wrap { get; init; }
 
@@ -179,7 +182,42 @@ public readonly record struct Column<TRow>(string HeaderKey, Cell<TRow> Write)
 /// The live stream of a table (decision 446, from the Docker app; the owner's choice for its lists: values change, ticks, search, sort, open groups and the scroll stay). <paramref name="Stream"/> is the app's stream address (the same as a
 /// <see cref="LiveRegion"/> or <see cref="LiveFeed"/> of the page: one connection per address); <paramref name="Id"/> names a row (written as <c>data-id</c>). The server sends <c>LiveHub.PublishCell(topic, row, col, text, state)</c>.
 /// </summary>
-public sealed record TableLive<TRow>(string Stream, Func<TRow, string> Id);
+public sealed record TableLive<TRow>(string Stream, Func<TRow, string> Id)
+{
+    /// <summary>The address of the "Show" link of the list-changed notice (decision 838); null: the current address, so the link reloads this page.</summary>
+    public string? Reload { get; init; }
+
+    /// <summary>
+    /// The ids of the whole list this table is a part of, before paging, search and filter (decision 838). The page writes <see cref="TableRows.Mark"/> of them as <c>data-rows</c> of the notice, and the server publishes the mark of the same list
+    /// with <c>LiveHub.PublishRows</c>; publish with the same list the page counts. Null: the ids of the rows given to the table.
+    /// </summary>
+    public IEnumerable<string>? AllIds { get; init; }
+}
+
+/// <summary>
+/// The mark of a set of row ids (decision 838): 16 hex characters of SHA-256 over the sorted, distinct ids, each written as its length in bytes (4 bytes) and its UTF-8 bytes, so ["a","bc"] and ["ab","c"] differ, the order does not matter, a
+/// repeated id counts once, and an empty list has a mark too. The page and the stream carry only this mark, never an id.
+/// </summary>
+public static class TableRows
+{
+    public static string Mark(IEnumerable<string> ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var sorted = ids.Distinct(StringComparer.Ordinal).OrderBy(static x => x, StringComparer.Ordinal).ToArray();
+        using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        Span<byte> len = stackalloc byte[4];
+        foreach (var id in sorted)
+        {
+            var bytes = System.Text.Encoding.UTF8.GetBytes(id);
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(len, bytes.Length);
+            sha.AppendData(len); sha.AppendData(bytes);
+        }
+        return Convert.ToHexStringLower(sha.GetHashAndReset().AsSpan(0, 8));
+    }
+
+    /// <summary>True for a mark as <see cref="Mark"/> writes it: 16 lower-case hex characters.</summary>
+    public static bool IsMark(string? value) => value is { Length: 16 } && value.All(static c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
+}
 
 /// <summary>Writes a piece of a group's head (the buttons at its right: add, a menu) straight into the writer.</summary>
 public delegate void GroupCell(ref Html h);
@@ -252,11 +290,13 @@ public sealed class Table<TRow> : IComponent
     private readonly IReadOnlyList<TableGroup<TRow>>? _groups;
     private readonly Column<TRow>[] columns;
     private readonly string emptyKey;
+    private readonly int[] phoneOrder;     // the indexes 1..n-1 in the order of the phone row's second line (Column.PhoneOrder), made once when the table is built
 
     public Table(IReadOnlyList<TRow> rows, Column<TRow>[] columns, string emptyKey)
     {
         _rows = rows;
         this.columns = columns;
+        phoneOrder = PhoneOrderOf(columns);
         this.emptyKey = emptyKey;
     }
 
@@ -266,6 +306,7 @@ public sealed class Table<TRow> : IComponent
         _rows = [];
         _groups = groups.Items;
         this.columns = columns;
+        phoneOrder = PhoneOrderOf(columns);
         this.emptyKey = emptyKey;
     }
 
@@ -414,6 +455,14 @@ public sealed class Table<TRow> : IComponent
             h.Open(Tag.Button); h.Class("btn"u8); h.Class("sm"u8); h.Set(Attr.Type, "button"); h.Set(Attr.AriaPressed, "false"); h.Flag(DataSelect); h.T("table.select"); h.Close(Tag.Button);
             h.Close(Tag.Div);
         }
+        if (Live is not null)
+        {
+            // decision 838: the notice that the set of rows changed; written hidden, the script of the table shows it when the event "rows" carries another mark than data-rows; a plain link, so it works as a reload
+            h.Open(Tag.Div); h.Class("t-changed"u8); h.Set(Attr.Role, "status"); h.Set(Attr.AriaLive, "polite"); h.Set(DataRows, TableRows.Mark(Live.AllIds ?? (_groups is null ? _rows : _groups.SelectMany(static g => g.Rows)).Select(Live.Id))); h.Flag(Attr.Hidden);
+            h.Open(Tag.Span); h.T("table.changed"); h.Close(Tag.Span); h.Text(" ");
+            h.Open(Tag.A); h.Set(Attr.Href, Live.Reload ?? ""); h.T("table.changed_show"); h.Close(Tag.A);
+            h.Close(Tag.Div);
+        }
         h.Open(Tag.Div); h.Class("table-wrap"u8);
         h.Open(Tag.Table); h.Class("table"u8); h.Class("rich"u8);
         if (LabelKey is not null) h.AttrT(Attr.AriaLabel, LabelKey);
@@ -530,7 +579,7 @@ public sealed class Table<TRow> : IComponent
         h.Close(Tag.Div);
     }
 
-    private static readonly Attr AriaSort = Attr.Of("aria-sort"), DataKey = Attr.Data("key"), DataResize = Attr.Data("resize"), DataPanel = Attr.UrlOf("data-panel"), DataId = Attr.Data("id"), DataCols = Attr.Data("cols"), DataCol = Attr.Data("col"), DataLive = Attr.Data("live"), DataStream = Attr.UrlOf("data-stream");
+    private static readonly Attr AriaSort = Attr.Of("aria-sort"), DataKey = Attr.Data("key"), DataResize = Attr.Data("resize"), DataPanel = Attr.UrlOf("data-panel"), DataId = Attr.Data("id"), DataCols = Attr.Data("cols"), DataCol = Attr.Data("col"), DataLive = Attr.Data("live"), DataRows = Attr.Data("rows"), DataStream = Attr.UrlOf("data-stream");
 
     private static string SortHref(TableSort sort, string key, string dir) =>
         sort.Base + (sort.Base.Contains('?') ? "&" : "?") + TableSort.SortField + "=" + key + "&" + TableSort.DirField + "=" + dir;
@@ -683,6 +732,7 @@ public sealed class Table<TRow> : IComponent
             if (c == 0) h.Class("c-title"u8); else h.Class("c-col"u8);
             if (col.End) h.Class("r"u8);
             if (c > 0 && col.State) h.Class("c-state"u8);
+            if (c > 0 && col.Wrap) h.Class("c-wrap"u8);
             // on a two-line row the other columns stand in the second line of the first cell, so their own cells are hidden there
             if (c > 0) h.Class("m-hide"u8);
             if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); var pri = PriorityClass(col.Priority); if (!pri.IsEmpty) h.Class(pri); }
@@ -741,11 +791,26 @@ public sealed class Table<TRow> : IComponent
         else WriteCell(ref h, col, row, withLink: false);
     }
 
+    /// <summary>The columns after the title by their phone key: <see cref="Column{TRow}.PhoneOrder"/>, or for a column without one its place in the wide order (1, 2, 3 ...); the same number keeps the wide order, and a number comes before a column without one at that place (insertion sort, stable).</summary>
+    private static int[] PhoneOrderOf(Column<TRow>[] columns)
+    {
+        var order = new int[Math.Max(columns.Length - 1, 0)];
+        for (var i = 0; i < order.Length; i++)
+        {
+            var at = i;
+            while (at > 0 && PhoneKey(columns, i + 1) < PhoneKey(columns, order[at - 1])) { order[at] = order[at - 1]; at--; }
+            order[at] = i + 1;
+        }
+        return order;
+    }
+
+    private static long PhoneKey(Column<TRow>[] columns, int c) => columns[c].PhoneOrder is { } n ? n * 2L : c * 2L + 1;     // a number comes before a column without one at the same place
+
     private void WriteSecondLine(ref Html h, TRow row)
     {
         // the second line of a phone row: the columns side by side in one block; a column that says OwnLine closes that block and stands in a block of its own (class t-own), the next ones start a new block
         var opened = false;
-        for (var c = 1; c < columns.Length; c++)
+        foreach (var c in phoneOrder)
         {
             if (columns[c].PhoneHide || columns[c].Hidden) continue;     // a column hidden at first stays out of a phone row (the header's menu is for a wide table)
             if (columns[c].OwnLine)

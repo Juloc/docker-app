@@ -11,6 +11,9 @@ namespace Base.Ui;
 /// <param name="content">What stands in the body of the sheet (a form, a list).</param>
 public sealed class BottomSheet(string id, string titleKey, params IComponent[] content) : IComponent
 {
+    /// <summary>A title of the data ("Filter · Anime", the name of the list) written escaped in place of the text <c>titleKey</c>.</summary>
+    public string? TitleText { get; init; }
+
     /// <summary>Whether a value may be the id of a sheet.</summary>
     public static bool IsId(string value) => value.Length is > 0 and <= 40 && value.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '-' or '_');
 
@@ -25,7 +28,7 @@ public sealed class BottomSheet(string id, string titleKey, params IComponent[] 
         h.Open(Tag.A); h.Class("qa-scrim"u8); h.Set(Attr.Href, "#"); h.AttrT(Attr.AriaLabel, "common.close"); h.Set(Attr.Tabindex, "-1"); h.Close(Tag.A);
         h.Open(Tag.Div); h.Class("qa-card"u8); h.Set(Attr.Tabindex, "-1");
         h.Open(Tag.Div); h.Class("sheet-head"u8);
-        h.Open(Tag.H2); h.Class("sheet-title"u8); h.Set(Attr.Id, id + "-title"); h.T(titleKey); h.Close(Tag.H2);
+        h.Open(Tag.H2); h.Class("sheet-title"u8); h.Set(Attr.Id, id + "-title"); if (TitleText is not null) h.Text(TitleText); else h.T(titleKey); h.Close(Tag.H2);
         new LinkButton("#", "common.close", ButtonKind.Quiet) { IconName = Ic.X, IconOnly = true }.Write(ref h);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("sheet-body"u8);

@@ -1,0 +1,4 @@
+/* LanguageFlags: the flags of the languages in a row; a flag with the small CC mark at its corner says "subtitles only". Tokens only. */
+.lang-flags { display: inline-flex; align-items: center; gap: var(--s1); }
+.lang-flag { position: relative; display: inline-flex; align-items: center; }
+.lang-cc { position: absolute; inset-inline-end: -4px; bottom: -5px; width: 12px; height: 12px; padding: 0.5px; border-radius: 3px; background: var(--surface); color: var(--text); stroke-width: 2.2; }

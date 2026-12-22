@@ -46,7 +46,7 @@ public sealed class Attr
         For = Of("for"), Maxlength = Of("maxlength"), Rows = Of("rows"), AriaDescribedBy = Of("aria-describedby"), AriaInvalid = Of("aria-invalid"), Href = UrlOf("href"), Src = UrlOf("src"), Action = UrlOf("action"), FormAction = UrlOf("formaction"), Target = Of("target"), As = Of("as"), Crossorigin = Of("crossorigin"), Sizes = Of("sizes");
 
     // the attributes of a form control that help the browser and the keyboard of a phone (the door's fields)
-    public static readonly Attr Placeholder = Of("placeholder"), Autocomplete = Of("autocomplete"), Autocapitalize = Of("autocapitalize"), Spellcheck = Of("spellcheck"),
+    public static readonly Attr Placeholder = Of("placeholder"), Autocomplete = Of("autocomplete"), Autocapitalize = Of("autocapitalize"), Spellcheck = Of("spellcheck"), Autocorrect = Of("autocorrect"), Wrap = Of("wrap"),
         Inputmode = Of("inputmode"), Minlength = Of("minlength"), List = Of("list");
 
     // the attributes of the SVG elements of the fixed set (Tag.Svg and the others)
@@ -57,7 +57,7 @@ public sealed class Attr
     public static readonly Attr Popover = Of("popover"), PopoverTarget = Of("popovertarget"), Open = Of("open"), Selected = Of("selected"), Min = Of("min"), Max = Of("max"), Step = Of("step"),
         FormId = Of("form"), Tabindex = Of("tabindex"), Hidden = Of("hidden"), Colspan = Of("colspan"), AriaLive = Of("aria-live"), AriaModal = Of("aria-modal"),
         AriaLabelledBy = Of("aria-labelledby"), AriaChecked = Of("aria-checked"), AriaHasPopup = Of("aria-haspopup"), AriaPressed = Of("aria-pressed"), Pattern = Of("pattern"), Download = Of("download"),
-        DataField = Data("field"), DataNav = Data("nav"), DataDialog = Data("dialog"), DataSelectForm = Data("select-form"), DataScheme = Data("scheme"), DataRadius = Data("radius"), DataDensity = Data("density"), DataElevation = Data("elevation"), DataFont = Data("font"), DataCards = Data("cards"), DataLists = Data("lists");
+        DataField = Data("field"), DataNav = Data("nav"), DataDialog = Data("dialog"), DataSelectForm = Data("select-form"), DataScheme = Data("scheme"), DataSide = Data("side"), DataRadius = Data("radius"), DataDensity = Data("density"), DataElevation = Data("elevation"), DataFont = Data("font"), DataCards = Data("cards"), DataLists = Data("lists");
 
     public static readonly Attr Disabled = Of("disabled"), Checked = Of("checked"), Multiple = Of("multiple"), Required = Of("required"), Autofocus = Of("autofocus"), FormNoValidate = Of("formnovalidate");
 }

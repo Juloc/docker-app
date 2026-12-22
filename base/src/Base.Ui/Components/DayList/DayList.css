@@ -37,3 +37,28 @@ a.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 
 /* an action bar that holds nothing but the select button is of no use without script */
 /* rows without a day: the label is a quiet word, there is no date to be "today" */
 .day.undated .day-label { color: var(--text-2); }
+
+/* dense on a wide screen (DayList.Dense): from 1100 px the days are ONE card, a day head is slim and a row is one line: mark, title, sub, the extra columns (fixed widths, so they line up), the amount at the end.
+ * Below that the extra cells are not shown. The columns are fixed classes (dc-n, dc-m, dc-w), no style attribute. */
+.day-dense .day-col { display: none; }
+@media (min-width: 1100px) {
+  .day-dense .day-days { gap: 0; background: var(--surface); border-radius: var(--r-card); box-shadow: var(--sh); overflow: clip; }
+  .day-dense .day { background: none; box-shadow: none; border-radius: 0; }
+  .day-dense .day-head { min-height: 32px; padding: var(--s1) var(--s4); background: var(--surface-1); }
+  .day-dense .day-rows { padding: 0; }
+  .day-dense .day-item + .day-item::before { left: var(--s4); right: var(--s4); }
+  .day-dense .day-row { gap: var(--s3); min-height: 40px; padding: var(--s1) var(--s4); }
+  .day-dense .day-lead.has-mark { width: 28px; height: 28px; }
+  .day-dense .day-lead .avatar.av-row { width: 28px; height: 28px; font-size: var(--text-xs); }
+  .day-dense .day-lead .avatar.av-row .icon { width: 16px; height: 16px; }
+  .day-dense .day-text { display: contents; }
+  .day-dense .day-title { flex: 1.1 1 0; min-width: 0; }
+  .day-dense .day-sub { flex: 1.6 1 0; min-width: 0; }
+  .day-dense .day-sub-low { display: none; }
+  .day-dense .day-col { display: flex; align-items: center; flex: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: var(--text-s); }
+  .day-dense .day-col > .badge { display: block; min-width: 0; max-width: 100%; line-height: 24px; overflow: hidden; text-overflow: ellipsis; }     /* a long name ends in an ellipsis, the pill stays whole */
+  .day-dense .day-col.dc-n { width: 6em; }
+  .day-dense .day-col.dc-m { width: 7.5em; }
+  .day-dense .day-col.dc-w { width: 10em; }
+  .day-dense .day-amount { width: 8.5em; display: flex; justify-content: flex-end; }
+}

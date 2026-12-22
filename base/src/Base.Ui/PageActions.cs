@@ -36,8 +36,8 @@ internal sealed class PageActions
         return acts.Any ? acts : null;
     }
 
-    /// <summary>A button or link that is not destructive: the dock shows it as a key of its own.</summary>
-    private static bool IsInline(IComponent a) => a is LinkButton { Kind: not (ButtonKind.Danger or ButtonKind.QuietDanger) } or Button { Kind: not (ButtonKind.Danger or ButtonKind.QuietDanger) };
+    /// <summary>A button or link that is not destructive and not marked <c>InMenu</c> (a rare action): the dock shows it as a key of its own.</summary>
+    private static bool IsInline(IComponent a) => a is LinkButton { InMenu: false, Kind: not (ButtonKind.Danger or ButtonKind.QuietDanger) } or Button { InMenu: false, Kind: not (ButtonKind.Danger or ButtonKind.QuietDanger) };
 
     private static bool IsPrimary(IComponent a) => a is LinkButton { Kind: ButtonKind.Primary } or Button { Kind: ButtonKind.Primary };
 
@@ -82,7 +82,7 @@ internal sealed class PageActions
             h.Close(Tag.Span);
         }
         if (_main is not null) Slot(ref h, _main, "top-act top-main");
-        // the dock (owner, 20 Dec: "Why is Import in the dots? There is room."): the other actions stand as keys beside the main one; only the destructive ones (and what is no button) stay behind the "⋮" from the start,
+        // the dock (owner, 20 Dec: "Why is Import in the dots? There is room."): the other actions stand as keys beside the main one; only the destructive ones, the ones marked InMenu (and what is no button) stay behind the "⋮" from the start,
         // and ActionPill.js moves the last keys into it when the room is short. Without script every key stays (the bar may wrap).
         if (dock) foreach (var a in _rest) if (IsInline(a)) Slot(ref h, a, "top-act");
         var menu = dock ? _rest.Where(a => !IsInline(a)).ToList() : _rest;

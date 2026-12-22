@@ -5,7 +5,7 @@ namespace Base.Web;
 
 /// <summary>
 /// The ready step of the guided setup for an outside provider's client (<see cref="BaseAppOptions.Setup"/>, decisions 796 and 797): an app that names the provider writes <c>Setup = [OutsideSetup.ClientStep("google")]</c> and needs no guide page,
-/// no file drop and no check of its own (the guide is <see cref="OutsidePaths.Guide"/>). The step is the administrator's, may be skipped, and is done as soon as a client of that provider is stored (by the file or by hand).
+/// no file drop and no check of its own (the guide is <see cref="OutsidePaths.Guide"/>). The step is the administrator's, may be skipped, and is done as soon as a client of that provider is stored (by the file or by hand) or the linked hub gives one (decision 857).
 /// </summary>
 public static class OutsideSetup
 {
@@ -24,7 +24,9 @@ public static class OutsideSetup
             OutsidePaths.Guide(provider), true, async call =>
             {
                 var r = await call.Run(call.Service<ReadOutsideClients>(), new None());
-                return r.Ok && r.Value.Providers.Any(p => p.Name == provider && p.ClientId is not null);
+                if (r.Ok && r.Value.Providers.Any(p => p.Name == provider && p.ClientId is not null)) return true;
+                // no own client: the one of the linked hub counts (decision 857; the resolver asks the hub only when the app holds the right and a call is due)
+                return await call.Service<OutsideClientResolver>().ResolveAsync(provider, call.Ct) is not null;
             })
         { HasForm = true };
     }
