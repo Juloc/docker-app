@@ -130,7 +130,7 @@ public sealed class ListSpec<T>
         if (Rows is not null && Items is null) throw new InvalidOperationException("A list with a row spec needs its items.");
         page.Title(TitleKey);
         if (SubKey is not null) page.Sub(SubKey);
-        if (HeadHidden) page.WithoutHead().Add(new El(Tag.H1, new Base.Ui.T(TitleKey)).Class("sr-only"));
+        if (HeadHidden) page.HeadUnseen();
         page.Add(new ListBody<T>(this));
         if (Action is null && Selection is null) return;
         var main = Action is { } a ? new IComponent[] { new LinkButton(a.Href, a.LabelKey, ButtonKind.Primary) { IconName = a.Icon, Dialog = a.Dialog } } : [];

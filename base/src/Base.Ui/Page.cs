@@ -129,6 +129,26 @@ public sealed class PageContext
     internal const string SpeakKey = "base.speak";
 
     /// <summary>
+    /// The person has just opened the floating window (<see cref="IFloatWindow"/>, decision 930): the next page shows it open with the cursor in its first field, whatever state an earlier one left.
+    /// Call it in the post that opens it, before the redirect.
+    /// </summary>
+    public void ShowWindow() => KeepState(FloatState.Open, "", focus: true);
+
+    /// <summary>Keeps the state of the window as it was posted to <see cref="FloatWindows.Address"/>. False for an unknown state or key: nothing is kept.</summary>
+    public bool KeepWindow(string state, string key, bool focus)
+    {
+        if (FloatWindows.State(state) is not { } known || !FloatWindows.IsKey(key)) return false;
+        KeepState(known, key, focus && known != FloatState.Small);
+        return true;
+    }
+
+    private void KeepState(FloatState state, string key, bool focus)
+    {
+        if (_app is not { } app) return;
+        _request.HttpContext.Response.Cookies.Append(FloatWindows.CookieName(app, _request.IsHttps), FloatWindows.Encode(state, key, focus), Cookies.Options(_request, FloatWindows.Kept));
+    }
+
+    /// <summary>
     /// Writes THIS answer in <paramref name="language"/> (one of the app's languages, else nothing changes) and keeps it for this device as the language cookie, for a page nobody is signed in on: the welcome step of the first start, whose language choice is the first thing the person
     /// does, so the next steps speak it (decision 802). A signed-in person's language is their own setting and wins.
     /// </summary>
@@ -334,6 +354,20 @@ public sealed class PageBody
         return this;
     }
 
+    /// <summary>The page's script fills lines of its own into the bar's "⋮" (<see cref="HeadMenuSlot"/>).</summary>
+    internal bool HeadSlotWanted { get; private set; }
+
+    /// <summary>
+    /// The page asks for a place in the bar's one "⋮" that its script fills (a sort or a view that changes without a reload, so the server cannot write the lines): the frame writes an empty hidden group and loads <c>HeadLines.js</c>,
+    /// which gives the page <c>window.baseHeadMenu.set(lines)</c> (lines are <c>{ icon, label, checked?, danger?, href? }</c> or <c>'-'</c>; a line without <c>href</c> fires <c>base-head-line</c> on document with <c>detail.index</c>).
+    /// A page without this call loads nothing. Without script the group stays hidden (PAGE-01): the lines of <see cref="HeadMenu"/> are the ones that work then.
+    /// </summary>
+    public PageBody HeadMenuSlot()
+    {
+        HeadSlotWanted = true;
+        return this;
+    }
+
     /// <summary>Puts a part into the top bar of an app with <see cref="AppFrame.TopBar"/> (decision 438), between the app's name and the bell; the menu frame ignores it.</summary>
     public PageBody TopBarSlot(IComponent part)
     {
@@ -493,6 +527,27 @@ public sealed class PageBody
         NoHead = true;
         NoBarTitle = true;
         return this;
+    }
+
+    /// <summary>
+    /// A page that shows no head but keeps its heading (decision 893): like <see cref="WithoutHead"/>, and the page's title (<see cref="Title"/> or <see cref="TitleOf"/>, set before or after) is written once as an unseen
+    /// <c>h1</c> at the start of the page, for a screen reader and for a page without style (PAGE-01). A page that writes its own heading uses <see cref="WithoutHead"/>.
+    /// </summary>
+    public PageBody HeadUnseen()
+    {
+        if (!Children.Exists(static c => c is UnseenHeading)) Children.Insert(0, new UnseenHeading(this));
+        return WithoutHead();
+    }
+
+    private sealed class UnseenHeading(PageBody page) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            if (page.TitleKey is null && page.TitleText is null) return;
+            h.Open(Tag.H1); h.Class("sr-only"u8);
+            if (page.TitleKey is { } key) h.T(key); else h.Text(page.TitleText!);
+            h.Close(Tag.H1);
+        }
     }
 
     public PageBody Add(IComponent component)

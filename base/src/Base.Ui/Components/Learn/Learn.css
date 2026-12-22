@@ -1,0 +1,15 @@
+/* ---------- Learn.css: the learning card and its rating buttons (lifted from Kata's LearnPage.css): sizes and layout only, colours come from the tokens (COLOR-01) ---------- */
+.learn { max-width: 640px; width: 100%; margin-inline: auto; }
+.learn-card { gap: var(--s2); }
+.learn-front { font-size: 1.5rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.learn-back { font-size: 1.25rem; line-height: 1.35; overflow-wrap: anywhere; }
+.learn-cut { width: 100%; border-top: 1px dashed var(--hair-2, var(--hair)); margin-block: var(--s2); }
+.learn-rate { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); }
+.learn-rate.c1 { grid-template-columns: minmax(0, 1fr); }
+.learn-rate.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.learn-rate.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.learn-rate .btn { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 0; white-space: normal; min-width: 0; }     /* size from .btn.lg (one look per part) */
+.learn-in { font-size: var(--text-s); font-weight: 400; opacity: 0.75; }
+@media (max-width: 600px) {
+  .learn-rate.c4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

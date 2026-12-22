@@ -129,6 +129,7 @@
   --cat-7: light-dark(oklch(0.84 0.19 128), oklch(0.89 0.18 128)); /* lime */
   --cat-8: light-dark(oklch(0.68 0.19 25), oklch(0.76 0.17 25)); /* coral */
   --cat-9: light-dark(oklch(0.70 0.11 62), oklch(0.78 0.10 65)); /* caramel */
+  --on-cat: oklch(0.22 0.03 260); /* the dark text on a plate in a category colour (time blocks, chips, agenda entries) */
   /* ---- chart colours: eight vivid series colours for charts (blue, violet, pink, red, orange, amber, green, teal), checked: every one has at least 3:1 against the card (light white, dark oklch 0.185) as a graphic needs (WCAG 1.4.11); neighbours differ in hue and in lightness ---- */
   --chart-0: light-dark(oklch(0.60 0.19 255), oklch(0.74 0.15 255));
   --chart-1: light-dark(oklch(0.62 0.20 300), oklch(0.76 0.15 300));

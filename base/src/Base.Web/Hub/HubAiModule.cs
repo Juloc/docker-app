@@ -18,6 +18,7 @@ internal static class HubAiModule
         services.AddSingleton<Zones>();
         services.AddSingleton<PersonZone>(sp => new StoredPersonZone(sp.GetRequiredService<SettingsStore>(), sp.GetRequiredService<Zones>()).Read);     // the person's zone setting; an app with another source registers its own after AddBase
         services.AddSingleton<HubAi>();
+        services.AddSingleton<AiOrders>();       // large AI jobs: a number of calls a person started, off until an admin allows it
         return services;
     }
 

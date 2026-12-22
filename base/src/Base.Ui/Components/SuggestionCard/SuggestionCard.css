@@ -1,0 +1,13 @@
+/* SuggestionCard: the other app's proposal as a card body: a question, the best candidate highlighted, the buttons, more candidates as rows. */
+.sugg { display: flex; flex-direction: column; gap: var(--s3); }
+.sugg > p { margin: 0; }
+.sugg-row { display: flex; align-items: center; gap: 12px; padding: var(--s2) var(--s3); border-radius: var(--r-card); background: var(--field); }
+.sugg-row.best { outline: 2px solid color-mix(in oklab, var(--accent) 55%, transparent); outline-offset: -2px; }
+.sugg-row .g { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.sugg-row .rn { font-weight: 600; overflow-wrap: anywhere; }
+.sugg-row .rm { color: var(--text-2); font-size: var(--text-s); white-space: normal; }
+.sugg-end { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+@media (max-width: 599px) {
+  .sugg-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; column-gap: 12px; row-gap: var(--s1); }
+  .sugg-end { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: var(--s2); }
+}

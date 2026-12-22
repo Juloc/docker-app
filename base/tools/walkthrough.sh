@@ -147,6 +147,8 @@ export WALK_SQL="docker exec -i $pg psql -U postgres -At -q -v ON_ERROR_STOP=1"
 [ ! -f "$extras/walkthrough-pages.txt" ] || export WALK_PAGES="$extras/walkthrough-pages.txt"
 export WALK_IN_BASE="$in_base"          # the behaviours of the start app's own pages run in the base repository, or where the pages file says @behaviours
 [ ! -f "$extras/walkthrough-seed.sql" ] || export WALK_AFTER_SETUP="docker exec -i $pg psql -U postgres -q -v ON_ERROR_STOP=1 < '$extras/walkthrough-seed.sql' >/dev/null"
+# Git Bash on Windows turns "name=/path" into a Windows path when it starts a Windows program: this one stays as it is
+export MSYS2_ENV_CONV_EXCL="WALK_PICTURES${MSYS2_ENV_CONV_EXCL:+;$MSYS2_ENV_CONV_EXCL}"
 [ -z "$pictures_dir" ] || { out="$pictures_dir"; export WALK_PICTURES="$pictures"; }
 [ -z "$styles_dir" ] || { out="$styles_dir"; export WALK_STYLES="$(native "$styles_dir")"; }
 if [ "${#flows[@]}" -gt 0 ]; then

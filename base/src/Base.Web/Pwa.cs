@@ -37,6 +37,8 @@ internal static class Pwa
             ["/apple-touch-icon.png"] = ("image/png", new(() => Raster.Png(180, glyph, bg, fg, Raster.Kind.Apple))),
             ["/sw.js"] = ("text/javascript; charset=utf-8", new(() => Encoding.UTF8.GetBytes(pages.Worker()))),
         };
+        foreach (var sample in Catalogue.CatalogueSamplePages.All)      // the made-up pages of the catalogue's document examples (nothing real, anonymous like the icons)
+            files[Catalogue.CatalogueSamplePages.Path(sample.Name)] = ("image/svg+xml", new(() => Catalogue.CatalogueSamplePages.Read(sample.Name)!));
         if (options.AppIcon is { } set)      // opt-in: the designed files replace the drawn ones and add the small favicons
             foreach (var (path, type) in AppIcons.Served) files[path] = (type, new(() => AppIcons.Read(set, path)));
         // an app always has its page without a network: the worker answers a page with it, never with a kept page

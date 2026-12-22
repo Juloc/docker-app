@@ -59,5 +59,5 @@ public sealed class Attr
         AriaLabelledBy = Of("aria-labelledby"), AriaChecked = Of("aria-checked"), AriaHasPopup = Of("aria-haspopup"), AriaPressed = Of("aria-pressed"), Pattern = Of("pattern"), Download = Of("download"),
         DataField = Data("field"), DataNav = Data("nav"), DataDialog = Data("dialog"), DataSelectForm = Data("select-form"), DataScheme = Data("scheme"), DataSide = Data("side"), DataRadius = Data("radius"), DataDensity = Data("density"), DataElevation = Data("elevation"), DataFont = Data("font"), DataCards = Data("cards"), DataLists = Data("lists");
 
-    public static readonly Attr Disabled = Of("disabled"), Checked = Of("checked"), Multiple = Of("multiple"), Required = Of("required"), Autofocus = Of("autofocus"), FormNoValidate = Of("formnovalidate");
+    public static readonly Attr Disabled = Of("disabled"), Controls = Of("controls"), Preload = Of("preload"), Playsinline = Of("playsinline"), Checked = Of("checked"), Multiple = Of("multiple"), Required = Of("required"), Autofocus = Of("autofocus"), FormNoValidate = Of("formnovalidate");
 }

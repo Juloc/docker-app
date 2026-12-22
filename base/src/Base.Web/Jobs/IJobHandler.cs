@@ -12,7 +12,7 @@ public sealed record JobContext(long Id, string Kind, string Key, JsonElement Pa
 /// <summary>
 /// What an app registers for one kind of job (<c>services.AddSingleton&lt;IJobHandler, MyHandler&gt;()</c>; one handler per kind, a second one for the same kind stops the start). The worker (<see cref="JobWorker"/>)
 /// calls <see cref="RunAsync"/> for a due job of this kind, one job at a time in the process. A handler that returns has done the job; one that throws is tried again after a back-off until <see cref="MaxTries"/> runs
-/// were made, then the job is failed. A handler must be safe to run twice (a run that was cut off by a restart is run again) and should watch the token: it is cancelled when the lease runs out or the server stops.
+/// were made, then the job is failed; one that throws <see cref="JobLaterException"/> is put off without counting the run. A handler must be safe to run twice (a run that was cut off by a restart is run again) and should watch the token: it is cancelled when the lease runs out or the server stops.
 /// </summary>
 public interface IJobHandler
 {

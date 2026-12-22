@@ -8,7 +8,7 @@ public enum MediaViewMode { Tiles, List }
 
 /// <summary>
 /// The "View" panel of a <see cref="MediaListBar"/>: the two large keys "Tiles" and "List" (links, so they work without script) and the size of the cards as a slider of <see cref="Steps"/> steps (1 small to 7 large).
-/// The slider is a field of the bar's GET form (<see cref="SizeField"/>, with a small button "Apply" under it, so it works without script; with script (<c>MediaView.js</c>) a change of the slider sends the form at once and the button is hidden); the page reads it with <see cref="ReadSize"/> and gives it to <see cref="MediaRow.Size"/>, which sets the card width by a class per step.
+/// The slider is a field of the bar's GET form (<see cref="SizeField"/>, with a small button "Apply" under it, so it works without script; with script (<c>MediaView.js</c>) the button is hidden and the slider acts at once on every <see cref="MediaRow"/> and <see cref="MediaItemList"/> of the page without loading it again, and on release writes <c>size</c> into the address, the links of the same path and the hidden size fields); the page reads it with <see cref="ReadSize"/> and gives it to <see cref="MediaRow.Size"/> and <see cref="MediaItemList.Size"/>, which set a class per step.
 /// </summary>
 /// <param name="Mode">The view the page shows now.</param>
 /// <param name="Size">The step the cards have now (1 to <see cref="Steps"/>); null for the row's own columns (the slider then stands in the middle, <see cref="Default"/>).</param>

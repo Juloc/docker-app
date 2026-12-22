@@ -308,7 +308,11 @@ public sealed class Card(string? titleKey, params IComponent[] children) : IComp
 }
 
 /// <summary>A place of a bar of links: where it leads, the key of its text, whether it is the page the person is on, and an optional icon.</summary>
-public readonly record struct NavLink(string Href, string TextKey, bool Current = false, string? IconName = null);
+public readonly record struct NavLink(string Href, string TextKey, bool Current = false, string? IconName = null)
+{
+    /// <summary>Words of the data (a name a person typed), written escaped instead of the text of <see cref="TextKey"/> (which may then be empty); null (the default): the key.</summary>
+    public string? Text { get; init; }
+}
 
 /// <summary>
 /// A bar of links to places or states (<c>capsule()</c> of 0.x): plain links, the current one marked with <c>aria-current</c> and drawn as the filled pill. The page decides which is current, from
@@ -323,7 +327,7 @@ public sealed class Capsule(string labelKey, params NavLink[] items) : IComponen
         {
             h.Open(Tag.A); h.Class("capsule-item"u8); h.Set(Attr.Href, i.Href); if (i.Current) h.Set(Attr.AriaCurrent, "page");
             if (i.IconName is not null) Icon.Write(ref h, i.IconName);
-            h.T(i.TextKey);
+            if (i.Text is { } own) h.Text(own); else h.T(i.TextKey);
             h.Close(Tag.A);
         }
         h.Open(Tag.BSwipe); h.Close(Tag.BSwipe);
@@ -351,7 +355,7 @@ public sealed class Tabs(string labelKey, params NavLink[] items) : IComponent
             h.Open(Tag.A); h.Class("tabbar-item"u8); h.Set(Attr.Href, i.Href);
             if (i.Current) h.Set(Attr.AriaCurrent, "page");
             if (i.IconName is not null) Icon.Write(ref h, i.IconName);
-            h.Open(Tag.Span); h.T(i.TextKey); h.Close(Tag.Span);
+            h.Open(Tag.Span); if (i.Text is { } own) h.Text(own); else h.T(i.TextKey); h.Close(Tag.Span);
             h.Close(Tag.A);
         }
         if (!Wrap) { h.Open(Tag.BSwipe); h.Close(Tag.BSwipe); }
@@ -490,6 +494,12 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
     /// <summary>The link opens in a new tab (<c>target="_blank"</c> with <c>rel="noopener noreferrer"</c>): for a page of another place the person comes back from (a help page, a document). The address is checked as every address is.</summary>
     public bool NewTab { get; init; }
 
+    /// <summary>
+    /// The link opens a window of this app that may talk to the page it came from (<c>target="_blank"</c> with <c>rel="opener"</c>): a sign-in or a connect window that ends by handing its answer back and closing itself. Only for an address of
+    /// this server (<c>/path</c>): another place never gets a handle on the page, it opens with <see cref="NewTab"/>. The answer of that address must keep its opener (<c>SecurityHeaders.KeepOpener</c>). Not together with <see cref="NewTab"/>.
+    /// </summary>
+    public bool OwnWindow { get; init; }
+
     /// <summary>The address is a dialog page (a <see cref="DialogCard"/>): with script the link opens that card as a dialog over the page the person is on (<c>DialogHost.js</c>, decision 483); without script it is a page of the shell.</summary>
     public bool Dialog { get; init; }
 
@@ -509,7 +519,12 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
     internal void WriteSlot(ref Html h, bool iconOnly, string? extra, bool slot = false)
     {
         h.Open(Tag.A); if (Id is not null) h.Set(Attr.Id, Id); ButtonLook.Classes(ref h, kind, iconOnly, Wide); if (extra is not null) h.Class(extra); if (Mini) h.Class("sm"u8); if (NativeApp) h.SetHandBack(Attr.Href, href); else h.Set(Attr.Href, href); if (NewTab) h.NewTab();
-        if (Rel is { } rel && !NewTab) h.Set(Attr.Rel, rel);
+        if (OwnWindow)
+        {
+            if (NewTab || !href.StartsWith('/') || href.StartsWith("//", StringComparison.Ordinal) || href.StartsWith("/\\", StringComparison.Ordinal)) throw new ArgumentException("A window that keeps its opener is an address of this server (/path), and not a NewTab.", nameof(OwnWindow));
+            h.Set(Attr.Target, "_blank"); h.Set(Attr.Rel, "opener");
+        }
+        if (Rel is { } rel && !NewTab && !OwnWindow) h.Set(Attr.Rel, rel);
         PartWords.Data(ref h, Data);
         if (Dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
         ButtonLook.Content(ref h, labelKey, IconName, iconOnly);

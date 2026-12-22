@@ -276,3 +276,44 @@ b-table { display: block; }
 /* ---------- the explorer's look: the tray (owner, 19 Dec the one look, 20 Dec "2") ----------
  * ONE set-in TRAY (--tray-fill, round at the outside) holds the filter strip, the header, the rows and the foot; every row is a white RAISED card in the small size of the 3D effect (--raised-small), 4 px apart so the tray shows between them;
  * the header is a raised row of the same shape in the side menu's background (--side-fill). A phone (600 px and less) keeps the card list. Only tokens. */
+
+/* ---------- Details under a row (TablePanel.Under, decision 882) ----------
+ * The open row keeps the tint of an opened row; under it a row of its own holds the details in the one recessed plate. The chevron at the row's end is a link (without script) and turns up when open. No animation. */
+.t-under-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--hl-r); color: var(--text-2); }
+.t-under-btn .icon { width: 18px; height: 18px; }
+.t-under-btn[aria-expanded="true"] .icon { rotate: 180deg; }
+.t-under-btn:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+b-table.has-under .table.rich :is(th, td).c-under { width: 52px; text-align: right; }
+b-table.has-under .table.rich tr.t-under > td { height: auto; padding: 0 var(--s1) var(--s2); border: 0; background: none; box-shadow: none; white-space: normal; text-align: left; }
+.t-under-body { contain: inline-size; min-width: 0; padding: var(--s3) var(--s4); border-radius: var(--r-m); background: var(--tray-fill); box-shadow: var(--set-in); overflow-wrap: anywhere; }
+/* The details cell spans every column that is not hidden by the person, the same from the server and from the script. A column that folds away by width would leave that span one column too many, and a fixed table (the explorer) gives the
+ * extra column a share of the width: so here it stays a column of no width (the widths are those of Column.From and Column.Priority above). Another table ignores the extra span. */
+@container t-table (min-width: 640px) and (max-width: 799px) {
+  b-table.has-under.t-explorer .table.rich :is(th, td).t-from-m:not(.t-hid) { display: table-cell; visibility: hidden; width: 0 !important; min-width: 0; padding: 0 !important; font-size: 0; }
+  b-table.has-under.t-explorer .table.rich :is(th, td).t-from-m:not(.t-hid) > * { display: none; }
+}
+@container t-table (min-width: 640px) and (max-width: 999px) {
+  b-table.has-under.t-explorer .table.rich :is(th, td).t-from-l:not(.t-hid) { display: table-cell; visibility: hidden; width: 0 !important; min-width: 0; padding: 0 !important; font-size: 0; }
+  b-table.has-under.t-explorer .table.rich :is(th, td).t-from-l:not(.t-hid) > * { display: none; }
+}
+@container t-table (min-width: 640px) and (max-width: 1199px) {
+  b-table.has-under.t-explorer .table.rich :is(th, td).t-from-xl:not(.t-hid) { display: table-cell; visibility: hidden; width: 0 !important; min-width: 0; padding: 0 !important; font-size: 0; }
+  b-table.has-under.t-explorer .table.rich :is(th, td).t-from-xl:not(.t-hid) > * { display: none; }
+}
+@container t-table (min-width: 640px) and (max-width: 899px) {
+  b-table.has-under.t-explorer .table.rich :is(th, td).t-p-m:not(.t-hid) { display: table-cell; visibility: hidden; width: 0 !important; min-width: 0; padding: 0 !important; font-size: 0; }
+  b-table.has-under.t-explorer .table.rich :is(th, td).t-p-m:not(.t-hid) > * { display: none; }
+}
+@container t-table (min-width: 640px) and (max-width: 1099px) {
+  b-table.has-under.t-explorer .table.rich :is(th, td).t-p-l:not(.t-hid) { display: table-cell; visibility: hidden; width: 0 !important; min-width: 0; padding: 0 !important; font-size: 0; }
+  b-table.has-under.t-explorer .table.rich :is(th, td).t-p-l:not(.t-hid) > * { display: none; }
+}
+/* a phone: the row stays two lines with the chevron at its right end, the details take the full width under it */
+@container t-table (max-width: 639px) {
+  b-table.has-under .table.rich tr.t-row { position: relative; padding-right: calc(var(--touch) + var(--s1)); }
+  b-table.has-under .table.rich tr.t-row > td.c-under { position: absolute; top: 50%; right: var(--s1); translate: 0 -50%; display: block; width: auto; padding: 0; }
+  b-table.has-under .t-under-btn { width: 44px; height: 44px; }
+  b-table.has-under .table.rich tr.t-under { display: block; }
+  b-table.has-under .table.rich tr.t-under > td { display: block; width: auto; padding: 0 0 var(--s2); }
+  b-table.has-under .table.rich tr.t-group > td.c-under { display: none; }
+}

@@ -380,6 +380,9 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
     /// <summary>The label stands inside the field ("State: All") instead of above it: with script the dropdown writes the label before its value and the label element is only for a screen reader; without script the label stays above.</summary>
     public bool LabelInside { get; init; }
 
+    /// <summary>A label that is plain text (a name the app gives or another app told, not a text of a catalogue): written escaped instead of looking up <c>labelKey</c>, like <see cref="FormCheck.PlainLabel"/>. Never markup (SEC-05).</summary>
+    public string? PlainLabel { get; init; }
+
     public void Write(ref Html h)
     {
         var id = Id ?? "f-" + name;
@@ -387,12 +390,12 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
         var chosen = state.ValueIn(h.FormId, name, start);
         var scripted = Dropdown || Search;
         FieldFrame.Begin(ref h, error);
-        h.Open(Tag.Label); if (LabelInside) h.Class("in-label"u8); h.Set(Attr.For, id); h.T(labelKey); h.Close(Tag.Label);
+        h.Open(Tag.Label); if (LabelInside) h.Class("in-label"u8); h.Set(Attr.For, id); if (PlainLabel is null) h.T(labelKey); else h.Text(PlainLabel); h.Close(Tag.Label);
         if (scripted)
         {
             h.Use("c/Dropdown.js");
             h.Open(Tag.BDropdown); h.Class("dd"u8); h.Set(DataIcons, h.Icons.File);
-            if (LabelInside) h.AttrT(DataPrefix, labelKey);
+            if (LabelInside) { if (PlainLabel is null) h.AttrT(DataPrefix, labelKey); else h.Set(DataPrefix, PlainLabel); }
             if (h.Icons.Filled) h.Set(DataPack, "filled");
             if (Search) h.Flag(DataSearch);
             h.AttrT(DataSearchLabel, "dropdown.search"); h.AttrT(DataNothing, "dropdown.nothing");

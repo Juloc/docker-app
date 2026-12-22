@@ -2,10 +2,10 @@ namespace Base.Ui;
 
 /// <summary>
 /// One title as a row of the list view (the owner's draft): its own plate (the kit's raised surface) with the cover at the left (72 px, 2:3; 56 px on a phone), the main column and the actions at the right. The title is the one link (stretched over the plate; the cover is decoration, the controls stand above it).
-/// The main column has the title, the info line (<see cref="Kind"/> as a word or, with <see cref="KindAsIcon"/>, as a small icon, <see cref="Year"/>, <see cref="Genre"/> and at its end the star with <see cref="Rating"/>), the description <see cref="Text"/> (two lines with an ellipsis; none on a phone),
+/// The main column has the title, the info line (<see cref="Kind"/> as a word or, with <see cref="KindAsIcon"/>, as a small icon, <see cref="Year"/>, <see cref="Genre"/> and at its end the star with <see cref="Rating"/>), the description <see cref="Text"/> (two lines with an ellipsis, up to three from 900 px, over the whole width between the cover and the keys; none on a phone),
 /// the tags (the availability as a tinted tag with its ring and its WORD: "In the library", "Partly there - 40 %", "Downloading - 40 %", "Searching", "Requested", "Requestable"; the <see cref="Languages"/> as flags in a quiet tag; each of <see cref="Facts"/> as a quiet grey tag) and,
 /// in a line of its own under them, the progress (<see cref="ProgressText"/> and a flat 4 px bar of at most 280 px, so the tags never move it). <see cref="Rank"/> puts a big digit in front (a top ten). At the right (on a phone under the main column in one row, the primary key as an icon only):
-/// <see cref="Primary"/> (a <see cref="LinkButton"/>), <see cref="Heart"/> (the kit's quiet round key) and the "..." <see cref="MenuItems"/>. <see cref="Id"/> is the plate's id (a-z, 0-9, dash) so a page can return by <c>#id</c>. Words of the data are written escaped; equal heights do not matter here.
+/// <see cref="Primary"/> (a <see cref="LinkButton"/>) or <see cref="PrimaryPost"/> (the same key as a post), <see cref="Heart"/> (the kit's quiet round key) and the "..." <see cref="MenuItems"/>. <see cref="Id"/> is the plate's id (a-z, 0-9, dash) so a page can return by <c>#id</c>. Words of the data are written escaped; equal heights do not matter here.
 /// </summary>
 public sealed class MediaItem(string title, string href) : IComponent
 {
@@ -20,6 +20,9 @@ public sealed class MediaItem(string title, string href) : IComponent
 
     public string? Year { get; init; }
     public string? Genre { get; init; }
+
+    /// <summary>Several genres, written joined with ", " where <see cref="Genre"/> stands; when given they replace it.</summary>
+    public string[] Genres { get; init; } = [];
 
     /// <summary>The rating as the page writes it ("7.9"), behind a star at the end of the info line.</summary>
     public string? Rating { get; init; }
@@ -52,7 +55,24 @@ public sealed class MediaItem(string title, string href) : IComponent
     /// <summary>The place in a top ten (1 to 99): a big digit in front.</summary>
     public int? Rank { get; init; }
 
+    /// <summary>The name of a check box to choose this item (the page wraps the items in its form); null for none. <see cref="Value"/> is what it posts. It works as <see cref="MediaCard.SelectName"/> does; here it may stand with an <see cref="Availability"/>.</summary>
+    public string? SelectName { get; init; }
+    public string? Value { get; init; }
+
+    /// <summary>Select mode: a tap anywhere on the row ticks or unticks it.</summary>
+    public bool Selecting { get; init; }
+    public bool Selected { get; init; }
+
     public LinkButton? Primary { get; init; }
+
+    /// <summary>Instead of <see cref="Primary"/> (both throw): the main key as a submit button of a small post form, for a tap that changes data (a request). It looks like the primary <see cref="LinkButton"/> with <see cref="PrimaryPostKey"/> as its words and <see cref="PrimaryPostIcon"/>.</summary>
+    public MediaPost? PrimaryPost { get; init; }
+
+    /// <summary>The text key of the words of <see cref="PrimaryPost"/>; needed with it.</summary>
+    public string? PrimaryPostKey { get; init; }
+
+    /// <summary>The icon of <see cref="PrimaryPost"/>; null for none. A phone shows the key as a round icon, so give one.</summary>
+    public string? PrimaryPostIcon { get; init; }
     public MediaHeart? Heart { get; init; }
     public MenuItem[]? MenuItems { get; init; }
 
@@ -66,7 +86,9 @@ public sealed class MediaItem(string title, string href) : IComponent
         MediaState.CheckCount(AvailabilityCount, nameof(AvailabilityCount));
         if (Rank is { } r && (r < 1 || r > 99)) throw new ArgumentOutOfRangeException(nameof(Rank), "A rank is 1 to 99.");
         if (Id is not null && !(Id.Length is > 0 and <= 80 && Id.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-'))) throw new ArgumentException("An item id is 1 to 80 characters of a-z, 0-9 and dash.", nameof(Id));
-        h.Open(Tag.Div); h.Class("media-item"u8); if (Rank is not null) h.Class("ranked"u8); if (Id is not null) h.Set(Attr.Id, Id);
+        if (Primary is not null && PrimaryPost is not null) throw new InvalidOperationException("An item's main key is a link (Primary) or a post (PrimaryPost), not both.");
+        if (PrimaryPost is not null && PrimaryPostKey is null) throw new InvalidOperationException("A PrimaryPost needs the text key of its words (PrimaryPostKey).");
+        h.Open(Tag.Div); h.Class("media-item"u8); if (Rank is not null) h.Class("ranked"u8); if (Selecting) h.Class("selecting"u8); if (Id is not null) h.Set(Attr.Id, Id);
         if (Rank is { } rank) { h.Open(Tag.Span); h.Class("media-item-rank"u8); h.Set(Attr.AriaHidden, "true"); h.Text(rank.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Close(Tag.Span); }
         h.Open(Tag.Div); h.Class("media-item-cover"u8); new MediaStill(Image, false, KindIcon).Write(ref h); h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("media-item-main"u8);
@@ -82,20 +104,24 @@ public sealed class MediaItem(string title, string href) : IComponent
             h.Close(Tag.Div);
         }
         h.Close(Tag.Div);
-        if (Primary is not null || Heart is not null || MenuItems is { Length: > 0 })
+        if (Primary is not null || PrimaryPost is not null || Heart is not null || MenuItems is { Length: > 0 })
         {
             h.Open(Tag.Div); h.Class("media-item-acts"u8);
             Primary?.Write(ref h);
+            if (PrimaryPost is { } post) new PostButton(post.Action, PrimaryPostKey!) { Kind = ButtonKind.Primary, Mini = false, IconName = PrimaryPostIcon, Fields = post.Fields }.Write(ref h);
             if (Heart is { } heart) MediaCard.WriteHeartForm(ref h, heart, title);
             if (MenuItems is { Length: > 0 } items) new Menu("media.menu", items) { AlignStart = false }.Write(ref h);
             h.Close(Tag.Div);
         }
+        // as on a card: the label is the last child, so while selecting it covers the whole row
+        if (SelectName is not null) MediaCard.WritePick(ref h, SelectName, Value, Selected, title);
         h.Close(Tag.Div);
     }
 
     private void WriteMeta(ref Html h)
     {
-        if (Kind is null && Year is null && Genre is null && Rating is null) return;
+        var genre = Genres.Length > 0 ? string.Join(", ", Genres) : Genre;
+        if (Kind is null && Year is null && genre is null && Rating is null) return;
         h.Open(Tag.P); h.Class("media-item-meta"u8);
         h.Open(Tag.Span); h.Class("media-item-info"u8);
         var before = false;
@@ -106,7 +132,7 @@ public sealed class MediaItem(string title, string href) : IComponent
             before = true;
         }
         if (Year is not null) { h.Text((before ? " \u00b7 " : "") + Year); before = true; }
-        if (Genre is not null) h.Text((before ? " \u00b7 " : "") + Genre);
+        if (genre is not null) h.Text((before ? " \u00b7 " : "") + genre);
         h.Close(Tag.Span);
         if (Rating is not null) { h.Open(Tag.Span); h.Class("media-item-rating"u8); Icon.Write(ref h, Ic.Star); h.Text(Rating); h.Close(Tag.Span); }
         h.Close(Tag.P);
@@ -194,9 +220,18 @@ public sealed class MediaItemList(params MediaItem[] items) : IComponent
     public string? AllHref { get; init; }
     public string AllKey { get; init; } = "media.all";
 
+    /// <summary>The size of the rows as a step from 1 (compact: a small cover, no description) to <see cref="MediaView.Steps"/> (large: a big cover, four lines), from the page's <c>?size=N</c> (<see cref="MediaView.ReadSize"/>), like <see cref="MediaRow.Size"/>: the list gets the classes <c>sized media-size-N</c>, which set the cover's width, the text sizes and the description's lines; a phone keeps the description hidden. Null: the list's own look (about step 4).</summary>
+    public int? Size { get; init; }
+
+    /// <summary>The id of the inner list (1 to 80 characters of a-z, 0-9, dash, like <see cref="MediaCard.Id"/>), so a page can add rows with a <see cref="Pager"/> whose <see cref="Pager.Into"/> names it (which takes at most 40); null for none.</summary>
+    public string? ListId { get; init; }
+
     public void Write(ref Html h)
     {
+        MediaCard.CheckId(ListId, nameof(ListId));
+        if (Size is { } size && (size < 1 || size > MediaView.Steps)) throw new ArgumentOutOfRangeException(nameof(Size), "A size is a step from 1 to " + MediaView.Steps + ".");
         h.Open(Tag.Section); h.Class("media-row"u8); h.Class("media-item-list"u8); h.Class("stack"u8); h.Class("s"u8);
+        if (Size is { } step) { h.Class("sized"u8); h.Class(MediaRow.SizeClass[step - 1]); }
         if (Title is not null || TitleKey is not null || AllHref is not null)
         {
             h.Open(Tag.Div); h.Class("cluster"u8); h.Class("between"u8);
@@ -206,7 +241,7 @@ public sealed class MediaItemList(params MediaItem[] items) : IComponent
             h.Close(Tag.Div);
             h.Close(Tag.Div);
         }
-        h.Open(Tag.Ul); h.Class("media-items"u8);
+        h.Open(Tag.Ul); h.Class("media-items"u8); if (ListId is not null) h.Set(Attr.Id, ListId);
         foreach (var item in items) { h.Open(Tag.Li); item.Write(ref h); h.Close(Tag.Li); }
         h.Close(Tag.Ul);
         h.Close(Tag.Section);

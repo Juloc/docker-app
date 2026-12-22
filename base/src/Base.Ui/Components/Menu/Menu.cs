@@ -64,6 +64,20 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
         h.Close(Tag.Div);
     }
 
+    /// <summary>
+    /// The empty group a page's script fills with its own lines of the head's "⋮" (<c>PageBody.HeadMenuSlot</c>, <c>HeadLines.js</c>): hidden until <c>window.baseHeadMenu.set</c> gives it lines. It carries the icon file, as a table does,
+    /// so the script draws icons the way the server does. Written only when the page asked; without script it stays hidden.
+    /// </summary>
+    internal static void ScriptGroup(ref Html h)
+    {
+        h.Use("c/HeadLines.js");
+        h.Open(Tag.BHeadLines); h.Class("menu-group"u8); h.Flag(DataScriptLines); h.Flag(Attr.Hidden);
+        h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled");
+        h.Close(Tag.BHeadLines);
+    }
+
+    private static readonly Attr DataScriptLines = Attr.Data("script-lines"), DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack");
+
     /// <summary>The lines alone, with no panel round them (the bar's "⋮" has a panel of its own and starts with the page's lines).</summary>
     internal static void Lines(ref Html h, MenuItem[] items)
     {

@@ -25,6 +25,64 @@ public static class ToolArgs
     /// </summary>
     public static string Fingerprint(JsonElement arguments) => Hash(Canonical(arguments));
 
+    /// <summary>
+    /// The fingerprint of the arguments of a tool that takes a file (decision 881): the one of <see cref="WithShortFile"/>. The door and the AI app call this with the field the tool list names (<c>_meta.file</c>); a hub that was handed the short arguments
+    /// computes the very same with <see cref="Fingerprint(JsonElement)"/> and never needs the bytes.
+    /// </summary>
+    /// <param name="fileField">The argument that is the tool's file, or null for a tool that takes none (then nothing is shortened).</param>
+    public static string Fingerprint(JsonElement arguments, string? fileField) => Fingerprint(WithShortFile(arguments, fileField));
+
+    /// <summary>
+    /// The arguments with <c>{"name","size","sha256"}</c> in the place of the declared file: the name as it was sent (before the door cleans it), the number of bytes and the <c>base64url</c> of the SHA-256 of the DECODED bytes, computed here from the bytes themselves.
+    /// It is what an approval shows and signs. Only the declared field is shortened (its name is compared without case, as the binder does); a file under any other name stays as it is. The file must be exactly <c>{"name": text, "data": base 64}</c>, else a
+    /// <see cref="FormatException"/>: the short form sent in the place of a file can never pass for one, and a member beside the two would be hidden from the approval. A missing or null file has nothing to shorten.
+    /// </summary>
+    public static JsonElement WithShortFile(JsonElement arguments, string? fileField)
+    {
+        if (fileField is null || arguments.ValueKind != JsonValueKind.Object) return arguments;
+        try
+        {
+            if (!arguments.EnumerateObject().Any(p => IsFile(p, fileField))) return arguments;
+            using var ms = new MemoryStream();
+            using (var w = new Utf8JsonWriter(ms))
+            {
+                w.WriteStartObject();
+                foreach (var p in arguments.EnumerateObject())
+                {
+                    w.WritePropertyName(p.Name);
+                    if (IsFile(p, fileField)) WriteShort(w, p.Value); else p.Value.WriteTo(w);
+                }
+                w.WriteEndObject();
+            }
+            using var doc = JsonDocument.Parse(ms.ToArray());
+            return doc.RootElement.Clone();
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException) { throw new FormatException("A string is not valid Unicode."); }          // the reader and the writer refuse a lone surrogate
+    }
+
+    private static bool IsFile(JsonProperty p, string fileField) => p.Value.ValueKind != JsonValueKind.Null && string.Equals(p.Name, fileField, StringComparison.OrdinalIgnoreCase);
+
+    private static void WriteShort(Utf8JsonWriter w, JsonElement file)
+    {
+        string? name = null;
+        byte[]? data = null;
+        var members = 0;
+        if (file.ValueKind == JsonValueKind.Object)
+            foreach (var m in file.EnumerateObject())
+            {
+                members++;
+                if (m.Value.ValueKind != JsonValueKind.String) continue;
+                if (m.NameEquals("name")) name = m.Value.GetString();
+                else if (m.NameEquals("data")) m.Value.TryGetBytesFromBase64(out data);
+            }
+        if (members != 2 || name is null || data is null) throw new FormatException("The file is not a name and its bytes in base 64, and nothing else.");
+        w.WriteStartObject();
+        w.WriteString("name", name);
+        w.WriteNumber("size", data.Length);
+        w.WriteString("sha256", Base64Url(SHA256.HashData(data)));
+        w.WriteEndObject();
+    }
+
     /// <summary>The fingerprint of arguments written as JSON text (internal: the tests; a hub has the public overload of the parsed arguments).</summary>
     internal static string Fingerprint(string json)
     {

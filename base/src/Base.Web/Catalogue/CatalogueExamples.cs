@@ -392,6 +392,17 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Building blocks", "Raised number tiles with icon, tag and graph", "The number tiles with three opt-in options: ShowIcon draws the icon as a small round tile at the start of the first row and puts the tag (Badge) at its end; Spark (with SparkLabel for a screen reader) adds a mini graph under the second line; NumberStrip.Raised makes each tile the white raised card material, at least 14 rem wide, one column on a phone. The chosen tile takes the look of the active tab key and, as a link, says aria-current.", typeof(NumberBox), typeof(NumberStrip))]
+    private static IComponent RaisedNumberTilesExample()
+    {
+        // show
+        return new NumberStrip("number.strip",
+            new NumberBox(Ic.Down, "3.4 MB/s", "catalog.nav.all", "/base/catalog") { ShowIcon = true, Selected = true, Sub = "1 active, 0 waiting", Badge = new StateTag("ok") { Text = "VPN, NL" } },
+            new NumberBox(Ic.Clock, "0 B/s", "catalog.nav.open") { ShowIcon = true, Sub = "0 active, 4 waiting", Badge = new StateTag("warn") { Text = "Paused" } },
+            new NumberBox(Ic.Activity, 128, "catalog.nav.done") { ShowIcon = true, Sub = "of the last hour", Spark = [3, 5, 4, 9, 7, 12, 10, 14], SparkLabel = "Requests of the last hour: 3 to 14" }) { Many = true, Raised = true };
+        // end
+    }
+
     [Example("Lists", "List with an add row and a delete row", "A list in a card: rows with a round tile (dot), a title (rn), a second line (rm) and a tag at the right, also on a phone; the entry that makes a new row is a normal row with an arrow (addrow), not a coloured link. The dangerous one is a card of its own in soft red (delrow).", typeof(Card), typeof(Icon), typeof(AddRow), typeof(DeleteRow), typeof(RowList))]
     private static IComponent AiryListExample()
     {

@@ -9,12 +9,8 @@ namespace Base.Web;
 // caller's, never an input, DATA-03) and for any signed-in person (Permissions.Session). None is a tool (TOOL-04: an AI never frees a tool for itself or undoes for itself). The catalogue of tools is asked at the call through the service provider, because the catalogue
 // is built FROM the services and a service that took it in its constructor would wait for itself.
 
-/// <summary>One write tool as the page of the person shows it: its name, how careful one must be with it, whether it names an undo and its state (<see cref="AiToolState"/>).</summary>
-internal sealed record AiToolRow(string Name, Danger Danger, bool HasUndo, bool HasPreview, string State)
-{
-    /// <summary>Only a routine tool can be freed; a dangerous one always asks.</summary>
-    public bool CanBeFreed => Danger == Danger.Routine;
-}
+/// <summary>One write tool as the page of the person shows it: its name, how careful one must be with it, whether it names an undo, its state (<see cref="AiToolState"/>) and whether it can be freed at all (<see cref="ToolEntry.MayBeFreed"/>: a dangerous one and one that goes out always ask).</summary>
+internal sealed record AiToolRow(string Name, Danger Danger, bool HasUndo, bool HasPreview, string State, bool CanBeFreed);
 
 /// <summary>The states of a write tool for a person.</summary>
 internal static class AiToolState
@@ -46,10 +42,10 @@ internal sealed class ReadFreedTools(IServiceProvider services, Permissions perm
         foreach (var t in catalog.Listed(permissions, c.Caller.Role))
         {
             var mode = freed.TryGetValue(t.Name, out var f) ? f.Mode : (FreedMode?)null;
-            var state = t.Danger != Danger.Routine ? AiToolState.Ask
+            var state = !t.MayBeFreed ? AiToolState.Ask
                 : mode == FreedMode.Free ? AiToolState.Free
                 : mode == FreedMode.DoAndTell && t.UndoTool is not null ? AiToolState.DoAndTell : AiToolState.Ask;
-            rows.Add(new AiToolRow(t.Name, t.Danger, t.UndoTool is not null, t.Preview is not null, state));
+            rows.Add(new AiToolRow(t.Name, t.Danger, t.UndoTool is not null, t.Preview is not null, state, t.MayBeFreed));
         }
         return new AiToolList(rows);
     }
@@ -57,7 +53,7 @@ internal sealed class ReadFreedTools(IServiceProvider services, Permissions perm
 
 /// <summary>
 /// Frees a write tool for the person, or changes how it is freed (TOOL-03). A critical step (AUTH-15): to let an AI act without asking is a decision that needs the press of a "Really?", and the next one asks again. Only a routine
-/// tool the person's role may use can be freed (a dangerous or critical one never, an unknown or a read one is "not found"); <c>do_and_tell</c> needs a tool that names its undo. The history gets <c>tool.free</c> with the tool and the mode.
+/// tool the person's role may use can be freed (a dangerous or critical one and one that goes out never, an unknown or a read one is "not found"); <c>do_and_tell</c> needs a tool that names its undo. The history gets <c>tool.free</c> with the tool and the mode.
 /// </summary>
 [NoTool("an AI never frees a tool for itself (TOOL-03, TOOL-04)")]
 internal sealed class FreeTool(IServiceProvider services, Permissions permissions, AuditStore audit, TimeProvider clock) : Service<FreeToolInput, None>
@@ -78,7 +74,7 @@ internal sealed class FreeTool(IServiceProvider services, Permissions permission
     {
         var tool = services.GetRequiredService<ToolCatalog>().Listed(permissions, c.Caller.Role).FirstOrDefault(t => t.Name == c.In.Tool);
         if (tool is null) return Error.NotFound("tool.unknown", "No such tool.");
-        if (tool.Danger != Danger.Routine) return Error.Forbidden("tool.not_freeable", "A dangerous tool is never freed: it always asks.");
+        if (!tool.MayBeFreed) return Error.Forbidden("tool.not_freeable", "A tool that is dangerous or gives something to the outside is never freed: it always asks.");
         var mode = FreedToolStore.Parse(c.In.Mode)!.Value;
         if (mode == FreedMode.DoAndTell && tool.UndoTool is null) return Error.Invalid("tool.no_undo", "This tool names no undo, so it cannot run in the mode \"do it, tell me, let me undo\".");
         await FreedToolStore.SetAsync(c.Tx, c.UserId, tool.Name, mode, clock.GetUtcNow(), c.Ct);

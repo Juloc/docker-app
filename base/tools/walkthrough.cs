@@ -1,6 +1,6 @@
 #:project ../src/Base.Accounts
 #:property PublishAot=false
-// The fixed walkthrough of an app (TEST-04): opens the door and every place of the menu at 375, 820 and 1440 px (phone and wide also dark),
+// The fixed walkthrough of an app (TEST-04): opens the door and every place of the menu at 375, 820, 1440 and 2560 px (all but 2560 also dark),
 // saves a picture of each and reports what can be measured: a page wider than its window, a table that scrolls the page, layout that jumps
 // while loading, errors in the console, failed requests and the load time. Run by walkthrough.sh against a throwaway instance; never against
 // an installation with real data.
@@ -20,7 +20,7 @@
 // No package (CODE-02): the Chromium of the machine is driven over its DevTools protocol, a WebSocket of .NET. WALK_CHROME names the binary,
 // WALK_PAGES a file with more paths (one per line, "#/items/1"; "@start /path" names the page a signed-in person lands on when it is not "/", "@behaviours" asks for the behaviours of the start app's own pages), WALK_AFTER_SETUP a command that runs once the test account exists (seed data).
 // WALK_PICTURES (0.5.1, DOC-04) turns it into the maker of the README pictures: "name=path name=path" are the pages, each taken at 375 px
-// (sharp, twice the pixels) and 1440 px, light and dark, as the window shows it, in English, named <name>-<phone|wide>-<light|dark>.png;
+// (sharp, twice the pixels) and 1440 px, light and dark, and at 2560 px, light, as the window shows it, in English, named <name>-<phone|wide|big>-<light|dark>.png;
 // the door is not taken. WALK_FULLPAGE=1 makes each picture the whole page (up to 6000 px high, 8000 for pictures), not only the window. WALK_ACCENT=#rrggbb sets a person's colour on every picture. The checks still run and are reported.
 // WALK_STYLES=<folder> (walkthrough.sh --styles <folder>, tools/style-diff.sh) turns it into the maker of the style dump: after the account is made the normal walk is skipped and, for
 // every case at 375 and 1440 px, light and dark, with reduced motion, fonts loaded and the browser's clock fixed, it writes <folder>/<case>-<phone|wide>-<light|dark>.txt: one line per element
@@ -125,8 +125,8 @@ var fullPage = Environment.GetEnvironmentVariable("WALK_FULLPAGE") == "1";
 // WALK_STYLES=<folder>: the style dump (see the header) instead of the walk
 var styleDir = Environment.GetEnvironmentVariable("WALK_STYLES") is { Length: > 0 } stylesFolder ? stylesFolder : null;
 var views = pictures.Count > 0
-    ? new (string Name, int Width, int Height, bool Dark, int Scale)[] { ("phone-light", 375, 812, false, 2), ("phone-dark", 375, 812, true, 2), ("wide-light", 1440, 900, false, 1), ("wide-dark", 1440, 900, true, 1) }
-    : [("phone", 375, 812, false, 1), ("phone-dark", 375, 812, true, 1), ("tablet", 820, 1180, false, 1), ("tablet-dark", 820, 1180, true, 1), ("wide", 1440, 900, false, 1), ("wide-dark", 1440, 900, true, 1)];
+    ? new (string Name, int Width, int Height, bool Dark, int Scale)[] { ("phone-light", 375, 812, false, 2), ("phone-dark", 375, 812, true, 2), ("wide-light", 1440, 900, false, 1), ("wide-dark", 1440, 900, true, 1), ("big-light", 2560, 1440, false, 1) }
+    : [("phone", 375, 812, false, 1), ("phone-dark", 375, 812, true, 1), ("tablet", 820, 1180, false, 1), ("tablet-dark", 820, 1180, true, 1), ("wide", 1440, 900, false, 1), ("wide-dark", 1440, 900, true, 1), ("big", 2560, 1440, false, 1)];     // big: the owner's screen (WQHD, 22 Dec 2026), where a page shows whether it uses the room
 var timings = new List<Timing>();
 var measuredParts = new HashSet<string>();
 var behaviours = new List<(string Name, string? Fault)>();
@@ -952,7 +952,7 @@ var skippedBehaviours = new List<string>();
         // an address nobody answers: the card of the 404, in the look of the others
         await WalkAsync("unknown-address", "/this-address-is-not-a-page", expect: 404, measure: false);
         walkedPages = pages.Where(p => p.StartsWith('/')).Distinct().ToList();
-        if (Environment.GetEnvironmentVariable("WALK_ONLY") is not { Length: > 0 } || Environment.GetEnvironmentVariable("WALK_BEHAVE") is { Length: > 0 }) { await BehaveAsync(); await BehaveDoorAsync(); }
+        if (Environment.GetEnvironmentVariable("WALK_ONLY") is not { Length: > 0 } || Environment.GetEnvironmentVariable("WALK_BEHAVE") is { Length: > 0 }) { await BehaveAsync(); await BehaveUnderAsync(); await BehaveDoorAsync(); }
         if (!pageList.OwnBehaviours) behaviourNote = "The behaviours of the start app's own pages (rows, the head over a long list, a deferred part) are not run: they belong to the base repository; an app that has such pages says so with @behaviours in scripts/walkthrough-pages.txt.";
         return null;
 
@@ -964,7 +964,7 @@ var skippedBehaviours = new List<string>();
             // without script only the light views: what is checked there (text, a title, a way to send each form, the width) is the same in dark,
             // and its pictures were light anyway (decision 536)
             foreach (var script in scripts)
-                foreach (var view in views.Where(v => script || !v.Dark)) await Visit(page, path, view, script, expect);
+                foreach (var view in views.Where(v => script || !v.Dark && v.Name != "big")) await Visit(page, path, view, script, expect);
             await cdp.Send("Emulation.setScriptExecutionDisabled", new JsonObject { ["value"] = false });
             scriptOn = true;
             if (measure)
@@ -1073,6 +1073,67 @@ var skippedBehaviours = new List<string>();
         if (r is null) return;
         expect((double)r["low"]! <= (double)r["top"]! + 0.5, $"{where}: the foot covers the end of the body (the lowest element ends at {(double)r["low"]!:0} px, the foot starts at {(double)r["top"]!:0} px)");
         expect((double)r["bottom"]! <= (double)r["vh"]! + 0.5, $"{where}: the foot reaches below the window");
+    }
+
+    // details folded open under a row (TablePanel.Under, decision 882), on the catalogue's example: with the pointer and the keys, at phone and wide width, light and dark, with a picture of each state
+    async Task BehaveUnderAsync()
+    {
+        await BehaveOwn("a table row folds its details open under itself: a click and Enter open and close it, one at a time, the speaker does not, a reload keeps it", async expect =>
+        {
+            const string Rows = "[...document.querySelector('b-table.has-under').querySelectorAll('tbody tr.t-row')]";
+            const string State = "(() => { const t = document.querySelector('b-table.has-under'), o = t.querySelector('tr.t-under'), b = t.querySelectorAll('.t-under-btn'); return { n: t.querySelectorAll('tr.t-under').length, open: [...b].filter(x => x.getAttribute('aria-expanded') === 'true').length, controls: !!o && [...b].some(x => x.getAttribute('aria-controls') === o.id), url: new URL(location.href).searchParams.get('panel') || '', own: !!o && o.previousElementSibling.classList.contains('opened') && o.previousElementSibling.dataset.id === new URL(location.href).searchParams.get('panel'), wide: document.documentElement.scrollWidth - innerWidth, cols: [...t.querySelectorAll('thead th')].filter(x => { const c = getComputedStyle(x); return c.display !== 'none' && c.visibility !== 'hidden'; }).map(x => { const r = x.getBoundingClientRect(); return Math.round(r.left) + '+' + Math.round(r.width); }).join(' '), room: o ? Math.round(o.querySelector('.t-under-body').getBoundingClientRect().width / o.parentElement.getBoundingClientRect().width * 100) : 0 }; })()";
+            async Task Click(string what) { await Eval($"void {what}.click()"); await Task.Delay(500); }
+            foreach (var (width, height, dark) in new[] { (375, 812, false), (375, 812, true), (700, 900, false), (900, 900, false), (1100, 900, false), (1440, 900, false), (1440, 900, true) })
+            {
+                var at = width + (dark ? "-dark" : "");
+                await SetView(width, height, dark);
+                await Open(address + "/base/catalog?only=table-with-details-under-the-row");
+                await Eval("void document.querySelector('b-table.has-under').scrollIntoView()");
+                var closed = (await Q(State))!;
+                await Shot($"under-{at}-closed");
+                await Click(Rows + "[0].querySelector('.t-text')");
+                var one = (await Q(State))!;
+                await Shot($"under-{at}-open");
+                expect((int)one["n"]! == 1 && (int)one["open"]! == 1 && (bool)one["controls"]! && (bool)one["own"]!, $"{at}: a click on a row did not open its details right under it: {one.ToJsonString()}");
+                expect((int)one["wide"]! <= 0, $"{at}: the open row makes the page scroll sideways by {one["wide"]} px");
+                expect((string)one["cols"]! == (string)closed["cols"]!, $"{at}: opening moved the columns ({closed["cols"]} to {one["cols"]})");
+                expect((int)one["room"]! >= 90, $"{at}: the details take only {one["room"]} % of the table's width");
+                await Click(Rows + "[1].querySelector('.t-under-btn')");
+                var other = (await Q(State))!;
+                expect((int)other["n"]! == 1 && (int)other["open"]! == 1 && (bool)other["own"]! && (string)other["url"]! != (string)one["url"]!, $"{at}: opening another row did not close the first: {other.ToJsonString()}");
+                await Open(address + "/base/catalog?only=table-with-details-under-the-row&panel=" + (string)other["url"]!);
+                var again = (await Q(State))!;
+                expect((int)again["n"]! == 1 && (bool)again["controls"]! && (bool)again["own"]!, $"{at}: a reload did not keep the open row: {again.ToJsonString()}");
+                expect((string)again["cols"]! == (string)closed["cols"]!, $"{at}: a row written open by the server moved the columns ({closed["cols"]} to {again["cols"]})");
+                await Shot($"under-{at}-reload");
+                await Click(Rows + "[1].querySelector('.t-text')");
+                var shut = (await Q(State))!;
+                expect((int)shut["n"]! == 0 && (int)shut["open"]! == 0 && (string)shut["url"]! == "", $"{at}: a second click did not close the row: {shut.ToJsonString()}");
+                if (width != 375) { await Click(Rows + "[0].querySelector('b-speak button')"); expect((int)(await Q(State))!["n"]! == 0, $"{at}: the speaker opened the row"); }
+                await Eval("void document.querySelector('b-table.has-under .t-under-btn').focus()");
+                await cdp.Send("Input.dispatchKeyEvent", new JsonObject { ["type"] = "keyDown", ["key"] = "Enter", ["code"] = "Enter", ["windowsVirtualKeyCode"] = 13, ["text"] = "\r" });
+                await cdp.Send("Input.dispatchKeyEvent", new JsonObject { ["type"] = "keyUp", ["key"] = "Enter", ["code"] = "Enter", ["windowsVirtualKeyCode"] = 13 });
+                await Task.Delay(500);
+                expect((int)(await Q(State))!["n"]! == 1, $"{at}: Enter on the chevron did not open the row");
+            }
+            // columns fold away and come back under an open row: the width changes while it is open
+            foreach (var (from, to) in new[] { (1440, 900), (900, 1440), (1440, 1100), (1100, 1440) })
+            {
+                await SetView(to, 900);
+                await Open(address + "/base/catalog?only=table-with-details-under-the-row");
+                var closed = (await Q(State))!;
+                await SetView(from, 900);
+                await Open(address + "/base/catalog?only=table-with-details-under-the-row");
+                await Click(Rows + "[0].querySelector('.t-text')");
+                await SetView(to, 900);
+                await Task.Delay(300);
+                var resized = (await Q(State))!;
+                expect((string)resized["cols"]! == (string)closed["cols"]!, $"{from} to {to} with a row open: the columns moved ({closed["cols"]} to {resized["cols"]})");
+                expect((int)resized["room"]! >= 90, $"{from} to {to}: the details take only {resized["room"]} % of the table's width");
+                await Shot($"under-{from}-to-{to}");
+            }
+            await SetView(375, 812);
+        });
     }
 
     // a behaviour of the start app's own pages (its list of rows): only where those pages are (the base repository, or an app that names them with @behaviours)

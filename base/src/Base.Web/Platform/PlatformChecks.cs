@@ -48,7 +48,7 @@ internal static partial class PlatformChecks
             if (info.StepUp is not null || info.Danger == Danger.Critical) throw new InvalidOperationException($"Platform action '{a.Id}': {type.Name} is Critical or has a step-up, so it can never be an action.");
             if (info.Area == Area.Door) throw new InvalidOperationException($"Platform action '{a.Id}': {type.Name} is a Door service (it needs the check of an own door).");
             if (!TakesNone(type)) throw new InvalidOperationException($"Platform action '{a.Id}': {type.Name} must take None as its input (the body of the call is empty).");
-            if (info.Danger == Danger.Dangerous && a.Confirm is null) throw new InvalidOperationException($"Platform action '{a.Id}': {type.Name} is Dangerous, so the action needs a Confirm text.");
+            if (info.AlwaysAsks && a.Confirm is null) throw new InvalidOperationException($"Platform action '{a.Id}': {type.Name} is Dangerous or goes out, so the action needs a Confirm text.");
         }
         foreach (var f in p.Configure)
         {

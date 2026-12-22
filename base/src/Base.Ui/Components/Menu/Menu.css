@@ -9,6 +9,7 @@ b-menu { display: contents; }
 .menu-wrap > summary::-webkit-details-marker { display: none; }
 .menu-wrap > summary::marker { content: ""; }
 .menu-wrap > .menu { position: absolute; top: calc(100% + var(--s2)); right: 0; left: auto; }
+b-headlines:not([hidden]) { display: contents; }          /* the lines of a page's script (HeadLines.js) are lines of the menu itself */
 .menu-wrap.start > .menu { right: auto; left: 0; }
 .menu-wrap > .menu form { display: block; }
 .menu-item[aria-current="true"] { color: var(--accent-ink); font-weight: 650; }

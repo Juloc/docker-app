@@ -122,6 +122,38 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Parts with script", "Table with details under the row", "Opt-in in place of the side panel (TablePanel.Under = new TableUnder(page, details), decision 882): a click or Enter on a row, or on the chevron at its end, folds its details open directly under it, on a phone at full width; again closes it, another row closes the first; the speaker, links, buttons and forms do not. With script the panel's Part answers the details alone and the address gets ?panel=<id>; without it the chevron is a link to the same address and the server writes the details.", typeof(TableUnder<>), typeof(TablePanel<>), typeof(SpeakButton), Wide = true)]
+    private static IComponent TableUnderExample()
+    {
+        var open = Catalogue.Pick(TablePanel<Route>.Query);
+        // show
+        Column<Route>[] columns =
+        [
+            new("catalog.p7d.table.name", static (ref Html h, Route r) => h.Text(r.Name)),
+            // the next three fold away on a narrower table; opening a row moves none of the columns that stay
+            new("catalog.p7d.table.target", static (ref Html h, Route r) => h.Text(r.Target)) { From = ColumnFrom.M },
+            new("catalog.p7d.table.port", static (ref Html h, Route r) => h.Text(r.Target[(r.Target.LastIndexOf(':') + 1)..])) { From = ColumnFrom.L, PhoneHide = true },
+            new("catalog.p7d.table.state", static (ref Html h, Route r) => StateTag.Write(ref h, StateOf(r), r.On ? "catalog.p7d.table.online" : "catalog.p7d.table.off")) { State = true, Priority = ColumnPriority.Medium },
+            new("speak.label", static (ref Html h, Route r) => new SpeakButton(r.Name, "en").Write(ref h)) { End = true, PhoneHide = true },
+        ];
+        return new Table<Route>(Plain, columns, "catalog.empty.title")
+        {
+            LabelKey = "catalog.p7d.table.label",
+            Explorer = true,
+            // the Part at /base/catalog/under/{id} answers UnderDetails(route) alone; IsOpen reads ?panel= of the page
+            Panel = new TablePanel<Route>("/base/catalog/under/", "", static r => r.Id)
+            {
+                IsOpen = r => r.Id.ToString() == open,
+                Under = new TableUnder<Route>(Here, static (ref Html h, Route r) => UnderDetails(r).Write(ref h)),
+            },
+        };
+        // end
+    }
+
+    private static IComponent UnderDetails(Route r) => new Facts(("catalog.p7d.table.target", new Text(r.Target)), ("catalog.p7d.table.state", new T(r.On ? "catalog.p7d.table.online" : "catalog.p7d.table.off")));
+
+    internal static IComponent? UnderDetails(Guid? id) => Plain.FirstOrDefault(r => r.Id == id) is { } route ? UnderDetails(route) : null;
+
     [Example("Lists", "Table with card rows", "The rows of an explorer are small raised cards with an even gap, their check box and actions inside the card, also at 375 px. The header is a set-in strip with a raised key per label.", typeof(Table<>))]
     private static IComponent TableCardRowsExample()
     {
@@ -178,4 +210,22 @@ internal static partial class CatalogueExamples
         return new Table<Route>(Plain[..2], columns, "catalog.empty.title") { LabelKey = "catalog.p7d.table.label" };
         // end
     }
+}
+
+/// <summary>The details of one row of the catalogue's "details under the row" table: the content alone, as the script puts it under the row.</summary>
+[Part("/base/catalog/under/{id}", Base.Service.Permissions.Session)]
+internal sealed class CatalogueUnderPart : Part
+{
+    private IComponent? _details;
+
+    public override ValueTask Load(PageContext c)
+    {
+        _details = CatalogueExamples.UnderDetails(c.RouteGuid("id"));
+        if (_details is null) c.Fail(Base.Core.Error.NotFound());
+        return ValueTask.CompletedTask;
+    }
+
+    public override string? TitleKey => "catalog.title";
+
+    public override IComponent Define() => _details!;
 }

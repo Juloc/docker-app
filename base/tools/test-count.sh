@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The number of tests may not drop (KIT-07): counts the [Fact and [Theory attributes in tests/**/*.cs (not bin, obj, base) and compares them with the target.
-# The target: on a branch other than dev or main the tree of origin/dev; on dev or main the first parent of HEAD. What is missing is fetched shallowly
+# The target: on a branch other than dev or main the tree of origin/dev, and when that has more, the point where the branch left dev; on dev or main the first parent of HEAD. What is missing is fetched shallowly
 # (the GitHub checkout has depth 1). When no comparison is possible the exit code is 3 (skipped, with the reason as the last line), never a failure.
 #
 #   tools/test-count.sh [--root <folder>]       (default: the repository above this script, or two folders above it in an app's base/tools)
@@ -35,5 +35,15 @@ esac
 git cat-file -e "$target^{tree}" 2>/dev/null || skip "the tree of $label is not here: nothing to compare with"
 before="$(count_at "$target")"; now="$(count_now)"
 [ "$before" -gt 0 ] || skip "$label has no tests to compare with"
+# Fewer than dev is no loss when dev got new tests after this branch was cut (22 Dec 2026: branches with every test green were red for that, among them the lift
+# of the apps). So before red the count is compared with the point where the branch left dev. On GitHub that point is not in the shallow checkout: fetched only here.
+if [ "$now" -lt "$before" ] && [ "$label" = origin/dev ]; then
+  [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" != true ] || git fetch -q --unshallow origin dev "$(git rev-parse HEAD)" >/dev/null 2>&1 || git fetch -q --unshallow origin >/dev/null 2>&1
+  if left="$(git merge-base HEAD "$target" 2>/dev/null)" && [ -n "$left" ] && [ "$left" != "$(git rev-parse "$target^{commit}")" ]; then
+    then_count="$(count_at "$left")"
+    if [ "$now" -ge "$then_count" ]; then echo "tests: $now now, $then_count where the branch left dev, $before on dev by now (merge origin/dev to get them)"; exit 0; fi
+    before="$then_count"; label="the point where the branch left dev"
+  fi
+fi
 if [ "$now" -lt "$before" ]; then echo "fewer tests than $label: $now now, $before there (KIT-07: a test is replaced or kept, never dropped to make a check green; a branch behind dev merges origin/dev first)"; exit 1; fi
 echo "tests: $now now, $before on $label"

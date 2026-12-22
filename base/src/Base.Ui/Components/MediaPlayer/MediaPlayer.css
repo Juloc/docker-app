@@ -1,0 +1,3 @@
+/* MediaPlayer (decision 884): the browser's own video and sound player. The video sits on the dark stage of a screen (the terminal's token), in both themes; the sound is the browser's bar at the width of its box. */
+.media-video { display: block; max-width: 100%; height: auto; background: var(--screen-bg); border-radius: var(--r-s); }
+.media-audio { display: block; width: 100%; max-width: 100%; }
