@@ -155,6 +155,9 @@ internal static class ImageColumns
 
     private const string Recipes = "/images/recipes/";
 
+    // an image id is too long for base's row key, so the icons go through the app's row ids (ExplorerParts, GoPage)
+    private static Guid Row(ImageRow r) => RowIds.Of("/images/" + r.Id);
+
     /// <summary>The icons of a row (on a computer; base hides them on a phone) and its "⋮" with the same actions. The places are fixed: build, edit, log or pull, remove.</summary>
     public static void Actions(ref Html h, ImageRow r, string here)
     {
@@ -183,14 +186,14 @@ internal static class ImageColumns
             RowAction.Gap(ref h);
             if (!r.Dangling)
             {
-                RowAction.Post(ref h, "/images/", r.Id!, "/pull", "img.pull", Ic.Refresh, RowKind.Quiet, "do", "pull", here);
+                RowAction.Post(ref h, "/go/", Row(r), "/pull", "img.pull", Ic.Refresh, RowKind.Quiet, "do", "pull", here);
                 items.Add(MenuItem.Post("img.pull", "/images/" + r.Id + "/pull", Ic.Refresh, false, ("next", here)));
             }
             else RowAction.Gap(ref h);
         }
         if (remove is not null)
         {
-            RowAction.Post(ref h, "/images/", r.Id!, "/remove", "img.delete", Ic.Trash, RowKind.Danger, "do", "remove", here);
+            RowAction.Post(ref h, "/go/", Row(r), "/remove", "img.delete", Ic.Trash, RowKind.Danger, "do", "remove", here);
             items.Add(MenuItem.Post("img.delete", remove, Ic.Trash, true, ("next", here)));
         }
         new Menu("table.row_menu", [.. items]) { IconName = Ic.More }.Write(ref h);

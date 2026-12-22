@@ -30,16 +30,16 @@ public static class RowIds
 }
 
 /// <summary>
-/// Leads the "⋯" menu of a row on: <c>/go/&lt;id&gt;/&lt;what&gt;</c> is a GET that goes to the row's path with a fixed ending (<c>page</c>, <c>restart</c>, <c>stop</c>, <c>remove</c>, <c>copy</c>, <c>delete</c>, <c>versions</c>, <c>run</c>), or a POST of
+/// Leads the "⋯" menu of a row on: <c>/go/&lt;id&gt;/&lt;what&gt;</c> is a GET that goes to the row's path with a fixed ending (<c>page</c>, <c>restart</c>, <c>stop</c>, <c>remove</c>, <c>pull</c>, <c>copy</c>, <c>delete</c>, <c>versions</c>, <c>run</c>), or a POST of
 /// <c>start</c> that starts the container or the stack (or of <c>unpause</c> that lets a paused container go on). An id this process has not written is 404. Both only lead to a page or a service that asks the permission itself.
 /// </summary>
 [Page("/go/{id}/{what}", "docker.read", MaxBody = 4096)]
-public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot machine, DockerApp.Networks.RemoveNetwork removeNetwork,
+public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot machine, DockerApp.Images.PullImage pullImage, DockerApp.Images.RemoveImage removeImage, DockerApp.Networks.RemoveNetwork removeNetwork,
     DockerApp.Copies.CopyVolume copyVolume, DockerApp.Versions.RestoreStackVersion restoreVersion, DockerApp.Updates.StartUpdates startUpdates, ActionRunner runner, DockerApp.Deploy.DeployDesk deploy) : Page
 {
     private static readonly Dictionary<string, string> Ends = new()
     {
-        ["page"] = "", ["restart"] = "", ["pause"] = "", ["stop"] = "", ["remove"] = "/confirm/remove", ["copy"] = "", ["delete"] = "/confirm/delete",
+        ["page"] = "", ["restart"] = "", ["pause"] = "", ["stop"] = "", ["remove"] = "/confirm/remove", ["pull"] = "", ["copy"] = "", ["delete"] = "/confirm/delete",
         ["versions"] = "?tab=versions", ["logs"] = "?tab=logs", ["terminal"] = "/terminal", ["edit"] = "/edit", ["remove-db"] = "/remove", ["remove-env"] = "/remove", ["limit-db"] = "/limit", ["run"] = "", ["restore"] = "/restore",
     };
 
@@ -66,7 +66,7 @@ public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot 
     }
 
     /// <summary>
-    /// The menu's actions that need no question (decision 165: the button is the confirmation) are posts to <c>/go/&lt;id&gt;/&lt;what&gt;</c>: start, restart, stop, pause and unpause of a container or a stack, remove of a network, copy of a volume, restore of
+    /// The menu's actions that need no question (decision 165: the button is the confirmation) are posts to <c>/go/&lt;id&gt;/&lt;what&gt;</c>: start, restart, stop, pause and unpause of a container or a stack, pull and remove of an image, remove of a network, copy of a volume, restore of
     /// a version. The row's path says what it is; the answer is the job's page, or the page of the versions for a restore. Only deleting data (a volume, a database, a copy, an uninstall, a container) asks first and is a link.
     /// </summary>
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -81,6 +81,12 @@ public sealed class GoPage(DockerApp.Actions.StartAction start, MachineSnapshot 
             if (what is "unpause" or "pause" && scope != "container") return PageResult.From(Error.NotFound());
             var started = await c.Run(start, new DockerApp.Actions.StartActionInput(scope, what, parts[1]));
             return started.Ok ? await Stay.Came(c, runner, form, "/" + parts[0], started.Value.Id) : PageResult.From(started.Error!);
+        }
+        if (parts.Length == 2 && parts[0] == "images" && what is "pull" or "remove")
+        {
+            var input = new DockerApp.Images.ImageIdInput(parts[1]);
+            var done = what == "pull" ? await c.Run(pullImage, input) : await c.Run(removeImage, input);
+            return done.Ok ? await Stay.Came(c, runner, form, "/" + parts[0], done.Value.Id) : PageResult.From(done.Error!);
         }
         if (parts.Length == 2 && parts[0] == "networks" && what == "remove")
         {

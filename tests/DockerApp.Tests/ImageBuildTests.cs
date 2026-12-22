@@ -341,7 +341,7 @@ public class ImageBuildTests
         var second = await Save(recipe, "FROM b\n");
         var third = await Save(recipe, "FROM c\n");
 
-        var late = await w.CallAsync("undo_image_recipe", second.GetProperty("id").GetString()!);
+        var late = await w.CallAsync("undo_image_recipe", new { id = second.GetProperty("id").GetString() });
         Assert.Contains("changed_since", late.Text);
         Assert.False((await w.CallAsync("undo_image_recipe", new { id = third.GetProperty("id").GetString() })).Error);
         Assert.Equal("FROM b\n", await Text());
