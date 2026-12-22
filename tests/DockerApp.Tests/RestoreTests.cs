@@ -129,6 +129,8 @@ public class RestoreTests
 
     private static readonly Actor Person = new("person", "tester", null);
 
+    private static string[] Entries(string folder) => Directory.Exists(folder) ? Directory.GetFileSystemEntries(folder) : [];
+
     private static string TempRoot(Rig rig) => Path.Combine(rig.Backup, BackupDesk.TempFolder);
 
     private static async Task<(string Set, RestoreDesk Desk)> MadeSetAsync(Rig rig)
@@ -233,7 +235,7 @@ public class RestoreTests
         Assert.Contains(rig.Engine.Made, h => h.Cmd[2].Contains("pg_restore --create"));          // each dump restored in a throw-away helper
         Assert.Contains(rig.Engine.Made, h => h.Cmd[2].Contains("tar xzf"));                      // the volume is filled from the set
         Assert.Contains(rig.Compose.Calls(), a => a[0] == "exec" && a.Contains("-i"));          // the dump was restored into the stack's database
-        Assert.Empty(Directory.GetFileSystemEntries(TempRoot(rig)));
+        Assert.Empty(Entries(TempRoot(rig)));
         var run = await rig.Get<RestoreDesk>().PointsOfAsync(job.Id, default);
         Assert.Single(run);                                                                       // the way back is offered
     }
@@ -250,7 +252,7 @@ public class RestoreTests
         Assert.Equal("rs_no_manifest", job.Outcome);
         Assert.DoesNotContain("down", rig.Compose.Commands().Skip(callsBefore));
         Assert.Equal("0", await rig.ScalarAsync("select count(*) from update_points"));
-        Assert.Empty(Directory.GetFileSystemEntries(TempRoot(rig)));
+        Assert.Empty(Entries(TempRoot(rig)));
     }
 
     [Fact]
@@ -267,7 +269,7 @@ public class RestoreTests
         var job = await FinishAsync(rig, await desk.StartAsync(Person, set, "demo", null, default));
         Assert.Equal("rs_corrupt", job.Outcome);
         Assert.DoesNotContain("down", rig.Compose.Commands().Skip(callsBefore));               // the live data was never touched
-        Assert.Empty(Directory.GetFileSystemEntries(TempRoot(rig)));
+        Assert.Empty(Entries(TempRoot(rig)));
     }
 
     [Fact]
@@ -284,7 +286,7 @@ public class RestoreTests
         var commands = rig.Compose.Commands().Skip(callsBefore).ToArray();
         Assert.True(commands.Count(c => c == "down") >= 2, string.Join(",", commands));            // stopped for the restore, and again before the point was put back
         Assert.Equal("up", commands[^1]);                                                          // and started at the end
-        Assert.Empty(Directory.GetFileSystemEntries(TempRoot(rig)));
+        Assert.Empty(Entries(TempRoot(rig)));
         Assert.Equal("0", await rig.ScalarAsync("select count(*) from hub_messages where kind = 'restore_not_back'"));
     }
 
