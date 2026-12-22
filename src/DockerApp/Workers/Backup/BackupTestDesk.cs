@@ -229,7 +229,7 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
             case BackupRules.Volume:
             {
                 var input = await copies.HostPathAsync(Path.Combine(work, "in"), ct) ?? throw new Failure("no_host_path");
-                if (await HelperAsync(VolumeCopies.ImageName, VolumeCopies.ImageTag, ["sh", "-c", "set -e; tar tzf \"/t/$0\" > /dev/null", Path.GetFileName(plain)], [new HelperMount("bind", input, "/t", true)], ListMemory, ListPids, ct) != "ok") throw new Failure("tar_failed " + f.Part);
+                if (await HelperAsync(VolumeCopies.ImageName, VolumeCopies.ImageTag, ["sh", "-c", "set -e; tar tzf \"/t/$0\" > /dev/null", Path.GetFileName(plain)], [new HelperMount("bind", input, "/t", true)], ListMemory, ListPids, ct) is not "ok") throw new Failure("tar_failed " + f.Part);
                 notes.Add("volume " + f.Part + " listed");
                 break;
             }
@@ -246,7 +246,7 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
                 // the server's files live in a throw-away named volume (labelled, removed again); the helper has a memory and a process limit and a tmpfs of fixed size
                 var volume = "dockerapp-restoretest-" + Guid.NewGuid().ToString("N")[..12];
                 var made = await docker.CreateVolumeAsync(volume, ct, Labels);
-                if (!made.Ok) throw new Failure("restore_failed " + f.Part);
+                if (!made.Ok) throw new Failure("restore_failed " + f.Part + " volume " + made.Code);
                 string run;
                 try
                 {
@@ -258,7 +258,7 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
                     var gone = await docker.RemoveVolumeAsync(volume, CancellationToken.None);
                     if (!gone.Ok && gone.Code != "not_found") log.LogWarning("A throw-away volume of a test restore could not be removed ({Code})", gone.Code);
                 }
-                if (run != "ok") throw new Failure("restore_failed " + f.Part);
+                if (run != "ok") throw new Failure("restore_failed " + f.Part + " " + run);
                 var count = File.Exists(Path.Combine(output, "count.txt")) && int.TryParse((await File.ReadAllTextAsync(Path.Combine(output, "count.txt"), ct)).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : -1;
                 if (count < 0 || !File.Exists(Path.Combine(output, "list.txt"))) throw new Failure("restore_no_result " + f.Part);
                 notes.Add(f.Part + ": " + count.ToString(CultureInfo.InvariantCulture) + " tables restored (postgres " + tag + ")");
@@ -281,6 +281,7 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
     {
         var spec = new HelperSpec(imageName + (imageTag.StartsWith("sha256:", StringComparison.Ordinal) ? "@" : ":") + imageTag, cmd, mounts, Labels, memory, pids);
         var reply = await docker.RunHelperAsync("dockerapp-restoretest-" + Guid.NewGuid().ToString("N")[..12], imageName, imageTag, spec, ct);
-        return reply.Ok ? (reply.Value == 0 ? "ok" : "failed") : reply.Code;
+        // "ok", the program's exit code, or the fixed code of the step that did not get it to run; never anything the program said
+        return reply.Ok ? (reply.Value == 0 ? "ok" : "exit " + reply.Value.ToString(CultureInfo.InvariantCulture)) : "helper " + reply.Code;
     }
 }

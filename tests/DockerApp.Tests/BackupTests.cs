@@ -571,6 +571,18 @@ public class BackupTests
     }
 
     [Fact]
+    public async Task A_dump_that_does_not_restore_is_stored_with_the_helpers_exit_code_and_nothing_the_program_said()
+    {
+        await using var rig = await StartAsync();
+        Assert.True((await rig.Desk.RunAsync("daily")).Ok);
+        await rig.LeaveLocalCopyAsync();
+        rig.Engine.HelperFails = true;
+        var row = (await rig.Get<BackupTestDesk>().RunAsync(default))!;
+        Assert.Equal("failed", row.State);
+        Assert.Matches("^restore_failed [A-Za-z0-9._-]+ exit 1$", row.Detail);
+    }
+
+    [Fact]
     public async Task Containers_and_volumes_without_a_project_are_backed_up_and_what_cannot_be_is_named_in_the_set_and_on_the_page()
     {
         await using var rig = await StartAsync();
