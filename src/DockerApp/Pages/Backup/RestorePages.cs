@@ -39,27 +39,6 @@ internal sealed class AppLine(RestoreApp app) : IComponent
     }
 }
 
-/// <summary>
-/// The apps of a set as a radio group, one choice for each app that can be put back (<c>choices</c> and <c>choice</c> of the base's choice tiles, with the app's name as data in the title). Stopgap: the base's <see cref="ChoiceTiles"/> takes text keys only;
-/// the base chief chat is told (base request), and this part goes when the base has tiles from data.
-/// </summary>
-internal sealed class AppChoices(string name, string labelKey, IReadOnlyList<RestoreApp> apps, string chosen) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.Div); h.Class("choices"u8); h.Set(Attr.Role, "radiogroup"); h.AttrT(Attr.AriaLabel, labelKey);
-        foreach (var a in apps)
-        {
-            h.Open(Tag.Label); h.Class("choice"u8);
-            h.Open(Tag.Input); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, a.Stack); if (a.Stack == chosen) h.Flag(Attr.Checked);
-            h.Open(Tag.Span); h.Class("choice-title"u8); h.Text(a.Stack); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.Class("choice-line"u8); new AppLine(a).Write(ref h); h.Close(Tag.Span);
-            h.Close(Tag.Label);
-        }
-        h.Close(Tag.Div);
-    }
-}
-
 internal static class RestoreWords
 {
     public static string Set(PageContext c) => c.Route("set") ?? "";
@@ -68,6 +47,14 @@ internal static class RestoreWords
 
     /// <summary>About how long an app is away: a minute for the stop and start and a minute for each 200 MB; never shown as less than one.</summary>
     public static int Minutes(long bytes) => (int)Math.Clamp(1 + bytes / (200L << 20), 1, 600);
+
+    /// <summary>A size as a plain number with its unit (the same in every language), for the words of a select.</summary>
+    public static string Size(long bytes) => bytes switch
+    {
+        >= 1L << 30 => (bytes / (double)(1L << 30)).ToString("0.0", CultureInfo.InvariantCulture) + " GB",
+        >= 1L << 20 => (bytes / (double)(1L << 20)).ToString("0", CultureInfo.InvariantCulture) + " MB",
+        _ => "< 1 MB",
+    };
 
     public static string Number(long n) => n.ToString(CultureInfo.InvariantCulture);
 }
@@ -141,7 +128,7 @@ public sealed class RestoreChoosePage(ReadBackupSet read) : Page
         var tiles = new Tile[] { new("app", "restore.tile.app", "restore.tile.app_line"), new("all", "restore.tile.all", "restore.tile.all_line") };
         page.Add(new Form(RestoreWords.Path(_set),
             new Card("restore.what", new ProblemNotice(Form.Problem), new ChoiceTiles("art", "restore.art", Form, tiles, "app")),
-            new Card("restore.which", new AppChoices("app", "restore.which", can, can[0].Stack), new El(Tag.P, new T("restore.which_hint")).Class("muted"))) { Id = "restore-form" });
+            new Card("restore.which", new FormSelect("app", "restore.which", Form, [.. can.Select(a => new Choice(a.Stack, "", Text: a.Stack + " · " + RestoreWords.Size(a.Size)))], can[0].Stack), new Muted("restore.which_hint"))) { Id = "restore-form" });
         if (v.Apps.Any(a => !a.Can)) page.Add(new Card("restore.not_here", new RowList(v.Apps.Where(a => !a.Can).Select(a => (IComponent)new ListRow(null, new Text(a.Stack), new AppLine(a))))));
         page.Add(new ActionBar(null, null, new Button("restore.next", ButtonKind.Primary) { FormId = "restore-form", IconName = Ic.Right }) { Pill = true });
     }
@@ -237,12 +224,12 @@ public sealed class RestoreRunPage(ReadBackupSet read, JobRuns runs) : Page
         var r = _run!;
         page.Title("restore.title").Layout("narrow stack").Back("/backup");
         var running = _view!.State == "running";
-        page.Add(new El(Tag.P, r.IsBack ? new T("restore.scope_back") : r.Scope == "all" ? new T("restore.scope_all") : new Say("restore.scope_one", ("name", r.Scope ?? ""))).Class("muted"));
+        page.Add(new Muted(r.IsBack ? new T("restore.scope_back") : r.Scope == "all" ? new T("restore.scope_all") : new Say("restore.scope_one", ("name", r.Scope ?? ""))));
         page.Add(new JobPanel(_view, BackupDoors.RestoreHref(_job)) { StepPrefix = "restore.step." });
         if (_view.State == "ok") page.Add(new Notice("ok", new T(r.IsBack ? "restore.back_done" : "restore.done")));
-        if (_view.State == "ok" && !r.IsBack) page.Add(new El(Tag.P, new T("restore.keep_hint")).Class("muted"));
+        if (_view.State == "ok" && !r.IsBack) page.Add(new Muted(new T("restore.keep_hint")));
         if (_view.State == "failed" && _view.Outcome is "rs_not_back") page.Add(Notice.Danger("restore.not_back_hint"));
-        if (running) { page.Add(new El(Tag.P, new T("restore.leave")).Class("muted")); return; }
+        if (running) { page.Add(new Muted(new T("restore.leave"))); return; }
         var actions = new List<IComponent> { new LinkButton("/backup", "restore.to_backup", ButtonKind.Primary) { IconName = Ic.Left } };
         if (r.CanGoBack) actions.Add(new PostButton("/backup/restores/" + RestoreWords.Number(_job) + "/back", "restore.way_back") { Kind = ButtonKind.Quiet, Mini = false, IconName = Ic.Refresh });
         page.Add(new ActionBar(null, null, [.. actions]) { Pill = true });
