@@ -50,6 +50,7 @@ Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running o
 - STORAGE-2: copies cancelable, or run beside other jobs.
 
 - MCP reads (feat/mcp-reads, decision 201): the page reads are tools (read_containers, read_container_facts, read_images, read_volumes, read_stack_detail, read_load, read_action, read_updates, read_history, read_exceptions, read_cleanup), none shows a secret; the labels of the deleting tools are Dangerous. Not yet: the write tools of slice 4. Not checked: a real client against the running server.
+- MCP install (feat/mcp-install, decision 204): read_install_plan, answer_install, read_take_in_plan, review_foreign, preview_start_foreign, start_foreign (Dangerous), publish_catalog and read_merged_logs are tools; take_over_stack is Dangerous. Not yet: continue_without_backup. Not checked: a real client against the running server, a real AI review through the hub.
 
 ## Rules for this phase
 
