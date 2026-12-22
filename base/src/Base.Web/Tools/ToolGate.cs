@@ -54,7 +54,7 @@ internal static class ToolGate
 
     public static GateOutcome Decide(Caller caller, ToolEntry tool, ToolMode mode, string? approvedFingerprint, string? actualFingerprint, FreedMode? freed, bool card = false)
     {
-        if (tool.Op == Op.Read) return GateOutcome.Allow("read");
+        if (tool.IsRead) return GateOutcome.Allow("read");
         if (caller.ReadOnly) return GateOutcome.Refuse(ReadOnly, "This access token only reads: it cannot call a tool that changes anything.");
         if (tool.Danger == Danger.Critical) return GateOutcome.Refuse(CriticalTool, "This tool is critical: it never runs through the tool door. The person does it themself in the app.");
         switch (mode)

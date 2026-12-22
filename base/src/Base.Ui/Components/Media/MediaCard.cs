@@ -10,13 +10,16 @@ public sealed record MediaHeart(string Action, bool On, params (string Name, str
     public static bool Wanted(FormData form) => form.Get(Field) == "true";
 }
 
+/// <summary>The shape of a <see cref="MediaCard"/>'s picture: <c>Poster</c> (2:3, the default) or <c>Notebook</c> (3:4, a notebook's cover).</summary>
+public enum MediaShape { Poster, Notebook }
+
 /// <summary>Whether a title is in the library: shows as a small mark on the cover (<see cref="MediaCard.Availability"/>).</summary>
 public enum MediaAvailability { None, Have, Downloading, Requested, Requestable, Missing, Partial, Searching }
 
 /// <summary>
 /// A poster card for a medium (a film, a book, a game) as TWO blobs: the cover, a plate of its own with all four corners round (a little taller than 2:3), and under it, a little apart, the lower part, another plate (the kit's raised surface) with the title (one line with "...", the full title as a tooltip) and the info line (the kind as a word or, with <see cref="KindAsIcon"/>, as a small icon, then <see cref="Year"/>, <see cref="Genre"/> and the <see cref="Languages"/> as small flags; on a narrow card the genre drops out first, then the languages, then the year). The heart stands on the cover at the top right: a liked heart always, the others on hover and focus from 600 px wide and always on a phone. A card has no width of its own: <see cref="MediaRow"/> gives it one by the columns of its width (or by <see cref="MediaRow.Size"/>). The title is the one link of the card (it is stretched over the whole card, so a tap anywhere opens the detail); the heart and the check box are separate controls above it.
 /// <see cref="Overlay"/> is a line at the foot of the picture (a play icon and "S3 · F1 · 11 min left") and <see cref="Progress"/> (whole percent) a flat 3 px bar at the cover's bottom edge; <see cref="Heart"/> adds the heart toggle (a glass circle; liked: tinted in the favourite colour);
-/// <see cref="SelectName"/> adds a check box at the top left that shows on hover or focus (and always while <see cref="Selecting"/>); <see cref="Rank"/> puts the large number beside the card (a top ten: in a <see cref="MediaRow"/> the pair of the big digit and the full card is the row's item, the digit behind the lower part; 10 and more have a smaller digit).
+/// <see cref="SelectName"/> adds a check box at the top left that shows on hover or focus (and always while <see cref="Selecting"/>; it stands in a label that, while selecting, covers the whole plate, so a tap anywhere on the card ticks it and the links do not lead away); <see cref="Rank"/> puts the large number beside the card (a top ten: in a <see cref="MediaRow"/> the pair of the big digit and the full card is the row's item, the digit behind the lower part; 10 and more have a smaller digit).
 /// <see cref="Availability"/> puts a round tag at the top left of the cover, tinted like the kit's badges, with a ring round it: in the library (green, a check, a full ring), partly there (amber, a check, the ring at <see cref="AvailabilityPercent"/>), downloading (accent, an arrow that bobs, the ring at the percent), searching (blue, a magnifier, a quarter of the ring that turns) and requested (grey, a clock, no ring); each named for a screen reader. A requestable title shows a large accent plus in the middle of the cover on hover (always on a phone) and a missing one nothing.
 /// On a card with <see cref="CoverHref"/> a title that is in the library or partly there also has a round play key in the middle of the cover (always on a phone, on hover with a mouse), also when it is started: the cover is its own link (a tap plays or requests) and the lower part has the title, whose link leads to the details; heart and check box stay separate controls. A card with a tag cannot also have a check box.
 /// Without <see cref="Image"/> the picture is a quiet tile with the kind's icon. Texts of the data (title, kind, year, genre) are written escaped.
@@ -27,6 +30,9 @@ public sealed class MediaCard(string title, string href) : IComponent
 
     /// <summary>The address of the poster; null for the quiet tile with the kind's icon.</summary>
     public string? Image { get; init; }
+
+    /// <summary>The shape of the picture: <see cref="MediaShape.Poster"/> (2:3, as always) or <see cref="MediaShape.Notebook"/> (3:4, a notebook's cover); it adds the class <c>notebook</c> to the picture and changes nothing else.</summary>
+    public MediaShape Shape { get; init; }
 
     /// <summary>The kind in words from the data ("Film", "Series", "Book"). <see cref="KindIcon"/> is the icon of the quiet tile a card without a picture shows (the meta line has no kind icon).</summary>
     public string? Kind { get; init; }
@@ -107,13 +113,23 @@ public sealed class MediaCard(string title, string href) : IComponent
         h.Close(Tag.H3);
         WriteMeta(ref h);
         h.Close(Tag.Div);
+        // the check box inside a label that is the last child of the plate: as big as the box, at the top left of the cover, while the card is not in select mode (the links work); while it is (Selecting) the label covers the whole plate,
+        // so a tap anywhere on the card ticks or unticks it without script, and the box keeps its place
+        if (SelectName is not null)
+        {
+            h.Open(Tag.Label); h.Class("media-pick"u8);
+            h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, SelectName); h.Set(Attr.Value, Value ?? ""); if (Selected) h.Flag(Attr.Checked);
+            h.AttrT(Attr.AriaLabel, "media.select", ("title", title));
+            h.Close(Tag.Input);
+            h.Close(Tag.Label);
+        }
         h.Close(Tag.Div);
         h.Close(Tag.Div);
     }
 
     private void WritePicture(ref Html h)
     {
-        h.Open(Tag.Div); h.Class("media-pic"u8);
+        h.Open(Tag.Div); h.Class("media-pic"u8); if (Shape == MediaShape.Notebook) h.Class("notebook"u8);
         if (Image is not null) { h.Open(Tag.Img); h.Set(Attr.Src, Image); h.Set(Attr.Alt, ""); h.Set(Loading, "lazy"); h.Set(Decoding, "async"); h.Close(Tag.Img); }
         else Icon.Write(ref h, KindIcon, "l");
         if (Overlay is not null || Progress is not null)
@@ -124,11 +140,6 @@ public sealed class MediaCard(string title, string href) : IComponent
             h.Close(Tag.Div);
         }
         if (CoverHref is not null) { h.Open(Tag.A); h.Class("media-cover"u8); h.Set(Attr.Href, CoverHref); h.AttrT(Attr.AriaLabel, CoverKey, ("title", title)); h.Close(Tag.A); }
-        if (SelectName is not null)
-        {
-            h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, SelectName); h.Set(Attr.Value, Value ?? ""); if (Selected) h.Flag(Attr.Checked);
-            h.AttrT(Attr.AriaLabel, "media.select", ("title", title));
-        }
         if (Availability == MediaAvailability.Requestable) WritePlus(ref h);
         else if (Availability is MediaAvailability.Have or MediaAvailability.Partial && CoverHref is not null) WritePlay(ref h);
         if (Availability is MediaAvailability.Have or MediaAvailability.Partial or MediaAvailability.Downloading or MediaAvailability.Searching or MediaAvailability.Requested)

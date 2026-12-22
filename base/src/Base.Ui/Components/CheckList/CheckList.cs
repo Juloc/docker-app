@@ -1,11 +1,15 @@
 namespace Base.Ui;
 
-/// <summary>A row of a <see cref="CheckList"/>: the value its box posts, its words (a text key, or a text of the data) and whether it starts ticked.</summary>
-public readonly record struct CheckRow(string Value, string? TextKey, bool On = false, string? Text = null);
+/// <summary>
+/// A row of a <see cref="CheckList"/>: the value its box posts, its words (a text key, or a text of the data) and whether it starts ticked. <paramref name="Sub"/> (a second line), <paramref name="End"/> (an amount or value at the
+/// end, words of the data) and <paramref name="Icon"/> (a lead tile) make it a rich row, the rows of a pick dialog; all three are optional.
+/// </summary>
+public readonly record struct CheckRow(string Value, string? TextKey, bool On = false, string? Text = null, string? Sub = null, string? End = null, string? Icon = null);
 
 /// <summary>
 /// Several rows with a check box each, in a form with other fields (the table's selection, but for a form): the boxes share ONE name, so the post carries every ticked value (<see cref="FormData.GetAll"/>). After a failed post the boxes show what
 /// was ticked, and an error of the name stands under the list like every other control's (FORM-02). Real check boxes in a group: it works without script, and with a keyboard and a screen reader.
+/// With <see cref="Single"/> the rows are radio buttons of one name: ONE row is chosen (the pick dialog of a booking, a person), <see cref="ReadOne"/> reads it; the same rows, the same look, no second part.
 /// </summary>
 public sealed class CheckList(string name, string labelKey, FormState state, CheckRow[] rows) : IComponent
 {
@@ -29,6 +33,18 @@ public sealed class CheckList(string name, string labelKey, FormState state, Che
         return ticked.Count == form.GetAll(name).Distinct().Count();
     }
 
+    /// <summary>The chosen value of a posted single choice (<see cref="Single"/>): the first posted value that a row offers, else null (nothing chosen, or a forged value).</summary>
+    public static string? ReadOne(FormData form, string name, IReadOnlyList<CheckRow> allowed)
+    {
+        foreach (var posted in form.GetAll(name))
+            for (var i = 0; i < allowed.Count; i++)
+                if (posted == allowed[i].Value) return posted;
+        return null;
+    }
+
+    /// <summary>ONE row is chosen: the rows are radio buttons that share the name (a list of rows to pick from, as in a pick dialog) instead of check boxes. The post carries the one value; read it with <see cref="ReadOne"/>.</summary>
+    public bool Single { get; init; }
+
     /// <summary>The id of the group, when one page writes two lists of the same name (the same filter in a bar and in a sheet); default <c>f-name</c>.</summary>
     public string? Id { get; init; }
 
@@ -38,7 +54,7 @@ public sealed class CheckList(string name, string labelKey, FormState state, Che
         var id = Id ?? "f-" + name;
         FieldFrame.Begin(ref h, error);
         h.Open(Tag.Span); h.Class("field-label"u8); h.T(labelKey); h.Close(Tag.Span);
-        h.Open(Tag.Div); h.Set(Attr.Id, id); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Open(Tag.Div); h.Set(Attr.Id, id); h.Set(Attr.Role, Single ? "radiogroup" : "group"); h.AttrT(Attr.AriaLabel, labelKey);
         FieldFrame.Described(ref h, id, null, error);
         var owns = state.Owns(h.FormId);
         for (var i = 0; i < rows.Length; i++)
@@ -46,10 +62,20 @@ public sealed class CheckList(string name, string labelKey, FormState state, Che
             ref readonly var r = ref rows[i];
             var on = r.On;
             if (owns) { on = false; var entered = state.ValuesIn(h.FormId, name, null); for (var k = 0; k < entered.Count; k++) if (entered[k] == r.Value) { on = true; break; } }
-            h.Open(Tag.Label); h.Class("check"u8);
-            h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, r.Value); if (on) h.Flag(Attr.Checked);
+            var rich = r.Sub is not null || r.End is not null || r.Icon is not null;
+            h.Open(Tag.Label); h.Class("check"u8); if (Single) h.Class("single"u8); if (rich) h.Class("pick"u8);
+            h.Open(Tag.Input); h.Set(Attr.Type, Single ? "radio" : "checkbox"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, r.Value); if (on) h.Flag(Attr.Checked);
             if (i == 0 && error is not null && state.ClaimFocus()) h.Flag(Attr.Autofocus);
-            h.Open(Tag.Span); PartWords.Put(ref h, r.TextKey, r.Text); h.Close(Tag.Span);
+            if (!rich) { h.Open(Tag.Span); PartWords.Put(ref h, r.TextKey, r.Text); h.Close(Tag.Span); }
+            else
+            {
+                if (r.Icon is not null) { h.Open(Tag.Span); h.Class("dot"u8); Icon.Write(ref h, r.Icon); h.Close(Tag.Span); }
+                h.Open(Tag.Span); h.Class("g"u8);
+                h.Open(Tag.Span); h.Class("rn"u8); PartWords.Put(ref h, r.TextKey, r.Text); h.Close(Tag.Span);
+                if (r.Sub is not null) { h.Open(Tag.Span); h.Class("rm"u8); h.Text(r.Sub); h.Close(Tag.Span); }
+                h.Close(Tag.Span);
+                if (r.End is not null) Money.Write(ref h, r.End);
+            }
             h.Close(Tag.Label);
         }
         h.Close(Tag.Div);

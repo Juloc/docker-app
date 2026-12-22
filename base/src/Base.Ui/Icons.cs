@@ -228,7 +228,7 @@ public static class Ic
         Right = "right", Search = "search", Sliders = "sliders", Sun = "sun", Trash = "trash", User = "user", X = "x", XCircle = "x-circle", Bookmark = "bookmark", Shield = "shield", Help = "help", Phone = "phone", Laptop = "laptop", Key = "key", Copy = "copy", Bolt = "bolt", Activity = "activity",
         Bot = "bot", Coin = "coin", Calendar = "calendar", Book = "book", Cpu = "cpu", Memory = "memory", Disk = "disk", Grid = "grid", Bell = "bell", External = "external", Star = "star", Folder = "folder", Minus = "minus", EyeOff = "eye-off", Pause = "pause", Scissors = "scissors", Sort = "sort", Sidebar = "sidebar",
         Image = "image", Video = "video", Music = "music", Archive = "archive", Share = "share", Spark = "spark", Link = "link", Reply = "reply", ReplyAll = "reply-all", Forward = "forward", Send = "send", Paperclip = "paperclip", Draft = "draft",
-        Keyboard = "keyboard", Terminal = "terminal", Volume = "volume", Clipboard = "clipboard", ZoomIn = "zoom-in", ZoomOut = "zoom-out", Gamepad = "gamepad", Headphones = "headphones", Manga = "manga", Novel = "novel", ArrowUp = "arrow-up", ArrowDown = "arrow-down", Filter = "filter", Menu = "menu", Subtitles = "subtitles";
+        Keyboard = "keyboard", Terminal = "terminal", Volume = "volume", Clipboard = "clipboard", ZoomIn = "zoom-in", ZoomOut = "zoom-out", Gamepad = "gamepad", Headphones = "headphones", Manga = "manga", Novel = "novel", ArrowUp = "arrow-up", ArrowDown = "arrow-down", Filter = "filter", Menu = "menu", Subtitles = "subtitles", Up = "up", Download = "download";
 }
 
 /// <summary>

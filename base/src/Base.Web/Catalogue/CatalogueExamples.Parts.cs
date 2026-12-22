@@ -140,16 +140,16 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Month grid", "The month as a table: weeks in rows, seven days across, today marked, the days of the neighbouring months quiet. A day with entries shows a few chips and \"+n\" and leads to its place in a list; an empty day leads to \"new entry\" when the page gives one. The month is chosen with the period stepper above it. On a phone the chips give way to a dot with the count. No script.", typeof(MonthGrid), typeof(MonthDay), typeof(MonthChip))]
+    [Example("Calendar", "Month grid", "The month as a table: weeks in rows, seven days across, today marked, the days of the neighbouring months quiet. A day with entries shows a few chips (in a category colour when the chip has one) and \"+n\" and leads to its place in a list; an empty day leads to \"new entry\" when the page gives one. The month is chosen with the period stepper above it. On a phone the chips stay, tiny. No script.", typeof(MonthGrid), typeof(MonthDay), typeof(MonthChip))]
     private static IComponent MonthGridExample()
     {
         // show
         var month = Period.Of(PeriodKind.Month, new DateOnly(2026, 11, 1));
         var days = new Dictionary<DateOnly, MonthDay>
         {
-            [new(2026, 11, 4)] = new(1, [new("Dentist")], "/base/catalog"),
-            [new(2026, 11, 12)] = new(3, [new("Team lunch"), new("Pick up the parcel", Muted: true), new("Call back")], "/base/catalog"),
-            [new(2026, 11, 26)] = new(2, [new("Training"), new("Birthday")], "/base/catalog"),
+            [new(2026, 11, 4)] = new(1, [new("Dentist", Cat: 0)], "/base/catalog"),
+            [new(2026, 11, 12)] = new(3, [new("Team lunch", Cat: 3), new("Pick up the parcel", Muted: true, Cat: 7), new("Call back", Cat: 5)], "/base/catalog"),
+            [new(2026, 11, 26)] = new(2, [new("Training", Cat: 2), new("Birthday")], "/base/catalog"),
         };
         return new El(Tag.Div,
             new PeriodStepper("/base/catalog", month) { Kinds = [PeriodKind.Month] },
@@ -459,6 +459,43 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Icons and marks", "Document view inline", "A document of pages as a card: a bar (zoom out, the zoom in %, zoom in; \"Page n of m\" with up and down; a link to full screen) over the pages stacked in a scroll box. Here a made-up long receipt of two pages. Every page is a path of THIS server (the check of Gallery); a URL, \"//host\" or \"..\" is an exception. The part draws nothing: the app gives page pictures (a PDF becomes pictures with Base.Ocr's PdfRender.RenderPageAsync). Without script the pages are stacked pictures with ids and the zoom and page keys are not shown; with script the zoom (fit width, 50 to 400 %, ctrl+wheel, pinch, the keys + - 0) and the current page that follows the scroll work.", typeof(DocView), typeof(DocPage), typeof(DocOutline))]
+    private static IComponent DocViewInlineExample()
+    {
+        // show
+        return new DocView("doc-inline", "Market receipt (made up)",
+            [new DocPage("/base/catalog/sample/receipt-1.svg", 360, 900), new DocPage("/base/catalog/sample/receipt-2.svg", 360, 700)])
+        { FullHref = "/base/catalog?only=document-view-full" };
+        // end
+    }
+
+    [Example("Icons and marks", "Document view full", "The same document over the whole window (here held in a box): a head with a close link, the title, the zoom (\"Fit width\" is 100 %) and the download link; wide, a side column with the outline (level 2 indented, the current line a raised key) and the page thumbnails (the current one ringed in the accent); on a phone no column, a foot bar with an \"Outline\" button that opens the outline as a sheet by its address, \"Page n of m\", previous and next. Here three made-up pages with an outline.", typeof(DocView), typeof(DocPage), typeof(DocOutline), Wide = true)]
+    private static IComponent DocViewFullExample()
+    {
+        // show
+        return new DocView("doc-full", "Invoice, furniture shop (made up)",
+            [new DocPage("/base/catalog/sample/doc-1.svg", 600, 849), new DocPage("/base/catalog/sample/doc-2.svg", 600, 849), new DocPage("/base/catalog/sample/doc-3.svg", 600, 849)],
+            new DocOutline("1 Invoice", 1), new DocOutline("Items", 1, 2), new DocOutline("Total and payment", 1, 2), new DocOutline("2 Delivery note", 2), new DocOutline("3 Terms", 3))
+        { Full = true, Held = true, CloseHref = "/base/catalog", DownloadHref = "/base/catalog/sample/doc-1.svg" };
+        // end
+    }
+
+    [Example("Icons and marks", "Video", "A video of THIS server in the browser's own player (decision 884): <video controls preload=\"metadata\" playsinline>, at most as wide as its box, as high as its picture, on a dark stage in both themes, with a Download link inside for a browser that cannot play it. The controls are the browser's; the address is checked like every address and the page's CSP lets it load from its own origin only. The example's file does not exist, so the player stays empty.", typeof(MediaPlayer))]
+    private static IComponent VideoExample()
+    {
+        // show
+        return MediaPlayer.Video("/media/example.mp4", "Example video");
+        // end
+    }
+
+    [Example("Icons and marks", "Sound", "A sound of THIS server in the browser's own player (decision 884): <audio controls preload=\"metadata\"> at the width of its box, with a Download link inside. The example's file does not exist, so the player stays empty.", typeof(MediaPlayer))]
+    private static IComponent SoundExample()
+    {
+        // show
+        return MediaPlayer.Audio("/media/example.mp3", "Example sound");
+        // end
+    }
+
     [Example("Icons and marks", "Avatar", "A round mark for who or what a row is about: a symbol on the soft colour of a category, or the first letter of a name. A picture is shown as it is; the shape is round or square (one list never mixes them), the size small, row or head.", typeof(Avatar), typeof(AvatarSize))]
     private static IComponent AvatarExample()
     {
@@ -485,6 +522,24 @@ internal static partial class CatalogueExamples
             new Meter(1, 1000) { LabelKey = "catalog.p7a.meter.storage", Cat = 4 },
             new Spark([12, 40, 33, 90, 120, 80, 340, 210]) { Label = "Requests of the last 24 hours: 12 to 340" },
             new Spark([5, 4, 6, 2, 1]) { Tone = "danger", Min = null }).Class("stack");
+        // end
+    }
+
+    [Example("Building blocks", "Learning card", "A card to learn from (lifted from Kata): the front, a dashed cut and the back once the page says it is revealed (without script a link to the same page with a flag, RevealHref), then the rating form: a button per rating with the time until the card comes back, Good as the main button with the focus, posting rating=again|hard|good|easy and the page's hidden fields. A page chooses its ratings (Hard, Good and Easy, or all four); four stand in a row, two by two on a phone. The scheduler is Fsrs and the words of a span are IntervalText.", typeof(LearnCard), typeof(RateButtons), typeof(RateChoice), typeof(IntervalText))]
+    private static IComponent LearnCardExample()
+    {
+        // show
+        return new LearnCard(new T("catalog.learn.front"))
+        {
+            Back = new T("catalog.learn.back"),
+            Revealed = true,
+            RevealHref = "/learn?show=1",
+            Rate = new RateButtons("/learn",
+                new RateChoice(Base.Core.Rating.Again, TimeSpan.FromMinutes(1)),
+                new RateChoice(Base.Core.Rating.Hard, TimeSpan.FromDays(2)),
+                new RateChoice(Base.Core.Rating.Good, TimeSpan.FromDays(5)),
+                new RateChoice(Base.Core.Rating.Easy, TimeSpan.FromDays(12))) { Fields = [("card", "42")] },
+        };
         // end
     }
 }

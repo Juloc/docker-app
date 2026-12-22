@@ -81,6 +81,74 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    /// <summary>Writes what a function makes of the language of the page: an example whose sample values depend on it.</summary>
+    private sealed class ByLanguage(Func<string, IComponent> make) : IComponent
+    {
+        public void Write(ref Html h) => make(h.Texts.Language).Write(ref h);
+    }
+
+    [Example("Parts with script", "Line editor", "The lines of a receipt or an invoice inside the page's own form: a row of fields per line (a wide name, a choice, a number, an amount), spare rows to type into, a tick \"remove\" and a sum under the amount column. One spare row is in view; without script the next save brings the next one. With script the next spare appears at \"+ line\", the tick becomes an x, a row moves up and down (its position field is renewed) and the sum follows the amounts. The page reads it with LineEditor.Read (blank and removed rows skipped, the order the person left, a cap); a wrong field shows its error at the field. On a phone the name has the first line, the other fields and the x the second.", typeof(LineEditor), typeof(LineColumn), typeof(LineEntry))]
+    private static IComponent LineEditorExample()
+    {
+        // show
+        // the page reads the post with LineEditor.Read(form, "l", columns, 300): rows in the order the person left, blank and removed rows skipped, every value as typed
+        LineColumn[] columns =
+        [
+            new("name", "catalog.lines.name", MaxLength: 120, Wide: true),
+            new("kind", "catalog.lines.kind", LineKind.Choice, Options: [new("item", "catalog.lines.item"), new("discount", "catalog.lines.discount"), new("deposit", "catalog.lines.deposit")]),
+            new("qty", "catalog.lines.qty", LineKind.Number, 12, Start: "1"),
+            new("amount", "catalog.lines.amount", LineKind.Money, 16),
+        ];
+        // the amounts and the sum are written the way the page language writes them (the sum keeps the mark of its first text)
+        return new ByLanguage(language =>
+        {
+            var de = language == "de";
+            string[][] rows =
+            [
+                ["Whole milk 1 l", "item", "1", de ? "1,09" : "1.09"],
+                ["Wholemeal bread", "item", "2", de ? "3,98" : "3.98"],
+                ["Bottle deposit", "deposit", "1", de ? "0,25" : "0.25"],
+                ["Coupon", "discount", "1", de ? "-0,50" : "-0.50"],
+            ];
+            return new Form(Here,
+                new LineEditor("l", "catalog.lines.label", FormState.Empty, columns, rows, max: 300) { SumColumn = "amount", SumText = de ? "4,82" : "4.82", SumSuffix = "EUR" },
+                new Button("common.save", ButtonKind.Primary)) { Layout = "" };
+        });
+        // end
+    }
+
+    [Example("Building blocks", "Single choice list", "Rows to choose ONE from, in a form (the pick dialog of a booking or a person): the same CheckList with Single = true, so the rows are radio buttons of one name and the post carries the one value (CheckList.ReadOne drops a forged one). A row may be a rich row with a lead, a second line and an end value. Works without script, with the arrow keys and a screen reader.", typeof(CheckList), typeof(CheckRow))]
+    private static IComponent SingleChoiceExample()
+    {
+        // show
+        return new Form(Here,
+            new CheckList("booking", "catalog.pick.label", FormState.Empty,
+            [
+                new("b1", null, true, "HARDWARE STORE NORTH", Sub: "Checking account · Fri 18 Dec", End: "-86,30 EUR", Icon: Ic.Link),
+                new("b2", null, false, "Hardware Store Branch 12", Sub: "Credit card · Mon 21 Dec", End: "-86,30 EUR", Icon: Ic.Link),
+                new("b3", null, false, "Garden centre", Sub: "Checking account · Sat 19 Dec", End: "-86,30 EUR", Icon: Ic.Link),
+            ]) { Single = true },
+            new Button("catalog.pick.link", ButtonKind.Primary)) { Layout = "" };
+        // end
+    }
+
+    [Example("Building blocks", "Suggestion card", "The other app proposes a match for what the page shows (a booking for a receipt): a question, the best candidate as a highlighted row (lead, title, second line, an amount and a tag \"Good match\"), the main button (a post with the session's token and the app's hidden values), \"Find another\" (a link to the app's pick dialog) and a quiet extra step, then more candidates with a small \"This one\" button. Without a candidate it says so and offers the search; with the other app not connected it is one muted sentence and nothing to press.", typeof(SuggestionCard), typeof(Candidate), typeof(SuggestExtra))]
+    private static IComponent SuggestionCardExample()
+    {
+        // show
+        (string, string)[] hidden = [("receipt", "r-42")];
+        return new El(Tag.Div,
+            new Card("catalog.suggest.title", new SuggestionCard("catalog.suggest.question", Here)
+            {
+                Best = new Candidate("b1", "HARDWARE STORE NORTH", "Checking account · Fri 18 Dec · 1 day later", "-86,30 EUR", Ic.Link, SuggestFit.Good, MoneyTone.Out),
+                Others = [new Candidate("b2", "Hardware Store Branch 12", "Credit card · Mon 21 Dec · 4 days later", "-86,30 EUR", Ic.Link, SuggestFit.Maybe, MoneyTone.Out)],
+                Fields = hidden, SearchHref = Here, Extra = new SuggestExtra(Here, "catalog.suggest.cash", hidden),
+            }),
+            new Card("catalog.suggest.title_none", new SuggestionCard("catalog.suggest.question", Here) { SearchHref = Here, Fields = hidden }),
+            new Card("catalog.suggest.title_off", new SuggestionCard("catalog.suggest.question", Here) { Connected = false })).Class("stack");
+        // end
+    }
+
     [Example("Dialogs", "Filter sheet", "The filters of a list in a bottom sheet that a link opens by the address (the filter button of the Toolbar leads to #id). Groups of choices drawn as chips and number ranges (two number fields, or one bound), one choice (radio, with an All choice) or several (check boxes); Apply sends a GET form, so the choice lands in the address and a reload shows the same list; Reset leads to the list without filters; the foot says how many entries are shown. On a phone the sheet rises from the bottom edge, on a wide window it stands centred. It works without script.", typeof(FilterSheet), typeof(FilterGroup), typeof(FilterOption))]
     private static IComponent FilterSheetExample()
     {

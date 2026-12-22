@@ -62,12 +62,13 @@ public sealed class Tag
     public static readonly Tag Script = E("script"), BDeferred = E("b-deferred"), Noscript = E("noscript"), BDropdown = E("b-dropdown"), BDate = E("b-date"), BTable = E("b-table"), BColor = E("b-color"), BRange = E("b-range");
 
     // step 7a: the browser's own disclosure (a folding card, a menu, a split button) and the one custom element that closes it on a press outside
-    public static readonly Tag Mark = E("mark"), Details = E("details"), Summary = E("summary"), BMenu = E("b-menu");
+    public static readonly Tag Mark = E("mark"), Details = E("details"), Summary = E("summary"), BMenu = E("b-menu"), BHeadLines = E("b-headlines");
     // step 7b: the elements of the chart, the feed, the day list, the picker, the side panel and the file drop (the custom elements wrap working markup, CODE-06)
-    public static readonly Tag Figure = E("figure"), Figcaption = E("figcaption"), BChart = E("b-chart"), BFeed = E("b-feed"), BDays = E("b-days"), BPicker = E("b-picker"), BPanel = E("b-panel"), BDrop = E("b-drop"), BRegion = E("b-region"), BLog = E("b-log"), BTerminal = E("b-terminal");
+    public static readonly Tag Video = E("video"), Audio = E("audio");     // the browser's own players (MediaPlayer); the controls are the browser's, no script
+    public static readonly Tag Figure = E("figure"), Figcaption = E("figcaption"), BChart = E("b-chart"), BFeed = E("b-feed"), BDays = E("b-days"), BPicker = E("b-picker"), BPanel = E("b-panel"), BDrop = E("b-drop"), BRegion = E("b-region"), BLog = E("b-log"), BTerminal = E("b-terminal"), BDoc = E("b-doc");
 
     // step 7d: the element of a time (a moment the page names, with its machine-readable form)
-    public static readonly Tag Time = E("time"), BCopy = E("b-copy"), BMarked = E("b-marked"), BZone = E("b-zone"), BZonePick = E("b-zonepick"), BPasskey = E("b-passkey"), BPush = E("b-push"), BPillSel = E("b-pillsel"), BChanged = E("b-changed"), BSwipe = E("b-swipe"), BPager = E("b-pager"), BSortable = E("b-sortable"), BFilter = E("b-filter"), BSpeak = E("b-speak"), BAutoStart = E("b-autostart"), BSwap = E("b-swap"), BSheet = E("b-sheet"), BJob = E("b-job"), BWake = E("b-wake"), BHubWindow = E("b-hubwindow"), BHubDone = E("b-hubdone"), BHubFrame = E("b-hubframe"), BRowScroll = E("b-rowscroll"), BViewSize = E("b-viewsize"), BBack = E("b-back"), BHero = E("b-hero");
+    public static readonly Tag Time = E("time"), BCopy = E("b-copy"), BMarked = E("b-marked"), BZone = E("b-zone"), BZonePick = E("b-zonepick"), BPasskey = E("b-passkey"), BPush = E("b-push"), BPillSel = E("b-pillsel"), BChanged = E("b-changed"), BSwipe = E("b-swipe"), BPager = E("b-pager"), BSortable = E("b-sortable"), BLines = E("b-lines"), BFilter = E("b-filter"), BSpeak = E("b-speak"), BAutoStart = E("b-autostart"), BSwap = E("b-swap"), BSheet = E("b-sheet"), BJob = E("b-job"), BWake = E("b-wake"), BHubWindow = E("b-hubwindow"), BHubDone = E("b-hubdone"), BHubFrame = E("b-hubframe"), BRowScroll = E("b-rowscroll"), BViewSize = E("b-viewsize"), BBack = E("b-back"), BHero = E("b-hero");
 
     // decision 389 part 5: the element that opens the Menu of an app, a dock item, a window or the desktop at the pointer (the Menu inside it works without script)
     public static readonly Tag BContext = E("b-context");

@@ -13,15 +13,16 @@ namespace Base.Web;
 /// else is optional. A service whose input is one value (<c>Guid</c>, <c>string</c>, a number, a list) takes that value as ONE named field: <c>id</c> for a <see cref="Guid"/>, <c>values</c> for a list, <c>value</c> for the rest. A service that takes
 /// <see cref="None"/> takes no field. An enum is an integer unless its type or member says <see cref="JsonStringEnumConverter"/>, because that is how the JSON door reads it.
 /// </summary>
-internal sealed record ToolShape(JsonObject Schema, string? Single, IReadOnlyList<string> Required, IReadOnlyList<string> Fields)
+internal sealed record ToolShape(JsonObject Schema, string? Single, IReadOnlyList<string> Required, IReadOnlyList<string> Fields, string? FileField = null, PropertyInfo? FileProperty = null)
 {
     private const int MaxDepth = 6;
 
     /// <summary>The name of the one field of a service whose input is a single value.</summary>
     public static string SingleName(Type t) => t == typeof(Guid) || t == typeof(Guid?) ? "id" : IsList(t) ? "values" : "value";
 
-    public static ToolShape Of(Type input)
+    public static ToolShape Of(Type input, int maxFileBytes = ToolDoorOptions.DefaultMaxFileBytes)
     {
+        if (input == typeof(ToolFile)) throw new InvalidOperationException("A ToolFile is a property of the input of a tool, not its input.");
         if (input == typeof(None)) return new(Object([], []), null, [], []);
         if (IsScalar(input) || IsList(input))
         {
@@ -32,13 +33,33 @@ internal sealed record ToolShape(JsonObject Schema, string? Single, IReadOnlyLis
         var props = Properties(input);
         var schemaProps = new List<(string, JsonNode)>();
         var required = new List<string>();
+        Prop? file = null;
         foreach (var p in props)
         {
-            schemaProps.Add((p.Name, For(p.Type, 1, [input], p.Property)));
+            if (Unwrap(p.Type) == typeof(ToolFile))
+            {
+                if (file is not null) throw new InvalidOperationException($"{input.Name} has more than one ToolFile ('{file.Name}' and '{p.Name}'): a tool takes at most one file.");
+                if (p.Property?.SetMethod is null) throw new InvalidOperationException($"The ToolFile '{p.Name}' of {input.Name} must be a property that can be set (a record's parameter), so the door can put in the cleaned name.");
+                file = p;
+                schemaProps.Add((p.Name, FileSchema(maxFileBytes)));
+            }
+            else schemaProps.Add((p.Name, For(p.Type, 1, [input], p.Property)));
             if (p.Required) required.Add(p.Name);
         }
-        return new(Object(schemaProps, required), null, required, [.. props.Select(p => p.Name)]);
+        return new(Object(schemaProps, required), null, required, [.. props.Select(p => p.Name)], file?.Name, file?.Property);
     }
+
+    /// <summary>The schema of a <see cref="ToolFile"/>: a name and the bytes in base 64.</summary>
+    private static JsonObject FileSchema(int maxFileBytes) => new()
+    {
+        ["type"] = "object",
+        ["properties"] = new JsonObject
+        {
+            ["name"] = new JsonObject { ["type"] = "string" },
+            ["data"] = new JsonObject { ["type"] = "string", ["contentEncoding"] = "base64", ["description"] = $"the file's bytes in base64, at most {(maxFileBytes / 1048576.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} MB" },
+        },
+        ["required"] = new JsonArray("name", "data"),
+    };
 
     private static JsonObject Object(IEnumerable<(string Name, JsonNode Schema)> props, IEnumerable<string> required)
     {
@@ -102,6 +123,7 @@ internal sealed record ToolShape(JsonObject Schema, string? Single, IReadOnlyLis
     private static JsonNode For(Type declared, int depth, List<Type> path, PropertyInfo? member)
     {
         var t = Unwrap(declared);
+        if (t == typeof(ToolFile)) throw new InvalidOperationException("A ToolFile must be a property of the input of the tool itself (at most one), not inside a list or another record.");
         if (t == typeof(string)) return new JsonObject { ["type"] = "string" };
         if (t == typeof(bool)) return new JsonObject { ["type"] = "boolean" };
         if (t == typeof(Guid)) return new JsonObject { ["type"] = "string", ["format"] = "uuid" };

@@ -22,6 +22,7 @@ Components/LiveRegion/LiveRegion.css
 Components/Menu/Menu.css
 Components/Meter/Meter.css
 Components/Media/Media.css
+Components/Learn/Learn.css
 Components/PeriodStepper/PeriodStepper.css
 Components/Ring/Ring.css
 Components/SidePanel/SidePanel.css
@@ -35,6 +36,9 @@ Components/Catalogue/Catalogue.css
 Styles/legacy-late-2.css
 Components/DeskFrame/DeskFrame.css
 Components/MonthGrid/MonthGrid.css
+Components/TimeGrid/TimeGrid.css
+Components/YearMonths/YearMonths.css
+Components/Agenda/Agenda.css
 Components/Files/Files.css
 Styles/legacy-late-3.css
 Components/MonthSquares/MonthSquares.css
@@ -52,6 +56,7 @@ Components/Money/Money.css
 Components/Money/DayEndAmount.css
 Components/Tabs/Tabs.css
 Components/Gallery/Gallery.css
+Components/DocView/DocView.css
 Components/KitParts/StateChip.css
 Components/KitParts/CheckChips.css
 Components/Notice/Notice.css
@@ -81,3 +86,11 @@ Components/MainSide/MainSide.css
 Components/Flag/Flag.css
 Components/LanguageFlags/LanguageFlags.css
 Components/InlineChange/InlineChange.css
+Components/LockedFrame/LockedFrame.css
+Components/LineEditor/LineEditor.css
+Components/SuggestionCard/SuggestionCard.css
+Components/CheckList/CheckList.css
+Components/MediaPlayer/MediaPlayer.css
+Components/FileLines/FileLines.css
+Components/EmbeddedPage/EmbeddedPage.css
+Components/CalendarBar/CalendarBar.css

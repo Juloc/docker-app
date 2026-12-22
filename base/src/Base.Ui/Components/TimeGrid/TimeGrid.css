@@ -1,0 +1,78 @@
+/* Time grids (TimeGrid, DayRail, WeekGrid): a calendar like Google's in the base 3D look (owner, 22 Dec 2026; mockup plan-kalender). One row for each quarter of an hour (12 px); a place and a size are classes
+   (tg-r-N, tg-s-N, tg-c-N, tg-rows-N in legacy-late-2.css); the columns follow the days (tg-cols-N). A block is a coloured plate in its category colour with 3D edges from its own colour, dark text, no bar at the left. */
+.calgrid { --gut: 44px; --cols: 7; min-width: 0; }
+.calgrid.tg-cols-1 { --cols: 1; } .calgrid.tg-cols-2 { --cols: 2; } .calgrid.tg-cols-3 { --cols: 3; } .calgrid.tg-cols-4 { --cols: 4; }
+.calgrid.tg-cols-5 { --cols: 5; } .calgrid.tg-cols-6 { --cols: 6; } .calgrid.tg-cols-7 { --cols: 7; }
+.tg { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 6px; grid-auto-rows: 12px; position: relative; }
+.calgrid :is(.gh, .ad, .tg) { display: grid; grid-template-columns: var(--gut) repeat(var(--cols), minmax(0, 1fr)); column-gap: 4px; }
+/* the head of the days: the weekday in small capitals over a round date, today filled in the accent */
+.calgrid .gh { margin-bottom: 6px; }
+.gd { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; border-radius: var(--r-m); color: var(--text-2); text-decoration: none; }
+a.gd:hover { background: var(--surface-2); }
+a.gd:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.gd-w { font: 600 11px/1.2 var(--font); text-transform: uppercase; letter-spacing: 0.04em; }
+.gd-n { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--text); font: 500 22px/1 var(--font-head); font-variant-numeric: tabular-nums; }
+.gd.today .gd-w { color: var(--accent); }
+.gd.today .gd-n { --own: var(--accent); background: var(--accent); color: var(--on-accent); box-shadow: var(--raised-small); }
+.calgrid.tg-cols-1 .gh { grid-template-columns: var(--gut) auto; justify-content: start; }
+/* the all-day row: small plates and task chips between the head and the hours; the label stands in the gutter */
+.calgrid .ad { align-items: start; padding: 6px 0 8px; margin-bottom: 4px; border-bottom: 1px solid var(--hair-2); }
+.ad-label { align-self: center; color: var(--text-3); font: 500 10px/1.1 var(--font); text-align: right; padding-right: 6px; hyphens: manual; }
+.ad-cell { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
+.calgrid.tg-cols-1 .ad-cell { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+.ad-chip { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 24px; padding: 2px 8px; border-radius: 8px; color: var(--text); font: 500 12px/1.25 var(--font); text-decoration: none; }
+.ad-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; }
+.ad-task { background: var(--surface); box-shadow: var(--raised-small); }
+.ad-task.is-done .ad-t { color: var(--text-2); text-decoration: line-through; }
+a.ad-t:hover { text-decoration: underline; }
+.ad-form { display: contents; }
+.ad-tick { position: relative; flex: none; display: grid; place-items: center; width: 14px; height: 14px; padding: 0; border: 0; border-radius: 50%; background: var(--set-in-fill-deep, var(--surface-2)); box-shadow: var(--set-in); color: var(--on-accent); cursor: pointer; }
+.ad-tick::after { content: ""; position: absolute; inset: -8px; }
+.ad-tick .icon { width: 10px; height: 10px; }
+.ad-task.is-done .ad-tick { --own: var(--accent); background: var(--accent); box-shadow: var(--raised-small); }
+.ad-tick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ad-chip[class*="cat-"] { --own: var(--cat); background: var(--cat); color: var(--on-cat); box-shadow: var(--raised-small); }
+a.ad-chip[class*="cat-"]:hover { background: color-mix(in oklab, var(--cat) 86%, black); }
+/* hours, lines and tracks: a line at each full hour (every 4 rows), today's track a faint tint of the accent */
+.calgrid .tg-hour { align-self: start; margin-top: -7px; padding-right: 6px; color: var(--text-3); font: 500 10.5px/1 var(--font); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.calgrid .tg-hour.tg-r-1 { visibility: hidden; }
+.tg-track { border-radius: 0; box-shadow: none; background: repeating-linear-gradient(to bottom, var(--hair-2) 0 1px, transparent 1px 48px); }
+.tg-track.today { background: repeating-linear-gradient(to bottom, var(--hair-2) 0 1px, transparent 1px 48px), color-mix(in oklab, var(--accent) 5%, transparent); }
+/* blocks */
+.tg-block { --own: var(--cat); background: var(--cat); color: var(--on-cat); box-shadow: var(--raised-small); z-index: 1; display: flex; flex-direction: column; justify-content: flex-start; gap: 1px; min-width: 0; margin: 1px 2px 2px; padding: var(--s1) 8px; overflow: hidden; border-radius: 9px; font-size: 12px; line-height: 1.25; text-decoration: none; }
+.tg-block > b { display: flex; align-items: center; gap: 4px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-block > span { color: color-mix(in oklab, currentColor 72%, transparent); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+a.tg-block:hover { background: color-mix(in oklab, var(--cat) 86%, black); }
+a.tg-block:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.bm { flex: none; width: 12px; height: 12px; }
+.tg-block.is-done, .tg-block.is-skipped { color: var(--text); background: color-mix(in oklab, var(--cat) 38%, var(--surface)); box-shadow: var(--raised-small); }
+a.tg-block.is-done:hover, a.tg-block.is-skipped:hover { background: color-mix(in oklab, var(--cat) 48%, var(--surface)); }
+.tg-block.is-skipped > b { text-decoration: line-through; }
+.tg-block.is-busy { background: repeating-linear-gradient(135deg, var(--surface-2) 0 6px, var(--surface) 6px 12px); color: var(--text-2); box-shadow: var(--hairline-2); }
+/* a block of 15 or 30 minutes is one or two rows high (12 or 24 px): one line. One row shows its title alone (a smaller size). It is at least 17 px high and so covers the first pixels of the next quarter; its title stands at
+   the top and ends where a block of the next quarter begins, which is drawn over it (same layer), so two quarters one after another both stay readable (decision 893); two rows show the title and, after it on the same line, the time: when the time does not fit it wraps to a
+   second line that lies below the box and is cut (row-gap), so the time is hidden and never shrinks to a lone "…" */
+.tg-block.tg-s-1 { flex-direction: row; align-items: flex-start; column-gap: var(--s2); min-height: 17px; padding-top: 0; padding-bottom: 0; font-size: 10px; line-height: 12px; }
+.tg-block.tg-s-1 > span { display: none; }
+.tg-block.tg-s-2 { flex-direction: row; align-items: center; column-gap: var(--s2); padding-bottom: 0; flex-wrap: wrap; align-content: flex-start; row-gap: 24px; padding-top: 4px; }
+.tg-block.tg-s-1 > b, .tg-block.tg-s-2 > b { flex: 0 1 auto; min-width: 2ch; max-width: 100%; }
+.tg-block.tg-s-2 > span { flex: none; }
+/* the week and three days show the titles too (Google does), small and cut; the time stays out of the narrow columns */
+.calgrid.tg-cols-7 .tg-block, .calgrid.tg-cols-3 .tg-block, .calgrid.tg-cols-4 .tg-block, .calgrid.tg-cols-5 .tg-block, .calgrid.tg-cols-6 .tg-block { padding-inline: var(--s1); }
+.calgrid.tg-cols-7 .tg-block > b, .calgrid.tg-cols-6 .tg-block > b { font-size: 11px; }
+.calgrid.tg-cols-7 .tg-block > span, .calgrid.tg-cols-6 .tg-block > span, .calgrid.tg-cols-7 .tg-block .bm, .calgrid.tg-cols-6 .tg-block .bm { display: none; }
+.tg-now { z-index: 2; position: relative; align-self: start; height: 2px; margin-top: 5px; border-radius: 1px; background: var(--danger); pointer-events: none; }
+.tg-now::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+@media (max-width: 899px) {
+  .calgrid { --gut: 34px; }
+  .calgrid .tg-hour { padding-right: 4px; font-size: 10px; }
+  .gd-n { width: 34px; height: 34px; font-size: 18px; }
+  .calgrid.tg-cols-7 .gd-n { width: 28px; height: 28px; font-size: 14px; }
+  .calgrid.tg-cols-7 .ad-chip { padding: 1px var(--s1); font-size: 9.5px; min-height: 18px; border-radius: 5px; }
+  .calgrid.tg-cols-7 .tg-block { margin: 1px 0; padding-inline: 2px; border-radius: 5px; }
+  .calgrid.tg-cols-7 .tg-block > b { font-size: 9.5px; }
+  .calgrid.tg-cols-3 .tg-block > span { display: none; }
+  .calgrid.tg-cols-3 .tg-block > b { font-size: 11.5px; }
+  .calgrid .ad-label { font-size: 9px; padding-right: var(--s1); }
+  .calgrid.tg-cols-3 .ad-chip { font-size: 11px; padding: 2px var(--s1); }
+}

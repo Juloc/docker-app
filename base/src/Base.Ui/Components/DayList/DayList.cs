@@ -50,6 +50,9 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
     /// <summary>The second line of a row.</summary>
     public Cell<TRow>? Sub { get; init; }
 
+    /// <summary>The second line may wrap instead of ending in dots: for a line that is a sentence (why something was refused), which a cut would make unreadable on a phone. Off (the default): one line. A dense row on a wide screen stays one line.</summary>
+    public bool SubWraps { get; init; }
+
     /// <summary>What stands at the right of a row (an amount).</summary>
     public Cell<TRow>? Amount { get; init; }
 
@@ -244,7 +247,7 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
         h.Open(Tag.Span); h.Class("day-title"u8); if (idLength > 0) h.Set(Attr.Id, idBuffer[..idLength]); title(ref h, row); h.Close(Tag.Span);
         if (Sub is not null || (Dense && SubHiddenInColumns is not null))
         {
-            h.Open(Tag.Span); h.Class("day-sub"u8); Sub?.Invoke(ref h, row);
+            h.Open(Tag.Span); h.Class("day-sub"u8); if (SubWraps) h.Class("wraps"u8); Sub?.Invoke(ref h, row);
             if (Dense && SubHiddenInColumns is { } hidden) { h.Open(Tag.Span); h.Class("day-sub-low"u8); hidden(ref h, row); h.Close(Tag.Span); }
             h.Close(Tag.Span);
         }

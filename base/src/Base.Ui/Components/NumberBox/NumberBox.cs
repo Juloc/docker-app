@@ -45,13 +45,30 @@ public sealed class NumberBox : IComponent
     /// <summary>The box is the chosen one of a set (a filter by state): a <c>selected</c> class, and <c>aria-current="true"</c> when the box is a link, so it is not the colour alone.</summary>
     public bool Selected { get; init; }
 
+    /// <summary>Draws the constructor's icon as the icon tile (<see cref="Lead"/>, 44 px) at the left over two rows, with the number and the name right of it, the second line under them and the <see cref="Badge"/> at the end of that line: one flat block. Default false: the icon is not drawn, as before.</summary>
+    public bool ShowIcon { get; init; }
+
+    /// <summary>The values of a mini graph under the second line, the full width of the box (the <see cref="Ui.Spark"/> part); null or empty: none is written.</summary>
+    public IReadOnlyList<double>? Spark { get; init; }
+
+    /// <summary>What the graph shows, for a screen reader ("Speed of the last hour: 1 to 9 MB/s"); null: the graph is decoration.</summary>
+    public string? SparkLabel { get; init; }
+
     public void Write(ref Html h)
     {
         var tag = _href is null ? Tag.Div : Tag.A;
         h.Open(tag);
+        if (ShowIcon) h.Class("has-icon"u8);
         if (Selected) h.Class("selected"u8);
         if (_href is not null) { h.Set(Attr.Href, _href); if (Selected) h.Set(Attr.AriaCurrent, "true"); }
-        if (Badge is { } badge) { h.Open(Tag.Span); h.Class("number-tag"u8); badge.Write(ref h); h.Close(Tag.Span); }
+        if (ShowIcon)
+        {
+            h.Open(Tag.Div); h.Class("number-top"u8);
+            new Lead(_icon).Write(ref h);
+            if (Badge is { } top) { h.Open(Tag.Span); h.Class("number-tag"u8); top.Write(ref h); h.Close(Tag.Span); }
+            h.Close(Tag.Div);
+        }
+        else if (Badge is { } badge) { h.Open(Tag.Span); h.Class("number-tag"u8); badge.Write(ref h); h.Close(Tag.Span); }
         h.Open(Tag.B);
         if (_text is not null) h.Text(_text); else h.Number(_value);
         if (Change is { } c)
@@ -64,8 +81,9 @@ public sealed class NumberBox : IComponent
             h.Close(Tag.Span);
         }
         h.Close(Tag.B);
-        h.Open(Tag.Span); if (LabelText is not null) h.Text(LabelText); else h.T(_labelKey); h.Close(Tag.Span);
+        h.Open(Tag.Span); if (ShowIcon) h.Class("number-name"u8); if (LabelText is not null) h.Text(LabelText); else h.T(_labelKey); h.Close(Tag.Span);
         if (Sub is not null) { h.Open(Tag.Span); h.Class("number-sub"u8); h.Text(Sub); h.Close(Tag.Span); }
+        if (Spark is { Count: > 0 } values) { h.Open(Tag.Div); h.Class("number-spark"u8); new Base.Ui.Spark(values) { Label = SparkLabel }.Write(ref h); h.Close(Tag.Div); }
         h.Close(tag);
     }
 }
@@ -79,10 +97,13 @@ public sealed class NumberStrip(string labelKey, params NumberBox[] boxes) : ICo
     /// <summary>Tiles in an auto-fit grid of equal height, for any number of boxes from one (a state overview); false (the default): one to four boxes in the old layouts.</summary>
     public bool Many { get; init; }
 
+    /// <summary>With <see cref="Many"/>: each box is the white raised card material, at least 14 rem wide (one column below 560 px); a chosen box takes the look of the active tab key. Default false: the tiles are as before; without Many it is ignored.</summary>
+    public bool Raised { get; init; }
+
     public void Write(ref Html h)
     {
         if (boxes.Length == 0 || (boxes.Length > 4 && !Many)) throw new ArgumentException("A strip holds one to four boxes (more with Many).", nameof(boxes));
-        h.Open(Tag.Div); h.Class("trio"u8); if (Many) h.Class("many"u8); else if (boxes.Length != 3) h.Class(boxes.Length switch { 1 => "n1"u8, 2 => "n2"u8, _ => "n4"u8 }); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Open(Tag.Div); h.Class("trio"u8); if (Many) { h.Class("many"u8); if (Raised) h.Class("raised"u8); } else if (boxes.Length != 3) h.Class(boxes.Length switch { 1 => "n1"u8, 2 => "n2"u8, _ => "n4"u8 }); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var box in boxes) box.Write(ref h);
         h.Close(Tag.Div);
     }

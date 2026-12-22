@@ -601,7 +601,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             // the settings beside their areas (ShellInfo.SettingsBeside): the section writes the one way back (UI-13), so a page's own way back into the settings is not drawn in the head as well
             var beside = shell.SettingsBeside && ShellFrame.InSettings(shell, path) && !body.Children.Any(c => c is SettingsLayout);
             var back = beside && body.BackHref is { } own && ShellFrame.InSettings(shell, own) ? null : body.BackHref;
-            ShellFrame.Begin(ref b, shell, scope, caller, path, back, body.NoBarTitle ? null : body.TitleKey, body.NoBarTitle ? null : body.TitleText, body.Badges, body.TopSlot, headItems, inDesk: inDesk, place: body.NamedPlace, bars: bars, toolbar: toolbar);
+            ShellFrame.Begin(ref b, shell, scope, caller, path, back, body.NoBarTitle ? null : body.TitleKey, body.NoBarTitle ? null : body.TitleText, body.Badges, body.TopSlot, headItems, inDesk: inDesk, place: body.NamedPlace, bars: bars, toolbar: toolbar, headSlot: body.HeadSlotWanted);
             if (ctx.Request.Query.ContainsKey(DeskPlaces.NoDesk)) b.Use("kit.js");     // kit.js takes ?nodesk=1 out of the address (decision 509); a plain page loads it only then (JulOS)
             Hint.Of(hint).Write(ref b);
             banner?.Write(ref b);      // "N of M done" for an administrator (decision 792)

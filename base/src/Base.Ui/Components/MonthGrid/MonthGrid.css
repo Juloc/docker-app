@@ -1,6 +1,6 @@
 
 
-/* ---------- the month grid (decision 413, MonthGrid): weeks in rows, a soft tile for each day, no lines. A cell is a link when the day has entries (or can get one); the chips show on a wide screen, the count on a phone ---------- */
+/* ---------- the month grid (decision 413, MonthGrid): weeks in rows, a soft tile for each day, no lines. A cell is a link when the day has entries (or can get one); the chips show on a wide screen, the count on a phone; chips with a category colour stay on a phone too ---------- */
 .mgrid { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 4px; }
 .mgrid th { padding: 2px 4px 4px; color: var(--text-2); font: 600 var(--text-label)/1.3 var(--font); letter-spacing: 0.08em; text-transform: uppercase; text-align: left; }
 .mg-cell { padding: 0; vertical-align: top; }
@@ -24,6 +24,9 @@ a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
   .mg-split { grid-template-columns: minmax(0, 5fr) minmax(320px, 3fr); }
   .mg-split > .mg-sticky { position: sticky; top: var(--s4); }
 }
+/* a chip with a category colour (MonthChip.Cat): a small plate like the blocks of the time grids, 3D edges from its own colour, dark text; a past one is pale */
+.mg-chip[class*="cat-"] { --own: var(--cat); background: var(--cat); color: var(--on-cat); border-radius: 6px; font-weight: 600; box-shadow: var(--raised-small); }
+.mg-chip[class*="cat-"].past { color: var(--text); background: color-mix(in oklab, var(--cat) 35%, var(--surface)); box-shadow: none; }
 /* a phone: seven narrow columns cannot hold a title, so a day is its number and a dot with the count of its entries; the list under the grid has the words */
 @media (max-width: 599px) {
   .mgrid { border-spacing: 2px; }
@@ -32,6 +35,19 @@ a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
   .mg-chips { display: none; }
   .mg-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-full); background: var(--accent-soft); color: var(--on-accent-soft); font: 700 var(--text-label)/1 var(--font); font-variant-numeric: tabular-nums; }
   .mg-cell.today .mg-num { margin: 0; align-self: auto; }
+}
+/* a phone, a grid whose chips have a category colour (.cats, a calendar): the chips stay, tiny (the first MaxChips and "+n"), because Google's month shows them too; a day whose chips the page did not give shows the count. Every other grid keeps the count above */
+@media (max-width: 899px) {
+  .mgrid.cats { border-spacing: 2px; }
+  .mgrid.cats th { padding-inline: 2px; text-align: center; letter-spacing: 0; }
+  .mgrid.cats .mg-day { min-height: 74px; align-items: stretch; gap: 2px; padding: 3px 2px; border-radius: var(--r-s); }
+  .mgrid.cats .mg-num { align-self: center; }
+  .mgrid.cats .mg-chips { display: flex; gap: 2px; }
+  .mgrid.cats .mg-chip { padding: 1px 2px; font-size: 9px; border-radius: 4px; text-overflow: clip; }
+  .mgrid.cats .mg-more { padding: 0; font-size: 9px; text-align: center; }
+  .mgrid.cats .mg-count:not(.solo) { display: none; }
+  .mgrid.cats .mg-count.solo { display: inline-grid; place-items: center; align-self: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-full); background: var(--accent-soft); color: var(--on-accent-soft); font: 700 var(--text-label)/1 var(--font); font-variant-numeric: tabular-nums; }
+  .mgrid.cats .mg-cell.today .mg-num { margin: 0; align-self: center; }
 }
 
 /* the month grid as a PICKER (DatePicker.js builds it on the page with these classes): small round keys, no chips; today is a soft tile, the chosen day the accent key */

@@ -51,9 +51,18 @@ public readonly record struct ServiceInfo
     /// </summary>
     public Danger Danger
     {
-        get => _danger ?? (StepUp is not null ? Danger.Critical : Op == Op.Read ? Danger.None : Danger.Routine);
+        get => _danger ?? (StepUp is not null ? Danger.Critical : IsRead ? Danger.None : Danger.Routine);
         init => _danger = value;
     }
+
+    /// <summary>
+    /// An <see cref="Op.Execute"/> service that runs outside a transaction (it calls another server, for example) and changes nothing; the tool door treats it as a read (no approval, listed for a token that only reads, <c>readOnlyHint</c>).
+    /// Its <see cref="Danger"/> is <see cref="Danger.None"/>. Checked at start: only with <see cref="Op.Execute"/>, no other danger, no step-up, and no <see cref="Undo"/>, <see cref="Preview"/>, <see cref="Restore"/> or <see cref="NoUndo"/>.
+    /// </summary>
+    public bool ReadsOnly { get; init; }
+
+    /// <summary>Whether the service changes nothing: an <see cref="Op.Read"/> service, or an <see cref="Op.Execute"/> one marked <see cref="ReadsOnly"/>. The tool door asks this, never <c>Op == Op.Read</c>.</summary>
+    public bool IsRead => Op == Op.Read || ReadsOnly;
 
     /// <summary>The danger as the service wrote it, null when it says nothing (<see cref="Danger"/> then follows from the rest). Only the start's check reads it.</summary>
     internal Danger? Declared => _danger;

@@ -1,0 +1,10 @@
+/* CheckList: the rows of a single choice (radio buttons that share a name) and rich rows with a lead, a second line and an end value, as in a pick dialog. A plain list of check boxes needs none of this. */
+.check.single input::before { border-radius: 50%; }
+.check.single input:not(:checked)::before { border: 1.5px solid color-mix(in srgb, var(--text-3) 75%, transparent); }
+.check.single input::after { width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--on-accent-mark); transform: translate(-50%, -50%); }
+.check.pick { align-items: center; gap: var(--s2); padding: var(--s1) var(--s2); border-radius: var(--r-row); }
+.check.pick:has(input:checked) { background: var(--accent-soft); }
+.check.pick .g { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.check.pick .rn { font-weight: 600; overflow: visible; overflow-wrap: anywhere; text-overflow: clip; white-space: normal; }
+.check.pick .rm { color: var(--text-2); font-size: var(--text-s); white-space: normal; }
+.check.pick .money { flex: none; }

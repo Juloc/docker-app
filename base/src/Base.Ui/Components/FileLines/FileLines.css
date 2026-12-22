@@ -1,0 +1,6 @@
+/* FileLines: a line is one row at every width, its text shrinks and wraps; the picture is the file tile's (ft-pic) at the size of a row */
+.file-lines .row.wrap { flex-wrap: nowrap; }
+.file-lines .row .g { flex: 1 1 0; min-width: 0; }
+.file-lines .ft-pic { flex: none; width: 38px; border-radius: 10px; }
+.file-lines .ft-pic .icon { width: 20px; height: 20px; }
+.file-lines .ft-pic > b { font-size: 10px; }

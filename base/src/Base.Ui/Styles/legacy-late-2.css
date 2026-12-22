@@ -721,30 +721,6 @@ li:has(> .row.wrap > .badge):has(> .row.wrap > :is(.btn, .row-end), > .row.wrap 
 @media (prefers-reduced-motion: reduce) { .ap-mark > i { animation: none; } }
 
 /* time grids (tg): one row for each quarter of an hour; a place and a size are classes (no style attribute): tg-r-N the row, tg-s-N the rows it covers, tg-c-N the column, tg-rows-N the rows of the grid */
-.tg { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 6px; grid-auto-rows: 12px; position: relative; }
-.tg.tg-week { grid-template-columns: 34px repeat(7, minmax(0, 1fr)); column-gap: 3px; }
-.tg-hour { align-self: start; margin-top: -7px; color: var(--text-3); font-size: 11px; line-height: 14px; font-variant-numeric: tabular-nums; }
-.tg-track { border-radius: var(--r-m); background: var(--surface-1); }
-.tg-track.today { background: var(--accent-soft); }
-.tg-block { z-index: 1; display: flex; flex-direction: column; justify-content: flex-start; gap: 1px; min-width: 0; margin: 1px 2px; padding: 4px 8px; overflow: hidden; border-radius: var(--r-s); background: color-mix(in oklab, var(--cat, var(--accent)) 22%, var(--surface)); box-shadow: inset 3px 0 0 var(--cat, var(--accent)); color: var(--text); font-size: 12px; line-height: 1.25; text-decoration: none; }
-.tg-block > b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tg-block > span { color: var(--text-2); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-a.tg-block:hover { background: color-mix(in oklab, var(--cat, var(--accent)) 32%, var(--surface)); }
-a.tg-block:focus-visible { outline: none; box-shadow: inset 3px 0 0 var(--cat, var(--accent)), 0 0 0 3px var(--accent-soft); }
-.tg-week .tg-block { padding: 3px 4px 3px 6px; margin: 1px; font-size: 11px; }
-.tg-week .tg-block > span { display: none; }
-/* on a phone a block of the week is its colour only: seven narrow columns cut a title to a letter (the owner, 2026-12-03, decision 364); the title stays for a screen reader, and the day's time rail shows it in full */
-@media (max-width: 599px) { .tg-week .tg-block { padding: 0; } .tg-week .tg-block > b { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
-.tg-block.tg-s-1 { flex-direction: row; align-items: center; column-gap: var(--s2); padding-top: 0; padding-bottom: 0; font-size: 10px; line-height: 10px; }
-.tg-block.tg-s-1 > span { display: none; }
-/* a block of 15 or 30 minutes is one or two rows high (12 or 24 px, the box 10 or 22 px): one line. A block of one row shows its title alone (a smaller size that fits the 10 px box); a block of two rows shows the title and, after it on the same line, the time:
-   when the time does not fit after the title it wraps to a second line that lies below the box and is cut (row-gap), so the time is hidden and never shrinks to a lone "…" */
-.tg-block.tg-s-2 { flex-direction: row; align-items: center; column-gap: var(--s2); padding-bottom: 0; flex-wrap: wrap; align-content: flex-start; row-gap: 24px; padding-top: 4px; }
-.tg-block.tg-s-1 > b, .tg-block.tg-s-2 > b { flex: 0 1 auto; min-width: 2ch; max-width: 100%; }
-.tg-block.tg-s-2 > span { flex: none; }
-.tg-week .tg-block.tg-s-1, .tg-week .tg-block.tg-s-2 { column-gap: 0; }
-.tg-now { z-index: 2; position: relative; align-self: start; height: 2px; margin-top: 5px; border-radius: 1px; background: var(--danger); pointer-events: none; }
-.tg-now::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
 .tg-l2-0 { width: calc(50% - 2px); justify-self: start; } .tg-l2-1 { width: calc(50% - 2px); justify-self: end; }
 .tg-l3-0 { width: calc(33.3% - 2px); justify-self: start; } .tg-l3-1 { width: calc(33.3% - 2px); justify-self: center; } .tg-l3-2 { width: calc(33.3% - 2px); justify-self: end; }
 .tg-c-0 { grid-column: auto; } .tg-c-1 { grid-column: 1; } .tg-c-2 { grid-column: 2; } .tg-c-3 { grid-column: 3; } .tg-c-4 { grid-column: 4; } .tg-c-5 { grid-column: 5; } .tg-c-6 { grid-column: 6; } .tg-c-7 { grid-column: 7; } .tg-c-8 { grid-column: 8; }
@@ -937,13 +913,6 @@ a.tg-block:focus-visible { outline: none; box-shadow: inset 3px 0 0 var(--cat, v
 .tg-rows-94 { grid-template-rows: repeat(94, 12px); }
 .tg-rows-95 { grid-template-rows: repeat(95, 12px); }
 .tg-rows-96 { grid-template-rows: repeat(96, 12px); }
-/* the week: the head of the days over the grid with the same columns */
-.wk { overflow: hidden; }
-.wk-head { display: grid; grid-template-columns: 34px repeat(7, minmax(0, 1fr)); column-gap: 3px; margin-bottom: 8px; }
-.wk-day { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; border-radius: var(--r-m); color: var(--text-2); font-size: 11px; font-weight: 600; }
-.wk-day > b { font-size: 15px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
-.wk-day.today { background: var(--accent); color: var(--on-accent); }
-.wk-day.today > b { color: inherit; }
 /* the strip of a week with due dots */
 .wstrip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .ws-day { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 6px; border-radius: calc(18px * var(--r-k)); color: var(--text-2); font-size: 12px; font-weight: 600; text-decoration: none; transition: background 0.25s; }

@@ -7,6 +7,7 @@ using Base.Accounts;
 using Base.Core;
 using Base.Data;
 using Base.Service;
+using Base.Web.Files;
 using Microsoft.AspNetCore.Http.Features;
 
 namespace Base.Web;
@@ -166,7 +167,9 @@ internal static class ToolDoor
         // 5: this call and no other
         if (!string.Equals(subject, st.Tool, StringComparison.Ordinal)) return (null, null, "tool", false);
         string actual;
-        try { actual = ToolArgs.Fingerprint(arguments); }
+        // the file of a tool that takes one is fingerprinted as its name, size and hash, computed from the bytes that came in (decision 881): the hub approved those, and never saw the bytes
+        var fileField = method == "tools/call" && subject is not null && sp.GetRequiredService<ToolCatalog>().ByName.TryGetValue(subject, out var tool) ? tool.FileField : null;
+        try { actual = ToolArgs.Fingerprint(arguments, fileField); }
         catch (FormatException) { return (null, null, "args", false); }                       // arguments that cannot be fingerprinted can never be what was approved
         if (!string.Equals(actual, st.Args, StringComparison.Ordinal)) return (null, null, "args", false);
         // 6: once
@@ -187,15 +190,15 @@ internal static class ToolDoor
     /// </summary>
     private static async Task<(GateOutcome Gate, ToolRun? Refused)> GateAsync(IServiceProvider sp, RequestScope scope, Caller caller, ToolEntry tool, ToolStatement? statement, JsonElement arguments, CancellationToken ct)
     {
-        var mode = tool.Op == Op.Read ? ToolMode.Read : statement?.Mode ?? ToolMode.Freed;
+        var mode = tool.IsRead ? ToolMode.Read : statement?.Mode ?? ToolMode.Freed;
         string? actual = null;
-        if (mode == ToolMode.Approved && tool.Op != Op.Read)
+        if (mode == ToolMode.Approved && !tool.IsRead)
         {
-            try { actual = ToolArgs.Fingerprint(arguments); }
-            catch (FormatException) { return (default, new ToolRun("invalid_arguments", null, null, null, "The arguments cannot be fingerprinted (a name twice in one object, or a text that is not valid Unicode).")); }
+            try { actual = ToolArgs.Fingerprint(arguments, tool.FileField); }
+            catch (FormatException) { return (default, new ToolRun("invalid_arguments", null, null, null, "The arguments cannot be fingerprinted (a name twice in one object, a text that is not valid Unicode, or a file that is not just a name and its bytes).")); }
         }
         FreedMode? freed = null;
-        if (tool.Op != Op.Read && tool.Danger == Danger.Routine && !caller.ReadOnly && mode == ToolMode.Freed)
+        if (!tool.IsRead && tool.Danger == Danger.Routine && !caller.ReadOnly && mode == ToolMode.Freed)
             freed = await FreedToolStore.ModeAsync(scope.Sql, caller.UserId, tool.Name, ct);
         var gate = ToolGate.Decide(caller, tool, mode, statement?.Fingerprint, actual, freed, statement?.Card ?? false);
         if (gate.Run) return (gate, null);
@@ -293,9 +296,20 @@ internal static class ToolDoor
             return;
         }
 
-        if (request.ContentLength > options.MaxBodyBytes) { await Error(ctx, StatusCodes.Status413PayloadTooLarge, null, -32600, "request_too_large", "The request is too large."); return; }
-        if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = options.MaxBodyBytes;
-        request.Body = new LimitedBody(request.Body, options.MaxBodyBytes);
+        // an app with a tool that takes a file lets the stream be larger (the file in base 64); what is not the call of such a tool is held to MaxBodyBytes after it is read (below)
+        var fileDoor = sp.GetRequiredService<ToolCatalog>().HasFileTool;
+        var streamLimit = fileDoor ? options.MaxFileBodyBytes : options.MaxBodyBytes;
+        if (request.ContentLength > streamLimit) { await Error(ctx, StatusCodes.Status413PayloadTooLarge, null, -32600, "request_too_large", "The request is too large."); return; }
+        if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = streamLimit;
+        // a request that is, or may be, larger than MaxBodyBytes holds a slot while it is read: a few of one caller and of the app, else 429 before a byte is read
+        using var slot = fileDoor && (request.ContentLength is null || request.ContentLength > options.MaxBodyBytes) ? sp.GetRequiredService<ToolBodySlots>().TryEnter(limitKey) : null;
+        if (fileDoor && slot is null && (request.ContentLength is null || request.ContentLength > options.MaxBodyBytes))
+        {
+            await Error(ctx, StatusCodes.Status429TooManyRequests, null, -32000, "busy", "Too many large requests are being read now. Try again in a few seconds.", 5);
+            return;
+        }
+        var body = new LimitedBody(request.Body, streamLimit);
+        request.Body = body;
         JsonDocument doc;
         try { doc = await JsonDocument.ParseAsync(request.Body, cancellationToken: ct); }
         catch (JsonException) { await Error(ctx, StatusCodes.Status400BadRequest, null, -32700, "parse_error", "The body is not valid JSON."); return; }
@@ -305,11 +319,17 @@ internal static class ToolDoor
         using (doc)
         {
             var root = doc.RootElement;
+            if (fileDoor && body.BytesRead > options.MaxBodyBytes && !IsFileCall(root, sp.GetRequiredService<ToolCatalog>(), body.BytesRead - options.MaxBodyBytes))
+            {
+                await Error(ctx, StatusCodes.Status413PayloadTooLarge, null, -32600, "request_too_large", "The request is too large.");
+                return;
+            }
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("method", out var m) || m.ValueKind != JsonValueKind.String)
             {
                 await Error(ctx, StatusCodes.Status400BadRequest, null, -32600, "invalid_request", "A JSON-RPC call with a method is expected (a batch, a list of calls, is not supported).");
                 return;
             }
+            if (body.BytesRead <= options.MaxBodyBytes) slot?.Dispose();          // a small request holds no slot past its reading
             JsonElement? id = root.TryGetProperty("id", out var idEl) && idEl.ValueKind is JsonValueKind.String or JsonValueKind.Number ? idEl : null;
             if (!root.TryGetProperty("id", out _)) { ctx.Response.StatusCode = StatusCodes.Status202Accepted; return; }        // a message without an id (notifications/initialized) is only accepted
 
@@ -343,6 +363,21 @@ internal static class ToolDoor
                 default: await Error(ctx, 200, id, -32601, "method_not_found", "This method does not exist (initialize, ping, tools/list, tools/call)."); return;
             }
         }
+    }
+
+    /// <summary>Whether a request is a <c>tools/call</c> of a tool that takes a file: the only one that may be larger than <see cref="ToolDoorOptions.MaxBodyBytes"/>.</summary>
+    private static bool IsFileCall(JsonElement root, ToolCatalog catalog, long over)
+    {
+        if (!(root.ValueKind == JsonValueKind.Object && root.TryGetProperty("method", out var m) && m.ValueKind == JsonValueKind.String && m.GetString() == "tools/call"
+              && root.TryGetProperty("params", out var p) && p.ValueKind == JsonValueKind.Object && p.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String
+              && catalog.ByName.TryGetValue(n.GetString()!, out var tool) && tool.TakesFile)) return false;
+        // what is not the file's bytes must fit the usual limit too: the part of the body over MaxBodyBytes (`over`) cannot be more than the text of the file as written
+        var data = 0L;
+        if (p.TryGetProperty("arguments", out var args) && args.ValueKind == JsonValueKind.Object)
+            foreach (var a in args.EnumerateObject())
+                if (a.Value.ValueKind == JsonValueKind.Object && string.Equals(a.Name, tool.FileField, StringComparison.OrdinalIgnoreCase) && a.Value.TryGetProperty("data", out var text) && text.ValueKind == JsonValueKind.String)
+                    data = text.GetRawText().Length;          // as written, with its quotes and escapes (a client may write a plus as \u002B)
+        return over <= data;
     }
 
     private static Task Initialize(HttpContext ctx, IServiceProvider sp, JsonElement? id, JsonElement parameters)
@@ -474,8 +509,9 @@ internal static class ToolDoor
             }
         }
 
+        if (run.Code == RequestScope.ReadsOnlyWroteCode) log.LogError("The tool {Tool} is marked ReadsOnly but wanted to run a statement that looks like a write; it was stopped.", tool.Name);          // a mistake of the code, never a value
         // a write that ran says how it came to run and which thing it made or changed (an id, never a value, TOOL-05)
-        var ran = gate.Run && tool.Op != Op.Read && run.Ok;
+        var ran = gate.Run && !tool.IsRead && run.Ok;
         var how = statement is null ? (ran ? gate.Mode : null) : gate.Run && run.Code != ToolGate.ApprovalNeeded ? gate.Mode : Claimed();         // a refusal inside the write (the tool was taken back meanwhile) did not run
         // a statement that a write found used before is refused as a statement is (nothing ran, nothing was written)
         if (run.Error?.Code == ReplayCode) { await StatementRefused(ctx, sp, "replay", id); return; }
@@ -503,11 +539,35 @@ internal static class ToolDoor
             w.WriteStartArray("content");
             w.WriteStartObject(); w.WriteString("type", "text"); w.WriteString("text", text.Text); w.WriteEndObject();
             if (note is not null) { w.WriteStartObject(); w.WriteString("type", "text"); w.WriteString("text", note); w.WriteEndObject(); }
+            if (run.Ok && run.File is { } file) WriteFile(w, file);
             w.WriteEndArray();
             w.WriteBoolean("isError", !run.Ok);
             WriteMeta(w, tool.Transient);
             w.WriteEndObject();
         });
+    }
+
+    /// <summary>The content item of a file: a picture the browser draws as MCP <c>image</c>, anything else as an embedded <c>resource</c> with a <c>blob</c>. The type is what the first bytes say, never what the service or the name says (FILE-02).</summary>
+    private static void WriteFile(Utf8JsonWriter w, ToolFileAnswer file)
+    {
+        var type = FileKinds.Sniff(file.Data.AsSpan(0, Math.Min(file.Data.Length, FileKinds.HeadBytes)));
+        w.WriteStartObject();
+        if (FileKinds.IsImage(type))
+        {
+            w.WriteString("type", "image");
+            w.WriteBase64String("data", file.Data);
+            w.WriteString("mimeType", type);
+        }
+        else
+        {
+            w.WriteString("type", "resource");
+            w.WriteStartObject("resource");
+            w.WriteString("uri", "file:///" + Uri.EscapeDataString(FileNames.Clean(file.Name)));
+            w.WriteString("mimeType", FileKinds.Served(type));
+            w.WriteBase64String("blob", file.Data);
+            w.WriteEndObject();
+        }
+        w.WriteEndObject();
     }
 
     /// <summary>The <c>_meta</c> of a result: <c>"transient": true</c> for a tool whose answer is only for the moment (<see cref="ServiceInfo.Transient"/>), so a client keeps only the name, the state and a short line; nothing for any other tool.</summary>

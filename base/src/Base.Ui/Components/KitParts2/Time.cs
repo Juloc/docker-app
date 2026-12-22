@@ -4,12 +4,34 @@ namespace Base.Ui;
 
 /// <summary>
 /// One block of a day or a week: its title, when it starts (minutes after midnight), how long it lasts (minutes), a category colour (0 to 9, <see cref="Avatar"/>'s colours) and, perhaps, the page it leads to. The grid places it by
-/// its start and its duration in steps of a quarter of an hour; a block that is shorter is as high as one step.
+/// its start and its duration in steps of a quarter of an hour; a block that is shorter is as high as one step. It is drawn as a plate in its category colour. <paramref name="State"/> says what became of it
+/// (done: pale with a check; skipped: pale, the title struck; busy: grey stripes, for time that is taken by someone else), <paramref name="Mark"/> is the name of a small icon before the title (<c>spark</c>) and
+/// <paramref name="Sub"/> is text after the time ("11:00–12:00 · Practice"). The last three are optional: older calls with five values read as before.
 /// </summary>
-public readonly record struct TimeBlock(string Title, int Start, int Minutes, int Cat = 0, string? Href = null);
+public readonly record struct TimeBlock(string Title, int Start, int Minutes, int Cat = 0, string? Href = null, BlockState State = BlockState.Normal, string? Mark = null, string? Sub = null);
 
-/// <summary>The head of a day column of a <see cref="WeekGrid"/> or a <see cref="WeekStrip"/>: the weekday (1 Monday to 7 Sunday) and the day of the month, and whether it is today.</summary>
-public readonly record struct DayHead(int Weekday, int DayOfMonth, bool Today = false);
+/// <summary>What became of a <see cref="TimeBlock"/> or an <see cref="AgendaEntry"/>: it stands (normal), is done, was skipped, or is time that someone else holds (busy).</summary>
+public enum BlockState { Normal, Done, Skipped, Busy }
+
+/// <summary>The head of a day column of a <see cref="WeekGrid"/> or a <see cref="WeekStrip"/>: the weekday (1 Monday to 7 Sunday) and the day of the month, whether it is today and, perhaps, the page of that day (the head is then a link).</summary>
+public readonly record struct DayHead(int Weekday, int DayOfMonth, bool Today = false, string? Href = null);
+
+/// <summary>
+/// One entry of the all-day row of a <see cref="WeekGrid"/> or a <see cref="DayRail"/>: a small plate in the category colour (<paramref name="Cat"/>), a link when it has an <paramref name="Href"/>. With a <see cref="TickAction"/> it is a
+/// task chip instead (white, raised): a round tick that is a small form posting to the page's own server (with the session's token, the hidden <see cref="TickFields"/> and <c>done=true</c> or <c>done=false</c>, read with
+/// <see cref="TickButton.Wanted"/>), and the title, a link to <paramref name="Href"/>. <see cref="Done"/> draws the tick filled and the title quiet.
+/// </summary>
+public readonly record struct AllDayItem(string Title, int Cat = 0, string? Href = null)
+{
+    /// <summary>The address the tick posts to (a path of this server); null: no tick, the item is a plate.</summary>
+    public string? TickAction { get; init; }
+
+    /// <summary>Hidden fields that travel with the tick (which task, where to go back to).</summary>
+    public (string Name, string Value)[]? TickFields { get; init; }
+
+    /// <summary>The task is done: the tick is filled and posts the wish to open it again.</summary>
+    public bool Done { get; init; }
+}
 
 /// <summary>The pure part of the time grids: where a block stands, how high it is, which blocks share a column (<c>tg</c>). The grid has one row for each quarter of an hour; a page writes no style, so a place is a class.</summary>
 public static class TimeGrid
@@ -107,12 +129,90 @@ public static class TimeGrid
     {
         var row = Row(block.Start, from, to);
         h.Open(block.Href is null ? Tag.Div : Tag.A); h.Class("tg-block"u8); h.Class(PartWords.Category(block.Cat)); h.Class(ColumnClass(column)); h.Class(RowClass(row)); h.Class(SpanClass(Span(block.Minutes, row, from, to)));
+        StateClass(ref h, block.State);
         if (lanes > 1) h.Class(LaneClass(lane, lanes));
         if (block.Href is not null) h.Set(Attr.Href, block.Href);
-        h.Open(Tag.B); h.Text(block.Title); h.Close(Tag.B);
-        h.Open(Tag.Span); h.Text(Range(block.Start, block.Minutes)); h.Close(Tag.Span);
+        h.Open(Tag.B);
+        Marks(ref h, block.Mark, block.State);
+        h.Text(block.Title);
+        StateWord(ref h, block.State);
+        h.Close(Tag.B);
+        h.Open(Tag.Span); h.Text(Range(block.Start, block.Minutes)); if (block.Sub is { Length: > 0 } sub) { h.Text(" · "); h.Text(sub); } h.Close(Tag.Span);
         h.Close(block.Href is null ? Tag.Div : Tag.A);
     }
+
+    internal static void StateClass(ref Html h, BlockState state)
+    {
+        switch (state)
+        {
+            case BlockState.Done: h.Class("is-done"u8); break;
+            case BlockState.Skipped: h.Class("is-skipped"u8); break;
+            case BlockState.Busy: h.Class("is-busy"u8); break;
+        }
+    }
+
+    /// <summary>The small icons before a title: the mark of the entry, and a check when it is done.</summary>
+    internal static void Marks(ref Html h, string? mark, BlockState state)
+    {
+        if (!string.IsNullOrEmpty(mark)) Icon.Write(ref h, mark, "bm");
+        if (state == BlockState.Done) Icon.Write(ref h, Ic.Check, "bm");
+    }
+
+    /// <summary>The state in words for a screen reader (the colour and the icon say it to the eye).</summary>
+    internal static void StateWord(ref Html h, BlockState state)
+    {
+        var key = state switch { BlockState.Done => "time.done", BlockState.Skipped => "time.skipped", BlockState.Busy => "time.busy", _ => null };
+        if (key is null) return;
+        h.Open(Tag.Span); h.Class("sr-only"u8); h.Text(" ("); h.T(key); h.Text(")"); h.Close(Tag.Span);
+    }
+
+    /// <summary>The all-day row: the label in the gutter and, for each day, a cell of small plates and task chips. Nothing is written when no day has an item.</summary>
+    internal static void AllDayRow(ref Html h, IReadOnlyList<IReadOnlyList<AllDayItem>>? perDay, int days)
+    {
+        if (perDay is null || days < 1) return;
+        var any = false;
+        for (var d = 0; d < Math.Min(days, perDay.Count) && !any; d++) any = perDay[d] is { Count: > 0 };
+        if (!any) return;
+        h.Open(Tag.Div); h.Class("ad"u8);
+        h.Open(Tag.Span); h.Class("ad-label"u8); h.T("time.allday"); h.Close(Tag.Span);
+        for (var d = 0; d < days; d++)
+        {
+            h.Open(Tag.Div); h.Class("ad-cell"u8);
+            if (d < perDay.Count && perDay[d] is { } items) foreach (var item in items) AllDayChip(ref h, item);
+            h.Close(Tag.Div);
+        }
+        h.Close(Tag.Div);
+    }
+
+    private static void AllDayChip(ref Html h, in AllDayItem item)
+    {
+        if (item.TickAction is { } action)
+        {
+            h.Open(Tag.Div); h.Class("ad-chip"u8); h.Class("ad-task"u8); if (item.Done) h.Class("is-done"u8);
+            Form.Begin(ref h, action, "ad-form");
+            if (item.TickFields is { } fields)
+                foreach (var f in fields) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, f.Name); h.Set(Attr.Value, f.Value); }
+            h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, TickButton.Field); h.Set(Attr.Value, item.Done ? "false" : "true");
+            h.Open(Tag.Button); h.Class("ad-tick"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.AriaPressed, item.Done ? "true" : "false");
+            var tickKey = "time.tick"; if (item.Done) tickKey = "time.untick";
+            h.AttrT(Attr.AriaLabel, tickKey, ("title", item.Title));
+            if (item.Done) Icon.Write(ref h, Ic.Check);
+            h.Close(Tag.Button);
+            h.Close(Tag.Form);
+            h.Open(item.Href is null ? Tag.Span : Tag.A); h.Class("ad-t"u8); if (item.Href is not null) h.Set(Attr.Href, item.Href);
+            h.Text(item.Title);
+            h.Close(item.Href is null ? Tag.Span : Tag.A);
+            h.Close(Tag.Div);
+            return;
+        }
+        h.Open(item.Href is null ? Tag.Div : Tag.A); h.Class("ad-chip"u8); h.Class(PartWords.Category(item.Cat));
+        if (item.Href is not null) h.Set(Attr.Href, item.Href);
+        h.Open(Tag.Span); h.Class("ad-t"u8); h.Text(item.Title); h.Close(Tag.Span);
+        h.Close(item.Href is null ? Tag.Div : Tag.A);
+    }
+
+    private static readonly string[] ColsClasses = [.. Enumerable.Range(0, 9).Select(i => "tg-cols-" + i.ToString(CultureInfo.InvariantCulture))];
+    internal static string ColsClass(int days) => ColsClasses[Math.Clamp(days, 1, 7)];
 
     private static string LaneClass(int lane, int lanes) => (lanes, lane) switch { (2, 0) => "tg-l2-0", (2, _) => "tg-l2-1", (_, 0) => "tg-l3-0", (_, 1) => "tg-l3-1", _ => "tg-l3-2" };
 
@@ -134,23 +234,30 @@ public sealed class DayRail(string labelKey, IReadOnlyList<TimeBlock> blocks) : 
     public int ToHour { get; init; } = 18;
     public int? Now { get; init; }
 
+    /// <summary>The all-day items of the day (small plates and task chips between the hours and the top); null or empty: no row.</summary>
+    public IReadOnlyList<AllDayItem>? AllDay { get; init; }
+
     public void Write(ref Html h)
     {
         var (from, to) = TimeGrid.Window(FromHour, ToHour);
         var rows = (to - from) * 4;
         var lanes = TimeGrid.Lanes(blocks);
-        h.Open(Tag.Div); h.Class("tg"u8); h.Class("tg-day"u8); h.Class(TimeGrid.RowsClass(rows)); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Open(Tag.Div); h.Class("calgrid"u8); h.Class(TimeGrid.ColsClass(1)); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
+        TimeGrid.AllDayRow(ref h, AllDay is null ? null : [AllDay], 1);
+        h.Open(Tag.Div); h.Class("tg"u8); h.Class("tg-day"u8); h.Class(TimeGrid.RowsClass(rows));
         TimeGrid.Rail(ref h, from, to);
         TimeGrid.Track(ref h, 2, rows, false);
         for (var i = 0; i < blocks.Count; i++) TimeGrid.Block(ref h, blocks[i], 2, from, to, lanes[i].Lane, lanes[i].Lanes);
         TimeGrid.Now(ref h, Now, 2, from, to);
         h.Close(Tag.Div);
+        h.Close(Tag.Div);
     }
 }
 
 /// <summary>
-/// A week as seven columns with blocks (<c>wk</c>): the head of each day (the weekday and the date, today marked), the hours at the left and each block in its day, as high as it lasts. <see cref="Blocks"/> are the pairs of the index of a day
-/// (0 to 6, as in <c>days</c>) and its block. On a phone the columns are narrow; a block shows what fits of its title.
+/// One to seven days as columns with blocks (<c>wk</c>): day, three days and week are this one part. The head of each day is Google's: the weekday in small capitals over a round date (today filled in the accent), then the all-day row
+/// (<see cref="AllDay"/>), the hours at the left and each block in its day, as high as it lasts. <see cref="Blocks"/> are the pairs of the index of a day (0 to 6, as in <c>days</c>) and its block. The columns follow the number of
+/// days (class <c>tg-cols-N</c>). On a phone the columns are narrow; a block shows what fits of its title, small.
 /// </summary>
 public sealed class WeekGrid(string labelKey, IReadOnlyList<DayHead> days, IReadOnlyList<(int Day, TimeBlock Block)> blocks) : IComponent
 {
@@ -162,22 +269,29 @@ public sealed class WeekGrid(string labelKey, IReadOnlyList<DayHead> days, IRead
     /// <summary>The minute of the day to mark in the column of today (null: no mark).</summary>
     public int? Now { get; init; }
 
+    /// <summary>The all-day items of each day, in the order of <c>days</c> (a day without any: an empty list or none); null: no row.</summary>
+    public IReadOnlyList<IReadOnlyList<AllDayItem>>? AllDay { get; init; }
+
     public void Write(ref Html h)
     {
         var (from, to) = TimeGrid.Window(FromHour, ToHour);
         var rows = (to - from) * 4;
-        h.Open(Tag.Div); h.Class("wk"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
-        h.Open(Tag.Div); h.Class("wk-head"u8);
+        var n = Math.Clamp(days.Count, 1, 7);
+        h.Open(Tag.Div); h.Class("wk"u8); h.Class("calgrid"u8); h.Class(TimeGrid.ColsClass(n)); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Open(Tag.Div); h.Class("gh"u8);
         h.Open(Tag.Span); h.Close(Tag.Span);
-        foreach (var d in days)
+        for (var i = 0; i < Math.Min(7, days.Count); i++)
         {
-            h.Open(Tag.Span); h.Class("wk-day"u8); if (d.Today) { h.Class("today"u8); h.Set(Attr.AriaCurrent, "date"); }
-            h.Open(Tag.Span); h.T(WeekdayKeys[Math.Clamp(d.Weekday, 1, 7)]); h.Close(Tag.Span);
-            h.Open(Tag.B); h.Number(d.DayOfMonth); h.Close(Tag.B);
-            h.Close(Tag.Span);
+            var d = days[i];
+            h.Open(d.Href is null ? Tag.Div : Tag.A); h.Class("gd"u8); if (d.Today) { h.Class("today"u8); h.Set(Attr.AriaCurrent, "date"); }
+            if (d.Href is not null) h.Set(Attr.Href, d.Href);
+            h.Open(Tag.Span); h.Class("gd-w"u8); h.T(WeekdayKeys[Math.Clamp(d.Weekday, 1, 7)]); h.Close(Tag.Span);
+            h.Open(Tag.B); h.Class("gd-n"u8); h.Number(d.DayOfMonth); h.Close(Tag.B);
+            h.Close(d.Href is null ? Tag.Div : Tag.A);
         }
         h.Close(Tag.Div);
-        h.Open(Tag.Div); h.Class("tg"u8); h.Class("tg-week"u8); h.Class(TimeGrid.RowsClass(rows));
+        TimeGrid.AllDayRow(ref h, AllDay, n);
+        h.Open(Tag.Div); h.Class("tg"u8); h.Class(n == 1 ? "tg-day" : "tg-week"); h.Class(TimeGrid.RowsClass(rows));
         TimeGrid.Rail(ref h, from, to);
         for (var d = 0; d < Math.Min(7, days.Count); d++) TimeGrid.Track(ref h, d + 2, rows, days[d].Today);
         for (var d = 0; d < Math.Min(7, days.Count); d++)

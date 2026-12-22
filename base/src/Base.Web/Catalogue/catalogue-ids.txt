@@ -2,6 +2,7 @@ a-field-in-error
 action-bar
 action-bar-with-selection-and-save
 add-bar
+agenda--schedule-view
 ai-card
 app-grid-with-a-folder
 appearance-card
@@ -14,6 +15,7 @@ badge-with-a-text
 bar-chart--donut-and-line-chart
 bottom-sheet
 buttons
+calendar-bar
 capsule-and-tabs
 card
 card-variants
@@ -55,6 +57,8 @@ dialog-in-two-columns
 dialog-page
 dialog-with-a-notice
 difference-of-two-texts
+document-view-full
+document-view-inline
 dropdown-with-search
 el--text--t--say-and-sayat
 empty-state
@@ -66,6 +70,7 @@ explorer-table-that-keeps-its-title
 facts
 field--help-and-button-in-one-line
 file-drop
+file-lines
 file-rows-and-file-tiles
 filter-bar
 filter-chips-with-counts
@@ -93,6 +98,8 @@ item-page
 job-panel
 job-with-steps
 language-flags
+learning-card
+line-editor
 list-as-tiles
 list-of-settings-areas
 list-page
@@ -102,12 +109,14 @@ live-log
 live-region
 live-table--list-changed
 live-terminal
+locked-frame
 log
 main-and-side-column
 mark-choice
 mark-of-an-app
 marked-field
 media-card
+media-card-with-a-notebook-cover
 media-card-with-availability
 media-hero
 media-item
@@ -127,6 +136,7 @@ notifications
 number-boxes
 page-head
 page-head-with-two-actions
+page-inside-another-app-s-dialog
 pager
 pager-that-loads-in-place
 part-that-arrives-later
@@ -142,6 +152,7 @@ progress-and-numbers
 push-switch
 qr-code-and-steps
 quiet-link
+raised-number-tiles-with-icon--tag-and-graph
 range-with-two-ends
 result-box
 result-card
@@ -159,8 +170,10 @@ short-date
 shown-when
 side-menu
 side-panel
+single-choice-list
 small-bars
 sortable-list
+sound
 span-chooser
 spark-and-meter
 speak-button
@@ -174,6 +187,7 @@ state-loading
 state-tag
 state-tiles-and-a-row-of-panels
 step-card
+suggestion-card
 table
 table-as-a-tree
 table-with-a-line-of-its-own-on-a-phone
@@ -181,6 +195,7 @@ table-with-a-long-first-line
 table-with-a-switch
 table-with-card-rows
 table-with-detail
+table-with-details-under-the-row
 table-with-groups
 table-with-row-keys
 table-with-tinted-rows
@@ -202,10 +217,12 @@ toolbar
 top-ten-list
 top-ten-row
 twelve-months
+twelve-months-of-a-year
 two-fields--password-eye-and-a-wide-button
 two-forms-on-a-page
 values-box-and-number-trio
 values-box-and-quiet-line
+video
 wake-a-sleeping-resource
 week-grid-and-weekday-strip
 week-square-year-grid

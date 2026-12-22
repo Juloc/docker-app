@@ -5,6 +5,7 @@
 .media-pic > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; border-radius: inherit; }     /* out of the size of the cover: a picture of another proportion made its cover (and so the card) taller than the others */
 .media-pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--raised); pointer-events: none; }
 .media-pic.backdrop { aspect-ratio: 16 / 9; }
+.media-pic.notebook, .media-plate > .media-pic.notebook { aspect-ratio: 3 / 4; }     /* MediaCard Shape = Notebook: a notebook's cover */
 
 /* the foot of the picture: ONE text line (a play icon and words, white) on a soft shade that fades out upwards (no dark block), and a THIN bar at the very bottom edge (the kit's meter, 4 px, square at the start, clipped by the cover's round corners) */
 .media-foot { position: absolute; inset-inline: 0; bottom: 0; z-index: 1; display: flex; flex-direction: column; padding: var(--s5) var(--s2) var(--s2); border-radius: 0 0 var(--r-card) var(--r-card); overflow: hidden; background: linear-gradient(to top, var(--scrim-cover), transparent), linear-gradient(to top, var(--scrim-cover), transparent 60%); color: var(--on-scrim); font: 600 var(--text-xs)/1.3 var(--font); }
@@ -18,7 +19,7 @@
 
 /* the card: the picture, the title (two lines; one in the two-part card), the kind line; the title's link is stretched over the card, the controls stand above it */
 .media-card { position: relative; display: flex; gap: var(--s3); min-width: 0; }
-.media-body { display: flex; flex: 1 1 0; flex-direction: column; gap: var(--s1); min-width: 0; }
+.media-body { position: relative; display: flex; flex: 1 1 0; flex-direction: column; gap: var(--s1); min-width: 0; }
 .media-title { margin: var(--s1) 0 0; font: 600 var(--text-m)/1.3 var(--font); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .media-link { color: inherit; text-decoration: none; }
 .media-link::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-card); }
@@ -34,7 +35,12 @@
 @container (max-width: 155px) { .media-genre { display: none; } }
 @container (max-width: 103px) { .media-langs, .media-lang { display: none; } }
 @container (max-width: 57px) { .media-yr { display: none; } }
-.media-pic > input { position: absolute; z-index: 2; top: var(--s2); inset-inline-start: var(--s2); margin: 0; opacity: 0; }
+.media-pick { position: absolute; z-index: 3; top: var(--s2); inset-inline-start: var(--s2); width: 20px; height: 20px; }     /* the check box's label: as big as the box at the cover's corner, so the links keep working; while selecting it covers the plate (below) */
+.media-pick > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; accent-color: var(--accent); cursor: pointer; }
+.media-pick > input:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.selecting .media-pick { inset: 0; width: auto; height: auto; cursor: pointer; }     /* select mode: a tap anywhere on the card ticks or unticks it (above the cover link, the title link and the heart) */
+.selecting .media-pick > input { inset: var(--s2) auto auto var(--s2); width: 20px; height: 20px; }     /* the box keeps its place and look */
+.media-card:has(.media-pick > input:checked) > .media-plate > .media-pic { box-shadow: var(--raised), 0 0 0 3px var(--accent); }     /* a ticked card: an accent ring on the cover */
 /* the top corners of the cover: the availability mark at the top left, at the top right one column with the heart and under it the "..." menu (the same size, the kit's gap, so they never overlap) */
 .media-corner { position: absolute; z-index: 2; top: var(--s2); inset-inline: var(--s2) calc(var(--s2) + 34px); display: flex; align-items: flex-start; pointer-events: none; }
 .media-tools { position: absolute; z-index: 2; top: var(--s2); inset-inline-end: var(--s2); display: flex; flex-direction: column; align-items: flex-end; gap: var(--s1); pointer-events: none; --glass-ring: color-mix(in oklab, var(--on-scrim) 24%, transparent); --glass-lift: inset 0 1px color-mix(in oklab, var(--on-scrim) 40%, transparent), inset 0 -1px color-mix(in oklab, var(--scrim-cover) 40%, transparent), 0 8px 18px -10px var(--scrim-cover); }
@@ -43,7 +49,7 @@
 .media-tools :is(.menu-wrap > summary, .media-heart > .btn)::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; }
 .media-tools .menu-wrap > .menu { min-width: 0; width: max-content; max-width: min(12rem, calc(var(--media-w) - var(--s2))); }     /* the menu is no wider than the card, so the first card of a row does not cut it at the row's edge */
 .media-tools .menu-wrap > summary .icon { width: 1rem; height: 1rem; }
-.media-card:is(:hover, :focus-within, .selecting) .media-pic > input, .media-pic > input:checked { opacity: 1; }
+.media-card:is(:hover, :focus-within, .selecting) .media-pick > input, .media-pick > input:checked { opacity: 1; }
 
 /* the rank: the large number beside the picture */
 .media-rank { align-self: flex-end; flex: none; color: color-mix(in oklab, var(--accent) 55%, var(--surface)); text-shadow: 0 1px 0 color-mix(in oklab, var(--accent) 85%, var(--text)), 0 3px 0 color-mix(in oklab, var(--accent) 78%, var(--text)), 0 5px 0 color-mix(in oklab, var(--accent) 68%, var(--text)), 1px 9px 13px color-mix(in oklab, var(--accent) 28%, transparent); -webkit-text-stroke: 1px color-mix(in oklab, var(--accent) 40%, var(--surface)); font: 800 var(--text-xl)/1 var(--font-head); font-variant-numeric: tabular-nums; }

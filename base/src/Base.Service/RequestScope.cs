@@ -194,12 +194,36 @@ public sealed class RequestScope(DataSources data, ICallerReader callers, ISessi
             return info.Op switch
             {
                 Op.Write => RunWrite(service, input, caller, hooks, ct),
+                Op.Execute when info.ReadsOnly => RunReadsOnly(service, input, caller, ct),
                 Op.Execute => service.Execute(new Call<TIn>(input, caller, ct, Client).WithWrote(() => PublishWrite(service.GetType(), caller))),
                 _ => service.Execute(new Call<TIn>(input, caller, Sql, ct, Client)),
             };
         }
         finally { RequestDb.Enter(before); }
     }
+
+    /// <summary>
+    /// A service marked <see cref="ServiceInfo.ReadsOnly"/>: it never tells a write (<c>c.Wrote()</c> throws) and its statements are watched (<see cref="RequestDb.EnterReadsOnly"/>); one that looks like a write outside <see cref="RequestDb.Audit"/> is stopped before it is sent,
+    /// the answer is the error <c>reads_only_wrote</c> (also when the service swallowed the exception) and <see cref="ReadsOnlyWrote"/> says so (the door logs it).
+    /// </summary>
+    private async ValueTask<Result<TOut>> RunReadsOnly<TIn, TOut>(Service<TIn, TOut> service, TIn input, Caller? caller, CancellationToken ct)
+    {
+        var watch = RequestDb.EnterReadsOnly();
+        try
+        {
+            var result = await service.Execute(new Call<TIn>(input, caller, ct, Client).WithWrote(() => throw new InvalidOperationException("A ReadsOnly service never writes, so it never tells a write.")));
+            if (watch.WriteCount == 0) return result;
+        }
+        catch (Exception) when (watch.WriteCount > 0) { }          // the stopped statement, however the service wrapped it: the answer below says it
+        ReadsOnlyWrote++;
+        return new Error(ErrorKind.Failed, ReadsOnlyWroteCode, "A service that only reads wanted to run a statement that looks like a write; it was stopped.");
+    }
+
+    /// <summary>The code of the answer of a ReadsOnly service that wrote.</summary>
+    public const string ReadsOnlyWroteCode = "reads_only_wrote";
+
+    /// <summary>How many calls of this request were a ReadsOnly service that wrote.</summary>
+    public int ReadsOnlyWrote { get; private set; }
 
     /// <summary>Tells the live listeners that a write committed (the same news the framework sends after a <see cref="Op.Write"/> service): for an <see cref="Op.Execute"/> service that wrote through its own transaction, called as <c>c.Wrote()</c> after its commit.</summary>
     private void PublishWrite(Type service, Caller? caller) => notifier?.Publish(new WriteDone(service, caller?.UserId));

@@ -392,6 +392,8 @@ b-speak { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(-
 /* a row of a settings card: its text wraps instead of being cut, and where the button leaves too little room it moves to a line of its own */
 .row.wrap:not(:has(> .row-end)) { flex-wrap: wrap; }     /* a row with an end (an amount) stays in one line: its text shrinks and wraps instead */
 .row.wrap:not(:has(> .row-end)) .g { flex-basis: 10rem; }
+.row.wrap:where(:has(> .row-end .btn)) { flex-wrap: wrap; }     /* buttons at the end are no amount: they go to a line of their own when the text would have less than 10rem */
+.row.wrap:where(:has(> .row-end .btn)) .g { flex-basis: 10rem; }
 .row.wrap .rn, .row.wrap .rm { white-space: normal; overflow-wrap: break-word; }
 .row.wrap > .btn { margin-left: auto; }
 .row.wrap > .row-end { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; margin-left: auto; }     /* its buttons wrap too when there are more than the row holds (0.5.1) */

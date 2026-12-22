@@ -60,6 +60,17 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Media", "Media card with a notebook cover", "The same card with Shape = MediaShape.Notebook: the picture is 3:4 (a notebook's cover) instead of the poster's 2:3; everything else is the card's (plate, menu, heart, rank, availability). The picture is the cover the app sends as Image (here none, so the quiet tile shows); the title is one line, the Kind line under it is a quiet second line (a subject), the \"...\" menu stands at the top right of the cover.", typeof(MediaCard), typeof(MediaShape))]
+    private static IComponent MediaNotebookExample()
+    {
+        // show
+        return new MediaRow(
+            new MediaCard("Lernen und Gedächtnis", "/base/catalog") { Shape = MediaShape.Notebook, Kind = "Pädagogik", KindIcon = Ic.Book, MenuItems = MediaMenu() },
+            new MediaCard("Bruchrechnung", "/base/catalog") { Shape = MediaShape.Notebook, Kind = "Mathe", KindIcon = Ic.Book, MenuItems = MediaMenu() },
+            new MediaCard("Entwicklungsphasen", "/base/catalog") { Shape = MediaShape.Notebook, Kind = "Pädagogik", KindIcon = Ic.Book, MenuItems = MediaMenu() }) { Title = "Zuletzt" };
+        // end
+    }
+
     [Example("Media", "Media row", "A title (22 px), at the right the link \"See all\" and, with script, two round arrow buttons that scroll the row by a page (without script they are not shown and the row scrolls by hand), and a row of cards: the cards are ONE row that scrolls sideways at every width (the kit's swipe, with its soft edge); a category never becomes two rows. With Wrap = true the same cards wrap into a grid with the same gaps (a full list page). With Size (1 small to 7 large, from the page's ?size=N, see the list bar's view panel) the row sets the card width by a class per step instead of the row's own columns (the second row here is step 2).", typeof(MediaRow))]
     private static IComponent MediaRowExample()
     {
