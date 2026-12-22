@@ -3,8 +3,11 @@ using Base.Web.Backup;
 namespace DockerApp.Backup;
 
 /// <summary>A target as the table keeps it: a row with a kind (<c>folder</c> or <c>sftp</c>) and a source (<c>own</c>, or <c>nas</c> for the row made from the NAS app's door; <see cref="LastCode"/> is the fixed code the last run ended it with). An sftp row has host, port, user and the pinned host key; its password is not in the table (sealed in <c>connection_keys</c>, see <see cref="BackupKeys.TargetPasswordAsync"/>).</summary>
-public sealed record TargetRow(Guid Id, string Kind, string Name, string Path, bool Enabled, string? Host = null, int? Port = null, string? UserName = null, string? HostKey = null, string Source = "own", string? LastCode = null, string? SeenHostKey = null, long? LastFree = null)
+public sealed record TargetRow(Guid Id, string Kind, string Name, string Path, bool Enabled, string? Host = null, int? Port = null, string? UserName = null, string? HostKey = null, string Source = "own", string? LastCode = null, string? SeenHostKey = null, long? LastFree = null, string KeyMode = "recovery", bool KeyThere = false)
 {
+    /// <summary>A key file lies beside the sets of this target (decision 210).</summary>
+    public bool KeyBesideSets => KeyMode == "beside";
+
     /// <summary>The row was made from the NAS app's door (migration 023): the run wakes the NAS first (<see cref="NasTargets"/>).</summary>
     public bool IsNas => Source == "nas";
 }
@@ -31,6 +34,12 @@ public interface IMachineTarget : IAsyncDisposable
 
     /// <summary>The free room of the place the target is on, or null when it cannot be said.</summary>
     Task<long?> FreeBytesAsync(CancellationToken ct);
+
+    /// <summary>The folder <c>key</c> beside the sets (decision 210), made (private) when <paramref name="create"/>; null when it is not there, or the target has no folders of its own.</summary>
+    Task<IBackupTarget?> KeyFolderAsync(bool create, CancellationToken ct) => Task.FromResult<IBackupTarget?>(null);
+
+    /// <summary>Removes the empty key folder.</summary>
+    Task RemoveKeyFolderAsync(CancellationToken ct) => Task.CompletedTask;
 }
 
 /// <summary>A folder of the file system (a second disk, a mounted share); each set is a folder below it. The root must exist and be writable; it is never made here.</summary>
@@ -71,6 +80,29 @@ public sealed class FolderMachineTarget(string name, string root) : IMachineTarg
         foreach (var f in await files.ListAsync(ct)) await files.DeleteAsync(f.Name, ct);
         try { Directory.Delete(path, false); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw Fault(e); }
+    }
+
+    private string KeyPath => System.IO.Path.Combine(root, "key");
+
+    public Task<IBackupTarget?> KeyFolderAsync(bool create, CancellationToken ct)
+    {
+        try
+        {
+            if (!Directory.Exists(KeyPath))
+            {
+                if (!create) return Task.FromResult<IBackupTarget?>(null);
+                BackupRules.PrivateDirectory(KeyPath);
+            }
+            return Task.FromResult<IBackupTarget?>(new FolderTarget(KeyPath));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw Fault(e); }
+    }
+
+    public Task RemoveKeyFolderAsync(CancellationToken ct)
+    {
+        try { if (Directory.Exists(KeyPath) && !Directory.EnumerateFileSystemEntries(KeyPath).Any()) Directory.Delete(KeyPath, false); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw Fault(e); }
+        return Task.CompletedTask;
     }
 
     public Task<long?> FreeBytesAsync(CancellationToken ct)

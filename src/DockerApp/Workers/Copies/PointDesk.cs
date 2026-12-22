@@ -17,8 +17,11 @@ public sealed record OwnDb(string Service, string Container, string Engine, stri
 /// <summary>What a pre-update point of a stack holds (decision 187): its own databases, its database on the shared server (name and the container of the server), the named volumes that hold more than a database's data, and the room it needs.
 /// <see cref="Without"/> are the database folders a volume's copy leaves out, <see cref="LeftOut"/> what the point does not hold, with the reason (decision 207).</summary>
 public sealed record PointPlan(IReadOnlyList<OwnDb> Databases, string? SharedDatabase, string? SharedContainer, IReadOnlyList<string> Volumes, long Estimate,
-    IReadOnlyDictionary<string, IReadOnlyList<string>>? Without = null, IReadOnlyList<SkippedItem>? LeftOut = null)
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Without = null, IReadOnlyList<SkippedItem>? LeftOut = null, IReadOnlyDictionary<string, IReadOnlyList<string>>? Skip = null)
 {
+    /// <summary>What the copy of this volume leaves out: the database's folders and the folders that can be made again (decision 210).</summary>
+    public IReadOnlyList<string> Left(string volume) => [.. Keep(volume).Concat(Skip?.GetValueOrDefault(volume) ?? [])];
+
     /// <summary>The folders of this volume that are a database's own: not copied, and never removed or written when the volume is put back.</summary>
     public IReadOnlyList<string> Keep(string volume) => Without?.GetValueOrDefault(volume) ?? [];
 
@@ -84,7 +87,14 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
     /// </summary>
     public async Task<PointPlan> PlanAsync(string stack, string? sharedDatabase, IReadOnlyList<ContainerFacts> running, CancellationToken ct, VolumeLook? look = null)
     {
-        look ??= await LookAtVolumesAsync(await EveryContainerAsync(running, ct), ct);
+        if (look is null)
+        {
+            var mine = running.SelectMany(r => r.VolumeNames ?? []).ToHashSet(StringComparer.Ordinal);
+            var labels = new Dictionary<string, string?>(StringComparer.Ordinal);
+            foreach (var v in mine)
+                if (await docker.InspectVolumeAsync(v, ct) is { Ok: true } facts) labels[v] = facts.Value!.Skip;
+            look = await LookAtVolumesAsync(await EveryContainerAsync(running, ct), ct, mine, labels);
+        }
         var own = new List<OwnDb>();
         var dataVolumes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var c in running.Where(r => r.Running && r.Service is not null && EngineOf(r.Image) is not null).OrderBy(r => r.Service, StringComparer.Ordinal))
@@ -95,12 +105,14 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
         }
         var volumes = new List<string>();
         var without = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var skip = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         var leftOut = new List<SkippedItem>();
         foreach (var volume in running.SelectMany(r => r.VolumeNames ?? []).Distinct(StringComparer.Ordinal).OrderBy(v => v, StringComparer.Ordinal))
         {
             var use = look.Use(volume);
             if (use.Hold is VolumeHold.Whole or VolumeHold.Rest) volumes.Add(volume);
             if (use.Hold == VolumeHold.Rest) without[volume] = use.Without;
+            if (use.Skip is { } again) skip[volume] = again;
             if (use.Hold == VolumeHold.LeftOut) leftOut.Add(new SkippedItem(volume, use.Reason!));
             leftOut.AddRange((use.Inside ?? []).Select(s => new SkippedItem(volume + "/" + s, VolumeRules.InDatabaseFolder)));
         }
@@ -114,7 +126,7 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
         var sizes = machine.Current.Storage?.Volumes.ToDictionary(v => v.Name, v => Math.Max(0, v.Size)) ?? [];
         var estimate = volumes.Concat(dataVolumes).Distinct(StringComparer.Ordinal).Sum(v => sizes.GetValueOrDefault(v));
         if (sharedDatabase is not null) estimate += databases.Current.Databases.FirstOrDefault(d => d.Database == sharedDatabase)?.SizeBytes ?? 0;
-        return new PointPlan(own, sharedDatabase, container, volumes, estimate, without, leftOut);
+        return new PointPlan(own, sharedDatabase, container, volumes, estimate, without, leftOut, skip);
     }
 
     /// <summary>Every container of the machine (those the app does not show too): another container than the stack's may mount its volume.</summary>
@@ -126,14 +138,16 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
     }
 
     /// <summary>
-    /// What Docker says about who mounts the volumes a running database mounts: the target and, from the mounts as they were asked for, the folder of the volume (the engine's list of mounts does not say it). A container that cannot be described makes
+    /// What Docker says about who mounts the volumes a running database mounts, and the volumes of <paramref name="also"/> (null: all), whose labels may name folders that can be made again (<paramref name="volumeLabels"/> are the volumes' own): the target and, from the mounts as they were asked for, the folder of the volume (the engine's list of mounts does not say it). A container that cannot be described makes
     /// those of its volumes unreadable (nothing is guessed); one that is gone meanwhile mounts nothing.
     /// </summary>
-    public async Task<VolumeLook> LookAtVolumesAsync(IReadOnlyList<ContainerFacts> all, CancellationToken ct)
+    public async Task<VolumeLook> LookAtVolumesAsync(IReadOnlyList<ContainerFacts> all, CancellationToken ct, IReadOnlySet<string>? also = null, IReadOnlyDictionary<string, string?>? volumeLabels = null)
     {
         static bool Database(ContainerFacts c) => c.Running && EngineOf(c.Image) is not null;
         var wanted = all.Where(Database).SelectMany(c => c.VolumeNames ?? []).ToHashSet(StringComparer.Ordinal);
+        wanted.UnionWith(also ?? all.SelectMany(c => c.VolumeNames ?? []).ToHashSet(StringComparer.Ordinal));
         var mounts = new List<VolumeMount>();
+        var named = (volumeLabels ?? new Dictionary<string, string?>()).SelectMany(v => VolumeRules.LabelParts(v.Value).Select(p => (Volume: v.Key, Folder: p.Trim('/')))).ToList();
         var unreadable = new HashSet<string>(StringComparer.Ordinal);
         foreach (var c in all.Where(c => c.VolumeNames?.Any(wanted.Contains) == true))
         {
@@ -143,10 +157,15 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
                 if (facts.Code != "not_found") unreadable.UnionWith(c.VolumeNames!.Where(wanted.Contains));
                 continue;
             }
-            foreach (var m in facts.Value!.Mounts.Where(m => m.Kind == "volume" && m.Source is not null && wanted.Contains(m.Source)))
-                mounts.Add(new VolumeMount(m.Source!, c.Name, m.Target, facts.Value.HostMounts.FirstOrDefault(h => h.Target.TrimEnd('/') == m.Target.TrimEnd('/'))?.Subpath, Database(c)));
+            var here = facts.Value!.Mounts.Where(m => m.Kind == "volume" && m.Source is not null)
+                .Select(m => new VolumeMount(m.Source!, c.Name, m.Target, facts.Value.HostMounts.FirstOrDefault(h => h.Target.TrimEnd('/') == m.Target.TrimEnd('/'))?.Subpath, Database(c), EngineOf(c.Image) is not null)).ToList();
+            mounts.AddRange(here.Where(m => wanted.Contains(m.Volume)));
+            // a service's label names a path inside its container: it goes to the volume whose mount holds it (the closest one)
+            foreach (var path in VolumeRules.LabelParts(facts.Value.Skip))
+                if (here.Where(m => path.TrimEnd('/') == m.Target.TrimEnd('/') || path.StartsWith(m.Target.TrimEnd('/') + "/", StringComparison.Ordinal)).OrderByDescending(m => m.Target.Length).FirstOrDefault() is { } at
+                    && VolumeRules.InVolume(path, at.Target, at.Subpath) is { } folder) named.Add((at.Volume, folder));
         }
-        return new VolumeLook(mounts, unreadable);
+        return new VolumeLook(mounts, unreadable, named);
     }
 
     /// <summary>
@@ -270,7 +289,7 @@ public sealed partial class PointDesk(ComposeCli compose, VolumeCopies copies, C
             {
                 var copyId = Guid.NewGuid();
                 var keep = plan.Keep(volume);
-                var backup = await copies.BackupAsync(volume, copyId, ct, keep);
+                var backup = await copies.BackupAsync(volume, copyId, ct, plan.Left(volume));
                 if (!backup.Ok) { note("{\"point\": \"failed\", \"step\": \"volume\"}"); Undo(); return (null, backup.Code is "no_backup_dir" ? "no_backup_dir" : "backup_failed"); }
                 made.Add(backup.Path!);
                 newCopies.Add(new NewCopy(copyId, "volume", volume, backup.Path!, backup.Size, backup.Sha256!, now, now.AddDays(days), backup.StackProject, backup.StackVolume, keep.Count > 0));

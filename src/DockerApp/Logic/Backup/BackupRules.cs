@@ -8,7 +8,7 @@ using Base.Web.Backup;
 namespace DockerApp.Backup;
 
 /// <summary>One file of a set as the manifest tells of it: the file on the target (encrypted), what it is, and the size and the SHA-256 of the PLAIN content.</summary>
-public sealed record ManifestFile(string File, string Kind, string? Stack, string Part, long Size, string Sha256, string? Engine = null, [property: JsonPropertyName("changed_while_read")] bool ChangedWhileRead = false, IReadOnlyList<string>? Without = null);
+public sealed record ManifestFile(string File, string Kind, string? Stack, string Part, long Size, string Sha256, string? Engine = null, [property: JsonPropertyName("changed_while_read")] bool ChangedWhileRead = false, IReadOnlyList<string>? Without = null, IReadOnlyList<string>? Skip = null);
 
 /// <summary>Something the set does NOT hold, and why (<c>bind_mount</c>, <c>no_dump_engine</c>): never silently left out.</summary>
 public sealed record SkippedItem(string Item, string Reason);
@@ -43,6 +43,9 @@ public static partial class BackupRules
 
     /// <summary>The kinds of files in a set.</summary>
     public const string DbOwn = "db_own", DbShared = "db_shared", DbGlobals = "db_globals", Volume = "volume", Stacks = "stacks";
+
+    /// <summary>The archive of an import root (decision 210): the compose and environment files of stacks kept in a folder of the machine. Its part is the folder's path on the host.</summary>
+    public const string Folders = "folders";
 
     [GeneratedRegex(@"^set-(\d{8})-(\d{6})-(daily|manual)\z")] private static partial Regex SetPattern();
     [GeneratedRegex(@"[^A-Za-z0-9_-]")] private static partial Regex Unsafe();

@@ -12,6 +12,18 @@ internal sealed class Stamped(DateTimeOffset at) : IComponent
     public void Write(ref Html h) => h.Stamp(at);
 }
 
+/// <summary>Where a target's key lies (decision 210), and that the next backup still has to apply it.</summary>
+internal sealed class KeyState(TargetView target) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.T(target.KeyBeside ? "backup.key.beside" : "backup.key.recovery");
+        if (target.KeyBeside == target.KeyThere) return;
+        h.Text(" · ");
+        h.T(target.KeyBeside ? "backup.key.not_yet" : "backup.key.still_there");
+    }
+}
+
 /// <summary>The words of a fixed code: the text <c>err.mb_&lt;code&gt;</c> when there is one, else the general one. Never the code itself in the person's face.</summary>
 internal sealed class CodeText(string code) : IComponent
 {
@@ -87,6 +99,8 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
     private static IComponent Small(string act, string label, ButtonKind kind, string icon) =>
         new Form("/backup", new Button(label, kind) { Name = "act", Value = act, IconName = icon }) { Layout = "" };
 
+    private static MenuItem KeyItem(TargetView t) => MenuItem.Link("backup.key_title", "/backup/targets/" + t.Id.ToString("N") + "/key", Ic.Key);
+
     private static IComponent SetState(RunRow r) => r.State switch
     {
         "ok" => new StateTag("ok") { TextKey = "backup.state.ok" },
@@ -159,8 +173,9 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
             {
                 var facts = new List<(string, IComponent)> { ("backup.target", new T("backup.nas")), ("backup.nas_last", t.LastCode is { } code ? new NasCodeText(code) : new T("backup.nas_fine")) };
                 if (t.FreeBytes is { } nasFree) facts.Add(("backup.free", new SayBytes("backup.size_value", [("size", nasFree)])));
+                facts.Add(("backup.key_mode", new KeyState(t)));
                 rows.Add(new Facts([.. facts]));
-                rows.Add(new El(Tag.Div, new Menu("backup.nas_more", MenuItem.Link("backup.nas_remove", "/backup/nas/remove", Ic.Trash, danger: true))).Class("cluster"));
+                rows.Add(new El(Tag.Div, new Menu("backup.nas_more", KeyItem(t), MenuItem.Link("backup.nas_remove", "/backup/nas/remove", Ic.Trash, danger: true))).Class("cluster"));
                 if (t.SeenKey is { } seen)             // a person decides whether the NAS's new key is right
                 {
                     rows.Add(new Facts(("backup.nas_key_old", new Text(t.HostKey ?? "–")), ("backup.nas_key_new", new Text(seen))));
@@ -169,9 +184,13 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
                 }
             }
             else
+            {
                 rows.Add(new Facts(
                     ("backup.target", new Text(t.Name + " (" + t.Kind + ")")),
-                    ("backup.free", t.Error is { } e ? new T("backup.target_err." + e) : t.FreeBytes is { } free ? new SayBytes("backup.size_value", [("size", free)]) : new Text("–"))));
+                    ("backup.free", t.Error is { } e ? new T("backup.target_err." + e) : t.FreeBytes is { } free ? new SayBytes("backup.size_value", [("size", free)]) : new Text("–")),
+                    ("backup.key_mode", new KeyState(t))));
+                rows.Add(new El(Tag.Div, new Menu("backup.target_more", KeyItem(t))).Class("cluster"));
+            }
         }
         // the NAS as a target: one button when this app is connected to the NAS app, else one line to the connect page of the base
         rows.Add(v.NasConnected
@@ -187,5 +206,6 @@ public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, 
                 ("backup.test_detail", new Text(t1.Detail)))
             : new El(Tag.P, new T("backup.test_none")).Class("muted")));
         page.Add(new El(Tag.P, new T("backup.foot")).Class("muted"));
+        page.Add(new ActionBar(null, null, new LinkButton("/backup/emergency-sheet", "backup.sheet_link") { InMenu = true }) { Pill = true });
     }
 }

@@ -14,7 +14,7 @@ public sealed record ImportRead(string Code, string? Text = null, string? Root =
 /// <c>DOCKER_IMPORT_ROOTS</c> (<c>host=container</c> pairs). A host path is mapped under a root (<see cref="ImportPaths"/>), then its REAL place is found by following every symbolic link by hand and must lie under the REAL place of the root: a link
 /// that leads out of the folder (to <c>/etc</c>, to another root's neighbour) ends in <c>outside</c>, as does a path with <c>..</c>. Only a regular file is read, up to the limit asked for, as text.
 /// </summary>
-public sealed class ImportFiles(IConfiguration configuration, ILogger<ImportFiles> log)
+public sealed partial class ImportFiles(IConfiguration configuration, ILogger<ImportFiles> log)
 {
     private IReadOnlyList<ImportRoot>? _roots;
 

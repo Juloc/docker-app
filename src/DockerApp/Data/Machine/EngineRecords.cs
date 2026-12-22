@@ -41,7 +41,7 @@ public sealed record ContainerFacts(
 public sealed record ImageFacts(string Id, IReadOnlyList<string> Tags, IReadOnlyList<string> Fingerprints, string? Version, string? Created, long Size, string? Os, string? Arch);
 
 /// <summary>A volume with its size (from <c>/system/df</c>): the size is -1 when Docker did not count it, the use count likewise. The stack is the Compose project Docker recorded on it, the mountpoint is where it lives on the machine.</summary>
-public sealed record VolumeSummary(string Name, string? Driver, long Size, int UseCount, string? Stack = null, string? Mountpoint = null);
+public sealed record VolumeSummary(string Name, string? Driver, long Size, int UseCount, string? Stack = null, string? Mountpoint = null, string? Skip = null);
 
 /// <summary>A port a container publishes: the host address (null for every address), the host port, the container's port and its protocol.</summary>
 public sealed record PortMap(string? HostIp, int HostPort, int Port, string Proto);
@@ -50,7 +50,7 @@ public sealed record PortMap(string? HostIp, int HostPort, int Port, string Prot
 public sealed record MountInfo(string Kind, string? Source, string Target, bool ReadWrite);
 
 /// <summary>What a connect reads of one running container (decision 174): its mounts, and the value of <c>BASE_DATA</c> in its environment (the one value read; every other stays unread).</summary>
-public sealed record RunningFacts(IReadOnlyList<MountInfo> Mounts, string? BaseData, IReadOnlyList<HostMount> HostMounts);
+public sealed record RunningFacts(IReadOnlyList<MountInfo> Mounts, string? BaseData, IReadOnlyList<HostMount> HostMounts, string? Skip = null);
 
 /// <summary>A mount as the container was asked for it (<c>HostConfig.Mounts</c>): the source, the target, the subfolder of a volume it shows (the plain mount list does not give it) and whether it is read-only.</summary>
 public sealed record HostMount(string? Source, string Target, string? Subpath, bool ReadOnly);
@@ -90,7 +90,7 @@ public sealed record ActResult(string Code, IReadOnlyList<string> Failed)
 public sealed record LoadReading(HostLoad Host, IReadOnlyList<RawLoad> Containers);
 
 /// <summary>A volume as <c>docker volume inspect</c> says it: its name and the Compose project Docker recorded on it.</summary>
-public sealed record VolumeFacts(string Name, string? Stack, string? Key = null);
+public sealed record VolumeFacts(string Name, string? Stack, string? Key = null, string? Skip = null);
 
 /// <summary>What an image says of itself that a start depends on: its own environment (<c>NAME=value</c> lines) and its working folder (empty when it sets none).</summary>
 public sealed record ImageConfig(IReadOnlyList<string> Env, string WorkingDir);

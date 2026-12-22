@@ -165,7 +165,7 @@ public static class DockerAppProgram
         if (args is ["code", var key]) { Console.WriteLine(DockerAppTools.CodeNow(key)); return; }
 
         // decision 188: opens a set of the machine backup with the recovery key (docs/BACKUP.md); the key is read from standard input
-        if (args is ["backup-open", var set, var outFolder]) { Environment.ExitCode = await DockerApp.Backup.BackupOpen.RunAsync(set, outFolder, Console.In, Console.Out, Console.Error, CancellationToken.None); return; }
+        if (args is ["backup-open", var set, var outFolder, .. var beside] && beside.Length <= 1) { Environment.ExitCode = await DockerApp.Backup.BackupOpen.RunAsync(set, outFolder, Console.In, Console.Out, Console.Error, CancellationToken.None, beside.FirstOrDefault()); return; }
 
         if (args is ["store-export", ..]) { Environment.ExitCode = DockerApp.Install.StoreExport.RunCommand(args[1..]); return; }   // decision 181
 

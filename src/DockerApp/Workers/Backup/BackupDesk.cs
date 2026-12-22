@@ -30,7 +30,7 @@ public sealed record RunOutcome(string Code, string? Set = null, long? Job = nul
 /// gets a set (<see cref="OpenTargetsAsync"/> leaves the folder rows out); a folder's older sets are removed after a good run only when the NAS holds them with their manifest (<see cref="LocalLeftoversAsync"/>).
 /// The manifest is written last, so a set without it is incomplete and is removed at the next run. Retention (<see cref="BackupRetention"/>) runs on every target after a good set only. One run at a time. The steps are shown by the base's JobRuns.
 /// </summary>
-public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCopies copies, PointDesk points, SharedDb shared, BackupKeys keys, NasTargets nas, BackupTestDesk tests, BackupStore store, BackupTemp temps, JobRuns runs, HubMessages messages, EventMessages texts,
+public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, VolumeCopies copies, PointDesk points, SharedDb shared, ImportFiles imports, BackupKeys keys, NasTargets nas, BackupTestDesk tests, BackupStore store, BackupTemp temps, JobRuns runs, HubMessages messages, EventMessages texts,
     NpgsqlDataSource db, JobHistory history, MachineJobLock exclusive, TimeProvider time, IHostApplicationLifetime lifetime, IConfiguration configuration, ILogger<BackupDesk> log)
 {
     public const string TempFolder = ".machine-tmp", JobKind = "machine-backup";
@@ -110,6 +110,9 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
 
         /// <summary>The database folders a volume's archive leaves out, by volume.</summary>
         public Dictionary<string, IReadOnlyList<string>> Without { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The folders that can be made again, by volume (decision 210).</summary>
+        public Dictionary<string, IReadOnlyList<string>> Again { get; } = new(StringComparer.Ordinal);
 
         /// <summary>The manifest is written on at least one target: the set is good, whatever comes after (a stop, a fault in the retention).</summary>
         public bool Complete => Targets.Any(t => t.HasManifest && !t.Failed);
@@ -198,6 +201,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             step = cx.Step = "stacks";
             await runs.StepAsync(job, "stacks", "running", ct);
             await AddBytesAsync(cx, BackupRules.Stacks, null, "stacks", null, await store.ExportStacksAsync(ct), ct);
+            await FoldersAsync(cx, ct);
             await runs.StepAsync(job, "stacks", "done", ct);
             step = cx.Step = "write";
             await runs.StepAsync(job, "write", "running", ct);
@@ -281,9 +285,9 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         var before = (await store.LastGoodAsync(CancellationToken.None))?.Skipped ?? [];
         var told = await store.ToldGapsAsync(CancellationToken.None);
         var held = cx.Files.Where(f => f.Kind == BackupRules.Volume).Select(f => f.Part).ToHashSet(StringComparer.Ordinal);
-        foreach (var t in told.Where(t => held.Contains(t.Item.Split('/')[0]) && !cx.Gaps.ContainsKey(new SkippedItem(t.Item, t.Reason))))
+        foreach (var t in told.Where(t => (t.Stack.Length == 0 || held.Contains(t.Item.Split('/')[0])) && !cx.Gaps.ContainsKey(new SkippedItem(t.Item, t.Reason))))
             await store.ForgetGapAsync(t.Stack, t.Item, t.Reason, CancellationToken.None);
-        var now = cx.Gaps.Where(g => VolumeRules.IsGap(g.Key.Reason) && (mine.Contains(g.Value) || Core.Names.Contains(g.Value))).Select(g => (Stack: g.Value, g.Key.Item, g.Key.Reason)).ToList();
+        var now = cx.Gaps.Where(g => VolumeRules.IsGap(g.Key.Reason) && (g.Value.Length == 0 || mine.Contains(g.Value) || Core.Names.Contains(g.Value))).Select(g => (Stack: g.Value, g.Key.Item, g.Key.Reason)).ToList();
         var fresh = now.Where(g => !told.Contains(g) && !before.Contains(new SkippedItem(g.Item, g.Reason))).Select(g => (g.Stack, g.Item)).Order().ToList();
         foreach (var g in now) await store.TellGapAsync(g.Stack, g.Item, g.Reason, CancellationToken.None);
         return fresh;
@@ -340,8 +344,21 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
                 run.Set = await run.Target.SetAsync(cx.Set, true, ct);
             }
             catch (BackupTargetException e) { run.Failed = true; run.Code = e.Code; log.LogWarning("A target is not usable: {Code}", e.Code); }
+            if (!run.Failed) await ApplyKeyAsync(row, run.Target, cx.Key, ct);
         }
         if (cx.Targets.All(t => t.Failed)) throw new StepFailed("dumps", cx.Targets.Count == 0 ? "no_target" : "target_failed");
+    }
+
+    /// <summary>The key file beside the sets, written or removed as the target's choice says (decision 210). A fault here never fails the target: the set itself does not need the file, and the next run tries again.</summary>
+    private async Task ApplyKeyAsync(TargetRow row, IMachineTarget target, byte[] key, CancellationToken ct)
+    {
+        if (!row.KeyBesideSets && !row.KeyThere) return;
+        try
+        {
+            var there = await KeyBeside.ApplyAsync(target, row.KeyBesideSets, key, ct);
+            if (there != row.KeyThere) await store.SetKeyThereAsync(row.Id, there, CancellationToken.None);
+        }
+        catch (BackupTargetException e) { log.LogWarning("The key file beside the sets could not be brought up to date: {Code}", e.Code); }
     }
 
     /// <summary>A target that fails is dropped from this set (its half is removed at the end of the run); the set goes on while one is left.</summary>
@@ -473,11 +490,11 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
     }
 
     /// <summary>The piece is on the targets: it is named in the manifest. An empty piece that may not be empty fails (the targets hold it until the run ends and removes the set).</summary>
-    private void Register(Ctx cx, string name, string kind, string? stack, string part, string? engine, Piece piece, bool mayBeEmpty, bool changed = false, IReadOnlyList<string>? without = null)
+    private void Register(Ctx cx, string name, string kind, string? stack, string part, string? engine, Piece piece, bool mayBeEmpty, bool changed = false, IReadOnlyList<string>? without = null, IReadOnlyList<string>? again = null)
     {
         if (piece.Size == 0 && !mayBeEmpty) throw new StepFailed(cx.Step, "empty");
         cx.Bytes += piece.Encrypted;
-        cx.Files.Add(new ManifestFile(name, kind, stack, part, piece.Size, piece.Sha, engine, changed, without));
+        cx.Files.Add(new ManifestFile(name, kind, stack, part, piece.Size, piece.Sha, engine, changed, without, again));
     }
 
     /// <summary>A small piece that is in memory (the stacks file): the same way, from a memory stream.</summary>
@@ -522,7 +539,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
         var hidden = await docker.HiddenContainersAsync(ct);                       // the app does not show a container made by hand; the backup still looks at it
         if (!hidden.Ok) throw new StepFailed("dumps", "docker");
         var everything = all.Value!.Concat(hidden.Value!).DistinctBy(c => c.FullId).ToList();
-        var look = await points.LookAtVolumesAsync(everything, ct);                // which part of a volume is a database's own (decision 207)
+        var look = await points.LookAtVolumesAsync(everything, ct, volumeLabels: storage.Value!.Volumes.ToDictionary(v => v.Name, v => v.Skip));                // which part of a volume is a database's own (decision 207) or can be made again (210)
         var projects = new List<Project>();
         var claimed = new HashSet<string>(StringComparer.Ordinal);                // volumes a project holds, and the data volumes of databases
         foreach (var group in all.Value!.Where(c => c.Stack is not null).GroupBy(c => c.Stack!).OrderBy(g => g.Key, StringComparer.Ordinal))
@@ -552,7 +569,8 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             var isPlain = c.Stack is null;
             if (facts.Ok)
                 foreach (var m in facts.Value!.Mounts)
-                    if (m.Kind == "bind" && !(m.Source ?? "").EndsWith(".sock", StringComparison.Ordinal)) cx.Skipped.Add(new SkippedItem(c.Name + ":" + m.Target, "bind_mount"));
+                    // a folder that is in the set as an import root's archive is not left out
+                    if (m.Kind == "bind" && !(m.Source ?? "").EndsWith(".sock", StringComparison.Ordinal) && !ImportFiles.Covers(imports.Roots, m.Source)) cx.Skipped.Add(new SkippedItem(c.Name + ":" + m.Target, "bind_mount"));
             if (isPlain && PointDesk.EngineOf(c.Image) is { } engine && c.Name != sharedContainer)
                 looseDbs.Add(new OwnDb(c.Name, c.Name, engine, look.DataOf(c.Name).FirstOrDefault()));
             else if (PointDesk.EngineOf(c.Image) is null && OtherEngines.Contains(PointDesk.Repository(c.Image))) cx.Skipped.Add(new SkippedItem(c.Name, "no_dump_engine"));
@@ -579,6 +597,11 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
                 if (use.Hold == VolumeHold.LeftOut) cx.LeaveOut(volume, use.Reason!, p.Name);
                 if (use.Hold is not (VolumeHold.Whole or VolumeHold.Rest)) continue;
                 if (use.Hold == VolumeHold.Rest) cx.Without[volume] = use.Without;
+                if (use.Skip is { } again)
+                {
+                    cx.Again[volume] = again;
+                    foreach (var folder in again) cx.LeaveOut(volume + "/" + folder, VolumeRules.MadeAgain, p.Name);
+                }
                 foreach (var inside in use.Inside ?? []) cx.LeaveOut(volume + "/" + inside, VolumeRules.InDatabaseFolder, p.Name);
                 archived.Add(volume);
             }
@@ -611,11 +634,12 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
                 var name = BackupRules.FileName(++cx.Number, BackupRules.Volume, p.Name, volume);
                 Piece? piece = null;
                 var without = cx.Without.GetValueOrDefault(volume);
-                var made = await copies.StreamAsync(compose, volume, async (stream, token) => piece = await StreamFileAsync(cx, name, stream, token), ct, without);
+                var again = cx.Again.GetValueOrDefault(volume);
+                var made = await copies.StreamAsync(compose, volume, async (stream, token) => piece = await StreamFileAsync(cx, name, stream, token), ct, [.. (without ?? []).Concat(again ?? [])]);
                 var changed = made.Code == "failed" && made.ExitCode == 1;
                 if (!(made.Ok || changed) || piece is null) throw new StepFailed("volumes", "volume_failed");
                 if (changed) { cx.Changed.Add(volume); log.LogWarning("A volume changed while it was read; its archive is kept and marked"); }
-                Register(cx, name, BackupRules.Volume, p.Name, volume, null, piece, true, changed, without);
+                Register(cx, name, BackupRules.Volume, p.Name, volume, null, piece, true, changed, without, again);
                 await runs.ProgressAsync(cx.Job, "volumes", ++done, total, "volumes", ct);
             }
         CoverageNet(cx, everything, storage.Value!.Volumes, projects, sharedContainer, look);
@@ -638,6 +662,17 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
             if (stack is null || held.Contains(v.Name) || named.Contains(v.Name) || look.Use(v.Name).Hold == VolumeHold.Database && dumped.Contains(v.Name)) continue;
             log.LogWarning("A volume is in no part of the set and is named as not covered");
             cx.LeaveOut(v.Name, VolumeRules.NotCovered, stack);
+        }
+    }
+
+    /// <summary>The import roots the app is given (decision 210): the compose and environment files of stacks kept in folders of the machine, one archive each, encrypted like every other file.</summary>
+    private async Task FoldersAsync(Ctx cx, CancellationToken ct)
+    {
+        foreach (var root in imports.Roots)
+        {
+            if (imports.Archive(root, ct) is not { } made) { cx.LeaveOut(root.Host, ImportFiles.Missing, ""); continue; }
+            await AddBytesAsync(cx, BackupRules.Folders, null, root.Host, null, made.TarGz, ct);
+            foreach (var left in made.Left) cx.LeaveOut(left.Item, left.Reason, "");
         }
     }
 

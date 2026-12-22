@@ -131,6 +131,29 @@ public sealed class SftpMachineTarget(string name, string host, int port, string
         return 0;
     });
 
+    public Task<IBackupTarget?> KeyFolderAsync(bool create, CancellationToken ct) => RunAsync<IBackupTarget?>(async () =>
+    {
+        var path = Combine(root, "key");
+        if (!await Client.ExistsAsync(path, ct))
+        {
+            if (!create) return null;
+            await Client.CreateDirectoryAsync(path, ct);
+        }
+        try { Client.ChangePermissions(path, 700); }
+        catch (Exception) when (!create) { }
+        return new SftpSetTarget(Client, path);
+    });
+
+    public Task RemoveKeyFolderAsync(CancellationToken ct) => RunAsync(async () =>
+    {
+        var path = Combine(root, "key");
+        if (!await Client.ExistsAsync(path, ct)) return 0;
+        await foreach (var f in Client.ListDirectoryAsync(path, ct))
+            if (f.Name is not ("." or "..")) return 0;          // something else lies there: it stays
+        await Client.DeleteDirectoryAsync(path, ct);
+        return 0;
+    });
+
     public async Task<long?> FreeBytesAsync(CancellationToken ct)
     {
         try

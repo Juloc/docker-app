@@ -307,9 +307,9 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
                     if (!(await target.ListSetsAsync(ct)).Contains(set, StringComparer.Ordinal)) continue;
                     var files = await target.SetAsync(set, false, ct);
                     if (await files.ReadAsync(BackupRules.ManifestFileName, ct) is not { } encrypted) { incomplete = true; continue; }
-                    using var plain = new MemoryStream();
-                    await EncryptedStream.DecryptAsync(new MemoryStream(encrypted), plain, key, ct);
-                    var manifest = BackupRules.ReadManifest(plain.ToArray()) ?? throw new Stop("manifest");
+                    var (plain, opener) = await KeyBeside.OpenManifestAsync(target, encrypted, key, ct);        // another install's set opens with the key beside it
+                    if (!ReferenceEquals(opener, key)) { CryptographicOperations.ZeroMemory(key); key = opener; }
+                    var manifest = BackupRules.ReadManifest(plain) ?? throw new Stop("manifest");
                     if (manifest.Set != set) throw new Stop("manifest");
                     keep = true;
                     return new OpenedSet(open, files, manifest, key);

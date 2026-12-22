@@ -33,8 +33,8 @@ public sealed class BackupStore(NpgsqlDataSource db, SecretBox secrets)
     // ---- targets
 
     public async Task<List<TargetRow>> TargetsAsync(bool onlyEnabled, CancellationToken ct) =>
-        await db.QueryAsync("select id, kind, name, path, enabled, host, port, user_name, host_key, source, last_code, seen_host_key, last_free from backup_targets where enabled or not $1 order by created_at, name",
-            r => new TargetRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.IsDBNull(5) ? null : r.GetString(5), r.IsDBNull(6) ? null : r.GetInt32(6), r.IsDBNull(7) ? null : r.GetString(7), r.IsDBNull(8) ? null : r.GetString(8), r.GetString(9), r.IsDBNull(10) ? null : r.GetString(10), r.IsDBNull(11) ? null : r.GetString(11), r.IsDBNull(12) ? null : r.GetInt64(12)), ct, onlyEnabled);
+        await db.QueryAsync("select id, kind, name, path, enabled, host, port, user_name, host_key, source, last_code, seen_host_key, last_free, key_mode, key_there from backup_targets where enabled or not $1 order by created_at, name",
+            r => new TargetRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.IsDBNull(5) ? null : r.GetString(5), r.IsDBNull(6) ? null : r.GetInt32(6), r.IsDBNull(7) ? null : r.GetString(7), r.IsDBNull(8) ? null : r.GetString(8), r.GetString(9), r.IsDBNull(10) ? null : r.GetString(10), r.IsDBNull(11) ? null : r.GetString(11), r.IsDBNull(12) ? null : r.GetInt64(12), r.GetString(13), r.GetBoolean(14)), ct, onlyEnabled);
 
     /// <summary>The NAS row, or null when there is none yet (the password is sealed under its id before a new row is written).</summary>
     public async Task<TargetRow?> NasTargetAsync(CancellationToken ct) => (await TargetsAsync(false, ct)).FirstOrDefault(t => t.IsNas);
@@ -51,7 +51,7 @@ public sealed class BackupStore(NpgsqlDataSource db, SecretBox secrets)
     public async Task UpsertNasTargetAsync(Guid id, string host, int port, string user, string path, string hostKey, CancellationToken ct)
     {
         if (await db.ExecAsync("update backup_targets set host = $2, port = $3, user_name = $4, path = $5, host_key = $6, last_code = null, seen_host_key = null where id = $1 and source = 'nas'", ct, id, host, port, user, path, hostKey) > 0) return;
-        await db.ExecAsync("insert into backup_targets (id, kind, name, path, host, port, user_name, host_key, source) values ($1, 'sftp', 'NAS', $5, $2, $3, $4, $6, 'nas')", ct, id, host, port, user, path, hostKey);   // the one index allows one nas row
+        await db.ExecAsync("insert into backup_targets (id, kind, name, path, host, port, user_name, host_key, source, key_mode) values ($1, 'sftp', 'NAS', $5, $2, $3, $4, $6, 'nas', 'beside')", ct, id, host, port, user, path, hostKey);   // the one index allows one nas row
     }
 
     /// <summary>The key the NAS app named when it was not the pinned one (null clears it): the page shows it beside the pinned one.</summary>
@@ -72,7 +72,7 @@ public sealed class BackupStore(NpgsqlDataSource db, SecretBox secrets)
         if (backupDir is null || (await db.ScalarAsync<long>("select count(*) from backup_targets", ct)) > 0) return;
         var path = Path.Combine(backupDir, "machine");
         BackupRules.PrivateDirectory(path);
-        await db.ExecAsync("insert into backup_targets (id, kind, name, path) select $1, 'folder', 'machine', $2 where not exists (select 1 from backup_targets)", ct, Ids.New(), path);
+        await db.ExecAsync("insert into backup_targets (id, kind, name, path, key_mode) select $1, 'folder', 'machine', $2, 'beside' where not exists (select 1 from backup_targets)", ct, Ids.New(), path);
     }
 
     // ---- runs
@@ -124,6 +124,12 @@ public sealed class BackupStore(NpgsqlDataSource db, SecretBox secrets)
 
     public async Task SetStateAsync(string key, string value, CancellationToken ct) =>
         await db.ExecAsync("insert into backup_state (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value", ct, key, value);
+
+    // ---- where a target's key lies (decision 210)
+
+    public async Task<bool> SetKeyModeAsync(Guid id, string mode, CancellationToken ct) => await db.ExecAsync("update backup_targets set key_mode = $2 where id = $1", ct, id, mode) > 0;
+
+    public async Task SetKeyThereAsync(Guid id, bool there, CancellationToken ct) => await db.ExecAsync("update backup_targets set key_there = $2 where id = $1", ct, id, there);
 
     // ---- the gaps that were told (decision 207)
 

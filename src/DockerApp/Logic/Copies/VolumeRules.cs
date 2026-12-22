@@ -2,8 +2,9 @@ using System.Text.RegularExpressions;
 
 namespace DockerApp.Copies;
 
-/// <summary>One place a volume is mounted: by which container, where in it, which folder of the volume it shows (null: all of it) and whether that container is a database that runs (what it keeps in its data folder is copied as a dump).</summary>
-public sealed record VolumeMount(string Volume, string Container, string Target, string? Subpath, bool Database);
+/// <summary>One place a volume is mounted: by which container, where in it, which folder of the volume it shows (null: all of it) and whether that container is a database that runs (what it keeps in its data folder is copied as a dump).
+/// <see cref="Engine"/>: it is a database's image, running or not.</summary>
+public sealed record VolumeMount(string Volume, string Container, string Target, string? Subpath, bool Database, bool Engine = false);
 
 /// <summary>How a backup holds a volume (decision 207).</summary>
 public enum VolumeHold
@@ -22,7 +23,11 @@ public enum VolumeHold
 }
 
 /// <summary>How one volume is held: <see cref="Without"/> are the database's folders an archive leaves out (<see cref="VolumeHold.Rest"/>), <see cref="Reason"/> says why it is left out, <see cref="Inside"/> are folders others use inside a database's folder (not archived).</summary>
-public sealed record VolumeUse(VolumeHold Hold, IReadOnlyList<string> Without, string? Reason = null, IReadOnlyList<string>? Inside = null);
+public sealed record VolumeUse(VolumeHold Hold, IReadOnlyList<string> Without, string? Reason = null, IReadOnlyList<string>? Inside = null, IReadOnlyList<string>? Skip = null)
+{
+    /// <summary>What an archive of the volume leaves out: the database's folders and the folders that can be made again.</summary>
+    public IReadOnlyList<string> Left => Skip is null ? Without : [.. Without.Concat(Skip)];
+}
 
 /// <summary>
 /// Which part of a volume is a database's own (decision 207). A volume is the database's alone only when EVERY mount of it, by every container (running or not), is a running database's data folder. When anything else mounts it, the rest is archived without the
@@ -31,10 +36,13 @@ public sealed record VolumeUse(VolumeHold Hold, IReadOnlyList<string> Without, s
 /// </summary>
 public static partial class VolumeRules
 {
+    /// <summary>The label of a service or a volume that names folders that can be made again (decision 210), comma separated: on a service the path inside its container, on a volume the folder inside the volume.</summary>
+    public const string SkipLabel = "docker-app.backup.skip", MadeAgain = "made_again";
+
     public const string DatabaseWhole = "database_whole", InDatabaseFolder = "in_database_folder", Unreadable = "unreadable", NotCovered = "not_covered";
 
     /// <summary>The reasons that are a gap a person should hear of (a stopped stack or a bind mount is named on the page only).</summary>
-    public static bool IsGap(string reason) => reason is DatabaseWhole or InDatabaseFolder or Unreadable or NotCovered;
+    public static bool IsGap(string reason) => reason is DatabaseWhole or InDatabaseFolder or Unreadable or NotCovered or ImportFiles.Limit or ImportFiles.Missing or ImportFiles.Unreadable;
 
     [GeneratedRegex(@"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\z")] private static partial Regex PlainFolder();
 
@@ -46,6 +54,28 @@ public static partial class VolumeRules
     {
         var folder = subpath?.Trim('/');
         return folder is { Length: > 0 and <= 200 } && PlainFolder().IsMatch(folder) && !folder.Split('/').Any(s => s is "." or "..") ? folder : null;
+    }
+
+    public static IEnumerable<string> LabelParts(string? label) => (label ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>The folder of the volume that a path inside a container is, through this mount of it; null when the path is not below the mount's target, or is the whole volume, or no plain folder.</summary>
+    public static string? InVolume(string path, string target, string? subpath)
+    {
+        var at = target.TrimEnd('/');
+        var clean = path.TrimEnd('/');
+        if (clean != at && !clean.StartsWith(at + "/", StringComparison.Ordinal)) return null;
+        var below = string.IsNullOrEmpty(subpath?.Trim('/')) ? "" : subpath!.Trim('/') + "/";
+        return Folder(below + clean[at.Length..].TrimStart('/'));
+    }
+
+    /// <summary>The named folders that may really be left out: plain ones, never a database's folder, nothing that holds one or lies in one, and none when a database keeps its files in the volume without a folder of its own. A folder inside another named one is covered by it.</summary>
+    public static IReadOnlyList<string> Skippable(IEnumerable<string?> named, IReadOnlyCollection<VolumeMount> mounts)
+    {
+        var data = mounts.Where(m => (m.Engine || m.Database) && IsDataFolder(m.Target)).Select(m => Folder(m.Subpath)).ToList();
+        if (data.Any(d => d is null)) return [];
+        static bool Within(string a, string b) => a == b || a.StartsWith(b + "/", StringComparison.Ordinal);
+        var plain = named.Select(Folder).OfType<string>().Where(f => !data.Any(d => Within(f, d!) || Within(d!, f))).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        return [.. plain.Where(f => !plain.Any(o => o != f && Within(f, o)))];
     }
 
     public static VolumeUse Of(IReadOnlyCollection<VolumeMount> mounts)
@@ -63,11 +93,20 @@ public static partial class VolumeRules
 }
 
 /// <summary>Who mounts which volume, for the volumes a running database mounts (any other volume is archived whole and needs no look). <paramref name="unreadable"/> are volumes a container mounts that Docker would not describe.</summary>
-public sealed class VolumeLook(IReadOnlyList<VolumeMount> mounts, IReadOnlySet<string> unreadable)
+public sealed class VolumeLook(IReadOnlyList<VolumeMount> mounts, IReadOnlySet<string> unreadable, IReadOnlyList<(string Volume, string Folder)>? named = null)
 {
     private readonly ILookup<string, VolumeMount> _mounts = mounts.ToLookup(m => m.Volume, StringComparer.Ordinal);
+    private readonly ILookup<string, string> _named = (named ?? []).ToLookup(n => n.Volume, n => n.Folder, StringComparer.Ordinal);
 
-    public VolumeUse Use(string volume) => unreadable.Contains(volume) ? new VolumeUse(VolumeHold.LeftOut, [], VolumeRules.Unreadable) : VolumeRules.Of([.. _mounts[volume]]);
+    public VolumeUse Use(string volume)
+    {
+        if (unreadable.Contains(volume)) return new VolumeUse(VolumeHold.LeftOut, [], VolumeRules.Unreadable);
+        var mine = _mounts[volume].ToList();
+        var use = VolumeRules.Of(mine);
+        if (use.Hold is not (VolumeHold.Whole or VolumeHold.Rest) || !_named[volume].Any()) return use;
+        var skip = VolumeRules.Skippable(_named[volume], mine);
+        return skip.Count == 0 ? use : use with { Skip = skip };
+    }
 
     /// <summary>The volumes this database container keeps its data in.</summary>
     public IEnumerable<string> DataOf(string container) => mounts.Where(m => m.Container == container && m.Database && VolumeRules.IsDataFolder(m.Target)).Select(m => m.Volume).Distinct(StringComparer.Ordinal);

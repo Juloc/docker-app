@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DockerApp.Adopt;
+using DockerApp.Copies;
 using DockerApp.Machine;
 using DockerApp.Networks;
 
@@ -115,7 +116,7 @@ public static partial class EngineParse
         foreach (var m in Arr(Obj(raw, "HostConfig"), "Mounts"))
             if (Text(Str(m, "Target"), PathText()) is { } target && asked.Count < 100)
                 asked.Add(new HostMount(Text(Str(m, "Source"), PathText()), target, Text(Str(Obj(m, "VolumeOptions"), "Subpath"), PathText()), Flag(m, "ReadOnly")));
-        return new RunningFacts(MountsOf(raw), baseData, asked);
+        return new RunningFacts(MountsOf(raw), baseData, asked, Text(Str(Obj(Obj(raw, "Config"), "Labels"), VolumeRules.SkipLabel), PathText()));
     }
 
     /// <summary>The first address a container has on a network (the one a person would use to reach it from this machine); null when it has none (stopped, or host network).</summary>
@@ -346,7 +347,7 @@ public static partial class EngineParse
             var labels = Obj(v, "Labels");
             rows.Add(new VolumeSummary(name, Text(Str(v, "Driver"), Word()), usage.ValueKind == JsonValueKind.Object && usage.TryGetProperty("Size", out var s) && s.TryGetInt64(out var size) ? size : -1,
                 usage.ValueKind == JsonValueKind.Object && usage.TryGetProperty("RefCount", out var r) && r.TryGetInt32(out var count) ? count : -1,
-                Text(Str(labels, "com.docker.compose.project"), EngineNames.Pattern()), Text(Str(v, "Mountpoint"), PathText())));
+                Text(Str(labels, "com.docker.compose.project"), EngineNames.Pattern()), Text(Str(v, "Mountpoint"), PathText()), Text(Str(labels, VolumeRules.SkipLabel), PathText())));
         }
         return rows;
     }
@@ -427,7 +428,7 @@ public static partial class EngineParse
 
     /// <summary>One volume from <c>GET /volumes/{name}</c>: its name and the Compose project recorded on it.</summary>
     public static VolumeFacts? Volume(JsonElement raw) =>
-        raw.ValueKind == JsonValueKind.Object && Text(Str(raw, "Name"), EngineNames.Pattern()) is { } name ? new VolumeFacts(name, Text(Str(Obj(raw, "Labels"), "com.docker.compose.project"), EngineNames.Pattern()), Text(Str(Obj(raw, "Labels"), "com.docker.compose.volume"), EngineNames.Pattern())) : null;
+        raw.ValueKind == JsonValueKind.Object && Text(Str(raw, "Name"), EngineNames.Pattern()) is { } name ? new VolumeFacts(name, Text(Str(Obj(raw, "Labels"), "com.docker.compose.project"), EngineNames.Pattern()), Text(Str(Obj(raw, "Labels"), "com.docker.compose.volume"), EngineNames.Pattern()), Text(Str(Obj(raw, "Labels"), VolumeRules.SkipLabel), PathText())) : null;
 
     /// <summary>
     /// The load of one container from a stats answer: CPU in tenths of a per cent of one core (the change since the engine's own previous sample), memory without the cache, and the counters of network and disk, which only grow.

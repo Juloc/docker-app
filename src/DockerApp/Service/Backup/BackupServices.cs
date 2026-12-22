@@ -7,7 +7,7 @@ using DockerApp.Stacks;
 namespace DockerApp.Backup;
 
 /// <summary>A target of the machine backup as a page or a tool shows it: its name and kind, whether it is on, the free room (null: not known) and a fixed code when it could not be looked at. Never a path or a credential.</summary>
-public sealed record TargetView(string Name, string Kind, bool Enabled, long? FreeBytes, string? Error, string Source = "own", string? LastCode = null, string? HostKey = null, string? SeenKey = null);
+public sealed record TargetView(string Name, string Kind, bool Enabled, long? FreeBytes, string? Error, string Source = "own", string? LastCode = null, string? HostKey = null, string? SeenKey = null, Guid Id = default, bool KeyBeside = false, bool KeyThere = false);
 
 /// <summary>What the page and the tool read of the machine backup (decision 188): the next daily run, the newest sets, the last test restore, the targets with free room. No key, no path, no file name of a target.</summary>
 public sealed record BackupView(DateTimeOffset Next, string At, bool Busy, bool RecoveryMade, long? Job, IReadOnlyList<RunRow> Sets, TestRow? LastTest, bool TestBusy, IReadOnlyList<TargetView> Targets, bool NasConnected = false);
@@ -28,7 +28,7 @@ public sealed class ReadMachineBackup(BackupStore store, BackupClock clock, Back
         foreach (var row in await store.TargetsAsync(false, c.Ct))
         {
             long? free = null; string? error = null;
-            if (row.IsNas) { targets.Add(new TargetView(row.Name, row.Kind, row.Enabled, row.LastFree, null, row.Source, row.LastCode, row.HostKey, row.LastCode == "host_key_changed" ? row.SeenHostKey : null)); continue; }   // the NAS sleeps: a look at the page never wakes it
+            if (row.IsNas) { targets.Add(new TargetView(row.Name, row.Kind, row.Enabled, row.LastFree, null, row.Source, row.LastCode, row.HostKey, row.LastCode == "host_key_changed" ? row.SeenHostKey : null, row.Id, row.KeyBesideSets, row.KeyThere)); continue; }   // the NAS sleeps: a look at the page never wakes it
             try
             {
                 await using var target = MachineTargets.Open(row, await keys.TargetPasswordAsync(row, c.Ct));
@@ -36,7 +36,7 @@ public sealed class ReadMachineBackup(BackupStore store, BackupClock clock, Back
                 free = await target.FreeBytesAsync(c.Ct);
             }
             catch (Base.Web.Backup.BackupTargetException e) { error = e.Code; }
-            targets.Add(new TargetView(row.Name, row.Kind, row.Enabled, free, error));
+            targets.Add(new TargetView(row.Name, row.Kind, row.Enabled, free, error, Id: row.Id, KeyBeside: row.KeyBesideSets, KeyThere: row.KeyThere));
         }
         var sets = await store.RunsAsync(Shown, c.Ct);
         return new BackupView(clock.Next, clock.At.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture), desk.Busy, await keys.HasRecoveryAsync(c.Ct), sets.FirstOrDefault(s => s.State == "running")?.JobRun, sets,
@@ -146,6 +146,21 @@ internal static class BackupTestAnswer
         "restore_busy" => Error.Conflict("restore_busy", "A restore is running."),
         var code => Error.Conflict(code!, "The NAS could not be woken (" + code + "); nothing was tested."),
     };
+}
+
+public sealed record KeyModeInput(Guid Id, bool Beside);
+
+/// <summary>
+/// A person's choice for one target (decision 210): the key lies beside its sets (a key file in the folder <c>key</c> of the target; whoever can read the target can open everything) or only the recovery key opens them elsewhere. Never a tool: it decides who can
+/// read every backup. read_machine_backup shows the choice.
+/// </summary>
+[NoTool("it decides who can read every backup; a person's choice on the page (read_machine_backup shows it)")]
+public sealed class SetTargetKeyByPerson(KeyDesk desk, HubPeople hub) : Service<KeyModeInput, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings);
+
+    protected override async ValueTask<Result<None>> Run(Call<KeyModeInput> c) =>
+        await desk.SetAsync(c.In.Id, c.In.Beside, await NasConfirm.PersonAsync(c.Caller, hub, c.Ct), c.Ct) ? new None() : Error.NotFound();
 }
 
 /// <summary>The recovery key of the page: made on a click, shown once, gone when the owner says "I saved it". Never a tool: it is the one secret that opens every backup.</summary>

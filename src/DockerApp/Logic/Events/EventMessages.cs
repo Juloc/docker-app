@@ -55,7 +55,7 @@ public sealed class EventMessages(TextCatalog texts)
 
     /// <summary>The message that a good machine backup leaves out something of a kept or core stack that the one before held (decision 207): the stack and the volume.</summary>
     public HubMessage BackupGap(IReadOnlyList<(string Stack, string Item)> gaps) =>
-        Make("backup_gap", texts, "backup_gap", string.Join("; ", gaps.Select(g => Plain(g.Stack, 63) + ": " + Plain(g.Item, 120))), "/backup", "backup_gap");
+        Make("backup_gap", texts, "backup_gap", string.Join("; ", gaps.Select(g => (g.Stack.Length == 0 ? "" : Plain(g.Stack, 63) + ": ") + Plain(g.Item, 120))), "/backup", "backup_gap");
 
     /// <summary>The message that the test restore of the machine backup failed: the stack it tried.</summary>
     public HubMessage BackupTestFailed(string stack) =>

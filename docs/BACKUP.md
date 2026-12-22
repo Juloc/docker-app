@@ -75,6 +75,26 @@ Things to know about a set:
 - Open `/backup`, make a **new recovery key** and save it (the old one stays valid for the old sets only), and press "Jetzt sichern" once. Add the NAS and the cloud copy again as targets.
 - A set on an SFTP target (the NAS) is the same folder of files as on a disk: copy the folder to the new machine (`sftp` or `scp -r`) and use it like a local set. The password of that target lives only in the app's sealed keys, so on a new machine you enter it again; the pinned host key is shown by `ssh-keygen -lf` on the server.
 
+## The key beside the backup
+
+A target whose key lies beside it has a folder `key` next to the sets with one file per install (`backup-<fingerprint>.key`). With it no recovery key is needed: copy that folder along and name it as the third argument, nothing is read from standard input then:
+
+```
+docker run --rm -v /srv/restore/set:/set:ro -v /srv/restore/key:/key:ro -v /srv/restore/plain:/out <docker-app image> backup-open /set /out /key
+```
+
+Whoever can read that folder can open everything. On the backup page each target's menu ("Encryption") switches it off again; the file is then removed.
+
+## The folders of the machine (import roots)
+
+Each folder the docker app is given (`DOCKER_IMPORT_ROOTS`) is one file `NNN-folders-<path>.tar.gz` in the plain output: the compose and environment files of the stacks kept there, the core stacks among them. Put it back before the stacks are started:
+
+```
+mkdir -p /opt/stacks && tar xzf /srv/restore/plain/NNN-folders-_opt_stacks.tar.gz -C /opt/stacks
+```
+
+(use the folder's own path; the manifest names it). Files are owned by root afterwards and keep their mode.
+
 ## If something does not fit
 
 - `This recovery key does not open this set`: you have another key than the one that wrapped this set, or the set was made before any recovery key existed (it has no `key.wrapped` and cannot be opened on a machine that lost the backup key). Try the next older or newer set.

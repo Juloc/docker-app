@@ -52,7 +52,7 @@ public static class RestoreRules
     /// <summary>The files of a set as the page keeps them, one JSON list (null for a list that is empty: a run that holds nothing).</summary>
     public static string? ContentsOf(IEnumerable<ManifestFile> files)
     {
-        var list = files.Where(f => f.Kind != BackupRules.Stacks).Select(f => new ContentEntry(f.Kind, f.Stack, f.Part.Length > 120 ? f.Part[..120] : f.Part, f.Size, f.Engine)).ToList();
+        var list = files.Where(f => f.Kind is not (BackupRules.Stacks or BackupRules.Folders)).Select(f => new ContentEntry(f.Kind, f.Stack, f.Part.Length > 120 ? f.Part[..120] : f.Part, f.Size, f.Engine)).ToList();
         return list.Count == 0 ? null : JsonSerializer.Serialize(list, JsonSerializerOptions.Web);
     }
 

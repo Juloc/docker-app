@@ -136,8 +136,9 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
         try
         {
             key = await keys.BackupKeyAsync(ct) ?? throw new Failure("key");
-            var (found, files, manifest) = await NewestSetAsync(key, reach, ct);
+            var (found, files, manifest, opener) = await NewestSetAsync(key, reach, ct);
             open = found;
+            if (opener is not null && !ReferenceEquals(opener, key)) { CryptographicOperations.ZeroMemory(key); key = opener; }
             nasLease = open?.Lease;
             held = CancellationTokenSource.CreateLinkedTokenSource(ct, nasLease?.Lost ?? CancellationToken.None);       // a lease that ends under the test stops it
             ct = held.Token;
@@ -151,13 +152,14 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
             var notes = new List<string>();
             var restores = 0;
             var number = 0;
-            foreach (var f in manifest.Files.Where(f => f.Stack == stack || f.Kind == BackupRules.Stacks))
+            var checks = manifest.Files.Where(f => f.Stack == stack || f.Kind is BackupRules.Stacks or BackupRules.Folders).ToList();
+            foreach (var f in checks)
             {
                 if (!FolderTarget.IsSafeName(f.File) || f.File.Length < 5) throw new Failure("name " + f.File);
                 await using var stream = await files!.OpenReadAsync(f.File, ct) ?? throw new Failure("missing " + f.File);
-                if (f.Kind == BackupRules.Stacks)
+                if (f.Kind is BackupRules.Stacks or BackupRules.Folders)
                 {
-                    // the stacks file holds secrets: it is checked on the stream (size and SHA-256) and never written to a file, never given to a helper
+                    // the stacks file and the folder archives hold secrets: it is checked on the stream (size and SHA-256) and never written to a file, never given to a helper
                     await CheckStreamAsync(f, stream, key, ct);
                     continue;
                 }
@@ -167,7 +169,7 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
                 if (f.Engine == "postgres" && f.Kind is BackupRules.DbOwn or BackupRules.DbShared) restores++;
                 try { Directory.Delete(work, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }       // the plain file does not wait for the end of the test
             }
-            return Done("ok", Cut($"{manifest.Files.Count(f => f.Stack == stack || f.Kind == BackupRules.Stacks)} files match" + (notes.Count > 0 ? "; " + string.Join("; ", notes) : "")));
+            return Done("ok", Cut($"{checks.Count} files match" + (notes.Count > 0 ? "; " + string.Join("; ", notes) : "")));
         }
         catch (NasAway a)
         {
@@ -252,7 +254,7 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
     /// The newest complete set (one with a manifest) and its manifest, on the open target that holds it. The machine's own targets are looked at first; the NAS is asked (and so woken) only when none of them holds the newest good run's set, or when no run tells
     /// which that is and they hold none. An unreadable manifest of the newest set is a failure: a backup that cannot be read is no backup.
     /// </summary>
-    private async Task<(ReadTarget? Open, IBackupTarget? Files, Manifest? Manifest)> NewestSetAsync(byte[] key, Reach reach, CancellationToken ct)
+    private async Task<(ReadTarget? Open, IBackupTarget? Files, Manifest? Manifest, byte[]? Key)> NewestSetAsync(byte[] key, Reach reach, CancellationToken ct)
     {
         ReadTarget? best = null;
         string? bestName = null;
@@ -284,15 +286,14 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
                 try { await LookAsync(nasRow, reach.Person, reach.Held); }
                 catch (BackupTargetException e) when (e.Code.StartsWith("nas_", StringComparison.Ordinal)) { throw new NasAway(e.Code); }      // the NAS app's refusal or a NAS that did not wake; a fault of the open target is a failed test
             }
-            if (best is null || bestName is null) return (null, null, null);
+            if (best is null || bestName is null) return (null, null, null, null);
             var files = await best.Target.SetAsync(bestName, false, ct);
             var encrypted = await files.ReadAsync(BackupRules.ManifestFileName, ct) ?? throw new Failure("manifest_missing");
-            using var plain = new MemoryStream();
-            await EncryptedStream.DecryptAsync(new MemoryStream(encrypted), plain, key, ct);
-            var manifest = BackupRules.ReadManifest(plain.ToArray()) ?? throw new Failure("manifest_format");
+            var (plain, opener) = await KeyBeside.OpenManifestAsync(best.Target, encrypted, key, ct);
+            var manifest = BackupRules.ReadManifest(plain) ?? throw new Failure("manifest_format");
             if (manifest.Set != bestName) throw new Failure("manifest_set");
             keep = true;
-            return (best, files, manifest);
+            return (best, files, manifest, opener);
         }
         finally { if (!keep && best is not null) await best.DisposeAsync(); }
     }
@@ -324,7 +325,7 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
                 if (liveSince is { } since && f.Without is { Count: > 0 } without && without.All(w => VolumeRules.Folder(w) == w) && (await docker.VolumeExistsAsync(f.Part, ct)) is { Ok: true, Value: true })
                 {
                     mounts.Add(new HelperMount("volume", f.Part, "/live", true));
-                    command = ["sh", "-c", RestScript, Path.GetFileName(plain), since.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), .. without];
+                    command = ["sh", "-c", RestScript, Path.GetFileName(plain), since.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), .. without, .. (f.Skip ?? []).Where(s => VolumeRules.Folder(s) == s)];
                 }
                 var listed = await HelperAsync(VolumeCopies.ImageName, VolumeCopies.ImageTag, command, mounts, ListMemory, ListPids, ct);
                 if (listed != "ok") throw new Failure((listed == "exit 5" ? "volume_empty " : "tar_failed ") + f.Part);
