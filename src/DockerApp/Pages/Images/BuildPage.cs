@@ -43,7 +43,7 @@ public sealed class BuildPage(ReadImageBuild read, ReadImageRecipes recipes, Bui
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var id = _view!.Id;
+        if (RecipePaths.Id(c) is not { } id) return PageResult.From(Error.NotFound());
         if (form.Get("do") == "stop")
         {
             var stopped = await c.Run(stop, new RecipeKey(id));

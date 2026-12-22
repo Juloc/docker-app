@@ -9,6 +9,9 @@ namespace DockerApp.Images;
 /// <summary>The addresses of the recipe pages.</summary>
 internal static class RecipePaths
 {
+    /// <summary>The id in the address (a post runs without the page's Load, so it reads it itself).</summary>
+    public static Guid? Id(PageContext c) => Guid.TryParse(c.Route("id"), out var id) ? id : null;
+
     public static string Recipe(Guid id, string end = "") => "/images/recipes/" + id.ToString("D", CultureInfo.InvariantCulture) + end;
 
     public static string Earlier(Guid note) => "/images/earlier/" + note.ToString("D", CultureInfo.InvariantCulture);
@@ -36,6 +39,13 @@ public abstract class RecipeFormPage(ReadImageRecipePage read, SaveImageRecipe s
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
+        if (Editing)
+        {
+            if (RecipePaths.Id(c) is not { } id) return PageResult.From(Error.NotFound());
+            var found = await c.Run(read, new RecipeKey(id));
+            if (!found.Ok) return PageResult.From(found.Error!);
+            _view = found.Value;
+        }
         var source = form.Get("source");
         var text = source == BuildWords.Text;
         var input = new RecipeInput(form.Get("name"), source, _view?.Recipe.Id, form.Get("tag"), text ? form.Get("dockerfile") : null, text ? null : form.Get("url"), text ? null : form.Get("branch"), text ? null : form.Get("folder"), _view?.Recipe.Place);
@@ -115,7 +125,8 @@ public sealed class RecipeDeletePage(ReadImageRecipePage read, DeleteImageRecipe
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(delete, new RecipeKey(_view!.Recipe.Id));
+        if (RecipePaths.Id(c) is not { } id) return PageResult.From(Error.NotFound());
+        var result = await c.Run(delete, new RecipeKey(id));
         return result.Ok ? PageResult.Redirect("/images", "img.recipe_deleted") : Answers.Failed(result.Error!);
     }
 
@@ -143,7 +154,8 @@ public sealed class RecipeEarlierPage(ReadEarlierText read, BringBackEarlierText
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(back, new RecipeKey(_view!.Note.Id));
+        if (RecipePaths.Id(c) is not { } id) return PageResult.From(Error.NotFound());
+        var result = await c.Run(back, new RecipeKey(id));
         return result.Ok ? PageResult.Redirect(RecipePaths.Recipe(result.Value.Recipe), "img.saved") : Answers.Failed(result.Error!);
     }
 

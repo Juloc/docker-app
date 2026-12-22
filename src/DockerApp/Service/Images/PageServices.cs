@@ -19,11 +19,11 @@ public sealed class ReadImageTable(MachineSnapshot machine, BuildStore store, St
     protected override async ValueTask<Result<ImageTableView>> Run(Call<ImageTableFilter> c)
     {
         var view = machine.Current;
-        var recipes = await store.ListAsync(c.Sql, c.Ct);
-        var newest = await store.NewestAsync(c.Sql, c.Ct);
-        var built = await store.AllBuiltAsync(c.Sql, c.Ct);
-        var composes = recipes.Count > 0 ? await stacks.CurrentComposesAsync(c.Sql, c.Ct) : [];
-        var rows = ImageTable.Build(view, recipes, newest, built, composes);
+        var batch = c.Sql.Batch();
+        var (recipes, newest, built) = store.AddTable(batch);
+        var composes = stacks.AddComposes(batch);
+        await batch.RunAsync(c.Ct);
+        var rows = ImageTable.Build(view, recipes.Items, newest.Items.ToDictionary(b => b.RecipeId), built.Items, composes.Items.ToDictionary(x => x.Name, x => x.Compose, StringComparer.Ordinal));
         var all = rows.SelectMany(r => r.Stacks).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         return new ImageTableView(view.Storage?.ImageList is null ? view.Error ?? "not_read" : view.Error, view.Storage?.At, ImageTable.Cut(rows, c.In), all);
     }

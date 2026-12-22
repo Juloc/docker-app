@@ -19,13 +19,22 @@ public sealed class BuildStore
         new(r.GetInt64(0), r.GetGuid(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetInt64(3), r.GetString(4), r.Time(5), r.IsDBNull(6) ? null : r.Time(6), r.IsDBNull(7) ? null : r.Time(7), r.IsDBNull(8) ? null : r.GetInt64(8),
             r.TextOrNull(9), r.TextOrNull(10), r.TextOrNull(11));
 
-    public async ValueTask<List<RecipeRow>> ListAsync(ISqlRead sql, CancellationToken ct) => await sql.QueryAsync($"select {RecipeColumns} from image_recipes order by name, tag", Recipe, ct);
+    private const string ListSql = "select " + RecipeColumns + " from image_recipes order by name, tag";
+    private const string NewestSql = "select distinct on (recipe_id) " + BuildColumns + " from image_builds order by recipe_id, id desc";
+    private const string AllBuiltSql = "select recipe_id, image_id, ended_at from image_builds where state = 'ok' and image_id is not null";
+
+    public async ValueTask<List<RecipeRow>> ListAsync(ISqlRead sql, CancellationToken ct) => await sql.QueryAsync(ListSql, Recipe, ct);
+
+    private static (Guid Recipe, string Id, DateTimeOffset? At) Built(NpgsqlDataReader r) => (r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.Time(2));
+
+    /// <summary>What the images table reads, as statements of one batch: the recipes, each one's newest build, and every image id a recipe made.</summary>
+    public (SqlBatch.Rows<RecipeRow> Recipes, SqlBatch.Rows<BuildRow> Newest, SqlBatch.Rows<(Guid Recipe, string Id, DateTimeOffset? At)> Built) AddTable(SqlBatch batch) =>
+        (batch.Add(ListSql, Recipe), batch.Add(NewestSql, Build), batch.Add(AllBuiltSql, Built));
 
     public async ValueTask<RecipeRow?> FindAsync(ISqlRead sql, Guid id, CancellationToken ct) => (await sql.QueryAsync($"select {RecipeColumns} from image_recipes where id = $1", Recipe, ct, id)).FirstOrDefault();
 
     /// <summary>The newest build of every recipe.</summary>
-    public async ValueTask<Dictionary<Guid, BuildRow>> NewestAsync(ISqlRead sql, CancellationToken ct) =>
-        (await sql.QueryAsync($"select distinct on (recipe_id) {BuildColumns} from image_builds order by recipe_id, id desc", Build, ct)).ToDictionary(b => b.RecipeId);
+    public async ValueTask<Dictionary<Guid, BuildRow>> NewestAsync(ISqlRead sql, CancellationToken ct) => (await sql.QueryAsync(NewestSql, Build, ct)).ToDictionary(b => b.RecipeId);
 
     public async ValueTask<BuildRow?> LastAsync(ISqlRead sql, Guid recipe, CancellationToken ct) =>
         (await sql.QueryAsync($"select {BuildColumns} from image_builds where recipe_id = $1 order by id desc limit 1", Build, ct, recipe)).FirstOrDefault();
@@ -82,10 +91,6 @@ public sealed class BuildStore
     /// <summary>The notes of a recipe, the newest first.</summary>
     public async ValueTask<List<RecipeNote>> NotesAsync(ISqlRead sql, Guid recipe, CancellationToken ct) =>
         await sql.QueryAsync($"select {NoteColumns} from image_recipe_revisions where recipe_id = $1 order by saved_at desc", Note, ct, recipe);
-
-    /// <summary>The ok builds of every recipe: which image ids came from a recipe.</summary>
-    public async ValueTask<List<(Guid Recipe, string Id, DateTimeOffset? At)>> AllBuiltAsync(ISqlRead sql, CancellationToken ct) =>
-        await sql.QueryAsync("select recipe_id, image_id, ended_at from image_builds where state = 'ok' and image_id is not null", r => (r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? (DateTimeOffset?)null : r.Time(2)), ct);
 
     /// <summary>Puts a deleted recipe back with what says which images came from it (the restore of the tool door's delete).</summary>
     public async ValueTask RestoreAsync(SqlTx tx, RecipeRow r, IReadOnlyList<(string Image, string Id)> built, CancellationToken ct)

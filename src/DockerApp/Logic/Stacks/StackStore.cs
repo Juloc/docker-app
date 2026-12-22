@@ -127,7 +127,14 @@ public sealed class StackStore(SecretBox secrets)
 
     /// <summary>The Compose text of the stored current version of each stack that has one, by name (the store reads the version that runs from it).</summary>
     public async ValueTask<Dictionary<string, string>> CurrentComposesAsync(ISqlRead sql, CancellationToken ct) =>
-        (await sql.QueryAsync("select s.name, v.compose from stacks s join stack_versions v on v.stack_id = s.id and v.version = s.current_version", r => (r.GetString(0), r.GetString(1)), ct)).ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal);
+        (await sql.QueryAsync(ComposesSql, ReadCompose, ct)).ToDictionary(x => x.Name, x => x.Compose, StringComparer.Ordinal);
+
+    private const string ComposesSql = "select s.name, v.compose from stacks s join stack_versions v on v.stack_id = s.id and v.version = s.current_version";
+
+    private static (string Name, string Compose) ReadCompose(NpgsqlDataReader r) => (r.GetString(0), r.GetString(1));
+
+    /// <summary>The same read as one statement of a batch.</summary>
+    public SqlBatch.Rows<(string Name, string Compose)> AddComposes(SqlBatch batch) => batch.Add(ComposesSql, ReadCompose);
 
     /// <summary>The installed stacks that came from an entry of a source: the app and the source's name.</summary>
     public async ValueTask<Dictionary<string, string>> SourcedAsync(ISqlRead sql, CancellationToken ct) =>
