@@ -842,7 +842,7 @@ internal sealed class FakeEngine : IAsyncDisposable
         var file = h.Cmd[3];
         if (HelperFails) code = 1;
         else if (h.Cmd[2].Contains("tar czf", StringComparison.Ordinal)) { File.WriteAllText(System.IO.Path.Combine(backup, file), "made-up archive"); File.WriteAllText(System.IO.Path.Combine(backup, file + ".sha256"), Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(System.IO.Path.Combine(backup, file)))) + "  " + file + "\n"); if (TarChanged && h.Cmd[2].Contains("r=$?", StringComparison.Ordinal)) File.WriteAllText(System.IO.Path.Combine(backup, file + ".changed"), ""); }
-        else if (!File.Exists(System.IO.Path.Combine(backup, file)) || !File.Exists(System.IO.Path.Combine(backup, file + ".sha256"))) code = 1;
+        else if (!File.Exists(System.IO.Path.Combine(backup, file))) code = 1;          // a restore needs the archive (the fingerprint comes as an argument; the app checks the side file of a copy itself)
         lock (_helpers) _helpers[h.Id] = h with { Exit = code };
     }
 

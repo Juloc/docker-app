@@ -2433,3 +2433,5 @@ aitool.restore_from_backup.title = Put an app back from a backup set
 aitool.restore_from_backup.text = Replaces the volumes and databases of one app (or of every non-core app) with their state from a backup set. Today's state is kept first as the way back. The app is unreachable for minutes. Asks the person first.
 aitool.remove_nas_backup_target.title = Remove the NAS as a backup target
 aitool.remove_nas_backup_target.text = Removes the NAS entry and its stored password. The sets already on the NAS stay. Asks the person first.
+msg.restore_not_back.title = A stack stays stopped after a restore
+msg.restore_not_back.body = The restore of {container} failed and its old state could not be put back either. It stays stopped and its old state is kept. Open the backup page.

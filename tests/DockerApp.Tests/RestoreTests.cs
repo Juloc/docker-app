@@ -212,7 +212,7 @@ public class RestoreTests
         foreach (var core in new[] { "docker-app", "db", "caddy", "julos" })
             Assert.Equal("core_stack", (await desk.StartAsync(Person, set, core, null, default)).Error?.Code);
         Assert.Equal("not_kept", (await desk.StartAsync(Person, set, "nothing-here", null, default)).Error?.Code);
-        Assert.Equal("invalid", (await desk.StartAsync(Person, "not-a-set", "demo", null, default)).Error?.Code);
+        Assert.Equal("set", (await desk.StartAsync(Person, "not-a-set", "demo", null, default)).Error?.Code);
         Assert.DoesNotContain("down", rig.Compose.ComposeCommands());
         Assert.Equal("0", await rig.ScalarAsync("select count(*) from update_points"));
     }

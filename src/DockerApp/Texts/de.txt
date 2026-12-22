@@ -2433,3 +2433,5 @@ aitool.restore_from_backup.title = Eine App aus einem Backup-Satz zurückspielen
 aitool.restore_from_backup.text = Ersetzt die Volumes und Datenbanken einer App (oder aller Nicht-Kern-Apps) durch ihren Stand aus einem Backup-Satz. Der heutige Stand bleibt zuerst als Weg zurück erhalten. Die App ist minutenlang nicht erreichbar. Fragt vorher die Person.
 aitool.remove_nas_backup_target.title = Das NAS als Sicherungsziel entfernen
 aitool.remove_nas_backup_target.text = Entfernt den NAS-Eintrag und sein gespeichertes Passwort. Die Sätze, die schon auf dem NAS liegen, bleiben. Fragt vorher die Person.
+msg.restore_not_back.title = Ein Stack bleibt nach dem Zurückspielen gestoppt
+msg.restore_not_back.body = Das Zurückspielen von {container} ist fehlgeschlagen und sein alter Stand ließ sich auch nicht zurückholen. Er bleibt gestoppt und sein alter Stand ist aufbewahrt. Öffne die Backup-Seite.
