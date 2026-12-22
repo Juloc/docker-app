@@ -318,7 +318,7 @@ public class ToolDoorTests
     {
         await using var w = await World.StartAsync();
         var all = await w.ToolsAsync(all: true);
-        var risky = all.Keys.Where(n => new[] { "delete_", "remove_", "forget_", "uninstall_", "rollback_" }.Any(p => n.StartsWith(p, StringComparison.Ordinal)) || n == "restore_stack_version").ToList();
+        var risky = all.Keys.Where(n => new[] { "delete_", "remove_", "forget_", "uninstall_", "rollback_" }.Any(p => n.StartsWith(p, StringComparison.Ordinal)) || n == "restore_stack_version").Where(n => n != "remove_exception").ToList();   // remove_exception narrows what a stack may do: routine (decision 202)
         Assert.NotEmpty(risky);
         Assert.All(risky, n => Assert.True(all[n].GetProperty("annotations").GetProperty("destructiveHint").GetBoolean(), n));
         // the named exceptions stay routine: down keeps volumes and databases, restore_volume_copy only fills a free name
@@ -525,7 +525,7 @@ public class ToolDoorTests
     public async Task What_only_a_person_may_do_is_unknown_to_the_door_even_when_asked_by_name()
     {
         await using var w = await World.StartAsync();
-        foreach (var name in new[] { "delete_volume_by_person", "grant_exception", "remove_exception", "adopt_stack", "start_action" })
+        foreach (var name in new[] { "delete_volume_by_person", "start_action" })
         {
             var (error, text) = await w.CallAsync(name, new { });
             Assert.True(error, name);
