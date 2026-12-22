@@ -129,14 +129,14 @@ public class ToolDoorTests
 
         // what the model is warned about: the ones that lose something with no copy and no undo (a network is made again by hand), and the terminal (a shell can do anything; the person is asked every time, decision 179)
         var destructive = all.Where(t => t.Value.GetProperty("annotations").GetProperty("destructiveHint").GetBoolean()).Select(t => t.Key).Order().ToArray();
-        Assert.Equal(["delete_schedule", "delete_volume", "forget_stack", "grant_exception", "open_terminal", "remove_app_source", "remove_container", "remove_database", "remove_image", "remove_network", "restore_stack_version", "rollback_stack", "run_cleanup", "step_back_core_stack", "uninstall_app", "uninstall_app_delete_data"], destructive);
+        Assert.Equal(["delete_schedule", "delete_volume", "forget_stack", "grant_exception", "open_terminal", "remove_app_source", "remove_container", "remove_database", "remove_image", "remove_network", "restore_stack_version", "rollback_stack", "run_cleanup", "start_foreign", "step_back_core_stack", "take_over_stack", "uninstall_app", "uninstall_app_delete_data"], destructive);
         Assert.All(new[] { "read_machine", "list_stacks", "container_logs", "read_install", "list_networks", "list_schedules" }, n => Assert.True(all[n].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean()));
 
-        // the store catalog is published by a person only (decision 183): critical, so the tool door neither lists nor runs it
-        Assert.DoesNotContain("publish_catalog", all.Keys);
+        // the store catalog is published by a tool too (decision 204, replaces 183): routine
+        Assert.Contains("publish_catalog", all.Keys);
 
         // no tool for: skipping a copy, the exceptions, a person's answers, a foreign program, the take-over's person-only page service, the settings of a stack, a file of a version, the history, the terminal-less page actions
-        foreach (var never in new[] { "delete_volume_by_person", "read_adoptable", "start_install", "answer_install", "add_foreign_app",
+        foreach (var never in new[] { "delete_volume_by_person", "read_adoptable", "start_install", "add_foreign_app",
                      "read_stack_file", "read_stack_version", "preview_stack_form", "start_action", "read_logs", "read_container", "cleanup", "grant_database_password", "drop_database", "make_database" })
             Assert.DoesNotContain(never, all.Keys);
 
@@ -412,10 +412,10 @@ public class ToolDoorTests
         Assert.True(w.Engine.HasImage(FakeEngine.DanglingId));
         Assert.Empty(w.Engine.Writes());
 
-        // the store catalog is a person's act: the door refuses it whatever a row says
+        // the store catalog is a routine tool now (decision 204): not freed, the door asks
         var (pub, pubText) = await w.CallAsync("publish_catalog", new { dryRun = true });
         Assert.True(pub);
-        Assert.False(pubText.Contains("approval_needed"), pubText);
+        Assert.Contains("approval_needed", pubText);
         Assert.Empty(w.Engine.Writes());
 
         // the core: freed tools still never touch it

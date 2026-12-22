@@ -44,7 +44,7 @@ internal sealed class ZonedLog(LogsView logs, string? stream, string? download) 
 /// container that needs a look, else the first one that runs.
 /// </summary>
 [Page("/logs", "docker.read", MaxBody = 4096)]
-public sealed class LogsPage(ReadContainers list, ReadLogs readLogs, ReadMergedLogs readMerged, StackHeads heads) : Page
+public sealed class LogsPage(ReadContainers list, ReadLogs readLogs, ReadMergedLogsByPerson readMerged, StackHeads heads) : Page
 {
     private ContainersView _view = ContainersView.NotRead;
     private List<ContainerLine> _chosen = [];

@@ -114,7 +114,7 @@ New services without a step-up, next to `read_machine`. Names are the class name
 | `set_stack_address` | `stack`, `host?` | Routine | yes | Caddy route for a stack with none (`has_address` otherwise) |
 | `set_stack_reach` | `stack`, `reach` (`home`\|`internet`) | Routine | yes | switches an installed stack with an address between home only and from everywhere, kept on the stack (decision 190); `invalid`, `protected`, `not_installed`, `no_address`, `caddy_not_connected`, `nothing_to_do`, `protected_needs_internet` |
 | `forget_stack`, `down_stack` | `stack` | Routine | yes | forget a kept stack with no container / take a stack down (volumes stay); the core and the docker app are `protected` |
-| `take_over_stack` | `stack`, `host?` | Routine | yes | decision 117's take-over; `exceptions_need_person` when it would grant any |
+| `take_over_stack` | `stack`, `host?` | Dangerous (slice 4b: it replaces a running app) | yes | decision 117's take-over; `exceptions_need_person` when it would grant any |
 | `remove_database` | `app`, `confirm` | Routine | yes | removes the app's database for good (`confirm_needed` without `confirm: true`) |
 | (not a tool) | | | | decision 183: publishing the catalog is the Install page's two buttons only (decision 171's build and its refusals stay: `would_lose`, `catalog_refused`, `too_many`, `busy`); a tool does not run it |
 | `set_database_limit` | `app`, `connections` | Routine | yes | the role's limit; the pool size follows in a new version |
