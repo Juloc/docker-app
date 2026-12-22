@@ -351,25 +351,21 @@ public partial class ExceptionTests
     }
 
     [Fact]
-    public async Task No_AI_and_no_key_grants_or_removes_an_exception_and_the_services_are_no_tools()
+    public async Task Granting_an_exception_is_a_dangerous_tool_removing_it_is_routine_and_both_are_one_line_of_the_history()
     {
         await using var rig = await StartAsync();
         var grant = rig.Service<GrantException>();
         var remove = rig.Service<RemoveException>();
         foreach (var type in new[] { typeof(GrantException), typeof(RemoveException) })
-            Assert.NotNull(type.GetCustomAttributes(typeof(NoToolAttribute), false).SingleOrDefault());
-        Assert.True(Base.Service.ToolMarks.IsTool(typeof(ReadExceptions)));          // reading is harmless; only granting and removing are the owner's
+            Assert.True(Base.Service.ToolMarks.IsTool(type));                       // decision 202: the AI may set them; the door asks the person for the one that widens
+        Assert.Equal(Base.Service.Danger.Dangerous, grant.Info.Danger);
+        Assert.NotEqual(Base.Service.Danger.Dangerous, remove.Info.Danger);
         Assert.Equal("docker.write", grant.Info.Permission);
         Assert.Equal("docker.write", remove.Info.Permission);
 
-        // the framework refuses a write that is not a person's session (auth.none) before the service looks; the service's own check (person_only) stands behind it
-        foreach (var via in new[] { Via.Token, Via.Hub, Via.Rule })
-            Assert.Contains((await rig.RunAsync(grant, EdgeGrants[0], via)).Error!.Code, new[] { "person_only", "auth.none" });
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from stack_exceptions", default));
         var made = await rig.RunAsync(grant, EdgeGrants[0]);
         Assert.True(made.Ok);
-        foreach (var via in new[] { Via.Token, Via.Hub, Via.Rule })
-            Assert.Contains((await rig.RunAsync(remove, new ExceptionId(made.Value.Id), via)).Error!.Code, new[] { "person_only", "auth.none" });
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from stack_exceptions", default));
         Assert.Equal("exception_exists", (await rig.RunAsync(grant, EdgeGrants[0])).Error!.Code);
         Assert.Equal("invalid", (await rig.RunAsync(grant, EdgeGrants[0] with { Kind = "nothing" })).Error!.Code);

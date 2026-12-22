@@ -50,6 +50,7 @@ Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running o
 - STORAGE-2: copies cancelable, or run beside other jobs.
 
 - MCP reads (feat/mcp-reads, decision 201): the page reads are tools (read_containers, read_container_facts, read_images, read_volumes, read_stack_detail, read_load, read_action, read_updates, read_history, read_exceptions, read_cleanup), none shows a secret; the labels of the deleting tools are Dangerous. Not yet: the write tools of slice 4. Not checked: a real client against the running server.
+- MCP writes (feat/mcp-writes, decision 202): the routine and approved person actions are tools (check_updates, mark_event_seen, pull_stack, run_backup_test, save_schedule, adopt_stack, start_stack, stop_stack, restart_stack, remove_exception); run_cleanup and grant_exception are Dangerous (one confirm at the door). Not yet: slice 4b (install, take-over, foreign programs, secrets through the password tile), restore and NAS target removal. Not checked: a real client against the running server.
 
 ## Rules for this phase
 

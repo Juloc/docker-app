@@ -129,15 +129,15 @@ public class ToolDoorTests
 
         // what the model is warned about: the ones that lose something with no copy and no undo (a network is made again by hand), and the terminal (a shell can do anything; the person is asked every time, decision 179)
         var destructive = all.Where(t => t.Value.GetProperty("annotations").GetProperty("destructiveHint").GetBoolean()).Select(t => t.Key).Order().ToArray();
-        Assert.Equal(["delete_schedule", "delete_volume", "forget_stack", "open_terminal", "remove_app_source", "remove_container", "remove_database", "remove_image", "remove_network", "restore_stack_version", "rollback_stack", "step_back_core_stack", "uninstall_app", "uninstall_app_delete_data"], destructive);
+        Assert.Equal(["delete_schedule", "delete_volume", "forget_stack", "grant_exception", "open_terminal", "remove_app_source", "remove_container", "remove_database", "remove_image", "remove_network", "restore_stack_version", "rollback_stack", "run_cleanup", "step_back_core_stack", "uninstall_app", "uninstall_app_delete_data"], destructive);
         Assert.All(new[] { "read_machine", "list_stacks", "container_logs", "read_install", "list_networks", "list_schedules" }, n => Assert.True(all[n].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean()));
 
         // the store catalog is published by a person only (decision 183): critical, so the tool door neither lists nor runs it
         Assert.DoesNotContain("publish_catalog", all.Keys);
 
         // no tool for: skipping a copy, the exceptions, a person's answers, a foreign program, the take-over's person-only page service, the settings of a stack, a file of a version, the history, the terminal-less page actions
-        foreach (var never in new[] { "delete_volume_by_person", "grant_exception", "remove_exception", "read_adoptable", "start_install", "answer_install", "add_foreign_app",
-                     "read_stack_file", "read_stack_version", "preview_stack_form", "start_action", "read_logs", "read_container", "cleanup", "run_cleanup", "grant_database_password", "drop_database", "make_database" })
+        foreach (var never in new[] { "delete_volume_by_person", "read_adoptable", "start_install", "answer_install", "add_foreign_app",
+                     "read_stack_file", "read_stack_version", "preview_stack_form", "start_action", "read_logs", "read_container", "cleanup", "grant_database_password", "drop_database", "make_database" })
             Assert.DoesNotContain(never, all.Keys);
 
         // every main tool is listed without asking for all of them (decision 170; the page reads that are not main need all: true): a plain client sees what the person may use
@@ -237,6 +237,27 @@ public class ToolDoorTests
     }
 
     [Fact]
+    public async Task The_stack_tools_are_routine_and_the_exception_and_cleanup_tools_are_marked_as_decision_202_says()
+    {
+        await using var w = await World.StartAsync();
+        var all = await w.ToolsAsync(all: true);
+        foreach (var name in new[] { "start_stack", "stop_stack", "restart_stack", "remove_exception", "check_updates", "mark_event_seen", "pull_stack", "run_backup_test", "save_schedule", "adopt_stack" })
+        {
+            var hints = all[name].GetProperty("annotations");
+            Assert.False(hints.GetProperty("readOnlyHint").GetBoolean(), name);
+            Assert.False(hints.GetProperty("destructiveHint").GetBoolean(), name);
+        }
+        foreach (var name in new[] { "run_cleanup", "grant_exception" })
+        {
+            var hints = all[name].GetProperty("annotations");
+            Assert.False(hints.GetProperty("readOnlyHint").GetBoolean(), name);
+            Assert.True(hints.GetProperty("destructiveHint").GetBoolean(), name);
+            // the door's one question is the only one: no input of the tool asks again
+            Assert.Empty(all[name].GetProperty("inputSchema").GetProperty("properties").EnumerateObject().Select(p => p.Name).Where(n => n.StartsWith("confirm", StringComparison.OrdinalIgnoreCase)));
+        }
+    }
+
+    [Fact]
     public async Task Start_stop_and_restart_stack_refuse_a_core_stack_and_the_app_itself_even_when_freed()
     {
         await using var w = await World.StartAsync();
@@ -256,6 +277,23 @@ public class ToolDoorTests
         Assert.Equal("ok", await w.WaitForJobAsync(okText));
         // and a name that is no stack is invalid
         Assert.True((await w.CallAsync("stop_stack", new { stack = "../etc" })).Error);
+    }
+
+    [Fact]
+    public async Task Run_cleanup_through_the_door_asks_the_person_even_when_a_row_frees_it_and_removes_nothing()
+    {
+        await using var w = await World.StartAsync();
+        await w.FreeAsync("run_cleanup");
+        await w.FreeAsync("grant_exception");
+        var (error, text) = await w.CallAsync("run_cleanup", new { groups = new[] { "images", "cache" } });
+        Assert.True(error);
+        Assert.Contains("approval_needed", text);
+        var (gError, gText) = await w.CallAsync("grant_exception", new { stack = "demo", kind = "port", value = "8080", target = "", readOnly = false, below = false, note = "" });
+        Assert.True(gError);
+        Assert.Contains("approval_needed", gText);
+        Assert.Equal(0L, await w.Kit.ScalarAsync("select count(*) from stack_exceptions"));
+        Assert.True(w.Engine.HasImage(FakeEngine.DanglingId));
+        Assert.Empty(w.Engine.Writes());
     }
 
     [Fact]
@@ -487,7 +525,7 @@ public class ToolDoorTests
     public async Task What_only_a_person_may_do_is_unknown_to_the_door_even_when_asked_by_name()
     {
         await using var w = await World.StartAsync();
-        foreach (var name in new[] { "delete_volume_by_person", "grant_exception", "remove_exception", "start_action" })
+        foreach (var name in new[] { "delete_volume_by_person", "grant_exception", "remove_exception", "adopt_stack", "start_action" })
         {
             var (error, text) = await w.CallAsync(name, new { });
             Assert.True(error, name);

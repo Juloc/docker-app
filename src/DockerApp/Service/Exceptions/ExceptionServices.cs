@@ -5,7 +5,7 @@ using DockerApp.Stacks;
 
 namespace DockerApp.Exceptions;
 
-// Slice 3c, exceptions per stack (DECISIONS 71). They are the owner's: a person in the browser grants and removes them, an AI never does (and so never gets a way round the check). Each grant and each removal is a line of the history.
+// Slice 3c, exceptions per stack (DECISIONS 71, changed by 202): granting widens what a stack may do, so the tool is Dangerous and the person approves each call at the door; removing narrows, so it is Routine. Each grant and each removal is a line of the history.
 
 /// <summary>The exceptions of one stack, for its page. A tool, too: reading is harmless (granting stays the owner's, DECISIONS 71).</summary>
 [Tool]
@@ -19,19 +19,18 @@ public sealed class ReadExceptions(ExceptionStore store) : Service<StackName, Ex
 }
 
 /// <summary>
-/// Grants one exception to one stack: the owner has seen the refusal and the sentence that says what the stack may then do, and says yes. Only a person in the browser may (<c>person_only</c>): no AI and no key can widen what a stack may do.
-/// The stack need not be taken over yet (the take-over's check is where a refusal is first seen). One line of the history.
+/// Grants one exception to one stack: what the stack may then do beyond the rules (a port, a folder, a device, the Docker socket). It widens rights, so it is Dangerous (decision 202, the owner's answer of 22 Dec): the door asks the person once, with this very
+/// call, and a row never frees it; the tool has no confirm input of its own. The stack need not be taken over yet (the take-over's check is where a refusal is first seen). One line of the history.
 /// </summary>
-[NoTool("only the owner in the browser widens what a stack may do (DECISIONS 71)")]
+[Tool]
 public sealed class GrantException(ExceptionStore store, HistoryLog history, AdoptDesk adopt, TimeProvider time) : Service<NewException, StackExceptionRow>
 {
-    public override ServiceInfo Info => new(Op.Write, "docker.write");
+    public override ServiceInfo Info => new(Op.Write, "docker.write") { Danger = Danger.Dangerous };      // widens what a stack may do: the person approves at the door
 
     protected override Error? Validate(NewException input) => input.Check();
 
     protected override async ValueTask<Result<StackExceptionRow>> Run(Call<NewException> c)
     {
-        if (c.Caller.Via != Via.Browser) return Error.Forbidden("person_only", "Only a person can allow an exception.");
         var grant = c.In.Grant();
         var id = Ids.New();
         var at = time.GetUtcNow();
@@ -43,8 +42,8 @@ public sealed class GrantException(ExceptionStore store, HistoryLog history, Ado
     }
 }
 
-/// <summary>Takes one exception back: the next check of that stack refuses again what it covered. Only a person in the browser. One line of the history.</summary>
-[NoTool("only the owner in the browser changes what a stack may do (DECISIONS 71)")]
+/// <summary>Takes one exception back: the next check of that stack refuses again what it covered. It narrows what a stack may do, so it is Routine (decision 202). One line of the history.</summary>
+[Tool]
 public sealed class RemoveException(ExceptionStore store, HistoryLog history, AdoptDesk adopt) : Service<ExceptionId, StackExceptionRow>
 {
     public override ServiceInfo Info => new(Op.Write, "docker.write");
@@ -53,7 +52,6 @@ public sealed class RemoveException(ExceptionStore store, HistoryLog history, Ad
 
     protected override async ValueTask<Result<StackExceptionRow>> Run(Call<ExceptionId> c)
     {
-        if (c.Caller.Via != Via.Browser) return Error.Forbidden("person_only", "Only a person can take an exception back.");
         if (await store.FindAsync(c.Tx, c.In.Id, c.Ct) is not { } row || c.In.Stack is not null && row.Stack != c.In.Stack) return Error.NotFound();
         await store.RemoveAsync(c.Tx, row.Id, c.Ct);
         var actor = Actor.Of(c.Caller);
