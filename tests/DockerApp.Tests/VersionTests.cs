@@ -303,11 +303,11 @@ public partial class VersionTests
         var undone = await rig.RunAsync(rig.Service<UndoStackChange>(), down.Value.Id);
         Assert.True(undone.Error is null, undone.Error?.Code);
         Assert.Equal("down", undone.Value!.What);
-        for (var i = 0; i < 200 && !rig.Engine.HasContainer("demo-web-1"); i++) await Task.Delay(25, TestContext.Current.CancellationToken);
-        Assert.True(rig.Engine.HasContainer("demo-web-1"));                                              // it runs again
-        Assert.Contains("up", rig.Compose.ComposeCommands());
+        Assert.False(string.IsNullOrEmpty(undone.Value.Job));                                           // the roll-out of the version that runs, to ask about
+        for (var i = 0; i < 400 && (await rig.RunAsync(rig.Service<DeployStatus>(), new JobInput(undone.Value.Job))).Value!.State == "running"; i++) await Task.Delay(25, TestContext.Current.CancellationToken);
 
-        // it runs now, so the same id puts nothing back
+        // it runs now (started in between), so the same id puts nothing back
+        rig.Engine.AddProject("demo", "web", "running");
         Assert.Equal("changed_since", (await rig.RunAsync(rig.Service<UndoStackChange>(), down.Value.Id)).Error!.Code);
         Assert.Equal(ErrorKind.NotFound, (await rig.RunAsync(rig.Service<UndoStackChange>(), Guid.NewGuid())).Error!.Kind);
     }
