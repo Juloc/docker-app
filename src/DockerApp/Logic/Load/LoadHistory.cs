@@ -68,19 +68,6 @@ public sealed class LoadHistory
         return new SeriesView(last, min, total / samples, max, [.. Enumerable.Range(0, BarCount).Select(i => count[i] == 0 ? -1 : sum[i] / count[i])], samples);
     }
 
-    /// <summary>One value per minute of the last <paramref name="minutes"/>, the oldest first; a minute nobody looked in is left out.</summary>
-    public IReadOnlyList<double> Recent(LoadSeries series, DateTimeOffset now, int minutes)
-    {
-        var end = MinuteOf(now);
-        var values = new List<double>(minutes);
-        for (var k = 0; k < _used; k++)
-        {
-            var (minute, v, _) = _ring[(_next - _used + k + Capacity) % Capacity];
-            if (minute > end - minutes && minute <= end) values.Add(v[(int)series]);
-        }
-        return values;
-    }
-
     /// <summary>Every series that has a value.</summary>
     public IReadOnlyDictionary<LoadSeries, SeriesView> Views(DateTimeOffset now)
     {

@@ -72,6 +72,6 @@ public sealed class LoadSnapshot(DockerAccess docker, TimeProvider time, LiveHub
         }
         var view = new LoadView(null, look.At, look.Host, containers);
         _day.Add(look.At, view.MachineCpu, containers.Values.Sum(c => c.MemUsed), containers.Values.Sum(c => c.DiskRead + c.DiskWrite), containers.Values.Sum(c => c.NetIn + c.NetOut));
-        return view with { History = _day.Views(look.At), CpuRecent = _day.Recent(LoadSeries.Cpu, look.At, LoadMath.Minutes), MemRecent = _day.Recent(LoadSeries.Memory, look.At, LoadMath.Minutes) };
+        return view with { History = _day.Views(look.At) };
     }
 }
