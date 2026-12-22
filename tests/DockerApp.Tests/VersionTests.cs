@@ -295,7 +295,8 @@ public partial class VersionTests
         Assert.True(down.Error is null, down.Error?.Code);
         Assert.NotEqual(Guid.Empty, down.Value!.Id);
         Assert.Contains("down", rig.Compose.ComposeCommands());
-        Assert.False(rig.Engine.HasContainer("demo-web-1"));
+        rig.Engine.RemoveProject("demo");                                                                      // the fake Compose leaves its containers: a real down takes them
+        await rig.Kit.App.Services.GetRequiredService<MachineSnapshot>().RefreshAsync(TestContext.Current.CancellationToken);
 
         rig.Compose.Config(Rendered(Web1));
         rig.Compose.Effect("up", 1, ("demo-web-1", Web1));
@@ -304,6 +305,7 @@ public partial class VersionTests
         Assert.Equal("down", undone.Value!.What);
         for (var i = 0; i < 200 && !rig.Engine.HasContainer("demo-web-1"); i++) await Task.Delay(25, TestContext.Current.CancellationToken);
         Assert.True(rig.Engine.HasContainer("demo-web-1"));                                              // it runs again
+        Assert.Contains("up", rig.Compose.ComposeCommands());
 
         // it runs now, so the same id puts nothing back
         Assert.Equal("changed_since", (await rig.RunAsync(rig.Service<UndoStackChange>(), down.Value.Id)).Error!.Code);
