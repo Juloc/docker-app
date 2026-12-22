@@ -12,7 +12,7 @@ namespace DockerApp.Deploy;
 public sealed partial class DeployDesk
 {
     /// <summary>Brings <paramref name="version"/> up and keeps it as the version that runs when the containers run the images it names. Fixed codes: the check's, <c>deploy_busy</c>, <c>tool_failed</c>, <c>not_running</c>.</summary>
-    public async Task<Result<DeployStarted>> UpTakenOverAsync(Actor actor, string? address, string stack, int version, CancellationToken ct)
+    public async Task<Result<DeployStarted>> UpTakenOverAsync(Actor actor, string? address, string stack, int version, CancellationToken ct, bool wayBack = false)
     {
         // waits up to 30 seconds for this stack's lock (a deploy of the same stack, or three running)
         var until = time.GetUtcNow() + TimeSpan.FromSeconds(30);
@@ -31,7 +31,7 @@ public sealed partial class DeployDesk
                 if (await stacks.VersionAsync(tx, found.Id, version, ct) is not { } v) return Error.NotFound();
                 (row, target) = (found, v);
             }
-            var rendered = await RenderAsync(stack, target, ct);
+            var rendered = await RenderAsync(stack, target, ct, wayBack);
             if (rendered.Error is { } bad) return bad;
             long line = 0;
             await InTxAsync(async tx => line = await history.AddAsync(tx, new HistoryEntry(actor.Kind, actor.Id, actor.Chat, "stack.take_over_up", stack, "version " + target.Version, "started"), CancellationToken.None));

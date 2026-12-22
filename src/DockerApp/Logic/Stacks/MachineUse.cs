@@ -25,33 +25,47 @@ public sealed record ResourceUse(string? Project, IReadOnlySet<string> Users, st
 }
 
 /// <summary>
-/// What a stack already asks for, from the version that runs and from its containers: nothing in here is new, so the rules of decision 209 let it stay. A word on a network is a name or address a service has there (its own
-/// service name too, which says that it is on that network).
+/// What a stack already asks for, from every version of it that ran and from its containers: nothing in here is new, so the rules of decision 209 let it stay. A word on a network is a name or address the stack has there,
+/// whichever service carried it (a renamed service keeps its host name); a service's own name too, which says that it is on that network.
 /// </summary>
 public sealed class Declared
 {
     private readonly HashSet<string> _all = new(StringComparer.OrdinalIgnoreCase);
+    private readonly bool _everything;
+
+    public Declared() { }
+
+    private Declared(bool everything) => _everything = everything;
+
+    /// <summary>For the way back after a bad update: nothing counts as new, so only what hits a protected stack is left.</summary>
+    public static Declared Everything() => new(true);
 
     private static string Key(params string[] parts) => string.Join('\n', parts);
 
-    public void Word(string service, string network, string word) => _all.Add(Key("word", service, network, word));
+    private bool Has(params string[] parts) => _everything || _all.Contains(Key(parts));
 
-    public void ContainerName(string service, string name) => _all.Add(Key("container", service, name));
+    public void Word(string service, string network, string word)
+    {
+        _all.Add(Key("word", network, word));
+        _all.Add(Key("joins", service, network));
+    }
+
+    public void ContainerName(string name) => _all.Add(Key("container", name));
 
     public void Volume(string name) => _all.Add(Key("volume", name));
 
     public void Network(string name) => _all.Add(Key("network", name));
 
-    public bool HasWord(string service, string network, string word) => _all.Contains(Key("word", service, network, word));
+    public bool HasWord(string network, string word) => Has("word", network, word);
 
     /// <summary>Whether the service is on the network of this name already.</summary>
-    public bool Joins(string service, string network) => HasWord(service, network, service);
+    public bool Joins(string service, string network) => Has("joins", service, network);
 
-    public bool HasContainerName(string service, string name) => _all.Contains(Key("container", service, name));
+    public bool HasContainerName(string name) => Has("container", name);
 
-    public bool HasVolume(string name) => _all.Contains(Key("volume", name));
+    public bool HasVolume(string name) => Has("volume", name);
 
-    public bool HasNetwork(string name) => _all.Contains(Key("network", name));
+    public bool HasNetwork(string name) => Has("network", name);
 }
 
 /// <summary>

@@ -53,7 +53,7 @@ public sealed class MachineUseLook(DockerAccess docker)
             if (c.Stack != stack) { stacks.Add(c.Stack); continue; }
             foreach (var volume in c.VolumeNames ?? []) before.Volume(volume);
             if (c.Service is not { } service) continue;
-            before.ContainerName(service, c.Name);
+            before.ContainerName(c.Name);
             foreach (var (net, words) in c.Networks ?? new Dictionary<string, IReadOnlyList<string>>())
             {
                 before.Network(net);

@@ -1,3 +1,4 @@
+using Base.Data;
 using DockerApp.Deploy;
 using DockerApp.Stacks;
 
@@ -84,5 +85,52 @@ public partial class VersionTests
         await rig.SeedAsync("kept");
         Assert.Empty(await RefusedAsync(rig, "kept", OnProxy("web", "vaultwarden")));                       // the version that runs renders the same
         Assert.Equal(["web:hostname_shared"], await RefusedAsync(rig, "fresh", OnProxy("web", "vaultwarden")));
+    }
+
+    private static string Marked(string mark) => "# config: " + mark + "\nservices:\n  web:\n    image: " + Web1 + "\n";
+
+    /// <summary>Version 1 ran with a volume under an older project name, version 2 runs without it, version 3 names another stack's volume and was only saved.</summary>
+    private static async Task SeedHistoryAsync(Rig rig)
+    {
+        rig.Engine.AddVolume("old_data", "older", "data");
+        rig.Engine.AddVolume("school_data", "school", "data");
+        rig.Compose.ConfigMarked("first", Uses("old_data"));
+        rig.Compose.ConfigMarked("second", "{\"name\":\"x\",\"services\":{\"web\":{\"image\":\"" + Web1 + "\"}}}");
+        rig.Compose.ConfigMarked("saved", Uses("school_data"));
+        await using var tx = await SqlTx.BeginAsync(rig.Db, TestContext.Current.CancellationToken);
+        var id = await rig.Store.CreateAsync(tx, new NewStack("demo", "family"), default);
+        foreach (var mark in new[] { "first", "second", "saved" }) await rig.Store.AddVersionAsync(tx, id, new NewVersion(Marked(mark), "", mark, "person", "Test Owner"), default);
+        await rig.Store.SetCurrentAsync(tx, id, 1, default);
+        await rig.Store.SetCurrentAsync(tx, id, 2, default);
+        await tx.CommitAsync(default);
+    }
+
+    [Fact]
+    public async Task What_any_version_that_ran_declared_is_not_new_and_what_was_only_saved_is()
+    {
+        await using var rig = await StartAsync();
+        await SeedHistoryAsync(rig);
+        Assert.Empty(await RefusedAsync(rig, "demo", Uses("old_data")));                                    // version 1 ran with it
+        Assert.Equal(["data:volume_foreign"], await RefusedAsync(rig, "demo", Uses("school_data")));          // only a version that never ran names it
+    }
+
+    [Fact]
+    public async Task The_way_back_to_an_older_version_is_open_and_the_automatic_one_is_not_refused_by_the_new_rules()
+    {
+        await using var rig = await StartAsync();
+        await SeedHistoryAsync(rig);
+        var ct = TestContext.Current.CancellationToken;
+        var desk = rig.Service<DeployDesk>();
+        var person = new Actor("person", "Test Owner", null);
+        var refused = await desk.RestoreAsync(person, null, "demo", 3, true, ct);
+        Assert.Equal("unsafe_compose", refused.Error!.Code);
+        var back = await desk.RestoreAsync(person, null, "demo", 1, true, ct, wait: true);
+        Assert.True(back.Ok, back.Error?.Code);
+        Assert.Null(back.Value!.DeployError);
+        await rig.SettleAsync();
+        // the automatic way back after a bad update: not even a version that never ran is refused for what decision 209 added
+        var automatic = await desk.RestoreAsync(person, null, "demo", 3, true, ct, wait: true, wayBack: true);
+        Assert.True(automatic.Ok, automatic.Error?.Code);
+        Assert.Null(automatic.Value!.DeployError);
     }
 }

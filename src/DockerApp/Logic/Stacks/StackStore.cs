@@ -64,6 +64,10 @@ public sealed class StackStore(SecretBox secrets)
         return (rows.FirstOrDefault().Item1, [.. rows.Select(x => x.Item2)]);
     }
 
+    /// <summary>Every version of a stack that has run (<c>ran_at</c>; not one that was only saved, refused or taken back by a guard): the one that runs first, then the newest.</summary>
+    public async ValueTask<List<StackVersion>> RanAsync(SqlTx tx, Guid stackId, CancellationToken ct) =>
+        await tx.QueryAsync($"select {VersionColumns} from stack_versions where stack_id = $1 and ran_at is not null order by version = (select current_version from stacks where id = $1) desc nulls last, version desc", ReadVersion, ct, stackId);
+
     /// <summary>The newest version below <paramref name="below"/> that has run (it was current once): the one a way back goes to (null when there is none). A version that was saved but never rolled out, or that a guard took back, is no state to go back to.</summary>
     public async ValueTask<int?> PreviousVersionAsync(SqlTx tx, Guid stackId, int below, CancellationToken ct) =>
         (await tx.QueryAsync("select max(version) from stack_versions where stack_id = $1 and version < $2 and ran_at is not null", r => r.IsDBNull(0) ? (int?)null : r.GetInt32(0), ct, stackId, below)).FirstOrDefault();

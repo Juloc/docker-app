@@ -116,7 +116,7 @@ public class ComposeNamesTests
         var grant = (string n) => new StackException[] { new("container_name", n) };
         Assert.Equal(["app:container_name_shared"], Codes(Named("app", F(("container_name", "Cloudfiles"))), Proxy(), grant("Cloudfiles")));
         Assert.Equal(["app:container_name_shared"], Codes(Named("app", F(("container_name", "vaultwarden"))), Proxy(), grant("vaultwarden")));
-        Assert.Empty(Codes(Named("app", F(("container_name", "Cloudfiles"))), Proxy(d => d.ContainerName("app", "Cloudfiles")), grant("Cloudfiles")));
+        Assert.Empty(Codes(Named("app", F(("container_name", "Cloudfiles"))), Proxy(d => d.ContainerName("Cloudfiles")), grant("Cloudfiles")));
         Assert.Empty(Codes(Named("app", F(("container_name", "mine"))), Proxy(), grant("mine")));
         Assert.Equal(["app:container_name"], Codes(Named("app", F(("container_name", "Caddy"))), Proxy(), grant("Caddy")));   // a reserved name in another case is reserved
     }
@@ -155,6 +155,43 @@ public class ComposeNamesTests
         Assert.Empty(Codes(Mode(F(("name", "web_proxy"))), Has(before: d => d.Word("app", "proxy", "app"))));   // it runs like this already
         Assert.Equal(["app:network_mode_other"], Codes(F(("services", F(("app", F(("image", "x:1"), ("network_mode", "school_default")))))))) ;
         Assert.Equal(["proxy:network_shared_name"], Codes(Mode(F(("name", "proxy")))));
+    }
+
+    [Fact]
+    public void A_renamed_service_keeps_its_host_name_and_its_fixed_container_name()
+    {
+        var before = Proxy(d => { d.Word("old", "proxy", "old"); d.Word("old", "proxy", "vault.example.com"); d.Word("old", "proxy", "cloudfiles"); d.ContainerName("cloudfiles"); });
+        Assert.Empty(Codes(Named("renamed", F(("hostname", "vault.example.com"))), before));
+        Assert.Empty(Codes(Named("renamed", F(("container_name", "cloudfiles"))), before, [new("container_name", "cloudfiles")]));
+        Assert.Equal(["renamed:hostname_shared"], Codes(Named("renamed", F(("hostname", "finance"))), before));
+    }
+
+    [Fact]
+    public void A_network_mode_that_runs_already_still_has_its_new_names_looked_at()
+    {
+        // the file's network of that key is another one by name; the service joins the real `proxy`, as it did before
+        object Mode(string? host)
+        {
+            var svc = F(("image", "x:1"), ("network_mode", "proxy"));
+            if (host is not null) svc["hostname"] = host;
+            return F(("name", "web"), ("services", F(("app", svc))), ("networks", F(("proxy", F(("name", "web_proxy"))))));
+        }
+        var runs = Proxy(d => d.Word("app", "proxy", "app"));
+        Assert.Empty(Codes(Mode(null), runs));
+        Assert.Empty(Codes(Mode("cloud"), runs));
+        Assert.Equal(["app:hostname_shared"], Codes(Mode("finance"), runs));
+        Assert.Contains("proxy", ComposeCheck.Named(JsonSerializer.Serialize(Mode(null)), "web").Networks);
+    }
+
+    [Fact]
+    public void On_the_way_back_only_what_hits_a_protected_stack_is_refused()
+    {
+        string[] Back(object config) => [.. ComposeCheck.Run(JsonSerializer.Serialize(config), new ComposeContext("web", Set("julos", "caddy"), [], Machine: Proxy(), WayBack: true)).Refusals.Select(f => f.Code)];
+        Assert.Empty(Back(Named("vaultwarden", F(("hostname", "finance")))));
+        Assert.Equal(["app:hostname_shared"], Back(Named("app", F(("hostname", "auth.example.com")))));      // the protected stack answers to it
+        Assert.Equal(["app:hostname_shared"], Back(Named("app", F(("hostname", "caddy")))));
+        var theirs = Has(new() { ["school_data"] = Use("school", ["school"]) });
+        Assert.Empty(ComposeCheck.Run(JsonSerializer.Serialize(WithVolume("school_data")), new ComposeContext("web", Set(), [], Machine: theirs, WayBack: true)).Refusals);
     }
 
     [Fact]
@@ -241,9 +278,10 @@ public class ComposeNamesTests
         Assert.True(before.HasVolume("web_data"));
         Assert.True(before.HasNetwork("school_default"));
         Assert.False(before.HasNetwork("web_other"));                                                    // declared only, no service is on it
-        Assert.True(before.HasContainerName("app", "mine"));
-        Assert.All(new[] { "app", "cloud", "files" }, w => Assert.True(before.HasWord("app", "school_default", w), w));
-        Assert.False(before.HasWord("app", "web_other", "cloud"));
+        Assert.True(before.HasContainerName("mine"));
+        Assert.All(new[] { "app", "cloud", "files", "mine" }, w => Assert.True(before.HasWord("school_default", w), w));
+        Assert.True(before.Joins("app", "school_default"));
+        Assert.False(before.HasWord("web_other", "cloud"));
     }
 
     [Fact]
