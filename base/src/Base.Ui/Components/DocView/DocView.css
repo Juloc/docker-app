@@ -2,18 +2,17 @@
 .dv { --dv-z: 100; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 b-doc { display: contents; }
 
-/* what only the script can use is not shown until the element says it is ready */
-.dv-js { display: none; }
-b-doc[ready] .dv-js { display: inline-flex; align-items: center; }
+/* what only script can use stands there from the first paint, and not at all without script: nothing changes once the page is there */
+@media (scripting: none) { b-doc .dv-js { display: none; } }
 
 .dv-inline { container-type: inline-size; }
 .dv-bar { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: 2px; padding: 6px var(--s2); border-bottom: 1px solid color-mix(in srgb, var(--text-3) 20%, transparent); }
 .dv-zoom, .dv-page { font-size: var(--text-s); font-variant-numeric: tabular-nums; padding-inline: 6px; white-space: nowrap; }
-.dv-zoomctl { gap: 2px; }
+.dv-zoomctl { display: inline-flex; align-items: center; gap: 2px; }
 
 .dv-pages { position: relative; display: flex; flex-direction: column; gap: var(--s3); padding: var(--s3); max-height: 70vh; overflow: auto; background: var(--field); touch-action: pan-x pan-y; }
-.dv-img { display: block; flex: none; max-width: 100%; width: auto; height: auto; margin-inline: auto; background: var(--surface); box-shadow: var(--raised-small, none); }
-/* with script: fit is the page's own pixel width (--dv-w, set by DocView.js) or the box when that is narrower; zoom multiplies it, so a page is never blown up beyond its pixels unless the person zooms in */
+.dv-img { display: block; flex: none; max-width: 100%; height: auto; margin-inline: auto; background: var(--surface); box-shadow: var(--raised-small, none); }
+/* the width attribute gives a page its room before the picture is there; with script the size at 100 % is the same. Fit is the page's own pixel width (--dv-w, set by DocView.js) or the box when that is narrower; zoom multiplies it, so a page is never blown up beyond its pixels unless the person zooms in */
 b-doc[ready] .dv-img { max-width: none; width: calc(min(100%, var(--dv-w, 100%)) * var(--dv-z) / 100); }
 
 .dv-full { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; background: var(--bg); --dv-z: 100; }

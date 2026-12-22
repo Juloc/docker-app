@@ -21,7 +21,7 @@
 .trio > .has-icon > .number-name { grid-column: 2 / 4; grid-row: 2; align-self: start; color: var(--text); font-size: var(--text-s); font-weight: 600; overflow-wrap: anywhere; }
 .trio > * > .number-spark { margin-top: var(--s2); }
 .trio > .has-icon > .number-spark { grid-column: 1 / -1; }
-.trio.many.raised { grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); gap: var(--s3); margin: 0; }   /* no own margin: the page's stack spaces it under the tabs */
+.trio.many.raised { grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: var(--s3); margin: 0; }   /* no own margin: the page's stack spaces it under the tabs */
 .trio.many.raised > * { padding: var(--s3); border-radius: var(--r-card); background: var(--glass); box-shadow: var(--sh); transition: box-shadow 0.3s; }
 .trio.many.raised > a:hover { box-shadow: var(--shadow-float); }
 .trio.many.raised > a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

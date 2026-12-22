@@ -17,8 +17,12 @@ public sealed class MediaRow(params MediaCard[] cards) : IComponent
     /// <summary>The size of the cards as a step from 1 (small) to <see cref="MediaView.Steps"/> (large), from the page's <c>?size=N</c> (<see cref="MediaView.ReadSize"/>): the row gets the class <c>media-size-N</c>, which sets the card width (no style attribute). Null: the cards take the row's own columns.</summary>
     public int? Size { get; init; }
 
+    /// <summary>The id of the inner list (1 to 80 characters of a-z, 0-9, dash, like <see cref="MediaCard.Id"/>), so a page can add rows with a <see cref="Pager"/> whose <see cref="Pager.Into"/> names it (which takes at most 40); null for none.</summary>
+    public string? ListId { get; init; }
+
     public void Write(ref Html h)
     {
+        MediaCard.CheckId(ListId, nameof(ListId));
         if (Size is { } size && (size < 1 || size > MediaView.Steps)) throw new ArgumentOutOfRangeException(nameof(Size), "A size is a step from 1 to " + MediaView.Steps + ".");
         h.Use("c/MediaBack.js");        // the page notes where the person is, so a details page can go back to it
         h.Open(Tag.Section); h.Class("media-row"u8); h.Class("stack"u8); h.Class("s"u8);
@@ -35,7 +39,7 @@ public sealed class MediaRow(params MediaCard[] cards) : IComponent
         }
         if (!Wrap) h.Use("c/Swipe.js");
         h.Open(Tag.Div); if (Wrap) h.Class("media-wrap"u8); else { h.Class("swipe"u8); h.Class("media-scroll"u8); }
-        h.Open(Tag.Ul); h.Class("media-list"u8);
+        h.Open(Tag.Ul); h.Class("media-list"u8); if (ListId is not null) h.Set(Attr.Id, ListId);
         foreach (var c in cards) { h.Open(Tag.Li); c.Write(ref h); h.Close(Tag.Li); }
         h.Close(Tag.Ul);
         if (!Wrap) { h.Open(Tag.BSwipe); h.Close(Tag.BSwipe); }
@@ -44,7 +48,7 @@ public sealed class MediaRow(params MediaCard[] cards) : IComponent
         h.Close(Tag.Section);
     }
 
-    private static readonly string[] SizeClass = ["media-size-1", "media-size-2", "media-size-3", "media-size-4", "media-size-5", "media-size-6", "media-size-7"];
+    internal static readonly string[] SizeClass = ["media-size-1", "media-size-2", "media-size-3", "media-size-4", "media-size-5", "media-size-6", "media-size-7"];
 
     // a round button that scrolls the row by a page; hidden until the script is there (without script the row scrolls by hand)
     private static void WriteArrow(ref Html h, string key, string icon, string step)

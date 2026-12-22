@@ -33,11 +33,9 @@ class BLines extends HTMLElement {
   #onInput = () => this.#sum();
 
   connectedCallback() {
-    this.classList.add('armed');
     this.addEventListener('click', this.#onClick);
     this.addEventListener('input', this.#onInput);
     this.addEventListener('change', this.#onInput);
-    for (const el of this.querySelectorAll('.line-x[hidden], .line-move[hidden]')) el.hidden = false;
     for (const tick of this.querySelectorAll('.line-tick input:checked')) tick.closest('.ln-row')?.classList.add('removed');
     // a row that came back ticked from a refused save stays out of view, but the tick is still in the form
     for (const row of this.querySelectorAll('.ln-row.removed')) row.hidden = true;

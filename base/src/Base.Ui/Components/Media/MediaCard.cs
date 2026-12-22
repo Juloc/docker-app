@@ -10,6 +10,9 @@ public sealed record MediaHeart(string Action, bool On, params (string Name, str
     public static bool Wanted(FormData form) => form.Get(Field) == "true";
 }
 
+/// <summary>A small post form an app gives a main key instead of a link, so that no GET changes data: the address and the hidden fields. Used by <see cref="MediaCard.CoverPost"/> and <see cref="MediaItem.PrimaryPost"/>; the form carries what a same-origin post needs.</summary>
+public sealed record MediaPost(string Action, params (string Name, string Value)[] Fields);
+
 /// <summary>The shape of a <see cref="MediaCard"/>'s picture: <c>Poster</c> (2:3, the default) or <c>Notebook</c> (3:4, a notebook's cover).</summary>
 public enum MediaShape { Poster, Notebook }
 
@@ -21,7 +24,7 @@ public enum MediaAvailability { None, Have, Downloading, Requested, Requestable,
 /// <see cref="Overlay"/> is a line at the foot of the picture (a play icon and "S3 · F1 · 11 min left") and <see cref="Progress"/> (whole percent) a flat 3 px bar at the cover's bottom edge; <see cref="Heart"/> adds the heart toggle (a glass circle; liked: tinted in the favourite colour);
 /// <see cref="SelectName"/> adds a check box at the top left that shows on hover or focus (and always while <see cref="Selecting"/>; it stands in a label that, while selecting, covers the whole plate, so a tap anywhere on the card ticks it and the links do not lead away); <see cref="Rank"/> puts the large number beside the card (a top ten: in a <see cref="MediaRow"/> the pair of the big digit and the full card is the row's item, the digit behind the lower part; 10 and more have a smaller digit).
 /// <see cref="Availability"/> puts a round tag at the top left of the cover, tinted like the kit's badges, with a ring round it: in the library (green, a check, a full ring), partly there (amber, a check, the ring at <see cref="AvailabilityPercent"/>), downloading (accent, an arrow that bobs, the ring at the percent), searching (blue, a magnifier, a quarter of the ring that turns) and requested (grey, a clock, no ring); each named for a screen reader. A requestable title shows a large accent plus in the middle of the cover on hover (always on a phone) and a missing one nothing.
-/// On a card with <see cref="CoverHref"/> a title that is in the library or partly there also has a round play key in the middle of the cover (always on a phone, on hover with a mouse), also when it is started: the cover is its own link (a tap plays or requests) and the lower part has the title, whose link leads to the details; heart and check box stay separate controls. A card with a tag cannot also have a check box.
+/// On a card with <see cref="CoverHref"/> a title that is in the library or partly there also has a round play key in the middle of the cover (always on a phone, on hover with a mouse), also when it is started: the cover is its own link (a tap plays or requests) and the lower part has the title, whose link leads to the details; heart and check box stay separate controls. With <see cref="CoverPost"/> instead of <see cref="CoverHref"/> the cover is a submit button of a form (the same look), for a tap that changes data. A card with a tag cannot also have a check box.
 /// Without <see cref="Image"/> the picture is a quiet tile with the kind's icon. Texts of the data (title, kind, year, genre) are written escaped.
 /// </summary>
 public sealed class MediaCard(string title, string href) : IComponent
@@ -72,7 +75,10 @@ public sealed class MediaCard(string title, string href) : IComponent
     /// <summary>Where a tap on the cover leads (the player, a request); setting it gives the two-part form. The title keeps leading to the details (<c>href</c>).</summary>
     public string? CoverHref { get; init; }
 
-    /// <summary>The text key of the cover link's name ({title} is filled in): <c>media.cover.play</c> or <c>media.cover.request</c>.</summary>
+    /// <summary>Instead of <see cref="CoverHref"/> (both throw): the cover is a submit button of a small post form (a request of the title), looking like the link cover and giving the same two-part form. Works without script.</summary>
+    public MediaPost? CoverPost { get; init; }
+
+    /// <summary>The text key of the cover link's or button's name ({title} is filled in): <c>media.cover.play</c> or <c>media.cover.request</c>.</summary>
     public string CoverKey { get; init; } = "media.cover.play";
 
     /// <summary>The language of the title ("DE"), at the end of the kind line behind a globe icon. Replaced by <see cref="Languages"/> when that is given.</summary>
@@ -95,13 +101,14 @@ public sealed class MediaCard(string title, string href) : IComponent
 
     public void Write(ref Html h)
     {
-        if (Id is not null && !(Id.Length is > 0 and <= 80 && Id.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-'))) throw new ArgumentException("A card id is 1 to 80 characters of a-z, 0-9 and dash.", nameof(Id));
+        CheckId(Id, nameof(Id));
         if (Progress is { } p && (p < 0 || p > 100)) throw new ArgumentOutOfRangeException(nameof(Progress), "A progress is a whole percent from 0 to 100.");
         if (AvailabilityPercent is { } ap && (ap < 0 || ap > 100)) throw new ArgumentOutOfRangeException(nameof(AvailabilityPercent), "An availability is a whole percent from 0 to 100.");
         MediaState.CheckCount(AvailabilityCount, nameof(AvailabilityCount));
         if (Rank is { } r && (r < 1 || r > 99)) throw new ArgumentOutOfRangeException(nameof(Rank), "A rank is 1 to 99.");
         if (Availability != MediaAvailability.None && SelectName is not null) throw new InvalidOperationException("A card with an availability mark has no check box (both stand at the top left of the cover).");
-        var split = CoverHref is not null;
+        if (CoverHref is not null && CoverPost is not null) throw new InvalidOperationException("A card's cover is a link (CoverHref) or a post (CoverPost), not both.");
+        var split = CoverHref is not null || CoverPost is not null;
         h.Open(Tag.Div); h.Class("media-card"u8); if (split) h.Class("media-split"u8); if (Rank is not null) h.Class("ranked"u8); if (Selecting) h.Class("selecting"u8);
         if (Rank is { } rank) { h.Open(Tag.Span); h.Class("media-rank"u8); if (rank > 9) h.Class("two"u8); h.Set(Attr.AriaHidden, "true"); h.Text(rank.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Close(Tag.Span); }
         // ONE plate (the kit's card): the cover on top to its edges, under it the lower part with the title and the kind line
@@ -115,16 +122,25 @@ public sealed class MediaCard(string title, string href) : IComponent
         h.Close(Tag.Div);
         // the check box inside a label that is the last child of the plate: as big as the box, at the top left of the cover, while the card is not in select mode (the links work); while it is (Selecting) the label covers the whole plate,
         // so a tap anywhere on the card ticks or unticks it without script, and the box keeps its place
-        if (SelectName is not null)
-        {
-            h.Open(Tag.Label); h.Class("media-pick"u8);
-            h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, SelectName); h.Set(Attr.Value, Value ?? ""); if (Selected) h.Flag(Attr.Checked);
-            h.AttrT(Attr.AriaLabel, "media.select", ("title", title));
-            h.Close(Tag.Input);
-            h.Close(Tag.Label);
-        }
+        if (SelectName is not null) WritePick(ref h, SelectName, Value, Selected, title);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
+    }
+
+    /// <summary>The check of an id of a card or of a media list: 1 to 80 characters of a-z, 0-9 and dash, or none.</summary>
+    internal static void CheckId(string? id, string name)
+    {
+        if (id is not null && !(id.Length is > 0 and <= 80 && id.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-'))) throw new ArgumentException("A card or list id is 1 to 80 characters of a-z, 0-9 and dash.", name);
+    }
+
+    /// <summary>The check box of a card or item in its label: shared with <see cref="MediaItem"/>.</summary>
+    internal static void WritePick(ref Html h, string name, string? value, bool selected, string title)
+    {
+        h.Open(Tag.Label); h.Class("media-pick"u8);
+        h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value ?? ""); if (selected) h.Flag(Attr.Checked);
+        h.AttrT(Attr.AriaLabel, "media.select", ("title", title));
+        h.Close(Tag.Input);
+        h.Close(Tag.Label);
     }
 
     private void WritePicture(ref Html h)
@@ -140,8 +156,9 @@ public sealed class MediaCard(string title, string href) : IComponent
             h.Close(Tag.Div);
         }
         if (CoverHref is not null) { h.Open(Tag.A); h.Class("media-cover"u8); h.Set(Attr.Href, CoverHref); h.AttrT(Attr.AriaLabel, CoverKey, ("title", title)); h.Close(Tag.A); }
+        else if (CoverPost is { } post) WriteCoverPost(ref h, post);
         if (Availability == MediaAvailability.Requestable) WritePlus(ref h);
-        else if (Availability is MediaAvailability.Have or MediaAvailability.Partial && CoverHref is not null) WritePlay(ref h);
+        else if (Availability is MediaAvailability.Have or MediaAvailability.Partial && (CoverHref is not null || CoverPost is not null)) WritePlay(ref h);
         if (Availability is MediaAvailability.Have or MediaAvailability.Partial or MediaAvailability.Downloading or MediaAvailability.Searching or MediaAvailability.Requested)
         {
             // the glass pill with its icon at the top left of the cover (requestable and missing show nothing there)
@@ -158,6 +175,15 @@ public sealed class MediaCard(string title, string href) : IComponent
             h.Close(Tag.Div);
         }
         h.Close(Tag.Div);
+    }
+
+    /// <summary>The cover as a post: the form lies where the link would (class <c>media-cover</c>), its one button fills it.</summary>
+    private void WriteCoverPost(ref Html h, MediaPost post)
+    {
+        Form.Begin(ref h, post.Action, "media-cover");
+        foreach (var f in post.Fields) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, f.Name); h.Set(Attr.Value, f.Value); }
+        h.Open(Tag.Button); h.Class("media-cover-key"u8); h.Set(Attr.Type, "submit"); h.AttrT(Attr.AriaLabel, CoverKey, ("title", title)); h.Close(Tag.Button);
+        h.Close(Tag.Form);
     }
 
     /// <summary>The mark of an availability on the strip of the cover: a small green dot for "in the library" (no word), a round icon mark for downloading, requested and not there; each with its name for a screen reader. "Requestable" has no mark here: its large plus stands in the middle of the cover.</summary>

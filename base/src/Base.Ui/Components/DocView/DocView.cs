@@ -200,7 +200,7 @@ public sealed class DocView : IComponent
 
     private void PageLabel(ref Html h) { h.Open(Tag.Span); h.Class("dv-page"u8); h.T("docview.of", ("n", Current), ("m", _pages.Length)); h.Close(Tag.Span); }
 
-    // a button only the script can use: written hidden by the stylesheet until the element says it is ready
+    // a button only the script can use: the stylesheet leaves it out where no script runs
     private static void ActButton(ref Html h, string act, string labelKey, string icon, bool small)
     {
         h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Quiet, true, false); if (small) h.Class("sm"u8); h.Class("dv-js"u8);

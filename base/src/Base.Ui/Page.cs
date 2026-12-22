@@ -129,6 +129,26 @@ public sealed class PageContext
     internal const string SpeakKey = "base.speak";
 
     /// <summary>
+    /// The person has just opened the floating window (<see cref="IFloatWindow"/>, decision 930): the next page shows it open with the cursor in its first field, whatever state an earlier one left.
+    /// Call it in the post that opens it, before the redirect.
+    /// </summary>
+    public void ShowWindow() => KeepState(FloatState.Open, "", focus: true);
+
+    /// <summary>Keeps the state of the window as it was posted to <see cref="FloatWindows.Address"/>. False for an unknown state or key: nothing is kept.</summary>
+    public bool KeepWindow(string state, string key, bool focus)
+    {
+        if (FloatWindows.State(state) is not { } known || !FloatWindows.IsKey(key)) return false;
+        KeepState(known, key, focus && known != FloatState.Small);
+        return true;
+    }
+
+    private void KeepState(FloatState state, string key, bool focus)
+    {
+        if (_app is not { } app) return;
+        _request.HttpContext.Response.Cookies.Append(FloatWindows.CookieName(app, _request.IsHttps), FloatWindows.Encode(state, key, focus), Cookies.Options(_request, FloatWindows.Kept));
+    }
+
+    /// <summary>
     /// Writes THIS answer in <paramref name="language"/> (one of the app's languages, else nothing changes) and keeps it for this device as the language cookie, for a page nobody is signed in on: the welcome step of the first start, whose language choice is the first thing the person
     /// does, so the next steps speak it (decision 802). A signed-in person's language is their own setting and wins.
     /// </summary>

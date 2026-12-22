@@ -17,7 +17,9 @@ namespace Base.Web;
 public static class AiCodes
 {
     public const string Off = "ai_off", Unavailable = "ai_unavailable", Limit = "ai_limit", UsedUp = "ai_used_up", Failed = "ai_failed",
-        FilesNotAllowed = "ai_files_not_allowed", UnsupportedInput = "ai_unsupported_input";
+        FilesNotAllowed = "ai_files_not_allowed", UnsupportedInput = "ai_unsupported_input",
+        PicturesNotAllowed = "ai_pictures_not_allowed", OrdersOff = "ai_orders_off", OrderTooLarge = "ai_order_too_large", OrderRunning = "ai_order_running",
+        OrderStopped = "ai_order_stopped", OrderSpent = "ai_order_spent";
 
     /// <summary>The person has not switched the AI on, or no hub is set up.</summary>
     public static Error OffError() => new Error(ErrorKind.Unavailable, "ai_off", "The AI is off.");
@@ -32,6 +34,20 @@ public static class AiCodes
     public static Error FilesNotAllowedError() => new Error(ErrorKind.Unavailable, "ai_files_not_allowed", "The AI is not allowed to take pictures for this app.");
     /// <summary>A picture the AI cannot take: another type, too many, one that cannot be read, too large together, or a model that reads no pictures (the hub's <c>unsupported_input</c>). Refused before any call when the base can tell.</summary>
     public static Error UnsupportedInputError() => new Error(ErrorKind.Invalid, "ai_unsupported_input", "The AI cannot take this picture.");
+
+    /// <summary>The hub does not let this app order pictures (the app has no month limit for pictures there): the owner of the hub has to set one for the app. Nothing to retry.</summary>
+    public static Error PicturesNotAllowedError() => new Error(ErrorKind.Unavailable, "ai_pictures_not_allowed", "The AI is not allowed to draw pictures for this app.");
+
+    /// <summary>No administrator has allowed large jobs (<c>ai.order_calls</c> is 0).</summary>
+    public static Error OrdersOffError() => new Error(ErrorKind.Unavailable, "ai_orders_off", "Large AI jobs are off.");
+    /// <summary>The order is larger than allowed; the field <c>max</c> is the largest.</summary>
+    public static Error OrderTooLargeError(int max) => new Error(ErrorKind.Invalid, "ai_order_too_large", "The AI job is too large.", new Dictionary<string, string> { ["max"] = max.ToString(CultureInfo.InvariantCulture) });
+    /// <summary>The person has a running order already.</summary>
+    public static Error OrderRunningError() => new Error(ErrorKind.Conflict, "ai_order_running", "An AI job is running already.");
+    /// <summary>The order was stopped, finished, is over or is unknown; nothing went to the hub.</summary>
+    public static Error OrderStoppedError() => new Error(ErrorKind.Conflict, "ai_order_stopped", "The AI job was stopped or is over.");
+    /// <summary>All calls of the order are used; nothing went to the hub.</summary>
+    public static Error OrderSpentError() => new Error(ErrorKind.Conflict, "ai_order_spent", "The AI job has used all its calls.");
 
     /// <summary>The hub's budget is used up for now; <paramref name="resetsAt"/> (when the hub said) is when it comes back, in the field <c>resetsAt</c>. Never retried.</summary>
     public static Error UsedUpError(DateTimeOffset? resetsAt) => new Error(ErrorKind.TooMany, "ai_used_up", "The AI is used up for now.",
@@ -48,6 +64,9 @@ public static class AiCodes
     // the request could not be used (a bug of the app or a text too large): no answer
     private static readonly HashSet<string> FailedCodes = ["bad_request", "bad_person", "request_too_large"];
 
+    /// <summary>A code by which the hub says that it, its provider or this app's key is not ready.</summary>
+    internal static bool NotReady(string hubCode) => UnavailableCodes.Contains(hubCode);
+
     /// <summary>
     /// The hub's error <c>code</c> as one of ours; the HTTP status decides only for a code we do not know. The hub's message is never read.
     /// <c>budget_exceeded</c> is used up whatever its scope (<c>day</c>, <c>month</c>, <c>person_day</c>, <c>person_month</c>), with its <c>resetsAt</c>.
@@ -58,6 +77,7 @@ public static class AiCodes
         if (hubCode is not null && UnavailableCodes.Contains(hubCode)) return UnavailableError();
         if (hubCode == "files_not_allowed") return FilesNotAllowedError();
         if (hubCode == "unsupported_input") return UnsupportedInputError();
+        if (hubCode == "image_not_allowed") return PicturesNotAllowedError();
         if (hubCode is not null && FailedCodes.Contains(hubCode)) return FailedError();
         if (status == 429) return UsedUpError(resetsAt);
         if (status is >= 500 or 401 or 403) return UnavailableError();
@@ -102,7 +122,7 @@ public sealed record AiModels(AiModel[] Models, string? Default, string[] Unavai
 public sealed record AiState(bool Configured, bool Enabled, int UsedToday, int Limit);
 
 /// <summary>
-/// The one AI client of every app (AI-01): <c>await ai.AskAsync(person, "tasks.sort", system, text)</c> gives the answer text or a fixed error code.
+/// The one AI client of every app (AI-01): <c>await ai.AskAsync(person, "tasks.sort", system, text)</c> gives the answer text or a fixed error code, <see cref="DrawAsync(Guid, string, string, IReadOnlyList{AiImage}?, CancellationToken)"/> a picture.
 /// The order: the person switched it on and a hub is set up (else <c>ai_off</c>); the call is counted BEFORE it is made, against the person's daily limit and
 /// the daily cap for everybody, in one locked statement (else <c>ai_limit</c>, nothing goes to the hub); then <c>POST {hub}/api/ai/v1/chat</c> with the app key as
 /// Bearer, 60 seconds at most and an answer of 200 KB at most; the hub's error code becomes <c>ai_used_up</c>, <c>ai_unavailable</c>, <c>ai_failed</c> or, for pictures, <c>ai_files_not_allowed</c> and <c>ai_unsupported_input</c>.
@@ -114,8 +134,8 @@ public sealed record AiState(bool Configured, bool Enabled, int UsedToday, int L
 public sealed partial class HubAi : IDisposable
 {
     public const int DefaultMaxTokens = 1024, MaxTokens = 16384, MaxAnswerBytes = 200_000, MaxRequestChars = 200_000;
-    public const int DefaultDailyCalls = 20, DefaultCap = 60;
-    public const string EnabledKey = "ai.enabled", CallsKey = "ai.daily_calls", CapKey = "ai.daily_calls_cap", ModelKey = "ai.model", EffortKey = "ai.effort", PersonHeaderKey = "ai.person_header";
+    public const int DefaultDailyCalls = 20, DefaultCap = 60, MaxOrderCalls = 5000;
+    public const string EnabledKey = "ai.enabled", CallsKey = "ai.daily_calls", CapKey = "ai.daily_calls_cap", ModelKey = "ai.model", EffortKey = "ai.effort", PersonHeaderKey = "ai.person_header", OrderCallsKey = "ai.order_calls";
     public const string PersonHeader = "X-AI-Person";
     public static readonly string[] Efforts = ["minimal", "low", "medium", "high", "xhigh"];
 
@@ -128,7 +148,7 @@ public sealed partial class HubAi : IDisposable
     [GeneratedRegex("^[A-Za-z0-9._-]{1,40}$")]
     private static partial Regex ProviderPattern();
 
-    /// <summary>The settings of the AI (OPS-03): on or off and the daily limit per person, the cap for everybody and the level (model and effort) for the installation.</summary>
+    /// <summary>The settings of the AI (OPS-03): on or off and the daily limit per person, the cap for everybody, the level (model and effort) and the largest order for the installation.</summary>
     public static IReadOnlyList<SettingRule> Rules =>
     [
         SettingRule.Bool(EnabledKey, SettingScope.Person),
@@ -137,6 +157,7 @@ public sealed partial class HubAi : IDisposable
         new SettingRule(ModelKey, SettingScope.Instance, v => v.ValueKind == JsonValueKind.String && v.GetString() is { } s && ModelPattern().IsMatch(s) ? JsonSerializer.Serialize(s) : null),
         SettingRule.OneOf(EffortKey, SettingScope.Instance, Efforts),
         SettingRule.Bool(PersonHeaderKey, SettingScope.Instance),
+        SettingRule.Int(OrderCallsKey, SettingScope.Instance, 0, MaxOrderCalls),       // the largest order of a large job; 0 (the start): off
     ];
 
     private readonly HubKeyStore _keys;
@@ -146,10 +167,12 @@ public sealed partial class HubAi : IDisposable
     private readonly PersonZone _zone;
     private readonly ILogger<HubAi> _log;
     private readonly HttpClient _http;
+    private readonly AiPurposes? _purposes;
 
-    public HubAi(HubKeyStore keys, SettingsStore settings, NpgsqlDataSource db, TimeProvider clock, PersonZone zone, ILogger<HubAi> log)
+    public HubAi(HubKeyStore keys, SettingsStore settings, NpgsqlDataSource db, TimeProvider clock, PersonZone zone, ILogger<HubAi> log, IServiceProvider? services = null)
     {
         (_keys, _settings, _db, _clock, _zone, _log) = (keys, settings, db, clock, zone, log);
+        _purposes = services?.GetService<AiPurposes>();
         // no redirect (the key must not travel on), no proxy, never to a link-local address; the time limit is ours, per call
         var handler = HubDirectory.CreateHandler();
         handler.PooledConnectionLifetime = TimeSpan.FromMinutes(5);
@@ -168,10 +191,9 @@ public sealed partial class HubAi : IDisposable
     /// <summary>Asks the AI for a person by id (a job of the app that runs for them). The caller's cancellation cancels the call and throws.</summary>
     public async Task<Result<string>> AskAsync(Guid userId, string purpose, string system, string text, CancellationToken ct = default, int maxTokens = DefaultMaxTokens)
     {
-        if (!PurposePattern().IsMatch(purpose ?? "")) throw new ArgumentException("The purpose is a short key: a-z, digits, dot, dash, underscore, at most 40 characters.", nameof(purpose));
-        var (result, hubCode) = await CallAsync(userId, system ?? "", text ?? "", Math.Clamp(maxTokens, 1, MaxTokens), ct);
-        if (hubCode is null) _log.LogInformation("AI {Purpose}: {Code}", purpose, result.Ok ? "ok" : result.Error!.Code);
-        else _log.LogInformation("AI {Purpose}: {Code} (hub: {HubCode})", purpose, result.Error!.Code, AiCodes.LogCode(hubCode));
+        CheckPurpose(purpose);
+        var (result, hubCode) = await CallAsync(userId, purpose, system ?? "", text ?? "", Math.Clamp(maxTokens, 1, MaxTokens), ct, null, DayCount(userId), Timeout);
+        LogCall(purpose, result.Error, hubCode);
         return result;
     }
 
@@ -186,11 +208,24 @@ public sealed partial class HubAi : IDisposable
     /// </summary>
     public async Task<Result<string>> AskAsync(Guid userId, string purpose, string system, string text, IReadOnlyList<AiImage> images, CancellationToken ct = default, int maxTokens = DefaultMaxTokens)
     {
-        if (!PurposePattern().IsMatch(purpose ?? "")) throw new ArgumentException("The purpose is a short key: a-z, digits, dot, dash, underscore, at most 40 characters.", nameof(purpose));
-        var (result, hubCode) = await CallAsync(userId, system ?? "", text ?? "", Math.Clamp(maxTokens, 1, MaxTokens), ct, images is { Count: > 0 } ? images : null);
-        if (hubCode is null) _log.LogInformation("AI {Purpose}: {Code}", purpose, result.Ok ? "ok" : result.Error!.Code);
-        else _log.LogInformation("AI {Purpose}: {Code} (hub: {HubCode})", purpose, result.Error!.Code, AiCodes.LogCode(hubCode));
+        CheckPurpose(purpose);
+        var (result, hubCode) = await CallAsync(userId, purpose, system ?? "", text ?? "", Math.Clamp(maxTokens, 1, MaxTokens), ct, images is { Count: > 0 } ? images : null, DayCount(userId), Timeout);
+        LogCall(purpose, result.Error, hubCode);
         return result;
+    }
+
+    internal static bool IsPurposeKey(string? key) => key is not null && PurposePattern().IsMatch(key);
+
+    private static void CheckPurpose(string purpose)
+    {
+        if (!IsPurposeKey(purpose)) throw new ArgumentException("The purpose is a short key: a-z, digits, dot, dash, underscore, at most 40 characters.", nameof(purpose));
+    }
+
+    /// <summary>The one line a call writes: the purpose and the code, never a text, a picture or a key.</summary>
+    private void LogCall(string purpose, Error? error, string? hubCode)
+    {
+        if (hubCode is null) _log.LogInformation("AI {Purpose}: {Code}", purpose, error?.Code ?? "ok");
+        else _log.LogInformation("AI {Purpose}: {Code} (hub: {HubCode})", purpose, error!.Code, AiCodes.LogCode(hubCode));
     }
 
     /// <summary>True when a hub is set up and the person switched the AI on: otherwise every call answers <c>ai_off</c>.</summary>
@@ -264,7 +299,28 @@ public sealed partial class HubAi : IDisposable
         return found[0] == 'h' ? DerivedPerson(found[1..]) : found[1..];
     }
 
-    private async Task<(Result<string> Result, string? HubCode)> CallAsync(Guid userId, string system, string text, int maxTokens, CancellationToken ct, IReadOnlyList<AiImage>? images = null)
+    /// <summary>The counting of one call: <see cref="TakeAsync"/> counts it just before it is made (an error: it may not be made), and after it <see cref="NothingMade"/> says that the AI surely made nothing for it.</summary>
+    private sealed class Count(Func<CancellationToken, Task<Error?>> take)
+    {
+        public Task<Error?> TakeAsync(CancellationToken ct) => take(ct);
+        public bool NothingMade { get; set; }
+    }
+
+    /// <summary>The counting of a normal call: the person's daily limit and the cap for everybody.</summary>
+    private Count DayCount(Guid userId) => new(async ct => await TakeCallAsync(userId, ct) ? null : AiCodes.LimitError());
+
+    /// <summary>
+    /// Whether a refusal surely made nothing: 401 and 403, 502 to 504 without a code of the hub (something in front of it), and the codes that say it is not ready. Not <c>timeout</c> and <c>provider_error</c>: the work may have been done.
+    /// </summary>
+    private static bool RefusedUnmade(int status, string? hubCode) =>
+        hubCode is not ("timeout" or "provider_error") && (status is 401 or 403 || (hubCode is null ? status is 502 or 503 or 504 : AiCodes.NotReady(hubCode)));
+
+    /// <summary>Whether a call failed before a connection to the AI stood, so nothing was sent: the connection refused, the name or the certificate wrong, no answer to the connect. Our own time limit is not one of these.</summary>
+    private static bool NeverSent(Exception x, CancellationToken limit) =>
+        x is HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError or HttpRequestError.SecureConnectionError or HttpRequestError.ProxyTunnelError }
+        || (x is OperationCanceledException { InnerException: TimeoutException } && !limit.IsCancellationRequested);       // the handler's own 5 seconds to connect
+
+    private async Task<(Result<string> Result, string? HubCode)> CallAsync(Guid userId, string purpose, string system, string text, int maxTokens, CancellationToken ct, IReadOnlyList<AiImage>? images, Count count, TimeSpan timeout)
     {
         if (!await EnabledAsync(userId, ct)) return (AiCodes.OffError(), null);
         var hub = await _keys.GetAiAsync(ct);
@@ -276,54 +332,80 @@ public sealed partial class HubAi : IDisposable
             if (!AiImages.Acceptable(images) || await AiImages.PrepareAsync(images, ct) is not { } ready) return (AiCodes.UnsupportedInputError(), null);
             images = ready;
         }
-        if (!await TakeCallAsync(userId, ct)) return (AiCodes.LimitError(), null);                    // nothing goes to the hub
+        if (await count.TakeAsync(ct) is { } refused) return (refused, null);                         // nothing goes to the hub
 
-        if (hub.Platform) return (await CallPlatformAsync(hub, system, text, maxTokens, images, ct), null);
+        if (hub.Platform) return (await CallPlatformAsync(hub, system, text, maxTokens, images, timeout, count, ct), null);
         var instance = await _settings.GetInstanceAsync(ct);
         var model = instance.TryGetValue(ModelKey, out var m) && JsonDocument.Parse(m).RootElement.GetString() is { } chosen ? chosen : "default";
         var effort = instance.TryGetValue(EffortKey, out var e) ? JsonDocument.Parse(e).RootElement.GetString() : null;
 
-        using var req = new HttpRequestMessage(HttpMethod.Post, hub.CallUrl + "/api/ai/v1/chat") { Content = new ByteArrayContent(ChatBody(model, effort, maxTokens, system, text, images)) };
+        using var req = await HubPostAsync(hub, "/api/ai/v1/chat", ChatBody(model, _purposes?.Has(purpose) == true ? purpose : null, effort, maxTokens, system, text, images), userId, instance, ct);
+        return await SendAsync<string>(req, timeout, MaxAnswerBytes, body => AnswerText(Encoding.UTF8.GetString(body)) is { Length: > 0 } answer ? answer : AiCodes.FailedError(), count, ct);
+    }
+
+    /// <summary>A call to the hub for a person: the body as JSON, the app key as Bearer, and the person's pseudonym unless the administrator switched it off.</summary>
+    private async Task<HttpRequestMessage> HubPostAsync(AiConnection hub, string path, byte[] body, Guid userId, IReadOnlyDictionary<string, string> instance, CancellationToken ct)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Post, hub.CallUrl + path) { Content = new ByteArrayContent(body) };
         req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", hub.Key);
         if (!(instance.TryGetValue(PersonHeaderKey, out var pseudonymOff) && pseudonymOff == "false")) req.Headers.Add(PersonHeader, await PseudonymAsync(userId, ct));
+        return req;
+    }
+
+    /// <summary>Sends a call to the hub and reads its answer: at most <paramref name="maxBytes"/> (more is <c>ai_failed</c>), a refusal by its code, no answer within <paramref name="timeout"/> is <c>ai_unavailable</c>.</summary>
+    private async Task<(Result<T> Result, string? HubCode)> SendAsync<T>(HttpRequestMessage req, TimeSpan timeout, int maxBytes, Func<byte[], Result<T>> read, Count count, CancellationToken ct)
+    {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(Timeout);
+        limit.CancelAfter(timeout);
         try
         {
             using var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, limit.Token);
-            var body = await ReadCappedAsync(res, limit.Token);
+            var body = await ReadCappedAsync(res, maxBytes, limit.Token);
             if (!res.IsSuccessStatusCode)
             {
-                var (code, resetsAt) = HubError(body);
+                var (code, resetsAt) = HubError(Utf8(body));
+                count.NothingMade = RefusedUnmade((int)res.StatusCode, code);
                 return (AiCodes.FromHub((int)res.StatusCode, code, resetsAt), code);
             }
-            return (body is not null && AnswerText(body) is { Length: > 0 } answer ? answer : AiCodes.FailedError(), null);
+            return (body is null ? AiCodes.FailedError() : read(body), null);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }                // the caller gave up: no code, the call is cancelled
-        catch (Exception x) when (x is HttpRequestException or OperationCanceledException or IOException) { return (AiCodes.UnavailableError(), null); }   // away, or our own time limit
+        catch (Exception x) when (x is HttpRequestException or OperationCanceledException or IOException)
+        {
+            count.NothingMade = NeverSent(x, limit.Token);
+            return (AiCodes.UnavailableError(), null);                                                 // away, or our own time limit
+        }
     }
 
     /// <summary>
     /// The call to the platform's AI (decision 782): the OpenAI-style <c>POST {MATAI_URL}/chat/completions</c> with the platform's key as Bearer and its model, 60 seconds at most, an answer of 200 KB at most. The text is <c>choices[0].message.content</c>.
     /// Counted before it is made like every other call; the platform's refusals become the same codes as the hub's (<see cref="AiCodes.FromHub"/> with no hub code: 429 is used up, 401, 403 and 5xx unavailable, any other failed). No question, answer or key is ever logged.
     /// </summary>
-    private async Task<Result<string>> CallPlatformAsync(AiConnection ai, string system, string text, int maxTokens, IReadOnlyList<AiImage>? images, CancellationToken ct)
+    private async Task<Result<string>> CallPlatformAsync(AiConnection ai, string system, string text, int maxTokens, IReadOnlyList<AiImage>? images, TimeSpan timeout, Count count, CancellationToken ct)
     {
         using var req = new HttpRequestMessage(HttpMethod.Post, ai.Url!.TrimEnd('/') + "/chat/completions") { Content = new ByteArrayContent(PlatformChatBody(ai.Model!, maxTokens, system, text, images)) };
         req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ai.Key);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(Timeout);
+        limit.CancelAfter(timeout);
         try
         {
             using var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, limit.Token);
-            var body = await ReadCappedAsync(res, limit.Token);
-            if (!res.IsSuccessStatusCode) return AiCodes.FromHub((int)res.StatusCode, null, null);
+            var body = Utf8(await ReadCappedAsync(res, MaxAnswerBytes, limit.Token));
+            if (!res.IsSuccessStatusCode)
+            {
+                count.NothingMade = RefusedUnmade((int)res.StatusCode, null);
+                return AiCodes.FromHub((int)res.StatusCode, null, null);
+            }
             return body is not null && PlatformAnswerText(body) is { Length: > 0 } answer ? answer : AiCodes.FailedError();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception x) when (x is HttpRequestException or OperationCanceledException or IOException) { return AiCodes.UnavailableError(); }
+        catch (Exception x) when (x is HttpRequestException or OperationCanceledException or IOException)
+        {
+            count.NothingMade = NeverSent(x, limit.Token);
+            return AiCodes.UnavailableError();
+        }
     }
 
     /// <summary>The body of the OpenAI-style call: the model, the messages (a system one and the person's, pictures as <c>image_url</c> parts with a data address) and the largest answer.</summary>
@@ -375,6 +457,23 @@ public sealed partial class HubAi : IDisposable
         catch (JsonException) { return null; }
     }
 
+    /// <summary>Tells the gateway the app's purposes (<c>PUT /api/ai/v1/purposes</c>); the status, or 0 when it did not answer within 10 seconds. The answer's body is never read.</summary>
+    internal async Task<int> PutPurposesAsync(AiConnection hub, byte[] body, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Put, hub.CallUrl + "/api/ai/v1/purposes") { Content = new ByteArrayContent(body) };
+        req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", hub.Key);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(10));
+        try
+        {
+            using var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+            return (int)res.StatusCode;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception x) when (x is HttpRequestException or OperationCanceledException or IOException) { return 0; }
+    }
+
     /// <summary>The models the hub lets this app use, for the administrator's choice of the level. Not counted: it is no AI call.</summary>
     public async Task<Result<AiModels>> ModelsAsync(CancellationToken ct = default)
     {
@@ -388,7 +487,7 @@ public sealed partial class HubAi : IDisposable
         try
         {
             using var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, limit.Token);
-            var body = await ReadCappedAsync(res, limit.Token);
+            var body = Utf8(await ReadCappedAsync(res, MaxAnswerBytes, limit.Token));
             if (!res.IsSuccessStatusCode) { var (code, resetsAt) = HubError(body); return AiCodes.FromHub((int)res.StatusCode, code, resetsAt); }
             return body is not null && ParseModels(body) is { } models ? models : AiCodes.FailedError();
         }
@@ -396,13 +495,14 @@ public sealed partial class HubAi : IDisposable
         catch (Exception x) when (x is HttpRequestException or OperationCanceledException or IOException) { return AiCodes.UnavailableError(); }
     }
 
-    private static byte[] ChatBody(string model, string? effort, int maxTokens, string system, string text, IReadOnlyList<AiImage>? images = null)
+    private static byte[] ChatBody(string model, string? purpose, string? effort, int maxTokens, string system, string text, IReadOnlyList<AiImage>? images = null)
     {
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms))
         {
             w.WriteStartObject();
             w.WriteString("model", model);
+            if (purpose is not null) w.WriteString("purpose", purpose);
             if (effort is not null) w.WriteString("effort", effort);
             w.WriteNumber("maxTokens", maxTokens);
             w.WriteBoolean("stream", false);
@@ -486,19 +586,21 @@ public sealed partial class HubAi : IDisposable
         catch (JsonException) { return null; }
     }
 
-    /// <summary>The body as text, or null when it is longer than the cap (read with the limit, not after it).</summary>
-    private static async Task<string?> ReadCappedAsync(HttpResponseMessage res, CancellationToken ct)
+    /// <summary>The body, or null when it is longer than the cap (read with the limit, not after it).</summary>
+    private static async Task<byte[]?> ReadCappedAsync(HttpResponseMessage res, int maxBytes, CancellationToken ct)
     {
-        if (res.Content.Headers.ContentLength > MaxAnswerBytes) return null;
+        if (res.Content.Headers.ContentLength > maxBytes) return null;
         await using var s = await res.Content.ReadAsStreamAsync(ct);
         using var ms = new MemoryStream();
         var buffer = new byte[8192];
         int n;
         while ((n = await s.ReadAsync(buffer, ct)) > 0)
         {
-            if (ms.Length + n > MaxAnswerBytes) return null;
+            if (ms.Length + n > maxBytes) return null;
             ms.Write(buffer, 0, n);
         }
-        return Encoding.UTF8.GetString(ms.ToArray());
+        return ms.ToArray();
     }
+
+    private static string? Utf8(byte[]? body) => body is null ? null : Encoding.UTF8.GetString(body);
 }

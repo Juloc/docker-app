@@ -123,7 +123,7 @@ internal sealed class PlatformDocs(BaseAppOptions options, AppInfo info, Platfor
                 w.WriteString("kind", a.Url is not null ? "link" : "post");
                 w.WriteString("url", a.Url ?? PlatformApi.ActionPath(a.Id));
                 if (a.Confirm is not null) w.WriteString("confirm", a.Confirm.For(lang));
-                w.WriteBoolean("danger", a.Service is not null && (services.GetService(a.Service) as IService)?.Info.Danger == Danger.Dangerous);
+                w.WriteBoolean("danger", a.Service is not null && (services.GetService(a.Service) as IService)?.Info.AlwaysAsks == true);
                 w.WriteEndObject();
             }
             w.WriteEndArray();

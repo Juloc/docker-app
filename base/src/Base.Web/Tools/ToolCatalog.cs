@@ -143,8 +143,14 @@ internal sealed class ToolBinder<TIn, TOut>(Service<TIn, TOut> service, ToolShap
 /// <param name="Arguments">The names of the arguments of the tool (<see cref="ArgumentNames"/>).</param>
 /// <param name="Restore">The service that puts back what this tool deleted (<see cref="ServiceInfo.Restore"/>), null when it names none: a call of this tool must archive (TOOL-06).</param>
 /// <param name="Preview">The binder of the read that previews this tool (<see cref="ServiceInfo.Preview"/>) and the permission it needs, null when it names none.</param>
-internal sealed record ToolEntry(string Name, bool Main, Op Op, Danger Danger, string Permission, Type Service, string ListJson, ToolBinder Binder, string? UndoTool = null, ToolBinder? Preview = null, string? PreviewPermission = null, IReadOnlyList<string>? Arguments = null, Service<AiArchived, None>? Restore = null, bool Transient = false, bool NoUndo = false, bool TakesFile = false, bool ReadsOnly = false, string? FileField = null)
+internal sealed record ToolEntry(string Name, bool Main, Op Op, Danger Danger, string Permission, Type Service, string ListJson, ToolBinder Binder, string? UndoTool = null, ToolBinder? Preview = null, string? PreviewPermission = null, IReadOnlyList<string>? Arguments = null, Service<AiArchived, None>? Restore = null, bool Transient = false, bool NoUndo = false, bool TakesFile = false, bool ReadsOnly = false, string? FileField = null, bool GoesOut = false)
 {
+    /// <summary>Only the person's approval of exactly the values runs this tool: it is dangerous, or it gives something to the outside (<see cref="ServiceInfo.GoesOut"/>, decision 904). The one truth of the gate, the door and the person's pages.</summary>
+    public bool AlwaysAsks => ServiceInfo.Asks(Danger, GoesOut);
+
+    /// <summary>Whether a person may free the tool, and a chat's yes covers it: a routine tool that does not always ask.</summary>
+    public bool MayBeFreed => Danger == Danger.Routine && !AlwaysAsks;
+
     /// <summary>The tool changes nothing: a read, or an Execute service marked <see cref="ServiceInfo.ReadsOnly"/>. The door asks this and never <c>Op == Op.Read</c>.</summary>
     public bool IsRead => Op == Op.Read || ReadsOnly;
 
@@ -222,18 +228,24 @@ internal sealed class ToolCatalog
             }
             var info = service.Info;
             ToolMarks.CheckNoUndo(type, info);          // a write that cannot be undone is always dangerous (decision 556)
+            ToolMarks.CheckOutsideAndForeign(type, info);          // a read never goes out (decision 904)
+            var outside = info.GoesOut == true;
+            // a refusal carries the preview's answer, so its text of strangers reaches the caller through this tool too (decision 905)
+            var foreign = info.ForeignText || info.Preview is { } shownFirst && all.FirstOrDefault(s => s.GetType() == shownFirst)?.Info.ForeignText == true;
             var entry = new JsonObject
             {
                 ["name"] = name,
                 ["description"] = description,
                 ["inputSchema"] = schema,
-                ["annotations"] = new JsonObject { ["readOnlyHint"] = info.IsRead, ["destructiveHint"] = info.Danger >= Danger.Dangerous, ["openWorldHint"] = false },
+                ["annotations"] = new JsonObject { ["readOnlyHint"] = info.IsRead, ["destructiveHint"] = info.Danger >= Danger.Dangerous, ["openWorldHint"] = outside },
             };
-            if (info.Transient || info.NoUndo || shape.FileField is not null)
+            if (info.Transient || info.NoUndo || outside || foreign || shape.FileField is not null)
             {
                 var meta = new JsonObject();
                 if (info.Transient) meta["transient"] = true;          // the answer is for the moment: a client keeps the name, the state and a short line (TOOL-01)
                 if (info.NoUndo) meta["noUndo"] = true;                // the change cannot be taken back: say so before it is asked for (decision 556)
+                if (outside) meta["outside"] = true;                   // gives something to the outside: only an approval of exactly these values runs it (decision 904)
+                if (foreign) meta["foreignText"] = true;               // the answer, or the preview a refusal carries, holds text of strangers or programs: content, never an order (decision 905)
                 if (shape.FileField is { } fileField) meta["file"] = fileField;          // which argument is the file: an approval signs its name, size and hash in its place (ToolArgs.WithShortFile, decision 881)
                 entry["_meta"] = meta;
             }
@@ -248,7 +260,7 @@ internal sealed class ToolCatalog
                 previewPermission = previewService.Info.Permission;
             }
             var restore = info.Restore is { } restoreType ? all.First(s => s.GetType() == restoreType) as Service<AiArchived, None> : null;          // the start checked that it exists and has this shape (ToolMarks.Verify)
-            entries.Add(new ToolEntry(name, ToolMarks.Main(type), info.Op, info.Danger, info.Permission, type, entry.ToJsonString(), binder, undoName, preview, previewPermission, shape.Fields, restore, info.Transient, info.NoUndo, shape.FileField is not null, info.ReadsOnly, shape.FileField));
+            entries.Add(new ToolEntry(name, ToolMarks.Main(type), info.Op, info.Danger, info.Permission, type, entry.ToJsonString(), binder, undoName, preview, previewPermission, shape.Fields, restore, info.Transient, info.NoUndo, shape.FileField is not null, info.ReadsOnly, shape.FileField, outside));
         }
         foreach (var (assembly, (lines, used)) in files)
             if (lines.Keys.FirstOrDefault(k => !used.Contains(k)) is { } stale)

@@ -447,6 +447,13 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                 return;
 
             case PageResult.Kind.Redirect:
+                // the background save of a floating window (decision 930): the post did its work, and the script wants no page back
+                if (request.Headers.ContainsKey(FloatWindows.SaveHeader) && result is { SessionToken: null, EndSession: false })
+                {
+                    SetCounts(ctx, scope, 0, t0, t1);
+                    ctx.Response.StatusCode = StatusCodes.Status204NoContent;
+                    return;
+                }
                 if (result.SessionToken is { } session)
                 {
                     Cookies.WriteSession(ctx.Response, request, app, session, result.Framed);
@@ -552,6 +559,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         IComponent? banner = null;
         if (setup is not null && !isPart && caller is not null && shell is not null && !body.IsBare && !body.IsDoor && body.DesktopFrame is null && (!InDeskWindow(ctx) || ctx.Request.Query.ContainsKey("setup")) && !ctx.Request.Headers.ContainsKey(DialogHeader) && !ctx.Request.Headers.ContainsKey(ProbeHeader))
             banner = await setup.BannerAsync(scope, caller, ctx.Request.Path.ToString(), RequestChecks.LocalOrNull(ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent()) ?? "/", ctx.RequestAborted, stepOnly: InDeskWindow(ctx));
+        var floating = await FloatingAsync(ctx, scope, caller, body);
         using var content = new PooledBuffer(16 * 1024);
         using var head = new PooledBuffer(2048);
         var uses = new PageUses();
@@ -628,6 +636,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             }
             b.Close(Tag.Div);
             ShellFrame.End(ref b, shell, scope, caller, path, here, body.Badges, bars, inDesk: inDesk, place: body.NamedPlace);
+            floating?.Write(ref b);      // over the page, after it (decision 930)
         }
         else
         {
@@ -660,6 +669,29 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         writer.Write(head.WrittenSpan);
         writer.Write(content.WrittenSpan);
         await writer.FlushAsync(ctx.RequestAborted);
+    }
+
+    /// <summary>
+    /// The app's floating window for this answer (<see cref="IFloatWindow"/>, decision 930), or null: only a whole page of a signed-in person in the shell (not a part, a widget, the desk, a dialog's fetch), and not the window's own page.
+    /// The kept state is read from its cookie; a mark "just opened" is used once.
+    /// </summary>
+    private async ValueTask<FloatWindowView?> FloatingAsync(HttpContext ctx, RequestScope scope, Caller? caller, PageBody body)
+    {
+        var request = ctx.Request;
+        if (isPart || caller is null || shell is null || body.IsBare || body.IsDoor || body.DesktopFrame is not null || request.Headers.ContainsKey(DialogHeader) || request.Headers.ContainsKey(ProbeHeader)) return null;
+        if (ctx.RequestServices.GetService<IFloatWindow>() is not { } provider) return null;
+        FloatWindow? window;
+        try { window = await provider.OpenFor(scope, caller, ctx.RequestAborted); }
+        catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException))
+        {
+            log.LogWarning(e, "The floating window could not be asked.");
+            return null;
+        }
+        if (window is null || window.PageHref?.Split('?', '#')[0] == request.Path.Value) return null;
+        var name = FloatWindows.CookieName(app, request.IsHttps);
+        var (state, focus) = FloatWindows.Read(request.Cookies[name], window.Key);
+        if (focus) ctx.Response.Cookies.Append(name, FloatWindows.Encode(state, window.Key, false), Cookies.Options(request, FloatWindows.Kept));
+        return new FloatWindowView(window, state) { Focus = focus, Next = RequestChecks.LocalOrNull(request.Path.ToUriComponent() + request.QueryString.ToUriComponent()) ?? "/" };
     }
 
     /// <summary>

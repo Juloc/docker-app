@@ -1,4 +1,4 @@
-/* LineEditor: the lines of a receipt or an invoice, a row of fields per line, inside the page's own form. Without script a row has its tick "remove"; the script (b-lines.armed) shows the x and the moves instead.
+/* LineEditor: the lines of a receipt or an invoice, a row of fields per line, inside the page's own form. Without script a row has its tick "remove"; with script the x and the moves stand there instead, from the first paint on (scripting: enabled).
  * Wide: the heads over the fields, the wide column takes the room, the narrow ones have a fixed width by their kind. Phone: no heads, the wide (and a plain text) column on the first line, the others and the remove key on the second. */
 b-lines { display: block; container: lines / inline-size; }
 b-lines [hidden] { display: none !important; }
@@ -16,7 +16,11 @@ b-lines [hidden] { display: none !important; }
 .line-move { display: flex; gap: 2px; }
 .line-up .icon { transform: rotate(180deg); }
 .line-tick { min-height: 0; gap: var(--s2); font-size: var(--text-s); }
-b-lines.armed .line-tick { display: none; }
+@media (scripting: enabled) {
+  .line-tick { display: none; }
+  .ln-row:has(> .line-ctl .line-tick input:checked) { display: none; }     /* a removed row of a refused save stays out of view */
+}
+@media (scripting: none) { b-lines :is(.line-x, .line-move, .lines-add) { display: none; } }
 .ln-row.removed .line-f { opacity: 0.5; }
 .ln-row.removed .line-f .input { text-decoration: line-through; }
 .ln-error { flex: 1 1 100%; margin: 0; }

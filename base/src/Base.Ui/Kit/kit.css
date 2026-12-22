@@ -2448,13 +2448,15 @@ b-headlines:not([hidden]) { display: contents; }          /* the lines of a page
 .media-play > span, .media-plus > span { display: grid; place-items: center; width: var(--s7); height: var(--s7); border-radius: 50%; background: color-mix(in oklab, var(--surface) 90%, transparent); color: var(--accent-ink); box-shadow: var(--raised); transition: scale 0.2s var(--ease), background 0.2s var(--ease), color 0.2s var(--ease); }
 .media-play .icon { width: var(--s5); height: var(--s5); margin-inline-start: 2px; --icon-area: currentColor; }
 .media-plus .icon { width: var(--s5); height: var(--s5); }
-.media-pic > .media-cover:is(:hover, :focus-visible) ~ :is(.media-play, .media-plus) > span { scale: 1.08; background: var(--accent); color: var(--on-accent); }     /* over the cover: the key grows and fills with the accent */
-@media (prefers-reduced-motion: reduce) { .media-play > span, .media-plus > span { transition: none; } .media-pic > .media-cover:is(:hover, :focus-visible) ~ :is(.media-play, .media-plus) > span { scale: none; } }
+.media-pic > form.media-cover:has(:focus-visible) ~ :is(.media-play, .media-plus) > span, .media-pic > .media-cover:is(:hover, :focus-visible) ~ :is(.media-play, .media-plus) > span { scale: 1.08; background: var(--accent); color: var(--on-accent); }     /* over the cover: the key grows and fills with the accent */
+@media (prefers-reduced-motion: reduce) { .media-play > span, .media-plus > span { transition: none; } .media-pic > form.media-cover:has(:focus-visible) ~ :is(.media-play, .media-plus) > span, .media-pic > .media-cover:is(:hover, :focus-visible) ~ :is(.media-play, .media-plus) > span { scale: none; } }
 .media-kind > :is(.media-yr, .media-genre, .media-langs, .media-lang) { flex: none; overflow: visible; }
 .media-kind > .media-genre { max-width: 56px; overflow: hidden; }     /* no wider than the steps above count on (an ellipsis for a long genre) */
 .media-kind > span:first-of-type { flex: 0 1 auto; min-width: 0; }     /* only a kind too long for the line alone ends in an ellipsis */
 .media-cover { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
 .media-cover:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.media-cover > .media-cover-key { display: block; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: inherit; background: none; box-shadow: none; }     /* CoverPost: the form lies where the link would, its button fills it without button chrome */
+.media-cover > .media-cover-key:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 
 /* the start page's banner (Compact, Poster, Rating, Facts): about two poster widths high, the title at its size in two lines, one facts line with the star first, the poster at the right turned a little and raised (at the top right on a phone, the words beside it) */
 .media-hero.compact.has-image { min-height: calc(var(--media-w) * 1.75); }
@@ -2559,7 +2561,7 @@ b-headlines:not([hidden]) { display: contents; }          /* the lines of a page
 .media-view-size { display: flex; align-items: center; gap: var(--s2); color: var(--text-2); }
 .media-view-size > input { flex: 1 1 auto; min-width: 0; accent-color: var(--accent); }
 b-viewsize { display: contents; }
-.media-view-panel [hidden] { display: none; }     /* with script the "Apply" button is hidden: the slider sends the form */
+.media-view-panel [hidden] { display: none; }     /* with script the "Apply" button is hidden: the slider acts at once */
 .media-view-size > .media-view-small { width: 0.9rem; height: 0.9rem; }
 .media-view-size > .media-view-large { width: 1.5rem; height: 1.5rem; }
 
@@ -2702,6 +2704,37 @@ a.media-tag:hover { background: color-mix(in oklab, var(--on-scrim) 22%, transpa
 .media-item-acts .media-heart { margin: 0; }
 .media-item-acts .media-heart > .btn.icon-only:not(.top-act) { background: none; box-shadow: none; color: var(--text-2); }
 .media-item-acts .media-heart > .btn.icon-only:not(.top-act)[aria-pressed="true"] { color: color-mix(in oklab, var(--cat-3) 80%, var(--on-scrim)); }
+.media-item:is(:hover, :focus-within, .selecting) .media-pick > input { opacity: 1; }
+.media-item:has(.media-pick > input:checked) { box-shadow: var(--raised), 0 0 0 3px var(--accent); }     /* a ticked row: an accent ring, as a ticked card has */
+@media (min-width: 900px) { .media-item-text { -webkit-line-clamp: 3; } }     /* a wide row has room for more of the description */
+/* the steps of the list view (MediaItemList.Size, ?size=N): the cover's width, the text sizes and the description's lines together; step 4 is the list's own look, step 1 has no description */
+.media-item-list.media-size-1 { --item-cover: 40px; --item-title: var(--text-s); --item-body: var(--text-xs); }
+.media-item-list.media-size-2 { --item-cover: 56px; --item-title: var(--text-s); --item-body: var(--text-xs); --item-lines: 1; }
+.media-item-list.media-size-3 { --item-cover: 64px; --item-title: var(--text-m); --item-body: var(--text-s); --item-lines: 2; }
+.media-item-list.media-size-4 { --item-cover: 72px; --item-title: var(--text-m); --item-body: var(--text-s); --item-lines: 2; }
+.media-item-list.media-size-5 { --item-cover: 96px; --item-title: var(--text-l); --item-body: var(--text-s); --item-lines: 3; }
+.media-item-list.media-size-6 { --item-cover: 120px; --item-title: var(--text-l); --item-body: var(--text-m); --item-lines: 3; }
+.media-item-list.media-size-7 { --item-cover: 150px; --item-title: 1.375rem; --item-body: var(--text-m); --item-lines: 4; }
+@media (min-width: 900px) {
+  .media-item-list.media-size-2 { --item-lines: 2; }
+  .media-item-list:is(.media-size-3, .media-size-4, .media-size-5) { --item-lines: 3; }
+  .media-item-list.media-size-6 { --item-lines: 4; }
+}
+.media-item-list.sized .media-item { grid-template-columns: var(--item-cover) minmax(0, 1fr) auto; }
+.media-item-list.sized .media-item.ranked { grid-template-columns: auto var(--item-cover) minmax(0, 1fr) auto; }
+.media-item-list.sized .media-item-title { font-size: var(--item-title); }
+.media-item-list.sized :is(.media-item-meta, .media-item-text) { font-size: var(--item-body); }
+.media-item-list.sized .media-item-text { -webkit-line-clamp: var(--item-lines); }
+.media-item-list.media-size-1 .media-item-text { display: none; }
+@media (max-width: 599px) {
+  .media-item-list.media-size-1 { --item-cover: 32px; }     /* a phone: the same steps with smaller covers; the description stays hidden */
+  .media-item-list.media-size-2 { --item-cover: 44px; }
+  .media-item-list.media-size-3 { --item-cover: 50px; }
+  .media-item-list.media-size-4 { --item-cover: 56px; }
+  .media-item-list.media-size-5 { --item-cover: 68px; }
+  .media-item-list.media-size-6 { --item-cover: 80px; }
+  .media-item-list.media-size-7 { --item-cover: 96px; }
+}
 @media (max-width: 599px) {
   .media-item { grid-template-columns: 56px minmax(0, 1fr) auto; gap: var(--s2); }     /* a phone: no words of the text, the keys stay at the right, one above the other */
   .media-item.ranked { grid-template-columns: auto 56px minmax(0, 1fr) auto; }
@@ -5983,18 +6016,17 @@ a.gal-item:hover .gal-cap { text-decoration: underline; }
 .dv { --dv-z: 100; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 b-doc { display: contents; }
 
-/* what only the script can use is not shown until the element says it is ready */
-.dv-js { display: none; }
-b-doc[ready] .dv-js { display: inline-flex; align-items: center; }
+/* what only script can use stands there from the first paint, and not at all without script: nothing changes once the page is there */
+@media (scripting: none) { b-doc .dv-js { display: none; } }
 
 .dv-inline { container-type: inline-size; }
 .dv-bar { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: 2px; padding: 6px var(--s2); border-bottom: 1px solid color-mix(in srgb, var(--text-3) 20%, transparent); }
 .dv-zoom, .dv-page { font-size: var(--text-s); font-variant-numeric: tabular-nums; padding-inline: 6px; white-space: nowrap; }
-.dv-zoomctl { gap: 2px; }
+.dv-zoomctl { display: inline-flex; align-items: center; gap: 2px; }
 
 .dv-pages { position: relative; display: flex; flex-direction: column; gap: var(--s3); padding: var(--s3); max-height: 70vh; overflow: auto; background: var(--field); touch-action: pan-x pan-y; }
-.dv-img { display: block; flex: none; max-width: 100%; width: auto; height: auto; margin-inline: auto; background: var(--surface); box-shadow: var(--raised-small, none); }
-/* with script: fit is the page's own pixel width (--dv-w, set by DocView.js) or the box when that is narrower; zoom multiplies it, so a page is never blown up beyond its pixels unless the person zooms in */
+.dv-img { display: block; flex: none; max-width: 100%; height: auto; margin-inline: auto; background: var(--surface); box-shadow: var(--raised-small, none); }
+/* the width attribute gives a page its room before the picture is there; with script the size at 100 % is the same. Fit is the page's own pixel width (--dv-w, set by DocView.js) or the box when that is narrower; zoom multiplies it, so a page is never blown up beyond its pixels unless the person zooms in */
 b-doc[ready] .dv-img { max-width: none; width: calc(min(100%, var(--dv-w, 100%)) * var(--dv-z) / 100); }
 
 .dv-full { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; background: var(--bg); --dv-z: 100; }
@@ -6456,7 +6488,7 @@ b-sortable { display: block; }
 .trio > .has-icon > .number-name { grid-column: 2 / 4; grid-row: 2; align-self: start; color: var(--text); font-size: var(--text-s); font-weight: 600; overflow-wrap: anywhere; }
 .trio > * > .number-spark { margin-top: var(--s2); }
 .trio > .has-icon > .number-spark { grid-column: 1 / -1; }
-.trio.many.raised { grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); gap: var(--s3); margin: 0; }   /* no own margin: the page's stack spaces it under the tabs */
+.trio.many.raised { grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: var(--s3); margin: 0; }   /* no own margin: the page's stack spaces it under the tabs */
 .trio.many.raised > * { padding: var(--s3); border-radius: var(--r-card); background: var(--glass); box-shadow: var(--sh); transition: box-shadow 0.3s; }
 .trio.many.raised > a:hover { box-shadow: var(--shadow-float); }
 .trio.many.raised > a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -6549,7 +6581,7 @@ textarea.mf-input { padding: 12px var(--s4); resize: none; }
 .locked-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .locked-text > a { color: var(--accent-ink); text-decoration: underline; }
 /* ---- part: Components/LineEditor/LineEditor.css ---- */
-/* LineEditor: the lines of a receipt or an invoice, a row of fields per line, inside the page's own form. Without script a row has its tick "remove"; the script (b-lines.armed) shows the x and the moves instead.
+/* LineEditor: the lines of a receipt or an invoice, a row of fields per line, inside the page's own form. Without script a row has its tick "remove"; with script the x and the moves stand there instead, from the first paint on (scripting: enabled).
  * Wide: the heads over the fields, the wide column takes the room, the narrow ones have a fixed width by their kind. Phone: no heads, the wide (and a plain text) column on the first line, the others and the remove key on the second. */
 b-lines { display: block; container: lines / inline-size; }
 b-lines [hidden] { display: none !important; }
@@ -6567,7 +6599,11 @@ b-lines [hidden] { display: none !important; }
 .line-move { display: flex; gap: 2px; }
 .line-up .icon { transform: rotate(180deg); }
 .line-tick { min-height: 0; gap: var(--s2); font-size: var(--text-s); }
-b-lines.armed .line-tick { display: none; }
+@media (scripting: enabled) {
+  .line-tick { display: none; }
+  .ln-row:has(> .line-ctl .line-tick input:checked) { display: none; }     /* a removed row of a refused save stays out of view */
+}
+@media (scripting: none) { b-lines :is(.line-x, .line-move, .lines-add) { display: none; } }
 .ln-row.removed .line-f { opacity: 0.5; }
 .ln-row.removed .line-f .input { text-decoration: line-through; }
 .ln-error { flex: 1 1 100%; margin: 0; }
@@ -6657,3 +6693,60 @@ b-lines.armed .line-tick { display: none; }
   .calbar-date > .calbar-short { display: inline; }
   .calbar-extra { display: none; }
 }
+/* ---- part: Components/FloatWindow/FloatWindow.css ---- */
+/* The window that floats over a page (FloatWindow, decision 930), as the owner approved it for Mail: a plate at the bottom right, not modal; full: the content area beside the side menu; small: a bar above the
+   page's action pill (without one it stands at the edge). A phone: the whole screen, shrink at the left and the actions in the head; the bar stands over the pill of the places. Nothing moves on a page load. */
+b-window.cw { display: contents; }
+b-window.cw .cw-state, b-window.cw .cw-close { display: none; }
+.cw-win { position: fixed; z-index: 38; right: var(--s5); bottom: var(--s5); width: min(540px, calc(100vw - var(--s5) * 2)); height: min(620px, calc(100dvh - var(--s5) * 2)); display: grid; grid-template: "title saved ctl" auto "body body body" minmax(0, 1fr) "acts acts acts" auto / minmax(0, 1fr) auto auto; align-items: center; border-radius: var(--r-xl); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); overflow: hidden; }
+.cw[data-state="full"] .cw-win { left: calc(var(--side-w) + var(--s5)); top: var(--s5); width: auto; height: auto; }
+body:has(.shell:is(.topbar, .in-desk)) .cw[data-state="full"] .cw-win { left: var(--s5); }
+.cw[data-state="small"] .cw-win, .cw:not([data-state="small"]) .cw-bar, .cw[data-state="full"] .cw-tofull, .cw:not([data-state="full"]) .cw-toopen, .cw-phone, .cw-more { display: none; }
+.cw-title { grid-area: title; min-width: 0; margin: 0; padding: var(--s2) 0 var(--s1) var(--s4); font: 600 var(--text-l)/1.3 var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw-saved { grid-area: saved; margin: 0; padding-inline: var(--s2); color: var(--text-2); font-size: var(--text-s); }
+.cw-ctl { grid-area: ctl; display: flex; align-items: center; gap: var(--s1); padding: var(--s2) var(--s2) var(--s1) 0; }
+.cw-body { position: relative; grid-area: body; display: flex; flex-direction: column; align-self: stretch; min-width: 0; overflow: auto; padding: var(--s1) var(--s4) var(--s3); }
+.cw-body > form { display: flex; flex-direction: column; gap: var(--s3); flex: 1 0 auto; margin: 0; }
+/* the message field takes the room that is left */
+.cw-body .field:has(textarea) { flex: 1; display: flex; flex-direction: column; min-height: 150px; }
+.cw-body .field textarea { flex: 1; min-height: 130px; resize: none; }
+.cw-acts { grid-area: acts; display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s4) var(--s4); }
+.cw-quiet { display: flex; gap: var(--s1); margin-left: auto; }
+.cw-bar { position: fixed; z-index: 38; right: var(--s5); bottom: var(--s5); width: 320px; display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-l); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); font: inherit; text-align: left; cursor: pointer; }
+.cw-bar > .icon { flex: none; }
+.cw-bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cw-bar-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw-bar-text > span { color: var(--text-2); font-size: var(--text-s); }
+/* in the catalogue the window stands in the flow */
+.cw-inline[data-state] .cw-win { position: relative; inset: auto; width: 100%; max-width: 540px; height: 520px; }
+.cw-inline[data-state="full"] .cw-win { max-width: none; }
+.cw-inline .cw-bar { position: static; max-width: 100%; }
+@media (min-width: 900px) {
+  /* the bar never covers the page's action pill: it stands above it, on every width; the last row of the page scrolls clear */
+  body:has(:is(.actions-dock:not(.sel-only), .action-bar:not(.sel-only, .unchanged, .in-head-wide), .action-bar.selecting, .float-bar:not(.action-bar), .selection-bar)) .cw:not(.cw-inline) .cw-bar { bottom: calc(var(--s5) + var(--pill-h) + var(--s2)); }
+  body:has(.side-panel:not(.held)) .cw:not(.cw-inline) :is(.cw-bar, .cw-win) { right: calc(var(--panel-w) + var(--panel-gap) + var(--s3)); }
+  body:has(.cw[data-state="small"]:not(.cw-inline)) .shell-main.shell-main { padding-bottom: calc(var(--s5) * 2 + var(--pill-h) * 2 + var(--s2)); }
+}
+@media (max-width: 899px) {
+  .cw:not(.cw-inline) .cw-win, body:has(.shell) .cw[data-state="full"]:not(.cw-inline) .cw-win { inset: 0; width: auto; height: auto; border-radius: 0; box-shadow: none; }
+  .cw-win { grid-template: "ctl title acts" auto "saved saved saved" auto "body body body" minmax(0, 1fr) / auto minmax(0, 1fr) auto; }
+  .cw-ctl { padding: var(--s2) 0 var(--s1) var(--s2); }
+  .cw-title { padding-left: var(--s2); }
+  .cw-saved { justify-self: end; padding-inline: var(--s4); }
+  .cw-tofull, .cw-toopen, .cw-x, .cw-wide, .cw-quiet { display: none !important; }
+  .cw-phone { display: block; }
+  .cw-acts { padding: var(--s2) var(--s2) var(--s1) 0; gap: var(--s1); }
+  .cw-acts .cw-act, .cw-acts .cw-main { width: var(--control-h); height: var(--control-h); padding: 0; border-radius: 50%; }
+  .cw-acts .cw-act:not(.go) { background: transparent; box-shadow: none; }
+  .cw-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .cw-main { order: 2; }
+  .cw-more { display: block; order: 1; }
+  .cw-body { padding: var(--s1) var(--s3) var(--s3); }
+  .cw-bar { left: var(--s3); right: var(--s3); width: auto; bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
+  body:has(.pill .shell-tabs) .cw:not(.cw-inline) .cw-bar { bottom: calc(var(--pill-h) + var(--s3) * 2 + env(safe-area-inset-bottom)); }
+  body:has(.pill .shell-tabs):has(:is(.add-bar, .float-bar:not(.action-bar), .action-bar:not(.sel-only, .actions-dock, .unchanged))) .cw:not(.cw-inline) .cw-bar { bottom: calc(var(--pill-h) * 2 + var(--s3) * 3 + env(safe-area-inset-bottom)); }
+  body:has(.cw[data-state="small"]:not(.cw-inline)) .shell-main.shell-main { padding-bottom: calc(var(--pill-h) * 2 + var(--s3) * 3 + env(safe-area-inset-bottom)); }
+  /* the page under the open window neither scrolls nor shows */
+  html:has(.cw:not(.cw-inline, [data-state="small"])) { overflow: hidden; }
+}
+@media print { .cw { display: none !important; } }

@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace Base.Service;
 
@@ -53,6 +54,11 @@ public static class ToolMarks
         var n = t.Name;
         var tick = n.IndexOf('`');
         if (tick >= 0) n = n[..tick];
+        return Snake(n);
+    }
+
+    private static string Snake(string n)
+    {
         var b = new StringBuilder();
         for (var i = 0; i < n.Length; i++)
         {
@@ -130,6 +136,7 @@ public static class ToolMarks
             }
             VerifyUndoAndPreview(t, info, all);
             CheckNoUndo(t, info);
+            CheckOutsideAndForeign(t, info);
             if (!IsTool(t)) continue;
             if (NeverBecause(t, info) is { } why) throw new InvalidOperationException($"The service {t.Name} carries [Tool] but may never be a tool: {why} (TOOL-04).");
             var name = Name(t);
@@ -145,6 +152,79 @@ public static class ToolMarks
         if (!info.NoUndo) return;
         if (info.IsRead || info.Danger != Danger.Dangerous) throw new InvalidOperationException($"The service {t.Name} says NoUndo, which is only for a write that declares Danger = Danger.Dangerous (it has {info.Danger}; TOOL-06).");
         if (info.Undo is not null) throw new InvalidOperationException($"The service {t.Name} says NoUndo and names an undo: it cannot be both.");
+    }
+
+    /// <summary>
+    /// A service that reads never says <see cref="ServiceInfo.GoesOut"/> = true (decision 904): a read runs without any yes, and an address the caller chooses can carry data out in itself. A service that answers <see cref="None"/> holds no <see cref="ServiceInfo.ForeignText"/>.
+    /// </summary>
+    public static void CheckOutsideAndForeign(Type t, ServiceInfo info)
+    {
+        if (info.GoesOut == true && info.IsRead) throw new InvalidOperationException($"The service {t.Name} is a read and says GoesOut: a read runs without any yes, and an address the caller chooses can carry data out. Make it a write (Op.Write, or Op.Execute without ReadsOnly), which asks the person.");
+        if (info.ForeignText && Types(t).Out == typeof(None)) throw new InvalidOperationException($"The service {t.Name} says ForeignText but answers nothing: the mark is for an answer that holds text of strangers or programs.");
+    }
+
+    /// <summary>
+    /// The tools that say nothing about <see cref="ServiceInfo.GoesOut"/> although their name or their input says they may give something to the outside (decision 904): their names, sorted. Reads too: a forgotten mark is the most dangerous there, because a read runs
+    /// without any yes and an address the caller chooses carries data out. The start warns once with them (it does not stop); an app's test asserts that the list is empty, as for <see cref="Unmarked"/>. The answer is <c>GoesOut = true</c> (a read then becomes a write)
+    /// or, after looking, <c>GoesOut = false</c> (the address is not the caller's choice, or nothing leaves). A reminder, not a proof: a tool it does not name may still go out.
+    /// </summary>
+    public static IReadOnlyList<string> UnsaidOut(IEnumerable<IService> services)
+    {
+        var list = new List<string>();
+        foreach (var s in services)
+        {
+            var t = s.GetType();
+            var info = s.Info;
+            if (!IsTool(t) || info.GoesOut is not null) continue;
+            var name = Name(t);
+            var words = name.Split('_');
+            // of a read only the verbs that fetch; "open" only as the verb, so that "read_open_items" is no hit
+            var named = info.IsRead ? words.Any(ReadOutWords.Contains) || words[0] == "open" : words.Any(OutWords.Contains);
+            if (named || NamesAnOutside(Types(t).In, info.IsRead, [])) list.Add(name);
+        }
+        list.Sort(StringComparer.Ordinal);
+        return list;
+    }
+
+    /// <summary>The words of a write's name that say it may go out.</summary>
+    private static readonly HashSet<string> OutWords = ["publish", "share", "send", "invite", "install", "reinstall", "pull", "upload", "export", "import", "webhook", "source", "image", "reach", "address", "connect", "open", "fetch", "link", "feed",
+        "download", "post", "subscribe", "deploy", "expose"];
+
+    /// <summary>The words of a read's name that say it may fetch from an address.</summary>
+    private static readonly HashSet<string> ReadOutWords = ["fetch", "download", "pull"];
+
+    /// <summary>A word of an input's name that says it names somewhere outside (of a read and of a write).</summary>
+    private static readonly HashSet<string> PlaceWords = ["url", "urls", "uri", "uris", "address", "addresses", "host", "hosts", "endpoint", "endpoints", "domain", "domains", "server", "servers", "repo", "repos", "repository", "repositories",
+        "remote", "remotes", "image", "images", "webhook", "webhooks"];
+
+    /// <summary>A word of a write's input that says it names somebody (a read only searches by them). <c>to</c> counts as the last word only (<c>SendTo</c>, not <c>ToFolder</c>).</summary>
+    private static readonly HashSet<string> SomebodyWords = ["recipient", "recipients", "email", "emails", "compose"];
+
+    /// <summary>Whether the input, or anything inside it (also the items of a list or the values of a dictionary), is a <see cref="Uri"/> or has a property that holds text or a record and is named for somewhere outside or somebody.</summary>
+    private static bool NamesAnOutside(Type type, bool read, HashSet<Type> seen)
+    {
+        type = Nullable.GetUnderlyingType(type) ?? type;
+        if (type == typeof(Uri)) return true;
+        if (type.IsArray) return NamesAnOutside(type.GetElementType()!, read, seen);
+        if (type.IsGenericType && type.GetGenericArguments().Any(a => NamesAnOutside(a, read, seen))) return true;
+        if (type.IsPrimitive || type.IsEnum || type.Namespace is { } ns && (ns == "System" || ns.StartsWith("System.", StringComparison.Ordinal)) || !seen.Add(type)) return false;
+        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (property.GetIndexParameters().Length > 0 || property.GetCustomAttribute<JsonIgnoreAttribute>() is { Condition: JsonIgnoreCondition.Always }) continue;
+            string[] written = [property.Name, property.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name ?? property.Name];
+            // a number, a yes or no, an id or a date holds no address, whatever it is called
+            var holdsText = !(Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType).IsValueType;
+            if (holdsText && written.Any(n => IsOutField(n, read))) return true;
+            if (NamesAnOutside(property.PropertyType, read, seen)) return true;
+        }
+        return false;
+    }
+
+    private static bool IsOutField(string name, bool read)
+    {
+        var words = Snake(name.Replace("URL", "Url", StringComparison.Ordinal).Replace("URI", "Uri", StringComparison.Ordinal)).Split('_', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0 || words[^1] is "id" or "ids") return false;          // an id names a stored thing, not an address
+        return words.Any(PlaceWords.Contains) || !read && (words.Any(SomebodyWords.Contains) || words[^1] == "to");
     }
 
     /// <summary>The names of <see cref="ServiceInfo.Undo"/> and <see cref="ServiceInfo.Preview"/> are checked at start (F4, TOOL-03): the named service exists, and it fits the contract each of them documents.</summary>
@@ -175,6 +255,8 @@ public static class ToolMarks
             if (info.IsRead) throw new InvalidOperationException($"The service {t.Name} is a read and names a preview: a read changes nothing.");
             var found = all.FirstOrDefault(s => s.GetType() == preview) ?? throw new InvalidOperationException($"The preview {preview.Name} of {t.Name} is no service of this app.");
             if (!found.Info.IsRead) throw new InvalidOperationException($"The preview {preview.Name} of {t.Name} must be a read: it changes nothing.");
+            // a preview runs before any yes, with the caller's values: an Execute service that only reads is the kind that calls another server, so it could open the address the tool itself may only open when approved (decision 904)
+            if (info.GoesOut == true && found.Info.Op == Op.Execute) throw new InvalidOperationException($"The preview {preview.Name} of {t.Name} is an Execute service (ReadsOnly) and {t.Name} says GoesOut: a preview runs before any yes and could open the address. Use an Op.Read preview, or none.");
             // a preview is shown to the model on every refusal that asks for an approval, so it is held to the never-list of a tool (TOOL-04, decision 352): a secret read, a service of the accounts or of the areas Public, Door or System must not be one by mistake
             if (NeverBecause(preview, found.Info) is { } why) throw new InvalidOperationException($"The preview {preview.Name} of {t.Name} may never be shown to a model: {why} (TOOL-04: a preview is held to the never-list of a tool).");
             if (Types(preview).In != Types(t).In) throw new InvalidOperationException($"The preview {preview.Name} of {t.Name} must take the same input ({Types(t).In.Name}) as the service it previews.");

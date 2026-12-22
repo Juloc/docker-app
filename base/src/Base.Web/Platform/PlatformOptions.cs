@@ -56,7 +56,7 @@ public sealed record PlatformState(string Key, Localized Label, Func<PlatformCal
 
 /// <summary>
 /// One button. A <see cref="Link"/> leads to a page of the app (<c>kind link</c>, <see cref="Url"/> a path of the app's own address). A <see cref="Post"/> runs a service of the base (<c>kind post</c>, <c>POST /api/actions/{id}</c> with an empty body) as a system caller:
-/// the service takes <see cref="None"/>, its permission and its danger mark apply, and one that is <see cref="Danger.Critical"/> (a step-up is one) can never be an action: the start stops. A <see cref="Danger.Dangerous"/> service needs a <see cref="Confirm"/> text and shows as <c>danger</c>.
+/// the service takes <see cref="None"/>, its permission and its danger mark apply, and one that is <see cref="Danger.Critical"/> (a step-up is one) can never be an action: the start stops. A <see cref="Danger.Dangerous"/> service and one that goes out (<see cref="ServiceInfo.GoesOut"/>) need a <see cref="Confirm"/> text and show as <c>danger</c>.
 /// </summary>
 public sealed record PlatformAction(string Id, Localized Label)
 {

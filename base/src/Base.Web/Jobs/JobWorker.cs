@@ -10,7 +10,7 @@ namespace Base.Web;
 /// Runs the jobs of <see cref="Jobs"/> (decision 739): in a loop it takes the oldest due job of a kind that has a handler (<c>FOR UPDATE SKIP LOCKED</c>, so two workers, in this process or another, never take the same one), runs its
 /// <see cref="IJobHandler"/> and marks it. ONE job at a time per process. A handler that throws is tried again after a back-off (30 seconds, 2 minutes, 8, 32, then an hour) until its <see cref="IJobHandler.MaxTries"/> runs were made, then the
 /// job is failed with the error kept. A job is leased while it runs (<see cref="IJobHandler.Lease"/>): when the process dies the lease runs out and the job is taken again, also by another process; a job whose runs were lost that
-/// often is failed, so one poisonous job cannot stop the app in a loop. The server stopping puts the running job back as if it had not been tried. Jobs of a kind without a handler here are left alone (another version of the app may run them).
+/// often is failed, so one poisonous job cannot stop the app in a loop. The server stopping puts the running job back as if it had not been tried, and so does a handler that throws <see cref="JobLaterException"/>, which also says when it starts again. Jobs of a kind without a handler here are left alone (another version of the app may run them).
 /// Done jobs are deleted after a week, failed ones after a month. A fault of the database is logged and the loop goes on. It runs only for an app that says <see cref="BaseAppOptions.UsesJobs"/>.
 /// </summary>
 public sealed class JobWorker : BackgroundService
@@ -64,6 +64,13 @@ public sealed class JobWorker : BackgroundService
             await _db.ExecAsync(JobStore.ReleaseSql, CancellationToken.None, job.Id, job.Tries, _clock.GetUtcNow());       // the server stops: not the job's fault
             throw;
         }
+        catch (JobLaterException later)
+        {
+            var now = _clock.GetUtcNow();
+            var next = later.Until < now + JobLaterException.Shortest ? now + JobLaterException.Shortest : later.Until > now + JobLaterException.Longest ? now + JobLaterException.Longest : later.Until;
+            await _db.ExecAsync(JobStore.LaterSql, CancellationToken.None, job.Id, job.Tries, next, now);
+            _log.LogInformation("Job {Id} ({Kind}) put off until {Until}", job.Id, job.Kind, next);
+        }
         catch (Exception e)
         {
             var now = _clock.GetUtcNow();
@@ -102,10 +109,11 @@ public sealed class JobWorker : BackgroundService
     }
 
     /// <summary>Deletes what was done a week ago or failed a month ago. Returns how many rows went.</summary>
-    public Task<int> PurgeAsync(CancellationToken ct)
+    public async Task<int> PurgeAsync(CancellationToken ct)
     {
         var now = _clock.GetUtcNow();
-        return _db.ExecAsync(JobStore.PurgeSql, ct, now - Jobs.KeepDone, now - Jobs.KeepFailed);
+        await _db.ExecAsync(AiOrderStore.PurgeSql, ct, now - AiOrders.Keep);      // the AI orders that ended a month ago: their jobs are this queue's
+        return await _db.ExecAsync(JobStore.PurgeSql, ct, now - Jobs.KeepDone, now - Jobs.KeepFailed);
     }
 
     private static string ErrorText(Exception e, bool leaseRanOut)

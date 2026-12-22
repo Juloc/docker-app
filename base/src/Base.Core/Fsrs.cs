@@ -27,14 +27,24 @@ public static class Fsrs
     /// <summary>The longest stability and interval: 100 years. Without a bound, ratings at zero elapsed time multiply the stability until the date is out of range.</summary>
     public const double MaxDays = 36500d;
 
+    /// <summary>
+    /// The estimated chance (0 to 1) that the answer of this card is still known at <paramref name="at"/>; 0 for a card never reviewed, 1 for a moment before its last review. The scheduler uses the same number, so an app that shows
+    /// "how much is remembered" (the mean over its cards) needs no formula of its own.
+    /// </summary>
+    public static double Retrievability(CardState state, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.LastReviewed is not { } last) return 0d;
+        return Math.Pow(0.9d, Math.Max(0d, (at - last).TotalDays) / Math.Max(0.1d, state.Stability));
+    }
+
     public static CardState Review(CardState state, Rating rating, DateTimeOffset reviewedAt, SchedulingOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         options ??= new SchedulingOptions();
 
-        var elapsedDays = state.LastReviewed is null ? 0d : Math.Max(0d, (reviewedAt - state.LastReviewed.Value).TotalDays);
         var currentStability = Math.Max(0.1d, state.Stability);
-        var retrievability = state.LastReviewed is null ? 0d : Math.Pow(0.9d, elapsedDays / currentStability);
+        var retrievability = Retrievability(state, reviewedAt);
         var difficultyDelta = rating switch
         {
             Rating.Again => 1.2d,

@@ -179,7 +179,7 @@ internal static partial class CatalogueExamples
         // show
         return new EmbeddedPage(
             [new FileLines(new FileLine(LinePicture.File("floor-plan.pdf"), new Text("floor-plan.pdf"), LineEnd.Check("f", "1")) { Size = 812_000 })],
-            new Button("catalog.kp2.cancel"), new Button("catalog.kp2.choose", ButtonKind.Primary))
+            new Button("catalog.kp2.cancel", ButtonKind.Quiet), new Button("catalog.kp2.choose", ButtonKind.Primary))
         { Data = new Dictionary<string, string> { ["pick"] = "demo" } };
         // end
     }

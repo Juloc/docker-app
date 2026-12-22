@@ -235,13 +235,15 @@
 .media-play > span, .media-plus > span { display: grid; place-items: center; width: var(--s7); height: var(--s7); border-radius: 50%; background: color-mix(in oklab, var(--surface) 90%, transparent); color: var(--accent-ink); box-shadow: var(--raised); transition: scale 0.2s var(--ease), background 0.2s var(--ease), color 0.2s var(--ease); }
 .media-play .icon { width: var(--s5); height: var(--s5); margin-inline-start: 2px; --icon-area: currentColor; }
 .media-plus .icon { width: var(--s5); height: var(--s5); }
-.media-pic > .media-cover:is(:hover, :focus-visible) ~ :is(.media-play, .media-plus) > span { scale: 1.08; background: var(--accent); color: var(--on-accent); }     /* over the cover: the key grows and fills with the accent */
-@media (prefers-reduced-motion: reduce) { .media-play > span, .media-plus > span { transition: none; } .media-pic > .media-cover:is(:hover, :focus-visible) ~ :is(.media-play, .media-plus) > span { scale: none; } }
+.media-pic > form.media-cover:has(:focus-visible) ~ :is(.media-play, .media-plus) > span, .media-pic > .media-cover:is(:hover, :focus-visible) ~ :is(.media-play, .media-plus) > span { scale: 1.08; background: var(--accent); color: var(--on-accent); }     /* over the cover: the key grows and fills with the accent */
+@media (prefers-reduced-motion: reduce) { .media-play > span, .media-plus > span { transition: none; } .media-pic > form.media-cover:has(:focus-visible) ~ :is(.media-play, .media-plus) > span, .media-pic > .media-cover:is(:hover, :focus-visible) ~ :is(.media-play, .media-plus) > span { scale: none; } }
 .media-kind > :is(.media-yr, .media-genre, .media-langs, .media-lang) { flex: none; overflow: visible; }
 .media-kind > .media-genre { max-width: 56px; overflow: hidden; }     /* no wider than the steps above count on (an ellipsis for a long genre) */
 .media-kind > span:first-of-type { flex: 0 1 auto; min-width: 0; }     /* only a kind too long for the line alone ends in an ellipsis */
 .media-cover { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
 .media-cover:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.media-cover > .media-cover-key { display: block; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: inherit; background: none; box-shadow: none; }     /* CoverPost: the form lies where the link would, its button fills it without button chrome */
+.media-cover > .media-cover-key:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 
 /* the start page's banner (Compact, Poster, Rating, Facts): about two poster widths high, the title at its size in two lines, one facts line with the star first, the poster at the right turned a little and raised (at the top right on a phone, the words beside it) */
 .media-hero.compact.has-image { min-height: calc(var(--media-w) * 1.75); }
@@ -346,7 +348,7 @@
 .media-view-size { display: flex; align-items: center; gap: var(--s2); color: var(--text-2); }
 .media-view-size > input { flex: 1 1 auto; min-width: 0; accent-color: var(--accent); }
 b-viewsize { display: contents; }
-.media-view-panel [hidden] { display: none; }     /* with script the "Apply" button is hidden: the slider sends the form */
+.media-view-panel [hidden] { display: none; }     /* with script the "Apply" button is hidden: the slider acts at once */
 .media-view-size > .media-view-small { width: 0.9rem; height: 0.9rem; }
 .media-view-size > .media-view-large { width: 1.5rem; height: 1.5rem; }
 
@@ -489,6 +491,37 @@ a.media-tag:hover { background: color-mix(in oklab, var(--on-scrim) 22%, transpa
 .media-item-acts .media-heart { margin: 0; }
 .media-item-acts .media-heart > .btn.icon-only:not(.top-act) { background: none; box-shadow: none; color: var(--text-2); }
 .media-item-acts .media-heart > .btn.icon-only:not(.top-act)[aria-pressed="true"] { color: color-mix(in oklab, var(--cat-3) 80%, var(--on-scrim)); }
+.media-item:is(:hover, :focus-within, .selecting) .media-pick > input { opacity: 1; }
+.media-item:has(.media-pick > input:checked) { box-shadow: var(--raised), 0 0 0 3px var(--accent); }     /* a ticked row: an accent ring, as a ticked card has */
+@media (min-width: 900px) { .media-item-text { -webkit-line-clamp: 3; } }     /* a wide row has room for more of the description */
+/* the steps of the list view (MediaItemList.Size, ?size=N): the cover's width, the text sizes and the description's lines together; step 4 is the list's own look, step 1 has no description */
+.media-item-list.media-size-1 { --item-cover: 40px; --item-title: var(--text-s); --item-body: var(--text-xs); }
+.media-item-list.media-size-2 { --item-cover: 56px; --item-title: var(--text-s); --item-body: var(--text-xs); --item-lines: 1; }
+.media-item-list.media-size-3 { --item-cover: 64px; --item-title: var(--text-m); --item-body: var(--text-s); --item-lines: 2; }
+.media-item-list.media-size-4 { --item-cover: 72px; --item-title: var(--text-m); --item-body: var(--text-s); --item-lines: 2; }
+.media-item-list.media-size-5 { --item-cover: 96px; --item-title: var(--text-l); --item-body: var(--text-s); --item-lines: 3; }
+.media-item-list.media-size-6 { --item-cover: 120px; --item-title: var(--text-l); --item-body: var(--text-m); --item-lines: 3; }
+.media-item-list.media-size-7 { --item-cover: 150px; --item-title: 1.375rem; --item-body: var(--text-m); --item-lines: 4; }
+@media (min-width: 900px) {
+  .media-item-list.media-size-2 { --item-lines: 2; }
+  .media-item-list:is(.media-size-3, .media-size-4, .media-size-5) { --item-lines: 3; }
+  .media-item-list.media-size-6 { --item-lines: 4; }
+}
+.media-item-list.sized .media-item { grid-template-columns: var(--item-cover) minmax(0, 1fr) auto; }
+.media-item-list.sized .media-item.ranked { grid-template-columns: auto var(--item-cover) minmax(0, 1fr) auto; }
+.media-item-list.sized .media-item-title { font-size: var(--item-title); }
+.media-item-list.sized :is(.media-item-meta, .media-item-text) { font-size: var(--item-body); }
+.media-item-list.sized .media-item-text { -webkit-line-clamp: var(--item-lines); }
+.media-item-list.media-size-1 .media-item-text { display: none; }
+@media (max-width: 599px) {
+  .media-item-list.media-size-1 { --item-cover: 32px; }     /* a phone: the same steps with smaller covers; the description stays hidden */
+  .media-item-list.media-size-2 { --item-cover: 44px; }
+  .media-item-list.media-size-3 { --item-cover: 50px; }
+  .media-item-list.media-size-4 { --item-cover: 56px; }
+  .media-item-list.media-size-5 { --item-cover: 68px; }
+  .media-item-list.media-size-6 { --item-cover: 80px; }
+  .media-item-list.media-size-7 { --item-cover: 96px; }
+}
 @media (max-width: 599px) {
   .media-item { grid-template-columns: 56px minmax(0, 1fr) auto; gap: var(--s2); }     /* a phone: no words of the text, the keys stay at the right, one above the other */
   .media-item.ranked { grid-template-columns: auto 56px minmax(0, 1fr) auto; }

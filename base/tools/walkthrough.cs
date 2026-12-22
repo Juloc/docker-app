@@ -1,6 +1,6 @@
 #:project ../src/Base.Accounts
 #:property PublishAot=false
-// The fixed walkthrough of an app (TEST-04): opens the door and every place of the menu at 375, 820 and 1440 px (phone and wide also dark),
+// The fixed walkthrough of an app (TEST-04): opens the door and every place of the menu at 375, 820, 1440 and 2560 px (all but 2560 also dark),
 // saves a picture of each and reports what can be measured: a page wider than its window, a table that scrolls the page, layout that jumps
 // while loading, errors in the console, failed requests and the load time. Run by walkthrough.sh against a throwaway instance; never against
 // an installation with real data.
@@ -20,7 +20,7 @@
 // No package (CODE-02): the Chromium of the machine is driven over its DevTools protocol, a WebSocket of .NET. WALK_CHROME names the binary,
 // WALK_PAGES a file with more paths (one per line, "#/items/1"; "@start /path" names the page a signed-in person lands on when it is not "/", "@behaviours" asks for the behaviours of the start app's own pages), WALK_AFTER_SETUP a command that runs once the test account exists (seed data).
 // WALK_PICTURES (0.5.1, DOC-04) turns it into the maker of the README pictures: "name=path name=path" are the pages, each taken at 375 px
-// (sharp, twice the pixels) and 1440 px, light and dark, as the window shows it, in English, named <name>-<phone|wide>-<light|dark>.png;
+// (sharp, twice the pixels) and 1440 px, light and dark, and at 2560 px, light, as the window shows it, in English, named <name>-<phone|wide|big>-<light|dark>.png;
 // the door is not taken. WALK_FULLPAGE=1 makes each picture the whole page (up to 6000 px high, 8000 for pictures), not only the window. WALK_ACCENT=#rrggbb sets a person's colour on every picture. The checks still run and are reported.
 // WALK_STYLES=<folder> (walkthrough.sh --styles <folder>, tools/style-diff.sh) turns it into the maker of the style dump: after the account is made the normal walk is skipped and, for
 // every case at 375 and 1440 px, light and dark, with reduced motion, fonts loaded and the browser's clock fixed, it writes <folder>/<case>-<phone|wide>-<light|dark>.txt: one line per element
@@ -125,8 +125,8 @@ var fullPage = Environment.GetEnvironmentVariable("WALK_FULLPAGE") == "1";
 // WALK_STYLES=<folder>: the style dump (see the header) instead of the walk
 var styleDir = Environment.GetEnvironmentVariable("WALK_STYLES") is { Length: > 0 } stylesFolder ? stylesFolder : null;
 var views = pictures.Count > 0
-    ? new (string Name, int Width, int Height, bool Dark, int Scale)[] { ("phone-light", 375, 812, false, 2), ("phone-dark", 375, 812, true, 2), ("wide-light", 1440, 900, false, 1), ("wide-dark", 1440, 900, true, 1) }
-    : [("phone", 375, 812, false, 1), ("phone-dark", 375, 812, true, 1), ("tablet", 820, 1180, false, 1), ("tablet-dark", 820, 1180, true, 1), ("wide", 1440, 900, false, 1), ("wide-dark", 1440, 900, true, 1)];
+    ? new (string Name, int Width, int Height, bool Dark, int Scale)[] { ("phone-light", 375, 812, false, 2), ("phone-dark", 375, 812, true, 2), ("wide-light", 1440, 900, false, 1), ("wide-dark", 1440, 900, true, 1), ("big-light", 2560, 1440, false, 1) }
+    : [("phone", 375, 812, false, 1), ("phone-dark", 375, 812, true, 1), ("tablet", 820, 1180, false, 1), ("tablet-dark", 820, 1180, true, 1), ("wide", 1440, 900, false, 1), ("wide-dark", 1440, 900, true, 1), ("big", 2560, 1440, false, 1)];     // big: the owner's screen (WQHD, 22 Dec 2026), where a page shows whether it uses the room
 var timings = new List<Timing>();
 var measuredParts = new HashSet<string>();
 var behaviours = new List<(string Name, string? Fault)>();
@@ -964,7 +964,7 @@ var skippedBehaviours = new List<string>();
             // without script only the light views: what is checked there (text, a title, a way to send each form, the width) is the same in dark,
             // and its pictures were light anyway (decision 536)
             foreach (var script in scripts)
-                foreach (var view in views.Where(v => script || !v.Dark)) await Visit(page, path, view, script, expect);
+                foreach (var view in views.Where(v => script || !v.Dark && v.Name != "big")) await Visit(page, path, view, script, expect);
             await cdp.Send("Emulation.setScriptExecutionDisabled", new JsonObject { ["value"] = false });
             scriptOn = true;
             if (measure)

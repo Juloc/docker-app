@@ -107,15 +107,17 @@ public sealed class LineEditor(string prefix, string labelKey, FormState state, 
         h.Open(Tag.Span); h.Class("line-ctl"u8); h.Close(Tag.Span);
         h.Close(Tag.Div);
 
+        // what script uses stands there from the server on and the stylesheet hides it without script, so nothing changes once the page is there
+        var lastInView = Math.Min(Math.Max(filled, rows.Count - 1), total - 1);
         h.Open(Tag.Div); h.Class("lines-list"u8);
         for (var i = 0; i < total; i++)
         {
             var hidden = i > filled && i >= rows.Count;
-            WriteRow(ref h, i, i < rows.Count ? rows[i] : null, hidden, owns);
+            WriteRow(ref h, i, i < rows.Count ? rows[i] : null, hidden, i == lastInView, owns);
         }
         h.Close(Tag.Div);
 
-        h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("sm"u8); h.Class("lines-add"u8); h.Set(Attr.Type, "button"); h.Flag(DataAdd); h.Flag(Attr.Hidden);
+        h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("sm"u8); h.Class("lines-add"u8); h.Set(Attr.Type, "button"); h.Flag(DataAdd); if (lastInView == total - 1) h.Flag(Attr.Hidden);     // no spare row left to show
         Icon.Write(ref h, Ic.Plus); h.T("lineeditor.add");
         h.Close(Tag.Button);
 
@@ -147,7 +149,7 @@ public sealed class LineEditor(string prefix, string labelKey, FormState state, 
         h.Class(col.Wide ? "n-wide" : col.Kind switch { LineKind.Number => "n-num", LineKind.Money => "n-money", LineKind.Choice => "n-choice", _ => "n-text" });
     }
 
-    private void WriteRow(ref Html h, int i, string[]? saved, bool hidden, bool owns)
+    private void WriteRow(ref Html h, int i, string[]? saved, bool hidden, bool last, bool owns)
     {
         h.Open(Tag.Div); h.Class("ln-row"u8);
         var removedName = FieldName(prefix, i, "x");
@@ -193,11 +195,11 @@ public sealed class LineEditor(string prefix, string labelKey, FormState state, 
             }
             h.Close(Tag.Div);
         }
-        // the controls: without script the tick "remove"; with script the x and the two moves (the script shows them, and hides the tick)
+        // the controls: without script the tick "remove"; with script the x and the two moves (the stylesheet shows the one or the other)
         h.Open(Tag.Div); h.Class("line-ctl"u8);
-        h.Open(Tag.Span); h.Class("line-move"u8); h.Flag(Attr.Hidden);
-        WriteSmall(ref h, "lineeditor.up", "up", Ic.Down);
-        WriteSmall(ref h, "lineeditor.down", "down", Ic.Down);
+        h.Open(Tag.Span); h.Class("line-move"u8);
+        WriteSmall(ref h, "lineeditor.up", "up", Ic.Down, off: i == 0);
+        WriteSmall(ref h, "lineeditor.down", "down", Ic.Down, off: last);
         h.Close(Tag.Span);
         WriteSmall(ref h, "lineeditor.remove", "x", Ic.X, remove: true);
         h.Open(Tag.Label); h.Class("check"u8); h.Class("line-tick"u8);
@@ -222,12 +224,12 @@ public sealed class LineEditor(string prefix, string labelKey, FormState state, 
         h.Close(Tag.Div);
     }
 
-    // a small icon button of a row: type button (it never sends the form), hidden until the script shows it
-    private static void WriteSmall(ref Html h, string labelKey, string what, string icon, bool remove = false)
+    // a small icon button of a row: type button (it never sends the form); the stylesheet shows it only where script runs
+    private static void WriteSmall(ref Html h, string labelKey, string what, string icon, bool remove = false, bool off = false)
     {
         h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("sm"u8); h.Class("icon-only"u8); h.Class(remove ? "line-x" : what == "up" ? "line-up" : "line-down");
         h.Set(Attr.Type, "button"); h.Set(remove ? DataRemove : DataMove, what); h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey);
-        if (remove) h.Flag(Attr.Hidden);
+        if (off) h.Flag(Attr.Disabled);
         Icon.Write(ref h, icon);
         h.Close(Tag.Button);
     }

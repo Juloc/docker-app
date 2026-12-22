@@ -92,6 +92,9 @@ internal static class JobStore
     // the server stops: the job goes back as if it had not been tried
     public const string ReleaseSql = "update jobs set state = 'waiting', tries = tries - 1, leased_until = null, updated_at = $3 where id = $1 and state = 'running' and tries = $2";
 
+    // the handler put the job off (JobLaterException): like ReleaseSql, but it starts at $3
+    public const string LaterSql = "update jobs set state = 'waiting', tries = tries - 1, run_after = $3, leased_until = null, updated_at = $4 where id = $1 and state = 'running' and tries = $2";
+
     public const string PurgeSql = "delete from jobs where (state = 'done' and updated_at < $1) or (state = 'failed' and updated_at < $2)";
 
     public const string CountsSql = "select state, count(*) from jobs where kind = $1 group by state";

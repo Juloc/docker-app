@@ -44,7 +44,7 @@ public static class ToolPaths
 /// A failure of the call is a result with <c>isError</c>, never an HTTP error; the ones of the line (no token, too many calls, too large, not JSON) have their HTTP status.
 /// </para>
 /// <para>
-/// TOOL-05: every <c>tools/call</c> writes one line to the history (<see cref="AuditStore.AddToolCallAsync"/>: the person, the way in, the client, the tool, the result code; never a value or an answer) BEFORE the answer leaves; when the line cannot be written, no data leaves. The line of a write is written inside the write's own transaction (<see cref="ToolWriteFrame"/>), where the statement's <c>jti</c> is stored and the freed row is read again (decision 352).
+/// TOOL-05: every <c>tools/call</c> writes one line to the history (<see cref="AuditStore.AddToolCallAsync"/>: the person, the way in, the client, the tool, the result code; never a value or an answer) BEFORE the answer leaves; when the line cannot be written, no data leaves. The line of a write is written inside the write's own transaction (<see cref="ToolWriteFrame"/>), where the statement's <c>jti</c> is stored and the freed row is read again (decision 352). An Execute tool that is not a read has no such transaction: its <c>jti</c> is stored in one of its own before it runs.
 /// <c>initialize</c>, <c>ping</c> and <c>tools/list</c> write none: a list costs no trip beyond the token's own and is the same text for everyone with the same role.
 /// </para>
 /// </summary>
@@ -185,7 +185,7 @@ internal static class ToolDoor
 
     /// <summary>
     /// The gate before a tool runs (TOOL-03, <see cref="ToolGate.Decide"/>): the way in says how the call claims its right (<see cref="ToolStatement"/>: a token claims nothing, so a read is <see cref="ToolMode.Read"/> and a write <see cref="ToolMode.Freed"/>, which only the app's own
-    /// list of freed tools can grant), the fingerprint of the arguments really given is made only when an approval has to be compared with them, and the list is asked (one statement on the read connection) only for a routine write that a token that may write
+    /// list of freed tools can grant), the fingerprint of the arguments really given is made only when an approval has to be compared with them, and the list is asked (one statement on the read connection) only for a write that may be freed (<see cref="ToolEntry.MayBeFreed"/>) that a token that may write
     /// calls. When the call needs an approval it does not have, the refusal carries what the tool says it would do (<see cref="ServiceInfo.Preview"/>), so whoever must approve can see it.
     /// </summary>
     private static async Task<(GateOutcome Gate, ToolRun? Refused)> GateAsync(IServiceProvider sp, RequestScope scope, Caller caller, ToolEntry tool, ToolStatement? statement, JsonElement arguments, CancellationToken ct)
@@ -198,7 +198,7 @@ internal static class ToolDoor
             catch (FormatException) { return (default, new ToolRun("invalid_arguments", null, null, null, "The arguments cannot be fingerprinted (a name twice in one object, a text that is not valid Unicode, or a file that is not just a name and its bytes).")); }
         }
         FreedMode? freed = null;
-        if (!tool.IsRead && tool.Danger == Danger.Routine && !caller.ReadOnly && mode == ToolMode.Freed)
+        if (!tool.IsRead && tool.MayBeFreed && !caller.ReadOnly && mode == ToolMode.Freed)
             freed = await FreedToolStore.ModeAsync(scope.Sql, caller.UserId, tool.Name, ct);
         var gate = ToolGate.Decide(caller, tool, mode, statement?.Fingerprint, actual, freed, statement?.Card ?? false);
         if (gate.Run) return (gate, null);
@@ -217,6 +217,15 @@ internal static class ToolDoor
         var set = sp.GetRequiredService<Base.Ui.TextCatalog>().For(caller.Language == "de" ? "de" : "en");
         var message = System.Net.WebUtility.HtmlDecode(System.Text.Encoding.UTF8.GetString(set.Get("err.tools_off"))).Replace("{app}", sp.GetRequiredService<BaseAppOptions>().Name, StringComparison.Ordinal);
         return new ToolRun("tools_off", null, Base.Core.Error.Forbidden("tools_off", message), null, message);
+    }
+
+    /// <summary>Stores the statement as used in a transaction of its own, committed before an Execute tool runs; false when it was used before.</summary>
+    private static async Task<bool> UseBeforeRunAsync(IServiceProvider sp, string jti, DateTimeOffset until, CancellationToken ct)
+    {
+        await using var tx = await SqlTx.BeginAsync(sp.GetRequiredService<DataSources>().Write, ct);
+        if (!await UsedStatementStore.TryUseAsync(tx, jti, until, sp.GetRequiredService<TimeProvider>().GetUtcNow(), ct)) return false;
+        await tx.CommitAsync(ct);
+        return true;
     }
 
     /// <summary>The code of the error a write returns when its statement was used before (the door answers it as a refused statement, <c>replay</c>).</summary>
@@ -500,7 +509,11 @@ internal static class ToolDoor
                         },
                         BeforeTheWrite(sp, caller, tool, statement, gate, runMode));
                 }
-                run = await tool.Binder.RunAsync(scope, arguments, ct, frame);
+                // an Execute service has no transaction of the framework: its statement is stored as used BEFORE it runs, so a restart within the statement's life never runs it a second time (a crash in between means "not run again")
+                if (gate.Run && tool.Op == Op.Execute && !tool.IsRead && statement is { Jti: { } jti, UsableUntil: { } until } && !await UseBeforeRunAsync(sp, jti, until, ct))
+                    run = new ToolRun(ReplayCode, null, Base.Core.Error.Conflict(ReplayCode, "This statement of the hub was used before."));
+                else
+                    run = await tool.Binder.RunAsync(scope, arguments, ct, frame);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {

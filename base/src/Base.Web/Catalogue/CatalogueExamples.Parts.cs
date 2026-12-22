@@ -227,6 +227,27 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Dialogs", "Floating window", "A window that floats over the pages of an app without blocking them (decision 930): not modal, no scrim. The app registers one IFloatWindow; while it answers a window, the server writes it on every page: a plate at the bottom right, the whole content area, or a bar above the action pill; a phone shows it as the whole screen. The state is a plain post to /window, so it works without script; with script it changes in place, Escape shrinks it, and the named form is saved a few seconds after typing stops and when the page is left. Here the three states stand in the flow.", typeof(FloatWindowView), typeof(FloatWindow), typeof(WindowAction), Wide = true)]
+    private static IComponent FloatingWindowExample()
+    {
+        // show
+        FloatWindow Reply(string key) => new()
+        {
+            Key = key, TitleKey = "catalog.window.title", BarTitle = "Lena Muster", Subtitle = "Re: Lunch on Thursday", FormId = "catalog-compose",
+            Body = new El(Tag.Div,
+                new FormControl(key + "_to", "catalog.window.to", FormState.Empty, start: "lena@example.com"),
+                new FormControl(key + "_subject", "catalog.window.subject", FormState.Empty, start: "Re: Lunch on Thursday"),
+                new FormControl(key + "_text", "catalog.window.text", FormState.Empty, ControlKind.Multiline, start: "Thursday at noon suits me. See you there.")).Class("stack"),
+            CloseHref = "/base/catalog",
+            Actions = [new("catalog.sheet.send", Ic.Send, WindowActionKind.Main) { Href = "#" }, new("catalog.window.file", Ic.Paperclip) { Href = "#" }, new("catalog.window.discard", Ic.Trash, WindowActionKind.Quiet) { Href = "#" }],
+        };
+        return new El(Tag.Div,
+            new FloatWindowView(Reply("catalog-open"), FloatState.Open) { Inline = true, Next = "/base/catalog" },
+            new FloatWindowView(Reply("catalog-full"), FloatState.Full) { Inline = true, Next = "/base/catalog" },
+            new FloatWindowView(Reply("catalog-small"), FloatState.Small) { Inline = true, Next = "/base/catalog" }).Class("stack");
+        // end
+    }
+
     [Example("Actions", "Add bar", "One wide link with a round plus and a label that opens a BottomSheet (Todo's add bar): fixed above the floating pill on a phone with room kept under the page for it, a plain bar in the page on a wide window. It writes only the link, so write the BottomSheet of the same id beside it. Here it stands in the flow so the catalogue stays readable.", typeof(AddBar))]
     private static IComponent AddBarExample()
     {

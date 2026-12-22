@@ -44,6 +44,12 @@ public sealed class FileDrop(string action, string name) : IComponent
     /// </summary>
     public bool FilesAndFolder { get; init; }
 
+    /// <summary>
+    /// Also one <c>.zip</c> instead of files: it is added to <see cref="Accept"/>, chosen in the ordinary file field (also without script) and named in a hint line of its own. The page takes it with
+    /// <see cref="ZipFiles.In"/> and <see cref="ZipFiles.OpenAsync"/>. A box that only chooses a folder has no field for it: use <see cref="FilesAndFolder"/>.
+    /// </summary>
+    public bool Zip { get; init; }
+
     /// <summary>With script the form is sent as soon as files are chosen or dropped, and the send button is hidden. Without script the button stays and works.</summary>
     public bool SendOnChoose { get; init; }
 
@@ -62,7 +68,9 @@ public sealed class FileDrop(string action, string name) : IComponent
     public void Write(ref Html h)
     {
         if (Capture is not null and not ("environment" or "user")) throw new ArgumentException("Capture is null, \"environment\" or \"user\".", nameof(Capture));
+        if (Zip && Folder && !FilesAndFolder) throw new ArgumentException("A folder chooser takes no ZIP: use FilesAndFolder.", nameof(Zip));
         h.Use("c/FileDrop.js");
+        var accept = Zip && Accept.Length > 0 ? Accept + ",.zip" : Accept;
         var multiple = Multiple || Folder || FilesAndFolder;
         var titleKey = TitleKey != "drop.title" ? TitleKey : FilesAndFolder ? "drop.title_both" : Folder ? "drop.title_folder" : TitleKey;
         h.Open(Tag.Form); h.Class("drop-form"u8); h.Set(Attr.Method, "post"); h.Set(Attr.Action, action); h.Set(Enctype, "multipart/form-data");
@@ -72,7 +80,7 @@ public sealed class FileDrop(string action, string name) : IComponent
         h.Open(Tag.BDrop); h.Class("drop"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, titleKey);
         h.AttrT(DataRefused, "drop.refused"); h.AttrT(DataRemove, "drop.remove"); h.AttrT(DataSize, "drop.size_b"); h.AttrT(DataSizeK, "drop.size_k"); h.AttrT(DataSizeM, "drop.size_m");
         h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled");
-        if (Accept.Length > 0) h.Set(DataAccept, Accept);
+        if (accept.Length > 0) h.Set(DataAccept, accept);
         if (multiple) h.Flag(DataMultiple);
         if (Folder && !FilesAndFolder) h.Flag(DataFolder);
         if (FilesAndFolder) h.Flag(DataBoth);
@@ -80,12 +88,13 @@ public sealed class FileDrop(string action, string name) : IComponent
         h.Open(Tag.Span); h.Class("drop-mark"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, "upload"); h.Close(Tag.Span);
         h.Open(Tag.P); h.Class("drop-title"u8); h.T(titleKey); h.Close(Tag.P);
         if (HintKey is not null) { h.Open(Tag.P); h.Class("drop-hint"u8); h.T(HintKey); h.Close(Tag.P); }
+        if (Zip) { h.Open(Tag.P); h.Class("drop-hint"u8); h.T("drop.zip_hint"); h.Close(Tag.P); }
         // with script the label is the button (it opens the chooser by itself); without script the input shows as the browser draws it (FileDrop.css)
         h.Open(Tag.Label); h.Class("btn"u8); h.Class("go"u8); h.Class("drop-pick"u8); h.Set(Attr.For, Id);
         Icon.Write(ref h, "upload"); h.Open(Tag.Span); h.T(FilesAndFolder ? "drop.choose_many" : Folder ? "drop.choose_folder" : multiple ? "drop.choose_many" : "drop.choose"); h.Close(Tag.Span);
         h.Close(Tag.Label);
         h.Open(Tag.Input); h.Class("drop-input"u8); h.Set(Attr.Id, Id); h.Set(Attr.Type, "file"); h.Set(Attr.NameOf, name);
-        if (Accept.Length > 0) h.Set(AcceptAttr, Accept);
+        if (accept.Length > 0) h.Set(AcceptAttr, accept);
         if (Capture is not null) h.Set(CaptureAttr, Capture);
         if (multiple) h.Flag(MultipleAttr);
         if (Folder && !FilesAndFolder) h.Flag(DirectoryAttr);
@@ -96,7 +105,7 @@ public sealed class FileDrop(string action, string name) : IComponent
             Icon.Write(ref h, "upload"); h.Open(Tag.Span); h.T("drop.choose_folder"); h.Close(Tag.Span);
             h.Close(Tag.Label);
             h.Open(Tag.Input); h.Class("drop-input"u8); h.Class("drop-input-folder"u8); h.Set(Attr.Id, Id + "-folder"); h.Set(Attr.Type, "file"); h.Set(Attr.NameOf, name);
-            if (Accept.Length > 0) h.Set(AcceptAttr, Accept);
+            if (accept.Length > 0) h.Set(AcceptAttr, accept);
             h.Flag(MultipleAttr); h.Flag(DirectoryAttr);
         }
         h.Open(Tag.Ul); h.Class("drop-files"u8); h.Flag(Attr.Hidden); h.Close(Tag.Ul);

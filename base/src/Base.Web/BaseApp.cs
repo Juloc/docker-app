@@ -407,6 +407,13 @@ public static class BaseApp
         return missing;
     }
 
+    /// <summary>One warning at start with the tools, reads too, that may go out and say nothing about it (<see cref="ToolMarks.UnsaidOut"/>, decision 904). It never stops the start.</summary>
+    internal static void WarnUnsaidOut(IEnumerable<IService> services, ILogger log)
+    {
+        var unsaid = ToolMarks.UnsaidOut(services);
+        if (unsaid.Count > 0) log.LogWarning("Tools that may give something to the outside but do not say so (set GoesOut = true, which makes a read a write, or, after looking, false): {Tools}.", string.Join(", ", unsaid));
+    }
+
     /// <summary>
     /// Maps the pages of the base (the door, the account, the people, the settings) and of the app, the files under the build id, the contract of the family (<c>/api/health</c> and <c>/api/about</c>, CONTRACT-01, CONTRACT-02) and the installable frame (the manifest, the icons, <c>/sw.js</c>, <c>/offline.html</c>, OPS-04).
     /// </summary>
@@ -418,6 +425,7 @@ public static class BaseApp
         CheckToolTexts(app);
         CheckLanguageNames(app);
         _ = app.Services.GetRequiredService<ToolCatalog>();      // the descriptions, the schemas: a tool with no description (Texts/tools.en.txt) stops the start here, not at the first call
+        WarnUnsaidOut(app.Services.GetServices<IService>(), app.Logger);
         app.MapJobDoor();                // GET /api/jobs/v1 in every app: a hub with the scope jobs follows the jobs with steps (decision 785, RawDoors.All)
         app.MapToolDoor();               // POST /api/mcp/v1 in every app: the tools as one person, by an access token (RawDoors.All)
         app.MapHealth(info);

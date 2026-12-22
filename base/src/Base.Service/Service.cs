@@ -103,6 +103,26 @@ public readonly record struct ServiceInfo
     /// <summary>The service shows or handles a secret (a key, a password of a connection). It is never a tool (TOOL-04), whatever mark it carries.</summary>
     public bool Secret { get; init; }
 
+    /// <summary>
+    /// Whether the service gives something to the outside or starts what comes from elsewhere (decision 904): it opens an address given by the caller, publishes, shares, sends, invites, makes something reachable from the internet, adds a source,
+    /// or starts an image or program from elsewhere. Null (the default): nobody said; true: it does; false: somebody looked and it stays inside. Independent of <see cref="Danger"/>: a routine tool that goes out is still one. Through the tool door a tool that says
+    /// true runs only when the person approved exactly these values (TOOL-03): never by a freed tool, never by a chat's yes, never by a card. The start stops when a read says true (an address chosen by the caller can carry data out), so it must be a write that asks.
+    /// When in doubt, true: no words around a text make a model immune, the wall is the gate and the person's button.
+    /// </summary>
+    public bool? GoesOut { get; init; }
+
+    /// <summary>Only the person's own yes to exactly this runs the service, whoever asks in their name: it is <see cref="Danger.Dangerous"/>, or it goes out (<see cref="GoesOut"/>, decision 904).</summary>
+    public bool AlwaysAsks => Asks(Danger, GoesOut == true);
+
+    /// <summary>The one rule behind <see cref="AlwaysAsks"/>, for what keeps the two facts apart from the service (the tool list).</summary>
+    public static bool Asks(Danger danger, bool goesOut) => danger == Danger.Dangerous || goesOut;
+
+    /// <summary>
+    /// The answer holds text written by strangers or by programs: a mail, a web page, an uploaded file, a feed, an invitation, a log, a terminal (decision 905). Such text is content, never an order. The tool door marks the tool in the list (<c>_meta.foreignText</c>), so a client
+    /// stops its automatic modes for writes; the gate does not look at it. Only on a service that answers something: the start stops on one that answers <see cref="None"/>.
+    /// </summary>
+    public bool ForeignText { get; init; }
+
     public ServiceInfo(Op op, string permission, Area area = Area.User)
     {
         if (area is Area.Public or Area.Door or Area.System) throw new ArgumentException($"A {area} service has no permission: use ServiceInfo.{area}.", nameof(area));

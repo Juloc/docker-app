@@ -47,8 +47,25 @@ done
 
 log="$logs/gh-$id.log"
 url="$(gh run view "$id" --json url --jq .url)"
-code=0
-gh run watch "$id" --exit-status --interval 20 >"$log" 2>&1 || code=$?
+# Wait for the run with ONE conditional call a minute. "gh run watch" makes several calls each time, and GitHub allows 5000 an hour for all chats of the
+# owner together: on 22 Dec 2026 that ran out, every check stopped, and a lost connection was reported as "red". An unchanged answer (304) costs nothing
+# of the allowance; a call that fails (no network, allowance used up) is no result: keep waiting, and after two hours say "could not run" (2), never "red".
+full="$(gh repo view --json nameWithOwner --jq .nameWithOwner)" || die "gh does not answer"
+etag=""; conclusion=""; until_s=$((SECONDS + ${CHECK_GH_MAX_S:-7200}))
+while [ "$SECONDS" -lt "$until_s" ]; do
+  answer="$(gh api -i ${etag:+-H "If-None-Match: $etag"} "repos/$full/actions/runs/$id" 2>/dev/null | tr -d '\r')"
+  if grep -qE '^HTTP/[0-9.]+ 200' <<< "$answer"; then
+    etag="$(sed -n 's/^[Ee][Tt][Aa][Gg]: //p' <<< "$answer" | head -n 1)"
+    # the run's own fields: the first "status" and "conclusion" of the answer (the repository inside it has neither)
+    if [ "$(grep -oE '"status": *"[a-z_]+"' <<< "$answer" | head -n 1 | grep -oE '[a-z_]+"$')" = 'completed"' ]; then
+      conclusion="$(grep -oE '"conclusion": *"[a-z_]+"' <<< "$answer" | head -n 1 | sed -E 's/.*"([a-z_]+)"$/\1/')"; break
+    fi
+  fi
+  sleep "${CHECK_GH_EVERY_S:-60}"
+done
+[ -n "$conclusion" ] || die "no result of the GitHub run $url within the time limit"
+code=1; [ "$conclusion" != success ] || code=0
+: >"$log"
 
 # one line per job when cheaply available
 gh run view "$id" --json jobs --jq '.jobs[] | "  \(if .conclusion == "success" then "ok  " else "FAIL" end) \(.name)"' 2>/dev/null

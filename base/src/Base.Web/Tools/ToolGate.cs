@@ -29,7 +29,7 @@ internal readonly record struct GateOutcome(bool Run, string Mode, string Code =
 }
 
 /// <summary>
-/// TOOL-03, the one decision before a tool runs through the tool door: from the caller, the tool (its operation, its danger, whether it names an undo), the <see cref="ToolMode"/> the way in claims, the fingerprint of the approved values and of the arguments
+/// TOOL-03, the one decision before a tool runs through the tool door: from the caller, the tool (its operation, its danger, whether it goes out, whether it names an undo), the <see cref="ToolMode"/> the way in claims, the fingerprint of the approved values and of the arguments
 /// really given, and what the app's list of freed tools says for this person. Pure: no database, no clock, so every cell of the table is a test. The table:
 /// <code>
 /// a read (danger none)                        runs, whatever the mode
@@ -37,19 +37,23 @@ internal readonly record struct GateOutcome(bool Run, string Mode, string Code =
 /// a critical tool                             never runs through the door (critical_tool)
 /// mode Read on a write                        approval_needed
 /// mode Approved, Routine                      runs when the caller is the hub's and approved and the fingerprints are equal, else approval_mismatch (approval_needed without a hub caller)
-/// mode Approved, Dangerous                    approval_needed when the yes came from a card (via card, decision 612); else as Routine: the person's press on the card is the confirmation, no second factor is asked (the owner, 13 Dec 2026, decision 610)
+/// mode Approved, always asks                  approval_needed when the yes came from a card (via card, decision 612); else as Routine: the person's press on the card is the confirmation, no second factor is asked (the owner, 13 Dec 2026, decision 610)
 /// mode Chat, Routine                          runs when the caller is the hub's (the chat's yes is the right; the person's list is not asked), else approval_needed
-/// mode Chat, Dangerous                        approval_needed (with the preview): a chat's yes never covers a dangerous tool, whatever stp says
+/// mode Chat, always asks                      approval_needed (with the preview): a chat's yes never covers such a tool, whatever stp says
 /// mode Freed, Routine, list says free         runs
 /// mode Freed, Routine, list says do_and_tell  runs when the tool names its undo, else approval_needed
-/// anything else (not freed, Dangerous freed)  approval_needed
+/// anything else (not freed, always asks)      approval_needed
 /// </code>
+/// "Always asks" (<see cref="ToolEntry.AlwaysAsks"/>): a Dangerous tool, or one that goes out (<see cref="ServiceInfo.GoesOut"/>, decision 904), whatever its danger.
 /// </summary>
 internal static class ToolGate
 {
     public const string ApprovalNeeded = "approval_needed", ApprovalMismatch = "approval_mismatch", ReadOnly = "read_only", CriticalTool = "critical_tool";
 
     public const string NeedsApproval = "This tool changes data. A change through the tool door needs the approval of the person for these exact values, or the person must have freed this tool in the app (Settings, AI tools), so nothing was done.";
+
+    /// <summary>The same for a tool that nobody can free (dangerous, or it goes out): freeing is not offered as a way.</summary>
+    public const string NeedsApprovalAlways = "This tool always asks: it runs only when the person approved these exact values, so nothing was done.";
 
 
     public static GateOutcome Decide(Caller caller, ToolEntry tool, ToolMode mode, string? approvedFingerprint, string? actualFingerprint, FreedMode? freed, bool card = false)
@@ -61,20 +65,20 @@ internal static class ToolGate
         {
             case ToolMode.Approved:
                 if (caller.Via != Via.Hub || !caller.Approved || tool.Danger is not (Danger.Routine or Danger.Dangerous)) break;
-                if (tool.Danger == Danger.Dangerous && card) break;          // decision 612: a press on a card in another app never approves a dangerous tool; the hub's own sheet must show it (the danger mark the card's app sends is not trusted)
+                if (tool.AlwaysAsks && card) break;                          // decisions 612, 904: a press on a card in another app never approves such a tool; the hub's own sheet must show it (the danger mark the card's app sends is not trusted)
                 return approvedFingerprint is not null && actualFingerprint is not null && Same(approvedFingerprint, actualFingerprint)
                     ? GateOutcome.Allow("approved")
                     : GateOutcome.Refuse(ApprovalMismatch, "The person approved other values than these. Nothing was done; ask again with the values that are to be approved.");
             case ToolMode.Chat:
-                if (caller.Via == Via.Hub && tool.Danger == Danger.Routine) return GateOutcome.Allow("chat");           // the reader checked the chat, the app and the end; a dangerous tool always asks
+                if (caller.Via == Via.Hub && tool.MayBeFreed) return GateOutcome.Allow("chat");           // the reader checked the chat, the app and the end; a tool that always asks is never covered
                 break;
             case ToolMode.Freed:
-                if (tool.Danger != Danger.Routine) break;                                            // a dangerous tool is never freed, whatever a list says
+                if (!tool.MayBeFreed) break;                                                         // a tool that always asks is never freed, whatever a list says (also a row from before it got the mark)
                 if (freed == FreedMode.Free) return GateOutcome.Allow("freed");
                 if (freed == FreedMode.DoAndTell && tool.UndoTool is not null) return GateOutcome.Allow("do_and_tell");
                 break;
         }
-        return GateOutcome.Refuse(ApprovalNeeded, NeedsApproval);
+        return GateOutcome.Refuse(ApprovalNeeded, tool.MayBeFreed ? NeedsApproval : NeedsApprovalAlways);
     }
 
     private static bool Same(string a, string b) => CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(a), Encoding.UTF8.GetBytes(b));
