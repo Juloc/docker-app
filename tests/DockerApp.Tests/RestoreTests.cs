@@ -241,6 +241,40 @@ public class RestoreTests
     }
 
     [Fact]
+    public async Task A_set_made_before_its_content_was_kept_offers_the_machines_apps_and_an_app_that_is_not_in_it_changes_nothing()
+    {
+        await using var rig = await StartAsync();
+        var (set, desk) = await MadeSetAsync(rig);
+        await rig.Kit.ScalarAsync("update backup_runs set contents = null");
+        var admin = await rig.Kit.AddPersonAsync("admin", "admin");
+        var ct = TestContext.Current.CancellationToken;
+        async Task<string> PageAsync(string url) => await (await rig.Kit.Client.SendAsync(rig.Kit.Get(url, admin.Token), ct)).Content.ReadAsStringAsync(ct);
+
+        var choose = await PageAsync("/backup/restore/" + set);
+        Assert.Contains("value=\"demo\"", choose);
+        Assert.DoesNotContain("value=\"all\"", choose);                                        // no "whole machine" tile
+        Assert.DoesNotContain("<dt>Apps</dt>", choose);                                          // nothing is counted
+        Assert.Contains("Der Satz wird zuerst geöffnet", choose);
+        Assert.Contains("demo zurückspielen", await PageAsync("/backup/restore/" + set + "/confirm?stack=demo"));
+
+        // an app that came to the machine after the set was made: the set is opened, and the job ends before anything stops
+        var stacks = rig.Get<StackStore>();
+        await using (var tx = await SqlTx.BeginAsync(rig.Get<Npgsql.NpgsqlDataSource>(), ct))
+        {
+            var id = await stacks.CreateAsync(tx, new NewStack("later", "family"), default);
+            await stacks.AddVersionAsync(tx, id, new NewVersion("services:\n  web:\n    image: registry.example.com/later/web:1.0\n", "", "first", "adopt", "test"), default);
+            await stacks.SetCurrentAsync(tx, id, 1, default);
+            await tx.CommitAsync(default);
+        }
+        rig.Engine.AddProject("later", "web", "running");
+        var before = rig.Compose.Calls().Count;
+        var job = await FinishAsync(rig, await desk.StartAsync(Person, set, "later", null, default));
+        Assert.Equal("rs_not_in_set", job.Outcome);
+        Assert.DoesNotContain("down", rig.Compose.Commands().Skip(before));
+        Assert.Equal("0", await rig.ScalarAsync("select count(*) from update_points"));
+    }
+
+    [Fact]
     public async Task A_set_without_a_manifest_changes_nothing()
     {
         await using var rig = await StartAsync();

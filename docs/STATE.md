@@ -6,7 +6,7 @@ Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running o
 
 - Live: 0.2.1-dev.44 (way back dev.42). 0.2.1-dev.45 is the next tag: base 2.0.1-dev.68, the AI tools for nearly everything a person does (decisions 201 to 205), putting an app back from a backup set (203; not tried with a real set yet), the terminal on base's part (200).
 - Deploys now pass a night gate (WORKING-RULES 15): only what a green night tested goes live, a `Fix: ` commit with `--fix` beyond it. The script was checked against GitHub with a stand-in server; no real deploy has used the gate yet.
-- `fix/backup-test-nas` (decision 206): the test restore wakes a sleeping NAS (click, approved call) under the restore's lease path; the weekly test runs inside the daily run; "Back up now" wakes by day; a failed dump restore says the helper's exit code. Not tried against a real NAS.
+- `fix/backup-test-nas` (decision 206): the test restore wakes a sleeping NAS (click, approved call) under the restore's lease path; the weekly test runs inside the daily run; "Back up now" wakes by day; older sets (no kept list) can be put back from the page; a failed dump restore says the helper's exit code. Not tried against a real NAS.
 - `fix/backup-flow`: "Back up now" shows the new run at once and the page shows how it ended; the demo's Docker says it closes its connections (the cause of the red night flow `machine-backup`, which then passed 6 of 6 runs at 375 and 1440 px).
 - CSS clean-up: slices S1, S2 and the phone fix are in; S3 to S9 wait for base's batch (list-changed 838, code view 839, code input 840) and the live terminal 841 (in review). Plan: `~/projects/handover/look/docker-app-css/plan.md` (outside the repo).
 

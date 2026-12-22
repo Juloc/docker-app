@@ -78,6 +78,19 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
         return RestoreRules.Apps(contents, await store.KeptAsync(ct), name => deploy.IsCore(name));
     }
 
+    /// <summary>For a set whose run kept no list: the apps of this machine that could be tried (kept, not core). Nothing is opened here; the restore opens the set and ends without a change when the app is not in it.</summary>
+    public async Task<IReadOnlyList<string>> KeptChoicesAsync(CancellationToken ct)
+    {
+        var names = new List<string>();
+        foreach (var name in (await store.KeptAsync(ct)).Keys.Order(StringComparer.Ordinal))
+        {
+            if (deploy.IsCore(name) || RestoreRules.Refusal(name, false, true) is not null) continue;
+            var (row, current) = await deploy.CurrentAsync(name, ct);
+            if (row is not null && current is not null && !deploy.IsCore(name, row.Kind)) names.Add(name);
+        }
+        return names;
+    }
+
     /// <summary>The usable points of a restore job (one per stack it changed), oldest first: what "back to the old state" would put back.</summary>
     public async Task<IReadOnlyList<PointRow>> PointsOfAsync(long job, CancellationToken ct)
     {

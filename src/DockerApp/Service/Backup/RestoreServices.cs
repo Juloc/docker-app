@@ -17,12 +17,12 @@ public sealed record RestoreRunView(long Job, string State, string? Outcome, str
 
 public sealed record RestoreStepView(string Step, string State);
 
-/// <summary>One set: its time, kind and size, the apps in it (what each would replace, and whether it can be put back here) and, when asked, a restore job. <see cref="ContentsKnown"/> is false for a set made before decision 203 (its run kept no list).</summary>
-public sealed record BackupSetView(string Set, string Kind, DateTimeOffset At, long SizeBytes, bool ContentsKnown, IReadOnlyList<RestoreApp> Apps, RestoreRunView? Restore);
+/// <summary>One set: its time, kind and size, the apps in it (what each would replace, and whether it can be put back here) and, when asked, a restore job. <see cref="ContentsKnown"/> is false for a set made before decision 203 (its run kept no list); <see cref="Kept"/> then names the apps of this machine that can be tried.</summary>
+public sealed record BackupSetView(string Set, string Kind, DateTimeOffset At, long SizeBytes, bool ContentsKnown, IReadOnlyList<RestoreApp> Apps, RestoreRunView? Restore, IReadOnlyList<string>? Kept = null);
 
 /// <summary>
 /// Reads what one set of the machine backup holds, from what its run kept (nothing is opened, no NAS is woken): every app with its size, whether it has a database, which volumes it has and whether it can be put back here (<c>ok</c>), is a core or protected stack (<c>core</c>)
-/// or is not kept on this machine (<c>not_kept</c>). Without a name it reads the newest good set. With <c>job</c> it also reports a restore job: running, ok or how it failed, and its steps. Read only; no key, path or file name is ever in the answer.
+/// or is not kept on this machine (<c>not_kept</c>). A set made before the list was kept has no apps here; <c>kept</c> names the apps of this machine that <c>restore_from_backup</c> can try (it opens the set and changes nothing when the app is not in it). Without a name it reads the newest good set. With <c>job</c> it also reports a restore job: running, ok or how it failed, and its steps. Read only; no key, path or file name is ever in the answer.
 /// </summary>
 [Tool(Main = true)]
 public sealed class ReadBackupSet(BackupStore store, RestoreDesk desk, JobRuns runs) : Service<ReadSetInput, BackupSetView>
@@ -39,7 +39,7 @@ public sealed class ReadBackupSet(BackupStore store, RestoreDesk desk, JobRuns r
         if (c.In.Job is { } job) restore = await RestoreReads.JobAsync(runs, desk, job, c.Ct);
         if (run is null || run.State != "ok") return restore is not null && c.In.Set is null ? new BackupSetView("", "", default, 0, false, [], restore) : Error.NotFound();
         var apps = await desk.AppsAsync(run.SetName, c.Ct);
-        return new BackupSetView(run.SetName, run.Kind, run.StartedAt, run.SizeBytes, apps is not null, apps ?? [], restore);
+        return new BackupSetView(run.SetName, run.Kind, run.StartedAt, run.SizeBytes, apps is not null, apps ?? [], restore, apps is null ? await desk.KeptChoicesAsync(c.Ct) : null);
     }
 }
 
