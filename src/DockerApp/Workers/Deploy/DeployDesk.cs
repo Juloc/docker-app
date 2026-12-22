@@ -689,6 +689,27 @@ public sealed partial class DeployDesk(
         });
     }
 
+    /// <summary>
+    /// Starts, stops or restarts every container of a stack as a job (decision 202), for a tool: the job is the one the page's button makes, with the id of its job as the answer. A core stack, a protected name and the app itself are refused at once
+    /// (<c>protected</c>, as a tool is refused on a container), a name that is no stack name is invalid, a stack nothing of which is shown is not found.
+    /// </summary>
+    public async Task<(string? Id, Error? Error)> StackActionAsync(Actor actor, string? address, string verb, string stack, CancellationToken ct)
+    {
+        if (!StackNames.IsValid(stack)) return (null, Error.Invalid("invalid", "That is not a stack name."));
+        var view = machine.Current;
+        if (Guard.StandingOfStack(Protected, stack) != Standing.Other || Protection.Covers(docker.Shielded(view), stack, stack)) return (null, GuardError("protected"));
+        if (await docker.RefusalAsync("project", verb, stack, Asker.Tool, ct) is { } refused) return (null, GuardError(refused));
+        if (_limits.TryTake("container", ContainerCallsPerHour, TimeSpan.FromHours(1)) is { } wait) return (null, Error.TooMany(wait));
+        var (id, code) = await actions.StartAsync(actor, address, new JobSpec("project", verb, stack), ct);
+        return id is not null ? (id, null) : (null, code switch
+        {
+            "busy" => Error.Conflict("action_busy", "Another action is running."),
+            "not_found" => Error.NotFound(),
+            "audit" => Error.Conflict("action_audit", "The note of this action could not be written, so it did not start."),
+            _ => Error.Invalid("invalid", "That cannot be done."),
+        });
+    }
+
     /// <summary>The last lines of a log. Never sends <c>protected_ok</c>: the logs of protected things stay closed to the tool door.</summary>
     public async Task<Result<LogLines>> LogsAsync(string name, int lines, CancellationToken ct)
     {

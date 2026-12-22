@@ -237,6 +237,28 @@ public class ToolDoorTests
     }
 
     [Fact]
+    public async Task Start_stop_and_restart_stack_refuse_a_core_stack_and_the_app_itself_even_when_freed()
+    {
+        await using var w = await World.StartAsync();
+        foreach (var tool in new[] { "start_stack", "stop_stack", "restart_stack" }) await w.FreeAsync(tool);
+        foreach (var tool in new[] { "start_stack", "stop_stack", "restart_stack" })
+            foreach (var stack in new[] { "caddy", "docker-app" })
+            {
+                var (error, text) = await w.CallAsync(tool, new { stack });
+                Assert.True(error, tool + " " + stack);
+                Assert.False(text.Contains("approval_needed"), tool + ": " + text);
+                Assert.Contains("protected", text);
+            }
+        Assert.Empty(w.Engine.Writes());
+        // a stack of the family runs as a job
+        var (ok, okText) = await w.CallAsync("restart_stack", new { stack = "demo" });
+        Assert.False(ok, okText);
+        Assert.Equal("ok", await w.WaitForJobAsync(okText));
+        // and a name that is no stack is invalid
+        Assert.True((await w.CallAsync("stop_stack", new { stack = "../etc" })).Error);
+    }
+
+    [Fact]
     public async Task The_labels_read_machine_backup_and_preview_stack_text_are_reads_and_forget_stack_is_destructive()
     {
         await using var w = await World.StartAsync();

@@ -154,6 +154,15 @@ internal static class ContainerCalls
     }
 }
 
+internal static class StackCalls
+{
+    public static async ValueTask<Result<ActionId>> Run(DeployDesk desk, Call<StackInput> c, string verb)
+    {
+        var (id, error) = await desk.StackActionAsync(Actor.Of(c.Caller), c.Client.Address, verb, c.In.Stack, c.Ct);
+        return id is not null ? new ActionId(id) : error!;
+    }
+}
+
 internal static class Checks
 {
     public static Error? Stack(string? s) => s is { Length: > 0 and <= 63 } && s[0] is >= 'a' and <= 'z' or >= '0' and <= '9' && s.All(ch => ch is >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '-') ? null : Error.Invalid("invalid", "That is not a stack name.");
@@ -179,6 +188,33 @@ public sealed class PullStack(DeployDesk desk) : Service<StackInput, StackDone>
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
     protected override async ValueTask<Result<StackDone>> Run(Call<StackInput> c) => await desk.PullAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct);
+}
+
+/// <summary>Starts every container of a stack (decision 202). Routine: nothing is lost. The answer is the job (read_action shows how it ends). A core stack and the app itself are refused (<c>protected</c>).</summary>
+[Tool]
+public sealed class StartStack(DeployDesk desk) : Service<StackInput, ActionId>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<ActionId>> Run(Call<StackInput> c) => await StackCalls.Run(desk, c, "start");
+}
+
+/// <summary>Stops every container of a stack; they stay, with their data, and start_stack brings them back (decision 202). Routine like stop_container. Refuses a core stack and the app itself (<c>protected</c>).</summary>
+[Tool]
+public sealed class StopStack(DeployDesk desk) : Service<StackInput, ActionId>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<ActionId>> Run(Call<StackInput> c) => await StackCalls.Run(desk, c, "stop");
+}
+
+/// <summary>Restarts every container of a stack (decision 202). Routine. Refuses a core stack and the app itself (<c>protected</c>).</summary>
+[Tool]
+public sealed class RestartStack(DeployDesk desk) : Service<StackInput, ActionId>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<ActionId>> Run(Call<StackInput> c) => await StackCalls.Run(desk, c, "restart");
 }
 
 /// <summary>Takes a stack down: its containers stop and are removed; volumes and databases stay. A person's click on the stack's page; a model has down_stack.</summary>
