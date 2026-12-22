@@ -1047,7 +1047,7 @@ public class BackupTests
         Assert.Equal("ok", await rig.ScalarAsync("select state from backup_tests"));
         Assert.Equal(asked + 1, rig.Nas.Count(Lease));
         Assert.Equal(released + 1, rig.Nas.Count(Release));
-        Assert.Contains(rig.Nas.Bodies, b => b.Contains("\"confirmed\":true", StringComparison.Ordinal) && b.Contains("local:" + admin.Id.ToString("N"), StringComparison.Ordinal));
+        Assert.Contains(rig.Nas.Bodies, b => b.Contains("\"reason\":\"Test-Wiederherstellung\",\"minutes\":120,\"confirmed\":true", StringComparison.Ordinal) && b.Contains("local:" + admin.Id.ToString("N"), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -1190,7 +1190,7 @@ public class BackupTests
         await rig.Kit.Client.SendAsync(rig.Kit.Post("/backup", admin.Token, ("act", "run")), TestContext.Current.CancellationToken);
         await rig.Desk.Idle;
         Assert.Equal("1", await rig.ScalarAsync("select count(*) from backup_runs where state = 'ok'"));
-        Assert.Contains(rig.Nas.Bodies, b => b.Contains("\"confirmed\":true", StringComparison.Ordinal) && b.Contains("local:" + admin.Id.ToString("N"), StringComparison.Ordinal));
+        Assert.Contains(rig.Nas.Bodies, b => b.Contains("\"reason\":\"Sicherung jetzt\",\"minutes\":120,\"confirmed\":true", StringComparison.Ordinal) && b.Contains("local:" + admin.Id.ToString("N"), StringComparison.Ordinal));
     }
 
     // ---- the NAS as a target (decision 188, addendum 3)

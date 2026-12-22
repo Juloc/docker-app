@@ -79,7 +79,7 @@ public sealed class NasTargets(NasDoor door, INasLinks links, BackupKeys keys, B
     private async Task<NasTargetAdded> AddHeldAsync(bool acceptNewKey, string? confirmedBy, CancellationToken ct)
     {
         var row = await store.NasTargetAsync(ct);
-        await using var lease = await door.WakeAsync(ct, confirmedBy);
+        await using var lease = await door.WakeAsync(ct, confirmedBy, NasUse.Setup);
         if (row is not null && !acceptNewKey)
         {
             NasBackupTarget? told = null;
@@ -126,9 +126,9 @@ public sealed class NasTargets(NasDoor door, INasLinks links, BackupKeys keys, B
     }
 
     /// <summary>Opens the NAS for a run, or for a restore a person asked for (<paramref name="confirmedBy"/> names that person: the NAS app wakes by day for a person's click, and by night for a run).</summary>
-    public async Task<NasOpened> OpenAsync(TargetRow row, CancellationToken ct, string? confirmedBy = null)
+    public async Task<NasOpened> OpenAsync(TargetRow row, CancellationToken ct, string? confirmedBy = null, NasUse? use = null)
     {
-        var lease = await door.WakeAsync(ct, confirmedBy);
+        var lease = await door.WakeAsync(ct, confirmedBy, use);
         try { return new NasOpened(await ConnectAsync(row, ct), lease); }
         catch
         {
@@ -154,12 +154,12 @@ public sealed class NasTargets(NasDoor door, INasLinks links, BackupKeys keys, B
     /// Opens a target to read a set from (a restore, the test restore): an own target as it is, the NAS with a lease (woken as <see cref="OpenAsync"/> does, <paramref name="confirmedBy"/> names the person whose click this is). <paramref name="held"/> is a lease that
     /// is held already (a backup run's): the NAS is then not asked to wake again and the lease is not released with the target.
     /// </summary>
-    public async Task<ReadTarget> OpenReadAsync(TargetRow row, CancellationToken ct, string? confirmedBy = null, NasSession? held = null)
+    public async Task<ReadTarget> OpenReadAsync(TargetRow row, CancellationToken ct, string? confirmedBy = null, NasSession? held = null, NasUse? use = null)
     {
         if (row.IsNas)
         {
             if (held is not null) return new ReadTarget(await ConnectAsync(row, ct), held, false);
-            var opened = await OpenAsync(row, ct, confirmedBy);
+            var opened = await OpenAsync(row, ct, confirmedBy, use);
             return new ReadTarget(opened.Target, opened.Lease, true);
         }
         var target = MachineTargets.Open(row, await keys.TargetPasswordAsync(row, ct));

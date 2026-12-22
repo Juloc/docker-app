@@ -272,7 +272,7 @@ public sealed partial class BackupDesk(DockerAccess docker, ComposeCli compose, 
                 // the NAS sleeps: wake it with a lease first (the lease stays until the run has ended); a NAS that cannot be woken fails this target only
                 try
                 {
-                    var opened = await nas.OpenAsync(row, ct, confirmedBy);
+                    var opened = await nas.OpenAsync(row, ct, confirmedBy, cx.Kind == BackupRules.KindDaily ? NasUse.Night : NasUse.Backup);
                     run = new TargetRun(opened.Target) { NasRow = row.Id, Lease = opened.Lease };
                     try { await store.SetTargetFreeAsync(row.Id, await opened.Target.FreeBytesAsync(ct), CancellationToken.None); }   // for the page, which never wakes the NAS
                     catch (BackupTargetException) { }

@@ -245,7 +245,7 @@ public sealed class BackupTestDesk(DockerAccess docker, VolumeCopies copies, Bac
 
         async Task LookAsync(TargetRow row, string? person, NasSession? held)
         {
-            var open = await nas.OpenReadAsync(row, ct, person, held);
+            var open = await nas.OpenReadAsync(row, ct, person, held, NasUse.Test);
             try
             {
                 if (await NewestCompleteAsync(open.Target, ct) is not { } name || bestName is not null && SetTime(name) <= SetTime(bestName)) return;

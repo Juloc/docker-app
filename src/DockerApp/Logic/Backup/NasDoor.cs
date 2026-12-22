@@ -43,6 +43,13 @@ public sealed class NasLinks(NpgsqlDataSource db, AppConnections connections) : 
 /// <summary>What the door answered to a lease: its id and whether the NAS is up (<c>awake</c>) or being woken (<c>waking</c>).</summary>
 public sealed record NasLease(string Id, string State);
 
+/// <summary>What a lease is for: the reason the NAS app writes into its history, and how many minutes it is asked for (it renews itself while the work goes on). Only the setup of the target is short.</summary>
+public sealed record NasUse(string Reason, int Minutes)
+{
+    public static readonly NasUse Night = new("Nachtsicherung", NasDoor.LeaseMinutes), Backup = new("Sicherung jetzt", NasDoor.LeaseMinutes), Restore = new("Wiederherstellung", NasDoor.LeaseMinutes),
+        Test = new("Test-Wiederherstellung", NasDoor.LeaseMinutes), Setup = new("Sicherungsziel einrichten", NasDoor.SetupMinutes);
+}
+
 /// <summary>The SFTP target the door made or read: the password only in the answer of a POST (it never reaches a log, an error or the page).</summary>
 public sealed record NasBackupTarget(string Host, int Port, string User, string Folder, string HostKey, string? Password)
 {
@@ -60,7 +67,6 @@ public sealed record NasBackupTarget(string Host, int Port, string User, string 
 public sealed partial class NasDoor : IDisposable
 {
     public const int MaxBody = 16 * 1024, LeaseMinutes = 120;
-    public const string Reason = "Nachtsicherung", SetupReason = "Sicherungsziel einrichten";
     public const int SetupMinutes = 15;
     public static readonly TimeSpan CallLimit = TimeSpan.FromSeconds(10), PollEvery = TimeSpan.FromSeconds(10), WakeLimit = TimeSpan.FromMinutes(10);
 
@@ -195,14 +201,15 @@ public sealed partial class NasDoor : IDisposable
     // ---- leases
 
     /// <summary>
-    /// Asks for a lease for the job (<c>POST /api/nas/v1/leases</c>). Without <paramref name="confirmedBy"/> it is the nightly lease (120 minutes, no person: the rule of the app <c>docker</c> is the NAS app's). With the name of a person who pressed a button on the page (their hub id, or <c>local:</c> and their id here)
-    /// it is the setup lease (15 minutes, <c>confirmed</c> and that person), which the NAS app also grants by day. The name is sent to the NAS app only; it is never logged and never in an error.
+    /// Asks for a lease (<c>POST /api/nas/v1/leases</c>) with the reason and the minutes of <paramref name="use"/> (the nightly backup when not said). With the name of a person who pressed a button or approved a call (their hub id, or <c>local:</c> and their id here)
+    /// it is <c>confirmed</c> with that person, which the NAS app also grants by day; without one the NAS app holds the app <c>docker</c> to its own hours. The name is sent to the NAS app only; it is never logged and never in an error.
     /// </summary>
-    public async Task<NasLease> StartLeaseAsync(CancellationToken ct, string? confirmedBy = null)
+    public async Task<NasLease> StartLeaseAsync(CancellationToken ct, string? confirmedBy = null, NasUse? use = null)
     {
+        use ??= NasUse.Night;
         var body = confirmedBy is null
-            ? JsonSerializer.Serialize(new { reason = Reason, minutes = LeaseMinutes })
-            : JsonSerializer.Serialize(new { reason = SetupReason, minutes = SetupMinutes, confirmed = true, person = confirmedBy });
+            ? JsonSerializer.Serialize(new { reason = use.Reason, minutes = use.Minutes })
+            : JsonSerializer.Serialize(new { reason = use.Reason, minutes = use.Minutes, confirmed = true, person = confirmedBy });
         var (_, json) = await SendAsync(HttpMethod.Post, "/api/nas/v1/leases", body, ct);
         var id = Str(json, "leaseId");
         if (id is null || !Word().IsMatch(id))
@@ -231,9 +238,9 @@ public sealed partial class NasDoor : IDisposable
     /// A lease the NAS is awake under: asks for it, and when the NAS is only being woken, asks the status every ten seconds until it is awake, at most ten minutes (<c>nas_wake_timeout</c>). When anything goes wrong on the way (also a cancel) the lease is
     /// deleted before the fault goes on. The session renews the lease every five minutes until it is disposed.
     /// </summary>
-    public async Task<NasSession> WakeAsync(CancellationToken ct, string? confirmedBy = null)
+    public async Task<NasSession> WakeAsync(CancellationToken ct, string? confirmedBy = null, NasUse? use = null)
     {
-        var lease = await StartLeaseAsync(ct, confirmedBy);
+        var lease = await StartLeaseAsync(ct, confirmedBy, use);
         var session = new NasSession(this, lease.Id);
         try
         {

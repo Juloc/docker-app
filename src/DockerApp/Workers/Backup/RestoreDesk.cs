@@ -289,7 +289,7 @@ public sealed partial class RestoreDesk(DockerAccess docker, ComposeCli compose,
                 var keep = false;
                 try
                 {
-                    open = await nas.OpenReadAsync(row, ct, confirmedBy);
+                    open = await nas.OpenReadAsync(row, ct, confirmedBy, use: NasUse.Restore);
                     var target = open.Target;
                     if (!(await target.ListSetsAsync(ct)).Contains(set, StringComparer.Ordinal)) continue;
                     var files = await target.SetAsync(set, false, ct);
