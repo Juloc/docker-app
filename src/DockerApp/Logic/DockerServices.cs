@@ -47,6 +47,12 @@ public static class DockerServices
         services.AddSingleton<LogFeed>();
         services.AddSingleton<ActionRunner>();
         services.AddSingleton<ComposeCli>();
+        // decision 208: image recipes and their builds on this machine
+        services.TryAddSingleton(DockerApp.Images.BuildLimits.Default);
+        services.AddSingleton<DockerApp.Images.BuildStore>();
+        services.AddSingleton<DockerApp.Images.BuildContext>();
+        services.AddSingleton<DockerApp.Images.BuildDesk>();
+        services.AddHostedService<DockerApp.Images.BuildStartup>();
         services.AddSingleton<StackFiles>();
         services.AddSingleton<StackStore>();
         services.AddSingleton<ExceptionStore>();

@@ -30,7 +30,7 @@ internal sealed class AppKit : IAsyncDisposable
     /// Every poller of the app is listed: a watcher that was left out (the machine's, the databases') ran its first look while a test was at work and wrote over what the test had set up.
     /// </summary>
     private static readonly Type[] BackgroundWork = [typeof(StartAdopter), typeof(CatalogWatcher), typeof(DockerApp.Backup.BackupWatcher), typeof(MachineWatcher), typeof(DatabaseWatcher),
-        typeof(LoadWatcher), typeof(CellWatcher), typeof(TerminalWatcher), typeof(CopyExpiry), typeof(UpdateWindow), typeof(ScheduleWatcher), typeof(DockerApp.Install.SourceWatcher)];
+        typeof(LoadWatcher), typeof(CellWatcher), typeof(TerminalWatcher), typeof(CopyExpiry), typeof(UpdateWindow), typeof(ScheduleWatcher), typeof(DockerApp.Install.SourceWatcher), typeof(DockerApp.Images.BuildStartup)];
 
     private static readonly string Key = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
     private const string Ip = "192.0.2.7";
