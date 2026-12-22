@@ -1,6 +1,8 @@
 using System.Globalization;
 using Base.Core;
 using Base.Ui;
+using DockerApp.Machine;
+using DockerApp.Databases;
 
 namespace DockerApp.Images;
 
@@ -38,7 +40,7 @@ public abstract class RecipeFormPage(ReadImageRecipePage read, SaveImageRecipe s
         var text = source == BuildWords.Text;
         var input = new RecipeInput(form.Get("name"), source, _view?.Recipe.Id, form.Get("tag"), text ? form.Get("dockerfile") : null, text ? null : form.Get("url"), text ? null : form.Get("branch"), text ? null : form.Get("folder"), _view?.Recipe.Place);
         var saved = await c.Run(save, input);
-        if (!saved.Ok) return Failed(saved.Error!);
+        if (!saved.Ok) return Answers.Failed(saved.Error!);
         var path = RecipePaths.Recipe(saved.Value.Recipe);
         if (form.Get("do") != "build") return PageResult.Redirect(path, "img.saved");
         var started = await c.Run(build, new BuildInput(saved.Value.Recipe, saved.Value.Revision));
@@ -77,7 +79,7 @@ public abstract class RecipeFormPage(ReadImageRecipePage read, SaveImageRecipe s
         if (v.LastGood is { EndedAt: { } at } good)
             page.Add(new Card("rec.last", new Facts(
                 ("rec.when", new Moment(at)),
-                ("col.size", new Written((ref Html h) => { if (good.Size is { } size) h.Text(Fmt.Bytes(ref h, size)); else h.Text("–"); })),
+                ("col.size", new Raw((ref Html h) => { if (good.Size is { } size) h.Text(Fmt.Bytes(ref h, size)); else h.Text("–"); })),
                 ("rec.in_stack", new El(Tag.Code, new Text("image: " + r.Image))))));
         if (v.Earlier.Count > 0)
             page.Add(new Card("rec.earlier", new RowList(v.Earlier.Select(e => (IComponent)ListRow.Of(Ic.Clock, "", new Moment(e.At), new Say(e.ByAi ? "rec.replaced_by_ai" : "rec.replaced_by", ("who", e.By)), RecipePaths.Earlier(e.Id), false)).ToList())));
@@ -114,7 +116,7 @@ public sealed class RecipeDeletePage(ReadImageRecipePage read, DeleteImageRecipe
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var result = await c.Run(delete, new RecipeKey(_view!.Recipe.Id));
-        return result.Ok ? PageResult.Redirect("/images", "img.recipe_deleted") : Failed(result.Error!);
+        return result.Ok ? PageResult.Redirect("/images", "img.recipe_deleted") : Answers.Failed(result.Error!);
     }
 
     public override void Define(PageBody page)
@@ -142,7 +144,7 @@ public sealed class RecipeEarlierPage(ReadEarlierText read, BringBackEarlierText
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var result = await c.Run(back, new RecipeKey(_view!.Note.Id));
-        return result.Ok ? PageResult.Redirect(RecipePaths.Recipe(result.Value.Recipe), "img.saved") : Failed(result.Error!);
+        return result.Ok ? PageResult.Redirect(RecipePaths.Recipe(result.Value.Recipe), "img.saved") : Answers.Failed(result.Error!);
     }
 
     public override void Define(PageBody page)

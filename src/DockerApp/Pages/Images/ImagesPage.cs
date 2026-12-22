@@ -143,12 +143,12 @@ internal static class ImageColumns
     {
         var facts = new List<(string, IComponent)>
         {
-            ("img.full_name", new Written((ref Html w) => { if (r.Tags.Count == 0) w.T("images.dangling_name"); else w.Text(string.Join(", ", r.Tags)); })),
-            ("col.digest", new Written((ref Html w) => { w.Open(Tag.Span); w.Class("mono"u8); w.Text(r.Digest ?? "–"); w.Close(Tag.Span); })),
-            ("img.stacks", new Written((ref Html w) => { if (r.Stacks.Count == 0) w.T("img.no_stack"); else StackNames(ref w, r.Stacks, 50); })),
+            ("img.full_name", new Raw((ref Html w) => { if (r.Tags.Count == 0) w.T("images.dangling_name"); else w.Text(string.Join(", ", r.Tags)); })),
+            ("col.digest", new Raw((ref Html w) => { w.Open(Tag.Span); w.Class("mono"u8); w.Text(r.Digest ?? "–"); w.Close(Tag.Span); })),
+            ("img.stacks", new Raw((ref Html w) => { if (r.Stacks.Count == 0) w.T("img.no_stack"); else StackNames(ref w, r.Stacks, 50); })),
         };
         if (r.Containers.Count > 0) facts.Add(("img.containers", new Text(string.Join(", ", r.Containers.Take(8)) + (r.Containers.Count > 8 ? " +" + (r.Containers.Count - 8).ToString(CultureInfo.InvariantCulture) : ""))));
-        facts.Add(("img.source", new Written((ref Html w) => Source(ref w, r, true))));
+        facts.Add(("img.source", new Raw((ref Html w) => Source(ref w, r, true))));
         if (r.Date is { } at) facts.Add((r.Origin == ImageWords.Own ? "img.built_at" : "img.created_at", new Moment(at)));
         new Facts([.. facts]).Write(ref h);
     }

@@ -1,6 +1,9 @@
 using System.Globalization;
 using Base.Core;
 using Base.Ui;
+using DockerApp.Machine;
+using DockerApp.Databases;
+using Base.Service;
 using Base.Web;
 
 namespace DockerApp.Images;
@@ -44,10 +47,10 @@ public sealed class BuildPage(ReadImageBuild read, ReadImageRecipes recipes, Bui
         if (form.Get("do") == "stop")
         {
             var stopped = await c.Run(stop, new RecipeKey(id));
-            return stopped.Ok ? PageResult.Redirect(RecipePaths.Recipe(id, "/build")) : Failed(stopped.Error!);
+            return stopped.Ok ? PageResult.Redirect(RecipePaths.Recipe(id, "/build")) : Answers.Failed(stopped.Error!);
         }
         var started = await c.Run(build, new BuildInput(id, form.Get("revision")));
-        return started.Ok ? PageResult.Redirect(RecipePaths.Recipe(id, "/build")) : Failed(started.Error!);
+        return started.Ok ? PageResult.Redirect(RecipePaths.Recipe(id, "/build")) : Answers.Failed(started.Error!);
     }
 
     public override void Define(PageBody page)
@@ -68,7 +71,7 @@ public sealed class BuildPage(ReadImageBuild read, ReadImageRecipes recipes, Bui
             if (b.State == BuildWords.Ok) Done(page, b);
             if (b.State == BuildWords.Failed)
             {
-                page.Add(new Notice("danger", new Written((ref Html h) => { if (b.Code is null || !h.TryT("err.ib_" + b.Code)) h.T("err.ib_failed"); })));
+                page.Add(new Notice("danger", new Raw((ref Html h) => { if (b.Code is null || !h.TryT("err.ib_" + b.Code)) h.T("err.ib_failed"); })));
                 if (v.Lines.Count > 0) page.Add(new Card("bld.last_lines", new ZonedLastLines([.. v.Lines.TakeLast(LastLines)])));
             }
             var href = RecipePaths.Recipe(v.Id, "/build");
@@ -89,7 +92,7 @@ public sealed class BuildPage(ReadImageBuild read, ReadImageRecipes recipes, Bui
         page.Add(new Notice("ok", new Sequence().Add(new Say("bld.built_line", ("image", b.Image))).Add(new Text(" ")).Add(new El(Tag.Code, new Text("image: " + b.Image)))));
         var seconds = b is { StartedAt: { } from, EndedAt: { } to } ? Math.Max(0, (int)(to - from).TotalSeconds) : 0;
         page.Add(new Card(null, new Facts(
-            ("col.size", new Written((ref Html h) => { if (b.Size is { } size) h.Text(Fmt.Bytes(ref h, size)); else h.Text("–"); })),
+            ("col.size", new Raw((ref Html h) => { if (b.Size is { } size) h.Text(Fmt.Bytes(ref h, size)); else h.Text("–"); })),
             ("bld.duration", new Say("bld.duration_value", ("minutes", (seconds / 60).ToString(CultureInfo.InvariantCulture)), ("seconds", (seconds % 60).ToString(CultureInfo.InvariantCulture)))))));
     }
 
