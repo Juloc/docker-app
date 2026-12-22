@@ -36,14 +36,8 @@ public sealed class StatusWidget(ReadWidget read) : Widget
 
     private static string StackPath(string name) => "/stacks/" + Uri.EscapeDataString(name);
 
-    /// <summary>A link of the tile: it opens in a tab of its own and looks like the words around it (the base's class without an underline).</summary>
-    private sealed class Open(string href, IComponent inner, string look = "media-link") : IComponent
-    {
-        public void Write(ref Html h)
-        {
-            h.Open(Tag.A); h.Class(look); h.Set(Attr.Href, href); h.NewTab(); inner.Write(ref h); h.Close(Tag.A);
-        }
-    }
+    /// <summary>Links of the tile, as the base's list of links writes them (no underline): each opens in a tab of its own.</summary>
+    private static WorkspaceLinks Links(params (string Href, IComponent Label)[] links) => new([.. links.Select(l => new WorkspaceLink(l.Href, l.Label, NewTab: true))]);
 
     private sealed class Tile(WidgetData data, string size, bool backup) : IComponent
     {
@@ -52,19 +46,19 @@ public sealed class StatusWidget(ReadWidget read) : Widget
             var active = data.Running + data.Down.Count;
             if (!data.Read || active + data.Off == 0)
             {
-                new WidgetNumber(new Text("–"), new Open("/stacks", new T(data.Read ? "widget.no_stacks" : "widget.not_read"))).Write(ref h);
+                Links(("/stacks", new WidgetNumber(new Text("–"), new T(data.Read ? "widget.no_stacks" : "widget.not_read")))).Write(ref h);
                 return;
             }
             var ratio = N(data.Running) + "/" + N(active);
             var well = data.Down.Count == 0 && data.Running > 0;
             if (size == WidgetSize.Small)
             {
-                // the whole tile is the link; when all is well the tag says it, so the words under the number are left out
-                new Open("/stacks", new Markup((ref Html w) =>
+                // number and tag are one link; when all is well the tag says it, so the words under the number are left out
+                Links(("/stacks", new Markup((ref Html w) =>
                 {
                     new WidgetNumber(new Text(ratio), well ? new Text("") : new T("widget.stacks")).Write(ref w);
                     Summary(ref w);
-                }), "tick-main").Write(ref h);
+                }))).Write(ref h);
                 return;
             }
             var updates = data.Updates is { } u ? N(u) : "–";
@@ -88,22 +82,23 @@ public sealed class StatusWidget(ReadWidget read) : Widget
             else
             {
                 new NumberStrip("widget.numbers", stacks, waiting, disk).Write(ref h);
-                new RowList(data.Down.Take(Named).Select(d => (IComponent)new ListRow(null, new Open(StackPath(d.Name), new Text(d.Name)), null, StackTags.Of(d.Tag)))) { Variant = ListVariant.Dense }.Write(ref h);
+                foreach (var d in data.Down.Take(Named))
+                    new El(Tag.Div, Links((StackPath(d.Name), new Text(d.Name))), StackTags.Of(d.Tag)).Class("line between").Write(ref h);
             }
             // one line of quiet words for the rest: how many more, how many are stopped, the last backup
             var more = data.Down.Count - Named;
             var off = data.Off;
             var last = data.LastBackup;
-            new Muted(new Markup((ref Html w) =>
+            var line = new Markup((ref Html w) =>
             {
                 if (more > 0) { w.Plural("widget.more", more); w.Text(" · "); }
                 if (off > 0) { w.Plural("widget.off", off); w.Text(" · "); }
-                var line = new Markup((ref Html l) =>
-                {
-                    if (last is { } at) { l.T("widget.backup"); l.Text(" "); l.Ago(at); } else l.T("widget.backup_none");
-                });
-                (backup ? new Open("/backup", line) : (IComponent)line).Write(ref w);
-            })).Write(ref h);
+            });
+            var saved = new Markup((ref Html w) =>
+            {
+                if (last is { } at) { w.T("widget.backup"); w.Text(" "); w.Ago(at); } else w.T("widget.backup_none");
+            });
+            new El(Tag.Div, new Muted(line) { Inline = true }, backup ? Links(("/backup", saved)) : new Muted(saved) { Inline = true }).Class("line").Write(ref h);
         }
 
         /// <summary>All that should run do, or how many do not: a tag with an icon and words. Nothing runs and nothing is wrong: no tag.</summary>
@@ -121,16 +116,10 @@ public sealed class StatusWidget(ReadWidget read) : Widget
         private void Names(ref Html h)
         {
             var down = data.Down;
-            new Muted(new Markup((ref Html w) =>
-            {
-                w.T("widget.not_running"); w.Text(" ");
-                for (var i = 0; i < down.Count && i < Named; i++)
-                {
-                    if (i > 0) w.Text(", ");
-                    new Open(StackPath(down[i].Name), new Text(down[i].Name)).Write(ref w);
-                }
-                if (down.Count > Named) { w.Text(" · "); w.Plural("widget.more", down.Count - Named); }
-            })).Write(ref h);
+            var more = down.Count - Named;
+            new El(Tag.Div, new Muted("widget.not_running") { Inline = true },
+                Links([.. down.Take(Named).Select(d => (StackPath(d.Name), (IComponent)new Text(d.Name)))]),
+                new Muted(new Markup((ref Html w) => { if (more > 0) w.Plural("widget.more", more); })) { Inline = true }).Class("line").Write(ref h);
         }
     }
 }

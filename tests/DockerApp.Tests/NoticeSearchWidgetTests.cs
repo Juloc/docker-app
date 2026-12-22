@@ -141,7 +141,7 @@ public class NoticeSearchWidgetTests
         Assert.DoesNotContain("href=\"/backup\"", page);                                     // the backup page is an administrator's
         if (size != "1x1") Assert.Contains("weitere", page);
         if (size == "2x2") Assert.Contains("gestoppt", page);                              // the exited one is off, not down
-        if (size == "1x1") Assert.Contains("class=\"tick-main\" href=\"/stacks\"", page);                    // the whole tile
+        if (size == "1x1") Assert.Contains("class=\"ws-links\"><li><a href=\"/stacks\"", page);               // number and tag are the link
     }
 
     private static ContainerRow Box(string name, string state, int exit = 0, string health = "") => new(name, name, null, null, null, null, state, state == "running", health, exit, false, 0, null, [], null, CatalogHint.None);
