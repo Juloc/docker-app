@@ -69,6 +69,7 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
 
         var words = from + " -> " + to;
         var line = await jobHistory.BeginAsync(actor, UpdateStore.RunAction, stack, words.Length > 200 ? words[..200] : words);
+        var told = notices.Told(stack);
         UpdateOutcome outcome;
         try { outcome = await RunAsync(actor, address, row, current, model, chosen, text, step, ct); }
         catch (OperationCanceledException) { outcome = new UpdateOutcome("cancelled", Transient: true); }
@@ -79,6 +80,8 @@ public sealed class UpdateDesk(DeployDesk deploy, StackStore stacks, StorageDesk
         }
         outcome = outcome with { From = from, To = to };
         var failed = !outcome.Ok;
+        // the window or a schedule: nobody is looking at a page that says it, so an update that stopped before the guard or the way back could tell (the pull, the copy, a refused file) is told here
+        if (window && failed && !outcome.Transient && outcome.Code != "guard_error" && notices.Told(stack) == told) await notices.UpdateNotDoneAsync(stack);
         await jobHistory.EndAsync(line, outcome.Ok || DockerApp.History.HistoryRules.Failures.Contains(outcome.Code) ? outcome.Code : "failed");
         try
         {

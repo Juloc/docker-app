@@ -37,11 +37,16 @@ public sealed class EventMessages(TextCatalog texts)
     public HubMessage DataBackFailed(string stack) =>
         Make("data_back_failed", texts, "data_back_failed", Plain(stack, 63), "/stacks/" + Path(stack), "data_back_failed:" + stack);
 
+    /// <summary>The message that an update which started by itself did not go through before a guard or a way back had anything to say.</summary>
+    public HubMessage UpdateNotDone(string stack) => Update(stack, "msg.update_failed.body_failed");
+
     /// <summary>The message that an update of a stack ended bad: <paramref name="oldRuns"/> says whether the old version runs again. Only the stack's name, never a line of a log. One waiting message for each stack.</summary>
-    public HubMessage UpdateFailed(string stack, bool oldRuns)
+    public HubMessage UpdateFailed(string stack, bool oldRuns) => Update(stack, oldRuns ? "msg.update_failed.body_back" : "msg.update_failed.body_stopped");
+
+    private HubMessage Update(string stack, string body)
     {
         var one = Plain(stack, 63);
-        return new(Cut("update_failed", Kind), Cut(Text(texts, "msg.update_failed.title", one), Title), Cut(Text(texts, oldRuns ? "msg.update_failed.body_back" : "msg.update_failed.body_stopped", one), Body), Audience,
+        return new(Cut("update_failed", Kind), Cut(Text(texts, "msg.update_failed.title", one), Title), Cut(Text(texts, body, one), Body), Audience,
             Cut("/stacks/" + Path(stack), Href), Cut("update_failed:" + stack, Dedupe));
     }
 

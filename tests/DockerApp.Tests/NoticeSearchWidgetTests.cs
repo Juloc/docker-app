@@ -60,7 +60,7 @@ public class NoticeSearchWidgetTests
     private static FakeEngine Engine(int extra = 0)
     {
         var engine = new FakeEngine();
-        for (var i = 0; i < extra; i++) engine.AddProject("extra" + i, "web", i % 2 == 0 ? "exited" : "running");
+        for (var i = 0; i < extra; i++) engine.AddProject("extra" + i, "web", i % 2 == 0 ? "paused" : "running");
         return engine;
     }
 
@@ -140,15 +140,37 @@ public class NoticeSearchWidgetTests
         Assert.DoesNotContain("<b>evil", page);
         Assert.DoesNotContain("href=\"/backup\"", page);                                     // the backup page is an administrator's
         if (size != "1x1") Assert.Contains("weitere", page);
+        if (size == "2x2") Assert.Contains("gestoppt", page);                              // the exited one is off, not down
+        if (size == "1x1") Assert.Contains("class=\"tick-main\" href=\"/stacks\"", page);                    // the whole tile
+    }
+
+    private static ContainerRow Box(string name, string state, int exit = 0, string health = "") => new(name, name, null, null, null, null, state, state == "running", health, exit, false, 0, null, [], null, CatalogHint.None);
+
+    private static WidgetData Widget(IEnumerable<string> kept, params StackView[] stacks) =>
+        ReadWidget.Make(new MachineView(null, DateTimeOffset.UtcNow, null, stacks, CatalogState.Missing), new HostLoad(1, 1, 100, 30), 2, kept, null);
+
+    [Fact]
+    public void Stacks_that_are_stopped_on_purpose_or_kept_without_containers_are_off_and_no_warning()
+    {
+        var data = Widget(["ok", "gone"], new StackView("ok", [Box("a", "running")]), new StackView("stopped", [Box("b", "exited")]));
+        Assert.Equal((1, 2, 2, 70), (data.Running, data.Off, data.Updates, data.DiskPercent));
+        Assert.Empty(data.Down);
     }
 
     [Fact]
-    public void The_widget_counts_running_stacks_names_the_worst_first_and_takes_kept_stacks_without_a_container()
+    public void Down_is_a_fault_the_worst_first_and_off_is_counted_beside_it()
     {
-        static ContainerRow Box(string name, string state, int exit = 0) => new(name, name, null, null, null, null, state, state == "running", "", exit, false, 0, null, [], null, CatalogHint.None);
-        var view = new MachineView(null, DateTimeOffset.UtcNow, null, [new StackView("ok", [Box("a", "running")]), new StackView("stopped", [Box("b", "exited")]), new StackView("crashed", [Box("c", "exited", 1)])], CatalogState.Missing);
-        var data = ReadWidget.Make(view, new HostLoad(1, 1, 100, 30), 2, ["ok", "gone"], null);
-        Assert.Equal((1, 4, 2, 70), (data.Running, data.Total, data.Updates, data.DiskPercent));
-        Assert.Equal(["crashed", "gone", "stopped"], data.Down.Select(d => d.Name));
+        var data = Widget([], new StackView("ok", [Box("a", "running")]), new StackView("paused", [Box("p", "paused")]), new StackView("stopped", [Box("b", "exited")]),
+            new StackView("sick", [Box("s", "running", health: "unhealthy")]), new StackView("crashed", [Box("c", "exited", 1)]));
+        Assert.Equal((1, 1), (data.Running, data.Off));
+        Assert.Equal(["crashed", "sick", "paused"], data.Down.Select(d => d.Name));
+    }
+
+    [Fact]
+    public void A_container_that_ran_once_and_ended_with_0_is_no_fault()
+    {
+        var data = Widget([], new StackView("init", [Box("web", "running"), Box("migrate", "exited")]), new StackView("broken", [Box("web2", "running"), Box("migrate2", "exited", 2)]));
+        Assert.Equal((1, 0), (data.Running, data.Off));
+        Assert.Equal(["broken"], data.Down.Select(d => d.Name));
     }
 }

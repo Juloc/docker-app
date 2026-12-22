@@ -12,13 +12,27 @@ public sealed class Notices(HubMessages messages, EventMessages texts, Base.Web.
 {
     private readonly SemaphoreSlim _disk = new(1, 1);
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _told = new(StringComparer.Ordinal);
+
+    /// <summary>How often somebody was told about <paramref name="stack"/> since the app started: a caller that saw it grow has nothing more to say.</summary>
+    public int Told(string stack) => _told.GetValueOrDefault(stack);
+
+    /// <summary>Another message has told this failure (the data could not be put back).</summary>
+    public void Mark(string stack) => _told.AddOrUpdate(stack, 1, (_, n) => n + 1);
+
     /// <summary>An update of <paramref name="stack"/> was taken back (<paramref name="oldRuns"/>) or left the stack not in order.</summary>
-    public async Task UpdateFailedAsync(string stack, bool oldRuns)
+    public Task UpdateFailedAsync(string stack, bool oldRuns) => UpdateAsync(stack, texts.UpdateFailed(stack, oldRuns));
+
+    /// <summary>An update that started by itself did not go through, and nothing else has said so.</summary>
+    public Task UpdateNotDoneAsync(string stack) => UpdateAsync(stack, texts.UpdateNotDone(stack));
+
+    private async Task UpdateAsync(string stack, HubMessage message)
     {
+        Mark(stack);
         try
         {
             if (!EventRules.Read(await settings.GetInstanceAsync(CancellationToken.None)).PushUpdate) return;
-            await QueueAsync(texts.UpdateFailed(stack, oldRuns), CancellationToken.None);
+            await QueueAsync(message, CancellationToken.None);
         }
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { log.LogError(e, "The message of a failed update could not be queued"); }
     }

@@ -605,6 +605,7 @@ public sealed partial class DeployDesk(
                         w.State.Add("{\"guard\": \"rollback_failed\", \"step\": \"data\", \"stack\": \"stopped\"}");
                         await InTxAsync(async tx => await messages.QueueAsync(tx, eventTexts.DataBackFailed(w.Stack), CancellationToken.None));
                         dataTold = true;
+                        notices.Mark(w.Stack);
                         result = "rollback_failed";
                     }
                     else w.State.BackAt = point!.Row.CreatedAt;
