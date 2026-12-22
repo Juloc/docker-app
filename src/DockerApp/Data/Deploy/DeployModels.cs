@@ -75,7 +75,6 @@ public sealed record EditPreview(string Compose, int BaseVersion, IReadOnlyList<
 public sealed record SaveResult(int Version, DeployStarted? Deploy, string? DeployError, string? Outcome = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] Guid Id = default);
 
 /// <summary>
-/// What the undo of a change did (decision 205): the stack, what was put back (<c>version</c>, <c>down</c> or <c>uninstall</c>), the version that is rolled out again (a way back of versions) and the job to ask about (<c>deploy_status</c> for a version or a start,
-/// <c>install_status</c> for an app that is installed again).
+/// What the undo of a change did (decision 205): the stack, what was put back (<c>version</c> or <c>down</c>), the version that is rolled out again (a way back of versions) and the job to ask about (<c>deploy_status</c>).
 /// </summary>
 public sealed record UndoDone(string Stack, string What, int? Version, string? Job);

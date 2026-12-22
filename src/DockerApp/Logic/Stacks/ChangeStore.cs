@@ -3,7 +3,7 @@ using Base.Data;
 
 namespace DockerApp.Stacks;
 
-/// <summary>What a tool changed in a stack and can be undone (decision 205, migration 029): <c>version</c> (<see cref="FromVersion"/> ran before, <see cref="ToVersion"/> after), <c>down</c>, <c>uninstall</c> (<see cref="Address"/> is the host the app had).</summary>
+/// <summary>What a tool changed in a stack and can be undone (decision 205, migration 029): <c>version</c> (<see cref="FromVersion"/> ran before, <see cref="ToVersion"/> after), <c>down</c>.</summary>
 public sealed record StackChange(Guid Id, string Kind, string Stack, int? FromVersion, int? ToVersion, string? Address);
 
 /// <summary>The notes of the changes that have an undo: plain SQL, every method takes the transaction of the caller and never opens one (SVC-01). The row is the machine's; the permission of the service is the owner check (DATA-03).</summary>

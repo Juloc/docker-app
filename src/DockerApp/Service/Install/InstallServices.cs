@@ -262,12 +262,13 @@ public sealed class ReinstallApp(InstallDesk desk) : Service<AppName, AppJobStar
 
 /// <summary>
 /// A tool takes an installed app away: its route, its containers, its row and files. Its data (the volumes and the database) stays. A call that sets <c>deleteData</c> is refused (<c>invalid</c>): removing the data is
-/// <see cref="UninstallAppDeleteData"/>. Routine with an undo (decision 205): <see cref="UndoStackChange"/> installs the app again from the catalog with the address it had, and its data is there. Answers <c>id</c> (for the undo) and the job id (<c>job</c>).
+/// <see cref="UninstallAppDeleteData"/>. Answers the job id.
 /// </summary>
 [Tool(Main = true)]
-public sealed class UninstallApp(InstallDesk desk, DeployDesk deploy, StackStore stacks, ChangeStore changes, NpgsqlDataSource db) : Service<UninstallInput, AppRemoveStarted>
+public sealed class UninstallApp(InstallDesk desk, DeployDesk deploy) : Service<UninstallInput, AppJobStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Undo = typeof(UndoStackChange) };
+    // the app's containers and its stack go (the data stays): deleting, so Dangerous
+    public override ServiceInfo Info => new(Op.Execute, "docker.write") { Danger = Danger.Dangerous };
 
     protected override Error? Validate(UninstallInput input)
     {
@@ -275,17 +276,11 @@ public sealed class UninstallApp(InstallDesk desk, DeployDesk deploy, StackStore
         return InstallChecks.App(input.App);
     }
 
-    protected override async ValueTask<Result<AppRemoveStarted>> Run(Call<UninstallInput> c)
+    protected override async ValueTask<Result<AppJobStarted>> Run(Call<UninstallInput> c)
     {
         if (deploy.TakeBudget() is { } over) return over;
-        StackRow? row;
-        await using (var tx = await SqlTx.BeginAsync(db, c.Ct)) row = await stacks.FindAsync(tx, c.In.App, c.Ct);
-        var (job, error) = await desk.UninstallAsync(Actor.Of(c.Caller), c.Client.Address, c.In.App, c.Ct);
-        if (job is null) return error!;
-        await using var note = await SqlTx.BeginAsync(db, c.Ct);
-        var id = await changes.AddAsync(note, "uninstall", c.In.App, row?.CurrentVersion, null, row?.Address, c.Ct);
-        await note.CommitAsync(c.Ct);
-        return new AppRemoveStarted(id, job);
+        var (id, error) = await desk.UninstallAsync(Actor.Of(c.Caller), c.Client.Address, c.In.App, c.Ct);
+        return id is not null ? new AppJobStarted(id) : error!;
     }
 }
 

@@ -129,7 +129,7 @@ public class ToolDoorTests
 
         // what the model is warned about: the ones that lose something with no copy and no undo (a network is made again by hand), and the terminal (a shell can do anything; the person is asked every time, decision 179)
         var destructive = all.Where(t => t.Value.GetProperty("annotations").GetProperty("destructiveHint").GetBoolean()).Select(t => t.Key).Order().ToArray();
-        Assert.Equal(["continue_without_backup", "delete_schedule", "delete_volume", "forget_stack", "grant_exception", "open_terminal", "remove_app_source", "remove_container", "remove_database", "remove_image", "remove_network", "rollback_stack_with_data", "run_cleanup", "start_foreign", "step_back_core_stack", "take_over_stack", "uninstall_app_delete_data"], destructive);
+        Assert.Equal(["continue_without_backup", "delete_schedule", "delete_volume", "forget_stack", "grant_exception", "open_terminal", "remove_app_source", "remove_container", "remove_database", "remove_image", "remove_network", "rollback_stack_with_data", "run_cleanup", "start_foreign", "step_back_core_stack", "take_over_stack", "uninstall_app", "uninstall_app_delete_data"], destructive);
         Assert.All(new[] { "read_machine", "list_stacks", "container_logs", "read_install", "list_networks", "list_schedules" }, n => Assert.True(all[n].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean()));
 
         // the store catalog is published by a tool too (decision 204, replaces 183): routine
@@ -319,19 +319,19 @@ public class ToolDoorTests
         await using var w = await World.StartAsync();
         var all = await w.ToolsAsync(all: true);
         // decision 205 (the owner, 22 Dec): what overwrites but keeps the state before and has a one-button way back is routine with an undo; the rest stays dangerous
-        string[] withUndo = ["restore_stack_version", "rollback_stack", "uninstall_app", "down_stack"];
+        string[] withUndo = ["restore_stack_version", "rollback_stack", "down_stack"];
         var risky = all.Keys.Where(n => new[] { "delete_", "remove_", "forget_", "uninstall_", "rollback_" }.Any(p => n.StartsWith(p, StringComparison.Ordinal)) || n == "restore_stack_version" || n == "continue_without_backup").Where(n => n != "remove_exception" && !withUndo.Contains(n)).ToList();   // remove_exception narrows what a stack may do: routine (decision 202)
         Assert.NotEmpty(risky);
         Assert.All(risky, n => Assert.True(all[n].GetProperty("annotations").GetProperty("destructiveHint").GetBoolean(), n));
         Assert.Contains("rollback_stack_with_data", risky);
         Assert.Contains("continue_without_backup", risky);
-        // the four routine ones name the same undo, a tool that changes something and takes one id
+        // the three routine ones name the same undo, a tool that changes something and takes one id
         Assert.All(withUndo, n => Assert.False(all[n].GetProperty("annotations").GetProperty("destructiveHint").GetBoolean(), n));
         var services = w.Kit.App.Services;
         Assert.Equal(typeof(DockerApp.Deploy.UndoStackChange), services.GetRequiredService<DockerApp.Versions.RestoreStackVersion>().Info.Undo);
         Assert.Equal(typeof(DockerApp.Deploy.UndoStackChange), services.GetRequiredService<DockerApp.Deploy.RollbackStack>().Info.Undo);
         Assert.Equal(typeof(DockerApp.Deploy.UndoStackChange), services.GetRequiredService<DockerApp.Deploy.DownStack>().Info.Undo);
-        Assert.Equal(typeof(DockerApp.Deploy.UndoStackChange), services.GetRequiredService<DockerApp.Install.UninstallApp>().Info.Undo);
+        Assert.Null(services.GetRequiredService<DockerApp.Install.UninstallApp>().Info.Undo);          // installing it again would not give the state before: dangerous, no undo
         Assert.Contains("undo_stack_change", all.Keys);
         // the restore_volume_copy stays routine: it only fills a free name
         Assert.False(all["restore_volume_copy"].GetProperty("annotations").GetProperty("destructiveHint").GetBoolean());
