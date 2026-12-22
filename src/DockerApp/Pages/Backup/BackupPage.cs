@@ -35,7 +35,7 @@ internal sealed class NasCodeText(string code) : IComponent
 /// change the installation's settings. A run in progress shows the base's job panel; without script the panel refreshes the page by itself. Without a recovery key the page says plainly that a restore on a new machine is impossible.
 /// </summary>
 [Page("/backup", BasePermissions.Settings, MaxBody = 4096)]
-public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, RunMachineBackup run, RunBackupTest test, AddNasBackupTarget addNas, AcceptNasHostKey acceptKey, MakeRecoveryKey make, AcknowledgeRecoveryKey ack, JobRuns runs) : Page
+public sealed class BackupPage(ReadMachineBackup read, ReadRecoveryKey readKey, RunMachineBackup run, RunBackupTestByPerson test, AddNasBackupTarget addNas, AcceptNasHostKey acceptKey, MakeRecoveryKey make, AcknowledgeRecoveryKey ack, JobRuns runs) : Page
 {
     private BackupView? _view;
     private string? _pending;

@@ -430,10 +430,10 @@ public partial class ExceptionTests
         Assert.NotEqual(HttpStatusCode.SeeOther, (await rig.PostAsync("/adopt/arr", ("kind", "core"), ("note", ""), ("seen", seen))).Response.StatusCode);
         // an AI or a key cannot use it, the grants stay out
         var kind = new AdoptInput("arr", "core", "", seen, true);
-        Assert.Contains((await rig.RunAsync(rig.Service<AdoptStack>(), kind, Via.Token)).Error!.Code, new[] { "person_only", "auth.none" });
+        Assert.Contains((await rig.RunAsync(rig.Service<AdoptStackByPerson>(), kind, Via.Token)).Error!.Code, new[] { "person_only", "auth.none" });
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from stack_exceptions", default));
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from stacks", default));
-        Assert.Equal("changed", (await rig.RunAsync(rig.Service<AdoptStack>(), kind with { Seen = "0".PadLeft(32, '0') })).Error!.Code);
+        Assert.Equal("changed", (await rig.RunAsync(rig.Service<AdoptStackByPerson>(), kind with { Seen = "0".PadLeft(32, '0') })).Error!.Code);
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from stack_exceptions", default));       // a refused take-over takes its grants back
 
         var (_, response) = await rig.PostAsync("/adopt/arr", ("kind", "core"), ("note", "the media stack"), ("seen", seen), ("with", "1"));
@@ -488,10 +488,10 @@ public partial class ExceptionTests
         Assert.Contains("To be taken over: 3", take);
 
         // neither the plan nor the take-over is a tool, and a key cannot take a stack over with its exceptions
-        foreach (var type in new[] { typeof(ReadAdoptAll), typeof(AdoptStack) })
+        foreach (var type in new[] { typeof(ReadAdoptAll), typeof(AdoptStackByPerson) })
             Assert.NotNull(type.GetCustomAttributes(typeof(NoToolAttribute), false).SingleOrDefault());
         var edgeSeen = SeenField().Match((await rig.GetAsync("/adopt/edge")).Html).Groups[1].Value;
-        Assert.Contains((await rig.RunAsync(rig.Service<AdoptStack>(), new AdoptInput("edge", "foreign", "", edgeSeen, true), Via.Token)).Error!.Code, new[] { "person_only", "auth.none" });
+        Assert.Contains((await rig.RunAsync(rig.Service<AdoptStackByPerson>(), new AdoptInput("edge", "foreign", "", edgeSeen, true), Via.Token)).Error!.Code, new[] { "person_only", "auth.none" });
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from stacks", default));
 
         var fields = new List<(string, string)>();

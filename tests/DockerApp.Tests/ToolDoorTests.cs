@@ -136,8 +136,8 @@ public class ToolDoorTests
         Assert.DoesNotContain("publish_catalog", all.Keys);
 
         // no tool for: skipping a copy, the exceptions, a person's answers, a foreign program, the take-over's person-only page service, the settings of a stack, a file of a version, the history, the terminal-less page actions
-        foreach (var never in new[] { "delete_volume_by_person", "grant_exception", "remove_exception", "adopt_stack", "read_adoptable", "start_install", "answer_install", "add_foreign_app",
-                     "read_stack_file", "read_stack_version", "preview_stack_form", "start_action", "read_logs", "read_container", "cleanup", "run_cleanup", "grant_database_password", "drop_database", "save_schedule", "make_database" })
+        foreach (var never in new[] { "delete_volume_by_person", "grant_exception", "remove_exception", "read_adoptable", "start_install", "answer_install", "add_foreign_app",
+                     "read_stack_file", "read_stack_version", "preview_stack_form", "start_action", "read_logs", "read_container", "cleanup", "run_cleanup", "grant_database_password", "drop_database", "make_database" })
             Assert.DoesNotContain(never, all.Keys);
 
         // every main tool is listed without asking for all of them (decision 170; the page reads that are not main need all: true): a plain client sees what the person may use
@@ -199,6 +199,41 @@ public class ToolDoorTests
         Assert.True((await w.CallAsync("read_container_facts", new { name = "no-such-1" })).Error);
         // an action's id is found by read_action; an unknown id is not
         Assert.True((await w.CallAsync("read_action", new { id = new string('0', 32) })).Error);
+    }
+
+    [Fact]
+    public async Task The_routine_write_tools_of_decision_202_are_writes_that_do_not_destroy_and_ask_when_not_freed()
+    {
+        await using var w = await World.StartAsync();
+        var all = await w.ToolsAsync(all: true);
+        foreach (var name in new[] { "check_updates", "mark_event_seen", "pull_stack", "run_backup_test", "save_schedule", "adopt_stack" })
+        {
+            Assert.Contains(name, all.Keys);
+            var hints = all[name].GetProperty("annotations");
+            Assert.False(hints.GetProperty("readOnlyHint").GetBoolean(), name);
+            Assert.False(hints.GetProperty("destructiveHint").GetBoolean(), name);
+        }
+        var (error, text) = await w.CallAsync("pull_stack", new { stack = "demo" });
+        Assert.True(error);
+        Assert.Contains("approval_needed", text);
+        Assert.Empty(w.Engine.Writes());
+    }
+
+    [Fact]
+    public async Task A_schedule_made_by_the_AI_must_name_a_stack_the_machine_knows()
+    {
+        await using var w = await World.StartAsync();
+        await w.FreeAsync("save_schedule");
+        var (unknown, unknownText) = await w.CallAsync("save_schedule", new { name = "night", kind = "restart_stack", target = "no-such-stack", freq = "daily", hour = 3, minute = 0 });
+        Assert.True(unknown);
+        Assert.Contains("schedule_target", unknownText);
+        Assert.Equal(0L, await w.Kit.ScalarAsync("select count(*) from schedules"));
+        var (ok, okText) = await w.CallAsync("save_schedule", new { name = "night", kind = "restart_stack", target = "demo", freq = "daily", hour = 3, minute = 0 });
+        Assert.False(ok, okText);
+        Assert.Equal(1L, await w.Kit.ScalarAsync("select count(*) from schedules"));
+        var (again, againText) = await w.CallAsync("save_schedule", new { name = "night", kind = "check_updates", freq = "daily", hour = 4, minute = 0 });
+        Assert.True(again);
+        Assert.Contains("schedule_name_taken", againText);
     }
 
     [Fact]
@@ -430,7 +465,7 @@ public class ToolDoorTests
     public async Task What_only_a_person_may_do_is_unknown_to_the_door_even_when_asked_by_name()
     {
         await using var w = await World.StartAsync();
-        foreach (var name in new[] { "delete_volume_by_person", "grant_exception", "remove_exception", "adopt_stack", "start_action" })
+        foreach (var name in new[] { "delete_volume_by_person", "grant_exception", "remove_exception", "start_action" })
         {
             var (error, text) = await w.CallAsync(name, new { });
             Assert.True(error, name);

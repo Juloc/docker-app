@@ -164,12 +164,21 @@ internal static class Checks
 // ---- a person's calls on a stack that need no take-over (decision 102)
 
 /// <summary>Fetches the images of a stack again: from the app's file, from its files where they are, or by the engine (decision 102). A person's click; a model has update_stack.</summary>
-[NoTool("a person's click on the stack; a model has update_stack")]
-public sealed class PullStack(DeployDesk desk) : Service<StackCallInput, StackDone>
+[NoTool("a person's click on the stack; a model has pull_stack")]
+public sealed class PullStackByPerson(DeployDesk desk) : Service<StackCallInput, StackDone>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
     protected override Error? Validate(StackCallInput input) => Checks.Stack(input.Stack);
     protected override async ValueTask<Result<StackDone>> Run(Call<StackCallInput> c) => await desk.PullAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, c.Caller.Via == Via.Browser, c.Ct);
+}
+
+/// <summary>Fetches the newest images of a stack without starting them (decision 202). A kept stack from the app's file, one in reach from its files where they are, any other by the engine; counts against the deploy budget; refuses a core stack and the app itself (<c>protected</c>).</summary>
+[Tool]
+public sealed class PullStack(DeployDesk desk) : Service<StackInput, StackDone>
+{
+    public override ServiceInfo Info => new(Op.Execute, "docker.write");
+    protected override Error? Validate(StackInput input) => Checks.Stack(input.Stack);
+    protected override async ValueTask<Result<StackDone>> Run(Call<StackInput> c) => await desk.PullAsync(Actor.Of(c.Caller), c.Client.Address, c.In.Stack, false, c.Ct);
 }
 
 /// <summary>Takes a stack down: its containers stop and are removed; volumes and databases stay. A person's click on the stack's page; a model has down_stack.</summary>
