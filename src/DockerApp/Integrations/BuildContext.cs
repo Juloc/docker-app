@@ -6,7 +6,8 @@ using DockerApp.Install;
 namespace DockerApp.Images;
 
 /// <summary>
-/// The context of a build (decision 208): the Dockerfile alone, or one folder of a public GitHub repository, fetched as the branch's archive the way the app sources are (<see cref="SourceFetcher"/>: the same address checks, no token) and written as a tar.
+/// The context of a build (decision 208): the Dockerfile alone, or one folder of a public GitHub repository, fetched as the branch's archive the way the app sources are (<see cref="SourceFetcher"/>: the same address checks, no token) and written as a tar,
+/// without what the folder's <c>.dockerignore</c> names (<see cref="DockerIgnore"/>).
 /// Refused: a path that leaves the folder (<c>context_path</c>), any symlink (<c>context_symlink</c>), more files or bytes than the limits (<c>context_too_many</c>, <c>context_too_large</c>).
 /// </summary>
 public sealed class BuildContext(SourceFetcher fetcher, BuildLimits limits)
@@ -78,6 +79,12 @@ public sealed class BuildContext(SourceFetcher fetcher, BuildLimits limits)
             var prefix = SourceFetcher.PrefixOf(zip, folder);
             long total = 0;
             var count = 0;
+            var ignore = DockerIgnore.None;
+            if (zip.Entries.FirstOrDefault(e => e.FullName == prefix + ".dockerignore") is { } rules && !IsLink(rules))
+            {
+                if (ReadUpTo(rules, DockerIgnore.MaxBytes) is not { } read || Utf8(read) is not { } lines) return "context_dockerignore";
+                ignore = new DockerIgnore(lines);
+            }
             foreach (var entry in zip.Entries)
             {
                 if (!entry.FullName.StartsWith(prefix, StringComparison.Ordinal)) continue;
@@ -86,6 +93,8 @@ public sealed class BuildContext(SourceFetcher fetcher, BuildLimits limits)
                 path = path.TrimEnd('/');
                 if (path.Length == 0 || path == "Dockerfile") continue;
                 if (path.Contains('\\') || path.Any(char.IsControl) || path.Split('/').Any(p => p is "" or "." or "..")) return "context_path";
+                // the builder needs these two; it takes them out itself where the file says so
+                if (path != ".dockerignore" && ignore.Excludes(path)) continue;
                 if (IsLink(entry)) return "context_symlink";
                 if (++count > limits.ContextFiles) return "context_too_many";
                 if (directory)

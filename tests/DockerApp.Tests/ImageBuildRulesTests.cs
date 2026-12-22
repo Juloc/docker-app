@@ -125,6 +125,31 @@ public class ImageBuildRulesTests
         Assert.Equal("context_too_many", Tar(Zip(("repo-main/tools/a", "1", Plain), ("repo-main/tools/b", "2", Plain)), BuildLimits.Default with { ContextFiles = 1 }).Refusal);
     }
 
+    [Theory]
+    [InlineData("node_modules", "node_modules/a/b.js", true)]
+    [InlineData("node_modules", "src/node_modules/a.js", false)]
+    [InlineData("**/node_modules", "src/node_modules/a.js", true)]
+    [InlineData("*.log", "a.log", true)]
+    [InlineData("*.log", "logs/a.log", false)]
+    [InlineData("**/*.log", "a.log", true)]
+    [InlineData("/build/", "build/out", true)]
+    [InlineData("docs\n!docs/README.md", "docs/README.md", false)]
+    [InlineData("docs\n!docs/README.md", "docs/other.md", true)]
+    [InlineData("*\n!src", "src/a.cs", false)]
+    [InlineData("*\n!src", "secret.txt", true)]
+    [InlineData("# secret.txt\n\nsecre?.[tu]xt", "secret.txt", true)]
+    public void A_dockerignore_says_what_is_left_out(string file, string path, bool left) => Assert.Equal(left, new DockerIgnore(file).Excludes(path));
+
+    [Fact]
+    public void The_context_leaves_out_what_the_dockerignore_names_but_keeps_the_two_files_the_builder_reads()
+    {
+        var zip = Zip(("repo-main/tools/Dockerfile", "FROM b\n", Plain), ("repo-main/tools/.dockerignore", "*\n!run.sh\n", Plain), ("repo-main/tools/run.sh", "echo", Runs), ("repo-main/tools/secret.env", "x", Plain),
+            ("repo-main/tools/link", "/etc/passwd", Link));
+        var (refusal, files) = Tar(zip);
+        Assert.Null(refusal);
+        Assert.Equal(["Dockerfile", ".dockerignore", "run.sh"], files.Select(f => f.Name));
+    }
+
     [Fact]
     public void The_log_hides_secrets_leaves_out_our_label_steps_and_numbers_the_persons_steps()
     {

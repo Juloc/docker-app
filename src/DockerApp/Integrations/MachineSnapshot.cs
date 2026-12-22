@@ -21,6 +21,10 @@ public static class LiveNames
     public static string LogsTopic(string container, bool trusted = false) => (trusted ? "logs+:" : "logs:") + container;
     public static string ActionTopic(string id) => "action:" + id;
     public static string BatchTopic(string id) => "batch:" + id;
+    /// <summary>The live lines of one image build (decision 208).</summary>
+    public const string StreamImageBuild = "/api/live/imagebuild/{id}";
+    public static string ImageBuildTopic(string id) => "imagebuild:" + id;
+    public static string ImageBuildStream(long build) => "/api/live/imagebuild/" + build.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public static string InstallTopic(string id) => "install:" + id;
     public static string InstallStream(string id) => "/api/live/install/" + id;
     public static string UpdateTopic(string id) => "update:" + id;

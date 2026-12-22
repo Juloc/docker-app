@@ -97,6 +97,15 @@ public sealed partial class DockerEngine
         }
     }
 
+    /// <summary>Removes an image that has no name any more, never forced: true when it went. One with a tag stays, and so does one a container (running or not) was made from or another image stands on.</summary>
+    public async Task<bool> RemoveUntaggedAsync(string imageId, CancellationToken ct)
+    {
+        if (!EngineParse.ImageId().IsMatch(imageId)) return false;
+        var found = await GetAsync<object>("/images/" + Uri.EscapeDataString(imageId) + "/json", "", ReadLimit, j => Text(j, "Id") != imageId ? null
+            : !j.TryGetProperty("RepoTags", out var tags) || tags.ValueKind != JsonValueKind.Array || tags.EnumerateArray().All(t => t.GetString() == "<none>:<none>"), ct);
+        return found.Value is true && (await DeleteAsync("/images/" + Uri.EscapeDataString(imageId), "", ct)).Ok;
+    }
+
     /// <summary>
     /// Removes what a build left that did not finish well, or beside its image: every container and every untagged image with the build's label, except <paramref name="keep"/>. Never forced for an image; a layer another image stands on stays.
     /// Returns how many things are still there.
