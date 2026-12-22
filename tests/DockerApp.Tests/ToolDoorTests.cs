@@ -439,7 +439,7 @@ public class ToolDoorTests
             var (error, text) = await w.CallAsync(tool, args);
             Assert.True(error, tool);
             Assert.False(text.Contains("approval_needed"), tool + ": " + text);
-            Assert.True(text.Contains("protected"), tool + ": " + text);
+            Assert.True(text.Contains("protected") || text.Contains("back_needs_person"), tool + ": " + text);          // a way back of a core stack is a person's (decision 183)
         }
         // rollback and restore are routine with an undo now (decision 205): freed, the rules refuse the core. The way back WITH the data is dangerous: a row does not free it, the door asks first
         foreach (var (tool, args) in new (string, object)[] { ("rollback_stack_with_data", new { stack = "caddy" }) })
