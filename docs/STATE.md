@@ -9,6 +9,7 @@ Version **0.2.1-dev.4** in `Directory.Build.props` (0.2.0 released and running o
 - `fix/backup-flow`: "Back up now" shows the new run at once and the page shows how it ended; the demo's Docker says it closes its connections (the cause of the red night flow `machine-backup`, which then passed 6 of 6 runs at 375 and 1440 px).
 - CSS clean-up: slices S1, S2 and the phone fix are in; S3 to S9 wait for base's batch (list-changed 838, code view 839, code input 840) and the live terminal 841 (in review). Plan: `~/projects/handover/look/docker-app-css/plan.md` (outside the repo).
 
+- CSS clean-up S3 to S5 (branch `css/s3-s5`): the first page redirects to the stacks, so S3 was only the old dashboard's dead CSS; the container page, the logs page and the text pages use base's Card, Facts, ValuesBox, CheckChips, LiveLog, MonoText and Muted. `app.css` 449 to 325 lines, `ui-allow.txt` 854 to 559. Left: the stack list and stack page (S6), `DiffBox`/`CodeBox`/editor (S7), the mini-lists, `field-hint`, `dk-grid` and the clean-up and updates cards (S9).
 - In dev.45: stack page pill (Pull, Adopt, Take in, Exceptions are InMenu, red lines last) and the terminal page on base's LiveTerminal (decision 200); the old terminal script, CSS and `TerminalScreen` are gone, `ui-allow.txt` is 18 lines shorter. Builds against base dev; the lift waits for the base tag.
 
 ## Branches
