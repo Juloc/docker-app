@@ -111,3 +111,6 @@ insert into job_run_events (job_id, seq, at, kind, step, step_state, outcome) va
   (9002, 7, now() - interval '6 minutes', 'step', 'swap', 'running', null), (9002, 8, now() - interval '5 minutes', 'step', 'swap', 'done', null),
   (9002, 9, now() - interval '5 minutes', 'step', 'start', 'running', null), (9002, 10, now() - interval '4 minutes', 'step', 'start', 'done', null),
   (9002, 11, now() - interval '4 minutes', 'end', null, null, 'ok');
+-- the point the finished restore 9002 kept (its way back), so its page shows "Back to the old state"
+insert into update_points (id, job, stack, version_before, version_after, created_at, expires_at) values
+  ('00000000-0000-7000-8000-0000000000f8', 'restore-9002-wiki', 'wiki', 1, 1, now() - interval '8 minutes', now() + interval '7 days');

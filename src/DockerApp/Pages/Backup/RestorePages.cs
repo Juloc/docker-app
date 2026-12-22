@@ -19,7 +19,7 @@ internal sealed class Replaces(RestoreApp app) : IComponent
         else if (app.Volumes.Count > 1) parts.Add(new Say("restore.what.vols", ("n", app.Volumes.Count.ToString(CultureInfo.InvariantCulture))));
         for (var i = 0; i < parts.Count; i++)
         {
-            if (i > 0) new T("restore.what.and").Write(ref h);
+            if (i > 0) { h.Text(" "); new T("restore.what.and").Write(ref h); h.Text(" "); }
             parts[i].Write(ref h);
         }
     }
@@ -227,16 +227,16 @@ public sealed class RestoreRunPage(ReadBackupSet read, JobRuns runs) : Page
         page.Add(new Muted(r.IsBack ? new T("restore.scope_back") : r.Scope == "all" ? new T("restore.scope_all") : new Say("restore.scope_one", ("name", r.Scope ?? ""))));
         page.Add(new JobPanel(_view, BackupDoors.RestoreHref(_job)) { StepPrefix = "restore.step." });
         if (_view.State == "ok") page.Add(new Notice("ok", new T(r.IsBack ? "restore.back_done" : "restore.done")));
-        if (_view.State == "ok" && !r.IsBack) page.Add(new Muted(new T("restore.keep_hint")));
+        if (_view.State == "ok" && r.CanGoBack) page.Add(new Muted(new T("restore.keep_hint")));
         if (_view.State == "failed" && _view.Outcome is "rs_not_back") page.Add(Notice.Danger("restore.not_back_hint"));
-        if (running) { page.Add(new Muted(new T("restore.leave"))); return; }
+        if (running) return;   // the job panel says itself that the page may be left
         var actions = new List<IComponent> { new LinkButton("/backup", "restore.to_backup", ButtonKind.Primary) { IconName = Ic.Left } };
-        if (r.CanGoBack) actions.Add(new PostButton("/backup/restores/" + RestoreWords.Number(_job) + "/back", "restore.way_back") { Kind = ButtonKind.Quiet, Mini = false, IconName = Ic.Refresh });
+        if (r.CanGoBack) actions.Add(new LinkButton("/backup/restores/" + RestoreWords.Number(_job) + "/back", "restore.way_back", ButtonKind.Quiet) { IconName = Ic.Refresh });
         page.Add(new ActionBar(null, null, [.. actions]) { Pill = true });
     }
 }
 
-/// <summary>"Back to the old state": starts the way back of a restore (a post that acts at once, the old state is what the restore kept for this) and leads to the page of its job.</summary>
+/// <summary>"Back to the old state": the one question before the way back of a restore (what was written since the restore is lost, so it asks once), then the page of its job.</summary>
 [Page("/backup/restores/{job}/back", BasePermissions.Settings, MaxBody = 4096)]
 public sealed class RestoreBackPage(RestoreWayBack back) : Page
 {
@@ -245,7 +245,6 @@ public sealed class RestoreBackPage(RestoreWayBack back) : Page
     public override ValueTask Load(PageContext c)
     {
         _job = c.Route("job") ?? "";
-        if (c.Request.Method == "GET") c.Redirect("/backup/restores/" + _job);
         return ValueTask.CompletedTask;
     }
 
@@ -258,7 +257,7 @@ public sealed class RestoreBackPage(RestoreWayBack back) : Page
     }
 
     public override void Define(PageBody page) =>
-        page.Title("restore.way_back").AddDialog(new ConfirmDialog("restore.way_back", [new ProblemNotice(Form.Problem)], "restore.way_back", "/backup/restores/" + _job + "/back", "/backup/restores/" + _job, danger: false, icon: Ic.Refresh));
+        page.Title("restore.way_back").AddDialog(new ConfirmDialog("restore.way_back", [new ProblemNotice(Form.Problem), Notice.Warn(new T("restore.back_warn"))], "restore.way_back", "/backup/restores/" + _job + "/back", "/backup/restores/" + _job, danger: false, icon: Ic.Refresh));
 }
 
 /// <summary>The question before the NAS is no backup target any more: its row and stored password go, the sets on the NAS stay.</summary>
