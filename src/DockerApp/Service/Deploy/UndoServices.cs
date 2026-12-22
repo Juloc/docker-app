@@ -1,13 +1,13 @@
 using Base.Core;
 using Base.Data;
 using Base.Service;
-using DockerApp.Install;
+using DockerApp.Machine;
 using DockerApp.Stacks;
 using Npgsql;
 
 namespace DockerApp.Deploy;
 
-// Decision 205 (the owner's rule of 22 Dec: a tool that overwrites but keeps the state before and has a one-button way back is Routine with an Undo). The tools restore_stack_version, rollback_stack, down_stack and uninstall_app write a note of what they changed
+// Decision 205 (the owner's rule of 22 Dec: a tool that overwrites but keeps the state before and has a one-button way back is Routine with an Undo). The tools restore_stack_version, rollback_stack, and down_stack write a note of what they changed
 // (table stack_changes) and answer with its id; the undo works from that id alone, and is refused (changed_since) when the stack is not how the tool left it.
 
 internal static class StackChanges
@@ -29,12 +29,12 @@ internal static class StackChanges
 }
 
 /// <summary>
-/// Puts a stack back how it was before a tool changed it (decision 205): the id is the one that restore_stack_version, rollback_stack, down_stack or uninstall_app answered. A version is put back as a NEW version (the one that ran before; history is never deleted), a stack that was
-/// taken down is started again with the version that runs, an app that was taken away is installed again from the catalog with its address (its data stayed). Refused <c>changed_since</c> when the stack no longer is how the tool left it, so it never undoes something else.
+/// Puts a stack back how it was before a tool changed it (decision 205): the id is the one that restore_stack_version, rollback_stack, or down_stack answered. A version is put back as a NEW version (the one that ran before; history is never deleted), a stack that was
+/// taken down is started again with the version that runs (its data stayed). Refused <c>changed_since</c> when the stack no longer is how the tool left it, so it never undoes something else.
 /// Run by the person from the page "what my AI did". Answers the job to ask about.
 /// </summary>
 [Tool]
-public sealed class UndoStackChange(DeployDesk desk, InstallDesk installs, StackStore stacks, ChangeStore changes, NpgsqlDataSource db) : Service<Guid, UndoDone>
+public sealed class UndoStackChange(DeployDesk desk, MachineSnapshot machine, StackStore stacks, ChangeStore changes, NpgsqlDataSource db) : Service<Guid, UndoDone>
 {
     public override ServiceInfo Info => new(Op.Execute, "docker.write");
 
@@ -58,12 +58,11 @@ public sealed class UndoStackChange(DeployDesk desk, InstallDesk installs, Stack
                 return saved.Ok ? new UndoDone(change.Stack, "version", saved.Value!.Version, saved.Value.Deploy?.Job) : saved.Error!;
             case "down":
                 if (running is null) return Changed;
+                // started in between (by a person or another tool): nothing is taken back
+                await machine.RefreshAsync(c.Ct);
+                if (machine.Current.Stacks.Any(x => x.Name == change.Stack && x.Containers.Count > 0)) return Changed;
                 var up = await desk.UpdateAsync(actor, c.Client.Address, change.Stack, null, byPerson, c.Ct, noPoint: true);
                 return up.Ok ? new UndoDone(change.Stack, "down", up.Value!.Version, up.Value.Job) : up.Error!;
-            case "uninstall":
-                if (running is not null) return Changed;
-                var (id, error) = await installs.StartAsync(actor, c.Client.Address, new InstallRequest(change.Stack, change.Address, null, null, false, AutoAddress: true), fromBrowser: false, c.Ct, byPerson: true);
-                return id is not null ? new UndoDone(change.Stack, "uninstall", null, id) : error!;
             default:
                 return Error.NotFound();
         }

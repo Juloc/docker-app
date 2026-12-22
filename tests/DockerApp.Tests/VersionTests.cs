@@ -287,6 +287,30 @@ public partial class VersionTests
     }
 
     [Fact]
+    public async Task The_undo_of_down_stack_starts_the_stack_again_from_the_ids_alone_and_is_refused_when_it_was_started_in_between()
+    {
+        await using var rig = await StartAsync();
+        await rig.SeedAsync();
+        var down = await rig.RunAsync(rig.Service<DownStack>(), new StackInput("demo"), Via.Token);
+        Assert.True(down.Error is null, down.Error?.Code);
+        Assert.NotEqual(Guid.Empty, down.Value!.Id);
+        Assert.Contains("down", rig.Compose.ComposeCommands());
+        Assert.False(rig.Engine.HasContainer("demo-web-1"));
+
+        rig.Compose.Config(Rendered(Web1));
+        rig.Compose.Effect("up", 1, ("demo-web-1", Web1));
+        var undone = await rig.RunAsync(rig.Service<UndoStackChange>(), down.Value.Id);
+        Assert.True(undone.Error is null, undone.Error?.Code);
+        Assert.Equal("down", undone.Value!.What);
+        for (var i = 0; i < 200 && !rig.Engine.HasContainer("demo-web-1"); i++) await Task.Delay(25, TestContext.Current.CancellationToken);
+        Assert.True(rig.Engine.HasContainer("demo-web-1"));                                              // it runs again
+
+        // it runs now, so the same id puts nothing back
+        Assert.Equal("changed_since", (await rig.RunAsync(rig.Service<UndoStackChange>(), down.Value.Id)).Error!.Code);
+        Assert.Equal(ErrorKind.NotFound, (await rig.RunAsync(rig.Service<UndoStackChange>(), Guid.NewGuid())).Error!.Kind);
+    }
+
+    [Fact]
     public async Task A_stack_with_a_health_row_rolls_an_edit_out_under_the_guard_even_when_no_image_changes()
     {
         await using var rig = await StartAsync("{\"demo\":{\"host\":\"app.example.com\",\"path\":\"/health\"}}");
