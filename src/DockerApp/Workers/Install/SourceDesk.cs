@@ -163,7 +163,7 @@ public sealed class SourceDesk(SourceStore store, SourceFetcher fetcher, ISource
         async Task<bool> TakeAsync(string kind, int index, string label, Task<(byte[]? Bytes, string? Error)> read, string? caption)
         {
             var got = await read;
-            var (asset, why) = got.Bytes is null ? (null, got.Error ?? "unreachable") : SourceImages.Accept(kind, index, got.Bytes, caption);
+            var (asset, why) = got.Bytes is null ? (null, got.Error ?? "unreachable") : await SourceImages.AcceptAsync(kind, index, got.Bytes, caption, ct);
             if (asset is not null) kept.Add(asset); else refused.Add(label + " refused (" + why + ")");
             return asset is not null;
         }

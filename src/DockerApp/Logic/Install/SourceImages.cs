@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Base.Web.Images;
 
 namespace DockerApp.Install;
 
@@ -13,7 +14,7 @@ public sealed record AssetInfo(Guid SourceId, string Path, string Kind, int Inde
 
 /// <summary>
 /// The rules of the images of an entry of a source (decision 197); pure. An image is kept only when it is at most 256 KB and its first bytes say PNG, WebP or JPEG; nothing else is kept and nothing is decoded: no GIF, no text that is named like an image.
-/// An SVG is kept only as the icon and only as the new file that <see cref="SvgClean"/> writes from it (decision 217), never as it came. The notes say which one was refused and why, in fixed words (never an address with a query, never a token).
+/// An SVG icon is never kept: <see cref="SvgClean"/> writes a new one from it, that one is drawn to a WebP, and only the WebP is kept (decision 217). The notes say which one was refused and why, in fixed words (never an address with a query, never a token).
 /// </summary>
 public static class SourceImages
 {
@@ -35,26 +36,35 @@ public static class SourceImages
     public static (NewAsset? Asset, string? Refusal) Accept(string kind, int index, byte[] bytes, string? caption)
     {
         if (bytes.Length > MaxBytes) return (null, "too_large");
-        var type = Sniff(bytes);
-        if (type is null && kind == Icon && LooksLikeXml(bytes))
-        {
-            var (clean, why) = SvgClean.Clean(bytes);
-            if (clean is null) return (null, why);
-            (bytes, type) = (clean, SvgType);
-        }
-        if (type is null) return (null, "not_an_image");
+        if (Sniff(bytes) is not { } type) return (null, "not_an_image");
         return (new NewAsset(kind, index, type, bytes, Convert.ToHexStringLower(SHA256.HashData(bytes)), caption), null);
     }
 
-    public const string SvgType = "image/svg+xml";
+    private static readonly ImageOptions Drawing = new([new ImageLoader("svgload", "VipsForeignLoadSvgFile")]);
 
-    private static bool LooksLikeXml(ReadOnlySpan<byte> b)
+    /// <summary>
+    /// <see cref="Accept"/>, and an SVG as the icon: written anew (<see cref="SvgClean"/>), drawn to a WebP by the base's libvips from a private temporary file of our own text, and kept as that WebP. A refusal is a fixed word
+    /// (<c>not_an_image</c>, <c>too_large</c>, <c>too_complex</c>, <c>unavailable</c> when libvips did not load); it never throws for a bad picture.
+    /// </summary>
+    public static async Task<(NewAsset? Asset, string? Refusal)> AcceptAsync(string kind, int index, byte[] bytes, string? caption, CancellationToken ct)
     {
-        if (b.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) b = b[3..];
-        else if (b.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE]) || b.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF])) return true;
-        var i = 0;
-        while (i < b.Length && b[i] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n') i++;
-        return i < b.Length && b[i] == (byte)'<';
+        if (kind != Icon || bytes.Length > MaxBytes || Sniff(bytes) is not null || !LooksLikeXml(bytes)) return Accept(kind, index, bytes, caption);
+        var (clean, why) = SvgClean.Clean(bytes);
+        if (clean is null) return (null, why);
+        var file = Path.Combine(Path.GetTempPath(), "icon-" + Guid.NewGuid().ToString("N") + ".svg");
+        try
+        {
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+            if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            await using (var made = new FileStream(file, options)) await made.WriteAsync(clean, ct);
+            return Accept(kind, index, await ImageDerivatives.WebpAsync(file, SvgClean.Side, options: Drawing, ct: ct), caption);
+        }
+        catch (ImageRefusedException e) { return (null, e.Reason == ImageRefusal.Unavailable ? "unavailable" : "not_an_image"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return (null, "unavailable"); }
+        finally
+        {
+            try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     /// <summary>A path inside the folder of the source: no leading slash, no <c>..</c> or empty part, no backslash or colon (what the parser lets through, asked again where the file is read).</summary>

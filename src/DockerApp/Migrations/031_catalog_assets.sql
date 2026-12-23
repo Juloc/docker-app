@@ -3,7 +3,7 @@ create table app_catalog_assets (
   app          text not null,
   kind         text not null check (kind in ('icon', 'shot')),
   idx          int not null check (idx between 0 and 5),
-  content_type text not null check (content_type in ('image/png', 'image/webp', 'image/jpeg', 'image/svg+xml')),
+  content_type text not null check (content_type in ('image/png', 'image/webp', 'image/jpeg')),
   bytes        bytea not null check (octet_length(bytes) between 1 and 262144),
   sha256       text not null check (sha256 ~ '^[0-9a-f]{64}$'),
   caption      text check (caption is null or length(caption) <= 200),

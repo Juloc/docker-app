@@ -659,7 +659,7 @@ public class SourceTests
         })
         {
             Assert.Null(SourceImages.Sniff(refused));
-            Assert.Equal("not_an_image", SourceImages.Accept("shot", 0, refused, null).Refusal);       // an SVG is only ever an icon, written anew (decision 217)
+            Assert.Equal("not_an_image", SourceImages.Accept("shot", 0, refused, null).Refusal);       // an SVG is only ever an icon, drawn to a WebP (decision 217)
         }
         Assert.NotNull(SourceImages.Accept("icon", 0, Png(SourceImages.MaxBytes), null).Asset);                     // exactly 256 KB
         Assert.Equal("too_large", SourceImages.Accept("icon", 0, Png(SourceImages.MaxBytes + 1), null).Refusal);
@@ -943,11 +943,11 @@ public class SourceTests
         RawText(r.Forge, Raw + "sub/matos.yml", ImageEntry("gh", "  icon: img/apps/gh.svg\n  screenshots:\n    - src: img/store/gh/1.webp\n    - src: img/store/gh/2.webp\n"));
         Json(r.Forge, tree, "{\"tree\":[{\"path\":\"src/Y/wwwroot/img/apps/gh.svg\",\"type\":\"blob\",\"mode\":\"100644\"},{\"path\":\"src/Y/wwwroot/img/store/gh/1.webp\",\"type\":\"blob\",\"mode\":\"100644\"},"
             + "{\"path\":\"src/Y/wwwroot/img/store/gh/2.webp\",\"type\":\"blob\",\"mode\":\"120000\"}],\"truncated\":false}");
-        r.Forge.Routes[repoRaw + "src/Y/wwwroot/img/apps/gh.svg"] = () => FakeForge.Ok("<svg xmlns=\"http://www.w3.org/2000/svg\"><circle r=\"4\"/></svg>"u8.ToArray());
+        r.Forge.Routes[repoRaw + "src/Y/wwwroot/img/apps/gh.svg"] = () => FakeForge.Ok("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 8 8\"><circle cx=\"4\" cy=\"4\" r=\"4\"/></svg>"u8.ToArray());
         r.Forge.Routes[repoRaw + "src/Y/wwwroot/img/store/gh/1.webp"] = () => FakeForge.Ok(Webp());
         var added = await r.Desk.AddAsync(r.Person, new SourceInput("Gh", Repo, null, "catalog", "tok-gh-1"), Ct);
         Assert.True(added.Ok, added.Error?.Code);
-        Assert.Equal([("icon", "image/svg+xml"), ("shot", "image/webp")], (await AssetsOfAsync(r)).Select(a => (a.Kind, a.Type)).ToArray());
+        Assert.Equal([("icon", "image/webp"), ("shot", "image/webp")], (await AssetsOfAsync(r)).Select(a => (a.Kind, a.Type)).ToArray());
         Assert.Single(r.Forge.Requests, q => q.Url == tree);
         Assert.Contains("screenshot 2 refused (not_found)", (await r.ListAsync()).Entries.Single().Error);                 // a link in the repository is no file
 

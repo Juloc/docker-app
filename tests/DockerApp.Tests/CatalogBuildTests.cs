@@ -142,6 +142,12 @@ public class CatalogBuildTests : IDisposable
         Assert.Contains(bad.Warnings, w => w.StartsWith("todo 0.1.0: screenshots is left out", StringComparison.Ordinal));
         Assert.Equal(["todo 0.1.0"], bad.Added);
 
+        // an SVG icon of our own app is drawn to a WebP at the build
+        var svg = new Handler(tags, (_, _) => Block("todo", ",\"icon\":\"img/icon.svg\""));
+        svg.Files["/Juloc/todo/v0.1.0/img/icon.svg"] = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 8 8\"><rect width=\"8\" height=\"8\"/></svg>"u8.ToArray();
+        var drawn = await new CatalogBuild(new Factory(svg)).RunAsync(Sources(("todo", false)), new JsonObject { ["apps"] = new JsonArray() }, default);
+        Assert.Equal("image/webp", Assert.Single(drawn.Pictures!["todo"]).ContentType);
+
         // what was in the catalog before gets no date invented; a newer version gives the second one only
         tags["juloc/todo"] = ["0.1.0", "0.2.0"];
         var later = await new CatalogBuild(new Factory(new Handler(tags, (_, _) => Block("todo"))), new FakeTime()).RunAsync(Sources(("todo", false)), Existing("todo", "0.1.0"), default, quick: true);

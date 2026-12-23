@@ -315,7 +315,8 @@ public partial class CatalogBuild(IHttpClientFactory http, TimeProvider? time = 
                 catch (CatalogRefused) { failed = true; warnings.Add($"{what}: {label} could not be read"); return; }
                 if (status is HttpStatusCode.NotFound) { warnings.Add($"{what}: {label} left out (not_found)"); return; }
                 if (status != HttpStatusCode.OK) { failed = true; warnings.Add($"{what}: {label} could not be read"); return; }
-                var (asset, why) = SourceImages.Accept(kind, index, body, caption);
+                var (asset, why) = await SourceImages.AcceptAsync(kind, index, body, caption, ct);
+                if (why == "unavailable") failed = true;      // a passing fault: what is stored stays
                 if (asset is null) warnings.Add($"{what}: {label} left out ({why})"); else kept.Add(asset);
             }
             if (info.Icon is { } icon) await TakeAsync(SourceImages.Icon, 0, "icon", icon, null);

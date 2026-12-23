@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
@@ -6,11 +7,12 @@ namespace DockerApp.Install;
 
 /// <summary>
 /// Writes a NEW SVG from a foreign one (decision 217); pure. The foreign file is read as XML (no DTD, no resolver, bounded size, depth and element count) and never stored or served: only elements and attributes of a short allowlist are taken, every value by its
-/// pattern, a <c>url(#id)</c> only to an id of the same file, ids with a prefix, and no text at all. What is not on the list is left out; an element that is not on it goes with everything in it.
+/// pattern, a <c>url(#id)</c> only to an id of the same file, ids with a prefix, and no text at all. What is not on the list is left out; an element that is not on it goes with everything in it. The new file is only ever drawn (<see cref="SourceImages.AcceptAsync"/>), never
+/// served; it is <see cref="Side"/> pixels on its longer side.
 /// </summary>
 public static partial class SvgClean
 {
-    public const int MaxBytes = SourceImages.MaxBytes, MaxDepth = 32, MaxElements = 2000;
+    public const int MaxBytes = SourceImages.MaxBytes, MaxDepth = 32, MaxElements = 2000, Side = 256;
     private const int MaxValue = 500, MaxPath = 65536;
     private const string Prefix = "i-";
     private static readonly XNamespace Svg = "http://www.w3.org/2000/svg";
@@ -90,10 +92,36 @@ public static partial class SvgClean
         catch (Exception e) when (e is XmlException or ArgumentException or NotSupportedException) { return (null, "not_an_image"); }
         if (root is null) return (null, "not_an_image");
 
+        if (!Size(root)) return (null, "not_an_image");
         References(root);
         using var output = new MemoryStream();
         using (var writer = XmlWriter.Create(output, new XmlWriterSettings { OmitXmlDeclaration = true, Encoding = new System.Text.UTF8Encoding(false) })) root.Save(writer);
         return output.Length > MaxBytes ? (null, "too_large") : (output.ToArray(), null);
+    }
+
+    /// <summary>
+    /// Width and height of <see cref="Side"/> on the longer side (the picture is drawn at that size and never enlarged afterwards). The viewBox stays, or is made from width and height; false when the file says no usable size.
+    /// </summary>
+    private static bool Size(XElement root)
+    {
+        static double? Of(string? text) => text is not null && double.TryParse(text.EndsWith("px", StringComparison.Ordinal) ? text[..^2] : text, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && double.IsFinite(n) && n > 0 ? n : null;
+        double width, height;
+        if ((string?)root.Attribute("viewBox") is { } box)
+        {
+            var parts = box.Split([' ', ',', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 4 || Of(parts[2]) is not { } w || Of(parts[3]) is not { } h) return false;
+            (width, height) = (w, h);
+        }
+        else
+        {
+            if (Of((string?)root.Attribute("width")) is not { } w || Of((string?)root.Attribute("height")) is not { } h) return false;
+            (width, height) = (w, h);
+            root.SetAttributeValue("viewBox", string.Create(CultureInfo.InvariantCulture, $"0 0 {w} {h}"));
+        }
+        int Short(double ratio) => Math.Clamp((int)Math.Round(Side * ratio), 1, Side);
+        root.SetAttributeValue("width", width >= height ? Side : Short(width / height));
+        root.SetAttributeValue("height", height >= width ? Side : Short(height / width));
+        return true;
     }
 
     /// <summary>The element with its allowed attributes; a <c>style</c> wins over an attribute of the same name, as in a browser.</summary>
